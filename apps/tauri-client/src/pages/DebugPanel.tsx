@@ -19,9 +19,7 @@ interface DebugSnapshot {
   trackPosition: number | null;
   lapTimeDelta: number | null;
   redisStreamLagMs: number | null;
-  hubConnected: boolean | null;
   redisConnected: boolean;
-  whisperModelLoaded: boolean | null;
 }
 
 function TriBadge({
@@ -124,18 +122,6 @@ function LiveSnapshotSection() {
               label="Redis"
               value={snapshot.redisConnected}
               mapping={['Checking…', 'Connected', 'Disconnected']}
-            />
-            {/* hubConnected === null → neutral/checking (grey), per the
-                data-model B3 mapping — "unknown" never crosses the wire. */}
-            <TriBadge
-              label="Hub"
-              value={snapshot.hubConnected}
-              mapping={['Checking…', 'Connected', 'Disconnected']}
-            />
-            <TriBadge
-              label="Whisper"
-              value={snapshot.whisperModelLoaded}
-              mapping={['Loading…', 'Ready', 'Load failed']}
             />
           </p>
           <p style={{ margin: 0 }}>

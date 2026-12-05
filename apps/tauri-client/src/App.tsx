@@ -1,38 +1,25 @@
 import { useState } from 'preact/hooks';
-import { Dashboard } from './pages/Dashboard.js';
+import { Live } from './pages/Live.js';
 import { Setup } from './pages/Setup.js';
-import { Debrief } from './pages/Debrief.js';
-import { Diagnostics } from './pages/Diagnostics.js';
 
-type Page = 'dashboard' | 'setup' | 'debrief' | 'diagnostics';
+type Page = 'live' | 'settings';
 
 export function App() {
-  const [page, setPage] = useState<Page>('dashboard');
+  const [page, setPage] = useState<Page>('live');
 
   return (
     <div class="app">
       <nav class="tabs">
-        <button class={page === 'dashboard' ? 'active' : ''} onClick={() => setPage('dashboard')}>
-          Dashboard
+        <button class={page === 'live' ? 'active' : ''} onClick={() => setPage('live')}>
+          Live
         </button>
-        <button class={page === 'setup' ? 'active' : ''} onClick={() => setPage('setup')}>
-          Setup
-        </button>
-        <button class={page === 'debrief' ? 'active' : ''} onClick={() => setPage('debrief')}>
-          Debrief
-        </button>
-        <button
-          class={page === 'diagnostics' ? 'active' : ''}
-          onClick={() => setPage('diagnostics')}
-        >
-          Diagnostics
+        <button class={page === 'settings' ? 'active' : ''} onClick={() => setPage('settings')}>
+          Settings
         </button>
       </nav>
       <main>
-        {page === 'dashboard' && <Dashboard />}
-        {page === 'setup' && <Setup />}
-        {page === 'debrief' && <Debrief />}
-        {page === 'diagnostics' && <Diagnostics />}
+        {page === 'live' && <Live />}
+        {page === 'settings' && <Setup />}
       </main>
     </div>
   );
