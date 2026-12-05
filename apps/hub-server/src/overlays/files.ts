@@ -58,6 +58,19 @@ export class OverlayError extends Error {
   }
 }
 
+/**
+ * Name-based check: after a dev-server module reload, long-lived objects (the
+ * store, the renderer) throw errors from the previous module instance, so
+ * `instanceof` against the freshly loaded class would miss them.
+ */
+export function isOverlayError(err: unknown): err is OverlayError {
+  return (
+    err instanceof Error &&
+    err.name === 'OverlayError' &&
+    typeof (err as { code?: unknown }).code === 'string'
+  );
+}
+
 export function validateSlug(slug: string): string {
   if (!SLUG_RE.test(slug)) {
     throw new OverlayError(

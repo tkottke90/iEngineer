@@ -1,5 +1,7 @@
-import { defineLoader } from 'hono-preact';
+import { defineAction, defineLoader } from 'hono-preact';
 import { getRuntime } from '../../server/runtime.js';
+import { requireStore, run, str, type EditorResult } from '../../overlays/editor-api.js';
+import type { OverlayMeta } from '../../overlays/store.js';
 
 export interface OverlayListItem {
   slug: string;
@@ -35,4 +37,38 @@ export const serverLoaders = {
       })),
     };
   }),
+};
+
+export const serverActions = {
+  createOverlay: defineAction<
+    { slug: string; name: string; width?: number | null; height?: number | null },
+    EditorResult<OverlayMeta>
+  >(async (_ctx, p) =>
+    run(() =>
+      requireStore().create({
+        slug: str(p?.slug, 'slug'),
+        name: str(p?.name, 'name'),
+        width: p?.width ?? null,
+        height: p?.height ?? null,
+      }),
+    ),
+  ),
+  duplicateOverlay: defineAction<
+    { slug: string; newSlug: string; newName: string },
+    EditorResult<OverlayMeta>
+  >(async (_ctx, p) =>
+    run(() =>
+      requireStore().duplicate(
+        str(p?.slug, 'slug'),
+        str(p?.newSlug, 'newSlug'),
+        str(p?.newName, 'newName'),
+      ),
+    ),
+  ),
+  deleteOverlay: defineAction<{ slug: string }, EditorResult<true>>(async (_ctx, p) =>
+    run(async () => {
+      await requireStore().delete(str(p?.slug, 'slug'));
+      return true as const;
+    }),
+  ),
 };

@@ -23,6 +23,11 @@ export default defineRoutes([
         view: () => import('./pages/overlays/list.js'),
         server: () => import('./pages/overlays/list.server.js'),
       },
+      {
+        path: ':slug',
+        view: () => import('./pages/overlays/edit.js'),
+        server: () => import('./pages/overlays/edit.server.js'),
+      },
     ],
   },
   {

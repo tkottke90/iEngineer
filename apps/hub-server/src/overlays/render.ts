@@ -25,6 +25,15 @@ export class OverlayRenderError extends Error {
   }
 }
 
+/** Name-based check (see isOverlayError in files.ts for why). */
+export function isRenderError(err: unknown): err is OverlayRenderError {
+  return (
+    err instanceof Error &&
+    err.name === 'OverlayRenderError' &&
+    typeof (err as { info?: unknown }).info === 'object'
+  );
+}
+
 export interface InjectOptions {
   /** Base URL of the overlay, ending in `/` (e.g. `/o/driver-tag/`). */
   base: string;

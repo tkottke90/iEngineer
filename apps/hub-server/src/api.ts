@@ -10,9 +10,11 @@ import { getRuntime } from './server/runtime.js';
 import { readSample } from './overlays/data-feed.js';
 import { registerOverlayRoutes } from './overlays/routes.js';
 import { getOverlayRenderer } from './overlays/render.js';
-import { isEditorRequest } from './auth/guard.js';
+import { isEditorRequest } from './auth/editor-request.js';
 import { editorSecret } from './auth/secret.js';
 import { OVERLAY_ASSETS } from './overlays/static-assets.js';
+import { getPreviewStore } from './overlays/previews.js';
+import { isOverlayError } from './overlays/files.js';
 
 // The built server entry imports this module, so this starts the pipeline in
 // production. In dev the Vite plugin calls it too; it is idempotent.
@@ -79,7 +81,38 @@ registerOverlayRoutes(app, {
   renderer: getOverlayRenderer(),
   liveContext: () => getRuntime()?.overlayFeed.current().context,
   assets: OVERLAY_ASSETS,
+  previews: getPreviewStore(),
   cspExtra: process.env.OVERLAY_CSP_EXTRA,
+});
+
+// Upload files (images, fonts, or any allowed type) into an overlay. Multipart
+// form: one or more `file` fields; an optional `dir` field prefixes the paths.
+app.post('/api/overlays/:slug/files', async (c) => {
+  const store = getRuntime()?.overlays;
+  if (!store?.ready) return c.json({ error: 'Overlay storage is not available' }, 503);
+  const slug = c.req.param('slug');
+  const body = await c.req.parseBody({ all: true });
+  const dir = typeof body.dir === 'string' ? body.dir.replace(/^\/+|\/+$/g, '') : '';
+  const files = ([] as unknown[])
+    .concat(body.file ?? [])
+    .filter((f): f is File => f instanceof File);
+  if (files.length === 0) return c.json({ error: 'No files in the "file" field' }, 400);
+  const saved: Array<{ path: string; size: number; etag: string }> = [];
+  try {
+    for (const f of files) {
+      const path = dir ? `${dir}/${f.name}` : f.name;
+      const file = await store.saveFile(slug, path, Buffer.from(await f.arrayBuffer()));
+      saved.push({ path: file.path, size: file.size, etag: file.etag });
+    }
+  } catch (err) {
+    if (isOverlayError(err)) {
+      const status =
+        { not_found: 404, conflict: 409, unavailable: 503, limit: 413 }[err.code as string] ?? 400;
+      return c.json({ error: err.message, code: err.code, saved }, status as 400);
+    }
+    throw err;
+  }
+  return c.json({ saved });
 });
 
 app.get('/api/strategy', (c) => {

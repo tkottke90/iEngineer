@@ -3,14 +3,10 @@ import type { OverlayContext } from '@iracing-engineer/types';
 import { createHash } from 'node:crypto';
 import { SLUG_RE, isTemplate, validatePath } from './files.js';
 import type { OverlayBundle, OverlayStore } from './store.js';
-import {
-  OverlayRenderError,
-  sourceFrom,
-  type OverlayRenderer,
-  type RenderSource,
-} from './render.js';
+import { isRenderError, sourceFrom, type OverlayRenderer, type RenderSource } from './render.js';
 import type { OverlayStaticAssets } from './static-assets.js';
 import { sampleContext } from './sample.js';
+import { PREVIEW_ID_RE, servedFromPreview, type PreviewStore } from './previews.js';
 import { logger } from '../logger.js';
 
 /** A served overlay: a stored bundle, or (Slice 5) a preview layered on one. */
@@ -28,6 +24,7 @@ export interface OverlayRouteDeps {
   renderer: OverlayRenderer;
   liveContext: () => OverlayContext | undefined;
   assets: OverlayStaticAssets;
+  previews?: PreviewStore;
   cspExtra?: string;
 }
 
@@ -115,7 +112,7 @@ export async function renderOverlayPage(
     );
     return c.html(html);
   } catch (err) {
-    if (err instanceof OverlayRenderError) {
+    if (isRenderError(err)) {
       const { file, line, column, message } = err.info;
       c.header('X-Overlay-Error', encodeURIComponent(JSON.stringify(err.info)));
       return c.html(
@@ -179,6 +176,33 @@ export function registerOverlayRoutes(app: Hono, deps: OverlayRouteDeps): void {
   app.get('/o/_filters.js', js(deps.assets.filtersJs));
   app.get('/o/_vendor/nunjucks-slim.min.js', js(deps.assets.nunjucksSlim));
   app.get('/o/_vendor/idiomorph.js', js(deps.assets.idiomorphEsm));
+
+  // Editor previews: unsaved buffers layered over the saved overlay.
+  const resolvePreview = (c: Context): ServedOverlay | Response => {
+    const id = c.req.param('id') ?? '';
+    const session = PREVIEW_ID_RE.test(id) ? deps.previews?.get(id) : undefined;
+    const bundle = session ? deps.store()?.get(session.slug) : undefined;
+    return session && bundle ? servedFromPreview(session, bundle) : notFound(c);
+  };
+  app.get('/o/_preview/:id/', async (c) => {
+    const served = resolvePreview(c);
+    if (served instanceof Response) return served;
+    return renderOverlayPage(c, served, { ...deps, csp });
+  });
+  app.get('/o/_preview/:id/_template.js', (c) => {
+    const served = resolvePreview(c);
+    if (served instanceof Response) return served;
+    try {
+      return js(deps.renderer.precompile(served.source))(c);
+    } catch (err) {
+      return js(`console.error(${JSON.stringify(String((err as Error).message))});`)(c);
+    }
+  });
+  app.get('/o/_preview/:id/*', (c) => {
+    const served = resolvePreview(c);
+    if (served instanceof Response) return served;
+    return serveOverlayFile(c, served, pathAfter(c, served.base.length));
+  });
 
   const resolve = (c: Context): ServedOverlay | Response => {
     const slug = c.req.param('slug') ?? '';

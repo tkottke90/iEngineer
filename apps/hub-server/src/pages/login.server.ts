@@ -7,7 +7,7 @@ import {
   secretsMatch,
   signEditorCookie,
 } from '../auth/secret.js';
-import { isEditorRequest } from '../auth/guard.js';
+import { isEditorRequest } from '../auth/editor-request.js';
 import { logger } from '../logger.js';
 
 export interface LoginState {

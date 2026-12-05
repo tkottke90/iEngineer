@@ -71,6 +71,9 @@ function StatusBar({ d, stream }: { d: DashboardDTO; stream: StreamStatus }) {
       <div class="topbar__brand">
         <img src="/assets/logo.svg" alt="" width={28} height={28} />
         <span>iEngineer Race Control</span>
+        <a href="/overlays" class="note">
+          Overlays
+        </a>
       </div>
       <div class="topbar__status" role="status">
         <Dot

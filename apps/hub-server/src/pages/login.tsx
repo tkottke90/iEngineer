@@ -1,20 +1,11 @@
 import { useAction } from 'hono-preact';
 import { useState } from 'preact/hooks';
 import { serverActions, serverLoaders } from './login.server.js';
-import { EDITOR_HINT_KEY, safeNext } from '../auth/hint.js';
+import { safeNext } from '../auth/next-path.js';
 
 function nextPath(): string {
   if (typeof window === 'undefined') return '/overlays';
   return safeNext(new URLSearchParams(window.location.search).get('next'));
-}
-
-function setHint(on: boolean) {
-  try {
-    if (on) window.localStorage.setItem(EDITOR_HINT_KEY, '1');
-    else window.localStorage.removeItem(EDITOR_HINT_KEY);
-  } catch {
-    // Storage blocked: the server guard still decides.
-  }
 }
 
 function LoginForm({ enabled, authed }: { enabled: boolean; authed: boolean }) {
@@ -44,7 +35,6 @@ function LoginForm({ enabled, authed }: { enabled: boolean; authed: boolean }) {
           class="btn"
           onClick={async () => {
             await logout.mutate(undefined);
-            setHint(false);
             window.location.reload();
           }}
         >
@@ -64,7 +54,6 @@ function LoginForm({ enabled, authed }: { enabled: boolean; authed: boolean }) {
           ? (r.data as { ok: boolean; error: string | null } | undefined)
           : undefined;
         if (data?.ok) {
-          setHint(true);
           window.location.assign(nextPath());
         } else {
           setError(data?.error ?? (r.ok ? 'Sign-in failed' : r.error.message));

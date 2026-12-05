@@ -85,6 +85,15 @@ export default defineConfig({
       'preact-iso',
       'hono-preact',
       'hono-preact/internal/runtime',
+      // Overlay editor (dynamically imported): one copy of each CodeMirror
+      // package, or extensions from different instances don't combine.
+      'codemirror',
+      '@codemirror/state',
+      '@codemirror/view',
+      '@codemirror/lang-html',
+      '@codemirror/lang-css',
+      '@codemirror/lang-javascript',
+      '@codemirror/autocomplete',
     ],
   },
   ssr: {

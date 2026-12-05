@@ -1,12 +1,8 @@
-import type { Context } from 'hono';
-import { getCookie } from 'hono/cookie';
-import { defineClientMiddleware, defineServerMiddleware, redirect } from 'hono-preact';
-import { EDITOR_COOKIE, editorSecret, verifyEditorCookie } from './secret.js';
-import { EDITOR_HINT_KEY } from './hint.js';
+import { defineServerMiddleware, redirect } from 'hono-preact';
 
-export function isEditorRequest(c: Context): boolean {
-  return verifyEditorCookie(editorSecret(), getCookie(c, EDITOR_COOKIE));
-}
+// routes.ts (and so this module) is loaded in the browser too. Keep it free of
+// server-only imports: the server middleware loads the cookie check lazily,
+// and only the server ever runs it.
 
 function loginUrl(path: string): string {
   return `/login?next=${encodeURIComponent(path)}`;
@@ -17,6 +13,7 @@ function loginUrl(path: string): string {
  * together. Redirects to /login (which explains when editing is disabled).
  */
 const requireEditorServer = defineServerMiddleware(async (ctx, next) => {
+  const { isEditorRequest } = await import('./editor-request.js');
   if (!isEditorRequest(ctx.c)) {
     // Loader/action RPC hits /__loaders; send the user back to the page instead.
     const page = 'location' in ctx ? ctx.location.path : ctx.c.req.path;
@@ -25,18 +22,6 @@ const requireEditorServer = defineServerMiddleware(async (ctx, next) => {
   await next();
 });
 
-/** Client shortcut: skip a flash of the editor when the hint is missing. */
-const requireEditorClient = defineClientMiddleware(async (_ctx, next) => {
-  if (typeof window !== 'undefined') {
-    let hinted = false;
-    try {
-      hinted = window.localStorage.getItem(EDITOR_HINT_KEY) === '1';
-    } catch {
-      hinted = true; // storage blocked: let the server guard decide
-    }
-    if (!hinted) throw redirect(loginUrl(window.location.pathname));
-  }
-  await next();
-});
-
-export const requireEditor = [requireEditorServer, requireEditorClient];
+// Server-only: a client-side hint guard can't know whether the cookie (scoped
+// to the host, not the origin) is valid, and would bounce signed-in users.
+export const requireEditor = [requireEditorServer];

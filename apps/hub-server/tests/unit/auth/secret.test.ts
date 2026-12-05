@@ -8,8 +8,8 @@ import {
   signEditorCookie,
   verifyEditorCookie,
 } from '../../../src/auth/secret.js';
-import { isEditorRequest } from '../../../src/auth/guard.js';
-import { safeNext } from '../../../src/auth/hint.js';
+import { isEditorRequest } from '../../../src/auth/editor-request.js';
+import { safeNext } from '../../../src/auth/next-path.js';
 
 describe('editor secret', () => {
   const saved = process.env.HUB_SECRET;

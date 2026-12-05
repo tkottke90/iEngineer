@@ -3,6 +3,7 @@ import {
   ENTRY_TEMPLATE,
   LIMITS,
   OverlayError,
+  isOverlayError,
   STARTER_CSS,
   STARTER_TEMPLATE,
   etagOf,
@@ -366,7 +367,7 @@ export class OverlayStore {
       return result;
     } catch (err) {
       await client.query('ROLLBACK').catch(() => {});
-      throw err instanceof OverlayError ? err : dbError(err);
+      throw isOverlayError(err) ? err : dbError(err);
     } finally {
       client.release();
     }

@@ -219,6 +219,21 @@ async function singleStreamLoop(
     } catch (err: unknown) {
       if (signal?.aborted) break;
       const errMsg = err instanceof Error ? err.message : String(err);
+      // The stream or group vanished (Redis restarted without persistence, or
+      // the key was deleted): recreate the group and carry on.
+      if (errMsg.includes('NOGROUP')) {
+        try {
+          await xgroupCreate(commandConn, stream, group);
+          logger.warn('[hub] Consumer group recreated', { stream, group });
+          continue;
+        } catch (createErr) {
+          logger.error('[hub] Could not recreate consumer group', {
+            stream,
+            group,
+            error: String(createErr),
+          });
+        }
+      }
       logger.error('[hub] XREADGROUP error', { stream, group, error: errMsg, retryIn: 1000 });
       await new Promise((r) => setTimeout(r, 1000));
     }

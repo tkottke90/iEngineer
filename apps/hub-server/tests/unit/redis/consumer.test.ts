@@ -97,4 +97,59 @@ describe('Redis Consumer infrastructure', () => {
     expect(sessionEventPayloads.length).to.equal(1);
     expect(sessionEventPayloads[0]).to.include('track_name');
   });
+
+  it('recreates a consumer group that vanished (NOGROUP) and keeps reading', async () => {
+    const signal = { aborted: false };
+    const groupCreates: unknown[][] = [];
+    const reads = new Map<string, number>();
+    const delivered: string[] = [];
+
+    const loopConn = {
+      xreadgroup: async (...args: unknown[]) => {
+        const stream = String(args[args.length - 2]);
+        const n = (reads.get(stream) ?? 0) + 1;
+        reads.set(stream, n);
+        if (stream !== 'iracing:telemetry:live') {
+          if (n > 3) signal.aborted = true;
+          return null;
+        }
+        if (n === 1) throw new Error('NOGROUP No such key or consumer group');
+        signal.aborted = true;
+        return [[stream, [['1-0', ['payload', 'after-recreate']]]]];
+      },
+      disconnect: () => {},
+    };
+    const mockCommand = {
+      xrevrange: async () => [],
+      xgroup: async (...args: unknown[]) => {
+        groupCreates.push(args);
+        return 'OK';
+      },
+      xack: async () => 1,
+    } as any;
+
+    const { streamConsumerLoop } = await import('../../../src/redis/consumer.js');
+    await streamConsumerLoop(
+      { duplicate: () => loopConn } as any,
+      mockCommand,
+      {
+        live: async (payload) => {
+          delivered.push(payload);
+        },
+        session: async () => {},
+        sessionEvent: async () => {},
+      },
+      signal,
+    );
+
+    expect(groupCreates).to.have.length(1);
+    expect(groupCreates[0]).to.deep.equal([
+      'CREATE',
+      'iracing:telemetry:live',
+      'hub:live-processor',
+      '$',
+      'MKSTREAM',
+    ]);
+    expect(delivered).to.deep.equal(['after-recreate']);
+  });
 });
