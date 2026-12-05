@@ -200,3 +200,13 @@ The original public file stays until the operator removes it.
 - **Vite dev:** the runtime and vendor files are served by Hono routes, not Vite, so the dev-server workarounds in `vite.config.ts` don't affect them. Check the `/o/` routes in dev and in the built server.
 - **CodeMirror bundle size:** keep it behind a dynamic import on the editor page only.
 - **Translation:** enum translation (flags, phase, tyre compound, license colour) is the natural next feature, as filters backed by translation tables.
+
+## As built
+
+Where the implementation differs from this plan:
+- **Validation:** actions validate their payloads by hand (`str()` and the `validate*` helpers in `overlays/files.ts`) rather than with Standard Schema.
+- **Guard:** server-only. A client-side hint guard redirected in a loop, because the hint was stored per origin while the cookie is per host. The guard module stays client-safe and loads cookie verification (`auth/editor-request.ts`, `node:crypto`) lazily on the server.
+- **Pages:** `pages/overlays/list.tsx` and `edit.tsx`; the preview action is `preview`.
+- **Field reference:** polls `/o/_data` every 2 s instead of using a live loader.
+- **Error matching:** overlay errors are matched by `name` (`isOverlayError`, `isRenderError`). After a Vite dev SSR reload, the `globalThis`-anchored store and renderer throw classes from the old module instance, so `instanceof` misses them.
+- **Rendering:** Nunjucks' callback API, on both server and browser. The synchronous API throws errors from included templates out of its task queue and crashes the process.

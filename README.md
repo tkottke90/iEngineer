@@ -19,6 +19,8 @@ What the dashboard shows:
 - **Laps:** times and pace trend.
 - **Camera control:** with a clear outcome for every request (switched, rejected, not connected, timed out…).
 
+The hub also serves **stream overlays**: HTML pages built from Nunjucks templates and the live session data, for OBS browser sources.
+
 ## Quick start (hub)
 
 Prerequisites: Docker, Node 20+, and an `NPM_TOKEN` for the private `@tkottke90` registry (CI and image builds need it).
@@ -44,6 +46,15 @@ npm run setup:hub   # .env, npm install, redis + postgres containers
 npm run dev:hub     # Vite dev server (http://localhost:5173) with the telemetry pipeline
 ```
 
+## Stream overlays
+
+1. Set `HUB_SECRET` in `.env` to anything other than `change-me` and restart the hub; the editor stays disabled until you do.
+2. Open `http://<hub>/overlays` and sign in with the secret. A `driver-tag` overlay is seeded on first start.
+3. Edit `index.njk`, CSS, JS and assets in the browser. The preview shows unsaved edits against the live session or sample data, and the **Fields** tab lists every value you can use, with its current value.
+4. In OBS add a **Browser** source with the URL `http://<hub>/o/<slug>/` and the overlay's width and height. Live overlays poll for new data and update in place; saving in the editor reloads them.
+
+Overlay URLs need no secret, so anyone on the network can load them. Overlays are cached in memory and keep serving while PostgreSQL is down. The URLs, data feed and page script API are in `Docs/Specs/contracts/overlays.md`.
+
 ## Tauri client
 
 Set the Redis URL in **Settings → Connection**; it must reach the hub machine's Redis, which listens on port 6379 on all interfaces. The **Live** tab shows the iRacing and Redis status, the publisher state and whether camera control is available. Camera control requires Windows.
@@ -54,7 +65,7 @@ Set the Redis URL in **Settings → Connection**; it must reach the hub machine'
 
 ## Configuration
 
-Hub settings live in `.env` (see `.env.example`): Redis/PostgreSQL connection, `PORT`, and the telemetry tunables `PERSIST_SAMPLE_HZ`, `TELEMETRY_RETENTION_DAYS`, `PERSIST_QUEUE_MAX` and `FUEL_SAFETY_MARGIN_LAPS`. The defaults are provisional until measured against real sessions (`Docs/plans/reset-baseline.md`).
+Hub settings live in `.env` (see `.env.example`): Redis/PostgreSQL connection, `PORT`, `HUB_SECRET` (overlay editor), `OVERLAY_CSP_EXTRA`, and the telemetry tunables `PERSIST_SAMPLE_HZ`, `TELEMETRY_RETENTION_DAYS`, `PERSIST_QUEUE_MAX` and `FUEL_SAFETY_MARGIN_LAPS`. The defaults are provisional until measured against real sessions (`Docs/plans/reset-baseline.md`).
 
 ## Checks
 
@@ -67,7 +78,7 @@ REDIS_URL=redis://localhost:6379 DATABASE_URL=postgresql://…/disposable_db npm
 
 ## Docs
 
-- `Docs/Specs/contracts/` describes the Redis streams, camera Pub/Sub and dashboard feed contracts.
+- `Docs/Specs/contracts/` describes the Redis streams, camera Pub/Sub, dashboard feed and overlay contracts; `Docs/Specs/overlays.md` is the overlay design.
 - `Docs/plans/` holds the reset plan, the implementation plan and the baseline.
 - `AGENTS.md` is the contributor and agent guide.
 - Documents marked **Superseded** describe the earlier voice/LLM/stream-director product and are kept as history.

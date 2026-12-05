@@ -6,6 +6,28 @@
 **Source of truth:** `packages/types/src/overlay-fields.ts` (catalogue) and `overlay-context.ts` (shape). The field reference below is generated from the catalogue by `npm run overlays:fields-doc`; CI fails if it is stale.
 **Design:** `Docs/Specs/overlays.md`.
 
+## URLs
+
+Every overlay route sits under the fixed `/o/` prefix and is public: OBS loads it without the editor secret. Names starting with `_` are system routes. Slugs and file paths cannot start with `_`, so the two never collide.
+
+| Route | Response |
+| --- | --- |
+| `GET /o/<slug>` | `301` to `/o/<slug>/` (query string kept), so relative URLs resolve inside the overlay. |
+| `GET /o/<slug>/` | `index.njk` rendered with the current context. Live overlays get the runtime injected (see below). `?source=sample` renders and polls sample data. |
+| `GET /o/<slug>/<path>` | A stored file, with `Content-Type` from its extension, `ETag` and `Cache-Control: no-cache`; `304` on a matching `If-None-Match`. `.njk` files are never served raw. |
+| `GET /o/<slug>/_template.js` | The overlay's templates, precompiled; it assigns `window.nunjucksPrecompiled`. |
+| `GET /o/<slug>/_version` | `{"rev": "<hash>"}`. `rev` changes when any file, `live` or `pollMs` changes. |
+| `GET /o/_data` | The data feed (below). |
+| `GET /o/_runtime.js`, `/o/_filters.js` | The runtime module and the shared filters (the same file the server registers). |
+| `GET /o/_vendor/nunjucks-slim.min.js`, `/o/_vendor/idiomorph.js` | Vendored libraries. |
+| `GET /o/_preview/<id>/…` | Editor preview sessions: unsaved buffers layered over the saved files, served like `/o/<slug>/…`. Sessions expire after 10 minutes. |
+
+Every `/o/` response carries the overlay CSP and `Access-Control-Allow-Origin: *`. The CSP allows `'self'` plus inline scripts and styles, `https:` styles, fonts and images, and `data:` fonts and images. `OVERLAY_CSP_EXTRA` appends sources (`"connect-src https://api.example.com; img-src https://cdn.example.com"`).
+
+Errors: unknown slug or file → `404`. A template error → `500` with a plain error page and an `X-Overlay-Error` header holding URL-encoded JSON `{file, line, column, message}`.
+
+Serving reads only memory: overlays are cached at startup and on every write, and the data feed reads in-memory race state. A PostgreSQL outage leaves every `/o/` route working.
+
 ## Data feed
 
 `GET /o/_data?since=<dataVersion>`:
@@ -16,6 +38,55 @@
 The response is read-only and CORS-open (`Access-Control-Allow-Origin: *`).
 
 `dataVersion` advances at most 5 times a second, plus a 1 s heartbeat (so `meta.ageMs` and `meta.stale` stay current).
+
+## Live overlay runtime
+
+A live overlay (`live = true`) is rendered on the server first, so its first paint is correct before any script runs. The hub inserts these tags before `</body>`:
+
+```html
+<script type="application/json" id="iengineer-data">{…OverlayContext…}</script>
+<script src="/o/_vendor/nunjucks-slim.min.js"></script>
+<script src="/o/<slug>/_template.js"></script>
+<script type="module" src="/o/_runtime.js?base=/o/<slug>/&poll=<pollMs>&data=/o/_data&rev=<rev>"></script>
+```
+
+Non-live overlays get none of these. They render once, and OBS refreshes them only when the source reloads.
+
+**Polling protocol:**
+1. The runtime reads the initial context from `#iengineer-data` and takes `meta.dataVersion` as its `since`.
+2. Every `poll` ms (minimum 250) it requests `GET <data>?since=<version>`.
+   - `204`: nothing to do.
+   - `200`: store the new version, re-render `index.njk` in the browser and morph the new `<body>` into the page (idiomorph, `innerHTML` style). Elements keep their identity, so CSS animations and transitions carry on.
+   - An error or other status: set `data-iengineer-stale` on `<html>` and back off, doubling up to 5 s. The last rendered state stays on screen.
+3. After each morph, `data-iengineer-stale` follows `meta.stale` (no fresh telemetry for 2 s).
+4. Every 5 s it requests `<base>_version`. When `rev` differs from the page's, it reloads the page so saved files take effect.
+
+**Page script API:**
+- `addEventListener('iengineer:update', (e) => e.detail)`: fired on `window` after every morph; `detail` is the `OverlayContext`. This works regardless of script load order.
+- `window.iengineer.data`: the latest context.
+- `window.iengineer.on('update', fn)` / `.off('update', fn)`. `on` calls `fn` at once when data is already present.
+
+**Attributes:**
+- `data-iengineer-preserve="class style"` on an element: updates leave the listed attributes alone, so page scripts can own them (e.g. a rotating `.active` class).
+- `data-iengineer-stale` on `<html>`: present while the data is stale or the hub is unreachable. Style it with `[data-iengineer-stale] .tag { opacity: .5 }`.
+
+The runtime keeps its own `<script>` tags across morphs.
+
+## Template filters
+
+`apps/hub-server/src/overlays/filters.js` is one ESM module registered on the server and in the browser, so both render the same. Display helpers only (no enum translation). Missing or invalid input renders as `—`.
+
+| Filter | Example |
+| --- | --- |
+| `laptime` | `92.345` → `1:32.345` |
+| `duration` | `3725` → `1:02:05`, `125` → `2:05` |
+| `gap(digits=1)` | `1.234` → `+1.2`, `null` → `—` |
+| `fixed(digits=2)` | `3.4123` → `3.41` |
+| `ordinal` | `1` → `1st` |
+| `pos` | `1` → `P1` |
+| `initials` | `"Jane Driver"` → `J. Driver` |
+
+Nunjucks built-ins (`default`, `upper`, `round`, `first`, …) are available. Autoescape is on.
 
 ## Field reference
 

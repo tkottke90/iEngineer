@@ -7,7 +7,7 @@ This file is authoritative. When an instruction here conflicts with a user reque
 Two cooperating products in an npm-workspaces monorepo (TypeScript + Rust):
 
 - **Tauri client** (`apps/tauri-client`, racing PC): reads iRacing shared memory, shows a compact local view, publishes telemetry to Redis, and executes camera commands it receives over Redis Pub/Sub.
-- **Hub** (`apps/hub-server`, homelab): consumes telemetry, runs fuel/lap/pit analysis, persists sessions to PostgreSQL, and serves the live race-control dashboard that sends camera commands.
+- **Hub** (`apps/hub-server`, homelab): consumes telemetry, runs fuel/lap/pit analysis, persists sessions to PostgreSQL, and serves the live race-control dashboard that sends camera commands, plus stream overlays (Nunjucks templates over live data) for OBS.
 
 Redis is the only boundary between them. The browser never talks to Redis directly.
 
@@ -30,6 +30,7 @@ Cross-boundary behaviour is specified in `Docs/Specs/contracts/`. Read the relev
 - `redis-streams.md`: the telemetry streams, event payloads, wire encoding (SDK names, field per column), session key, freshness.
 - `camera.md`: `camera:command` / `camera:ack` / presence, the single-client assumption, hub outcomes.
 - `browser-feed.md`: the dashboard live loader, `DashboardDTO`, the camera action, static assets.
+- `overlays.md`: overlay URLs, the `/o/_data` feed, the browser runtime and its page API, the generated field reference. Design: `Docs/Specs/overlays.md`.
 
 Invariants:
 
@@ -50,6 +51,14 @@ Project specifics:
   - `/src/*` module requests are rewritten to `/@fs/…`;
   - the virtual client entry's deps are pre-bundled;
   - HMR runs on its own port (`HUB_HMR_PORT`, default 24678).
+- Overlays (`src/overlays/`, `src/pages/overlays/`):
+  - Serving is cache-first: `/o/*` reads the in-memory `OverlayStore` and race state, never PostgreSQL. Writes go to PostgreSQL first, then update the cache.
+  - Overlay routes live under the fixed `/o/` prefix; `_`-prefixed names are system routes, and slugs and paths can never start with `_`.
+  - `overlays/filters.js` is the one filter implementation, imported by the server renderer and served to the browser runtime. Change filters there only.
+  - The field catalogue in `packages/types/src/overlay-fields.ts` must match what `context-builder.ts` produces (a unit test checks). After changing it, run `npm run overlays:fields-doc`; CI fails on drift.
+  - `auth/guard.ts` is imported by `routes.ts`, so it reaches the client bundle: keep it free of server-only imports and load `auth/editor-request.ts` lazily.
+  - Match overlay errors with `isOverlayError` / `isRenderError`, never `instanceof`: after a dev SSR reload the `globalThis`-anchored store and renderer throw classes from the old module.
+  - Render Nunjucks with the callback API. The synchronous API throws include errors out of its task queue and crashes the process.
 - Migrations are `apps/hub-server/migrations/NNN_*.sql`, applied in order at startup and tracked in `_migrations`. Add a new file; never edit an applied one.
 
 ## Tauri client (Rust)

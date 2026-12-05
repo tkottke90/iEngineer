@@ -135,7 +135,8 @@ All overlay routes are fixed-prefix Hono routes in `src/api.ts` (hono-preact for
 | `GET /o/<slug>/` | Rendered `index.njk` (`text/html`) with the current `OverlayContext`. For live overlays the hub injects the runtime (§7) before `</body>`. |
 | `GET /o/<slug>/<path>` | The raw file, with a `Content-Type` from its extension and an `ETag` (content hash) plus `Cache-Control: no-cache`. `*.njk` files are not served raw (404). |
 | `GET /o/<slug>/_template.js` | Templates precompiled for the browser runtime (`nunjucks.precompileString`), cached by the overlay's combined file hash |
-| `GET /o/_runtime.js`, `/o/_vendor/*` | The runtime, the Nunjucks slim runtime and idiomorph (vendored from `node_modules`) |
+| `GET /o/<slug>/_version` | `{"rev"}`, the overlay's content hash; the runtime reloads the page when it changes |
+| `GET /o/_runtime.js`, `/o/_filters.js`, `/o/_vendor/*` | The runtime, the shared filters, the Nunjucks slim runtime and idiomorph (vendored from `node_modules`) |
 | `GET /o/_data?since=<dataVersion>` | `200 {"dataVersion", "data": OverlayContext}`, or `204` when nothing changed since `since` |
 | `GET /o/_data?source=sample` | Sample context. Its `dataVersion` advances on every request, so the preview animates. |
 | `GET /o/_preview/<id>/…` | An editor preview session (§9): unsaved buffers layered over the saved files, rendered and served like `/o/<slug>/…` |
@@ -153,10 +154,11 @@ A live overlay page is server-rendered on first load, so it is correct even befo
 ```html
 <script type="application/json" id="iengineer-data">{…initial context…}</script>
 <script src="/o/_vendor/nunjucks-slim.min.js"></script>
-<script src="/o/_vendor/idiomorph.min.js"></script>
 <script src="/o/<slug>/_template.js"></script>
-<script type="module" src="/o/_runtime.js" data-overlay="<slug>" data-poll-ms="1000"></script>
+<script type="module" src="/o/_runtime.js?base=/o/<slug>/&poll=1000&data=/o/_data&rev=<rev>"></script>
 ```
+
+The runtime module imports idiomorph and the shared filters itself. The full protocol (polling, reload on `rev` change, `data-iengineer-preserve`, the `iengineer:update` event) is in `Docs/Specs/contracts/overlays.md`.
 
 **What the runtime does:**
 1. Builds a browser Nunjucks environment from the precompiled templates and registers the shared filters.
@@ -232,7 +234,7 @@ hono-preact pages, all behind the secret guard (§10):
    - Autocomplete inside `{{ … }}` / `{% … %}` from the field catalogue.
    - Binary files show a preview and metadata only.
 3. **Preview:** an iframe at the overlay size, scaled to fit.
-   - **Unsaved edits are previewed.** The editor sends its buffers (debounced 300 ms) to a `previewOverlay` action. The action stores them in an in-memory preview session (10-minute TTL) and returns an id. The iframe loads `/o/_preview/<id>/`, which serves the preview session's buffers, falling back to the saved files, so relative URLs work exactly as in production.
+   - **Unsaved edits are previewed.** The editor sends its buffers (debounced 300 ms) to the editor's `preview` action. The action stores them in an in-memory preview session (10-minute TTL) and returns an id. The iframe loads `/o/_preview/<id>/`, which serves the preview session's buffers, falling back to the saved files, so relative URLs work exactly as in production.
    - The iframe is `sandbox="allow-scripts"`, **without** `allow-same-origin`, so preview code cannot call hub actions or read editor state.
    - **Controls:**
      - data source: **Live** (the session) or **Sample**;
