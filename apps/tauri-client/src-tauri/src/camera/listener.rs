@@ -195,6 +195,8 @@ mod tests {
     fn session() -> SessionInfo {
         SessionInfo {
             track_name: "Okayama".into(),
+            track_display_name: None,
+            track_config_name: None,
             session_type: "Race".into(),
             car_name: "MX-5".into(),
             wall_clock_time: "12:00:00".into(),
@@ -213,6 +215,7 @@ mod tests {
                 car_screen_name: "MX-5".into(),
                 is_spectator: false,
                 is_pace_car: false,
+                ..Default::default()
             }],
             camera_groups: vec![CameraGroup {
                 group_num: 9,

@@ -548,6 +548,8 @@ mod tests {
 
         let session = SessionInfo {
             track_name: "Watkins Glen Boot".into(),
+            track_display_name: None,
+            track_config_name: None,
             session_type: "Race".into(),
             car_name: "BMW M4 GT3".into(),
             wall_clock_time: "14:32:07".into(),

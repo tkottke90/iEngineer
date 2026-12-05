@@ -7,4 +7,20 @@ export type SessionDriver = { car_idx: number, user_name: string,
 /**
  * Display number as a string; leading zeros are significant ("007" ≠ "7").
  */
-car_number: string, team_name: string, car_class_id: number, car_class_short_name: string, car_screen_name: string, is_spectator: boolean, is_pace_car: boolean, };
+car_number: string, team_name: string, car_class_id: number, car_class_short_name: string, car_screen_name: string, is_spectator: boolean, is_pace_car: boolean, 
+/**
+ * v1.1 — DriverInfo.Drivers[].AbbrevName, e.g. "Driver, J".
+ */
+abbrev_name?: string, 
+/**
+ * v1.1 — IRating (absent for AI/pace car or when iRacing omits it).
+ */
+irating?: number, 
+/**
+ * v1.1 — LicString, display-ready, e.g. "A 3.41".
+ */
+license_string?: string, 
+/**
+ * v1.1 — LicSubLevel: safety rating × 100 (341 = 3.41).
+ */
+license_sub_level?: number, };

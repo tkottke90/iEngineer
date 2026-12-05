@@ -13,7 +13,15 @@ export type SessionEventPayload = { active: boolean,
 /**
  * Unix epoch milliseconds.
  */
-ts: number, track_name?: string, player_car_name?: string, player_car_idx?: number, session_type?: string, wall_clock_time?: string, 
+ts: number, track_name?: string, 
+/**
+ * v1.1 — WeekendInfo.TrackDisplayName.
+ */
+track_display_name?: string, 
+/**
+ * v1.1 — WeekendInfo.TrackConfigName.
+ */
+track_config_name?: string, player_car_name?: string, player_car_idx?: number, session_type?: string, wall_clock_time?: string, 
 /**
  * WeekendInfo.SessionID (0 offline).
  */

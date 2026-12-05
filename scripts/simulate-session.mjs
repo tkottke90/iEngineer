@@ -23,6 +23,8 @@
  *   --cars N            cars in the field [6]
  *   --sub-session ID    SubSessionID (0 = offline) [random]
  *   --end               send an inactive session event at the end [false]
+ *   --driver-swap-lap N after lap N the player's car is taken over by a second
+ *                       driver (new name, iRating, license) [0 = never]
  */
 import Redis from 'ioredis';
 
@@ -46,6 +48,7 @@ const raceTime = opt('race-time') ? Number(opt('race-time')) : null;
 const speed = Number(opt('speed', 10));
 const cars = Number(opt('cars', 6));
 const subSession = Number(opt('sub-session', Math.floor(Math.random() * 1e7)));
+const driverSwapLap = Number(opt('driver-swap-lap', 0));
 
 const LIVE_HZ = 60;
 const SESSION_EVERY = 4; // 15 Hz
@@ -59,17 +62,69 @@ function columns(obj) {
   ]);
 }
 
-const drivers = Array.from({ length: cars }, (_, i) => ({
-  car_idx: i,
-  user_name: i === 0 ? 'Sim Driver' : `Rival ${i}`,
-  car_number: i === 0 ? '7' : String(10 + i),
-  team_name: '',
-  car_class_id: 4029,
-  car_class_short_name: 'GT3',
-  car_screen_name: 'Sim Car GT3',
-  is_spectator: false,
-  is_pace_car: false,
-}));
+const LICENSES = ['A', 'B', 'C', 'D'];
+function rating(i) {
+  // Deterministic, varied ratings per car (v1.1 session-event fields).
+  const subLevel = 150 + ((i * 97) % 349); // 1.50 – 4.98
+  const cls = LICENSES[i % LICENSES.length];
+  return {
+    irating: 1200 + ((i * 613) % 3800),
+    license_string: `${cls} ${(subLevel / 100).toFixed(2)}`,
+    license_sub_level: subLevel,
+  };
+}
+
+const drivers = Array.from({ length: cars }, (_, i) => {
+  const name = i === 0 ? 'Sim Driver' : `Rival ${i}`;
+  return {
+    car_idx: i,
+    user_name: name,
+    abbrev_name: i === 0 ? 'Driver, S' : `${i}, Rival`,
+    car_number: i === 0 ? '7' : String(10 + i),
+    team_name: i === 0 ? 'Sim Racing Team' : '',
+    car_class_id: 4029,
+    car_class_short_name: 'GT3',
+    car_screen_name: 'Sim Car GT3',
+    is_spectator: false,
+    is_pace_car: false,
+    ...rating(i),
+  };
+});
+
+/** The player's car after a driver swap (same car, new driver). */
+const swapDriver = {
+  user_name: 'Relief Driver',
+  abbrev_name: 'Driver, R',
+  irating: 3125,
+  license_string: 'A 4.12',
+  license_sub_level: 412,
+};
+
+function sessionEvent() {
+  return JSON.stringify({
+    active: true,
+    ts: Date.now(),
+    track_name: 'simulated raceway',
+    track_display_name: 'Simulated Raceway',
+    track_config_name: 'Grand Prix',
+    player_car_name: 'Sim Car GT3',
+    player_car_idx: 0,
+    session_type: 'Race',
+    wall_clock_time: new Date().toTimeString().slice(0, 8),
+    session_id: subSession ? 1 : 0,
+    sub_session_id: subSession,
+    fuel_max_ltr: tank,
+    max_fuel_pct: 1,
+    drivers,
+    camera_groups: [
+      { group_num: 1, group_name: 'Nose' },
+      { group_num: 2, group_name: 'Gearbox' },
+      { group_num: 9, group_name: 'TV1' },
+      { group_num: 10, group_name: 'TV2' },
+      { group_num: 14, group_name: 'Chase' },
+    ],
+  });
+}
 
 async function main() {
   console.log(
@@ -81,32 +136,7 @@ async function main() {
     'payload',
     JSON.stringify({ status: 'Connected', ts: Date.now() }),
   );
-  await redis.xadd(
-    'iracing:events:session',
-    '*',
-    'payload',
-    JSON.stringify({
-      active: true,
-      ts: Date.now(),
-      track_name: 'Simulated Raceway',
-      player_car_name: 'Sim Car GT3',
-      player_car_idx: 0,
-      session_type: 'Race',
-      wall_clock_time: new Date().toTimeString().slice(0, 8),
-      session_id: subSession ? 1 : 0,
-      sub_session_id: subSession,
-      fuel_max_ltr: tank,
-      max_fuel_pct: 1,
-      drivers,
-      camera_groups: [
-        { group_num: 1, group_name: 'Nose' },
-        { group_num: 2, group_name: 'Gearbox' },
-        { group_num: 9, group_name: 'TV1' },
-        { group_num: 10, group_name: 'TV2' },
-        { group_num: 14, group_name: 'Chase' },
-      ],
-    }),
-  );
+  await redis.xadd('iracing:events:session', '*', 'payload', sessionEvent());
 
   const dt = 1 / LIVE_HZ;
   const stepsPerLap = Math.round(lapTime * LIVE_HZ);
@@ -207,6 +237,14 @@ async function main() {
     }
     lapCompleted++;
     console.log(`[sim] lap ${lap} done — fuel ${fuel.toFixed(2)} L${pitting ? ' (pit stop)' : ''}`);
+    if (lap === driverSwapLap) {
+      // iRacing publishes a session-info update when a team car changes driver.
+      Object.assign(drivers[0], swapDriver);
+      await redis.xadd('iracing:events:session', '*', 'payload', sessionEvent());
+      console.log(
+        `[sim] driver swap: ${swapDriver.user_name} takes over car #${drivers[0].car_number}`,
+      );
+    }
   }
   // Cross the final line so the last lap closes.
   await redis.xadd(

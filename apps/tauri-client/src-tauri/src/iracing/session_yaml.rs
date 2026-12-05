@@ -38,6 +38,19 @@ fn as_f32_lenient(v: Option<&Value>) -> Option<f32> {
     }
 }
 
+fn as_i32(v: Option<&Value>) -> Option<i32> {
+    match v? {
+        Value::Number(n) => n.as_i64().map(|n| n as i32),
+        Value::String(s) => s.trim().parse().ok(),
+        _ => None,
+    }
+}
+
+/// Non-empty trimmed string, else None.
+fn as_text(v: Option<&Value>) -> Option<String> {
+    as_string(v).map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
 fn as_bool_flag(v: Option<&Value>) -> bool {
     as_u32(v).map(|n| n != 0).unwrap_or(false)
 }
@@ -66,6 +79,10 @@ pub fn parse_session_info(yaml: &str, wall_clock_time: String) -> SessionInfo {
                             .unwrap_or_default(),
                         is_spectator: as_bool_flag(d.get("IsSpectator")),
                         is_pace_car: as_bool_flag(d.get("CarIsPaceCar")),
+                        abbrev_name: as_text(d.get("AbbrevName")),
+                        irating: as_i32(d.get("IRating")),
+                        license_string: as_text(d.get("LicString")),
+                        license_sub_level: as_i32(d.get("LicSubLevel")),
                     })
                 })
                 .collect()
@@ -95,6 +112,8 @@ pub fn parse_session_info(yaml: &str, wall_clock_time: String) -> SessionInfo {
 
     SessionInfo {
         track_name: as_string(get(&doc, &["WeekendInfo", "TrackName"])).unwrap_or_else(unknown),
+        track_display_name: as_text(get(&doc, &["WeekendInfo", "TrackDisplayName"])),
+        track_config_name: as_text(get(&doc, &["WeekendInfo", "TrackConfigName"])),
         session_type: as_string(get(&doc, &["WeekendInfo", "EventType"])).unwrap_or_else(unknown),
         car_name,
         wall_clock_time,
@@ -115,6 +134,8 @@ mod tests {
     const YAML: &str = r#"
 WeekendInfo:
  TrackName: sebring international
+ TrackDisplayName: Sebring International Raceway
+ TrackConfigName: International
  EventType: Race
  SessionID: 123456
  SubSessionID: 7890123
@@ -134,6 +155,10 @@ DriverInfo:
    CarIsPaceCar: 1
  - CarIdx: 1
    UserName: Jane Driver
+   AbbrevName: Driver, J
+   IRating: 2350
+   LicString: A 3.41
+   LicSubLevel: 341
    CarNumber: "007"
    TeamName: Jane Driver
    CarClassID: 4029
@@ -173,6 +198,21 @@ CameraInfo:
                 CameraGroup { group_num: 9, group_name: "TV1".into() },
             ]
         );
+    }
+
+    #[test]
+    fn parses_v1_1_driver_and_track_fields() {
+        let s = parse_session_info(YAML, "12:00:00".into());
+        assert_eq!(s.track_display_name.as_deref(), Some("Sebring International Raceway"));
+        assert_eq!(s.track_config_name.as_deref(), Some("International"));
+        let jane = &s.drivers[1];
+        assert_eq!(jane.abbrev_name.as_deref(), Some("Driver, J"));
+        assert_eq!(jane.irating, Some(2350));
+        assert_eq!(jane.license_string.as_deref(), Some("A 3.41"));
+        assert_eq!(jane.license_sub_level, Some(341));
+        // The pace car entry has none of them.
+        let pace = &s.drivers[0];
+        assert_eq!((pace.irating, pace.license_string.as_deref()), (None, None));
     }
 
     /// The player's car name comes from the DriverCarIdx entry, not Drivers[0]

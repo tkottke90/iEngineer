@@ -6,7 +6,19 @@ import type { SessionDriver } from "../../../../packages/types/src/generated/Ses
  * Session context parsed from the iRacing session YAML. Shown in the local UI
  * and carried (as `SessionEventPayload`) to the hub on `iracing:events:session`.
  */
-export type SessionInfo = { track_name: string, session_type: string, 
+export type SessionInfo = { 
+/**
+ * WeekendInfo.TrackName — iRacing's internal track id (e.g. "sebring international").
+ */
+track_name: string, 
+/**
+ * WeekendInfo.TrackDisplayName — human-readable name, if reported.
+ */
+track_display_name: string | null, 
+/**
+ * WeekendInfo.TrackConfigName — layout name, if the track has one.
+ */
+track_config_name: string | null, session_type: string, 
 /**
  * Player's car (CarScreenNameShort of the DriverCarIdx entry).
  */

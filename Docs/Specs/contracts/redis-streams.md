@@ -69,6 +69,8 @@ It is emitted whenever iRacing's session-info update counter changes, which can 
   "active": true,
   "ts": 1733400000123,
   "track_name": "sebring international",
+  "track_display_name": "Sebring International Raceway",
+  "track_config_name": "International",
   "player_car_name": "Porsche 911 GT3 R",
   "player_car_idx": 1,
   "session_type": "Race",
@@ -81,7 +83,8 @@ It is emitted whenever iRacing's session-info update counter changes, which can 
     {
       "car_idx": 1, "user_name": "Jane Driver", "car_number": "007", "team_name": "Jane Driver",
       "car_class_id": 4029, "car_class_short_name": "GT3", "car_screen_name": "Porsche 911 GT3 R",
-      "is_spectator": false, "is_pace_car": false
+      "is_spectator": false, "is_pace_car": false,
+      "abbrev_name": "Driver, J", "irating": 2350, "license_string": "A 3.41", "license_sub_level": 341
     }
   ],
   "camera_groups": [{ "group_num": 9, "group_name": "TV1" }]
@@ -90,6 +93,11 @@ It is emitted whenever iRacing's session-info update counter changes, which can 
 
 - **v0 fields:** `active`, `ts`, `track_name`, `player_car_name`, `player_car_idx`, `session_type`, `wall_clock_time`.
 - **v1 additions (additive):** `session_id`, `sub_session_id`, `fuel_max_ltr`, `max_fuel_pct`, `drivers`, `camera_groups`. Consumers must tolerate their absence, since an older client may send v0 only.
+- **v1.1 additions (additive, 2026-12):**
+  - `track_display_name` and `track_config_name` on the event;
+  - `abbrev_name`, `irating`, `license_string` and `license_sub_level` on each driver.
+
+  All come from the session YAML and are omitted when iRacing doesn't report them (e.g. pace car, AI). `license_sub_level` is the safety rating × 100 (`341` = 3.41). `license_string` is display-ready.
 - When `active` is false, the payload is exactly `{ "active": false, "ts": … }`.
 - `player_car_name` is the player's car (`DriverCarIdx`), not `Drivers[0]`.
 - `car_number` is a string. Leading zeros are significant to iRacing (`"007"` is not `"7"`).

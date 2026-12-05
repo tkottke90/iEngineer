@@ -43,6 +43,16 @@ pub struct SessionEventPayload {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub track_name: Option<String>,
+    /// v1.1 — WeekendInfo.TrackDisplayName.
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub track_display_name: Option<String>,
+    /// v1.1 — WeekendInfo.TrackConfigName.
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub track_config_name: Option<String>,
     #[serde(default)]
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -96,6 +106,8 @@ impl SessionEventPayload {
                 active: false,
                 ts,
                 track_name: None,
+                track_display_name: None,
+                track_config_name: None,
                 player_car_name: None,
                 player_car_idx: None,
                 session_type: None,
@@ -111,6 +123,8 @@ impl SessionEventPayload {
                 active: true,
                 ts,
                 track_name: Some(s.track_name.clone()),
+                track_display_name: s.track_display_name.clone(),
+                track_config_name: s.track_config_name.clone(),
                 player_car_name: Some(s.car_name.clone()),
                 player_car_idx: Some(s.player_car_idx),
                 session_type: Some(s.session_type.clone()),
@@ -140,6 +154,8 @@ mod tests {
     fn active_session_round_trips() {
         let info = SessionInfo {
             track_name: "Okayama".into(),
+            track_display_name: None,
+            track_config_name: None,
             session_type: "Race".into(),
             car_name: "MX-5".into(),
             wall_clock_time: "12:00:00".into(),

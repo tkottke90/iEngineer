@@ -15,10 +15,15 @@ pub enum ConnectionStatus {
 
 /// Session context parsed from the iRacing session YAML. Shown in the local UI
 /// and carried (as `SessionEventPayload`) to the hub on `iracing:events:session`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "apps/tauri-client/src/generated/")]
 pub struct SessionInfo {
+    /// WeekendInfo.TrackName — iRacing's internal track id (e.g. "sebring international").
     pub track_name: String,
+    /// WeekendInfo.TrackDisplayName — human-readable name, if reported.
+    pub track_display_name: Option<String>,
+    /// WeekendInfo.TrackConfigName — layout name, if the track has one.
+    pub track_config_name: Option<String>,
     pub session_type: String,
     /// Player's car (CarScreenNameShort of the DriverCarIdx entry).
     pub car_name: String,
@@ -39,7 +44,7 @@ pub struct SessionInfo {
 }
 
 /// One entry of DriverInfo.Drivers.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "packages/types/src/generated/")]
 pub struct SessionDriver {
     pub car_idx: u32,
@@ -52,6 +57,22 @@ pub struct SessionDriver {
     pub car_screen_name: String,
     pub is_spectator: bool,
     pub is_pace_car: bool,
+    /// v1.1 — DriverInfo.Drivers[].AbbrevName, e.g. "Driver, J".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub abbrev_name: Option<String>,
+    /// v1.1 — IRating (absent for AI/pace car or when iRacing omits it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub irating: Option<i32>,
+    /// v1.1 — LicString, display-ready, e.g. "A 3.41".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub license_string: Option<String>,
+    /// v1.1 — LicSubLevel: safety rating × 100 (341 = 3.41).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub license_sub_level: Option<i32>,
 }
 
 /// One entry of CameraInfo.Groups. Group numbers differ per track/session.
