@@ -6,8 +6,6 @@ const state: RaceState = {
   field: {},
   hero: null,
   signals: {
-    safeWindowOpen: false,
-    cutWindowOpen: false,
     pitWindowOpen: false,
     activeBattles: [],
   },

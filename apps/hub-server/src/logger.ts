@@ -17,9 +17,9 @@ try {
  * - File transports: JSON Lines — `logs/hub.jsonl` (all levels) and
  *   `logs/hub.error.jsonl` (errors only).
  *
- * Convention: keep the `[hub]` / `[engineer]` prefix in the message string and
+ * Convention: keep a `[hub]` / `[pipeline]` style prefix in the message string and
  * pass structured fields as the second argument, e.g.
- *   logger.info('[engineer] Alert enqueued', { alertType, tier, lapNumber })
+ *   logger.info('[hub] Lap completed', { sessionKey, lap })
  *
  * NOTE: do not use createChildLogger — it recurses infinitely in the current
  * package version (2.3.1).

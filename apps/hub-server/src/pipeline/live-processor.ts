@@ -5,11 +5,6 @@ import { publishEvent } from './event-bus.js';
 
 const tracer = trace.getTracer('hub-server');
 
-const G_MS2 = 9.80665; // 1g in m/s²
-const BRAKE_THRESHOLD = 0.05;
-const LATACCEL_LIMIT = 0.4;  // g
-const THROTTLE_MIN = 0.7;
-const SAFE_DISTANCE_M = 150;
 const INCIDENT_LONG_ACCEL_G = 3.0;
 const INCIDENT_SPEED_DROP_MS = 20;
 const INCIDENT_WINDOW_S = 0.5;
@@ -27,9 +22,7 @@ interface LiveTick {
 export class LiveProcessor {
   private commandConn: Redis;
   private eventCallback?: (type: string) => void;
-  private source: 'driver' | 'observer' = 'observer';
   private latestTick: LiveTick | null = null;
-  private brakeDistanceBuffer = 0;
   private intervalHandle?: ReturnType<typeof setInterval>;
   private lastTickMs = 0;
 
@@ -40,10 +33,6 @@ export class LiveProcessor {
   constructor(commandConn: Redis, eventCallback?: (type: string) => void) {
     this.commandConn = commandConn;
     this.eventCallback = eventCallback;
-  }
-
-  setSource(source: 'driver' | 'observer'): void {
-    this.source = source;
   }
 
   onLiveTelemetry(payload: string): void {
@@ -75,7 +64,6 @@ export class LiveProcessor {
     tracer.startActiveSpan('hub.live-processor.cycle', (span) => {
       try {
         this._tick(deltaTime_s);
-        span.setAttribute('safeWindowOpen', raceState.getSnapshot().signals.safeWindowOpen);
         span.setStatus({ code: SpanStatusCode.OK });
       } finally {
         span.end();
@@ -83,30 +71,10 @@ export class LiveProcessor {
     });
   }
 
-  private _tick(deltaTime_s: number): void {
+  private _tick(_deltaTime_s: number): void {
     const t = this.latestTick;
 
-    if (this.source === 'observer' || !t) {
-      raceState.updateSignals({ safeWindowOpen: false, cutWindowOpen: false });
-      return;
-    }
-
-    // FR-022: brake distance buffer
-    if (t.brake > BRAKE_THRESHOLD) {
-      this.brakeDistanceBuffer = 0;
-    } else {
-      // speed is in m/s (iRacing SDK Speed field)
-      this.brakeDistanceBuffer += t.speed * deltaTime_s;
-    }
-
-    // FR-021: three conditions
-    const latAccelOk = Math.abs(t.latAccel) < LATACCEL_LIMIT;
-    const throttleOk = t.throttle > THROTTLE_MIN;
-    const distanceOk = this.brakeDistanceBuffer >= SAFE_DISTANCE_M;
-
-    const safeWindowOpen = latAccelOk && throttleOk && distanceOk;
-    // cutWindowOpen is a stub = safeWindowOpen until M6
-    raceState.updateSignals({ safeWindowOpen, cutWindowOpen: safeWindowOpen });
+    if (!t) return;
 
     // FR-031: incident detection (|LongAccel| > 3g then speed drop > 20 m/s within 0.5s)
     const longAccelG = Math.abs(t.longAccel);

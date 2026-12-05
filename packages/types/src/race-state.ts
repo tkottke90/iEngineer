@@ -87,7 +87,6 @@ export interface HeroState extends CarState {
   incidentCount: number;
   lapDeltaToBest: number;
   lapCurrentTime: number;
-  safeWindowOpen: boolean;
 }
 
 export interface ActiveBattle {
@@ -96,8 +95,6 @@ export interface ActiveBattle {
 }
 
 export interface DerivedSignals {
-  safeWindowOpen: boolean;
-  cutWindowOpen: boolean;
   activeBattles: ActiveBattle[];
   pitWindowOpen: boolean;
 }

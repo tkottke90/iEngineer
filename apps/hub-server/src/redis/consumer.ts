@@ -13,9 +13,18 @@ const GROUPS = {
   live: 'hub:live-processor',
   session: 'hub:session-processor',
   sessionEvent: 'hub:session-event-processor',
-  racingEngineer: 'hub:racing-engineer',
-  streamEngineer: 'hub:stream-engineer',
 } as const;
+
+/**
+ * Consumer groups created by pre-reset releases for the Racing/Stream Engineer.
+ * Nothing reads them any more; they are destroyed on startup so stale groups
+ * don't linger on the telemetry streams.
+ */
+const LEGACY_GROUPS: ReadonlyArray<{ stream: string; group: string }> = [
+  { stream: STREAMS.session, group: 'hub:racing-engineer' },
+  { stream: STREAMS.live, group: 'hub:racing-engineer' },
+  { stream: STREAMS.live, group: 'hub:stream-engineer' },
+];
 
 async function xgroupCreate(redis: Redis, stream: string, group: string): Promise<void> {
   try {
@@ -31,10 +40,10 @@ export async function setupConsumerGroups(redis: Redis): Promise<void> {
   await xgroupCreate(redis, STREAMS.live, GROUPS.live);
   await xgroupCreate(redis, STREAMS.session, GROUPS.session);
   await xgroupCreate(redis, STREAMS.sessionEvent, GROUPS.sessionEvent);
-  // Downstream groups for M4 and M6 (FR-004)
-  await xgroupCreate(redis, STREAMS.session, GROUPS.racingEngineer);
-  await xgroupCreate(redis, STREAMS.live, GROUPS.racingEngineer);
-  await xgroupCreate(redis, STREAMS.live, GROUPS.streamEngineer);
+  for (const { stream, group } of LEGACY_GROUPS) {
+    // Returns 0 when the group doesn't exist; never throws for a missing group.
+    await redis.xgroup('DESTROY', stream, group).catch(() => 0);
+  }
   logger.info('[hub] Consumer groups created', { groups: Object.values(GROUPS) });
 }
 

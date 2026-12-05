@@ -1,5 +1,5 @@
 import type Redis from 'ioredis';
-import type { CarState, HeroState, SessionState } from '@iracing-engineer/types';
+import type { CarState, HeroState, SessionPhase, SessionState } from '@iracing-engineer/types';
 import { SessionFlags } from '@iracing-engineer/types';
 import * as raceState from '../state/race-state.js';
 import { publishEvent } from './event-bus.js';
@@ -303,7 +303,6 @@ export class SessionProcessor {
         incidentCount: (data.incidentCount as number) ?? 0,
         lapDeltaToBest: (data.lapDeltaToBestLap_DD as number) ?? 0,
         lapCurrentTime: (data.lapCurrentLapTime as number) ?? 0,
-        safeWindowOpen: raceState.getSnapshot().signals.safeWindowOpen,
       } as HeroState);
 
       // Update fuel model context
@@ -358,7 +357,7 @@ export class SessionProcessor {
     }
   }
 
-  private _derivePhase(current: string, flags: number): string {
+  private _derivePhase(current: SessionPhase, flags: number): SessionPhase {
     switch (current) {
       case 'PreSession':
         if (flags & (SessionFlags.startGo | SessionFlags.startReady)) return 'Formation';

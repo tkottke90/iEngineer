@@ -105,7 +105,7 @@ export class GapModelEngine {
         if (state.battleStatus !== 'resolved' && state.battleStatus !== 'battle') {
           if (closingRate > 0 && gapSeconds > BATTLE_GAP) {
             state.battleStatus = 'closing';
-          } else if (gapSeconds > RESOLVE_GAP && state.battleStatus !== 'resolved') {
+          } else if (gapSeconds > RESOLVE_GAP) {
             state.battleStatus = prevStatus === 'resolved' ? 'resolved' : 'open';
           }
         }
