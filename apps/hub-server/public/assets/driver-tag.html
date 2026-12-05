@@ -1,0 +1,107 @@
+
+<!DOCTYPE html>
+<html lang="en" class="wsu-overlay">
+<head>
+<meta charset="UTF-8">
+<title>WSU Driver Tag</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Barlow:wght@400;500&display=swap">
+<link rel="stylesheet" href="./wsu.style.css">
+</head>
+<body>
+<div class="wsu-driver-tag">
+
+<div class="wsu-header">
+  <div class="wsu-brand">
+    <svg viewBox="0 0 140 140" aria-hidden="true">
+      <polygon points="134,70 102,125 38,125 6,70 38,15 102,15" fill="none" stroke="#EFD41F" stroke-width="5"/>
+      <g transform="translate(41,84) scale(0.48,-0.48)">
+        <path d="M2 4 L30 4 L30 8 L2 8 Z" fill="#EFD41F"/>
+        <path d="M18 8 L22 8 L22 14 L18 14 Z" fill="#EFD41F"/>
+        <path d="M4 27 L4 16 L56 14 L62 13 C64 6 78 6 84 11 L88 13 C94 9 102 9 106 13 L112 15 C116 17 118 20 118 24 L118 28 L4 28 Z" fill="#EFD41F"/>
+        <path d="M62 13 L38 14 L62 6 Z" fill="#EFD41F"/>
+        <circle cx="24" cy="28" r="8" fill="#0D0F12" stroke="#F2F1ED" stroke-width="4"/>
+        <circle cx="98" cy="28" r="8" fill="#0D0F12" stroke="#F2F1ED" stroke-width="4"/>
+      </g>
+    </svg>
+    <span class="wsu-wordmark">WRONG SIDE <span class="up">UP</span></span>
+  </div>
+  <div class="wsu-header-title">Now driving</div>
+</div>
+<div class="wsu-ground-line">
+  <svg viewBox="0 0 122 40" aria-hidden="true">
+    <g transform="translate(2,38) scale(0.9,-0.9)">
+      <path d="M2 4 L30 4 L30 8 L2 8 Z" fill="#EFD41F"/>
+      <path d="M18 8 L22 8 L22 14 L18 14 Z" fill="#EFD41F"/>
+      <path d="M4 27 L4 16 L56 14 L62 13 C64 6 78 6 84 11 L88 13 C94 9 102 9 106 13 L112 15 C116 17 118 20 118 24 L118 28 L4 28 Z" fill="#EFD41F"/>
+      <path d="M62 13 L38 14 L62 6 Z" fill="#EFD41F"/>
+      <circle cx="24" cy="28" r="8" fill="#0D0F12" stroke="#F2F1ED" stroke-width="4"/>
+      <circle cx="98" cy="28" r="8" fill="#0D0F12" stroke="#F2F1ED" stroke-width="4"/>
+    </g>
+  </svg>
+</div>
+
+  <main class="wsu-tag-row">
+    <span class="wsu-tag-name" id="driver-name">T. Kottke</span>
+    <div class="wsu-tag-stats" id="driver-stats-container">
+      
+      <span class="driver-stat" data-stat="license">iR <span class="num">1758</span> · <span class="num">A 1.01</span></span>
+      
+      <span class="driver-stat" data-stat="incidents">Incidents <span class="num">4</span> / <span class="num">26</span></span>
+      
+    </div>
+  </main>
+</div>
+
+<script>
+  // --- Stat rotation ------------------------------------------------------
+  const ROTATE_MS = 10000;
+  const statEls = Array.from(document.querySelectorAll('.driver-stat'));
+  let current = 0;
+  function showStat(i) {
+    statEls.forEach((el, idx) => el.classList.toggle('active', idx === i));
+  }
+  if (statEls.length) {
+    showStat(0);
+    if (statEls.length > 1) {
+      setInterval(() => {
+        current = (current + 1) % statEls.length;
+        showStat(current);
+      }, ROTATE_MS);
+    }
+  }
+
+  // --- Live driver data ---------------------------------------------------
+  const API_URL = 'http://localhost:9000/api/driver';
+  const POLL_MS = 5000;
+
+  async function updateDriverData() {
+    try {
+      const response = await fetch(API_URL);
+      if (!response.ok) return;              // fail quietly on stream
+      const data = await response.json();
+
+      const nameEl = document.getElementById('driver-name');
+      if (nameEl && data.driver_name) nameEl.textContent = data.driver_name;
+
+      const licenseEl = document.querySelector('[data-stat="license"]');
+      if (licenseEl && data.driver_irating && data.driver_license) {
+        licenseEl.innerHTML =
+          `iR <span class="num">${data.driver_irating}</span> · <span class="num">${data.driver_license}</span>`;
+      }
+
+      const incidentsEl = document.querySelector('[data-stat="incidents"]');
+      if (incidentsEl && data.driver_incidents !== undefined && data.team_incidents !== undefined) {
+        incidentsEl.innerHTML =
+          `Incidents <span class="num">${data.driver_incidents}</span> / <span class="num">${data.team_incidents}</span>`;
+      }
+    } catch (error) {
+      console.error('Failed to fetch driver data:', error);   // console only
+    }
+  }
+
+  updateDriverData();
+  setInterval(updateDriverData, POLL_MS);
+</script>
+</body>
+</html>
