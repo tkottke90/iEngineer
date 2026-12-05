@@ -6,3 +6,4 @@ pocs/
 .claude/
 .specify/
 **/src/generated/
+Docs/Specs/contracts/overlays.md

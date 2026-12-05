@@ -73,6 +73,8 @@ export interface CarState {
   lastPitLap: number | null;
   lapsSinceLastPit: number | null;
   estimatedPitDuration: number | null;
+  /** Pit-road entries this session. */
+  pitStops: number;
 }
 
 export interface HeroState extends CarState {

@@ -41,6 +41,7 @@ function emptyCarState(carIdx: number, info: DriverInfo): CarState {
     lastPitLap: null,
     lapsSinceLastPit: null,
     estimatedPitDuration: null,
+    pitStops: 0,
   };
 }
 
@@ -153,11 +154,13 @@ export class SessionProcessor {
       const newOnPit = onPitRoads[carIdx] ?? car.onPitRoad;
       const newPos = positions[carIdx] ?? car.position;
       let { pitEntryTime, pitExitTime, lastPitLap, estimatedPitDuration } = car;
+      let pitStops = car.pitStops ?? 0;
 
       const prevPit = this.prevOnPitRoad[carIdx];
       if (prevPit !== undefined && newOnPit && !prevPit) {
         pitEntryTime = sessionTime;
         lastPitLap = newLap;
+        pitStops += 1;
         await emit(
           isHero ? 'hero:pit_entry' : 'competitor:pit_entry',
           newLap,
@@ -205,6 +208,7 @@ export class SessionProcessor {
         pitExitTime,
         lastPitLap,
         estimatedPitDuration,
+        pitStops,
       });
     }
 

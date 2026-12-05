@@ -20,7 +20,8 @@
     "stack:up": "docker compose --env-file .env -f infra/docker-compose.yml up -d --build",
     "stack:down": "docker compose --env-file .env -f infra/docker-compose.yml down",
     "sim": "node scripts/simulate-session.mjs",
-    "sim:camera-client": "node scripts/fake-camera-client.mjs"
+    "sim:camera-client": "node scripts/fake-camera-client.mjs",
+    "overlays:fields-doc": "npm run build -w packages/types && node scripts/gen-overlay-fields-doc.mjs"
   },
   "devDependencies": {
     "eslint": "10.5.0",

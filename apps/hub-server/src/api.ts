@@ -7,6 +7,7 @@ import { createCommandConnection } from './redis/client.js';
 import { ensurePipelineStarted } from './server/bootstrap.js';
 import { healthReport } from './server/health.js';
 import { getRuntime } from './server/runtime.js';
+import { readSample } from './overlays/data-feed.js';
 
 // The built server entry imports this module, so this starts the pipeline in
 // production. In dev the Vite plugin calls it too; it is idempotent.
@@ -38,6 +39,26 @@ if (STATIC_ROOT) {
 app.get('/healthz', async (c) => {
   const report = await healthReport();
   return c.json(report, report.redis === 'down' ? 503 : 200);
+});
+
+// Overlay data feed for the polling runtime (Docs/Specs/overlays.md §6–7).
+// Read-only and LAN-public; CORS-open because the editor's sandboxed preview
+// frame has an opaque origin. 204 = unchanged since `since`.
+app.get('/o/_data', (c) => {
+  c.header('Access-Control-Allow-Origin', '*');
+  c.header('Cache-Control', 'no-store');
+  const sinceRaw = c.req.query('since');
+  const since = sinceRaw !== undefined && /^\d+$/.test(sinceRaw) ? Number(sinceRaw) : null;
+  let res;
+  if (c.req.query('source') === 'sample') {
+    res = readSample(since);
+  } else {
+    const rt = getRuntime();
+    if (!rt) return c.json({ error: 'pipeline not started' }, 503);
+    res = rt.overlayFeed.read(since);
+  }
+  if (res.body === null) return c.body(null, 204);
+  return c.body(res.body, 200, { 'Content-Type': 'application/json; charset=utf-8' });
 });
 
 app.get('/api/strategy', (c) => {

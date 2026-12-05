@@ -15,6 +15,8 @@ import { getTelemetryState } from './state/telemetry-store.js';
 import { setRuntime, getRuntime } from './server/runtime.js';
 import { CameraService } from './camera/camera-service.js';
 import { createDashboardNotifier, publishDashboard } from './realtime/channels.js';
+import { OverlayDataFeed } from './overlays/data-feed.js';
+import { getSnapshot } from './state/race-state.js';
 import { logger } from './logger.js';
 
 function envNumber(name: string, fallback: number): number {
@@ -49,7 +51,15 @@ export async function startPipeline(): Promise<void> {
   });
 
   // Realtime: coalesce pipeline changes into dashboard pushes.
+  // Overlay data: versioned at the same coalesced rate as the dashboard.
+  const overlayFeed = new OverlayDataFeed(() => ({
+    telemetry: getTelemetryState(),
+    race: getSnapshot(),
+    strategy: pipeline.strategy.snapshot(),
+  }));
+
   const notifier = createDashboardNotifier(() => {
+    overlayFeed.bump();
     try {
       publishDashboard();
     } catch (err) {
@@ -70,6 +80,7 @@ export async function startPipeline(): Promise<void> {
     pipeline,
     persistence,
     camera,
+    overlayFeed,
     commandConn,
     migrations: { state: 'pending', error: null, applied: [] },
     onChange: (l) => {

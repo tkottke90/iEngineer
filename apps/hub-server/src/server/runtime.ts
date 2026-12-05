@@ -2,6 +2,7 @@ import type Redis from 'ioredis';
 import type { HubPipeline, ChangeReason } from '../pipeline/hub-pipeline.js';
 import type { PersistenceQueue } from '../persistence/queue.js';
 import type { CameraService } from '../camera/camera-service.js';
+import type { OverlayDataFeed } from '../overlays/data-feed.js';
 
 /**
  * Process-wide handles to the running pipeline, shared with HTTP routes and
@@ -12,6 +13,7 @@ export interface HubRuntime {
   pipeline: HubPipeline;
   persistence: PersistenceQueue;
   camera: CameraService;
+  overlayFeed: OverlayDataFeed;
   commandConn: Redis;
   migrations: { state: 'pending' | 'ok' | 'failed'; error: string | null; applied: string[] };
   /** Subscribe to pipeline changes; returns an unsubscribe function. */

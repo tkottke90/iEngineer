@@ -94,6 +94,9 @@ jobs:
           npm run build -w packages/types -w packages/ui
           npm run build -w apps/hub-server -w apps/tauri-client
 
+      - name: Overlay field reference is up to date
+        run: node scripts/gen-overlay-fields-doc.mjs --check
+
       - name: Typecheck
         run: npm run typecheck
 

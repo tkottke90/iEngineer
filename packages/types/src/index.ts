@@ -7,3 +7,5 @@ export * from './contracts.js';
 export * from './camera.js';
 export * from './analysis.js';
 export * from './dashboard.js';
+export * from './overlay-context.js';
+export * from './overlay-fields.js';
