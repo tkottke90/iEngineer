@@ -46,6 +46,10 @@ Project specifics:
 - `src/api.ts` is the custom Hono app: `/healthz`, `/api/*` and static `public/` files. Importing it starts the pipeline (`src/server/bootstrap.ts`); in dev the Vite plugin starts it through the SSR module graph.
 - State shared between the pipeline and page loaders is anchored on `globalThis` (`state/`, `server/runtime.ts`), because Vite dev can load them through different module graphs.
 - Realtime updates use a live loader on the `dashboard` signal channel (`src/realtime/channels.ts`). Publish through the throttled notifier; do not publish per telemetry frame.
+- `vite.config.ts` carries three dev-only workarounds for hono-preact 0.8.0. Keep them until the framework fixes these:
+  - `/src/*` module requests are rewritten to `/@fs/…`;
+  - the virtual client entry's deps are pre-bundled;
+  - HMR runs on its own port (`HUB_HMR_PORT`, default 24678).
 - Migrations are `apps/hub-server/migrations/NNN_*.sql`, applied in order at startup and tracked in `_migrations`. Add a new file; never edit an applied one.
 
 ## Tauri client (Rust)
