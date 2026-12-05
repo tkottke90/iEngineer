@@ -18,6 +18,13 @@ export class TireModelEngine {
     this.compound = newCompound;
   }
 
+  /** New session: forget the stint. */
+  reset(): void {
+    this.stintLaps = [];
+    this.lapAge = 0;
+    this.compound = 'Unknown';
+  }
+
   getSnapshot(): TireModel {
     const trend = this._trend();
     const signal = this._classify(trend);

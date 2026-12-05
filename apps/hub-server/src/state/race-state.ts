@@ -1,15 +1,34 @@
 import type Redis from 'ioredis';
 import type { RaceState, SessionState, CarState, HeroState, DerivedSignals } from '@iracing-engineer/types';
 
-const state: RaceState = {
-  session: null as unknown as SessionState,
-  field: {},
-  hero: null,
-  signals: {
-    pitWindowOpen: false,
-    activeBattles: [],
-  },
-};
+function initial(): RaceState {
+  return {
+    session: null as unknown as SessionState,
+    field: {},
+    hero: null,
+    signals: {
+      pitWindowOpen: false,
+      activeBattles: [],
+    },
+  };
+}
+
+// Anchored on globalThis so the pipeline and page loaders share one instance
+// even when Vite dev loads them through different module graphs.
+const KEY = Symbol.for('iracing-engineer.race-state');
+type G = typeof globalThis & { [KEY]?: RaceState };
+const g = globalThis as G;
+if (!g[KEY]) g[KEY] = initial();
+const state: RaceState = g[KEY]!;
+
+/** Clear field, hero and signals (new session). The session is set separately. */
+export function resetRaceState(): void {
+  const fresh = initial();
+  state.session = fresh.session;
+  state.field = fresh.field;
+  state.hero = fresh.hero;
+  state.signals = fresh.signals;
+}
 
 export function setSession(session: SessionState): void {
   state.session = session;

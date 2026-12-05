@@ -1,45 +1,38 @@
 import { describe, it } from 'mocha';
 import { expect } from 'chai';
 import { LiveProcessor } from '../../../src/pipeline/live-processor.js';
+import { liveFrame } from '../analysis/sim.js';
 
 function mockRedis() {
   return { setex: async () => {}, publish: async () => 0, lpush: async () => 1, ltrim: async () => {}, expire: async () => {}, xack: async () => 1 } as any;
 }
 
-function makeLiveTick(overrides: Record<string, number | boolean> = {}): string {
-  return JSON.stringify({
-    brake: 0,
-    throttle: 0.9,
-    latAccel: 0.1,
-    longAccel: 0.05,
-    speed: 50,
-    lapDistPct: 0.5,
-    sessionTime: 100,
-    ...overrides,
-  });
-}
+// iRacing reports LongAccel in m/s²: 40 m/s² ≈ 4.1 g.
+const SPIKE = -40;
 
 describe('LiveProcessor (incident detection)', () => {
-  it('FR-031: hero:incident emitted when |LongAccel| > 3g then speed drop > 20 m/s within 0.5s', () => {
+  it('emits hero:incident when |LongAccel| > 3 g is followed by a > 20 m/s speed drop within 0.5 s', () => {
     const incidents: string[] = [];
-    const procInc = new LiveProcessor(mockRedis(), (type) => incidents.push(type));
+    const proc = new LiveProcessor(mockRedis(), (type) => incidents.push(type));
+    proc.onFrame(liveFrame({ ts: 1, sessionTime: 100, longAccel: SPIKE, speed: 50 }));
+    proc.onFrame(liveFrame({ ts: 2, sessionTime: 100.2, longAccel: -5, speed: 28 }));
+    expect(incidents).to.deep.equal(['hero:incident']);
+  });
 
-    // High LongAccel spike (> 3g = 29.4 m/s²)
-    procInc.onLiveTelemetry(makeLiveTick({ longAccel: -4.0, speed: 50 }));
-    procInc.tick(1 / 60);
-    // Speed drops > 20 m/s within 0.5s
-    procInc.onLiveTelemetry(makeLiveTick({ longAccel: -0.5, speed: 28 })); // dropped 22 m/s
-    procInc.tick(1 / 60);
+  it('does not emit without a speed drop, or when the drop comes too late', () => {
+    const incidents: string[] = [];
+    const proc = new LiveProcessor(mockRedis(), (type) => incidents.push(type));
+    proc.onFrame(liveFrame({ ts: 1, sessionTime: 100, longAccel: SPIKE, speed: 50 }));
+    proc.onFrame(liveFrame({ ts: 2, sessionTime: 100.2, longAccel: -5, speed: 48 }));
+    proc.onFrame(liveFrame({ ts: 3, sessionTime: 101, longAccel: -5, speed: 20 }));
+    expect(incidents).to.deep.equal([]);
+  });
 
-    expect(incidents).to.include('hero:incident');
-
-    // No event when only LongAccel condition without speed drop
-    const incidents2: string[] = [];
-    const procInc2 = new LiveProcessor(mockRedis(), (type) => incidents2.push(type));
-    procInc2.onLiveTelemetry(makeLiveTick({ longAccel: -4.0, speed: 50 }));
-    procInc2.tick(1 / 60);
-    procInc2.onLiveTelemetry(makeLiveTick({ longAccel: -0.5, speed: 48 })); // speed barely dropped
-    procInc2.tick(1 / 60);
-    expect(incidents2).to.not.include('hero:incident');
+  it('treats 4 m/s² (0.4 g) as normal braking', () => {
+    const incidents: string[] = [];
+    const proc = new LiveProcessor(mockRedis(), (type) => incidents.push(type));
+    proc.onFrame(liveFrame({ ts: 1, sessionTime: 100, longAccel: -4, speed: 50 }));
+    proc.onFrame(liveFrame({ ts: 2, sessionTime: 100.2, longAccel: -4, speed: 25 }));
+    expect(incidents).to.deep.equal([]);
   });
 });

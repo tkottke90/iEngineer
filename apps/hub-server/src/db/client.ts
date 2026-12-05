@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import pg from 'pg';
@@ -6,11 +6,27 @@ import type { Pool } from 'pg';
 import { logger } from '../logger.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-// migrations/ lives at apps/hub-server/migrations, two levels up from src/db/
-const MIGRATIONS_DIR = join(__dirname, '..', '..', 'migrations');
+
+/**
+ * Locate apps/hub-server/migrations from wherever this module runs:
+ * MIGRATIONS_DIR (explicit), src/db/ (dev, tests), dist/server/ (built), or the
+ * working directory (repo root or the hub package / container WORKDIR).
+ */
+export function resolveMigrationsDir(): string {
+  const candidates = [
+    process.env.MIGRATIONS_DIR,
+    join(__dirname, '..', '..', 'migrations'),
+    join(__dirname, '..', 'migrations'),
+    join(process.cwd(), 'migrations'),
+    join(process.cwd(), 'apps', 'hub-server', 'migrations'),
+  ].filter((p): p is string => Boolean(p));
+  const found = candidates.find((p) => existsSync(p));
+  if (!found) throw new Error(`migrations directory not found (tried: ${candidates.join(', ')})`);
+  return found;
+}
 
 // Anchor the pool on globalThis so Vite dev SSR module duplication still shares a
-// single pool (mirrors audio-store.ts). Connection comes from DATABASE_URL, else
+// single pool . Connection comes from DATABASE_URL, else
 // pg's discrete PG* env-var defaults.
 const GLOBAL_KEY = Symbol.for('iracing-engineer.pg-pool');
 type GlobalWithPool = typeof globalThis & { [GLOBAL_KEY]?: Pool | null };
@@ -18,9 +34,17 @@ type GlobalWithPool = typeof globalThis & { [GLOBAL_KEY]?: Pool | null };
 export function getPool(): Pool {
   const g = globalThis as GlobalWithPool;
   if (!g[GLOBAL_KEY]) {
-    g[GLOBAL_KEY] = new pg.Pool(
-      process.env.DATABASE_URL ? { connectionString: process.env.DATABASE_URL } : {},
-    );
+    const pool = new pg.Pool({
+      ...(process.env.DATABASE_URL ? { connectionString: process.env.DATABASE_URL } : {}),
+      // Fail fast when PostgreSQL is down instead of queueing forever; the
+      // persistence queue retries on its own schedule.
+      connectionTimeoutMillis: 3_000,
+      statement_timeout: 10_000,
+      max: 5,
+    });
+    // An idle client erroring (e.g. the server restarted) must not crash the hub.
+    pool.on('error', (err) => logger.warn('[hub] PostgreSQL pool error', { error: String(err) }));
+    g[GLOBAL_KEY] = pool;
   }
   return g[GLOBAL_KEY]!;
 }
@@ -41,7 +65,7 @@ export async function closePool(): Promise<void> {
  */
 export async function runMigrations(
   pool: Pool = getPool(),
-  dir: string = MIGRATIONS_DIR,
+  dir: string = resolveMigrationsDir(),
 ): Promise<string[]> {
   await pool.query(
     'CREATE TABLE IF NOT EXISTS _migrations (filename TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())',

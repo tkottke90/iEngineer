@@ -1,7 +1,8 @@
 import { describe, it, beforeEach } from 'mocha';
 import { expect } from 'chai';
+import type { SessionEvent } from '@iracing-engineer/types';
 import { SessionEventProcessor } from '../../../src/pipeline/session-event-processor.js';
-import { FuelModelEngine } from '../../../src/models/fuel-model.js';
+import type { DriverInfo } from '../../../src/pipeline/session-processor.js';
 import * as raceState from '../../../src/state/race-state.js';
 
 function mockRedis(publishedEvents: unknown[]) {
@@ -11,12 +12,11 @@ function mockRedis(publishedEvents: unknown[]) {
     lpush: async () => 1,
     ltrim: async () => {},
     expire: async () => {},
-    xack: async () => 1,
   } as any;
 }
 
-function activeSessionPayload(overrides: Record<string, unknown> = {}): string {
-  return JSON.stringify({
+function activeEvent(overrides: Partial<SessionEvent> = {}): SessionEvent {
+  return {
     active: true,
     ts: 1719619200000,
     track_name: 'Watkins Glen Boot',
@@ -24,77 +24,59 @@ function activeSessionPayload(overrides: Record<string, unknown> = {}): string {
     player_car_idx: 3,
     session_type: 'Race',
     wall_clock_time: '14:00:00',
+    sub_session_id: 555,
+    drivers: [
+      { car_idx: 0, user_name: 'Pace Car', car_number: '0', team_name: '', car_class_id: 11, car_class_short_name: '', car_screen_name: '', is_spectator: false, is_pace_car: true },
+      { car_idx: 3, user_name: 'Jane', car_number: '007', team_name: 'Team J', car_class_id: 4029, car_class_short_name: 'GT3', car_screen_name: 'BMW', is_spectator: false, is_pace_car: false },
+    ],
     ...overrides,
-  });
+  };
 }
 
 describe('SessionEventProcessor', () => {
-  let published: unknown[];
-  let redis: any;
+  let published: any[];
+  let seeded: DriverInfo[][];
+  let proc: SessionEventProcessor;
 
   beforeEach(() => {
     published = [];
-    redis = mockRedis(published);
-    // Reset race state
-    raceState.setSession(null as any);
-    raceState.setHeroState(null);
+    seeded = [];
+    raceState.resetRaceState();
+    proc = new SessionEventProcessor(mockRedis(published), (d) => seeded.push(d));
   });
 
-  it('FR-030: source:upgraded emitted and FuelModel transitions Level 3 → Level 1 when session arrives active=true from observer', async () => {
-    const fuel = new FuelModelEngine({ windowSize: 5 });
-    const proc = new SessionEventProcessor(redis, fuel);
-
-    // Force racing phase in state
-    raceState.setSession({ sessionId: '1719619200000', trackName: '', sessionPhase: 'Racing', sessionType: 'Race', lapsTotal: null, lapsRemaining: null, timeRemaining: null, flags: 0, weather: { tempCelsius: 0, humidity: 0, windSpeedMs: 0, skies: '' }, sessionStartWallClock: 0, trackLengthMeters: 0, playerCarIdx: null } as any);
-
-    await proc.onSessionEvent(activeSessionPayload({ player_car_idx: 3 }));
-
-    const upgradeEvent = (published as any[]).find((e: any) => e.type === 'source:upgraded');
-    expect(upgradeEvent).to.exist;
-    expect(upgradeEvent.payload.previousSource).to.equal('observer');
-    expect(upgradeEvent.payload.newSource).to.equal('driver');
+  it('sets the session under the tracker key and seeds the field without the pace car', async () => {
+    await proc.apply(activeEvent(), '555:0');
+    const s = raceState.getSnapshot().session;
+    expect(s.sessionId).to.equal('555:0');
+    expect(s.trackName).to.equal('Watkins Glen Boot');
+    expect(s.playerCarIdx).to.equal(3);
+    expect(seeded).to.have.length(1);
+    expect(seeded[0].map((d) => d.carNumber)).to.deep.equal(['007']);
   });
 
-  it('FR-002: sessionPhase set to "PostRace" and playerCarIdx null when active=false; phase_change includes from/to', async () => {
-    const proc = new SessionEventProcessor(redis);
-    // Seed an existing session
-    raceState.setSession({ sessionId: '1719619200000', trackName: 'WG', sessionPhase: 'Racing', sessionType: 'Race', lapsTotal: 30, lapsRemaining: 5, timeRemaining: null, flags: 4, weather: { tempCelsius: 20, humidity: 0.5, windSpeedMs: 2, skies: 'Clear' }, sessionStartWallClock: 0, trackLengthMeters: 3700, playerCarIdx: 3 } as any);
-
-    await proc.onSessionEvent(JSON.stringify({ active: false, ts: 1719619200000 }));
-
-    const state = raceState.getSnapshot();
-    expect(state.session?.sessionPhase).to.equal('PostRace');
-    expect((state.session as any)?.playerCarIdx).to.be.null;
-
-    const phaseEvent = (published as any[]).find((e: any) => e.type === 'session:phase_change');
-    expect(phaseEvent).to.exist;
-    expect(phaseEvent.payload.from).to.be.a('string');
-    expect(phaseEvent.payload.to).to.equal('PostRace');
+  it('keeps session phase and start time across repeated events of the same session', async () => {
+    await proc.apply(activeEvent(), '555:0');
+    raceState.setSession({ ...raceState.getSnapshot().session, sessionPhase: 'Racing' });
+    await proc.apply(activeEvent({ ts: 1719619300000 }), '555:0');
+    const s = raceState.getSnapshot().session;
+    expect(s.sessionPhase).to.equal('Racing');
+    expect(s.sessionStartWallClock).to.equal(1719619200000);
   });
 
-  it('FR-002: mid-race hero re-derive: HeroState updates to new carIdx without resetting session', async () => {
-    const proc = new SessionEventProcessor(redis);
-    raceState.setSession({ sessionId: '1719619200000', trackName: 'WG', sessionPhase: 'Racing', sessionType: 'Race', lapsTotal: 30, lapsRemaining: 10, timeRemaining: null, flags: 4, weather: { tempCelsius: 20, humidity: 0.5, windSpeedMs: 2, skies: 'Clear' }, sessionStartWallClock: 0, trackLengthMeters: 3700, playerCarIdx: 3 } as any);
-
-    // New session event with different playerCarIdx (driver swap)
-    await proc.onSessionEvent(activeSessionPayload({ player_car_idx: 5 }));
-
-    const state = raceState.getSnapshot();
-    expect((state.session as any)?.playerCarIdx).to.equal(5);
-    // Session should still be Racing, not reset
-    expect(state.session?.sessionPhase).to.equal('Racing');
-    // FieldState should not be corrupted
-    expect(state.session?.sessionId).to.equal('1719619200000');
+  it('marks PostRace, clears the hero and emits phase_change when the session ends', async () => {
+    await proc.apply(activeEvent(), '555:0');
+    await proc.apply({ active: false, ts: 1719619999999 }, null);
+    const s = raceState.getSnapshot().session;
+    expect(s.sessionPhase).to.equal('PostRace');
+    expect(s.playerCarIdx).to.equal(null);
+    const change = published.find((e) => e.type === 'session:phase_change');
+    expect(change.payload).to.deep.equal({ from: 'PreSession', to: 'PostRace' });
   });
 
-  it('FR-002: startup seed — SessionState populated from synthetic XREVRANGE result', async () => {
-    const proc = new SessionEventProcessor(redis);
-    // Simulate startup seed from XREVRANGE
-    await proc.onSessionEvent(activeSessionPayload({ player_car_idx: 3, ts: 1719619200000 }));
-
-    const state = raceState.getSnapshot();
-    expect(state.session?.trackName).to.equal('Watkins Glen Boot');
-    expect((state.session as any)?.playerCarIdx).to.equal(3);
-    expect(state.session?.sessionType).to.equal('Race');
+  it('accepts a v0 event without the v1 fields', async () => {
+    await proc.apply({ active: true, ts: 1, track_name: 'Okayama', player_car_name: 'MX-5', player_car_idx: 1, session_type: 'Practice', wall_clock_time: '' }, 'local-1:0');
+    expect(raceState.getSnapshot().session.trackName).to.equal('Okayama');
+    expect(seeded).to.have.length(0);
   });
 });

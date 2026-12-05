@@ -22,6 +22,19 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 5
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: iracing_test
+          POSTGRES_USER: iracing
+          POSTGRES_PASSWORD: iracing
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U iracing -d iracing_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
 
     steps:
       - uses: actions/checkout@v4
@@ -89,3 +102,11 @@ jobs:
 
       - name: Unit tests
         run: npm test -w packages/types -w packages/ui -w apps/tauri-client -w apps/hub-server
+
+      # Real Redis + PostgreSQL: wire-format consumer round trip, migrations,
+      # persistence writer and retention.
+      - name: Hub integration tests
+        run: npm run test:integration -w apps/hub-server
+        env:
+          REDIS_URL: redis://localhost:6379
+          DATABASE_URL: postgresql://iracing:iracing@localhost:5432/iracing_test

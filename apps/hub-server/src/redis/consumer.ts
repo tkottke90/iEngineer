@@ -7,12 +7,14 @@ const STREAMS = {
   live: 'iracing:telemetry:live',
   session: 'iracing:telemetry:session',
   sessionEvent: 'iracing:events:session',
+  connectionEvent: 'iracing:events:connection',
 } as const;
 
 const GROUPS = {
   live: 'hub:live-processor',
   session: 'hub:session-processor',
   sessionEvent: 'hub:session-event-processor',
+  connectionEvent: 'hub:connection-event-processor',
 } as const;
 
 /**
@@ -40,6 +42,7 @@ export async function setupConsumerGroups(redis: Redis): Promise<void> {
   await xgroupCreate(redis, STREAMS.live, GROUPS.live);
   await xgroupCreate(redis, STREAMS.session, GROUPS.session);
   await xgroupCreate(redis, STREAMS.sessionEvent, GROUPS.sessionEvent);
+  await xgroupCreate(redis, STREAMS.connectionEvent, GROUPS.connectionEvent);
   for (const { stream, group } of LEGACY_GROUPS) {
     // Returns 0 when the group doesn't exist; never throws for a missing group.
     await redis.xgroup('DESTROY', stream, group).catch(() => 0);
@@ -53,6 +56,7 @@ export async function reclaimPendingMessages(redis: Redis, idleMs = 30_000): Pro
     { stream: STREAMS.live, group: GROUPS.live },
     { stream: STREAMS.session, group: GROUPS.session },
     { stream: STREAMS.sessionEvent, group: GROUPS.sessionEvent },
+    { stream: STREAMS.connectionEvent, group: GROUPS.connectionEvent },
   ];
   for (const { stream, group } of streams) {
     try {
@@ -120,42 +124,55 @@ export function parseEntries(raw: [string, string[]][]): Array<{ id: string; pay
   });
 }
 
-// Redis XREADGROUP requires the same group name on every stream in a single call.
-// We use three independent loops (one per stream/group) running concurrently.
+export interface StreamHandlers {
+  live: Callback;
+  session: Callback;
+  sessionEvent: Callback;
+  connectionEvent?: Callback;
+}
+
+async function seedLatest(commandConn: Redis, stream: string, cb: Callback | undefined): Promise<void> {
+  if (!cb) return;
+  try {
+    const seed = await (commandConn as any).xrevrange(stream, '+', '-', 'COUNT', 1);
+    if (Array.isArray(seed) && seed.length > 0) {
+      for (const e of parseEntries(seed)) await cb(e.payload, e.id);
+    }
+  } catch {
+    // Stream doesn't exist yet — nothing to seed.
+  }
+}
+
+// Redis XREADGROUP requires the same group name on every stream in a single call,
+// so each stream/group pair gets its own loop; they run concurrently.
 export async function streamConsumerLoop(
   consumerConn: Redis,
   commandConn: Redis,
-  onLive: Callback,
-  onSession: Callback,
-  onSessionEvent: Callback,
+  handlers: StreamHandlers,
   signal?: { aborted: boolean },
 ): Promise<void> {
-  // Startup seed: deliver latest session event to onSessionEvent (FR-002)
-  try {
-    const seed = await (commandConn as any).xrevrange(STREAMS.sessionEvent, '+', '-', 'COUNT', 1);
-    if (Array.isArray(seed) && seed.length > 0) {
-      const entries = parseEntries(seed);
-      for (const e of entries) {
-        await onSessionEvent(e.payload, e.id);
-      }
-    }
-  } catch {
-    // Stream doesn't exist yet — skip seed
-  }
+  // Startup baseline: the latest connection and session events.
+  await seedLatest(commandConn, STREAMS.connectionEvent, handlers.connectionEvent);
+  await seedLatest(commandConn, STREAMS.sessionEvent, handlers.sessionEvent);
 
-  // Run one loop per stream/group pair concurrently
-  await Promise.all([
-    singleStreamLoop(consumerConn, commandConn, STREAMS.live, GROUPS.live, onLive, signal),
-    singleStreamLoop(consumerConn, commandConn, STREAMS.session, GROUPS.session, onSession, signal),
-    singleStreamLoop(
-      consumerConn,
-      commandConn,
-      STREAMS.sessionEvent,
-      GROUPS.sessionEvent,
-      onSessionEvent,
-      signal,
-    ),
-  ]);
+  // One connection per loop: a blocking XREADGROUP holds its connection, so
+  // shared connections would serialize the streams and add latency.
+  const pairs: Array<[string, string, Callback]> = [
+    [STREAMS.live, GROUPS.live, handlers.live],
+    [STREAMS.session, GROUPS.session, handlers.session],
+    [STREAMS.sessionEvent, GROUPS.sessionEvent, handlers.sessionEvent],
+  ];
+  if (handlers.connectionEvent) {
+    pairs.push([STREAMS.connectionEvent, GROUPS.connectionEvent, handlers.connectionEvent]);
+  }
+  const conns = pairs.map(() => consumerConn.duplicate());
+  try {
+    await Promise.all(
+      pairs.map(([stream, group, cb], i) => singleStreamLoop(conns[i], commandConn, stream, group, cb, signal)),
+    );
+  } finally {
+    conns.forEach((c) => c.disconnect());
+  }
 }
 
 async function singleStreamLoop(

@@ -1,81 +1,118 @@
 import './env.js'; // load .env (DATABASE_URL, REDIS_URL, …) before anything reads process.env
+import type Redis from 'ioredis';
 import { createConsumerConnection, createCommandConnection } from './redis/client.js';
-import {
-  setupConsumerGroups,
-  reclaimPendingMessages,
-  streamConsumerLoop,
-} from './redis/consumer.js';
-import { SessionEventProcessor } from './pipeline/session-event-processor.js';
-import { SessionProcessor } from './pipeline/session-processor.js';
-import { LiveProcessor } from './pipeline/live-processor.js';
-import { FuelModelEngine } from './models/fuel-model.js';
-import { TireModelEngine } from './models/tire-model.js';
-import { GapModelEngine } from './models/gap-model.js';
-import { runMigrations } from './db/client.js';
+import { setupConsumerGroups, reclaimPendingMessages, streamConsumerLoop } from './redis/consumer.js';
+import { HubPipeline, type ChangeReason } from './pipeline/hub-pipeline.js';
+import { PersistenceQueue } from './persistence/queue.js';
+import { createPgWriter, applyRetention } from './persistence/pg-writer.js';
+import { startSampler } from './persistence/sampler.js';
+import { getPool, runMigrations, closePool } from './db/client.js';
+import { getTelemetryState } from './state/telemetry-store.js';
+import { setRuntime, getRuntime } from './server/runtime.js';
 import { logger } from './logger.js';
 
-let _started = false;
-let _abortSignal: { aborted: boolean } | null = null;
-let _liveProcessor: LiveProcessor | null = null;
+function envNumber(name: string, fallback: number): number {
+  const v = Number(process.env[name]);
+  return Number.isFinite(v) && v > 0 ? v : fallback;
+}
 
+/**
+ * Start the telemetry pipeline once per process: Redis consumers, analysis,
+ * persistence (non-blocking), retention and the realtime notifier. Safe to
+ * call repeatedly; the first call wins. A PostgreSQL failure degrades
+ * persistence only — ingestion and live state keep running.
+ */
 export async function startPipeline(): Promise<void> {
-  if (_started) return;
-  _started = true;
-  _abortSignal = { aborted: false };
+  if (getRuntime()) return;
 
   const consumerConn = createConsumerConnection();
   const commandConn = createCommandConnection();
+  const abortSignal = { aborted: false };
 
-  await setupConsumerGroups(commandConn);
-  await reclaimPendingMessages(commandConn);
+  const persistence = new PersistenceQueue(createPgWriter(getPool()), {
+    maxSamples: envNumber('PERSIST_QUEUE_MAX', 10_000),
+    flushMs: envNumber('PERSIST_FLUSH_MS', 1_000),
+  });
 
-  const fuelModel = new FuelModelEngine();
-  const tireModel = new TireModelEngine();
-  const gapModel = new GapModelEngine();
+  const listeners = new Set<(reason: ChangeReason) => void>();
+  const pipeline = new HubPipeline({
+    commandConn,
+    persist: (r) => persistence.enqueue(r),
+    notify: (reason) => listeners.forEach((l) => l(reason)),
+    safetyMarginLaps: envNumber('FUEL_SAFETY_MARGIN_LAPS', 0.5),
+  });
 
-  const sessionEventProcessor = new SessionEventProcessor(commandConn);
-  const sessionProcessor = new SessionProcessor(commandConn, fuelModel, tireModel, gapModel);
-  _liveProcessor = new LiveProcessor(commandConn);
+  const runtime = setRuntime({
+    pipeline,
+    persistence,
+    commandConn,
+    migrations: { state: 'pending', error: null, applied: [] },
+    onChange: (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+  });
 
-  _liveProcessor.start();
-  logger.info('[hub] Live Processor started (60 Hz)');
-  logger.info('[hub] Session Processor started (15 Hz)');
-  logger.info('[hub] Awaiting telemetry...');
-
-  // Migrations are best-effort: a Postgres outage must never block telemetry
-  // ingestion or the live race state.
+  // Migrations, then persistence. Failure is explicit and non-fatal.
   runMigrations().then(
-    (applied) => logger.info('[hub] migrations applied', { applied }),
-    (err) =>
-      logger.error('[hub] migrations failed — persistence unavailable', {
+    (applied) => {
+      runtime.migrations = { state: 'ok', error: null, applied };
+      logger.info('[hub] Migrations applied', { applied });
+    },
+    (err) => {
+      runtime.migrations = { state: 'failed', error: String(err), applied: [] };
+      logger.error('[hub] Migrations failed — persistence will retry writes but tables may be missing', {
         error: String(err),
-      }),
+      });
+    },
+  );
+  persistence.start();
+
+  const stopSampler = startSampler(
+    () => getTelemetryState(),
+    (sample) => persistence.enqueue({ kind: 'sample', sample }),
+    envNumber('PERSIST_SAMPLE_HZ', 1),
   );
 
-  // Start the consumer loop (runs indefinitely)
+  const retentionDays = envNumber('TELEMETRY_RETENTION_DAYS', 30);
+  const retention = setInterval(() => {
+    applyRetention(getPool(), retentionDays).then(
+      (deleted) => deleted && logger.info('[hub] Retention removed samples', { deleted, retentionDays }),
+      (err) => logger.warn('[hub] Retention failed', { error: String(err) }),
+    );
+  }, 60 * 60 * 1000);
+  retention.unref?.();
+
+  try {
+    await setupConsumerGroups(commandConn);
+    await reclaimPendingMessages(commandConn);
+  } catch (err) {
+    logger.error('[hub] Redis consumer setup failed — retrying in the consumer loop', { error: String(err) });
+  }
+
   streamConsumerLoop(
     consumerConn,
     commandConn,
-    (payload) => _liveProcessor!.onLiveTelemetry(payload),
-    (payload) => sessionProcessor.onSessionTelemetry(payload),
-    (payload) => sessionEventProcessor.onSessionEvent(payload),
-    _abortSignal,
-  ).catch((err) => {
-    logger.error('[hub] Consumer loop fatal error', { error: String(err) });
-  });
+    {
+      live: (p) => pipeline.onLive(p),
+      session: (p) => pipeline.onSession(p),
+      sessionEvent: (p) => pipeline.onSessionEvent(p),
+      connectionEvent: (p) => pipeline.onConnectionEvent(p),
+    },
+    abortSignal,
+  ).catch((err) => logger.error('[hub] Consumer loop fatal error', { error: String(err) }));
+  logger.info('[hub] Pipeline started — awaiting telemetry');
 
-  process.on('SIGTERM', () => shutdown(consumerConn, commandConn));
-  process.on('SIGINT', () => shutdown(consumerConn, commandConn));
-}
-
-async function shutdown(
-  consumerConn: InstanceType<typeof import('ioredis').default>,
-  commandConn: InstanceType<typeof import('ioredis').default>,
-): Promise<void> {
-  logger.info('[hub] Graceful shutdown initiated');
-  if (_abortSignal) _abortSignal.aborted = true;
-  if (_liveProcessor) _liveProcessor.stop();
-  await consumerConn.quit();
-  await commandConn.quit();
-  process.exit(0);
+  const shutdown = async () => {
+    logger.info('[hub] Graceful shutdown initiated');
+    abortSignal.aborted = true;
+    stopSampler();
+    clearInterval(retention);
+    await persistence.stop().catch(() => {});
+    await closePool().catch(() => {});
+    await Promise.allSettled([consumerConn.quit(), (commandConn as Redis).quit()]);
+    process.exit(0);
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
 }

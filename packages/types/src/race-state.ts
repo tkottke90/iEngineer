@@ -46,6 +46,8 @@ export interface SessionState {
   flags: number;
   weather: WeatherState;
   sessionStartWallClock: number;
+  /** The player's CarIdx (hero), null when spectating / no session. */
+  playerCarIdx: number | null;
 }
 
 export interface CarState {

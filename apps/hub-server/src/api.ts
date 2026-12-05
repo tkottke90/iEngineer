@@ -1,13 +1,31 @@
 import { Hono } from 'hono';
 import { getSnapshot } from './state/race-state.js';
 import { createCommandConnection } from './redis/client.js';
+import { ensurePipelineStarted } from './server/bootstrap.js';
+import { healthReport } from './server/health.js';
+import { getRuntime } from './server/runtime.js';
+
+// The built server entry imports this module, so this starts the pipeline in
+// production. In dev the Vite plugin calls it too; it is idempotent.
+ensurePipelineStarted();
 
 // Your custom HTTP routes and Hono middleware go here. The framework
 // mounts this app ahead of its reserved /__loaders path
 // and the SSR catch-all. See https://framework.sbesh.com/docs/hono-middleware
 const app = new Hono();
 
-app.get('/healthz', (c) => c.text('ok'));
+// 200 when the hub is serving and Redis is reachable (PostgreSQL problems are
+// reported as "degraded" but do not fail the check: live analysis continues).
+app.get('/healthz', async (c) => {
+  const report = await healthReport();
+  return c.json(report, report.redis === 'down' ? 503 : 200);
+});
+
+app.get('/api/strategy', (c) => {
+  const rt = getRuntime();
+  if (!rt) return c.json({ error: 'pipeline not started' }, 503);
+  return c.json(rt.pipeline.strategy.snapshot());
+});
 
 app.get('/api/race-state', async (c) => {
   const conn = createCommandConnection();

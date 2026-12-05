@@ -2,111 +2,73 @@ import type Redis from 'ioredis';
 import type { SessionEvent } from '@iracing-engineer/types';
 import * as raceState from '../state/race-state.js';
 import { publishEvent } from './event-bus.js';
-import type { FuelModelEngine } from '../models/fuel-model.js';
 import { logger } from '../logger.js';
+import type { DriverInfo } from './session-processor.js';
 
+/**
+ * Applies `iracing:events:session` payloads to the race state. The session
+ * key comes from `SessionTracker`; this class never derives identity itself.
+ */
 export class SessionEventProcessor {
-  private commandConn: Redis;
-  private fuelModel?: FuelModelEngine;
-  private previousSource: 'driver' | 'observer' = 'observer';
+  constructor(
+    private readonly commandConn: Redis,
+    private readonly seedField?: (drivers: DriverInfo[]) => void,
+  ) {}
 
-  constructor(commandConn: Redis, fuelModel?: FuelModelEngine) {
-    this.commandConn = commandConn;
-    this.fuelModel = fuelModel;
-  }
+  async apply(event: SessionEvent, sessionKey: string | null): Promise<void> {
+    const existing = raceState.getSnapshot().session;
+    const prevPhase = existing?.sessionPhase ?? 'PreSession';
 
-  setFuelModel(fm: FuelModelEngine): void {
-    this.fuelModel = fm;
-  }
-
-  async onSessionEvent(payload: string): Promise<void> {
-    let event: SessionEvent & { driver_info?: { drivers?: Array<{ carIdx: number; userName: string; carNumber: string; teamName: string; carClassID: number }> } };
-    try {
-      event = JSON.parse(payload);
-    } catch (err) {
-      logger.error('[hub] Failed to parse SessionEvent', {
-        reason: err instanceof Error ? err.message : String(err),
-        payloadLength: payload.length,
-        payloadSnippet: payload.slice(0, 200),
-      });
-      return;
-    }
-
-    const snapshot = raceState.getSnapshot();
-    const prevPhase = snapshot.session?.sessionPhase ?? 'PreSession';
-
-    if (!event.active) {
-      // Session ended
-      const session = snapshot.session ?? {} as any;
-      raceState.setSession({ ...session, sessionPhase: 'PostRace', playerCarIdx: null } as any);
-      const sessionId = session.sessionId ?? String(event.ts);
-      const detectedAt = Date.now();
+    if (!event.active || !sessionKey) {
+      if (!existing) return;
+      raceState.setSession({ ...existing, sessionPhase: 'PostRace', playerCarIdx: null });
       await publishEvent(
-        {
-          type: 'session:phase_change',
-          sessionId,
-          sessionTime: 0,
-          lapNumber: 0,
-          lapDistPct: 0,
-          payload: { from: prevPhase, to: 'PostRace' },
-        },
+        { type: 'session:phase_change', sessionId: existing.sessionId, sessionTime: 0, lapNumber: 0, lapDistPct: 0, payload: { from: prevPhase, to: 'PostRace' } },
         this.commandConn,
-        sessionId,
-        detectedAt,
+        existing.sessionId,
+        Date.now(),
       );
-      logger.info('[hub] Session ended', { sessionId });
+      logger.info('[hub] Session ended', { sessionKey: existing.sessionId });
       return;
     }
 
-    const sessionId = String(event.ts);
+    const sameSession = existing?.sessionId === sessionKey;
     const playerCarIdx = event.player_car_idx ?? null;
-
-    const existingSession = snapshot.session;
-    const prevPlayerCarIdx = (existingSession as any)?.playerCarIdx ?? null;
-
-    // Detect mode upgrade (observer → driver)
-    const wasObserver = this.previousSource === 'observer';
-    const isNowDriver = playerCarIdx !== null;
-    if (wasObserver && isNowDriver && existingSession?.sessionPhase === 'Racing') {
-      this.previousSource = 'driver';
-      const detectedAt = Date.now();
-      await publishEvent(
-        {
-          type: 'source:upgraded',
-          sessionId,
-          sessionTime: 0,
-          lapNumber: 0,
-          lapDistPct: 0,
-          payload: { previousSource: 'observer', newSource: 'driver', lapNumber: 0, sessionTime: 0 },
-        },
-        this.commandConn,
-        sessionId,
-        detectedAt,
-      );
+    if (sameSession && existing.playerCarIdx !== null && existing.playerCarIdx !== playerCarIdx) {
+      logger.warn('[hub] Hero carIdx changed during session', { from: existing.playerCarIdx, to: playerCarIdx });
     }
-
-    if (isNowDriver) this.previousSource = 'driver';
 
     raceState.setSession({
-      sessionId,
-      trackName: event.track_name ?? existingSession?.trackName ?? 'Unknown',
-      trackLengthMeters: existingSession?.trackLengthMeters ?? 0,
-      sessionType: event.session_type ?? existingSession?.sessionType ?? 'Unknown',
-      sessionPhase: existingSession?.sessionPhase ?? 'PreSession',
-      lapsTotal: existingSession?.lapsTotal ?? null,
-      lapsRemaining: existingSession?.lapsRemaining ?? null,
-      timeRemaining: existingSession?.timeRemaining ?? null,
-      flags: existingSession?.flags ?? 0,
-      weather: existingSession?.weather ?? { tempCelsius: 0, humidity: 0, windSpeedMs: 0, skies: 'Clear' },
-      sessionStartWallClock: event.ts,
+      sessionId: sessionKey,
+      trackName: event.track_name ?? (sameSession ? existing.trackName : 'Unknown'),
+      trackLengthMeters: sameSession ? existing.trackLengthMeters : 0,
+      sessionType: event.session_type ?? (sameSession ? existing.sessionType : 'Unknown'),
+      sessionPhase: sameSession ? existing.sessionPhase : 'PreSession',
+      lapsTotal: sameSession ? existing.lapsTotal : null,
+      lapsRemaining: sameSession ? existing.lapsRemaining : null,
+      timeRemaining: sameSession ? existing.timeRemaining : null,
+      flags: sameSession ? existing.flags : 0,
+      weather: sameSession ? existing.weather : { tempCelsius: 0, humidity: 0, windSpeedMs: 0, skies: 'Clear' },
+      sessionStartWallClock: sameSession ? existing.sessionStartWallClock : event.ts,
       playerCarIdx,
-    } as any);
+    });
 
-    logger.info('[hub] Session started', { sessionId, trackName: event.track_name, heroCarIdx: playerCarIdx });
+    if (event.drivers?.length && this.seedField) {
+      this.seedField(
+        event.drivers
+          .filter((d) => !d.is_spectator && !d.is_pace_car)
+          .map((d) => ({
+            carIdx: d.car_idx,
+            userName: d.user_name,
+            carNumber: d.car_number,
+            teamName: d.team_name,
+            carClassID: d.car_class_id,
+          })),
+      );
+    }
 
-    // Mid-race re-derive: hero carIdx changed
-    if (existingSession?.sessionPhase === 'Racing' && prevPlayerCarIdx !== null && prevPlayerCarIdx !== playerCarIdx) {
-      logger.warn('[hub] Hero carIdx changed during race', { from: prevPlayerCarIdx, to: playerCarIdx });
+    if (!sameSession) {
+      logger.info('[hub] Session started', { sessionKey, trackName: event.track_name, heroCarIdx: playerCarIdx });
     }
   }
 }

@@ -1,52 +1,69 @@
 export type SessionPhase = 'PreSession' | 'Formation' | 'Racing' | 'Caution' | 'PostRace';
 
-export type TelemetrySource = 'driver' | 'observer';
-
-export interface TelemetryEnvelope {
-  sessionId: string;
-  sessionTick: number;
-  sessionTime: number;
-  sessionPhase: SessionPhase;
-  source: TelemetrySource;
-  data: Record<string, unknown>;
-}
-
-export interface LiveTelemetryData {
-  brake: number;
-  throttle: number;
-  latAccel: number;
-  longAccel: number;
-  speed: number;
-  gear: number;
-  steeringWheelAngle: number;
+/**
+ * Decoded `iracing:telemetry:live` entry (60 Hz). Field names are camelCase
+ * versions of the SDK variables; `null` means the variable was missing or
+ * unavailable in that frame. See Docs/Specs/contracts/redis-streams.md.
+ */
+export interface LiveFrame {
+  /** Publisher wall clock, Unix ms (`_ts`). */
+  ts: number;
+  sessionTime: number | null;
+  sessionNum: number | null;
+  sessionState: number | null;
+  sessionFlags: number | null;
+  playerCarIdx: number | null;
+  lap: number | null;
+  lapCompleted: number | null;
+  lapDistPct: number | null;
+  onPitRoad: boolean | null;
+  inPitStall: boolean | null;
+  pitstopActive: boolean | null;
+  pitSvFuel: number | null;
+  speed: number | null;
+  gear: number | null;
+  rpm: number | null;
+  throttle: number | null;
+  brake: number | null;
+  latAccel: number | null;
+  longAccel: number | null;
+  camCarIdx: number | null;
+  camGroupNumber: number | null;
+  camCameraNumber: number | null;
   carIdxLapDistPct: number[];
+  carIdxTrackSurface: number[];
 }
 
-export interface SessionTelemetryData {
-  // Per-car indexed arrays (carIdx → value)
+/** Decoded `iracing:telemetry:session` entry (15 Hz). */
+export interface SessionFrame {
+  ts: number;
+  fuelLevel: number | null;
+  fuelLevelPct: number | null;
+  fuelUsePerHour: number | null;
+  waterTemp: number | null;
+  oilTemp: number | null;
+  lapLastLapTime: number | null;
+  lapBestLapTime: number | null;
+  lapCurrentLapTime: number | null;
+  lapDeltaToBestLap: number | null;
+  /** null when unlimited (SDK reports 32767) or unavailable. */
+  sessionLapsRemain: number | null;
+  /** Seconds; null when unlimited or unavailable. */
+  sessionTimeRemain: number | null;
+  incidentCount: number | null;
+  playerCarPosition: number | null;
+  playerCarClassPosition: number | null;
+  pitSvFlags: number | null;
+  pitRepairLeft: number | null;
+  pitOptRepairLeft: number | null;
   carIdxPosition: number[];
   carIdxClassPosition: number[];
-  carIdxLap: number[];
   carIdxLapCompleted: number[];
-  carIdxLapDistPct: number[];
   carIdxLastLapTime: number[];
   carIdxBestLapTime: number[];
   carIdxEstTime: number[];
   carIdxF2Time: number[];
   carIdxOnPitRoad: boolean[];
-  carIdxTrackSurface: number[];
-  carIdxTireCompound: string[];
+  carIdxTireCompound: number[];
   carIdxFastRepairsUsed: number[];
-  // Hero-only fields (only present when source === "driver")
-  fuelLevel?: number;
-  fuelUsePerHour?: number;
-  waterTemp?: number;
-  oilTemp?: number;
-  incidentCount?: number;
-  lapDeltaToBestLap?: number;
-  lapCurrentLapTime?: number;
-  playerCarIdx?: number;
-  sessionFlags?: number;
-  sessionLapsRemain?: number;
-  sessionTimeRemain?: number;
 }

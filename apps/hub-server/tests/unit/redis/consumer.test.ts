@@ -25,7 +25,7 @@ describe('Redis Consumer infrastructure', () => {
     // Should not be hardcoded to 3600000
     expect(firstCall).to.not.include(3600000);
     // reclaimedCount should reflect reclaimed entries
-    expect(reclaimedCount).to.equal(6); // 2 entries per stream × 3 streams = 6
+    expect(reclaimedCount).to.equal(8); // 2 entries per stream × 4 streams = 8
   });
 
   it('XREVRANGE startup seed: streamConsumerLoop calls XREVRANGE once before first XREADGROUP and passes result to onSessionEvent callback', async () => {
@@ -36,14 +36,17 @@ describe('Redis Consumer infrastructure', () => {
     const abortSignal = { aborted: false };
 
     // Mock Redis consumer connection
-    const mockConsumer = {
+    const loopConn = {
       xreadgroup: async (...args: unknown[]) => {
         xreadgroupCalls.push(args);
         // Abort after first call
         abortSignal.aborted = true;
         return null;
       },
-    } as any;
+      disconnect: () => {},
+    };
+    // Each stream loop gets its own duplicated connection.
+    const mockConsumer = { duplicate: () => loopConn } as any;
 
     // Mock Redis command connection
     const mockCommand = {
@@ -59,14 +62,17 @@ describe('Redis Consumer infrastructure', () => {
     await streamConsumerLoop(
       mockConsumer,
       mockCommand,
-      async () => {},
-      async () => {},
-      async (payload) => { sessionEventPayloads.push(payload); },
+      {
+        live: async () => {},
+        session: async () => {},
+        sessionEvent: async (payload) => { sessionEventPayloads.push(payload); },
+      },
       abortSignal,
     );
 
-    // XREVRANGE must be called exactly once before XREADGROUP
+    // Without a connection handler only the session stream is seeded: XREVRANGE once.
     expect(xrevrangeCalls.length).to.equal(1);
+    expect(xreadgroupCalls.length).to.be.greaterThan(0);
     expect(xrevrangeCalls[0]).to.include('iracing:events:session');
     expect(xrevrangeCalls[0]).to.include('+');
     expect(xrevrangeCalls[0]).to.include('-');

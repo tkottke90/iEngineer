@@ -139,6 +139,11 @@ export class GapModelEngine {
     return { changed, events };
   }
 
+  /** New session: forget all pairs. */
+  reset(): void {
+    this.pairs.clear();
+  }
+
   getEntries(): GapEntry[] {
     return Array.from(this.pairs.values()).map(p => p.entry);
   }

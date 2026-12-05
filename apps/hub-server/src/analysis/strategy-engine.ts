@@ -1,0 +1,516 @@
+import type {
+  AnalysisConfidence,
+  FuelAnalysis,
+  LapExclusion,
+  LapRecord,
+  LapStats,
+  LiveFrame,
+  PitRecommendation,
+  PitStopRecord,
+  ServiceState,
+  SessionFrame,
+  StrategySnapshot,
+} from '@iracing-engineer/types';
+import { SessionFlags } from '@iracing-engineer/types';
+import { FuelModelEngine } from '../models/fuel-model.js';
+import { PitSvFlag } from '../telemetry/decode.js';
+
+/**
+ * Hero fuel / lap / pit analysis.
+ *
+ * Inputs stay separate: lap boundaries, pit state and flags come from the
+ * 60 Hz live stream; fuel and remaining laps/time from the 15 Hz session
+ * stream. Nothing is downsampled before it is used. Pure and synchronous (no
+ * Redis/DB) so it is deterministic under test; side effects go through the
+ * `onLap` / `onPitStop` callbacks.
+ */
+
+export interface StrategyOptions {
+  fuelModel?: FuelModelEngine;
+  /** Extra laps of fuel added to the requirement. */
+  safetyMarginLaps?: number;
+  /** Completed laps kept in memory / in the snapshot. */
+  historyLaps?: number;
+  /** A gap between frames longer than this marks the open lap as missing data. */
+  liveGapMs?: number;
+  sessionGapMs?: number;
+  /** Fuel rising by more than this (litres) between samples counts as a refuel. */
+  refuelThreshold?: number;
+  /** Pace outlier threshold as a multiple of the median valid lap. */
+  outlierFactor?: number;
+}
+
+export interface StrategyCallbacks {
+  onLap?: (lap: LapRecord) => void;
+  onPitStop?: (stop: PitStopRecord) => void;
+}
+
+interface OpenLap {
+  /** LapCompleted value when this lap started. */
+  startLapCompleted: number;
+  startSessionTime: number | null;
+  fuelStart: number | null;
+  lastFuel: number | null;
+  exclusions: Set<LapExclusion>;
+}
+
+interface OpenPit {
+  lap: number;
+  enteredAt: number;
+  fuelBefore: number | null;
+  serviced: boolean;
+  repairLeft: number | null;
+  optRepairLeft: number | null;
+}
+
+const FUEL_EXCLUSIONS: ReadonlySet<LapExclusion> = new Set([
+  'out_lap',
+  'in_lap',
+  'pit_road',
+  'refuel',
+  'caution',
+  'session_change',
+  'missing_data',
+  'partial',
+]);
+const PACE_EXCLUSIONS: ReadonlySet<LapExclusion> = new Set([
+  'out_lap',
+  'in_lap',
+  'pit_road',
+  'caution',
+  'session_change',
+  'missing_data',
+  'partial',
+]);
+const CAUTION_MASK = SessionFlags.caution | SessionFlags.cautionWaving;
+const ROLLING_WINDOW = 5;
+const PACE_WINDOW = 10;
+
+export class StrategyEngine {
+  readonly fuelModel: FuelModelEngine;
+  private readonly opts: Required<Omit<StrategyOptions, 'fuelModel'>>;
+  private readonly cb: StrategyCallbacks;
+
+  private sessionKey: string | null = null;
+  private live: LiveFrame | null = null;
+  private session: SessionFrame | null = null;
+  private liveReceivedAt: number | null = null;
+  private sessionReceivedAt: number | null = null;
+  private tankCapacity: number | null = null;
+
+  private lastLapCompleted: number | null = null;
+  private open: OpenLap | null = null;
+  private pit: OpenPit | null = null;
+  private laps: LapRecord[] = [];
+  private lastStop: PitStopRecord | null = null;
+
+  constructor(opts: StrategyOptions = {}, callbacks: StrategyCallbacks = {}) {
+    this.fuelModel = opts.fuelModel ?? new FuelModelEngine();
+    this.opts = {
+      safetyMarginLaps: opts.safetyMarginLaps ?? 0.5,
+      historyLaps: opts.historyLaps ?? 50,
+      liveGapMs: opts.liveGapMs ?? 1000,
+      sessionGapMs: opts.sessionGapMs ?? 2000,
+      refuelThreshold: opts.refuelThreshold ?? 0.05,
+      outlierFactor: opts.outlierFactor ?? 1.07,
+    };
+    this.cb = callbacks;
+  }
+
+  get currentSessionKey(): string | null {
+    return this.sessionKey;
+  }
+
+  /** Begin a new session: all per-session state is discarded. */
+  startSession(sessionKey: string): void {
+    this.reset();
+    this.sessionKey = sessionKey;
+  }
+
+  /** End the current session. An open lap is discarded (never recorded). */
+  endSession(): void {
+    this.reset();
+  }
+
+  /** Usable tank capacity from the session event (litres × BoP fraction). */
+  setTankCapacity(fuelMaxLtr: number | null | undefined, maxFuelPct: number | null | undefined): void {
+    if (!fuelMaxLtr || fuelMaxLtr <= 0) {
+      this.tankCapacity = null;
+      return;
+    }
+    const pct = maxFuelPct && maxFuelPct > 0 && maxFuelPct <= 1 ? maxFuelPct : 1;
+    this.tankCapacity = fuelMaxLtr * pct;
+  }
+
+  onSession(frame: SessionFrame, receivedAt = Date.now()): void {
+    if (this.open && this.session && frame.ts - this.session.ts > this.opts.sessionGapMs) {
+      this.open.exclusions.add('missing_data');
+    }
+    this.session = frame;
+    this.sessionReceivedAt = receivedAt;
+
+    if (frame.fuelLevel !== null) {
+      this.fuelModel.setCurrentFuel(frame.fuelLevel);
+      if (this.open) {
+        if (this.open.lastFuel !== null && frame.fuelLevel > this.open.lastFuel + this.opts.refuelThreshold) {
+          this.open.exclusions.add('refuel');
+        }
+        if (this.open.fuelStart === null) {
+          // No fuel sample at the boundary: the lap's consumption is unknown.
+          this.open.fuelStart = frame.fuelLevel;
+          this.open.exclusions.add('missing_data');
+        }
+        this.open.lastFuel = frame.fuelLevel;
+      }
+    }
+    this.fuelModel.setSessionContext({
+      lapsRemaining: frame.sessionLapsRemain,
+      timeRemaining: frame.sessionTimeRemain,
+    });
+  }
+
+  onLive(frame: LiveFrame, receivedAt = Date.now()): void {
+    const prev = this.live;
+    if (this.open && prev && frame.ts - prev.ts > this.opts.liveGapMs) {
+      this.open.exclusions.add('missing_data');
+    }
+    this.live = frame;
+    this.liveReceivedAt = receivedAt;
+    if (!this.sessionKey) return;
+
+    if (this.open) {
+      if (frame.onPitRoad) this.open.exclusions.add('pit_road');
+      if (frame.sessionFlags !== null && (frame.sessionFlags & CAUTION_MASK) !== 0) {
+        this.open.exclusions.add('caution');
+      }
+    }
+
+    this.trackPit(prev, frame);
+    this.trackLap(frame);
+  }
+
+  private trackPit(prev: LiveFrame | null, frame: LiveFrame): void {
+    const wasOn = prev?.onPitRoad === true;
+    const isOn = frame.onPitRoad === true;
+    if (!wasOn && isOn) {
+      this.pit = {
+        lap: frame.lapCompleted ?? 0,
+        enteredAt: frame.ts,
+        fuelBefore: this.session?.fuelLevel ?? null,
+        serviced: false,
+        repairLeft: this.session?.pitRepairLeft ?? null,
+        optRepairLeft: this.session?.pitOptRepairLeft ?? null,
+      };
+    }
+    if (this.pit && isOn && (frame.inPitStall || frame.pitstopActive)) {
+      this.pit.serviced = true;
+    }
+    if (wasOn && !isOn && this.pit) {
+      const fuelAfter = this.session?.fuelLevel ?? null;
+      const fuelBefore = this.pit.fuelBefore;
+      const added =
+        fuelBefore !== null && fuelAfter !== null && fuelAfter - fuelBefore > this.opts.refuelThreshold
+          ? fuelAfter - fuelBefore
+          : fuelBefore !== null && fuelAfter !== null
+            ? 0
+            : null;
+      const stop: PitStopRecord = {
+        sessionKey: this.sessionKey!,
+        lap: this.pit.lap,
+        enteredAt: this.pit.enteredAt,
+        exitedAt: frame.ts,
+        durationS: (frame.ts - this.pit.enteredAt) / 1000,
+        fuelBefore,
+        fuelAfter,
+        fuelAdded: added,
+        serviced: this.pit.serviced,
+        repairLeftAtEntry: this.pit.repairLeft,
+        optRepairLeftAtEntry: this.pit.optRepairLeft,
+      };
+      this.pit = null;
+      this.lastStop = stop;
+      this.cb.onPitStop?.(stop);
+    }
+  }
+
+  private trackLap(frame: LiveFrame): void {
+    const lc = frame.lapCompleted;
+    if (lc === null) return;
+
+    if (this.lastLapCompleted === null || lc < this.lastLapCompleted) {
+      // Joined mid-lap, or the counter went backwards (reset/tow): the lap in
+      // progress has no trustworthy start.
+      this.lastLapCompleted = lc;
+      this.open = this.newLap(lc, frame, true);
+      return;
+    }
+    if (lc === this.lastLapCompleted) return;
+
+    const skipped = lc - this.lastLapCompleted > 1;
+    if (this.open) this.closeLap(frame, lc, skipped);
+    this.lastLapCompleted = lc;
+    this.open = this.newLap(lc, frame, false);
+  }
+
+  private newLap(lapCompleted: number, frame: LiveFrame, partial: boolean): OpenLap {
+    const fuel = this.session?.fuelLevel ?? null;
+    const exclusions = new Set<LapExclusion>();
+    if (partial) exclusions.add('partial');
+    if (frame.onPitRoad) exclusions.add('out_lap');
+    return {
+      startLapCompleted: lapCompleted,
+      startSessionTime: frame.sessionTime,
+      fuelStart: fuel,
+      lastFuel: fuel,
+      exclusions,
+    };
+  }
+
+  private closeLap(frame: LiveFrame, lapCompleted: number, skipped: boolean): void {
+    const o = this.open!;
+    if (skipped) o.exclusions.add('partial');
+    if (frame.onPitRoad) o.exclusions.add('in_lap');
+
+    let lapTime: number | null =
+      o.startSessionTime !== null && frame.sessionTime !== null
+        ? frame.sessionTime - o.startSessionTime
+        : null;
+    if (lapTime !== null && lapTime <= 0) lapTime = null;
+    if (lapTime === null) o.exclusions.add('missing_data');
+
+    const fuelEnd = this.session?.fuelLevel ?? null;
+    let fuelUsed: number | null = null;
+    if (o.fuelStart !== null && fuelEnd !== null && !o.exclusions.has('refuel')) {
+      fuelUsed = o.fuelStart - fuelEnd;
+      if (fuelUsed <= 0) {
+        fuelUsed = null;
+        o.exclusions.add('missing_data');
+      }
+    }
+
+    const validForFuel = fuelUsed !== null && ![...o.exclusions].some((e) => FUEL_EXCLUSIONS.has(e));
+    let validForPace = lapTime !== null && ![...o.exclusions].some((e) => PACE_EXCLUSIONS.has(e));
+    if (validForPace && lapTime !== null) {
+      const paceLaps = this.laps.filter((l) => l.validForPace).map((l) => l.lapTime!);
+      if (paceLaps.length >= 3 && lapTime > median(paceLaps) * this.opts.outlierFactor) {
+        o.exclusions.add('outlier');
+        validForPace = false;
+      }
+    }
+
+    const record: LapRecord = {
+      sessionKey: this.sessionKey!,
+      lap: lapCompleted,
+      lapTime,
+      fuelStart: o.fuelStart,
+      fuelEnd,
+      fuelUsed,
+      validForFuel,
+      validForPace,
+      exclusions: [...o.exclusions],
+      completedAt: frame.ts,
+    };
+    this.laps.push(record);
+    if (this.laps.length > this.opts.historyLaps) this.laps.shift();
+
+    if (validForFuel) {
+      this.fuelModel.onLapCompletion(o.fuelStart!, fuelEnd!, validForPace ? lapTime! : 0, false, false);
+    } else if (fuelEnd !== null) {
+      this.fuelModel.setCurrentFuel(fuelEnd);
+    }
+    this.fuelModel.setReferenceLapTime(this.lapStats().average);
+    this.cb.onLap?.(record);
+  }
+
+  lapStats(): LapStats {
+    const pace = this.laps.filter((l) => l.validForPace).map((l) => l.lapTime!);
+    const window = pace.slice(-PACE_WINDOW);
+    const last = [...this.laps].reverse().find((l) => l.lapTime !== null)?.lapTime ?? null;
+    return {
+      last,
+      best: pace.length ? Math.min(...pace) : null,
+      average: window.length ? mean(window) : null,
+      trendPerLap: slope(pace.slice(-ROLLING_WINDOW)),
+      validCount: pace.length,
+    };
+  }
+
+  private fuelAnalysis(stats: LapStats): FuelAnalysis {
+    const fuelLaps = this.laps.filter((l) => l.validForFuel).map((l) => l.fuelUsed!);
+    const recent = fuelLaps.slice(-ROLLING_WINDOW);
+    const perLapAverage = recent.length ? mean(recent) : null;
+    const level = this.session?.fuelLevel ?? null;
+
+    let raceLapsRemaining: number | null = null;
+    let raceLapsEstimated = false;
+    const s = this.session;
+    if (s?.sessionLapsRemain != null) {
+      raceLapsRemaining = s.sessionLapsRemain;
+    } else if (s?.sessionTimeRemain != null && stats.average) {
+      raceLapsRemaining = Math.ceil(s.sessionTimeRemain / stats.average);
+      raceLapsEstimated = true;
+    }
+
+    return {
+      level,
+      tankCapacity: this.tankCapacity,
+      perLapLast: fuelLaps.length ? fuelLaps[fuelLaps.length - 1] : null,
+      perLapAverage,
+      lapsOfFuel: level !== null && perLapAverage ? level / perLapAverage : null,
+      raceLapsRemaining,
+      raceLapsEstimated,
+      confidence: confidenceFor(fuelLaps.length),
+      validLaps: fuelLaps.length,
+    };
+  }
+
+  private recommendation(fuel: FuelAnalysis): PitRecommendation {
+    const margin = this.opts.safetyMarginLaps;
+    const missing: string[] = [];
+    const assumptions: string[] = [];
+    if (fuel.level === null) missing.push('fuel level');
+    if (fuel.perLapAverage === null) missing.push('fuel per lap (needs a completed green-flag lap)');
+    if (fuel.raceLapsRemaining === null) {
+      missing.push(
+        this.session?.sessionTimeRemain != null
+          ? 'average lap time (needs a completed green-flag lap)'
+          : 'laps or time remaining',
+      );
+    }
+    const empty: PitRecommendation = {
+      fuelNeeded: null,
+      suggestedAdd: null,
+      canFinishWithoutStop: null,
+      marginLaps: null,
+      needsAdditionalStops: false,
+      safetyMarginLaps: margin,
+      assumptions,
+      missing,
+    };
+    if (missing.length) return empty;
+
+    const level = fuel.level!;
+    const perLap = fuel.perLapAverage!;
+    const laps = fuel.raceLapsRemaining!;
+    assumptions.push(
+      `Fuel per lap ${perLap.toFixed(2)} L — average of the last ${Math.min(fuel.validLaps, ROLLING_WINDOW)} green-flag lap(s)`,
+    );
+    assumptions.push(
+      fuel.raceLapsEstimated
+        ? `${laps} laps left, estimated from time remaining and average lap time`
+        : `${laps} laps left (from the session)`,
+    );
+    assumptions.push(`Safety margin ${margin} lap(s) of fuel`);
+
+    const fuelNeeded = perLap * (laps + margin);
+    let suggestedAdd = Math.max(0, fuelNeeded - level);
+    let needsAdditionalStops = false;
+    if (fuel.tankCapacity !== null) {
+      const room = Math.max(0, fuel.tankCapacity - level);
+      if (suggestedAdd > room) {
+        suggestedAdd = room;
+        needsAdditionalStops = true;
+        assumptions.push('A full tank does not reach the finish — at least one more stop is needed');
+      }
+    } else {
+      missing.push('tank capacity (suggested fuel is not capped)');
+    }
+    return {
+      fuelNeeded,
+      suggestedAdd,
+      canFinishWithoutStop: level >= fuelNeeded,
+      marginLaps: (level - perLap * laps) / perLap,
+      needsAdditionalStops,
+      safetyMarginLaps: margin,
+      assumptions,
+      missing,
+    };
+  }
+
+  private service(): ServiceState {
+    const flags = this.session?.pitSvFlags ?? null;
+    const has = (bit: number) => (flags === null ? null : (flags & bit) !== 0);
+    return {
+      pitSvFuel: this.live?.pitSvFuel ?? null,
+      tiresRequested:
+        flags === null
+          ? null
+          : {
+              lf: has(PitSvFlag.lfTireChange)!,
+              rf: has(PitSvFlag.rfTireChange)!,
+              lr: has(PitSvFlag.lrTireChange)!,
+              rr: has(PitSvFlag.rrTireChange)!,
+            },
+      fuelFill: has(PitSvFlag.fuelFill),
+      fastRepair: has(PitSvFlag.fastRepair),
+      windshieldTearoff: has(PitSvFlag.windshieldTearoff),
+      repairLeft: this.session?.pitRepairLeft ?? null,
+      optRepairLeft: this.session?.pitOptRepairLeft ?? null,
+    };
+  }
+
+  snapshot(now = Date.now()): StrategySnapshot {
+    const lapStats = this.lapStats();
+    const fuel = this.fuelAnalysis(lapStats);
+    return {
+      sessionKey: this.sessionKey,
+      computedAt: now,
+      liveAgeMs: this.liveReceivedAt === null ? null : now - this.liveReceivedAt,
+      sessionAgeMs: this.sessionReceivedAt === null ? null : now - this.sessionReceivedAt,
+      onPitRoad: this.live?.onPitRoad ?? null,
+      currentLap: this.live?.lap ?? null,
+      laps: this.laps.slice(-20),
+      lapStats,
+      fuel,
+      pit: {
+        recommendation: this.recommendation(fuel),
+        service: this.service(),
+        lastStop: this.lastStop,
+      },
+    };
+  }
+
+  private reset(): void {
+    this.sessionKey = null;
+    this.lastLapCompleted = null;
+    this.open = null;
+    this.pit = null;
+    this.laps = [];
+    this.lastStop = null;
+    this.fuelModel.reset();
+    // Keep the latest frames (for freshness display) and tank capacity (set
+    // again by the next session event).
+  }
+}
+
+function mean(xs: number[]): number {
+  return xs.reduce((a, b) => a + b, 0) / xs.length;
+}
+
+function median(xs: number[]): number {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+/** Least-squares slope of ys over their index (seconds per lap). */
+function slope(ys: number[]): number | null {
+  if (ys.length < 2) return null;
+  const n = ys.length;
+  const xMean = (n - 1) / 2;
+  const yMean = mean(ys);
+  let num = 0;
+  let den = 0;
+  ys.forEach((y, x) => {
+    num += (x - xMean) * (y - yMean);
+    den += (x - xMean) ** 2;
+  });
+  return den === 0 ? null : num / den;
+}
+
+function confidenceFor(validLaps: number): AnalysisConfidence {
+  if (validLaps >= 5) return 'high';
+  if (validLaps >= 3) return 'medium';
+  if (validLaps >= 1) return 'low';
+  return 'none';
+}

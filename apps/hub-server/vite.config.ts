@@ -8,8 +8,13 @@ function pipelinePlugin(): Plugin {
   return {
     name: 'hub-pipeline',
     configureServer(server) {
-      import('./src/server-init.js').then(m => m.startPipeline()).catch(console.error);
       server.httpServer?.once('listening', () => {
+        // Load through Vite's SSR module graph so the pipeline shares module
+        // instances (realtime channels, state) with page loaders.
+        server
+          .ssrLoadModule('/src/server/bootstrap.ts')
+          .then((m) => m.ensurePipelineStarted())
+          .catch(console.error);
         const addr = server.httpServer?.address();
         const { address, port } = typeof addr === 'object' && addr ? addr : { address: 'localhost', port: '?' };
         const host = address === '::' || address === '0.0.0.0' ? 'localhost' : address;
