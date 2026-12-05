@@ -19,7 +19,6 @@ export class TireModelEngine {
   }
 
   getSnapshot(): TireModel {
-    const median = this._median();
     const trend = this._trend();
     const signal = this._classify(trend);
     return {

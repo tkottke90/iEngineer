@@ -11,6 +11,8 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/target/**',
       'pocs/**',
+      '.agents/**',
+      '.claude/**',
       'scripts/**',
       '**/*.d.ts',
     ],

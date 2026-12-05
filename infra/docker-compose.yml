@@ -1,67 +1,39 @@
+# Core iEngineer stack: Redis (telemetry + camera Pub/Sub) and PostgreSQL
+# (telemetry history). Credentials come from ../.env (see .env.example);
+# the defaults below are for local development only.
 services:
   redis:
     image: redis:7-alpine
+    # Bound on all interfaces with protected mode off so the Tauri client on the
+    # racing PC can reach it over the LAN. Do not expose this host to the internet.
     ports:
       - '0.0.0.0:6379:6379'
     volumes:
       - redis-data:/data
     command: redis-server --appendonly yes --protected-mode no
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   postgres:
     image: postgres:16-alpine
     ports:
       - '5432:5432'
     environment:
-      POSTGRES_DB: iracing_engineer
-      POSTGRES_USER: iracing
-      POSTGRES_PASSWORD: iracing
+      POSTGRES_DB: ${POSTGRES_DB:-iracing_engineer}
+      POSTGRES_USER: ${POSTGRES_USER:-iracing}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-iracing}
+    # The schema is owned by the hub's migration runner (apps/hub-server/migrations).
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      - ../apps/hub-server/src/db/migrations:/docker-entrypoint-initdb.d
-
-  #############################
-  # Uncomment the Speaches and Chatterbox services if you do not have
-  # them hosted anywhere else
-  #############################
-  # speaches:
-  #   image: ghcr.io/speaches-ai/speaches:latest-cpu
-  #   ports:
-  #     - "8000:8000"
-  #   volumes:
-  #     - speaches-models:/root/.cache/huggingface
-  #     - ./config/speaches:/app/config
-  #   environment:
-  #     - WHISPER_MODEL=base.en
-
-  # chatterbox:
-  #   image: ghcr.io/devnen/chatterbox-tts-api:latest
-  #   ports:
-  #     - "8004:8004"
-  #   volumes:
-  #     - chatterbox-models:/app/models
-  #     - ./config/chatterbox:/app/config
-  #     # M10 T005 — voice-profile reference audio shared with the hub server.
-  #     # The hub currently runs on the HOST (there is no hub-server service in
-  #     # this compose file), so this is a host bind mount rather than a named
-  #     # volume: the host-run hub writes uploaded MP3s to
-  #     # infra/data/chatterbox/reference and the container reads them here.
-  #     # NOTE (open decision — spec 006 analysis C1): engineer-config.json
-  #     # currently points chatterboxUrl at a REMOTE host (10.0.0.12), which a
-  #     # local mount cannot reach. T034b (Phase 8 gate) MUST resolve local-vs-
-  #     # remote and re-verify this mount before any voice-profile hub code runs.
-  #     - ./data/chatterbox/reference:/app/voices
-
-  # Uncomment when working on observability (Loki/Tempo/Prometheus)
-  # otel-collector:
-  #   image: otel/opentelemetry-collector-contrib:latest
-  #   ports:
-  #     - "4317:4317"
-  #     - "4318:4318"
-  #   volumes:
-  #     - ./config/otel/collector.yaml:/etc/otelcol-contrib/config.yaml
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
 volumes:
   redis-data:
   postgres-data:
-  # speaches-models:
-  # chatterbox-models:

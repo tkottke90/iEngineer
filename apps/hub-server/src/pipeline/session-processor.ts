@@ -1,5 +1,5 @@
 import type Redis from 'ioredis';
-import type { CarState, HeroState, SessionPhase, SessionState } from '@iracing-engineer/types';
+import type { CarState, HeroState, SessionPhase } from '@iracing-engineer/types';
 import { SessionFlags } from '@iracing-engineer/types';
 import * as raceState from '../state/race-state.js';
 import { publishEvent } from './event-bus.js';
