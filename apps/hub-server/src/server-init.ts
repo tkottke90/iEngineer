@@ -16,6 +16,11 @@ import { setRuntime, getRuntime } from './server/runtime.js';
 import { CameraService } from './camera/camera-service.js';
 import { createDashboardNotifier, publishDashboard } from './realtime/channels.js';
 import { OverlayDataFeed } from './overlays/data-feed.js';
+import { OverlayStore } from './overlays/store.js';
+import { seedOverlays } from './overlays/seed.js';
+import { DRIVER_TAG_SEED } from './overlays/static-assets.js';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { getSnapshot } from './state/race-state.js';
 import { logger } from './logger.js';
 
@@ -58,6 +63,8 @@ export async function startPipeline(): Promise<void> {
     strategy: pipeline.strategy.snapshot(),
   }));
 
+  const overlays = new OverlayStore(getPool());
+
   const notifier = createDashboardNotifier(() => {
     overlayFeed.bump();
     try {
@@ -81,6 +88,7 @@ export async function startPipeline(): Promise<void> {
     persistence,
     camera,
     overlayFeed,
+    overlays,
     commandConn,
     migrations: { state: 'pending', error: null, applied: [] },
     onChange: (l) => {
@@ -94,6 +102,7 @@ export async function startPipeline(): Promise<void> {
     (applied) => {
       runtime.migrations = { state: 'ok', error: null, applied };
       logger.info('[hub] Migrations applied', { applied });
+      void loadOverlays(overlays);
     },
     (err) => {
       runtime.migrations = { state: 'failed', error: String(err), applied: [] };
@@ -162,4 +171,23 @@ export async function startPipeline(): Promise<void> {
   };
   process.once('SIGTERM', shutdown);
   process.once('SIGINT', shutdown);
+}
+
+/** Static roots that may hold public/ files (built: dist/client; dev: public). */
+const STATIC_ROOTS = [
+  fileURLToPath(new URL('../client', import.meta.url)),
+  fileURLToPath(new URL('../public', import.meta.url)),
+].filter((p) => existsSync(p));
+
+/** Load overlays into memory (retrying while PostgreSQL is unavailable), then seed. */
+async function loadOverlays(store: OverlayStore, attempt = 0): Promise<void> {
+  try {
+    await store.load();
+    await seedOverlays(store, DRIVER_TAG_SEED, STATIC_ROOTS);
+    logger.info('[overlays] Loaded', { overlays: store.list().length });
+  } catch (err) {
+    const retryMs = Math.min(30_000, 2_000 * 2 ** attempt);
+    logger.warn('[overlays] Load failed — retrying', { error: String(err), retryMs });
+    setTimeout(() => void loadOverlays(store, attempt + 1), retryMs).unref?.();
+  }
 }

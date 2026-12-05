@@ -8,6 +8,9 @@ import { ensurePipelineStarted } from './server/bootstrap.js';
 import { healthReport } from './server/health.js';
 import { getRuntime } from './server/runtime.js';
 import { readSample } from './overlays/data-feed.js';
+import { registerOverlayRoutes } from './overlays/routes.js';
+import { getOverlayRenderer } from './overlays/render.js';
+import { OVERLAY_ASSETS } from './overlays/static-assets.js';
 
 // The built server entry imports this module, so this starts the pipeline in
 // production. In dev the Vite plugin calls it too; it is idempotent.
@@ -59,6 +62,14 @@ app.get('/o/_data', (c) => {
   }
   if (res.body === null) return c.body(null, 204);
   return c.body(res.body, 200, { 'Content-Type': 'application/json; charset=utf-8' });
+});
+
+registerOverlayRoutes(app, {
+  store: () => getRuntime()?.overlays,
+  renderer: getOverlayRenderer(),
+  liveContext: () => getRuntime()?.overlayFeed.current().context,
+  assets: OVERLAY_ASSETS,
+  cspExtra: process.env.OVERLAY_CSP_EXTRA,
 });
 
 app.get('/api/strategy', (c) => {

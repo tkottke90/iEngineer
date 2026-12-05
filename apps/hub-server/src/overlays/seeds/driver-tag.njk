@@ -1,0 +1,78 @@
+
+<!DOCTYPE html>
+<html lang="en" class="wsu-overlay">
+<head>
+<meta charset="UTF-8">
+<title>WSU Driver Tag</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Barlow:wght@400;500&display=swap">
+<link rel="stylesheet" href="./wsu.style.css">
+</head>
+<body>
+<div class="wsu-driver-tag">
+
+<div class="wsu-header">
+  <div class="wsu-brand">
+    <svg viewBox="0 0 140 140" aria-hidden="true">
+      <polygon points="134,70 102,125 38,125 6,70 38,15 102,15" fill="none" stroke="#EFD41F" stroke-width="5"/>
+      <g transform="translate(41,84) scale(0.48,-0.48)">
+        <path d="M2 4 L30 4 L30 8 L2 8 Z" fill="#EFD41F"/>
+        <path d="M18 8 L22 8 L22 14 L18 14 Z" fill="#EFD41F"/>
+        <path d="M4 27 L4 16 L56 14 L62 13 C64 6 78 6 84 11 L88 13 C94 9 102 9 106 13 L112 15 C116 17 118 20 118 24 L118 28 L4 28 Z" fill="#EFD41F"/>
+        <path d="M62 13 L38 14 L62 6 Z" fill="#EFD41F"/>
+        <circle cx="24" cy="28" r="8" fill="#0D0F12" stroke="#F2F1ED" stroke-width="4"/>
+        <circle cx="98" cy="28" r="8" fill="#0D0F12" stroke="#F2F1ED" stroke-width="4"/>
+      </g>
+    </svg>
+    <span class="wsu-wordmark">WRONG SIDE <span class="up">UP</span></span>
+  </div>
+  <div class="wsu-header-title">Now driving</div>
+</div>
+<div class="wsu-ground-line">
+  <svg viewBox="0 0 122 40" aria-hidden="true">
+    <g transform="translate(2,38) scale(0.9,-0.9)">
+      <path d="M2 4 L30 4 L30 8 L2 8 Z" fill="#EFD41F"/>
+      <path d="M18 8 L22 8 L22 14 L18 14 Z" fill="#EFD41F"/>
+      <path d="M4 27 L4 16 L56 14 L62 13 C64 6 78 6 84 11 L88 13 C94 9 102 9 106 13 L112 15 C116 17 118 20 118 24 L118 28 L4 28 Z" fill="#EFD41F"/>
+      <path d="M62 13 L38 14 L62 6 Z" fill="#EFD41F"/>
+      <circle cx="24" cy="28" r="8" fill="#0D0F12" stroke="#F2F1ED" stroke-width="4"/>
+      <circle cx="98" cy="28" r="8" fill="#0D0F12" stroke="#F2F1ED" stroke-width="4"/>
+    </g>
+  </svg>
+</div>
+
+  <main class="wsu-tag-row">
+    {% if player %}
+    <span class="wsu-tag-name" id="driver-name">{{ player.name | initials }}</span>
+    <div class="wsu-tag-stats" id="driver-stats-container">
+      <span class="driver-stat" data-stat="license" data-iengineer-preserve="class">iR <span class="num">{{ player.iRating | default("—") }}</span> · <span class="num">{{ player.license | default("—") }}</span></span>
+    </div>
+    {% else %}
+    <span class="wsu-tag-name" id="driver-name">Waiting for driver…</span>
+    {% endif %}
+  </main>
+</div>
+
+<script>
+  // Stat rotation: cycles the .active class through .driver-stat elements.
+  // The stats carry data-iengineer-preserve="class", so live updates keep the
+  // class this script sets. Driver data itself comes from the template
+  // bindings above, refreshed by the iEngineer runtime.
+  const ROTATE_MS = 10000;
+  let current = 0;
+  function showStat(i) {
+    document.querySelectorAll('.driver-stat').forEach((el, idx) => el.classList.toggle('active', idx === i));
+  }
+  showStat(0);
+  setInterval(() => {
+    const count = document.querySelectorAll('.driver-stat').length;
+    if (count > 1) {
+      current = (current + 1) % count;
+      showStat(current);
+    }
+  }, ROTATE_MS);
+  // Newly rendered stats (e.g. after a driver swap) start visible.
+  addEventListener('iengineer:update', () => showStat(current));
+</script>
+</body>
+</html>

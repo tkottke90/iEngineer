@@ -1,0 +1,162 @@
+import { createHash } from 'node:crypto';
+
+/**
+ * Overlay naming, file types and limits (Docs/Specs/overlays.md §8). Slugs and
+ * path segments may not start with `_` or `.`: system routes under `/o/` use a
+ * leading `_`, so the two can never collide.
+ */
+export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const SEGMENT_RE = /^[A-Za-z0-9-][A-Za-z0-9._-]*$/;
+
+export const ENTRY_TEMPLATE = 'index.njk';
+export const LIMITS = {
+  textBytes: 1024 * 1024,
+  binaryBytes: 5 * 1024 * 1024,
+  overlayBytes: 25 * 1024 * 1024,
+  filesPerOverlay: 200,
+  overlays: 100,
+} as const;
+
+export interface FileKind {
+  contentType: string;
+  text: boolean;
+  template?: boolean;
+}
+
+const KINDS: Record<string, FileKind> = {
+  njk: { contentType: 'text/x-nunjucks; charset=utf-8', text: true, template: true },
+  html: { contentType: 'text/html; charset=utf-8', text: true },
+  css: { contentType: 'text/css; charset=utf-8', text: true },
+  js: { contentType: 'text/javascript; charset=utf-8', text: true },
+  mjs: { contentType: 'text/javascript; charset=utf-8', text: true },
+  json: { contentType: 'application/json; charset=utf-8', text: true },
+  svg: { contentType: 'image/svg+xml; charset=utf-8', text: true },
+  txt: { contentType: 'text/plain; charset=utf-8', text: true },
+  png: { contentType: 'image/png', text: false },
+  jpg: { contentType: 'image/jpeg', text: false },
+  jpeg: { contentType: 'image/jpeg', text: false },
+  gif: { contentType: 'image/gif', text: false },
+  webp: { contentType: 'image/webp', text: false },
+  woff2: { contentType: 'font/woff2', text: false },
+};
+
+export type OverlayErrorCode =
+  | 'invalid'
+  | 'not_found'
+  | 'exists'
+  | 'conflict'
+  | 'limit'
+  | 'unavailable';
+
+export class OverlayError extends Error {
+  constructor(
+    readonly code: OverlayErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'OverlayError';
+  }
+}
+
+export function validateSlug(slug: string): string {
+  if (!SLUG_RE.test(slug)) {
+    throw new OverlayError(
+      'invalid',
+      'Slug must be lowercase letters, digits and hyphens (max 63), starting with a letter or digit',
+    );
+  }
+  return slug;
+}
+
+export function validatePath(path: string): string {
+  const segments = path.split('/');
+  if (path.length > 200 || segments.some((s) => !SEGMENT_RE.test(s) || s === '..')) {
+    throw new OverlayError(
+      'invalid',
+      `Invalid file path "${path}": use letters, digits, ".", "_" and "-"; segments cannot start with "_" or "."`,
+    );
+  }
+  return path;
+}
+
+export function kindOf(path: string): FileKind | null {
+  const ext = path.split('.').pop()?.toLowerCase() ?? '';
+  return path.includes('.') ? (KINDS[ext] ?? null) : null;
+}
+
+export function isTemplate(path: string): boolean {
+  return kindOf(path)?.template === true;
+}
+
+/** Magic-byte check so a binary upload is what its extension claims. */
+export function sniffMatches(path: string, content: Buffer): boolean {
+  const ext = path.split('.').pop()?.toLowerCase();
+  const starts = (...bytes: number[]) => bytes.every((b, i) => content[i] === b);
+  switch (ext) {
+    case 'png':
+      return starts(0x89, 0x50, 0x4e, 0x47);
+    case 'jpg':
+    case 'jpeg':
+      return starts(0xff, 0xd8, 0xff);
+    case 'gif':
+      return starts(0x47, 0x49, 0x46, 0x38);
+    case 'webp':
+      return starts(0x52, 0x49, 0x46, 0x46) && content.subarray(8, 12).toString('ascii') === 'WEBP';
+    case 'woff2':
+      return content.subarray(0, 4).toString('ascii') === 'wOF2';
+    default:
+      return true;
+  }
+}
+
+/** Validate a file write; returns its kind. */
+export function validateFile(path: string, content: Buffer): FileKind {
+  validatePath(path);
+  const kind = kindOf(path);
+  if (!kind) {
+    throw new OverlayError(
+      'invalid',
+      `Unsupported file type for "${path}" (allowed: ${Object.keys(KINDS).join(', ')})`,
+    );
+  }
+  const max = kind.text ? LIMITS.textBytes : LIMITS.binaryBytes;
+  if (content.length > max) {
+    throw new OverlayError('limit', `"${path}" is larger than ${max / 1024 / 1024} MB`);
+  }
+  if (!kind.text && !sniffMatches(path, content)) {
+    throw new OverlayError(
+      'invalid',
+      `"${path}" does not look like a .${path.split('.').pop()} file`,
+    );
+  }
+  return kind;
+}
+
+export function etagOf(content: Buffer): string {
+  return createHash('sha256').update(content).digest('hex').slice(0, 32);
+}
+
+export const STARTER_TEMPLATE = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{{ session.trackName | default("Overlay") }}</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  {% if player %}
+  <div class="tag">
+    <span class="name">{{ player.name | initials }}</span>
+    <span class="stat">iR {{ player.iRating | default("—") }} · {{ player.license | default("—") }}</span>
+  </div>
+  {% else %}
+  <div class="tag">Waiting for a session…</div>
+  {% endif %}
+</body>
+</html>
+`;
+
+export const STARTER_CSS = `html, body { margin: 0; background: transparent; font-family: system-ui, sans-serif; }
+.tag { display: inline-flex; gap: 12px; padding: 8px 14px; background: rgba(13, 15, 18, 0.85); color: #f2f1ed; border-radius: 6px; }
+.name { font-weight: 700; }
+`;

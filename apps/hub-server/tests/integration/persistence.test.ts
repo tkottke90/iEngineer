@@ -23,7 +23,7 @@ describe('PostgreSQL persistence', function () {
     if (!DATABASE_URL) return this.skip();
     pool = new pg.Pool({ connectionString: DATABASE_URL });
     await pool.query(
-      'DROP TABLE IF EXISTS sessions, laps, pit_stops, telemetry_samples, engineer_events, _migrations CASCADE',
+      'DROP TABLE IF EXISTS sessions, laps, pit_stops, telemetry_samples, engineer_events, overlay_files, overlays, _migrations CASCADE',
     );
   });
 
@@ -33,7 +33,11 @@ describe('PostgreSQL persistence', function () {
 
   it('applies all migrations to an empty database, then is idempotent', async () => {
     const applied = await runMigrations(pool);
-    expect(applied).to.deep.equal(['003_drop_engineer_events.sql', '004_telemetry.sql']);
+    expect(applied).to.deep.equal([
+      '003_drop_engineer_events.sql',
+      '004_telemetry.sql',
+      '005_overlays.sql',
+    ]);
     expect(await runMigrations(pool)).to.deep.equal([]);
     const { rows } = await pool.query(
       `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name`,
