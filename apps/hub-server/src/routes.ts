@@ -1,11 +1,29 @@
 import { defineRoutes, contentRoutes } from 'hono-preact';
 import DocsLayout from './docs/DocsLayout.js';
+import { requireEditor } from './auth/guard.js';
 
 export default defineRoutes([
   {
     path: '/',
     view: () => import('./pages/home.js'),
     server: () => import('./pages/home.server.js'),
+  },
+  {
+    path: '/login',
+    view: () => import('./pages/login.js'),
+    server: () => import('./pages/login.server.js'),
+  },
+  {
+    // Overlay editor: everything below is gated by the shared secret.
+    path: '/overlays',
+    use: requireEditor,
+    children: [
+      {
+        path: '',
+        view: () => import('./pages/overlays/list.js'),
+        server: () => import('./pages/overlays/list.server.js'),
+      },
+    ],
   },
   {
     path: '/docs',

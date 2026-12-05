@@ -10,6 +10,8 @@ import { getRuntime } from './server/runtime.js';
 import { readSample } from './overlays/data-feed.js';
 import { registerOverlayRoutes } from './overlays/routes.js';
 import { getOverlayRenderer } from './overlays/render.js';
+import { isEditorRequest } from './auth/guard.js';
+import { editorSecret } from './auth/secret.js';
 import { OVERLAY_ASSETS } from './overlays/static-assets.js';
 
 // The built server entry imports this module, so this starts the pipeline in
@@ -62,6 +64,14 @@ app.get('/o/_data', (c) => {
   }
   if (res.body === null) return c.body(null, 204);
   return c.body(res.body, 200, { 'Content-Type': 'application/json; charset=utf-8' });
+});
+
+// Editor-only HTTP endpoints (binary uploads) need the same secret cookie as
+// the /overlays pages.
+app.use('/api/overlays/*', async (c, next) => {
+  if (!editorSecret()) return c.json({ error: 'Editing is disabled: set HUB_SECRET' }, 403);
+  if (!isEditorRequest(c)) return c.json({ error: 'Sign in to the overlay editor first' }, 401);
+  await next();
 });
 
 registerOverlayRoutes(app, {
