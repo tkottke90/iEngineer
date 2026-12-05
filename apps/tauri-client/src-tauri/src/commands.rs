@@ -25,8 +25,15 @@ pub async fn save_config(
         .path()
         .app_data_dir()
         .map_err(|e| format!("Cannot write to config file: app data dir unresolved ({e})"))?;
+    let config = with_current_client_id(&state, config)?;
     config.save_to(&data_dir)?;
     apply_config(&state, config)
+}
+
+/// The client id is not user-editable: keep the current one whatever the UI sent.
+pub(crate) fn with_current_client_id(state: &AppState, mut config: AppConfig) -> Result<AppConfig, String> {
+    config.client_id = state.config.lock().map_err(|e| e.to_string())?.client_id.clone();
+    Ok(config)
 }
 
 /// Swap the in-memory config and broadcast a Redis URL change.
@@ -54,6 +61,26 @@ pub async fn get_debug_snapshot(
     state: State<'_, AppState>,
 ) -> Result<crate::telemetry::debug_snapshot::DebugSnapshot, String> {
     Ok(crate::telemetry::debug_snapshot::build_snapshot(&state))
+}
+
+// ── Publisher / client info ───────────────────────────────────────────────────
+
+/// Current Redis publisher state; live updates arrive via `redis://publisher-status`.
+#[tauri::command]
+pub async fn get_publisher_status(
+    state: State<'_, AppState>,
+) -> Result<crate::state::PublisherStatus, String> {
+    Ok(state.publisher_status.lock().map_err(|e| e.to_string())?.clone())
+}
+
+#[tauri::command]
+pub async fn get_client_info(state: State<'_, AppState>) -> Result<crate::state::ClientInfo, String> {
+    let client_id = state.config.lock().map_err(|e| e.to_string())?.client_id.clone();
+    Ok(crate::state::ClientInfo {
+        client_id,
+        platform: std::env::consts::OS.to_string(),
+        camera_supported: crate::camera::commands::CAMERA_SUPPORTED,
+    })
 }
 
 // ── Service connection checks ─────────────────────────────────────────────────
@@ -212,11 +239,25 @@ mod tests {
 
         let cfg = AppConfig {
             redis_url: "redis://other:6379".into(),
+            client_id: String::new(),
         };
         apply_config(&state, cfg.clone()).unwrap();
         assert!(rx.has_changed().unwrap());
         assert_eq!(*rx.borrow_and_update(), "redis://other:6379");
         assert_eq!(*state.config.lock().unwrap(), cfg);
+    }
+
+    #[test]
+    fn client_id_survives_a_save_from_the_ui() {
+        let state = AppState::default();
+        state.config.lock().unwrap().client_id = "keep-me".into();
+        let from_ui = AppConfig {
+            redis_url: "redis://x:6379".into(),
+            client_id: String::new(),
+        };
+        let merged = with_current_client_id(&state, from_ui).unwrap();
+        assert_eq!(merged.client_id, "keep-me");
+        assert_eq!(merged.redis_url, "redis://x:6379");
     }
 
     #[tokio::test]

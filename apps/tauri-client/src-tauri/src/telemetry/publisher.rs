@@ -1,10 +1,8 @@
 use anyhow::Result;
 use redis::aio::MultiplexedConnection;
 
-const LIVE_STREAM: &str = "iracing:telemetry:live";
-const SESSION_STREAM: &str = "iracing:telemetry:session";
-const EVENT_CONNECTION_STREAM: &str = "iracing:events:connection";
-const EVENT_SESSION_STREAM: &str = "iracing:events:session";
+pub const LIVE_STREAM: &str = "iracing:telemetry:live";
+pub const SESSION_STREAM: &str = "iracing:telemetry:session";
 const LIVE_MAXLEN: u64 = 3600; // 60 seconds at 60 Hz
 const SESSION_MAXLEN: u64 = 900; // 60 seconds at 15 Hz
 const EVENT_MAXLEN: u64 = 100;
@@ -57,13 +55,5 @@ impl RedisPublisher {
             .query_async(&mut self.conn)
             .await?;
         Ok(())
-    }
-
-    pub fn connection_stream() -> &'static str {
-        EVENT_CONNECTION_STREAM
-    }
-
-    pub fn session_stream() -> &'static str {
-        EVENT_SESSION_STREAM
     }
 }

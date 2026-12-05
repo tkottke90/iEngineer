@@ -15,6 +15,10 @@ use crate::iracing::types::{ConnectionStatus, SessionInfo, TelemetryField};
 pub struct AppConfig {
     #[serde(default = "default_redis_url")]
     pub redis_url: String,
+    /// Stable identity for presence and camera acks. Generated on first launch
+    /// (`ensure_client_id`); not user-editable.
+    #[serde(default)]
+    pub client_id: String,
 }
 
 fn default_redis_url() -> String {
@@ -25,11 +29,23 @@ impl Default for AppConfig {
     fn default() -> Self {
         Self {
             redis_url: default_redis_url(),
+            client_id: String::new(),
         }
     }
 }
 
 impl AppConfig {
+    /// Assign a client id if none is set. Returns true if one was generated
+    /// (the caller should persist the config).
+    pub fn ensure_client_id(&mut self) -> bool {
+        if self.client_id.is_empty() {
+            self.client_id = uuid::Uuid::new_v4().to_string();
+            true
+        } else {
+            false
+        }
+    }
+
     pub fn path_in(dir: &Path) -> PathBuf {
         dir.join("config.json")
     }
@@ -56,6 +72,44 @@ impl AppConfig {
     }
 }
 
+/// Redis publisher connection state, for the Live view. Mirrored by the
+/// `redis://publisher-status` event.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "apps/tauri-client/src/generated/")]
+#[serde(rename_all = "camelCase")]
+pub struct PublisherStatus {
+    /// "connecting" | "connected" | "backoff"
+    pub state: String,
+    pub redis_url: String,
+    pub last_error: Option<String>,
+    /// Consecutive failed connect attempts (0 when connected).
+    pub attempt: u32,
+    #[ts(type = "number")]
+    pub since_ms: u64,
+}
+
+impl Default for PublisherStatus {
+    fn default() -> Self {
+        Self {
+            state: "connecting".into(),
+            redis_url: String::new(),
+            last_error: None,
+            attempt: 0,
+            since_ms: 0,
+        }
+    }
+}
+
+/// Static facts about this client, for the Live view.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "apps/tauri-client/src/generated/")]
+#[serde(rename_all = "camelCase")]
+pub struct ClientInfo {
+    pub client_id: String,
+    pub platform: String,
+    pub camera_supported: bool,
+}
+
 pub struct AppState {
     pub config: Mutex<AppConfig>,
     pub field_cache: Mutex<Vec<TelemetryField>>,
@@ -73,6 +127,7 @@ pub struct AppState {
     _redis_url_rx: watch::Receiver<String>,
     /// Debug-panel observability state, written by the 1 Hz debug loop.
     pub debug: std::sync::Arc<crate::telemetry::debug_snapshot::DebugShared>,
+    pub publisher_status: Mutex<PublisherStatus>,
 }
 
 impl Default for AppState {
@@ -92,6 +147,7 @@ impl Default for AppState {
             redis_url_watch_tx: redis_url_tx,
             _redis_url_rx: redis_url_rx,
             debug: std::sync::Arc::new(Default::default()),
+            publisher_status: Mutex::new(PublisherStatus::default()),
         }
     }
 }
@@ -104,6 +160,7 @@ mod tests {
     fn round_trip_preserves_fields() {
         let config = AppConfig {
             redis_url: "redis://race-box:6380".into(),
+            client_id: "c1".into(),
         };
         let json = serde_json::to_string(&config).unwrap();
         let back: AppConfig = serde_json::from_str(&json).unwrap();
@@ -137,6 +194,16 @@ mod tests {
     }
 
     #[test]
+    fn ensure_client_id_generates_once() {
+        let mut c = AppConfig::default();
+        assert!(c.ensure_client_id());
+        let id = c.client_id.clone();
+        assert_eq!(id.len(), 36, "uuid v4 string");
+        assert!(!c.ensure_client_id());
+        assert_eq!(c.client_id, id);
+    }
+
+    #[test]
     fn save_and_load_round_trip_on_disk() {
         let dir =
             std::env::temp_dir().join(format!("iracing-engineer-test-{}", std::process::id()));
@@ -147,6 +214,7 @@ mod tests {
 
         let config = AppConfig {
             redis_url: "redis://elsewhere:6379".into(),
+            client_id: "c2".into(),
         };
         config.save_to(&dir).expect("save should succeed");
         assert_eq!(AppConfig::load_from(&dir), config);

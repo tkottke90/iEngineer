@@ -1,3 +1,7 @@
+// Reference table of iRacing SDK constants; many are only used on Windows or
+// kept for completeness.
+#![allow(dead_code)]
+
 // Constants derived from irsdk_defines.h
 
 // Header status

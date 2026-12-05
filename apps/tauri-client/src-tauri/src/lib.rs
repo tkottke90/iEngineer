@@ -26,6 +26,8 @@ pub fn run() {
             get_focused_car_data,
             get_sdk_debug,
             get_debug_snapshot,
+            get_publisher_status,
+            get_client_info,
         ])
         .setup(|app| {
             // Logging first so every later task logs to stdout and the on-disk
@@ -35,7 +37,12 @@ pub fn run() {
             // Load the persisted config before anything reads it.
             match app.path().app_data_dir() {
                 Ok(data_dir) => {
-                    let loaded = state::AppConfig::load_from(&data_dir);
+                    let mut loaded = state::AppConfig::load_from(&data_dir);
+                    if loaded.ensure_client_id() {
+                        if let Err(e) = loaded.save_to(&data_dir) {
+                            tracing::warn!(error = %e, "could not persist generated client id");
+                        }
+                    }
                     let state = app.state::<AppState>();
                     let _ = state.redis_url_watch_tx.send(loaded.redis_url.clone());
                     if let Ok(mut cfg) = state.config.lock() {
@@ -44,12 +51,20 @@ pub fn run() {
                 }
                 Err(e) => {
                     tracing::warn!(error = %e, "app data dir unresolved — settings will not persist this session");
+                    if let Ok(mut cfg) = app.state::<AppState>().config.lock() {
+                        cfg.ensure_client_id();
+                    };
                 }
             }
 
             iracing::spawn_connection_watcher(app.handle().clone());
             tauri::async_runtime::spawn(telemetry::spawn_publisher_task(app.handle().clone()));
             tauri::async_runtime::spawn(telemetry::debug_snapshot::spawn_debug_loop(
+                app.handle().clone(),
+            ));
+            // Camera control: presence heartbeat + camera:command subscriber.
+            tauri::async_runtime::spawn(camera::presence::spawn_presence(app.handle().clone()));
+            tauri::async_runtime::spawn(camera::listener::spawn_camera_listener(
                 app.handle().clone(),
             ));
             Ok(())

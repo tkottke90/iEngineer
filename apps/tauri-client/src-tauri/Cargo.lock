@@ -1523,6 +1523,7 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "ts-rs",
+ "uuid",
  "windows 0.58.0",
 ]
 

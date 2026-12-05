@@ -131,7 +131,7 @@ export function Setup({ initialTab }: SetupProps = {}) {
           value={formState.redis_url}
           onInput={(e) => {
             setSaved(false);
-            setFormState({ redis_url: (e.target as HTMLInputElement).value });
+            setFormState({ ...formState, redis_url: (e.target as HTMLInputElement).value });
           }}
         />
         <StatusBadge status={redisStatus} />

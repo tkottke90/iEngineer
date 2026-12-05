@@ -10,7 +10,7 @@ const invokeMock = vi.hoisted(() =>
   vi.fn((cmd: string, _args?: unknown) => {
     switch (cmd) {
       case 'get_config':
-        return Promise.resolve({ redis_url: 'redis://localhost:6379' });
+        return Promise.resolve({ redis_url: 'redis://localhost:6379', client_id: 'c1' });
       case 'check_redis':
         return Promise.resolve(true);
       case 'list_telemetry_fields':
@@ -47,13 +47,13 @@ describe('Settings', () => {
     });
   });
 
-  it('Save sends only the Redis URL', async () => {
+  it('Save sends the config unchanged apart from edits (client id preserved)', async () => {
     const { getByRole } = render(<Setup initialTab="connection" />);
     await waitFor(() => getByRole('button', { name: 'Save' }));
     fireEvent.click(getByRole('button', { name: 'Save' }));
     await waitFor(() =>
       expect(invokeMock).toHaveBeenCalledWith('save_config', {
-        config: { redis_url: 'redis://localhost:6379' },
+        config: { redis_url: 'redis://localhost:6379', client_id: 'c1' },
       }),
     );
   });

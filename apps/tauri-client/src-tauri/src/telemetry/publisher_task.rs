@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::sync::LazyLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use tracing::{info, warn};
 
 use crate::contracts::events::{
@@ -11,22 +11,13 @@ use crate::contracts::events::{
 };
 use crate::iracing::sdk::IracingSDK;
 use crate::iracing::types::{ConnectionStatus, SessionInfo, TelemetryValue};
-use crate::state::AppState;
+use crate::state::{AppState, PublisherStatus};
 use crate::telemetry::downsampler::Downsampler;
 use crate::telemetry::publisher::RedisPublisher;
+#[cfg(test)]
+use crate::telemetry::publisher::{LIVE_STREAM, SESSION_STREAM};
 
-// ── Stream keys ───────────────────────────────────────────────────────────────
-
-const LIVE_STREAM: &str = "iracing:telemetry:live";
-const SESSION_STREAM: &str = "iracing:telemetry:session";
-
-// ── MAXLEN constants ──────────────────────────────────────────────────────────
-
-const LIVE_MAXLEN: u64 = 3600; // 60 s at 60 Hz
-const SESSION_MAXLEN: u64 = 900; // 60 s at 15 Hz
-const EVENT_MAXLEN: u64 = 100;
-
-// ── Session-rate field set (source of truth: data-model.md §SessionTelemetryFrame) ──
+// ── Session-rate field set (contract: Docs/Specs/contracts/redis-streams.md) ──
 
 pub static SESSION_RATE_FIELDS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     [
@@ -217,31 +208,69 @@ pub async fn publish_snapshot(
 
 // ── Publisher task ────────────────────────────────────────────────────────────
 
+fn set_status(
+    handle: &AppHandle,
+    state: &str,
+    url: &str,
+    attempt: u32,
+    last_error: Option<String>,
+) {
+    let status = PublisherStatus {
+        state: state.into(),
+        redis_url: url.into(),
+        last_error,
+        attempt,
+        since_ms: unix_ms(),
+    };
+    if let Ok(mut slot) = handle.state::<AppState>().publisher_status.lock() {
+        *slot = status.clone();
+    }
+    let _ = handle.emit("redis://publisher-status", status);
+}
+
 pub async fn spawn_publisher_task(handle: AppHandle) {
     let mut backoff = Duration::from_millis(100);
     let max_backoff = Duration::from_secs(8);
     let mut attempt = 0u32;
+    let mut url_rx = handle.state::<AppState>().redis_url_watch_tx.subscribe();
+    let mut last_error: Option<String> = None;
 
     loop {
-        // FR-010: read URL fresh on each reconnect attempt
+        // Read the URL fresh on each (re)connect; mark the watch as seen so only
+        // a change saved after this point triggers a reconnect.
+        url_rx.borrow_and_update();
         let url = {
             let state = handle.state::<AppState>();
             let guard = state.config.lock().unwrap();
             guard.redis_url.clone()
         };
+        set_status(&handle, "connecting", &url, attempt, last_error.clone());
 
         let mut publisher = match RedisPublisher::new(&url).await {
             Ok(p) => {
                 info!("redis publisher connected: {}", url);
                 attempt = 0;
                 backoff = Duration::from_millis(100);
+                last_error = None;
+                set_status(&handle, "connected", &url, 0, None);
                 p
             }
             Err(e) => {
                 warn!("redis connect attempt {} failed: {}", attempt, e);
                 attempt += 1;
-                tokio::time::sleep(backoff).await;
-                backoff = (backoff * 2).min(max_backoff);
+                last_error = Some(e.to_string());
+                set_status(&handle, "backoff", &url, attempt, last_error.clone());
+                // Wake early if a new URL is saved.
+                tokio::select! {
+                    _ = tokio::time::sleep(backoff) => {
+                        backoff = (backoff * 2).min(max_backoff);
+                    }
+                    changed = url_rx.changed() => {
+                        if changed.is_err() { return; }
+                        backoff = Duration::from_millis(100);
+                        attempt = 0;
+                    }
+                }
                 continue;
             }
         };
@@ -260,6 +289,7 @@ pub async fn spawn_publisher_task(handle: AppHandle) {
             .await
             {
                 warn!("redis publish_snapshot on connect failed: {}", e);
+                last_error = Some(e.to_string());
                 continue;
             }
         }
@@ -352,6 +382,12 @@ pub async fn spawn_publisher_task(handle: AppHandle) {
                     }
                 }
 
+                changed = url_rx.changed() => {
+                    if changed.is_err() { return; }
+                    info!("redis url changed — reconnecting publisher");
+                    break 'inner;
+                }
+
                 result = status_rx.changed() => {
                     match result {
                         Err(_) => break 'inner, // AppState dropped (app shutting down)
@@ -375,6 +411,7 @@ pub async fn spawn_publisher_task(handle: AppHandle) {
         }
 
         info!("redis publisher disconnected — reconnecting");
+        set_status(&handle, "connecting", &url, attempt, last_error.clone());
     }
 }
 
@@ -383,7 +420,6 @@ pub async fn spawn_publisher_task(handle: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use redis::AsyncCommands;
 
     const REDIS_URL: &str = "redis://localhost:6379";
 

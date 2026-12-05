@@ -2,8 +2,10 @@ import { useEffect, useState } from 'preact/hooks';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
+import type { ClientInfo } from '../generated/ClientInfo.js';
 import type { ConnectionStatus } from '../generated/ConnectionStatus.js';
 import type { DebugSnapshot } from '../generated/DebugSnapshot.js';
+import type { PublisherStatus } from '../generated/PublisherStatus.js';
 import type { SessionInfo } from '../generated/SessionInfo.js';
 
 const fmt = (v: number | null | undefined, digits = 1, unit = '') =>
@@ -18,6 +20,13 @@ function Pill({ ok, label }: { ok: boolean | null; label: string }) {
   );
 }
 
+export function publisherLabel(p: PublisherStatus | null): string {
+  if (p == null) return 'Checking…';
+  if (p.state === 'connected') return 'Publishing';
+  if (p.state === 'backoff') return `Retrying (attempt ${p.attempt})`;
+  return 'Connecting…';
+}
+
 /**
  * Compact local view: connection state for iRacing and Redis, the current
  * session, and a handful of live values. Updates arrive via Tauri events; the
@@ -29,10 +38,14 @@ export function Live() {
   const [snapshot, setSnapshot] = useState<DebugSnapshot | null>(null);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
+  const [publisher, setPublisher] = useState<PublisherStatus | null>(null);
+  const [client, setClient] = useState<ClientInfo | null>(null);
 
   useEffect(() => {
     invoke<ConnectionStatus>('get_iracing_status').then(setStatus).catch(console.error);
     invoke<SessionInfo | null>('get_session_data').then(setSession).catch(console.error);
+    invoke<PublisherStatus>('get_publisher_status').then(setPublisher).catch(console.error);
+    invoke<ClientInfo>('get_client_info').then(setClient).catch(console.error);
     const refreshSnapshot = () =>
       invoke<DebugSnapshot>('get_debug_snapshot')
         .then((s) => {
@@ -55,6 +68,9 @@ export function Live() {
         }),
         await listen<SessionInfo | null>('iracing://session-changed', (e) => {
           if (!cancelled) setSession(e.payload);
+        }),
+        await listen<PublisherStatus>('redis://publisher-status', (e) => {
+          if (!cancelled) setPublisher(e.payload);
         }),
         await listen<DebugSnapshot>('telemetry:debug-snapshot', (e) => {
           if (cancelled) return;
@@ -83,6 +99,23 @@ export function Live() {
           ok={snapshot ? snapshot.redisConnected : null}
           label={`Redis: ${snapshot == null ? 'Checking…' : snapshot.redisConnected ? 'Connected' : 'Disconnected'}`}
         />
+        <Pill
+          ok={publisher == null ? null : publisher.state === 'connected'}
+          label={`Publisher: ${publisherLabel(publisher)}`}
+        />
+      </p>
+      {publisher?.lastError && publisher.state !== 'connected' && (
+        <p role="alert" style={{ color: '#f59e0b', fontSize: '0.85rem' }}>
+          Last Redis error: {publisher.lastError}
+        </p>
+      )}
+      <p data-testid="camera-support" style={{ fontSize: '0.85rem', color: '#9ca3af' }}>
+        Camera control:{' '}
+        {client == null
+          ? '…'
+          : client.cameraSupported
+            ? 'available (listening on camera:command)'
+            : `unavailable on ${client.platform} — Windows only`}
       </p>
       {session ? (
         <p data-testid="live-session">

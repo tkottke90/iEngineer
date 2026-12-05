@@ -12,7 +12,7 @@ use ts_rs::TS;
 use crate::iracing::types::TelemetryValue;
 use crate::state::AppState;
 
-const LIVE_STREAM: &str = "iracing:telemetry:live";
+use crate::telemetry::publisher::LIVE_STREAM;
 const HUB_LIVE_GROUP: &str = "hub:live-processor";
 const REDIS_OP_TIMEOUT: Duration = Duration::from_millis(800);
 

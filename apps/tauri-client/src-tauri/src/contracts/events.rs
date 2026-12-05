@@ -39,41 +39,52 @@ pub struct SessionEventPayload {
     /// Unix epoch milliseconds.
     #[ts(type = "number")]
     pub ts: u64,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub track_name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub player_car_name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub player_car_idx: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub session_type: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub wall_clock_time: Option<String>,
     /// WeekendInfo.SessionID (0 offline).
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub session_id: Option<u32>,
     /// WeekendInfo.SubSessionID (0 offline).
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub sub_session_id: Option<u32>,
     /// Tank capacity in litres.
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub fuel_max_ltr: Option<f32>,
     /// BoP fuel limit as a 0–1 fraction of `fuel_max_ltr`.
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub max_fuel_pct: Option<f32>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub drivers: Option<Vec<SessionDriver>>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub camera_groups: Option<Vec<CameraGroup>>,
 }

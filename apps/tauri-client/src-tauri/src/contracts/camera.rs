@@ -66,7 +66,8 @@ pub struct CameraAck {
     /// The command id, or "" if the command was too malformed to read one.
     pub id: String,
     pub status: CameraAckStatus,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub reason: Option<String>,
     pub client_id: String,
