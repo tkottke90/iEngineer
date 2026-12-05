@@ -11,7 +11,7 @@ use crate::iracing::types::{ConnectionStatus, SessionInfo, TelemetryField};
 /// Unknown keys from older configs (voice, LLM, hotkey, logging settings) are
 /// ignored on load and dropped on the next save.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[ts(export, export_to = "apps/tauri-client/src/generated/")]
 pub struct AppConfig {
     #[serde(default = "default_redis_url")]
     pub redis_url: String,

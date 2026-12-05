@@ -2,26 +2,9 @@ import { useEffect, useState } from 'preact/hooks';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
-type ConnectionStatus = 'Connected' | 'Disconnected' | 'Connecting';
-
-interface SessionInfo {
-  track_name: string;
-  session_type: string;
-  car_name: string;
-  wall_clock_time: string;
-  player_car_idx: number;
-}
-
-interface DebugSnapshot {
-  sessionActive: boolean;
-  sessionId: string | null;
-  fuelRemaining: number | null;
-  currentLap: number | null;
-  trackPosition: number | null;
-  lapTimeDelta: number | null;
-  redisStreamLagMs: number | null;
-  redisConnected: boolean;
-}
+import type { ConnectionStatus } from '../generated/ConnectionStatus.js';
+import type { DebugSnapshot } from '../generated/DebugSnapshot.js';
+import type { SessionInfo } from '../generated/SessionInfo.js';
 
 const fmt = (v: number | null | undefined, digits = 1, unit = '') =>
   v == null ? '—' : `${v.toFixed(digits)}${unit}`;

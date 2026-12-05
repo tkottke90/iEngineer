@@ -1,5 +1,6 @@
 mod camera;
 mod commands;
+mod contracts;
 mod iracing;
 mod logging;
 mod redis;

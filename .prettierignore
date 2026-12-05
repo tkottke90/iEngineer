@@ -5,3 +5,4 @@ target/
 pocs/
 .claude/
 .specify/
+**/src/generated/

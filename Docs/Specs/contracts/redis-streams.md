@@ -1,0 +1,132 @@
+# Contract: Redis Telemetry Streams (v1)
+
+**Status:** Current (reset, 2026-12). Supersedes `specs/002-redis-telemetry-publish/contracts/redis-streams.md`, which this document carries forward with the v1 additions marked.
+**Producer:** Tauri client (`apps/tauri-client/src-tauri/src/telemetry/publisher_task.rs`).
+**Consumer:** Hub (`apps/hub-server/src/redis/consumer.ts`).
+**Source of truth for event payloads:** the Rust structs in `src-tauri/src/contracts/events.rs`. TypeScript types are generated into `packages/types/src/generated/` (`npm run types:generate`); do not hand-edit them.
+
+## Streams
+
+| Stream key | Rate | MAXLEN (~) | Encoding | Content |
+| --- | --- | --- | --- | --- |
+| `iracing:events:connection` | On change | 100 | `payload` JSON | `ConnectionEventPayload` |
+| `iracing:events:session` | On change | 100 | `payload` JSON | `SessionEventPayload` |
+| `iracing:telemetry:live` | 60 Hz | 3600 | Field per column | Every SDK variable **not** in the session set |
+| `iracing:telemetry:session` | 15 Hz | 900 | Field per column | The session-rate variable set (`SESSION_RATE_FIELDS`) |
+
+The live and session streams are separate inputs with separate rates. Do not merge them, and do not change which fields go where without a versioned contract change. Consumers keep the latest value from each stream and combine them in memory.
+
+## Telemetry encoding (live and session)
+
+Each entry is one SDK snapshot:
+
+```
+XADD iracing:telemetry:live MAXLEN ~ 3600 * _ts 1733400000123 Speed 42.37 Gear 4 CarIdxLapDistPct [0.12,0.45] ...
+```
+
+| Field | Encoding |
+| --- | --- |
+| `_ts` | Publisher wall clock, Unix ms, decimal string |
+| `<SdkName>` | The iRacing variable name **exactly as the SDK names it** (PascalCase, e.g. `FuelLevel`, `CarIdxLapCompleted`, `LapDeltaToBestLap`) |
+| Numbers | Decimal string (`"42.37"`, `"-1"`) |
+| Booleans | `"true"` / `"false"` |
+| Arrays (`CarIdx*`) | JSON array string (`"[0.12,0.45]"`) |
+| Unavailable value | Empty string `""`. Consumers MUST treat it as missing, not as 0. |
+
+Consumers must decode by SDK name. Hub code converts to its own camelCase domain types in one place (`apps/hub-server/src/telemetry/decode.ts`). The test injectors in `scripts/` write this same encoding.
+
+### Field placement relevant to analysis
+
+| Need | Variables | Stream |
+| --- | --- | --- |
+| Fuel | `FuelLevel`, `FuelLevelPct`, `FuelUsePerHour` | session |
+| Lap times | `LapLastLapTime`, `LapBestLapTime`, `LapCurrentLapTime`, `LapDeltaToBestLap` | session |
+| Session remaining | `SessionLapsRemain`, `SessionTimeRemain` | session |
+| Field timing | `CarIdxLapCompleted`, `CarIdxPosition`, `CarIdxLastLapTime`, `CarIdxBestLapTime`, `CarIdxF2Time`, `CarIdxOnPitRoad` | session |
+| Pit service | `PitSvFlags`, `PitRepairLeft`, `PitOptRepairLeft` | session |
+| Lap boundary | `LapCompleted`, `Lap`, `LapDistPct` | live |
+| Pit state | `OnPitRoad`, `PlayerCarInPitStall`, `PitstopActive`, `PitSvFuel` | live |
+| Session state | `SessionNum`, `SessionState`, `SessionFlags`, `SessionTime` | live |
+| Camera selection | `CamCarIdx`, `CamGroupNumber`, `CamCameraNumber` | live |
+| Car | `Speed`, `Gear`, `RPM`, `Throttle`, `Brake` | live |
+
+Lap boundaries come from the 60 Hz `LapCompleted`. The fuel at a boundary is the latest 15 Hz `FuelLevel`, which is at most ~67 ms old. Measure this against real sessions before promoting any fuel field to the live stream (see `Docs/plans/reset-baseline.md`).
+
+## Event payloads
+
+### `iracing:events:connection` → `ConnectionEventPayload`
+
+```json
+{ "status": "Connected" | "Disconnected", "ts": 1733400000123 }
+```
+
+### `iracing:events:session` → `SessionEventPayload`
+
+It is emitted whenever iRacing's session-info update counter changes, which can happen many times per session. It is also emitted with `active: false` on iRacing disconnect, and as a snapshot whenever the publisher (re)connects to Redis.
+
+```json
+{
+  "active": true,
+  "ts": 1733400000123,
+  "track_name": "sebring international",
+  "player_car_name": "Porsche 911 GT3 R",
+  "player_car_idx": 1,
+  "session_type": "Race",
+  "wall_clock_time": "14:32:07",
+  "session_id": 123456,
+  "sub_session_id": 7890123,
+  "fuel_max_ltr": 104.0,
+  "max_fuel_pct": 1.0,
+  "drivers": [
+    {
+      "car_idx": 1, "user_name": "Jane Driver", "car_number": "007", "team_name": "Jane Driver",
+      "car_class_id": 4029, "car_class_short_name": "GT3", "car_screen_name": "Porsche 911 GT3 R",
+      "is_spectator": false, "is_pace_car": false
+    }
+  ],
+  "camera_groups": [{ "group_num": 9, "group_name": "TV1" }]
+}
+```
+
+- **v0 fields:** `active`, `ts`, `track_name`, `player_car_name`, `player_car_idx`, `session_type`, `wall_clock_time`.
+- **v1 additions (additive):** `session_id`, `sub_session_id`, `fuel_max_ltr`, `max_fuel_pct`, `drivers`, `camera_groups`. Consumers must tolerate their absence, since an older client may send v0 only.
+- When `active` is false, the payload is exactly `{ "active": false, "ts": … }`.
+- `player_car_name` is the player's car (`DriverCarIdx`), not `Drivers[0]`.
+- `car_number` is a string. Leading zeros are significant to iRacing (`"007"` is not `"7"`).
+- Camera group numbers are only valid for the current session. Never hard-code them.
+- `fuel_max_ltr × max_fuel_pct` is the usable tank capacity.
+
+## Session identity
+
+The hub derives a stable **session key** and uses it for all per-session state, Redis keys and database rows:
+
+```
+sessionKey = "<base>:<SessionNum>"
+base       = sub_session_id  if > 0
+           | "s" + session_id  if > 0
+           | "local-" + ts of the first active session event after a connect or inactive event
+SessionNum = latest live `SessionNum` (0 until the first live frame)
+```
+
+- Repeated session events with the same base do not create a new session.
+- A change of base, a change of `SessionNum` (practice → qualify → race), `active: false`, or an iRacing disconnect ends the current session. Per-session analysis state is then reset.
+- **Freshness:** for any value, `ageMs = now − _ts` of the frame it came from. The hub publishes ages, not just values, so the UI can show stale data.
+
+## Publisher guarantees
+
+These are unchanged from v0.
+
+1. Best-effort delivery. Entries can be lost on Redis backpressure or reconnect, so consumers must tolerate gaps.
+2. Entry IDs increase monotonically within a stream.
+3. No replay. On reconnect, the publisher re-sends connection and session snapshots, then resumes telemetry.
+4. Telemetry is suppressed while there is no active session (main menu or lobby).
+
+## Consumer groups (hub)
+
+| Group | Stream |
+| --- | --- |
+| `hub:live-processor` | `iracing:telemetry:live` |
+| `hub:session-processor` | `iracing:telemetry:session` |
+| `hub:session-event-processor` | `iracing:events:session` |
+
+Pre-reset groups `hub:racing-engineer` and `hub:stream-engineer` are destroyed on hub startup.

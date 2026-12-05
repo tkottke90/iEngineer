@@ -51,6 +51,16 @@ jobs:
         env:
           REDIS_URL: redis://localhost:6379
 
+      # cargo test re-exports the ts-rs bindings; committed copies must match.
+      - name: Generated types are up to date
+        run: |
+          changes=$(git status --porcelain -- packages/types/src/generated apps/tauri-client/src/generated)
+          if [ -n "$changes" ]; then
+            echo "Generated types are stale — run 'npm run types:generate' and commit:"
+            echo "$changes"
+            exit 1
+          fi
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:

@@ -35,7 +35,7 @@ impl Default for DebugShared {
 
 /// Options serialize to JSON null (never omitted). The frontend owns display strings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[ts(export, export_to = "apps/tauri-client/src/generated/")]
 #[serde(rename_all = "camelCase")]
 pub struct DebugSnapshot {
     pub session_active: bool,
@@ -44,6 +44,7 @@ pub struct DebugSnapshot {
     pub current_lap: Option<f64>,
     pub track_position: Option<f64>,
     pub lap_time_delta: Option<f64>,
+    #[ts(type = "number | null")]
     pub redis_stream_lag_ms: Option<i64>,
     pub redis_connected: bool,
 }

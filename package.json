@@ -15,7 +15,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "setup:hub": "[ -f .env ] || cp .env.example .env && npm install && docker compose -f infra/docker-compose.yml up -d redis postgres",
-    "postinstall": "node scripts/patch-hono-preact.mjs"
+    "postinstall": "node scripts/patch-hono-preact.mjs",
+    "types:generate": "cd apps/tauri-client/src-tauri && cargo test --lib export_bindings"
   },
   "devDependencies": {
     "eslint": "10.5.0",

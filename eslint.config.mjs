@@ -15,6 +15,7 @@ export default tseslint.config(
       '.claude/**',
       'scripts/**',
       '**/*.d.ts',
+      '**/src/generated/**',
     ],
   },
 

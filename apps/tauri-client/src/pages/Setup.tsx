@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { invoke } from '@tauri-apps/api/core';
 import { SettingsTabs } from '@iracing-engineer/ui';
 import { DebugPanel } from './DebugPanel.js';
+import type { AppConfig } from '../generated/AppConfig.js';
 
 interface TestResult {
   ok: boolean;
@@ -11,10 +12,6 @@ interface TestResult {
 
 type TestState = TestResult | 'running' | null;
 
-// Mirrors src-tauri/src/state.rs AppConfig.
-interface AppConfig {
-  redis_url: string;
-}
 
 type ConnStatus = 'checking' | 'connected' | 'disconnected';
 

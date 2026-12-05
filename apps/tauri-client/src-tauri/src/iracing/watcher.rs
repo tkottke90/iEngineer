@@ -4,6 +4,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tracing::{info, warn};
 
 use crate::iracing::sdk::IracingSDK;
+use crate::iracing::session_yaml::parse_session_info;
 use crate::iracing::types::{ConnectionStatus, SessionInfo};
 use crate::state::AppState;
 
@@ -23,47 +24,6 @@ fn wall_clock_hms() -> String {
     let m = (secs / 60) % 60;
     let s = secs % 60;
     format!("{h:02}:{m:02}:{s:02}")
-}
-
-fn parse_session_info(yaml: &str) -> SessionInfo {
-    let doc: serde_yaml::Value = serde_yaml::from_str(yaml).unwrap_or(serde_yaml::Value::Null);
-
-    let get_str = |keys: &[&str]| -> String {
-        let mut cur = &doc;
-        for k in keys {
-            cur = match cur.get(k) {
-                Some(v) => v,
-                None => return "unknown".into(),
-            };
-        }
-        cur.as_str().unwrap_or("unknown").to_string()
-    };
-
-    // Drivers is a YAML sequence — must use numeric index, not string key.
-    let car_name = doc
-        .get("DriverInfo")
-        .and_then(|d| d.get("Drivers"))
-        .and_then(|d| d.get(0usize))
-        .and_then(|d| d.get("CarScreenNameShort"))
-        .and_then(|v| v.as_str())
-        .unwrap_or("unknown")
-        .to_string();
-
-    // DriverCarIdx is a root-level integer under DriverInfo (not Drivers[0].CarIdx,
-    // which is unreliable for multi-driver teams).
-    let player_car_idx = doc
-        .get("DriverInfo")
-        .and_then(|d| d.get("DriverCarIdx"))
-        .and_then(|v| v.as_u64())
-        .unwrap_or(0) as u32;
-
-    SessionInfo {
-        track_name: get_str(&["WeekendInfo", "TrackName"]),
-        session_type: get_str(&["WeekendInfo", "EventType"]),
-        car_name,
-        wall_clock_time: wall_clock_hms(),
-        player_car_idx,
-    }
 }
 
 fn emit_disconnected(handle: &AppHandle) {
@@ -144,7 +104,7 @@ pub fn spawn_connection_watcher(handle: AppHandle) {
                 }
 
                 let session_info = sdk_mut.read_session_info().map(|yaml| {
-                    let info = parse_session_info(&yaml);
+                    let info = parse_session_info(&yaml, wall_clock_hms());
                     info!(
                         "session changed: {} @ {}",
                         info.session_type, info.track_name

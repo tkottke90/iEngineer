@@ -6,21 +6,11 @@ import {
   initialLagWarningState,
   type LagWarningState,
 } from './lag-warning.js';
-
-type ConnectionStatus = 'Connected' | 'Disconnected' | 'Connecting';
-
-// Wire shape per data-model.md DebugSnapshot: tri-states arrive as
-// boolean | null — the display-string mapping happens HERE, never on the wire.
-interface DebugSnapshot {
-  sessionActive: boolean;
-  sessionId: string | null;
-  fuelRemaining: number | null;
-  currentLap: number | null;
-  trackPosition: number | null;
-  lapTimeDelta: number | null;
-  redisStreamLagMs: number | null;
-  redisConnected: boolean;
-}
+import type { ConnectionStatus } from '../generated/ConnectionStatus.js';
+import type { DebugSnapshot } from '../generated/DebugSnapshot.js';
+import type { SessionInfo } from '../generated/SessionInfo.js';
+import type { TelemetryField } from '../generated/TelemetryField.js';
+import type { TelemetryValue } from '../generated/TelemetryValue.js';
 
 function TriBadge({
   label,
@@ -149,32 +139,6 @@ function LiveSnapshotSection() {
       )}
     </section>
   );
-}
-
-interface SessionInfo {
-  track_name: string;
-  session_type: string;
-  car_name: string;
-  wall_clock_time: string;
-}
-
-type TelemetryValue =
-  | { Float: number }
-  | { Double: number }
-  | { Int: number }
-  | { Bool: boolean }
-  | { Bitfield: number }
-  | { Char: string }
-  | { FloatArray: number[] }
-  | { IntArray: number[] }
-  | 'Unavailable';
-
-interface TelemetryField {
-  name: string;
-  description: string;
-  unit: string;
-  var_type: string;
-  value: TelemetryValue;
 }
 
 // ── Field categorisation ──────────────────────────────────────────────────────

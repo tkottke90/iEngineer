@@ -2,10 +2,13 @@ use std::collections::HashSet;
 use std::sync::LazyLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use serde::Serialize;
 use tauri::{AppHandle, Manager};
 use tracing::{info, warn};
 
+use crate::contracts::events::{
+    ConnectionEventPayload, IracingConnectionState, SessionEventPayload, CONN_EVENT_STREAM,
+    SESSION_EVENT_STREAM,
+};
 use crate::iracing::sdk::IracingSDK;
 use crate::iracing::types::{ConnectionStatus, SessionInfo, TelemetryValue};
 use crate::state::AppState;
@@ -16,8 +19,6 @@ use crate::telemetry::publisher::RedisPublisher;
 
 const LIVE_STREAM: &str = "iracing:telemetry:live";
 const SESSION_STREAM: &str = "iracing:telemetry:session";
-const CONN_EVENT_STREAM: &str = "iracing:events:connection";
-const SESSION_EVENT_STREAM: &str = "iracing:events:session";
 
 // ── MAXLEN constants ──────────────────────────────────────────────────────────
 
@@ -106,30 +107,6 @@ pub static SESSION_RATE_FIELDS: LazyLock<HashSet<&'static str>> = LazyLock::new(
     .collect()
 });
 
-// ── Event payload types ───────────────────────────────────────────────────────
-
-#[derive(Serialize)]
-pub struct ConnectionEventPayload {
-    pub status: &'static str, // "Connected" | "Disconnected"
-    pub ts: u64,
-}
-
-#[derive(Serialize)]
-pub struct SessionEventPayload {
-    pub active: bool,
-    pub ts: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub track_name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub player_car_name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub player_car_idx: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub session_type: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub wall_clock_time: Option<String>,
-}
-
 pub enum SnapshotReason {
     IracingDisconnected,
     RedisConnected,
@@ -159,26 +136,7 @@ fn telemetry_value_to_string(v: &TelemetryValue) -> String {
 }
 
 fn session_event_payload(session: &Option<SessionInfo>) -> SessionEventPayload {
-    match session {
-        None => SessionEventPayload {
-            active: false,
-            ts: unix_ms(),
-            track_name: None,
-            player_car_name: None,
-            player_car_idx: None,
-            session_type: None,
-            wall_clock_time: None,
-        },
-        Some(s) => SessionEventPayload {
-            active: true,
-            ts: unix_ms(),
-            track_name: Some(s.track_name.clone()),
-            player_car_name: Some(s.car_name.clone()),
-            player_car_idx: Some(s.player_car_idx),
-            session_type: Some(s.session_type.clone()),
-            wall_clock_time: Some(s.wall_clock_time.clone()),
-        },
-    }
+    SessionEventPayload::from_session(session, unix_ms())
 }
 
 // Returns true on the first tick where session becomes inactive (should log); false thereafter.
@@ -204,7 +162,7 @@ pub async fn publish_snapshot(
         // Path (a): iRacing disconnected — always emit BOTH events
         SnapshotReason::IracingDisconnected => {
             let conn_payload = ConnectionEventPayload {
-                status: "Disconnected",
+                status: IracingConnectionState::Disconnected,
                 ts: unix_ms(),
             };
             let conn_json = serde_json::to_string(&conn_payload)?;
@@ -225,7 +183,7 @@ pub async fn publish_snapshot(
                 // Path (b): Redis reconnected, iRacing still disconnected — ConnectionEvent only
                 ConnectionStatus::Disconnected => {
                     let conn_payload = ConnectionEventPayload {
-                        status: "Disconnected",
+                        status: IracingConnectionState::Disconnected,
                         ts: unix_ms(),
                     };
                     let conn_json = serde_json::to_string(&conn_payload)?;
@@ -237,7 +195,7 @@ pub async fn publish_snapshot(
                 // Path (c): Redis reconnected, iRacing connected — both events
                 ConnectionStatus::Connected | ConnectionStatus::Connecting => {
                     let conn_payload = ConnectionEventPayload {
-                        status: "Connected",
+                        status: IracingConnectionState::Connected,
                         ts: unix_ms(),
                     };
                     let conn_json = serde_json::to_string(&conn_payload)?;
@@ -474,7 +432,7 @@ mod tests {
         del(&mut conn, &[CONN_EVENT_STREAM]).await;
 
         let payload = ConnectionEventPayload {
-            status: "Connected",
+            status: IracingConnectionState::Connected,
             ts: 1719619200000,
         };
         let json = serde_json::to_string(&payload).unwrap();
@@ -558,6 +516,12 @@ mod tests {
             car_name: "BMW M4 GT3".into(),
             wall_clock_time: "14:32:07".into(),
             player_car_idx: 3,
+            session_id: 111,
+            sub_session_id: 222,
+            fuel_max_ltr: Some(120.0),
+            max_fuel_pct: None,
+            drivers: vec![],
+            camera_groups: vec![],
         };
 
         publish_snapshot(

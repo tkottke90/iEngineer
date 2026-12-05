@@ -3,8 +3,8 @@ use ts_rs::TS;
 
 // ── Connection ────────────────────────────────────────────────────────────────
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "apps/tauri-client/src/generated/")]
 pub enum ConnectionStatus {
     Connected,
     Disconnected,
@@ -13,22 +13,59 @@ pub enum ConnectionStatus {
 
 // ── Session info (parsed from YAML blob) ──────────────────────────────────────
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[ts(export)]
+/// Session context parsed from the iRacing session YAML. Shown in the local UI
+/// and carried (as `SessionEventPayload`) to the hub on `iracing:events:session`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "apps/tauri-client/src/generated/")]
 pub struct SessionInfo {
     pub track_name: String,
     pub session_type: String,
+    /// Player's car (CarScreenNameShort of the DriverCarIdx entry).
     pub car_name: String,
     /// HH:MM:SS in local time, captured from system clock at emission
     pub wall_clock_time: String,
     /// Player car index; from DriverInfo.DriverCarIdx (root-level) in session YAML
     pub player_car_idx: u32,
+    /// WeekendInfo.SessionID (0 for offline/test sessions).
+    pub session_id: u32,
+    /// WeekendInfo.SubSessionID (0 for offline/test sessions).
+    pub sub_session_id: u32,
+    /// DriverInfo.DriverCarFuelMaxLtr — tank capacity in litres, if reported.
+    pub fuel_max_ltr: Option<f32>,
+    /// DriverInfo.DriverCarMaxFuelPct — BoP fuel limit as a 0–1 fraction, if reported.
+    pub max_fuel_pct: Option<f32>,
+    pub drivers: Vec<SessionDriver>,
+    pub camera_groups: Vec<CameraGroup>,
+}
+
+/// One entry of DriverInfo.Drivers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "packages/types/src/generated/")]
+pub struct SessionDriver {
+    pub car_idx: u32,
+    pub user_name: String,
+    /// Display number as a string; leading zeros are significant ("007" ≠ "7").
+    pub car_number: String,
+    pub team_name: String,
+    pub car_class_id: u32,
+    pub car_class_short_name: String,
+    pub car_screen_name: String,
+    pub is_spectator: bool,
+    pub is_pace_car: bool,
+}
+
+/// One entry of CameraInfo.Groups. Group numbers differ per track/session.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "packages/types/src/generated/")]
+pub struct CameraGroup {
+    pub group_num: u32,
+    pub group_name: String,
 }
 
 // ── Telemetry types ───────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[ts(export, export_to = "apps/tauri-client/src/generated/")]
 pub enum VarType {
     Char,
     Bool,
@@ -39,7 +76,7 @@ pub enum VarType {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[ts(export, export_to = "apps/tauri-client/src/generated/")]
 pub enum TelemetryValue {
     Float(f32),
     Double(f64),
@@ -53,7 +90,7 @@ pub enum TelemetryValue {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[ts(export, export_to = "apps/tauri-client/src/generated/")]
 pub struct TelemetryField {
     pub name: String,
     pub description: String,
@@ -97,39 +134,4 @@ pub struct IrsdkVarHeader {
     pub name: [u8; 32],
     pub desc: [u8; 64],
     pub unit: [u8; 32],
-}
-
-// ── Legacy types (kept for backward compat with existing code) ────────────────
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct SessionData {
-    pub track_name: Option<String>,
-    pub track_length: Option<String>,
-    pub session_type: Option<String>,
-    pub num_cars: Option<u32>,
-    pub drivers: Vec<DriverInfo>,
-    pub camera_groups: Vec<CameraGroup>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct DriverInfo {
-    pub car_idx: u32,
-    pub user_name: String,
-    pub car_number: String,
-    pub team_name: String,
-    pub car_class_id: u32,
-    pub cust_id: u32,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct CameraGroup {
-    pub group_num: u32,
-    pub group_name: String,
-    pub cameras: Vec<CameraInfo>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct CameraInfo {
-    pub camera_num: u32,
-    pub camera_name: String,
 }

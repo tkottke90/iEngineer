@@ -1,0 +1,160 @@
+//! Payloads written to the `iracing:events:*` streams as a single `payload`
+//! JSON field. See Docs/Specs/contracts/redis-streams.md.
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::iracing::types::{CameraGroup, SessionDriver, SessionInfo};
+
+pub const CONN_EVENT_STREAM: &str = "iracing:events:connection";
+pub const SESSION_EVENT_STREAM: &str = "iracing:events:session";
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "packages/types/src/generated/")]
+pub enum IracingConnectionState {
+    Connected,
+    Disconnected,
+}
+
+/// `iracing:events:connection` — emitted on iRacing connect/disconnect and as a
+/// snapshot whenever the publisher (re)connects to Redis.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "packages/types/src/generated/")]
+pub struct ConnectionEventPayload {
+    pub status: IracingConnectionState,
+    /// Unix epoch milliseconds.
+    #[ts(type = "number")]
+    pub ts: u64,
+}
+
+/// `iracing:events:session` — emitted whenever the session YAML changes, on
+/// iRacing disconnect (`active: false`), and as a snapshot on Redis reconnect.
+///
+/// v1 fields are all present when `active` is true; the session-detail fields
+/// are omitted when `active` is false.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "packages/types/src/generated/")]
+pub struct SessionEventPayload {
+    pub active: bool,
+    /// Unix epoch milliseconds.
+    #[ts(type = "number")]
+    pub ts: u64,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
+    pub track_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
+    pub player_car_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
+    pub player_car_idx: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
+    pub session_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
+    pub wall_clock_time: Option<String>,
+    /// WeekendInfo.SessionID (0 offline).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
+    pub session_id: Option<u32>,
+    /// WeekendInfo.SubSessionID (0 offline).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
+    pub sub_session_id: Option<u32>,
+    /// Tank capacity in litres.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
+    pub fuel_max_ltr: Option<f32>,
+    /// BoP fuel limit as a 0–1 fraction of `fuel_max_ltr`.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
+    pub max_fuel_pct: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
+    pub drivers: Option<Vec<SessionDriver>>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
+    pub camera_groups: Option<Vec<CameraGroup>>,
+}
+
+impl SessionEventPayload {
+    pub fn from_session(session: &Option<SessionInfo>, ts: u64) -> Self {
+        match session {
+            None => Self {
+                active: false,
+                ts,
+                track_name: None,
+                player_car_name: None,
+                player_car_idx: None,
+                session_type: None,
+                wall_clock_time: None,
+                session_id: None,
+                sub_session_id: None,
+                fuel_max_ltr: None,
+                max_fuel_pct: None,
+                drivers: None,
+                camera_groups: None,
+            },
+            Some(s) => Self {
+                active: true,
+                ts,
+                track_name: Some(s.track_name.clone()),
+                player_car_name: Some(s.car_name.clone()),
+                player_car_idx: Some(s.player_car_idx),
+                session_type: Some(s.session_type.clone()),
+                wall_clock_time: Some(s.wall_clock_time.clone()),
+                session_id: Some(s.session_id),
+                sub_session_id: Some(s.sub_session_id),
+                fuel_max_ltr: s.fuel_max_ltr,
+                max_fuel_pct: s.max_fuel_pct,
+                drivers: Some(s.drivers.clone()),
+                camera_groups: Some(s.camera_groups.clone()),
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inactive_session_omits_detail_fields() {
+        let json = serde_json::to_string(&SessionEventPayload::from_session(&None, 5)).unwrap();
+        assert_eq!(json, r#"{"active":false,"ts":5}"#);
+    }
+
+    #[test]
+    fn active_session_round_trips() {
+        let info = SessionInfo {
+            track_name: "Okayama".into(),
+            session_type: "Race".into(),
+            car_name: "MX-5".into(),
+            wall_clock_time: "12:00:00".into(),
+            player_car_idx: 3,
+            session_id: 10,
+            sub_session_id: 20,
+            fuel_max_ltr: Some(40.0),
+            max_fuel_pct: None,
+            drivers: vec![],
+            camera_groups: vec![CameraGroup { group_num: 9, group_name: "TV1".into() }],
+        };
+        let payload = SessionEventPayload::from_session(&Some(info), 7);
+        let json = serde_json::to_string(&payload).unwrap();
+        assert!(json.contains(r#""sub_session_id":20"#));
+        assert!(!json.contains("max_fuel_pct"), "None fields are omitted");
+        let back: SessionEventPayload = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, payload);
+    }
+
+    #[test]
+    fn connection_status_serializes_as_pascal_case() {
+        let json = serde_json::to_string(&ConnectionEventPayload {
+            status: IracingConnectionState::Connected,
+            ts: 1,
+        })
+        .unwrap();
+        assert_eq!(json, r#"{"status":"Connected","ts":1}"#);
+    }
+}
