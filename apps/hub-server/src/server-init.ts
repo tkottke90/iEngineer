@@ -9,6 +9,8 @@ import { startSampler } from './persistence/sampler.js';
 import { getPool, runMigrations, closePool } from './db/client.js';
 import { getTelemetryState } from './state/telemetry-store.js';
 import { setRuntime, getRuntime } from './server/runtime.js';
+import { CameraService } from './camera/camera-service.js';
+import { createDashboardNotifier, publishDashboard } from './realtime/channels.js';
 import { logger } from './logger.js';
 
 function envNumber(name: string, fallback: number): number {
@@ -42,9 +44,26 @@ export async function startPipeline(): Promise<void> {
     safetyMarginLaps: envNumber('FUEL_SAFETY_MARGIN_LAPS', 0.5),
   });
 
+  // Realtime: coalesce pipeline changes into dashboard pushes.
+  const notifier = createDashboardNotifier(() => {
+    try {
+      publishDashboard();
+    } catch (err) {
+      logger.warn('[hub] Dashboard publish failed', { error: String(err) });
+    }
+  });
+  listeners.add(notifier.notify);
+
+  const camera = new CameraService(commandConn, commandConn.duplicate(), {
+    sessionInfo: () => getTelemetryState().sessionInfo,
+    onChange: () => notifier.notify('camera'),
+  });
+  camera.start().catch((err) => logger.error('[hub] Camera service failed to start', { error: String(err) }));
+
   const runtime = setRuntime({
     pipeline,
     persistence,
+    camera,
     commandConn,
     migrations: { state: 'pending', error: null, applied: [] },
     onChange: (l) => {
@@ -108,6 +127,8 @@ export async function startPipeline(): Promise<void> {
     abortSignal.aborted = true;
     stopSampler();
     clearInterval(retention);
+    notifier.stop();
+    camera.stop();
     await persistence.stop().catch(() => {});
     await closePool().catch(() => {});
     await Promise.allSettled([consumerConn.quit(), (commandConn as Redis).quit()]);

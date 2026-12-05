@@ -7,7 +7,6 @@ export default defineRoutes([
     view: () => import('./pages/home.js'),
     server: () => import('./pages/home.server.js'),
   },
-  { path: '/about', view: () => import('./pages/about.js') },
   {
     path: '/docs',
     layout: () => import('./docs/DocsLayout.js'),

@@ -1,4 +1,7 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { Hono } from 'hono';
+import { serveStatic } from '@hono/node-server/serve-static';
 import { getSnapshot } from './state/race-state.js';
 import { createCommandConnection } from './redis/client.js';
 import { ensurePipelineStarted } from './server/bootstrap.js';
@@ -13,6 +16,22 @@ ensurePipelineStarted();
 // mounts this app ahead of its reserved /__loaders path
 // and the SSR catch-all. See https://framework.sbesh.com/docs/hono-middleware
 const app = new Hono();
+
+// Static files from public/. Built: `vite build` copies them to dist/client
+// (this module runs from dist/server). Dev: served straight from public/.
+// The Node adapter serves the JS bundle under /static itself; these routes
+// cover the rest, with content types from the file extension.
+const STATIC_ROOT = [
+  fileURLToPath(new URL('../client', import.meta.url)),
+  fileURLToPath(new URL('../public', import.meta.url)),
+].find((dir) => existsSync(dir));
+if (STATIC_ROOT) {
+  const assets = serveStatic({ root: STATIC_ROOT });
+  app.use('/assets/*', assets);
+  app.use('/favicon.svg', assets);
+  // A missing asset is a 404, not the SSR page.
+  app.all('/assets/*', (c) => c.notFound());
+}
 
 // 200 when the hub is serving and Redis is reachable (PostgreSQL problems are
 // reported as "degraded" but do not fail the check: live analysis continues).
