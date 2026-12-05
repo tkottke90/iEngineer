@@ -1,11 +1,7 @@
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import {
-  lagWarningReducer,
-  initialLagWarningState,
-  type LagWarningState,
-} from './lag-warning.js';
+import { lagWarningReducer, initialLagWarningState, type LagWarningState } from './lag-warning.js';
 import type { ConnectionStatus } from '../generated/ConnectionStatus.js';
 import type { DebugSnapshot } from '../generated/DebugSnapshot.js';
 import type { SessionInfo } from '../generated/SessionInfo.js';
@@ -142,7 +138,15 @@ function LiveSnapshotSection() {
 }
 
 // ── Field categorisation ──────────────────────────────────────────────────────
-type Category = 'Camera' | 'Car Details' | 'Device Details' | 'Misc' | 'Pits' | 'Race Details' | 'Session Details' | 'Team';
+type Category =
+  | 'Camera'
+  | 'Car Details'
+  | 'Device Details'
+  | 'Misc'
+  | 'Pits'
+  | 'Race Details'
+  | 'Session Details'
+  | 'Team';
 
 const CATEGORIES: Category[] = [
   'Camera',
@@ -155,27 +159,80 @@ const CATEGORIES: Category[] = [
   'Team',
 ];
 
-const CAMERA_PREFIXES    = ['Cam', 'Replay'];
-const DEVICE_PREFIXES    = ['CpuUsage', 'GpuUsage', 'Chan', 'VidCap'];
-const SESSION_PREFIXES   = ['Session', 'RadioTransmit', 'Air', 'TrackTemp', 'Weather', 'Wind', 'Fog', 'Solar', 'Is'];
-const SESSION_EXACT      = new Set(['Skies', 'Precipitation']);
-const PITS_PREFIXES      = ['OnPitRoad', 'PitRepairLeft', 'PitOptRepairLeft', 'PitstopActive', 'FastRepair', 'PitSv', 'dp'];
-const RACE_PREFIXES      = ['CarIdx', 'Lap', 'RaceLaps', 'Pace', 'TrackSurface', 'PlayerCar', 'PlayerTire'];
-const TEAM_PREFIXES      = ['DC'];
-const CAR_PREFIXES       = ['Throttle', 'Brake', 'Clutch', 'Handbrake', 'SteeringWheel', 'Fuel', 'Oil',
-                            'Water', 'Manifold', 'Shift', 'dc', 'LF', 'LR', 'RF', 'RR', 'CF',
-                            'CR', 'LatAccel', 'LongAccel', 'VertAccel', 'Velocity', 'Yaw', 'Pitch',
-                            'Roll', 'Engine', 'PushToPass', 'Energy', 'CarLeft'];
-const CAR_EXACT          = new Set(['Speed', 'RPM', 'Gear', 'Voltage']);
+const CAMERA_PREFIXES = ['Cam', 'Replay'];
+const DEVICE_PREFIXES = ['CpuUsage', 'GpuUsage', 'Chan', 'VidCap'];
+const SESSION_PREFIXES = [
+  'Session',
+  'RadioTransmit',
+  'Air',
+  'TrackTemp',
+  'Weather',
+  'Wind',
+  'Fog',
+  'Solar',
+  'Is',
+];
+const SESSION_EXACT = new Set(['Skies', 'Precipitation']);
+const PITS_PREFIXES = [
+  'OnPitRoad',
+  'PitRepairLeft',
+  'PitOptRepairLeft',
+  'PitstopActive',
+  'FastRepair',
+  'PitSv',
+  'dp',
+];
+const RACE_PREFIXES = [
+  'CarIdx',
+  'Lap',
+  'RaceLaps',
+  'Pace',
+  'TrackSurface',
+  'PlayerCar',
+  'PlayerTire',
+];
+const TEAM_PREFIXES = ['DC'];
+const CAR_PREFIXES = [
+  'Throttle',
+  'Brake',
+  'Clutch',
+  'Handbrake',
+  'SteeringWheel',
+  'Fuel',
+  'Oil',
+  'Water',
+  'Manifold',
+  'Shift',
+  'dc',
+  'LF',
+  'LR',
+  'RF',
+  'RR',
+  'CF',
+  'CR',
+  'LatAccel',
+  'LongAccel',
+  'VertAccel',
+  'Velocity',
+  'Yaw',
+  'Pitch',
+  'Roll',
+  'Engine',
+  'PushToPass',
+  'Energy',
+  'CarLeft',
+];
+const CAR_EXACT = new Set(['Speed', 'RPM', 'Gear', 'Voltage']);
 
 function categorizeField(name: string): Category {
-  if (CAMERA_PREFIXES.some((p) => name.startsWith(p)))                             return 'Camera';
-  if (DEVICE_PREFIXES.some((p) => name.startsWith(p)))                             return 'Device Details';
-  if (SESSION_EXACT.has(name) || SESSION_PREFIXES.some((p) => name.startsWith(p))) return 'Session Details';
-  if (PITS_PREFIXES.some((p) => name.startsWith(p)))                               return 'Pits';
-  if (TEAM_PREFIXES.some((p) => name.startsWith(p)))                               return 'Team';
-  if (RACE_PREFIXES.some((p) => name.startsWith(p)))                               return 'Race Details';
-  if (CAR_EXACT.has(name)    || CAR_PREFIXES.some((p) => name.startsWith(p)))     return 'Car Details';
+  if (CAMERA_PREFIXES.some((p) => name.startsWith(p))) return 'Camera';
+  if (DEVICE_PREFIXES.some((p) => name.startsWith(p))) return 'Device Details';
+  if (SESSION_EXACT.has(name) || SESSION_PREFIXES.some((p) => name.startsWith(p)))
+    return 'Session Details';
+  if (PITS_PREFIXES.some((p) => name.startsWith(p))) return 'Pits';
+  if (TEAM_PREFIXES.some((p) => name.startsWith(p))) return 'Team';
+  if (RACE_PREFIXES.some((p) => name.startsWith(p))) return 'Race Details';
+  if (CAR_EXACT.has(name) || CAR_PREFIXES.some((p) => name.startsWith(p))) return 'Car Details';
   return 'Misc';
 }
 
@@ -204,74 +261,132 @@ function decodeBits(v: number, flags: [number, string][]): string {
 }
 
 const SESSION_STATE: Record<number, string> = {
-  0: 'Invalid', 1: 'Get In Car', 2: 'Warm Up', 3: 'Parade Laps',
-  4: 'Racing', 5: 'Checkered', 6: 'Cool Down',
+  0: 'Invalid',
+  1: 'Get In Car',
+  2: 'Warm Up',
+  3: 'Parade Laps',
+  4: 'Racing',
+  5: 'Checkered',
+  6: 'Cool Down',
 };
 
 const TRK_LOC: Record<number, string> = {
-  [-1]: 'Not In World', 0: 'Off Track', 1: 'In Pit Stall',
-  2: 'Approaching Pits', 3: 'On Track',
+  [-1]: 'Not In World',
+  0: 'Off Track',
+  1: 'In Pit Stall',
+  2: 'Approaching Pits',
+  3: 'On Track',
 };
 
 const TRK_SURF: Record<number, string> = {
-  [-1]: 'Not In World', 0: 'Undefined',
-  1: 'Asphalt', 2: 'Asphalt 2', 3: 'Asphalt 3', 4: 'Asphalt 4',
-  5: 'Concrete', 6: 'Concrete 2',
-  7: 'Racing Dirt', 8: 'Racing Dirt 2',
-  9: 'Paint', 10: 'Paint 2',
-  11: 'Rumble Strip', 12: 'Rumble Strip 2', 13: 'Rumble Strip 3', 14: 'Rumble Strip 4',
-  15: 'Grass', 16: 'Grass 2',
-  17: 'Dirt', 18: 'Dirt 2',
-  19: 'Sand', 20: 'Gravel', 21: 'Grasscrete', 22: 'Astroturf',
+  [-1]: 'Not In World',
+  0: 'Undefined',
+  1: 'Asphalt',
+  2: 'Asphalt 2',
+  3: 'Asphalt 3',
+  4: 'Asphalt 4',
+  5: 'Concrete',
+  6: 'Concrete 2',
+  7: 'Racing Dirt',
+  8: 'Racing Dirt 2',
+  9: 'Paint',
+  10: 'Paint 2',
+  11: 'Rumble Strip',
+  12: 'Rumble Strip 2',
+  13: 'Rumble Strip 3',
+  14: 'Rumble Strip 4',
+  15: 'Grass',
+  16: 'Grass 2',
+  17: 'Dirt',
+  18: 'Dirt 2',
+  19: 'Sand',
+  20: 'Gravel',
+  21: 'Grasscrete',
+  22: 'Astroturf',
 };
 
 const PACE_MODE: Record<number, string> = {
-  0: 'Single File Start', 1: 'Double File Start',
-  2: 'Single File Restart', 3: 'Double File Restart', 4: 'Not Pacing',
+  0: 'Single File Start',
+  1: 'Double File Start',
+  2: 'Single File Restart',
+  3: 'Double File Restart',
+  4: 'Not Pacing',
 };
 
 const CAR_LEFT_RIGHT: Record<number, string> = {
-  0: 'Off', 1: 'Clear', 2: 'Car Left', 3: 'Car Right',
-  4: 'Cars Both Sides', 5: 'Two Cars Left', 6: 'Two Cars Right',
+  0: 'Off',
+  1: 'Clear',
+  2: 'Car Left',
+  3: 'Car Right',
+  4: 'Cars Both Sides',
+  5: 'Two Cars Left',
+  6: 'Two Cars Right',
 };
 
 const SESSION_FLAGS: [number, string][] = [
-  [0x00000001, 'Checkered'],     [0x00000002, 'White'],
-  [0x00000004, 'Green'],         [0x00000008, 'Yellow'],
-  [0x00000010, 'Red'],           [0x00000020, 'Blue'],
-  [0x00000040, 'Debris'],        [0x00000080, 'Crossed'],
-  [0x00000100, 'Yellow Waving'], [0x00000200, 'One Lap to Green'],
-  [0x00000400, 'Green Held'],    [0x00000800, 'Ten to Go'],
-  [0x00001000, 'Five to Go'],    [0x00002000, 'Random Waving'],
-  [0x00004000, 'Caution'],       [0x00008000, 'Caution Waving'],
-  [0x00010000, 'Black'],         [0x00020000, 'Disqualify'],
-  [0x00040000, 'Serviceable'],   [0x00080000, 'Furled'],
+  [0x00000001, 'Checkered'],
+  [0x00000002, 'White'],
+  [0x00000004, 'Green'],
+  [0x00000008, 'Yellow'],
+  [0x00000010, 'Red'],
+  [0x00000020, 'Blue'],
+  [0x00000040, 'Debris'],
+  [0x00000080, 'Crossed'],
+  [0x00000100, 'Yellow Waving'],
+  [0x00000200, 'One Lap to Green'],
+  [0x00000400, 'Green Held'],
+  [0x00000800, 'Ten to Go'],
+  [0x00001000, 'Five to Go'],
+  [0x00002000, 'Random Waving'],
+  [0x00004000, 'Caution'],
+  [0x00008000, 'Caution Waving'],
+  [0x00010000, 'Black'],
+  [0x00020000, 'Disqualify'],
+  [0x00040000, 'Serviceable'],
+  [0x00080000, 'Furled'],
   [0x00100000, 'Repair'],
-  [0x10000000, 'Start Hidden'],  [0x20000000, 'Start Ready'],
-  [0x40000000, 'Start Set'],     [0x80000000, 'Start Go'],
+  [0x10000000, 'Start Hidden'],
+  [0x20000000, 'Start Ready'],
+  [0x40000000, 'Start Set'],
+  [0x80000000, 'Start Go'],
 ];
 
 const ENGINE_WARNINGS: [number, string][] = [
-  [0x01, 'Water Temp'], [0x02, 'Fuel Pressure'], [0x04, 'Oil Pressure'],
-  [0x08, 'Stalled'],    [0x10, 'Pit Limiter'],   [0x20, 'Rev Limiter'],
+  [0x01, 'Water Temp'],
+  [0x02, 'Fuel Pressure'],
+  [0x04, 'Oil Pressure'],
+  [0x08, 'Stalled'],
+  [0x10, 'Pit Limiter'],
+  [0x20, 'Rev Limiter'],
   [0x40, 'Oil Temp'],
 ];
 
 const CAMERA_STATE: [number, string][] = [
-  [0x0001, 'Session Screen'], [0x0002, 'Scenic Active'],
-  [0x0004, 'Cam Tool'],       [0x0008, 'UI Hidden'],
-  [0x0010, 'Auto Shot'],      [0x0020, 'Temp Edits'],
-  [0x0040, 'Key Accel'],      [0x0080, 'Key 10x Accel'],
+  [0x0001, 'Session Screen'],
+  [0x0002, 'Scenic Active'],
+  [0x0004, 'Cam Tool'],
+  [0x0008, 'UI Hidden'],
+  [0x0010, 'Auto Shot'],
+  [0x0020, 'Temp Edits'],
+  [0x0040, 'Key Accel'],
+  [0x0080, 'Key 10x Accel'],
   [0x0100, 'Mouse Aim'],
 ];
 
 const PIT_SV_FLAGS: [number, string][] = [
-  [0x01, 'LF Tyre'], [0x02, 'RF Tyre'], [0x04, 'LR Tyre'], [0x08, 'RR Tyre'],
-  [0x10, 'Fuel'],    [0x20, 'Windshield'], [0x40, 'Fast Repair'],
+  [0x01, 'LF Tyre'],
+  [0x02, 'RF Tyre'],
+  [0x04, 'LR Tyre'],
+  [0x08, 'RR Tyre'],
+  [0x10, 'Fuel'],
+  [0x20, 'Windshield'],
+  [0x40, 'Fast Repair'],
 ];
 
 const PACE_FLAGS: [number, string][] = [
-  [0x01, 'End of Line'], [0x02, 'Free Pass'], [0x04, 'Waved Around'],
+  [0x01, 'End of Line'],
+  [0x02, 'Free Pass'],
+  [0x04, 'Waved Around'],
 ];
 
 /** Drop-in replacement for formatValue that emits human-readable labels for
@@ -279,23 +394,33 @@ const PACE_FLAGS: [number, string][] = [
 function formatFieldValue(name: string, value: TelemetryValue): string {
   if (value === 'Unavailable') return 'Unavailable';
 
-  const asInt = 'Int'      in value ? value.Int      : null;
+  const asInt = 'Int' in value ? value.Int : null;
   const asBit = 'Bitfield' in value ? value.Bitfield : null;
-  const raw   = asInt ?? asBit;
+  const raw = asInt ?? asBit;
 
   if (raw !== null) {
     switch (name) {
-      case 'SessionState':         return decodeEnum(raw, SESSION_STATE);
-      case 'SessionFlags':         return decodeBits(raw, SESSION_FLAGS);
+      case 'SessionState':
+        return decodeEnum(raw, SESSION_STATE);
+      case 'SessionFlags':
+        return decodeBits(raw, SESSION_FLAGS);
       case 'TrackSurface':
-      case 'CarIdxTrackSurface':   return decodeEnum(raw, TRK_LOC);
-      case 'TrackSurfaceMaterial': return decodeEnum(raw, TRK_SURF);
-      case 'PaceMode':             return decodeEnum(raw, PACE_MODE);
-      case 'CarLeftRight':         return decodeEnum(raw, CAR_LEFT_RIGHT);
-      case 'EngineWarnings':       return decodeBits(raw, ENGINE_WARNINGS);
-      case 'CamCameraState':       return decodeBits(raw, CAMERA_STATE);
-      case 'PitSvFlags':           return decodeBits(raw, PIT_SV_FLAGS);
-      case 'CarIdxPaceFlags':      return decodeBits(raw, PACE_FLAGS);
+      case 'CarIdxTrackSurface':
+        return decodeEnum(raw, TRK_LOC);
+      case 'TrackSurfaceMaterial':
+        return decodeEnum(raw, TRK_SURF);
+      case 'PaceMode':
+        return decodeEnum(raw, PACE_MODE);
+      case 'CarLeftRight':
+        return decodeEnum(raw, CAR_LEFT_RIGHT);
+      case 'EngineWarnings':
+        return decodeBits(raw, ENGINE_WARNINGS);
+      case 'CamCameraState':
+        return decodeBits(raw, CAMERA_STATE);
+      case 'PitSvFlags':
+        return decodeBits(raw, PIT_SV_FLAGS);
+      case 'CarIdxPaceFlags':
+        return decodeBits(raw, PACE_FLAGS);
     }
   }
 
@@ -304,17 +429,17 @@ function formatFieldValue(name: string, value: TelemetryValue): string {
 
 // ── Camera Focus panel ────────────────────────────────────────────────────────
 const FOCUSED_CAR_LABELS: Record<string, string> = {
-  CarIdxPosition:      'Position',
+  CarIdxPosition: 'Position',
   CarIdxClassPosition: 'Class Position',
-  CarIdxLapCompleted:  'Laps Completed',
-  CarIdxLapDistPct:    'Lap Progress',
-  CarIdxF2Time:        'Gap to Leader',
-  CarIdxEstTime:       'Est. Lap Time',
-  CarIdxGear:          'Gear',
-  CarIdxRPM:           'RPM',
-  CarIdxTrackSurface:  'Track Position',
-  CarIdxOnPitRoad:     'On Pit Road',
-  CarIdxSteer:         'Steering Angle',
+  CarIdxLapCompleted: 'Laps Completed',
+  CarIdxLapDistPct: 'Lap Progress',
+  CarIdxF2Time: 'Gap to Leader',
+  CarIdxEstTime: 'Est. Lap Time',
+  CarIdxGear: 'Gear',
+  CarIdxRPM: 'RPM',
+  CarIdxTrackSurface: 'Track Position',
+  CarIdxOnPitRoad: 'On Pit Road',
+  CarIdxSteer: 'Steering Angle',
 };
 
 const FOCUSED_CAR_ORDER = Object.keys(FOCUSED_CAR_LABELS);
@@ -372,7 +497,10 @@ export function DebugPanel() {
             setStatus(e.payload);
             if (e.payload === 'Connected') {
               const f = await invoke<TelemetryField[]>('list_telemetry_fields').catch(() => []);
-              if (!cancelled) { setFields(f); addLog(`fields: ${f.length}`); }
+              if (!cancelled) {
+                setFields(f);
+                addLog(`fields: ${f.length}`);
+              }
             } else {
               setFields([]);
               setSession(null);
@@ -393,7 +521,10 @@ export function DebugPanel() {
             setSession(info);
             if (info) {
               const f = await invoke<TelemetryField[]>('list_telemetry_fields').catch(() => []);
-              if (!cancelled) { setFields(f); addLog(`fields: ${f.length}`); }
+              if (!cancelled) {
+                setFields(f);
+                addLog(`fields: ${f.length}`);
+              }
             }
           }),
         );
@@ -439,7 +570,10 @@ export function DebugPanel() {
 
       if (s === 'Connected' || sess !== null) {
         const f = await invoke<TelemetryField[]>('list_telemetry_fields').catch(() => []);
-        if (!cancelled) { setFields(f); addLog(`fields: ${f.length}`); }
+        if (!cancelled) {
+          setFields(f);
+          addLog(`fields: ${f.length}`);
+        }
       }
 
       addLog('init done');
@@ -513,7 +647,6 @@ export function DebugPanel() {
 
   return (
     <div style={{ padding: '1rem', fontFamily: 'monospace', fontSize: '0.85rem' }}>
-
       {/* ── Live Snapshot (M10 US5) ───────────────────────────────── */}
       <LiveSnapshotSection />
 
@@ -582,7 +715,16 @@ export function DebugPanel() {
             <table style={{ borderCollapse: 'collapse' }}>
               <thead>
                 <tr>
-                  <th style={{ textAlign: 'left', paddingRight: '1rem', color: '#888', fontWeight: 'normal' }}>Field</th>
+                  <th
+                    style={{
+                      textAlign: 'left',
+                      paddingRight: '1rem',
+                      color: '#888',
+                      fontWeight: 'normal',
+                    }}
+                  >
+                    Field
+                  </th>
                   <th style={{ textAlign: 'left', color: '#888', fontWeight: 'normal' }}>Value</th>
                 </tr>
               </thead>
@@ -617,10 +759,14 @@ export function DebugPanel() {
         ) : (
           <>
             {/* Category filter tabs */}
-            <div style={{ display: 'flex', gap: '0.35rem', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
+            <div
+              style={{ display: 'flex', gap: '0.35rem', marginBottom: '0.5rem', flexWrap: 'wrap' }}
+            >
               {([null, ...CATEGORIES] as (Category | null)[]).map((cat) => {
                 const label = cat ?? 'All';
-                const count = cat ? fields.filter((f) => categorizeField(f.name) === cat).length : fields.length;
+                const count = cat
+                  ? fields.filter((f) => categorizeField(f.name) === cat).length
+                  : fields.length;
                 const active = activeCategory === cat;
                 return (
                   <button
@@ -656,8 +802,12 @@ export function DebugPanel() {
                     .filter((f) => !activeCategory || categorizeField(f.name) === activeCategory)
                     .map((f) => (
                       <tr key={f.name} style={{ borderTop: '1px solid #222' }}>
-                        <td style={{ padding: '0.2rem 0.5rem' }} title={f.description}>{f.name}</td>
-                        <td style={{ padding: '0.2rem 0.5rem' }}>{formatFieldValue(f.name, f.value)}</td>
+                        <td style={{ padding: '0.2rem 0.5rem' }} title={f.description}>
+                          {f.name}
+                        </td>
+                        <td style={{ padding: '0.2rem 0.5rem' }}>
+                          {formatFieldValue(f.name, f.value)}
+                        </td>
                         <td style={{ padding: '0.2rem 0.5rem', color: '#888' }}>{f.unit}</td>
                         <td style={{ padding: '0.2rem 0.5rem' }}>
                           {!watchlist.includes(f.name) && (
@@ -680,72 +830,74 @@ export function DebugPanel() {
           <p style={{ color: '#888', margin: 0 }}>
             Add fields from the browser above to watch them live
           </p>
-        ) : (() => {
-          // Group watchlist by category (categories sorted alphabetically, fields within each group sorted alphabetically)
-          const groups = CATEGORIES
-            .map((cat) => ({
+        ) : (
+          (() => {
+            // Group watchlist by category (categories sorted alphabetically, fields within each group sorted alphabetically)
+            const groups = CATEGORIES.map((cat) => ({
               category: cat,
               items: watchlist
                 .filter((name) => categorizeField(name) === cat)
                 .sort((a, b) => a.localeCompare(b)),
-            }))
-            .filter((g) => g.items.length > 0);
+            })).filter((g) => g.items.length > 0);
 
-          return (
-            <table style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #333' }}>
-              <thead>
-                <tr style={{ background: '#1a1a1a' }}>
-                  <th style={{ textAlign: 'left', padding: '0.25rem 0.5rem' }}>Field</th>
-                  <th style={{ textAlign: 'left', padding: '0.25rem 0.5rem' }}>Live Value</th>
-                  <th style={{ padding: '0.25rem 0.5rem' }}></th>
-                </tr>
-              </thead>
-              <tbody>
-                {groups.map(({ category, items }) => (
-                  <>
-                    <tr key={`hdr-${category}`}>
-                      <td
-                        colSpan={3}
-                        style={{
-                          padding: '0.3rem 0.5rem',
-                          fontSize: '0.68rem',
-                          fontWeight: 'bold',
-                          letterSpacing: '0.06em',
-                          textTransform: 'uppercase',
-                          color: '#666',
-                          background: '#111',
-                          borderTop: '1px solid #333',
-                        }}
-                      >
-                        {category}
-                      </td>
-                    </tr>
-                    {items.map((name) => {
-                      const tv = tickValues[name];
-                      const display = tv !== undefined ? formatFieldValue(name, tv) : '—';
-                      return (
-                        <tr key={name} style={{ borderTop: '1px solid #1a1a1a' }}>
-                          <td style={{ padding: '0.2rem 0.5rem' }}>{name}</td>
-                          <td
-                            style={{
-                              padding: '0.2rem 0.5rem',
-                              color: display === 'Unavailable' ? '#ef4444' : undefined,
-                            }}
-                          >
-                            {display}
-                          </td>
-                          <td style={{ padding: '0.2rem 0.5rem' }}>
-                            <button onClick={() => removeFromWatchlist(name)}>✕</button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </>
-                ))}
-              </tbody>
-            </table>
-          );
-        })()}
+            return (
+              <table
+                style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #333' }}
+              >
+                <thead>
+                  <tr style={{ background: '#1a1a1a' }}>
+                    <th style={{ textAlign: 'left', padding: '0.25rem 0.5rem' }}>Field</th>
+                    <th style={{ textAlign: 'left', padding: '0.25rem 0.5rem' }}>Live Value</th>
+                    <th style={{ padding: '0.25rem 0.5rem' }}></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {groups.map(({ category, items }) => (
+                    <>
+                      <tr key={`hdr-${category}`}>
+                        <td
+                          colSpan={3}
+                          style={{
+                            padding: '0.3rem 0.5rem',
+                            fontSize: '0.68rem',
+                            fontWeight: 'bold',
+                            letterSpacing: '0.06em',
+                            textTransform: 'uppercase',
+                            color: '#666',
+                            background: '#111',
+                            borderTop: '1px solid #333',
+                          }}
+                        >
+                          {category}
+                        </td>
+                      </tr>
+                      {items.map((name) => {
+                        const tv = tickValues[name];
+                        const display = tv !== undefined ? formatFieldValue(name, tv) : '—';
+                        return (
+                          <tr key={name} style={{ borderTop: '1px solid #1a1a1a' }}>
+                            <td style={{ padding: '0.2rem 0.5rem' }}>{name}</td>
+                            <td
+                              style={{
+                                padding: '0.2rem 0.5rem',
+                                color: display === 'Unavailable' ? '#ef4444' : undefined,
+                              }}
+                            >
+                              {display}
+                            </td>
+                            <td style={{ padding: '0.2rem 0.5rem' }}>
+                              <button onClick={() => removeFromWatchlist(name)}>✕</button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </>
+                  ))}
+                </tbody>
+              </table>
+            );
+          })()
+        )}
       </section>
 
       {/* ── Debug Log ───────────────────────────────────────────────────── */}

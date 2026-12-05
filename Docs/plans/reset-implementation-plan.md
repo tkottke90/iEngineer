@@ -299,3 +299,56 @@ Excluded from that check: `Docs/`, `specs/`, `pocs/`, superseded banners.
 - The hono-preact `publish()` call from the pipeline (outside an action) is supported for "server agents". If it doesn't wake loaders on the Node adapter, fall back to a `liveLoader` generator that polls in-memory state at 5 Hz.
 - The car-number padding and broadcast packing are only verifiable on Windows with iRacing. The unit tests cover the encoding against pyirsdk's algorithm.
 - Removing safe/cut-window signals changes the `DerivedSignals` type. I'll update the tire/gap tests if they touch it.
+
+---
+
+## Implementation status (2026-12-05)
+
+All slices are implemented on `chore/reset`, one commit per slice. The verification that ran is listed per gate below; the hardware-bound items are still open.
+
+### Verified locally (macOS)
+- Workspace build, typecheck and lint are clean. Lint was failing with 27 errors before the reset.
+- Unit tests:
+  - Rust 72
+  - hub 72
+  - Tauri UI 11
+  - types 12
+  - ui 5
+- Windows cross-check: `cargo check --target x86_64-pc-windows-gnu`.
+- Real Redis:
+  - the Rust `camera:command` → `camera:ack` round trip
+  - the hub wire-format consumer round trip
+  - pending-entry reclaim
+- Real PostgreSQL:
+  - migrations from an empty database, idempotent on re-run
+  - writer upserts
+  - retention
+  - an unreachable database keeps data queued
+- End to end against the built server (`node dist/server/server-entry.js`) with `scripts/simulate-session.mjs`:
+  - **Fuel:** fuel per lap matches the injected burn exactly. Refuel, in-laps and out-laps are excluded. The pit stop is recorded.
+  - **Persistence:** rows are queryable by session.
+  - **Postgres outage:** stopping PostgreSQL mid-session leaves analysis and the dashboard live, with `/healthz` reporting `degraded` and records queued. After a restart everything drained with 0 dropped.
+  - **Dashboard feed:** the SSE feed pushes at about 5 Hz.
+  - **Camera action:** every outcome (applied, invalid, not_connected, timeout, unsupported, rejected, not_delivered) was exercised over real Redis with `scripts/fake-camera-client.mjs`.
+  - **Static assets:** served with correct content types; a missing asset returns 404.
+
+### Deviations from the plan
+- **Migrations** are located on disk (`resolveMigrationsDir`: source, `dist/server`, cwd or `MIGRATIONS_DIR`). The planned `import.meta.glob` was dropped because it would not work under the mocha/tsx tests.
+- **The hub's telemetry processing was reworked, not just extended.** The pre-reset processors expected camelCase JSON, which the Rust publisher never produced, and derived a new session id on every session-info update. `telemetry/decode.ts`, `SessionTracker`, `StrategyEngine` and `HubPipeline` replace that path. `FuelModelEngine` was extended, not replaced.
+- **Session events gained v1 fields** (ids, drivers, camera groups, tank capacity), needed for the session key, field seeding and camera validation. The stream payloads are unchanged.
+- **`docker-compose.dev.yml` was removed.** In development the hub runs on the host (`npm run dev:hub`) against the compose Redis and PostgreSQL. The old override pointed at a Dockerfile that did not exist.
+- **`client_id`** was added in Slice 5 (with presence) rather than Slice 1.
+- **Test injectors:** the camelCase `inject-*.js` scripts were replaced by `simulate-session.mjs` and `fake-camera-client.mjs`.
+- **Publisher reconnect** is covered by the shared supervisor tests and manual checks. `spawn_publisher_task` still needs a Tauri `AppHandle`, so it has no direct unit test.
+
+### Open: needs your hardware or credentials
+- [ ] **Docker image:** `NPM_TOKEN=… npm run stack:up`. The private `@tkottke90` registry returns 401 without a token, so the image build could not be verified here.
+- [ ] **Windows + iRacing smoke test:**
+  - telemetry appears in the Tauri Live view and reaches both streams;
+  - a dashboard camera click switches the car and group, and the result reads "Camera switched";
+  - killing and restarting Redis recovers the publisher without restarting the app.
+- [ ] **Record one real session**, then:
+  - compare fuel per lap and lap times with iRacing's values;
+  - re-tune `PERSIST_SAMPLE_HZ`, `TELEMETRY_RETENTION_DAYS` and `FUEL_SAFETY_MARGIN_LAPS`;
+  - decide whether any fuel field needs the 60 Hz stream;
+  - update the "provisional" notes in `reset-baseline.md` and the contracts.

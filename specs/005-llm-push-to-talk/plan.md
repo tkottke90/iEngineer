@@ -1,5 +1,8 @@
 # Implementation Plan: Racing Engineer — LLM + Push-to-Talk
 
+> **Superseded (2026-12 reset).** This document describes the pre-reset product (voice/LLM race engineer, stream director, OBS, Discord). It is kept as history. For the current system see `Docs/plans/reset-plan.md` and `Docs/Specs/contracts/`.
+
+
 **Branch**: `005-llm-push-to-talk` | **Date**: 2026-07-02 | **Spec**: [spec.md](spec.md)
 
 **Input**: Feature specification from `/specs/005-llm-push-to-talk/spec.md`

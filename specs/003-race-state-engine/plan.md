@@ -1,5 +1,8 @@
 # Implementation Plan: Race State Engine
 
+> **Partially superseded (2026-12 reset).** Sections about voice, LLM, the Racing/Stream Engineer, OBS, overlays or Discord describe removed features. For the current system see `Docs/plans/reset-plan.md` and `Docs/Specs/contracts/`.
+
+
 **Branch**: `003-race-state-engine` | **Date**: 2026-06-29 | **Spec**: [spec.md](spec.md)
 
 **Input**: Feature specification from `specs/003-race-state-engine/spec.md`

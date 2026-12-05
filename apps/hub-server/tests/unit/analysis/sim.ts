@@ -152,7 +152,8 @@ export function simulate(
     const gapSteps = spec.gapSeconds ? Math.round(spec.gapSeconds / dt) : 0;
     for (let i = 0; i < steps; i++) {
       const frac = i / steps;
-      const onPit = (spec.pitAtStart === true && frac < 0.1) || (spec.pitAtEnd === true && frac > 0.9);
+      const onPit =
+        (spec.pitAtStart === true && frac < 0.1) || (spec.pitAtEnd === true && frac > 0.9);
       const stall = spec.pitAtEnd === true && frac > 0.95;
       if (stall && spec.refuelTo !== undefined) fuel = spec.refuelTo;
       const flags = spec.caution ? 0x4000 : 0;

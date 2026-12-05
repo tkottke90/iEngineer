@@ -1,5 +1,9 @@
 import { defineAction, serverRoute } from 'hono-preact';
-import type { CameraActionResult, CameraSwitchRequest, DashboardDTO } from '@iracing-engineer/types';
+import type {
+  CameraActionResult,
+  CameraSwitchRequest,
+  DashboardDTO,
+} from '@iracing-engineer/types';
 import { dashboardChannel } from '../realtime/channels.js';
 import { currentDashboard } from '../dashboard/current.js';
 import { getRuntime } from '../server/runtime.js';

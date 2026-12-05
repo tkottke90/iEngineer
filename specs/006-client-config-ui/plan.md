@@ -1,5 +1,8 @@
 # Implementation Plan: Tauri Client Configuration UI
 
+> **Superseded (2026-12 reset).** This document describes the pre-reset product (voice/LLM race engineer, stream director, OBS, Discord). It is kept as history. For the current system see `Docs/plans/reset-plan.md` and `Docs/Specs/contracts/`.
+
+
 **Branch**: `006-client-config-ui` | **Date**: 2026-07-07 | **Spec**: [spec.md](spec.md)
 
 **Input**: Feature specification from `specs/006-client-config-ui/spec.md`

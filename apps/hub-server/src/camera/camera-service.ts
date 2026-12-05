@@ -45,8 +45,10 @@ export function validateRequest(
   const group = Number(r.group);
   const camera = r.camera === undefined ? 0 : Number(r.camera);
   if (!/^\d{1,3}$/.test(carNumber)) return { ok: false, reason: 'carNumber must be 1–3 digits' };
-  if (!Number.isInteger(group) || group < 1 || group > 65535) return { ok: false, reason: 'group out of range' };
-  if (!Number.isInteger(camera) || camera < 0 || camera > 65535) return { ok: false, reason: 'camera out of range' };
+  if (!Number.isInteger(group) || group < 1 || group > 65535)
+    return { ok: false, reason: 'group out of range' };
+  if (!Number.isInteger(camera) || camera < 0 || camera > 65535)
+    return { ok: false, reason: 'camera out of range' };
   if (session?.drivers && !session.drivers.some((d) => d.car_number === carNumber)) {
     return { ok: false, reason: `car #${carNumber} is not in this session` };
   }
@@ -79,7 +81,11 @@ export class CameraService {
     private readonly sub: Redis,
     opts: CameraServiceOptions = {},
   ) {
-    this.opts = { ackTimeoutMs: opts.ackTimeoutMs ?? 2000, presencePollMs: opts.presencePollMs ?? 1000, ...opts };
+    this.opts = {
+      ackTimeoutMs: opts.ackTimeoutMs ?? 2000,
+      presencePollMs: opts.presencePollMs ?? 1000,
+      ...opts,
+    };
   }
 
   async start(): Promise<void> {
@@ -88,7 +94,10 @@ export class CameraService {
     });
     await this.sub.subscribe(CAMERA_ACK_CHANNEL);
     await this.refreshPresence().catch(() => null);
-    this.pollTimer = setInterval(() => void this.refreshPresence().catch(() => null), this.opts.presencePollMs);
+    this.pollTimer = setInterval(
+      () => void this.refreshPresence().catch(() => null),
+      this.opts.presencePollMs,
+    );
     this.pollTimer.unref?.();
   }
 
@@ -111,7 +120,9 @@ export class CameraService {
 
   async refreshPresence(): Promise<ClientPresence | null> {
     const next = parsePresence(await this.cmd.get(CLIENT_PRESENCE_KEY));
-    const changed = JSON.stringify(next && { ...next, ts: 0 }) !== JSON.stringify(this.presence && { ...this.presence, ts: 0 });
+    const changed =
+      JSON.stringify(next && { ...next, ts: 0 }) !==
+      JSON.stringify(this.presence && { ...this.presence, ts: 0 });
     this.presence = next;
     if (changed) this.opts.onChange?.();
     return next;
@@ -143,7 +154,12 @@ export class CameraService {
     }
     if (!presence) return finish(null, 'not_connected', 'No racing client is connected', v);
     if (!presence.cameraSupported) {
-      return finish(null, 'unsupported', `Camera control is not supported on ${presence.platform}`, v);
+      return finish(
+        null,
+        'unsupported',
+        `Camera control is not supported on ${presence.platform}`,
+        v,
+      );
     }
 
     const command: CameraCommand = {
@@ -162,7 +178,13 @@ export class CameraService {
       }, this.opts.ackTimeoutMs);
       this.pending.set(command.id, { resolve, timer });
     });
-    this.lastCommand = { id: command.id, outcome: 'timeout', reason: 'pending', ...v, at: Date.now() };
+    this.lastCommand = {
+      id: command.id,
+      outcome: 'timeout',
+      reason: 'pending',
+      ...v,
+      at: Date.now(),
+    };
 
     let receivers: number;
     try {
@@ -177,7 +199,13 @@ export class CameraService {
     }
 
     const ack = await ackPromise;
-    if (!ack) return finish(command.id, 'timeout', `No acknowledgement within ${this.opts.ackTimeoutMs} ms`, v);
+    if (!ack)
+      return finish(
+        command.id,
+        'timeout',
+        `No acknowledgement within ${this.opts.ackTimeoutMs} ms`,
+        v,
+      );
     return finish(command.id, ack.status, ack.reason ?? null, v);
   }
 

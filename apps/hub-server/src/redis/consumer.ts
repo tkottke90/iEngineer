@@ -131,7 +131,11 @@ export interface StreamHandlers {
   connectionEvent?: Callback;
 }
 
-async function seedLatest(commandConn: Redis, stream: string, cb: Callback | undefined): Promise<void> {
+async function seedLatest(
+  commandConn: Redis,
+  stream: string,
+  cb: Callback | undefined,
+): Promise<void> {
   if (!cb) return;
   try {
     const seed = await (commandConn as any).xrevrange(stream, '+', '-', 'COUNT', 1);
@@ -168,7 +172,9 @@ export async function streamConsumerLoop(
   const conns = pairs.map(() => consumerConn.duplicate());
   try {
     await Promise.all(
-      pairs.map(([stream, group, cb], i) => singleStreamLoop(conns[i], commandConn, stream, group, cb, signal)),
+      pairs.map(([stream, group, cb], i) =>
+        singleStreamLoop(conns[i], commandConn, stream, group, cb, signal),
+      ),
     );
   } finally {
     conns.forEach((c) => c.disconnect());

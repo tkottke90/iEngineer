@@ -15,7 +15,10 @@ describe('StrategyEngine', () => {
   beforeEach(() => {
     laps = [];
     stops = [];
-    engine = new StrategyEngine({}, { onLap: (l) => laps.push(l), onPitStop: (s) => stops.push(s) });
+    engine = new StrategyEngine(
+      {},
+      { onLap: (l) => laps.push(l), onPitStop: (s) => stops.push(s) },
+    );
     engine.startSession('123:0');
   });
 
@@ -75,7 +78,12 @@ describe('StrategyEngine', () => {
   it('excludes caution laps and data gaps from fuel and pace', () => {
     simulate(
       engine,
-      [...green(2), { lapTime: 120, burn: 1.2, caution: true }, { lapTime: 90, burn: 2.5, gapSeconds: 3 }, ...green(2)],
+      [
+        ...green(2),
+        { lapTime: 120, burn: 1.2, caution: true },
+        { lapTime: 90, burn: 2.5, gapSeconds: 3 },
+        ...green(2),
+      ],
       { startFuel: 60 },
     );
     const caution = laps.find((l) => l.exclusions.includes('caution'))!;
@@ -121,8 +129,12 @@ describe('StrategyEngine', () => {
     expect(snap.fuel.raceLapsEstimated).to.equal(true);
     // ≈ (1800 − 361) / 90 → 16 laps (ceil)
     expect(snap.fuel.raceLapsRemaining).to.equal(16);
-    expect(snap.pit.recommendation.assumptions.join(' ')).to.contain('estimated from time remaining');
-    expect(snap.pit.recommendation.missing).to.include('tank capacity (suggested fuel is not capped)');
+    expect(snap.pit.recommendation.assumptions.join(' ')).to.contain(
+      'estimated from time remaining',
+    );
+    expect(snap.pit.recommendation.missing).to.include(
+      'tank capacity (suggested fuel is not capped)',
+    );
   });
 
   it('starts fresh on a new session and ignores frames with no session', () => {
@@ -138,10 +150,18 @@ describe('StrategyEngine', () => {
   });
 
   it('decodes pit service flags and reports data age', () => {
-    engine.onSession(sessionFrame({ ts: 1000, fuelLevel: 20, pitSvFlags: 0x01 | 0x02 | 0x10, pitRepairLeft: 12 }), 1000);
+    engine.onSession(
+      sessionFrame({ ts: 1000, fuelLevel: 20, pitSvFlags: 0x01 | 0x02 | 0x10, pitRepairLeft: 12 }),
+      1000,
+    );
     engine.onLive(liveFrame({ ts: 1000, pitSvFuel: 30 }), 1500);
     const snap = engine.snapshot(2000);
-    expect(snap.pit.service.tiresRequested).to.deep.equal({ lf: true, rf: true, lr: false, rr: false });
+    expect(snap.pit.service.tiresRequested).to.deep.equal({
+      lf: true,
+      rf: true,
+      lr: false,
+      rr: false,
+    });
     expect(snap.pit.service.fuelFill).to.equal(true);
     expect(snap.pit.service.pitSvFuel).to.equal(30);
     expect(snap.pit.service.repairLeft).to.equal(12);

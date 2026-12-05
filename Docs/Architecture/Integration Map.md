@@ -1,5 +1,8 @@
 # Integration & Data Availability Map
 
+> **Partially superseded (2026-12 reset).** Sections about voice, LLM, the Racing/Stream Engineer, OBS, overlays or Discord describe removed features. For the current system see `Docs/plans/reset-plan.md` and `Docs/Specs/contracts/`.
+
+
 This document maps every external system the iRacing Engineer app must integrate with, what data or control surface each provides, and where known constraints will shape product decisions.
 
 ---

@@ -4,7 +4,7 @@
 #
 # Uses MinGW (x86_64-pc-windows-gnu) — no cargo-xwin or MSVC toolchain needed.
 # --features custom-protocol embeds the Vite dist/ into the binary.
-# pnpm build MUST run before cargo build or old frontend assets stay embedded.
+# The frontend build MUST run before cargo build or old assets stay embedded.
 set -euo pipefail
 
 DEST="/Volumes/Video Editing/iracing-engineer.exe"
@@ -53,8 +53,9 @@ fi
 # --features custom-protocol. Skipping this leaves old UI in the exe.
 
 echo "→ Building frontend..."
-cd "$REPO_ROOT/apps/tauri-client"
-pnpm build
+cd "$REPO_ROOT"
+npm run build -w packages/types -w packages/ui
+npm run build -w apps/tauri-client
 
 # ── Cross-compile Rust binary ─────────────────────────────────────────────────
 

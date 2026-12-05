@@ -1,5 +1,11 @@
 import type Redis from 'ioredis';
-import type { RaceState, SessionState, CarState, HeroState, DerivedSignals } from '@iracing-engineer/types';
+import type {
+  RaceState,
+  SessionState,
+  CarState,
+  HeroState,
+  DerivedSignals,
+} from '@iracing-engineer/types';
 
 function initial(): RaceState {
   return {

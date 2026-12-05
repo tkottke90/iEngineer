@@ -89,7 +89,11 @@ export function buildDashboard(i: DashboardInputs): DashboardDTO {
   };
 }
 
-function cameraPanel(i: DashboardInputs, playerCarIdx: number | null, field: RaceState['field']): CameraPanelState {
+function cameraPanel(
+  i: DashboardInputs,
+  playerCarIdx: number | null,
+  field: RaceState['field'],
+): CameraPanelState {
   const info = i.telemetry.sessionInfo;
   const live = i.telemetry.live;
   const groups = info?.camera_groups ?? [];
@@ -107,7 +111,8 @@ function cameraPanel(i: DashboardInputs, playerCarIdx: number | null, field: Rac
   let reason: string | null = null;
   if (!i.redisReady) reason = 'Hub is not connected to Redis';
   else if (!i.presence) reason = 'No racing client connected';
-  else if (!i.presence.cameraSupported) reason = `Camera control is not supported on ${i.presence.platform} (Windows only)`;
+  else if (!i.presence.cameraSupported)
+    reason = `Camera control is not supported on ${i.presence.platform} (Windows only)`;
   else if (!i.presence.iracingConnected) reason = 'iRacing is not running on the racing PC';
   else if (!info) reason = 'No active session';
   else if (groups.length === 0) reason = 'Session reports no camera groups';

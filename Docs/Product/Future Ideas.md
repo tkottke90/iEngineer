@@ -1,5 +1,8 @@
 # Future Ideas
 
+> **Superseded (2026-12 reset).** This document describes the pre-reset product (voice/LLM race engineer, stream director, OBS, Discord). It is kept as history. For the current system see `Docs/plans/reset-plan.md` and `Docs/Specs/contracts/`.
+
+
 Ideas that emerged during design and brainstorming that are worth revisiting but are explicitly out of scope for v1. Data collection to support some of these begins at v1.
 
 ---

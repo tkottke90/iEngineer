@@ -1,5 +1,8 @@
 # LLM Audio Playback Research
 
+> **Superseded (2026-12 reset).** This document describes the pre-reset product (voice/LLM race engineer, stream director, OBS, Discord). It is kept as history. For the current system see `Docs/plans/reset-plan.md` and `Docs/Specs/contracts/`.
+
+
 ## Overview
 
 This document covers how the AI engineer agent can deliver spoken audio to the driver's headset on a Windows PC in real time while racing. The architecture requires: the AI backend (server-side) generating audio bytes, and a mechanism to get those bytes played out through the driver's headset with minimal latency and friction.

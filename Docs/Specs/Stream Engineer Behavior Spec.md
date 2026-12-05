@@ -1,5 +1,8 @@
 # Stream Engineer Behavior Spec
 
+> **Superseded (2026-12 reset).** This document describes the pre-reset product (voice/LLM race engineer, stream director, OBS, Discord). It is kept as history. For the current system see `Docs/plans/reset-plan.md` and `Docs/Specs/contracts/`.
+
+
 ## Purpose
 
 This document defines how the Stream Engineer behaves during a live session — when it cuts, what it covers, how it responds to race events, and how its behavior adapts to the Operator's configuration. It is the authoritative reference for the Stream Engineer's decision-making model.

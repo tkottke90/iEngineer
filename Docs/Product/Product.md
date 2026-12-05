@@ -1,5 +1,8 @@
 # Product Brief: iRacing Engineer
 
+> **Superseded (2026-12 reset).** This document describes the pre-reset product (voice/LLM race engineer, stream director, OBS, Discord). It is kept as history. For the current system see `Docs/plans/reset-plan.md` and `Docs/Specs/contracts/`.
+
+
 ## The Core Problem
 
 Sim racing demands 100% cognitive focus, but the driver-who-streams is simultaneously expected to race, manage a broadcast, make live strategy decisions, and learn from their data. Every tool that pulls the driver's eyes off the track or hands off the wheel is a liability.

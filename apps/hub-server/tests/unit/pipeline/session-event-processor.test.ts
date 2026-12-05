@@ -8,7 +8,10 @@ import * as raceState from '../../../src/state/race-state.js';
 function mockRedis(publishedEvents: unknown[]) {
   return {
     setex: async () => {},
-    publish: async (_ch: string, msg: string) => { publishedEvents.push(JSON.parse(msg)); return 0; },
+    publish: async (_ch: string, msg: string) => {
+      publishedEvents.push(JSON.parse(msg));
+      return 0;
+    },
     lpush: async () => 1,
     ltrim: async () => {},
     expire: async () => {},
@@ -26,8 +29,28 @@ function activeEvent(overrides: Partial<SessionEvent> = {}): SessionEvent {
     wall_clock_time: '14:00:00',
     sub_session_id: 555,
     drivers: [
-      { car_idx: 0, user_name: 'Pace Car', car_number: '0', team_name: '', car_class_id: 11, car_class_short_name: '', car_screen_name: '', is_spectator: false, is_pace_car: true },
-      { car_idx: 3, user_name: 'Jane', car_number: '007', team_name: 'Team J', car_class_id: 4029, car_class_short_name: 'GT3', car_screen_name: 'BMW', is_spectator: false, is_pace_car: false },
+      {
+        car_idx: 0,
+        user_name: 'Pace Car',
+        car_number: '0',
+        team_name: '',
+        car_class_id: 11,
+        car_class_short_name: '',
+        car_screen_name: '',
+        is_spectator: false,
+        is_pace_car: true,
+      },
+      {
+        car_idx: 3,
+        user_name: 'Jane',
+        car_number: '007',
+        team_name: 'Team J',
+        car_class_id: 4029,
+        car_class_short_name: 'GT3',
+        car_screen_name: 'BMW',
+        is_spectator: false,
+        is_pace_car: false,
+      },
     ],
     ...overrides,
   };
@@ -75,7 +98,18 @@ describe('SessionEventProcessor', () => {
   });
 
   it('accepts a v0 event without the v1 fields', async () => {
-    await proc.apply({ active: true, ts: 1, track_name: 'Okayama', player_car_name: 'MX-5', player_car_idx: 1, session_type: 'Practice', wall_clock_time: '' }, 'local-1:0');
+    await proc.apply(
+      {
+        active: true,
+        ts: 1,
+        track_name: 'Okayama',
+        player_car_name: 'MX-5',
+        player_car_idx: 1,
+        session_type: 'Practice',
+        wall_clock_time: '',
+      },
+      'local-1:0',
+    );
     expect(raceState.getSnapshot().session.trackName).to.equal('Okayama');
     expect(seeded).to.have.length(0);
   });

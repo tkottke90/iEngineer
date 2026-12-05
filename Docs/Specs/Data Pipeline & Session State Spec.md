@@ -1,5 +1,8 @@
 # Data Pipeline & Session State Spec
 
+> **Partially superseded (2026-12 reset).** Sections about voice, LLM, the Racing/Stream Engineer, OBS, overlays or Discord describe removed features. For the current system see `Docs/plans/reset-plan.md` and `Docs/Specs/contracts/`.
+
+
 ## Purpose
 
 This document defines how raw iRacing telemetry is ingested, categorized, processed, and transformed into the race state that drives the Racing Engineer, Stream Engineer, and overlay system. It is the authoritative reference for the data model, derived computations, and event detection logic.

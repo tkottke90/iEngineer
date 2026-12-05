@@ -4,7 +4,14 @@ import { LiveProcessor } from '../../../src/pipeline/live-processor.js';
 import { liveFrame } from '../analysis/sim.js';
 
 function mockRedis() {
-  return { setex: async () => {}, publish: async () => 0, lpush: async () => 1, ltrim: async () => {}, expire: async () => {}, xack: async () => 1 } as any;
+  return {
+    setex: async () => {},
+    publish: async () => 0,
+    lpush: async () => 1,
+    ltrim: async () => {},
+    expire: async () => {},
+    xack: async () => 1,
+  } as any;
 }
 
 // iRacing reports LongAccel in m/s²: 40 m/s² ≈ 4.1 g.

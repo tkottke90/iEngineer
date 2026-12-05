@@ -63,4 +63,6 @@ sub.on('message', async (_channel, raw) => {
   console.log('[fake] camera:ack', ack.status);
 });
 
-console.log(`[fake] client ${clientId} listening on camera:command (status=${status}${silent ? ', silent' : ''})`);
+console.log(
+  `[fake] client ${clientId} listening on camera:command (status=${status}${silent ? ', silent' : ''})`,
+);

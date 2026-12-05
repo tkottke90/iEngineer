@@ -137,7 +137,9 @@ export function Live() {
           <tr>
             <th>Track position</th>
             <td>
-              {snapshot?.trackPosition == null ? '—' : `${(snapshot.trackPosition * 100).toFixed(1)}%`}
+              {snapshot?.trackPosition == null
+                ? '—'
+                : `${(snapshot.trackPosition * 100).toFixed(1)}%`}
             </td>
           </tr>
           <tr>

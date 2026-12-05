@@ -35,12 +35,17 @@ const PULLING_AWAY_TICKS = 2;
 export class GapModelEngine {
   private pairs: Map<string, PairState> = new Map();
 
-  update(field: Record<number, CarState>, sessionState: SessionState & { estimatedLapTime?: number }): GapUpdateResult {
+  update(
+    field: Record<number, CarState>,
+    sessionState: SessionState & { estimatedLapTime?: number },
+  ): GapUpdateResult {
     const estimatedLapTime = (sessionState as any).estimatedLapTime ?? 90;
     const lappedThreshold = LAPPED_CAR_THRESHOLD * estimatedLapTime;
 
     // Sort cars by position ascending
-    const cars = Object.values(field).sort((a, b) => a.position - b.position || a.carIdx - b.carIdx);
+    const cars = Object.values(field).sort(
+      (a, b) => a.position - b.position || a.carIdx - b.carIdx,
+    );
 
     const changed: GapEntry[] = [];
     const events: Pick<RaceEvent, 'type' | 'payload'>[] = [];
@@ -60,7 +65,15 @@ export class GapModelEngine {
       const prevGap = prev?.prevGap ?? gapSeconds;
       const closingRate = prevGap - gapSeconds; // positive = gap closing
 
-      let state = prev?.entry ?? { leadCarIdx: lead.carIdx, trailCarIdx: trail.carIdx, gapSeconds, gapTrend: 0, closingRate, lapsToContact: null, battleStatus: 'open' as BattleStatus };
+      let state = prev?.entry ?? {
+        leadCarIdx: lead.carIdx,
+        trailCarIdx: trail.carIdx,
+        gapSeconds,
+        gapTrend: 0,
+        closingRate,
+        lapsToContact: null,
+        battleStatus: 'open' as BattleStatus,
+      };
       const prevStatus = state.battleStatus;
 
       // Update state fields
@@ -85,7 +98,8 @@ export class GapModelEngine {
             // Gap widened but not past resolve threshold
             wideGapTicks++;
           }
-          state.battleStatus = prevStatus === 'battle' || prevStatus === 'closing' ? prevStatus : 'open';
+          state.battleStatus =
+            prevStatus === 'battle' || prevStatus === 'closing' ? prevStatus : 'open';
           state.lapsToContact = null;
         } else {
           if (prevStatus === 'battle' || prevStatus === 'closing') {
@@ -111,10 +125,20 @@ export class GapModelEngine {
         }
 
         // gap:pulling_away: closingRate > 0.3 s/lap for 2+ ticks in battle/closing
-        if ((state.battleStatus === 'battle' || state.battleStatus === 'closing') && closingRate > PULLING_AWAY_RATE) {
+        if (
+          (state.battleStatus === 'battle' || state.battleStatus === 'closing') &&
+          closingRate > PULLING_AWAY_RATE
+        ) {
           fastClosingTicks++;
           if (fastClosingTicks >= PULLING_AWAY_TICKS) {
-            events.push({ type: 'gap:pulling_away', payload: { leadCarIdx: lead.carIdx, trailCarIdx: trail.carIdx, gapDelta: closingRate } });
+            events.push({
+              type: 'gap:pulling_away',
+              payload: {
+                leadCarIdx: lead.carIdx,
+                trailCarIdx: trail.carIdx,
+                gapDelta: closingRate,
+              },
+            });
           }
         } else {
           fastClosingTicks = 0;
@@ -127,11 +151,25 @@ export class GapModelEngine {
         changed.push(state);
         // Emit specific gap events for status transitions
         if (state.battleStatus === 'battle') {
-          events.push({ type: 'gap:battle', payload: { leadCarIdx: lead.carIdx, trailCarIdx: trail.carIdx, gapSeconds } });
+          events.push({
+            type: 'gap:battle',
+            payload: { leadCarIdx: lead.carIdx, trailCarIdx: trail.carIdx, gapSeconds },
+          });
         } else if (state.battleStatus === 'closing') {
-          events.push({ type: 'gap:closing', payload: { leadCarIdx: lead.carIdx, trailCarIdx: trail.carIdx, gapSeconds, lapsToContact: state.lapsToContact } });
+          events.push({
+            type: 'gap:closing',
+            payload: {
+              leadCarIdx: lead.carIdx,
+              trailCarIdx: trail.carIdx,
+              gapSeconds,
+              lapsToContact: state.lapsToContact,
+            },
+          });
         } else if (state.battleStatus === 'resolved') {
-          events.push({ type: 'gap:resolved', payload: { leadCarIdx: lead.carIdx, trailCarIdx: trail.carIdx } });
+          events.push({
+            type: 'gap:resolved',
+            payload: { leadCarIdx: lead.carIdx, trailCarIdx: trail.carIdx },
+          });
         }
       }
     }
@@ -145,6 +183,6 @@ export class GapModelEngine {
   }
 
   getEntries(): GapEntry[] {
-    return Array.from(this.pairs.values()).map(p => p.entry);
+    return Array.from(this.pairs.values()).map((p) => p.entry);
   }
 }

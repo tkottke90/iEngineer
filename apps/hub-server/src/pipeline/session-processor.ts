@@ -90,12 +90,15 @@ export class SessionProcessor {
     const fuel = this.fuelModel.getSnapshot();
     const tire = this.tireModel.getSnapshot();
     // Pit window: fuel is sufficient to finish AND tyres have aged/degraded.
-    const pitWindowOpen = fuel.fuelDeficit <= 0 && (tire.degradationSignal !== 'nominal' || tire.lapAge > 5);
+    const pitWindowOpen =
+      fuel.fuelDeficit <= 0 && (tire.degradationSignal !== 'nominal' || tire.lapAge > 5);
     return { pitWindowOpen };
   }
 
   async onSessionFrame(frame: SessionFrame, live: LiveFrame | null): Promise<void> {
-    return withSpan('hub.session-processor.cycle', { eventCount: 0 }, () => this.process(frame, live));
+    return withSpan('hub.session-processor.cycle', { eventCount: 0 }, () =>
+      this.process(frame, live),
+    );
   }
 
   private async process(frame: SessionFrame, live: LiveFrame | null): Promise<void> {
@@ -112,14 +115,33 @@ export class SessionProcessor {
     const onPitRoads = frame.carIdxOnPitRoad;
     const lapDistPcts = live?.carIdxLapDistPct ?? [];
     const trackSurfaces = live?.carIdxTrackSurface ?? [];
-    const emit = (type: Parameters<typeof publishEvent>[0]['type'], lapNumber: number, lapDistPct: number, payload: Record<string, unknown>) =>
-      publishEvent({ type, sessionId, sessionTime, lapNumber, lapDistPct, payload }, this.commandConn, sessionId, cycleStart);
+    const emit = (
+      type: Parameters<typeof publishEvent>[0]['type'],
+      lapNumber: number,
+      lapDistPct: number,
+      payload: Record<string, unknown>,
+    ) =>
+      publishEvent(
+        { type, sessionId, sessionTime, lapNumber, lapDistPct, payload },
+        this.commandConn,
+        sessionId,
+        cycleStart,
+      );
 
     // Cars that appear in telemetry but not in the session's driver list.
     const numCars = Math.max(lapCompleted.length, positions.length, onPitRoads.length);
     for (let i = 0; i < numCars; i++) {
       if (!snapshot.field[i]) {
-        raceState.updateCarState(i, emptyCarState(i, { carIdx: i, userName: `Car ${i}`, carNumber: String(i), teamName: '', carClassID: 0 }));
+        raceState.updateCarState(
+          i,
+          emptyCarState(i, {
+            carIdx: i,
+            userName: `Car ${i}`,
+            carNumber: String(i),
+            teamName: '',
+            carClassID: 0,
+          }),
+        );
       }
     }
 
@@ -136,18 +158,33 @@ export class SessionProcessor {
       if (prevPit !== undefined && newOnPit && !prevPit) {
         pitEntryTime = sessionTime;
         lastPitLap = newLap;
-        await emit(isHero ? 'hero:pit_entry' : 'competitor:pit_entry', newLap, lapDistPcts[carIdx] ?? 0, { lapNumber: newLap, carIdx });
+        await emit(
+          isHero ? 'hero:pit_entry' : 'competitor:pit_entry',
+          newLap,
+          lapDistPcts[carIdx] ?? 0,
+          { lapNumber: newLap, carIdx },
+        );
       } else if (prevPit !== undefined && !newOnPit && prevPit) {
         pitExitTime = sessionTime;
         estimatedPitDuration = pitEntryTime !== null ? sessionTime - pitEntryTime : null;
         if (isHero) this.tireModel.onPitStop(String(frame.carIdxTireCompound[carIdx] ?? 'Unknown'));
-        await emit(isHero ? 'hero:pit_exit' : 'competitor:pit_exit', newLap, lapDistPcts[carIdx] ?? 0, { lapNumber: newLap, carIdx, estimatedPitDuration });
+        await emit(
+          isHero ? 'hero:pit_exit' : 'competitor:pit_exit',
+          newLap,
+          lapDistPcts[carIdx] ?? 0,
+          { lapNumber: newLap, carIdx, estimatedPitDuration },
+        );
       }
       this.prevOnPitRoad[carIdx] = newOnPit;
 
       const prevPos = this.prevPosition[carIdx] ?? 0;
       if (prevPos > 0 && newPos > 0 && newPos !== prevPos) {
-        await emit(isHero ? 'hero:position_change' : 'competitor:position_change', newLap, lapDistPcts[carIdx] ?? 0, { carIdx, from: prevPos, to: newPos });
+        await emit(
+          isHero ? 'hero:position_change' : 'competitor:position_change',
+          newLap,
+          lapDistPcts[carIdx] ?? 0,
+          { carIdx, from: prevPos, to: newPos },
+        );
       }
       this.prevPosition[carIdx] = newPos;
 
@@ -186,9 +223,16 @@ export class SessionProcessor {
     if (newPhase !== prevPhase) {
       await emit('session:phase_change', heroLap, 0, { from: prevPhase, to: newPhase });
     }
-    if (flags & SessionFlags.caution && !(this.prevFlags & SessionFlags.caution)) await emit('session:flag_yellow', heroLap, 0, {});
-    if (flags & SessionFlags.green && !(this.prevFlags & SessionFlags.green) && prevPhase === 'Caution') await emit('session:flag_green', heroLap, 0, {});
-    if (flags & SessionFlags.checkered && !(this.prevFlags & SessionFlags.checkered)) await emit('session:flag_checkered', heroLap, 0, {});
+    if (flags & SessionFlags.caution && !(this.prevFlags & SessionFlags.caution))
+      await emit('session:flag_yellow', heroLap, 0, {});
+    if (
+      flags & SessionFlags.green &&
+      !(this.prevFlags & SessionFlags.green) &&
+      prevPhase === 'Caution'
+    )
+      await emit('session:flag_green', heroLap, 0, {});
+    if (flags & SessionFlags.checkered && !(this.prevFlags & SessionFlags.checkered))
+      await emit('session:flag_checkered', heroLap, 0, {});
     this.prevFlags = flags;
 
     // Hero: session-rate values from this frame + the latest live frame.
@@ -215,7 +259,10 @@ export class SessionProcessor {
     // Gaps / battles.
     const current = raceState.getSnapshot();
     const heroEst = playerCarIdx !== null ? frame.carIdxEstTime[playerCarIdx] : undefined;
-    const gapResult = this.gapModel.update(current.field, { ...current.session!, estimatedLapTime: heroEst ?? 90 } as never);
+    const gapResult = this.gapModel.update(current.field, {
+      ...current.session!,
+      estimatedLapTime: heroEst ?? 90,
+    } as never);
     raceState.updateSignals({
       activeBattles: this.gapModel
         .getEntries()
@@ -230,7 +277,10 @@ export class SessionProcessor {
     if (pitWindowOpen && !this.prevPitWindowOpen) {
       const fuel = this.fuelModel.getSnapshot();
       const tire = this.tireModel.getSnapshot();
-      await emit('hero:pit_window_open', heroLap, 0, { lapAge: tire.lapAge, fuelDeficit: fuel.fuelDeficit });
+      await emit('hero:pit_window_open', heroLap, 0, {
+        lapAge: tire.lapAge,
+        fuelDeficit: fuel.fuelDeficit,
+      });
     }
     this.prevPitWindowOpen = pitWindowOpen;
     raceState.updateSignals({ pitWindowOpen });
@@ -240,12 +290,18 @@ export class SessionProcessor {
       tireSnap.degradationSignal !== this.prevDegradationSignal &&
       (tireSnap.degradationSignal === 'watch' || tireSnap.degradationSignal === 'critical')
     ) {
-      await emit('hero:pace_degradation', heroLap, 0, { signal: tireSnap.degradationSignal, trend: tireSnap.paceDegradationTrend });
+      await emit('hero:pace_degradation', heroLap, 0, {
+        signal: tireSnap.degradationSignal,
+        trend: tireSnap.paceDegradationTrend,
+      });
     }
     this.prevDegradationSignal = tireSnap.degradationSignal;
 
     await raceState.writeKvSnapshot(this.commandConn, sessionId);
-    logger.debug('[hub] Session processor cycle', { cycleLatencyMs: Date.now() - cycleStart, sessionTime });
+    logger.debug('[hub] Session processor cycle', {
+      cycleLatencyMs: Date.now() - cycleStart,
+      sessionTime,
+    });
   }
 }
 

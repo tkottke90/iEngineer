@@ -1,0 +1,15 @@
+**/node_modules
+**/dist
+**/target
+**/logs
+**/.vite
+.git
+.env
+.env.*
+!.env.example
+pocs
+Docs
+specs
+apps/tauri-client/src-tauri
+**/*.log
+.DS_Store

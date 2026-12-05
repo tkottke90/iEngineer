@@ -1,5 +1,8 @@
 # Implementation Plan: Rule-Based Alerts + Voice
 
+> **Superseded (2026-12 reset).** This document describes the pre-reset product (voice/LLM race engineer, stream director, OBS, Discord). It is kept as history. For the current system see `Docs/plans/reset-plan.md` and `Docs/Specs/contracts/`.
+
+
 **Branch**: `004-rule-based-alerts-voice` | **Date**: 2026-06-30 | **Spec**: [spec.md](spec.md)
 
 ## Summary

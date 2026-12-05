@@ -133,7 +133,10 @@ export class StrategyEngine {
   }
 
   /** Usable tank capacity from the session event (litres × BoP fraction). */
-  setTankCapacity(fuelMaxLtr: number | null | undefined, maxFuelPct: number | null | undefined): void {
+  setTankCapacity(
+    fuelMaxLtr: number | null | undefined,
+    maxFuelPct: number | null | undefined,
+  ): void {
     if (!fuelMaxLtr || fuelMaxLtr <= 0) {
       this.tankCapacity = null;
       return;
@@ -152,7 +155,10 @@ export class StrategyEngine {
     if (frame.fuelLevel !== null) {
       this.fuelModel.setCurrentFuel(frame.fuelLevel);
       if (this.open) {
-        if (this.open.lastFuel !== null && frame.fuelLevel > this.open.lastFuel + this.opts.refuelThreshold) {
+        if (
+          this.open.lastFuel !== null &&
+          frame.fuelLevel > this.open.lastFuel + this.opts.refuelThreshold
+        ) {
           this.open.exclusions.add('refuel');
         }
         if (this.open.fuelStart === null) {
@@ -209,7 +215,9 @@ export class StrategyEngine {
       const fuelAfter = this.session?.fuelLevel ?? null;
       const fuelBefore = this.pit.fuelBefore;
       const added =
-        fuelBefore !== null && fuelAfter !== null && fuelAfter - fuelBefore > this.opts.refuelThreshold
+        fuelBefore !== null &&
+        fuelAfter !== null &&
+        fuelAfter - fuelBefore > this.opts.refuelThreshold
           ? fuelAfter - fuelBefore
           : fuelBefore !== null && fuelAfter !== null
             ? 0
@@ -288,7 +296,8 @@ export class StrategyEngine {
       }
     }
 
-    const validForFuel = fuelUsed !== null && ![...o.exclusions].some((e) => FUEL_EXCLUSIONS.has(e));
+    const validForFuel =
+      fuelUsed !== null && ![...o.exclusions].some((e) => FUEL_EXCLUSIONS.has(e));
     let validForPace = lapTime !== null && ![...o.exclusions].some((e) => PACE_EXCLUSIONS.has(e));
     if (validForPace && lapTime !== null) {
       const paceLaps = this.laps.filter((l) => l.validForPace).map((l) => l.lapTime!);
@@ -314,7 +323,13 @@ export class StrategyEngine {
     if (this.laps.length > this.opts.historyLaps) this.laps.shift();
 
     if (validForFuel) {
-      this.fuelModel.onLapCompletion(o.fuelStart!, fuelEnd!, validForPace ? lapTime! : 0, false, false);
+      this.fuelModel.onLapCompletion(
+        o.fuelStart!,
+        fuelEnd!,
+        validForPace ? lapTime! : 0,
+        false,
+        false,
+      );
     } else if (fuelEnd !== null) {
       this.fuelModel.setCurrentFuel(fuelEnd);
     }
@@ -369,7 +384,8 @@ export class StrategyEngine {
     const missing: string[] = [];
     const assumptions: string[] = [];
     if (fuel.level === null) missing.push('fuel level');
-    if (fuel.perLapAverage === null) missing.push('fuel per lap (needs a completed green-flag lap)');
+    if (fuel.perLapAverage === null)
+      missing.push('fuel per lap (needs a completed green-flag lap)');
     if (fuel.raceLapsRemaining === null) {
       missing.push(
         this.session?.sessionTimeRemain != null
@@ -410,7 +426,9 @@ export class StrategyEngine {
       if (suggestedAdd > room) {
         suggestedAdd = room;
         needsAdditionalStops = true;
-        assumptions.push('A full tank does not reach the finish — at least one more stop is needed');
+        assumptions.push(
+          'A full tank does not reach the finish — at least one more stop is needed',
+        );
       }
     } else {
       missing.push('tank capacity (suggested fuel is not capped)');

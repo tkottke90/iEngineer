@@ -3,7 +3,9 @@ import { expect } from 'chai';
 import { GapModelEngine } from '../../../src/models/gap-model.js';
 import type { CarState, SessionState } from '@iracing-engineer/types';
 
-function makeField(positions: Array<{ carIdx: number; f2Time: number; lapDistPct?: number }>): Record<number, CarState> {
+function makeField(
+  positions: Array<{ carIdx: number; f2Time: number; lapDistPct?: number }>,
+): Record<number, CarState> {
   const field: Record<number, CarState> = {};
   positions.forEach(({ carIdx, f2Time, lapDistPct = 0 }, i) => {
     field[carIdx] = {
@@ -65,45 +67,60 @@ describe('GapModel', () => {
     ]);
     engine.update(field, makeSession());
     const snap = engine.getEntries();
-    const entry = snap.find(e => e.leadCarIdx === 0 && e.trailCarIdx === 1);
+    const entry = snap.find((e) => e.leadCarIdx === 0 && e.trailCarIdx === 1);
     expect(entry?.battleStatus).to.equal('battle');
   });
 
   it('FR-019: battleStatus is "resolved" after 2+ consecutive checks with gap > 1.5s', () => {
     // First get into battle state
-    let field = makeField([{ carIdx: 0, f2Time: 0 }, { carIdx: 1, f2Time: 0.8 }]);
+    let field = makeField([
+      { carIdx: 0, f2Time: 0 },
+      { carIdx: 1, f2Time: 0.8 },
+    ]);
     engine.update(field, makeSession());
 
     // Now widen gap beyond 1.5s for 2 ticks
-    field = makeField([{ carIdx: 0, f2Time: 0 }, { carIdx: 1, f2Time: 1.6 }]);
+    field = makeField([
+      { carIdx: 0, f2Time: 0 },
+      { carIdx: 1, f2Time: 1.6 },
+    ]);
     engine.update(field, makeSession());
-    const after1 = engine.getEntries().find(e => e.leadCarIdx === 0 && e.trailCarIdx === 1);
+    const after1 = engine.getEntries().find((e) => e.leadCarIdx === 0 && e.trailCarIdx === 1);
     expect(after1?.battleStatus).to.not.equal('resolved'); // 1 tick not enough
 
     engine.update(field, makeSession());
-    const after2 = engine.getEntries().find(e => e.leadCarIdx === 0 && e.trailCarIdx === 1);
+    const after2 = engine.getEntries().find((e) => e.leadCarIdx === 0 && e.trailCarIdx === 1);
     expect(after2?.battleStatus).to.equal('resolved');
   });
 
   it('FR-020: lapped-car gap (carIdxF2Time > 0.8 × estimatedLapTime) classified as "open" NOT "battle"; also when f2Time is negative', () => {
     const session = makeSession(90); // 0.8 * 90 = 72s
     // Positive lapped case
-    let field = makeField([{ carIdx: 0, f2Time: 0 }, { carIdx: 1, f2Time: 75 }]);
+    let field = makeField([
+      { carIdx: 0, f2Time: 0 },
+      { carIdx: 1, f2Time: 75 },
+    ]);
     engine.update(field, session);
-    const entry = engine.getEntries().find(e => e.leadCarIdx === 0 && e.trailCarIdx === 1);
+    const entry = engine.getEntries().find((e) => e.leadCarIdx === 0 && e.trailCarIdx === 1);
     expect(entry?.battleStatus).to.equal('open');
 
     // Negative f2Time (car has lapped)
     const engine2 = new GapModelEngine();
-    field = makeField([{ carIdx: 0, f2Time: 0 }, { carIdx: 1, f2Time: -5 }]);
+    field = makeField([
+      { carIdx: 0, f2Time: 0 },
+      { carIdx: 1, f2Time: -5 },
+    ]);
     engine2.update(field, session);
-    const entry2 = engine2.getEntries().find(e => e.leadCarIdx === 0 && e.trailCarIdx === 1);
+    const entry2 = engine2.getEntries().find((e) => e.leadCarIdx === 0 && e.trailCarIdx === 1);
     expect(entry2?.battleStatus).to.equal('open');
   });
 
   it('FR-019: gap:pulling_away event emitted when closingRate > +0.3 s/lap for 2+ ticks in battle/closing; battleStatus unchanged', () => {
     // Get into battle
-    let field = makeField([{ carIdx: 0, f2Time: 0 }, { carIdx: 1, f2Time: 0.8 }]);
+    let field = makeField([
+      { carIdx: 0, f2Time: 0 },
+      { carIdx: 1, f2Time: 0.8 },
+    ]);
     engine.update(field, makeSession());
 
     // Gap increasing (lead pulling away) — 0.8 → 1.1 → 1.35 (closingRate ~-0.27 per check, meaning trail is falling back)
@@ -116,19 +133,25 @@ describe('GapModel', () => {
     // So: gap DECREASING at > 0.3s/lap for 2+ ticks while in battle → emit gap:pulling_away
 
     // Simulate: gap goes from 0.8 → 0.4 (closing fast)
-    field = makeField([{ carIdx: 0, f2Time: 0 }, { carIdx: 1, f2Time: 0.4 }]);
+    field = makeField([
+      { carIdx: 0, f2Time: 0 },
+      { carIdx: 1, f2Time: 0.4 },
+    ]);
     engine.update(field, makeSession());
     // Still in battle, 1 tick of fast closing
-    const entry1 = engine.getEntries().find(e => e.leadCarIdx === 0);
+    const entry1 = engine.getEntries().find((e) => e.leadCarIdx === 0);
     expect(entry1?.battleStatus).to.equal('battle'); // unchanged
 
-    field = makeField([{ carIdx: 0, f2Time: 0 }, { carIdx: 1, f2Time: 0.05 }]);
+    field = makeField([
+      { carIdx: 0, f2Time: 0 },
+      { carIdx: 1, f2Time: 0.05 },
+    ]);
     const result2 = engine.update(field, makeSession());
     // 2nd tick of fast closing → pulling_away event
-    const pullingAway = result2.events.some(e => e.type === 'gap:pulling_away');
+    const pullingAway = result2.events.some((e) => e.type === 'gap:pulling_away');
     expect(pullingAway).to.be.true;
     // battleStatus still battle (not changed by pulling_away)
-    const entry2 = engine.getEntries().find(e => e.leadCarIdx === 0);
+    const entry2 = engine.getEntries().find((e) => e.leadCarIdx === 0);
     expect(entry2?.battleStatus).to.equal('battle');
   });
 });

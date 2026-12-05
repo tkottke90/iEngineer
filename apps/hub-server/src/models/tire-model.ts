@@ -1,7 +1,7 @@
 import type { TireModel, DegradationSignal } from '@iracing-engineer/types';
 
 export class TireModelEngine {
-  private stintLaps: number[] = [];  // only valid (non-outlap, non-inlap) lap times
+  private stintLaps: number[] = []; // only valid (non-outlap, non-inlap) lap times
   private lapAge = 0;
   private compound = 'Unknown';
 
@@ -34,7 +34,8 @@ export class TireModelEngine {
       setsRemaining: -1,
       paceDegradationTrend: trend,
       degradationSignal: signal,
-      degradationConfidence: this.stintLaps.length >= 5 ? 'high' : this.stintLaps.length >= 3 ? 'medium' : 'low',
+      degradationConfidence:
+        this.stintLaps.length >= 5 ? 'high' : this.stintLaps.length >= 3 ? 'medium' : 'low',
     };
   }
 

@@ -1,6 +1,12 @@
-# Core iEngineer stack: Redis (telemetry + camera Pub/Sub) and PostgreSQL
-# (telemetry history). Credentials come from ../.env (see .env.example);
-# the defaults below are for local development only.
+# iEngineer stack: Redis (telemetry streams + camera Pub/Sub), PostgreSQL
+# (telemetry history) and the hub (dashboard, analysis, persistence).
+#
+#   docker compose -f infra/docker-compose.yml up -d --build   # whole stack
+#   docker compose -f infra/docker-compose.yml up -d redis postgres
+#                                     # deps only; run the hub with npm run dev:hub
+#
+# Credentials come from ../.env (see .env.example) via --env-file or the
+# shell; the defaults below are for local development only.
 services:
   redis:
     image: redis:7-alpine
@@ -33,6 +39,42 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  hub:
+    build:
+      context: ..
+      dockerfile: apps/hub-server/Dockerfile
+      secrets:
+        - npm_token
+    ports:
+      - '${PORT:-3000}:3000'
+    environment:
+      PORT: 3000
+      REDIS_URL: redis://redis:6379
+      DATABASE_URL: postgresql://${POSTGRES_USER:-iracing}:${POSTGRES_PASSWORD:-iracing}@postgres:5432/${POSTGRES_DB:-iracing_engineer}
+      PERSIST_SAMPLE_HZ: ${PERSIST_SAMPLE_HZ:-1}
+      PERSIST_QUEUE_MAX: ${PERSIST_QUEUE_MAX:-10000}
+      TELEMETRY_RETENTION_DAYS: ${TELEMETRY_RETENTION_DAYS:-30}
+      FUEL_SAFETY_MARGIN_LAPS: ${FUEL_SAFETY_MARGIN_LAPS:-0.5}
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/healthz >/dev/null || exit 1']
+      interval: 10s
+      timeout: 3s
+      start_period: 10s
+      retries: 5
+
+# Optional registry token for the private @tkottke90 scope (read from the
+# NPM_TOKEN environment variable at build time; empty is fine if the registry
+# allows anonymous reads).
+secrets:
+  npm_token:
+    environment: NPM_TOKEN
 
 volumes:
   redis-data:

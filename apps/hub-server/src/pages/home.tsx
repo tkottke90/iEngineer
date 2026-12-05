@@ -39,7 +39,17 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   );
 }
 
-function Card({ title, children, wide, extra }: { title: string; children: preact.ComponentChildren; wide?: boolean; extra?: preact.ComponentChildren }) {
+function Card({
+  title,
+  children,
+  wide,
+  extra,
+}: {
+  title: string;
+  children: preact.ComponentChildren;
+  wide?: boolean;
+  extra?: preact.ComponentChildren;
+}) {
   return (
     <section class={`card${wide ? ' card--wide' : ''}`} aria-label={title}>
       <header class="card__header">
@@ -63,7 +73,10 @@ function StatusBar({ d, stream }: { d: DashboardDTO; stream: StreamStatus }) {
         <span>iEngineer Race Control</span>
       </div>
       <div class="topbar__status" role="status">
-        <Dot tone={stream === 'open' ? 'ok' : 'warn'} label={stream === 'open' ? 'Live' : 'Reconnecting…'} />
+        <Dot
+          tone={stream === 'open' ? 'ok' : 'warn'}
+          label={stream === 'open' ? 'Live' : 'Reconnecting…'}
+        />
         <Dot tone={c.redis ? 'ok' : 'bad'} label={c.redis ? 'Redis' : 'Redis down'} />
         <Dot
           tone={c.iracing === null ? 'idle' : c.iracing ? 'ok' : 'bad'}
@@ -83,7 +96,9 @@ function StatusBar({ d, stream }: { d: DashboardDTO; stream: StreamStatus }) {
                 : `DB degraded (${c.persistence.queued} queued, ${c.persistence.dropped} dropped)`
           }
         />
-        {d.telemetry.stale && d.session && <Dot tone="warn" label={`Stale ${fmtAge(d.telemetry.liveAgeMs)}`} />}
+        {d.telemetry.stale && d.session && (
+          <Dot tone="warn" label={`Stale ${fmtAge(d.telemetry.liveAgeMs)}`} />
+        )}
       </div>
     </header>
   );
@@ -107,7 +122,13 @@ function SessionCard({ d }: { d: DashboardDTO }) {
         <Stat label="Driver" value={s.driverName ?? '—'} />
         <Stat
           label="Remaining"
-          value={s.lapsRemaining !== null ? `${s.lapsRemaining} laps` : s.timeRemaining !== null ? fmtLapTime(s.timeRemaining) : '—'}
+          value={
+            s.lapsRemaining !== null
+              ? `${s.lapsRemaining} laps`
+              : s.timeRemaining !== null
+                ? fmtLapTime(s.timeRemaining)
+                : '—'
+          }
         />
       </div>
     </Card>
@@ -117,12 +138,26 @@ function SessionCard({ d }: { d: DashboardDTO }) {
 function TelemetryCard({ d }: { d: DashboardDTO }) {
   const t = d.telemetry;
   return (
-    <Card title="Telemetry" extra={<span class={`age${t.stale ? ' age--stale' : ''}`}>{fmtAge(t.liveAgeMs)}</span>}>
+    <Card
+      title="Telemetry"
+      extra={<span class={`age${t.stale ? ' age--stale' : ''}`}>{fmtAge(t.liveAgeMs)}</span>}
+    >
       <div class="stats">
         <Stat label="Speed" value={fmtFixed(t.speedKph, 0, ' km/h')} />
-        <Stat label="Gear" value={t.gear === null ? '—' : t.gear === 0 ? 'N' : t.gear === -1 ? 'R' : String(t.gear)} />
-        <Stat label="Lap" value={fmtFixed(t.lap, 0)} hint={t.lapDistPct === null ? undefined : `${(t.lapDistPct * 100).toFixed(0)}%`} />
-        <Stat label="Position" value={t.position ? `P${t.position}` : '—'} hint={t.classPosition ? `class P${t.classPosition}` : undefined} />
+        <Stat
+          label="Gear"
+          value={t.gear === null ? '—' : t.gear === 0 ? 'N' : t.gear === -1 ? 'R' : String(t.gear)}
+        />
+        <Stat
+          label="Lap"
+          value={fmtFixed(t.lap, 0)}
+          hint={t.lapDistPct === null ? undefined : `${(t.lapDistPct * 100).toFixed(0)}%`}
+        />
+        <Stat
+          label="Position"
+          value={t.position ? `P${t.position}` : '—'}
+          hint={t.classPosition ? `class P${t.classPosition}` : undefined}
+        />
         <Stat label="Δ best" value={fmtFixed(t.lapDeltaToBest, 2, ' s')} />
         <Stat label="Incidents" value={fmtFixed(t.incidents, 0, 'x')} />
       </div>
@@ -148,12 +183,23 @@ function FuelCard({ s }: { s: StrategySnapshot | null }) {
         <>
           {f.tankCapacity && f.level !== null && (
             <div class="gauge" aria-label="Fuel level">
-              <div class="gauge__fill" style={{ width: `${Math.min(100, (f.level / f.tankCapacity) * 100)}%` }} />
+              <div
+                class="gauge__fill"
+                style={{ width: `${Math.min(100, (f.level / f.tankCapacity) * 100)}%` }}
+              />
             </div>
           )}
           <div class="stats">
-            <Stat label="Level" value={fmtLitres(f.level)} hint={f.tankCapacity ? `of ${fmtLitres(f.tankCapacity)}` : undefined} />
-            <Stat label="Per lap (avg)" value={fmtLitres(f.perLapAverage, 2)} hint={`last ${fmtLitres(f.perLapLast, 2)}`} />
+            <Stat
+              label="Level"
+              value={fmtLitres(f.level)}
+              hint={f.tankCapacity ? `of ${fmtLitres(f.tankCapacity)}` : undefined}
+            />
+            <Stat
+              label="Per lap (avg)"
+              value={fmtLitres(f.perLapAverage, 2)}
+              hint={`last ${fmtLitres(f.perLapLast, 2)}`}
+            />
             <Stat label="Laps of fuel" value={fmtFixed(f.lapsOfFuel, 1)} />
             <Stat
               label="Race laps left"
@@ -161,7 +207,9 @@ function FuelCard({ s }: { s: StrategySnapshot | null }) {
               hint={f.raceLapsEstimated ? 'estimated from time' : undefined}
             />
           </div>
-          <p class="note">Based on {f.validLaps} green-flag lap{f.validLaps === 1 ? '' : 's'}.</p>
+          <p class="note">
+            Based on {f.validLaps} green-flag lap{f.validLaps === 1 ? '' : 's'}.
+          </p>
         </>
       )}
     </Card>
@@ -191,17 +239,28 @@ function PitCard({ s }: { s: StrategySnapshot | null }) {
             </p>
           )}
           <div class="stats">
-            <Stat label="Fuel needed" value={fmtLitres(rec.fuelNeeded, 1)} hint={`incl. ${rec.safetyMarginLaps} lap margin`} />
+            <Stat
+              label="Fuel needed"
+              value={fmtLitres(rec.fuelNeeded, 1)}
+              hint={`incl. ${rec.safetyMarginLaps} lap margin`}
+            />
             <Stat label="Pit menu fuel" value={fmtLitres(svc?.pitSvFuel ?? null, 1)} />
             <Stat
               label="Tyres"
               value={
                 svc?.tiresRequested
-                  ? Object.entries(svc.tiresRequested).filter(([, on]) => on).map(([k]) => k.toUpperCase()).join(' ') || 'none'
+                  ? Object.entries(svc.tiresRequested)
+                      .filter(([, on]) => on)
+                      .map(([k]) => k.toUpperCase())
+                      .join(' ') || 'none'
                   : '—'
               }
             />
-            <Stat label="Repairs" value={svc?.repairLeft ? `${svc.repairLeft.toFixed(0)} s` : 'none'} hint={svc?.optRepairLeft ? `+${svc.optRepairLeft.toFixed(0)} s optional` : undefined} />
+            <Stat
+              label="Repairs"
+              value={svc?.repairLeft ? `${svc.repairLeft.toFixed(0)} s` : 'none'}
+              hint={svc?.optRepairLeft ? `+${svc.optRepairLeft.toFixed(0)} s optional` : undefined}
+            />
           </div>
           {(rec.assumptions.length > 0 || rec.missing.length > 0) && (
             <details class="assumptions" open={rec.missing.length > 0}>
@@ -238,7 +297,11 @@ function LapsCard({ s }: { s: StrategySnapshot | null }) {
       <div class="stats">
         <Stat label="Last" value={fmtLapTime(stats?.last ?? null)} />
         <Stat label="Best" value={fmtLapTime(stats?.best ?? null)} />
-        <Stat label="Average" value={fmtLapTime(stats?.average ?? null)} hint={stats ? `${stats.validCount} clean laps` : undefined} />
+        <Stat
+          label="Average"
+          value={fmtLapTime(stats?.average ?? null)}
+          hint={stats ? `${stats.validCount} clean laps` : undefined}
+        />
         <Stat label="Trend" value={fmtTrend(stats?.trendPerLap ?? null)} hint="last 5 clean laps" />
       </div>
       {laps.length === 0 ? (
@@ -261,7 +324,11 @@ function LapsCard({ s }: { s: StrategySnapshot | null }) {
                   <td>{l.lap}</td>
                   <td>{fmtLapTime(l.lapTime)}</td>
                   <td>{fmtLitres(l.fuelUsed, 2)}</td>
-                  <td>{[l.validForPace && 'pace', l.validForFuel && 'fuel'].filter(Boolean).join(' + ') || '—'}</td>
+                  <td>
+                    {[l.validForPace && 'pace', l.validForFuel && 'fuel']
+                      .filter(Boolean)
+                      .join(' + ') || '—'}
+                  </td>
                   <td>{l.exclusions.map((e) => e.replace('_', ' ')).join(', ')}</td>
                 </tr>
               ))}
@@ -283,10 +350,23 @@ function CameraCard({ d }: { d: DashboardDTO }) {
     setResult(
       r.ok && r.data
         ? (r.data as CameraActionResult)
-        : { id: null, outcome: 'error', reason: r.ok ? 'empty response' : r.error.message, carNumber: car, group, camera: 0, at: Date.now() },
+        : {
+            id: null,
+            outcome: 'error',
+            reason: r.ok ? 'empty response' : r.error.message,
+            carNumber: car,
+            group,
+            camera: 0,
+            at: Date.now(),
+          },
     );
   };
-  const selectedCar = carNumber || cam.current?.carNumber || cam.cars.find((c) => c.isPlayer)?.carNumber || cam.cars[0]?.carNumber || '';
+  const selectedCar =
+    carNumber ||
+    cam.current?.carNumber ||
+    cam.cars.find((c) => c.isPlayer)?.carNumber ||
+    cam.cars[0]?.carNumber ||
+    '';
   const shown = result ?? cam.lastCommand;
 
   return (
@@ -296,7 +376,8 @@ function CameraCard({ d }: { d: DashboardDTO }) {
       extra={
         cam.current && (
           <span class="note">
-            On #{cam.current.carNumber ?? `idx ${cam.current.carIdx}`} · {cam.current.groupName ?? `group ${cam.current.group}`}
+            On #{cam.current.carNumber ?? `idx ${cam.current.carIdx}`} ·{' '}
+            {cam.current.groupName ?? `group ${cam.current.group}`}
           </span>
         )
       }
@@ -320,7 +401,8 @@ function CameraCard({ d }: { d: DashboardDTO }) {
         </label>
         <div class="camera__groups" role="group" aria-label="Camera groups">
           {cam.groups.map((g) => {
-            const active = cam.current?.group === g.group_num && cam.current?.carNumber === selectedCar;
+            const active =
+              cam.current?.group === g.group_num && cam.current?.carNumber === selectedCar;
             return (
               <button
                 key={g.group_num}
@@ -336,7 +418,10 @@ function CameraCard({ d }: { d: DashboardDTO }) {
           })}
         </div>
       </div>
-      <p class={`camera__result tone--${pending ? 'idle' : shown ? outcomeTone(shown.outcome) : 'idle'}`} aria-live="polite">
+      <p
+        class={`camera__result tone--${pending ? 'idle' : shown ? outcomeTone(shown.outcome) : 'idle'}`}
+        aria-live="polite"
+      >
         {pending
           ? 'Sending…'
           : shown

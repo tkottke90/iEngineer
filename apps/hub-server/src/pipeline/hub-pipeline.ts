@@ -1,5 +1,10 @@
 import type Redis from 'ioredis';
-import type { ConnectionEvent, LapRecord, PitStopRecord, SessionEvent } from '@iracing-engineer/types';
+import type {
+  ConnectionEvent,
+  LapRecord,
+  PitStopRecord,
+  SessionEvent,
+} from '@iracing-engineer/types';
 import { parseRawFrame, toLiveFrame, toSessionFrame } from '../telemetry/decode.js';
 import { SessionTracker, type SessionTransition } from '../session/session-tracker.js';
 import { StrategyEngine } from '../analysis/strategy-engine.js';
@@ -48,7 +53,12 @@ export class HubPipeline {
       { fuelModel: this.fuelModel, safetyMarginLaps: deps.safetyMarginLaps },
       { onLap: (lap) => this.onLap(lap), onPitStop: (stop) => this.onPitStop(stop) },
     );
-    this.sessionProcessor = new SessionProcessor(deps.commandConn, this.fuelModel, this.tireModel, this.gapModel);
+    this.sessionProcessor = new SessionProcessor(
+      deps.commandConn,
+      this.fuelModel,
+      this.tireModel,
+      this.gapModel,
+    );
     this.sessionEventProcessor = new SessionEventProcessor(deps.commandConn, (drivers) =>
       this.sessionProcessor.seedFieldState(drivers),
     );
@@ -61,7 +71,10 @@ export class HubPipeline {
     const receivedAt = Date.now();
     const frame = toLiveFrame(raw, receivedAt);
     store.setLive(frame, receivedAt);
-    this.applyTransition(this.tracker.onSessionNum(frame.sessionNum), store.getTelemetryState().sessionInfo);
+    this.applyTransition(
+      this.tracker.onSessionNum(frame.sessionNum),
+      store.getTelemetryState().sessionInfo,
+    );
     this.strategy.onLive(frame, receivedAt);
     this.liveProcessor.onFrame(frame);
     this.deps.notify?.('live');
@@ -83,7 +96,10 @@ export class HubPipeline {
     try {
       event = JSON.parse(payload) as SessionEvent;
     } catch (err) {
-      logger.error('[hub] Failed to parse session event', { error: String(err), snippet: payload.slice(0, 200) });
+      logger.error('[hub] Failed to parse session event', {
+        error: String(err),
+        snippet: payload.slice(0, 200),
+      });
       return;
     }
     this.applyTransition(this.tracker.onSessionEvent(event), event);
@@ -142,9 +158,11 @@ export class HubPipeline {
       // A SessionNum change can open a session without a new session event:
       // re-apply the last known session info under the new key.
       if (info?.active) {
-        this.sessionEventProcessor.apply(info, t.started).catch((err) =>
-          logger.error('[hub] Failed to apply session info', { error: String(err) }),
-        );
+        this.sessionEventProcessor
+          .apply(info, t.started)
+          .catch((err) =>
+            logger.error('[hub] Failed to apply session info', { error: String(err) }),
+          );
       }
     }
     if (t.started || t.ended) {
@@ -164,14 +182,28 @@ export class HubPipeline {
     const sessionId = lap.sessionKey;
     const fuel = this.strategy.snapshot().fuel;
     publishEvent(
-      { type: 'hero:lap_complete', sessionId, sessionTime: 0, lapNumber: lap.lap, lapDistPct: 0, payload: { ...lap } },
+      {
+        type: 'hero:lap_complete',
+        sessionId,
+        sessionTime: 0,
+        lapNumber: lap.lap,
+        lapDistPct: 0,
+        payload: { ...lap },
+      },
       this.deps.commandConn,
       sessionId,
       Date.now(),
     ).catch(() => {});
     if (fuel.lapsOfFuel !== null && fuel.lapsOfFuel < 1) {
       publishEvent(
-        { type: 'hero:fuel_critical', sessionId, sessionTime: 0, lapNumber: lap.lap, lapDistPct: 0, payload: { lapsOfFuel: fuel.lapsOfFuel, fuelLevel: fuel.level } },
+        {
+          type: 'hero:fuel_critical',
+          sessionId,
+          sessionTime: 0,
+          lapNumber: lap.lap,
+          lapDistPct: 0,
+          payload: { lapsOfFuel: fuel.lapsOfFuel, fuelLevel: fuel.level },
+        },
         this.deps.commandConn,
         sessionId,
         Date.now(),

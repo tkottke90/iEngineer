@@ -1,5 +1,7 @@
 # Architecture Decision Records
 
+> **2026-12 reset:** entries marked **Superseded** describe removed features and are kept as history; **Revised** entries carry a note on what changed. Current cross-boundary behaviour is specified in `Docs/Specs/contracts/`.
+
 This document consolidates all significant architectural decisions made for the iRacing Engineer project. Each entry captures the context that drove the decision, the decision itself, its current status, and the consequences accepted by making it.
 
 ---
@@ -94,6 +96,8 @@ Use [hono-preact](https://github.com/sbesh91/hono-preact) — a lightweight pair
 
 ## 4. Cross-Language Type Safety — ts-rs and tauri-specta
 
+> **Revised (2026-12 reset):** ts-rs is used for both boundaries; tauri-specta was never adopted. Redis contract types export to `packages/types/src/generated/` and Tauri IPC types to `apps/tauri-client/src/generated/` (`npm run types:generate`; CI checks for drift).
+
 **Status:** Accepted
 
 **Context:**
@@ -115,6 +119,8 @@ Use two code generation tools that operate on separate boundaries without confli
 ---
 
 ## 5. Shared Data Bus — Redis
+
+> **Revised (2026-12 reset):** the stream keys are `iracing:telemetry:live` (MAXLEN ~3600) and `iracing:telemetry:session` (MAXLEN ~900), plus `iracing:events:connection|session`. Pub/Sub carries `camera:command`, `camera:ack` and `hub:events`; the voice channels are gone. The current contract is `Docs/Specs/contracts/redis-streams.md`.
 
 **Status:** Accepted
 
@@ -161,6 +167,8 @@ Use PostgreSQL, running as a Docker container co-located with the hub server in 
 
 ## 7. Local Client Persistence — SQLite
 
+> **Superseded (2026-12 reset):** the client keeps no local database; telemetry history lives in the hub's PostgreSQL.
+
 **Status:** Accepted
 
 **Context:**
@@ -178,6 +186,8 @@ Use SQLite via Tauri's built-in SQLite plugin for all local configuration storag
 ---
 
 ## 8. Speech-to-Text — Self-Hosted Whisper via Speaches
+
+> **Superseded (2026-12 reset):** voice features were removed.
 
 **Status:** Superseded by ADR 25
 
@@ -201,6 +211,8 @@ Run Whisper via [Speaches](https://github.com/speaches-ai/speaches) as a Docker 
 ---
 
 ## 9. Text-to-Speech — Self-Hosted Chatterbox via chatterbox-tts-api
+
+> **Superseded (2026-12 reset):** voice features were removed.
 
 **Status:** Accepted
 
@@ -230,6 +242,8 @@ MP3 conversion via FFmpeg (separate Docker Compose service) adds ~10–30ms, pro
 
 ## 10. Voice Activation — Push-to-Talk
 
+> **Superseded (2026-12 reset):** voice features were removed.
+
 **Status:** Accepted
 
 **Context:**
@@ -248,6 +262,8 @@ Use Push-to-Talk (PTT) as the voice activation model. The driver holds a configu
 ---
 
 ## 11. Audio I/O — Rust via cpal and rodio
+
+> **Superseded (2026-12 reset):** audio I/O was removed from the client.
 
 **Status:** Accepted
 
@@ -273,6 +289,8 @@ The Tauri webview is not involved in either capture or playback.
 ---
 
 ## 12. LLM Inference — Switchable Local/Frontier via OpenAI-Compatible API
+
+> **Superseded (2026-12 reset):** LLM features were removed.
 
 **Status:** Accepted
 
@@ -315,6 +333,8 @@ Implement a custom Rust integration written directly against the official `irsdk
 
 ## 14. Telemetry Pipeline — Two-Speed Processing
 
+> **Revised (2026-12 reset):** the two streams are `iracing:telemetry:live` / `iracing:telemetry:session`. The rate split now matters for lap-boundary precision (60 Hz) versus fuel sampling (15 Hz) in the hub's StrategyEngine; the safe-window signal it originally served was removed.
+
 **Status:** Accepted
 
 **Context:**
@@ -338,6 +358,8 @@ Tauri downsamples internally before publishing to Redis. The hub server runs two
 ---
 
 ## 15. Multi-Client Team Sync — Redis with Driver Priority
+
+> **Superseded (2026-12 reset):** v1 supports a single racing client (see `Docs/Specs/contracts/camera.md`).
 
 **Status:** Accepted
 
@@ -363,6 +385,8 @@ On driver swap, the `DriverInfo` YAML update triggers re-evaluation of which con
 
 ## 16. Overlay Architecture — Hub-Served HTTP, OBS Browser Sources Pull
 
+> **Superseded (2026-12 reset):** overlays and OBS were removed.
+
 **Status:** Accepted
 
 **Context:**
@@ -384,6 +408,8 @@ The app ships default overlay templates. Advanced users can fork and customize t
 
 ## 17. Video Feed in Race Control Center — HLS, Not OBS WebSocket
 
+> **Superseded (2026-12 reset):** out of scope.
+
 **Status:** Accepted
 
 **Context:**
@@ -403,6 +429,8 @@ The Race Control Center video panel consumes an HLS stream served independently 
 
 ## 18. OBS Browser Source Latency — Accepted, Sync with Stream Delay
 
+> **Superseded (2026-12 reset):** OBS was removed.
+
 **Status:** Accepted
 
 **Context:**
@@ -421,6 +449,8 @@ Browser source display latency is accepted. The requirement is not minimum laten
 ---
 
 ## 19. Discord Integration — Webhooks, Not a Bot
+
+> **Superseded (2026-12 reset):** Discord was removed.
 
 **Status:** Accepted
 
@@ -443,6 +473,8 @@ A Discord bot is deferred. It would only be needed if the team wants to query th
 
 ## 20. Stream Deck Integration — Global Hotkeys for v1, No Plugin
 
+> **Superseded (2026-12 reset):** hotkeys/PTT were removed.
+
 **Status:** Accepted
 
 **Context:**
@@ -463,6 +495,8 @@ A proper Stream Deck plugin (with dynamic button labels showing live race data) 
 
 ## 21. iRacing Camera Control — Accepted Instability Risk
 
+> **Revised (2026-12 reset):** camera control is driven from the browser dashboard rather than a Stream Engineer: hub → `camera:command` → Tauri → `IRSDK_BROADCASTMSG` (`SendNotifyMessage`, Windows only), with acks and presence. See `Docs/Specs/contracts/camera.md`.
+
 **Status:** Accepted (with noted risk)
 
 **Context:**
@@ -480,6 +514,8 @@ Implement camera switching via SDK broadcast messages and accept the instability
 ---
 
 ## 22. Authentication — Authentik via OAuth2/OIDC
+
+> **Superseded (2026-12 reset):** not in scope; the hub is a LAN service.
 
 **Status:** Accepted
 
@@ -501,6 +537,8 @@ The Tauri client uses a pre-shared connection token (configured per-installation
 ---
 
 ## 23. Observability — OpenTelemetry with Grafana Stack
+
+> **Deferred (2026-12 reset):** the hub keeps OTel API spans (no SDK/exporter is started) and reports health via `/healthz`.
 
 **Status:** Accepted
 
@@ -547,6 +585,8 @@ All fuel arithmetic is performed by the deterministic Fuel Model in the hub serv
 ---
 
 ## 25. Audio Pipeline Architecture — Revised from POC Findings
+
+> **Superseded (2026-12 reset):** voice features were removed.
 
 **Status:** Accepted
 

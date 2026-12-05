@@ -1,5 +1,8 @@
 # OBS WebSocket Protocol Reference
 
+> **Superseded (2026-12 reset).** This document describes the pre-reset product (voice/LLM race engineer, stream director, OBS, Discord). It is kept as history. For the current system see `Docs/plans/reset-plan.md` and `Docs/Specs/contracts/`.
+
+
 **Source:** obsproject/obs-websocket — official protocol.md (v5.x.x)  
 **Protocol Version:** RPC v1  
 **Default Port:** 4455  

@@ -12,7 +12,8 @@ export function fmtLitres(v: number | null | undefined, digits = 1): string {
 
 /** 92.345 → "1:32.345"; 3725 → "1:02:05". */
 export function fmtLapTime(seconds: number | null | undefined): string {
-  if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) return '—';
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0)
+    return '—';
   if (seconds >= 3600) {
     const h = Math.floor(seconds / 3600);
     const m = Math.floor((seconds % 3600) / 60);

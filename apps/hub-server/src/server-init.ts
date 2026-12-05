@@ -1,7 +1,11 @@
 import './env.js'; // load .env (DATABASE_URL, REDIS_URL, …) before anything reads process.env
 import type Redis from 'ioredis';
 import { createConsumerConnection, createCommandConnection } from './redis/client.js';
-import { setupConsumerGroups, reclaimPendingMessages, streamConsumerLoop } from './redis/consumer.js';
+import {
+  setupConsumerGroups,
+  reclaimPendingMessages,
+  streamConsumerLoop,
+} from './redis/consumer.js';
 import { HubPipeline, type ChangeReason } from './pipeline/hub-pipeline.js';
 import { PersistenceQueue } from './persistence/queue.js';
 import { createPgWriter, applyRetention } from './persistence/pg-writer.js';
@@ -58,7 +62,9 @@ export async function startPipeline(): Promise<void> {
     sessionInfo: () => getTelemetryState().sessionInfo,
     onChange: () => notifier.notify('camera'),
   });
-  camera.start().catch((err) => logger.error('[hub] Camera service failed to start', { error: String(err) }));
+  camera
+    .start()
+    .catch((err) => logger.error('[hub] Camera service failed to start', { error: String(err) }));
 
   const runtime = setRuntime({
     pipeline,
@@ -80,9 +86,12 @@ export async function startPipeline(): Promise<void> {
     },
     (err) => {
       runtime.migrations = { state: 'failed', error: String(err), applied: [] };
-      logger.error('[hub] Migrations failed — persistence will retry writes but tables may be missing', {
-        error: String(err),
-      });
+      logger.error(
+        '[hub] Migrations failed — persistence will retry writes but tables may be missing',
+        {
+          error: String(err),
+        },
+      );
     },
   );
   persistence.start();
@@ -94,19 +103,25 @@ export async function startPipeline(): Promise<void> {
   );
 
   const retentionDays = envNumber('TELEMETRY_RETENTION_DAYS', 30);
-  const retention = setInterval(() => {
-    applyRetention(getPool(), retentionDays).then(
-      (deleted) => deleted && logger.info('[hub] Retention removed samples', { deleted, retentionDays }),
-      (err) => logger.warn('[hub] Retention failed', { error: String(err) }),
-    );
-  }, 60 * 60 * 1000);
+  const retention = setInterval(
+    () => {
+      applyRetention(getPool(), retentionDays).then(
+        (deleted) =>
+          deleted && logger.info('[hub] Retention removed samples', { deleted, retentionDays }),
+        (err) => logger.warn('[hub] Retention failed', { error: String(err) }),
+      );
+    },
+    60 * 60 * 1000,
+  );
   retention.unref?.();
 
   try {
     await setupConsumerGroups(commandConn);
     await reclaimPendingMessages(commandConn);
   } catch (err) {
-    logger.error('[hub] Redis consumer setup failed — retrying in the consumer loop', { error: String(err) });
+    logger.error('[hub] Redis consumer setup failed — retrying in the consumer loop', {
+      error: String(err),
+    });
   }
 
   streamConsumerLoop(

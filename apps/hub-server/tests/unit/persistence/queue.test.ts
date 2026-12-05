@@ -7,13 +7,30 @@ import type { PersistRecord } from '../../../src/persistence/records.js';
 const sample = (ts: number): PersistRecord => ({
   kind: 'sample',
   sample: {
-    sessionKey: 'k', ts, sessionTime: null, lap: null, lapDistPct: null, speed: null, gear: null,
-    rpm: null, throttle: null, brake: null, fuelLevel: null, onPitRoad: null,
+    sessionKey: 'k',
+    ts,
+    sessionTime: null,
+    lap: null,
+    lapDistPct: null,
+    speed: null,
+    gear: null,
+    rpm: null,
+    throttle: null,
+    brake: null,
+    fuelLevel: null,
+    onPitRoad: null,
   },
 });
 const start = (key: string): PersistRecord => ({
-  kind: 'session_start', sessionKey: key, startedAt: 1, subSessionId: null, sessionId: null,
-  sessionNum: 0, trackName: null, carName: null, sessionType: null,
+  kind: 'session_start',
+  sessionKey: key,
+  startedAt: 1,
+  subSessionId: null,
+  sessionId: null,
+  sessionNum: 0,
+  trackName: null,
+  carName: null,
+  sessionType: null,
 });
 
 describe('PersistenceQueue', () => {
@@ -57,9 +74,12 @@ describe('PersistenceQueue', () => {
   });
 
   it('bounds the queue during a long outage', async () => {
-    const q = new PersistenceQueue(async () => {
-      throw new Error('timeout');
-    }, { maxSamples: 5, batchSize: 3 });
+    const q = new PersistenceQueue(
+      async () => {
+        throw new Error('timeout');
+      },
+      { maxSamples: 5, batchSize: 3 },
+    );
     for (let i = 0; i < 20; i++) {
       q.enqueue(sample(i));
       await q.flush();
@@ -91,7 +111,15 @@ describe('PersistenceQueue', () => {
 
 describe('multiInsert', () => {
   it('numbers placeholders across rows', () => {
-    const { text, values } = multiInsert('t', ['a', 'b'], [[1, 2], [3, 4]], 'ON CONFLICT DO NOTHING');
+    const { text, values } = multiInsert(
+      't',
+      ['a', 'b'],
+      [
+        [1, 2],
+        [3, 4],
+      ],
+      'ON CONFLICT DO NOTHING',
+    );
     expect(text).to.equal('INSERT INTO t (a, b) VALUES ($1, $2), ($3, $4) ON CONFLICT DO NOTHING');
     expect(values).to.deep.equal([1, 2, 3, 4]);
   });

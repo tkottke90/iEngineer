@@ -1,5 +1,8 @@
 # Contract: Redis Streams Interface
 
+> **Superseded by `Docs/Specs/contracts/redis-streams.md` (2026-12 reset)**, which carries this contract forward with the v1 session-event fields and session identity.
+
+
 _Defines the publisher/consumer boundary for all four Redis Streams produced by the Tauri client._
 
 ---

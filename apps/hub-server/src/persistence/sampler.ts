@@ -36,13 +36,16 @@ export function startSampler(
   hz: number,
 ): () => void {
   let lastTs: number | null = null;
-  const timer = setInterval(() => {
-    const sample = buildSample(read());
-    if (sample && sample.ts !== lastTs) {
-      lastTs = sample.ts;
-      sink(sample);
-    }
-  }, Math.max(50, Math.round(1000 / hz)));
+  const timer = setInterval(
+    () => {
+      const sample = buildSample(read());
+      if (sample && sample.ts !== lastTs) {
+        lastTs = sample.ts;
+        sink(sample);
+      }
+    },
+    Math.max(50, Math.round(1000 / hz)),
+  );
   timer.unref?.();
   return () => clearInterval(timer);
 }

@@ -1,7 +1,33 @@
 # iRacing Engineer — Implementation Roadmap
 
 **Status:** Living document  
-**Last updated:** 2026-07-10
+**Last updated:** 2026-12-05
+
+> **Reset (2026-12).** The product was cut back to a telemetry and race-control foundation: the Tauri client (reader, Redis publisher, camera executor) and the hub (analysis, persistence, live dashboard, camera control). See `Docs/plans/reset-plan.md` and `Docs/plans/reset-implementation-plan.md`. Milestones below that are marked **Superseded** were removed or replaced by the reset. They are kept as history and are not planned work.
+
+## R1 — Reset: telemetry foundation *(complete, pending Windows/iRacing smoke test)*
+
+**Delivered:**
+- Voice, STT/TTS, LLM, Racing/Stream Engineer, OBS and Discord code, dependencies, services and config removed.
+- Versioned contracts in `Docs/Specs/contracts/`; Redis payload types generated from Rust (ts-rs) and checked for drift in CI.
+- Tauri: `camera:command` listener with acks and presence, a fixed iRacing broadcast call, a publisher that reconnects on Redis URL change, and a compact Live view.
+- Hub:
+  - wire-format decoding (SDK names)
+  - a stable session key
+  - fuel/lap/pit analysis with exclusion rules and an advisory recommendation
+  - PostgreSQL persistence (sessions, laps, pit stops, 1 Hz samples) behind a bounded queue
+  - a live dashboard over SSE
+  - camera control with explicit outcomes
+  - health reporting
+  - static assets
+  - a Docker service
+- **Open:** the Windows/iRacing smoke test, and re-tuning the provisional persistence and fuel defaults against a recorded session (`Docs/plans/reset-baseline.md`).
+
+## Next candidates (post-reset)
+
+- Session history pages backed by the persisted laps and pit stops.
+- `targetClientId` in the camera contract (v2) to support more than one racing client.
+- Promote fuel fields to the live stream if real-session measurement shows the 15 Hz boundary sampling is too coarse.
 
 Each milestone is self-contained and deployable. A milestone gate is: the feature can be used in a real iRacing session (or meaningfully tested without one) without depending on an unbuilt milestone.
 
@@ -19,7 +45,7 @@ The data tap is live and the race state backbone is running. Every milestone bel
 
 ---
 
-## POC Gate
+## POC Gate — **Superseded** (voice pipeline removed)
 
 Three proof-of-concepts exist in `pocs/` and must produce pass/fail findings **before M4 is specced**. They de-risk the voice pipeline, which is on the critical path.
 
@@ -53,7 +79,7 @@ POCs are run, results documented in `pocs/<name>/results/`, and findings folded 
 
 ---
 
-## M4 — Racing Engineer: Rule-Based Alerts + Voice *(complete)*
+## M4 — Racing Engineer: Rule-Based Alerts + Voice *(complete)* — **Superseded by the 2026-12 reset**
 
 **Theme:** First feature the driver can use. The engineer speaks during a live race without requiring LLM inference.
 
@@ -76,7 +102,7 @@ POCs are run, results documented in `pocs/<name>/results/`, and findings folded 
 
 ---
 
-## M5 — Racing Engineer: LLM + Push-to-Talk *(complete)*
+## M5 — Racing Engineer: LLM + Push-to-Talk *(complete)* — **Superseded by the 2026-12 reset**
 
 **Theme:** Completes the voice loop. The engineer reasons, the driver can ask questions.
 
@@ -98,7 +124,7 @@ POCs are run, results documented in `pocs/<name>/results/`, and findings folded 
 
 ---
 
-## M6 — Stream Engineer: OBS Control + Broadcast Plan
+## M6 — Stream Engineer: OBS Control + Broadcast Plan — **Superseded by the 2026-12 reset**
 
 **Theme:** The stream runs itself. Autonomous camera direction based on a pre-authored plan.
 
@@ -120,7 +146,7 @@ POCs are run, results documented in `pocs/<name>/results/`, and findings folded 
 
 ---
 
-## M7 — Operator UI: Race Control Center + Broadcast Plan Editor
+## M7 — Operator UI: Race Control Center + Broadcast Plan Editor — **Superseded**: the race-control dashboard shipped in R1; the broadcast plan editor was dropped
 
 **Theme:** The operator has a window into the session and a surface to author the broadcast plan.
 
@@ -140,7 +166,7 @@ POCs are run, results documented in `pocs/<name>/results/`, and findings folded 
 
 ---
 
-## M8 — Overlay Server
+## M8 — Overlay Server — **Superseded by the 2026-12 reset**
 
 **Theme:** Data-driven broadcast graphics. OBS browser sources display live race state.
 
@@ -161,7 +187,7 @@ POCs are run, results documented in `pocs/<name>/results/`, and findings folded 
 
 ---
 
-## M9 — Post-Session Debrief + Blackout Zone Editor
+## M9 — Post-Session Debrief + Blackout Zone Editor — **Superseded by the 2026-12 reset**
 
 **Theme:** The session lives on. Drivers analyze what happened and improve the engineer for next time.
 
@@ -182,7 +208,7 @@ POCs are run, results documented in `pocs/<name>/results/`, and findings folded 
 
 ---
 
-## ✅ M10 — Tauri Client Configuration UI *(complete)*
+## ✅ M10 — Tauri Client Configuration UI *(complete)* — **Superseded by the 2026-12 reset**
 
 **Theme:** The driver can configure the app without editing config files.
 
@@ -201,7 +227,7 @@ POCs are run, results documented in `pocs/<name>/results/`, and findings folded 
 
 ---
 
-## M11 — Team Observer Mode + Discord
+## M11 — Team Observer Mode + Discord — **Superseded by the 2026-12 reset**
 
 **Theme:** The pit wall is connected.
 

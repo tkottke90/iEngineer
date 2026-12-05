@@ -10,8 +10,6 @@ export default defineRoutes([
   {
     path: '/docs',
     layout: () => import('./docs/DocsLayout.js'),
-    children: [
-      ...contentRoutes(import.meta.glob('./docs/**/*.mdx'), { wrapper: DocsLayout }),
-    ],
+    children: [...contentRoutes(import.meta.glob('./docs/**/*.mdx'), { wrapper: DocsLayout })],
   },
 ]);

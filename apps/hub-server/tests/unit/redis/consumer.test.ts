@@ -12,7 +12,14 @@ describe('Redis Consumer infrastructure', () => {
       xautoclaim: async (...args: unknown[]) => {
         xautoclaimCalls.push(args);
         // Return format: [nextId, entries, deletedIds]
-        return ['0-0', [['1-1', ['payload', '{"test":1}']], ['1-2', ['payload', '{"test":2}']]], []];
+        return [
+          '0-0',
+          [
+            ['1-1', ['payload', '{"test":1}']],
+            ['1-2', ['payload', '{"test":2}']],
+          ],
+          [],
+        ];
       },
     } as any;
 
@@ -52,7 +59,15 @@ describe('Redis Consumer infrastructure', () => {
     const mockCommand = {
       xrevrange: async (...args: unknown[]) => {
         xrevrangeCalls.push(args as unknown[]);
-        return [['1-0', ['payload', '{"active":true,"ts":123,"track_name":"Test","player_car_name":"BMW","player_car_idx":3,"session_type":"Race","wall_clock_time":"12:00"}']]] as any;
+        return [
+          [
+            '1-0',
+            [
+              'payload',
+              '{"active":true,"ts":123,"track_name":"Test","player_car_name":"BMW","player_car_idx":3,"session_type":"Race","wall_clock_time":"12:00"}',
+            ],
+          ],
+        ] as any;
       },
       xack: async () => 1,
     } as any;
@@ -65,7 +80,9 @@ describe('Redis Consumer infrastructure', () => {
       {
         live: async () => {},
         session: async () => {},
-        sessionEvent: async (payload) => { sessionEventPayloads.push(payload); },
+        sessionEvent: async (payload) => {
+          sessionEventPayloads.push(payload);
+        },
       },
       abortSignal,
     );

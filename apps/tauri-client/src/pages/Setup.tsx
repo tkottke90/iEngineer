@@ -12,7 +12,6 @@ interface TestResult {
 
 type TestState = TestResult | 'running' | null;
 
-
 type ConnStatus = 'checking' | 'connected' | 'disconnected';
 
 const STATUS_COLOR: Record<ConnStatus, string> = {
@@ -109,8 +108,8 @@ export function Setup({ initialTab }: SetupProps = {}) {
     <section>
       <h2>Connection</h2>
       <p style={{ color: '#9ca3af', fontSize: '0.85rem' }}>
-        Telemetry is published to this Redis server; camera commands from the hub arrive on the
-        same server.
+        Telemetry is published to this Redis server; camera commands from the hub arrive on the same
+        server.
       </p>
       {validationError && (
         <p role="alert" style={{ color: '#ef4444', fontSize: '0.85rem' }}>

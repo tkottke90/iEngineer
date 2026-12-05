@@ -1,5 +1,8 @@
 # Broadcast Plan Schema
 
+> **Superseded (2026-12 reset).** This document describes the pre-reset product (voice/LLM race engineer, stream director, OBS, Discord). It is kept as history. For the current system see `Docs/plans/reset-plan.md` and `Docs/Specs/contracts/`.
+
+
 ## Purpose
 
 The Broadcast Plan is the core authoring surface for Stream Operators. It defines the intent and context of a broadcast — who matters, what the fallback strategy is, and what the Engineer should communicate to viewers — without scripting the Engineer's real-time decisions.

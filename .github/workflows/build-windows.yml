@@ -9,10 +9,10 @@ on:
   push:
     branches: [main]
     paths:
-      - "apps/tauri-client/**"
-      - "packages/types/**"
-      - "packages/ui/**"
-      - ".github/workflows/build-windows.yml"
+      - 'apps/tauri-client/**'
+      - 'packages/types/**'
+      - 'packages/ui/**'
+      - '.github/workflows/build-windows.yml'
 
 jobs:
   build:

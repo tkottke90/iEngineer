@@ -1,20 +1,48 @@
 import { describe, it } from 'mocha';
 import { expect } from 'chai';
 import { EventEmitter } from 'node:events';
-import { CameraService, parsePresence, validateRequest } from '../../../src/camera/camera-service.js';
+import {
+  CameraService,
+  parsePresence,
+  validateRequest,
+} from '../../../src/camera/camera-service.js';
 
 const presence = (o: Record<string, unknown> = {}) =>
-  JSON.stringify({ v: 1, clientId: 'c1', platform: 'windows', cameraSupported: true, iracingConnected: true, ts: 1, ...o });
+  JSON.stringify({
+    v: 1,
+    clientId: 'c1',
+    platform: 'windows',
+    cameraSupported: true,
+    iracingConnected: true,
+    ts: 1,
+    ...o,
+  });
 
 const session = {
   active: true,
   ts: 1,
-  drivers: [{ car_idx: 1, user_name: 'J', car_number: '007', team_name: '', car_class_id: 1, car_class_short_name: '', car_screen_name: '', is_spectator: false, is_pace_car: false }],
+  drivers: [
+    {
+      car_idx: 1,
+      user_name: 'J',
+      car_number: '007',
+      team_name: '',
+      car_class_id: 1,
+      car_class_short_name: '',
+      car_screen_name: '',
+      is_spectator: false,
+      is_pace_car: false,
+    },
+  ],
   camera_groups: [{ group_num: 9, group_name: 'TV1' }],
 } as never;
 
 /** Fake Redis pair: `cmd` (GET/PUBLISH) and `sub` (subscribe + message events). */
-function fakeRedis(opts: { presence?: string | null; receivers?: number; ack?: (cmd: any) => object | null }) {
+function fakeRedis(opts: {
+  presence?: string | null;
+  receivers?: number;
+  ack?: (cmd: any) => object | null;
+}) {
   const sub = Object.assign(new EventEmitter(), { subscribe: async () => 1 });
   const published: any[] = [];
   const cmd = {
@@ -31,18 +59,31 @@ function fakeRedis(opts: { presence?: string | null; receivers?: number; ack?: (
 }
 
 async function service(r: ReturnType<typeof fakeRedis>, ackTimeoutMs = 100) {
-  const s = new CameraService(r.cmd, r.sub, { ackTimeoutMs, presencePollMs: 60_000, sessionInfo: () => session });
+  const s = new CameraService(r.cmd, r.sub, {
+    ackTimeoutMs,
+    presencePollMs: 60_000,
+    sessionInfo: () => session,
+  });
   await s.start();
   return s;
 }
 
 describe('CameraService', () => {
   it('publishes a v1 command and resolves with the matching ack', async () => {
-    const r = fakeRedis({ presence: presence(), ack: (c) => ({ v: 1, id: c.id, status: 'applied', clientId: 'c1', ts: 2 }) });
+    const r = fakeRedis({
+      presence: presence(),
+      ack: (c) => ({ v: 1, id: c.id, status: 'applied', clientId: 'c1', ts: 2 }),
+    });
     const s = await service(r);
     const res = await s.switchCamera({ carNumber: '007', group: 9 });
     expect(res.outcome).to.equal('applied');
-    expect(r.published[0]).to.include({ v: 1, action: 'switch_num', carNumber: '007', group: 9, camera: 0 });
+    expect(r.published[0]).to.include({
+      v: 1,
+      action: 'switch_num',
+      carNumber: '007',
+      group: 9,
+      camera: 0,
+    });
     expect(res.id).to.equal(r.published[0].id);
     expect(s.getLastCommand()).to.deep.equal(res);
     s.stop();
@@ -51,10 +92,21 @@ describe('CameraService', () => {
   it('passes through rejected/error acks with their reason and ignores unrelated acks', async () => {
     const r = fakeRedis({
       presence: presence(),
-      ack: (c) => ({ v: 1, id: c.id, status: 'error', reason: 'SendNotifyMessage failed', clientId: 'c1', ts: 2 }),
+      ack: (c) => ({
+        v: 1,
+        id: c.id,
+        status: 'error',
+        reason: 'SendNotifyMessage failed',
+        clientId: 'c1',
+        ts: 2,
+      }),
     });
     const s = await service(r);
-    r.sub.emit('message', 'camera:ack', JSON.stringify({ v: 1, id: 'other', status: 'applied', clientId: 'x', ts: 1 }));
+    r.sub.emit(
+      'message',
+      'camera:ack',
+      JSON.stringify({ v: 1, id: 'other', status: 'applied', clientId: 'x', ts: 1 }),
+    );
     const res = await s.switchCamera({ carNumber: '007', group: 9 });
     expect(res).to.include({ outcome: 'error', reason: 'SendNotifyMessage failed' });
     s.stop();
@@ -66,7 +118,11 @@ describe('CameraService', () => {
       [{ presence: presence() }, { carNumber: '007', group: 3 }, 'invalid'],
       [{ presence: presence() }, { carNumber: '7', group: 9 }, 'invalid'],
       [{ presence: null }, { carNumber: '007', group: 9 }, 'not_connected'],
-      [{ presence: presence({ cameraSupported: false, platform: 'macos' }) }, { carNumber: '007', group: 9 }, 'unsupported'],
+      [
+        { presence: presence({ cameraSupported: false, platform: 'macos' }) },
+        { carNumber: '007', group: 9 },
+        'unsupported',
+      ],
       [{ presence: presence(), receivers: 0 }, { carNumber: '007', group: 9 }, 'not_delivered'],
       [{ presence: presence() }, { carNumber: '007', group: 9 }, 'timeout'],
     ];
@@ -83,7 +139,10 @@ describe('CameraService', () => {
   });
 
   it('validates shape and ranges without session info', () => {
-    expect(validateRequest({ carNumber: '12', group: 1 }, null)).to.deep.equal({ ok: true, value: { carNumber: '12', group: 1, camera: 0 } });
+    expect(validateRequest({ carNumber: '12', group: 1 }, null)).to.deep.equal({
+      ok: true,
+      value: { carNumber: '12', group: 1, camera: 0 },
+    });
     expect(validateRequest({ carNumber: '1234', group: 1 }, null).ok).to.equal(false);
     expect(validateRequest({ carNumber: '1', group: 0 }, null).ok).to.equal(false);
     expect(validateRequest({ carNumber: '1', group: 1, camera: -1 }, null).ok).to.equal(false);

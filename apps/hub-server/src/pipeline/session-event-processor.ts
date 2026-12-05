@@ -23,7 +23,14 @@ export class SessionEventProcessor {
       if (!existing) return;
       raceState.setSession({ ...existing, sessionPhase: 'PostRace', playerCarIdx: null });
       await publishEvent(
-        { type: 'session:phase_change', sessionId: existing.sessionId, sessionTime: 0, lapNumber: 0, lapDistPct: 0, payload: { from: prevPhase, to: 'PostRace' } },
+        {
+          type: 'session:phase_change',
+          sessionId: existing.sessionId,
+          sessionTime: 0,
+          lapNumber: 0,
+          lapDistPct: 0,
+          payload: { from: prevPhase, to: 'PostRace' },
+        },
         this.commandConn,
         existing.sessionId,
         Date.now(),
@@ -35,7 +42,10 @@ export class SessionEventProcessor {
     const sameSession = existing?.sessionId === sessionKey;
     const playerCarIdx = event.player_car_idx ?? null;
     if (sameSession && existing.playerCarIdx !== null && existing.playerCarIdx !== playerCarIdx) {
-      logger.warn('[hub] Hero carIdx changed during session', { from: existing.playerCarIdx, to: playerCarIdx });
+      logger.warn('[hub] Hero carIdx changed during session', {
+        from: existing.playerCarIdx,
+        to: playerCarIdx,
+      });
     }
 
     raceState.setSession({
@@ -48,7 +58,9 @@ export class SessionEventProcessor {
       lapsRemaining: sameSession ? existing.lapsRemaining : null,
       timeRemaining: sameSession ? existing.timeRemaining : null,
       flags: sameSession ? existing.flags : 0,
-      weather: sameSession ? existing.weather : { tempCelsius: 0, humidity: 0, windSpeedMs: 0, skies: 'Clear' },
+      weather: sameSession
+        ? existing.weather
+        : { tempCelsius: 0, humidity: 0, windSpeedMs: 0, skies: 'Clear' },
       sessionStartWallClock: sameSession ? existing.sessionStartWallClock : event.ts,
       playerCarIdx,
     });
@@ -68,7 +80,11 @@ export class SessionEventProcessor {
     }
 
     if (!sameSession) {
-      logger.info('[hub] Session started', { sessionKey, trackName: event.track_name, heroCarIdx: playerCarIdx });
+      logger.info('[hub] Session started', {
+        sessionKey,
+        trackName: event.track_name,
+        heroCarIdx: playerCarIdx,
+      });
     }
   }
 }

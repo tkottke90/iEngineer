@@ -35,7 +35,13 @@ export class FuelModelEngine {
     this.sessionCtx = ctx;
   }
 
-  onLapCompletion(fuelAtStart: number, fuelAtEnd: number, lapTime: number, isOutlap: boolean, isInlap: boolean): void {
+  onLapCompletion(
+    fuelAtStart: number,
+    fuelAtEnd: number,
+    lapTime: number,
+    isOutlap: boolean,
+    isInlap: boolean,
+  ): void {
     this.currentFuel = fuelAtEnd;
     if (!isOutlap && !isInlap) {
       const burn = fuelAtStart - fuelAtEnd;
@@ -132,11 +138,22 @@ export class FuelModelEngine {
       timeRemainingCalc = burnRatePerLap > 0 ? (fuelRemaining / burnRatePerLap) * lapTime : 0;
     }
 
-    const lapBuffer = burnRatePerLap > 0 ? Math.floor((fuelRemaining - fuelToFinish) / burnRatePerLap) : 0;
+    const lapBuffer =
+      burnRatePerLap > 0 ? Math.floor((fuelRemaining - fuelToFinish) / burnRatePerLap) : 0;
     const refLap = this.referenceLapTime() ?? 0;
-    const minuteBuffer = burnRatePerLap > 0 ? Math.round(((fuelRemaining - fuelToFinish) / burnRatePerLap) * refLap / 60) : 0;
+    const minuteBuffer =
+      burnRatePerLap > 0
+        ? Math.round((((fuelRemaining - fuelToFinish) / burnRatePerLap) * refLap) / 60)
+        : 0;
 
-    const summary = this._buildSummary(isTimeBased, lapsRemainingCalc, fuelDeficit, lapBuffer, minuteBuffer, burnRatePerLap);
+    const summary = this._buildSummary(
+      isTimeBased,
+      lapsRemainingCalc,
+      fuelDeficit,
+      lapBuffer,
+      minuteBuffer,
+      burnRatePerLap,
+    );
 
     return {
       burnRatePerLap,
@@ -190,14 +207,19 @@ export class FuelModelEngine {
   }
 
   private _observerSnapshot(): FuelModel {
-    const defaults = this.carClassId ? getCarClassDefaults(this.carClassId) : { tankCapacityLiters: 60, defaultBurnRatePerLap: 3.0 };
+    const defaults = this.carClassId
+      ? getCarClassDefaults(this.carClassId)
+      : { tankCapacityLiters: 60, defaultBurnRatePerLap: 3.0 };
     const lapCompleted = this.lapCount;
     const estimated = defaults.tankCapacityLiters - lapCompleted * defaults.defaultBurnRatePerLap;
     return {
       burnRatePerLap: defaults.defaultBurnRatePerLap,
       burnRateConfidence: 0.3,
       fuelRemaining: Math.max(0, estimated),
-      lapsRemaining: defaults.defaultBurnRatePerLap > 0 ? Math.floor(estimated / defaults.defaultBurnRatePerLap) : null,
+      lapsRemaining:
+        defaults.defaultBurnRatePerLap > 0
+          ? Math.floor(estimated / defaults.defaultBurnRatePerLap)
+          : null,
       fuelToFinish: 0,
       fuelDeficit: 0,
       confidenceLevel: 'low',

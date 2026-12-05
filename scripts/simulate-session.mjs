@@ -53,7 +53,10 @@ const redis = new Redis(REDIS_URL);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function columns(obj) {
-  return Object.entries(obj).flatMap(([k, v]) => [k, Array.isArray(v) ? JSON.stringify(v) : String(v)]);
+  return Object.entries(obj).flatMap(([k, v]) => [
+    k,
+    Array.isArray(v) ? JSON.stringify(v) : String(v),
+  ]);
 }
 
 const drivers = Array.from({ length: cars }, (_, i) => ({
@@ -69,10 +72,19 @@ const drivers = Array.from({ length: cars }, (_, i) => ({
 }));
 
 async function main() {
-  console.log(`[sim] sub_session=${subSession} laps=${laps} lap=${lapTime}s burn=${burn}L fuel=${fuel}L speed=${speed}x`);
-  await redis.xadd('iracing:events:connection', '*', 'payload', JSON.stringify({ status: 'Connected', ts: Date.now() }));
+  console.log(
+    `[sim] sub_session=${subSession} laps=${laps} lap=${lapTime}s burn=${burn}L fuel=${fuel}L speed=${speed}x`,
+  );
   await redis.xadd(
-    'iracing:events:session', '*', 'payload',
+    'iracing:events:connection',
+    '*',
+    'payload',
+    JSON.stringify({ status: 'Connected', ts: Date.now() }),
+  );
+  await redis.xadd(
+    'iracing:events:session',
+    '*',
+    'payload',
     JSON.stringify({
       active: true,
       ts: Date.now(),
@@ -110,37 +122,82 @@ async function main() {
       const pct = i / stepsPerLap;
       const onPitRoad = (pitting && pct > 0.92) || (outLap && pct < 0.06);
       const inStall = pitting && pct > 0.96;
-      if (inStall && fuel < refuelTo) fuel = Math.min(refuelTo, fuel + 2.5 * dt * LIVE_HZ / 4);
+      if (inStall && fuel < refuelTo) fuel = Math.min(refuelTo, fuel + (2.5 * dt * LIVE_HZ) / 4);
       else if (!onPitRoad) fuel -= burn / stepsPerLap;
       const ts = Date.now();
       const dist = drivers.map((_, c) => (pct + 1 - offsets[c]) % 1);
       await redis.xadd(
-        'iracing:telemetry:live', 'MAXLEN', '~', '3600', '*',
+        'iracing:telemetry:live',
+        'MAXLEN',
+        '~',
+        '3600',
+        '*',
         ...columns({
-          _ts: ts, SessionTime: sessionTime.toFixed(3), SessionNum: 0, SessionState: 4, SessionFlags: 4,
-          PlayerCarIdx: 0, Lap: lapCompleted + 1, LapCompleted: lapCompleted, LapDistPct: pct.toFixed(4),
-          OnPitRoad: onPitRoad, PlayerCarInPitStall: inStall, PitstopActive: inStall, PitSvFuel: Math.max(0, refuelTo - fuel).toFixed(1),
-          Speed: onPitRoad ? 22 : 55 + 10 * Math.sin(pct * 6.28), Gear: onPitRoad ? 2 : 5, RPM: 7200, Throttle: 0.9, Brake: 0,
-          LatAccel: 1.2, LongAccel: 0.4, CamCarIdx: 0, CamGroupNumber: 9, CamCameraNumber: 1,
-          CarIdxLapDistPct: dist.map((d) => Number(d.toFixed(4))), CarIdxTrackSurface: drivers.map(() => 3),
+          _ts: ts,
+          SessionTime: sessionTime.toFixed(3),
+          SessionNum: 0,
+          SessionState: 4,
+          SessionFlags: 4,
+          PlayerCarIdx: 0,
+          Lap: lapCompleted + 1,
+          LapCompleted: lapCompleted,
+          LapDistPct: pct.toFixed(4),
+          OnPitRoad: onPitRoad,
+          PlayerCarInPitStall: inStall,
+          PitstopActive: inStall,
+          PitSvFuel: Math.max(0, refuelTo - fuel).toFixed(1),
+          Speed: onPitRoad ? 22 : 55 + 10 * Math.sin(pct * 6.28),
+          Gear: onPitRoad ? 2 : 5,
+          RPM: 7200,
+          Throttle: 0.9,
+          Brake: 0,
+          LatAccel: 1.2,
+          LongAccel: 0.4,
+          CamCarIdx: 0,
+          CamGroupNumber: 9,
+          CamCameraNumber: 1,
+          CarIdxLapDistPct: dist.map((d) => Number(d.toFixed(4))),
+          CarIdxTrackSurface: drivers.map(() => 3),
         }),
       );
       if (tick % SESSION_EVERY === 0) {
         const lapsRemain = raceTime === null ? Math.max(0, raceLaps - lapCompleted) : 32767;
         const timeRemain = raceTime === null ? 604800 : Math.max(0, raceTime - sessionTime);
         await redis.xadd(
-          'iracing:telemetry:session', 'MAXLEN', '~', '900', '*',
+          'iracing:telemetry:session',
+          'MAXLEN',
+          '~',
+          '900',
+          '*',
           ...columns({
-            _ts: ts, FuelLevel: fuel.toFixed(3), FuelLevelPct: (fuel / tank).toFixed(4), FuelUsePerHour: (burn * 3600 / lapTime).toFixed(2),
-            WaterTemp: 88, OilTemp: 102, LapLastLapTime: lapCompleted > 0 ? lapTime : -1, LapBestLapTime: lapCompleted > 0 ? lapTime : -1,
-            LapCurrentLapTime: (pct * lapTime).toFixed(3), LapDeltaToBestLap: 0, SessionLapsRemain: lapsRemain,
-            SessionTimeRemain: timeRemain.toFixed(1), IncidentCount: 0, PlayerCarPosition: 1, PlayerCarClassPosition: 1,
-            CarIdxPosition: drivers.map((_, c) => c + 1), CarIdxClassPosition: drivers.map((_, c) => c + 1),
-            CarIdxLapCompleted: drivers.map(() => lapCompleted), CarIdxLastLapTime: drivers.map((_, c) => lapTime + c * 0.2),
-            CarIdxBestLapTime: drivers.map((_, c) => lapTime + c * 0.1), CarIdxEstTime: drivers.map(() => lapTime),
-            CarIdxF2Time: drivers.map((_, c) => c * 1.5), CarIdxOnPitRoad: drivers.map((_, c) => c === 0 && onPitRoad),
-            CarIdxTireCompound: drivers.map(() => 0), CarIdxFastRepairsUsed: drivers.map(() => 0),
-            PitSvFlags: 0x10 | 0x0f, PitRepairLeft: 0, PitOptRepairLeft: 0,
+            _ts: ts,
+            FuelLevel: fuel.toFixed(3),
+            FuelLevelPct: (fuel / tank).toFixed(4),
+            FuelUsePerHour: ((burn * 3600) / lapTime).toFixed(2),
+            WaterTemp: 88,
+            OilTemp: 102,
+            LapLastLapTime: lapCompleted > 0 ? lapTime : -1,
+            LapBestLapTime: lapCompleted > 0 ? lapTime : -1,
+            LapCurrentLapTime: (pct * lapTime).toFixed(3),
+            LapDeltaToBestLap: 0,
+            SessionLapsRemain: lapsRemain,
+            SessionTimeRemain: timeRemain.toFixed(1),
+            IncidentCount: 0,
+            PlayerCarPosition: 1,
+            PlayerCarClassPosition: 1,
+            CarIdxPosition: drivers.map((_, c) => c + 1),
+            CarIdxClassPosition: drivers.map((_, c) => c + 1),
+            CarIdxLapCompleted: drivers.map(() => lapCompleted),
+            CarIdxLastLapTime: drivers.map((_, c) => lapTime + c * 0.2),
+            CarIdxBestLapTime: drivers.map((_, c) => lapTime + c * 0.1),
+            CarIdxEstTime: drivers.map(() => lapTime),
+            CarIdxF2Time: drivers.map((_, c) => c * 1.5),
+            CarIdxOnPitRoad: drivers.map((_, c) => c === 0 && onPitRoad),
+            CarIdxTireCompound: drivers.map(() => 0),
+            CarIdxFastRepairsUsed: drivers.map(() => 0),
+            PitSvFlags: 0x10 | 0x0f,
+            PitRepairLeft: 0,
+            PitOptRepairLeft: 0,
           }),
         );
       }
@@ -152,10 +209,25 @@ async function main() {
     console.log(`[sim] lap ${lap} done — fuel ${fuel.toFixed(2)} L${pitting ? ' (pit stop)' : ''}`);
   }
   // Cross the final line so the last lap closes.
-  await redis.xadd('iracing:telemetry:live', '*', ...columns({ _ts: Date.now(), SessionTime: sessionTime.toFixed(3), SessionNum: 0, LapCompleted: lapCompleted, OnPitRoad: false }));
+  await redis.xadd(
+    'iracing:telemetry:live',
+    '*',
+    ...columns({
+      _ts: Date.now(),
+      SessionTime: sessionTime.toFixed(3),
+      SessionNum: 0,
+      LapCompleted: lapCompleted,
+      OnPitRoad: false,
+    }),
+  );
 
   if (has('end')) {
-    await redis.xadd('iracing:events:session', '*', 'payload', JSON.stringify({ active: false, ts: Date.now() }));
+    await redis.xadd(
+      'iracing:events:session',
+      '*',
+      'payload',
+      JSON.stringify({ active: false, ts: Date.now() }),
+    );
     console.log('[sim] session ended');
   }
   await redis.quit();
