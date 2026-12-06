@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Hono } from 'hono';
+import type { MiddlewareHandler } from 'hono';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { getSnapshot } from './state/race-state.js';
 import { createCommandConnection } from './redis/client.js';
@@ -15,6 +16,10 @@ import { editorSecret } from './auth/secret.js';
 import { OVERLAY_ASSETS } from './overlays/static-assets.js';
 import { getPreviewStore } from './overlays/previews.js';
 import { isOverlayError } from './overlays/files.js';
+import { registerMetricsRoutes } from './metrics/routes.js';
+import { getMetricsPool } from './metrics/pool.js';
+import { getPool } from './db/client.js';
+import { getTelemetryState } from './state/telemetry-store.js';
 
 // The built server entry imports this module, so this starts the pipeline in
 // production. In dev the Vite plugin calls it too; it is idempotent.
@@ -113,6 +118,22 @@ app.post('/api/overlays/:slug/files', async (c) => {
     throw err;
   }
   return c.json({ saved });
+});
+
+// Metric results are open like the dashboard; creating, editing and deleting
+// definitions needs the editor secret.
+const gateMetricWrites: MiddlewareHandler = async (c, next) => {
+  if (c.req.method === 'GET') return next();
+  if (!editorSecret()) return c.json({ error: 'Editing is disabled: set HUB_SECRET' }, 403);
+  if (!isEditorRequest(c)) return c.json({ error: 'Sign in to the editor first' }, 401);
+  await next();
+};
+app.use('/api/metrics', gateMetricWrites);
+app.use('/api/metrics/*', gateMetricWrites);
+registerMetricsRoutes(app, {
+  readPool: getMetricsPool,
+  writePool: getPool,
+  liveSessionKey: () => getTelemetryState().sessionKey,
 });
 
 app.get('/api/strategy', (c) => {

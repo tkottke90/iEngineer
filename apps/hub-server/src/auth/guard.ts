@@ -8,6 +8,17 @@ function loginUrl(path: string): string {
   return `/login?next=${encodeURIComponent(path)}`;
 }
 
+/** The path of the page that issued an RPC call, when it is one of ours. */
+function fallbackPage(referer: string | undefined): string {
+  try {
+    const path = referer ? new URL(referer).pathname : '';
+    if (path.startsWith('/metrics/') || path.startsWith('/overlays')) return path;
+  } catch {
+    // an unparsable Referer falls through to the default
+  }
+  return '/overlays';
+}
+
 /**
  * Server guard for the editor subtree: gates page render, loaders and actions
  * together. Redirects to /login (which explains when editing is disabled).
@@ -15,9 +26,12 @@ function loginUrl(path: string): string {
 const requireEditorServer = defineServerMiddleware(async (ctx, next) => {
   const { isEditorRequest } = await import('./editor-request.js');
   if (!isEditorRequest(ctx.c)) {
-    // Loader/action RPC hits /__loaders; send the user back to the page instead.
+    // Loader/action RPC hits /__loaders; send the user back to the page that
+    // made the call, falling back to the editor home.
     const page = 'location' in ctx ? ctx.location.path : ctx.c.req.path;
-    throw redirect(loginUrl(page.startsWith('/__') ? '/overlays' : page));
+    throw redirect(
+      loginUrl(page.startsWith('/__') ? fallbackPage(ctx.c.req.header('referer')) : page),
+    );
   }
   await next();
 });

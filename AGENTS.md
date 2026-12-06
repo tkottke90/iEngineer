@@ -30,6 +30,7 @@ Cross-boundary behaviour is specified in `Docs/Specs/contracts/`. Read the relev
 - `redis-streams.md`: the telemetry streams, event payloads, wire encoding (SDK names, field per column), session key, freshness.
 - `camera.md`: `camera:command` / `camera:ack` / presence, the single-client assumption, hub outcomes.
 - `browser-feed.md`: the dashboard live loader, `DashboardDTO`, the camera action, static assets.
+- `metrics-api.md`: metric definitions, evaluation semantics (no data vs zero, car vs driver targets, the open stint), the `/api/metrics` routes and errors. Design: `Docs/Specs/configurable-metrics.md`.
 - `overlays.md`: overlay URLs, the `/o/_data` feed, the browser runtime and its page API, the generated field reference. Design: `Docs/Specs/overlays.md`.
 
 Invariants:
@@ -64,6 +65,12 @@ Project specifics:
   - The session YAML lags a driver swap, so a swap is placed by where the car was when it was noticed (see the design). Keep that logic in `cars/occupancy.ts`.
   - Redis holds recovery checkpoints only (`hub:session-identity`, `hub:car-state:<key>`); PostgreSQL is the history. `HubPipeline.recover()` runs before the consumers start.
   - `laps.car_idx = -1` marks rows written before multi-driver tracking.
+- Metrics (`src/metrics/`, design in `Docs/Specs/configurable-metrics.md`):
+  - Definitions are declarative JSON, validated against the whitelist in `whitelist.ts` and compiled by `query.ts` to one parameterized SELECT. Never build SQL from user input and never add free-form expressions; a new field is a whitelist edit.
+  - Evaluation is on request, on its own small pool (`metrics/pool.ts`, short statement timeout). Keep it off the ingestion path and off the shared pool. No data is `null`, never 0.
+  - Overlays must not call the evaluator per request: `/o/*` stays memory-only. Showing metrics there needs a background evaluator and cache (a separate issue).
+  - Class is stored per car in `session_cars`, written by `CarTracker` from the session YAML; keep that write path.
+  - Match errors with `isMetricError`, never `instanceof`. Built-ins are seeded at startup and are read-only.
 - Migrations are `apps/hub-server/migrations/NNN_*.sql`, applied in order at startup and tracked in `_migrations`. Add a new file; never edit an applied one.
 
 ## Tauri client (Rust)

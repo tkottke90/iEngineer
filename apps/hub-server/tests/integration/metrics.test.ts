@@ -1,0 +1,530 @@
+/**
+ * Metrics against real PostgreSQL: built-ins, filters, windows, "no data",
+ * the open stint, CRUD, persistence across a pool restart, and the HTTP API.
+ *
+ * Requires DATABASE_URL pointing at a DISPOSABLE database; skipped otherwise.
+ */
+import { describe, it, before, after, beforeEach } from 'mocha';
+import { expect } from 'chai';
+import pg from 'pg';
+import { Hono } from 'hono';
+import { runMigrations } from '../../src/db/client.js';
+import { createPgWriter } from '../../src/persistence/pg-writer.js';
+import { PersistenceQueue } from '../../src/persistence/queue.js';
+import { BUILTINS } from '../../src/metrics/builtins.js';
+import { evaluate } from '../../src/metrics/evaluate.js';
+import { registerMetricsRoutes } from '../../src/metrics/routes.js';
+import {
+  cloneMetric,
+  createMetric,
+  deleteMetric,
+  getMetric,
+  listMetrics,
+  seedBuiltins,
+  updateMetric,
+} from '../../src/metrics/store.js';
+import { MetricError, isMetricError } from '../../src/metrics/types.js';
+import type { MetricDefinition } from '../../src/metrics/types.js';
+import { validateDefinition } from '../../src/metrics/validate.js';
+
+const DATABASE_URL = process.env.DATABASE_URL;
+const KEY = 'metrics-1:0';
+const ALL_TABLES =
+  'sessions, laps, pit_stops, telemetry_samples, car_occupancy, stints, car_incidents, car_samples, session_cars, metrics, engineer_events, overlay_files, overlays, _migrations';
+
+const def = (
+  d: Partial<MetricDefinition> & Pick<MetricDefinition, 'source' | 'field' | 'aggregation'>,
+) => {
+  const r = validateDefinition({ filter: {}, window: { kind: 'all' }, ...d });
+  if (!r.ok) throw new Error(JSON.stringify(r.errors));
+  return r.def;
+};
+const builtin = (name: string) => BUILTINS.find((b) => b.name === name)!.definition;
+
+describe('metrics (PostgreSQL)', function () {
+  this.timeout(30_000);
+  let pool: pg.Pool;
+
+  before(async function () {
+    if (!DATABASE_URL) return this.skip();
+    pool = new pg.Pool({ connectionString: DATABASE_URL });
+    await pool.query(`DROP TABLE IF EXISTS ${ALL_TABLES} CASCADE`);
+    await runMigrations(pool);
+    await seed();
+  });
+
+  after(async () => {
+    await pool?.end();
+  });
+
+  /**
+   * Car 0 is the team car, laid out as the simulator writes it: driver A drove
+   * stint 1 (laps 1 to 3, ended at the pit entry, so `end_lap` is 3), lap 4 is
+   * the in lap, and driver B is in stint 2 (opened at `start_lap` 4, still open;
+   * lap 5 is the out lap). Cars 1 and 2 are rivals in classes 1 and 2.
+   */
+  async function seed(): Promise<void> {
+    const q = new PersistenceQueue(createPgWriter(pool));
+    for (const [carIdx, classId, name, number] of [
+      [0, 1, 'GT3', '7'],
+      [1, 1, 'GT3', '8'],
+      [2, 2, 'GTP', '9'],
+    ] as const) {
+      q.enqueue({
+        kind: 'session_car',
+        sessionKey: KEY,
+        carIdx,
+        carClassId: classId,
+        carClassName: name,
+        carNumber: number,
+        teamName: `Team ${number}`,
+      });
+    }
+    await q.flush();
+    expect(q.stats().healthy).to.equal(true);
+
+    const lap = (
+      carIdx: number,
+      n: number,
+      driver: string,
+      time: number,
+      pace: boolean,
+      fuel: number | null,
+    ) =>
+      pool.query(
+        `INSERT INTO laps (session_key, car_idx, driver_id, lap, lap_time, fuel_used, valid_for_fuel,
+                           valid_for_pace, exclusions, completed_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, '{}', now() - make_interval(secs => $9))`,
+        [KEY, carIdx, driver, n, time, fuel, fuel !== null, pace, 1000 - n * 10],
+      );
+    await lap(0, 1, 'A', 90, true, 2);
+    await lap(0, 2, 'A', 92, true, 2);
+    await lap(0, 3, 'A', 94, true, 2);
+    await lap(0, 4, 'A', 100, false, 2); // in lap
+    await lap(0, 5, 'B', 96, false, 2); // out lap
+    await lap(0, 6, 'B', 93, true, 2);
+    await lap(0, 7, 'B', 95, true, 2);
+    await lap(1, 1, 'R', 100, true, null);
+    await lap(1, 2, 'R', 101, true, null);
+    await lap(2, 1, 'S', 80, true, null);
+    await lap(2, 2, 'S', 81, true, null);
+
+    await pool.query(
+      `INSERT INTO stints (session_key, car_idx, stint_no, driver_id, started_at, ended_at, start_lap, end_lap, laps)
+       VALUES ($1, 0, 1, 'A', now() - interval '2 hours', now() - interval '1 hour', 0, 3, 3),
+              ($1, 0, 2, 'B', now() - interval '10 minutes', NULL, 4, NULL, NULL)`,
+      [KEY],
+    );
+    await pool.query(
+      `INSERT INTO pit_stops (session_key, car_idx, driver_id, lap, entered_at, exited_at, duration_s)
+       VALUES ($1, 0, 'A', 3, now() - interval '70 minutes', now() - interval '69 minutes', 25),
+              ($1, 0, 'B', 6, now() - interval '30 minutes', now() - interval '29 minutes', 35),
+              ($1, 1, 'R', 3, now() - interval '70 minutes', now() - interval '69 minutes', 40)`,
+      [KEY],
+    );
+    await pool.query(
+      `INSERT INTO telemetry_samples (session_key, ts, driver_id, speed)
+       VALUES ($1, now() - interval '3 seconds', 'A', 100), ($1, now() - interval '2 seconds', 'A', 200)`,
+      [KEY],
+    );
+    await pool.query(
+      `INSERT INTO car_samples (session_key, car_idx, ts, driver_id, position)
+       VALUES ($1, 1, now() - interval '15 seconds', 'R', 3), ($1, 1, now() - interval '10 seconds', 'R', 4),
+              ($1, 1, now() - interval '5 seconds', 'R', 5)`,
+      [KEY],
+    );
+    await pool.query(
+      `INSERT INTO car_occupancy (session_key, car_idx, driver_id, driver_name, started_at)
+       VALUES ($1, 0, 'A', 'Alice', now() - interval '2 hours'), ($1, 0, 'B', 'Bob', now() - interval '10 minutes')`,
+      [KEY],
+    );
+  }
+
+  describe('class storage', () => {
+    it('stores each car once and updates it in place', async () => {
+      const q = new PersistenceQueue(createPgWriter(pool));
+      q.enqueue({
+        kind: 'session_car',
+        sessionKey: KEY,
+        carIdx: 2,
+        carClassId: 2,
+        carClassName: 'GTP',
+        carNumber: '9',
+        teamName: 'Team 9',
+      });
+      await q.flush();
+      const { rows } = await pool.query(
+        'SELECT car_idx, car_class_id, car_class_name FROM session_cars WHERE session_key = $1 ORDER BY car_idx',
+        [KEY],
+      );
+      expect(rows).to.deep.equal([
+        { car_idx: 0, car_class_id: 1, car_class_name: 'GT3' },
+        { car_idx: 1, car_class_id: 1, car_class_name: 'GT3' },
+        { car_idx: 2, car_class_id: 2, car_class_name: 'GTP' },
+      ]);
+    });
+  });
+
+  describe('evaluate', () => {
+    const ev = (d: MetricDefinition, target = {}) => evaluate(pool, KEY, d, target);
+
+    it('average lap time skips in and out laps', async () => {
+      expect(await ev(builtin('Average lap time'), { carIdx: 0 })).to.deep.equal({
+        value: 92.8,
+        samples: 5,
+        partial: false,
+        status: 'ok',
+      });
+    });
+
+    it('best lap', async () => {
+      expect((await ev(builtin('Best lap'), { carIdx: 0 })).value).to.equal(90);
+      expect((await ev(builtin('Best lap'), { carIdx: 1 })).value).to.equal(100);
+    });
+
+    it('per driver', async () => {
+      expect(await ev(builtin('Average lap time'), { driverId: 'A' })).to.include({
+        value: 92,
+        samples: 3,
+      });
+      expect(await ev(builtin('Average lap time'), { driverId: 'B' })).to.include({
+        value: 94,
+        samples: 2,
+      });
+    });
+
+    it('stint average is the open stint, and says so', async () => {
+      expect(await ev(builtin('Stint average'), { carIdx: 0 })).to.deep.equal({
+        value: 94,
+        samples: 2,
+        partial: true,
+        status: 'ok',
+      });
+    });
+
+    it('the last stint of a driver is the last stint that driver drove', async () => {
+      expect(await ev(builtin('Stint average'), { driverId: 'A' })).to.deep.equal({
+        value: 92,
+        samples: 3,
+        partial: false,
+        status: 'ok',
+      });
+    });
+
+    it('gives the in lap to the stint it ended, and the out lap to the next', async () => {
+      const all = (stint: number) =>
+        def({
+          source: 'laps',
+          field: 'lap_time',
+          aggregation: 'count',
+          filter: { stint, validForPace: null },
+        });
+      expect(await ev(all(1), { carIdx: 0 })).to.include({ value: 4, samples: 4 }); // laps 1 to 4
+      expect(await ev(all(2), { carIdx: 0 })).to.include({ value: 3, samples: 3 }); // laps 5 to 7
+    });
+
+    it('a numbered stint', async () => {
+      const d = def({
+        source: 'laps',
+        field: 'lap_time',
+        aggregation: 'max',
+        filter: { stint: 1, validForPace: null },
+      });
+      expect((await ev(d, { carIdx: 0 })).value).to.equal(100);
+    });
+
+    it('pit time', async () => {
+      expect(await ev(builtin('Pit time'), { carIdx: 0 })).to.include({ value: 30, samples: 2 });
+      expect((await ev(builtin('Pit time'), { carIdx: 1 })).value).to.equal(40);
+    });
+
+    it("reports no data for a rival's fuel, never zero", async () => {
+      const d = def({ source: 'laps', field: 'fuel_used', aggregation: 'avg' });
+      expect(await ev(d, { carIdx: 0 })).to.include({ value: 2, status: 'ok' });
+      expect(await ev(d, { carIdx: 1 })).to.deep.equal({
+        value: null,
+        samples: 0,
+        partial: false,
+        status: 'no_data',
+      });
+    });
+
+    it('reports no data for rich telemetry of a driver that has none, and for a missing car', async () => {
+      const d = def({ source: 'telemetry_samples', field: 'speed', aggregation: 'avg' });
+      expect(await ev(d, { driverId: 'A' })).to.include({ value: 150, samples: 2 });
+      expect((await ev(d, { driverId: 'R' })).status).to.equal('no_data');
+      expect((await ev(builtin('Best lap'), { carIdx: 99 })).status).to.equal('no_data');
+    });
+
+    it('filters by class, on any car', async () => {
+      const gt3 = def({
+        source: 'laps',
+        field: 'lap_time',
+        aggregation: 'avg',
+        filter: { carClass: 1 },
+      });
+      const gtp = def({
+        source: 'laps',
+        field: 'lap_time',
+        aggregation: 'avg',
+        filter: { carClass: 2 },
+      });
+      expect(await ev(gt3)).to.include({ value: 95, samples: 7 });
+      expect(await ev(gtp)).to.include({ value: 80.5, samples: 2 });
+      expect((await evaluate(pool, 'other-session', gt3)).status).to.equal('no_data');
+    });
+
+    it('takes the newest N rows for a lastN window', async () => {
+      const d = def({
+        source: 'laps',
+        field: 'lap_time',
+        aggregation: 'avg',
+        window: { kind: 'lastN', n: 2 },
+      });
+      expect(await ev(d, { carIdx: 0 })).to.include({ value: 94, samples: 2 });
+    });
+
+    it('percentile, count, sum', async () => {
+      const med = def({
+        source: 'car_samples',
+        field: 'position',
+        aggregation: 'percentile',
+        p: 0.5,
+      });
+      expect((await ev(med, { carIdx: 1 })).value).to.equal(4);
+      const n = def({ source: 'laps', field: 'lap_time', aggregation: 'count' });
+      expect(await ev(n, { carIdx: 0 })).to.include({ value: 5, samples: 5 });
+      const sum = def({ source: 'pit_stops', field: 'duration_s', aggregation: 'sum' });
+      expect((await ev(sum, { carIdx: 0 })).value).to.equal(60);
+    });
+
+    it('counts an open stint up to now and marks the result partial', async () => {
+      const d = def({ source: 'stints', field: 'duration', aggregation: 'max' });
+      const r = await ev(d, { carIdx: 0 });
+      expect(r.partial).to.equal(true);
+      expect(r.value).to.equal(3600); // the closed stint, an hour, beats the open one at ~10 minutes
+    });
+
+    it('never lets a parameter reach the SQL text', async () => {
+      const d = def({
+        source: 'laps',
+        field: 'lap_time',
+        aggregation: 'avg',
+        filter: { driverId: "A'; DROP TABLE laps; --" },
+      });
+      expect((await ev(d)).status).to.equal('no_data');
+      const { rows } = await pool.query('SELECT count(*)::int AS n FROM laps');
+      expect(rows[0].n).to.be.greaterThan(0);
+    });
+
+    it('maps a cancelled statement and a lost connection to typed errors', async () => {
+      const failing = (code: string) =>
+        ({
+          query: async () => Promise.reject(Object.assign(new Error('x'), { code })),
+        }) as unknown as pg.Pool;
+      const d = builtin('Best lap');
+      for (const [code, want] of [
+        ['57014', 'timeout'],
+        ['ECONNREFUSED', 'unavailable'],
+      ] as const) {
+        let err: unknown;
+        try {
+          await evaluate(failing(code), KEY, d);
+        } catch (e) {
+          err = e;
+        }
+        expect(isMetricError(err) && err.code).to.equal(want);
+      }
+    });
+  });
+
+  describe('store', () => {
+    beforeEach(async () => {
+      await pool.query('DELETE FROM metrics');
+      await seedBuiltins(pool);
+    });
+
+    it('seeds the four built-ins, idempotently', async () => {
+      const before = await listMetrics(pool);
+      await seedBuiltins(pool);
+      const after = await listMetrics(pool);
+      expect(after.map((m) => m.name)).to.have.members(BUILTINS.map((b) => b.name));
+      expect(after.map((m) => m.id)).to.deep.equal(before.map((m) => m.id));
+      expect(after.every((m) => m.builtin)).to.equal(true);
+    });
+
+    it('creates, edits and deletes a custom metric', async () => {
+      const made = await createMetric(pool, {
+        name: ' Rival pace ',
+        description: 'last 5',
+        definition: {
+          source: 'laps',
+          field: 'lap_time',
+          aggregation: 'avg',
+          window: { kind: 'lastN', n: 5 },
+        },
+      });
+      expect(made).to.include({ name: 'Rival pace', builtin: false });
+      expect(made.definition.filter).to.deep.equal({ validForPace: true });
+      const edited = await updateMetric(pool, made.id, {
+        name: 'Rival pace 10',
+        definition: { ...made.definition, window: { kind: 'lastN', n: 10 } },
+      });
+      expect(edited.definition.window).to.deep.equal({ kind: 'lastN', n: 10 });
+      await deleteMetric(pool, made.id);
+      let err: unknown;
+      try {
+        await getMetric(pool, made.id);
+      } catch (e) {
+        err = e;
+      }
+      expect(isMetricError(err) && err.code).to.equal('not_found');
+    });
+
+    it('rejects an invalid definition with field-level errors, and stores nothing', async () => {
+      let err: unknown;
+      try {
+        await createMetric(pool, {
+          name: '',
+          definition: { source: 'laps', field: 'nope', aggregation: 'sum' },
+        });
+      } catch (e) {
+        err = e;
+      }
+      expect(isMetricError(err)).to.equal(true);
+      const e = err as MetricError;
+      expect(e.code).to.equal('invalid');
+      expect(e.errors).to.include.keys('name', 'definition.field');
+      expect(await listMetrics(pool)).to.have.length(BUILTINS.length);
+    });
+
+    it('rejects a duplicate name', async () => {
+      const input = { name: 'Mine', definition: builtin('Best lap') };
+      await createMetric(pool, input);
+      let err: unknown;
+      try {
+        await createMetric(pool, input);
+      } catch (e) {
+        err = e;
+      }
+      expect(isMetricError(err) && err.code).to.equal('conflict');
+    });
+
+    it('keeps built-ins read-only but cloneable', async () => {
+      const [first] = await listMetrics(pool);
+      for (const act of [
+        () => updateMetric(pool, first.id, { name: 'x', definition: first.definition }),
+        () => deleteMetric(pool, first.id),
+      ]) {
+        let err: unknown;
+        try {
+          await act();
+        } catch (e) {
+          err = e;
+        }
+        expect(isMetricError(err) && err.code).to.equal('builtin');
+      }
+      const one = await cloneMetric(pool, first.id);
+      const two = await cloneMetric(pool, first.id);
+      expect([one.name, two.name]).to.deep.equal([`${first.name} copy`, `${first.name} copy 2`]);
+      expect(one.builtin).to.equal(false);
+      expect(one.definition).to.deep.equal(first.definition);
+    });
+
+    it('a re-seed restores an edited built-in definition', async () => {
+      await pool.query(`UPDATE metrics SET definition = '{}'::jsonb WHERE name = 'Best lap'`);
+      await seedBuiltins(pool);
+      const best = (await listMetrics(pool)).find((m) => m.name === 'Best lap')!;
+      expect(best.definition).to.deep.equal(builtin('Best lap'));
+    });
+
+    it('definitions survive a new pool (a restart)', async () => {
+      await createMetric(pool, { name: 'Persisted', definition: builtin('Pit time') });
+      const fresh = new pg.Pool({ connectionString: DATABASE_URL });
+      try {
+        expect((await listMetrics(fresh)).map((m) => m.name)).to.include('Persisted');
+      } finally {
+        await fresh.end();
+      }
+    });
+  });
+
+  describe('HTTP API', () => {
+    let app: Hono;
+    before(async () => {
+      await pool.query('DELETE FROM metrics');
+      await seedBuiltins(pool);
+      app = new Hono();
+      registerMetricsRoutes(app, {
+        readPool: () => pool,
+        writePool: () => pool,
+        liveSessionKey: () => KEY,
+      });
+    });
+
+    it('lists metrics and evaluates one for a car, defaulting to the live session', async () => {
+      const list = (await (await app.request('/api/metrics')).json()) as {
+        metrics: { id: number; name: string }[];
+      };
+      const best = list.metrics.find((m) => m.name === 'Best lap')!;
+      const res = await app.request(`/api/metrics/${best.id}/evaluate?car=0`);
+      expect(res.status).to.equal(200);
+      expect(await res.json()).to.include({ sessionKey: KEY, value: 90, samples: 5, status: 'ok' });
+    });
+
+    it('answers no data with a null value, not 0', async () => {
+      const list = (await (await app.request('/api/metrics')).json()) as {
+        metrics: { id: number; name: string }[];
+      };
+      const best = list.metrics.find((m) => m.name === 'Best lap')!;
+      const body = (await (
+        await app.request(`/api/metrics/${best.id}/evaluate?car=99`)
+      ).json()) as {
+        value: number | null;
+        status: string;
+      };
+      expect(body).to.include({ value: null, status: 'no_data' });
+    });
+
+    it('rejects bad input with a code, and unknown metrics with 404', async () => {
+      expect((await app.request('/api/metrics/1/evaluate?car=abc')).status).to.equal(400);
+      expect((await app.request('/api/metrics/999999/evaluate?car=0')).status).to.equal(404);
+      const bad = await app.request('/api/metrics', {
+        method: 'POST',
+        body: JSON.stringify({ name: 'x', definition: { source: 'laps' } }),
+      });
+      expect(bad.status).to.equal(400);
+      const body = (await bad.json()) as { code: string; errors: Record<string, string> };
+      expect(body.code).to.equal('invalid');
+      expect(body.errors).to.have.property('definition.field');
+    });
+
+    it('lists sessions and the cars and drivers to evaluate for', async () => {
+      await pool.query(
+        `INSERT INTO sessions (session_key, started_at, track_name) VALUES ($1, now(), 'Okayama') ON CONFLICT DO NOTHING`,
+        [KEY],
+      );
+      const sessions = (await (await app.request('/api/metrics/sessions')).json()) as {
+        live: string;
+        sessions: { sessionKey: string }[];
+      };
+      expect(sessions.live).to.equal(KEY);
+      expect(sessions.sessions.map((s) => s.sessionKey)).to.include(KEY);
+      const t = (await (
+        await app.request(`/api/metrics/sessions/${encodeURIComponent(KEY)}/targets`)
+      ).json()) as {
+        cars: { carIdx: number; carClassName: string | null }[];
+        drivers: { driverId: string; driverName: string }[];
+      };
+      expect(t.cars.map((c) => [c.carIdx, c.carClassName])).to.deep.equal([
+        [0, 'GT3'],
+        [1, 'GT3'],
+        [2, 'GTP'],
+      ]);
+      expect(t.drivers.map((d) => [d.driverId, d.driverName])).to.deep.equal([
+        ['A', 'Alice'],
+        ['B', 'Bob'],
+      ]);
+    });
+  });
+});

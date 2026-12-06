@@ -172,6 +172,35 @@ describe('CarTracker', () => {
     t.onSession(frame([0, 0]), live(), 1000, 1000);
     expect(raceState.getSnapshot().field[1]).to.include({ driverId: '200', stintNo: 1 });
   });
+  describe('session_car', () => {
+    it("writes each car's class once and again only when it changes", () => {
+      expect(
+        kinds('session_car').map((r) => [r.carIdx, r.carClassId, r.carClassName]),
+      ).to.deep.equal([
+        [0, 1, 'GT3'],
+        [1, 1, 'GT3'],
+      ]);
+      t.onSessionEvent(event([driver(0, 100, 'Player'), driver(1, 200, 'Rival')]));
+      expect(kinds('session_car')).to.have.length(2);
+      const moved = { ...driver(1, 200, 'Rival'), car_class_id: 2, car_class_short_name: 'GTP' };
+      t.onSessionEvent(event([driver(0, 100, 'Player'), moved]));
+      expect(
+        kinds('session_car')
+          .map((r) => [r.carIdx, r.carClassName])
+          .pop(),
+      ).to.deep.equal([1, 'GTP']);
+    });
+
+    it('skips spectators and the pace car', () => {
+      out.length = 0;
+      t = new CarTracker({ persist: (r) => out.push(r), sampleIntervalS: 5 });
+      t.start('k:1');
+      const spectator = { ...driver(5, 500, 'Watcher'), is_spectator: true };
+      const pace = { ...driver(6, 600, 'Pace'), is_pace_car: true };
+      t.onSessionEvent(event([driver(0, 100, 'Player'), spectator, pace]));
+      expect(kinds('session_car').map((r) => r.carIdx)).to.deep.equal([0]);
+    });
+  });
 });
 
 describe('CarTracker recovery', () => {

@@ -28,6 +28,8 @@ interface Session {
   /** Cars restored from a checkpoint, reconciled on their first fresh frame. */
   restored: Map<number, CarCheckpointEntry>;
   lastOnPit: Map<number, boolean>;
+  /** What `session_car` last carried per car, so repeated session events write nothing. */
+  carSignature: Map<number, string>;
   dirty: boolean;
   lastSampleAt: number | null;
 }
@@ -62,9 +64,12 @@ export class CarTracker {
       seen: new Set(),
       restored: new Map(),
       lastOnPit: new Map(),
+      carSignature: new Map(),
       dirty: false,
       lastSampleAt: null,
     };
+    // A session can start after its YAML was applied (recovery, a new sub-session).
+    this.persistCars();
   }
 
   /** True once if occupancy or stints changed since the last call. */
@@ -128,6 +133,26 @@ export class CarTracker {
       this.drivers = new Map(
         event.drivers.filter((d) => !d.is_spectator && !d.is_pace_car).map((d) => [d.car_idx, d]),
       );
+      this.persistCars();
+    }
+  }
+
+  private persistCars(): void {
+    const s = this.s;
+    if (!s) return;
+    for (const d of this.drivers.values()) {
+      const signature = `${d.car_class_id}|${d.car_class_short_name}|${d.car_number}|${d.team_name}`;
+      if (s.carSignature.get(d.car_idx) === signature) continue;
+      s.carSignature.set(d.car_idx, signature);
+      this.opts.persist({
+        kind: 'session_car',
+        sessionKey: s.key,
+        carIdx: d.car_idx,
+        carClassId: d.car_class_id > 0 ? d.car_class_id : null,
+        carClassName: d.car_class_short_name || null,
+        carNumber: d.car_number || null,
+        teamName: d.team_name || null,
+      });
     }
   }
 

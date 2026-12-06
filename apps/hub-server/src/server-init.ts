@@ -18,6 +18,7 @@ import { createDashboardNotifier, publishDashboard } from './realtime/channels.j
 import { OverlayDataFeed } from './overlays/data-feed.js';
 import { OverlayStore } from './overlays/store.js';
 import { seedOverlays } from './overlays/seed.js';
+import { seedBuiltins } from './metrics/store.js';
 import { DRIVER_TAG_SEED } from './overlays/static-assets.js';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -104,6 +105,7 @@ export async function startPipeline(): Promise<void> {
       runtime.migrations = { state: 'ok', error: null, applied };
       logger.info('[hub] Migrations applied', { applied });
       void loadOverlays(overlays);
+      void seedMetrics();
     },
     (err) => {
       runtime.migrations = { state: 'failed', error: String(err), applied: [] };
@@ -185,6 +187,17 @@ const STATIC_ROOTS = [
   fileURLToPath(new URL('../client', import.meta.url)),
   fileURLToPath(new URL('../public', import.meta.url)),
 ].filter((p) => existsSync(p));
+
+/** Seed the built-in metrics, retrying while PostgreSQL is unavailable. */
+async function seedMetrics(attempt = 0): Promise<void> {
+  try {
+    await seedBuiltins(getPool());
+  } catch (err) {
+    const retryMs = Math.min(30_000, 2_000 * 2 ** attempt);
+    logger.warn('[metrics] Seeding built-ins failed — retrying', { error: String(err), retryMs });
+    setTimeout(() => void seedMetrics(attempt + 1), retryMs).unref?.();
+  }
+}
 
 /** Load overlays into memory (retrying while PostgreSQL is unavailable), then seed. */
 async function loadOverlays(store: OverlayStore, attempt = 0): Promise<void> {
