@@ -9,3 +9,4 @@ export * from './analysis.js';
 export * from './dashboard.js';
 export * from './overlay-context.js';
 export * from './overlay-fields.js';
+export * from './explorer.js';

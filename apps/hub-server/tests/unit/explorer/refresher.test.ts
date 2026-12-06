@@ -1,0 +1,76 @@
+import { describe, it } from 'mocha';
+import { expect } from 'chai';
+import { createRefresher } from '../../../src/explorer/refresher.js';
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+describe('createRefresher', () => {
+  it('coalesces a burst of changes into one rebuild', async () => {
+    let runs = 0;
+    const r = createRefresher({ run: async () => void runs++, minIntervalMs: 30, periodicMs: 10_000 });
+    for (let i = 0; i < 20; i++) r.notify('lap');
+    await wait(80);
+    r.stop();
+    expect(runs).to.equal(1);
+  });
+
+  it('ignores telemetry frames', async () => {
+    let runs = 0;
+    const r = createRefresher({ run: async () => void runs++, minIntervalMs: 10, periodicMs: 10_000 });
+    for (let i = 0; i < 50; i++) r.notify('live');
+    await wait(40);
+    r.stop();
+    expect(runs).to.equal(0);
+  });
+
+  it('rebuilds at most once per interval, and again for a change that arrived meanwhile', async () => {
+    const at: number[] = [];
+    const r = createRefresher({
+      run: async () => void at.push(Date.now()),
+      minIntervalMs: 60,
+      periodicMs: 10_000,
+    });
+    r.notify('pit_stop');
+    await wait(20);
+    r.notify('lap');
+    await wait(120);
+    r.stop();
+    expect(at).to.have.length(2);
+    expect(at[1] - at[0]).to.be.at.least(55);
+  });
+
+  it('survives a failing rebuild', async () => {
+    let runs = 0;
+    const r = createRefresher({
+      run: async () => {
+        runs++;
+        throw new Error('db down');
+      },
+      minIntervalMs: 10,
+      periodicMs: 10_000,
+    });
+    r.notify('lap');
+    await wait(30);
+    r.notify('lap');
+    await wait(40);
+    r.stop();
+    expect(runs).to.equal(2);
+  });
+
+  it('keeps going on its own between changes', async () => {
+    let runs = 0;
+    const r = createRefresher({ run: async () => void runs++, minIntervalMs: 5, periodicMs: 20 });
+    await wait(150);
+    r.stop();
+    expect(runs).to.be.greaterThan(1);
+  });
+
+  it('does nothing after stop', async () => {
+    let runs = 0;
+    const r = createRefresher({ run: async () => void runs++, minIntervalMs: 10, periodicMs: 10_000 });
+    r.stop();
+    r.notify('lap');
+    await wait(40);
+    expect(runs).to.equal(0);
+  });
+});

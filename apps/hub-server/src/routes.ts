@@ -48,6 +48,11 @@ export default defineRoutes([
     ],
   },
   {
+    path: '/explorer',
+    view: () => import('./pages/explorer/index.js'),
+    server: () => import('./pages/explorer/index.server.js'),
+  },
+  {
     path: '/docs',
     layout: () => import('./docs/DocsLayout.js'),
     children: [...contentRoutes(import.meta.glob('./docs/**/*.mdx'), { wrapper: DocsLayout })],

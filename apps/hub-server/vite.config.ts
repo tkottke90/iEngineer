@@ -85,6 +85,10 @@ export default defineConfig({
       'preact-iso',
       'hono-preact',
       'hono-preact/internal/runtime',
+      // Session explorer charts: scales, array helpers and path generators only.
+      'd3-scale',
+      'd3-array',
+      'd3-shape',
       // Overlay editor (dynamically imported): one copy of each CodeMirror
       // package, or extensions from different instances don't combine.
       'codemirror',

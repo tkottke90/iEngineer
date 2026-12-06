@@ -1,0 +1,144 @@
+import type { Pool } from 'pg';
+import type {
+  ExplorerLap,
+  ExplorerOccupancy,
+  ExplorerPitStop,
+  ExplorerStint,
+} from '@iracing-engineer/types';
+import type { RawSample } from './series.js';
+
+const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
+const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+
+/** Rows written before multi-driver tracking carry car_idx -1 and cannot be placed on a car. */
+export async function readLaps(pool: Pool, sessionKey: string): Promise<ExplorerLap[]> {
+  const { rows } = await pool.query(
+    `SELECT car_idx, lap, driver_id, lap_time, fuel_used, valid_for_pace, exclusions
+       FROM laps WHERE session_key = $1 AND car_idx >= 0 ORDER BY car_idx, lap`,
+    [sessionKey],
+  );
+  return rows.map((r) => {
+    const flags: ExplorerLap['flags'] = [];
+    const ex: string[] = r.exclusions ?? [];
+    if (ex.includes('in_lap')) flags.push('in_lap');
+    if (ex.includes('out_lap')) flags.push('out_lap');
+    if (r.valid_for_pace === false) flags.push('invalid');
+    return {
+      carIdx: r.car_idx,
+      lap: r.lap,
+      stintNo: null,
+      lapInStint: null,
+      driverId: r.driver_id,
+      lapTime: num(r.lap_time),
+      fuelUsed: num(r.fuel_used),
+      flags,
+    };
+  });
+}
+
+export async function readStints(pool: Pool, sessionKey: string): Promise<ExplorerStint[]> {
+  const { rows } = await pool.query(
+    `SELECT car_idx, stint_no, driver_id, started_at, ended_at, start_lap, end_lap
+       FROM stints WHERE session_key = $1 ORDER BY car_idx, stint_no`,
+    [sessionKey],
+  );
+  return rows.map((r) => ({
+    carIdx: r.car_idx,
+    stintNo: r.stint_no,
+    driverId: r.driver_id,
+    startedAt: r.started_at.toISOString(),
+    endedAt: iso(r.ended_at),
+    startLap: num(r.start_lap),
+    endLap: num(r.end_lap),
+  }));
+}
+
+export async function readOccupancy(pool: Pool, sessionKey: string): Promise<ExplorerOccupancy[]> {
+  const { rows } = await pool.query(
+    `SELECT car_idx, driver_id, driver_name, started_at, ended_at, mid_stint
+       FROM car_occupancy WHERE session_key = $1 ORDER BY car_idx, started_at`,
+    [sessionKey],
+  );
+  return rows.map((r) => ({
+    carIdx: r.car_idx,
+    driverId: r.driver_id,
+    driverName: r.driver_name,
+    startedAt: r.started_at.toISOString(),
+    endedAt: iso(r.ended_at),
+    midStint: r.mid_stint,
+  }));
+}
+
+export async function readPitStops(pool: Pool, sessionKey: string): Promise<ExplorerPitStop[]> {
+  const { rows } = await pool.query(
+    `SELECT car_idx, driver_id, lap, entered_at, duration_s, fuel_added, repair_left_at_entry
+       FROM pit_stops WHERE session_key = $1 AND car_idx >= 0 ORDER BY car_idx, entered_at`,
+    [sessionKey],
+  );
+  return rows.map((r) => ({
+    carIdx: r.car_idx,
+    driverId: r.driver_id,
+    lap: r.lap,
+    enteredAt: r.entered_at.toISOString(),
+    durationS: Number(r.duration_s),
+    fuelAdded: num(r.fuel_added),
+    repairLeftAtEntry: num(r.repair_left_at_entry),
+  }));
+}
+
+/** car_idx -> car_class_id, for class-order intervals. */
+export async function readCarClasses(
+  pool: Pool,
+  sessionKey: string,
+): Promise<Map<number, number | null>> {
+  const { rows } = await pool.query(
+    `SELECT car_idx, car_class_id FROM session_cars WHERE session_key = $1`,
+    [sessionKey],
+  );
+  return new Map(rows.map((r) => [r.car_idx as number, num(r.car_class_id)]));
+}
+
+export interface SampleRange {
+  min: number;
+  max: number;
+}
+
+/** First and last sample time of a session, as epoch ms; null when it has none. */
+export async function readSampleRange(pool: Pool, sessionKey: string): Promise<SampleRange | null> {
+  const { rows } = await pool.query(
+    `SELECT min(ts) AS lo, max(ts) AS hi FROM car_samples WHERE session_key = $1`,
+    [sessionKey],
+  );
+  const r = rows[0];
+  return r?.lo ? { min: r.lo.getTime(), max: r.hi.getTime() } : null;
+}
+
+/**
+ * Samples with `after < ts <= upTo` (epoch ms), ordered by tick. The caller
+ * chunks the time range so each read fits the pool's statement timeout.
+ */
+export async function readSamples(
+  pool: Pool,
+  sessionKey: string,
+  after: number,
+  upTo: number,
+  carClasses: Map<number, number | null>,
+): Promise<RawSample[]> {
+  const { rows } = await pool.query(
+    `SELECT ts, car_idx, lap, lap_dist_pct, position, class_position, gap_to_leader
+       FROM car_samples
+      WHERE session_key = $1 AND ts > $2 AND ts <= $3
+      ORDER BY ts, car_idx`,
+    [sessionKey, new Date(after), new Date(upTo)],
+  );
+  return rows.map((r) => ({
+    ts: r.ts.getTime(),
+    carIdx: r.car_idx,
+    lap: num(r.lap),
+    lapDistPct: num(r.lap_dist_pct),
+    position: num(r.position),
+    classPosition: num(r.class_position),
+    gapToLeader: num(r.gap_to_leader),
+    carClassId: carClasses.get(r.car_idx) ?? null,
+  }));
+}
