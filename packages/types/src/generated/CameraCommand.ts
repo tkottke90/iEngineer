@@ -10,6 +10,10 @@ export type CameraCommand = { v: number,
  */
 id: string, 
 /**
+ * The one client that acts on this command (`ClientPresence.clientId`).
+ */
+targetClientId: string, 
+/**
  * Hub wall clock, Unix ms. Informational only — clocks may differ.
  */
 issuedAt: number, action: CameraAction, 

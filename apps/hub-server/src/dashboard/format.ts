@@ -47,6 +47,10 @@ export function outcomeLabel(o: CameraOutcome): string {
       return 'Rejected by client';
     case 'unsupported':
       return 'Not supported on this client';
+    case 'disabled':
+      return 'Camera control is off on this client';
+    case 'driving':
+      return 'Driver is in the car';
     case 'error':
       return 'Client error';
     case 'invalid':
@@ -63,5 +67,6 @@ export function outcomeLabel(o: CameraOutcome): string {
 export function outcomeTone(o: CameraOutcome): 'ok' | 'warn' | 'bad' {
   if (o === 'applied') return 'ok';
   if (o === 'unsupported' || o === 'not_connected' || o === 'invalid') return 'warn';
+  if (o === 'disabled' || o === 'driving') return 'warn';
   return 'bad';
 }

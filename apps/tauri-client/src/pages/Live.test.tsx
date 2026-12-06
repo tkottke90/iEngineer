@@ -4,6 +4,11 @@ import { Live, publisherLabel } from './Live.js';
 
 beforeEach(cleanup);
 
+// Mutable per test; vi.mock factories are hoisted, so read them lazily.
+let clientPlatform = 'macos';
+let cameraSupported = false;
+let cameraEnabled = false;
+
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn((cmd: string) => {
     switch (cmd) {
@@ -18,7 +23,9 @@ vi.mock('@tauri-apps/api/core', () => ({
           sinceMs: 0,
         });
       case 'get_client_info':
-        return Promise.resolve({ clientId: 'c1', platform: 'macos', cameraSupported: false });
+        return Promise.resolve({ clientId: 'c1', platform: clientPlatform, cameraSupported });
+      case 'get_config':
+        return Promise.resolve({ camera_control_enabled: cameraEnabled });
       default:
         return Promise.resolve(null);
     }
@@ -36,6 +43,20 @@ describe('Live view', () => {
     await waitFor(() =>
       expect(getByTestId('camera-support').textContent).toContain('unavailable on macos'),
     );
+  });
+
+  it('says camera control is off until the user turns it on', async () => {
+    clientPlatform = 'windows';
+    cameraSupported = true;
+    cameraEnabled = false;
+    const off = render(<Live />);
+    await waitFor(() => expect(off.getByTestId('camera-support').textContent).toContain('off'));
+    cleanup();
+    cameraEnabled = true;
+    const on = render(<Live />);
+    await waitFor(() => expect(on.getByTestId('camera-support').textContent).toContain('on ('));
+    clientPlatform = 'macos';
+    cameraSupported = false;
   });
 
   it('labels publisher states', () => {

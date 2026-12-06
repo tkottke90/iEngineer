@@ -19,6 +19,17 @@ pub struct AppConfig {
     /// (`ensure_client_id`); not user-editable.
     #[serde(default)]
     pub client_id: String,
+    /// Opt-in: accept `camera:command` from the hub. Off by default, because
+    /// anything that can write to Redis could otherwise move this client's view.
+    #[serde(default)]
+    pub camera_control_enabled: bool,
+    /// While the driver is in the car, refuse camera commands even when enabled.
+    #[serde(default = "default_true")]
+    pub camera_refuse_while_driving: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn default_redis_url() -> String {
@@ -30,6 +41,8 @@ impl Default for AppConfig {
         Self {
             redis_url: default_redis_url(),
             client_id: String::new(),
+            camera_control_enabled: false,
+            camera_refuse_while_driving: true,
         }
     }
 }
@@ -128,6 +141,9 @@ pub struct AppState {
     /// Debug-panel observability state, written by the 1 Hz debug loop.
     pub debug: std::sync::Arc<crate::telemetry::debug_snapshot::DebugShared>,
     pub publisher_status: Mutex<PublisherStatus>,
+    /// The driver is in the car (`IsOnTrack`), written by the publisher on every
+    /// tick. Camera presence and the camera guard read it.
+    pub in_car: std::sync::atomic::AtomicBool,
 }
 
 impl Default for AppState {
@@ -148,6 +164,7 @@ impl Default for AppState {
             _redis_url_rx: redis_url_rx,
             debug: std::sync::Arc::new(Default::default()),
             publisher_status: Mutex::new(PublisherStatus::default()),
+            in_car: std::sync::atomic::AtomicBool::new(false),
         }
     }
 }
@@ -157,10 +174,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn camera_control_is_off_unless_the_user_turned_it_on() {
+        let old: AppConfig = serde_json::from_str(r#"{"redis_url":"redis://x:1","client_id":"c"}"#).unwrap();
+        assert!(!old.camera_control_enabled);
+        assert!(old.camera_refuse_while_driving);
+        assert!(!AppConfig::default().camera_control_enabled);
+    }
+
+    #[test]
     fn round_trip_preserves_fields() {
         let config = AppConfig {
             redis_url: "redis://race-box:6380".into(),
             client_id: "c1".into(),
+            camera_control_enabled: true,
+            camera_refuse_while_driving: false,
         };
         let json = serde_json::to_string(&config).unwrap();
         let back: AppConfig = serde_json::from_str(&json).unwrap();
@@ -215,6 +242,8 @@ mod tests {
         let config = AppConfig {
             redis_url: "redis://elsewhere:6379".into(),
             client_id: "c2".into(),
+            camera_control_enabled: true,
+            camera_refuse_while_driving: true,
         };
         config.save_to(&dir).expect("save should succeed");
         assert_eq!(AppConfig::load_from(&dir), config);

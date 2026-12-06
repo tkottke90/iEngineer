@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::sync::atomic::Ordering;
 use std::sync::LazyLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -10,7 +11,7 @@ use crate::contracts::events::{
     SESSION_EVENT_STREAM,
 };
 use crate::iracing::sdk::IracingSDK;
-use crate::iracing::types::{ConnectionStatus, SessionInfo, TelemetryValue};
+use crate::iracing::types::{ConnectionStatus, SessionInfo, TelemetryField, TelemetryValue};
 use crate::state::{AppState, PublisherStatus};
 use crate::telemetry::downsampler::Downsampler;
 use crate::telemetry::publisher::RedisPublisher;
@@ -124,6 +125,14 @@ fn telemetry_value_to_string(v: &TelemetryValue) -> String {
         TelemetryValue::IntArray(arr) => serde_json::to_string(arr).unwrap_or_default(),
         TelemetryValue::Unavailable => String::new(),
     }
+}
+
+/// `IsOnTrack` is true while the player is in the car (the pit stall included).
+fn is_on_track(fields: &[TelemetryField]) -> bool {
+    fields
+        .iter()
+        .find(|f| f.name == "IsOnTrack")
+        .is_some_and(|f| matches!(f.value, TelemetryValue::Bool(true)))
 }
 
 fn session_event_payload(session: &Option<SessionInfo>, client_id: &str) -> SessionEventPayload {
@@ -316,6 +325,7 @@ pub async fn spawn_publisher_task(handle: AppHandle) {
                 _ = interval.tick() => {
                     let current_status = status_rx.borrow().clone();
                     if !matches!(current_status, ConnectionStatus::Connected) {
+                        handle.state::<AppState>().in_car.store(false, Ordering::Relaxed);
                         continue 'inner;
                     }
 
@@ -348,6 +358,10 @@ pub async fn spawn_publisher_task(handle: AppHandle) {
                     // Read field cache
                     sdk.populate_var_offsets();
                     let fields = sdk.enumerate_vars();
+                    handle
+                        .state::<AppState>()
+                        .in_car
+                        .store(is_on_track(&fields), Ordering::Relaxed);
 
                     // T020: session suppression gate
                     let current_session = handle.state::<AppState>().current_session.lock().unwrap().clone();
@@ -637,6 +651,25 @@ mod tests {
     }
 
     // ── T020: suppression flag state machine ──────────────────────────────────
+
+    fn field(name: &str, value: TelemetryValue) -> TelemetryField {
+        TelemetryField {
+            name: name.into(),
+            description: String::new(),
+            unit: String::new(),
+            var_type: crate::iracing::types::VarType::Bool,
+            value,
+        }
+    }
+
+    #[test]
+    fn is_on_track_reads_the_flag_and_defaults_to_out_of_car() {
+        assert!(is_on_track(&[field("IsOnTrack", TelemetryValue::Bool(true))]));
+        assert!(!is_on_track(&[field("IsOnTrack", TelemetryValue::Bool(false))]));
+        assert!(!is_on_track(&[field("IsOnTrack", TelemetryValue::Unavailable)]));
+        assert!(!is_on_track(&[field("Speed", TelemetryValue::Bool(true))]));
+        assert!(!is_on_track(&[]));
+    }
 
     #[test]
     fn test_was_suppressed_flag_logic() {

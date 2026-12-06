@@ -11,4 +11,13 @@ export type AppConfig = { redis_url: string,
  * Stable identity for presence and camera acks. Generated on first launch
  * (`ensure_client_id`); not user-editable.
  */
-client_id: string, };
+client_id: string, 
+/**
+ * Opt-in: accept `camera:command` from the hub. Off by default, because
+ * anything that can write to Redis could otherwise move this client's view.
+ */
+camera_control_enabled: boolean, 
+/**
+ * While the driver is in the car, refuse camera commands even when enabled.
+ */
+camera_refuse_while_driving: boolean, };

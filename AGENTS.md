@@ -28,7 +28,7 @@ pocs/                Historical experiments (not workspaces; see pocs/README.md)
 Cross-boundary behaviour is specified in `Docs/Specs/contracts/`. Read the relevant contract before changing anything that crosses Redis or reaches the browser:
 
 - `redis-streams.md`: the telemetry streams, event payloads, wire encoding (SDK names, field per column), session key, freshness.
-- `camera.md`: `camera:command` / `camera:ack` / presence, the single-client assumption, hub outcomes.
+- `camera.md`: `camera:command` / `camera:ack` / per-client presence, targeting and the opt-in, hub outcomes.
 - `browser-feed.md`: the dashboard live loader, `DashboardDTO`, the camera action, static assets.
 - `metrics-api.md`: metric definitions, evaluation semantics (no data vs zero, car vs driver targets, the open stint), the `/api/metrics` routes and errors. Design: `Docs/Specs/configurable-metrics.md`.
 - `explorer-feed.md`: the session explorer's live loader, `ExplorerSlice`, the fractional-lap axis, null as a gap. Design: `Docs/Specs/session-explorer.md`.

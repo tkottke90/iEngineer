@@ -12,8 +12,8 @@ export interface DashboardDTO {
     redis: boolean;
     /** null until the first connection event. */
     iracing: boolean | null;
-    /** Tauri racing client presence (null = no client heartbeat). */
-    client: ClientPresence | null;
+    /** Tauri racing clients with a live presence heartbeat (empty = none). */
+    clients: ClientPresence[];
     persistence: {
       healthy: boolean;
       queued: number;
@@ -65,19 +65,34 @@ export interface CameraCar {
   isPlayer: boolean;
 }
 
+export interface CameraCurrent {
+  carIdx: number;
+  carNumber: string | null;
+  group: number;
+  groupName: string | null;
+  camera: number | null;
+}
+
+/** One racing client as a camera target. */
+export interface CameraClientState {
+  clientId: string;
+  platform: string;
+  /** False with a `reason` when this client cannot take a command right now. */
+  available: boolean;
+  reason: string | null;
+  /** Its driver is in the car; the client may refuse a command (`driving`). */
+  inCar: boolean;
+  /** What this client's iRacing is showing, from its own live frames. */
+  current: CameraCurrent | null;
+}
+
 export interface CameraPanelState {
-  /** False with a `reason` when commands cannot be sent right now. */
+  /** False with a `reason` when no client can take a command right now. */
   available: boolean;
   reason: string | null;
   groups: CameraGroup[];
   cars: CameraCar[];
-  current: {
-    carIdx: number;
-    carNumber: string | null;
-    group: number;
-    groupName: string | null;
-    camera: number | null;
-  } | null;
+  clients: CameraClientState[];
   lastCommand: CameraActionResult | null;
 }
 
@@ -86,6 +101,10 @@ export type CameraOutcome =
   | 'applied'
   | 'rejected'
   | 'unsupported'
+  /** The client's user has not turned camera control on. */
+  | 'disabled'
+  /** The client's driver is in the car and the client refuses to move the view. */
+  | 'driving'
   | 'error'
   | 'invalid'
   | 'not_connected'
@@ -93,6 +112,8 @@ export type CameraOutcome =
   | 'timeout';
 
 export interface CameraSwitchRequest {
+  /** The client to command. Optional only while exactly one client is connected. */
+  targetClientId?: string;
   carNumber: string;
   group: number;
   camera?: number;
@@ -101,6 +122,8 @@ export interface CameraSwitchRequest {
 export interface CameraActionResult {
   /** Command id, null when nothing was published. */
   id: string | null;
+  /** The client the command was for, null when none could be chosen. */
+  targetClientId: string | null;
   outcome: CameraOutcome;
   reason: string | null;
   carNumber: string;
