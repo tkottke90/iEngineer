@@ -79,9 +79,11 @@ From `AGENTS.md` and the contracts:
 For each car, the hub keeps a timeline of `(driver_id, from, to)`, built from the `drivers[]` of each session event.
 
 - A change in the occupant of a `car_idx` between two session events closes the open entry and opens a new one.
-- **Every car, the player's included, is read the same way.** The occupant of a car is its `drivers[]` entry for that `car_idx`. The PoC relied on exactly this for the player's car, including while a team-mate drives. The player's car is special only in how much telemetry it has.
-- **Swap timing.** A swap happens at a pit stop, but the YAML may update some time later. A change first observed while the car is on pit road takes effect at that pit exit. A change first observed on track within one lap of a pit exit is also treated as taking effect at that pit exit. To avoid rewriting stored laps, the **first lap completed after a pit exit is held back** (not persisted) until the occupant is known or the window closes. Then it is written once, with the right driver. A change observed on track after the window is recorded at the observed time and flagged `mid_stint`. The window (one lap) is a tuning constant until the real lag is measured (see "To verify").
-- **Ambiguity.** If the YAML lists several entries for one `car_idx`, the list is a roster, not the occupant, and the occupant is unknown (`driver_id` null) for every car. For the player's car only, the contract then adds `player_user_id` and the hub decodes `IsOnTrack`: the occupant is the player while `IsOnTrack` is true, and unknown otherwise.
+- **The YAML has one `Drivers` entry per car, and it lags a swap.** A 24-hour team race `.ibt` (Daytona, 60 cars) listed exactly one entry per `car_idx`, never a roster. At the moment the player took over from a team-mate, the entry for the player's car still named the previous driver (user 832382, `CurDriverIncidentCount` 5). The player's own telemetry showed the player in the car (`DriverUserID` 841653, driver incident count 0). Read alone, the YAML would credit the start of the player's stint to the wrong driver. How long the lag lasts is not yet known.
+- **The player's own stints do not depend on the `Drivers` entry.** While the player is in the car, the occupant of the player's car is the player, taken from `DriverInfo.DriverUserID` (new `player_user_id` field). "In the car" comes from the live stream (`IsOnTrack`, which was 1 for the whole file including in the pit stall; its value after the player leaves is unverified, see "To verify").
+- **Everyone else comes from the `Drivers` entry.** That means team-mates driving the player's car, and every other car. A change in the entry for a `car_idx` closes the open occupancy entry and opens a new one.
+- **Swap timing.** A swap happens at a pit stop and the YAML updates some time later. A change first observed while the car is on pit road takes effect at that pit exit. A change first observed on track within a window after a pit exit is also treated as taking effect at that pit exit. To avoid rewriting stored laps, the **first lap completed after a pit exit is held back** (not persisted) until the occupant is known or the window closes. Then it is written once, with the right driver. A change observed after the window is recorded at the observed time and flagged `mid_stint`. The window starts at one lap and is a tuning constant until the real lag is measured.
+- **When the player takes over a team car**, the player's identity applies from the first frame the player's telemetry is live, so the player's laps do not wait for the YAML.
 - Spectators and pace cars are excluded, as `seedFieldState` already does.
 - **Session types.** Practice, qualifying and race are handled identically. A new session key, as today, starts a new set of stints, and the first stint opens at session start.
 
@@ -89,14 +91,14 @@ For each car, the hub keeps a timeline of `(driver_id, from, to)`, built from th
 
 A stint is the stretch of a car's session between pit exits. It opens at the first frame after a pit exit (or at session start) and closes at the next pit entry. It carries `driver_id`, start and end time, start and end lap, and the lap count.
 
-A pit stop with no occupant change still ends one stint and starts the next. Drive-throughs and repair stops are pit stops. Stints are the unit #9 and #10 will compare with the schedule.
+A pit stop with no occupant change still ends one stint and starts the next. The team-race file shows this: the player drove three consecutive stints (about 40 minutes each) through two pit stops without a swap. Drive-throughs and repair stops are pit stops too. Stints are the unit #9 and #10 will compare with the schedule.
 
 ### Per-car records
 
 - **Laps.** Extend `laps` with `car_idx` and `driver_id`. The player's laps still come from `StrategyEngine` (richer: fuel, exclusions) and get the player's `car_idx` and the occupant at the lap boundary. Other cars' laps come from the 15 Hz stream: a lap completes when `CarIdxLapCompleted` increases, and `lap_time` is `CarIdxLastLapTime` (iRacing's own timing; a value of zero or less is "no time"). Fuel columns are null for other cars. Validity (`valid_for_pace`, `exclusions`) reuses the existing rules where the data allows: in-lap and out-lap from pit road, outlier from the lap-time distribution.
 - **Pit stops.** Extend `pit_stops` with `car_idx` and `driver_id`. Rich columns (fuel, repair) are null for other cars. Duration comes from entry and exit times, as `SessionProcessor` computes them.
 - **Stints and occupancy.** New tables.
-- **Incidents.** New table of incident events: `(session_key, car_idx, driver_id, ts, lap, delta, source)`. For the player's car, the hub decodes `PlayerCarMyIncidentCount`, `PlayerCarTeamIncidentCount` and `PlayerCarDriverIncidentCount` from the live stream. A team-count increase while the player isn't driving is attributed to the occupant of that car. Other teams' incidents are not available and read as "no data".
+- **Incidents.** New table of incident events: `(session_key, car_idx, driver_id, ts, lap, delta, source)`. For the player's car, the hub decodes `PlayerCarMyIncidentCount`, `PlayerCarTeamIncidentCount` and `PlayerCarDriverIncidentCount` from the live stream. In the team-race file, the team count rose by exactly the driver's own count (14 to 24 against 0 to 10), so the difference (team minus driver) is the team-mates' total. A team-count increase while the player isn't driving is attributed to the occupant of that car. **Other cars' incidents are not available.** `CurDriverIncidentCount` and `TeamIncidentCount` are -1 for every car but the player's, and the race results' per-car `Incidents` were all 0 in that snapshot. They read as "no data".
 - **Series.** New `car_samples` table: `(session_key, car_idx, ts, driver_id, lap, lap_dist_pct, position, class_position, gap_to_leader, on_pit_road, track_surface)`. Non-player cars every 5 s; the player's car is covered by `telemetry_samples` at 1 Hz, which gains a nullable `driver_id`. Provisional size: ~1M rows per 24 h, about 120 MB including the primary key index. To be measured. Retention reuses `TELEMETRY_RETENTION_DAYS`; laps, stints, pit stops, occupancy and incidents are kept.
 - Existing `laps` rows have no `car_idx`. The migration backfills `-1` (legacy, hero) and changes the primary key to `(session_key, car_idx, lap)`. `pit_stops` gets `car_idx` the same way, with its unique key becoming `(session_key, car_idx, entered_at)`. Only the writer and one integration test touch these tables today, so nothing else needs changing. Readers added later (#7) treat `-1` as the player's car.
 - **`CarTracker` skips the player's car** for laps, pit stops and `car_samples`, because `StrategyEngine` and `telemetry_samples` already cover it with richer data. It only supplies `driver_id` and `car_idx` for those records.
@@ -116,8 +118,9 @@ A new `apps/hub-server/src/cars/` module (a `CarTracker`) consumes session event
 ### Contract changes
 
 - `SessionDriver` gains `user_id` (additive, optional). Update `redis-streams.md` (v1.2).
-- `decode.ts` gains the three `PlayerCar*IncidentCount` fields.
-- If the first verification step shows duplicate entries per car, `SessionEventPayload` also gains `player_user_id` and `decode.ts` gains `IsOnTrack`. If it shows `CurDriverIncidentCount` is useful, `SessionDriver` gains it and `TeamIncidentCount`.
+- `SessionEventPayload` gains `player_user_id` (from `DriverInfo.DriverUserID`).
+- `decode.ts` gains `IsOnTrack` and the three `PlayerCar*IncidentCount` fields.
+- `SessionDriver` does not gain `CurDriverIncidentCount` or `TeamIncidentCount`: they carry data only for the player's car, and the live stream already has it.
 
 ### What #7 needs from this
 
@@ -127,19 +130,23 @@ A new `apps/hub-server/src/cars/` module (a `CarTracker`) consumes session event
 
 1. **Recorder.** A small script in `scripts/` that logs each `iracing:events:session` payload and `CarIdxOnPitRoad` changes with timestamps during a team session or practice. Run it at the next team session.
 2. **Identity-independent work.** Migration, per-car laps, pit stops, stints and `car_samples`, with `driver_id` null. This needs no verification and can proceed while waiting for recordings.
-3. **Occupancy and attribution.** Built once the recordings answer the questions below. If the YAML turns out to be a roster with no way to tell the occupant, the fallback applies: team cars stay `unknown`, except the player's car (see "Ambiguity"). If a recording shows something else, this step is re-planned. It does not proceed on the assumptions.
+3. **Occupancy and attribution.** The player's stints use `player_user_id` and need no further verification. Team-mates' stints and other cars use the `Drivers` entry, and wait for the recorder to measure the lag. Until then they are attributed with the one-lap window and flagged. If a recording shows the lag is much longer than a lap, this step is re-planned.
 4. **Recovery and incidents.**
 
-## To verify against real data
+## What the real data showed, and what is still open
 
-These are assumptions I have not confirmed.
+**Answered by a real team `.ibt`** (24 h Daytona race, 60 cars, the player's 2-hour drive from one pit-stall entry to the next exit; extracted with `scripts/ibt-extract.mjs`):
 
-1. Whether the YAML lists the current occupant of a team car, or every team driver under one `car_idx`.
-2. How long after a pit exit the occupant changes in the YAML. This sets the swap window.
-3. Whether `PlayerCar*IncidentCount` keeps updating while the player is out of the car. (The variables exist, confirmed from a sample `.ibt`.)
-4. Whether `CurDriverIncidentCount` in the YAML updates for other cars during a session. (The field exists on every `Drivers` entry, confirmed from the same file, with `TeamIncidentCount`.)
+1. The YAML lists one `Drivers` entry per `car_idx`, never a roster.
+2. At the moment of a swap, that entry still named the previous driver. So the YAML lags. The file cannot say for how long, because it holds a single YAML snapshot taken at logging start.
+3. `CurDriverIncidentCount` and `TeamIncidentCount` are -1 for every car except the player's. Other cars' incidents are not available.
+4. The incident counters and `IsOnTrack`, `OnPitRoad`, `PlayerCarInPitStall` and `PitstopActive` all behave as the design assumes while the player is in the car.
 
-A solo `.ibt` (BMW M4 GT3, Daytona, 2026-01-16) already confirmed that every `Drivers` entry has its own `UserID`, and that `DriverInfo` carries `DriverUserID` (the source for `player_user_id`). AI drivers get synthetic ids (9700 and up). It cannot answer 1 or 2: it is not a team session, the file holds one YAML snapshot (`sessionInfoUpdate` is 0), and it has no `CarIdx*` arrays, only the player's car.
+**Still open**, and for the recorder to settle at a live team session:
+
+1. How long the YAML takes to show a new driver, after the swap and after the pit exit. This sets the window.
+2. What the live stream does when the player leaves the car: whether telemetry stops, freezes, or continues, what `IsOnTrack` reads, and whether `PlayerCar*IncidentCount` keeps updating for team-mates' incidents.
+3. Whether the YAML update after a swap is triggered by an event (leaving the pit stall, crossing the line) or by a timer.
 
 ## Left to the builder
 
