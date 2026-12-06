@@ -31,6 +31,7 @@ Cross-boundary behaviour is specified in `Docs/Specs/contracts/`. Read the relev
 - `camera.md`: `camera:command` / `camera:ack` / presence, the single-client assumption, hub outcomes.
 - `browser-feed.md`: the dashboard live loader, `DashboardDTO`, the camera action, static assets.
 - `metrics-api.md`: metric definitions, evaluation semantics (no data vs zero, car vs driver targets, the open stint), the `/api/metrics` routes and errors. Design: `Docs/Specs/configurable-metrics.md`.
+- `explorer-feed.md`: the session explorer's live loader, `ExplorerSlice`, the fractional-lap axis, null as a gap. Design: `Docs/Specs/session-explorer.md`.
 - `overlays.md`: overlay URLs, the `/o/_data` feed, the browser runtime and its page API, the generated field reference. Design: `Docs/Specs/overlays.md`.
 
 Invariants:
@@ -47,7 +48,7 @@ Project specifics:
 
 - `src/api.ts` is the custom Hono app: `/healthz`, `/api/*` and static `public/` files. Importing it starts the pipeline (`src/server/bootstrap.ts`); in dev the Vite plugin starts it through the SSR module graph.
 - State shared between the pipeline and page loaders is anchored on `globalThis` (`state/`, `server/runtime.ts`), because Vite dev can load them through different module graphs.
-- Realtime updates use a live loader on the `dashboard` signal channel (`src/realtime/channels.ts`). Publish through the throttled notifier; do not publish per telemetry frame.
+- Realtime updates use a live loader on the `dashboard` signal channel (`src/realtime/channels.ts`). Publish through the throttled notifier; do not publish per telemetry frame. The session explorer has its own `explorer` channel, published after each cache rebuild.
 - `vite.config.ts` carries three dev-only workarounds for hono-preact 0.8.0. Keep them until the framework fixes these:
   - `/src/*` module requests are rewritten to `/@fs/…`;
   - the virtual client entry's deps are pre-bundled;
@@ -71,6 +72,13 @@ Project specifics:
   - Overlays must not call the evaluator per request: `/o/*` stays memory-only. Showing metrics there needs a background evaluator and cache (a separate issue).
   - Class is stored per car in `session_cars`, written by `CarTracker` from the session YAML; keep that write path.
   - Match errors with `isMetricError`, never `instanceof`. Built-ins are seeded at startup and are read-only.
+- Session explorer (`src/explorer/`, `src/pages/explorer/`, design in `Docs/Specs/session-explorer.md`):
+  - The live session's series are an in-memory snapshot (`explorer/cache.ts`, anchored on `globalThis`) rebuilt by a background refresher (`refresher.ts`) on its own small pool (`pool.ts`). Loaders slice the cache and never query PostgreSQL for the live session. Redis is not used.
+  - A rebuild reads only samples newer than a watermark, in time chunks that fit the statement timeout, and leaves the newest tick for the next rebuild. A failed rebuild keeps the previous snapshot and marks it `stale`.
+  - Null is a gap, never 0: an unknown gap, a lap without a time or a sample without a distance ends the line.
+  - Bucket with `bucketKey` (integer arithmetic): `floor(2.3 / 0.1)` is 22 and merges neighbouring buckets.
+  - Metric lines go through `metric-lines.ts` (cached, stale-while-revalidate); never evaluate per browser push. Match errors with `isMetricError`.
+  - Preact renders the SVG; D3 supplies `d3-scale`, `d3-shape` and `d3-array` only, never `d3-selection`. The page returns a single root element: a fragment duplicated the server output after hydration.
 - Migrations are `apps/hub-server/migrations/NNN_*.sql`, applied in order at startup and tracked in `_migrations`. Add a new file; never edit an applied one.
 
 ## Tauri client (Rust)

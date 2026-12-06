@@ -48,6 +48,7 @@
     "@types/pg": "^8.11.10",
     "chai": "^4.5.0",
     "mocha": "^10.8.2",
+    "preact-render-to-string": "6.7.0",
     "tsx": "^4.19.4",
     "typescript": "^5.6.0",
     "vite": "^8.0.8"

@@ -112,3 +112,76 @@ export interface ExplorerSnapshot {
   laps: ExplorerLap[];
   series: ExplorerCarSeries[];
 }
+
+/** One plotted point. `y` null is a gap in the line, never zero. */
+export interface ExplorerLinePoint {
+  x: number;
+  y: number | null;
+  /** Laps only: the lap number, and why it may not be a clean pace lap. */
+  lap?: number;
+  flags?: ExplorerLapFlag[];
+  /** Gap series only: the car one position ahead or behind (per the gap point). */
+  otherCarIdx?: number | null;
+}
+
+export interface ExplorerLine {
+  id: string;
+  carIdx: number;
+  driverId: string | null;
+  /** Set on the stint axis, where there is one line per stint. */
+  stintNo: number | null;
+  points: ExplorerLinePoint[];
+}
+
+/** A configured metric evaluated for one target, drawn as a reference line. */
+export interface ExplorerMetricLine {
+  carIdx: number | null;
+  driverId: string | null;
+  value: number | null;
+  samples: number;
+  /** The open stint contributed, so the value can still change. */
+  partial: boolean;
+}
+
+export interface ExplorerMetricOption {
+  id: number;
+  name: string;
+}
+
+export interface ExplorerSessionOption {
+  sessionKey: string;
+  trackName: string | null;
+  sessionType: string | null;
+  startedAt: string;
+  endedAt: string | null;
+}
+
+/** What the page receives: the selection's slice of the cached snapshot. */
+export interface ExplorerSlice {
+  state: 'ok' | 'empty' | 'unavailable';
+  sessionKey: string | null;
+  live: boolean;
+  stale: boolean;
+  builtAt: string | null;
+  axis: ExplorerAxis;
+  point: ExplorerPointKey;
+  /** Order for the gap-ahead and gap-behind points. */
+  scope: 'overall' | 'class';
+  /** The sessions the picker offers, newest first, and the one being received now. */
+  sessions: ExplorerSessionOption[];
+  liveSessionKey: string | null;
+  /** Every car and driver of the session, for the pickers. */
+  cars: ExplorerCar[];
+  drivers: ExplorerDriver[];
+  selectedCars: number[];
+  lines: ExplorerLine[];
+  /** Lines left out by the cap on the stint axis. */
+  hiddenLines: number;
+  stints: ExplorerStint[];
+  occupancy: ExplorerOccupancy[];
+  pitStops: ExplorerPitStop[];
+  metrics: ExplorerMetricOption[];
+  metricLines: ExplorerMetricLine[];
+  /** Why a metric line is missing (no data, unavailable), for the chart to say. */
+  metricNote: string | null;
+}

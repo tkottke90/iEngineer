@@ -19,6 +19,7 @@ import { OverlayDataFeed } from './overlays/data-feed.js';
 import { OverlayStore } from './overlays/store.js';
 import { seedOverlays } from './overlays/seed.js';
 import { seedBuiltins } from './metrics/store.js';
+import { startExplorer } from './explorer/runner.js';
 import { DRIVER_TAG_SEED } from './overlays/static-assets.js';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -76,6 +77,9 @@ export async function startPipeline(): Promise<void> {
     }
   });
   listeners.add(notifier.notify);
+
+  const explorer = startExplorer();
+  listeners.add(explorer.notify);
 
   const camera = new CameraService(commandConn, commandConn.duplicate(), {
     sessionInfo: () => getTelemetryState().sessionInfo,
@@ -172,6 +176,7 @@ export async function startPipeline(): Promise<void> {
     stopSampler();
     clearInterval(retention);
     notifier.stop();
+    await explorer.stop();
     camera.stop();
     await persistence.stop().catch(() => {});
     await closePool().catch(() => {});

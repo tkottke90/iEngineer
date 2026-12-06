@@ -7,6 +7,9 @@ import type { ChangeReason } from '../pipeline/hub-pipeline.js';
  */
 export const dashboardChannel = defineChannel('dashboard')<void>();
 
+/** Signal channel for the session explorer: pushed after each cache rebuild. */
+export const explorerChannel = defineChannel('explorer')<void>();
+
 /**
  * Coalesce pipeline changes into at most one push per `minIntervalMs`
  * (60 Hz telemetry would otherwise mean 60 pushes/s per browser). Boundary
@@ -47,4 +50,8 @@ export function createDashboardNotifier(
 
 export function publishDashboard(): void {
   publish(dashboardChannel.key());
+}
+
+export function publishExplorer(): void {
+  publish(explorerChannel.key());
 }

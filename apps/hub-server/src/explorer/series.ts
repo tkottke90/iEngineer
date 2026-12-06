@@ -143,6 +143,14 @@ const LAST_FIELDS = [
 ] as const;
 
 /**
+ * Which bucket an x falls in. Integer arithmetic: `2.3 / 0.1` is 22.999… in
+ * floating point and would land in the bucket of 2.2.
+ */
+export function bucketKey(x: number, width: number): number {
+  return Math.floor(Math.round(x * 1e6) / Math.round(width * 1e6));
+}
+
+/**
  * Collapse points into buckets of `width` laps. Gaps are means of the values
  * present; positions and neighbour ids are the last value present. A bucket
  * with no value for a field leaves it null (a gap, never 0). The bucket's x is
@@ -186,7 +194,7 @@ export function bucketPoints(points: readonly ExplorerPoint[], width: number): E
     cur = [];
   };
   for (const pt of points) {
-    const key = Math.floor(pt.x / width);
+    const key = bucketKey(pt.x, width);
     if (key !== curKey) {
       flush();
       curKey = key;

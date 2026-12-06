@@ -146,6 +146,10 @@ describe('bucketPoints', () => {
     const out = bucketPoints([pt(1.01, { gapAhead: 2 }), pt(1.02), pt(1.03, { gapAhead: 4 })], 0.1);
     expect(out[0].gapAhead).to.equal(3);
   });
+  it('does not merge neighbouring buckets through floating point (2.2 and 2.3)', () => {
+    const out = bucketPoints([pt(2.2), pt(2.3)], 0.1);
+    expect(out.map((p) => p.x)).to.deep.equal([2.2, 2.3]);
+  });
   it('makes one bucket per interval', () => {
     const out = bucketPoints([pt(1.01), pt(1.2), pt(1.31)], 0.1);
     expect(out.map((p) => p.x)).to.deep.equal([1.01, 1.2, 1.31]);

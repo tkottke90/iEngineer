@@ -1,6 +1,6 @@
 # Design: D3 session explorer for per-car data (issue #8)
 
-**Status:** Draft, awaiting approval.
+**Status:** Approved; implementation in progress on `claude/beautiful-ramanujan-4sj8xb`. Wire contract: `contracts/explorer-feed.md`.
 **Issue:** #8. Builds on #6 (`Docs/Specs/multi-driver-tracking.md`) and #7 (`Docs/Specs/configurable-metrics.md`).
 **Scope:** a new `/explorer` page, a server-side series cache with background refresh, and a live feed for it. No new tables.
 
@@ -134,7 +134,7 @@ The metric picker lists metrics whose source and field match the chosen data poi
 
 ### Testing
 
-- Unit: stint/lap-in-stint resolution, fractional x (including the lap-wrap frame and NULL distance), bucketing (gaps stay `null`), gap ahead and behind (leader, missing neighbour, class scope, a position change between ticks), incremental refresh from a watermark, the series builder over fixture rows, refresh rate limiting, `stale` on a failed rebuild.
+- Unit (mocha and chai, like the rest of the hub): stint/lap-in-stint resolution, fractional x (including the lap-wrap frame and NULL distance), bucketing (gaps stay `null`), gap ahead and behind (leader, missing neighbour, class scope, a position change between ticks), incremental refresh from a watermark, the series builder over fixture rows, refresh rate limiting, `stale` on a failed rebuild.
 - Integration (existing hub setup): build a snapshot from a seeded session produced by the simulator, covering a driver swap and a pit stop.
 - Component: a chart with a `null` in the middle renders two segments, not a zero.
 
@@ -144,6 +144,12 @@ The metric picker lists metrics whose source and field match the chosen data poi
 - **Request cost.** Reads are open like the dashboard. Builds run one at a time on the small pool. The session picker lists the 30 most recent sessions (`listSessions`); an unknown `session` key is an empty state, not an error.
 - **Stint selection.** The picker selects cars and drivers. The stint-axis chart draws every stint of the selected drivers and starts with at most 12 lines, newest first. The legend toggles the rest.
 - **Reference lines.** One line per selected driver (or per car when no driver is chosen), from that target's metric over the whole session. A metric's own filters (for example `validForPace`) apply. The chart's flagged-lap toggle only changes which points are drawn, so the line can differ from the visible points, and the tooltip says which laps the metric used. Metrics whose source and field do not match the data point are not offered (none for position data in v1).
+
+## Resolved during the build
+
+- **Live loader and the query string.** A `route.liveLoader` does read `ctx.location.searchParams` and re-runs when the query changes (checked in a browser: `?cars=3` then `?cars=7`), so the header-plus-action fallback below was not needed.
+- **Bucket keys.** `floor(x / 0.1)` merged 2.2 and 2.3 (`2.3 / 0.1` is 22.999…); bucketing uses integer arithmetic.
+- **Hydration.** The page component returns one root element; a fragment produced a duplicate of the server output after hydration.
 
 ## Left to the builder
 
