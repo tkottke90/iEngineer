@@ -19,7 +19,7 @@ apps/hub-server/     hono-preact on Node: pipeline, analysis, persistence, dashb
 packages/types/      Shared TS types; src/generated/ comes from Rust (ts-rs)
 packages/ui/         Shared Preact components
 infra/               Docker Compose: redis, postgres, hub
-scripts/             Session simulator, fake camera client, Windows build helpers
+scripts/             Session simulator, fake camera client, .ibt extractor, Windows build helpers
 pocs/                Historical experiments (not workspaces; see pocs/README.md)
 ```
 
