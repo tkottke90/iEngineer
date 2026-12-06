@@ -73,7 +73,7 @@ What a client's telemetry looks like when its driver is not in the car is **unve
 
 The field arrays are identical across clients, so only one client sends them.
 
-- A client tries `SET iracing:publisher:field <clientId> NX EX 5` and refreshes it every 2 s while it holds it, using the same supervisor and refresh pattern as presence.
+- A client tries `SET iracing:publisher:field:<sub_session_id> <clientId> NX EX 5` and refreshes it every 2 s while it holds it, using the same supervisor and refresh pattern as presence. The key is **scoped by subsession**, taken from the client's own session YAML, so a team-mate in a different session cannot take the lease. A client with no subsession id (an offline session) does not take part in the lease (see "Session identity and end").
 - The holder publishes field-scope fields. Other clients publish car and client scope only.
 - When the holder stops, the key expires within 5 s and another client takes over. The hub tolerates a gap of up to that length (field state is already allowed to be stale; freshness is by `ageMs`).
 - Consumers must not assume a stable holder: the field stream's `clientId` can change mid-session. Field state is keyed by car, not by client.
@@ -100,8 +100,38 @@ Event streams (`iracing:events:session`, `iracing:events:connection`) gain `clie
 - **Per-car analysis state.** `StrategyEngine`, `FuelModelEngine` and `TireModelEngine` are instantiated **per car with a rich source**, keyed by `carIdx`. A hand-over inside one car **keeps the car's engine**, so lap history, pace baselines and fuel model carry across drivers. Frames for a car go to that car's engine only.
 - **Hero becomes a lookup.** `heroIdentity()`, `heroLaps`, `heroStopLaps` and `isHero` take a car index. The existing two-writer merge in `persistCarRecord` applies per car.
 - **Fuel across a gap.** While no rich source exists for a car, fuel is unknown, not extrapolated. When the next driver's feed starts, the engine treats the jump as a refuel or a gap (the existing `missing_data` and `refuel` exclusions), never as continuous burn. This is the point where the original deficiency (no fuel while a team-mate drives) is reduced but not eliminated: a stint with nobody's rich feed still has no fuel.
-- **Session identity.** The session key stays one per hub session. A client joining or reconnecting with the same sub-session id does not end the session. An inactive or disconnect event from one client must not end a session another client still holds: session end requires all clients inactive (or the field publisher's inactive event once no other client is active). This rule needs care, because `SessionTracker.end()` today ends on any inactive event.
+- **Session identity.** See "Session identity and end" below. `SessionTracker` stops being fed by every client's events.
 - **`CarTracker`** keeps its job for every car. Its `playerCarIdx` and `playerUserId` become per client. `onLive` takes the frame's client into account when attributing incident counters.
+
+### Session identity and end
+
+`SessionTracker` today ends the session on any inactive event, disconnect event, base change or `SessionNum` change, from whichever client sent it. With several clients that resets analysis in the middle of a race whenever one team-mate closes the sim, joins another session, or lags a session change. The rule below replaces it.
+
+**Per-client session state.** The hub keeps, per `clientId`: `base`, `SessionNum`, `active` and a last-seen time. A client is **live** while its frames or presence are fresh (within a few seconds; the exact value is tuned). Liveness comes from freshness, not only from events, because a crashed client or a dropped network sends no inactive event.
+
+**One identity source.** The session key comes only from the **field publisher's** events and frames. Other clients:
+
+- **join** the session when their base equals the established base;
+- are **ignored for identity** when it differs (they may be in another subsession). Their car-scope and client-scope data is not attributed to this session, and the dashboard shows that the client is in another session.
+
+**What ends a session.**
+
+- A base change or `SessionNum` change reported by the field publisher.
+- No live client reports `active` for the base, for longer than a **grace period** (start at 10 s; tune by measurement). The grace period lets a lease change, or a reconnect that re-sends its session snapshot, pass without a reset.
+
+**What does not end a session.**
+
+- An inactive or disconnect event from one client. It only removes that client from the live set.
+- A lease handover to another client with the same base.
+- A `SessionNum` seen from a lagging client that disagrees with the field publisher. It is ignored, so a session change does not flap while clients update at different times.
+
+**Before an identity source exists** (hub start, or the lease is momentarily empty), the first client to establish a session is the source, sticky until it is no longer live. This is also the rule step 2 of the build order uses ("ignore all clients but one").
+
+**Only real subsessions.** A shared session needs a `sub_session_id`, or `session_id` as the fallback. The `local-<ts>` base is per client, so two clients can never agree on it. Multi-client operation requires a real session id; offline sessions stay single-client, and a second client in one is ignored for identity.
+
+**Held-session case.** If the only live client is in a base that differs from the established session, the hub holds the established session (for as long as the grace period allows, then ends it by the rule above) and shows a warning. It does not switch sessions because of one client elsewhere. Whether to hold longer is an open question.
+
+**Contract.** `redis-streams.md` documents the per-client state, the identity source, the grace period and the subsession-scoped lease. `SessionTransition` is unchanged for consumers: `ended` and `started` still describe the hub's session.
 
 ### Persistence
 
@@ -159,17 +189,19 @@ Camera state is client scope and is always sent. Camera control is separate and 
 ## Build order
 
 1. **Recorder, at a real team session.** Settle open question 2 in `multi-driver-tracking.md`: what a client publishes when its driver is not in the car, what `IsOnTrack` reads, and whether `PlayerCar*IncidentCount` updates for team-mates. This decides whether the in-car gate works.
-2. **`clientId` end to end and a per-client `TelemetryStore`.** The hub ignores all clients but one at first. This makes the two-client case safe on its own.
+2. **`clientId` end to end and a per-client `TelemetryStore`.** Until the full rule lands, the hub follows the first client to establish a session and ignores the others for identity (see "Session identity and end"). This makes the two-client case safe on its own.
 3. **Camera targeting and opt-in.** Per-client presence, `targetClientId`, `camera_control_enabled`, the `disabled` outcome. Smallest, most visible change, and it forces the per-client work needed later.
 4. **Scope split and in-car gate in Rust.** Car-scope fields only while in the car.
 5. **Field-publisher lease.**
-6. **Per-car engines and the arbiter**, including the session-end rule and the `telemetry_samples` migration.
+6. **Per-car engines and the arbiter**, and the `telemetry_samples` migration. The session identity and end rule is implemented with step 5, because it depends on the field publisher.
 
 Steps 2 and 3 are shippable on their own. Step 6 is the bulk of the work.
 
 ## Risks and open questions
 
 - **In-car gate reliability** (step 1). If a client keeps publishing believable but stale car data out of the car, the arbiter cannot tell. The mitigation is a client-side gate plus hub-side freshness, and a measurement.
+- **Grace period and held-session behaviour** are guesses until measured. Too short resets analysis on a lease change; too long delays a real session end.
+- **`SessionNum` from a client out of the car.** Trusted from the field publisher only. Unverified for other clients (see the recorder in step 1).
 - **Two clients in the same car with both gates open** (for example during a swap in the pit stall). The arbiter needs a tie-break: prefer the client whose `playerUserId` matches the occupant, then the freshest frame.
 - **Clock alignment.** `_ts` is each publisher's wall clock, and clocks may differ across PCs (the camera contract already says so). `SessionTime` aligns frames within a session; `_ts` is for freshness only, and hub receive time is the freshness fallback.
 - **Field-publisher gaps.** Up to about 5 s without field arrays at a lease change. Lap boundaries for the car come from the car's own `LapCompleted`, so analysis is unaffected. The field view is stale for that period.
@@ -184,3 +216,12 @@ Steps 2 and 3 are shippable on their own. Step 6 is the bulk of the work.
 - Arbiter tie-break details and the staleness threshold.
 - Dashboard shape for per-client camera state.
 - Test strategy: extend the session simulator to run two clients on one car, and test lease failover, hand-over fuel continuity and the opt-in rejection path.
+- Session identity and end scenarios, each a simulator or unit test:
+  1. One client sends `active: false` while another is live: no reset.
+  2. A client in a different subsession: ignored for identity, shown as elsewhere, no flip.
+  3. `SessionNum` change with clients lagging each other: one transition, no flap back.
+  4. A client stops with no inactive event: it leaves the live set after the freshness window.
+  5. A team-mate holds the lease for another subsession: the lease key does not collide.
+  6. Offline (`local-`) session with a second client: the second client is ignored for identity.
+  7. Lease handover and a reconnect snapshot inside the grace period: no reset.
+  8. All clients inactive past the grace period: the session ends once.
