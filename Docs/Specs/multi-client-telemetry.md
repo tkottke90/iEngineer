@@ -21,7 +21,7 @@ If every team-mate runs the Tauri client, the hub could get the rich feed from w
 
 - Authentication or authorisation on Redis. The hub and clients stay on a trusted LAN. The camera opt-in is a local guard, not access control.
 - Multi-view camera UI (tiles, picture-in-picture). The contract allows it; building it is a separate issue.
-- A UI for browsing or switching between concurrent sessions. The hub holds them and persists them; the dashboard and overlays show the focus session only (see "Concurrent sessions").
+- Showing several sessions live at once. The hub holds and persists them; the dashboard and overlays show the focus session only, and the user picks it (see "Concurrent sessions").
 - Replaying or backfilling data from clients that were offline.
 
 ## Anti-goals
@@ -128,7 +128,14 @@ Event streams (`iracing:events:session`, `iracing:events:connection`) gain `clie
 
 **Concurrent sessions.** The hub accepts data from clients in different sessions and records each under its own session key.
 
-- **Focus session.** The dashboard, overlays, the explorer's live view and camera validation show **one** session, the focus. The focus is the first session context established, sticky until it ends. When it ends, the focus moves to another live context if one exists, otherwise to none. Choosing the focus by hand is a later UI (non-goal here).
+- **Focus session, chosen by hand.** The dashboard, overlays, the explorer's live view and camera validation show **one** session, the focus. The user picks it from a list of live sessions on the dashboard.
+  - **Action.** A dashboard action `setFocus(sessionKey)`, following the existing camera action pattern (`defineAction`, uniform outcome envelope). It succeeds only for a session context that is live now; otherwise it returns `not_live` and nothing changes.
+  - **Default.** With no choice made, the focus is the first context established. A single-session setup therefore works without anyone choosing. The default is marked `auto`, and the user's choice is marked `manual`.
+  - **Manual choice is sticky.** It holds until that session ends. Then the focus falls back to the default rule (the first live context, marked `auto`) and the dashboard says that it changed. It never switches away from a live session on its own.
+  - **List.** The dashboard feed carries the live sessions: key, track, session type, client count, and whether each is the focus.
+  - **Persistence.** The focus is kept in memory and in the identity checkpoint, so a restarted hub restores a manual choice if the session is still live.
+  - **Overlays follow the focus.** Changing it mid-broadcast changes what OBS overlays show. This is intended, but the dashboard action should make it explicit. Pinning an overlay to a session by URL is not in this design.
+  - **No authentication.** Anyone on the LAN who can reach the dashboard can change the focus, as with the existing editor and camera action (`AGENTS.md`: trusted LAN until RBAC lands).
 - **Non-focus sessions are recorded, not displayed live.** Their laps, pit stops, stints, occupancy, incidents and `car_samples` are persisted under their own key. They have their own field publisher, per-car engines and car trackers, so the analysis is complete; only the live views skip them. They remain browsable afterwards through the explorer.
 - **Camera.** Camera commands validate against the target client's own session (its groups come from its own session context), not the focus.
 - **Cost.** Today the hub holds one session: `SessionTracker`, `CarTracker`, `SessionProcessor`, `StrategyEngine`, `raceState` and the `TelemetryStore` are singletons, and `hub:session-identity` in Redis is one value. All of them become per-context, keyed by session key, and the identity checkpoint becomes one entry per live context. This is the largest refactor in the document. Phase it: keep a single context at first (the focus), where other bases are held in the live set and not processed, then add contexts.
@@ -178,7 +185,7 @@ Camera state is client scope and is always sent. Camera control is separate and 
 
 - `redis-streams.md`: `_client` on telemetry entries, `client_id` on event payloads, the scope classification table, the field-publisher lease key, the in-car gate, and the session-end rule for multiple clients.
 - `camera.md`: `targetClientId`, per-client presence keys, `cameraEnabled` and `inCar` on presence, the `disabled` reason and outcome, and the removal of the single-client assumption.
-- `browser-feed.md`: per-target camera action and the per-client camera state in `DashboardDTO` (shape is the builder's decision).
+- `browser-feed.md`: per-target camera action, the per-client camera state in `DashboardDTO`, the live-session list with the focus and its `auto`/`manual` mark, and the `setFocus` action with its outcomes (`applied`, `not_live`). Shapes are the builder's decision.
 - `decode.ts` stays the only wire decoder and gains `_client`.
 
 ## Consequences
@@ -204,7 +211,7 @@ Steps 2 and 3 are shippable on their own. Step 6 is the bulk of the work.
 - **In-car gate reliability** (step 1). If a client keeps publishing believable but stale car data out of the car, the arbiter cannot tell. The mitigation is a client-side gate plus hub-side freshness, and a measurement.
 - **Grace period** is a guess until measured. Too short resets analysis on a lease change; too long delays a real session end.
 - **Concurrent sessions multiply per-session state** (engines, trackers, Redis checkpoints, persistence queue pressure). The queue is bounded and shared, so a busy second session can crowd out the focus session's samples. Boundary records keep priority, as in `multi-driver-tracking.md`; measure before trusting the sample path.
-- **Focus choice** is first-come, which may not be the session the user cares about. A manual choice is deferred.
+- **Focus switching on air.** A manual change takes effect for every overlay at once. Mitigated by making the action explicit; pinning per overlay is deferred.
 - **`SessionNum` from a client out of the car.** Trusted from the field publisher only. Unverified for other clients (see the recorder in step 1).
 - **Two clients in the same car with both gates open** (for example during a swap in the pit stall). The arbiter needs a tie-break: prefer the client whose `playerUserId` matches the occupant, then the freshest frame.
 - **Clock alignment.** `_ts` is each publisher's wall clock, and clocks may differ across PCs (the camera contract already says so). `SessionTime` aligns frames within a session; `_ts` is for freshness only, and hub receive time is the freshness fallback.
@@ -229,3 +236,5 @@ Steps 2 and 3 are shippable on their own. Step 6 is the bulk of the work.
   6. Offline (`local-`) session with a second client: the second client cannot share the base, so it forms its own context.
   7. Lease handover and a reconnect snapshot inside the grace period: no reset.
   8. All clients inactive past the grace period: the session ends once.
+  9. `setFocus` to a live session moves every consumer of the focus; to a session that is not live returns `not_live` and changes nothing.
+  10. The manual focus ends: the focus falls back to the default and is marked `auto`. A hub restart with a live manual focus restores it.
