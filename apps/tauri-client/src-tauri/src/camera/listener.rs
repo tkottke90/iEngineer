@@ -205,6 +205,7 @@ mod tests {
             sub_session_id: 2,
             fuel_max_ltr: None,
             max_fuel_pct: None,
+            player_user_id: None,
             drivers: vec![SessionDriver {
                 car_idx: 1,
                 user_name: "Jane".into(),

@@ -19,6 +19,12 @@ export interface LiveFrame {
   onPitRoad: boolean | null;
   inPitStall: boolean | null;
   pitstopActive: boolean | null;
+  /** The player is in the car (also true in the pit stall). Its value after the player leaves the car is unverified. */
+  isOnTrack: boolean | null;
+  /** The player's own incidents, and the team's. Only the player's car reports them. */
+  playerCarMyIncidentCount: number | null;
+  playerCarTeamIncidentCount: number | null;
+  playerCarDriverIncidentCount: number | null;
   pitSvFuel: number | null;
   speed: number | null;
   gear: number | null;

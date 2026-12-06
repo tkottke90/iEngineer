@@ -39,6 +39,8 @@ pub struct SessionInfo {
     pub fuel_max_ltr: Option<f32>,
     /// DriverInfo.DriverCarMaxFuelPct — BoP fuel limit as a 0–1 fraction, if reported.
     pub max_fuel_pct: Option<f32>,
+    /// DriverInfo.DriverUserID — iRacing customer id of the player, if reported (positive only).
+    pub player_user_id: Option<i32>,
     pub drivers: Vec<SessionDriver>,
     pub camera_groups: Vec<CameraGroup>,
 }
@@ -73,6 +75,10 @@ pub struct SessionDriver {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub license_sub_level: Option<i32>,
+    /// v1.2 — UserID: iRacing customer id (positive only; the pace car's -1 is omitted).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub user_id: Option<i32>,
 }
 
 /// One entry of CameraInfo.Groups. Group numbers differ per track/session.

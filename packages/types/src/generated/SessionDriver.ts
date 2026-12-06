@@ -23,4 +23,8 @@ license_string?: string,
 /**
  * v1.1 — LicSubLevel: safety rating × 100 (341 = 3.41).
  */
-license_sub_level?: number, };
+license_sub_level?: number, 
+/**
+ * v1.2 — UserID: iRacing customer id (positive only; the pace car's -1 is omitted).
+ */
+user_id?: number, };

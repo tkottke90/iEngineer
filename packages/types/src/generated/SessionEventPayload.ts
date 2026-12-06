@@ -37,4 +37,8 @@ fuel_max_ltr?: number,
 /**
  * BoP fuel limit as a 0–1 fraction of `fuel_max_ltr`.
  */
-max_fuel_pct?: number, drivers?: Array<SessionDriver>, camera_groups?: Array<CameraGroup>, };
+max_fuel_pct?: number, drivers?: Array<SessionDriver>, 
+/**
+ * v1.2 — DriverInfo.DriverUserID: the player's iRacing customer id.
+ */
+player_user_id?: number, camera_groups?: Array<CameraGroup>, };
