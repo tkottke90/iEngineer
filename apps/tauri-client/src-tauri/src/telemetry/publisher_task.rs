@@ -558,6 +558,7 @@ mod tests {
             sub_session_id: 222,
             fuel_max_ltr: Some(120.0),
             max_fuel_pct: None,
+            player_user_id: None,
             drivers: vec![],
             camera_groups: vec![],
         };

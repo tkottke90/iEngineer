@@ -53,6 +53,31 @@ describe('telemetry decode (wire contract)', () => {
     expect(f.carIdxLapDistPct).to.deep.equal([0.1, 0.42]);
   });
 
+  it('decodes the player-in-car flag and the incident counters', () => {
+    const [e] = parseEntries(
+      entry({
+        _ts: '9',
+        IsOnTrack: 'true',
+        PlayerCarMyIncidentCount: '3',
+        PlayerCarTeamIncidentCount: '17',
+        PlayerCarDriverIncidentCount: '3',
+      }),
+    );
+    const f = toLiveFrame(parseRawFrame(e.payload)!);
+    expect(f).to.include({
+      isOnTrack: true,
+      playerCarMyIncidentCount: 3,
+      playerCarTeamIncidentCount: 17,
+      playerCarDriverIncidentCount: 3,
+    });
+    const [gone] = parseEntries(
+      entry({ _ts: '10', IsOnTrack: '', PlayerCarTeamIncidentCount: '' }),
+    );
+    const g = toLiveFrame(parseRawFrame(gone.payload)!);
+    expect(g.isOnTrack, 'unavailable → null, not false').to.equal(null);
+    expect(g.playerCarTeamIncidentCount, 'unavailable → null, not 0').to.equal(null);
+  });
+
   it('decodes a session entry and maps unlimited sentinels to null', () => {
     const [e] = parseEntries(
       entry({

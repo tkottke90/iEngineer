@@ -93,6 +93,11 @@ pub struct SessionEventPayload {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub drivers: Option<Vec<SessionDriver>>,
+    /// v1.2 — DriverInfo.DriverUserID: the player's iRacing customer id.
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub player_user_id: Option<i32>,
     #[serde(default)]
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -116,6 +121,7 @@ impl SessionEventPayload {
                 sub_session_id: None,
                 fuel_max_ltr: None,
                 max_fuel_pct: None,
+                player_user_id: None,
                 drivers: None,
                 camera_groups: None,
             },
@@ -133,6 +139,7 @@ impl SessionEventPayload {
                 sub_session_id: Some(s.sub_session_id),
                 fuel_max_ltr: s.fuel_max_ltr,
                 max_fuel_pct: s.max_fuel_pct,
+                player_user_id: s.player_user_id,
                 drivers: Some(s.drivers.clone()),
                 camera_groups: Some(s.camera_groups.clone()),
             },
@@ -164,6 +171,7 @@ mod tests {
             sub_session_id: 20,
             fuel_max_ltr: Some(40.0),
             max_fuel_pct: None,
+            player_user_id: Some(841653),
             drivers: vec![],
             camera_groups: vec![CameraGroup { group_num: 9, group_name: "TV1".into() }],
         };
@@ -171,6 +179,7 @@ mod tests {
         let json = serde_json::to_string(&payload).unwrap();
         assert!(json.contains(r#""sub_session_id":20"#));
         assert!(!json.contains("max_fuel_pct"), "None fields are omitted");
+        assert!(json.contains(r#""player_user_id":841653"#));
         let back: SessionEventPayload = serde_json::from_str(&json).unwrap();
         assert_eq!(back, payload);
     }

@@ -196,6 +196,11 @@ export class StrategyEngine {
   }
 
   private trackPit(prev: LiveFrame | null, frame: LiveFrame): void {
+    if (this.pit && prev && frame.ts - prev.ts > this.opts.liveGapMs) {
+      // The stop straddles a gap in the live frames (the player left the car):
+      // its exit time and service flags are not trustworthy.
+      this.pit = null;
+    }
     const wasOn = prev?.onPitRoad === true;
     const isOn = frame.onPitRoad === true;
     if (!wasOn && isOn) {

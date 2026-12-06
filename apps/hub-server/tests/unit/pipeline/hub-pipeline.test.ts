@@ -4,10 +4,12 @@ import { HubPipeline } from '../../../src/pipeline/hub-pipeline.js';
 import type { PersistRecord } from '../../../src/persistence/records.js';
 import * as store from '../../../src/state/telemetry-store.js';
 import * as raceState from '../../../src/state/race-state.js';
+import { fakeRedis } from '../cars/fake-redis.js';
 import { buildSample } from '../../../src/persistence/sampler.js';
 
 function mockRedis() {
   return {
+    ...fakeRedis(),
     setex: async () => {},
     publish: async () => 0,
     lpush: async () => 1,
@@ -53,14 +55,16 @@ describe('HubPipeline (wire format → session → analysis → persistence)', (
   let persisted: PersistRecord[];
   let notified: string[];
   let pipeline: HubPipeline;
+  let redis: ReturnType<typeof mockRedis>;
 
   beforeEach(() => {
     store.resetTelemetryStore();
     raceState.resetRaceState();
     persisted = [];
     notified = [];
+    redis = mockRedis();
     pipeline = new HubPipeline({
-      commandConn: mockRedis(),
+      commandConn: redis,
       persist: (r) => persisted.push(r),
       notify: (r) => notified.push(r),
     });
@@ -78,6 +82,7 @@ describe('HubPipeline (wire format → session → analysis → persistence)', (
             _ts: ts,
             SessionTime: t,
             SessionNum: 0,
+            PlayerCarIdx: 0,
             SessionFlags: 4,
             LapCompleted: lc,
             Lap: lc + 1,
@@ -104,7 +109,14 @@ describe('HubPipeline (wire format → session → analysis → persistence)', (
       lc++;
     }
     await pipeline.onLive(
-      wire({ _ts: ts, SessionTime: t, SessionNum: 0, LapCompleted: lc, OnPitRoad: false }),
+      wire({
+        _ts: ts,
+        SessionTime: t,
+        SessionNum: 0,
+        PlayerCarIdx: 0,
+        LapCompleted: lc,
+        OnPitRoad: false,
+      }),
     );
   }
 
@@ -132,6 +144,10 @@ describe('HubPipeline (wire format → session → analysis → persistence)', (
     const valid = laps.filter((l) => l.validForFuel);
     expect(valid.length).to.be.greaterThanOrEqual(3);
     for (const l of valid) expect(l.fuelUsed!).to.be.closeTo(2, 0.05);
+    // Persisted under the player's car and the driver the car tracker knows.
+    expect(laps.every((l) => l.carIdx === 0)).to.equal(true);
+    expect(laps[laps.length - 1].driverId).to.equal('name:Jane');
+    expect(persisted.some((r) => r.kind === 'stint' && r.carIdx === 0)).to.equal(true);
     const snap = pipeline.strategy.snapshot();
     expect(snap.fuel.tankCapacity).to.equal(40);
     expect(snap.fuel.perLapAverage!).to.be.closeTo(2, 0.05);
@@ -174,5 +190,114 @@ describe('HubPipeline (wire format → session → analysis → persistence)', (
     await pipeline.onSession('{');
     await pipeline.onSessionEvent('{');
     expect(persisted).to.deep.equal([]);
+  });
+
+  it('carries on the same session and stint after a restart', async () => {
+    await pipeline.onSessionEvent(sessionEvent());
+    await pipeline.onLive(wire({ _ts: 1, SessionNum: 2, PlayerCarIdx: 0, LapCompleted: 0 }));
+    await pipeline.onSession(
+      wire({ _ts: 2, CarIdxLapCompleted: [3], CarIdxPosition: [1], CarIdxOnPitRoad: [false] }),
+    );
+    expect(store.getTelemetryState().sessionKey).to.equal('4242:2');
+    expect(raceState.getSnapshot().field[0].stintNo).to.equal(1);
+
+    // The hub dies and a new process starts on the same Redis.
+    store.resetTelemetryStore();
+    raceState.resetRaceState();
+    persisted = [];
+    const restarted = new HubPipeline({ commandConn: redis, persist: (r) => persisted.push(r) });
+    await restarted.recover();
+    expect(restarted.tracker.currentKey).to.equal('4242:2');
+
+    // The consumer replays the latest session event and live frame.
+    await restarted.onSessionEvent(sessionEvent());
+    await restarted.onLive(wire({ _ts: 3, SessionNum: 2, PlayerCarIdx: 0, LapCompleted: 3 }));
+    await restarted.onSession(
+      wire({ _ts: 4, CarIdxLapCompleted: [3], CarIdxPosition: [1], CarIdxOnPitRoad: [false] }),
+    );
+    expect(store.getTelemetryState().sessionKey).to.equal('4242:2');
+    expect(persisted.map((r) => r.kind)).to.not.include.members(['session_start']);
+    expect(persisted.filter((r) => r.kind === 'stint')).to.have.length(0);
+    expect(raceState.getSnapshot().field[0]).to.include({ stintNo: 1, driverId: 'name:Jane' });
+    expect(raceState.getSnapshot().session.sessionId).to.equal('4242:2');
+  });
+
+  it('starts clean when there is nothing to recover', async () => {
+    await pipeline.recover();
+    expect(pipeline.tracker.currentKey).to.equal(null);
+  });
+
+  describe("the player's car has two writers", () => {
+    const live = (ts: number, o: Record<string, unknown> = {}) =>
+      pipeline.onLive(
+        wire({ _ts: ts, SessionTime: ts / 1000, SessionNum: 0, PlayerCarIdx: 0, ...o }),
+      );
+    const session = (ts: number, lap: number, pit: boolean) =>
+      pipeline.onSession(
+        wire({
+          _ts: ts,
+          CarIdxLapCompleted: [lap],
+          CarIdxLastLapTime: [88.5],
+          CarIdxPosition: [1],
+          CarIdxOnPitRoad: [pit],
+        }),
+      );
+    const of = (kind: 'lap' | 'pit_stop') =>
+      persisted.filter((r) => r.kind === kind).map((r) => (r as any).record);
+
+    beforeEach(async () => {
+      await pipeline.onSessionEvent(sessionEvent());
+    });
+
+    it("writes each lap once while the player is in the car, with StrategyEngine's detail", async () => {
+      await live(1000, { LapCompleted: 0 });
+      await session(1000, 0, false);
+      await live(2000, { LapCompleted: 0 });
+      await live(3000, { LapCompleted: 1 });
+      await session(3000, 1, false);
+      await live(4000, { LapCompleted: 1 });
+      const laps = of('lap');
+      expect(laps.map((l) => [l.carIdx, l.lap])).to.deep.equal([[0, 1]]);
+      expect(laps[0].lapTime).to.be.closeTo(2, 0.01); // StrategyEngine's, from SessionTime
+    });
+
+    it("keeps CarTracker's lap when the live stream had a gap", async () => {
+      await live(1000, { LapCompleted: 0 });
+      await session(1000, 0, false);
+      // The player leaves the car; the session stream sees the lap complete.
+      await session(31_000, 1, false);
+      // They come back, much later.
+      await live(300_000, { LapCompleted: 2 });
+      const laps = of('lap');
+      expect(laps.map((l) => [l.carIdx, l.lap, l.lapTime])).to.deep.equal([[0, 1, 88.5]]);
+    });
+
+    it('writes one pit stop with service detail when the stream was continuous', async () => {
+      await live(1000, { LapCompleted: 2, OnPitRoad: false });
+      await session(1000, 2, false);
+      await live(1500, { LapCompleted: 2, OnPitRoad: true });
+      await session(1500, 2, true);
+      await live(2000, { LapCompleted: 2, OnPitRoad: true, PlayerCarInPitStall: true });
+      await live(2500, { LapCompleted: 2, OnPitRoad: false });
+      await session(2500, 2, false);
+      await pipeline.onConnectionEvent(JSON.stringify({ status: 'Disconnected', ts: 9 }));
+      const stops = of('pit_stop');
+      expect(stops).to.have.length(1);
+      expect(stops[0]).to.include({ carIdx: 0, serviced: true });
+    });
+
+    it('records the stop from CarTracker when the player was away for it', async () => {
+      await live(1000, { LapCompleted: 2, OnPitRoad: false });
+      await session(1000, 2, false);
+      await live(1500, { LapCompleted: 2, OnPitRoad: true });
+      await session(1500, 2, true);
+      // The player leaves the car in the stall; the car goes on without them.
+      await session(40_000, 2, false);
+      await live(90_000, { LapCompleted: 2, OnPitRoad: false });
+      await pipeline.onConnectionEvent(JSON.stringify({ status: 'Disconnected', ts: 9 }));
+      const stops = of('pit_stop');
+      expect(stops).to.have.length(1);
+      expect(stops[0]).to.include({ carIdx: 0, serviced: null, lap: 2 });
+    });
   });
 });

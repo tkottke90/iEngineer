@@ -51,10 +51,10 @@ describe('TireModel', () => {
   });
 
   it('outlap and inlap are excluded from stint median', () => {
-    engine.onLapCompletion(120.0, true, false);   // outlap — excluded
+    engine.onLapCompletion(120.0, true, false); // outlap — excluded
     engine.onLapCompletion(90.0, false, false);
     engine.onLapCompletion(90.2, false, false);
-    engine.onLapCompletion(85.0, false, true);    // inlap — excluded
+    engine.onLapCompletion(85.0, false, true); // inlap — excluded
     const snap = engine.getSnapshot();
     // Median of [90.0, 90.2] = 90.1, trend from 90.0 to 90.1 is ~0.1 → nominal
     expect(snap.degradationSignal).to.equal('nominal');

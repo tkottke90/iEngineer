@@ -65,7 +65,7 @@ Set the Redis URL in **Settings → Connection**; it must reach the hub machine'
 
 ## Configuration
 
-Hub settings live in `.env` (see `.env.example`): Redis/PostgreSQL connection, `PORT`, `HUB_SECRET` (overlay editor), `OVERLAY_CSP_EXTRA`, and the telemetry tunables `PERSIST_SAMPLE_HZ`, `TELEMETRY_RETENTION_DAYS`, `PERSIST_QUEUE_MAX` and `FUEL_SAFETY_MARGIN_LAPS`. The defaults are provisional until measured against real sessions (`Docs/plans/reset-baseline.md`).
+Hub settings live in `.env` (see `.env.example`): Redis/PostgreSQL connection, `PORT`, `HUB_SECRET` (overlay editor), `OVERLAY_CSP_EXTRA`, and the telemetry tunables `PERSIST_SAMPLE_HZ`, `CAR_SAMPLE_INTERVAL_S`, `TELEMETRY_RETENTION_DAYS`, `PERSIST_QUEUE_MAX` and `FUEL_SAFETY_MARGIN_LAPS`. The defaults are provisional until measured against real sessions (`Docs/plans/reset-baseline.md`).
 
 ## Checks
 

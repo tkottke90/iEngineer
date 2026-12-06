@@ -1,4 +1,4 @@
-import type { LapRecord, PitStopRecord } from '@iracing-engineer/types';
+import type { CarLapRecord, CarPitStopRecord } from '@iracing-engineer/types';
 
 export interface SessionStartRecord {
   kind: 'session_start';
@@ -20,6 +20,8 @@ export interface SessionEndRecord {
 
 export interface TelemetrySample {
   sessionKey: string;
+  /** The driver in the player's car; null while unknown. */
+  driverId: string | null;
   ts: number;
   sessionTime: number | null;
   lap: number | null;
@@ -33,14 +35,76 @@ export interface TelemetrySample {
   onPitRoad: boolean | null;
 }
 
+/** One occupant of a car. `endedAt` is null while they are still in it. */
+export interface OccupancyRecord {
+  kind: 'occupancy';
+  sessionKey: string;
+  carIdx: number;
+  driverId: string | null;
+  driverName: string | null;
+  startedAt: number;
+  endedAt: number | null;
+  midStint: boolean;
+}
+
+export type StintCloseReason = 'pit_entry' | 'session_end' | 'closed_on_recovery';
+
+/** Written when a stint opens (`endedAt` null) and again when it closes. */
+export interface StintRecord {
+  kind: 'stint';
+  sessionKey: string;
+  carIdx: number;
+  stintNo: number;
+  driverId: string | null;
+  startedAt: number;
+  endedAt: number | null;
+  startLap: number | null;
+  endLap: number | null;
+  laps: number | null;
+  closedReason: StintCloseReason | null;
+}
+
+export interface IncidentRecord {
+  kind: 'incident';
+  sessionKey: string;
+  carIdx: number;
+  driverId: string | null;
+  ts: number;
+  lap: number | null;
+  delta: number;
+  source: 'driver' | 'team';
+}
+
+/** One car at one instant, from the CarIdx* arrays every car provides. */
+export interface CarSample {
+  sessionKey: string;
+  carIdx: number;
+  driverId: string | null;
+  ts: number;
+  lap: number | null;
+  lapDistPct: number | null;
+  position: number | null;
+  classPosition: number | null;
+  gapToLeader: number | null;
+  onPitRoad: boolean | null;
+  trackSurface: number | null;
+}
+
 export type PersistRecord =
   | SessionStartRecord
   | SessionEndRecord
-  | { kind: 'lap'; record: LapRecord }
-  | { kind: 'pit_stop'; record: PitStopRecord }
-  | { kind: 'sample'; sample: TelemetrySample };
+  | { kind: 'lap'; record: CarLapRecord }
+  | { kind: 'pit_stop'; record: CarPitStopRecord }
+  | OccupancyRecord
+  | StintRecord
+  | IncidentRecord
+  | { kind: 'sample'; sample: TelemetrySample }
+  | { kind: 'car_sample'; sample: CarSample };
 
-/** Records that mark session structure — never dropped before samples. */
+/**
+ * Records that mark session structure — never dropped before samples. Both
+ * kinds of sample are droppable history; everything else is not.
+ */
 export function isBoundary(r: PersistRecord): boolean {
-  return r.kind !== 'sample';
+  return r.kind !== 'sample' && r.kind !== 'car_sample';
 }

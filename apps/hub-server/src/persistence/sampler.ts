@@ -15,6 +15,7 @@ export function buildSample(state: TelemetryStoreState, now = Date.now()): Telem
   if (now - liveReceivedAt > MAX_SAMPLE_AGE_MS) return null;
   return {
     sessionKey,
+    driverId: null,
     ts: live.ts,
     sessionTime: live.sessionTime,
     lap: live.lap,

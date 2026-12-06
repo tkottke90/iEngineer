@@ -24,7 +24,15 @@
  *   --sub-session ID    SubSessionID (0 = offline) [random]
  *   --end               send an inactive session event at the end [false]
  *   --driver-swap-lap N after lap N the player's car is taken over by a second
- *                       driver (new name, iRating, license) [0 = never]
+ *                       driver (new name, iRating, license) [0 = never]. Pair it
+ *                       with --pit-lap N so the swap happens in the pits.
+ *   --yaml-lag-s S      the session YAML shows the new driver S seconds after the
+ *                       pit exit instead of right after lap N [unset]
+ *   --player-out-lap N  from lap N+1 the player is out of the car: no live frames
+ *                       (the session stream goes on) [0 = never]
+ *   --incident-lap N    +2 incidents on lap N: the player's own while in the car,
+ *                       the team's only while out of it [0 = never]
+ *   --rival-pits        rival c (1..) pits at the end of lap 2+c
  */
 import Redis from 'ioredis';
 
@@ -49,6 +57,11 @@ const speed = Number(opt('speed', 10));
 const cars = Number(opt('cars', 6));
 const subSession = Number(opt('sub-session', Math.floor(Math.random() * 1e7)));
 const driverSwapLap = Number(opt('driver-swap-lap', 0));
+const yamlLagS = has('yaml-lag-s') ? Number(opt('yaml-lag-s', 0)) : null;
+const playerOutLap = Number(opt('player-out-lap', 0));
+const incidentLap = Number(opt('incident-lap', 0));
+const rivalPits = has('rival-pits');
+const PLAYER_USER_ID = 1000;
 
 const LIVE_HZ = 60;
 const SESSION_EVERY = 4; // 15 Hz
@@ -78,6 +91,7 @@ const drivers = Array.from({ length: cars }, (_, i) => {
   const name = i === 0 ? 'Sim Driver' : `Rival ${i}`;
   return {
     car_idx: i,
+    user_id: PLAYER_USER_ID + i * 100,
     user_name: name,
     abbrev_name: i === 0 ? 'Driver, S' : `${i}, Rival`,
     car_number: i === 0 ? '7' : String(10 + i),
@@ -93,6 +107,7 @@ const drivers = Array.from({ length: cars }, (_, i) => {
 
 /** The player's car after a driver swap (same car, new driver). */
 const swapDriver = {
+  user_id: 2000,
   user_name: 'Relief Driver',
   abbrev_name: 'Driver, R',
   irating: 3125,
@@ -109,6 +124,7 @@ function sessionEvent() {
     track_config_name: 'Grand Prix',
     player_car_name: 'Sim Car GT3',
     player_car_idx: 0,
+    player_user_id: PLAYER_USER_ID,
     session_type: 'Race',
     wall_clock_time: new Date().toTimeString().slice(0, 8),
     session_id: subSession ? 1 : 0,
@@ -144,6 +160,16 @@ async function main() {
   let tick = 0;
   let lapCompleted = 0;
   const offsets = drivers.map((_, i) => i * 0.03);
+  let myIncidents = 0;
+  let teamIncidents = 0;
+  let yamlSwapAt = null; // session time at which the lagged YAML update is due
+  let swapped = false;
+  /** Pit road occupancy for any car at this point of the lap. */
+  const carOnPit = (c, lap, pct) => {
+    const stopLap = c === 0 ? pitLap : rivalPits ? 2 + c : 0;
+    if (stopLap <= 0) return false;
+    return (lap === stopLap && pct > 0.92) || (lap === stopLap + 1 && pct < 0.06);
+  };
 
   for (let lap = 1; lap <= laps; lap++) {
     const pitting = lap === pitLap;
@@ -151,45 +177,64 @@ async function main() {
     for (let i = 0; i < stepsPerLap; i++) {
       const pct = i / stepsPerLap;
       const onPitRoad = (pitting && pct > 0.92) || (outLap && pct < 0.06);
+      const playerOut = playerOutLap > 0 && lap > playerOutLap;
+      if (lap === incidentLap && i === Math.floor(stepsPerLap / 2)) {
+        if (!playerOut) myIncidents += 2;
+        teamIncidents += 2;
+      }
+      if (yamlLagS !== null && lap === driverSwapLap + 1 && pct >= 0.06 && yamlSwapAt === null) {
+        yamlSwapAt = sessionTime + yamlLagS;
+      }
+      if (yamlSwapAt !== null && !swapped && sessionTime >= yamlSwapAt) {
+        swapped = true;
+        Object.assign(drivers[0], swapDriver);
+        await redis.xadd('iracing:events:session', '*', 'payload', sessionEvent());
+        console.log(`[sim] YAML now shows ${swapDriver.user_name} (lag ${yamlLagS}s)`);
+      }
       const inStall = pitting && pct > 0.96;
       if (inStall && fuel < refuelTo) fuel = Math.min(refuelTo, fuel + (2.5 * dt * LIVE_HZ) / 4);
       else if (!onPitRoad) fuel -= burn / stepsPerLap;
       const ts = Date.now();
       const dist = drivers.map((_, c) => (pct + 1 - offsets[c]) % 1);
-      await redis.xadd(
-        'iracing:telemetry:live',
-        'MAXLEN',
-        '~',
-        '3600',
-        '*',
-        ...columns({
-          _ts: ts,
-          SessionTime: sessionTime.toFixed(3),
-          SessionNum: 0,
-          SessionState: 4,
-          SessionFlags: 4,
-          PlayerCarIdx: 0,
-          Lap: lapCompleted + 1,
-          LapCompleted: lapCompleted,
-          LapDistPct: pct.toFixed(4),
-          OnPitRoad: onPitRoad,
-          PlayerCarInPitStall: inStall,
-          PitstopActive: inStall,
-          PitSvFuel: Math.max(0, refuelTo - fuel).toFixed(1),
-          Speed: onPitRoad ? 22 : 55 + 10 * Math.sin(pct * 6.28),
-          Gear: onPitRoad ? 2 : 5,
-          RPM: 7200,
-          Throttle: 0.9,
-          Brake: 0,
-          LatAccel: 1.2,
-          LongAccel: 0.4,
-          CamCarIdx: 0,
-          CamGroupNumber: 9,
-          CamCameraNumber: 1,
-          CarIdxLapDistPct: dist.map((d) => Number(d.toFixed(4))),
-          CarIdxTrackSurface: drivers.map(() => 3),
-        }),
-      );
+      if (!playerOut)
+        await redis.xadd(
+          'iracing:telemetry:live',
+          'MAXLEN',
+          '~',
+          '3600',
+          '*',
+          ...columns({
+            _ts: ts,
+            SessionTime: sessionTime.toFixed(3),
+            SessionNum: 0,
+            SessionState: 4,
+            SessionFlags: 4,
+            PlayerCarIdx: 0,
+            IsOnTrack: true,
+            PlayerCarMyIncidentCount: myIncidents,
+            PlayerCarTeamIncidentCount: teamIncidents,
+            PlayerCarDriverIncidentCount: myIncidents,
+            Lap: lapCompleted + 1,
+            LapCompleted: lapCompleted,
+            LapDistPct: pct.toFixed(4),
+            OnPitRoad: onPitRoad,
+            PlayerCarInPitStall: inStall,
+            PitstopActive: inStall,
+            PitSvFuel: Math.max(0, refuelTo - fuel).toFixed(1),
+            Speed: onPitRoad ? 22 : 55 + 10 * Math.sin(pct * 6.28),
+            Gear: onPitRoad ? 2 : 5,
+            RPM: 7200,
+            Throttle: 0.9,
+            Brake: 0,
+            LatAccel: 1.2,
+            LongAccel: 0.4,
+            CamCarIdx: 0,
+            CamGroupNumber: 9,
+            CamCameraNumber: 1,
+            CarIdxLapDistPct: dist.map((d) => Number(d.toFixed(4))),
+            CarIdxTrackSurface: drivers.map(() => 3),
+          }),
+        );
       if (tick % SESSION_EVERY === 0) {
         const lapsRemain = raceTime === null ? Math.max(0, raceLaps - lapCompleted) : 32767;
         const timeRemain = raceTime === null ? 604800 : Math.max(0, raceTime - sessionTime);
@@ -222,7 +267,7 @@ async function main() {
             CarIdxBestLapTime: drivers.map((_, c) => lapTime + c * 0.1),
             CarIdxEstTime: drivers.map(() => lapTime),
             CarIdxF2Time: drivers.map((_, c) => c * 1.5),
-            CarIdxOnPitRoad: drivers.map((_, c) => c === 0 && onPitRoad),
+            CarIdxOnPitRoad: drivers.map((_, c) => (c === 0 ? onPitRoad : carOnPit(c, lap, pct))),
             CarIdxTireCompound: drivers.map(() => 0),
             CarIdxFastRepairsUsed: drivers.map(() => 0),
             PitSvFlags: 0x10 | 0x0f,
@@ -237,7 +282,7 @@ async function main() {
     }
     lapCompleted++;
     console.log(`[sim] lap ${lap} done — fuel ${fuel.toFixed(2)} L${pitting ? ' (pit stop)' : ''}`);
-    if (lap === driverSwapLap) {
+    if (lap === driverSwapLap && yamlLagS === null) {
       // iRacing publishes a session-info update when a team car changes driver.
       Object.assign(drivers[0], swapDriver);
       await redis.xadd('iracing:events:session', '*', 'payload', sessionEvent());
@@ -254,6 +299,7 @@ async function main() {
       _ts: Date.now(),
       SessionTime: sessionTime.toFixed(3),
       SessionNum: 0,
+      PlayerCarIdx: 0,
       LapCompleted: lapCompleted,
       OnPitRoad: false,
     }),

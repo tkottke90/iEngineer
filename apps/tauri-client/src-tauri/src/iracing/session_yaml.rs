@@ -51,6 +51,11 @@ fn as_text(v: Option<&Value>) -> Option<String> {
     as_string(v).map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
+/// A customer id: iRacing uses -1 (pace car) and 0 for "none".
+fn as_user_id(v: Option<&Value>) -> Option<i32> {
+    as_i32(v).filter(|n| *n > 0)
+}
+
 fn as_bool_flag(v: Option<&Value>) -> bool {
     as_u32(v).map(|n| n != 0).unwrap_or(false)
 }
@@ -60,6 +65,7 @@ pub fn parse_session_info(yaml: &str, wall_clock_time: String) -> SessionInfo {
     let unknown = || "unknown".to_string();
 
     let player_car_idx = as_u32(get(&doc, &["DriverInfo", "DriverCarIdx"])).unwrap_or(0);
+    let player_user_id = as_user_id(get(&doc, &["DriverInfo", "DriverUserID"]));
 
     let drivers: Vec<SessionDriver> = get(&doc, &["DriverInfo", "Drivers"])
         .and_then(Value::as_sequence)
@@ -83,6 +89,7 @@ pub fn parse_session_info(yaml: &str, wall_clock_time: String) -> SessionInfo {
                         irating: as_i32(d.get("IRating")),
                         license_string: as_text(d.get("LicString")),
                         license_sub_level: as_i32(d.get("LicSubLevel")),
+                        user_id: as_user_id(d.get("UserID")),
                     })
                 })
                 .collect()
@@ -122,6 +129,7 @@ pub fn parse_session_info(yaml: &str, wall_clock_time: String) -> SessionInfo {
         sub_session_id: as_u32(get(&doc, &["WeekendInfo", "SubSessionID"])).unwrap_or(0),
         fuel_max_ltr: as_f32_lenient(get(&doc, &["DriverInfo", "DriverCarFuelMaxLtr"])),
         max_fuel_pct: as_f32_lenient(get(&doc, &["DriverInfo", "DriverCarMaxFuelPct"])),
+        player_user_id,
         drivers,
         camera_groups,
     }
@@ -141,11 +149,13 @@ WeekendInfo:
  SubSessionID: 7890123
 DriverInfo:
  DriverCarIdx: 1
+ DriverUserID: 841653
  DriverCarFuelMaxLtr: 58.000
  DriverCarMaxFuelPct: 1.000
  Drivers:
  - CarIdx: 0
    UserName: Pace Car
+   UserID: -1
    CarNumber: "0"
    TeamName: Pace Car
    CarClassID: 11
@@ -155,6 +165,7 @@ DriverInfo:
    CarIsPaceCar: 1
  - CarIdx: 1
    UserName: Jane Driver
+   UserID: 841653
    AbbrevName: Driver, J
    IRating: 2350
    LicString: A 3.41
@@ -213,6 +224,16 @@ CameraInfo:
         // The pace car entry has none of them.
         let pace = &s.drivers[0];
         assert_eq!((pace.irating, pace.license_string.as_deref()), (None, None));
+    }
+
+    #[test]
+    fn parses_v1_2_user_ids() {
+        let s = parse_session_info(YAML, "12:00:00".into());
+        assert_eq!(s.player_user_id, Some(841653));
+        assert_eq!(s.drivers[1].user_id, Some(841653));
+        assert_eq!(s.drivers[0].user_id, None, "the pace car's -1 is not a customer id");
+        let none = parse_session_info("DriverInfo:\n DriverUserID: 0\n", "00:00:00".into());
+        assert_eq!(none.player_user_id, None);
     }
 
     /// The player's car name comes from the DriverCarIdx entry, not Drivers[0]

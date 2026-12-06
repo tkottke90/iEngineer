@@ -53,6 +53,7 @@ export async function startPipeline(): Promise<void> {
     persist: (r) => persistence.enqueue(r),
     notify: (reason) => listeners.forEach((l) => l(reason)),
     safetyMarginLaps: envNumber('FUEL_SAFETY_MARGIN_LAPS', 0.5),
+    carSampleIntervalS: envNumber('CAR_SAMPLE_INTERVAL_S', 5),
   });
 
   // Realtime: coalesce pipeline changes into dashboard pushes.
@@ -118,7 +119,11 @@ export async function startPipeline(): Promise<void> {
 
   const stopSampler = startSampler(
     () => getTelemetryState(),
-    (sample) => persistence.enqueue({ kind: 'sample', sample }),
+    (sample) => {
+      const carIdx = getTelemetryState().live?.playerCarIdx;
+      const driverId = carIdx == null ? null : pipeline.cars.occupantId(carIdx);
+      persistence.enqueue({ kind: 'sample', sample: { ...sample, driverId } });
+    },
     envNumber('PERSIST_SAMPLE_HZ', 1),
   );
 
@@ -134,6 +139,8 @@ export async function startPipeline(): Promise<void> {
     60 * 60 * 1000,
   );
   retention.unref?.();
+
+  await pipeline.recover();
 
   try {
     await setupConsumerGroups(commandConn);

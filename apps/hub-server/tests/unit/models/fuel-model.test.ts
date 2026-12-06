@@ -41,7 +41,10 @@ describe('FuelModel', () => {
       tight.onLapCompletion(fuel, fuel - burn, 90, false, false);
       fuel -= burn;
     }
-    tight.setSessionContext({ lapsRemaining: Math.round((45 - 5 * burn) / burn), timeRemaining: null });
+    tight.setSessionContext({
+      lapsRemaining: Math.round((45 - 5 * burn) / burn),
+      timeRemaining: null,
+    });
     const tightSnap = tight.getSnapshot();
     expect(tightSnap.summary.toLowerCase()).to.include('tight');
 
@@ -61,8 +64,8 @@ describe('FuelModel', () => {
     // Inject 2 normal laps + 1 outlap at different burn rate + 1 inlap at different burn rate
     engine.onLapCompletion(45.0, 42.2, 90, false, false); // burn 2.8
     engine.onLapCompletion(42.2, 39.4, 90, false, false); // burn 2.8
-    engine.onLapCompletion(39.4, 30.0, 120, true, false);  // outlap (should be excluded)
-    engine.onLapCompletion(30.0, 20.0, 100, false, true);  // inlap (should be excluded)
+    engine.onLapCompletion(39.4, 30.0, 120, true, false); // outlap (should be excluded)
+    engine.onLapCompletion(30.0, 20.0, 100, false, true); // inlap (should be excluded)
     engine.setSessionContext({ lapsRemaining: 5, timeRemaining: null });
     const snap = engine.getSnapshot();
     // Average should still be ~2.8, not distorted by outlap/inlap

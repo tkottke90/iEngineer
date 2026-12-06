@@ -63,4 +63,29 @@ describe('SessionTracker', () => {
       started: '2:0',
     });
   });
+
+  it('resumes a restored session without opening a new one', () => {
+    const t = new SessionTracker();
+    t.restore({ base: '77', sessionNum: 2, key: '77:2' });
+    expect(t.currentKey).to.equal('77:2');
+    expect(t.identity()).to.deep.equal({ base: '77', sessionNum: 2, key: '77:2' });
+    // The replayed session event and live SessionNum are the same session.
+    expect(t.onSessionEvent(active({ sub_session_id: 77 }))).to.deep.equal({
+      ended: null,
+      started: null,
+    });
+    expect(t.onSessionNum(2)).to.deep.equal({ ended: null, started: null });
+    expect(t.onSessionEvent(active({ sub_session_id: 78 }))).to.deep.equal({
+      ended: '77:2',
+      started: '78:2',
+    });
+  });
+
+  it('has no identity between sessions', () => {
+    const t = new SessionTracker();
+    expect(t.identity()).to.equal(null);
+    t.onSessionEvent(active({ sub_session_id: 1 }));
+    t.onDisconnect();
+    expect(t.identity()).to.equal(null);
+  });
 });

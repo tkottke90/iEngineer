@@ -49,6 +49,8 @@ Consumers must decode by SDK name. Hub code converts to its own camelCase domain
 | Session state | `SessionNum`, `SessionState`, `SessionFlags`, `SessionTime` | live |
 | Camera selection | `CamCarIdx`, `CamGroupNumber`, `CamCameraNumber` | live |
 | Car | `Speed`, `Gear`, `RPM`, `Throttle`, `Brake` | live |
+| Player in the car | `IsOnTrack` (true in the pit stall too; its value after the player leaves the car is unverified) | live |
+| Player and team incidents | `PlayerCarMyIncidentCount`, `PlayerCarTeamIncidentCount`, `PlayerCarDriverIncidentCount` (only the player's car reports them) | live |
 
 Lap boundaries come from the 60 Hz `LapCompleted`. The fuel at a boundary is the latest 15 Hz `FuelLevel`, which is at most ~67 ms old. Measure this against real sessions before promoting any fuel field to the live stream (see `Docs/plans/reset-baseline.md`).
 
@@ -79,12 +81,14 @@ It is emitted whenever iRacing's session-info update counter changes, which can 
   "sub_session_id": 7890123,
   "fuel_max_ltr": 104.0,
   "max_fuel_pct": 1.0,
+  "player_user_id": 841653,
   "drivers": [
     {
       "car_idx": 1, "user_name": "Jane Driver", "car_number": "007", "team_name": "Jane Driver",
       "car_class_id": 4029, "car_class_short_name": "GT3", "car_screen_name": "Porsche 911 GT3 R",
       "is_spectator": false, "is_pace_car": false,
-      "abbrev_name": "Driver, J", "irating": 2350, "license_string": "A 3.41", "license_sub_level": 341
+      "abbrev_name": "Driver, J", "irating": 2350, "license_string": "A 3.41", "license_sub_level": 341,
+      "user_id": 841653
     }
   ],
   "camera_groups": [{ "group_num": 9, "group_name": "TV1" }]
@@ -98,6 +102,11 @@ It is emitted whenever iRacing's session-info update counter changes, which can 
   - `abbrev_name`, `irating`, `license_string` and `license_sub_level` on each driver.
 
   All come from the session YAML and are omitted when iRacing doesn't report them (e.g. pace car, AI). `license_sub_level` is the safety rating × 100 (`341` = 3.41). `license_string` is display-ready.
+- **v1.2 additions (additive, 2026-12):**
+  - `user_id` on each driver: the iRacing customer id (`UserID`), positive only. The pace car's -1 and a missing or 0 id are omitted.
+  - `player_user_id` on the event: `DriverInfo.DriverUserID`, the player's customer id. Omitted when not reported.
+
+  **One entry per car.** In a team event the YAML lists a single `Drivers` entry per `car_idx`, naming the current driver. It lags a driver swap: when a team-mate hands over, the entry still names the previous driver for some time (by the player's recollection under about a minute; not yet measured). The player's own identity in their car is therefore `player_user_id`, not the entry for `player_car_idx`. `CurDriverIncidentCount` and `TeamIncidentCount` in the YAML are -1 for every car but the player's, so the contract does not carry them.
 - When `active` is false, the payload is exactly `{ "active": false, "ts": … }`.
 - `player_car_name` is the player's car (`DriverCarIdx`), not `Drivers[0]`.
 - `car_number` is a string. Leading zeros are significant to iRacing (`"007"` is not `"7"`).
