@@ -21,7 +21,7 @@ If every team-mate runs the Tauri client, the hub could get the rich feed from w
 
 - Authentication or authorisation on Redis. The hub and clients stay on a trusted LAN. The camera opt-in is a local guard, not access control.
 - Multi-view camera UI (tiles, picture-in-picture). The contract allows it; building it is a separate issue.
-- Different teams or different cars in one hub session beyond what per-car engines give for free.
+- A UI for browsing or switching between concurrent sessions. The hub holds them and persists them; the dashboard and overlays show the focus session only (see "Concurrent sessions").
 - Replaying or backfilling data from clients that were offline.
 
 ## Anti-goals
@@ -109,15 +109,12 @@ Event streams (`iracing:events:session`, `iracing:events:connection`) gain `clie
 
 **Per-client session state.** The hub keeps, per `clientId`: `base`, `SessionNum`, `active` and a last-seen time. A client is **live** while its frames or presence are fresh (within a few seconds; the exact value is tuned). Liveness comes from freshness, not only from events, because a crashed client or a dropped network sends no inactive event.
 
-**One identity source.** The session key comes only from the **field publisher's** events and frames. Other clients:
-
-- **join** the session when their base equals the established base;
-- are **ignored for identity** when it differs (they may be in another subsession). Their car-scope and client-scope data is not attributed to this session, and the dashboard shows that the client is in another session.
+**One identity source per session.** Clients are grouped by base. Each group is a **session context** with its own key, and its key comes only from that group's **field publisher's** events and frames (the lease is per subsession, so each group has one). A client's car-scope and client-scope data is recorded under its own group's session key. A client whose base differs from another group's is not ignored: it is a member of a different session context (see "Concurrent sessions").
 
 **What ends a session.**
 
-- A base change or `SessionNum` change reported by the field publisher.
-- No live client reports `active` for the base, for longer than a **grace period** (start at 10 s; tune by measurement). The grace period lets a lease change, or a reconnect that re-sends its session snapshot, pass without a reset.
+- A base change or `SessionNum` change reported by the group's field publisher. The group's context ends and a new one opens under the new key.
+- No live client in the group reports `active` for the base, for longer than a **grace period** (start at 10 s; tune by measurement). The grace period lets a lease change, or a reconnect that re-sends its session snapshot, pass without a reset.
 
 **What does not end a session.**
 
@@ -125,13 +122,18 @@ Event streams (`iracing:events:session`, `iracing:events:connection`) gain `clie
 - A lease handover to another client with the same base.
 - A `SessionNum` seen from a lagging client that disagrees with the field publisher. It is ignored, so a session change does not flap while clients update at different times.
 
-**Before an identity source exists** (hub start, or the lease is momentarily empty), the first client to establish a session is the source, sticky until it is no longer live. This is also the rule step 2 of the build order uses ("ignore all clients but one").
+**Before a group's identity source exists** (hub start, or the lease is momentarily empty), the first client of that base to establish a session is the source, sticky until it is no longer live.
 
-**Only real subsessions.** A shared session needs a `sub_session_id`, or `session_id` as the fallback. The `local-<ts>` base is per client, so two clients can never agree on it. Multi-client operation requires a real session id; offline sessions stay single-client, and a second client in one is ignored for identity.
+**Only real subsessions.** A shared session needs a `sub_session_id`, or `session_id` as the fallback. The `local-<ts>` base is per client, so two clients can never agree on it. Multi-client operation within one session requires a real session id. Offline sessions stay single-client: a second client in one forms its own context.
 
-**Held-session case.** If the only live client is in a base that differs from the established session, the hub holds the established session (for as long as the grace period allows, then ends it by the rule above) and shows a warning. It does not switch sessions because of one client elsewhere. Whether to hold longer is an open question.
+**Concurrent sessions.** The hub accepts data from clients in different sessions and records each under its own session key.
 
-**Contract.** `redis-streams.md` documents the per-client state, the identity source, the grace period and the subsession-scoped lease. `SessionTransition` is unchanged for consumers: `ended` and `started` still describe the hub's session.
+- **Focus session.** The dashboard, overlays, the explorer's live view and camera validation show **one** session, the focus. The focus is the first session context established, sticky until it ends. When it ends, the focus moves to another live context if one exists, otherwise to none. Choosing the focus by hand is a later UI (non-goal here).
+- **Non-focus sessions are recorded, not displayed live.** Their laps, pit stops, stints, occupancy, incidents and `car_samples` are persisted under their own key. They have their own field publisher, per-car engines and car trackers, so the analysis is complete; only the live views skip them. They remain browsable afterwards through the explorer.
+- **Camera.** Camera commands validate against the target client's own session (its groups come from its own session context), not the focus.
+- **Cost.** Today the hub holds one session: `SessionTracker`, `CarTracker`, `SessionProcessor`, `StrategyEngine`, `raceState` and the `TelemetryStore` are singletons, and `hub:session-identity` in Redis is one value. All of them become per-context, keyed by session key, and the identity checkpoint becomes one entry per live context. This is the largest refactor in the document. Phase it: keep a single context at first (the focus), where other bases are held in the live set and not processed, then add contexts.
+
+**Contract.** `redis-streams.md` documents the per-client state, the identity source, the grace period and the subsession-scoped lease. `SessionTransition` gains the session key it applies to, since several can be live. Consumers that show the focus session filter on it.
 
 ### Persistence
 
@@ -189,18 +191,20 @@ Camera state is client scope and is always sent. Camera control is separate and 
 ## Build order
 
 1. **Recorder, at a real team session.** Settle open question 2 in `multi-driver-tracking.md`: what a client publishes when its driver is not in the car, what `IsOnTrack` reads, and whether `PlayerCar*IncidentCount` updates for team-mates. This decides whether the in-car gate works.
-2. **`clientId` end to end and a per-client `TelemetryStore`.** Until the full rule lands, the hub follows the first client to establish a session and ignores the others for identity (see "Session identity and end"). This makes the two-client case safe on its own.
+2. **`clientId` end to end and a per-client `TelemetryStore`.** Until the full rule lands, the hub follows the first client to establish a session and does not process clients in another base (see "Session identity and end"). This makes the two-client case safe on its own.
 3. **Camera targeting and opt-in.** Per-client presence, `targetClientId`, `camera_control_enabled`, the `disabled` outcome. Smallest, most visible change, and it forces the per-client work needed later.
 4. **Scope split and in-car gate in Rust.** Car-scope fields only while in the car.
 5. **Field-publisher lease.**
-6. **Per-car engines and the arbiter**, and the `telemetry_samples` migration. The session identity and end rule is implemented with step 5, because it depends on the field publisher.
+6. **Per-car engines and the arbiter**, and the `telemetry_samples` migration. The session identity and end rule is implemented with step 5, because it depends on the field publisher. Concurrent session contexts (see "Concurrent sessions") are the last part of this step and can ship after it: until then a client in a base other than the focus is held in the live set and not processed.
 
 Steps 2 and 3 are shippable on their own. Step 6 is the bulk of the work.
 
 ## Risks and open questions
 
 - **In-car gate reliability** (step 1). If a client keeps publishing believable but stale car data out of the car, the arbiter cannot tell. The mitigation is a client-side gate plus hub-side freshness, and a measurement.
-- **Grace period and held-session behaviour** are guesses until measured. Too short resets analysis on a lease change; too long delays a real session end.
+- **Grace period** is a guess until measured. Too short resets analysis on a lease change; too long delays a real session end.
+- **Concurrent sessions multiply per-session state** (engines, trackers, Redis checkpoints, persistence queue pressure). The queue is bounded and shared, so a busy second session can crowd out the focus session's samples. Boundary records keep priority, as in `multi-driver-tracking.md`; measure before trusting the sample path.
+- **Focus choice** is first-come, which may not be the session the user cares about. A manual choice is deferred.
 - **`SessionNum` from a client out of the car.** Trusted from the field publisher only. Unverified for other clients (see the recorder in step 1).
 - **Two clients in the same car with both gates open** (for example during a swap in the pit stall). The arbiter needs a tie-break: prefer the client whose `playerUserId` matches the occupant, then the freshest frame.
 - **Clock alignment.** `_ts` is each publisher's wall clock, and clocks may differ across PCs (the camera contract already says so). `SessionTime` aligns frames within a session; `_ts` is for freshness only, and hub receive time is the freshness fallback.
@@ -218,10 +222,10 @@ Steps 2 and 3 are shippable on their own. Step 6 is the bulk of the work.
 - Test strategy: extend the session simulator to run two clients on one car, and test lease failover, hand-over fuel continuity and the opt-in rejection path.
 - Session identity and end scenarios, each a simulator or unit test:
   1. One client sends `active: false` while another is live: no reset.
-  2. A client in a different subsession: ignored for identity, shown as elsewhere, no flip.
+  2. A client in a different subsession: its data is recorded under its own session key, the focus session does not flip, and ending the focus moves the focus to the other live session.
   3. `SessionNum` change with clients lagging each other: one transition, no flap back.
   4. A client stops with no inactive event: it leaves the live set after the freshness window.
   5. A team-mate holds the lease for another subsession: the lease key does not collide.
-  6. Offline (`local-`) session with a second client: the second client is ignored for identity.
+  6. Offline (`local-`) session with a second client: the second client cannot share the base, so it forms its own context.
   7. Lease handover and a reconnect snapshot inside the grace period: no reset.
   8. All clients inactive past the grace period: the session ends once.
