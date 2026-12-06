@@ -136,8 +136,10 @@ These are assumptions I have not confirmed.
 
 1. Whether the YAML lists the current occupant of a team car, or every team driver under one `car_idx`.
 2. How long after a pit exit the occupant changes in the YAML. This sets the swap window.
-3. Whether `PlayerCar*IncidentCount` keeps updating while the player is out of the car.
-4. Whether `CurDriverIncidentCount` in the YAML gives per-driver incidents for other cars.
+3. Whether `PlayerCar*IncidentCount` keeps updating while the player is out of the car. (The variables exist, confirmed from a sample `.ibt`.)
+4. Whether `CurDriverIncidentCount` in the YAML updates for other cars during a session. (The field exists on every `Drivers` entry, confirmed from the same file, with `TeamIncidentCount`.)
+
+A solo `.ibt` (BMW M4 GT3, Daytona, 2026-01-16) already confirmed that every `Drivers` entry has its own `UserID`, and that `DriverInfo` carries `DriverUserID` (the source for `player_user_id`). AI drivers get synthetic ids (9700 and up). It cannot answer 1 or 2: it is not a team session, the file holds one YAML snapshot (`sessionInfoUpdate` is 0), and it has no `CarIdx*` arrays, only the player's car.
 
 ## Left to the builder
 
