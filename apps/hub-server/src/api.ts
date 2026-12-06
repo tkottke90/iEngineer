@@ -1,7 +1,6 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Hono } from 'hono';
-import type { MiddlewareHandler } from 'hono';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { getSnapshot } from './state/race-state.js';
 import { createCommandConnection } from './redis/client.js';
@@ -11,8 +10,6 @@ import { getRuntime } from './server/runtime.js';
 import { readSample } from './overlays/data-feed.js';
 import { registerOverlayRoutes } from './overlays/routes.js';
 import { getOverlayRenderer } from './overlays/render.js';
-import { isEditorRequest } from './auth/editor-request.js';
-import { editorSecret } from './auth/secret.js';
 import { OVERLAY_ASSETS } from './overlays/static-assets.js';
 import { getPreviewStore } from './overlays/previews.js';
 import { isOverlayError } from './overlays/files.js';
@@ -73,14 +70,6 @@ app.get('/o/_data', (c) => {
   return c.body(res.body, 200, { 'Content-Type': 'application/json; charset=utf-8' });
 });
 
-// Editor-only HTTP endpoints (binary uploads) need the same secret cookie as
-// the /overlays pages.
-app.use('/api/overlays/*', async (c, next) => {
-  if (!editorSecret()) return c.json({ error: 'Editing is disabled: set HUB_SECRET' }, 403);
-  if (!isEditorRequest(c)) return c.json({ error: 'Sign in to the overlay editor first' }, 401);
-  await next();
-});
-
 registerOverlayRoutes(app, {
   store: () => getRuntime()?.overlays,
   renderer: getOverlayRenderer(),
@@ -120,16 +109,6 @@ app.post('/api/overlays/:slug/files', async (c) => {
   return c.json({ saved });
 });
 
-// Metric results are open like the dashboard; creating, editing and deleting
-// definitions needs the editor secret.
-const gateMetricWrites: MiddlewareHandler = async (c, next) => {
-  if (c.req.method === 'GET') return next();
-  if (!editorSecret()) return c.json({ error: 'Editing is disabled: set HUB_SECRET' }, 403);
-  if (!isEditorRequest(c)) return c.json({ error: 'Sign in to the editor first' }, 401);
-  await next();
-};
-app.use('/api/metrics', gateMetricWrites);
-app.use('/api/metrics/*', gateMetricWrites);
 registerMetricsRoutes(app, {
   readPool: getMetricsPool,
   writePool: getPool,

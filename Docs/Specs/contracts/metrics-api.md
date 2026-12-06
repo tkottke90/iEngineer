@@ -5,7 +5,7 @@
 **Consumers:** the `/metrics` pages, and scripts. Overlays do not consume it yet (deferred, see `Docs/Specs/configurable-metrics.md`).
 **Design:** `Docs/Specs/configurable-metrics.md`.
 
-Reads are open like the dashboard. Writes (`POST`, `PUT`, `DELETE`) need the editor cookie, as `/api/overlays/*` does: `403` when `HUB_SECRET` is not set, `401` when the cookie is missing.
+Reads and writes (`POST`, `PUT`, `DELETE`) are unauthenticated and LAN-only until RBAC lands.
 
 ## Definition
 

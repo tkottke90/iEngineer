@@ -34,7 +34,7 @@ Endurance teams measure drivers and cars in ways that change from race to race: 
 ## Constraints
 
 - PostgreSQL is never on the live path (`AGENTS.md`). Evaluation is on request only, with a statement timeout, on a path separate from the persistence queue. A database outage returns an error to the metrics API and nothing else.
-- hono-preact: colocated `*.server.ts` loaders and actions, Preact pages, routes in `src/routes.ts`. `requireEditor` gates the management routes; evaluation reads are open like the dashboard (see API and UI).
+- hono-preact: colocated `*.server.ts` loaders and actions, Preact pages, routes in `src/routes.ts`. Management and evaluation reads are both unauthenticated for now (see API and UI).
 - Migrations are new numbered files; never edit an applied one (next is `007`).
 - Rust is the source of truth for Redis-bound payloads. This design adds no Redis payload, so no Rust change is needed (`SessionDriver` already carries `car_class_id` and `car_class_short_name`).
 - Comments only for non-obvious why; delete removed features outright; validate at boundaries.
@@ -119,7 +119,7 @@ Migration `007_metrics.sql`: `metrics` (`id`, `name` unique, `description`, `def
 
 hono-preact loaders and actions, no separate framework:
 
-- Management (create, edit, delete, clone) is gated by `requireEditor`; the results view and evaluation reads are open like the dashboard, so team members without the editor secret can read metrics during a race. Definitions are validated, so reads are safe.
+- Management (create, edit, delete, clone) is unauthenticated until RBAC lands, like the results view and evaluation reads. Definitions are validated, so reads are safe.
 - Metrics page (`/metrics`): list and manage definitions; validation errors shown per field.
 - Results view: pick a session (the live one by default, or a past one), a car or driver and a metric, or a table of one metric across all cars of a session (a UI loop over the evaluator). Live use polls on request; there is no push and no background job.
 - A JSON endpoint under `/api/metrics` for evaluation, so scripts and a later overlay evaluator can use it.

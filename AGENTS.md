@@ -58,7 +58,7 @@ Project specifics:
   - Overlay routes live under the fixed `/o/` prefix; `_`-prefixed names are system routes, and slugs and paths can never start with `_`.
   - `overlays/filters.js` is the one filter implementation, imported by the server renderer and served to the browser runtime. Change filters there only.
   - The field catalogue in `packages/types/src/overlay-fields.ts` must match what `context-builder.ts` produces (a unit test checks). After changing it, run `npm run overlays:fields-doc`; CI fails on drift.
-  - `auth/guard.ts` is imported by `routes.ts`, so it reaches the client bundle: keep it free of server-only imports and load `auth/editor-request.ts` lazily.
+  - The editor, upload endpoint and metric definition API are unauthenticated by design until RBAC lands (`Docs/plans/remove-editor-auth-design.md`). Keep the hub on a trusted LAN: overlay writers run template code on it.
   - Match overlay errors with `isOverlayError` / `isRenderError`, never `instanceof`: after a dev SSR reload the `globalThis`-anchored store and renderer throw classes from the old module.
   - Render Nunjucks with the callback API. The synchronous API throws include errors out of its task queue and crashes the process.
 - Multi-driver tracking (`src/cars/`, design in `Docs/Specs/multi-driver-tracking.md`):
