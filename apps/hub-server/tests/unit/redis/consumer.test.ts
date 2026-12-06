@@ -152,4 +152,36 @@ describe('Redis Consumer infrastructure', () => {
     ]);
     expect(delivered).to.deep.equal(['after-recreate']);
   });
+
+  it('seeds the newest event of each client, oldest first', async () => {
+    const seen: string[] = [];
+    const entries = [
+      ['4-0', ['payload', '{"active":true,"client_id":"B","n":4}']],
+      ['3-0', ['payload', '{"active":true,"client_id":"A","n":3}']],
+      ['2-0', ['payload', '{"active":true,"client_id":"B","n":2}']],
+      ['1-0', ['payload', '{"active":true,"n":1}']],
+    ];
+    const abort = { aborted: false };
+    const loopConn = {
+      xreadgroup: async () => {
+        abort.aborted = true;
+        return null;
+      },
+      disconnect: () => {},
+    };
+    const { streamConsumerLoop } = await import('../../../src/redis/consumer.js');
+    await streamConsumerLoop(
+      { duplicate: () => loopConn } as any,
+      { xrevrange: async () => entries, xack: async () => 1 } as any,
+      {
+        live: () => {},
+        session: () => {},
+        sessionEvent: (p) => {
+          seen.push(JSON.parse(p).n);
+        },
+      } as any,
+      abort,
+    );
+    expect(seen).to.deep.equal([1, 3, 4]);
+  });
 });

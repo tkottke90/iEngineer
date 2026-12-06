@@ -6,7 +6,20 @@ import type { LiveFrame, SessionEvent, SessionFrame } from '@iracing-engineer/ty
  * here when they need both. In-memory only — the live path never waits on
  * Redis or PostgreSQL.
  */
+/** What one client last sent. The singleton fields below mirror the accepted client. */
+export interface ClientTelemetry {
+  live: LiveFrame | null;
+  liveReceivedAt: number | null;
+  session: SessionFrame | null;
+  sessionReceivedAt: number | null;
+  sessionInfo: SessionEvent | null;
+  iracingConnected: boolean | null;
+  /** Hub clock of the last entry of any kind from this client. */
+  lastSeen: number;
+}
+
 export interface TelemetryStoreState {
+  clients: Map<string, ClientTelemetry>;
   iracingConnected: boolean | null;
   connectionChangedAt: number | null;
   sessionInfo: SessionEvent | null;
@@ -22,6 +35,7 @@ type G = typeof globalThis & { [KEY]?: TelemetryStoreState };
 
 function initial(): TelemetryStoreState {
   return {
+    clients: new Map(),
     iracingConnected: null,
     connectionChangedAt: null,
     sessionInfo: null,
@@ -43,6 +57,25 @@ function store(): TelemetryStoreState {
 
 export function getTelemetryState(): Readonly<TelemetryStoreState> {
   return store();
+}
+
+/** Latest entries per client, whether or not the pipeline accepted that client. */
+export function recordClient(
+  clientId: string,
+  patch: Partial<Omit<ClientTelemetry, 'lastSeen'>>,
+  receivedAt = Date.now(),
+): void {
+  const clients = store().clients;
+  const existing = clients.get(clientId) ?? {
+    live: null,
+    liveReceivedAt: null,
+    session: null,
+    sessionReceivedAt: null,
+    sessionInfo: null,
+    iracingConnected: null,
+    lastSeen: receivedAt,
+  };
+  clients.set(clientId, { ...existing, ...patch, lastSeen: receivedAt });
 }
 
 export function setLive(frame: LiveFrame, receivedAt = Date.now()): void {

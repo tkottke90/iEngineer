@@ -126,8 +126,8 @@ fn telemetry_value_to_string(v: &TelemetryValue) -> String {
     }
 }
 
-fn session_event_payload(session: &Option<SessionInfo>) -> SessionEventPayload {
-    SessionEventPayload::from_session(session, unix_ms())
+fn session_event_payload(session: &Option<SessionInfo>, client_id: &str) -> SessionEventPayload {
+    SessionEventPayload::from_session(session, unix_ms(), client_id)
 }
 
 // Returns true on the first tick where session becomes inactive (should log); false thereafter.
@@ -155,13 +155,14 @@ pub async fn publish_snapshot(
             let conn_payload = ConnectionEventPayload {
                 status: IracingConnectionState::Disconnected,
                 ts: unix_ms(),
+                client_id: publisher.client_id().to_string(),
             };
             let conn_json = serde_json::to_string(&conn_payload)?;
             publisher
                 .publish_event(CONN_EVENT_STREAM, &conn_json)
                 .await?;
 
-            let sess_payload = session_event_payload(&None);
+            let sess_payload = session_event_payload(&None, publisher.client_id());
             let sess_json = serde_json::to_string(&sess_payload)?;
             publisher
                 .publish_event(SESSION_EVENT_STREAM, &sess_json)
@@ -176,6 +177,7 @@ pub async fn publish_snapshot(
                     let conn_payload = ConnectionEventPayload {
                         status: IracingConnectionState::Disconnected,
                         ts: unix_ms(),
+                        client_id: publisher.client_id().to_string(),
                     };
                     let conn_json = serde_json::to_string(&conn_payload)?;
                     publisher
@@ -188,13 +190,14 @@ pub async fn publish_snapshot(
                     let conn_payload = ConnectionEventPayload {
                         status: IracingConnectionState::Connected,
                         ts: unix_ms(),
+                        client_id: publisher.client_id().to_string(),
                     };
                     let conn_json = serde_json::to_string(&conn_payload)?;
                     publisher
                         .publish_event(CONN_EVENT_STREAM, &conn_json)
                         .await?;
 
-                    let sess_payload = session_event_payload(current_session);
+                    let sess_payload = session_event_payload(current_session, publisher.client_id());
                     let sess_json = serde_json::to_string(&sess_payload)?;
                     publisher
                         .publish_event(SESSION_EVENT_STREAM, &sess_json)
@@ -246,7 +249,14 @@ pub async fn spawn_publisher_task(handle: AppHandle) {
         };
         set_status(&handle, "connecting", &url, attempt, last_error.clone());
 
-        let mut publisher = match RedisPublisher::new(&url).await {
+        let client_id = handle
+            .state::<AppState>()
+            .config
+            .lock()
+            .unwrap()
+            .client_id
+            .clone();
+        let mut publisher = match RedisPublisher::new(&url, client_id).await {
             Ok(p) => {
                 info!("redis publisher connected: {}", url);
                 attempt = 0;
@@ -323,7 +333,7 @@ pub async fn spawn_publisher_task(handle: AppHandle) {
                     if session_update != last_sdk_session_update {
                         last_sdk_session_update = session_update;
                         let current_session = handle.state::<AppState>().current_session.lock().unwrap().clone();
-                        let payload = session_event_payload(&current_session);
+                        let payload = session_event_payload(&current_session, publisher.client_id());
                         match serde_json::to_string(&payload) {
                             Ok(json) => {
                                 if let Err(e) = publisher.publish_event(SESSION_EVENT_STREAM, &json).await {
@@ -351,8 +361,15 @@ pub async fn spawn_publisher_task(handle: AppHandle) {
 
                     // Build live + session-rate vecs
                     let ts_str = unix_ms().to_string();
-                    let mut live_fields: Vec<(String, String)> = vec![("_ts".to_string(), ts_str.clone())];
-                    let mut session_fields: Vec<(String, String)> = vec![("_ts".to_string(), ts_str)];
+                    let client_str = publisher.client_id().to_string();
+                    let mut live_fields: Vec<(String, String)> = vec![
+                        ("_ts".to_string(), ts_str.clone()),
+                        ("_client".to_string(), client_str.clone()),
+                    ];
+                    let mut session_fields: Vec<(String, String)> = vec![
+                        ("_ts".to_string(), ts_str),
+                        ("_client".to_string(), client_str),
+                    ];
 
                     for f in &fields {
                         let val = telemetry_value_to_string(&f.value);
@@ -424,7 +441,7 @@ mod tests {
     const REDIS_URL: &str = "redis://localhost:6379";
 
     async fn test_publisher() -> (RedisPublisher, redis::aio::MultiplexedConnection) {
-        let pub_ = RedisPublisher::new(REDIS_URL)
+        let pub_ = RedisPublisher::new(REDIS_URL, "test-client".into())
             .await
             .expect("Redis must be running for integration tests");
         let client = redis::Client::open(REDIS_URL).unwrap();
@@ -470,6 +487,7 @@ mod tests {
         let payload = ConnectionEventPayload {
             status: IracingConnectionState::Connected,
             ts: 1719619200000,
+            client_id: "test-client".into(),
         };
         let json = serde_json::to_string(&payload).unwrap();
         pub_.publish_event(CONN_EVENT_STREAM, &json).await.unwrap();
@@ -478,6 +496,7 @@ mod tests {
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0]["status"], "Connected");
         assert!(entries[0]["ts"].is_number());
+        assert_eq!(entries[0]["client_id"], "test-client");
     }
 
     // ── T011: FR-009 path (a) — iRacing disconnects → both events ────────────

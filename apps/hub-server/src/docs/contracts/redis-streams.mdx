@@ -81,3 +81,7 @@ redis-cli XRANGE iracing:telemetry:live - + COUNT 20
 ```bash
 redis-cli XRANGE iracing:telemetry:session <last-id> + COUNT 100
 ```
+
+## Several Clients
+
+Every telemetry entry carries `_client` and every event payload carries `client_id`, the publishing client's id. Until multi-client analysis lands, the hub follows the first client to send (an accepted client silent for 5 s gives way to the next) and only records the others. See `Docs/Specs/contracts/redis-streams.md`.

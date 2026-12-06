@@ -27,6 +27,7 @@ XADD iracing:telemetry:live MAXLEN ~ 3600 * _ts 1733400000123 Speed 42.37 Gear 4
 | Field | Encoding |
 | --- | --- |
 | `_ts` | Publisher wall clock, Unix ms, decimal string |
+| `_client` | The publishing client's id (`AppConfig.client_id`, a UUID). Absent from a client that predates it; the hub then treats the entries as one legacy client. A decoder must read it as a string even if it looks numeric. |
 | `<SdkName>` | The iRacing variable name **exactly as the SDK names it** (PascalCase, e.g. `FuelLevel`, `CarIdxLapCompleted`, `LapDeltaToBestLap`) |
 | Numbers | Decimal string (`"42.37"`, `"-1"`) |
 | Booleans | `"true"` / `"false"` |
@@ -107,7 +108,8 @@ It is emitted whenever iRacing's session-info update counter changes, which can 
   - `player_user_id` on the event: `DriverInfo.DriverUserID`, the player's customer id. Omitted when not reported.
 
   **One entry per car.** In a team event the YAML lists a single `Drivers` entry per `car_idx`, naming the current driver. It lags a driver swap: when a team-mate hands over, the entry still names the previous driver for some time (by the player's recollection under about a minute; not yet measured). The player's own identity in their car is therefore `player_user_id`, not the entry for `player_car_idx`. `CurDriverIncidentCount` and `TeamIncidentCount` in the YAML are -1 for every car but the player's, so the contract does not carry them.
-- When `active` is false, the payload is exactly `{ "active": false, "ts": … }`.
+- **v1.3 addition (additive):** `client_id` on both event payloads, the publishing client's id. Every event of a client carries it, including the inactive one.
+- When `active` is false, the payload is exactly `{ "active": false, "ts": …, "client_id": … }`.
 - `player_car_name` is the player's car (`DriverCarIdx`), not `Drivers[0]`.
 - `car_number` is a string. Leading zeros are significant to iRacing (`"007"` is not `"7"`).
 - Camera group numbers are only valid for the current session. Never hard-code them.
@@ -128,6 +130,17 @@ SessionNum = latest live `SessionNum` (0 until the first live frame)
 - Repeated session events with the same base do not create a new session.
 - A change of base, a change of `SessionNum` (practice → qualify → race), `active: false`, or an iRacing disconnect ends the current session. Per-session analysis state is then reset.
 - **Freshness:** for any value, `ageMs = now − _ts` of the frame it came from. The hub publishes ages, not just values, so the UI can show stale data.
+
+## Several clients
+
+More than one client can publish into the same streams. Entries are told apart by `_client` (telemetry) and `client_id` (events). This is the first step of `Docs/Specs/multi-client-telemetry.md`; the rest of that design is not implemented yet.
+
+Until it is, the hub follows **one client at a time**:
+
+- The first client to send is accepted and stays accepted. Its entries drive the session, analysis and persistence.
+- Every other client's latest entries are recorded in the hub's per-client store and nothing else. Its inactive or disconnect event does not end the session.
+- An accepted client silent for 5 s gives way to the next client that sends, with no reset of session state.
+- After a restart, the hub seeds from the newest event of each client, not only the newest event overall.
 
 ## Publisher guarantees
 

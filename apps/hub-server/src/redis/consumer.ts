@@ -131,6 +131,20 @@ export interface StreamHandlers {
   connectionEvent?: Callback;
 }
 
+/** How many recent entries to scan for the latest one per client. */
+const SEED_SCAN = 20;
+
+function payloadClient(payload: string): string {
+  try {
+    const id = (JSON.parse(payload) as { client_id?: unknown }).client_id;
+    return typeof id === 'string' ? id : '';
+  } catch {
+    return '';
+  }
+}
+
+// Replays the newest entry of each client, oldest first, so the baseline after
+// a restart does not depend on whichever client happened to write last.
 async function seedLatest(
   commandConn: Redis,
   stream: string,
@@ -138,10 +152,17 @@ async function seedLatest(
 ): Promise<void> {
   if (!cb) return;
   try {
-    const seed = await (commandConn as any).xrevrange(stream, '+', '-', 'COUNT', 1);
-    if (Array.isArray(seed) && seed.length > 0) {
-      for (const e of parseEntries(seed)) await cb(e.payload, e.id);
+    const seed = await (commandConn as any).xrevrange(stream, '+', '-', 'COUNT', SEED_SCAN);
+    if (!Array.isArray(seed) || seed.length === 0) return;
+    const seen = new Set<string>();
+    const latest: Array<{ id: string; payload: string }> = [];
+    for (const e of parseEntries(seed)) {
+      const client = payloadClient(e.payload);
+      if (seen.has(client)) continue;
+      seen.add(client);
+      latest.push(e);
     }
+    for (const e of latest.reverse()) await cb(e.payload, e.id);
   } catch {
     // Stream doesn't exist yet — nothing to seed.
   }

@@ -9,13 +9,19 @@ const EVENT_MAXLEN: u64 = 100;
 
 pub struct RedisPublisher {
     conn: MultiplexedConnection,
+    client_id: String,
 }
 
 impl RedisPublisher {
-    pub async fn new(redis_url: &str) -> Result<Self> {
+    pub async fn new(redis_url: &str, client_id: String) -> Result<Self> {
         let client = redis::Client::open(redis_url)?;
         let conn = client.get_multiplexed_async_connection().await?;
-        Ok(Self { conn })
+        Ok(Self { conn, client_id })
+    }
+
+    /// The id stamped on every entry this publisher writes.
+    pub fn client_id(&self) -> &str {
+        &self.client_id
     }
 
     pub async fn publish_live(&mut self, fields: Vec<(&str, &str)>) -> Result<()> {

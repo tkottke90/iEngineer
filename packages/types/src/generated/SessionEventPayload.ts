@@ -13,7 +13,11 @@ export type SessionEventPayload = { active: boolean,
 /**
  * Unix epoch milliseconds.
  */
-ts: number, track_name?: string, 
+ts: number, 
+/**
+ * The publishing client (`AppConfig.client_id`).
+ */
+client_id: string, track_name?: string, 
 /**
  * v1.1 — WeekendInfo.TrackDisplayName.
  */

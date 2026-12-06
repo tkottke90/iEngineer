@@ -115,4 +115,13 @@ describe('telemetry decode (wire contract)', () => {
     expect(parseRawFrame('not json')).to.equal(null);
     expect(parseRawFrame('42')).to.equal(null);
   });
+
+  it('decodes the publishing client, whether the id stays a string or looks numeric', () => {
+    const [a] = parseEntries(entry({ _ts: '1', _client: 'c0ffee-1' }));
+    const [b] = parseEntries(entry({ _ts: '1', _client: '12345' }));
+    const [c] = parseEntries(entry({ _ts: '1' }));
+    expect(toLiveFrame(parseRawFrame(a.payload)!).clientId).to.equal('c0ffee-1');
+    expect(toSessionFrame(parseRawFrame(b.payload)!).clientId).to.equal('12345');
+    expect(toLiveFrame(parseRawFrame(c.payload)!).clientId).to.equal(null);
+  });
 });
