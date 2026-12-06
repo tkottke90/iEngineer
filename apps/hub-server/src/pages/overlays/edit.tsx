@@ -18,6 +18,65 @@ const NEW_FILE_CONTENT: Record<string, string> = {
 
 type Result<T> = EditorResult<T> | undefined;
 
+const SPLIT_KEY = 'iengineer.overlayEditor.split';
+const clampSplit = (r: number) => Math.min(0.85, Math.max(0.15, r));
+
+/**
+ * Editor/panel split as a fraction of the column height, dragged with the
+ * pointer or the arrow keys and remembered in this browser.
+ */
+function useSplit(initial = 0.5) {
+  const [ratio, setRatio] = useState(initial);
+  const column = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    try {
+      const stored = Number(localStorage.getItem(SPLIT_KEY));
+      if (stored) setRatio(clampSplit(stored));
+    } catch {
+      // Storage unavailable: keep the default.
+    }
+  }, []);
+  const persist = (r: number) => {
+    try {
+      localStorage.setItem(SPLIT_KEY, String(r));
+    } catch {
+      // Not remembered; the split still applies.
+    }
+  };
+  const onPointerDown = (e: PointerEvent) => {
+    const el = column.current;
+    if (!el || e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget as HTMLElement;
+    // Capture keeps the drag going over the preview iframe.
+    handle.setPointerCapture(e.pointerId);
+    const rect = el.getBoundingClientRect();
+    let last = ratio;
+    const move = (ev: PointerEvent) => {
+      last = clampSplit((ev.clientY - rect.top) / rect.height);
+      setRatio(last);
+    };
+    const end = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', end);
+      handle.removeEventListener('pointercancel', end);
+      persist(last);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    const step = e.key === 'ArrowUp' ? -0.05 : e.key === 'ArrowDown' ? 0.05 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const next = clampSplit(ratio + step);
+    setRatio(next);
+    persist(next);
+  };
+  return { ratio, column, onPointerDown, onKeyDown };
+}
+
 /** Unwrap an action call: `{ ok: true, data }` or a user-facing error string. */
 function unwrap<T>(r: { ok: true; data: unknown } | { ok: false; error: Error }): EditorResult<T> {
   if (!r.ok) return { ok: false, code: 'request', error: r.error.message };
@@ -142,6 +201,7 @@ function Editor({ data }: { data: EditorData }) {
   });
   const editor = useRef<EditorHandle | null>(null);
   const upload = useRef<HTMLInputElement>(null);
+  const split = useSplit();
 
   const save = useAction(serverActions.saveFile);
   const rename = useAction(serverActions.renameFile);
@@ -378,77 +438,105 @@ function Editor({ data }: { data: EditorData }) {
           </div>
         </nav>
 
-        <section class="editor__code" aria-label={`Editing ${current?.path ?? ''}`}>
-          {current?.text ? (
-            <CodeEditor
-              key={`${meta.slug}/${current.path}`}
-              path={current.path}
-              value={drafts[current.path] ?? current.content ?? ''}
-              onChange={(v) => setDrafts((d) => ({ ...d, [current.path]: v }))}
-              onSave={() => void saveFile(current.path)}
-              onReady={(h) => (editor.current = h)}
-            />
-          ) : current ? (
-            <div class="editor__binary">
-              <p>
-                {current.path} — {current.contentType}, {(current.size / 1024).toFixed(1)} KB
-              </p>
-              {current.contentType.startsWith('image/') && (
-                <img src={`/o/${meta.slug}/${current.path}?v=${current.etag}`} alt={current.path} />
-              )}
-            </div>
-          ) : null}
-        </section>
+        <div class="editor__main" ref={split.column}>
+          <section
+            class="editor__code"
+            aria-label={`Editing ${current?.path ?? ''}`}
+            style={{ flexBasis: `${split.ratio * 100}%` }}
+          >
+            {current?.text ? (
+              <CodeEditor
+                key={`${meta.slug}/${current.path}`}
+                path={current.path}
+                value={drafts[current.path] ?? current.content ?? ''}
+                onChange={(v) => setDrafts((d) => ({ ...d, [current.path]: v }))}
+                onSave={() => void saveFile(current.path)}
+                onReady={(h) => (editor.current = h)}
+              />
+            ) : current ? (
+              <div class="editor__binary">
+                <p>
+                  {current.path} — {current.contentType}, {(current.size / 1024).toFixed(1)} KB
+                </p>
+                {current.contentType.startsWith('image/') && (
+                  <img
+                    src={`/o/${meta.slug}/${current.path}?v=${current.etag}`}
+                    alt={current.path}
+                  />
+                )}
+              </div>
+            ) : null}
+          </section>
 
-        <aside class="editor__side">
-          <div class="tabs" role="tablist">
-            {(['preview', 'fields', 'settings'] as const).map((p) => (
+          <div
+            class="editor__divider"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Resize editor and preview"
+            aria-valuemin={15}
+            aria-valuemax={85}
+            aria-valuenow={Math.round(split.ratio * 100)}
+            tabIndex={0}
+            onPointerDown={split.onPointerDown}
+            onKeyDown={split.onKeyDown}
+          />
+
+          <aside class="editor__side">
+            <div class="tabs" role="tablist">
+              {(['preview', 'fields', 'settings'] as const).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  role="tab"
+                  aria-selected={panel === p}
+                  class={`btn${panel === p ? ' btn--active' : ''}`}
+                  onClick={() => setPanel(p)}
+                >
+                  {p === 'preview' ? 'Preview' : p === 'fields' ? 'Fields' : 'Settings'}
+                </button>
+              ))}
+            </div>
+            {err && (
               <button
-                key={p}
                 type="button"
-                role="tab"
-                aria-selected={panel === p}
-                class={`btn${panel === p ? ' btn--active' : ''}`}
-                onClick={() => setPanel(p)}
+                class="banner banner--bad editor__error"
+                onClick={() => {
+                  if (err.file && saved.has(err.file)) setActive(err.file);
+                  if (err.line !== null)
+                    setTimeout(() => editor.current?.jump(err.line!, err.column), 50);
+                }}
               >
-                {p === 'preview' ? 'Preview' : p === 'fields' ? 'Fields' : 'Settings'}
+                Template error in {err.file ?? 'template'}
+                {err.line !== null ? `:${err.line}:${err.column}` : ''} — {err.message}
               </button>
-            ))}
-          </div>
-          {err && (
-            <button
-              type="button"
-              class="banner banner--bad editor__error"
-              onClick={() => {
-                if (err.file && saved.has(err.file)) setActive(err.file);
-                if (err.line !== null)
-                  setTimeout(() => editor.current?.jump(err.line!, err.column), 50);
-              }}
-            >
-              Template error in {err.file ?? 'template'}
-              {err.line !== null ? `:${err.line}:${err.column}` : ''} — {err.message}
-            </button>
-          )}
-          <div hidden={panel !== 'preview'}>
-            <PreviewPane
-              url={preview.url}
-              revision={preview.rev}
-              width={meta.width}
-              height={meta.height}
-            />
-          </div>
-          {panel === 'fields' && <FieldReference onInsert={(t) => editor.current?.insert(t)} />}
-          {panel === 'settings' && (
-            <Settings
-              meta={meta}
-              onSaved={(m) => {
-                if (m.slug !== meta.slug) window.location.assign(`/overlays/${m.slug}`);
-                else setMeta(m);
-              }}
-              onDeleted={() => window.location.assign('/overlays')}
-            />
-          )}
-        </aside>
+            )}
+            <div class="editor__panel" hidden={panel !== 'preview'}>
+              <PreviewPane
+                url={preview.url}
+                revision={preview.rev}
+                width={meta.width}
+                height={meta.height}
+              />
+            </div>
+            {panel === 'fields' && (
+              <div class="editor__panel">
+                <FieldReference onInsert={(t) => editor.current?.insert(t)} />
+              </div>
+            )}
+            {panel === 'settings' && (
+              <div class="editor__panel editor__panel--scroll">
+                <Settings
+                  meta={meta}
+                  onSaved={(m) => {
+                    if (m.slug !== meta.slug) window.location.assign(`/overlays/${m.slug}`);
+                    else setMeta(m);
+                  }}
+                  onDeleted={() => window.location.assign('/overlays')}
+                />
+              </div>
+            )}
+          </aside>
+        </div>
       </div>
     </div>
   );

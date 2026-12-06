@@ -7,7 +7,13 @@ import { OverlayError, kindOf } from '../../../src/overlays/files.js';
 import { OverlayRenderer } from '../../../src/overlays/render.js';
 import type { OverlayBundle } from '../../../src/overlays/store.js';
 import { sampleContext } from '../../../src/overlays/sample.js';
-import { snippetFor, valueAt } from '../../../src/overlays/ui/field-reference.js';
+import {
+  buildFieldTree,
+  loopFor,
+  snippetFor,
+  valueAt,
+  type FieldNode,
+} from '../../../src/overlays/ui/field-reference.js';
 import { slugify } from '../../../src/pages/overlays/list.js';
 
 function bundle(files: Record<string, string>): OverlayBundle {
@@ -117,5 +123,27 @@ describe('editor helpers', () => {
     expect(valueAt(ctx, 'standings[].name')).to.equal('Jane Driver');
     for (const f of OVERLAY_FIELDS) expect(valueAt(ctx, f.path), f.path).to.not.equal(undefined);
     expect(valueAt(null, 'player.name')).to.equal(null);
+  });
+
+  it('nests the catalogue into a tree with every field exactly once', () => {
+    const tree = buildFieldTree(OVERLAY_FIELDS);
+    const walk = (nodes: FieldNode[]): string[] =>
+      nodes.flatMap((n) => [n.field.path, ...walk(n.children)]);
+    expect(walk(tree).sort()).to.deep.equal(OVERLAY_FIELDS.map((f) => f.path).sort());
+    expect(tree.map((n) => n.name)).to.include.members(['meta', 'player', 'standings[]']);
+
+    const standings = tree.find((n) => n.field.path === 'standings')!;
+    expect(standings.children.map((c) => c.name)).to.include('name');
+    const battles = tree.find((n) => n.field.path === 'battles')!;
+    const ahead = battles.children.find((c) => c.name === 'ahead')!;
+    expect(ahead.children.find((c) => c.name === 'iRating')?.field.path).to.equal(
+      'battles[].ahead.iRating',
+    );
+    const camera = tree.find((n) => n.field.path === 'camera')!;
+    expect(camera.children.find((c) => c.name === 'driver')?.children.length).to.be.greaterThan(5);
+  });
+
+  it('inserts an empty loop for an array branch', () => {
+    expect(loopFor('standings')).to.equal('{% for d in standings %}\n  {{ d }}\n{% endfor %}');
   });
 });

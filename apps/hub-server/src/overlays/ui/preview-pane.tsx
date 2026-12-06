@@ -22,24 +22,27 @@ const SIZES = [
  * Sandboxed live preview. `sandbox="allow-scripts"` without allow-same-origin:
  * template code runs with an opaque origin, so it cannot call hub actions or
  * read the editor. The frame is rendered at the overlay's real size and
- * scaled to fit the pane.
+ * scaled to fit inside the stage, which fills the panel.
  */
 export function PreviewPane({ url, revision, width, height }: Props) {
   const [source, setSource] = useState<DataSource>('live');
   const [bg, setBg] = useState<Background>('checker');
   const [size, setSize] = useState<(typeof SIZES)[number]['id']>('overlay');
   const box = useRef<HTMLDivElement>(null);
-  const [boxWidth, setBoxWidth] = useState(600);
+  const [boxSize, setBoxSize] = useState({ width: 600, height: 340 });
 
   useEffect(() => {
     if (!box.current || typeof ResizeObserver === 'undefined') return;
     let frame = 0;
-    // Resizing the stage height inside the observer callback would re-trigger
-    // it in the same frame; apply the new width on the next frame instead.
+    // Apply the new size on the next frame: re-rendering inside the observer
+    // callback can re-trigger it in the same frame.
     const ro = new ResizeObserver(([e]) => {
       cancelAnimationFrame(frame);
+      const { width, height } = e.contentRect;
       frame = requestAnimationFrame(() =>
-        setBoxWidth((w) => (Math.abs(w - e.contentRect.width) < 1 ? w : e.contentRect.width)),
+        setBoxSize((s) =>
+          Math.abs(s.width - width) < 1 && Math.abs(s.height - height) < 1 ? s : { width, height },
+        ),
       );
     });
     ro.observe(box.current);
@@ -53,7 +56,10 @@ export function PreviewPane({ url, revision, width, height }: Props) {
     size === 'overlay'
       ? [width ?? 1920, height ?? 1080]
       : (size.split('x').map(Number) as [number, number]);
-  const scale = Math.min(1, boxWidth / w);
+  // Fit the whole overlay inside the stage, centred.
+  const scale = Math.max(0, Math.min(1, boxSize.width / w, boxSize.height / h));
+  const left = Math.max(0, (boxSize.width - w * scale) / 2);
+  const top = Math.max(0, (boxSize.height - h * scale) / 2);
 
   return (
     <div class="preview">
@@ -96,18 +102,18 @@ export function PreviewPane({ url, revision, width, height }: Props) {
           </select>
         </label>
       </div>
-      <div
-        class={`preview__stage preview__stage--${bg}`}
-        ref={box}
-        style={{ height: `${h * scale}px` }}
-      >
+      <div class={`preview__stage preview__stage--${bg}`} ref={box}>
         {url ? (
           <iframe
             key={`${url}#${revision}#${source}`}
             title="Overlay preview"
             sandbox="allow-scripts"
             src={`${url}?source=${source}&r=${revision}`}
-            style={{ width: `${w}px`, height: `${h}px`, transform: `scale(${scale})` }}
+            style={{
+              width: `${w}px`,
+              height: `${h}px`,
+              transform: `translate(${left}px, ${top}px) scale(${scale})`,
+            }}
           />
         ) : (
           <p class="empty">Preparing preview…</p>
