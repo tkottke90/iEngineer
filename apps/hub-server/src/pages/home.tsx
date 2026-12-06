@@ -74,6 +74,9 @@ function StatusBar({ d, stream }: { d: DashboardDTO; stream: StreamStatus }) {
         <a href="/overlays" class="note">
           Overlays
         </a>
+        <a href="/metrics" class="note">
+          Metrics
+        </a>
       </div>
       <div class="topbar__status" role="status">
         <Dot

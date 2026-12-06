@@ -90,6 +90,17 @@ export interface CarSample {
   trackSurface: number | null;
 }
 
+/** A car's class and identity, from the session YAML. One row per car per session. */
+export interface SessionCarRecord {
+  kind: 'session_car';
+  sessionKey: string;
+  carIdx: number;
+  carClassId: number | null;
+  carClassName: string | null;
+  carNumber: string | null;
+  teamName: string | null;
+}
+
 export type PersistRecord =
   | SessionStartRecord
   | SessionEndRecord
@@ -98,6 +109,7 @@ export type PersistRecord =
   | OccupancyRecord
   | StintRecord
   | IncidentRecord
+  | SessionCarRecord
   | { kind: 'sample'; sample: TelemetrySample }
   | { kind: 'car_sample'; sample: CarSample };
 

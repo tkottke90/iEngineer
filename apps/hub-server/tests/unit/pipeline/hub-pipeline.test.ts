@@ -160,11 +160,14 @@ describe('HubPipeline (wire format → session → analysis → persistence)', (
     await pipeline.onSessionEvent(sessionEvent());
     await pipeline.onLive(wire({ _ts: 1, SessionNum: 1, LapCompleted: 0 }));
     expect(store.getTelemetryState().sessionKey).to.equal('4242:1');
-    expect(persisted.map((r) => r.kind)).to.deep.equal([
+    expect(persisted.map((r) => r.kind).filter((k) => k !== 'session_car')).to.deep.equal([
       'session_start',
       'session_end',
       'session_start',
     ]);
+    // Each session gets its own class rows, under its own key.
+    const carKeys = persisted.flatMap((r) => (r.kind === 'session_car' ? [r.sessionKey] : []));
+    expect(carKeys).to.include('4242:0').and.to.include('4242:1');
     await pipeline.onConnectionEvent(JSON.stringify({ status: 'Disconnected', ts: 2 }));
     expect(store.getTelemetryState().sessionKey).to.equal(null);
     expect(store.getTelemetryState().iracingConnected).to.equal(false);

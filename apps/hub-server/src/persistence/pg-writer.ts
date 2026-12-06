@@ -4,6 +4,7 @@ import type {
   IncidentRecord,
   OccupancyRecord,
   PersistRecord,
+  SessionCarRecord,
   SessionEndRecord,
   SessionStartRecord,
   StintRecord,
@@ -36,6 +37,7 @@ export function createPgWriter(pool: Pool) {
     const occupancy: OccupancyRecord[] = [];
     const stints: StintRecord[] = [];
     const incidents: IncidentRecord[] = [];
+    const sessionCars: SessionCarRecord[] = [];
     const samples: TelemetrySample[] = [];
     const carSamples: CarSample[] = [];
     for (const r of batch) {
@@ -46,6 +48,7 @@ export function createPgWriter(pool: Pool) {
       else if (r.kind === 'occupancy') occupancy.push(r);
       else if (r.kind === 'stint') stints.push(r);
       else if (r.kind === 'incident') incidents.push(r);
+      else if (r.kind === 'session_car') sessionCars.push(r);
       else if (r.kind === 'car_sample') carSamples.push(r.sample);
       else samples.push(r.sample);
     }
@@ -182,6 +185,24 @@ export function createPgWriter(pool: Pool) {
             s.onPitRoad,
           ]),
           'ON CONFLICT (session_key, ts) DO NOTHING',
+        );
+        await client.query(text, values);
+      }
+      if (sessionCars.length) {
+        const { text, values } = multiInsert(
+          'session_cars',
+          ['session_key', 'car_idx', 'car_class_id', 'car_class_name', 'car_number', 'team_name'],
+          lastPerKey(sessionCars, (c) => `${c.sessionKey}|${c.carIdx}`).map((c) => [
+            c.sessionKey,
+            c.carIdx,
+            c.carClassId,
+            c.carClassName,
+            c.carNumber,
+            c.teamName,
+          ]),
+          `ON CONFLICT (session_key, car_idx) DO UPDATE SET
+             car_class_id = EXCLUDED.car_class_id, car_class_name = EXCLUDED.car_class_name,
+             car_number = EXCLUDED.car_number, team_name = EXCLUDED.team_name`,
         );
         await client.query(text, values);
       }

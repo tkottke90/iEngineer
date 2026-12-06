@@ -31,6 +31,23 @@ export default defineRoutes([
     ],
   },
   {
+    // Results are open like the dashboard; managing definitions needs the secret.
+    path: '/metrics',
+    children: [
+      {
+        path: '',
+        view: () => import('./pages/metrics/index.js'),
+        server: () => import('./pages/metrics/index.server.js'),
+      },
+      {
+        path: 'manage',
+        use: requireEditor,
+        view: () => import('./pages/metrics/manage.js'),
+        server: () => import('./pages/metrics/manage.server.js'),
+      },
+    ],
+  },
+  {
     path: '/docs',
     layout: () => import('./docs/DocsLayout.js'),
     children: [...contentRoutes(import.meta.glob('./docs/**/*.mdx'), { wrapper: DocsLayout })],

@@ -1,0 +1,122 @@
+import { describe, it } from 'mocha';
+import { expect } from 'chai';
+import { buildQuery } from '../../../src/metrics/query.js';
+import { BUILTINS } from '../../../src/metrics/builtins.js';
+import { isMetricError } from '../../../src/metrics/types.js';
+import type { MetricDefinition } from '../../../src/metrics/types.js';
+
+const lapAvg: MetricDefinition = {
+  source: 'laps',
+  field: 'lap_time',
+  aggregation: 'avg',
+  filter: { validForPace: true },
+  window: { kind: 'all' },
+};
+const squash = (s: string) => s.replace(/\s+/g, ' ');
+
+describe('buildQuery', () => {
+  it('aggregates one source with the session and filters as parameters', () => {
+    const { text, values } = buildQuery(lapAvg, { carIdx: 4 }, 'k:0');
+    expect(squash(text)).to.equal(
+      'SELECT avg(v) AS value, count(v) AS samples, COALESCE(bool_or(p), false) AS partial FROM (' +
+        'SELECT t.lap_time AS v, false AS p FROM laps t WHERE t.session_key = $1 AND (t.lap_time) IS NOT NULL ' +
+        'AND t.car_idx = $2 AND t.valid_for_pace = $3) w',
+    );
+    expect(values).to.deep.equal(['k:0', 4, true]);
+  });
+
+  it('never puts a value in the SQL text', () => {
+    const { text } = buildQuery(
+      { ...lapAvg, filter: { driverId: "x'; DROP TABLE laps; --", carClass: 7, stint: 3 } },
+      { carIdx: 99 },
+      "k'0",
+    );
+    for (const v of ['DROP', "k'0", '99', ' 7 ']) expect(text).to.not.include(v);
+  });
+
+  it('lets the target override the definition for car and driver', () => {
+    const def = { ...lapAvg, filter: { carIdx: 1, driverId: 'a' } };
+    expect(buildQuery(def, {}, 'k').values).to.deep.equal(['k', 1, 'a']);
+    expect(buildQuery(def, { carIdx: 2, driverId: 'b' }, 'k').values).to.deep.equal(['k', 2, 'b']);
+  });
+
+  it('filters by class through session_cars', () => {
+    const { text, values } = buildQuery({ ...lapAvg, filter: { carClass: 3 } }, {}, 'k');
+    expect(squash(text)).to.include('FROM session_cars sc WHERE sc.session_key = t.session_key');
+    expect(squash(text)).to.include('sc.car_class_id = $2');
+    expect(values).to.deep.equal(['k', 3]);
+  });
+
+  it('takes the newest N rows before aggregating for lastN', () => {
+    const { text } = buildQuery({ ...lapAvg, window: { kind: 'lastN', n: 5 } }, {}, 'k');
+    expect(squash(text)).to.include('ORDER BY t.completed_at DESC LIMIT 5) w');
+  });
+
+  it('scopes a stint number through stints, open at the end', () => {
+    const { text, values } = buildQuery({ ...lapAvg, filter: { stint: 2 } }, { carIdx: 1 }, 'k');
+    const q = squash(text);
+    expect(q).to.include('st.stint_no = $3');
+    expect(q).to.include('t.lap > st.start_lap AND (st.end_lap IS NULL OR t.lap <= COALESCE(');
+    expect(q).to.include('nx.stint_no = st.stint_no + 1), st.end_lap)');
+    expect(q).to.include('o.ended_at IS NULL');
+    expect(values).to.deep.equal(['k', 1, 2]);
+  });
+
+  it('resolves the last stint per car, and per driver for a driver target', () => {
+    const def: MetricDefinition = { ...lapAvg, window: { kind: 'lastStint' } };
+    const car = squash(buildQuery(def, { carIdx: 1 }, 'k').text);
+    expect(car).to.include('st.stint_no = (SELECT max(s2.stint_no) FROM stints s2');
+    expect(car).to.not.include('driver_id');
+    const driver = squash(buildQuery(def, { driverId: 'd' }, 'k').text);
+    expect(driver).to.include('s2.driver_id = $2');
+    expect(driver).to.include('st.driver_id = $2');
+    expect(driver).to.include('t.driver_id = $2');
+  });
+
+  it('counts an open stint as partial for the stints source', () => {
+    const { text } = buildQuery(
+      {
+        source: 'stints',
+        field: 'duration',
+        aggregation: 'avg',
+        filter: {},
+        window: { kind: 'all' },
+      },
+      { carIdx: 1 },
+      'k',
+    );
+    expect(squash(text)).to.include('(t.ended_at IS NULL) AS p');
+    expect(squash(text)).to.include('COALESCE(t.ended_at, now())');
+  });
+
+  it('binds the percentile', () => {
+    const { text, values } = buildQuery({ ...lapAvg, aggregation: 'percentile', p: 0.9 }, {}, 'k');
+    expect(squash(text)).to.include(
+      'percentile_cont($3::double precision) WITHIN GROUP (ORDER BY v)',
+    );
+    expect(values).to.deep.equal(['k', true, 0.9]);
+  });
+
+  it('refuses a car target on the player-only telemetry series', () => {
+    const def: MetricDefinition = {
+      source: 'telemetry_samples',
+      field: 'speed',
+      aggregation: 'avg',
+      filter: {},
+      window: { kind: 'all' },
+    };
+    let err: unknown;
+    try {
+      buildQuery(def, { carIdx: 2 }, 'k');
+    } catch (e) {
+      err = e;
+    }
+    expect(isMetricError(err) && err.code).to.equal('invalid');
+    expect(buildQuery(def, { driverId: 'd' }, 'k').values).to.deep.equal(['k', 'd']);
+  });
+
+  it('compiles every built-in', () => {
+    for (const b of BUILTINS)
+      expect(() => buildQuery(b.definition, { carIdx: 0 }, 'k'), b.name).to.not.throw();
+  });
+});

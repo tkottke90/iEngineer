@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import pg from 'pg';
 import type { Pool } from 'pg';
 import { logger } from '../logger.js';
+import { closeMetricsPool } from '../metrics/pool.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -50,6 +51,7 @@ export function getPool(): Pool {
 }
 
 export async function closePool(): Promise<void> {
+  await closeMetricsPool();
   const g = globalThis as GlobalWithPool;
   if (g[GLOBAL_KEY]) {
     await g[GLOBAL_KEY]!.end();
