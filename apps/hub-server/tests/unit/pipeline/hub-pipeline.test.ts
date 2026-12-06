@@ -4,10 +4,12 @@ import { HubPipeline } from '../../../src/pipeline/hub-pipeline.js';
 import type { PersistRecord } from '../../../src/persistence/records.js';
 import * as store from '../../../src/state/telemetry-store.js';
 import * as raceState from '../../../src/state/race-state.js';
+import { fakeRedis } from '../cars/fake-redis.js';
 import { buildSample } from '../../../src/persistence/sampler.js';
 
 function mockRedis() {
   return {
+    ...fakeRedis(),
     setex: async () => {},
     publish: async () => 0,
     lpush: async () => 1,
@@ -53,14 +55,16 @@ describe('HubPipeline (wire format → session → analysis → persistence)', (
   let persisted: PersistRecord[];
   let notified: string[];
   let pipeline: HubPipeline;
+  let redis: ReturnType<typeof mockRedis>;
 
   beforeEach(() => {
     store.resetTelemetryStore();
     raceState.resetRaceState();
     persisted = [];
     notified = [];
+    redis = mockRedis();
     pipeline = new HubPipeline({
-      commandConn: mockRedis(),
+      commandConn: redis,
       persist: (r) => persisted.push(r),
       notify: (r) => notified.push(r),
     });
@@ -186,5 +190,40 @@ describe('HubPipeline (wire format → session → analysis → persistence)', (
     await pipeline.onSession('{');
     await pipeline.onSessionEvent('{');
     expect(persisted).to.deep.equal([]);
+  });
+
+  it('carries on the same session and stint after a restart', async () => {
+    await pipeline.onSessionEvent(sessionEvent());
+    await pipeline.onLive(wire({ _ts: 1, SessionNum: 2, PlayerCarIdx: 0, LapCompleted: 0 }));
+    await pipeline.onSession(
+      wire({ _ts: 2, CarIdxLapCompleted: [3], CarIdxPosition: [1], CarIdxOnPitRoad: [false] }),
+    );
+    expect(store.getTelemetryState().sessionKey).to.equal('4242:2');
+    expect(raceState.getSnapshot().field[0].stintNo).to.equal(1);
+
+    // The hub dies and a new process starts on the same Redis.
+    store.resetTelemetryStore();
+    raceState.resetRaceState();
+    persisted = [];
+    const restarted = new HubPipeline({ commandConn: redis, persist: (r) => persisted.push(r) });
+    await restarted.recover();
+    expect(restarted.tracker.currentKey).to.equal('4242:2');
+
+    // The consumer replays the latest session event and live frame.
+    await restarted.onSessionEvent(sessionEvent());
+    await restarted.onLive(wire({ _ts: 3, SessionNum: 2, PlayerCarIdx: 0, LapCompleted: 3 }));
+    await restarted.onSession(
+      wire({ _ts: 4, CarIdxLapCompleted: [3], CarIdxPosition: [1], CarIdxOnPitRoad: [false] }),
+    );
+    expect(store.getTelemetryState().sessionKey).to.equal('4242:2');
+    expect(persisted.map((r) => r.kind)).to.not.include.members(['session_start']);
+    expect(persisted.filter((r) => r.kind === 'stint')).to.have.length(0);
+    expect(raceState.getSnapshot().field[0]).to.include({ stintNo: 1, driverId: 'name:Jane' });
+    expect(raceState.getSnapshot().session.sessionId).to.equal('4242:2');
+  });
+
+  it('starts clean when there is nothing to recover', async () => {
+    await pipeline.recover();
+    expect(pipeline.tracker.currentKey).to.equal(null);
   });
 });

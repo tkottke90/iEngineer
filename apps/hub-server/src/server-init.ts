@@ -136,6 +136,8 @@ export async function startPipeline(): Promise<void> {
   );
   retention.unref?.();
 
+  await pipeline.recover();
+
   try {
     await setupConsumerGroups(commandConn);
     await reclaimPendingMessages(commandConn);

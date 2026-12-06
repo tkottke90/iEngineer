@@ -70,7 +70,9 @@ describe('telemetry decode (wire contract)', () => {
       playerCarTeamIncidentCount: 17,
       playerCarDriverIncidentCount: 3,
     });
-    const [gone] = parseEntries(entry({ _ts: '10', IsOnTrack: '', PlayerCarTeamIncidentCount: '' }));
+    const [gone] = parseEntries(
+      entry({ _ts: '10', IsOnTrack: '', PlayerCarTeamIncidentCount: '' }),
+    );
     const g = toLiveFrame(parseRawFrame(gone.payload)!);
     expect(g.isOnTrack, 'unavailable → null, not false').to.equal(null);
     expect(g.playerCarTeamIncidentCount, 'unavailable → null, not 0').to.equal(null);

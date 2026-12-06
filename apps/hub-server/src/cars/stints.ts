@@ -1,6 +1,6 @@
 import type { StintRecord } from '../persistence/records.js';
 
-interface Open {
+export interface OpenStint {
   stintNo: number;
   driverId: string | null;
   startedAt: number;
@@ -13,10 +13,35 @@ interface Open {
  * when it enters pit road. Both transitions are written, as upserts.
  */
 export class StintTracker {
-  private readonly open = new Map<number, Open>();
+  private readonly open = new Map<number, OpenStint>();
   private readonly lastNo = new Map<number, number>();
 
   constructor(private readonly sessionKey: string) {}
+
+  snapshot(carIdx: number): { open: OpenStint | null; lastNo: number } {
+    return {
+      open: this.open.get(carIdx) ? { ...this.open.get(carIdx)! } : null,
+      lastNo: this.lastNo.get(carIdx) ?? 0,
+    };
+  }
+
+  restore(carIdx: number, open: OpenStint | null, lastNo: number): void {
+    if (open) this.open.set(carIdx, { ...open });
+    this.lastNo.set(carIdx, lastNo);
+  }
+
+  /** Close one car's open stint for a reason other than a seen pit entry. */
+  close(
+    carIdx: number,
+    now: number,
+    endLap: number | null,
+    reason: 'closed_on_recovery',
+  ): StintRecord[] {
+    const o = this.open.get(carIdx);
+    if (!o) return [];
+    this.open.delete(carIdx);
+    return [this.record(carIdx, o, now, endLap, reason)];
+  }
 
   current(carIdx: number): { stintNo: number; startedAt: number } | null {
     const o = this.open.get(carIdx);
@@ -71,14 +96,14 @@ export class StintTracker {
   private start(carIdx: number, lap: number, now: number, driverId: string | null): StintRecord {
     const stintNo = (this.lastNo.get(carIdx) ?? 0) + 1;
     this.lastNo.set(carIdx, stintNo);
-    const o: Open = { stintNo, driverId, startedAt: now, startLap: lap };
+    const o: OpenStint = { stintNo, driverId, startedAt: now, startLap: lap };
     this.open.set(carIdx, o);
     return this.record(carIdx, o, null, null, null);
   }
 
   private record(
     carIdx: number,
-    o: Open,
+    o: OpenStint,
     endedAt: number | null,
     endLap: number | null,
     closedReason: StintRecord['closedReason'],

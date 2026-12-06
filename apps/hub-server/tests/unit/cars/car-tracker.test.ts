@@ -173,3 +173,73 @@ describe('CarTracker', () => {
     expect(raceState.getSnapshot().field[1]).to.include({ driverId: '200', stintNo: 1 });
   });
 });
+
+describe('CarTracker recovery', () => {
+  const one = new Map([
+    [
+      1,
+      {
+        occupant: { id: '200', name: 'Rival', startedAt: 500, midStint: false },
+        exit: null,
+        stint: { stintNo: 3, driverId: '200', startedAt: 600, startLap: 9 },
+        lastStintNo: 3,
+        onPit: false,
+      },
+    ],
+  ]);
+  const mk = () => {
+    const out: PersistRecord[] = [];
+    const t = new CarTracker({ persist: (r) => out.push(r), sampleIntervalS: 0 });
+    t.start('k:0');
+    t.onSessionEvent(event([driver(0, 100, 'P'), driver(1, 200, 'Rival')]));
+    t.restore(one);
+    return { t, out, kinds: (k: string) => out.filter((r) => r.kind === k) as any[] };
+  };
+
+  it('resumes the open stint and occupant, writing nothing new', () => {
+    const { t, kinds } = mk();
+    t.onSession(frame([12, 12]), live(), 1000, 1000);
+    expect(kinds('stint').filter((r) => r.carIdx === 1)).to.have.length(0);
+    expect(kinds('occupancy').filter((r) => r.carIdx === 1)).to.have.length(0);
+    expect(t.occupantId(1)).to.equal('200');
+    // The next pit entry closes stint 3, not a fresh stint 1.
+    t.onSession(frame([12, 13], [false, true]), live(), 2000, 2000);
+    expect(kinds('stint').find((r) => r.carIdx === 1)).to.include({
+      stintNo: 3,
+      closedReason: 'pit_entry',
+    });
+  });
+
+  it('closes a stint whose pit entry was missed and opens the next after the exit', () => {
+    const { t, kinds } = mk();
+    t.onSession(frame([12, 12]), live(), 1000, 1000); // reconciles car 0 only
+    const fresh = mk();
+    fresh.t.onSession(frame([12, 12], [false, true]), live(), 1000, 1000);
+    expect(fresh.kinds('stint').find((r) => r.carIdx === 1)).to.include({
+      stintNo: 3,
+      closedReason: 'closed_on_recovery',
+    });
+    // Back on track: the next stint is numbered after the recovered one.
+    fresh.t.onSession(frame([12, 12], [false, false]), live(), 2000, 2000);
+    expect(
+      fresh
+        .kinds('stint')
+        .filter((r) => r.carIdx === 1)
+        .pop(),
+    ).to.include({
+      stintNo: 4,
+      endedAt: null,
+    });
+    void kinds;
+  });
+
+  it('snapshots what a restore needs', () => {
+    const { t } = mk();
+    t.onSession(frame([12, 12]), live(), 1000, 1000);
+    const cp = t.checkpoint();
+    expect(cp.get(1)).to.deep.include({ lastStintNo: 3, onPit: false });
+    expect(cp.get(1)!.stint).to.include({ stintNo: 3 });
+    expect(t.takeDirty()).to.equal(true);
+    expect(t.takeDirty()).to.equal(false);
+  });
+});

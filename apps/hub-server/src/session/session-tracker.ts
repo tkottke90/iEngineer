@@ -28,6 +28,20 @@ export class SessionTracker {
     return this.key;
   }
 
+  /** What a restarted hub needs to carry on this session; null between sessions. */
+  identity(): { base: string; sessionNum: number; key: string } | null {
+    return this.base && this.key
+      ? { base: this.base, sessionNum: this.sessionNum, key: this.key }
+      : null;
+  }
+
+  /** Resume a session the hub was in before it restarted. */
+  restore(id: { base: string; sessionNum: number; key: string }): void {
+    this.base = id.base;
+    this.sessionNum = id.sessionNum;
+    this.key = id.key;
+  }
+
   onSessionEvent(event: SessionEvent): SessionTransition {
     if (!event.active) return this.end();
 

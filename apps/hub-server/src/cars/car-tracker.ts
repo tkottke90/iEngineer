@@ -5,6 +5,7 @@ import { driverKey, OccupancyTracker, type Occupant } from './occupancy.js';
 import { StintTracker } from './stints.js';
 import { CarLapTracker } from './lap-tracker.js';
 import { IncidentTracker } from './incidents.js';
+import type { CarCheckpointEntry } from './checkpoint.js';
 
 /** A live frame older than this no longer says the player is in the car. */
 const MAX_LIVE_AGE_MS = 2_000;
@@ -24,6 +25,10 @@ interface Session {
   laps: CarLapTracker;
   incidents: IncidentTracker;
   seen: Set<number>;
+  /** Cars restored from a checkpoint, reconciled on their first fresh frame. */
+  restored: Map<number, CarCheckpointEntry>;
+  lastOnPit: Map<number, boolean>;
+  dirty: boolean;
   lastSampleAt: number | null;
 }
 
@@ -54,8 +59,51 @@ export class CarTracker {
       laps: new CarLapTracker(sessionKey, w),
       incidents: new IncidentTracker(sessionKey),
       seen: new Set(),
+      restored: new Map(),
+      lastOnPit: new Map(),
+      dirty: false,
       lastSampleAt: null,
     };
+  }
+
+  /** True once if occupancy or stints changed since the last call. */
+  takeDirty(): boolean {
+    const d = this.s?.dirty ?? false;
+    if (this.s) this.s.dirty = false;
+    return d;
+  }
+
+  checkpoint(): Map<number, CarCheckpointEntry> {
+    const out = new Map<number, CarCheckpointEntry>();
+    const s = this.s;
+    if (!s) return out;
+    for (const carIdx of s.seen) {
+      const occ = s.occupancy.snapshot(carIdx);
+      const st = s.stints.snapshot(carIdx);
+      out.set(carIdx, {
+        occupant: occ?.occupant ?? null,
+        exit: occ?.exit ?? null,
+        stint: st.open,
+        lastStintNo: st.lastNo,
+        onPit: s.lastOnPit.get(carIdx) ?? false,
+      });
+    }
+    return out;
+  }
+
+  /**
+   * Resume after a hub restart. Occupants and open stints carry over; laps
+   * completed while the hub was down are not recovered, and a stint whose pit
+   * edge was missed is closed as `closed_on_recovery` on the car's first frame.
+   */
+  restore(cars: Map<number, CarCheckpointEntry>): void {
+    const s = this.s;
+    if (!s) return;
+    for (const [carIdx, e] of cars) {
+      if (e.occupant) s.occupancy.restore(carIdx, e.occupant, e.exit);
+      s.stints.restore(carIdx, e.stint, e.lastStintNo);
+      s.restored.set(carIdx, e);
+    }
   }
 
   /** Write out everything still open, then forget the session. */
@@ -150,9 +198,20 @@ export class CarTracker {
         now,
       });
       for (const r of obs.records) persist(r);
+      s.lastOnPit.set(carIdx, onPit);
+      if (obs.records.length || out.pitEntered || out.pitExited) s.dirty = true;
       if (first) {
         s.seen.add(carIdx);
-        for (const r of s.stints.begin(carIdx, onPit, lap, now, driver())) persist(r);
+        s.dirty = true;
+        const prior = s.restored.get(carIdx);
+        s.restored.delete(carIdx);
+        if (!prior) {
+          for (const r of s.stints.begin(carIdx, onPit, lap, now, driver())) persist(r);
+        } else if (prior.onPit !== onPit) {
+          // A pit edge happened while the hub was down.
+          for (const r of s.stints.close(carIdx, now, lap, 'closed_on_recovery')) persist(r);
+          if (!onPit) for (const r of s.stints.onPitExit(carIdx, lap, now, driver())) persist(r);
+        }
       } else if (obs.backdatedToExit) {
         for (const r of s.stints.setDriver(carIdx, driver())) persist(r);
       }

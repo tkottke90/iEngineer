@@ -9,6 +9,7 @@ import { parseRawFrame, toLiveFrame, toSessionFrame } from '../telemetry/decode.
 import { SessionTracker, type SessionTransition } from '../session/session-tracker.js';
 import { StrategyEngine } from '../analysis/strategy-engine.js';
 import { CarTracker } from '../cars/car-tracker.js';
+import { CheckpointStore } from '../cars/checkpoint.js';
 import { SessionProcessor } from './session-processor.js';
 import { SessionEventProcessor } from './session-event-processor.js';
 import { LiveProcessor } from './live-processor.js';
@@ -51,6 +52,9 @@ export class HubPipeline {
   readonly sessionEventProcessor: SessionEventProcessor;
   readonly liveProcessor: LiveProcessor;
   readonly cars: CarTracker;
+  private readonly checkpoints: CheckpointStore;
+  private lastCheckpointAt = 0;
+  private checkpointDue = false;
 
   constructor(private readonly deps: HubPipelineDeps) {
     this.strategy = new StrategyEngine(
@@ -67,6 +71,7 @@ export class HubPipeline {
       this.sessionProcessor.seedFieldState(drivers),
     );
     this.liveProcessor = new LiveProcessor(deps.commandConn);
+    this.checkpoints = new CheckpointStore(deps.commandConn);
     this.cars = new CarTracker({
       persist: (record) => deps.persist?.(record),
       sampleIntervalS: deps.carSampleIntervalS ?? 5,
@@ -99,6 +104,7 @@ export class HubPipeline {
     const t = store.getTelemetryState();
     await this.sessionProcessor.onSessionFrame(frame, t.live);
     this.cars.onSession(frame, t.live, t.liveReceivedAt, receivedAt);
+    this.checkpointCars(receivedAt);
     this.deps.notify?.('session');
   }
 
@@ -141,16 +147,58 @@ export class HubPipeline {
     this.deps.notify?.('connection');
   }
 
+  /**
+   * Carry on the session this hub was in before it restarted. Call once, before
+   * the stream consumers start: they then replay the latest session event and
+   * live frames into the restored session instead of opening a new one.
+   */
+  async recover(): Promise<void> {
+    try {
+      const id = await this.checkpoints.loadIdentity();
+      if (!id) return;
+      this.tracker.restore(id);
+      this.strategy.startSession(id.key);
+      this.cars.start(id.key);
+      this.cars.restore(await this.checkpoints.loadCars(id.key));
+      logger.info('[hub] Recovered session after restart', { sessionKey: id.key });
+    } catch (err) {
+      logger.warn('[hub] Session recovery failed; starting clean', { error: String(err) });
+    }
+  }
+
+  /** Rewrite the car checkpoint when something changed, at most every 5 s. */
+  private checkpointCars(now: number): void {
+    if (this.cars.takeDirty()) this.checkpointDue = true;
+    const key = this.tracker.currentKey;
+    if (!this.checkpointDue || !key || now - this.lastCheckpointAt < 5_000) return;
+    this.checkpointDue = false;
+    this.lastCheckpointAt = now;
+    this.checkpoints
+      .saveCars(key, this.cars.checkpoint())
+      .catch((err) => logger.warn('[hub] Car checkpoint failed', { error: String(err) }));
+  }
+
   private applyTransition(t: SessionTransition, info: SessionEvent | null): void {
     if (t.ended) {
       this.deps.persist?.({ kind: 'session_end', sessionKey: t.ended, endedAt: Date.now() });
       this.cars.end();
+      this.checkpoints
+        .clearIdentity()
+        .then(() => this.checkpoints.expireCars(t.ended!))
+        .catch((err) => logger.warn('[hub] Checkpoint cleanup failed', { error: String(err) }));
       this.strategy.endSession();
       logger.info('[hub] Session closed', { sessionKey: t.ended });
     }
     if (t.started) {
       this.strategy.startSession(t.started);
       this.cars.start(t.started);
+      this.checkpointDue = false;
+      const identity = this.tracker.identity();
+      if (identity) {
+        this.checkpoints
+          .saveIdentity(identity)
+          .catch((err) => logger.warn('[hub] Identity checkpoint failed', { error: String(err) }));
+      }
       this.sessionProcessor.reset();
       this.liveProcessor.reset();
       this.tireModel.reset();

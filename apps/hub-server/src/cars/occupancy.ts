@@ -11,7 +11,7 @@ export function driverKey(d: Pick<SessionDriver, 'user_id' | 'user_name'>): stri
   return d.user_id ? String(d.user_id) : `name:${d.user_name}`;
 }
 
-interface Current extends Occupant {
+export interface Current extends Occupant {
   startedAt: number;
   midStint: boolean;
 }
@@ -32,6 +32,16 @@ export class OccupancyTracker {
     private readonly sessionKey: string,
     private readonly windowLaps = 1,
   ) {}
+
+  snapshot(carIdx: number): { occupant: Current; exit: { at: number; lap: number } | null } | null {
+    const c = this.current.get(carIdx);
+    return c ? { occupant: { ...c }, exit: this.lastExit.get(carIdx) ?? null } : null;
+  }
+
+  restore(carIdx: number, occupant: Current, exit: { at: number; lap: number } | null): void {
+    this.current.set(carIdx, { ...occupant });
+    if (exit) this.lastExit.set(carIdx, exit);
+  }
 
   occupant(carIdx: number): Occupant | null {
     const c = this.current.get(carIdx);
