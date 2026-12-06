@@ -1,6 +1,5 @@
 import { defineRoutes, contentRoutes } from 'hono-preact';
 import DocsLayout from './docs/DocsLayout.js';
-import { requireEditor } from './auth/guard.js';
 
 export default defineRoutes([
   {
@@ -9,14 +8,7 @@ export default defineRoutes([
     server: () => import('./pages/home.server.js'),
   },
   {
-    path: '/login',
-    view: () => import('./pages/login.js'),
-    server: () => import('./pages/login.server.js'),
-  },
-  {
-    // Overlay editor: everything below is gated by the shared secret.
     path: '/overlays',
-    use: requireEditor,
     children: [
       {
         path: '',
@@ -31,7 +23,6 @@ export default defineRoutes([
     ],
   },
   {
-    // Results are open like the dashboard; managing definitions needs the secret.
     path: '/metrics',
     children: [
       {
@@ -41,7 +32,6 @@ export default defineRoutes([
       },
       {
         path: 'manage',
-        use: requireEditor,
         view: () => import('./pages/metrics/manage.js'),
         server: () => import('./pages/metrics/manage.server.js'),
       },

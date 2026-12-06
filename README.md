@@ -48,10 +48,9 @@ npm run dev:hub     # Vite dev server (http://localhost:5173) with the telemetry
 
 ## Stream overlays
 
-1. Set `HUB_SECRET` in `.env` to anything other than `change-me` and restart the hub; the editor stays disabled until you do.
-2. Open `http://<hub>/overlays` and sign in with the secret. A `driver-tag` overlay is seeded on first start.
-3. Edit `index.njk`, CSS, JS and assets in the browser. The preview shows unsaved edits against the live session or sample data, and the **Fields** tab lists every value you can use, with its current value.
-4. In OBS add a **Browser** source with the URL `http://<hub>/o/<slug>/` and the overlay's width and height. Live overlays poll for new data and update in place; saving in the editor reloads them.
+1. Open `http://<hub>/overlays`. The editor is unauthenticated until RBAC lands, so keep the hub on a trusted LAN. A `driver-tag` overlay is seeded on first start.
+2. Edit `index.njk`, CSS, JS and assets in the browser. The preview shows unsaved edits against the live session or sample data, and the **Fields** tab lists every value you can use, with its current value.
+3. In OBS add a **Browser** source with the URL `http://<hub>/o/<slug>/` and the overlay's width and height. Live overlays poll for new data and update in place; saving in the editor reloads them.
 
 Overlay URLs need no secret, so anyone on the network can load them. Overlays are cached in memory and keep serving while PostgreSQL is down. The URLs, data feed and page script API are in `Docs/Specs/contracts/overlays.md`.
 
@@ -65,7 +64,7 @@ Set the Redis URL in **Settings → Connection**; it must reach the hub machine'
 
 ## Configuration
 
-Hub settings live in `.env` (see `.env.example`): Redis/PostgreSQL connection, `PORT`, `HUB_SECRET` (overlay editor), `OVERLAY_CSP_EXTRA`, and the telemetry tunables `PERSIST_SAMPLE_HZ`, `CAR_SAMPLE_INTERVAL_S`, `TELEMETRY_RETENTION_DAYS`, `PERSIST_QUEUE_MAX` and `FUEL_SAFETY_MARGIN_LAPS`. The defaults are provisional until measured against real sessions (`Docs/plans/reset-baseline.md`).
+Hub settings live in `.env` (see `.env.example`): Redis/PostgreSQL connection, `PORT`, `OVERLAY_CSP_EXTRA`, and the telemetry tunables `PERSIST_SAMPLE_HZ`, `CAR_SAMPLE_INTERVAL_S`, `TELEMETRY_RETENTION_DAYS`, `PERSIST_QUEUE_MAX` and `FUEL_SAFETY_MARGIN_LAPS`. The defaults are provisional until measured against real sessions (`Docs/plans/reset-baseline.md`).
 
 ## Checks
 

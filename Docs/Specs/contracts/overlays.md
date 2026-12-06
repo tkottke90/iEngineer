@@ -8,7 +8,7 @@
 
 ## URLs
 
-Every overlay route sits under the fixed `/o/` prefix and is public: OBS loads it without the editor secret. Names starting with `_` are system routes. Slugs and file paths cannot start with `_`, so the two never collide.
+Every overlay route sits under the fixed `/o/` prefix and is public: OBS loads it without credentials. The editor and its `/api/overlays/*` upload endpoint are unauthenticated too, LAN-only until RBAC lands. Names starting with `_` are system routes. Slugs and file paths cannot start with `_`, so the two never collide.
 
 | Route | Response |
 | --- | --- |

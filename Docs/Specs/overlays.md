@@ -17,7 +17,7 @@ The hub already holds live telemetry and race state in memory. This feature lets
 3. **Serve** overlays at stable URLs that OBS can load: the rendered template plus its CSS, JS, SVG and image files.
 4. **Live updates without page reloads.** The rendered page includes a script that polls the hub for fresh data and re-renders the template in place.
 5. An **editor UI** to create, edit and delete overlays and their files, with a real-time **iframe preview** against live or sample data.
-6. **Protect editing** with the shared secret (`HUB_SECRET`). Viewing overlays stays open on the LAN so OBS needs no credentials.
+6. **Editing is unauthenticated** for now (LAN only); access control is deferred to RBAC. Viewing overlays stays open on the LAN so OBS needs no credentials.
 
 ## 3. Non-goals (v1)
 
@@ -127,7 +127,7 @@ Nunjucks built-ins (`default`, `upper`, `round`, `first`, loop slicing…) are a
 
 ## 6. Serving
 
-All overlay routes are fixed-prefix Hono routes in `src/api.ts` (hono-preact forbids catch-alls) and are **public** (no secret), so OBS can load them.
+All overlay routes are fixed-prefix Hono routes in `src/api.ts` (hono-preact forbids catch-alls) and are **public**, so OBS can load them.
 
 | Route | Response |
 | --- | --- |
@@ -215,9 +215,7 @@ CREATE TABLE overlay_files (
 
 ## 9. Editor UI
 
-hono-preact pages, all behind the secret guard (§10):
-
-**`/login`:** a form for the shared secret.
+hono-preact pages (unauthenticated, §10):
 
 **`/overlays`** (list):
 - name, slug, OBS URL with a copy button, size, live flag, last update;
@@ -248,12 +246,7 @@ hono-preact pages, all behind the secret guard (§10):
 
 ## 10. Security
 
-- **Shared secret** (`HUB_SECRET`):
-  - **Login:** `POST /login` compares the submitted secret in constant time. On success it sets cookie `ie_auth`: an HMAC-SHA256 over the expiry, keyed by `HUB_SECRET`, flagged `HttpOnly; SameSite=Strict; Path=/`, with a 30-day expiry.
-  - **Guard:** a server guard (`defineServerMiddleware`) on the `/overlays` route subtree gates page render, loaders and actions together.
-  - **Upload endpoint:** binary uploads go through `POST /api/overlays/<slug>/files` in `api.ts`, which checks the same cookie.
-  - **Unset secret:** if `HUB_SECRET` is unset or still `change-me`, the editor is **disabled** with setup instructions. Serving existing overlays keeps working.
-  - **Changing the secret** invalidates all cookies.
+- **No editor auth.** The editor, upload endpoint and metric definition API are unauthenticated and LAN-only until RBAC lands (`Docs/plans/remove-editor-auth-design.md`). Do not expose the hub beyond a trusted network: overlay writers run template code on it.
 - **Overlay pages are operator-authored code** served from the hub's origin. CSP on `/o/*`:
 
   ```
@@ -293,10 +286,7 @@ All come from the session YAML (`DriverInfo.Drivers[]` and `WeekendInfo`). They 
 2. **Live preview:** editing a CSS rule or template line updates the preview within ~1 s without saving. Saving makes the change visible in OBS on its next poll, with no source refresh for template changes.
 3. **Sample data:** with no session running, the preview's **Sample** source renders every catalogue field.
 4. **Missing data:** missing values render as `null`, so `default` works, and `meta.stale` turns true within 2 s of telemetry stopping.
-5. **Auth:**
-   - without the cookie, `/overlays` pages, their loaders/actions and the upload endpoint are refused;
-   - `/o/*` stays reachable;
-   - with `HUB_SECRET` unset, the editor is disabled.
+5. **Reachability:** `/o/*` and the `/overlays` pages are reachable without credentials.
 6. **Catalogue consistency:** builder output, sample data, the TS type and the generated field doc agree, checked by a test.
 7. **PostgreSQL outage:** stopping PostgreSQL does not affect serving already-loaded overlays or their data feed.
 8. **Gates pass:** workspace build, typecheck and lint; unit and integration tests; the Rust tests and Windows check; and the generated-types drift check.

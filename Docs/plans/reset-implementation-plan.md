@@ -112,7 +112,7 @@ The codebase survey turned up gaps that the reset plan doesn't mention. This pla
 
 - **`.env.example`:**
   - Remove `LLM_*`, `ANTHROPIC_API_KEY`, `SPEACHES_URL`, `CHATTERBOX_URL`, `OBS_WS_*`, `DISCORD_WEBHOOK_URL`, `AUTHENTIK_*`.
-  - Keep `REDIS_URL`, `DATABASE_URL`, `HUB_SECRET` and the optional OTel vars.
+  - Keep `REDIS_URL`, `DATABASE_URL` and the optional OTel vars.
   - Replace `HUB_PORT` with `PORT`, which the Node adapter actually reads.
   - Slice 6 adds the persistence vars.
 - **Compose:**
