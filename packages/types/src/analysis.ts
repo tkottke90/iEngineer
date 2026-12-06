@@ -53,6 +53,20 @@ export interface PitStopRecord {
   optRepairLeftAtEntry: number | null;
 }
 
+/**
+ * A lap as persisted: the hero's own `LapRecord` or one derived for any car,
+ * attributed to the car and the driver in it (`null` = unknown driver).
+ * `carIdx` is -1 on rows written before multi-driver tracking.
+ */
+export type CarLapRecord = LapRecord & { carIdx: number; driverId: string | null };
+
+/** A pit stop as persisted. Rich fields are null for cars other than the player's. */
+export type CarPitStopRecord = Omit<PitStopRecord, 'serviced'> & {
+  carIdx: number;
+  driverId: string | null;
+  serviced: boolean | null;
+};
+
 export interface LapStats {
   last: number | null;
   best: number | null;

@@ -1,11 +1,27 @@
 import type { Pool } from 'pg';
 import type {
+  CarSample,
+  IncidentRecord,
+  OccupancyRecord,
   PersistRecord,
   SessionEndRecord,
   SessionStartRecord,
+  StintRecord,
   TelemetrySample,
 } from './records.js';
-import type { LapRecord, PitStopRecord } from '@iracing-engineer/types';
+import type { CarLapRecord, CarPitStopRecord } from '@iracing-engineer/types';
+
+/**
+ * Keeps the last row per key. An upsert that meets one key twice in a single
+ * INSERT fails with a cardinality violation (SQLSTATE 21000), which the queue
+ * would treat as an availability error and retry forever. A batch can hold
+ * both the open and the close of one stint, or a lap written twice.
+ */
+function lastPerKey<T>(rows: T[], key: (row: T) => string): T[] {
+  const byKey = new Map<string, T>();
+  for (const r of rows) byKey.set(key(r), r);
+  return [...byKey.values()];
+}
 
 /**
  * Writes a mixed batch in one transaction, grouped by table in an order that
@@ -15,14 +31,22 @@ export function createPgWriter(pool: Pool) {
   return async function writeBatch(batch: PersistRecord[]): Promise<void> {
     const starts: SessionStartRecord[] = [];
     const ends: SessionEndRecord[] = [];
-    const laps: LapRecord[] = [];
-    const stops: PitStopRecord[] = [];
+    const laps: CarLapRecord[] = [];
+    const stops: CarPitStopRecord[] = [];
+    const occupancy: OccupancyRecord[] = [];
+    const stints: StintRecord[] = [];
+    const incidents: IncidentRecord[] = [];
     const samples: TelemetrySample[] = [];
+    const carSamples: CarSample[] = [];
     for (const r of batch) {
       if (r.kind === 'session_start') starts.push(r);
       else if (r.kind === 'session_end') ends.push(r);
       else if (r.kind === 'lap') laps.push(r.record);
       else if (r.kind === 'pit_stop') stops.push(r.record);
+      else if (r.kind === 'occupancy') occupancy.push(r);
+      else if (r.kind === 'stint') stints.push(r);
+      else if (r.kind === 'incident') incidents.push(r);
+      else if (r.kind === 'car_sample') carSamples.push(r.sample);
       else samples.push(r.sample);
     }
 
@@ -53,6 +77,8 @@ export function createPgWriter(pool: Pool) {
           'laps',
           [
             'session_key',
+            'car_idx',
+            'driver_id',
             'lap',
             'lap_time',
             'fuel_start',
@@ -63,8 +89,10 @@ export function createPgWriter(pool: Pool) {
             'exclusions',
             'completed_at',
           ],
-          laps.map((l) => [
+          lastPerKey(laps, (l) => `${l.sessionKey}|${l.carIdx}|${l.lap}`).map((l) => [
             l.sessionKey,
+            l.carIdx,
+            l.driverId,
             l.lap,
             l.lapTime,
             l.fuelStart,
@@ -75,8 +103,8 @@ export function createPgWriter(pool: Pool) {
             l.exclusions,
             new Date(l.completedAt),
           ]),
-          `ON CONFLICT (session_key, lap) DO UPDATE SET
-             lap_time = EXCLUDED.lap_time, fuel_start = EXCLUDED.fuel_start, fuel_end = EXCLUDED.fuel_end,
+          `ON CONFLICT (session_key, car_idx, lap) DO UPDATE SET
+             driver_id = EXCLUDED.driver_id, lap_time = EXCLUDED.lap_time, fuel_start = EXCLUDED.fuel_start, fuel_end = EXCLUDED.fuel_end,
              fuel_used = EXCLUDED.fuel_used, valid_for_fuel = EXCLUDED.valid_for_fuel,
              valid_for_pace = EXCLUDED.valid_for_pace, exclusions = EXCLUDED.exclusions,
              completed_at = EXCLUDED.completed_at`,
@@ -88,6 +116,8 @@ export function createPgWriter(pool: Pool) {
           'pit_stops',
           [
             'session_key',
+            'car_idx',
+            'driver_id',
             'lap',
             'entered_at',
             'exited_at',
@@ -99,8 +129,10 @@ export function createPgWriter(pool: Pool) {
             'repair_left_at_entry',
             'opt_repair_left_at_entry',
           ],
-          stops.map((p) => [
+          lastPerKey(stops, (p) => `${p.sessionKey}|${p.carIdx}|${p.enteredAt}`).map((p) => [
             p.sessionKey,
+            p.carIdx,
+            p.driverId,
             p.lap,
             new Date(p.enteredAt),
             new Date(p.exitedAt),
@@ -112,7 +144,7 @@ export function createPgWriter(pool: Pool) {
             p.repairLeftAtEntry,
             p.optRepairLeftAtEntry,
           ]),
-          'ON CONFLICT (session_key, entered_at) DO NOTHING',
+          'ON CONFLICT (session_key, car_idx, entered_at) DO NOTHING',
         );
         await client.query(text, values);
       }
@@ -121,6 +153,7 @@ export function createPgWriter(pool: Pool) {
           'telemetry_samples',
           [
             'session_key',
+            'driver_id',
             'ts',
             'session_time',
             'lap',
@@ -135,6 +168,7 @@ export function createPgWriter(pool: Pool) {
           ],
           samples.map((s) => [
             s.sessionKey,
+            s.driverId,
             new Date(s.ts),
             s.sessionTime,
             s.lap,
@@ -148,6 +182,110 @@ export function createPgWriter(pool: Pool) {
             s.onPitRoad,
           ]),
           'ON CONFLICT (session_key, ts) DO NOTHING',
+        );
+        await client.query(text, values);
+      }
+      if (occupancy.length) {
+        const { text, values } = multiInsert(
+          'car_occupancy',
+          ['session_key', 'car_idx', 'driver_id', 'driver_name', 'started_at', 'ended_at', 'mid_stint'],
+          lastPerKey(occupancy, (o) => `${o.sessionKey}|${o.carIdx}|${o.startedAt}`).map((o) => [
+            o.sessionKey,
+            o.carIdx,
+            o.driverId,
+            o.driverName,
+            new Date(o.startedAt),
+            o.endedAt === null ? null : new Date(o.endedAt),
+            o.midStint,
+          ]),
+          `ON CONFLICT (session_key, car_idx, started_at) DO UPDATE SET
+             driver_id = EXCLUDED.driver_id, driver_name = EXCLUDED.driver_name,
+             ended_at = EXCLUDED.ended_at, mid_stint = EXCLUDED.mid_stint`,
+        );
+        await client.query(text, values);
+      }
+      if (stints.length) {
+        const { text, values } = multiInsert(
+          'stints',
+          [
+            'session_key',
+            'car_idx',
+            'stint_no',
+            'driver_id',
+            'started_at',
+            'ended_at',
+            'start_lap',
+            'end_lap',
+            'laps',
+            'closed_reason',
+          ],
+          lastPerKey(stints, (t) => `${t.sessionKey}|${t.carIdx}|${t.stintNo}`).map((t) => [
+            t.sessionKey,
+            t.carIdx,
+            t.stintNo,
+            t.driverId,
+            new Date(t.startedAt),
+            t.endedAt === null ? null : new Date(t.endedAt),
+            t.startLap,
+            t.endLap,
+            t.laps,
+            t.closedReason,
+          ]),
+          `ON CONFLICT (session_key, car_idx, stint_no) DO UPDATE SET
+             driver_id = EXCLUDED.driver_id, started_at = EXCLUDED.started_at,
+             ended_at = EXCLUDED.ended_at, start_lap = EXCLUDED.start_lap,
+             end_lap = EXCLUDED.end_lap, laps = EXCLUDED.laps,
+             closed_reason = EXCLUDED.closed_reason`,
+        );
+        await client.query(text, values);
+      }
+      if (incidents.length) {
+        const { text, values } = multiInsert(
+          'car_incidents',
+          ['session_key', 'car_idx', 'driver_id', 'ts', 'lap', 'delta', 'source'],
+          incidents.map((i) => [
+            i.sessionKey,
+            i.carIdx,
+            i.driverId,
+            new Date(i.ts),
+            i.lap,
+            i.delta,
+            i.source,
+          ]),
+          'ON CONFLICT (session_key, car_idx, ts, source) DO NOTHING',
+        );
+        await client.query(text, values);
+      }
+      if (carSamples.length) {
+        const { text, values } = multiInsert(
+          'car_samples',
+          [
+            'session_key',
+            'car_idx',
+            'ts',
+            'driver_id',
+            'lap',
+            'lap_dist_pct',
+            'position',
+            'class_position',
+            'gap_to_leader',
+            'on_pit_road',
+            'track_surface',
+          ],
+          carSamples.map((c) => [
+            c.sessionKey,
+            c.carIdx,
+            new Date(c.ts),
+            c.driverId,
+            c.lap,
+            c.lapDistPct,
+            c.position,
+            c.classPosition,
+            c.gapToLeader,
+            c.onPitRoad,
+            c.trackSurface,
+          ]),
+          'ON CONFLICT (session_key, car_idx, ts) DO NOTHING',
         );
         await client.query(text, values);
       }
@@ -188,11 +326,14 @@ export function multiInsert(
   };
 }
 
-/** Delete samples older than `days`. Returns rows deleted. */
+/** Delete player and per-car samples older than `days`. Returns rows deleted. */
 export async function applyRetention(pool: Pool, days: number): Promise<number> {
-  const res = await pool.query(
-    `DELETE FROM telemetry_samples WHERE ts < now() - make_interval(days => $1)`,
-    [days],
-  );
-  return res.rowCount ?? 0;
+  let deleted = 0;
+  for (const table of ['telemetry_samples', 'car_samples']) {
+    const res = await pool.query(`DELETE FROM ${table} WHERE ts < now() - make_interval(days => $1)`, [
+      days,
+    ]);
+    deleted += res.rowCount ?? 0;
+  }
+  return deleted;
 }

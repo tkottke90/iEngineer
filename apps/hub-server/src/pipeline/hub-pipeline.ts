@@ -170,8 +170,13 @@ export class HubPipeline {
     }
   }
 
+  /** The player's car and, once known, its driver. -1 = the player's car index was not reported. */
+  private heroIdentity(): { carIdx: number; driverId: string | null } {
+    return { carIdx: store.getTelemetryState().live?.playerCarIdx ?? -1, driverId: null };
+  }
+
   private onLap(lap: LapRecord): void {
-    this.deps.persist?.({ kind: 'lap', record: lap });
+    this.deps.persist?.({ kind: 'lap', record: { ...lap, ...this.heroIdentity() } });
     if (lap.lapTime !== null) {
       this.tireModel.onLapCompletion(
         lap.lapTime,
@@ -213,7 +218,7 @@ export class HubPipeline {
   }
 
   private onPitStop(stop: PitStopRecord): void {
-    this.deps.persist?.({ kind: 'pit_stop', record: stop });
+    this.deps.persist?.({ kind: 'pit_stop', record: { ...stop, ...this.heroIdentity() } });
     this.deps.notify?.('pit_stop');
   }
 }

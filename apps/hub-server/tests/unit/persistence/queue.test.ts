@@ -1,6 +1,7 @@
 import { describe, it } from 'mocha';
 import { expect } from 'chai';
 import { PersistenceQueue, isDataError } from '../../../src/persistence/queue.js';
+import { isBoundary } from '../../../src/persistence/records.js';
 import { multiInsert } from '../../../src/persistence/pg-writer.js';
 import type { PersistRecord } from '../../../src/persistence/records.js';
 
@@ -8,6 +9,7 @@ const sample = (ts: number): PersistRecord => ({
   kind: 'sample',
   sample: {
     sessionKey: 'k',
+    driverId: null,
     ts,
     sessionTime: null,
     lap: null,
@@ -31,6 +33,17 @@ const start = (key: string): PersistRecord => ({
   trackName: null,
   carName: null,
   sessionType: null,
+});
+
+describe('isBoundary', () => {
+  it('treats per-car samples like player samples: droppable, not boundary', () => {
+    const base = { sessionKey: 'k', carIdx: 1, driverId: null } as const;
+    expect(isBoundary({ kind: 'car_sample', sample: {} as never })).to.equal(false);
+    expect(isBoundary({ kind: 'sample', sample: {} as never })).to.equal(false);
+    expect(isBoundary({ kind: 'stint', ...base } as never)).to.equal(true);
+    expect(isBoundary({ kind: 'occupancy', ...base } as never)).to.equal(true);
+    expect(isBoundary({ kind: 'incident', ...base } as never)).to.equal(true);
+  });
 });
 
 describe('PersistenceQueue', () => {
