@@ -8,6 +8,7 @@ import type {
 import { parseRawFrame, toLiveFrame, toSessionFrame } from '../telemetry/decode.js';
 import { SessionTracker, type SessionTransition } from '../session/session-tracker.js';
 import { StrategyEngine } from '../analysis/strategy-engine.js';
+import { CarTracker } from '../cars/car-tracker.js';
 import { SessionProcessor } from './session-processor.js';
 import { SessionEventProcessor } from './session-event-processor.js';
 import { LiveProcessor } from './live-processor.js';
@@ -30,6 +31,8 @@ export interface HubPipelineDeps {
   /** Called after state changes; the realtime layer throttles. */
   notify?: (reason: ChangeReason) => void;
   safetyMarginLaps?: number;
+  /** Seconds between per-car samples (0 = off). Default 5. */
+  carSampleIntervalS?: number;
 }
 
 /**
@@ -47,6 +50,7 @@ export class HubPipeline {
   readonly sessionProcessor: SessionProcessor;
   readonly sessionEventProcessor: SessionEventProcessor;
   readonly liveProcessor: LiveProcessor;
+  readonly cars: CarTracker;
 
   constructor(private readonly deps: HubPipelineDeps) {
     this.strategy = new StrategyEngine(
@@ -63,6 +67,10 @@ export class HubPipeline {
       this.sessionProcessor.seedFieldState(drivers),
     );
     this.liveProcessor = new LiveProcessor(deps.commandConn);
+    this.cars = new CarTracker({
+      persist: (record) => deps.persist?.(record),
+      sampleIntervalS: deps.carSampleIntervalS ?? 5,
+    });
   }
 
   async onLive(payload: string): Promise<void> {
@@ -77,6 +85,7 @@ export class HubPipeline {
     );
     this.strategy.onLive(frame, receivedAt);
     this.liveProcessor.onFrame(frame);
+    this.cars.onLive(frame, receivedAt);
     this.deps.notify?.('live');
   }
 
@@ -87,7 +96,9 @@ export class HubPipeline {
     const frame = toSessionFrame(raw, receivedAt);
     store.setSessionFrame(frame, receivedAt);
     this.strategy.onSession(frame, receivedAt);
-    await this.sessionProcessor.onSessionFrame(frame, store.getTelemetryState().live);
+    const t = store.getTelemetryState();
+    await this.sessionProcessor.onSessionFrame(frame, t.live);
+    this.cars.onSession(frame, t.live, t.liveReceivedAt, receivedAt);
     this.deps.notify?.('session');
   }
 
@@ -105,6 +116,7 @@ export class HubPipeline {
     this.applyTransition(this.tracker.onSessionEvent(event), event);
     const key = this.tracker.currentKey;
     store.setSessionInfo(event.active ? event : null, key);
+    this.cars.onSessionEvent(event);
     if (event.active) {
       this.strategy.setTankCapacity(event.fuel_max_ltr, event.max_fuel_pct);
       store.setConnection(true);
@@ -132,11 +144,13 @@ export class HubPipeline {
   private applyTransition(t: SessionTransition, info: SessionEvent | null): void {
     if (t.ended) {
       this.deps.persist?.({ kind: 'session_end', sessionKey: t.ended, endedAt: Date.now() });
+      this.cars.end();
       this.strategy.endSession();
       logger.info('[hub] Session closed', { sessionKey: t.ended });
     }
     if (t.started) {
       this.strategy.startSession(t.started);
+      this.cars.start(t.started);
       this.sessionProcessor.reset();
       this.liveProcessor.reset();
       this.tireModel.reset();
@@ -172,7 +186,8 @@ export class HubPipeline {
 
   /** The player's car and, once known, its driver. -1 = the player's car index was not reported. */
   private heroIdentity(): { carIdx: number; driverId: string | null } {
-    return { carIdx: store.getTelemetryState().live?.playerCarIdx ?? -1, driverId: null };
+    const carIdx = store.getTelemetryState().live?.playerCarIdx ?? -1;
+    return { carIdx, driverId: this.cars.occupantId(carIdx) };
   }
 
   private onLap(lap: LapRecord): void {

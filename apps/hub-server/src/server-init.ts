@@ -53,6 +53,7 @@ export async function startPipeline(): Promise<void> {
     persist: (r) => persistence.enqueue(r),
     notify: (reason) => listeners.forEach((l) => l(reason)),
     safetyMarginLaps: envNumber('FUEL_SAFETY_MARGIN_LAPS', 0.5),
+    carSampleIntervalS: envNumber('CAR_SAMPLE_INTERVAL_S', 5),
   });
 
   // Realtime: coalesce pipeline changes into dashboard pushes.

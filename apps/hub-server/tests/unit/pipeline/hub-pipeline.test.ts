@@ -78,6 +78,7 @@ describe('HubPipeline (wire format → session → analysis → persistence)', (
             _ts: ts,
             SessionTime: t,
             SessionNum: 0,
+            PlayerCarIdx: 0,
             SessionFlags: 4,
             LapCompleted: lc,
             Lap: lc + 1,
@@ -104,7 +105,14 @@ describe('HubPipeline (wire format → session → analysis → persistence)', (
       lc++;
     }
     await pipeline.onLive(
-      wire({ _ts: ts, SessionTime: t, SessionNum: 0, LapCompleted: lc, OnPitRoad: false }),
+      wire({
+        _ts: ts,
+        SessionTime: t,
+        SessionNum: 0,
+        PlayerCarIdx: 0,
+        LapCompleted: lc,
+        OnPitRoad: false,
+      }),
     );
   }
 
@@ -132,6 +140,10 @@ describe('HubPipeline (wire format → session → analysis → persistence)', (
     const valid = laps.filter((l) => l.validForFuel);
     expect(valid.length).to.be.greaterThanOrEqual(3);
     for (const l of valid) expect(l.fuelUsed!).to.be.closeTo(2, 0.05);
+    // Persisted under the player's car and the driver the car tracker knows.
+    expect(laps.every((l) => l.carIdx === 0)).to.equal(true);
+    expect(laps[laps.length - 1].driverId).to.equal('name:Jane');
+    expect(persisted.some((r) => r.kind === 'stint' && r.carIdx === 0)).to.equal(true);
     const snap = pipeline.strategy.snapshot();
     expect(snap.fuel.tankCapacity).to.equal(40);
     expect(snap.fuel.perLapAverage!).to.be.closeTo(2, 0.05);

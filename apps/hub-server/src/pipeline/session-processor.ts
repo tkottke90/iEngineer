@@ -42,6 +42,9 @@ function emptyCarState(carIdx: number, info: DriverInfo): CarState {
     lapsSinceLastPit: null,
     estimatedPitDuration: null,
     pitStops: 0,
+    driverId: null,
+    stintNo: null,
+    stintStartedAt: null,
   };
 }
 

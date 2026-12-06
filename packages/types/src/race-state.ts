@@ -75,6 +75,11 @@ export interface CarState {
   estimatedPitDuration: number | null;
   /** Pit-road entries this session. */
   pitStops: number;
+  /** Who is in the car (iRacing customer id, else `name:<name>`); null while unknown. */
+  driverId: string | null;
+  /** The current stint (1-based) and when it began (Unix ms); null before the car is tracked. */
+  stintNo: number | null;
+  stintStartedAt: number | null;
 }
 
 export interface HeroState extends CarState {
