@@ -12,6 +12,7 @@ import pg from 'pg';
 import { cpSync, mkdtempSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { drivingTimeByDriver } from '../../src/cars/queries.js';
 import { runMigrations } from '../../src/db/client.js';
 import { createPgWriter, applyRetention } from '../../src/persistence/pg-writer.js';
 import { PersistenceQueue } from '../../src/persistence/queue.js';
@@ -194,7 +195,10 @@ describe('PostgreSQL persistence', function () {
       const { rows } = await pool.query(
         `SELECT session_key FROM ${table} WHERE session_key IN ('old','new')`,
       );
-      expect(rows.map((r) => r.session_key), table).to.deep.equal(['new']);
+      expect(
+        rows.map((r) => r.session_key),
+        table,
+      ).to.deep.equal(['new']);
     }
   });
 
@@ -301,7 +305,10 @@ describe('PostgreSQL persistence', function () {
     expect(q.stats()).to.include({ queued: 0, healthy: true, dropped: 0 });
 
     const laps = (
-      await pool.query('SELECT car_idx, lap, driver_id FROM laps WHERE session_key = $1 ORDER BY car_idx', [key])
+      await pool.query(
+        'SELECT car_idx, lap, driver_id FROM laps WHERE session_key = $1 ORDER BY car_idx',
+        [key],
+      )
     ).rows;
     expect(laps).to.deep.equal([
       { car_idx: 7, lap: 1, driver_id: 'u7b' },
@@ -324,16 +331,25 @@ describe('PostgreSQL persistence', function () {
       midStint: true,
     });
     await q.flush();
-    const occ = (await pool.query('SELECT * FROM car_occupancy WHERE session_key = $1', [key])).rows;
+    const occ = (await pool.query('SELECT * FROM car_occupancy WHERE session_key = $1', [key]))
+      .rows;
     expect(occ).to.have.length(1);
     expect(occ[0].ended_at).to.not.equal(null);
     expect(occ[0].mid_stint).to.equal(true);
 
-    const stop = (await pool.query('SELECT car_idx, serviced FROM pit_stops WHERE session_key = $1', [key])).rows;
+    const stop = (
+      await pool.query('SELECT car_idx, serviced FROM pit_stops WHERE session_key = $1', [key])
+    ).rows;
     expect(stop).to.deep.equal([{ car_idx: 8, serviced: null }]);
-    const inc = (await pool.query('SELECT delta, source FROM car_incidents WHERE session_key = $1', [key])).rows;
+    const inc = (
+      await pool.query('SELECT delta, source FROM car_incidents WHERE session_key = $1', [key])
+    ).rows;
     expect(inc).to.deep.equal([{ delta: 2, source: 'driver' }]);
-    const cs = (await pool.query('SELECT position, gap_to_leader FROM car_samples WHERE session_key = $1', [key])).rows;
+    const cs = (
+      await pool.query('SELECT position, gap_to_leader FROM car_samples WHERE session_key = $1', [
+        key,
+      ])
+    ).rows;
     expect(cs).to.deep.equal([{ position: 4, gap_to_leader: 12.5 }]);
 
     // Re-delivery of all of it is harmless.
@@ -341,6 +357,48 @@ describe('PostgreSQL persistence', function () {
     q.enqueue(lap(8, 1, null));
     await q.flush();
     expect(q.stats().healthy).to.equal(true);
+  });
+
+  it('sums driving time per driver, counting an open occupancy up to the given time', async () => {
+    await pool.query(`DROP TABLE IF EXISTS ${ALL_TABLES} CASCADE`);
+    await runMigrations(pool);
+    const t0 = Date.parse('2026-01-01T12:00:00Z');
+    const at = (s: number) => new Date(t0 + s * 1000);
+    const occ = (id: string | null, from: number, to: number | null) =>
+      pool.query(
+        `INSERT INTO car_occupancy (session_key, car_idx, driver_id, driver_name, started_at, ended_at)
+         VALUES ('dt:0', 5, $1, $2, $3, $4)`,
+        [id, id && `Driver ${id}`, at(from), to === null ? null : at(to)],
+      );
+    await occ('a', 0, 600);
+    await occ('b', 600, 1200);
+    await occ('a', 1200, 1500);
+    await occ(null, 1500, 1560);
+    await occ('b', 1560, null);
+    await pool.query(
+      `INSERT INTO stints (session_key, car_idx, stint_no, driver_id, started_at) VALUES
+         ('dt:0', 5, 1, 'a', $1), ('dt:0', 5, 2, 'b', $1), ('dt:0', 5, 3, 'a', $1)`,
+      [at(0)],
+    );
+    await pool.query(
+      `INSERT INTO laps (session_key, car_idx, lap, driver_id, valid_for_fuel, valid_for_pace, completed_at)
+       VALUES ('dt:0', 5, 1, 'a', false, true, $1), ('dt:0', 5, 2, 'b', false, true, $1),
+              ('dt:0', 5, 3, 'a', false, true, $1)`,
+      [at(0)],
+    );
+    // Another car's rows must not leak in.
+    await pool.query(
+      `INSERT INTO car_occupancy (session_key, car_idx, driver_id, started_at) VALUES ('dt:0', 6, 'a', $1)`,
+      [at(0)],
+    );
+
+    const rows = await drivingTimeByDriver(pool, 'dt:0', 5, at(2000));
+    expect(rows.map((r) => [r.driverId, r.seconds, r.stints, r.laps])).to.deep.equal([
+      ['b', 600 + 440, 1, 1],
+      ['a', 600 + 300, 2, 2],
+      [null, 60, 0, 0],
+    ]);
+    expect(rows[0].driverName).to.equal('Driver b');
   });
 
   it('migrates rows written before multi-driver tracking to car_idx -1', async () => {
@@ -361,12 +419,16 @@ describe('PostgreSQL persistence', function () {
     );
     expect(await runMigrations(pool)).to.deep.equal(['006_multi_driver.sql']);
 
-    const laps = (await pool.query(`SELECT car_idx, driver_id FROM laps WHERE session_key = 'legacy'`)).rows;
+    const laps = (
+      await pool.query(`SELECT car_idx, driver_id FROM laps WHERE session_key = 'legacy'`)
+    ).rows;
     expect(laps).to.deep.equal([
       { car_idx: -1, driver_id: null },
       { car_idx: -1, driver_id: null },
     ]);
-    const stops = (await pool.query(`SELECT car_idx, serviced FROM pit_stops WHERE session_key = 'legacy'`)).rows;
+    const stops = (
+      await pool.query(`SELECT car_idx, serviced FROM pit_stops WHERE session_key = 'legacy'`)
+    ).rows;
     expect(stops).to.deep.equal([{ car_idx: -1, serviced: true }]);
 
     // The new keys allow the same lap for a second car, and new writes must name a car.

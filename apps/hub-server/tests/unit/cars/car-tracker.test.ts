@@ -74,29 +74,29 @@ describe('CarTracker', () => {
     ]);
   });
 
-  it("records rival laps but leaves the player's car to StrategyEngine while the player is in it", () => {
+  it("records every car's laps, the player's included, with iRacing's own timing", () => {
     t.onSession(frame([2, 2]), live(), 1000, 1000);
     t.onSession(frame([3, 3]), live(), 61_000, 61_000);
-    expect(kinds('lap').map((r) => r.carIdx)).to.deep.equal([1]);
+    expect(kinds('lap').map((r) => [r.carIdx, r.lap, r.lapTime, r.driverId])).to.deep.equal([
+      [0, 3, 90, '100'],
+      [1, 3, 95, '200'],
+    ]);
   });
 
-  it("records the player's car while the player is out of it", () => {
+  it("attributes the player's car to the team-mate once the player has left it", () => {
     t.onSession(frame([2, 2]), live(), 1000, 1000);
-    // No live frame for 10 s: the player has left the car.
+    t.onSessionEvent(event([driver(0, 101, 'Mate'), driver(1, 200, 'Rival')]));
+    // Live frames have stopped for 10 s: the player is out, so the YAML decides.
     t.onSession(frame([3, 3]), live(), 1000, 11_000);
-    expect(
-      kinds('lap')
-        .map((r) => r.carIdx)
-        .sort(),
-    ).to.deep.equal([0, 1]);
-    // And IsOnTrack false says the same while frames still arrive.
-    t.onSession(frame([4, 4]), live({ isOnTrack: false }), 21_000, 21_000);
-    expect(
-      kinds('lap')
-        .filter((r) => r.lap === 4)
-        .map((r) => r.carIdx)
-        .sort(),
-    ).to.deep.equal([0, 1]);
+    expect(t.playerInCar()).to.equal(false);
+    expect(t.occupantId(0)).to.equal('101');
+    // Back in the car: the player's own id wins while the YAML still lags.
+    t.onSession(frame([4, 4]), live(), 21_000, 21_000);
+    expect(t.playerInCar()).to.equal(true);
+    expect(t.occupantId(0)).to.equal('100');
+    // IsOnTrack false says the player is out even while frames arrive.
+    t.onSession(frame([5, 5]), live({ isOnTrack: false }), 22_000, 22_000);
+    expect(t.playerInCar()).to.equal(false);
   });
 
   it("swaps the team car's driver at the pit exit and splits the stints", () => {

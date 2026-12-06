@@ -226,4 +226,78 @@ describe('HubPipeline (wire format → session → analysis → persistence)', (
     await pipeline.recover();
     expect(pipeline.tracker.currentKey).to.equal(null);
   });
+
+  describe("the player's car has two writers", () => {
+    const live = (ts: number, o: Record<string, unknown> = {}) =>
+      pipeline.onLive(
+        wire({ _ts: ts, SessionTime: ts / 1000, SessionNum: 0, PlayerCarIdx: 0, ...o }),
+      );
+    const session = (ts: number, lap: number, pit: boolean) =>
+      pipeline.onSession(
+        wire({
+          _ts: ts,
+          CarIdxLapCompleted: [lap],
+          CarIdxLastLapTime: [88.5],
+          CarIdxPosition: [1],
+          CarIdxOnPitRoad: [pit],
+        }),
+      );
+    const of = (kind: 'lap' | 'pit_stop') =>
+      persisted.filter((r) => r.kind === kind).map((r) => (r as any).record);
+
+    beforeEach(async () => {
+      await pipeline.onSessionEvent(sessionEvent());
+    });
+
+    it("writes each lap once while the player is in the car, with StrategyEngine's detail", async () => {
+      await live(1000, { LapCompleted: 0 });
+      await session(1000, 0, false);
+      await live(2000, { LapCompleted: 0 });
+      await live(3000, { LapCompleted: 1 });
+      await session(3000, 1, false);
+      await live(4000, { LapCompleted: 1 });
+      const laps = of('lap');
+      expect(laps.map((l) => [l.carIdx, l.lap])).to.deep.equal([[0, 1]]);
+      expect(laps[0].lapTime).to.be.closeTo(2, 0.01); // StrategyEngine's, from SessionTime
+    });
+
+    it("keeps CarTracker's lap when the live stream had a gap", async () => {
+      await live(1000, { LapCompleted: 0 });
+      await session(1000, 0, false);
+      // The player leaves the car; the session stream sees the lap complete.
+      await session(31_000, 1, false);
+      // They come back, much later.
+      await live(300_000, { LapCompleted: 2 });
+      const laps = of('lap');
+      expect(laps.map((l) => [l.carIdx, l.lap, l.lapTime])).to.deep.equal([[0, 1, 88.5]]);
+    });
+
+    it('writes one pit stop with service detail when the stream was continuous', async () => {
+      await live(1000, { LapCompleted: 2, OnPitRoad: false });
+      await session(1000, 2, false);
+      await live(1500, { LapCompleted: 2, OnPitRoad: true });
+      await session(1500, 2, true);
+      await live(2000, { LapCompleted: 2, OnPitRoad: true, PlayerCarInPitStall: true });
+      await live(2500, { LapCompleted: 2, OnPitRoad: false });
+      await session(2500, 2, false);
+      await pipeline.onConnectionEvent(JSON.stringify({ status: 'Disconnected', ts: 9 }));
+      const stops = of('pit_stop');
+      expect(stops).to.have.length(1);
+      expect(stops[0]).to.include({ carIdx: 0, serviced: true });
+    });
+
+    it('records the stop from CarTracker when the player was away for it', async () => {
+      await live(1000, { LapCompleted: 2, OnPitRoad: false });
+      await session(1000, 2, false);
+      await live(1500, { LapCompleted: 2, OnPitRoad: true });
+      await session(1500, 2, true);
+      // The player leaves the car in the stall; the car goes on without them.
+      await session(40_000, 2, false);
+      await live(90_000, { LapCompleted: 2, OnPitRoad: false });
+      await pipeline.onConnectionEvent(JSON.stringify({ status: 'Disconnected', ts: 9 }));
+      const stops = of('pit_stop');
+      expect(stops).to.have.length(1);
+      expect(stops[0]).to.include({ carIdx: 0, serviced: null, lap: 2 });
+    });
+  });
 });

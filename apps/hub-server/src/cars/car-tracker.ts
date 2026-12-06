@@ -37,9 +37,10 @@ interface Session {
  * 15 Hz session stream and the session YAML. The 60 Hz path only updates the
  * player's incident counters; per-car work runs on session frames.
  *
- * Laps and pit stops of the player's car are recorded by `StrategyEngine`
- * (which has fuel and service data) while the player is in it, and here when
- * the player is not.
+ * The player's car is recorded here too, with iRacing's own lap times and no
+ * fuel or service data. `HubPipeline` merges those records with the richer
+ * ones `StrategyEngine` writes while the player is in the car, and keeps this
+ * tracker's when the player was away (see `HubPipeline.persistCarRecord`).
  */
 export class CarTracker {
   private s: Session | null = null;
@@ -111,11 +112,8 @@ export class CarTracker {
     const s = this.s;
     if (!s) return;
     const { persist } = this.opts;
-    for (const lap of s.laps.flushAll(
-      (c) => !(c === this.playerCarIdx && this.inCar),
-      (c) => s.occupancy.occupant(c)?.id ?? null,
-    )) {
-      persist({ kind: 'lap', record: lap });
+    for (const record of s.laps.flushAll((c) => s.occupancy.occupant(c)?.id ?? null)) {
+      persist({ kind: 'lap', record });
     }
     for (const r of s.stints.closeAll(now, (c) => s.laps.lapOf(c))) persist(r);
     for (const r of s.occupancy.closeAll(now)) persist(r);
@@ -173,13 +171,11 @@ export class CarTracker {
       const lap = frame.carIdxLapCompleted[carIdx];
       if (lap === undefined || lap < 0) continue; // -1: not in the world
       const onPit = frame.carIdxOnPitRoad[carIdx] ?? false;
-      const covered = carIdx === this.playerCarIdx && this.inCar;
       const driver = () => s.occupancy.occupant(carIdx)?.id ?? null;
 
       const out = s.laps.onCar(
         carIdx,
         { lap, lastLapTime: frame.carIdxLastLapTime[carIdx] ?? null, onPitRoad: onPit, now },
-        !covered,
         driver,
       );
       for (const record of out.laps) persist({ kind: 'lap', record });
@@ -246,6 +242,15 @@ export class CarTracker {
         });
       }
     }
+  }
+
+  /** Whether the last session frame found the player in their car. */
+  playerInCar(): boolean {
+    return this.inCar;
+  }
+
+  playerCar(): number | null {
+    return this.playerCarIdx;
   }
 
   occupantId(carIdx: number): string | null {

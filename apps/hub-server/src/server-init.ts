@@ -119,7 +119,11 @@ export async function startPipeline(): Promise<void> {
 
   const stopSampler = startSampler(
     () => getTelemetryState(),
-    (sample) => persistence.enqueue({ kind: 'sample', sample }),
+    (sample) => {
+      const carIdx = getTelemetryState().live?.playerCarIdx;
+      const driverId = carIdx == null ? null : pipeline.cars.occupantId(carIdx);
+      persistence.enqueue({ kind: 'sample', sample: { ...sample, driverId } });
+    },
     envNumber('PERSIST_SAMPLE_HZ', 1),
   );
 

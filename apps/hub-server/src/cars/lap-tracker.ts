@@ -36,9 +36,7 @@ export interface LapOutput {
  * Laps and pit stops for any car from the CarIdx* arrays. The first lap after
  * a pit exit is held until the swap window has closed, so its driver is never
  * rewritten after it is stored. Only what the arrays carry is filled; fuel and
- * service columns stay null. State is always advanced; `emit` only decides
- * whether the records are returned (the player's car is covered elsewhere
- * while the player is in it).
+ * service columns stay null.
  */
 export class CarLapTracker {
   private readonly cars = new Map<number, CarLaps>();
@@ -52,7 +50,7 @@ export class CarLapTracker {
     return this.cars.get(carIdx)?.lap ?? null;
   }
 
-  onCar(carIdx: number, input: CarInput, emit: boolean, driver: () => string | null): LapOutput {
+  onCar(carIdx: number, input: CarInput, driver: () => string | null): LapOutput {
     const out: LapOutput = { laps: [], pitStops: [], pitEntered: false, pitExited: false };
     const c = this.cars.get(carIdx);
     if (!c) {
@@ -80,20 +78,20 @@ export class CarLapTracker {
       const held: Held = { lap: input.lap, lapTime, exclusions, completedAt: input.now };
       if (c.exitLap !== null && input.lap - c.exitLap <= this.windowLaps) c.held.push(held);
       else {
-        this.flush(carIdx, c, input.lap, emit, driver, out);
-        if (emit) out.laps.push(this.toRecord(carIdx, held, driver()));
+        this.flush(carIdx, c, input.lap, driver, out);
+        out.laps.push(this.toRecord(carIdx, held, driver()));
       }
     }
 
     if (input.onPitRoad && !c.onPit) {
       // Pit entry: the swap window is moot, flush what is held under the current occupant.
-      this.flush(carIdx, c, Infinity, emit, driver, out);
+      this.flush(carIdx, c, Infinity, driver, out);
       c.entry = { at: input.now, lap: input.lap, driverId: driver() };
       out.pitEntered = true;
     } else if (!input.onPitRoad && c.onPit) {
       c.exitLap = input.lap;
       out.pitExited = true;
-      if (c.entry && emit) {
+      if (c.entry) {
         out.pitStops.push({
           sessionKey: this.sessionKey,
           carIdx,
@@ -118,13 +116,10 @@ export class CarLapTracker {
   }
 
   /** Release held laps (session end). */
-  flushAll(
-    emit: (carIdx: number) => boolean,
-    driver: (carIdx: number) => string | null,
-  ): CarLapRecord[] {
+  flushAll(driver: (carIdx: number) => string | null): CarLapRecord[] {
     const out: LapOutput = { laps: [], pitStops: [], pitEntered: false, pitExited: false };
     for (const [carIdx, c] of this.cars) {
-      this.flush(carIdx, c, Infinity, emit(carIdx), () => driver(carIdx), out);
+      this.flush(carIdx, c, Infinity, () => driver(carIdx), out);
     }
     return out.laps;
   }
@@ -133,7 +128,6 @@ export class CarLapTracker {
     carIdx: number,
     c: CarLaps,
     currentLap: number,
-    emit: boolean,
     driver: () => string | null,
     out: LapOutput,
   ): void {
@@ -142,7 +136,7 @@ export class CarLapTracker {
     for (const h of c.held) {
       const open = c.exitLap !== null && currentLap - c.exitLap <= this.windowLaps;
       if (open) keep.push(h);
-      else if (emit) out.laps.push(this.toRecord(carIdx, h, driver()));
+      else out.laps.push(this.toRecord(carIdx, h, driver()));
     }
     c.held = keep;
   }

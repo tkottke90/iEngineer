@@ -1,6 +1,6 @@
 # Design: Multi-driver tracking (issue #6)
 
-**Status:** Draft, awaiting approval (2026-12-06).
+**Status:** Approved (2026-12-06); implemented on `claude/multi-driver-tracking-bu3ekj`.
 **Issue:** #6. It is the foundation for #7 (configurable metrics), #8 (D3 explorer), #10 (endurance driver schedule) and #9 (participation and forecasts).
 
 ## Intent
@@ -101,7 +101,8 @@ A pit stop with no occupant change still ends one stint and starts the next. The
 - **Incidents.** New table of incident events: `(session_key, car_idx, driver_id, ts, lap, delta, source)`. For the player's car, the hub decodes `PlayerCarMyIncidentCount`, `PlayerCarTeamIncidentCount` and `PlayerCarDriverIncidentCount` from the live stream. In the team-race file, the team count rose by exactly the driver's own count (14 to 24 against 0 to 10), so the difference (team minus driver) is the team-mates' total. A team-count increase while the player isn't driving is attributed to the occupant of that car. **Other cars' incidents are not available.** `CurDriverIncidentCount` and `TeamIncidentCount` are -1 for every car but the player's, and the race results' per-car `Incidents` were all 0 in that snapshot. They read as "no data".
 - **Series.** New `car_samples` table: `(session_key, car_idx, ts, driver_id, lap, lap_dist_pct, position, class_position, gap_to_leader, on_pit_road, track_surface)`. Non-player cars every 5 s; the player's car is covered by `telemetry_samples` at 1 Hz, which gains a nullable `driver_id`. Provisional size: ~1M rows per 24 h, about 120 MB including the primary key index. To be measured. Retention reuses `TELEMETRY_RETENTION_DAYS`; laps, stints, pit stops, occupancy and incidents are kept.
 - Existing `laps` rows have no `car_idx`. The migration backfills `-1` (legacy, hero) and changes the primary key to `(session_key, car_idx, lap)`. `pit_stops` gets `car_idx` the same way, with its unique key becoming `(session_key, car_idx, entered_at)`. Only the writer and one integration test touch these tables today, so nothing else needs changing. Readers added later (#7) treat `-1` as the player's car.
-- **`CarTracker` skips the player's car** for laps, pit stops and `car_samples`, because `StrategyEngine` and `telemetry_samples` already cover it with richer data. It only supplies `driver_id` and `car_idx` for those records.
+- **The player's car is shared between `StrategyEngine` and `CarTracker`.** `StrategyEngine` runs from the player's own live frames, so while a team-mate drives it sees nothing and the team car's laps and pit stops would go unrecorded. `CarTracker` therefore records the player's car whenever the player is not in it (live frame older than 2 s, or `IsOnTrack` false), and `StrategyEngine` records it when the player is. Laps upsert on `(session_key, car_idx, lap)`, so a hand-over cannot double-write. `car_samples` covers every car, the player's included. `CarTracker` also supplies `driver_id` and `car_idx` for the records `StrategyEngine` writes.
+- **Settings.** `CAR_SAMPLE_INTERVAL_S` (default 5, 0 turns the series off).
 - **Driving time** is delivered as a server-side query function (`cars/queries.ts`: driving time per driver for a car, from the stints and occupancy tables). There is no new dashboard DTO or browser contract in this issue.
 
 ### Where it lives

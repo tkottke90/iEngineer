@@ -1,6 +1,7 @@
 import type Redis from 'ioredis';
 import type {
   ConnectionEvent,
+  CarPitStopRecord,
   LapRecord,
   PitStopRecord,
   SessionEvent,
@@ -55,6 +56,10 @@ export class HubPipeline {
   private readonly checkpoints: CheckpointStore;
   private lastCheckpointAt = 0;
   private checkpointDue = false;
+  /** Laps and pit-stop laps `StrategyEngine` wrote for the player's car this session. */
+  private readonly heroLaps = new Set<number>();
+  private readonly heroStopLaps = new Set<number>();
+  private pendingHeroStops: Array<{ due: number; record: CarPitStopRecord }> = [];
 
   constructor(private readonly deps: HubPipelineDeps) {
     this.strategy = new StrategyEngine(
@@ -73,7 +78,7 @@ export class HubPipeline {
     this.liveProcessor = new LiveProcessor(deps.commandConn);
     this.checkpoints = new CheckpointStore(deps.commandConn);
     this.cars = new CarTracker({
-      persist: (record) => deps.persist?.(record),
+      persist: (record) => this.persistCarRecord(record),
       sampleIntervalS: deps.carSampleIntervalS ?? 5,
     });
   }
@@ -105,6 +110,7 @@ export class HubPipeline {
     await this.sessionProcessor.onSessionFrame(frame, t.live);
     this.cars.onSession(frame, t.live, t.liveReceivedAt, receivedAt);
     this.checkpointCars(receivedAt);
+    this.flushHeroStops(receivedAt);
     this.deps.notify?.('session');
   }
 
@@ -182,6 +188,7 @@ export class HubPipeline {
     if (t.ended) {
       this.deps.persist?.({ kind: 'session_end', sessionKey: t.ended, endedAt: Date.now() });
       this.cars.end();
+      this.flushHeroStops(Infinity);
       this.checkpoints
         .clearIdentity()
         .then(() => this.checkpoints.expireCars(t.ended!))
@@ -192,6 +199,8 @@ export class HubPipeline {
     if (t.started) {
       this.strategy.startSession(t.started);
       this.cars.start(t.started);
+      this.heroLaps.clear();
+      this.heroStopLaps.clear();
       this.checkpointDue = false;
       const identity = this.tracker.identity();
       if (identity) {
@@ -238,8 +247,40 @@ export class HubPipeline {
     return { carIdx, driverId: this.cars.occupantId(carIdx) };
   }
 
+  /**
+   * The player's car has two writers. `StrategyEngine` (live frames, fuel and
+   * exclusions) wins when its record is sound; `CarTracker` (iRacing's own lap
+   * times, no fuel) keeps the lap when the live stream had a gap, which is what
+   * the player leaving the car looks like. Everything else passes straight through.
+   */
+  private persistCarRecord(r: PersistRecord): void {
+    const hero = this.cars.playerCar();
+    if (r.kind === 'lap' && r.record.carIdx === hero && this.heroLaps.has(r.record.lap)) return;
+    if (r.kind === 'pit_stop' && r.record.carIdx === hero) {
+      // StrategyEngine's record of the same stop may land a frame later.
+      this.pendingHeroStops.push({ due: Date.now() + 500, record: r.record });
+      return;
+    }
+    this.deps.persist?.(r);
+  }
+
+  private flushHeroStops(now: number): void {
+    if (!this.pendingHeroStops.length) return;
+    const keep: typeof this.pendingHeroStops = [];
+    for (const p of this.pendingHeroStops) {
+      if (p.due > now) keep.push(p);
+      else if (!this.heroStopLaps.has(p.record.lap)) {
+        this.deps.persist?.({ kind: 'pit_stop', record: p.record });
+      }
+    }
+    this.pendingHeroStops = keep;
+  }
+
   private onLap(lap: LapRecord): void {
-    this.deps.persist?.({ kind: 'lap', record: { ...lap, ...this.heroIdentity() } });
+    if (!lap.exclusions.includes('missing_data')) {
+      this.heroLaps.add(lap.lap);
+      this.deps.persist?.({ kind: 'lap', record: { ...lap, ...this.heroIdentity() } });
+    }
     if (lap.lapTime !== null) {
       this.tireModel.onLapCompletion(
         lap.lapTime,
@@ -281,6 +322,7 @@ export class HubPipeline {
   }
 
   private onPitStop(stop: PitStopRecord): void {
+    this.heroStopLaps.add(stop.lap);
     this.deps.persist?.({ kind: 'pit_stop', record: { ...stop, ...this.heroIdentity() } });
     this.deps.notify?.('pit_stop');
   }
