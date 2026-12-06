@@ -22,6 +22,7 @@
     "sim": "node scripts/simulate-session.mjs",
     "sim:camera-client": "node scripts/fake-camera-client.mjs",
     "ibt:extract": "node scripts/ibt-extract.mjs",
+    "rec:session": "node scripts/record-session-events.mjs",
     "overlays:fields-doc": "npm run build -w packages/types && node scripts/gen-overlay-fields-doc.mjs"
   },
   "devDependencies": {
