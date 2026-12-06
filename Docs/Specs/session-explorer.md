@@ -21,6 +21,7 @@ The primary use is **live, during the race**: comparing drivers and gaps, and co
 - Show a configured metric (#7) beside the raw data point, as a reference line (a driver's average lap time over their lap-time trace).
 - Mark missing data as a break in the line. Never draw it as zero.
 - Update live, including the open stint. Open any completed session from stored data.
+- Position, class position and the gap to the leader, to the car ahead and to the car behind, on a fractional-lap axis (resolution finer than a lap).
 - Never slow ingestion, analysis or the dashboard.
 
 ## Non-goals
@@ -67,7 +68,8 @@ The user chose A with an in-memory cache.
 | Data point | Source | Cars | Notes |
 | --- | --- | --- | --- |
 | `lap_time` | `laps` | all | in and out laps (from `exclusions`) and invalid laps (`valid_for_pace = false`) are returned flagged; the chart draws them as hollow points off the line by default, with a toggle |
-| `position`, `class_position`, `gap_to_leader` | `car_samples` | all | time-bucketed, see Series |
+| `position`, `class_position`, `gap_to_leader` | `car_samples` | all | on the fractional-lap axis, see Series |
+| `gap_ahead`, `gap_behind` | derived from `car_samples` | all | seconds to the car one position ahead or behind, in overall or in class order (a toggle). The chart names the car ahead or behind and shows where it changes. |
 | `fuel_used` | `laps` | player's car (and drivers on it) | rivals have none: the picker greys it out for them, never plots zeros |
 
 Stints, driver changes (`car_occupancy`) and pit stops (`pit_stops`: duration, fuel added, repair left) are overlays on every chart, not selectable series.
@@ -80,7 +82,7 @@ An `ExplorerSnapshot` per session, built by one module (`apps/hub-server/src/exp
 - `drivers`: id, name, the cars they drove.
 - `stints`, `occupancy`, `pitStops`: per car, all small.
 - `laps`: per car, one row per lap (`lap`, `stintNo`, `lapInStint`, `driverId`, `lapTime`, `flags`, `fuelUsed`).
-- `samples`: per car, `position`, `classPosition`, `gapToLeader`, bucketed on time (see Series).
+- `samples`: per car, points on the fractional-lap axis with `position`, `classPosition`, `gapToLeader`, `gapAhead`, `gapBehind` and the `carIdx` of the car ahead or behind (see Series).
 - `builtAt`, `live: boolean`.
 
 `lapInStint` and `stintNo` are resolved on the server using the stint ownership rule in `contracts/metrics-api.md` (a stint owns laps completed after it opened, up to the next stint; the in lap belongs to the stint it ended). The client does not re-derive them.
@@ -93,7 +95,15 @@ The cache is a `Map` on `globalThis`:
 
 ### Series and downsampling
 
-`laps` is small (about 500 rows per car in a 24 h race) and is sent in full. `car_samples` is the large one (5 s interval for rivals, about 17k rows per car per 24 h). The server buckets it on time: bucket width is `max(30 s, session length / 600)`, last non-null value per bucket for position and class position, mean for gap. A bucket with no non-null value is a gap (`null`), never 0. A client request names the cars it wants, so a response carries a few cars, not 60.
+**Axis.** A sample's x is `lap + lap_dist_pct`, where `lap` is the laps the car has completed. A lap time sits at the integer x of the lap it ended, so lap-time points and sample lines share one axis. On the stint axis x is that value minus the stint's `start_lap`. A sample with a NULL `lap_dist_pct` (the live stream had a gap) has no x and is dropped, which shows as a break. A sample taken in the frame where `lap` has incremented but the distance has not yet wrapped is clamped so x never runs backwards (the builder verifies against recorded data).
+
+**Gap to the car ahead or behind.** All cars are sampled in the same tick with the same `ts` (`CarTracker` stamps one `now` per frame), so neighbours can be matched exactly. For each `ts`, a car's `gapAhead` is its `gap_to_leader` minus that of the car one position ahead (`position`, or `class_position` within the same class), and `gapBehind` is the reverse. Either missing value, or a car with no neighbour (the leader has none ahead), gives `null`, never 0. This is the same rule the overlay `interval` already uses for the live field (`overlays/context-builder.ts`). Interval is computed from raw rows during the build, before downsampling.
+
+**Volume.** `car_samples` is about 17k rows per car per 24 h (5 s interval for rivals), about 1M for the field. The design keeps this bounded in three places:
+
+- **Cache resolution.** The cache stores points per car at 0.1 lap resolution (last value in each bucket for position fields, mean for gaps), about 5k points per car per 24 h.
+- **Slice resolution.** A response re-buckets what it sends to at most 1000 points per series on the session axis, and keeps the 0.1 lap resolution on the stint axis (one stint is short). A bucket with no non-null value is a gap, never 0. A response names the cars it wants, so it carries a few cars, not 60.
+- **Incremental live refresh.** The live refresher reads only rows newer than a `ts` watermark and re-buckets the open bucket, never the whole session. The first build of a long session reads in time chunks, each within the pool's statement timeout, so it cannot fail as one large query. A completed session builds once.
 
 ### Metric reference lines
 
@@ -124,7 +134,7 @@ The metric picker lists metrics whose source and field match the chosen data poi
 
 ### Testing
 
-- Unit: stint/lap-in-stint resolution, time bucketing (gaps stay `null`), the series builder over fixture rows, refresh rate limiting, `stale` on a failed rebuild.
+- Unit: stint/lap-in-stint resolution, fractional x (including the lap-wrap frame and NULL distance), bucketing (gaps stay `null`), gap ahead and behind (leader, missing neighbour, class scope, a position change between ticks), incremental refresh from a watermark, the series builder over fixture rows, refresh rate limiting, `stale` on a failed rebuild.
 - Integration (existing hub setup): build a snapshot from a seeded session produced by the simulator, covering a driver swap and a pit stop.
 - Component: a chart with a `null` in the middle renders two segments, not a zero.
 
@@ -137,6 +147,6 @@ The metric picker lists metrics whose source and field match the chosen data poi
 
 ## Left to the builder
 
-- Exact bucket constants, the LRU size and the refresh intervals above are starting values.
+- Exact bucket constants (0.1 lap cache, 1000-point slice), the LRU size and the refresh intervals above are starting values.
 - Visual details within the `dataviz` rules.
 - Whether the live loader can carry the car selection as a parameter. If hono-preact 0.8.0 cannot, fall back to a liveLoader that returns a small header plus an action that fetches the slice, and say which was used.
