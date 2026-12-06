@@ -60,7 +60,7 @@ Project specifics:
   - Match overlay errors with `isOverlayError` / `isRenderError`, never `instanceof`: after a dev SSR reload the `globalThis`-anchored store and renderer throw classes from the old module.
   - Render Nunjucks with the callback API. The synchronous API throws include errors out of its task queue and crashes the process.
 - Multi-driver tracking (`src/cars/`, design in `Docs/Specs/multi-driver-tracking.md`):
-  - `CarTracker` records occupants, stints, laps, pit stops and `car_samples` for every car from the 15 Hz stream. It records the player's car only while the player is out of it; `StrategyEngine` covers it otherwise. Per-car work stays off the 60 Hz path.
+  - `CarTracker` records occupants, stints, laps, pit stops and `car_samples` for every car from the 15 Hz stream. It records the player's car too: `HubPipeline.persistCarRecord` lets `StrategyEngine`'s sound laps and pit stops (fuel, service) win and keeps `CarTracker`'s when the live stream had a gap, which is what the player leaving the car looks like. Per-car work stays off the 60 Hz path.
   - The session YAML lags a driver swap, so a swap is placed by where the car was when it was noticed (see the design). Keep that logic in `cars/occupancy.ts`.
   - Redis holds recovery checkpoints only (`hub:session-identity`, `hub:car-state:<key>`); PostgreSQL is the history. `HubPipeline.recover()` runs before the consumers start.
   - `laps.car_idx = -1` marks rows written before multi-driver tracking.
