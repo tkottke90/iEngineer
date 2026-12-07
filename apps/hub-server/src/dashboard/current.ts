@@ -12,7 +12,7 @@ export function currentDashboard(now = Date.now()): DashboardDTO {
     telemetry: getTelemetryState(),
     race: getSnapshot(),
     strategy: rt ? rt.pipeline.strategy.snapshot(now) : null,
-    presence: rt?.camera.getPresence() ?? null,
+    presences: rt?.camera.getPresences() ?? [],
     lastCommand: rt?.camera.getLastCommand() ?? null,
     redisReady: rt?.commandConn.status === 'ready',
     persistence: rt?.persistence.stats() ?? null,

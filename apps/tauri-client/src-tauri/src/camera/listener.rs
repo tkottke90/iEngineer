@@ -1,6 +1,7 @@
 //! `camera:command` subscriber: validates each command against the protocol
 //! and the current iRacing session, drives `CameraController`, and publishes a
-//! `camera:ack` for every command it receives.
+//! `camera:ack` for every command addressed to this client. A command for
+//! another client is dropped without an ack.
 
 use futures::StreamExt;
 use redis::AsyncCommands;
@@ -10,7 +11,7 @@ use tokio::task::JoinHandle;
 use crate::camera::commands::{CameraController, CameraError, CAMERA_SUPPORTED};
 use crate::contracts::camera::{
     parse_command, CameraAck, CameraAckStatus, CameraCommand, CAMERA_ACK_CHANNEL,
-    CAMERA_COMMAND_CHANNEL, CAMERA_PROTOCOL_VERSION,
+    CAMERA_COMMAND_CHANNEL, CAMERA_PROTOCOL_VERSION, REASON_DISABLED, REASON_DRIVING,
 };
 use crate::iracing::types::{ConnectionStatus, SessionInfo};
 use crate::redis::supervisor::supervise;
@@ -19,6 +20,12 @@ use crate::telemetry::publisher_task::unix_ms;
 
 /// Everything the decision needs, captured at the moment a command arrives.
 pub struct CameraContext<'a> {
+    pub client_id: &'a str,
+    /// The user opted in to camera control on this client.
+    pub camera_enabled: bool,
+    /// Refuse while the driver is in the car, even when enabled.
+    pub refuse_while_driving: bool,
+    pub in_car: bool,
     pub camera_supported: bool,
     pub iracing_connected: bool,
     pub session: Option<&'a SessionInfo>,
@@ -26,6 +33,8 @@ pub struct CameraContext<'a> {
 
 #[derive(Debug, PartialEq)]
 pub enum Decision {
+    /// Addressed to another client: no ack.
+    Ignore,
     /// Answer without touching iRacing.
     Ack {
         id: String,
@@ -44,14 +53,32 @@ fn ack(id: impl Into<String>, status: CameraAckStatus, reason: impl Into<String>
     }
 }
 
-/// Validate a raw command. Order: protocol shape → platform support →
-/// iRacing/session state → car and group exist in this session.
+/// True when the command names a different client. A command that does not
+/// name one at all is not "for someone else": it is answered with a rejection.
+fn addressed_elsewhere(raw: &str, client_id: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(raw)
+        .ok()
+        .and_then(|v| v.get("targetClientId")?.as_str().map(|t| t != client_id))
+        .unwrap_or(false)
+}
+
+/// Validate a raw command. Order: addressed to this client → protocol shape →
+/// opt-in → driver not in the car → platform support → iRacing/session state →
+/// car and group exist in this session.
 pub fn decide(raw: &str, ctx: &CameraContext) -> Decision {
+    if addressed_elsewhere(raw, ctx.client_id) {
+        return Decision::Ignore;
+    }
     let cmd = match parse_command(raw) {
         Ok(c) => c,
         Err(r) => return ack(r.id.unwrap_or_default(), CameraAckStatus::Rejected, r.reason),
     };
-    if !ctx.camera_supported {
+    if !ctx.camera_enabled {
+        return ack(cmd.id, CameraAckStatus::Rejected, REASON_DISABLED);
+    }
+    if ctx.refuse_while_driving && ctx.in_car {
+        return ack(cmd.id, CameraAckStatus::Rejected, REASON_DRIVING);
+    }    if !ctx.camera_supported {
         return ack(
             cmd.id,
             CameraAckStatus::Unsupported,
@@ -95,19 +122,25 @@ pub fn switch_outcome(result: Result<(), CameraError>) -> (CameraAckStatus, Opti
     }
 }
 
-/// Handle one raw message end to end and build the ack.
-fn handle_message(app: &AppHandle, raw: &str) -> CameraAck {
+/// Handle one raw message end to end and build the ack (none for a command
+/// addressed to another client).
+fn handle_message(app: &AppHandle, raw: &str) -> Option<CameraAck> {
     let state = app.state::<AppState>();
-    let client_id = state
+    let (client_id, camera_enabled, refuse_while_driving) = state
         .config
         .lock()
-        .map(|c| c.client_id.clone())
+        .map(|c| (c.client_id.clone(), c.camera_control_enabled, c.camera_refuse_while_driving))
         .unwrap_or_default();
+    let in_car = state.in_car.load(std::sync::atomic::Ordering::Relaxed);
     let iracing_connected = matches!(*state.iracing_status.borrow(), ConnectionStatus::Connected);
     let session = state.current_session.lock().ok().and_then(|s| s.clone());
     let decision = decide(
         raw,
         &CameraContext {
+            client_id: &client_id,
+            camera_enabled,
+            refuse_while_driving,
+            in_car,
             camera_supported: CAMERA_SUPPORTED,
             iracing_connected,
             session: session.as_ref(),
@@ -115,6 +148,7 @@ fn handle_message(app: &AppHandle, raw: &str) -> CameraAck {
     );
 
     let (id, status, reason) = match decision {
+        Decision::Ignore => return None,
         Decision::Ack { id, status, reason } => (id, status, reason),
         Decision::Switch(cmd) => {
             let result = CameraController.switch_camera(
@@ -133,22 +167,22 @@ fn handle_message(app: &AppHandle, raw: &str) -> CameraAck {
     if status != CameraAckStatus::Applied {
         tracing::warn!(%id, ?status, reason = reason.as_deref().unwrap_or(""), "camera command not applied");
     }
-    CameraAck {
+    Some(CameraAck {
         v: CAMERA_PROTOCOL_VERSION,
         id,
         status,
         reason,
         client_id,
         ts: unix_ms(),
-    }
+    })
 }
 
 /// Subscribe to `camera:command` at `url` and answer every message on
-/// `camera:ack` with `handler`'s ack. The returned task ends when the
+/// `camera:ack` with `handler`'s ack (none: no answer). The returned task ends when the
 /// connection drops (the supervisor then reconnects).
 pub(crate) async fn start_listener_with<H>(url: String, handler: H) -> anyhow::Result<JoinHandle<()>>
 where
-    H: Fn(&str) -> CameraAck + Send + 'static,
+    H: Fn(&str) -> Option<CameraAck> + Send + 'static,
 {
     let client = redis::Client::open(url)?;
     let mut pubsub = client.get_async_pubsub().await?;
@@ -161,7 +195,9 @@ where
             let Ok(raw) = msg.get_payload::<String>() else {
                 continue;
             };
-            let ack = handler(&raw);
+            let Some(ack) = handler(&raw) else {
+                continue;
+            };
             let json = match serde_json::to_string(&ack) {
                 Ok(j) => j,
                 Err(e) => {
@@ -225,64 +261,123 @@ mod tests {
         }
     }
 
+    const ME: &str = "me";
+
     fn raw(car: &str, group: u32) -> String {
+        raw_for(ME, car, group)
+    }
+
+    fn raw_for(target: &str, car: &str, group: u32) -> String {
         serde_json::json!({
-            "v": 1, "id": "abc", "issuedAt": 1, "action": "switch_num",
+            "v": 1, "id": "abc", "targetClientId": target, "issuedAt": 1, "action": "switch_num",
             "carNumber": car, "group": group, "camera": 0
         })
         .to_string()
     }
 
+    /// An opted-in, supported, connected client whose driver is out of the car.
+    fn ok_ctx(s: &SessionInfo) -> CameraContext<'_> {
+        CameraContext {
+            client_id: ME,
+            camera_enabled: true,
+            refuse_while_driving: true,
+            in_car: false,
+            camera_supported: true,
+            iracing_connected: true,
+            session: Some(s),
+        }
+    }
+
     fn status_of(d: &Decision) -> (Option<CameraAckStatus>, Option<&str>) {
         match d {
             Decision::Ack { status, reason, .. } => (Some(*status), reason.as_deref()),
-            Decision::Switch(_) => (None, None),
+            Decision::Switch(_) | Decision::Ignore => (None, None),
         }
     }
 
     #[test]
     fn decision_table() {
         let s = session();
-        let ok_ctx = CameraContext {
-            camera_supported: true,
-            iracing_connected: true,
-            session: Some(&s),
-        };
         // Valid → switch.
-        assert!(matches!(decide(&raw("007", 9), &ok_ctx), Decision::Switch(_)));
+        assert!(matches!(decide(&raw("007", 9), &ok_ctx(&s)), Decision::Switch(_)));
 
         // Protocol errors are rejected before anything else.
-        let d = decide("{bad", &ok_ctx);
+        let d = decide("{bad", &ok_ctx(&s));
         assert_eq!(status_of(&d), (Some(CameraAckStatus::Rejected), Some("invalid JSON")));
 
         // Unsupported platform.
-        let ctx = CameraContext { camera_supported: false, ..ok_ctx };
+        let ctx = CameraContext { camera_supported: false, ..ok_ctx(&s) };
         assert_eq!(status_of(&decide(&raw("007", 9), &ctx)).0, Some(CameraAckStatus::Unsupported));
 
         // iRacing disconnected / no session.
-        let ctx = CameraContext { camera_supported: true, iracing_connected: false, session: Some(&s) };
+        let ctx = CameraContext { iracing_connected: false, ..ok_ctx(&s) };
         assert_eq!(
             status_of(&decide(&raw("007", 9), &ctx)),
             (Some(CameraAckStatus::Rejected), Some("no active iRacing session"))
         );
-        let ctx = CameraContext { camera_supported: true, iracing_connected: true, session: None };
+        let ctx = CameraContext { session: None, ..ok_ctx(&s) };
         assert_eq!(status_of(&decide(&raw("007", 9), &ctx)).0, Some(CameraAckStatus::Rejected));
 
         // Unknown car (leading zeros matter) and unknown group.
-        let ok_ctx = CameraContext { camera_supported: true, iracing_connected: true, session: Some(&s) };
         assert_eq!(
-            status_of(&decide(&raw("7", 9), &ok_ctx)),
+            status_of(&decide(&raw("7", 9), &ok_ctx(&s))),
             (Some(CameraAckStatus::Rejected), Some("car #7 is not in this session"))
         );
         assert_eq!(
-            status_of(&decide(&raw("007", 3), &ok_ctx)),
+            status_of(&decide(&raw("007", 3), &ok_ctx(&s))),
             (Some(CameraAckStatus::Rejected), Some("camera group 3 is not in this session"))
         );
     }
 
     #[test]
+    fn a_command_for_another_client_is_dropped_without_an_ack() {
+        let s = session();
+        assert_eq!(decide(&raw_for("someone-else", "007", 9), &ok_ctx(&s)), Decision::Ignore);
+        // Even when this client would have rejected it.
+        let ctx = CameraContext { camera_enabled: false, ..ok_ctx(&s) };
+        assert_eq!(decide(&raw_for("someone-else", "007", 9), &ctx), Decision::Ignore);
+    }
+
+    #[test]
+    fn a_command_naming_no_target_is_rejected_not_ignored() {
+        let s = session();
+        let raw = serde_json::json!({
+            "v": 1, "id": "abc", "issuedAt": 1, "action": "switch_num",
+            "carNumber": "007", "group": 9, "camera": 0
+        })
+        .to_string();
+        assert_eq!(status_of(&decide(&raw, &ok_ctx(&s))).0, Some(CameraAckStatus::Rejected));
+    }
+
+    #[test]
+    fn camera_control_is_opt_in() {
+        let s = session();
+        let ctx = CameraContext { camera_enabled: false, ..ok_ctx(&s) };
+        assert_eq!(
+            status_of(&decide(&raw("007", 9), &ctx)),
+            (Some(CameraAckStatus::Rejected), Some("disabled"))
+        );
+        // Disabled wins over unsupported: the user's choice is the first answer.
+        let ctx = CameraContext { camera_enabled: false, camera_supported: false, ..ok_ctx(&s) };
+        assert_eq!(status_of(&decide(&raw("007", 9), &ctx)).1, Some("disabled"));
+    }
+
+    #[test]
+    fn a_driver_in_the_car_is_not_moved_unless_the_guard_is_off() {
+        let s = session();
+        let ctx = CameraContext { in_car: true, ..ok_ctx(&s) };
+        assert_eq!(
+            status_of(&decide(&raw("007", 9), &ctx)),
+            (Some(CameraAckStatus::Rejected), Some("driving"))
+        );
+        let ctx = CameraContext { in_car: true, refuse_while_driving: false, ..ok_ctx(&s) };
+        assert!(matches!(decide(&raw("007", 9), &ctx), Decision::Switch(_)));
+    }
+
+    #[test]
     fn rejected_ack_keeps_command_id() {
-        let ctx = CameraContext { camera_supported: false, iracing_connected: true, session: None };
+        let s = session();
+        let ctx = CameraContext { camera_supported: false, session: None, ..ok_ctx(&s) };
         match decide(&raw("007", 9), &ctx) {
             Decision::Ack { id, .. } => assert_eq!(id, "abc"),
             other => panic!("expected ack, got {other:?}"),
@@ -290,18 +385,20 @@ mod tests {
     }
 
     /// Round trip over a real Redis (REDIS_URL, default localhost): a command
-    /// published on camera:command produces an ack on camera:ack.
+    /// published on camera:command produces an ack on camera:ack, and a command
+    /// for another client produces none.
     #[tokio::test]
     async fn redis_round_trip_command_to_ack() {
         let url = std::env::var("REDIS_URL").unwrap_or_else(|_| "redis://localhost:6379".into());
         let s = session();
         let handle = start_listener_with(url.clone(), move |raw| {
-            let ctx = CameraContext { camera_supported: false, iracing_connected: true, session: Some(&s) };
+            let ctx = CameraContext { camera_supported: false, ..ok_ctx(&s) };
             let (id, status, reason) = match decide(raw, &ctx) {
+                Decision::Ignore => return None,
                 Decision::Ack { id, status, reason } => (id, status, reason),
                 Decision::Switch(c) => (c.id, CameraAckStatus::Applied, None),
             };
-            CameraAck { v: 1, id, status, reason, client_id: "test".into(), ts: 0 }
+            Some(CameraAck { v: 1, id, status, reason, client_id: ME.into(), ts: 0 })
         })
         .await
         .expect("listener subscribes");
@@ -310,14 +407,17 @@ mod tests {
         let mut acks = client.get_async_pubsub().await.unwrap();
         acks.subscribe(CAMERA_ACK_CHANNEL).await.unwrap();
         let mut conn = client.get_multiplexed_async_connection().await.unwrap();
-        let receivers: i64 = redis::cmd("PUBLISH")
-            .arg(CAMERA_COMMAND_CHANNEL)
-            .arg(raw("007", 9))
-            .query_async(&mut conn)
-            .await
-            .unwrap();
-        assert!(receivers >= 1, "listener is subscribed");
+        for command in [raw_for("someone-else", "007", 9), raw("007", 9)] {
+            let receivers: i64 = redis::cmd("PUBLISH")
+                .arg(CAMERA_COMMAND_CHANNEL)
+                .arg(command)
+                .query_async(&mut conn)
+                .await
+                .unwrap();
+            assert!(receivers >= 1, "listener is subscribed");
+        }
 
+        // The first ack is for the second command: the first was not answered.
         let mut stream = acks.into_on_message();
         let msg = tokio::time::timeout(std::time::Duration::from_secs(3), stream.next())
             .await
@@ -325,7 +425,10 @@ mod tests {
             .unwrap();
         let ack: CameraAck = serde_json::from_str(&msg.get_payload::<String>().unwrap()).unwrap();
         assert_eq!(ack.id, "abc");
+        assert_eq!(ack.client_id, ME);
         assert_eq!(ack.status, CameraAckStatus::Unsupported);
+        let more = tokio::time::timeout(std::time::Duration::from_millis(300), stream.next()).await;
+        assert!(more.is_err(), "no second ack");
         handle.abort();
     }
 

@@ -8,6 +8,8 @@ export type SessionPhase = 'PreSession' | 'Formation' | 'Racing' | 'Caution' | '
 export interface LiveFrame {
   /** Publisher wall clock, Unix ms (`_ts`). */
   ts: number;
+  /** Publishing client (`_client`); null from a client that predates it. */
+  clientId: string | null;
   sessionTime: number | null;
   sessionNum: number | null;
   sessionState: number | null;
@@ -43,6 +45,8 @@ export interface LiveFrame {
 /** Decoded `iracing:telemetry:session` entry (15 Hz). */
 export interface SessionFrame {
   ts: number;
+  /** Publishing client (`_client`); null from a client that predates it. */
+  clientId: string | null;
   fuelLevel: number | null;
   fuelLevelPct: number | null;
   fuelUsePerHour: number | null;

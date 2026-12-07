@@ -158,6 +158,42 @@ export function Setup({ initialTab }: SetupProps = {}) {
           )}
         </span>
       </div>
+      <h2 style={{ marginTop: '1.5rem' }}>Camera control</h2>
+      <p style={{ color: '#9ca3af', fontSize: '0.85rem' }}>
+        Lets the hub switch the in-game camera on this PC. Off by default: anything that can write
+        to the Redis server could otherwise move your view.
+      </p>
+      <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+        <input
+          id="camera-control-enabled"
+          type="checkbox"
+          checked={formState.camera_control_enabled}
+          onChange={(e) => {
+            setSaved(false);
+            setFormState({
+              ...formState,
+              camera_control_enabled: (e.target as HTMLInputElement).checked,
+            });
+          }}
+        />
+        Allow the hub to control the camera
+      </label>
+      <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.4rem' }}>
+        <input
+          id="camera-refuse-while-driving"
+          type="checkbox"
+          checked={formState.camera_refuse_while_driving}
+          disabled={!formState.camera_control_enabled}
+          onChange={(e) => {
+            setSaved(false);
+            setFormState({
+              ...formState,
+              camera_refuse_while_driving: (e.target as HTMLInputElement).checked,
+            });
+          }}
+        />
+        Refuse while I am in the car
+      </label>
       <div style={{ marginTop: '1rem' }}>
         <button onClick={handleSave} disabled={validationError !== null}>
           Save

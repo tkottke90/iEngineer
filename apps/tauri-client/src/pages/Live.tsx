@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
+import type { AppConfig } from '../generated/AppConfig.js';
 import type { ClientInfo } from '../generated/ClientInfo.js';
 import type { ConnectionStatus } from '../generated/ConnectionStatus.js';
 import type { DebugSnapshot } from '../generated/DebugSnapshot.js';
@@ -40,12 +41,16 @@ export function Live() {
   const [now, setNow] = useState(Date.now());
   const [publisher, setPublisher] = useState<PublisherStatus | null>(null);
   const [client, setClient] = useState<ClientInfo | null>(null);
+  const [cameraEnabled, setCameraEnabled] = useState(false);
 
   useEffect(() => {
     invoke<ConnectionStatus>('get_iracing_status').then(setStatus).catch(console.error);
     invoke<SessionInfo | null>('get_session_data').then(setSession).catch(console.error);
     invoke<PublisherStatus>('get_publisher_status').then(setPublisher).catch(console.error);
     invoke<ClientInfo>('get_client_info').then(setClient).catch(console.error);
+    invoke<AppConfig | null>('get_config')
+      .then((c) => setCameraEnabled(c?.camera_control_enabled ?? false))
+      .catch(console.error);
     const refreshSnapshot = () =>
       invoke<DebugSnapshot>('get_debug_snapshot')
         .then((s) => {
@@ -113,9 +118,11 @@ export function Live() {
         Camera control:{' '}
         {client == null
           ? '…'
-          : client.cameraSupported
-            ? 'available (listening on camera:command)'
-            : `unavailable on ${client.platform} — Windows only`}
+          : !client.cameraSupported
+            ? `unavailable on ${client.platform} — Windows only`
+            : cameraEnabled
+              ? 'on (listening on camera:command)'
+              : 'off — turn it on in Settings to let the hub switch your camera'}
       </p>
       {session ? (
         <p data-testid="live-session">

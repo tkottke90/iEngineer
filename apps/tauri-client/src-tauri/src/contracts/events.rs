@@ -25,6 +25,8 @@ pub struct ConnectionEventPayload {
     /// Unix epoch milliseconds.
     #[ts(type = "number")]
     pub ts: u64,
+    /// The publishing client (`AppConfig.client_id`).
+    pub client_id: String,
 }
 
 /// `iracing:events:session` — emitted whenever the session YAML changes, on
@@ -39,6 +41,8 @@ pub struct SessionEventPayload {
     /// Unix epoch milliseconds.
     #[ts(type = "number")]
     pub ts: u64,
+    /// The publishing client (`AppConfig.client_id`).
+    pub client_id: String,
     #[serde(default)]
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -105,11 +109,12 @@ pub struct SessionEventPayload {
 }
 
 impl SessionEventPayload {
-    pub fn from_session(session: &Option<SessionInfo>, ts: u64) -> Self {
+    pub fn from_session(session: &Option<SessionInfo>, ts: u64, client_id: &str) -> Self {
         match session {
             None => Self {
                 active: false,
                 ts,
+                client_id: client_id.to_string(),
                 track_name: None,
                 track_display_name: None,
                 track_config_name: None,
@@ -128,6 +133,7 @@ impl SessionEventPayload {
             Some(s) => Self {
                 active: true,
                 ts,
+                client_id: client_id.to_string(),
                 track_name: Some(s.track_name.clone()),
                 track_display_name: s.track_display_name.clone(),
                 track_config_name: s.track_config_name.clone(),
@@ -153,8 +159,8 @@ mod tests {
 
     #[test]
     fn inactive_session_omits_detail_fields() {
-        let json = serde_json::to_string(&SessionEventPayload::from_session(&None, 5)).unwrap();
-        assert_eq!(json, r#"{"active":false,"ts":5}"#);
+        let json = serde_json::to_string(&SessionEventPayload::from_session(&None, 5, "c1")).unwrap();
+        assert_eq!(json, r#"{"active":false,"ts":5,"client_id":"c1"}"#);
     }
 
     #[test]
@@ -175,7 +181,7 @@ mod tests {
             drivers: vec![],
             camera_groups: vec![CameraGroup { group_num: 9, group_name: "TV1".into() }],
         };
-        let payload = SessionEventPayload::from_session(&Some(info), 7);
+        let payload = SessionEventPayload::from_session(&Some(info), 7, "c1");
         let json = serde_json::to_string(&payload).unwrap();
         assert!(json.contains(r#""sub_session_id":20"#));
         assert!(!json.contains("max_fuel_pct"), "None fields are omitted");
@@ -189,8 +195,9 @@ mod tests {
         let json = serde_json::to_string(&ConnectionEventPayload {
             status: IracingConnectionState::Connected,
             ts: 1,
+            client_id: "c1".into(),
         })
         .unwrap();
-        assert_eq!(json, r#"{"status":"Connected","ts":1}"#);
+        assert_eq!(json, r#"{"status":"Connected","ts":1,"client_id":"c1"}"#);
     }
 }

@@ -240,6 +240,7 @@ mod tests {
         let cfg = AppConfig {
             redis_url: "redis://other:6379".into(),
             client_id: String::new(),
+            ..AppConfig::default()
         };
         apply_config(&state, cfg.clone()).unwrap();
         assert!(rx.has_changed().unwrap());
@@ -254,6 +255,7 @@ mod tests {
         let from_ui = AppConfig {
             redis_url: "redis://x:6379".into(),
             client_id: String::new(),
+            ..AppConfig::default()
         };
         let merged = with_current_client_id(&state, from_ui).unwrap();
         assert_eq!(merged.client_id, "keep-me");

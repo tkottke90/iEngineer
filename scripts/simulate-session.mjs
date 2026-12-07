@@ -22,6 +22,8 @@
  *   --speed X           time compression; 10 = a 90 s lap takes 9 s [10]
  *   --cars N            cars in the field [6]
  *   --sub-session ID    SubSessionID (0 = offline) [random]
+ *   --client-id ID      the publishing client, stamped on every entry [sim-client].
+ *                       Run two with the same --sub-session to simulate a team.
  *   --end               send an inactive session event at the end [false]
  *   --driver-swap-lap N after lap N the player's car is taken over by a second
  *                       driver (new name, iRating, license) [0 = never]. Pair it
@@ -56,6 +58,7 @@ const raceTime = opt('race-time') ? Number(opt('race-time')) : null;
 const speed = Number(opt('speed', 10));
 const cars = Number(opt('cars', 6));
 const subSession = Number(opt('sub-session', Math.floor(Math.random() * 1e7)));
+const clientId = opt('client-id', 'sim-client');
 const driverSwapLap = Number(opt('driver-swap-lap', 0));
 const yamlLagS = has('yaml-lag-s') ? Number(opt('yaml-lag-s', 0)) : null;
 const playerOutLap = Number(opt('player-out-lap', 0));
@@ -69,7 +72,7 @@ const redis = new Redis(REDIS_URL);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function columns(obj) {
-  return Object.entries(obj).flatMap(([k, v]) => [
+  return Object.entries({ _client: clientId, ...obj }).flatMap(([k, v]) => [
     k,
     Array.isArray(v) ? JSON.stringify(v) : String(v),
   ]);
@@ -119,6 +122,7 @@ function sessionEvent() {
   return JSON.stringify({
     active: true,
     ts: Date.now(),
+    client_id: clientId,
     track_name: 'simulated raceway',
     track_display_name: 'Simulated Raceway',
     track_config_name: 'Grand Prix',
@@ -150,7 +154,7 @@ async function main() {
     'iracing:events:connection',
     '*',
     'payload',
-    JSON.stringify({ status: 'Connected', ts: Date.now() }),
+    JSON.stringify({ status: 'Connected', ts: Date.now(), client_id: clientId }),
   );
   await redis.xadd('iracing:events:session', '*', 'payload', sessionEvent());
 
@@ -310,7 +314,7 @@ async function main() {
       'iracing:events:session',
       '*',
       'payload',
-      JSON.stringify({ active: false, ts: Date.now() }),
+      JSON.stringify({ active: false, ts: Date.now(), client_id: clientId }),
     );
     console.log('[sim] session ended');
   }

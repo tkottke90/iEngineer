@@ -1,14 +1,20 @@
 //! Camera control over Redis Pub/Sub (v1). See Docs/Specs/contracts/camera.md.
 //!
-//! v1 assumes ONE active racing client: every subscriber acts on every command.
-//! Presence lets the hub tell "no client" from "client ignored the command".
+//! Several clients can be connected. Every subscriber sees every command, but a
+//! command names its target (`targetClientId`) and only that client answers it.
+//! Presence (one key per client) lets the hub tell "no client" from "client
+//! ignored the command", and carries whether the client accepts commands at all.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 pub const CAMERA_COMMAND_CHANNEL: &str = "camera:command";
 pub const CAMERA_ACK_CHANNEL: &str = "camera:ack";
-pub const CLIENT_PRESENCE_KEY: &str = "iracing:client:presence";
+/// Each client writes `<prefix>:<clientId>`; the hub lists them with SCAN.
+pub const CLIENT_PRESENCE_PREFIX: &str = "iracing:client:presence";
+/// Ack reasons the hub maps to its own outcomes.
+pub const REASON_DISABLED: &str = "disabled";
+pub const REASON_DRIVING: &str = "driving";
 /// Presence is refreshed every `PRESENCE_REFRESH_SECS` and expires after
 /// `PRESENCE_TTL_SECS`, so a crashed client disappears within the TTL.
 pub const PRESENCE_REFRESH_SECS: u64 = 2;
@@ -31,6 +37,8 @@ pub struct CameraCommand {
     pub v: u32,
     /// Correlates the ack; unique per command (UUID).
     pub id: String,
+    /// The one client that acts on this command (`ClientPresence.clientId`).
+    pub target_client_id: String,
     /// Hub wall clock, Unix ms. Informational only — clocks may differ.
     #[ts(type = "number")]
     pub issued_at: u64,
@@ -75,7 +83,7 @@ pub struct CameraAck {
     pub ts: u64,
 }
 
-/// Value of the `iracing:client:presence` key (JSON, with a TTL).
+/// Value of the `iracing:client:presence:<clientId>` key (JSON, with a TTL).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "packages/types/src/generated/")]
 #[serde(rename_all = "camelCase")]
@@ -85,6 +93,10 @@ pub struct ClientPresence {
     /// `std::env::consts::OS`, e.g. "windows", "macos".
     pub platform: String,
     pub camera_supported: bool,
+    /// The user has turned camera control on for this client (opt-in, off by default).
+    pub camera_enabled: bool,
+    /// The driver is in the car right now (`IsOnTrack`).
+    pub in_car: bool,
     pub iracing_connected: bool,
     #[ts(type = "number")]
     pub ts: u64,
@@ -106,6 +118,10 @@ fn reject(id: Option<&str>, reason: impl Into<String>) -> Rejection {
 
 /// Parse and validate a raw `camera:command` message. Session-dependent checks
 /// (is the car/group in the current session?) are done by the listener.
+pub fn presence_key(client_id: &str) -> String {
+    format!("{CLIENT_PRESENCE_PREFIX}:{client_id}")
+}
+
 pub fn parse_command(raw: &str) -> Result<CameraCommand, Rejection> {
     let value: serde_json::Value =
         serde_json::from_str(raw).map_err(|_| reject(None, "invalid JSON"))?;
@@ -128,6 +144,9 @@ pub fn parse_command(raw: &str) -> Result<CameraCommand, Rejection> {
     let cmd: CameraCommand = serde_json::from_value(value)
         .map_err(|e| reject(id_ref, format!("invalid command: {e}")))?;
 
+    if cmd.target_client_id.is_empty() || cmd.target_client_id.len() > 64 {
+        return Err(reject(id_ref, "targetClientId must be 1–64 characters"));
+    }
     let n = &cmd.car_number;
     if n.is_empty() || n.len() > 3 || !n.chars().all(|c| c.is_ascii_digit()) {
         return Err(reject(id_ref, "carNumber must be 1–3 digits"));
@@ -147,7 +166,7 @@ mod tests {
 
     fn cmd(overrides: serde_json::Value) -> String {
         let mut base = serde_json::json!({
-            "v": 1, "id": "abc", "issuedAt": 1, "action": "switch_num",
+            "v": 1, "id": "abc", "targetClientId": "c1", "issuedAt": 1, "action": "switch_num",
             "carNumber": "007", "group": 9, "camera": 0
         });
         for (k, v) in overrides.as_object().unwrap() {
@@ -177,6 +196,7 @@ mod tests {
             (serde_json::json!({"carNumber": "1234"}), Some("abc"), "carNumber must be 1–3 digits"),
             (serde_json::json!({"carNumber": "1a"}), Some("abc"), "carNumber must be 1–3 digits"),
             (serde_json::json!({"carNumber": ""}), Some("abc"), "carNumber must be 1–3 digits"),
+            (serde_json::json!({"targetClientId": ""}), Some("abc"), "targetClientId must be 1–64 characters"),
             (serde_json::json!({"group": 0}), Some("abc"), "group out of range"),
             (serde_json::json!({"group": 70000}), Some("abc"), "group out of range"),
             (serde_json::json!({"camera": 70000}), Some("abc"), "camera out of range"),
@@ -205,12 +225,26 @@ mod tests {
         for (name, value) in [
             ("CAMERA_COMMAND_CHANNEL", format!("'{CAMERA_COMMAND_CHANNEL}'")),
             ("CAMERA_ACK_CHANNEL", format!("'{CAMERA_ACK_CHANNEL}'")),
-            ("CLIENT_PRESENCE_KEY", format!("'{CLIENT_PRESENCE_KEY}'")),
+            ("CLIENT_PRESENCE_PREFIX", format!("'{CLIENT_PRESENCE_PREFIX}'")),
+            ("REASON_DISABLED", format!("'{REASON_DISABLED}'")),
+            ("REASON_DRIVING", format!("'{REASON_DRIVING}'")),
             ("CAMERA_PROTOCOL_VERSION", CAMERA_PROTOCOL_VERSION.to_string()),
         ] {
             let line = format!("export const {name} = {value};");
             assert!(ts.contains(&line), "camera.ts is missing `{line}`");
         }
+    }
+
+    #[test]
+    fn presence_key_is_per_client() {
+        assert_eq!(presence_key("c1"), "iracing:client:presence:c1");
+    }
+
+    #[test]
+    fn missing_target_is_rejected_with_the_command_id() {
+        let err = parse_command(&cmd(serde_json::json!({"targetClientId": null}))).unwrap_err();
+        assert_eq!(err.id.as_deref(), Some("abc"));
+        assert!(err.reason.starts_with("invalid command"));
     }
 
     #[test]

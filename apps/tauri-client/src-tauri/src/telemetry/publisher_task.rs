@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::sync::atomic::Ordering;
 use std::sync::LazyLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -10,7 +11,7 @@ use crate::contracts::events::{
     SESSION_EVENT_STREAM,
 };
 use crate::iracing::sdk::IracingSDK;
-use crate::iracing::types::{ConnectionStatus, SessionInfo, TelemetryValue};
+use crate::iracing::types::{ConnectionStatus, SessionInfo, TelemetryField, TelemetryValue};
 use crate::state::{AppState, PublisherStatus};
 use crate::telemetry::downsampler::Downsampler;
 use crate::telemetry::publisher::RedisPublisher;
@@ -126,8 +127,118 @@ fn telemetry_value_to_string(v: &TelemetryValue) -> String {
     }
 }
 
-fn session_event_payload(session: &Option<SessionInfo>) -> SessionEventPayload {
-    SessionEventPayload::from_session(session, unix_ms())
+/// `IsOnTrack` is true while the player is in the car (the pit stall included).
+/// `None` when the variable is missing or unreadable. Provisional signal: the
+/// in-car gate and the camera's `in_car` both read it only through this function.
+fn is_on_track(fields: &[TelemetryField]) -> Option<bool> {
+    fields
+        .iter()
+        .find(|f| f.name == "IsOnTrack")
+        .and_then(|f| match f.value {
+            TelemetryValue::Bool(b) => Some(b),
+            _ => None,
+        })
+}
+
+// ── Publish scopes (contract: Docs/Specs/contracts/redis-streams.md) ─────────
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    /// Same for every client: sent by the field-lease holder.
+    Field,
+    /// The player's own car: sent only while the driver is in the car.
+    Car,
+    /// Describes this client: always sent.
+    Client,
+}
+
+/// Explicit Client-scope names. The hub reads these while the driver is out of
+/// the car: `IsOnTrack` and `PlayerCarIdx` for the gate, the clock fields for
+/// alignment and `SessionNum` for session identity, the incident counters for
+/// `IncidentTracker` (provisional: move to Car if they freeze out of the car).
+static CLIENT_SCOPE: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    [
+        "IsOnTrack",
+        "PlayerCarIdx",
+        "SessionTime",
+        "SessionNum",
+        "SessionTick",
+        "PlayerCarMyIncidentCount",
+        "PlayerCarTeamIncidentCount",
+    ]
+    .into_iter()
+    .collect()
+});
+
+/// Session-global values, identical for every client.
+static FIELD_SCOPE: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    [
+        "SessionFlags",
+        "SessionState",
+        "SessionTimeRemain",
+        "SessionLapsRemain",
+        "SessionTimeTotal",
+        "SessionLapsTotal",
+        "SessionUniqueID",
+        "AirTemp",
+        "TrackTemp",
+        "TrackTempCrew",
+        "WeatherType",
+        "RelativeHumidity",
+        "WindDir",
+        "WindVel",
+        "Skies",
+        "AirDensity",
+        "AirPressure",
+        "FogLevel",
+    ]
+    .into_iter()
+    .collect()
+});
+
+/// Unlisted variables default to Car, so a new SDK variable is never
+/// broadcast by every client.
+pub fn scope_of(name: &str) -> Scope {
+    if CLIENT_SCOPE.contains(name) || name.starts_with("Cam") {
+        Scope::Client
+    } else if name.starts_with("CarIdx") || FIELD_SCOPE.contains(name) {
+        Scope::Field
+    } else {
+        Scope::Car
+    }
+}
+
+/// How long `IsOnTrack` must stay false before Car scope stops, so a brief
+/// false (a tow, a reset) does not drop a lap boundary.
+const GATE_CLOSE_DEBOUNCE: Duration = Duration::from_secs(1);
+
+/// The in-car gate. Fails open: an unreadable `IsOnTrack` sends everything.
+#[derive(Debug, Default)]
+pub struct InCarGate {
+    false_since: Option<std::time::Instant>,
+}
+
+impl InCarGate {
+    /// Feed one reading; returns whether Car scope may be sent.
+    pub fn update(&mut self, reading: Option<bool>, now: std::time::Instant) -> bool {
+        if reading == Some(false) {
+            let since = *self.false_since.get_or_insert(now);
+            now.duration_since(since) < GATE_CLOSE_DEBOUNCE
+        } else {
+            self.false_since = None;
+            true
+        }
+    }
+}
+
+/// Whether this client currently publishes Field scope. Constant until the
+/// field-publisher lease (WP4).
+fn holds_field_lease() -> bool {
+    true
+}
+
+fn session_event_payload(session: &Option<SessionInfo>, client_id: &str) -> SessionEventPayload {
+    SessionEventPayload::from_session(session, unix_ms(), client_id)
 }
 
 // Returns true on the first tick where session becomes inactive (should log); false thereafter.
@@ -155,13 +266,14 @@ pub async fn publish_snapshot(
             let conn_payload = ConnectionEventPayload {
                 status: IracingConnectionState::Disconnected,
                 ts: unix_ms(),
+                client_id: publisher.client_id().to_string(),
             };
             let conn_json = serde_json::to_string(&conn_payload)?;
             publisher
                 .publish_event(CONN_EVENT_STREAM, &conn_json)
                 .await?;
 
-            let sess_payload = session_event_payload(&None);
+            let sess_payload = session_event_payload(&None, publisher.client_id());
             let sess_json = serde_json::to_string(&sess_payload)?;
             publisher
                 .publish_event(SESSION_EVENT_STREAM, &sess_json)
@@ -176,6 +288,7 @@ pub async fn publish_snapshot(
                     let conn_payload = ConnectionEventPayload {
                         status: IracingConnectionState::Disconnected,
                         ts: unix_ms(),
+                        client_id: publisher.client_id().to_string(),
                     };
                     let conn_json = serde_json::to_string(&conn_payload)?;
                     publisher
@@ -188,13 +301,14 @@ pub async fn publish_snapshot(
                     let conn_payload = ConnectionEventPayload {
                         status: IracingConnectionState::Connected,
                         ts: unix_ms(),
+                        client_id: publisher.client_id().to_string(),
                     };
                     let conn_json = serde_json::to_string(&conn_payload)?;
                     publisher
                         .publish_event(CONN_EVENT_STREAM, &conn_json)
                         .await?;
 
-                    let sess_payload = session_event_payload(current_session);
+                    let sess_payload = session_event_payload(current_session, publisher.client_id());
                     let sess_json = serde_json::to_string(&sess_payload)?;
                     publisher
                         .publish_event(SESSION_EVENT_STREAM, &sess_json)
@@ -246,7 +360,14 @@ pub async fn spawn_publisher_task(handle: AppHandle) {
         };
         set_status(&handle, "connecting", &url, attempt, last_error.clone());
 
-        let mut publisher = match RedisPublisher::new(&url).await {
+        let client_id = handle
+            .state::<AppState>()
+            .config
+            .lock()
+            .unwrap()
+            .client_id
+            .clone();
+        let mut publisher = match RedisPublisher::new(&url, client_id).await {
             Ok(p) => {
                 info!("redis publisher connected: {}", url);
                 attempt = 0;
@@ -299,6 +420,7 @@ pub async fn spawn_publisher_task(handle: AppHandle) {
         let mut interval = tokio::time::interval(Duration::from_millis(16));
         let mut downsampler = Downsampler::new();
         let mut was_suppressed = false;
+        let mut gate = InCarGate::default();
         let mut last_sdk_session_update: i32 = -1;
 
         'inner: loop {
@@ -306,6 +428,7 @@ pub async fn spawn_publisher_task(handle: AppHandle) {
                 _ = interval.tick() => {
                     let current_status = status_rx.borrow().clone();
                     if !matches!(current_status, ConnectionStatus::Connected) {
+                        handle.state::<AppState>().in_car.store(false, Ordering::Relaxed);
                         continue 'inner;
                     }
 
@@ -323,7 +446,7 @@ pub async fn spawn_publisher_task(handle: AppHandle) {
                     if session_update != last_sdk_session_update {
                         last_sdk_session_update = session_update;
                         let current_session = handle.state::<AppState>().current_session.lock().unwrap().clone();
-                        let payload = session_event_payload(&current_session);
+                        let payload = session_event_payload(&current_session, publisher.client_id());
                         match serde_json::to_string(&payload) {
                             Ok(json) => {
                                 if let Err(e) = publisher.publish_event(SESSION_EVENT_STREAM, &json).await {
@@ -338,6 +461,13 @@ pub async fn spawn_publisher_task(handle: AppHandle) {
                     // Read field cache
                     sdk.populate_var_offsets();
                     let fields = sdk.enumerate_vars();
+                    let on_track = is_on_track(&fields);
+                    let car_open = gate.update(on_track, std::time::Instant::now());
+                    let field_open = holds_field_lease();
+                    handle
+                        .state::<AppState>()
+                        .in_car
+                        .store(on_track == Some(true), Ordering::Relaxed);
 
                     // T020: session suppression gate
                     let current_session = handle.state::<AppState>().current_session.lock().unwrap().clone();
@@ -351,10 +481,25 @@ pub async fn spawn_publisher_task(handle: AppHandle) {
 
                     // Build live + session-rate vecs
                     let ts_str = unix_ms().to_string();
-                    let mut live_fields: Vec<(String, String)> = vec![("_ts".to_string(), ts_str.clone())];
-                    let mut session_fields: Vec<(String, String)> = vec![("_ts".to_string(), ts_str)];
+                    let client_str = publisher.client_id().to_string();
+                    let mut live_fields: Vec<(String, String)> = vec![
+                        ("_ts".to_string(), ts_str.clone()),
+                        ("_client".to_string(), client_str.clone()),
+                    ];
+                    let mut session_fields: Vec<(String, String)> = vec![
+                        ("_ts".to_string(), ts_str),
+                        ("_client".to_string(), client_str),
+                    ];
 
                     for f in &fields {
+                        let allowed = match scope_of(&f.name) {
+                            Scope::Client => true,
+                            Scope::Car => car_open,
+                            Scope::Field => field_open,
+                        };
+                        if !allowed {
+                            continue;
+                        }
                         let val = telemetry_value_to_string(&f.value);
                         if SESSION_RATE_FIELDS.contains(f.name.as_str()) {
                             session_fields.push((f.name.clone(), val));
@@ -424,7 +569,7 @@ mod tests {
     const REDIS_URL: &str = "redis://localhost:6379";
 
     async fn test_publisher() -> (RedisPublisher, redis::aio::MultiplexedConnection) {
-        let pub_ = RedisPublisher::new(REDIS_URL)
+        let pub_ = RedisPublisher::new(REDIS_URL, "test-client".into())
             .await
             .expect("Redis must be running for integration tests");
         let client = redis::Client::open(REDIS_URL).unwrap();
@@ -470,6 +615,7 @@ mod tests {
         let payload = ConnectionEventPayload {
             status: IracingConnectionState::Connected,
             ts: 1719619200000,
+            client_id: "test-client".into(),
         };
         let json = serde_json::to_string(&payload).unwrap();
         pub_.publish_event(CONN_EVENT_STREAM, &json).await.unwrap();
@@ -478,6 +624,7 @@ mod tests {
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0]["status"], "Connected");
         assert!(entries[0]["ts"].is_number());
+        assert_eq!(entries[0]["client_id"], "test-client");
     }
 
     // ── T011: FR-009 path (a) — iRacing disconnects → both events ────────────
@@ -618,6 +765,54 @@ mod tests {
     }
 
     // ── T020: suppression flag state machine ──────────────────────────────────
+
+    fn field(name: &str, value: TelemetryValue) -> TelemetryField {
+        TelemetryField {
+            name: name.into(),
+            description: String::new(),
+            unit: String::new(),
+            var_type: crate::iracing::types::VarType::Bool,
+            value,
+        }
+    }
+
+    #[test]
+    fn is_on_track_reads_the_flag_and_is_none_when_unreadable() {
+        assert_eq!(is_on_track(&[field("IsOnTrack", TelemetryValue::Bool(true))]), Some(true));
+        assert_eq!(is_on_track(&[field("IsOnTrack", TelemetryValue::Bool(false))]), Some(false));
+        assert_eq!(is_on_track(&[field("IsOnTrack", TelemetryValue::Unavailable)]), None);
+        assert_eq!(is_on_track(&[field("Speed", TelemetryValue::Bool(true))]), None);
+        assert_eq!(is_on_track(&[]), None);
+    }
+
+    #[test]
+    fn scope_classifier() {
+        for n in ["IsOnTrack", "PlayerCarIdx", "SessionTime", "SessionNum", "CamCarIdx", "CamGroupNumber"] {
+            assert_eq!(scope_of(n), Scope::Client, "{n}");
+        }
+        for n in ["CarIdxLapCompleted", "CarIdxPosition", "SessionFlags", "TrackTemp"] {
+            assert_eq!(scope_of(n), Scope::Field, "{n}");
+        }
+        for n in ["FuelLevel", "LapCompleted", "OnPitRoad", "Speed", "SomeNewSdkVar"] {
+            assert_eq!(scope_of(n), Scope::Car, "{n}");
+        }
+    }
+
+    #[test]
+    fn gate_fails_open_debounces_close_and_opens_at_once() {
+        use std::time::Instant;
+        let t0 = Instant::now();
+        let mut g = InCarGate::default();
+        assert!(g.update(None, t0));
+        assert!(g.update(Some(true), t0));
+        assert!(g.update(Some(false), t0));
+        assert!(g.update(Some(false), t0 + Duration::from_millis(900)));
+        assert!(!g.update(Some(false), t0 + Duration::from_millis(1000)));
+        assert!(g.update(None, t0 + Duration::from_millis(1100)), "unreadable fails open");
+        assert!(g.update(Some(false), t0 + Duration::from_millis(1200)), "debounce restarts");
+        assert!(!g.update(Some(false), t0 + Duration::from_millis(2300)));
+        assert!(g.update(Some(true), t0 + Duration::from_millis(2400)));
+    }
 
     #[test]
     fn test_was_suppressed_flag_logic() {

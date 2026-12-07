@@ -23,6 +23,7 @@ function inputs(o: Partial<DashboardInputs> = {}): DashboardInputs {
   return {
     now: 10_000,
     telemetry: {
+      clients: new Map(),
       iracingConnected: true,
       connectionChangedAt: 0,
       sessionKey: '77:0',
@@ -85,14 +86,18 @@ function inputs(o: Partial<DashboardInputs> = {}): DashboardInputs {
     },
     race: race({ field: { 1: { position: 2 } as never, 2: { position: 1 } as never } }),
     strategy: null,
-    presence: {
-      v: 1,
-      clientId: 'c',
-      platform: 'windows',
-      cameraSupported: true,
-      iracingConnected: true,
-      ts: 1,
-    },
+    presences: [
+      {
+        v: 1,
+        clientId: 'c',
+        platform: 'windows',
+        cameraSupported: true,
+        cameraEnabled: true,
+        inCar: false,
+        iracingConnected: true,
+        ts: 1,
+      },
+    ],
     lastCommand: null,
     redisReady: true,
     persistence: {
@@ -112,7 +117,23 @@ function inputs(o: Partial<DashboardInputs> = {}): DashboardInputs {
 
 describe('buildDashboard', () => {
   it('maps session, telemetry with ages, and the current camera', () => {
-    const d = buildDashboard(inputs());
+    const base = inputs();
+    // What each client's iRacing shows comes from that client's own frames.
+    const clients = new Map([
+      [
+        'c',
+        {
+          live: base.telemetry.live,
+          liveReceivedAt: base.telemetry.liveReceivedAt,
+          session: null,
+          sessionReceivedAt: null,
+          sessionInfo: null,
+          iracingConnected: true,
+          lastSeen: 9_900,
+        },
+      ],
+    ]);
+    const d = buildDashboard({ ...base, telemetry: { ...base.telemetry, clients } });
     expect(d.session).to.include({
       key: '77:0',
       trackName: 'Okayama',
@@ -128,7 +149,7 @@ describe('buildDashboard', () => {
     });
     expect(d.telemetry.speedKph).to.be.closeTo(180, 0.01);
     expect(d.camera.available).to.equal(true);
-    expect(d.camera.current).to.deep.equal({
+    expect(d.camera.clients[0].current).to.deep.equal({
       carIdx: 2,
       carNumber: '12',
       group: 9,
@@ -147,15 +168,19 @@ describe('buildDashboard', () => {
       now: base.telemetry.liveReceivedAt! + STALE_AFTER_MS + 1,
     });
     expect(stale.telemetry.stale).to.equal(true);
-    expect(buildDashboard(inputs({ presence: null })).camera).to.include({
+    expect(buildDashboard(inputs({ presences: [] })).camera).to.include({
       available: false,
       reason: 'No racing client connected',
     });
+    const only = base.presences[0];
     expect(
       buildDashboard(
-        inputs({ presence: { ...base.presence!, cameraSupported: false, platform: 'macos' } }),
+        inputs({ presences: [{ ...only, cameraSupported: false, platform: 'macos' }] }),
       ).camera.reason,
     ).to.contain('Windows only');
+    expect(
+      buildDashboard(inputs({ presences: [{ ...only, cameraEnabled: false }] })).camera.reason,
+    ).to.equal('Camera control is turned off on this client');
     expect(buildDashboard(inputs({ redisReady: false })).camera.reason).to.equal(
       'Hub is not connected to Redis',
     );
@@ -178,7 +203,7 @@ describe('buildDashboard', () => {
     expect(d.session).to.equal(null);
     expect(d.telemetry.stale).to.equal(true);
     expect(d.camera.available).to.equal(false);
-    expect(d.camera.current).to.equal(null);
+    expect(d.camera.clients[0].current).to.equal(null);
   });
 });
 

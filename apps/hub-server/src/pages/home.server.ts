@@ -28,6 +28,7 @@ export const serverActions = {
     if (!rt) {
       return {
         id: null,
+        targetClientId: payload?.targetClientId ?? null,
         outcome: 'not_connected',
         reason: 'Hub pipeline is not running',
         carNumber: String(payload?.carNumber ?? ''),

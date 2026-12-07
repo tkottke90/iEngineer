@@ -9,4 +9,8 @@ export type ConnectionEventPayload = { status: IracingConnectionState,
 /**
  * Unix epoch milliseconds.
  */
-ts: number, };
+ts: number, 
+/**
+ * The publishing client (`AppConfig.client_id`).
+ */
+client_id: string, };

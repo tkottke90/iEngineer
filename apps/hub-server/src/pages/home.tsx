@@ -65,7 +65,7 @@ function Card({
 
 function StatusBar({ d, stream }: { d: DashboardDTO; stream: StreamStatus }) {
   const c = d.connection;
-  const client = c.client;
+  const clients = c.clients;
   return (
     <header class="topbar">
       <div class="topbar__brand">
@@ -92,8 +92,16 @@ function StatusBar({ d, stream }: { d: DashboardDTO; stream: StreamStatus }) {
           label={c.iracing === null ? 'iRacing ?' : c.iracing ? 'iRacing' : 'iRacing offline'}
         />
         <Dot
-          tone={!client ? 'bad' : client.cameraSupported ? 'ok' : 'warn'}
-          label={!client ? 'No racing client' : `Client (${client.platform})`}
+          tone={
+            clients.length === 0 ? 'bad' : clients.some((p) => p.cameraSupported) ? 'ok' : 'warn'
+          }
+          label={
+            clients.length === 0
+              ? 'No racing client'
+              : clients.length === 1
+                ? `Client (${clients[0].platform})`
+                : `${clients.length} racing clients`
+          }
         />
         <Dot
           tone={!c.persistence ? 'idle' : c.persistence.healthy ? 'ok' : 'warn'}
@@ -352,15 +360,17 @@ function LapsCard({ s }: { s: StrategySnapshot | null }) {
 function CameraCard({ d }: { d: DashboardDTO }) {
   const cam = d.camera;
   const [carNumber, setCarNumber] = useState<string>('');
+  const [targetId, setTargetId] = useState<string>('');
   const [result, setResult] = useState<CameraActionResult | null>(null);
   const { mutate, pending } = useAction(serverActions.switchCamera);
   const switchTo = async (car: string, group: number) => {
-    const r = await mutate({ carNumber: car, group, camera: 0 });
+    const r = await mutate({ targetClientId: target?.clientId, carNumber: car, group, camera: 0 });
     setResult(
       r.ok && r.data
         ? (r.data as CameraActionResult)
         : {
             id: null,
+            targetClientId: target?.clientId ?? null,
             outcome: 'error',
             reason: r.ok ? 'empty response' : r.error.message,
             carNumber: car,
@@ -370,9 +380,16 @@ function CameraCard({ d }: { d: DashboardDTO }) {
           },
     );
   };
+  // The client to command: the one picked, else the first that can take a command.
+  const target =
+    cam.clients.find((c) => c.clientId === targetId) ??
+    cam.clients.find((c) => c.available) ??
+    cam.clients[0];
+  const current = target?.current ?? null;
+  const targetBlocked = target && !target.available ? target.reason : null;
   const selectedCar =
     carNumber ||
-    cam.current?.carNumber ||
+    current?.carNumber ||
     cam.cars.find((c) => c.isPlayer)?.carNumber ||
     cam.cars[0]?.carNumber ||
     '';
@@ -383,16 +400,38 @@ function CameraCard({ d }: { d: DashboardDTO }) {
       title="Camera"
       wide
       extra={
-        cam.current && (
+        current && (
           <span class="note">
-            On #{cam.current.carNumber ?? `idx ${cam.current.carIdx}`} ·{' '}
-            {cam.current.groupName ?? `group ${cam.current.group}`}
+            On #{current.carNumber ?? `idx ${current.carIdx}`} ·{' '}
+            {current.groupName ?? `group ${current.group}`}
           </span>
         )
       }
     >
       {!cam.available && <p class="banner banner--idle">{cam.reason}</p>}
+      {cam.available && targetBlocked && <p class="banner banner--idle">{targetBlocked}</p>}
+      {target?.inCar && (
+        <p class="banner banner--idle">
+          This client's driver is in the car; it will refuse a switch if it is set to.
+        </p>
+      )}
       <div class="camera">
+        {cam.clients.length > 1 && (
+          <label class="camera__car">
+            Client
+            <select
+              value={target?.clientId ?? ''}
+              onChange={(e) => setTargetId((e.target as HTMLSelectElement).value)}
+            >
+              {cam.clients.map((c) => (
+                <option key={c.clientId} value={c.clientId}>
+                  {c.clientId.slice(0, 8)} ({c.platform}){c.inCar ? ' · driving' : ''}
+                  {c.available ? '' : ' · unavailable'}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label class="camera__car">
           Car
           <select
@@ -410,15 +449,14 @@ function CameraCard({ d }: { d: DashboardDTO }) {
         </label>
         <div class="camera__groups" role="group" aria-label="Camera groups">
           {cam.groups.map((g) => {
-            const active =
-              cam.current?.group === g.group_num && cam.current?.carNumber === selectedCar;
+            const active = current?.group === g.group_num && current?.carNumber === selectedCar;
             return (
               <button
                 key={g.group_num}
                 type="button"
                 class={`btn${active ? ' btn--active' : ''}`}
                 aria-pressed={active}
-                disabled={!cam.available || pending || !selectedCar}
+                disabled={!cam.available || !target?.available || pending || !selectedCar}
                 onClick={() => void switchTo(selectedCar, g.group_num)}
               >
                 {g.group_name}

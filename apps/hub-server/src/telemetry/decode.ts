@@ -30,6 +30,12 @@ function boolArray(v: unknown): boolean[] {
   return Array.isArray(v) ? v.map((x) => x === true || x === 1) : [];
 }
 
+// `parseEntries` turns numeric-looking strings into numbers, so an id can arrive as either.
+function clientId(v: unknown): string | null {
+  if (typeof v === 'string') return v === '' ? null : v;
+  return typeof v === 'number' ? String(v) : null;
+}
+
 export function parseRawFrame(payload: string): RawFrame | null {
   try {
     const parsed: unknown = JSON.parse(payload);
@@ -42,6 +48,7 @@ export function parseRawFrame(payload: string): RawFrame | null {
 export function toLiveFrame(raw: RawFrame, receivedAt = Date.now()): LiveFrame {
   return {
     ts: num(raw._ts) ?? receivedAt,
+    clientId: clientId(raw._client),
     sessionTime: num(raw.SessionTime),
     sessionNum: num(raw.SessionNum),
     sessionState: num(raw.SessionState),
@@ -78,6 +85,7 @@ export function toSessionFrame(raw: RawFrame, receivedAt = Date.now()): SessionF
   const timeRemain = num(raw.SessionTimeRemain);
   return {
     ts: num(raw._ts) ?? receivedAt,
+    clientId: clientId(raw._client),
     fuelLevel: num(raw.FuelLevel),
     fuelLevelPct: num(raw.FuelLevelPct),
     fuelUsePerHour: num(raw.FuelUsePerHour),

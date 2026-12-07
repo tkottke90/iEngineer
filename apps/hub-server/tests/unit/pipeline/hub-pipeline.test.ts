@@ -303,4 +303,65 @@ describe('HubPipeline (wire format → session → analysis → persistence)', (
       expect(stops[0]).to.include({ carIdx: 0, serviced: null, lap: 2 });
     });
   });
+
+  describe('several clients', () => {
+    const frame = (client: string, ts: number, extra: Record<string, unknown> = {}) =>
+      wire({
+        _ts: ts,
+        _client: client,
+        SessionTime: 100,
+        SessionNum: 0,
+        PlayerCarIdx: 0,
+        ...extra,
+      });
+
+    it('follows the first client and records the others without driving the pipeline', async () => {
+      await pipeline.onSessionEvent(sessionEvent({ client_id: 'A' }));
+      await pipeline.onLive(frame('A', 1, { Speed: 10 }));
+      await pipeline.onLive(frame('B', 2, { Speed: 99 }));
+      const t = store.getTelemetryState();
+      expect(t.live?.speed).to.equal(10);
+      expect(t.clients.get('A')?.live?.speed).to.equal(10);
+      expect(t.clients.get('B')?.live?.speed).to.equal(99);
+    });
+
+    it("ignores another client's inactive and disconnect events", async () => {
+      await pipeline.onSessionEvent(sessionEvent({ client_id: 'A' }));
+      await pipeline.onLive(frame('A', 1));
+      await pipeline.onSessionEvent(JSON.stringify({ active: false, ts: 5, client_id: 'B' }));
+      await pipeline.onConnectionEvent(
+        JSON.stringify({ status: 'Disconnected', ts: 6, client_id: 'B' }),
+      );
+      const t = store.getTelemetryState();
+      expect(t.sessionKey).to.equal('4242:0');
+      expect(t.iracingConnected).to.equal(true);
+      expect(t.clients.get('B')?.iracingConnected).to.equal(false);
+    });
+
+    it('hands over to another client once the accepted one has been silent for 5 s', async () => {
+      const realNow = Date.now;
+      let now = 1_000_000;
+      Date.now = () => now;
+      try {
+        await pipeline.onLive(frame('A', 1, { Speed: 10 }));
+        now += 4_000;
+        await pipeline.onLive(frame('B', 2, { Speed: 20 }));
+        expect(store.getTelemetryState().live?.speed).to.equal(10);
+        now += 6_000;
+        await pipeline.onLive(frame('B', 3, { Speed: 30 }));
+        expect(store.getTelemetryState().live?.speed).to.equal(30);
+        now += 1_000;
+        await pipeline.onLive(frame('A', 4, { Speed: 40 }));
+        expect(store.getTelemetryState().live?.speed).to.equal(30);
+      } finally {
+        Date.now = realNow;
+      }
+    });
+
+    it('treats entries without a client id as one legacy client', async () => {
+      await pipeline.onLive(wire({ _ts: 1, SessionTime: 1, SessionNum: 0, Speed: 7 }));
+      expect(store.getTelemetryState().live?.speed).to.equal(7);
+      expect(store.getTelemetryState().clients.has('legacy')).to.equal(true);
+    });
+  });
 });

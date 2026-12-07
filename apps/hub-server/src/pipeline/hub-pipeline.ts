@@ -23,6 +23,11 @@ import * as store from '../state/telemetry-store.js';
 import type { PersistRecord } from '../persistence/records.js';
 import { logger } from '../logger.js';
 
+/** Stands in for a client that predates `_client` / `client_id`. */
+const LEGACY_CLIENT = 'legacy';
+/** An accepted client silent for this long gives way to the next one that sends. */
+const CLIENT_STALE_MS = 5_000;
+
 /** Why the pipeline asks the realtime layer to push an update. */
 export type ChangeReason = 'live' | 'session' | 'session_event' | 'connection' | 'lap' | 'pit_stop';
 
@@ -60,6 +65,12 @@ export class HubPipeline {
   private readonly heroLaps = new Set<number>();
   private readonly heroStopLaps = new Set<number>();
   private pendingHeroStops: Array<{ due: number; record: CarPitStopRecord }> = [];
+  /**
+   * Until per-car analysis exists, one client at a time drives the pipeline:
+   * the first to send, sticky until it goes silent. Other clients are only
+   * recorded in the store.
+   */
+  private accepted: { id: string; lastSeen: number } | null = null;
 
   constructor(private readonly deps: HubPipelineDeps) {
     this.strategy = new StrategyEngine(
@@ -83,11 +94,28 @@ export class HubPipeline {
     });
   }
 
+  /** True when this client's entry should drive the pipeline. */
+  private accept(clientId: string | null | undefined, now: number): boolean {
+    const id = clientId || LEGACY_CLIENT;
+    const a = this.accepted;
+    if (!a || a.id === id || now - a.lastSeen > CLIENT_STALE_MS) {
+      this.accepted = { id, lastSeen: now };
+      return true;
+    }
+    return false;
+  }
+
   async onLive(payload: string): Promise<void> {
     const raw = parseRawFrame(payload);
     if (!raw) return;
     const receivedAt = Date.now();
     const frame = toLiveFrame(raw, receivedAt);
+    store.recordClient(
+      frame.clientId || LEGACY_CLIENT,
+      { live: frame, liveReceivedAt: receivedAt },
+      receivedAt,
+    );
+    if (!this.accept(frame.clientId, receivedAt)) return;
     store.setLive(frame, receivedAt);
     this.applyTransition(
       this.tracker.onSessionNum(frame.sessionNum),
@@ -104,6 +132,12 @@ export class HubPipeline {
     if (!raw) return;
     const receivedAt = Date.now();
     const frame = toSessionFrame(raw, receivedAt);
+    store.recordClient(
+      frame.clientId || LEGACY_CLIENT,
+      { session: frame, sessionReceivedAt: receivedAt },
+      receivedAt,
+    );
+    if (!this.accept(frame.clientId, receivedAt)) return;
     store.setSessionFrame(frame, receivedAt);
     this.strategy.onSession(frame, receivedAt);
     const t = store.getTelemetryState();
@@ -125,6 +159,13 @@ export class HubPipeline {
       });
       return;
     }
+    const now = Date.now();
+    store.recordClient(
+      event.client_id || LEGACY_CLIENT,
+      { sessionInfo: event.active ? event : null },
+      now,
+    );
+    if (!this.accept(event.client_id, now)) return;
     this.applyTransition(this.tracker.onSessionEvent(event), event);
     const key = this.tracker.currentKey;
     store.setSessionInfo(event.active ? event : null, key);
@@ -145,6 +186,9 @@ export class HubPipeline {
       return;
     }
     const connected = event.status === 'Connected';
+    const now = Date.now();
+    store.recordClient(event.client_id || LEGACY_CLIENT, { iracingConnected: connected }, now);
+    if (!this.accept(event.client_id, now)) return;
     store.setConnection(connected, event.ts);
     if (!connected) {
       this.applyTransition(this.tracker.onDisconnect(), null);

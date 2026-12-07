@@ -10,7 +10,12 @@ const invokeMock = vi.hoisted(() =>
   vi.fn((cmd: string, _args?: unknown) => {
     switch (cmd) {
       case 'get_config':
-        return Promise.resolve({ redis_url: 'redis://localhost:6379', client_id: 'c1' });
+        return Promise.resolve({
+          redis_url: 'redis://localhost:6379',
+          client_id: 'c1',
+          camera_control_enabled: false,
+          camera_refuse_while_driving: true,
+        });
       case 'check_redis':
         return Promise.resolve(true);
       case 'list_telemetry_fields':
@@ -53,7 +58,32 @@ describe('Settings', () => {
     fireEvent.click(getByRole('button', { name: 'Save' }));
     await waitFor(() =>
       expect(invokeMock).toHaveBeenCalledWith('save_config', {
-        config: { redis_url: 'redis://localhost:6379', client_id: 'c1' },
+        config: {
+          redis_url: 'redis://localhost:6379',
+          client_id: 'c1',
+          camera_control_enabled: false,
+          camera_refuse_while_driving: true,
+        },
+      }),
+    );
+  });
+
+  it('camera control is off by default and the opt-in is saved', async () => {
+    const { getByRole, getByLabelText } = render(<Setup initialTab="connection" />);
+    await waitFor(() => getByRole('button', { name: 'Save' }));
+    const enable = getByLabelText('Allow the hub to control the camera') as HTMLInputElement;
+    const guard = getByLabelText('Refuse while I am in the car') as HTMLInputElement;
+    expect(enable.checked).toBe(false);
+    expect(guard.disabled).toBe(true);
+    fireEvent.click(enable);
+    await waitFor(() => expect(guard.disabled).toBe(false));
+    fireEvent.click(getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith('save_config', {
+        config: expect.objectContaining({
+          camera_control_enabled: true,
+          camera_refuse_while_driving: true,
+        }),
       }),
     );
   });

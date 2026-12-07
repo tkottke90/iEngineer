@@ -4,7 +4,9 @@ import {
   CAMERA_ACK_CHANNEL,
   CAMERA_COMMAND_CHANNEL,
   CAMERA_PROTOCOL_VERSION,
-  CLIENT_PRESENCE_KEY,
+  CLIENT_PRESENCE_PREFIX,
+  REASON_DISABLED,
+  REASON_DRIVING,
   type CameraAck,
   type CameraActionResult,
   type CameraCommand,
@@ -16,9 +18,9 @@ import { logger } from '../logger.js';
 
 /**
  * Hub side of camera control (Docs/Specs/contracts/camera.md): validates a
- * browser request, checks client presence, publishes `camera:command`, and
- * waits for the matching `camera:ack`. Every request resolves to exactly one
- * outcome — success is never assumed.
+ * browser request, picks the target client from presence, publishes
+ * `camera:command` addressed to it, and waits for that client's `camera:ack`.
+ * Every request resolves to exactly one outcome — success is never assumed.
  */
 export interface CameraServiceOptions {
   ackTimeoutMs?: number;
@@ -29,6 +31,8 @@ export interface CameraServiceOptions {
 }
 
 interface Pending {
+  /** Only an ack from this client settles the command. */
+  targetClientId: string;
   resolve: (ack: CameraAck | null) => void;
   timer: ReturnType<typeof setTimeout>;
 }
@@ -68,8 +72,33 @@ export function parsePresence(raw: string | null): ClientPresence | null {
   }
 }
 
+/** Every key under the presence prefix, found with SCAN (never KEYS). */
+async function presenceKeys(cmd: Redis): Promise<string[]> {
+  const keys: string[] = [];
+  let cursor = '0';
+  do {
+    const [next, batch] = await cmd.scan(
+      cursor,
+      'MATCH',
+      `${CLIENT_PRESENCE_PREFIX}:*`,
+      'COUNT',
+      100,
+    );
+    cursor = next;
+    keys.push(...batch);
+  } while (cursor !== '0');
+  return keys;
+}
+
+/** The client's own refusals carry a reason the dashboard treats as its own outcome. */
+function ackOutcome(ack: CameraAck): CameraOutcome {
+  if (ack.status === 'rejected' && ack.reason === REASON_DISABLED) return 'disabled';
+  if (ack.status === 'rejected' && ack.reason === REASON_DRIVING) return 'driving';
+  return ack.status;
+}
+
 export class CameraService {
-  private presence: ClientPresence | null = null;
+  private presences = new Map<string, ClientPresence>();
   private lastCommand: CameraActionResult | null = null;
   private pending = new Map<string, Pending>();
   private pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -110,31 +139,50 @@ export class CameraService {
     this.pending.clear();
   }
 
-  getPresence(): ClientPresence | null {
-    return this.presence;
+  /** Connected clients, sorted by id. */
+  getPresences(): ClientPresence[] {
+    return [...this.presences.values()].sort((a, b) => a.clientId.localeCompare(b.clientId));
   }
 
   getLastCommand(): CameraActionResult | null {
     return this.lastCommand;
   }
 
-  async refreshPresence(): Promise<ClientPresence | null> {
-    const next = parsePresence(await this.cmd.get(CLIENT_PRESENCE_KEY));
-    const changed =
-      JSON.stringify(next && { ...next, ts: 0 }) !==
-      JSON.stringify(this.presence && { ...this.presence, ts: 0 });
-    this.presence = next;
+  async refreshPresence(): Promise<ClientPresence[]> {
+    const keys = await presenceKeys(this.cmd);
+    const raws = keys.length ? await this.cmd.mget(...keys) : [];
+    const next = new Map<string, ClientPresence>();
+    for (const raw of raws) {
+      const p = parsePresence(raw);
+      if (p) next.set(p.clientId, p);
+    }
+    const fingerprint = (m: Map<string, ClientPresence>) =>
+      JSON.stringify(
+        [...m.values()]
+          .map((p) => ({ ...p, ts: 0 }))
+          .sort((a, b) => a.clientId.localeCompare(b.clientId)),
+      );
+    const changed = fingerprint(next) !== fingerprint(this.presences);
+    this.presences = next;
     if (changed) this.opts.onChange?.();
-    return next;
+    return this.getPresences();
   }
 
   async switchCamera(req: unknown): Promise<CameraActionResult> {
+    const asked = (req as Record<string, unknown> | null)?.targetClientId;
+    const askedTarget = typeof asked === 'string' && asked !== '' ? asked : null;
     const base = {
+      targetClientId: askedTarget,
       carNumber: String((req as Record<string, unknown> | null)?.carNumber ?? ''),
       group: Number((req as Record<string, unknown> | null)?.group ?? 0),
       camera: Number((req as Record<string, unknown> | null)?.camera ?? 0),
     };
-    const finish = (id: string | null, outcome: CameraOutcome, reason: string | null, v = base) => {
+    const finish = (
+      id: string | null,
+      outcome: CameraOutcome,
+      reason: string | null,
+      v: Omit<CameraActionResult, 'id' | 'outcome' | 'reason' | 'at'> = base,
+    ) => {
       const result: CameraActionResult = { id, outcome, reason, ...v, at: Date.now() };
       this.lastCommand = result;
       this.opts.onChange?.();
@@ -144,15 +192,34 @@ export class CameraService {
 
     const valid = validateRequest(req, this.opts.sessionInfo?.() ?? null);
     if (!valid.ok) return finish(null, 'invalid', valid.reason);
-    const v = valid.value;
+    let v: Omit<CameraActionResult, 'id' | 'outcome' | 'reason' | 'at'> = {
+      ...valid.value,
+      targetClientId: askedTarget,
+    };
 
-    let presence: ClientPresence | null;
+    let presences: ClientPresence[];
     try {
-      presence = await this.refreshPresence();
+      presences = await this.refreshPresence();
     } catch (err) {
       return finish(null, 'not_connected', `Redis unavailable: ${String(err)}`, v);
     }
-    if (!presence) return finish(null, 'not_connected', 'No racing client is connected', v);
+    if (presences.length === 0) {
+      return finish(null, 'not_connected', 'No racing client is connected', v);
+    }
+    // A single connected client needs no choosing; with several, the caller must pick.
+    if (!askedTarget && presences.length > 1) {
+      return finish(
+        null,
+        'invalid',
+        'targetClientId is required when several clients are connected',
+        v,
+      );
+    }
+    const presence = askedTarget ? presences.find((p) => p.clientId === askedTarget) : presences[0];
+    if (!presence) {
+      return finish(null, 'not_connected', `Client ${askedTarget} is not connected`, v);
+    }
+    v = { ...v, targetClientId: presence.clientId };
     if (!presence.cameraSupported) {
       return finish(
         null,
@@ -161,10 +228,14 @@ export class CameraService {
         v,
       );
     }
+    if (!presence.cameraEnabled) {
+      return finish(null, 'disabled', 'Camera control is turned off on this client', v);
+    }
 
     const command: CameraCommand = {
       v: CAMERA_PROTOCOL_VERSION,
       id: randomUUID(),
+      targetClientId: presence.clientId,
       issuedAt: Date.now(),
       action: 'switch_num',
       carNumber: v.carNumber,
@@ -176,7 +247,7 @@ export class CameraService {
         this.pending.delete(command.id);
         resolve(null);
       }, this.opts.ackTimeoutMs);
-      this.pending.set(command.id, { resolve, timer });
+      this.pending.set(command.id, { targetClientId: presence.clientId, resolve, timer });
     });
     this.lastCommand = {
       id: command.id,
@@ -206,7 +277,7 @@ export class CameraService {
         `No acknowledgement within ${this.opts.ackTimeoutMs} ms`,
         v,
       );
-    return finish(command.id, ack.status, ack.reason ?? null, v);
+    return finish(command.id, ackOutcome(ack), ack.reason ?? null, v);
   }
 
   private onAck(message: string): void {
@@ -217,6 +288,8 @@ export class CameraService {
       return;
     }
     if (!ack.id) return;
+    // Another client answering someone else's command is not an answer.
+    if (this.pending.get(ack.id)?.targetClientId !== ack.clientId) return;
     this.settle(ack.id, ack);
   }
 
