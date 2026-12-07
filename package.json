@@ -6,7 +6,7 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build --workspaces --if-present",
+    "build": "npm run build -w packages/types && npm run build -w packages/ui && npm run build -w apps/hub-server -w apps/tauri-client",
     "dev:hub": "npm run dev -w apps/hub-server",
     "dev:tauri": "npm run tauri dev -w apps/tauri-client",
     "typecheck": "npm run typecheck --workspaces --if-present",
