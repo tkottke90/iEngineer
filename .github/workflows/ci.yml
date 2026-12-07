@@ -7,7 +7,7 @@ on:
 
 jobs:
   test:
-    uses: tkottke90/ci-actions/.github/workflows/node-task.yml@e94b376248fb3f04e79302569240411625b23ea8
+    uses: tkottke90/ci-actions/.github/workflows/node-task.yml@v1
     with:
       task: test
     secrets: inherit
