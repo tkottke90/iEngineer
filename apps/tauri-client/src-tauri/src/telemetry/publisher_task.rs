@@ -128,11 +128,113 @@ fn telemetry_value_to_string(v: &TelemetryValue) -> String {
 }
 
 /// `IsOnTrack` is true while the player is in the car (the pit stall included).
-fn is_on_track(fields: &[TelemetryField]) -> bool {
+/// `None` when the variable is missing or unreadable. Provisional signal: the
+/// in-car gate and the camera's `in_car` both read it only through this function.
+fn is_on_track(fields: &[TelemetryField]) -> Option<bool> {
     fields
         .iter()
         .find(|f| f.name == "IsOnTrack")
-        .is_some_and(|f| matches!(f.value, TelemetryValue::Bool(true)))
+        .and_then(|f| match f.value {
+            TelemetryValue::Bool(b) => Some(b),
+            _ => None,
+        })
+}
+
+// ── Publish scopes (contract: Docs/Specs/contracts/redis-streams.md) ─────────
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    /// Same for every client: sent by the field-lease holder.
+    Field,
+    /// The player's own car: sent only while the driver is in the car.
+    Car,
+    /// Describes this client: always sent.
+    Client,
+}
+
+/// Explicit Client-scope names. The hub reads these while the driver is out of
+/// the car: `IsOnTrack` and `PlayerCarIdx` for the gate, the clock fields for
+/// alignment and `SessionNum` for session identity, the incident counters for
+/// `IncidentTracker` (provisional: move to Car if they freeze out of the car).
+static CLIENT_SCOPE: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    [
+        "IsOnTrack",
+        "PlayerCarIdx",
+        "SessionTime",
+        "SessionNum",
+        "SessionTick",
+        "PlayerCarMyIncidentCount",
+        "PlayerCarTeamIncidentCount",
+    ]
+    .into_iter()
+    .collect()
+});
+
+/// Session-global values, identical for every client.
+static FIELD_SCOPE: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    [
+        "SessionFlags",
+        "SessionState",
+        "SessionTimeRemain",
+        "SessionLapsRemain",
+        "SessionTimeTotal",
+        "SessionLapsTotal",
+        "SessionUniqueID",
+        "AirTemp",
+        "TrackTemp",
+        "TrackTempCrew",
+        "WeatherType",
+        "RelativeHumidity",
+        "WindDir",
+        "WindVel",
+        "Skies",
+        "AirDensity",
+        "AirPressure",
+        "FogLevel",
+    ]
+    .into_iter()
+    .collect()
+});
+
+/// Unlisted variables default to Car, so a new SDK variable is never
+/// broadcast by every client.
+pub fn scope_of(name: &str) -> Scope {
+    if CLIENT_SCOPE.contains(name) || name.starts_with("Cam") {
+        Scope::Client
+    } else if name.starts_with("CarIdx") || FIELD_SCOPE.contains(name) {
+        Scope::Field
+    } else {
+        Scope::Car
+    }
+}
+
+/// How long `IsOnTrack` must stay false before Car scope stops, so a brief
+/// false (a tow, a reset) does not drop a lap boundary.
+const GATE_CLOSE_DEBOUNCE: Duration = Duration::from_secs(1);
+
+/// The in-car gate. Fails open: an unreadable `IsOnTrack` sends everything.
+#[derive(Debug, Default)]
+pub struct InCarGate {
+    false_since: Option<std::time::Instant>,
+}
+
+impl InCarGate {
+    /// Feed one reading; returns whether Car scope may be sent.
+    pub fn update(&mut self, reading: Option<bool>, now: std::time::Instant) -> bool {
+        if reading == Some(false) {
+            let since = *self.false_since.get_or_insert(now);
+            now.duration_since(since) < GATE_CLOSE_DEBOUNCE
+        } else {
+            self.false_since = None;
+            true
+        }
+    }
+}
+
+/// Whether this client currently publishes Field scope. Constant until the
+/// field-publisher lease (WP4).
+fn holds_field_lease() -> bool {
+    true
 }
 
 fn session_event_payload(session: &Option<SessionInfo>, client_id: &str) -> SessionEventPayload {
@@ -318,6 +420,7 @@ pub async fn spawn_publisher_task(handle: AppHandle) {
         let mut interval = tokio::time::interval(Duration::from_millis(16));
         let mut downsampler = Downsampler::new();
         let mut was_suppressed = false;
+        let mut gate = InCarGate::default();
         let mut last_sdk_session_update: i32 = -1;
 
         'inner: loop {
@@ -358,10 +461,13 @@ pub async fn spawn_publisher_task(handle: AppHandle) {
                     // Read field cache
                     sdk.populate_var_offsets();
                     let fields = sdk.enumerate_vars();
+                    let on_track = is_on_track(&fields);
+                    let car_open = gate.update(on_track, std::time::Instant::now());
+                    let field_open = holds_field_lease();
                     handle
                         .state::<AppState>()
                         .in_car
-                        .store(is_on_track(&fields), Ordering::Relaxed);
+                        .store(on_track == Some(true), Ordering::Relaxed);
 
                     // T020: session suppression gate
                     let current_session = handle.state::<AppState>().current_session.lock().unwrap().clone();
@@ -386,6 +492,14 @@ pub async fn spawn_publisher_task(handle: AppHandle) {
                     ];
 
                     for f in &fields {
+                        let allowed = match scope_of(&f.name) {
+                            Scope::Client => true,
+                            Scope::Car => car_open,
+                            Scope::Field => field_open,
+                        };
+                        if !allowed {
+                            continue;
+                        }
                         let val = telemetry_value_to_string(&f.value);
                         if SESSION_RATE_FIELDS.contains(f.name.as_str()) {
                             session_fields.push((f.name.clone(), val));
@@ -663,12 +777,41 @@ mod tests {
     }
 
     #[test]
-    fn is_on_track_reads_the_flag_and_defaults_to_out_of_car() {
-        assert!(is_on_track(&[field("IsOnTrack", TelemetryValue::Bool(true))]));
-        assert!(!is_on_track(&[field("IsOnTrack", TelemetryValue::Bool(false))]));
-        assert!(!is_on_track(&[field("IsOnTrack", TelemetryValue::Unavailable)]));
-        assert!(!is_on_track(&[field("Speed", TelemetryValue::Bool(true))]));
-        assert!(!is_on_track(&[]));
+    fn is_on_track_reads_the_flag_and_is_none_when_unreadable() {
+        assert_eq!(is_on_track(&[field("IsOnTrack", TelemetryValue::Bool(true))]), Some(true));
+        assert_eq!(is_on_track(&[field("IsOnTrack", TelemetryValue::Bool(false))]), Some(false));
+        assert_eq!(is_on_track(&[field("IsOnTrack", TelemetryValue::Unavailable)]), None);
+        assert_eq!(is_on_track(&[field("Speed", TelemetryValue::Bool(true))]), None);
+        assert_eq!(is_on_track(&[]), None);
+    }
+
+    #[test]
+    fn scope_classifier() {
+        for n in ["IsOnTrack", "PlayerCarIdx", "SessionTime", "SessionNum", "CamCarIdx", "CamGroupNumber"] {
+            assert_eq!(scope_of(n), Scope::Client, "{n}");
+        }
+        for n in ["CarIdxLapCompleted", "CarIdxPosition", "SessionFlags", "TrackTemp"] {
+            assert_eq!(scope_of(n), Scope::Field, "{n}");
+        }
+        for n in ["FuelLevel", "LapCompleted", "OnPitRoad", "Speed", "SomeNewSdkVar"] {
+            assert_eq!(scope_of(n), Scope::Car, "{n}");
+        }
+    }
+
+    #[test]
+    fn gate_fails_open_debounces_close_and_opens_at_once() {
+        use std::time::Instant;
+        let t0 = Instant::now();
+        let mut g = InCarGate::default();
+        assert!(g.update(None, t0));
+        assert!(g.update(Some(true), t0));
+        assert!(g.update(Some(false), t0));
+        assert!(g.update(Some(false), t0 + Duration::from_millis(900)));
+        assert!(!g.update(Some(false), t0 + Duration::from_millis(1000)));
+        assert!(g.update(None, t0 + Duration::from_millis(1100)), "unreadable fails open");
+        assert!(g.update(Some(false), t0 + Duration::from_millis(1200)), "debounce restarts");
+        assert!(!g.update(Some(false), t0 + Duration::from_millis(2300)));
+        assert!(g.update(Some(true), t0 + Duration::from_millis(2400)));
     }
 
     #[test]

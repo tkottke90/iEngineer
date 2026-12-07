@@ -84,4 +84,6 @@ redis-cli XRANGE iracing:telemetry:session <last-id> + COUNT 100
 
 ## Several Clients
 
+Each variable has a publish scope. **Client** variables (`IsOnTrack`, `PlayerCarIdx`, `SessionTime`, `SessionNum`, `Cam*`, the player incident counters) are always sent. **Field** variables (`CarIdx*`, session-global values) are sent by the field-lease holder (every client, until the lease exists). **Car** variables (everything else) are sent only while the driver is in the car. The gate reads `IsOnTrack`, fails open, and closes after 1 s of false. A gated entry lacks the Car fields, which read as `null`. The full table is in `Docs/Specs/contracts/redis-streams.md`.
+
 Every telemetry entry carries `_client` and every event payload carries `client_id`, the publishing client's id. Until multi-client analysis lands, the hub follows the first client to send (an accepted client silent for 5 s gives way to the next) and only records the others. See `Docs/Specs/contracts/redis-streams.md`.

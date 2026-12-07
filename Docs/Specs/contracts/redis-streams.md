@@ -131,6 +131,20 @@ SessionNum = latest live `SessionNum` (0 until the first live frame)
 - A change of base, a change of `SessionNum` (practice → qualify → race), `active: false`, or an iRacing disconnect ends the current session. Per-session analysis state is then reset.
 - **Freshness:** for any value, `ageMs = now − _ts` of the frame it came from. The hub publishes ages, not just values, so the UI can show stale data.
 
+### Publish scopes
+
+Each variable has one scope, set by the client (`scope_of` in `publisher_task.rs`). The stream a variable lands on (live or session) is unchanged; scope decides whether this client sends it.
+
+| Scope | Variables | Sent when |
+|---|---|---|
+| Client | `IsOnTrack`, `PlayerCarIdx`, `SessionTime`, `SessionNum`, `SessionTick`, `PlayerCarMyIncidentCount`, `PlayerCarTeamIncidentCount`, `Cam*` | Always. The incident counters are provisional: they move to Car if they freeze out of the car. |
+| Field | `CarIdx*`, `SessionFlags`, `SessionState`, `SessionTimeRemain`, `SessionLapsRemain`, `SessionTimeTotal`, `SessionLapsTotal`, `SessionUniqueID`, weather and track temperature variables | The client holds the field lease. Until the lease exists every client sends them. |
+| Car | Every other variable (fuel, tires, lap timing, `LapCompleted`, `OnPitRoad`, speed, inputs, pit service, ...) | The in-car gate is open. |
+
+A variable not listed is Car scope, so a new SDK variable is never sent by every client.
+
+The in-car gate reads `IsOnTrack` and is provisional. It fails open: a missing or unreadable `IsOnTrack` sends everything. It closes only after `IsOnTrack` has been false for 1 s, and opens at once when it is true. A gated entry simply lacks the Car fields; a consumer reads them as absent (`null`), never 0.
+
 ## Several clients
 
 More than one client can publish into the same streams. Entries are told apart by `_client` (telemetry) and `client_id` (events). This is the first step of `Docs/Specs/multi-client-telemetry.md`; the rest of that design is not implemented yet.

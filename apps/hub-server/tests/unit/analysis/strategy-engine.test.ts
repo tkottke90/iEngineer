@@ -94,6 +94,18 @@ describe('StrategyEngine', () => {
     expect(engine.snapshot().fuel.perLapAverage!).to.be.closeTo(2.5, 0.05);
   });
 
+  it('records no lap from gated frames that lack the car fields', () => {
+    // A closed in-car gate sends frames without LapCompleted or OnPitRoad.
+    for (let i = 0; i < 100; i++) {
+      engine.onLive(
+        liveFrame({ ts: 1000 + i * 16, lapCompleted: null, onPitRoad: null, speed: null }),
+        1000 + i * 16,
+      );
+    }
+    expect(laps).to.have.length(0);
+    expect(stops).to.have.length(0);
+  });
+
   it('flags slow outlier laps for pace but keeps their fuel', () => {
     simulate(engine, [...green(4), { lapTime: 110, burn: 2.5 }, ...green(1)], { startFuel: 60 });
     const slow = laps.find((l) => l.lapTime! > 105)!;
