@@ -4,10 +4,34 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  build:
+    uses: tkottke90/ci-actions/.github/workflows/node-task.yml@v1
+    with:
+      task: build
+    secrets: inherit
+
   test:
     uses: tkottke90/ci-actions/.github/workflows/node-task.yml@v1
     with:
       task: test
+    secrets: inherit
+
+  lint:
+    uses: tkottke90/ci-actions/.github/workflows/node-task.yml@v1
+    with:
+      task: lint
+    secrets: inherit
+
+  format:
+    uses: tkottke90/ci-actions/.github/workflows/node-task.yml@v1
+    with:
+      task: format
     secrets: inherit
