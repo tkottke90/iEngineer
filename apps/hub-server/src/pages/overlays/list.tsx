@@ -1,6 +1,6 @@
 import { useAction } from 'hono-preact';
 import { useState } from 'preact/hooks';
-import type { EditorResult } from '../../overlays/editor-api.js';
+import { unwrap } from '../../overlays/ui/unwrap.js';
 import type { OverlayMeta } from '../../overlays/store.js';
 import { serverActions, serverLoaders, type OverlayListItem } from './list.server.js';
 
@@ -13,17 +13,6 @@ export function slugify(name: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 63);
-}
-
-function unwrap<T>(r: { ok: true; data: unknown } | { ok: false; error: Error }): EditorResult<T> {
-  if (!r.ok) return { ok: false, code: 'request', error: r.error.message };
-  return (
-    (r.data as EditorResult<T> | undefined) ?? {
-      ok: false,
-      code: 'request',
-      error: 'Empty response',
-    }
-  );
 }
 
 function CreateForm({ onError }: { onError: (e: string) => void }) {

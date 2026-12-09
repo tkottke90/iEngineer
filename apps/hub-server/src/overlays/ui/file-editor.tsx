@@ -13,20 +13,6 @@ const NEW_FILE_CONTENT: Record<string, string> = {
   json: '{}\n',
 };
 
-/** Unwrap an action call: `{ ok: true, data }` or a user-facing error string. */
-export function unwrap<T>(
-  r: { ok: true; data: unknown } | { ok: false; error: Error },
-): EditorResult<T> {
-  if (!r.ok) return { ok: false, code: 'request', error: r.error.message };
-  return (
-    (r.data as EditorResult<T> | undefined) ?? {
-      ok: false,
-      code: 'request',
-      error: 'Empty response',
-    }
-  );
-}
-
 const SPLIT_KEY = 'iengineer.overlayEditor.split';
 const clampSplit = (r: number) => Math.min(0.85, Math.max(0.15, r));
 

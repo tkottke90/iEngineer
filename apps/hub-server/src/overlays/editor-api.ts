@@ -1,5 +1,5 @@
 import { ENTRY_TEMPLATE, OverlayError, STYLE_ENTRY, isOverlayError, kindOf } from './files.js';
-import type { OverlayFile, OverlayMeta, OverlayStore } from './store.js';
+import type { OverlayFile, OverlayMeta, OverlayStore, StyleMeta } from './store.js';
 import type { RenderErrorInfo } from './render.js';
 import { getRuntime } from '../server/runtime.js';
 
@@ -35,6 +35,24 @@ export interface EditorData {
   files: EditorFile[];
   /** Styles that can be attached. */
   styles: StyleOption[];
+}
+
+/** An overlay the style editor can preview a style with. */
+export interface PreviewTarget {
+  slug: string;
+  name: string;
+  width: number | null;
+  height: number | null;
+  /** This overlay has the style attached. */
+  attached: boolean;
+}
+
+export interface StyleEditorData {
+  ready: boolean;
+  meta: StyleMeta | null;
+  files: EditorFile[];
+  /** Overlays using the style first, then the rest. */
+  overlays: PreviewTarget[];
 }
 
 export function requireStore(): OverlayStore {
@@ -88,4 +106,17 @@ export function styleFiles(store: OverlayStore, slug: string): EditorFile[] {
 
 export function styleOptions(store: OverlayStore): StyleOption[] {
   return store.listStyles().map((s) => ({ slug: s.slug, name: s.name }));
+}
+
+export function previewTargets(store: OverlayStore, styleSlug: string): PreviewTarget[] {
+  return store
+    .list()
+    .map((m) => ({
+      slug: m.slug,
+      name: m.name,
+      width: m.width,
+      height: m.height,
+      attached: m.styleSlug === styleSlug,
+    }))
+    .sort((a, b) => Number(b.attached) - Number(a.attached));
 }

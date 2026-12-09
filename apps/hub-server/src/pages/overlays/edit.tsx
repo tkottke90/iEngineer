@@ -9,7 +9,8 @@ import type {
 import type { OverlayMeta } from '../../overlays/store.js';
 import { serverActions, serverLoaders } from './edit.server.js';
 import { FieldReference } from '../../overlays/ui/field-reference.js';
-import { FileEditor, unwrap, type FileEditorActions } from '../../overlays/ui/file-editor.js';
+import { FileEditor, type FileEditorActions } from '../../overlays/ui/file-editor.js';
+import { unwrap } from '../../overlays/ui/unwrap.js';
 
 function Settings({
   meta,

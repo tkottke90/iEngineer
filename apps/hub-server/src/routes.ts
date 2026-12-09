@@ -23,6 +23,21 @@ export default defineRoutes([
     ],
   },
   {
+    path: '/styles',
+    children: [
+      {
+        path: '',
+        view: () => import('./pages/styles/list.js'),
+        server: () => import('./pages/styles/list.server.js'),
+      },
+      {
+        path: ':slug',
+        view: () => import('./pages/styles/edit.js'),
+        server: () => import('./pages/styles/edit.server.js'),
+      },
+    ],
+  },
+  {
     path: '/metrics',
     children: [
       {
