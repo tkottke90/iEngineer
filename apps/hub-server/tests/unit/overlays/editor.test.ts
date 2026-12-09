@@ -1,11 +1,15 @@
 import { describe, it } from 'mocha';
 import { expect } from 'chai';
 import { OVERLAY_FIELDS } from '@iracing-engineer/types';
-import { PreviewStore, servedFromPreview } from '../../../src/overlays/previews.js';
+import {
+  PreviewStore,
+  effectiveStyleSlug,
+  servedFromPreview,
+} from '../../../src/overlays/previews.js';
 import { run } from '../../../src/overlays/editor-api.js';
 import { OverlayError, kindOf } from '../../../src/overlays/files.js';
 import { OverlayRenderer } from '../../../src/overlays/render.js';
-import type { OverlayBundle } from '../../../src/overlays/store.js';
+import type { OverlayBundle, StyleBundle } from '../../../src/overlays/store.js';
 import { sampleContext } from '../../../src/overlays/sample.js';
 import {
   buildFieldTree,
@@ -26,6 +30,7 @@ function bundle(files: Record<string, string>): OverlayBundle {
       height: 100,
       pollMs: 1000,
       live: true,
+      styleSlug: null,
       createdAt: 0,
       updatedAt: 0,
     },
@@ -45,6 +50,13 @@ function bundle(files: Record<string, string>): OverlayBundle {
   };
 }
 
+function styleBundle(slug: string, files: Record<string, string>): StyleBundle {
+  return {
+    meta: { id: 9, slug, name: slug, createdAt: 0, updatedAt: 0 },
+    files: bundle(files).files,
+  };
+}
+
 describe('PreviewStore', () => {
   it('layers unsaved text buffers over saved files', async () => {
     const store = new PreviewStore();
@@ -52,9 +64,9 @@ describe('PreviewStore', () => {
       'index.njk': '<p>{{ player.name }}</p><link href="./s.css">',
       's.css': 'p{}',
     });
-    const s = store.put('demo', {
-      'index.njk': '<b>{{ player.name }}</b>',
-      's.css': 'b{color:red}',
+    const s = store.put({
+      slug: 'demo',
+      buffers: { 'index.njk': '<b>{{ player.name }}</b>', 's.css': 'b{color:red}' },
     });
     const served = servedFromPreview(s, b);
     expect(served.base).to.equal(`/o/_preview/${s.id}/`);
@@ -66,21 +78,56 @@ describe('PreviewStore', () => {
 
   it('reuses a live id for the same overlay and ignores binary paths', () => {
     const store = new PreviewStore();
-    const a = store.put('demo', { 'index.njk': 'a' });
-    const b = store.put('demo', { 'index.njk': 'b', 'logo.png': 'x' }, a.id);
+    const a = store.put({ slug: 'demo', buffers: { 'index.njk': 'a' } });
+    const b = store.put({ slug: 'demo', buffers: { 'index.njk': 'b', 'logo.png': 'x' } }, a.id);
     expect(b.id).to.equal(a.id);
     expect(b.seq).to.equal(2);
     expect([...b.buffers.keys()]).to.deep.equal(['index.njk']);
-    expect(store.put('other', {}, a.id).id, 'different overlay → new id').to.not.equal(a.id);
-    expect(() => store.put('demo', { '../x.njk': 'x' })).to.throw(OverlayError);
+    expect(
+      store.put({ slug: 'other', buffers: {} }, a.id).id,
+      'different overlay → new id',
+    ).to.not.equal(a.id);
+    expect(() => store.put({ slug: 'demo', buffers: { '../x.njk': 'x' } })).to.throw(OverlayError);
+  });
+
+  it('layers style buffers over saved style files, and overrides the overlay style', () => {
+    const preview = new PreviewStore();
+    const own = styleBundle('own', { 'style.css': 'own{}' });
+    const other = styleBundle('other', { 'style.css': 'saved{}', 'logo.svg': '<svg/>' });
+    const b = { ...bundle({ 'index.njk': 'x' }) };
+    b.meta = { ...b.meta, styleSlug: 'own' };
+
+    const plain = preview.put({ slug: 'demo', buffers: {} });
+    expect(effectiveStyleSlug(plain, b)).to.equal('own');
+    const ownServed = servedFromPreview(plain, b, own);
+    expect(ownServed.styleHref).to.match(new RegExp(`^/o/_preview/${plain.id}/_style/style\\.css`));
+    expect(ownServed.styleFile('style.css')!.content.toString()).to.equal('own{}');
+
+    const s = preview.put({
+      slug: 'demo',
+      buffers: {},
+      style: { slug: 'other', buffers: { 'style.css': 'draft{}', 'font.woff2': 'bin' } },
+    });
+    expect(effectiveStyleSlug(s, b)).to.equal('other');
+    const served = servedFromPreview(s, b, other);
+    expect(served.styleFile('style.css')!.content.toString()).to.equal('draft{}');
+    expect(served.styleFile('logo.svg')!.content.toString()).to.equal('<svg/>');
+    expect(served.styleFile('font.woff2'), 'binary buffers are ignored').to.equal(undefined);
+  });
+
+  it('has no style link without a style', () => {
+    const s = new PreviewStore().put({ slug: 'demo', buffers: {} });
+    const served = servedFromPreview(s, bundle({ 'index.njk': 'x' }));
+    expect(served.styleHref).to.equal(null);
+    expect(served.styleFile('style.css')).to.equal(undefined);
   });
 
   it('expires sessions and stays bounded', () => {
     const store = new PreviewStore(1_000, 3);
-    const s = store.put('demo', {}, undefined, 0);
+    const s = store.put({ slug: 'demo', buffers: {} }, undefined, 0);
     expect(store.get(s.id, 999)).to.not.equal(undefined);
     expect(store.get(s.id, 1_000)).to.equal(undefined);
-    for (let i = 0; i < 5; i++) store.put('demo', {}, undefined, 2_000);
+    for (let i = 0; i < 5; i++) store.put({ slug: 'demo', buffers: {} }, undefined, 2_000);
     expect(store.size).to.equal(3);
   });
 });

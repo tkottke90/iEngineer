@@ -110,7 +110,10 @@ export const serverActions = {
     run(async () => {
       const store = requireStore();
       const bundle = store.require(str(p?.slug, 'slug'));
-      const session = getPreviewStore().put(bundle.meta.slug, p?.buffers ?? {}, p?.previewId);
+      const session = getPreviewStore().put(
+        { slug: bundle.meta.slug, buffers: p?.buffers ?? {} },
+        p?.previewId,
+      );
       let error: RenderErrorInfo | null = null;
       try {
         await getOverlayRenderer().render(

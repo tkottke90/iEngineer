@@ -44,6 +44,13 @@ export interface InjectOptions {
   rev?: string;
 }
 
+export interface RenderOptions {
+  /** Inject the live-update runtime (live overlays only). */
+  runtime?: InjectOptions;
+  /** Link the attached shared style's entry stylesheet. */
+  styleHref?: string | null;
+}
+
 /** Build a RenderSource from file contents (only `*.njk` are templates). */
 export function sourceFrom(
   files: Iterable<{ path: string; content: Buffer | string }>,
@@ -99,7 +106,7 @@ export class OverlayRenderer {
    * form, errors in included templates are thrown from Nunjucks' internal
    * task queue and would crash the process.
    */
-  render(source: RenderSource, context: OverlayContext, inject?: InjectOptions): Promise<string> {
+  render(source: RenderSource, context: OverlayContext, opts: RenderOptions = {}): Promise<string> {
     if (!source.templates.has(ENTRY_TEMPLATE)) {
       return Promise.reject(
         new OverlayRenderError({
@@ -113,8 +120,11 @@ export class OverlayRenderer {
     return new Promise((resolve, reject) => {
       try {
         this.env(source).render(ENTRY_TEMPLATE, context, (err, html) => {
-          if (err) reject(new OverlayRenderError(parseNunjucksError(err)));
-          else resolve(inject ? injectRuntime(html ?? '', context, inject) : (html ?? ''));
+          if (err) return reject(new OverlayRenderError(parseNunjucksError(err)));
+          let out = html ?? '';
+          if (opts.styleHref) out = injectStyle(out, opts.styleHref);
+          if (opts.runtime) out = injectRuntime(out, context, opts.runtime);
+          resolve(out);
         });
       } catch (err) {
         reject(new OverlayRenderError(parseNunjucksError(err)));
@@ -184,6 +194,24 @@ function scriptJson(value: unknown): string {
 }
 
 const attr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+
+/**
+ * Link a shared style ahead of the overlay's own CSS, so the overlay can
+ * override it: after `<head>`, else after `<html>`, else after the doctype,
+ * else at the start. Never before the doctype, which would force quirks mode.
+ */
+export function injectStyle(html: string, href: string): string {
+  const tag = `<link rel="stylesheet" href="${attr(href)}" data-iengineer-style>`;
+  const after = (re: RegExp) => {
+    const m = re.exec(html);
+    return m ? m.index + m[0].length : -1;
+  };
+  let i = after(/<head(?:\s[^>]*)?>/i);
+  if (i === -1) i = after(/<html(?:\s[^>]*)?>/i);
+  if (i === -1) i = after(/<!doctype[^>]*>/i);
+  if (i === -1) i = 0;
+  return `${html.slice(0, i)}${tag}${html.slice(i)}`;
+}
 
 /**
  * Add the live-update runtime before `</body>` (or at the end): initial data,
