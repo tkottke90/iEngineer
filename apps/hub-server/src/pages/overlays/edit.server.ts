@@ -7,6 +7,7 @@ import {
   type EditorData,
   type EditorFile,
   type EditorResult,
+  type PreviewResult,
 } from '../../overlays/editor-api.js';
 import type { OverlayMeta } from '../../overlays/store.js';
 import { getPreviewStore, servedFromPreview } from '../../overlays/previews.js';
@@ -34,12 +35,6 @@ interface SavePayload {
   expectedEtag: string | null;
   /** Overwrite even if the file changed elsewhere (after the user confirms). */
   force?: boolean;
-}
-
-export interface PreviewResult {
-  id: string;
-  url: string;
-  error: RenderErrorInfo | null;
 }
 
 export const serverActions = {

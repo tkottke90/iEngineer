@@ -1,5 +1,6 @@
 import { OverlayError, isOverlayError, kindOf } from './files.js';
 import type { OverlayStore, OverlayMeta } from './store.js';
+import type { RenderErrorInfo } from './render.js';
 import { getRuntime } from '../server/runtime.js';
 
 /** Uniform result for editor actions: failures carry a code the UI can act on. */
@@ -14,6 +15,13 @@ export interface EditorFile {
   /** UTF-8 content for text files; null for binary files. */
   content: string | null;
   updatedAt: number;
+}
+
+/** A preview session the editor's frame loads; `error` points at a template file/line. */
+export interface PreviewResult {
+  id: string;
+  url: string;
+  error: RenderErrorInfo | null;
 }
 
 export interface EditorData {
