@@ -61,6 +61,7 @@ Project specifics:
   - The editor, upload endpoint and metric definition API are unauthenticated by design until RBAC lands (`Docs/plans/remove-editor-auth-design.md`). Keep the hub on a trusted LAN: overlay writers run template code on it.
   - Match overlay errors with `isOverlayError` / `isRenderError`, never `instanceof`: after a dev SSR reload the `globalThis`-anchored store and renderer throw classes from the old module.
   - Render Nunjucks with the callback API. The synchronous API throws include errors out of its task queue and crashes the process.
+  - Shared styles (`Docs/Specs/overlay-styles.md`) hold CSS and assets only (`STYLE_KINDS` in `files.ts`). The hub injects the attached style's `style.css` ahead of the overlay's own CSS (`injectStyle` in `render.ts`); a style in use cannot be deleted (`in_use`).
 - Multi-driver tracking (`src/cars/`, design in `Docs/Specs/multi-driver-tracking.md`):
   - `CarTracker` records occupants, stints, laps, pit stops and `car_samples` for every car from the 15 Hz stream. It records the player's car too: `HubPipeline.persistCarRecord` lets `StrategyEngine`'s sound laps and pit stops (fuel, service) win and keeps `CarTracker`'s when the live stream had a gap, which is what the player leaving the car looks like. Per-car work stays off the 60 Hz path.
   - The session YAML lags a driver swap, so a swap is placed by where the car was when it was noticed (see the design). Keep that logic in `cars/occupancy.ts`.

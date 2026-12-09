@@ -12,6 +12,8 @@ export interface OverlayListItem {
   pollMs: number;
   updatedAt: number;
   files: number;
+  styleSlug: string | null;
+  styleName: string | null;
 }
 
 export interface OverlayListData {
@@ -34,6 +36,8 @@ export const serverLoaders = {
         pollMs: m.pollMs,
         updatedAt: m.updatedAt,
         files: store.get(m.slug)?.files.size ?? 0,
+        styleSlug: m.styleSlug,
+        styleName: store.getStyle(m.styleSlug)?.meta.name ?? null,
       })),
     };
   }),

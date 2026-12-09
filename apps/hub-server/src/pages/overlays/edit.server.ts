@@ -4,9 +4,11 @@ import {
   requireStore,
   run,
   str,
+  styleOptions,
   type EditorData,
   type EditorFile,
   type EditorResult,
+  type PreviewResult,
 } from '../../overlays/editor-api.js';
 import type { OverlayMeta } from '../../overlays/store.js';
 import { getPreviewStore, servedFromPreview } from '../../overlays/previews.js';
@@ -18,11 +20,16 @@ export const serverLoaders = {
   default: defineLoader<EditorData>(async (ctx) => {
     const slug = String(ctx.location.pathParams.slug ?? '');
     const store = getRuntime()?.overlays;
-    if (!store?.ready) return { ready: false, meta: null, files: [] };
+    if (!store?.ready) return { ready: false, meta: null, files: [], styles: [] };
     const bundle = store.get(slug);
     return bundle
-      ? { ready: true, meta: bundle.meta, files: editorFiles(store, slug) }
-      : { ready: true, meta: null, files: [] };
+      ? {
+          ready: true,
+          meta: bundle.meta,
+          files: editorFiles(store, slug),
+          styles: styleOptions(store),
+        }
+      : { ready: true, meta: null, files: [], styles: [] };
   }),
 };
 
@@ -34,12 +41,6 @@ interface SavePayload {
   expectedEtag: string | null;
   /** Overwrite even if the file changed elsewhere (after the user confirms). */
   force?: boolean;
-}
-
-export interface PreviewResult {
-  id: string;
-  url: string;
-  error: RenderErrorInfo | null;
 }
 
 export const serverActions = {
@@ -86,6 +87,7 @@ export const serverActions = {
         height?: number | null;
         pollMs?: number;
         live?: boolean;
+        styleSlug?: string | null;
       };
     },
     EditorResult<OverlayMeta>
@@ -110,7 +112,10 @@ export const serverActions = {
     run(async () => {
       const store = requireStore();
       const bundle = store.require(str(p?.slug, 'slug'));
-      const session = getPreviewStore().put(bundle.meta.slug, p?.buffers ?? {}, p?.previewId);
+      const session = getPreviewStore().put(
+        { slug: bundle.meta.slug, buffers: p?.buffers ?? {} },
+        p?.previewId,
+      );
       let error: RenderErrorInfo | null = null;
       try {
         await getOverlayRenderer().render(

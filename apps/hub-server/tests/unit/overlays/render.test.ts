@@ -3,6 +3,7 @@ import { expect } from 'chai';
 import { Hono } from 'hono';
 import {
   OverlayError,
+  STYLE_KINDS,
   kindOf,
   sniffMatches,
   validateFile,
@@ -14,11 +15,12 @@ import {
   OverlayRenderError,
   OverlayRenderer,
   injectRuntime,
+  injectStyle,
   parseNunjucksError,
   sourceFrom,
 } from '../../../src/overlays/render.js';
-import { overlayCsp, registerOverlayRoutes } from '../../../src/overlays/routes.js';
-import type { OverlayBundle } from '../../../src/overlays/store.js';
+import { bundleRev, overlayCsp, registerOverlayRoutes } from '../../../src/overlays/routes.js';
+import type { OverlayBundle, StyleBundle } from '../../../src/overlays/store.js';
 import { sampleContext } from '../../../src/overlays/sample.js';
 
 const ctx = sampleContext(10, 1_000);
@@ -50,6 +52,20 @@ describe('overlay file rules', () => {
     expect(kindOf('font.woff2')?.text).to.equal(false);
     expect(kindOf('script.exe')).to.equal(null);
     expect(() => validateFile('x.exe', Buffer.from('MZ'))).to.throw(/Unsupported/);
+  });
+
+  it('limits styles to CSS and asset types', () => {
+    expect(validateFile('style.css', Buffer.from('b{}'), STYLE_KINDS).text).to.equal(true);
+    expect(validateFile('img/logo.svg', Buffer.from('<svg/>'), STYLE_KINDS).text).to.equal(true);
+    for (const bad of ['index.njk', 'app.js', 'page.html', 'data.json', 'notes.txt', 'noext']) {
+      expect(() => validateFile(bad, Buffer.from('x'), STYLE_KINDS), bad).to.throw(
+        /Unsupported.*allowed: css, svg/,
+      );
+    }
+    // The magic-byte check still applies to style assets.
+    expect(() => validateFile('a.woff2', Buffer.from('nope'), STYLE_KINDS)).to.throw(
+      /does not look like/,
+    );
   });
 
   it('checks binary magic bytes and size limits', () => {
@@ -163,6 +179,21 @@ describe('OverlayRenderer', () => {
     expect(html).to.contain('\\u003c/script>\\u003cx>');
   });
 
+  it('injects a style link first in <head>, never before the doctype', () => {
+    const link = '<link rel="stylesheet" href="/s.css?v=1&amp;x" data-iengineer-style>';
+    const css = '/s.css?v=1&x';
+    expect(
+      injectStyle('<!doctype html><html><head lang="x"><link href="own.css"></head></html>', css),
+    ).to.equal(`<!doctype html><html><head lang="x">${link}<link href="own.css"></head></html>`);
+    expect(injectStyle('<!DOCTYPE html><html lang="en"><header>h</header></html>', css)).to.equal(
+      `<!DOCTYPE html><html lang="en">${link}<header>h</header></html>`,
+    );
+    expect(injectStyle('<!doctype html>\n<p>x</p>', css)).to.equal(
+      `<!doctype html>${link}\n<p>x</p>`,
+    );
+    expect(injectStyle('<p>x</p>', css)).to.equal(`${link}<p>x</p>`);
+  });
+
   it('parses Nunjucks error text', () => {
     expect(
       parseNunjucksError(
@@ -212,6 +243,7 @@ describe('overlay routes', () => {
         height: null,
         pollMs: 750,
         live,
+        styleSlug: null,
         createdAt: 0,
         updatedAt: 0,
       },
@@ -231,14 +263,45 @@ describe('overlay routes', () => {
     };
   }
 
-  function app(opts: { ready?: boolean; b?: OverlayBundle } = {}) {
+  function style(css = 'b{}'): StyleBundle {
+    const fileList = files({ 'style.css': css, 'fonts/brand.woff2': 'wOF2' });
+    return {
+      meta: { id: 7, slug: 'team', name: 'Team', createdAt: 0, updatedAt: 0 },
+      files: new Map(
+        fileList.map((f) => [
+          f.path,
+          {
+            path: f.path,
+            content: f.content,
+            contentType: kindOf(f.path)!.contentType,
+            size: f.content.length,
+            etag: `s-${f.path}-${f.content.toString()}`,
+            updatedAt: 0,
+          },
+        ]),
+      ),
+    };
+  }
+
+  function styled(live = true): OverlayBundle {
+    const b = bundle(live, {
+      'index.njk':
+        '<!doctype html><html><head><link href="./style.css"></head><body>x</body></html>',
+    });
+    b.meta.styleSlug = 'team';
+    return b;
+  }
+
+  function app(opts: { ready?: boolean; b?: OverlayBundle; style?: StyleBundle } = {}) {
     const a = new Hono();
     const b = opts.b ?? bundle();
+    const st = opts.style ?? style();
     registerOverlayRoutes(a, {
       store: () =>
         ({
           ready: opts.ready ?? true,
           get: (s: string) => (s === 'demo' ? b : undefined),
+          getStyle: (s: string | null) => (s === 'team' ? st : undefined),
         }) as never,
       renderer: new OverlayRenderer(),
       liveContext: () => ctx,
@@ -302,6 +365,42 @@ describe('overlay routes', () => {
     expect(JSON.parse(decodeURIComponent(res.headers.get('x-overlay-error')!))).to.include({
       file: 'index.njk',
     });
+  });
+
+  it('injects the attached style ahead of the overlay CSS, live or not', async () => {
+    for (const live of [true, false]) {
+      const html = await (await app({ b: styled(live) }).request('/o/demo/')).text();
+      expect(html).to.match(
+        /<head><link rel="stylesheet" href="\/o\/_styles\/team\/style\.css\?v=[0-9a-f]{16}" data-iengineer-style><link href=".\/style.css">/,
+      );
+    }
+    expect(await (await app().request('/o/demo/')).text()).to.not.contain('data-iengineer-style');
+  });
+
+  it('serves style files with ETag, 304 and 404', async () => {
+    const a = app();
+    const css = await a.request('/o/_styles/team/style.css');
+    expect(css.status).to.equal(200);
+    expect(css.headers.get('content-type')).to.equal('text/css; charset=utf-8');
+    expect(css.headers.get('access-control-allow-origin')).to.equal('*');
+    const etag = css.headers.get('etag')!;
+    expect(
+      (await a.request('/o/_styles/team/style.css', { headers: { 'If-None-Match': etag } })).status,
+    ).to.equal(304);
+    expect(
+      (await a.request('/o/_styles/team/fonts/brand.woff2')).headers.get('content-type'),
+    ).to.equal('font/woff2');
+    expect((await a.request('/o/_styles/team/missing.css')).status).to.equal(404);
+    expect((await a.request('/o/_styles/nope/style.css')).status).to.equal(404);
+    expect((await app({ ready: false }).request('/o/_styles/team/style.css')).status).to.equal(503);
+  });
+
+  it('changes rev when a style file changes or a style is attached or detached', () => {
+    const plain = bundle();
+    const b = styled();
+    const base = bundleRev(b, style('b{}'));
+    expect(bundleRev(b, style('i{}'))).to.not.equal(base);
+    expect(bundleRev(plain)).to.not.equal(bundleRev(plain, style()));
   });
 
   it('adds configured CSP sources', () => {

@@ -9,12 +9,16 @@ export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const SEGMENT_RE = /^[A-Za-z0-9-][A-Za-z0-9._-]*$/;
 
 export const ENTRY_TEMPLATE = 'index.njk';
+/** A style's entry stylesheet: the only file injected into overlays. */
+export const STYLE_ENTRY = 'style.css';
+/** Styles reuse the per-overlay file and byte limits. */
 export const LIMITS = {
   textBytes: 1024 * 1024,
   binaryBytes: 5 * 1024 * 1024,
   overlayBytes: 25 * 1024 * 1024,
   filesPerOverlay: 200,
   overlays: 100,
+  styles: 50,
 } as const;
 
 export interface FileKind {
@@ -40,12 +44,27 @@ const KINDS: Record<string, FileKind> = {
   woff2: { contentType: 'font/woff2', text: false },
 };
 
+/** Every file type an overlay may hold. */
+export const OVERLAY_KINDS: readonly string[] = Object.keys(KINDS);
+/** Styles hold CSS and the assets it references: no templates or scripts. */
+export const STYLE_KINDS: readonly string[] = [
+  'css',
+  'svg',
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+  'woff2',
+];
+
 export type OverlayErrorCode =
   | 'invalid'
   | 'not_found'
   | 'exists'
   | 'conflict'
   | 'limit'
+  | 'in_use'
   | 'unavailable';
 
 export class OverlayError extends Error {
@@ -122,14 +141,19 @@ export function sniffMatches(path: string, content: Buffer): boolean {
   }
 }
 
-/** Validate a file write; returns its kind. */
-export function validateFile(path: string, content: Buffer): FileKind {
+/** Validate a file write against the allowed extensions; returns its kind. */
+export function validateFile(
+  path: string,
+  content: Buffer,
+  allowed: readonly string[] = OVERLAY_KINDS,
+): FileKind {
   validatePath(path);
-  const kind = kindOf(path);
+  const ext = path.includes('.') ? (path.split('.').pop()?.toLowerCase() ?? '') : '';
+  const kind = allowed.includes(ext) ? kindOf(path) : null;
   if (!kind) {
     throw new OverlayError(
       'invalid',
-      `Unsupported file type for "${path}" (allowed: ${Object.keys(KINDS).join(', ')})`,
+      `Unsupported file type for "${path}" (allowed: ${allowed.join(', ')})`,
     );
   }
   const max = kind.text ? LIMITS.textBytes : LIMITS.binaryBytes;
@@ -167,6 +191,12 @@ export const STARTER_TEMPLATE = `<!doctype html>
   {% endif %}
 </body>
 </html>
+`;
+
+export const STARTER_STYLE_CSS = `/* Shared style: injected before each overlay's own CSS, so overlays can override it.
+   Relative url()s resolve inside this style, e.g. url(./fonts/brand.woff2). */
+:root { --tag-bg: rgba(13, 15, 18, 0.85); --tag-fg: #f2f1ed; }
+html, body { margin: 0; background: transparent; font-family: system-ui, sans-serif; }
 `;
 
 export const STARTER_CSS = `html, body { margin: 0; background: transparent; font-family: system-ui, sans-serif; }

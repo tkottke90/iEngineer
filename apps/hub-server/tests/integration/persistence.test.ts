@@ -19,7 +19,7 @@ import { PersistenceQueue } from '../../src/persistence/queue.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 const ALL_TABLES =
-  'sessions, laps, pit_stops, telemetry_samples, car_occupancy, stints, car_incidents, car_samples, session_cars, metrics, engineer_events, overlay_files, overlays, _migrations';
+  'sessions, laps, pit_stops, telemetry_samples, car_occupancy, stints, car_incidents, car_samples, session_cars, metrics, engineer_events, overlay_files, overlays, overlay_style_files, overlay_styles, _migrations';
 
 describe('PostgreSQL persistence', function () {
   this.timeout(20_000);
@@ -43,6 +43,7 @@ describe('PostgreSQL persistence', function () {
       '005_overlays.sql',
       '006_multi_driver.sql',
       '007_metrics.sql',
+      '008_overlay_styles.sql',
     ]);
     expect(await runMigrations(pool)).to.deep.equal([]);
     const { rows } = await pool.query(
@@ -59,6 +60,8 @@ describe('PostgreSQL persistence', function () {
       'car_samples',
       'session_cars',
       'metrics',
+      'overlay_styles',
+      'overlay_style_files',
     ]);
   });
 
@@ -420,7 +423,11 @@ describe('PostgreSQL persistence', function () {
       `INSERT INTO pit_stops (session_key, lap, entered_at, exited_at, duration_s, serviced)
        VALUES ('legacy', 2, now() - interval '1 min', now(), 30, true)`,
     );
-    expect(await runMigrations(pool)).to.deep.equal(['006_multi_driver.sql', '007_metrics.sql']);
+    expect(await runMigrations(pool)).to.deep.equal([
+      '006_multi_driver.sql',
+      '007_metrics.sql',
+      '008_overlay_styles.sql',
+    ]);
 
     const laps = (
       await pool.query(`SELECT car_idx, driver_id FROM laps WHERE session_key = 'legacy'`)

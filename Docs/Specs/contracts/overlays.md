@@ -16,11 +16,13 @@ Every overlay route sits under the fixed `/o/` prefix and is public: OBS loads i
 | `GET /o/<slug>/` | `index.njk` rendered with the current context. Live overlays get the runtime injected (see below). `?source=sample` renders and polls sample data. |
 | `GET /o/<slug>/<path>` | A stored file, with `Content-Type` from its extension, `ETag` and `Cache-Control: no-cache`; `304` on a matching `If-None-Match`. `.njk` files are never served raw. |
 | `GET /o/<slug>/_template.js` | The overlay's templates, precompiled; it assigns `window.nunjucksPrecompiled`. |
-| `GET /o/<slug>/_version` | `{"rev": "<hash>"}`. `rev` changes when any file, `live` or `pollMs` changes. |
+| `GET /o/<slug>/_version` | `{"rev": "<hash>"}`. `rev` changes when any file, `live` or `pollMs` changes, when a style is attached or detached, and when any file of the attached style changes. |
 | `GET /o/_data` | The data feed (below). |
 | `GET /o/_runtime.js`, `/o/_filters.js` | The runtime module and the shared filters (the same file the server registers). |
 | `GET /o/_vendor/nunjucks-slim.min.js`, `/o/_vendor/idiomorph.js` | Vendored libraries. |
+| `GET /o/_styles/<slug>/<path>` | A shared style's file, served like overlay files (`Content-Type`, `ETag`, `304`). Relative `url()`s in a style's CSS resolve here. |
 | `GET /o/_preview/<id>/…` | Editor preview sessions: unsaved buffers layered over the saved files, served like `/o/<slug>/…`. Sessions expire after 10 minutes. |
+| `GET /o/_preview/<id>/_style/<path>` | The preview's style: unsaved style buffers layered over the saved style files. |
 
 Every `/o/` response carries the overlay CSP and `Access-Control-Allow-Origin: *`. The CSP allows `'self'` plus inline scripts and styles, `https:` styles, fonts and images, and `data:` fonts and images. `OVERLAY_CSP_EXTRA` appends sources (`"connect-src https://api.example.com; img-src https://cdn.example.com"`).
 
@@ -51,6 +53,18 @@ A live overlay (`live = true`) is rendered on the server first, so its first pai
 ```
 
 Non-live overlays get none of these. They render once, and OBS refreshes them only when the source reloads.
+
+## Shared styles
+
+An overlay can have one shared style attached (design: `Docs/Specs/overlay-styles.md`). A style holds CSS and the assets it references (`css`, `svg`, `png`, `jpg`, `jpeg`, `gif`, `webp`, `woff2`); `style.css` is its entry stylesheet.
+
+The hub injects the entry stylesheet into every rendered page of an overlay with a style, live or not:
+
+```html
+<link rel="stylesheet" href="/o/_styles/<style>/style.css?v=<style rev>" data-iengineer-style>
+```
+
+It goes right after the opening `<head>` tag, else after `<html>`, else after the doctype, else at the start of the document. The overlay's own stylesheets come later, so they override the style. The runtime morphs `<body>` only, so the link persists across updates. Saving a style changes `rev` for every overlay using it, and live overlays reload.
 
 **Polling protocol:**
 1. The runtime reads the initial context from `#iengineer-data` and takes `meta.dataVersion` as its `since`.
