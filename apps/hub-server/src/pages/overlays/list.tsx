@@ -122,6 +122,9 @@ function Row({ o, onError }: { o: OverlayListItem; onError: (e: string) => void 
       <td>
         <code>/o/{o.slug}/</code>
       </td>
+      <td>
+        {o.styleSlug ? <a href={`/styles/${o.styleSlug}`}>{o.styleName ?? o.styleSlug}</a> : '—'}
+      </td>
       <td>{o.width && o.height ? `${o.width} × ${o.height}` : '—'}</td>
       <td>{new Date(o.updatedAt).toLocaleString()}</td>
       <td class="overlay-actions">
@@ -174,9 +177,14 @@ const ListView = serverLoaders.default.View(
             <img src="/assets/logo.svg" alt="" width={28} height={28} />
             <span>Stream overlays</span>
           </div>
-          <a href="/" class="note">
-            ← Race control
-          </a>
+          <nav class="topbar__status">
+            <a href="/styles" class="note">
+              Shared styles
+            </a>
+            <a href="/" class="note">
+              ← Race control
+            </a>
+          </nav>
         </header>
         {error && (
           <p class="banner banner--bad" role="alert">
@@ -207,6 +215,7 @@ const ListView = serverLoaders.default.View(
                       <tr>
                         <th scope="col">Overlay</th>
                         <th scope="col">URL</th>
+                        <th scope="col">Style</th>
                         <th scope="col">Size</th>
                         <th scope="col">Updated</th>
                         <th scope="col">

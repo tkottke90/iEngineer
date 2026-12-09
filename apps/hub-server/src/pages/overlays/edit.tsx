@@ -1,6 +1,11 @@
 import { useAction } from 'hono-preact';
 import { useMemo, useRef, useState } from 'preact/hooks';
-import type { EditorData, EditorFile, PreviewResult } from '../../overlays/editor-api.js';
+import type {
+  EditorData,
+  EditorFile,
+  PreviewResult,
+  StyleOption,
+} from '../../overlays/editor-api.js';
 import type { OverlayMeta } from '../../overlays/store.js';
 import { serverActions, serverLoaders } from './edit.server.js';
 import { FieldReference } from '../../overlays/ui/field-reference.js';
@@ -8,10 +13,12 @@ import { FileEditor, unwrap, type FileEditorActions } from '../../overlays/ui/fi
 
 function Settings({
   meta,
+  styles,
   onSaved,
   onDeleted,
 }: {
   meta: OverlayMeta;
+  styles: StyleOption[];
   onSaved: (m: OverlayMeta) => void;
   onDeleted: () => void;
 }) {
@@ -24,12 +31,16 @@ function Settings({
     height: meta.height?.toString() ?? '',
     pollMs: String(meta.pollMs),
     live: meta.live,
+    styleSlug: meta.styleSlug ?? '',
   });
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
   const num = (s: string) => (s.trim() === '' ? null : Number(s));
   const set = (k: keyof typeof form) => (e: Event) => {
-    const t = e.target as HTMLInputElement;
-    setForm({ ...form, [k]: t.type === 'checkbox' ? t.checked : t.value });
+    const t = e.target as HTMLInputElement | HTMLSelectElement;
+    setForm({
+      ...form,
+      [k]: t instanceof HTMLInputElement && t.type === 'checkbox' ? t.checked : t.value,
+    });
   };
 
   return (
@@ -47,6 +58,7 @@ function Settings({
               height: num(form.height),
               pollMs: Number(form.pollMs),
               live: form.live,
+              styleSlug: form.styleSlug || null,
             },
           }),
         );
@@ -80,6 +92,25 @@ function Settings({
       <label class="settings__check">
         <input type="checkbox" checked={form.live} onChange={set('live')} /> Live updates
       </label>
+      <label>
+        Style{' '}
+        <select value={form.styleSlug} onChange={set('styleSlug')}>
+          <option value="">None</option>
+          {styles.map((st) => (
+            <option key={st.slug} value={st.slug}>
+              {st.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p class="note">
+        {meta.styleSlug ? (
+          <a href={`/styles/${meta.styleSlug}`}>Edit the attached style</a>
+        ) : (
+          'A shared style is linked before this overlay’s own CSS.'
+        )}{' '}
+        <a href="/styles">Manage styles</a>
+      </p>
       <div class="settings__row">
         <button class="btn btn--active" type="submit" disabled={update.pending}>
           Save settings
@@ -150,6 +181,7 @@ function Editor({ data }: { data: EditorData }) {
       fileUrl={(path, etag) => `/o/${slug}/${path}?v=${etag}`}
       newFileHint="New file path (e.g. style.css, parts/name.njk, logo.svg):"
       previewSize={{ width: meta.width, height: meta.height }}
+      previewDeps={[meta.styleSlug]}
       panels={[
         {
           id: 'fields',
@@ -163,6 +195,7 @@ function Editor({ data }: { data: EditorData }) {
           render: () => (
             <Settings
               meta={meta}
+              styles={data.styles}
               onSaved={(m) => {
                 if (m.slug !== meta.slug) window.location.assign(`/overlays/${m.slug}`);
                 else setMeta(m);

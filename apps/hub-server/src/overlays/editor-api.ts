@@ -1,5 +1,5 @@
-import { OverlayError, isOverlayError, kindOf } from './files.js';
-import type { OverlayStore, OverlayMeta } from './store.js';
+import { ENTRY_TEMPLATE, OverlayError, STYLE_ENTRY, isOverlayError, kindOf } from './files.js';
+import type { OverlayFile, OverlayMeta, OverlayStore } from './store.js';
 import type { RenderErrorInfo } from './render.js';
 import { getRuntime } from '../server/runtime.js';
 
@@ -24,10 +24,17 @@ export interface PreviewResult {
   error: RenderErrorInfo | null;
 }
 
+export interface StyleOption {
+  slug: string;
+  name: string;
+}
+
 export interface EditorData {
   ready: boolean;
   meta: OverlayMeta | null;
   files: EditorFile[];
+  /** Styles that can be attached. */
+  styles: StyleOption[];
 }
 
 export function requireStore(): OverlayStore {
@@ -53,8 +60,9 @@ export function str(v: unknown, field: string): string {
   return v;
 }
 
-export function editorFiles(store: OverlayStore, slug: string): EditorFile[] {
-  return [...store.require(slug).files.values()]
+/** Files as the editor sees them: text inline, the entry file first. */
+function toEditorFiles(files: Iterable<OverlayFile>, entry: string): EditorFile[] {
+  return [...files]
     .map((f) => {
       const text = kindOf(f.path)?.text ?? false;
       return {
@@ -67,7 +75,17 @@ export function editorFiles(store: OverlayStore, slug: string): EditorFile[] {
         updatedAt: f.updatedAt,
       };
     })
-    .sort((a, b) =>
-      a.path === 'index.njk' ? -1 : b.path === 'index.njk' ? 1 : a.path.localeCompare(b.path),
-    );
+    .sort((a, b) => (a.path === entry ? -1 : b.path === entry ? 1 : a.path.localeCompare(b.path)));
+}
+
+export function editorFiles(store: OverlayStore, slug: string): EditorFile[] {
+  return toEditorFiles(store.require(slug).files.values(), ENTRY_TEMPLATE);
+}
+
+export function styleFiles(store: OverlayStore, slug: string): EditorFile[] {
+  return toEditorFiles(store.requireStyle(slug).files.values(), STYLE_ENTRY);
+}
+
+export function styleOptions(store: OverlayStore): StyleOption[] {
+  return store.listStyles().map((s) => ({ slug: s.slug, name: s.name }));
 }

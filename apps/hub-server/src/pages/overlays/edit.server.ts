@@ -4,6 +4,7 @@ import {
   requireStore,
   run,
   str,
+  styleOptions,
   type EditorData,
   type EditorFile,
   type EditorResult,
@@ -19,11 +20,16 @@ export const serverLoaders = {
   default: defineLoader<EditorData>(async (ctx) => {
     const slug = String(ctx.location.pathParams.slug ?? '');
     const store = getRuntime()?.overlays;
-    if (!store?.ready) return { ready: false, meta: null, files: [] };
+    if (!store?.ready) return { ready: false, meta: null, files: [], styles: [] };
     const bundle = store.get(slug);
     return bundle
-      ? { ready: true, meta: bundle.meta, files: editorFiles(store, slug) }
-      : { ready: true, meta: null, files: [] };
+      ? {
+          ready: true,
+          meta: bundle.meta,
+          files: editorFiles(store, slug),
+          styles: styleOptions(store),
+        }
+      : { ready: true, meta: null, files: [], styles: [] };
   }),
 };
 
@@ -81,6 +87,7 @@ export const serverActions = {
         height?: number | null;
         pollMs?: number;
         live?: boolean;
+        styleSlug?: string | null;
       };
     },
     EditorResult<OverlayMeta>
