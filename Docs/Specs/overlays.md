@@ -32,7 +32,7 @@ The hub already holds live telemetry and race state in memory. This feature lets
   - license colour/class codes.
 
   They need translation tables and come later. v1 carries only values that display as they are: strings, numbers and booleans.
-- **Sharing partials between overlays.** Each overlay is self-contained.
+- **Sharing partials or scripts between overlays.** Each overlay's templates and JS are self-contained. Shared CSS and assets are covered by shared styles (`overlay-styles.md`).
 - **Import/export, zip download, and a template marketplace.**
 - **User accounts, roles and remote (internet) access.**
 - **Auth for the race-control dashboard and camera action.** These stay as they are today; see §10.
