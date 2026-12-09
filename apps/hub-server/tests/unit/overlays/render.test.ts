@@ -3,6 +3,7 @@ import { expect } from 'chai';
 import { Hono } from 'hono';
 import {
   OverlayError,
+  STYLE_KINDS,
   kindOf,
   sniffMatches,
   validateFile,
@@ -50,6 +51,20 @@ describe('overlay file rules', () => {
     expect(kindOf('font.woff2')?.text).to.equal(false);
     expect(kindOf('script.exe')).to.equal(null);
     expect(() => validateFile('x.exe', Buffer.from('MZ'))).to.throw(/Unsupported/);
+  });
+
+  it('limits styles to CSS and asset types', () => {
+    expect(validateFile('style.css', Buffer.from('b{}'), STYLE_KINDS).text).to.equal(true);
+    expect(validateFile('img/logo.svg', Buffer.from('<svg/>'), STYLE_KINDS).text).to.equal(true);
+    for (const bad of ['index.njk', 'app.js', 'page.html', 'data.json', 'notes.txt', 'noext']) {
+      expect(() => validateFile(bad, Buffer.from('x'), STYLE_KINDS), bad).to.throw(
+        /Unsupported.*allowed: css, svg/,
+      );
+    }
+    // The magic-byte check still applies to style assets.
+    expect(() => validateFile('a.woff2', Buffer.from('nope'), STYLE_KINDS)).to.throw(
+      /does not look like/,
+    );
   });
 
   it('checks binary magic bytes and size limits', () => {
