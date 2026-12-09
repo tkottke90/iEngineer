@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { getSnapshot } from './state/race-state.js';
 import { createCommandConnection } from './redis/client.js';
@@ -13,6 +13,7 @@ import { getOverlayRenderer } from './overlays/render.js';
 import { OVERLAY_ASSETS } from './overlays/static-assets.js';
 import { getPreviewStore } from './overlays/previews.js';
 import { isOverlayError } from './overlays/files.js';
+import type { OverlayStore } from './overlays/store.js';
 import { registerMetricsRoutes } from './metrics/routes.js';
 import { getMetricsPool } from './metrics/pool.js';
 import { getPool } from './db/client.js';
@@ -79,12 +80,20 @@ registerOverlayRoutes(app, {
   cspExtra: process.env.OVERLAY_CSP_EXTRA,
 });
 
-// Upload files (images, fonts, or any allowed type) into an overlay. Multipart
-// form: one or more `file` fields; an optional `dir` field prefixes the paths.
-app.post('/api/overlays/:slug/files', async (c) => {
+// Upload files (images, fonts, or any allowed type) into an overlay or a style.
+// Multipart form: one or more `file` fields; an optional `dir` field prefixes
+// the paths.
+type SaveUpload = (
+  store: OverlayStore,
+  slug: string,
+  path: string,
+  content: Buffer,
+) => Promise<{ path: string; size: number; etag: string }>;
+
+const uploadInto = (save: SaveUpload) => async (c: Context) => {
   const store = getRuntime()?.overlays;
   if (!store?.ready) return c.json({ error: 'Overlay storage is not available' }, 503);
-  const slug = c.req.param('slug');
+  const slug = c.req.param('slug') ?? '';
   const body = await c.req.parseBody({ all: true });
   const dir = typeof body.dir === 'string' ? body.dir.replace(/^\/+|\/+$/g, '') : '';
   const files = ([] as unknown[])
@@ -95,19 +104,30 @@ app.post('/api/overlays/:slug/files', async (c) => {
   try {
     for (const f of files) {
       const path = dir ? `${dir}/${f.name}` : f.name;
-      const file = await store.saveFile(slug, path, Buffer.from(await f.arrayBuffer()));
+      const file = await save(store, slug, path, Buffer.from(await f.arrayBuffer()));
       saved.push({ path: file.path, size: file.size, etag: file.etag });
     }
   } catch (err) {
     if (isOverlayError(err)) {
       const status =
-        { not_found: 404, conflict: 409, unavailable: 503, limit: 413 }[err.code as string] ?? 400;
+        { not_found: 404, conflict: 409, in_use: 409, unavailable: 503, limit: 413 }[
+          err.code as string
+        ] ?? 400;
       return c.json({ error: err.message, code: err.code, saved }, status as 400);
     }
     throw err;
   }
   return c.json({ saved });
-});
+};
+
+app.post(
+  '/api/overlays/:slug/files',
+  uploadInto((store, slug, path, content) => store.saveFile(slug, path, content)),
+);
+app.post(
+  '/api/styles/:slug/files',
+  uploadInto((store, slug, path, content) => store.saveStyleFile(slug, path, content)),
+);
 
 registerMetricsRoutes(app, {
   readPool: getMetricsPool,
