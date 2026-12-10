@@ -4,6 +4,7 @@ mod contracts;
 mod iracing;
 mod logging;
 mod redis;
+mod replay;
 mod state;
 mod telemetry;
 

@@ -284,19 +284,23 @@ impl IbtFile {
         )
     }
 
-    /// Read one numeric variable from a record. For tests and the replay clock.
+    /// Read one numeric variable from a record.
     pub fn read_f64(&self, record: &[u8], name: &str) -> Option<f64> {
-        let v = self.var(name)?;
-        let b = record.get(v.offset..v.offset + v.elem_size())?;
-        Some(match v.var_type {
-            1 => b[0] as f64,
-            2 => i32::from_le_bytes(b.try_into().ok()?) as f64,
-            3 => u32::from_le_bytes(b.try_into().ok()?) as f64,
-            4 => f32::from_le_bytes(b.try_into().ok()?) as f64,
-            5 => f64::from_le_bytes(b.try_into().ok()?),
-            _ => return None,
-        })
+        read_scalar(record, self.var(name)?)
     }
+}
+
+/// A scalar variable (or the first element of an array) as a number.
+pub fn read_scalar(record: &[u8], v: &IbtVar) -> Option<f64> {
+    let b = record.get(v.offset..v.offset + v.elem_size())?;
+    Some(match v.var_type {
+        1 => b[0] as f64,
+        2 => i32::from_le_bytes(b.try_into().ok()?) as f64,
+        3 => u32::from_le_bytes(b.try_into().ok()?) as f64,
+        4 => f32::from_le_bytes(b.try_into().ok()?) as f64,
+        5 => f64::from_le_bytes(b.try_into().ok()?),
+        _ => return None,
+    })
 }
 
 #[cfg(test)]

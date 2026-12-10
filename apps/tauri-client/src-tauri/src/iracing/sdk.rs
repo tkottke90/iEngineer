@@ -8,6 +8,7 @@ use crate::iracing::defines::{
 };
 use crate::iracing::types::{TelemetryField, TelemetryValue, VarType};
 
+#[derive(Clone)]
 pub struct IracingSDK {
     data: Vec<u8>,
     /// name → (var_type, data_offset_within_buf, count)
@@ -100,6 +101,23 @@ impl IracingSDK {
         Err(anyhow!(
             "iRacing shared memory is only available on Windows"
         ))
+    }
+
+    /// An SDK over an image built in memory, e.g. a replayed `.ibt`. The image
+    /// uses the live shared-memory layout, so every reader works unchanged.
+    pub(crate) fn from_image(data: Vec<u8>) -> Self {
+        let buf_offset = find_buf_offset(&data);
+        Self { data, var_offsets: HashMap::new(), buf_offset }
+    }
+
+    /// The active data buffer, to overwrite the current record.
+    pub(crate) fn record_mut(&mut self, len: usize) -> &mut [u8] {
+        &mut self.data[self.buf_offset..self.buf_offset + len]
+    }
+
+    pub(crate) fn set_session_info_update(&mut self, n: i32) {
+        self.data[SESSION_INFO_UPDATE_OFFSET..SESSION_INFO_UPDATE_OFFSET + 4]
+            .copy_from_slice(&n.to_le_bytes());
     }
 
     pub fn is_connected(&self) -> bool {
