@@ -1511,6 +1511,7 @@ name = "iracing-engineer"
 version = "0.0.1"
 dependencies = [
  "anyhow",
+ "dirs",
  "futures",
  "redis",
  "rfd",

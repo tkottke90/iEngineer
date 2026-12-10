@@ -226,6 +226,16 @@ pub async fn get_sdk_debug() -> Result<std::collections::HashMap<String, String>
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn telemetry_dir_only_when_it_exists() {
+        let root = std::env::temp_dir().join(format!("ie-docs-{}", uuid::Uuid::new_v4()));
+        assert_eq!(super::iracing_telemetry_dir(&root), None);
+        let want = root.join("iRacing").join("telemetry");
+        std::fs::create_dir_all(&want).unwrap();
+        assert_eq!(super::iracing_telemetry_dir(&root), Some(want));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     use super::*;
 
     #[test]
@@ -294,14 +304,24 @@ pub(crate) fn record_replay_outcome<R: tauri::Runtime>(app: &tauri::AppHandle<R>
     }
 }
 
+/// iRacing's default telemetry folder under the user's Documents folder, if it exists.
+/// Documents comes from the OS known-folder lookup, not `%USERPROFILE%\\Documents`,
+/// because OneDrive redirects it.
+fn iracing_telemetry_dir(documents: &std::path::Path) -> Option<std::path::PathBuf> {
+    let dir = documents.join("iRacing").join("telemetry");
+    dir.is_dir().then_some(dir)
+}
+
 /// Open the native file picker for an `.ibt`. `None` when the user cancels.
 #[tauri::command]
 pub async fn replay_pick_file() -> Result<Option<String>, String> {
-    let picked = rfd::AsyncFileDialog::new()
+    let mut dialog = rfd::AsyncFileDialog::new()
         .set_title("Choose an iRacing telemetry file")
-        .add_filter("iRacing telemetry", &["ibt"])
-        .pick_file()
-        .await;
+        .add_filter("iRacing telemetry", &["ibt"]);
+    if let Some(dir) = dirs::document_dir().and_then(|d| iracing_telemetry_dir(&d)) {
+        dialog = dialog.set_directory(dir);
+    }
+    let picked = dialog.pick_file().await;
     Ok(picked.map(|f| f.path().to_string_lossy().into_owned()))
 }
 
