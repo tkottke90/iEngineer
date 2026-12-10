@@ -1,6 +1,6 @@
 import type { Context, Hono } from 'hono';
 import type { Pool } from 'pg';
-import { evaluate } from './evaluate.js';
+import { evaluate, evaluateSeries } from './evaluate.js';
 import { listSessions, listSessionTargets } from './queries.js';
 import {
   cloneMetric,
@@ -103,7 +103,9 @@ export function registerMetricsRoutes(app: Hono, deps: MetricsRouteDeps): void {
         metricId: metric.id,
         sessionKey,
         target,
-        ...(await evaluate(pool, sessionKey, metric.definition, target)),
+        ...(metric.definition.shape === 'series'
+          ? await evaluateSeries(pool, sessionKey, metric.definition, target)
+          : await evaluate(pool, sessionKey, metric.definition, target)),
       });
     } catch (err) {
       return fail(c, err);
@@ -150,13 +152,23 @@ export function registerMetricsRoutes(app: Hono, deps: MetricsRouteDeps): void {
   });
 }
 
-async function body(
-  c: Context,
-): Promise<{ name: unknown; description?: unknown; definition: unknown }> {
+async function body(c: Context): Promise<{
+  name: unknown;
+  description?: unknown;
+  definition: unknown;
+  exposed?: unknown;
+  slug?: unknown;
+}> {
   const json: unknown = await c.req.json().catch(() => null);
   if (typeof json !== 'object' || json === null) {
     throw new MetricError('invalid', 'body must be a JSON object');
   }
   const o = json as Record<string, unknown>;
-  return { name: o.name, description: o.description, definition: o.definition };
+  return {
+    name: o.name,
+    description: o.description,
+    definition: o.definition,
+    exposed: o.exposed,
+    slug: o.slug,
+  };
 }

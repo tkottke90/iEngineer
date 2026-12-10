@@ -1,6 +1,6 @@
 import { describe, it } from 'mocha';
 import { expect } from 'chai';
-import { buildQuery } from '../../../src/metrics/query.js';
+import { buildQuery, buildSeriesQuery } from '../../../src/metrics/query.js';
 import { BUILTINS } from '../../../src/metrics/builtins.js';
 import { isMetricError } from '../../../src/metrics/types.js';
 import type { MetricDefinition } from '../../../src/metrics/types.js';
@@ -118,5 +118,97 @@ describe('buildQuery', () => {
   it('compiles every built-in', () => {
     for (const b of BUILTINS)
       expect(() => buildQuery(b.definition, { carIdx: 0 }, 'k'), b.name).to.not.throw();
+  });
+});
+
+const lapSeries: MetricDefinition = { ...lapAvg, shape: 'series', groupBy: 'lap' };
+
+describe('buildQuery stddev', () => {
+  it('names the sample deviation explicitly', () => {
+    const { text } = buildQuery({ ...lapAvg, aggregation: 'stddev' }, { carIdx: 1 }, 'k');
+    expect(squash(text)).to.contain('stddev_samp(v) AS value');
+  });
+});
+
+describe('buildSeriesQuery', () => {
+  it('groups by lap, newest points first, one row per lap', () => {
+    const { text, values } = buildSeriesQuery(lapSeries, { carIdx: 4 }, 'k:0');
+    expect(squash(text)).to.contain('SELECT t.lap AS x, t.lap_time AS v');
+    expect(squash(text)).to.contain('GROUP BY x ORDER BY x DESC LIMIT 60');
+    expect(values).to.deep.equal(['k:0', 4, true]);
+  });
+
+  it('applies the limit as a number, never as a parameter', () => {
+    const { text, values } = buildSeriesQuery({ ...lapSeries, limit: 12 }, { carIdx: 4 }, 'k');
+    expect(text).to.contain('LIMIT 12');
+    expect(values).to.not.include(12);
+  });
+
+  it('rolls over lap numbers, not rows, so a gap shortens the window', () => {
+    const { text } = buildSeriesQuery({ ...lapSeries, rolling: 5 }, { carIdx: 4 }, 'k');
+    expect(squash(text)).to.contain('JOIN base w ON w.x BETWEEN g.x - 4 AND g.x');
+    expect(squash(text)).to.contain('ORDER BY g.x DESC LIMIT 60');
+  });
+
+  it('binds the percentile after the filters', () => {
+    const { text, values } = buildSeriesQuery(
+      { ...lapSeries, aggregation: 'percentile', p: 0.9 },
+      { carIdx: 4 },
+      'k',
+    );
+    expect(squash(text)).to.contain('percentile_cont($4::double precision)');
+    expect(values).to.deep.equal(['k', 4, true, 0.9]);
+  });
+
+  it('keeps the current stint for a lastStint window, grouped by lap', () => {
+    const { text } = buildSeriesQuery(
+      { ...lapSeries, window: { kind: 'lastStint' } },
+      { driverId: 'd1' },
+      'k',
+    );
+    expect(squash(text)).to.contain('max(s2.stint_no)');
+    expect(squash(text)).to.contain('GROUP BY x');
+  });
+
+  it('resolves a lap to its stint, and carries the stint driver', () => {
+    const { text } = buildSeriesQuery(
+      { ...lapAvg, shape: 'series', groupBy: 'stint' },
+      { carIdx: 4 },
+      'k',
+    );
+    expect(squash(text)).to.contain('SELECT gs.stint_no AS x');
+    expect(squash(text)).to.contain('gs.driver_id AS d');
+    expect(squash(text)).to.contain('max(d) AS driver_id');
+  });
+
+  it('groups the stints source by its own stint number', () => {
+    const { text } = buildSeriesQuery(
+      {
+        source: 'stints',
+        field: 'laps',
+        aggregation: 'avg',
+        filter: {},
+        window: { kind: 'all' },
+        shape: 'series',
+        groupBy: 'stint',
+      },
+      { carIdx: 4 },
+      'k',
+    );
+    expect(squash(text)).to.contain('SELECT t.stint_no AS x, t.laps AS v');
+  });
+
+  it('never puts a value in the SQL text', () => {
+    const { text } = buildSeriesQuery(
+      { ...lapSeries, filter: { driverId: "x'; DROP TABLE laps; --", carClass: 7 } },
+      {},
+      'k',
+    );
+    expect(text).to.not.contain('DROP');
+    expect(text).to.not.contain("x'");
+  });
+
+  it('refuses a value definition', () => {
+    expect(() => buildSeriesQuery(lapAvg, { carIdx: 1 }, 'k')).to.throw();
   });
 });

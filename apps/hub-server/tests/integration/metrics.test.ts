@@ -12,7 +12,7 @@ import { runMigrations } from '../../src/db/client.js';
 import { createPgWriter } from '../../src/persistence/pg-writer.js';
 import { PersistenceQueue } from '../../src/persistence/queue.js';
 import { BUILTINS } from '../../src/metrics/builtins.js';
-import { evaluate } from '../../src/metrics/evaluate.js';
+import { evaluate, evaluateSeries } from '../../src/metrics/evaluate.js';
 import { registerMetricsRoutes } from '../../src/metrics/routes.js';
 import {
   cloneMetric,
@@ -338,6 +338,106 @@ describe('metrics (PostgreSQL)', function () {
     });
   });
 
+  describe('series and spread', () => {
+    const ev = (d: MetricDefinition, target = {}) => evaluate(pool, KEY, d, target);
+    const sev = (d: Partial<MetricDefinition>, target = {}) =>
+      evaluateSeries(
+        pool,
+        KEY,
+        def({
+          source: 'laps',
+          field: 'lap_time',
+          aggregation: 'avg',
+          shape: 'series',
+          groupBy: 'lap',
+          ...d,
+        }),
+        target,
+      );
+
+    it('is one point per valid lap, with a gap where the in and out laps were', async () => {
+      const r = await sev({}, { carIdx: 0 });
+      expect(r.points.map((p) => [p.x, p.y])).to.deep.equal([
+        [1, 90],
+        [2, 92],
+        [3, 94],
+        [6, 93],
+        [7, 95],
+      ]);
+      expect(r.status).to.equal('ok');
+    });
+
+    it('rolls over lap numbers, so a pit stop shortens the window and is not bridged', async () => {
+      const r = await sev({ rolling: 3 }, { carIdx: 0 });
+      expect(r.points.map((p) => [p.x, p.y])).to.deep.equal([
+        [1, 90],
+        [2, 91],
+        [3, 92],
+        [6, 93], // laps 4 and 5 are invalid: only lap 6 is in the window
+        [7, 94],
+      ]);
+    });
+
+    it('keeps the newest points, oldest first', async () => {
+      const r = await sev({ limit: 2 }, { carIdx: 0 });
+      expect(r.points.map((p) => p.x)).to.deep.equal([6, 7]);
+    });
+
+    it('takes the current stint of a driver with the lastStint window', async () => {
+      const r = await sev({ window: { kind: 'lastStint' } }, { driverId: 'B' });
+      expect(r.points.map((p) => [p.x, p.y])).to.deep.equal([
+        [6, 93],
+        [7, 95],
+      ]);
+    });
+
+    it('groups laps by the car stint, carries the driver and flags the open stint', async () => {
+      const r = await sev({ groupBy: 'stint' }, { carIdx: 0 });
+      expect(r.points).to.deep.equal([
+        { x: 1, y: 92, driverId: 'A' },
+        { x: 2, y: 94, driverId: 'B' },
+      ]);
+      expect(r.partial).to.equal(true);
+    });
+
+    it('groups a driver by the car stint number, not by their own count', async () => {
+      const r = await sev({ groupBy: 'stint' }, { driverId: 'B' });
+      expect(r.points).to.deep.equal([{ x: 2, y: 94, driverId: 'B' }]);
+    });
+
+    it('groups the stints source, leaving out a stint with no value', async () => {
+      const r = await evaluateSeries(
+        pool,
+        KEY,
+        def({
+          source: 'stints',
+          field: 'laps',
+          aggregation: 'avg',
+          shape: 'series',
+          groupBy: 'stint',
+        }),
+        { carIdx: 0 },
+      );
+      expect(r.points).to.deep.equal([{ x: 1, y: 3, driverId: 'A' }]);
+    });
+
+    it('says no data, with no points, for a car that has none', async () => {
+      expect(await sev({}, { carIdx: 99 })).to.deep.equal({
+        points: [],
+        partial: false,
+        status: 'no_data',
+      });
+    });
+
+    it('computes the sample deviation, and no data for a single row', async () => {
+      const sd = def({ source: 'laps', field: 'lap_time', aggregation: 'stddev' });
+      const r = await ev(sd, { carIdx: 0 });
+      expect(r.value).to.be.closeTo(Math.sqrt(3.7), 1e-9);
+      const one = await ev({ ...sd, window: { kind: 'lastN', n: 1 } }, { carIdx: 0 });
+      expect(one).to.deep.equal({ value: null, samples: 0, partial: false, status: 'no_data' });
+    });
+  });
+
   describe('store', () => {
     beforeEach(async () => {
       await pool.query('DELETE FROM metrics');
@@ -410,6 +510,109 @@ describe('metrics (PostgreSQL)', function () {
       expect(isMetricError(err) && err.code).to.equal('conflict');
     });
 
+    it('ships the built-ins exposed, under fixed slugs', async () => {
+      const list = await listMetrics(pool);
+      expect(list.map((m) => [m.name, m.slug, m.exposed])).to.have.deep.members([
+        ['Average lap time', 'avg_lap', true],
+        ['Best lap', 'best_lap', true],
+        ['Stint average', 'stint_avg', true],
+        ['Pit time', 'pit_time', true],
+      ]);
+    });
+
+    it('exposes a metric under a slug taken from its name, and reports a slug clash on the slug', async () => {
+      const d = builtin('Average lap time');
+      const a = await createMetric(pool, {
+        name: 'Pace (valid laps)',
+        definition: d,
+        exposed: true,
+      });
+      expect([a.exposed, a.slug]).to.deep.equal([true, 'pace_valid_laps']);
+      const hidden = await createMetric(pool, { name: 'Quiet pace', definition: d });
+      expect([hidden.exposed, hidden.slug]).to.deep.equal([false, null]);
+      let err: unknown;
+      try {
+        await createMetric(pool, {
+          name: 'Other',
+          definition: d,
+          exposed: true,
+          slug: 'pace_valid_laps',
+        });
+      } catch (e) {
+        err = e;
+      }
+      expect(isMetricError(err) && [err.code, Object.keys(err.errors)]).to.deep.equal([
+        'conflict',
+        ['slug'],
+      ]);
+    });
+
+    it('refuses to expose a metric that names a car or a driver', async () => {
+      const d = { ...builtin('Average lap time'), filter: { validForPace: true, carIdx: 3 } };
+      let err: unknown;
+      try {
+        await createMetric(pool, { name: 'Car three', definition: d, exposed: true });
+      } catch (e) {
+        err = e;
+      }
+      expect(isMetricError(err) && err.errors).to.have.property('exposed');
+      expect((await createMetric(pool, { name: 'Car three', definition: d })).exposed).to.equal(
+        false,
+      );
+    });
+
+    it('rejects a slug that is not template-safe', async () => {
+      let err: unknown;
+      try {
+        await createMetric(pool, {
+          name: 'Bad slug',
+          definition: builtin('Best lap'),
+          exposed: true,
+          slug: 'Not Safe',
+        });
+      } catch (e) {
+        err = e;
+      }
+      expect(isMetricError(err) && err.errors).to.have.property('slug');
+    });
+
+    it('hands a built-in slug back to the built-in when it is seeded again', async () => {
+      const m = await createMetric(pool, {
+        name: 'My best',
+        definition: builtin('Best lap'),
+        exposed: true,
+        slug: 'best_lap',
+      }).catch((e) => e);
+      // The seeded built-in already owns the slug, so the user metric cannot take it.
+      expect(isMetricError(m) && m.code).to.equal('conflict');
+      await pool.query("UPDATE metrics SET slug = NULL WHERE name = 'Best lap'");
+      const mine = await createMetric(pool, {
+        name: 'My best',
+        definition: builtin('Best lap'),
+        exposed: true,
+        slug: 'best_lap',
+      });
+      await seedBuiltins(pool);
+      const list = await listMetrics(pool);
+      expect(list.find((x) => x.name === 'Best lap')!.slug).to.equal('best_lap');
+      const after = list.find((x) => x.id === mine.id)!;
+      expect([after.slug, after.exposed]).to.deep.equal([null, false]);
+    });
+
+    it('stores a series definition and gives it back', async () => {
+      const d = def({
+        source: 'laps',
+        field: 'lap_time',
+        aggregation: 'avg',
+        shape: 'series',
+        groupBy: 'lap',
+        rolling: 5,
+        limit: 30,
+      });
+      const m = await createMetric(pool, { name: 'Pace five', definition: d, exposed: true });
+      expect((await getMetric(pool, m.id)).definition).to.deep.equal(d);
+    });
+
     it('keeps built-ins read-only but cloneable', async () => {
       const [first] = await listMetrics(pool);
       for (const act of [
@@ -470,6 +673,24 @@ describe('metrics (PostgreSQL)', function () {
       const res = await app.request(`/api/metrics/${best.id}/evaluate?car=0`);
       expect(res.status).to.equal(200);
       expect(await res.json()).to.include({ sessionKey: KEY, value: 90, samples: 5, status: 'ok' });
+    });
+
+    it('evaluates a series metric to points', async () => {
+      const made = await createMetric(pool, {
+        name: 'Pace by lap',
+        definition: def({
+          source: 'laps',
+          field: 'lap_time',
+          aggregation: 'avg',
+          shape: 'series',
+          groupBy: 'lap',
+        }),
+      });
+      const res = await app.request(`/api/metrics/${made.id}/evaluate?car=0`);
+      expect(res.status).to.equal(200);
+      const body = (await res.json()) as { points: { x: number; y: number }[]; status: string };
+      expect(body.status).to.equal('ok');
+      expect(body.points.map((p) => p.x)).to.deep.equal([1, 2, 3, 6, 7]);
     });
 
     it('answers no data with a null value, not 0', async () => {

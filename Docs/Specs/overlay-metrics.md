@@ -46,11 +46,11 @@ The three mockups are examples. The deliverable is the general mechanism.
 
 ## Approaches considered
 
-| | Idea | Verdict |
-| --- | --- | --- |
-| **A. Opt-in metrics under a fixed tree** | Each metric has an "expose to overlays" switch. The hub evaluates exposed metrics for a fixed set of aliases and publishes `metrics.<slug>.<alias>`. | **Chosen.** Matches "name it once, see it everywhere". The switch bounds the cost. Templates stay simple. |
-| B. Per-overlay bindings | Each overlay declares the metric and alias pairs it uses. | Cheapest at runtime, but every overlay needs a manifest and a picker, and a metric cannot be tried in a template without declaring it first. |
-| C. Lazy, template-driven | A template calls `metric('pace', 'ahead')`; the first render registers demand. | Rejected: the first render is empty, previews and the sample feed get awkward, and the cost is invisible. |
+|                                          | Idea                                                                                                                                                 | Verdict                                                                                                                                      |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| **A. Opt-in metrics under a fixed tree** | Each metric has an "expose to overlays" switch. The hub evaluates exposed metrics for a fixed set of aliases and publishes `metrics.<slug>.<alias>`. | **Chosen.** Matches "name it once, see it everywhere". The switch bounds the cost. Templates stay simple.                                    |
+| B. Per-overlay bindings                  | Each overlay declares the metric and alias pairs it uses.                                                                                            | Cheapest at runtime, but every overlay needs a manifest and a picker, and a metric cannot be tried in a template without declaring it first. |
+| C. Lazy, template-driven                 | A template calls `metric('pace', 'ahead')`; the first render registers demand.                                                                       | Rejected: the first render is empty, previews and the sample feed get awkward, and the cost is invisible.                                    |
 
 ## Design
 
@@ -75,16 +75,16 @@ When a metric is exposed, `filter.carIdx` and `filter.driverId` are rejected: th
 
 An alias resolves, at read time and from live state already in memory, to one concrete car or driver (or a list of drivers).
 
-| Alias | Kind | Resolves to |
-| --- | --- | --- |
-| `player` | car | the player's car |
-| `camera` | car | the car the camera shows |
-| `ahead`, `behind` | car | the cars one position ahead of and behind the player's car (overall) |
-| `leader` | car | the overall leader |
-| `classLeader` | car | the leader of the player's class |
-| `current` | driver | the driver in the player's car now |
-| `cameraDriver` | driver | the driver in the camera car now |
-| `teammates` | driver, plural | every driver of the player's car, as a list |
+| Alias             | Kind           | Resolves to                                                          |
+| ----------------- | -------------- | -------------------------------------------------------------------- |
+| `player`          | car            | the player's car                                                     |
+| `camera`          | car            | the car the camera shows                                             |
+| `ahead`, `behind` | car            | the cars one position ahead of and behind the player's car (overall) |
+| `leader`          | car            | the overall leader                                                   |
+| `classLeader`     | car            | the leader of the player's class                                     |
+| `current`         | driver         | the driver in the player's car now                                   |
+| `cameraDriver`    | driver         | the driver in the camera car now                                     |
+| `teammates`       | driver, plural | every driver of the player's car, as a list                          |
 
 A driver alias is the occupant of a car alias, so a driver cannot exist without a car. The set is fixed and built in.
 

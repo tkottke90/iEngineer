@@ -21,6 +21,12 @@ interface Form {
   stint: string;
   validForPace: Tri;
   validForFuel: Tri;
+  shape: 'value' | 'series';
+  groupBy: 'lap' | 'stint';
+  rolling: string;
+  limit: string;
+  exposed: boolean;
+  slug: string;
 }
 
 const blank = (): Form => ({
@@ -36,6 +42,12 @@ const blank = (): Form => ({
   stint: '',
   validForPace: 'default',
   validForFuel: 'any',
+  shape: 'value',
+  groupBy: 'lap',
+  rolling: '',
+  limit: '',
+  exposed: false,
+  slug: '',
 });
 
 const tri = (v: boolean | null | undefined): Tri =>
@@ -57,6 +69,12 @@ function fromRow(m: MetricRow): Form {
     stint: d.filter.stint != null ? String(d.filter.stint) : '',
     validForPace: tri(d.filter.validForPace),
     validForFuel: d.filter.validForFuel === undefined ? 'any' : tri(d.filter.validForFuel),
+    shape: d.shape ?? 'value',
+    groupBy: d.groupBy ?? 'lap',
+    rolling: d.rolling != null ? String(d.rolling) : '',
+    limit: d.limit != null ? String(d.limit) : '',
+    exposed: m.exposed,
+    slug: m.slug ?? '',
   };
 }
 
@@ -75,6 +93,14 @@ function toDefinition(f: Form): unknown {
     ...(f.aggregation === 'percentile' ? { p: Number(f.p) } : {}),
     filter,
     window: f.windowKind === 'lastN' ? { kind: 'lastN', n: Number(f.n) } : { kind: f.windowKind },
+    ...(f.shape === 'series'
+      ? {
+          shape: 'series',
+          groupBy: f.groupBy,
+          ...(f.groupBy === 'lap' && f.rolling !== '' ? { rolling: Number(f.rolling) } : {}),
+          ...(f.limit !== '' ? { limit: Number(f.limit) } : {}),
+        }
+      : {}),
   };
 }
 
@@ -219,6 +245,76 @@ function Fields({
           <Err path="p" />
         </label>
       )}
+      {spec.seriesGroups.length > 0 && (
+        <label>
+          Shape
+          <select
+            disabled={disabled}
+            value={form.shape}
+            onChange={(e) => {
+              const shape = (e.target as HTMLSelectElement).value as Form['shape'];
+              set({
+                shape,
+                groupBy: spec.seriesGroups.includes(form.groupBy)
+                  ? form.groupBy
+                  : spec.seriesGroups[0],
+              });
+            }}
+          >
+            <option value="value">One value</option>
+            <option value="series">A series (one point per lap or stint)</option>
+          </select>
+          <Err path="shape" />
+        </label>
+      )}
+      {form.shape === 'series' && spec.seriesGroups.length > 0 && (
+        <>
+          <label>
+            One point per
+            <select
+              disabled={disabled}
+              value={form.groupBy}
+              onChange={(e) =>
+                set({ groupBy: (e.target as HTMLSelectElement).value as Form['groupBy'] })
+              }
+            >
+              {spec.seriesGroups.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
+            <Err path="groupBy" />
+          </label>
+          {form.groupBy === 'lap' && (
+            <label>
+              Rolling over the last N laps (optional)
+              <input
+                disabled={disabled}
+                type="number"
+                min={2}
+                max={50}
+                value={form.rolling}
+                placeholder="each lap on its own"
+                onInput={(e) => set({ rolling: (e.target as HTMLInputElement).value })}
+              />
+              <Err path="rolling" />
+            </label>
+          )}
+          <label>
+            Newest points kept (optional, 60 by default)
+            <input
+              disabled={disabled}
+              type="number"
+              min={1}
+              max={200}
+              value={form.limit}
+              onInput={(e) => set({ limit: (e.target as HTMLInputElement).value })}
+            />
+            <Err path="limit" />
+          </label>
+        </>
+      )}
       <label>
         Window
         <select
@@ -275,6 +371,34 @@ function Fields({
       )}
       {triSelect('validForPace', 'Pace-valid laps')}
       {triSelect('validForFuel', 'Fuel-valid laps')}
+      <label>
+        <span>
+          <input
+            type="checkbox"
+            disabled={disabled}
+            checked={form.exposed}
+            onChange={(e) => set({ exposed: (e.target as HTMLInputElement).checked })}
+          />{' '}
+          Offer to overlays
+        </span>
+        <span class="note">
+          Overlays read it as <code>metrics.{form.slug || '…'}</code> for cars and drivers such as
+          the leader or the car ahead. It cannot name a car or driver itself.
+        </span>
+        <Err path="exposed" />
+      </label>
+      {(form.exposed || form.slug !== '') && (
+        <label>
+          Overlay key (slug)
+          <input
+            disabled={disabled}
+            value={form.slug}
+            placeholder="from the name"
+            onInput={(e) => set({ slug: (e.target as HTMLInputElement).value.trim() })}
+          />
+          <Err path="slug" />
+        </label>
+      )}
     </>
   );
 }
@@ -335,6 +459,8 @@ const ManageView = serverLoaders.default.View(
                       name: form.name,
                       description: form.description,
                       definition: toDefinition(form),
+                      exposed: form.exposed,
+                      slug: form.slug,
                     }),
                   );
                   if (r.ok) window.location.reload();
@@ -380,12 +506,25 @@ const ManageView = serverLoaders.default.View(
                         <td>
                           <strong>{m.name}</strong>
                           {m.builtin && <span class="note"> · built-in</span>}
+                          {m.exposed && m.slug && (
+                            <span class="note">
+                              {' '}
+                              · overlays: <code>metrics.{m.slug}</code>
+                            </span>
+                          )}
                           {m.description && <div class="note">{m.description}</div>}
                         </td>
                         <td>
                           <code>
                             {m.definition.aggregation}({m.definition.source}.{m.definition.field})
                           </code>
+                          {m.definition.shape === 'series' && (
+                            <span class="note">
+                              {' '}
+                              · series by {m.definition.groupBy}
+                              {m.definition.rolling ? `, rolling ${m.definition.rolling}` : ''}
+                            </span>
+                          )}
                           <div class="note">
                             {m.definition.window.kind === 'lastN'
                               ? `last ${m.definition.window.n}`

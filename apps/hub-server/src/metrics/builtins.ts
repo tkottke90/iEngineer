@@ -2,6 +2,8 @@ import type { MetricDefinition } from './types.js';
 
 export interface BuiltinMetric {
   name: string;
+  /** The key overlay templates use. Built-ins ship exposed. */
+  slug: string;
   description: string;
   definition: MetricDefinition;
 }
@@ -12,6 +14,7 @@ const pace = { validForPace: true } as const;
 export const BUILTINS: BuiltinMetric[] = [
   {
     name: 'Average lap time',
+    slug: 'avg_lap',
     description: 'Mean lap time over valid-for-pace laps (in and out laps and outliers excluded).',
     definition: {
       source: 'laps',
@@ -23,6 +26,7 @@ export const BUILTINS: BuiltinMetric[] = [
   },
   {
     name: 'Best lap',
+    slug: 'best_lap',
     description: 'Fastest valid-for-pace lap.',
     definition: {
       source: 'laps',
@@ -34,6 +38,7 @@ export const BUILTINS: BuiltinMetric[] = [
   },
   {
     name: 'Stint average',
+    slug: 'stint_avg',
     description:
       'Mean lap time over valid-for-pace laps of the last stint (the one in progress, if any).',
     definition: {
@@ -46,6 +51,7 @@ export const BUILTINS: BuiltinMetric[] = [
   },
   {
     name: 'Pit time',
+    slug: 'pit_time',
     description: 'Mean pit stop duration (pit entry to exit), all stops.',
     definition: {
       source: 'pit_stops',
