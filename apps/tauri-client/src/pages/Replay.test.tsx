@@ -82,7 +82,9 @@ describe('Replay page', () => {
   });
 
   it('shows a bad file as a plain message and offers no start', async () => {
-    setup({ replay_inspect: () => new Error('This does not look like an iRacing telemetry (.ibt) file.') });
+    setup({
+      replay_inspect: () => new Error('This does not look like an iRacing telemetry (.ibt) file.'),
+    });
     const { getByText, findByTestId, queryByText } = render(<Replay />);
     fireEvent.click(getByText('Choose file…'));
     expect((await findByTestId('replay-error')).textContent).toContain('does not look like');
@@ -109,8 +111,22 @@ describe('Replay page', () => {
   });
 
   it('controls a running replay', async () => {
-    const playing = { state: 'playing', summary, positionS: 75, durationS: 7200, speed: 1, error: null };
-    setup({ replay_pause: () => undefined, replay_stop: () => undefined, replay_set_speed: () => undefined }, playing);
+    const playing = {
+      state: 'playing',
+      summary,
+      positionS: 75,
+      durationS: 7200,
+      speed: 1,
+      error: null,
+    };
+    setup(
+      {
+        replay_pause: () => undefined,
+        replay_stop: () => undefined,
+        replay_set_speed: () => undefined,
+      },
+      playing,
+    );
     const { getByText, findByTestId } = render(<Replay />);
     expect((await findByTestId('replay-state')).textContent).toContain('1:15 / 2:00:00');
 

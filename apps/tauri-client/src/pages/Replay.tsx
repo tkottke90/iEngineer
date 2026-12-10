@@ -18,7 +18,8 @@ export function formatClock(seconds: number): string {
 }
 
 /** Tauri rejects an invoke with the command's error string. */
-const message = (e: unknown): string => (typeof e === 'string' ? e : e instanceof Error ? e.message : String(e));
+const message = (e: unknown): string =>
+  typeof e === 'string' ? e : e instanceof Error ? e.message : String(e);
 
 const STATE_LABEL: Record<string, string> = {
   playing: 'Playing',
@@ -32,11 +33,26 @@ function Summary({ summary }: { summary: ReplaySummary }) {
     <>
       <table class="live-values" data-testid="replay-summary">
         <tbody>
-          <tr><th>File</th><td>{summary.fileName}</td></tr>
-          <tr><th>Track</th><td>{summary.trackName}</td></tr>
-          <tr><th>Car</th><td>{summary.carName}</td></tr>
-          <tr><th>Session</th><td>{summary.sessionType}</td></tr>
-          <tr><th>Length</th><td>{formatClock(summary.durationS)}</td></tr>
+          <tr>
+            <th>File</th>
+            <td>{summary.fileName}</td>
+          </tr>
+          <tr>
+            <th>Track</th>
+            <td>{summary.trackName}</td>
+          </tr>
+          <tr>
+            <th>Car</th>
+            <td>{summary.carName}</td>
+          </tr>
+          <tr>
+            <th>Session</th>
+            <td>{summary.sessionType}</td>
+          </tr>
+          <tr>
+            <th>Length</th>
+            <td>{formatClock(summary.durationS)}</td>
+          </tr>
         </tbody>
       </table>
       {summary.missingUseful.length > 0 && (
@@ -62,7 +78,9 @@ export function Replay() {
   const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
-    invoke<ReplayStatus>('get_replay_status').then(setStatus).catch((e) => setError(message(e)));
+    invoke<ReplayStatus>('get_replay_status')
+      .then(setStatus)
+      .catch((e) => setError(message(e)));
     invoke<AppConfig | null>('get_config')
       .then((c) => setRedisUrl(c?.redis_url ?? ''))
       .catch(console.error);
@@ -186,8 +204,7 @@ export function Replay() {
               {confirming ? (
                 <p data-testid="replay-confirm">
                   This will publish to <strong>{redisUrl}</strong>. If that is a real hub, the
-                  replay is recorded there as a session.{' '}
-                  <button onClick={start}>Publish</button>{' '}
+                  replay is recorded there as a session. <button onClick={start}>Publish</button>{' '}
                   <button onClick={() => setConfirming(false)}>Cancel</button>
                 </p>
               ) : (

@@ -36,8 +36,8 @@ An `.ibt` has the shared-memory layout (header, variable table, per-tick records
 
 Therefore replay **synthesises the `CarIdx*` arrays** for the player's car index from the player's own variables, with every other slot unset:
 
-| Synthesised | From |
-| --- | --- |
+| Synthesised                                                                                                                                                                                                        | From                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `CarIdxLapDistPct`, `CarIdxLapCompleted`, `CarIdxLap`, `CarIdxOnPitRoad`, `CarIdxLastLapTime`, `CarIdxBestLapTime`, `CarIdxPosition`, `CarIdxClassPosition`, `CarIdxTrackSurface`, `CarIdxEstTime`, `CarIdxF2Time` | `LapDistPct`, `LapCompleted`, `Lap`, `OnPitRoad`, `LapLastLapTime`, `LapBestLapTime`, `PlayerCarPosition`, `PlayerCarClassPosition`, track surface, etc. |
 
 Slots for other cars use the "not in the world" encoding the hub already understands (`CarIdxLapCompleted` -1). The exact variable-to-array mapping and the unset encoding for each array are left to the builder, checked against `decode.ts` and `car-tracker.ts`.

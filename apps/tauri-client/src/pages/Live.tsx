@@ -107,7 +107,12 @@ export function Live() {
       {replay && replay.state !== 'idle' && (
         <p
           data-testid="replay-banner"
-          style={{ background: '#78350f', color: '#fde68a', padding: '0.4rem 0.6rem', borderRadius: 4 }}
+          style={{
+            background: '#78350f',
+            color: '#fde68a',
+            padding: '0.4rem 0.6rem',
+            borderRadius: 4,
+          }}
         >
           Replaying {replay.summary?.fileName ?? 'a file'} — this is recorded data, not a live
           session.
