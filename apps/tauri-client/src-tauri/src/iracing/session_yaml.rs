@@ -60,7 +60,26 @@ fn as_bool_flag(v: Option<&Value>) -> bool {
     as_u32(v).map(|n| n != 0).unwrap_or(false)
 }
 
-pub fn parse_session_info(yaml: &str, wall_clock_time: String) -> SessionInfo {
+/// The type of the session that is running (`Practice`, `Open Qualify`, `Race`, ...).
+///
+/// `WeekendInfo.EventType` describes the whole event, so a race weekend would
+/// label its practice and qualifying "Race". `session_num` is the live
+/// `SessionNum`; the YAML's own `CurrentSessionNum` is the fallback. When no
+/// `Sessions` entry matches, the event type is better than nothing.
+fn running_session_type(doc: &Value, session_num: Option<i32>) -> Option<String> {
+    let num = session_num.or_else(|| as_i32(get(doc, &["SessionInfo", "CurrentSessionNum"])))?;
+    get(doc, &["SessionInfo", "Sessions"])
+        .and_then(Value::as_sequence)?
+        .iter()
+        .find(|s| as_i32(s.get("SessionNum")) == Some(num))
+        .and_then(|s| as_text(s.get("SessionType")))
+}
+
+pub fn parse_session_info(
+    yaml: &str,
+    wall_clock_time: String,
+    session_num: Option<i32>,
+) -> SessionInfo {
     let doc: Value = serde_yaml::from_str(yaml).unwrap_or(Value::Null);
     let unknown = || "unknown".to_string();
 
@@ -121,7 +140,9 @@ pub fn parse_session_info(yaml: &str, wall_clock_time: String) -> SessionInfo {
         track_name: as_string(get(&doc, &["WeekendInfo", "TrackName"])).unwrap_or_else(unknown),
         track_display_name: as_text(get(&doc, &["WeekendInfo", "TrackDisplayName"])),
         track_config_name: as_text(get(&doc, &["WeekendInfo", "TrackConfigName"])),
-        session_type: as_string(get(&doc, &["WeekendInfo", "EventType"])).unwrap_or_else(unknown),
+        session_type: running_session_type(&doc, session_num)
+            .or_else(|| as_text(get(&doc, &["WeekendInfo", "EventType"])))
+            .unwrap_or_else(unknown),
         car_name,
         wall_clock_time,
         player_car_idx,
@@ -190,7 +211,7 @@ CameraInfo:
 
     #[test]
     fn parses_identity_drivers_cameras_and_fuel() {
-        let s = parse_session_info(YAML, "12:00:00".into());
+        let s = parse_session_info(YAML, "12:00:00".into(), None);
         assert_eq!(s.track_name, "sebring international");
         assert_eq!(s.session_type, "Race");
         assert_eq!(s.session_id, 123456);
@@ -213,7 +234,7 @@ CameraInfo:
 
     #[test]
     fn parses_v1_1_driver_and_track_fields() {
-        let s = parse_session_info(YAML, "12:00:00".into());
+        let s = parse_session_info(YAML, "12:00:00".into(), None);
         assert_eq!(s.track_display_name.as_deref(), Some("Sebring International Raceway"));
         assert_eq!(s.track_config_name.as_deref(), Some("International"));
         let jane = &s.drivers[1];
@@ -228,11 +249,11 @@ CameraInfo:
 
     #[test]
     fn parses_v1_2_user_ids() {
-        let s = parse_session_info(YAML, "12:00:00".into());
+        let s = parse_session_info(YAML, "12:00:00".into(), None);
         assert_eq!(s.player_user_id, Some(841653));
         assert_eq!(s.drivers[1].user_id, Some(841653));
         assert_eq!(s.drivers[0].user_id, None, "the pace car's -1 is not a customer id");
-        let none = parse_session_info("DriverInfo:\n DriverUserID: 0\n", "00:00:00".into());
+        let none = parse_session_info("DriverInfo:\n DriverUserID: 0\n", "00:00:00".into(), None);
         assert_eq!(none.player_user_id, None);
     }
 
@@ -240,13 +261,13 @@ CameraInfo:
     /// (which is usually the pace car).
     #[test]
     fn car_name_is_the_players_car() {
-        let s = parse_session_info(YAML, "12:00:00".into());
+        let s = parse_session_info(YAML, "12:00:00".into(), None);
         assert_eq!(s.car_name, "Porsche 911 GT3 R");
     }
 
     #[test]
     fn missing_sections_fall_back_to_defaults() {
-        let s = parse_session_info("WeekendInfo:\n  TrackName: Okayama\n", "00:00:00".into());
+        let s = parse_session_info("WeekendInfo:\n  TrackName: Okayama\n", "00:00:00".into(), None);
         assert_eq!(s.track_name, "Okayama");
         assert_eq!(s.session_type, "unknown");
         assert_eq!(s.car_name, "unknown");
@@ -261,6 +282,7 @@ CameraInfo:
         let s = parse_session_info(
             "DriverInfo:\n  DriverCarFuelMaxLtr: 104.000 l\n  DriverCarMaxFuelPct: 0.850 %\n",
             "00:00:00".into(),
+            None,
         );
         assert_eq!(s.fuel_max_ltr, Some(104.0));
         assert_eq!(s.max_fuel_pct, Some(0.85));
@@ -268,7 +290,49 @@ CameraInfo:
 
     #[test]
     fn garbage_yaml_does_not_panic() {
-        let s = parse_session_info(":::not yaml", "00:00:00".into());
+        let s = parse_session_info(":::not yaml", "00:00:00".into(), None);
         assert_eq!(s.track_name, "unknown");
+    }
+
+    /// A race weekend: `EventType` says Race for the whole event, the entries say
+    /// what each session is.
+    const WEEKEND: &str = r#"
+WeekendInfo:
+ EventType: Race
+SessionInfo:
+ CurrentSessionNum: 1
+ Sessions:
+ - SessionNum: 0
+   SessionType: Practice
+ - SessionNum: 1
+   SessionType: Open Qualify
+ - SessionNum: 2
+   SessionType: Race
+"#;
+
+    #[test]
+    fn session_type_is_the_running_sessions_not_the_events() {
+        let t = |n| parse_session_info(WEEKEND, "00:00:00".into(), n).session_type;
+        assert_eq!(t(Some(0)), "Practice");
+        assert_eq!(t(Some(1)), "Open Qualify");
+        assert_eq!(t(Some(2)), "Race");
+    }
+
+    #[test]
+    fn session_type_falls_back_to_the_yaml_current_session() {
+        let s = parse_session_info(WEEKEND, "00:00:00".into(), None);
+        assert_eq!(s.session_type, "Open Qualify");
+    }
+
+    #[test]
+    fn session_type_falls_back_to_event_type_then_unknown() {
+        // No entry for session 9.
+        let s = parse_session_info(WEEKEND, "00:00:00".into(), Some(9));
+        assert_eq!(s.session_type, "Race");
+        // No Sessions list at all.
+        let s = parse_session_info("WeekendInfo:\n EventType: Test\n", "00:00:00".into(), Some(0));
+        assert_eq!(s.session_type, "Test");
+        let s = parse_session_info("WeekendInfo:\n TrackName: x\n", "00:00:00".into(), Some(0));
+        assert_eq!(s.session_type, "unknown");
     }
 }

@@ -111,6 +111,7 @@ It is emitted whenever iRacing's session-info update counter changes, which can 
 - **v1.3 addition (additive):** `client_id` on both event payloads, the publishing client's id. Every event of a client carries it, including the inactive one.
 - When `active` is false, the payload is exactly `{ "active": false, "ts": …, "client_id": … }`.
 - `player_car_name` is the player's car (`DriverCarIdx`), not `Drivers[0]`.
+- `session_type` is the type of the session that is running (`Practice`, `Open Qualify`, `Race`, ...), taken from `SessionInfo.Sessions[]` for the live `SessionNum`. It falls back to the event type (`WeekendInfo.EventType`), then `unknown`. Clients before 2026-12 sent the event type only, so a practice or qualifying session in a race weekend read "Race".
 - `car_number` is a string. Leading zeros are significant to iRacing (`"007"` is not `"7"`).
 - Camera group numbers are only valid for the current session. Never hard-code them.
 - `fuel_max_ltr × max_fuel_pct` is the usable tank capacity.

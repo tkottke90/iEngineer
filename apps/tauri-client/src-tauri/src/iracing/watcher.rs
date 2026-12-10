@@ -103,8 +103,10 @@ pub fn spawn_connection_watcher(handle: AppHandle) {
                     *state.field_cache.lock().unwrap() = fields;
                 }
 
+                // enumerate_vars filled the offsets, so SessionNum is readable here.
+                let session_num = sdk_mut.read_var_int("SessionNum");
                 let session_info = sdk_mut.read_session_info().map(|yaml| {
-                    let info = parse_session_info(&yaml, wall_clock_hms());
+                    let info = parse_session_info(&yaml, wall_clock_hms(), session_num);
                     info!(
                         "session changed: {} @ {}",
                         info.session_type, info.track_name
