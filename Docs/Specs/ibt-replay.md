@@ -22,7 +22,7 @@ iRacing writes an `.ibt` disk-telemetry file for every session the player drives
 - Team-mate stints. The file records only while the player is in the car.
 - Seeking. Time going backwards would break the hub's per-session analysis.
 - Replaying recorded Redis streams (a possible later feature that could share the transport controls).
-- Any hub change, unless the tolerance check below fails.
+- Any hub change, unless the hub tolerance check (below) fails.
 
 ## Anti-goals
 
@@ -41,7 +41,20 @@ Therefore replay **synthesises the `CarIdx*` arrays** for the player's car index
 
 Slots for other cars use the "not in the world" encoding the hub already understands (`CarIdxLapCompleted` -1). The exact variable-to-array mapping and the unset encoding for each array are left to the builder, checked against `decode.ts` and `car-tracker.ts`.
 
+**Missing variables.** A variable the file does not carry is omitted from the frame, never published as 0 or a default. This is the contract's existing rule ("absent is `null`"). Only the seven variables listed under error handling are required; the rest degrade the hub's output (for example no pit service data) without failing the replay. The import screen lists what is absent so the developer is not surprised by empty fields.
+
 The session YAML is the logging-start snapshot. It names the drivers listed at that moment. That is acceptable: replay shows the player as the occupant of their car.
+
+## Hub tolerance check (first task)
+
+Before building the UI, prove the hub accepts what replay will publish. Publish a hand-made stream (the simulator, trimmed to the shape below) to a development hub and confirm the pipeline, `CarTracker`, explorer and an overlay all run:
+
+- 59 or more `CarIdx*` slots unset, with only the player's slot filled;
+- a session event with `sub_session_id` and `session_id` of 0 and one `Drivers` entry;
+- optional variables absent from the frames;
+- the live stream at up to 20x real time.
+
+If this fails in the hub's decoder or `CarTracker` (a crash, or the player's car not recorded), a small, targeted hub fix is in scope: tolerate the shape, never special-case replay. Any other hub change, or any contract change, stops the work and goes back to the developer.
 
 ## Design
 
@@ -64,6 +77,14 @@ A new module owns a replay session: the open file, parsed header and variable ta
 - **Timestamps:** `_ts` is stamped at publish time, not taken from the file, because the hub computes freshness from it.
 - **Session identity:** the session event is built from the file's YAML with `sub_session_id` and `session_id` forced to 0. The hub then keys the session as `local-<ts>`, so each replay is a new session and repeated replays never merge. `SessionNum` comes from the records as usual.
 - **Client id:** replay publishes under its own `client_id`, separate from the persisted real one. The real client's presence and camera opt-in are not affected, and replay never answers camera commands.
+
+### Several sessions in one file
+
+If `SessionNum` changes mid-file (practice into race), replay publishes straight through and the hub ends one session and starts the next, as it does live. The YAML is still the logging-start snapshot, so session type, track and car shown for the later session may be stale. This is accepted and the status line says so; replay does not split the file or refuse it.
+
+### Where it publishes
+
+Replay publishes to the client's saved Redis URL. Because that can be a real hub, every start shows a confirmation naming the URL ("Replay will publish to redis://..."), and the status line shows it while running. There is no separate stream namespace, since the contract does not change.
 
 ### Exclusivity
 
@@ -108,6 +129,12 @@ Parsing is validated before the session event is published.
 - A normal feature with proper error handling for bad files.
 - Real data, the player's own car only, offline.
 
+## Done means
+
+- Unit tests pass for the parser (against a small synthetic `.ibt` built in the test), the snapshot assembly and each error case.
+- With the hub tolerance check passed and a real `.ibt` supplied by the developer (none is committed, since they are large), a replay on a development stack shows the player's laps and stints in the explorer, a metric returning data, and an overlay rendering from it.
+- `cargo check --lib --target x86_64-pc-windows-gnu` and the existing publisher tests still pass.
+
 ## My calls (not yet agreed)
 
 - Own `client_id` for replay; no camera command handling during replay.
@@ -115,6 +142,10 @@ Parsing is validated before the session event is published.
 - `sub_session_id`/`session_id` forced to 0 so each replay is a fresh `local-<ts>` session.
 - Replay disabled while iRacing is connected.
 - Synthesised `CarIdx*` arrays for the player's slot only.
+- Missing optional variables are omitted, not defaulted.
+- A multi-session file plays straight through; later sessions may carry stale YAML metadata.
+- A confirmation naming the Redis URL on every replay start.
+- A small hub tolerance fix is in scope; any other hub change is not.
 
 ## Open for the builder
 
