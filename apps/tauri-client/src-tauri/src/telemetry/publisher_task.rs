@@ -566,6 +566,11 @@ pub async fn spawn_publisher_task(handle: AppHandle) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn bool_array_goes_out_as_json_array() {
+        assert_eq!(telemetry_value_to_string(&TelemetryValue::IntArray(vec![0, 1])), "[0,1]");
+    }
+
     const REDIS_URL: &str = "redis://localhost:6379";
 
     async fn test_publisher() -> (RedisPublisher, redis::aio::MultiplexedConnection) {

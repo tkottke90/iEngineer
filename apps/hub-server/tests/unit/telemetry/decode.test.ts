@@ -104,6 +104,13 @@ describe('telemetry decode (wire contract)', () => {
     expect(f.carIdxLapCompleted).to.deep.equal([3, 4]);
   });
 
+  it('decodes a 0/1 bool array, and a scalar bool string yields no array', () => {
+    const f = toSessionFrame({ _ts: 1, CarIdxOnPitRoad: [0, 1, 0] });
+    expect(f.carIdxOnPitRoad).to.deep.equal([false, true, false]);
+    // The pre-fix client sent "true"/"false" for the whole array.
+    expect(toSessionFrame({ _ts: 1, CarIdxOnPitRoad: 'true' }).carIdxOnPitRoad).to.deep.equal([]);
+  });
+
   it('keeps finite remaining laps/time', () => {
     const f = toSessionFrame({ _ts: 1, SessionLapsRemain: 12, SessionTimeRemain: 900.5 });
     expect(f.sessionLapsRemain).to.equal(12);

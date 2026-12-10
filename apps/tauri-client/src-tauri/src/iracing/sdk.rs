@@ -284,8 +284,14 @@ impl IracingSDK {
                 }
             }
             1 => {
-                // Bool
-                if let Some(&b) = self.data.get(base) {
+                // Bool. Arrays (CarIdxOnPitRoad) go out as 0/1 ints: no bool-array
+                // wire type is needed, and the hub's boolArray accepts 1.
+                if count > 1 {
+                    let vals: Vec<i32> = (0..count)
+                        .filter_map(|i| self.data.get(base + i).map(|&b| (b != 0) as i32))
+                        .collect();
+                    TelemetryValue::IntArray(vals)
+                } else if let Some(&b) = self.data.get(base) {
                     TelemetryValue::Bool(b != 0)
                 } else {
                     TelemetryValue::Unavailable
@@ -545,6 +551,57 @@ mod tests {
             matches!(fields[0].value, TelemetryValue::Float(v) if (v - 42.0).abs() < f32::EPSILON)
         );
         assert!(sdk.var_offsets.contains_key("Speed"));
+    }
+
+    #[test]
+    fn enumerate_vars_reads_bool_array_as_zero_one_ints() {
+        let mut data = vec![0u8; 4096];
+        write_i32(&mut data, NUM_VARS_OFFSET, 2);
+        let hdr_base: usize = 256;
+        write_i32(&mut data, VAR_HEADER_OFFSET_OFFSET, hdr_base as i32);
+
+        // Header 0: CarIdxOnPitRoad, Bool[64] at 1024.
+        write_i32(&mut data, hdr_base, 1);
+        write_i32(&mut data, hdr_base + 4, 1024);
+        write_i32(&mut data, hdr_base + 8, 64);
+        let name = b"CarIdxOnPitRoad\0";
+        data[hdr_base + 16..hdr_base + 16 + name.len()].copy_from_slice(name);
+
+        // Header 1: OnPitRoad, scalar Bool at 2048 (144-byte header stride).
+        let h1 = hdr_base + 144;
+        write_i32(&mut data, h1, 1);
+        write_i32(&mut data, h1 + 4, 2048);
+        write_i32(&mut data, h1 + 8, 1);
+        let name = b"OnPitRoad\0";
+        data[h1 + 16..h1 + 16 + name.len()].copy_from_slice(name);
+
+        data[1024 + 2] = 1;
+        data[1024 + 5] = 1;
+        data[2048] = 1;
+
+        let mut sdk = make_sdk(data);
+        let fields = sdk.enumerate_vars();
+        assert_eq!(fields.len(), 2);
+
+        match &fields[0].value {
+            TelemetryValue::IntArray(v) => {
+                assert_eq!(v.len(), 64);
+                let set: Vec<usize> = (0..64).filter(|&i| v[i] == 1).collect();
+                assert_eq!(set, vec![2, 5]);
+            }
+            other => panic!("expected IntArray, got {other:?}"),
+        }
+        assert!(matches!(fields[1].value, TelemetryValue::Bool(true)));
+
+        // Single-element access keeps the scalar Bool path.
+        assert!(matches!(
+            sdk.read_var_array_element("CarIdxOnPitRoad", 5),
+            Some(TelemetryValue::Bool(true))
+        ));
+        assert!(matches!(
+            sdk.read_var_array_element("CarIdxOnPitRoad", 4),
+            Some(TelemetryValue::Bool(false))
+        ));
     }
 
     // ── read_session_info ─────────────────────────────────────────────────────
