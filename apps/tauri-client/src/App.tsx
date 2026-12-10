@@ -1,8 +1,9 @@
 import { useState } from 'preact/hooks';
 import { Live } from './pages/Live.js';
+import { Replay } from './pages/Replay.js';
 import { Setup } from './pages/Setup.js';
 
-type Page = 'live' | 'settings';
+type Page = 'live' | 'replay' | 'settings';
 
 export function App() {
   const [page, setPage] = useState<Page>('live');
@@ -13,12 +14,16 @@ export function App() {
         <button class={page === 'live' ? 'active' : ''} onClick={() => setPage('live')}>
           Live
         </button>
+        <button class={page === 'replay' ? 'active' : ''} onClick={() => setPage('replay')}>
+          Replay
+        </button>
         <button class={page === 'settings' ? 'active' : ''} onClick={() => setPage('settings')}>
           Settings
         </button>
       </nav>
       <main>
         {page === 'live' && <Live />}
+        {page === 'replay' && <Replay />}
         {page === 'settings' && <Setup />}
       </main>
     </div>
