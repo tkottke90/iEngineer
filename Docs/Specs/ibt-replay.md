@@ -14,6 +14,7 @@ iRacing writes an `.ibt` disk-telemetry file for every session the player drives
 - Import an `.ibt` from the client UI and publish it to Redis as if it were a live session, through the existing publisher path (field split, scope gating, wire encoding). Rust stays the single source of truth for the wire format.
 - The whole hub works on it: pipeline, persistence, dashboard, explorer, metrics, overlays.
 - A normal, supported feature. Bad input produces clear errors, never a panic or a half-started session.
+- The session type the hub sees is the type of the session actually running (practice, qualifying or race), for live sessions and replays alike. Today the client reports the event type (see "Session type fix").
 - Runs on any platform the client builds on (macOS dev machines included). Replay needs no iRacing and no Windows APIs.
 
 ## Non-goals
@@ -78,9 +79,18 @@ A new module owns a replay session: the open file, parsed header and variable ta
 - **Session identity:** the session event is built from the file's YAML with `sub_session_id` and `session_id` forced to 0. The hub then keys the session as `local-<ts>`, so each replay is a new session and repeated replays never merge. `SessionNum` comes from the records as usual.
 - **Client id:** replay publishes under its own `client_id`, separate from the persisted real one. The real client's presence and camera opt-in are not affected, and replay never answers camera commands.
 
+### Session type fix (in scope)
+
+`session_yaml.rs` fills `session_type` from `WeekendInfo.EventType`, which describes the whole event. The session actually running is `SessionInfo.Sessions[n].SessionType`, where `n` is the current session number. Without the fix, practice and qualifying in a race weekend are labelled "Race" in the hub's `sessions` table, the dashboard and overlays.
+
+- `parse_session_info` picks the `Sessions` entry whose `SessionNum` matches the current session number and reports its `SessionType`. The caller supplies that number: live reads it from the YAML's `CurrentSessionNum` (iRacing keeps it current); replay passes the `SessionNum` of the current record, because the file's YAML is a logging-start snapshot.
+- If no entry matches, or the YAML lacks `Sessions`, fall back to `EventType`, then to `unknown` as today. Never fail the parse over it.
+- The wire field `session_type` keeps its name and shape. Only its meaning is corrected. Update the `session_type` description in `Docs/Specs/contracts/redis-streams.md` and note that older clients sent the event type. No hub change is needed, since nothing in the hub branches on it.
+- Unverified until checked against a real file: that `Sessions[].SessionType` in an actual YAML reads as expected (the `session.yaml` that `ibt-extract` writes). Check this first and adjust if the field names differ.
+
 ### Several sessions in one file
 
-If `SessionNum` changes mid-file (practice into race), replay publishes straight through and the hub ends one session and starts the next, as it does live. The YAML is still the logging-start snapshot, so session type, track and car shown for the later session may be stale. This is accepted and the status line says so; replay does not split the file or refuse it.
+An `.ibt` can span sessions. When the record's `SessionNum` changes, replay bumps the snapshot's session-info update counter so the watcher and publisher re-read the YAML, re-parse it for the new session number and publish a fresh session event. The hub then closes one session and opens the next, as it does live, and each carries the right type. Track, car and drivers come from the same snapshot YAML and stay unchanged.
 
 ### Where it publishes
 
@@ -131,6 +141,7 @@ Parsing is validated before the session event is published.
 
 ## Done means
 
+- Unit tests cover the session type fix: a YAML with practice, qualifying and race entries yields the right type for each session number, and each fallback.
 - Unit tests pass for the parser (against a small synthetic `.ibt` built in the test), the snapshot assembly and each error case.
 - With the hub tolerance check passed and a real `.ibt` supplied by the developer (none is committed, since they are large), a replay on a development stack shows the player's laps and stints in the explorer, a metric returning data, and an overlay rendering from it.
 - `cargo check --lib --target x86_64-pc-windows-gnu` and the existing publisher tests still pass.
@@ -143,7 +154,8 @@ Parsing is validated before the session event is published.
 - Replay disabled while iRacing is connected.
 - Synthesised `CarIdx*` arrays for the player's slot only.
 - Missing optional variables are omitted, not defaulted.
-- A multi-session file plays straight through; later sessions may carry stale YAML metadata.
+- A multi-session file plays straight through; at each `SessionNum` change replay re-emits the session event with that session's type.
+- The `session_type` correction ships with this work, as a client-only change.
 - A confirmation naming the Redis URL on every replay start.
 - A small hub tolerance fix is in scope; any other hub change is not.
 
@@ -153,6 +165,5 @@ Parsing is validated before the session event is published.
 - Snapshot assembly: build the image once and swap only the record per tick, or rebuild per tick.
 - Chunk size, and how playback paces itself when the clock outruns Redis.
 - Speed-control granularity and UI layout.
-- How a replay of a file with several `SessionNum` values (practice into race) presents itself. The hub already ends a session when `SessionNum` changes.
 - How to wipe replayed sessions from a development database (a separate issue, not required for this feature).
 - Test strategy: parser unit tests against a small synthetic `.ibt` built in the test, and publisher tests against the existing test Redis.
