@@ -88,6 +88,11 @@ Project specifics:
 - Camera switching sends `IRSDK_BROADCASTMSG` via `SendNotifyMessage(HWND_BROADCAST, …)`. It is Windows-only by design; other platforms report `unsupported`.
 - Redis-backed tasks (camera listener, presence) run under `redis/supervisor.rs`, so they reconnect with backoff and restart when the Redis URL is saved.
 - Gate Rust changes with `cargo check --lib --target x86_64-pc-windows-gnu`, since `cfg(windows)` code is not compiled on macOS.
+- `.ibt` replay (`src-tauri/src/replay/`, design in `Docs/Specs/ibt-replay.md`): the Replay tab publishes a telemetry file through the real publisher, so the hub runs on recorded data with no iRacing.
+  - The watcher and publisher get their snapshots from `replay::source` (replay, else live). Do not add a second encoder for replay; it must go through `publish_tick`.
+  - The file holds only the player's car. `replay/image.rs` synthesises the `CarIdx*` arrays for the player's slot (others -1) because `CarTracker` only records cars it finds there. A variable the file cannot source is omitted, never zero.
+  - A replay publishes under its own `replay-<uuid>` client id with `session_id` and `sub_session_id` forced to 0, so each run is a new `local-<ts>` session. It is refused while iRacing is running, and a replay ends if iRacing starts.
+  - `session_type` is the running session's type (`SessionInfo.Sessions[SessionNum]`), not `WeekendInfo.EventType`.
 
 ## Local development
 

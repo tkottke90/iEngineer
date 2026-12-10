@@ -1,6 +1,6 @@
 # Design: `.ibt` replay in the Tauri client
 
-**Status:** Draft for approval (2026-12-10). Not implemented.
+**Status:** Implemented (2026-12-10). Verified end to end with a synthetic three-session file against Redis and the hub's decoder; a run on a real `.ibt` with the full hub is still to do (see "Done means").
 **Touches:** `apps/tauri-client` (Rust + webview). The hub and the Redis contracts are unchanged.
 
 ## Why
@@ -55,6 +55,8 @@ Before building the UI, prove the hub accepts what replay will publish. Publish 
 - optional variables absent from the frames;
 - the live stream at up to 20x real time.
 
+**Result (2026-12-10).** The hub could not be run in the build container (its private npm scope needs a token), so this was checked two ways. By reading `decode.ts` and `car-tracker.ts`: absent arrays decode to `[]`, and `CarTracker` skips any slot whose `CarIdxLapCompleted` is missing or below 0. And by running the hub's real decoder over the entries a replay wrote to Redis: 180 live and 45 session frames decode, the only car in the world is the player's, and the `SessionNum` values are 0, 1, 2. The full-hub run (explorer, metrics, overlay) is still for the developer.
+
 If this fails in the hub's decoder or `CarTracker` (a crash, or the player's car not recorded), a small, targeted hub fix is in scope: tolerate the shape, never special-case replay. Any other hub change, or any contract change, stops the work and goes back to the developer.
 
 ## Design
@@ -102,7 +104,7 @@ Replay and a live iRacing connection are mutually exclusive. Import is disabled 
 
 ### UI
 
-An "Import replay" control in the client's webview, with the native file picker (new dependency: the Tauri dialog plugin and its capability). While a replay is active: file name, track, car, session type, elapsed and total time, a progress bar, play/pause/stop and a speed control. The Live view shows replay mode clearly, so replayed data is never mistaken for a live session.
+An "Import replay" control in the client's webview, with the native file picker (the `rfd` crate, called from a Rust command, because every release of the Tauri dialog plugin pulled the locked `tauri` forward past 2.11.3). While a replay is active: file name, track, car, session type, elapsed and total time, a progress bar, play/pause/stop and a speed control. The Live view shows replay mode clearly, so replayed data is never mistaken for a live session.
 
 Rust commands: open a file, play, pause, stop, set speed, and a status event for the webview.
 
@@ -141,10 +143,16 @@ Parsing is validated before the session event is published.
 
 ## Done means
 
-- Unit tests cover the session type fix: a YAML with practice, qualifying and race entries yields the right type for each session number, and each fallback.
-- Unit tests pass for the parser (against a small synthetic `.ibt` built in the test), the snapshot assembly and each error case.
-- With the hub tolerance check passed and a real `.ibt` supplied by the developer (none is committed, since they are large), a replay on a development stack shows the player's laps and stints in the explorer, a metric returning data, and an overlay rendering from it.
-- `cargo check --lib --target x86_64-pc-windows-gnu` and the existing publisher tests still pass.
+Status of each item is in the parentheses.
+
+- (done) Unit tests cover the session type fix: a YAML with practice, qualifying and race entries yields the right type for each session number, and each fallback.
+- (done) Unit tests pass for the parser (against a small synthetic `.ibt` built in the test), the snapshot assembly and each error case.
+- (to do, developer) With the hub tolerance check passed and a real `.ibt` supplied by the developer (none is committed, since they are large), a replay on a development stack shows the player's laps and stints in the explorer, a metric returning data, and an overlay rendering from it.
+- (done) `cargo check --lib --target x86_64-pc-windows-gnu` and the existing publisher tests still pass. An end-to-end Rust test runs a three-session file through the real watcher and publisher against Redis and checks the streams (`replay::end_to_end`).
+
+## Known limitation found while building
+
+The live SDK reader (`sdk.rs`, `read_value_at`) reads only the first element of a bool array, so `CarIdxOnPitRoad` reaches Redis as `true` or `false`, not a JSON array, and the hub decodes it to `[]`. Replay uses the same reader, so it behaves like a live session: `CarTracker` sees no pit entries or exits. It is a separate fix (queued as its own task) and replay benefits automatically once it lands.
 
 ## My calls (not yet agreed)
 
