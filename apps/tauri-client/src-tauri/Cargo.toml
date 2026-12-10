@@ -29,6 +29,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tracing-appender = "0.2"
 anyhow = "1"
 uuid = { version = "1", features = ["v4"] }
+dirs = "6"
 
 # Native file picker for the replay import. The dialog plugin is built on rfd but
 # pulls a newer tauri than this lockfile; rfd alone does not.

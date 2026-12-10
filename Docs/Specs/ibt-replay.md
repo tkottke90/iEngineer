@@ -106,6 +106,8 @@ Replay and a live iRacing connection are mutually exclusive. Import is disabled 
 
 An "Import replay" control in the client's webview, with the native file picker (the `rfd` crate, called from a Rust command, because every release of the Tauri dialog plugin pulled the locked `tauri` forward past 2.11.3). While a replay is active: file name, track, car, session type, elapsed and total time, a progress bar, play/pause/stop and a speed control. The Live view shows replay mode clearly, so replayed data is never mistaken for a live session.
 
+The picker opens in iRacing's default telemetry folder, `<Documents>/iRacing/telemetry`, with Documents resolved by the OS known-folder lookup (`dirs::document_dir`) so a OneDrive-redirected Documents works. If the folder does not exist, the picker opens where the OS chooses.
+
 Rust commands: open a file, play, pause, stop, set speed, and a status event for the webview.
 
 ### Error handling (requirement)
