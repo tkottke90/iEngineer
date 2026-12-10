@@ -1,3 +1,321 @@
 //! Replay of an iRacing `.ibt` file through the live publisher path.
+//!
+//! The engine owns the file, the clock and the image. The connection watcher
+//! *peeks* at the current tick; the publisher *consumes* every record that has
+//! come due, because the 60 Hz stream is never downsampled.
 
 pub mod image;
+
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use crate::iracing::ibt::{read_scalar, IbtError, IbtFile, IbtVar};
+use crate::iracing::sdk::IracingSDK;
+use crate::iracing::session_yaml::parse_session_info;
+use image::ReplayImage;
+
+pub const MIN_SPEED: f64 = 0.25;
+pub const MAX_SPEED: f64 = 20.0;
+
+/// After a stall (a Redis outage, a debugger) the clock does not catch up in
+/// one burst: at most this much file time is released per call.
+const MAX_STEP: Duration = Duration::from_millis(250);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlayState {
+    Playing,
+    Paused,
+    Finished,
+}
+
+/// One file record that has come due, with the session-info update counter it
+/// carries (it moves when `SessionNum` changes, so the session event is re-read).
+pub struct DueRecord {
+    pub data: Vec<u8>,
+    pub session_update: i32,
+}
+
+pub struct ReplayEngine {
+    ibt: IbtFile,
+    image: ReplayImage,
+    session_num: Option<IbtVar>,
+    file_name: String,
+    /// Index of the next record to hand out.
+    pos: u64,
+    speed: f64,
+    state: PlayState,
+    last_advance: Instant,
+    /// Fraction of a record carried between calls.
+    carry: f64,
+    session_update: i32,
+    last_session_num: Option<i64>,
+}
+
+pub fn yaml_text(bytes: &[u8]) -> String {
+    let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
+    String::from_utf8_lossy(&bytes[..end]).into_owned()
+}
+
+impl ReplayEngine {
+    /// Open the file, validate it and show record 0. Starts paused; call `play`.
+    pub fn open(path: &Path, now: Instant) -> Result<Self, IbtError> {
+        let mut ibt = IbtFile::open(path)?;
+        let info = parse_session_info(&yaml_text(&ibt.yaml), String::new(), None);
+        let mut image = ReplayImage::new(&ibt, info.player_car_idx);
+        let first = ibt.read_records(0, 1)?;
+        if first.len() < ibt.record_len() {
+            return Err(IbtError::Truncated);
+        }
+        image.load_record(&first, 1);
+        let session_num = ibt.var("SessionNum").cloned();
+        let last_session_num = session_num.as_ref().and_then(|v| read_scalar(&first, v)).map(|n| n as i64);
+        let file_name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        Ok(Self {
+            ibt,
+            image,
+            session_num,
+            file_name,
+            pos: 0,
+            speed: 1.0,
+            state: PlayState::Paused,
+            last_advance: now,
+            carry: 0.0,
+            session_update: 1,
+            last_session_num,
+        })
+    }
+
+    pub fn file_name(&self) -> &str {
+        &self.file_name
+    }
+
+    pub fn state(&self) -> PlayState {
+        self.state
+    }
+
+    pub fn speed(&self) -> f64 {
+        self.speed
+    }
+
+    pub fn tick_rate(&self) -> u32 {
+        self.ibt.tick_rate()
+    }
+
+    pub fn duration_s(&self) -> f64 {
+        self.ibt.records as f64 / self.tick_rate() as f64
+    }
+
+    pub fn position_s(&self) -> f64 {
+        self.pos as f64 / self.tick_rate() as f64
+    }
+
+    pub fn missing_useful(&self) -> Vec<String> {
+        self.ibt.missing_useful()
+    }
+
+    pub fn play(&mut self, now: Instant) {
+        if self.state == PlayState::Paused {
+            self.last_advance = now;
+            self.state = PlayState::Playing;
+        }
+    }
+
+    pub fn pause(&mut self) {
+        if self.state == PlayState::Playing {
+            self.state = PlayState::Paused;
+            self.carry = 0.0;
+        }
+    }
+
+    pub fn set_speed(&mut self, speed: f64, now: Instant) {
+        // Count what is owed at the old speed first.
+        if self.state == PlayState::Playing {
+            self.accrue(now);
+        }
+        self.speed = speed.clamp(MIN_SPEED, MAX_SPEED);
+    }
+
+    fn accrue(&mut self, now: Instant) {
+        let elapsed = now.saturating_duration_since(self.last_advance).min(MAX_STEP);
+        self.last_advance = now;
+        self.carry += elapsed.as_secs_f64() * self.tick_rate() as f64 * self.speed;
+    }
+
+    /// The records that have come due since the last call, oldest first.
+    pub fn take_due(&mut self, now: Instant) -> Result<Vec<DueRecord>, IbtError> {
+        if self.state != PlayState::Playing {
+            return Ok(Vec::new());
+        }
+        self.accrue(now);
+        let remaining = self.ibt.records - self.pos;
+        // The tolerance keeps 10 × 0.6 records from flooring to 5.
+        let n = ((self.carry + 1e-9).floor() as u64).min(remaining);
+        self.carry = (self.carry - n as f64).max(0.0);
+        if n == 0 {
+            return Ok(Vec::new());
+        }
+
+        let len = self.ibt.record_len();
+        let bytes = self.ibt.read_records(self.pos, n)?;
+        if bytes.len() < n as usize * len {
+            return Err(IbtError::Truncated);
+        }
+        let mut due = Vec::with_capacity(n as usize);
+        for rec in bytes.chunks_exact(len) {
+            let num = self.session_num.as_ref().and_then(|v| read_scalar(rec, v)).map(|n| n as i64);
+            if num != self.last_session_num {
+                self.last_session_num = num;
+                self.session_update += 1;
+            }
+            due.push(DueRecord { data: rec.to_vec(), session_update: self.session_update });
+        }
+        self.pos += n;
+        if self.pos >= self.ibt.records {
+            self.state = PlayState::Finished;
+        }
+        Ok(due)
+    }
+
+    /// Make `rec` the current tick and return a snapshot of it.
+    pub fn snapshot_of(&mut self, rec: &DueRecord) -> IracingSDK {
+        self.image.load_record(&rec.data, rec.session_update);
+        self.image.snapshot()
+    }
+
+    /// The most recently loaded tick, for the connection watcher.
+    pub fn peek(&self) -> IracingSDK {
+        self.image.snapshot()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::iracing::ibt::testutil::*;
+
+    /// `n` records at 60 Hz; `Lap` carries the record index and `SessionNum`
+    /// comes from `session_of`.
+    fn file(tag: &str, n: usize, session_of: impl Fn(usize) -> f64) -> std::path::PathBuf {
+        let t = TestIbt::new(&[("SessionNum", 2)]);
+        let recs: Vec<Vec<u8>> = (0..n)
+            .map(|i| t.record(&[("Lap", i as f64), ("SessionNum", session_of(i))]))
+            .collect();
+        write_temp(tag, &t.bytes(&recs))
+    }
+
+    fn laps(engine: &ReplayEngine, due: &[DueRecord]) -> Vec<i64> {
+        due.iter().map(|d| engine.ibt.read_f64(&d.data, "Lap").unwrap() as i64).collect()
+    }
+
+    #[test]
+    fn nothing_is_due_until_playing() {
+        let t0 = Instant::now();
+        let mut e = ReplayEngine::open(&file("idle", 120, |_| 0.0), t0).unwrap();
+        assert_eq!(e.state(), PlayState::Paused);
+        assert!(e.take_due(t0 + Duration::from_millis(100)).unwrap().is_empty());
+        assert_eq!(e.position_s(), 0.0);
+        assert!((e.duration_s() - 2.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn records_come_due_at_the_tick_rate_times_speed() {
+        let t0 = Instant::now();
+        let mut e = ReplayEngine::open(&file("rate", 600, |_| 0.0), t0).unwrap();
+        e.play(t0);
+        let due = e.take_due(t0 + Duration::from_millis(100)).unwrap();
+        assert_eq!(laps(&e, &due), (0..6).collect::<Vec<_>>());
+
+        e.set_speed(10.0, t0 + Duration::from_millis(100));
+        let due = e.take_due(t0 + Duration::from_millis(200)).unwrap();
+        assert_eq!(due.len(), 60, "100 ms at 10x is 60 records");
+        assert_eq!(laps(&e, &due)[0], 6, "no record skipped or repeated");
+    }
+
+    #[test]
+    fn a_fraction_of_a_record_is_carried_not_lost() {
+        let t0 = Instant::now();
+        let mut e = ReplayEngine::open(&file("carry", 600, |_| 0.0), t0).unwrap();
+        e.play(t0);
+        // 60 Hz: 10 ms is 0.6 of a record. Ten of them are 6 records, not 0.
+        let mut got = 0;
+        for i in 1..=10 {
+            got += e.take_due(t0 + Duration::from_millis(10 * i)).unwrap().len();
+        }
+        assert_eq!(got, 6);
+    }
+
+    #[test]
+    fn pause_holds_the_position_and_resume_does_not_jump() {
+        let t0 = Instant::now();
+        let mut e = ReplayEngine::open(&file("pause", 600, |_| 0.0), t0).unwrap();
+        e.play(t0);
+        e.take_due(t0 + Duration::from_millis(100)).unwrap();
+        e.pause();
+        let paused_at = e.position_s();
+        assert!(e.take_due(t0 + Duration::from_secs(5)).unwrap().is_empty());
+        assert_eq!(e.position_s(), paused_at);
+        e.play(t0 + Duration::from_secs(5));
+        let due = e.take_due(t0 + Duration::from_secs(5) + Duration::from_millis(100)).unwrap();
+        assert_eq!(due.len(), 6, "time spent paused is not owed");
+    }
+
+    #[test]
+    fn a_long_stall_is_not_released_in_one_burst() {
+        let t0 = Instant::now();
+        let mut e = ReplayEngine::open(&file("stall", 6000, |_| 0.0), t0).unwrap();
+        e.play(t0);
+        let due = e.take_due(t0 + Duration::from_secs(30)).unwrap();
+        assert_eq!(due.len(), 15, "250 ms of 60 Hz");
+    }
+
+    #[test]
+    fn the_last_record_finishes_the_replay() {
+        let t0 = Instant::now();
+        let mut e = ReplayEngine::open(&file("end", 30, |_| 0.0), t0).unwrap();
+        e.play(t0);
+        let mut all = 0;
+        for i in 1..=10 {
+            all += e.take_due(t0 + Duration::from_millis(100 * i)).unwrap().len();
+        }
+        assert_eq!(all, 30);
+        assert_eq!(e.state(), PlayState::Finished);
+        assert!(e.take_due(t0 + Duration::from_secs(60)).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_session_num_change_moves_the_session_update_counter() {
+        let t0 = Instant::now();
+        // Practice (0) for 10 records, then qualifying (1), then race (2).
+        let path = file("sessions", 30, |i| (i / 10) as f64);
+        let mut e = ReplayEngine::open(&path, t0).unwrap();
+        e.play(t0);
+        let due = e.take_due(t0 + Duration::from_millis(250)).unwrap();
+        let counters: Vec<i32> = due.iter().map(|d| d.session_update).collect();
+        assert_eq!(&counters[..10], &[1; 10]);
+        assert_eq!(counters[10], 2, "the first record of session 1");
+        assert!(counters[..15].iter().skip(10).all(|c| *c == 2));
+        // The snapshot carries the counter, so the watcher and publisher re-read the YAML.
+        let sdk = e.snapshot_of(&due[10]);
+        assert_eq!(sdk.session_info_update(), 2);
+        assert_eq!(sdk.read_var_int("SessionNum"), None, "offsets are filled by enumerate_vars");
+    }
+
+    #[test]
+    fn speed_is_clamped() {
+        let t0 = Instant::now();
+        let mut e = ReplayEngine::open(&file("clamp", 10, |_| 0.0), t0).unwrap();
+        e.set_speed(500.0, t0);
+        assert_eq!(e.speed(), MAX_SPEED);
+        e.set_speed(0.0, t0);
+        assert_eq!(e.speed(), MIN_SPEED);
+    }
+
+    #[test]
+    fn a_bad_file_is_refused_before_anything_starts() {
+        let path = write_temp("bad", b"not an ibt at all, just some text ".repeat(20).as_slice());
+        assert!(matches!(ReplayEngine::open(&path, Instant::now()), Err(IbtError::NotAnIbt)));
+    }
+}
