@@ -44,6 +44,7 @@ describe('PostgreSQL persistence', function () {
       '006_multi_driver.sql',
       '007_metrics.sql',
       '008_overlay_styles.sql',
+      '009_metric_expose.sql',
     ]);
     expect(await runMigrations(pool)).to.deep.equal([]);
     const { rows } = await pool.query(
@@ -427,6 +428,7 @@ describe('PostgreSQL persistence', function () {
       '006_multi_driver.sql',
       '007_metrics.sql',
       '008_overlay_styles.sql',
+      '009_metric_expose.sql',
     ]);
 
     const laps = (

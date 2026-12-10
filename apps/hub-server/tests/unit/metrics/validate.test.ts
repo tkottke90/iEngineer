@@ -124,3 +124,83 @@ describe('validateDefinition', () => {
     expect(e).to.have.property('filter.carIdx');
   });
 });
+
+describe('validateDefinition series', () => {
+  const series = { ...base, shape: 'series', groupBy: 'lap' };
+
+  it('accepts a series by lap and by stint, and keeps the fields', () => {
+    const a = validateDefinition({ ...series, rolling: 5, limit: 30 });
+    expect(a.ok && a.def).to.include({ shape: 'series', groupBy: 'lap', rolling: 5, limit: 30 });
+    expect(validateDefinition({ ...series, groupBy: 'stint' }).ok).to.equal(true);
+  });
+
+  it('leaves a value metric without series fields', () => {
+    const r = validateDefinition({ ...base, shape: 'value' });
+    expect(r.ok && Object.keys(r.def)).to.not.include.members(['groupBy', 'rolling', 'limit']);
+  });
+
+  it('needs a group by, and rejects series fields on a value', () => {
+    expect(errorsOf({ ...base, shape: 'series' })).to.have.property('groupBy');
+    expect(errorsOf({ ...base, groupBy: 'lap' })).to.have.property('groupBy');
+    expect(errorsOf({ ...base, limit: 5 })).to.have.property('limit');
+    expect(errorsOf({ ...base, shape: 'wide' })).to.have.property('shape');
+  });
+
+  it('limits series to the laps and stints sources', () => {
+    const e = errorsOf({
+      source: 'pit_stops',
+      field: 'duration_s',
+      aggregation: 'avg',
+      filter: {},
+      window: { kind: 'all' },
+      shape: 'series',
+      groupBy: 'lap',
+    });
+    expect(e).to.have.property('groupBy');
+    expect(
+      errorsOf({
+        source: 'stints',
+        field: 'laps',
+        aggregation: 'avg',
+        filter: {},
+        window: { kind: 'all' },
+        shape: 'series',
+        groupBy: 'lap',
+      }),
+    ).to.have.property('groupBy');
+  });
+
+  it('allows rolling only by lap, without lastStint or a stint filter', () => {
+    expect(errorsOf({ ...series, groupBy: 'stint', rolling: 3 })).to.have.property('rolling');
+    expect(errorsOf({ ...series, rolling: 3, window: { kind: 'lastStint' } })).to.have.property(
+      'rolling',
+    );
+    expect(errorsOf({ ...series, rolling: 3, filter: { stint: 2 } })).to.have.property('rolling');
+    expect(errorsOf({ ...series, rolling: 1 })).to.have.property('rolling');
+    expect(errorsOf({ ...series, rolling: 51 })).to.have.property('rolling');
+  });
+
+  it('bounds the limit', () => {
+    expect(errorsOf({ ...series, limit: 0 })).to.have.property('limit');
+    expect(errorsOf({ ...series, limit: 201 })).to.have.property('limit');
+  });
+
+  it('takes every stint when grouping by stint', () => {
+    expect(
+      errorsOf({ ...series, groupBy: 'stint', window: { kind: 'lastN', n: 3 } }),
+    ).to.have.property('groupBy');
+  });
+
+  it('allows stddev where a sum applies, not where it does not', () => {
+    expect(validateDefinition({ ...base, aggregation: 'stddev' }).ok).to.equal(true);
+    expect(
+      errorsOf({
+        source: 'car_samples',
+        field: 'position',
+        aggregation: 'stddev',
+        filter: {},
+        window: { kind: 'all' },
+      }),
+    ).to.have.property('aggregation');
+  });
+});

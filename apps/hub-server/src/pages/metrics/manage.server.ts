@@ -21,6 +21,8 @@ export interface SaveMetricPayload {
   name: string;
   description?: string;
   definition: unknown;
+  exposed?: boolean;
+  slug?: string;
 }
 
 export const serverLoaders = {
@@ -42,6 +44,8 @@ export const serverActions = {
             name: p?.name,
             description: p?.description,
             definition: p?.definition,
+            exposed: p?.exposed,
+            slug: p?.slug,
           }),
     ),
   ),

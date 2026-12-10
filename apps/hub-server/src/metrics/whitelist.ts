@@ -1,4 +1,4 @@
-import type { MetricAggregation, MetricSource } from './types.js';
+import type { MetricAggregation, MetricGroupBy, MetricSource } from './types.js';
 
 type FilterKey = 'carClass' | 'carIdx' | 'driverId' | 'stint' | 'validForPace' | 'validForFuel';
 
@@ -18,9 +18,20 @@ export interface SourceSpec {
   stintScoped: boolean;
   /** Has `t.car_idx` (the player-only telemetry series does not). */
   hasCar: boolean;
+  /** How a series over this source can be grouped. Empty: no series. */
+  seriesGroups: readonly MetricGroupBy[];
 }
 
-const ALL: readonly MetricAggregation[] = ['avg', 'min', 'max', 'sum', 'count', 'percentile'];
+const ALL: readonly MetricAggregation[] = [
+  'avg',
+  'min',
+  'max',
+  'sum',
+  'count',
+  'percentile',
+  'stddev',
+];
+// Positions, speeds, throttle, brake and fuel level: neither a sum nor a spread is meaningful.
 const NO_SUM: readonly MetricAggregation[] = ['avg', 'min', 'max', 'count', 'percentile'];
 
 export const SOURCES: Record<MetricSource, SourceSpec> = {
@@ -34,6 +45,7 @@ export const SOURCES: Record<MetricSource, SourceSpec> = {
     filters: ['carClass', 'carIdx', 'driverId', 'stint', 'validForPace', 'validForFuel'],
     stintScoped: true,
     hasCar: true,
+    seriesGroups: ['lap', 'stint'],
   },
   stints: {
     table: 'stints',
@@ -49,6 +61,7 @@ export const SOURCES: Record<MetricSource, SourceSpec> = {
     filters: ['carClass', 'carIdx', 'driverId'],
     stintScoped: false,
     hasCar: true,
+    seriesGroups: ['stint'],
   },
   pit_stops: {
     table: 'pit_stops',
@@ -60,6 +73,7 @@ export const SOURCES: Record<MetricSource, SourceSpec> = {
     filters: ['carClass', 'carIdx', 'driverId'],
     stintScoped: false,
     hasCar: true,
+    seriesGroups: [],
   },
   car_samples: {
     table: 'car_samples',
@@ -72,6 +86,7 @@ export const SOURCES: Record<MetricSource, SourceSpec> = {
     filters: ['carClass', 'carIdx', 'driverId'],
     stintScoped: false,
     hasCar: true,
+    seriesGroups: [],
   },
   telemetry_samples: {
     table: 'telemetry_samples',
@@ -85,6 +100,7 @@ export const SOURCES: Record<MetricSource, SourceSpec> = {
     filters: ['driverId'],
     stintScoped: false,
     hasCar: false,
+    seriesGroups: [],
   },
 };
 
@@ -92,4 +108,7 @@ export const SOURCE_NAMES = Object.keys(SOURCES) as MetricSource[];
 export const AGGREGATIONS: readonly MetricAggregation[] = ALL;
 
 export const MAX_LAST_N = 1000;
+export const MAX_ROLLING = 50;
+export const DEFAULT_SERIES_LIMIT = 60;
+export const MAX_SERIES_LIMIT = 200;
 export const MAX_ID_LENGTH = 200;

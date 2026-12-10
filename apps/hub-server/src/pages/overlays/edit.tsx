@@ -9,6 +9,7 @@ import type {
 import type { OverlayMeta } from '../../overlays/store.js';
 import { serverActions, serverLoaders } from './edit.server.js';
 import { FieldReference } from '../../overlays/ui/field-reference.js';
+import { MetricsPanel } from '../../overlays/ui/metrics-panel.js';
 import { FileEditor, type FileEditorActions } from '../../overlays/ui/file-editor.js';
 import { unwrap } from '../../overlays/ui/unwrap.js';
 
@@ -188,6 +189,12 @@ function Editor({ data }: { data: EditorData }) {
           id: 'fields',
           label: 'Fields',
           render: ({ insert }) => <FieldReference onInsert={insert} />,
+        },
+        {
+          id: 'metrics',
+          label: 'Metrics',
+          scroll: true,
+          render: ({ insert }) => <MetricsPanel onInsert={insert} />,
         },
         {
           id: 'settings',

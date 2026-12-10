@@ -7,7 +7,11 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 describe('createRefresher', () => {
   it('coalesces a burst of changes into one rebuild', async () => {
     let runs = 0;
-    const r = createRefresher({ run: async () => void runs++, minIntervalMs: 30, periodicMs: 10_000 });
+    const r = createRefresher({
+      run: async () => void runs++,
+      minIntervalMs: 30,
+      periodicMs: 10_000,
+    });
     for (let i = 0; i < 20; i++) r.notify('lap');
     await wait(80);
     r.stop();
@@ -16,7 +20,11 @@ describe('createRefresher', () => {
 
   it('ignores telemetry frames', async () => {
     let runs = 0;
-    const r = createRefresher({ run: async () => void runs++, minIntervalMs: 10, periodicMs: 10_000 });
+    const r = createRefresher({
+      run: async () => void runs++,
+      minIntervalMs: 10,
+      periodicMs: 10_000,
+    });
     for (let i = 0; i < 50; i++) r.notify('live');
     await wait(40);
     r.stop();
@@ -67,10 +75,33 @@ describe('createRefresher', () => {
 
   it('does nothing after stop', async () => {
     let runs = 0;
-    const r = createRefresher({ run: async () => void runs++, minIntervalMs: 10, periodicMs: 10_000 });
+    const r = createRefresher({
+      run: async () => void runs++,
+      minIntervalMs: 10,
+      periodicMs: 10_000,
+    });
     r.stop();
     r.notify('lap');
     await wait(40);
     expect(runs).to.equal(0);
+  });
+  it('reacts to its own triggers only, and a fast reason sooner than the minimum interval', async () => {
+    const at: number[] = [];
+    const r = createRefresher({
+      run: async () => void at.push(Date.now()),
+      minIntervalMs: 200,
+      periodicMs: 10_000,
+      triggers: new Set(['session']),
+      fast: { reasons: new Set(['camera']), intervalMs: 10 },
+      label: 'test',
+    });
+    r.notify('lap'); // not one of its triggers
+    await wait(40);
+    expect(at).to.have.length(0);
+    r.notify('session'); // due only after the long interval
+    r.notify('camera'); // sooner one replaces the pending one
+    await wait(60);
+    r.stop();
+    expect(at).to.have.length(1);
   });
 });

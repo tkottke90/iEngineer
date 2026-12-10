@@ -192,7 +192,7 @@ describe('buildOverlayContext', () => {
   it('maps drivers, ratings and session context', () => {
     const ctx = buildOverlayContext(fullInputs());
     expect(ctx.meta).to.include({
-      schemaVersion: 1,
+      schemaVersion: 2,
       dataVersion: 7,
       sessionActive: true,
       stale: false,

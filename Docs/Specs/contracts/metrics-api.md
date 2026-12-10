@@ -2,7 +2,7 @@
 
 **Status:** Current (metrics v1).
 **Producer:** hub (`apps/hub-server/src/metrics/`).
-**Consumers:** the `/metrics` pages, and scripts. Overlays do not consume it yet (deferred, see `Docs/Specs/configurable-metrics.md`).
+**Consumers:** the `/metrics` pages, scripts, and the overlay evaluator (metrics with `exposed: true`; see `overlay-metrics.md`).
 **Design:** `Docs/Specs/configurable-metrics.md`.
 
 Reads and writes (`POST`, `PUT`, `DELETE`) are unauthenticated and LAN-only until RBAC lands.
@@ -24,6 +24,11 @@ Reads and writes (`POST`, `PUT`, `DELETE`) are unauthenticated and LAN-only unti
     "validForFuel": null, // laps only
   },
   "window": { "kind": "all" }, // all | { "kind": "lastN", "n": 1..1000 } | { "kind": "lastStint" } (laps only)
+  // Optional, series only. Absent means a single value.
+  "shape": "series", // value | series
+  "groupBy": "lap", // lap | stint
+  "rolling": 5, // 2..50, groupBy lap only: each point aggregates laps x-4 … x
+  "limit": 60, // 1..200 (default 60): the newest points are kept
 }
 ```
 
@@ -31,6 +36,16 @@ Reads and writes (`POST`, `PUT`, `DELETE`) are unauthenticated and LAN-only unti
 - `validForPace` defaults to `true` for `laps.lap_time` when absent. Send `null` to turn the filter off.
 - A stint owns the laps completed after it opened, up to the start of the next stint, so the in lap belongs to the stint it ended. The newest stint runs to its `end_lap`, or without limit while it is open.
 - `telemetry_samples` is the player's car only: it takes `driverId`, never `carIdx`.
+
+### Series
+
+A series definition gives one point per lap or per stint instead of one value.
+
+- Available on `laps` (by `lap` or `stint`) and `stints` (by `stint`). Other sources are rejected.
+- `rolling` is allowed only with `groupBy: lap`, and not with the `lastStint` window or a `stint` filter. A series by stint takes every stint (the `all` window, no `stint` filter).
+- **Sparse.** A lap or stint with no non-null value has no point, so a pit stop leaves a gap and is never bridged. A rolling window is by lap number, not by row count, so a pit stop shortens a window or leaves no point.
+- `x` is the lap number, or the **car's** stint number (a driver target gets the stint numbers of the car, not a count of their own). A series by stint carries `driverId` on each point.
+- `partial` is true when the newest point comes from the open stint.
 
 | Source              | Fields                                              | Filters                                                                   |
 | ------------------- | --------------------------------------------------- | ------------------------------------------------------------------------- |
@@ -40,7 +55,7 @@ Reads and writes (`POST`, `PUT`, `DELETE`) are unauthenticated and LAN-only unti
 | `car_samples`       | `position`, `class_position`, `gap_to_leader`       | `carClass`, `carIdx`, `driverId`                                          |
 | `telemetry_samples` | `speed`, `throttle`, `brake`, `fuel_level`          | `driverId`                                                                |
 
-`sum` does not apply to positions, speeds, throttle, brake or fuel level.
+`sum` and `stddev` (the sample standard deviation, `stddev_samp`) do not apply to positions, speeds, throttle, brake or fuel level. `stddev` of one value is no data.
 
 ## Targets and semantics
 
@@ -65,9 +80,11 @@ A request names the session and one target. The target overrides the definition'
 | `DELETE /api/metrics/:id`                             | `204`. Built-ins are `403`.                                                                                            |
 | `POST /api/metrics/:id/clone`                         | `201` with a copy named `<name> copy`, `<name> copy 2`, …; always editable.                                            |
 
-`MetricRow` is `{ id, name, description, definition, builtin, createdAt, updatedAt }`. Names are unique, 1 to 80 characters.
+`MetricRow` is `{ id, name, description, definition, builtin, exposed, slug, createdAt, updatedAt }`. Names are unique, 1 to 80 characters.
 
-An evaluation returns:
+`exposed` offers the metric to overlays under `slug` (`metrics.<slug>`; lowercase letters, digits and underscores, starting with a letter, 40 at most; unique). `POST` and `PUT` accept `exposed` and `slug`. A slug defaults from the name when a metric is exposed without one. A metric cannot be exposed while its definition has `filter.carIdx` or `filter.driverId`: the alias supplies who it is about (error path `exposed`). A slug clash is a `conflict` on the `slug` path. Built-ins are seeded exposed with the slugs `avg_lap`, `best_lap`, `stint_avg` and `pit_time`.
+
+An evaluation of a value metric returns:
 
 | Field     | Meaning                                                           |
 | --------- | ----------------------------------------------------------------- |
@@ -75,6 +92,8 @@ An evaluation returns:
 | `samples` | The number of non-null values used.                               |
 | `partial` | The stint in progress contributed, so the value can still change. |
 | `status`  | `ok` or `no_data`.                                                |
+
+A series metric returns `{ metricId, sessionKey, target, points, partial, status }`: `points` is `[{ x, y, driverId? }]`, oldest first, and `status` is `ok` or `no_data` (no points).
 
 ## Errors
 

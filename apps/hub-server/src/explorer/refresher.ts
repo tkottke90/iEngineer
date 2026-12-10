@@ -8,9 +8,15 @@ export interface RefresherOptions {
   minIntervalMs?: number;
   /** At least one per this long while running, so gaps and the open stint keep moving. */
   periodicMs?: number;
+  /** The changes that trigger a rebuild. Defaults to laps, pit stops and session changes. */
+  triggers?: ReadonlySet<ChangeReason>;
+  /** Changes that may rebuild sooner than `minIntervalMs` (a camera cut), and how soon. */
+  fast?: { reasons: ReadonlySet<ChangeReason>; intervalMs: number };
+  /** Names the consumer in the failure log. */
+  label?: string;
 }
 
-const TRIGGERS: ReadonlySet<ChangeReason> = new Set([
+export const DEFAULT_TRIGGERS: ReadonlySet<ChangeReason> = new Set([
   'lap',
   'pit_stop',
   'session',
@@ -32,7 +38,10 @@ export function createRefresher(opts: RefresherOptions): {
   let running = false;
   let again = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let timerDue = 0;
   let stopped = false;
+  const triggers = opts.triggers ?? DEFAULT_TRIGGERS;
+  const label = opts.label ?? 'explorer';
 
   const fire = async (): Promise<void> => {
     timer = null;
@@ -46,7 +55,7 @@ export function createRefresher(opts: RefresherOptions): {
     try {
       await opts.run();
     } catch (err) {
-      logger.warn('[explorer] refresh failed', { error: String(err) });
+      logger.warn(`[${label}] refresh failed`, { error: String(err) });
     } finally {
       running = false;
       if (again && !stopped) {
@@ -56,20 +65,31 @@ export function createRefresher(opts: RefresherOptions): {
     }
   };
 
-  const schedule = (): void => {
-    if (timer || stopped) return;
-    timer = setTimeout(() => void fire(), Math.max(0, minIntervalMs - (Date.now() - lastRun)));
+  // One pending rebuild at a time; a request that is due sooner replaces a later one.
+  const schedule = (intervalMs = minIntervalMs): void => {
+    if (stopped) return;
+    const due = Math.max(Date.now(), lastRun + intervalMs);
+    if (timer) {
+      if (due >= timerDue) return;
+      clearTimeout(timer);
+    }
+    timerDue = due;
+    timer = setTimeout(() => void fire(), Math.max(0, due - Date.now()));
     timer.unref?.();
   };
 
-  const periodic = setInterval(() => {
-    if (Date.now() - lastRun >= periodicMs) schedule();
-  }, Math.max(1, Math.min(periodicMs, 1_000)));
+  const periodic = setInterval(
+    () => {
+      if (Date.now() - lastRun >= periodicMs) schedule();
+    },
+    Math.max(1, Math.min(periodicMs, 1_000)),
+  );
   periodic.unref?.();
 
   return {
     notify(reason) {
-      if (TRIGGERS.has(reason)) schedule();
+      if (opts.fast?.reasons.has(reason)) schedule(opts.fast.intervalMs);
+      else if (triggers.has(reason)) schedule();
     },
     stop() {
       stopped = true;

@@ -10,6 +10,8 @@ import {
 } from '@iracing-engineer/types';
 import type { TelemetryStoreState } from '../state/telemetry-store.js';
 import { STALE_AFTER_MS } from '../dashboard/build-dto.js';
+import type { MetricsInput } from './metrics/cache.js';
+import { buildMetricsTree } from './metrics/tree.js';
 
 export interface OverlayInputs {
   now: number;
@@ -17,6 +19,8 @@ export interface OverlayInputs {
   telemetry: Readonly<TelemetryStoreState>;
   race: RaceState;
   strategy: StrategySnapshot | null;
+  /** The overlay metric cache, or absent when metrics are not wired (tests, no session). */
+  metrics?: MetricsInput | null;
 }
 
 /** SDK sentinels (0 / negative / empty) → null. */
@@ -129,6 +133,15 @@ export function buildOverlayContext(i: OverlayInputs): OverlayContext {
             lapsOfFuel: strategy?.fuel.lapsOfFuel ?? null,
           }
         : null,
+    // Aliases only point at cars that are on the standings, so the evaluator and
+    // this tree always agree on who `player` and `camera` are.
+    metrics: i.metrics
+      ? buildMetricsTree(i.metrics, {
+          standings,
+          playerIdx: playerIdx !== null ? (views.get(playerIdx)?.carIdx ?? null) : null,
+          cameraIdx: cameraIdx !== null ? (views.get(cameraIdx)?.carIdx ?? null) : null,
+        })
+      : {},
   };
 }
 

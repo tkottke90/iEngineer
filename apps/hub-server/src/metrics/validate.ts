@@ -1,15 +1,23 @@
-import { AGGREGATIONS, MAX_ID_LENGTH, MAX_LAST_N, SOURCES, SOURCE_NAMES } from './whitelist.js';
+import {
+  AGGREGATIONS,
+  MAX_ID_LENGTH,
+  MAX_LAST_N,
+  MAX_ROLLING,
+  MAX_SERIES_LIMIT,
+  SOURCES,
+  SOURCE_NAMES,
+} from './whitelist.js';
 import type {
   MetricAggregation,
   MetricDefinition,
   MetricFilter,
+  MetricGroupBy,
   MetricSource,
   MetricWindow,
 } from './types.js';
 
 export type ValidationResult =
-  | { ok: true; def: MetricDefinition }
-  | { ok: false; errors: Record<string, string> };
+  { ok: true; def: MetricDefinition } | { ok: false; errors: Record<string, string> };
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -34,7 +42,20 @@ export function validateDefinition(input: unknown): ValidationResult {
   if (!isRecord(input)) return { ok: false, errors: { definition: 'must be an object' } };
 
   for (const k of Object.keys(input)) {
-    if (!['source', 'field', 'aggregation', 'p', 'filter', 'window'].includes(k)) {
+    if (
+      ![
+        'source',
+        'field',
+        'aggregation',
+        'p',
+        'filter',
+        'window',
+        'shape',
+        'groupBy',
+        'rolling',
+        'limit',
+      ].includes(k)
+    ) {
       errors[k] = 'unknown property';
     }
   }
@@ -75,6 +96,8 @@ export function validateDefinition(input: unknown): ValidationResult {
     errors['filter.stint'] = 'cannot be combined with the lastStint window';
   }
 
+  const series = validateSeries(input, spec, filter, window, errors);
+
   if (Object.keys(errors).length > 0 || !spec || !fieldSpec) return { ok: false, errors };
 
   // Pace metrics skip in and out laps unless the author says otherwise (explicit null).
@@ -89,7 +112,68 @@ export function validateDefinition(input: unknown): ValidationResult {
     window,
   };
   if (p !== undefined) def.p = p;
+  if (series) Object.assign(def, series);
   return { ok: true, def };
+}
+
+/**
+ * The series part of a definition (Docs/Specs/overlay-metrics.md). Returns the
+ * normalised fields, or null for a single value. Fields stay absent unless set,
+ * so a value metric round-trips unchanged.
+ */
+function validateSeries(
+  input: Record<string, unknown>,
+  spec: (typeof SOURCES)[MetricSource] | null,
+  filter: MetricFilter,
+  window: MetricWindow,
+  errors: Record<string, string>,
+): Pick<MetricDefinition, 'shape' | 'groupBy' | 'rolling' | 'limit'> | null {
+  const { shape, groupBy, rolling, limit } = input;
+  if (shape !== undefined && shape !== 'value' && shape !== 'series') {
+    errors.shape = 'must be value or series';
+    return null;
+  }
+  if (shape !== 'series') {
+    for (const k of ['groupBy', 'rolling', 'limit'] as const) {
+      if (input[k] !== undefined && input[k] !== null)
+        errors[k] = 'only valid with the series shape';
+    }
+    return null;
+  }
+
+  const out: Pick<MetricDefinition, 'shape' | 'groupBy' | 'rolling' | 'limit'> = {
+    shape: 'series',
+  };
+  if (groupBy !== 'lap' && groupBy !== 'stint') errors.groupBy = 'must be lap or stint';
+  else if (spec && !spec.seriesGroups.includes(groupBy as MetricGroupBy)) {
+    errors.groupBy = `a series by ${groupBy} is not available on ${spec.table}`;
+  } else out.groupBy = groupBy;
+
+  if (rolling !== undefined && rolling !== null) {
+    if (groupBy !== 'lap') errors.rolling = 'only valid when grouping by lap';
+    else if (
+      !Number.isInteger(rolling) ||
+      (rolling as number) < 2 ||
+      (rolling as number) > MAX_ROLLING
+    ) {
+      errors.rolling = `must be a whole number from 2 to ${MAX_ROLLING}`;
+    } else if (window.kind === 'lastStint')
+      errors.rolling = 'cannot be combined with the lastStint window';
+    else if (filter.stint != null) errors.rolling = 'cannot be combined with a stint filter';
+    else out.rolling = rolling as number;
+  }
+
+  if (limit !== undefined && limit !== null) {
+    if (!Number.isInteger(limit) || (limit as number) < 1 || (limit as number) > MAX_SERIES_LIMIT) {
+      errors.limit = `must be a whole number from 1 to ${MAX_SERIES_LIMIT}`;
+    } else out.limit = limit as number;
+  }
+
+  // A series by stint already is the stint breakdown: a window or a stint filter would only confuse it.
+  if (groupBy === 'stint' && (window.kind !== 'all' || filter.stint != null)) {
+    errors.groupBy = 'a series by stint takes every stint: use the all window and no stint filter';
+  }
+  return out;
 }
 
 function validateFilter(
@@ -189,4 +273,49 @@ export function validateName(name: unknown, description: unknown): Record<string
     }
   }
   return errors;
+}
+
+export const SLUG_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
+
+/** A template-safe key from a metric name: "Stint pace (valid)" becomes "stint_pace_valid". */
+export function slugFromName(name: string): string {
+  const s = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 40)
+    .replace(/_+$/g, '');
+  if (s === '') return 'metric';
+  return /^[a-z]/.test(s) ? s : `m_${s}`.slice(0, 40);
+}
+
+/**
+ * The row-level fields of an exposed metric. The alias supplies who a metric is
+ * about, so an exposed definition cannot name a car or a driver itself.
+ */
+export function validateExposure(
+  exposed: unknown,
+  slug: unknown,
+  def: MetricDefinition,
+  name: string,
+): { exposed: boolean; slug: string | null; errors: Record<string, string> } {
+  const errors: Record<string, string> = {};
+  if (exposed !== undefined && typeof exposed !== 'boolean')
+    errors.exposed = 'must be true or false';
+  const on = exposed === true;
+  let outSlug: string | null = null;
+  if (slug !== undefined && slug !== null && slug !== '') {
+    if (typeof slug !== 'string' || !SLUG_PATTERN.test(slug)) {
+      errors.slug =
+        'use lowercase letters, digits and underscores, starting with a letter (40 at most)';
+    } else outSlug = slug;
+  }
+  if (on) {
+    if (def.filter.carIdx != null || def.filter.driverId != null) {
+      errors.exposed =
+        'remove the car or driver filter first: overlays choose who a metric is about';
+    }
+    outSlug ??= errors.slug ? null : slugFromName(name);
+  }
+  return { exposed: on, slug: outSlug, errors };
 }

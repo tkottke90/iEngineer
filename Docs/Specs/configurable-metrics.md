@@ -19,7 +19,8 @@ Endurance teams measure drivers and cars in ways that change from race to race: 
 
 ## Non-goals
 
-- **Overlay integration.** `/o/*` reads memory only; metrics come from PostgreSQL. It needs a background evaluator, an in-memory result cache, a field in `overlay-fields.ts` and a contract change. That is a separate issue. The engine in this design is what it would call.
+- **Overlay integration.** (Now designed and in progress: `overlay-metrics.md`.)
+  Original note: `/o/*` reads memory only; metrics come from PostgreSQL. It needs a background evaluator, an in-memory result cache, a field in `overlay-fields.ts` and a contract change. That is a separate issue. The engine in this design is what it would call.
 - User-written SQL or free-form expressions.
 - Cross-session or cross-driver-history aggregation. A metric evaluates within one session.
 - Precomputing results on the ingestion path.
