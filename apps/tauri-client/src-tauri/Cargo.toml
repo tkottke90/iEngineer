@@ -47,6 +47,7 @@ windows = { version = "0.58", features = [
 
 [dev-dependencies]
 tokio = { version = "1", features = ["full", "test-util"] }
+tauri = { version = "2.0", features = ["test"] }
 
 [build-dependencies]
 tauri-build = { version = "2.0", features = [] }

@@ -1,6 +1,6 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tracing::{info, warn};
 
 use crate::iracing::sdk::IracingSDK;
@@ -27,7 +27,7 @@ fn wall_clock_hms() -> String {
     format!("{h:02}:{m:02}:{s:02}")
 }
 
-fn emit_disconnected(handle: &AppHandle) {
+fn emit_disconnected<R: Runtime>(handle: &AppHandle<R>) {
     info!("connection status → Disconnected");
     {
         let state = handle.state::<AppState>();
@@ -44,7 +44,7 @@ fn emit_disconnected(handle: &AppHandle) {
 /// to the app state and the UI. The watcher calls it when the session-info
 /// counter moves; during a replay the publisher calls it too, because at high
 /// speed it can cross a session boundary before the watcher's next tick.
-pub(crate) fn refresh_session(handle: &AppHandle, sdk: &mut IracingSDK) {
+pub(crate) fn refresh_session<R: Runtime>(handle: &AppHandle<R>, sdk: &mut IracingSDK) {
     let state = handle.state::<AppState>();
     let fields = sdk.enumerate_vars();
     *state.field_cache.lock().unwrap() = fields;
@@ -69,7 +69,7 @@ pub(crate) fn refresh_session(handle: &AppHandle, sdk: &mut IracingSDK) {
     let _ = handle.emit("iracing://session-changed", &session_info);
 }
 
-pub fn spawn_connection_watcher(handle: AppHandle) {
+pub fn spawn_connection_watcher<R: Runtime>(handle: AppHandle<R>) {
     std::thread::spawn(move || {
         let mut was_connected = false;
         let mut last_session_update: i32 = -1;

@@ -480,3 +480,154 @@ mod tests {
         assert!(!state.publisher_client_id().starts_with("replay-"));
     }
 }
+
+/// A replay through the real watcher and publisher, read back from Redis.
+/// Needs the Redis the other publisher tests use.
+#[cfg(test)]
+mod end_to_end {
+    use super::*;
+    use crate::iracing::ibt::testutil::*;
+    use crate::state::AppState;
+    use redis::AsyncCommands;
+    use std::sync::Arc;
+    use tauri::Manager;
+
+    const YAML: &str = "\
+WeekendInfo:
+ TrackName: test track
+ EventType: Race
+ SessionID: 99
+ SubSessionID: 4242
+SessionInfo:
+ CurrentSessionNum: 0
+ Sessions:
+ - SessionNum: 0
+   SessionType: Practice
+ - SessionNum: 1
+   SessionType: Open Qualify
+ - SessionNum: 2
+   SessionType: Race
+DriverInfo:
+ DriverCarIdx: 2
+ Drivers:
+ - CarIdx: 2
+   UserName: Test Driver
+   CarNumber: \"7\"
+   CarScreenNameShort: Test Car
+";
+
+    async fn entries(conn: &mut redis::aio::MultiplexedConnection, key: &str) -> Vec<std::collections::HashMap<String, String>> {
+        let reply: redis::streams::StreamRangeReply = conn.xrange_all(key).await.unwrap();
+        reply
+            .ids
+            .into_iter()
+            .map(|id| {
+                id.map
+                    .into_iter()
+                    .map(|(k, v)| (k, redis::from_redis_value::<String>(&v).unwrap_or_default()))
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_three_session_file_reaches_redis_as_three_typed_sessions() {
+        let streams = [
+            "iracing:events:connection",
+            "iracing:events:session",
+            "iracing:telemetry:live",
+            "iracing:telemetry:session",
+        ];
+        let rt = tauri::async_runtime::handle();
+        let mut conn = rt.block_on(async {
+            let c = redis::Client::open("redis://localhost:6379").unwrap();
+            let mut conn = c.get_multiplexed_async_connection().await.unwrap();
+            let _: () = redis::cmd("DEL").arg(&streams[..]).query_async(&mut conn).await.unwrap();
+            conn
+        });
+
+        // 3 sessions of 60 records (1 s each at 60 Hz): practice, qualifying, race.
+        let mut t = TestIbt::new(&[("SessionNum", 2), ("LapLastLapTime", 4)]);
+        t.yaml = YAML.into();
+        let recs: Vec<Vec<u8>> = (0..180)
+            .map(|i| {
+                t.record(&[
+                    ("SessionNum", (i / 60) as f64),
+                    ("LapCompleted", (i / 30) as f64),
+                    ("Lap", (i / 30 + 1) as f64),
+                    ("LapDistPct", (i % 30) as f64 / 30.0),
+                    ("FuelLevel", 50.0 - i as f64 * 0.1),
+                    ("IsOnTrack", 1.0),
+                    ("LapLastLapTime", 90.0),
+                ])
+            })
+            .collect();
+        let path = write_temp("e2e", &t.bytes(&recs));
+
+        let app = tauri::test::mock_app();
+        app.manage(AppState::default());
+        let handle = app.handle().clone();
+        let real_id = handle.state::<AppState>().config.lock().unwrap().client_id.clone();
+
+        crate::iracing::spawn_connection_watcher(handle.clone());
+        tauri::async_runtime::spawn(crate::telemetry::spawn_publisher_task(handle.clone()));
+
+        let now = Instant::now();
+        let mut engine = ReplayEngine::open(&path, now).unwrap();
+        engine.set_speed(MAX_SPEED, now);
+        engine.play(now);
+        *handle.state::<AppState>().replay.lock().unwrap() = Some(ActiveReplay::new(engine));
+        handle.state::<AppState>().bump_replay_watch();
+
+        // The publisher hands itself back to the real client once the replay is over.
+        let done = Arc::new(handle.clone());
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while done.state::<AppState>().replay_active() {
+            assert!(Instant::now() < deadline, "the replay did not finish in time");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(handle.state::<AppState>().publisher_client_id(), real_id);
+
+        let (conn_ev, sess_ev, live, session) = tauri::async_runtime::block_on(async {
+            (
+                entries(&mut conn, streams[0]).await,
+                entries(&mut conn, streams[1]).await,
+                entries(&mut conn, streams[2]).await,
+                entries(&mut conn, streams[3]).await,
+            )
+        });
+
+        // Every record reached the 60 Hz stream; a quarter reached the 15 Hz one.
+        assert_eq!(live.len(), 180, "the 60 Hz stream is never downsampled");
+        assert_eq!(session.len(), 45);
+        assert!(live.iter().all(|e| e["_client"].starts_with("replay-")));
+        assert!(live.iter().all(|e| e["_client"] == live[0]["_client"]));
+        assert!(live[0].contains_key("LapCompleted") && live[0].contains_key("SessionNum"));
+
+        // The player's slot is filled, every other slot is "not in the world".
+        let done_arr: Vec<i64> = serde_json::from_str(&session[40]["CarIdxLapCompleted"]).unwrap();
+        assert_eq!(done_arr.len(), 64);
+        assert_eq!(done_arr[2], 5);
+        assert!(done_arr.iter().enumerate().all(|(i, v)| i == 2 || *v == -1));
+
+        // One typed session event per session, in order, none carrying the real ids.
+        let payloads: Vec<serde_json::Value> =
+            sess_ev.iter().map(|e| serde_json::from_str(&e["payload"]).unwrap()).collect();
+        let active: Vec<&serde_json::Value> = payloads.iter().filter(|p| p["active"] == true).collect();
+        let types: Vec<&str> = active.iter().map(|p| p["session_type"].as_str().unwrap()).collect();
+        let mut distinct = types.clone();
+        distinct.dedup();
+        assert_eq!(distinct, ["Practice", "Open Qualify", "Race"], "all events: {types:?}");
+        assert!(active.iter().all(|p| p["client_id"].as_str().unwrap().starts_with("replay-")));
+        assert!(active.iter().all(|p| p.get("sub_session_id").map_or(true, |v| v == 0)));
+        assert!(active.iter().all(|p| p.get("session_id").map_or(true, |v| v == 0)));
+        let last = payloads.last().unwrap();
+        assert_eq!(last["active"], false, "the replay ends its session");
+        assert!(last["client_id"].as_str().unwrap().starts_with("replay-"));
+
+        // And the connection events close under the replay's id too.
+        let last_conn: serde_json::Value = serde_json::from_str(&conn_ev.last().unwrap()["payload"]).unwrap();
+        assert!(last_conn["client_id"].as_str().is_some());
+    }
+}

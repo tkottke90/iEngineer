@@ -3,7 +3,7 @@ use std::sync::atomic::Ordering;
 use std::sync::LazyLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tracing::{info, warn};
 
 use crate::contracts::events::{
@@ -324,8 +324,8 @@ pub async fn publish_snapshot(
 
 // ── Publisher task ────────────────────────────────────────────────────────────
 
-fn set_status(
-    handle: &AppHandle,
+fn set_status<R: Runtime>(
+    handle: &AppHandle<R>,
     state: &str,
     url: &str,
     attempt: u32,
@@ -356,8 +356,8 @@ struct TickState {
 /// Publish one snapshot: a session event if the session changed, the live
 /// entry, and every fourth call the session-rate entry. `Err` means a Redis
 /// write failed and the caller should reconnect.
-async fn publish_tick(
-    handle: &AppHandle,
+async fn publish_tick<R: Runtime>(
+    handle: &AppHandle<R>,
     publisher: &mut RedisPublisher,
     tick: &mut TickState,
     mut sdk: IracingSDK,
@@ -461,7 +461,7 @@ async fn publish_tick(
 /// When a replay has stopped, finished or failed, and its end-of-session
 /// events have been published under its id, remove it so the publisher returns
 /// to the real client id. Returns true when it did.
-fn finish_replay_if_over(handle: &AppHandle) -> bool {
+fn finish_replay_if_over<R: Runtime>(handle: &AppHandle<R>) -> bool {
     let state = handle.state::<AppState>();
     let ended = {
         let Ok(mut slot) = state.replay.lock() else { return false };
@@ -476,7 +476,7 @@ fn finish_replay_if_over(handle: &AppHandle) -> bool {
     true
 }
 
-pub async fn spawn_publisher_task(handle: AppHandle) {
+pub async fn spawn_publisher_task<R: Runtime>(handle: AppHandle<R>) {
     let mut backoff = Duration::from_millis(100);
     let max_backoff = Duration::from_secs(8);
     let mut attempt = 0u32;

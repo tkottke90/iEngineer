@@ -273,7 +273,7 @@ mod tests {
 
 /// Stop the running replay. `why` is set when the cause is not the user. The
 /// publisher removes it once its end-of-session events are out.
-pub(crate) fn stop_replay_with(app: &tauri::AppHandle, why: Option<String>) {
+pub(crate) fn stop_replay_with<R: tauri::Runtime>(app: &tauri::AppHandle<R>, why: Option<String>) {
     let state = app.state::<AppState>();
     let Ok(mut slot) = state.replay.lock() else { return };
     if let Some(active) = slot.as_mut() {
@@ -285,7 +285,7 @@ pub(crate) fn stop_replay_with(app: &tauri::AppHandle, why: Option<String>) {
 }
 
 /// Remember how a replay ended so the UI can show it after the replay is gone.
-pub(crate) fn record_replay_outcome(app: &tauri::AppHandle, ended: &crate::replay::ActiveReplay) {
+pub(crate) fn record_replay_outcome<R: tauri::Runtime>(app: &tauri::AppHandle<R>, ended: &crate::replay::ActiveReplay) {
     if let Ok(mut slot) = app.state::<AppState>().replay_outcome.lock() {
         *slot = Some(crate::replay::ReplayOutcome {
             file_name: ended.engine.file_name().to_string(),
