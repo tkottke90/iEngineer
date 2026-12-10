@@ -30,6 +30,14 @@ tracing-appender = "0.2"
 anyhow = "1"
 uuid = { version = "1", features = ["v4"] }
 
+# Native file picker for the replay import. The dialog plugin is built on rfd but
+# pulls a newer tauri than this lockfile; rfd alone does not.
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+rfd = { version = "0.15", default-features = false }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rfd = { version = "0.15", default-features = false, features = ["gtk3"] }
+
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.58", features = [
   "Win32_System_Memory",
@@ -39,6 +47,7 @@ windows = { version = "0.58", features = [
 
 [dev-dependencies]
 tokio = { version = "1", features = ["full", "test-util"] }
+tauri = { version = "2.0", features = ["test"] }
 
 [build-dependencies]
 tauri-build = { version = "2.0", features = [] }

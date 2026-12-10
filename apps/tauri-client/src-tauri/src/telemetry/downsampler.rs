@@ -1,5 +1,6 @@
 const SESSION_DIVISOR: u64 = 4; // 60 Hz / 4 = 15 Hz
 
+#[derive(Default)]
 pub struct Downsampler {
     tick: u64,
 }

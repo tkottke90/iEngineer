@@ -268,3 +268,136 @@ mod tests {
         assert_eq!(check_redis("not a url".into()).await, Ok(false));
     }
 }
+
+// ── Replay ────────────────────────────────────────────────────────────────────
+
+/// Stop the running replay. `why` is set when the cause is not the user. The
+/// publisher removes it once its end-of-session events are out.
+pub(crate) fn stop_replay_with<R: tauri::Runtime>(app: &tauri::AppHandle<R>, why: Option<String>) {
+    let state = app.state::<AppState>();
+    let Ok(mut slot) = state.replay.lock() else { return };
+    if let Some(active) = slot.as_mut() {
+        match why {
+            Some(why) => active.fail(why),
+            None => active.engine.stop(),
+        }
+    }
+}
+
+/// Remember how a replay ended so the UI can show it after the replay is gone.
+pub(crate) fn record_replay_outcome<R: tauri::Runtime>(app: &tauri::AppHandle<R>, ended: &crate::replay::ActiveReplay) {
+    if let Ok(mut slot) = app.state::<AppState>().replay_outcome.lock() {
+        *slot = Some(crate::replay::ReplayOutcome {
+            file_name: ended.engine.file_name().to_string(),
+            error: ended.error.clone(),
+        });
+    }
+}
+
+/// Open the native file picker for an `.ibt`. `None` when the user cancels.
+#[tauri::command]
+pub async fn replay_pick_file() -> Result<Option<String>, String> {
+    let picked = rfd::AsyncFileDialog::new()
+        .set_title("Choose an iRacing telemetry file")
+        .add_filter("iRacing telemetry", &["ibt"])
+        .pick_file()
+        .await;
+    Ok(picked.map(|f| f.path().to_string_lossy().into_owned()))
+}
+
+/// Check a file and describe it without publishing anything.
+#[tauri::command]
+pub async fn replay_inspect(path: String) -> Result<crate::replay::ReplaySummary, String> {
+    let engine = crate::replay::ReplayEngine::open(std::path::Path::new(&path), std::time::Instant::now())
+        .map_err(|e| e.to_string())?;
+    Ok(engine.summary().clone())
+}
+
+/// Start publishing a replay. The file is validated before anything is published.
+#[tauri::command]
+pub async fn replay_start(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    use crate::replay::{ActiveReplay, ReplayEngine};
+    if crate::replay::source::live_connected() {
+        return Err("iRacing is running. Close it or wait for the session to end before replaying a file.".into());
+    }
+    let now = std::time::Instant::now();
+    let mut engine = ReplayEngine::open(std::path::Path::new(&path), now).map_err(|e| e.to_string())?;
+    engine.play(now);
+
+    let state = app.state::<AppState>();
+    {
+        let mut slot = state.replay.lock().map_err(|e| e.to_string())?;
+        if slot.is_some() {
+            return Err("A replay is already running. Stop it first.".into());
+        }
+        *slot = Some(ActiveReplay::new(engine));
+    }
+    if let Ok(mut outcome) = state.replay_outcome.lock() {
+        *outcome = None;
+    }
+    state.bump_replay_watch();
+    info!("replay started: {path}");
+    emit_replay_status(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn replay_play(app: tauri::AppHandle) -> Result<(), String> {
+    with_replay(&app, |e| e.play(std::time::Instant::now()))
+}
+
+#[tauri::command]
+pub async fn replay_pause(app: tauri::AppHandle) -> Result<(), String> {
+    with_replay(&app, |e| e.pause())
+}
+
+#[tauri::command]
+pub async fn replay_set_speed(app: tauri::AppHandle, speed: f64) -> Result<(), String> {
+    with_replay(&app, |e| e.set_speed(speed, std::time::Instant::now()))
+}
+
+#[tauri::command]
+pub async fn replay_stop(app: tauri::AppHandle) -> Result<(), String> {
+    stop_replay_with(&app, None);
+    emit_replay_status(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn get_replay_status(state: State<'_, AppState>) -> Result<crate::replay::ReplayStatus, String> {
+    Ok(crate::replay::ReplayStatus::build(&state))
+}
+
+fn with_replay(
+    app: &tauri::AppHandle,
+    f: impl FnOnce(&mut crate::replay::ReplayEngine),
+) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    {
+        let mut slot = state.replay.lock().map_err(|e| e.to_string())?;
+        let active = slot.as_mut().ok_or("No replay is running.")?;
+        f(&mut active.engine);
+    }
+    emit_replay_status(app);
+    Ok(())
+}
+
+pub(crate) fn emit_replay_status(app: &tauri::AppHandle) {
+    use tauri::Emitter;
+    let _ = app.emit("replay://status", crate::replay::ReplayStatus::build(&app.state::<AppState>()));
+}
+
+/// Push the replay status to the UI about four times a second, only when it
+/// changed (the position moves while playing).
+pub async fn spawn_replay_status_loop(app: tauri::AppHandle) {
+    let mut last: Option<crate::replay::ReplayStatus> = None;
+    let mut ticker = tokio::time::interval(std::time::Duration::from_millis(250));
+    loop {
+        ticker.tick().await;
+        let now = crate::replay::ReplayStatus::build(&app.state::<AppState>());
+        if last.as_ref() != Some(&now) {
+            emit_replay_status(&app);
+            last = Some(now);
+        }
+    }
+}

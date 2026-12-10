@@ -31,7 +31,7 @@ XADD iracing:telemetry:live MAXLEN ~ 3600 * _ts 1733400000123 Speed 42.37 Gear 4
 | `<SdkName>` | The iRacing variable name **exactly as the SDK names it** (PascalCase, e.g. `FuelLevel`, `CarIdxLapCompleted`, `LapDeltaToBestLap`) |
 | Numbers | Decimal string (`"42.37"`, `"-1"`) |
 | Booleans | `"true"` / `"false"` |
-| Arrays (`CarIdx*`) | JSON array string (`"[0.12,0.45]"`) |
+| Arrays (`CarIdx*`) | JSON array string (`"[0.12,0.45]"`). Boolean arrays (`CarIdxOnPitRoad`) are `0`/`1` elements (`"[0,1,0]"`), never `"true"`/`"false"`. |
 | Unavailable value | Empty string `""`. Consumers MUST treat it as missing, not as 0. |
 
 Consumers must decode by SDK name. Hub code converts to its own camelCase domain types in one place (`apps/hub-server/src/telemetry/decode.ts`). The test injectors in `scripts/` write this same encoding.
@@ -111,6 +111,7 @@ It is emitted whenever iRacing's session-info update counter changes, which can 
 - **v1.3 addition (additive):** `client_id` on both event payloads, the publishing client's id. Every event of a client carries it, including the inactive one.
 - When `active` is false, the payload is exactly `{ "active": false, "ts": …, "client_id": … }`.
 - `player_car_name` is the player's car (`DriverCarIdx`), not `Drivers[0]`.
+- `session_type` is the type of the session that is running (`Practice`, `Open Qualify`, `Race`, ...), taken from `SessionInfo.Sessions[]` for the live `SessionNum`. It falls back to the event type (`WeekendInfo.EventType`), then `unknown`. Clients before 2026-12 sent the event type only, so a practice or qualifying session in a race weekend read "Race".
 - `car_number` is a string. Leading zeros are significant to iRacing (`"007"` is not `"7"`).
 - Camera group numbers are only valid for the current session. Never hard-code them.
 - `fuel_max_ltr × max_fuel_pct` is the usable tank capacity.

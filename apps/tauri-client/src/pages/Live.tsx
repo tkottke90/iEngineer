@@ -7,6 +7,7 @@ import type { ClientInfo } from '../generated/ClientInfo.js';
 import type { ConnectionStatus } from '../generated/ConnectionStatus.js';
 import type { DebugSnapshot } from '../generated/DebugSnapshot.js';
 import type { PublisherStatus } from '../generated/PublisherStatus.js';
+import type { ReplayStatus } from '../generated/ReplayStatus.js';
 import type { SessionInfo } from '../generated/SessionInfo.js';
 
 const fmt = (v: number | null | undefined, digits = 1, unit = '') =>
@@ -42,12 +43,14 @@ export function Live() {
   const [publisher, setPublisher] = useState<PublisherStatus | null>(null);
   const [client, setClient] = useState<ClientInfo | null>(null);
   const [cameraEnabled, setCameraEnabled] = useState(false);
+  const [replay, setReplay] = useState<ReplayStatus | null>(null);
 
   useEffect(() => {
     invoke<ConnectionStatus>('get_iracing_status').then(setStatus).catch(console.error);
     invoke<SessionInfo | null>('get_session_data').then(setSession).catch(console.error);
     invoke<PublisherStatus>('get_publisher_status').then(setPublisher).catch(console.error);
     invoke<ClientInfo>('get_client_info').then(setClient).catch(console.error);
+    invoke<ReplayStatus | null>('get_replay_status').then(setReplay).catch(console.error);
     invoke<AppConfig | null>('get_config')
       .then((c) => setCameraEnabled(c?.camera_control_enabled ?? false))
       .catch(console.error);
@@ -77,6 +80,9 @@ export function Live() {
         await listen<PublisherStatus>('redis://publisher-status', (e) => {
           if (!cancelled) setPublisher(e.payload);
         }),
+        await listen<ReplayStatus>('replay://status', (e) => {
+          if (!cancelled) setReplay(e.payload);
+        }),
         await listen<DebugSnapshot>('telemetry:debug-snapshot', (e) => {
           if (cancelled) return;
           setSnapshot(e.payload);
@@ -98,6 +104,20 @@ export function Live() {
   return (
     <section class="live">
       <h2>Live</h2>
+      {replay && replay.state !== 'idle' && (
+        <p
+          data-testid="replay-banner"
+          style={{
+            background: '#78350f',
+            color: '#fde68a',
+            padding: '0.4rem 0.6rem',
+            borderRadius: 4,
+          }}
+        >
+          Replaying {replay.summary?.fileName ?? 'a file'} — this is recorded data, not a live
+          session.
+        </p>
+      )}
       <p>
         <Pill ok={status === 'Connected'} label={`iRacing: ${status}`} />
         <Pill
