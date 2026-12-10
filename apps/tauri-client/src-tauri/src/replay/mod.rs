@@ -10,6 +10,9 @@ pub mod source;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
 use crate::iracing::ibt::{read_scalar, IbtError, IbtFile, IbtVar};
 use crate::iracing::sdk::IracingSDK;
 use crate::iracing::session_yaml::parse_session_info;
@@ -36,6 +39,65 @@ pub enum PlayState {
 pub struct DueRecord {
     pub data: Vec<u8>,
     pub session_update: i32,
+}
+
+/// What an `.ibt` file is, shown before the user commits to publishing it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "apps/tauri-client/src/generated/")]
+#[serde(rename_all = "camelCase")]
+pub struct ReplaySummary {
+    pub file_name: String,
+    pub track_name: String,
+    pub car_name: String,
+    /// The type of the session the file starts in.
+    pub session_type: String,
+    pub duration_s: f64,
+    pub tick_rate: u32,
+    #[ts(type = "number")]
+    pub records: u64,
+    /// Variables the hub reads that this file lacks; their fields are absent from the replay.
+    pub missing_useful: Vec<String>,
+}
+
+/// Replay state for the UI. `idle` means no replay; after one ends, `error`
+/// says why when it was not the user.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "apps/tauri-client/src/generated/")]
+#[serde(rename_all = "camelCase")]
+pub struct ReplayStatus {
+    /// "idle" | "playing" | "paused" | "finished" | "stopped"
+    pub state: String,
+    pub summary: Option<ReplaySummary>,
+    pub position_s: f64,
+    pub duration_s: f64,
+    pub speed: f64,
+    pub error: Option<String>,
+}
+
+impl ReplayStatus {
+    pub fn build(state: &crate::state::AppState) -> Self {
+        if let Ok(slot) = state.replay.lock() {
+            if let Some(active) = slot.as_ref() {
+                let e = &active.engine;
+                let name = match e.state() {
+                    PlayState::Playing => "playing",
+                    PlayState::Paused => "paused",
+                    PlayState::Finished => "finished",
+                    PlayState::Stopped => "stopped",
+                };
+                return Self {
+                    state: name.into(),
+                    summary: Some(e.summary().clone()),
+                    position_s: e.position_s(),
+                    duration_s: e.duration_s(),
+                    speed: e.speed(),
+                    error: active.error.clone(),
+                };
+            }
+        }
+        let error = state.replay_outcome.lock().ok().and_then(|o| o.as_ref().and_then(|o| o.error.clone()));
+        Self { state: "idle".into(), summary: None, position_s: 0.0, duration_s: 0.0, speed: 1.0, error }
+    }
 }
 
 /// The replay in progress, held in `AppState` from start until the publisher
@@ -73,6 +135,7 @@ pub struct ReplayOutcome {
 }
 
 pub struct ReplayEngine {
+    summary: ReplaySummary,
     ibt: IbtFile,
     image: ReplayImage,
     session_num: Option<IbtVar>,
@@ -110,7 +173,18 @@ impl ReplayEngine {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
+        let summary = ReplaySummary {
+            file_name: file_name.clone(),
+            track_name: info.track_name.clone(),
+            car_name: info.car_name.clone(),
+            session_type: info.session_type.clone(),
+            duration_s: ibt.records as f64 / ibt.tick_rate() as f64,
+            tick_rate: ibt.tick_rate(),
+            records: ibt.records,
+            missing_useful: ibt.missing_useful(),
+        };
         Ok(Self {
+            summary,
             ibt,
             image,
             session_num,
@@ -123,6 +197,10 @@ impl ReplayEngine {
             session_update: 1,
             last_session_num,
         })
+    }
+
+    pub fn summary(&self) -> &ReplaySummary {
+        &self.summary
     }
 
     pub fn file_name(&self) -> &str {
@@ -359,5 +437,46 @@ mod tests {
     fn a_bad_file_is_refused_before_anything_starts() {
         let path = write_temp("bad", b"not an ibt at all, just some text ".repeat(20).as_slice());
         assert!(matches!(ReplayEngine::open(&path, Instant::now()), Err(IbtError::NotAnIbt)));
+    }
+
+    #[test]
+    fn the_summary_describes_the_file() {
+        let e = ReplayEngine::open(&file("summary", 120, |_| 0.0), Instant::now()).unwrap();
+        let sum = e.summary();
+        assert_eq!(sum.file_name, "t.ibt");
+        assert_eq!(sum.track_name, "test track");
+        assert_eq!((sum.records, sum.tick_rate), (120, 60));
+        assert!((sum.duration_s - 2.0).abs() < 1e-9);
+        assert!(sum.missing_useful.contains(&"PitSvFlags".to_string()));
+        assert!(!sum.missing_useful.contains(&"SessionNum".to_string()));
+    }
+
+    #[test]
+    fn status_follows_the_replay_and_remembers_how_it_ended() {
+        let state = crate::state::AppState::default();
+        assert_eq!(ReplayStatus::build(&state).state, "idle");
+
+        let t0 = Instant::now();
+        let mut engine = ReplayEngine::open(&file("status", 120, |_| 0.0), t0).unwrap();
+        engine.play(t0);
+        *state.replay.lock().unwrap() = Some(ActiveReplay::new(engine));
+        let status = ReplayStatus::build(&state);
+        assert_eq!(status.state, "playing");
+        assert_eq!(status.summary.as_ref().unwrap().file_name, "t.ibt");
+        assert!(state.replay_active());
+        assert!(state.publisher_client_id().starts_with("replay-"));
+
+        state.replay.lock().unwrap().as_mut().unwrap().fail("iRacing started");
+        let status = ReplayStatus::build(&state);
+        assert_eq!((status.state.as_str(), status.error.as_deref()), ("stopped", Some("iRacing started")));
+
+        // Once wound down, the outcome keeps the reason for the UI.
+        let ended = state.replay.lock().unwrap().take().unwrap();
+        *state.replay_outcome.lock().unwrap() =
+            Some(ReplayOutcome { file_name: "t.ibt".into(), error: ended.error.clone() });
+        let status = ReplayStatus::build(&state);
+        assert_eq!((status.state.as_str(), status.error.as_deref()), ("idle", Some("iRacing started")));
+        assert!(!state.replay_active());
+        assert!(!state.publisher_client_id().starts_with("replay-"));
     }
 }

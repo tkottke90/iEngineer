@@ -29,6 +29,14 @@ pub fn run() {
             get_debug_snapshot,
             get_publisher_status,
             get_client_info,
+            replay_pick_file,
+            replay_inspect,
+            replay_start,
+            replay_play,
+            replay_pause,
+            replay_set_speed,
+            replay_stop,
+            get_replay_status,
         ])
         .setup(|app| {
             // Logging first so every later task logs to stdout and the on-disk
@@ -60,6 +68,7 @@ pub fn run() {
 
             iracing::spawn_connection_watcher(app.handle().clone());
             tauri::async_runtime::spawn(telemetry::spawn_publisher_task(app.handle().clone()));
+            tauri::async_runtime::spawn(commands::spawn_replay_status_loop(app.handle().clone()));
             tauri::async_runtime::spawn(telemetry::debug_snapshot::spawn_debug_loop(
                 app.handle().clone(),
             ));
