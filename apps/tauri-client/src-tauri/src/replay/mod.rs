@@ -5,6 +5,7 @@
 //! come due, because the 60 Hz stream is never downsampled.
 
 pub mod image;
+pub mod source;
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -26,6 +27,8 @@ pub enum PlayState {
     Playing,
     Paused,
     Finished,
+    /// Stopped by the user, or by an error (see `ActiveReplay::error`).
+    Stopped,
 }
 
 /// One file record that has come due, with the session-info update counter it
@@ -33,6 +36,40 @@ pub enum PlayState {
 pub struct DueRecord {
     pub data: Vec<u8>,
     pub session_update: i32,
+}
+
+/// The replay in progress, held in `AppState` from start until the publisher
+/// has sent the end-of-session events.
+pub struct ActiveReplay {
+    pub engine: ReplayEngine,
+    /// The id this replay publishes under, so it never mixes with the real client's data.
+    pub client_id: String,
+    /// Why the replay stopped, when it was not the user.
+    pub error: Option<String>,
+}
+
+impl ActiveReplay {
+    pub fn new(engine: ReplayEngine) -> Self {
+        Self { engine, client_id: format!("replay-{}", uuid::Uuid::new_v4()), error: None }
+    }
+
+    /// Whether the watcher and publisher should still treat this as a live source.
+    pub fn running(&self) -> bool {
+        matches!(self.engine.state(), PlayState::Playing | PlayState::Paused)
+    }
+
+    pub fn fail(&mut self, why: impl Into<String>) {
+        self.error = Some(why.into());
+        self.engine.stop();
+    }
+}
+
+/// How the last replay ended, for the UI after the replay itself is gone.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReplayOutcome {
+    pub file_name: String,
+    /// Set when it stopped for a reason other than the user.
+    pub error: Option<String>,
 }
 
 pub struct ReplayEngine {
@@ -121,6 +158,11 @@ impl ReplayEngine {
             self.last_advance = now;
             self.state = PlayState::Playing;
         }
+    }
+
+    pub fn stop(&mut self) {
+        self.state = PlayState::Stopped;
+        self.carry = 0.0;
     }
 
     pub fn pause(&mut self) {

@@ -144,6 +144,37 @@ pub struct AppState {
     /// The driver is in the car (`IsOnTrack`), written by the publisher on every
     /// tick. Camera presence and the camera guard read it.
     pub in_car: std::sync::atomic::AtomicBool,
+    /// The `.ibt` replay in progress, if any. While it is set, the watcher and
+    /// publisher read it instead of iRacing's shared memory.
+    pub replay: Mutex<Option<crate::replay::ActiveReplay>>,
+    /// Bumped when a replay starts or is cleared, so the publisher reconnects
+    /// under the right client id.
+    pub replay_watch_tx: watch::Sender<u64>,
+    _replay_watch_rx: watch::Receiver<u64>,
+    /// How the most recent replay ended; cleared when the next one starts.
+    pub replay_outcome: Mutex<Option<crate::replay::ReplayOutcome>>,
+}
+
+impl AppState {
+    /// A replay is in progress, or has ended and is still being wound down.
+    pub fn replay_active(&self) -> bool {
+        self.replay.lock().map(|r| r.is_some()).unwrap_or(false)
+    }
+
+    /// The id the publisher stamps on its entries: the replay's while one is
+    /// active, otherwise the persisted client id.
+    pub fn publisher_client_id(&self) -> String {
+        if let Ok(r) = self.replay.lock() {
+            if let Some(active) = r.as_ref() {
+                return active.client_id.clone();
+            }
+        }
+        self.config.lock().map(|c| c.client_id.clone()).unwrap_or_default()
+    }
+
+    pub fn bump_replay_watch(&self) {
+        self.replay_watch_tx.send_modify(|n| *n += 1);
+    }
 }
 
 impl Default for AppState {
@@ -151,6 +182,7 @@ impl Default for AppState {
         let (iracing_tx, iracing_rx) = watch::channel(ConnectionStatus::Disconnected);
         let (session_tx, session_rx) = watch::channel(None);
         let (redis_url_tx, redis_url_rx) = watch::channel(AppConfig::default().redis_url);
+        let (replay_tx, replay_rx) = watch::channel(0u64);
         Self {
             config: Mutex::new(AppConfig::default()),
             field_cache: Mutex::new(Vec::new()),
@@ -165,6 +197,10 @@ impl Default for AppState {
             debug: std::sync::Arc::new(Default::default()),
             publisher_status: Mutex::new(PublisherStatus::default()),
             in_car: std::sync::atomic::AtomicBool::new(false),
+            replay: Mutex::new(None),
+            replay_watch_tx: replay_tx,
+            _replay_watch_rx: replay_rx,
+            replay_outcome: Mutex::new(None),
         }
     }
 }

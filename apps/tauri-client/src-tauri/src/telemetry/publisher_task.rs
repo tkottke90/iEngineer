@@ -11,6 +11,8 @@ use crate::contracts::events::{
     SESSION_EVENT_STREAM,
 };
 use crate::iracing::sdk::IracingSDK;
+use crate::iracing::watcher::refresh_session;
+use crate::replay::source::{self, Due};
 use crate::iracing::types::{ConnectionStatus, SessionInfo, TelemetryField, TelemetryValue};
 use crate::state::{AppState, PublisherStatus};
 use crate::telemetry::downsampler::Downsampler;
@@ -342,17 +344,151 @@ fn set_status(
     let _ = handle.emit("redis://publisher-status", status);
 }
 
+/// Per-connection publishing state that lives across ticks.
+#[derive(Default)]
+struct TickState {
+    downsampler: Downsampler,
+    was_suppressed: bool,
+    gate: InCarGate,
+    last_sdk_session_update: Option<i32>,
+}
+
+/// Publish one snapshot: a session event if the session changed, the live
+/// entry, and every fourth call the session-rate entry. `Err` means a Redis
+/// write failed and the caller should reconnect.
+async fn publish_tick(
+    handle: &AppHandle,
+    publisher: &mut RedisPublisher,
+    tick: &mut TickState,
+    mut sdk: IracingSDK,
+) -> Result<(), ()> {
+    if !sdk.is_connected() {
+        return Ok(());
+    }
+
+    // T015: counter-based session change detection
+    let session_update = sdk.session_info_update();
+    if tick.last_sdk_session_update != Some(session_update) {
+        tick.last_sdk_session_update = Some(session_update);
+        // A replay can cross a session boundary within one tick's batch, before
+        // the watcher has looked, so read the new session here rather than publish the old one.
+        if handle.state::<AppState>().replay_active() {
+            refresh_session(handle, &mut sdk);
+        }
+        let current_session = handle.state::<AppState>().current_session.lock().unwrap().clone();
+        let payload = session_event_payload(&current_session, publisher.client_id());
+        match serde_json::to_string(&payload) {
+            Ok(json) => {
+                if let Err(e) = publisher.publish_event(SESSION_EVENT_STREAM, &json).await {
+                    warn!("redis publish session event error: {}", e);
+                    return Err(());
+                }
+            }
+            Err(e) => warn!("session event serialization error: {}", e),
+        }
+    }
+
+    // Read field cache
+    sdk.populate_var_offsets();
+    let fields = sdk.enumerate_vars();
+    let on_track = is_on_track(&fields);
+    let car_open = tick.gate.update(on_track, std::time::Instant::now());
+    let field_open = holds_field_lease();
+    handle
+        .state::<AppState>()
+        .in_car
+        .store(on_track == Some(true), Ordering::Relaxed);
+
+    // T020: session suppression gate
+    let current_session = handle.state::<AppState>().current_session.lock().unwrap().clone();
+    if update_suppression(&mut tick.was_suppressed, current_session.is_some()) {
+        info!("telemetry publish suppressed — no active session");
+        return Ok(());
+    }
+    if tick.was_suppressed {
+        return Ok(());
+    }
+
+    // Build live + session-rate vecs
+    let ts_str = unix_ms().to_string();
+    let client_str = publisher.client_id().to_string();
+    let mut live_fields: Vec<(String, String)> = vec![
+        ("_ts".to_string(), ts_str.clone()),
+        ("_client".to_string(), client_str.clone()),
+    ];
+    let mut session_fields: Vec<(String, String)> = vec![
+        ("_ts".to_string(), ts_str),
+        ("_client".to_string(), client_str),
+    ];
+
+    for f in &fields {
+        let allowed = match scope_of(&f.name) {
+            Scope::Client => true,
+            Scope::Car => car_open,
+            Scope::Field => field_open,
+        };
+        if !allowed {
+            continue;
+        }
+        let val = telemetry_value_to_string(&f.value);
+        if SESSION_RATE_FIELDS.contains(f.name.as_str()) {
+            session_fields.push((f.name.clone(), val));
+        } else {
+            live_fields.push((f.name.clone(), val));
+        }
+    }
+
+    // T019: publish live at 60 Hz
+    let live_refs: Vec<(&str, &str)> =
+        live_fields.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    if let Err(e) = publisher.publish_live(live_refs).await {
+        warn!("redis publish_live error: {}", e);
+        return Err(());
+    }
+
+    // T023: publish session-rate at 15 Hz (every 4th tick)
+    if tick.downsampler.should_emit_session() {
+        let sess_refs: Vec<(&str, &str)> =
+            session_fields.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+        if let Err(e) = publisher.publish_session(sess_refs).await {
+            warn!("redis publish_session error: {}", e);
+            return Err(());
+        }
+    }
+    Ok(())
+}
+
+/// When a replay has stopped, finished or failed, and its end-of-session
+/// events have been published under its id, remove it so the publisher returns
+/// to the real client id. Returns true when it did.
+fn finish_replay_if_over(handle: &AppHandle) -> bool {
+    let state = handle.state::<AppState>();
+    let ended = {
+        let Ok(mut slot) = state.replay.lock() else { return false };
+        match slot.as_ref() {
+            Some(active) if !active.running() => slot.take(),
+            _ => None,
+        }
+    };
+    let Some(ended) = ended else { return false };
+    crate::commands::record_replay_outcome(handle, &ended);
+    state.bump_replay_watch();
+    true
+}
+
 pub async fn spawn_publisher_task(handle: AppHandle) {
     let mut backoff = Duration::from_millis(100);
     let max_backoff = Duration::from_secs(8);
     let mut attempt = 0u32;
     let mut url_rx = handle.state::<AppState>().redis_url_watch_tx.subscribe();
+    let mut replay_rx = handle.state::<AppState>().replay_watch_tx.subscribe();
     let mut last_error: Option<String> = None;
 
     loop {
         // Read the URL fresh on each (re)connect; mark the watch as seen so only
         // a change saved after this point triggers a reconnect.
         url_rx.borrow_and_update();
+        replay_rx.borrow_and_update();
         let url = {
             let state = handle.state::<AppState>();
             let guard = state.config.lock().unwrap();
@@ -360,13 +496,8 @@ pub async fn spawn_publisher_task(handle: AppHandle) {
         };
         set_status(&handle, "connecting", &url, attempt, last_error.clone());
 
-        let client_id = handle
-            .state::<AppState>()
-            .config
-            .lock()
-            .unwrap()
-            .client_id
-            .clone();
+        // The replay's own id while one is active, so its entries never mix with this client's.
+        let client_id = handle.state::<AppState>().publisher_client_id();
         let mut publisher = match RedisPublisher::new(&url, client_id).await {
             Ok(p) => {
                 info!("redis publisher connected: {}", url);
@@ -418,10 +549,7 @@ pub async fn spawn_publisher_task(handle: AppHandle) {
         // ── Inner loop ────────────────────────────────────────────────────────
         let mut status_rx = handle.state::<AppState>().iracing_status.subscribe();
         let mut interval = tokio::time::interval(Duration::from_millis(16));
-        let mut downsampler = Downsampler::new();
-        let mut was_suppressed = false;
-        let mut gate = InCarGate::default();
-        let mut last_sdk_session_update: i32 = -1;
+        let mut tick = TickState::default();
 
         'inner: loop {
             tokio::select! {
@@ -432,96 +560,18 @@ pub async fn spawn_publisher_task(handle: AppHandle) {
                         continue 'inner;
                     }
 
-                    // Open a fresh SDK snapshot (Windows only; no-op on Linux CI)
-                    let mut sdk = match IracingSDK::open() {
-                        Ok(s) => s,
-                        Err(_) => continue 'inner,
+                    // Live: one fresh shared-memory snapshot (Windows only; no-op on Linux CI).
+                    // Replay: every record that has come due since the last tick.
+                    let due = source::due_for_publisher(&handle.state::<AppState>(), std::time::Instant::now());
+                    let snapshots = match due {
+                        Due::Live => match IracingSDK::open() {
+                            Ok(s) => vec![s],
+                            Err(_) => continue 'inner,
+                        },
+                        Due::Replay(snapshots) => snapshots,
                     };
-                    if !sdk.is_connected() {
-                        continue 'inner;
-                    }
-
-                    // T015: counter-based session change detection
-                    let session_update = sdk.session_info_update();
-                    if session_update != last_sdk_session_update {
-                        last_sdk_session_update = session_update;
-                        let current_session = handle.state::<AppState>().current_session.lock().unwrap().clone();
-                        let payload = session_event_payload(&current_session, publisher.client_id());
-                        match serde_json::to_string(&payload) {
-                            Ok(json) => {
-                                if let Err(e) = publisher.publish_event(SESSION_EVENT_STREAM, &json).await {
-                                    warn!("redis publish session event error: {}", e);
-                                    break 'inner;
-                                }
-                            }
-                            Err(e) => warn!("session event serialization error: {}", e),
-                        }
-                    }
-
-                    // Read field cache
-                    sdk.populate_var_offsets();
-                    let fields = sdk.enumerate_vars();
-                    let on_track = is_on_track(&fields);
-                    let car_open = gate.update(on_track, std::time::Instant::now());
-                    let field_open = holds_field_lease();
-                    handle
-                        .state::<AppState>()
-                        .in_car
-                        .store(on_track == Some(true), Ordering::Relaxed);
-
-                    // T020: session suppression gate
-                    let current_session = handle.state::<AppState>().current_session.lock().unwrap().clone();
-                    if update_suppression(&mut was_suppressed, current_session.is_some()) {
-                        info!("telemetry publish suppressed — no active session");
-                        continue 'inner;
-                    }
-                    if was_suppressed {
-                        continue 'inner;
-                    }
-
-                    // Build live + session-rate vecs
-                    let ts_str = unix_ms().to_string();
-                    let client_str = publisher.client_id().to_string();
-                    let mut live_fields: Vec<(String, String)> = vec![
-                        ("_ts".to_string(), ts_str.clone()),
-                        ("_client".to_string(), client_str.clone()),
-                    ];
-                    let mut session_fields: Vec<(String, String)> = vec![
-                        ("_ts".to_string(), ts_str),
-                        ("_client".to_string(), client_str),
-                    ];
-
-                    for f in &fields {
-                        let allowed = match scope_of(&f.name) {
-                            Scope::Client => true,
-                            Scope::Car => car_open,
-                            Scope::Field => field_open,
-                        };
-                        if !allowed {
-                            continue;
-                        }
-                        let val = telemetry_value_to_string(&f.value);
-                        if SESSION_RATE_FIELDS.contains(f.name.as_str()) {
-                            session_fields.push((f.name.clone(), val));
-                        } else {
-                            live_fields.push((f.name.clone(), val));
-                        }
-                    }
-
-                    // T019: publish live at 60 Hz
-                    let live_refs: Vec<(&str, &str)> =
-                        live_fields.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
-                    if let Err(e) = publisher.publish_live(live_refs).await {
-                        warn!("redis publish_live error: {}", e);
-                        break 'inner;
-                    }
-
-                    // T023: publish session-rate at 15 Hz (every 4th tick)
-                    if downsampler.should_emit_session() {
-                        let sess_refs: Vec<(&str, &str)> =
-                            session_fields.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
-                        if let Err(e) = publisher.publish_session(sess_refs).await {
-                            warn!("redis publish_session error: {}", e);
+                    for sdk in snapshots {
+                        if publish_tick(&handle, &mut publisher, &mut tick, sdk).await.is_err() {
                             break 'inner;
                         }
                     }
@@ -530,6 +580,12 @@ pub async fn spawn_publisher_task(handle: AppHandle) {
                 changed = url_rx.changed() => {
                     if changed.is_err() { return; }
                     info!("redis url changed — reconnecting publisher");
+                    break 'inner;
+                }
+
+                changed = replay_rx.changed() => {
+                    if changed.is_err() { return; }
+                    info!("replay started or ended — reconnecting publisher under the right client id");
                     break 'inner;
                 }
 
@@ -547,6 +603,11 @@ pub async fn spawn_publisher_task(handle: AppHandle) {
                             let current_session = handle.state::<AppState>().current_session.lock().unwrap().clone();
                             if let Err(e) = publish_snapshot(&mut publisher, &new_status, &current_session, reason).await {
                                 warn!("redis publish_snapshot error: {}", e);
+                                break 'inner;
+                            }
+                            // The replay's end-of-session events are out under its id; now hand
+                            // the publisher back to the real client.
+                            if finish_replay_if_over(&handle) {
                                 break 'inner;
                             }
                         }

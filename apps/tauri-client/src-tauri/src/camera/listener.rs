@@ -132,7 +132,9 @@ fn handle_message(app: &AppHandle, raw: &str) -> Option<CameraAck> {
         .map(|c| (c.client_id.clone(), c.camera_control_enabled, c.camera_refuse_while_driving))
         .unwrap_or_default();
     let in_car = state.in_car.load(std::sync::atomic::Ordering::Relaxed);
-    let iracing_connected = matches!(*state.iracing_status.borrow(), ConnectionStatus::Connected);
+    // A replay is not iRacing, so a camera command is answered "no active iRacing session".
+    let iracing_connected = !state.replay_active()
+        && matches!(*state.iracing_status.borrow(), ConnectionStatus::Connected);
     let session = state.current_session.lock().ok().and_then(|s| s.clone());
     let decision = decide(
         raw,

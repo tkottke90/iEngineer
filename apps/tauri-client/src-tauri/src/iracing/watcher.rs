@@ -4,6 +4,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tracing::{info, warn};
 
 use crate::iracing::sdk::IracingSDK;
+use crate::replay::source;
 use crate::iracing::session_yaml::parse_session_info;
 use crate::iracing::types::{ConnectionStatus, SessionInfo};
 use crate::state::AppState;
@@ -39,6 +40,35 @@ fn emit_disconnected(handle: &AppHandle) {
     let _ = handle.emit("iracing://session-changed", Option::<SessionInfo>::None);
 }
 
+/// Re-read the field list and session YAML from `sdk` and publish the result
+/// to the app state and the UI. The watcher calls it when the session-info
+/// counter moves; during a replay the publisher calls it too, because at high
+/// speed it can cross a session boundary before the watcher's next tick.
+pub(crate) fn refresh_session(handle: &AppHandle, sdk: &mut IracingSDK) {
+    let state = handle.state::<AppState>();
+    let fields = sdk.enumerate_vars();
+    *state.field_cache.lock().unwrap() = fields;
+
+    // enumerate_vars filled the offsets, so SessionNum is readable here.
+    let session_num = sdk.read_var_int("SessionNum");
+    let replaying = state.replay_active();
+    let session_info = sdk.read_session_info().map(|yaml| {
+        let mut info = parse_session_info(&yaml, wall_clock_hms(), session_num);
+        if replaying {
+            // Zero ids make the hub key every replay as a new `local-<ts>` session.
+            info.session_id = 0;
+            info.sub_session_id = 0;
+        }
+        info!("session changed: {} @ {}", info.session_type, info.track_name);
+        info
+    });
+    {
+        *state.current_session.lock().unwrap() = session_info.clone();
+        let _ = state.session_watch_tx.send(session_info.clone());
+    }
+    let _ = handle.emit("iracing://session-changed", &session_info);
+}
+
 pub fn spawn_connection_watcher(handle: AppHandle) {
     std::thread::spawn(move || {
         let mut was_connected = false;
@@ -51,10 +81,14 @@ pub fn spawn_connection_watcher(handle: AppHandle) {
 
             let is_connection_poll_tick = tick % CONNECT_EVERY_N_TICKS == 0;
 
+            if is_connection_poll_tick && handle.state::<AppState>().replay_active() && source::live_connected() {
+                crate::commands::stop_replay_with(&handle, Some("iRacing started, so the replay was stopped.".into()));
+            }
+
             // Open SDK to get a fresh snapshot of shared memory.
             // On Windows this is ~4 syscalls + 1 MB copy; negligible for a dev tool.
             // On non-Windows open() always fails, so we just log + skip below.
-            let sdk = match IracingSDK::open() {
+            let sdk = match source::open_for_watcher(&handle.state::<AppState>()) {
                 Ok(s) => s,
                 Err(e) => {
                     if is_connection_poll_tick {
@@ -97,28 +131,7 @@ pub fn spawn_connection_watcher(handle: AppHandle) {
                 last_session_update = session_update;
 
                 let mut sdk_mut = sdk;
-                let fields = sdk_mut.enumerate_vars();
-                {
-                    let state = handle.state::<AppState>();
-                    *state.field_cache.lock().unwrap() = fields;
-                }
-
-                // enumerate_vars filled the offsets, so SessionNum is readable here.
-                let session_num = sdk_mut.read_var_int("SessionNum");
-                let session_info = sdk_mut.read_session_info().map(|yaml| {
-                    let info = parse_session_info(&yaml, wall_clock_hms(), session_num);
-                    info!(
-                        "session changed: {} @ {}",
-                        info.session_type, info.track_name
-                    );
-                    info
-                });
-                {
-                    let state = handle.state::<AppState>();
-                    *state.current_session.lock().unwrap() = session_info.clone();
-                    let _ = state.session_watch_tx.send(session_info.clone());
-                }
-                let _ = handle.emit("iracing://session-changed", &session_info);
+                refresh_session(&handle, &mut sdk_mut);
                 continue; // skip tick this iteration — session change is higher priority
             }
 

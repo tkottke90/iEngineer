@@ -54,9 +54,11 @@ async fn start_presence(app: AppHandle, url: String) -> anyhow::Result<JoinHandl
                     .lock()
                     .map(|c| (c.client_id.clone(), c.camera_control_enabled))
                     .unwrap_or_default();
-                let connected =
-                    matches!(*state.iracing_status.borrow(), ConnectionStatus::Connected);
-                let in_car = state.in_car.load(Ordering::Relaxed);
+                // A replay is not iRacing: this client must not look like a driver in a car.
+                let replaying = state.replay_active();
+                let connected = !replaying
+                    && matches!(*state.iracing_status.borrow(), ConnectionStatus::Connected);
+                let in_car = !replaying && state.in_car.load(Ordering::Relaxed);
                 (
                     presence_key(&client_id),
                     presence_payload(&client_id, connected, camera_enabled, in_car, unix_ms()),
