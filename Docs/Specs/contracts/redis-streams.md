@@ -31,7 +31,7 @@ XADD iracing:telemetry:live MAXLEN ~ 3600 * _ts 1733400000123 Speed 42.37 Gear 4
 | `<SdkName>` | The iRacing variable name **exactly as the SDK names it** (PascalCase, e.g. `FuelLevel`, `CarIdxLapCompleted`, `LapDeltaToBestLap`) |
 | Numbers | Decimal string (`"42.37"`, `"-1"`) |
 | Booleans | `"true"` / `"false"` |
-| Arrays (`CarIdx*`) | JSON array string (`"[0.12,0.45]"`) |
+| Arrays (`CarIdx*`) | JSON array string (`"[0.12,0.45]"`). Boolean arrays (`CarIdxOnPitRoad`) are `0`/`1` elements (`"[0,1,0]"`), never `"true"`/`"false"`. |
 | Unavailable value | Empty string `""`. Consumers MUST treat it as missing, not as 0. |
 
 Consumers must decode by SDK name. Hub code converts to its own camelCase domain types in one place (`apps/hub-server/src/telemetry/decode.ts`). The test injectors in `scripts/` write this same encoding.
