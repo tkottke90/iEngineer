@@ -55,7 +55,7 @@ function driverFields(prefix: string): OverlayField[] {
 
 export const OVERLAY_FIELDS: readonly OverlayField[] = [
   f('meta', 'object', false, 'About this data snapshot'),
-  f('meta.schemaVersion', 'number', false, 'Field catalogue version', 1),
+  f('meta.schemaVersion', 'number', false, 'Field catalogue version', 2),
   f('meta.dataVersion', 'number', false, 'Increments whenever the data changes', 1042),
   f(
     'meta.generatedAt',
@@ -113,4 +113,13 @@ export const OVERLAY_FIELDS: readonly OverlayField[] = [
   f('fuel.pct', 'number', true, 'Fuel as percent of tank', 70.2),
   f('fuel.perLap', 'number', true, 'Average litres per lap', 2.2),
   f('fuel.lapsOfFuel', 'number', true, 'Laps the current fuel lasts', 14.4),
+
+  // The paths below `metrics` come from the metrics a user offers to overlays,
+  // so they are not listed here: see the "Metrics" section of the contract.
+  f(
+    'metrics',
+    'object',
+    false,
+    'Metrics offered to overlays: metrics.<slug>.<alias> (empty when none)',
+  ),
 ];

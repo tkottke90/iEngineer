@@ -1,0 +1,111 @@
+import type { MetricDefinition } from '../../metrics/types.js';
+import { SOURCES } from '../../metrics/whitelist.js';
+
+/**
+ * Aliases say who a metric is about (Docs/Specs/overlay-metrics.md). They are
+ * resolved from live standings and the occupancy of each car, never stored.
+ */
+export const CAR_ALIASES = [
+  'player',
+  'camera',
+  'ahead',
+  'behind',
+  'leader',
+  'classLeader',
+] as const;
+export const DRIVER_ALIASES = ['current', 'cameraDriver'] as const;
+export type CarAlias = (typeof CAR_ALIASES)[number];
+export type DriverAlias = (typeof DRIVER_ALIASES)[number];
+export type Alias = CarAlias | DriverAlias;
+
+/** The plural alias: every driver of the player's car. */
+export const TEAMMATES = 'teammates';
+
+export type AliasTarget = { kind: 'car'; id: number } | { kind: 'driver'; id: string };
+
+export const targetKey = (t: AliasTarget): string => `${t.kind}|${t.id}`;
+
+export interface StandingRow {
+  carIdx: number;
+  position: number | null;
+  classPosition: number | null;
+  className: string | null;
+}
+
+export interface AliasContext {
+  standings: readonly StandingRow[];
+  playerIdx: number | null;
+  cameraIdx: number | null;
+  /** The driver in a car now, or null. */
+  occupant: (carIdx: number) => string | null;
+}
+
+/** Cars with an overall position, in order. A car without one is skipped. */
+function ranked(standings: readonly StandingRow[]): StandingRow[] {
+  return standings
+    .filter((s) => s.position !== null)
+    .sort((a, b) => a.position! - b.position! || a.carIdx - b.carIdx);
+}
+
+export function resolveCars(ctx: AliasContext): Record<CarAlias, number | null> {
+  const order = ranked(ctx.standings);
+  const at = ctx.playerIdx === null ? -1 : order.findIndex((s) => s.carIdx === ctx.playerIdx);
+  const me = at >= 0 ? order[at] : null;
+  const classCars = me?.className ? order.filter((s) => s.className === me.className) : [];
+  const classLeader = classCars
+    .filter((s) => s.classPosition !== null)
+    .sort((a, b) => a.classPosition! - b.classPosition!)[0];
+  return {
+    player: ctx.playerIdx,
+    camera: ctx.cameraIdx,
+    ahead: at > 0 ? order[at - 1].carIdx : null,
+    behind: at >= 0 && at < order.length - 1 ? order[at + 1].carIdx : null,
+    leader: order[0]?.carIdx ?? null,
+    classLeader: classLeader?.carIdx ?? null,
+  };
+}
+
+/**
+ * The target of every car and driver alias for one metric. A source without a
+ * car (the player's telemetry) cannot take a car target, so the player's alias
+ * becomes the driver in the player's car and other car aliases have nobody.
+ */
+export function resolveTargets(
+  ctx: AliasContext,
+  def: Pick<MetricDefinition, 'source'>,
+): Record<Alias, AliasTarget | null> {
+  const cars = resolveCars(ctx);
+  const driverOf = (carIdx: number | null): AliasTarget | null => {
+    if (carIdx === null) return null;
+    const id = ctx.occupant(carIdx);
+    return id === null ? null : { kind: 'driver', id };
+  };
+  const hasCar = SOURCES[def.source].hasCar;
+  const car = (alias: CarAlias): AliasTarget | null => {
+    const idx = cars[alias];
+    if (idx === null) return null;
+    if (hasCar) return { kind: 'car', id: idx };
+    return alias === 'player' ? driverOf(idx) : null;
+  };
+  return {
+    player: car('player'),
+    camera: car('camera'),
+    ahead: car('ahead'),
+    behind: car('behind'),
+    leader: car('leader'),
+    classLeader: car('classLeader'),
+    current: driverOf(cars.player),
+    cameraDriver: driverOf(cars.camera),
+  };
+}
+
+/** Cars within `radius` overall positions of the player, kept warm so an overtake never shows `pending`. */
+export function neighbourCars(ctx: AliasContext, radius = 2): number[] {
+  const order = ranked(ctx.standings);
+  const at = ctx.playerIdx === null ? -1 : order.findIndex((s) => s.carIdx === ctx.playerIdx);
+  if (at < 0) return [];
+  return order
+    .slice(Math.max(0, at - radius), at + radius + 1)
+    .map((s) => s.carIdx)
+    .filter((i) => i !== ctx.playerIdx);
+}

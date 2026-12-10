@@ -364,4 +364,17 @@ describe('HubPipeline (wire format → session → analysis → persistence)', (
       expect(store.getTelemetryState().clients.has('legacy')).to.equal(true);
     });
   });
+
+  it('notifies camera only when the car on camera changes', async () => {
+    const live = (cam: number) =>
+      pipeline.onLive(
+        wire({ _ts: 1, SessionTime: 1, SessionNum: 0, PlayerCarIdx: 0, CamCarIdx: cam }),
+      );
+    await live(3);
+    await live(3);
+    expect(notified.filter((r) => r === 'camera')).to.have.length(0);
+    await live(5);
+    await live(5);
+    expect(notified.filter((r) => r === 'camera')).to.have.length(1);
+  });
 });

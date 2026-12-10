@@ -2,7 +2,11 @@ import {
   OVERLAY_SCHEMA_VERSION,
   type DriverView,
   type OverlayContext,
+  type OverlayMetricEntry,
+  type OverlayMetrics,
 } from '@iracing-engineer/types';
+import { CAR_ALIASES, DRIVER_ALIASES, TEAMMATES } from './metrics/aliases.js';
+import { exposedMetrics, type ExposedMetric } from './metrics/cache.js';
 
 const NAMES = [
   ['Jane Driver', 'Driver, J', 'Wrong Side Up'],
@@ -18,7 +22,11 @@ const NAMES = [
  * running. Values drift with `tick` (one step per second) so previews animate.
  * Every catalogue field is non-null here; a test enforces that.
  */
-export function sampleContext(tick: number, now = Date.now()): OverlayContext {
+export function sampleContext(
+  tick: number,
+  now = Date.now(),
+  exposed: readonly ExposedMetric[] = exposedMetrics(),
+): OverlayContext {
   const wobble = (base: number, amp: number, phase = 0) =>
     Math.round((base + amp * Math.sin(tick / 3 + phase)) * 1000) / 1000;
   const lap = 14 + Math.floor(tick / 90);
@@ -93,5 +101,84 @@ export function sampleContext(tick: number, now = Date.now()): OverlayContext {
       perLap: 2.21,
       lapsOfFuel: Math.max(0, (42 - tick * 0.04) / 2.21),
     },
+    metrics: sampleMetrics(tick, exposed),
   };
+}
+
+/** A plausible size for a metric, so a sample value looks like the real thing. */
+function baseFor(m: ExposedMetric): number {
+  const d = m.definition;
+  if (d.aggregation === 'count') return 12;
+  if (d.aggregation === 'stddev') return 0.3;
+  switch (d.field) {
+    case 'lap_time':
+      return 92.4;
+    case 'fuel_used':
+      return 2.3;
+    case 'laps':
+      return 26;
+    case 'duration':
+      return 3000;
+    case 'duration_s':
+      return 32;
+    case 'fuel_added':
+      return 55;
+    case 'position':
+    case 'class_position':
+      return 3;
+    case 'gap_to_leader':
+      return 12;
+    case 'speed':
+      return 190;
+    case 'throttle':
+    case 'brake':
+      return 0.5;
+    default:
+      return 40;
+  }
+}
+
+const SAMPLE_TEAMMATES = [
+  ['841653', 'Jane Driver'],
+  ['902114', 'Alex Rivera'],
+  ['775530', 'Sam Okafor'],
+] as const;
+
+/**
+ * Deterministic sample of the metrics tree for every exposed metric, so a
+ * template under construction renders before any session exists. Values drift
+ * with `tick` and differ per alias, like real ones would.
+ */
+export function sampleMetrics(tick: number, exposed: readonly ExposedMetric[]): OverlayMetrics {
+  const out: OverlayMetrics = {};
+  for (const m of exposed) {
+    const base = baseFor(m);
+    const entry = (salt: number): OverlayMetricEntry => {
+      const wob = (i: number, amp: number) =>
+        Math.round((base + amp * Math.sin((tick + i * 7) / 5 + salt)) * 1000) / 1000;
+      if (m.definition.shape === 'series') {
+        const byStint = m.definition.groupBy === 'stint';
+        const n = byStint ? 6 : 12;
+        const first = byStint ? 1 : 3 + Math.floor(tick / 90);
+        return {
+          points: Array.from({ length: n }, (_, i) => ({
+            x: first + i,
+            y: wob(i, base * 0.01) - i * base * 0.0006,
+            ...(byStint ? { driverId: SAMPLE_TEAMMATES[i % 3][0] } : {}),
+          })),
+          partial: true,
+          status: 'ok',
+        };
+      }
+      return { value: wob(0, base * 0.01), samples: 8, partial: false, status: 'ok' };
+    };
+    const node: OverlayMetrics[string] = {};
+    [...CAR_ALIASES, ...DRIVER_ALIASES].forEach((a, i) => (node[a] = entry(i)));
+    node[TEAMMATES] = SAMPLE_TEAMMATES.map(([id, name], i) => ({
+      ...entry(10 + i),
+      driver: { id, name },
+    }));
+    out[m.slug] = node;
+  }
+  return out;
 }

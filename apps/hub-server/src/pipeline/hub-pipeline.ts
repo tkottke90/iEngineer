@@ -29,7 +29,15 @@ const LEGACY_CLIENT = 'legacy';
 const CLIENT_STALE_MS = 5_000;
 
 /** Why the pipeline asks the realtime layer to push an update. */
-export type ChangeReason = 'live' | 'session' | 'session_event' | 'connection' | 'lap' | 'pit_stop';
+export type ChangeReason =
+  | 'live'
+  | 'session'
+  | 'session_event'
+  | 'connection'
+  | 'lap'
+  | 'pit_stop'
+  /** The camera moved to another car (from telemetry, not from a command). */
+  | 'camera';
 
 export interface HubPipelineDeps {
   commandConn: Redis;
@@ -59,6 +67,7 @@ export class HubPipeline {
   readonly liveProcessor: LiveProcessor;
   readonly cars: CarTracker;
   private readonly checkpoints: CheckpointStore;
+  private lastCamCarIdx: number | null | undefined;
   private lastCheckpointAt = 0;
   private checkpointDue = false;
   /** Laps and pit-stop laps `StrategyEngine` wrote for the player's car this session. */
@@ -125,6 +134,15 @@ export class HubPipeline {
     this.liveProcessor.onFrame(frame);
     this.cars.onLive(frame, receivedAt);
     this.deps.notify?.('live');
+    this.noteCamera(frame.camCarIdx);
+  }
+
+  /** Pushes `camera` when the car on camera changes (not on the first frame). */
+  private noteCamera(camCarIdx: number | null | undefined): void {
+    const idx = camCarIdx ?? null;
+    const changed = this.lastCamCarIdx !== undefined && this.lastCamCarIdx !== idx;
+    this.lastCamCarIdx = idx;
+    if (changed) this.deps.notify?.('camera');
   }
 
   async onSession(payload: string): Promise<void> {

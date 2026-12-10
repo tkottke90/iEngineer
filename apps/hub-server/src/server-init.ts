@@ -20,6 +20,8 @@ import { OverlayStore } from './overlays/store.js';
 import { seedOverlays } from './overlays/seed.js';
 import { seedBuiltins } from './metrics/store.js';
 import { startExplorer } from './explorer/runner.js';
+import { metricsInput } from './overlays/metrics/cache.js';
+import { startOverlayMetrics } from './overlays/metrics/evaluator.js';
 import { DRIVER_TAG_SEED } from './overlays/static-assets.js';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -64,6 +66,7 @@ export async function startPipeline(): Promise<void> {
     telemetry: getTelemetryState(),
     race: getSnapshot(),
     strategy: pipeline.strategy.snapshot(),
+    metrics: metricsInput((carIdx) => pipeline.cars.occupantId(carIdx)),
   }));
 
   const overlays = new OverlayStore(getPool());
@@ -80,6 +83,24 @@ export async function startPipeline(): Promise<void> {
 
   const explorer = startExplorer();
   listeners.add(explorer.notify);
+
+  // Metrics offered to overlays: evaluated in the background into memory, so
+  // `/o/*` never queries PostgreSQL. It reads the same standings the overlay
+  // context holds, and redraws live overlays when a rebuild lands.
+  const overlayMetrics = startOverlayMetrics({
+    sessionKey: () => getTelemetryState().sessionKey ?? null,
+    aliases: () => {
+      const ctx = overlayFeed.current().context;
+      return {
+        standings: ctx.standings,
+        playerIdx: ctx.player?.carIdx ?? null,
+        cameraIdx: ctx.camera.driver?.carIdx ?? null,
+      };
+    },
+    occupant: (carIdx) => pipeline.cars.occupantId(carIdx),
+    bump: () => overlayFeed.bump(),
+  });
+  listeners.add(overlayMetrics.notify);
 
   const camera = new CameraService(commandConn, commandConn.duplicate(), {
     sessionInfo: () => getTelemetryState().sessionInfo,
@@ -177,6 +198,7 @@ export async function startPipeline(): Promise<void> {
     clearInterval(retention);
     notifier.stop();
     await explorer.stop();
+    overlayMetrics.stop();
     camera.stop();
     await persistence.stop().catch(() => {});
     await closePool().catch(() => {});

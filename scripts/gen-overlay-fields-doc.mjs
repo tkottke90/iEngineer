@@ -64,6 +64,12 @@ const body = [
   '',
   table(driverRows),
   '',
+  '### Metrics',
+  '',
+  'Metrics marked "expose to overlays" appear at `metrics.<slug>.<alias>`. The slugs come from the metric definitions, so they are not listed above. Car aliases: `player`, `camera`, `ahead`, `behind`, `leader`, `classLeader`. Driver aliases: `current`, `cameraDriver`. `teammates` is a list of `{ driver: { id, name }, ... }`.',
+  '',
+  'A value metric is `{ status, value, display, unit, samples, partial }`; a series metric is `{ status, points: [{ x, y, driverId? }], partial }`. `status` is `ok`, `no_data`, `pending` or `stale`. `no_data` has a null value (never 0). Guard before comparing: `{% if metrics.avg_lap.player.value and metrics.avg_lap.ahead.value %}{{ metrics.avg_lap.player.value - metrics.avg_lap.ahead.value }}{% endif %}`.',
+  '',
   END,
 ].join('\n');
 
