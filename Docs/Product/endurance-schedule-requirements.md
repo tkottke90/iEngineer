@@ -18,7 +18,9 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - **Spotter**: a team member assisting the current driver. A turn can have zero, one or several.
 - **Fair share**: the minimum laps a driver must drive to meet the iRacing driver-change requirement:
   `Fair Share = CEILING((Total Team Laps / Driver Count) * 0.25)`.
-  Total Team Laps is the laps the team's car completes by the end of the race, so it is not known until then. During the race the system works with laps so far and a projected final total.
+  Total Team Laps is the laps the team's car completes by the end of the race, so it is not known until then. During the race the system uses the projected lap total.
+  Driver Count is the number of drivers the team has registered in the session, because that is what the game measures the team against.
+- **Projected lap total**: `current lap count + (remaining session time / average lap time)`. Before any laps are completed, the planned lap time stands in for the average lap time.
 - **Planned lap time**: the single estimated lap time entered when planning. One value per race.
 - **Working lap time**: the lap time the system derives from observed laps during the race.
 - **Availability**: when a member can drive or spot. It is **hard** (cannot) or **soft** (prefers not).
@@ -29,7 +31,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - R2. Each member must be able to be linked to a Discord identity.
 - R3. A member's hard and soft availability windows must be recordable and editable at any time, including during the race.
 - R4. Availability must apply to both driving and spotting.
-- R5. Each member must be able to set their own alert lead time, in the same place they set their availability.
+- R5. Each member must be able to set their own alert lead time, in the same place they set their availability. The default is 10 minutes.
 
 ## 4. Planning
 
@@ -40,7 +42,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - P5. The planned finish time must be derived from the race duration, not entered. The final turn is whatever remains.
 - P6. A spotter must never be the driver of the same turn. No other spotter rule is enforced.
 - P7. A turn's spotter slot may be empty.
-- P8. Fairness must be measured in laps. The system must convert planned time to laps using the planned lap time.
+- P8. Fairness must be measured in laps. The system must convert planned time to laps using the planned lap time. For planning, the projected lap total is the race duration divided by the planned lap time.
 
 ## 5. Generating and checking plans
 
@@ -69,7 +71,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - T1. Once linked, the system must record each stint's start and end, and which driver was in the car, from telemetry.
 - T2. The system must show the car's current driver, and must show "unconfirmed" when the driver is not yet known.
 - T3. The system must record, per driver, laps driven.
-- T4. The system must determine, for each driver, how their laps driven stand against the fair share, both now and as projected for the end of the race.
+- T4. The system must compute the fair share itself, using the formula in section 2, the session's registered driver count and the projected lap total. The result must match how the game measures the team. The system must show, for each driver, how their laps driven stand against it, both now and as projected for the end of the race.
 - T5. Spotters must be recorded by manual confirmation. The confirmation must be quick enough to make during a race.
 - T6. Any stint boundary, driver or spotter must be correctable by hand. A correction must override telemetry and be marked as manual.
 - T7. Recorded actuals must be kept as facts. They must not be changed by undo or by restoring a snapshot.
@@ -110,16 +112,16 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 
 ## 12. Alerts
 
-- N1. Alerts must be delivered as messages in a Discord channel.
+- N1. The system must integrate with Discord as a bot, and deliver alerts as messages in a Discord channel.
 - N2. Alerts must address the affected member by their Discord identity.
-- N3. The system must alert a member before their turn as driver. The lead time is each member's own setting (R5).
+- N3. The system must alert a member before their turn as driver. The lead time is each member's own setting (R5), 10 minutes by default.
 - N4. The system must alert the next driver when the car is about to enter the pits for a handover.
 - N5. The system must alert every affected member when a change to the plan alters their assignment.
 - N6. The system must alert when a driver is not on course to reach the fair share.
 - N7. The system must alert when a turn has no spotter, if the team has asked for spotters on that turn.
 - N8. A forecast change smaller than a threshold must not generate a new alert. The threshold is a setting, and its default is 10 minutes.
 - N9. The system does not escalate an unanswered alert. The team handles that itself.
-- N10. An alert that asks someone to act must carry an acknowledge button. The system must record who pressed it and when, and show the acknowledgement to the team.
+- N10. An alert that asks someone to act must carry an acknowledge button. The system must record who pressed it and when, and show the acknowledgement to the team. Only the addressed member's press counts as an acknowledgement.
 
 ## 13. Time
 
@@ -136,8 +138,5 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 
 These are unresolved. Each needs an answer before this document is final.
 
-1. **Driver Count in the fair share.** Is it the roster size, the drivers who have driven so far, or the team's registered driver count in the session? Each gives a different number. Also, how the final Total Team Laps is projected during the race.
-2. **Telemetry source of the requirement.** Whether `DCDriversSoFar` and `DCLapStatus` carry the fair share or its status, or the system computes it from laps itself, is not verified. Check a recorded team session.
-3. **Restart (requirement T9).** I read "restarted session" as telemetry stopping and resuming in the same iRacing session, for example after a sim, client or hub restart. Confirm.
-4. **Default alert lead time.** Each driver sets their own. The default is not set. The 10-minute default you gave applies to N8, the forecast-change threshold. Confirm that reading.
-5. **Acknowledgement.** Whether only the addressed member's press counts, or anyone's.
+1. **Which average lap time the projection uses.** The overall average (elapsed time divided by laps, which includes pit time) or the working lap time (T8, which excludes in-laps, out-laps and cautions). The working lap time ignores time spent in the pits, so it overstates the projected laps. I recommend the overall average.
+2. **Matching the game.** "Accurate to the game" cannot be confirmed until the computed fair share is compared with a recorded team session where the game applied the requirement. That comparison should also confirm that the session's registered driver count is available to the system.
