@@ -138,7 +138,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - N9. The system does not escalate an unanswered alert. The team handles that itself.
 - N10. An alert that asks someone to act must carry an acknowledge button. The system must record who pressed it and when, and show the acknowledgement to the team. Only the addressed member's press counts as an acknowledgement, except for the repair confirmation (N12).
 - N11. When a repair is detected, the system must send an alert that asks the channel to confirm it, with a button to confirm the repair and a button to say it is not a repair.
-- N12. Any team member can answer the repair confirmation. The system must record who answered and when.
+- N12. Any team member can answer the repair confirmation. The system must record who answered and when. If answers differ, the latest answer decides the repair's state, and earlier answers stay in the record.
 - N13. Confirming marks the repair as confirmed. Saying it is not a repair changes the stop to an ordinary stop or a driver change, and marks it as manual. A confirmation left unanswered does not change the repair's state and is not escalated (N9).
 - N14. The system must send an alert when a repair ends.
 - N15. The repair alerts (N11 and N14) must be switchable off with one team-wide setting. The default is on.
