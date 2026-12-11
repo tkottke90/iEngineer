@@ -20,9 +20,11 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
   `Fair Share = CEILING((Total Team Laps / Driver Count) * 0.25)`.
   Total Team Laps is the laps the team's car completes by the end of the race, so it is not known until then. During the race the system uses the projected lap total.
   Driver Count is the number of drivers the team has registered in the session, because that is what the game measures the team against.
-- **Projected lap total**: `current lap count + (remaining session time / average lap time)`. Before any laps are completed, the planned lap time stands in for the average lap time.
+- **Projected lap total**: `current lap count + (remaining session time / average lap time)`. The average lap time is the overall average: elapsed session time divided by laps completed, including time spent in the pits. Before any laps are completed, the planned lap time stands in for it.
 - **Planned lap time**: the single estimated lap time entered when planning. One value per race.
 - **Working lap time**: the lap time the system derives from observed laps during the race.
+- **Under repair**: the car is in the pits and repair is under way. Two indicators show it: the game reports repair time remaining (mandatory or optional), and the car has been stationary in the pits for longer than the extended-stop threshold.
+- **Extended-stop threshold**: how long the car must be stationary in the pits before that counts as an indicator of repair. The default is 3 minutes.
 - **Availability**: when a member can drive or spot. It is **hard** (cannot) or **soft** (prefers not).
 
 ## 3. Roster
@@ -78,16 +80,28 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - T8. During the race the system must keep a working lap time, derived from observed laps. It must exclude laps that do not represent race pace, such as in-laps, out-laps and laps under caution. The planned lap time is the baseline and must not be overwritten.
 - T9. When telemetry for a linked session stops and then resumes, the system must continue from the last recorded state. It must show the interruption and mark any stint it affected, so the team can correct it by hand.
 
-## 8. Forecasting and answering questions
+## 8. Repair tracking
+
+- RT1. While a session is ongoing, the system must detect when the car is under repair.
+- RT2. The system must treat the car as under repair when either indicator is present: the game reports repair time remaining, or the car has been stationary in the pits for longer than the extended-stop threshold. The threshold is a setting, and its default is 3 minutes.
+- RT3. The system must mark a repair as confirmed when both indicators are present, and as probable when only one is.
+- RT4. Detection must still work when the game's repair time is not available, for example when nobody is in the car.
+- RT5. While the car is under repair, the timeline must show it as in the pits, under repair, in place of the driver. It must show when the repair started and how long it has lasted, and the remaining mandatory and optional repair time when known.
+- RT6. The forecast must include the repair time remaining when it is known. When it is not known, the forecast must move with the time elapsed in the pits.
+- RT7. Each repair must be recorded as an actual, with its start, end, duration and whether it was confirmed or probable. Repairs must stay available for review after the race.
+- RT8. Any member must be able to mark or clear a repair period by hand. A manual mark overrides detection and is shown as manual.
+- RT9. A repair stop ends the stint, like any other pit stop.
+
+## 9. Forecasting and answering questions
 
 - F1. The system must forecast the start time and driver of the next turn.
 - F2. The system must answer, for any member, when their next turn and next spotting duty are.
 - F3. The system must show the forecast against the plan for every remaining turn, with the difference.
 - F4. The system must show, per driver, laps still needed to reach the fair share, laps the remaining race can plausibly give them, and their remaining availability.
 - F5. The system must warn when a driver is not on course to reach the fair share. The team can accept the warning or opt that driver out of the requirement. An opted-out driver stops generating that warning.
-- F6. Forecasts, alerts and plan suggestions during the race must use the working lap time, not the planned lap time.
+- F6. Forecasts of turn timing, alerts and plan suggestions during the race must use the working lap time, not the planned lap time. The projected lap total uses the overall average lap time, as defined in section 2.
 
-## 9. Re-planning
+## 10. Re-planning
 
 - A1. The system must let the team change the remaining plan at any time during the race. Turns already completed or in progress are locked.
 - A2. The user must be able to pin any future turn so that generation and suggestions leave it alone.
@@ -95,7 +109,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - A4. Availability must win over the clock when suggesting changes. The clock times are for planning, and are not a thing to be protected.
 - A5. The system must show the effect of any manual change on every later turn before it is applied.
 
-## 10. Snapshots and undo
+## 11. Snapshots and undo
 
 - S1. The system must record a snapshot of the plan on every change.
 - S2. Each snapshot must say who changed it and when. Identity is a name chosen by the user on their device.
@@ -103,14 +117,14 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - S4. Undo and restore apply to the plan and to manual corrections only. They never alter turns already completed.
 - S5. When two people edit at once, the later save wins. The earlier user must be able to see that it was overwritten and undo it.
 
-## 11. Monitoring
+## 12. Monitoring
 
 - M1. Every team member must be able to view, live, the plan, the actuals, the forecast, the current driver and the next handover.
 - M2. Changes to the plan must appear for all viewers without a reload.
 - M3. Each member must be able to view the plan in their own local time.
 - M4. A member's own upcoming duties must be easy to find.
 
-## 12. Alerts
+## 13. Alerts
 
 - N1. The system must integrate with Discord as a bot, and deliver alerts as messages in a Discord channel.
 - N2. Alerts must address the affected member by their Discord identity.
@@ -123,20 +137,21 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - N9. The system does not escalate an unanswered alert. The team handles that itself.
 - N10. An alert that asks someone to act must carry an acknowledge button. The system must record who pressed it and when, and show the acknowledgement to the team. Only the addressed member's press counts as an acknowledgement.
 
-## 13. Time
+## 14. Time
 
 - X1. All times must be stored in UTC.
 - X2. All times must be displayed in the viewer's local time.
 - X3. The system must distinguish the race clock from wall-clock time and show both where it helps.
 
-## 14. Access
+## 15. Access
 
 - Z1. The system is for a trusted LAN. There are no accounts, roles or permissions.
 - Z2. Any person who can reach it can view and edit everything.
 
-## 15. Open items
+## 16. Open items
 
 These are unresolved. Each needs an answer before this document is final.
 
-1. **Which average lap time the projection uses.** The overall average (elapsed time divided by laps, which includes pit time) or the working lap time (T8, which excludes in-laps, out-laps and cautions). The working lap time ignores time spent in the pits, so it overstates the projected laps. I recommend the overall average.
-2. **Matching the game.** "Accurate to the game" cannot be confirmed until the computed fair share is compared with a recorded team session where the game applied the requirement. That comparison should also confirm that the session's registered driver count is available to the system.
+1. **Ordinary stops on the timeline.** Requirement RT5 shows the car as in the pits only while under repair. Should an ordinary pit stop (fuel, tires, driver change) also show as in the pits, or keep showing the driver?
+2. **Repair alerts.** Should the start of a repair, or its end, send a Discord alert?
+3. **Short repairs.** An optional repair of a few seconds triggers the first indicator alone and would flash on the timeline as probable. Is a minimum duration needed before it shows?
