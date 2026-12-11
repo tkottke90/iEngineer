@@ -2,6 +2,8 @@
 
 Status: draft. This document states what the system must do. It does not say how.
 
+This work supersedes the schedule-comparison items (#9, #10) mentioned in `Docs/Specs/multi-driver-tracking.md`.
+
 ## 1. Purpose
 
 A team shares one car in a timed endurance race (6 to 24 hours). The system lets the team plan who drives and spots when, records who actually did, shows progress against the plan, and helps the team adjust when the race departs from it.
@@ -14,7 +16,11 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - **Actual**: what telemetry or a manual correction records as having happened.
 - **Forecast**: the plan re-projected forward from the latest actual.
 - **Spotter**: a team member assisting the current driver. A turn can have zero, one or several.
-- **DC requirement**: the iRacing team-event driver-change requirement, as exposed by `DCDriversSoFar` and `DCLapStatus`.
+- **Fair share**: the minimum laps a driver must drive to meet the iRacing driver-change requirement:
+  `Fair Share = CEILING((Total Team Laps / Driver Count) * 0.25)`.
+  Total Team Laps is the laps the team's car completes by the end of the race, so it is not known until then. During the race the system works with laps so far and a projected final total.
+- **Planned lap time**: the single estimated lap time entered when planning. One value per race.
+- **Working lap time**: the lap time the system derives from observed laps during the race.
 - **Availability**: when a member can drive or spot. It is **hard** (cannot) or **soft** (prefers not).
 
 ## 3. Roster
@@ -23,29 +29,30 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - R2. Each member must be able to be linked to a Discord identity.
 - R3. A member's hard and soft availability windows must be recordable and editable at any time, including during the race.
 - R4. Availability must apply to both driving and spotting.
+- R5. Each member must be able to set their own alert lead time, in the same place they set their availability.
 
 ## 4. Planning
 
-- P1. The user must be able to create a schedule from: the roster, an estimated stint length, an estimated lap time, a race duration and an estimated start time.
+- P1. The user must be able to create a schedule from: the roster, an estimated stint length, a planned lap time, a race duration and an estimated start time.
 - P2. The system must preview the resulting plan as a list of turns with planned start and end times.
 - P3. The user must be able to create and keep more than one plan variant for the same event (for example, different start times or driver counts).
 - P4. The user must be able to edit any turn's driver, spotters and time window by hand.
 - P5. The planned finish time must be derived from the race duration, not entered. The final turn is whatever remains.
 - P6. A spotter must never be the driver of the same turn. No other spotter rule is enforced.
 - P7. A turn's spotter slot may be empty.
-- P8. Fairness must be measured in laps. The system must convert planned time to laps using the estimated lap time.
+- P8. Fairness must be measured in laps. The system must convert planned time to laps using the planned lap time.
 
 ## 5. Generating and checking plans
 
-- G1. The system must generate candidate plans from the roster, availability, the estimated stint and lap time, and the rules in G3.
+- G1. The system must generate candidate plans from the roster, availability, the estimated stint length, the planned lap time, and the rules in G3.
 - G2. The system must present several candidates ranked, each with its trade-offs stated, not a single answer.
 - G3. The rules are:
   - hard availability is never assigned;
   - soft availability is avoided where possible;
   - driving load is balanced across drivers, measured in laps;
-  - a driver's consecutive time in the car and rest between turns stay within limits the team sets;
-  - the DC requirement is met where possible.
-- G4. Where availability and the DC requirement conflict, availability wins.
+  - every driver reaches the fair share where possible;
+  - a maximum consecutive time in the car and a minimum rest between turns can be set by the team. The defaults are unlimited maximum and zero minimum, so the system imposes no limit unless the team sets one.
+- G4. Where availability and the fair share conflict, availability wins.
 - G5. The system must warn, and never block, when a plan or an edit breaks any rule. The user can always proceed.
 - G6. When no plan can satisfy the hard rules, the system must say so and name the availability window or rule that prevents it.
 - G7. Generation and re-planning must return within a few seconds.
@@ -55,30 +62,34 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - L1. A plan must be linkable to an iRacing session after the plan exists, and before the session exists.
 - L2. The system must identify the team's own car among the cars in the session.
 - L3. A plan must be unlinkable and relinkable.
+- L4. Replacing a session with a different one while a plan is linked is not supported.
 
 ## 7. Tracking actuals
 
 - T1. Once linked, the system must record each stint's start and end, and which driver was in the car, from telemetry.
 - T2. The system must show the car's current driver, and must show "unconfirmed" when the driver is not yet known.
 - T3. The system must record, per driver, laps driven.
-- T4. The system must determine, from `DCDriversSoFar` and `DCLapStatus`, how each driver stands against the DC requirement.
+- T4. The system must determine, for each driver, how their laps driven stand against the fair share, both now and as projected for the end of the race.
 - T5. Spotters must be recorded by manual confirmation. The confirmation must be quick enough to make during a race.
 - T6. Any stint boundary, driver or spotter must be correctable by hand. A correction must override telemetry and be marked as manual.
 - T7. Recorded actuals must be kept as facts. They must not be changed by undo or by restoring a snapshot.
+- T8. During the race the system must keep a working lap time, derived from observed laps. It must exclude laps that do not represent race pace, such as in-laps, out-laps and laps under caution. The planned lap time is the baseline and must not be overwritten.
+- T9. When telemetry for a linked session stops and then resumes, the system must continue from the last recorded state. It must show the interruption and mark any stint it affected, so the team can correct it by hand.
 
 ## 8. Forecasting and answering questions
 
 - F1. The system must forecast the start time and driver of the next turn.
 - F2. The system must answer, for any member, when their next turn and next spotting duty are.
 - F3. The system must show the forecast against the plan for every remaining turn, with the difference.
-- F4. The system must show, per driver, laps still needed for the DC requirement, laps the remaining race can plausibly give them, and their remaining availability.
-- F5. The system must warn when a driver is not on course to meet the DC requirement. The team can accept the warning or opt that driver out of the requirement. An opted-out driver stops generating that warning.
+- F4. The system must show, per driver, laps still needed to reach the fair share, laps the remaining race can plausibly give them, and their remaining availability.
+- F5. The system must warn when a driver is not on course to reach the fair share. The team can accept the warning or opt that driver out of the requirement. An opted-out driver stops generating that warning.
+- F6. Forecasts, alerts and plan suggestions during the race must use the working lap time, not the planned lap time.
 
 ## 9. Re-planning
 
 - A1. The system must let the team change the remaining plan at any time during the race. Turns already completed or in progress are locked.
 - A2. The user must be able to pin any future turn so that generation and suggestions leave it alone.
-- A3. The system must suggest several ways to adjust the remaining plan after a departure from it, such as a crash or an extended stop. Each suggestion states its effect on availability and on the DC requirement.
+- A3. The system must suggest several ways to adjust the remaining plan after a departure from it, such as a crash or an extended stop. Each suggestion states its effect on availability and on the fair share.
 - A4. Availability must win over the clock when suggesting changes. The clock times are for planning, and are not a thing to be protected.
 - A5. The system must show the effect of any manual change on every later turn before it is applied.
 
@@ -99,15 +110,16 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 
 ## 12. Alerts
 
-- N1. Alerts must be delivered through Discord.
+- N1. Alerts must be delivered as messages in a Discord channel.
 - N2. Alerts must address the affected member by their Discord identity.
-- N3. The system must alert a member before their turn as driver, with a lead time the member can set.
+- N3. The system must alert a member before their turn as driver. The lead time is each member's own setting (R5).
 - N4. The system must alert the next driver when the car is about to enter the pits for a handover.
 - N5. The system must alert every affected member when a change to the plan alters their assignment.
-- N6. The system must alert when a driver is not on course to meet the DC requirement.
+- N6. The system must alert when a driver is not on course to reach the fair share.
 - N7. The system must alert when a turn has no spotter, if the team has asked for spotters on that turn.
-- N8. A forecast that moves by a small amount must not generate a new alert. The threshold for "small" is a setting.
+- N8. A forecast change smaller than a threshold must not generate a new alert. The threshold is a setting, and its default is 10 minutes.
 - N9. The system does not escalate an unanswered alert. The team handles that itself.
+- N10. An alert that asks someone to act must carry an acknowledge button. The system must record who pressed it and when, and show the acknowledgement to the team.
 
 ## 13. Time
 
@@ -124,10 +136,8 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 
 These are unresolved. Each needs an answer before this document is final.
 
-1. **What the DC requirement is.** The statement that `DCDriversSoFar` and `DCLapStatus` carry the requirement has not been verified here. It is not confirmed whether the rule is a minimum laps per driver, a minimum number of drivers, or something else, or where the threshold comes from. Check a recorded team session.
-2. **Lap time estimate.** Is it one value for the race, or one per driver?
-3. **Fatigue limits.** The maximum consecutive turn and the minimum rest are team settings with no defaults. Defaults are needed.
-4. **Race restarts and sub-session changes.** How a plan follows a restarted or replaced session is not defined.
-5. **Discord delivery.** Channel message, direct message, or both, and how a member is matched to their Discord account.
-6. **Alert triggers N3 to N8** were proposed in discussion and not yet confirmed.
-7. **Overlap with existing work.** `multi-driver-tracking.md` mentions future issues #9 and #10 that compare stints with a schedule. Confirm whether they cover part of this.
+1. **Driver Count in the fair share.** Is it the roster size, the drivers who have driven so far, or the team's registered driver count in the session? Each gives a different number. Also, how the final Total Team Laps is projected during the race.
+2. **Telemetry source of the requirement.** Whether `DCDriversSoFar` and `DCLapStatus` carry the fair share or its status, or the system computes it from laps itself, is not verified. Check a recorded team session.
+3. **Restart (requirement T9).** I read "restarted session" as telemetry stopping and resuming in the same iRacing session, for example after a sim, client or hub restart. Confirm.
+4. **Default alert lead time.** Each driver sets their own. The default is not set. The 10-minute default you gave applies to N8, the forecast-change threshold. Confirm that reading.
+5. **Acknowledgement.** Whether only the addressed member's press counts, or anyone's.
