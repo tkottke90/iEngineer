@@ -23,8 +23,9 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - **Projected lap total**: `current lap count + (remaining session time / average lap time)`. The average lap time is the overall average: elapsed session time divided by laps completed, including time spent in the pits. Before any laps are completed, the planned lap time stands in for it.
 - **Planned lap time**: the single estimated lap time entered when planning. One value per race.
 - **Working lap time**: the lap time the system derives from observed laps during the race.
-- **Under repair**: the car is in the pits and repair is under way. Two indicators show it: the game reports repair time remaining (mandatory or optional), and the car has been stationary in the pits for longer than the extended-stop threshold.
-- **Extended-stop threshold**: how long the car must be stationary in the pits before that counts as an indicator of repair. The default is 3 minutes.
+- **Pit stop**: the car's time in the pits, from pit entry to pit exit. It is **ordinary** (no driver change), a **driver change**, or a **repair**.
+- **Repair threshold**: the stop duration above which a stop counts as a repair. Below it, a stop is a pit stop. The default is 3 minutes.
+- **Repair time remaining**: the repair time, mandatory or optional, that the game reports while the car is being repaired.
 - **Availability**: when a member can drive or spot. It is **hard** (cannot) or **soft** (prefers not).
 
 ## 3. Roster
@@ -80,17 +81,17 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - T8. During the race the system must keep a working lap time, derived from observed laps. It must exclude laps that do not represent race pace, such as in-laps, out-laps and laps under caution. The planned lap time is the baseline and must not be overwritten.
 - T9. When telemetry for a linked session stops and then resumes, the system must continue from the last recorded state. It must show the interruption and mark any stint it affected, so the team can correct it by hand.
 
-## 8. Repair tracking
+## 8. Pit stop and repair tracking
 
-- RT1. While a session is ongoing, the system must detect when the car is under repair.
-- RT2. The system must treat the car as under repair when either indicator is present: the game reports repair time remaining, or the car has been stationary in the pits for longer than the extended-stop threshold. The threshold is a setting, and its default is 3 minutes.
-- RT3. The system must mark a repair as confirmed when both indicators are present, and as probable when only one is.
-- RT4. Detection must still work when the game's repair time is not available, for example when nobody is in the car.
-- RT5. While the car is under repair, the timeline must show it as in the pits, under repair, in place of the driver. It must show when the repair started and how long it has lasted, and the remaining mandatory and optional repair time when known.
-- RT6. The forecast must include the repair time remaining when it is known. When it is not known, the forecast must move with the time elapsed in the pits.
-- RT7. Each repair must be recorded as an actual, with its start, end, duration and whether it was confirmed or probable. Repairs must stay available for review after the race.
-- RT8. Any member must be able to mark or clear a repair period by hand. A manual mark overrides detection and is shown as manual.
-- RT9. A repair stop ends the stint, like any other pit stop.
+- RT1. While a session is ongoing, the system must detect every pit stop and record it as an actual: entry, exit, duration, whether the driver changed (and from whom to whom), and its kind (ordinary, driver change or repair). Pit stops must stay available for review after the race.
+- RT2. A stop shorter than the repair threshold is a pit stop. A stop longer than the repair threshold is a repair. The threshold is a setting, and its default is 3 minutes.
+- RT3. A stop must also be classed as a repair as soon as the game reports repair time remaining that exceeds the repair threshold, without waiting for the threshold to pass.
+- RT4. A repair must be marked confirmed when the game reports repair time remaining, or when a person has confirmed it. It must be marked probable when the duration is the only evidence.
+- RT5. Detection must still work when the game's repair time is not available, for example when nobody is in the car. In that case the repair is probable.
+- RT6. The timeline must show every pit stop in place of the driver, and must distinguish an ordinary stop, a stop with a driver change, and a repair. It must show the stop's duration so far, and for a repair the remaining mandatory and optional repair time when known.
+- RT7. The forecast must include the repair time remaining when it is known. When it is not known, the forecast must move with the time elapsed in the pits.
+- RT8. Any member must be able to change the kind of a stop, or clear a repair, by hand. A manual change overrides detection and is shown as manual.
+- RT9. A pit stop ends the stint, whatever its kind.
 
 ## 9. Forecasting and answering questions
 
@@ -137,6 +138,12 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - N9. The system does not escalate an unanswered alert. The team handles that itself.
 - N10. An alert that asks someone to act must carry an acknowledge button. The system must record who pressed it and when, and show the acknowledgement to the team. Only the addressed member's press counts as an acknowledgement.
 
+- N11. When a repair is detected, the system must send an alert that asks the channel to confirm it, with a button to confirm the repair and a button to say it is not a repair.
+- N12. Only the driver or a spotter of the turn that was in progress when the car entered the pits can answer the confirmation. Their answer must be recorded with who gave it and when.
+- N13. Confirming marks the repair as confirmed. Saying it is not a repair changes the stop to an ordinary stop or a driver change, and marks it as manual. A confirmation left unanswered does not change the repair's state and is not escalated (N9).
+- N14. The system must send an alert when a repair ends.
+- N15. The repair alerts (N11 and N14) must be switchable off with one team-wide setting. The default is on.
+
 ## 14. Time
 
 - X1. All times must be stored in UTC.
@@ -150,8 +157,4 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 
 ## 16. Open items
 
-These are unresolved. Each needs an answer before this document is final.
-
-1. **Ordinary stops on the timeline.** Requirement RT5 shows the car as in the pits only while under repair. Should an ordinary pit stop (fuel, tires, driver change) also show as in the pits, or keep showing the driver?
-2. **Repair alerts.** Should the start of a repair, or its end, send a Discord alert?
-3. **Short repairs.** An optional repair of a few seconds triggers the first indicator alone and would flash on the timeline as probable. Is a minimum duration needed before it shows?
+None. The fair-share formula is taken as given. If it proves wrong against the game, it will be revisited in a later iteration.
