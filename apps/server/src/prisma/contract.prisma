@@ -1,0 +1,246 @@
+// use prisma-8
+// Contract inferred from the live database schema. Edit as needed, then run `prisma contract emit`.
+model CarIncidents {
+  sessionKey String                 @map("session_key")
+  carIdx     Int                    @map("car_idx")
+  driverId   String?                @map("driver_id")
+  ts         DateTime(precision: 6)
+  lap        Int?
+  delta      Int
+  source     String
+
+  @@id([sessionKey, carIdx, ts, source], map: "car_incidents_pkey")
+  @@map("car_incidents")
+}
+
+model CarOccupancy {
+  sessionKey String                  @map("session_key")
+  carIdx     Int                     @map("car_idx")
+  driverId   String?                 @map("driver_id")
+  driverName String?                 @map("driver_name")
+  startedAt  DateTime(precision: 6)  @map("started_at")
+  endedAt    DateTime(precision: 6)? @map("ended_at")
+  midStint   Boolean                 @default(false) @map("mid_stint")
+
+  @@id([sessionKey, carIdx, startedAt], map: "car_occupancy_pkey")
+  @@map("car_occupancy")
+}
+
+model CarSamples {
+  sessionKey    String                  @map("session_key")
+  carIdx        Int                     @map("car_idx")
+  ts            DateTime(precision: 6)
+  driverId      String?                 @map("driver_id")
+  lap           Int?
+  lapDistPct    Float(storage: float4)? @map("lap_dist_pct")
+  position      Int(storage: int2)?
+  classPosition Int(storage: int2)?     @map("class_position")
+  gapToLeader   Float(storage: float4)? @map("gap_to_leader")
+  onPitRoad     Boolean?                @map("on_pit_road")
+  trackSurface  Int(storage: int2)?     @map("track_surface")
+
+  @@id([sessionKey, carIdx, ts], map: "car_samples_pkey")
+  @@index([ts], map: "car_samples_ts_brin", type: "brin")
+  @@map("car_samples")
+}
+
+model Laps {
+  sessionKey   String                  @map("session_key")
+  lap          Int
+  lapTime      Float?                  @map("lap_time")
+  fuelStart    Float(storage: float4)? @map("fuel_start")
+  fuelEnd      Float(storage: float4)? @map("fuel_end")
+  fuelUsed     Float(storage: float4)? @map("fuel_used")
+  validForFuel Boolean                 @map("valid_for_fuel")
+  validForPace Boolean                 @map("valid_for_pace")
+  exclusions   String?[]               @default([])
+  completedAt  DateTime(precision: 6)  @map("completed_at")
+  carIdx       Int                     @map("car_idx")
+  driverId     String?                 @map("driver_id")
+
+  @@id([sessionKey, carIdx, lap], map: "laps_pkey")
+  @@map("laps")
+}
+
+model Metrics {
+  id          BigInt                 @id(map: "metrics_pkey") @default(autoincrement())
+  name        String                 @unique(map: "metrics_name_key")
+  description String?
+  definition  Json(storage: jsonb)
+  builtin     Boolean                @default(false)
+  createdAt   DateTime(precision: 6) @default(now()) @map("created_at")
+  updatedAt   DateTime(precision: 6) @default(now()) @map("updated_at")
+  exposed     Boolean                @default(false)
+  slug        String?
+
+  @@index([slug], map: "metrics_slug_key", where: sql`(slug IS NOT NULL)`, unique: true)
+  @@check(expression: sql`((slug IS NULL) OR (slug ~ '^[a-z][a-z0-9_]{0,39}$'::text))`, map: "metrics_slug_format")
+  @@map("metrics")
+}
+
+model Migrations {
+  filename  String                 @id(map: "_migrations_pkey")
+  appliedAt DateTime(precision: 6) @default(now()) @map("applied_at")
+
+  @@map("_migrations")
+}
+
+model OverlayStyles {
+  id                BigInt                 @id(map: "overlay_styles_pkey") @default(autoincrement())
+  slug              String                 @unique(map: "overlay_styles_slug_key")
+  name              String
+  createdAt         DateTime(precision: 6) @default(now()) @map("created_at")
+  updatedAt         DateTime(precision: 6) @default(now()) @map("updated_at")
+  overlayStyleFiles OverlayStyleFiles[]
+  overlays          Overlays[]
+
+  @@check(expression: sql`(slug ~ '^[a-z0-9][a-z0-9-]{0,62}$'::text)`, map: "overlay_styles_slug_check")
+  @@map("overlay_styles")
+}
+
+model Overlays {
+  id           BigInt                 @id(map: "overlays_pkey") @default(autoincrement())
+  slug         String                 @unique(map: "overlays_slug_key")
+  name         String
+  width        Int?
+  height       Int?
+  pollMs       Int                    @default(1000) @map("poll_ms")
+  live         Boolean                @default(true)
+  createdAt    DateTime(precision: 6) @default(now()) @map("created_at")
+  updatedAt    DateTime(precision: 6) @default(now()) @map("updated_at")
+  styleId      BigInt?                @map("style_id")
+  overlayFiles OverlayFiles[]
+  style        OverlayStyles?         @relation(fields: [styleId], references: [id], onDelete: Restrict, map: "overlays_style_id_fkey", index: false)
+
+  @@check(expression: sql`((height >= 1) AND (height <= 4320))`, map: "overlays_height_check")
+  @@check(expression: sql`(poll_ms >= 250)`, map: "overlays_poll_ms_check")
+  @@check(expression: sql`(slug ~ '^[a-z0-9][a-z0-9-]{0,62}$'::text)`, map: "overlays_slug_check")
+  @@check(expression: sql`((width >= 1) AND (width <= 7680))`, map: "overlays_width_check")
+  @@map("overlays")
+}
+
+model OverlayFiles {
+  overlayId   BigInt                 @map("overlay_id")
+  path        String
+  content     Bytes
+  contentType String                 @map("content_type")
+  size        Int
+  etag        String
+  updatedAt   DateTime(precision: 6) @default(now()) @map("updated_at")
+  overlay     Overlays               @relation(fields: [overlayId], references: [id], onDelete: Cascade, map: "overlay_files_overlay_id_fkey", index: "overlay_files_pkey")
+
+  @@id([overlayId, path], map: "overlay_files_pkey")
+  @@check(expression: sql`(path ~ '^[A-Za-z0-9-][A-Za-z0-9._-]*(/[A-Za-z0-9-][A-Za-z0-9._-]*)*$'::text)`, map: "overlay_files_path_check")
+  @@map("overlay_files")
+}
+
+model OverlayStyleFiles {
+  styleId     BigInt                 @map("style_id")
+  path        String
+  content     Bytes
+  contentType String                 @map("content_type")
+  size        Int
+  etag        String
+  updatedAt   DateTime(precision: 6) @default(now()) @map("updated_at")
+  style       OverlayStyles          @relation(fields: [styleId], references: [id], onDelete: Cascade, map: "overlay_style_files_style_id_fkey", index: "overlay_style_files_pkey")
+
+  @@id([styleId, path], map: "overlay_style_files_pkey")
+  @@check(expression: sql`(path ~ '^[A-Za-z0-9-][A-Za-z0-9._-]*(/[A-Za-z0-9-][A-Za-z0-9._-]*)*$'::text)`, map: "overlay_style_files_path_check")
+  @@map("overlay_style_files")
+}
+
+model PitStops {
+  id                   BigInt                  @id(map: "pit_stops_pkey") @default(autoincrement())
+  sessionKey           String                  @map("session_key")
+  lap                  Int
+  enteredAt            DateTime(precision: 6)  @map("entered_at")
+  exitedAt             DateTime(precision: 6)  @map("exited_at")
+  durationS            Float(storage: float4)  @map("duration_s")
+  fuelBefore           Float(storage: float4)? @map("fuel_before")
+  fuelAfter            Float(storage: float4)? @map("fuel_after")
+  fuelAdded            Float(storage: float4)? @map("fuel_added")
+  serviced             Boolean?
+  repairLeftAtEntry    Float(storage: float4)? @map("repair_left_at_entry")
+  optRepairLeftAtEntry Float(storage: float4)? @map("opt_repair_left_at_entry")
+  carIdx               Int                     @map("car_idx")
+  driverId             String?                 @map("driver_id")
+
+  @@unique([sessionKey, carIdx, enteredAt], map: "pit_stops_session_key_car_idx_entered_at_key")
+  @@index([sessionKey], map: "pit_stops_session_idx")
+  @@map("pit_stops")
+}
+
+model SessionCars {
+  sessionKey   String  @map("session_key")
+  carIdx       Int     @map("car_idx")
+  carClassId   Int?    @map("car_class_id")
+  carClassName String? @map("car_class_name")
+  carNumber    String? @map("car_number")
+  teamName     String? @map("team_name")
+
+  @@id([sessionKey, carIdx], map: "session_cars_pkey")
+  @@map("session_cars")
+}
+
+model Sessions {
+  sessionKey   String                  @id(map: "sessions_pkey") @map("session_key")
+  subSessionId BigInt?                 @map("sub_session_id")
+  sessionId    BigInt?                 @map("session_id")
+  sessionNum   Int?                    @map("session_num")
+  trackName    String?                 @map("track_name")
+  carName      String?                 @map("car_name")
+  sessionType  String?                 @map("session_type")
+  startedAt    DateTime(precision: 6)  @map("started_at")
+  endedAt      DateTime(precision: 6)? @map("ended_at")
+
+  @@index([startedAt], map: "sessions_started_at_idx")
+  @@map("sessions")
+}
+
+model Stints {
+  sessionKey   String                  @map("session_key")
+  carIdx       Int                     @map("car_idx")
+  stintNo      Int                     @map("stint_no")
+  driverId     String?                 @map("driver_id")
+  startedAt    DateTime(precision: 6)  @map("started_at")
+  endedAt      DateTime(precision: 6)? @map("ended_at")
+  startLap     Int?                    @map("start_lap")
+  endLap       Int?                    @map("end_lap")
+  laps         Int?
+  closedReason String?                 @map("closed_reason")
+
+  @@id([sessionKey, carIdx, stintNo], map: "stints_pkey")
+  @@map("stints")
+}
+
+model TelemetrySamples {
+  sessionKey  String                  @map("session_key")
+  ts          DateTime(precision: 6)
+  sessionTime Float?                  @map("session_time")
+  lap         Int?
+  lapDistPct  Float(storage: float4)? @map("lap_dist_pct")
+  speed       Float(storage: float4)?
+  gear        Int(storage: int2)?
+  rpm         Float(storage: float4)?
+  throttle    Float(storage: float4)?
+  brake       Float(storage: float4)?
+  fuelLevel   Float(storage: float4)? @map("fuel_level")
+  onPitRoad   Boolean?                @map("on_pit_road")
+  driverId    String?                 @map("driver_id")
+
+  @@id([sessionKey, ts], map: "telemetry_samples_pkey")
+  @@index([ts], map: "telemetry_samples_ts_brin", type: "brin")
+  @@map("telemetry_samples")
+}
+
+model Users {
+  id          Int                    @id @default(autoincrement())
+  displayName String                 @default("")
+  sub         String                 @unique
+  iracing_id  String                 @unique
+
+  createdAt   DateTime(precision: 6) @default(now()) @map("created_at")
+  updatedAt   DateTime(precision: 6) @default(now()) @map("updated_at") @onUpdate(now())
+
+  @@map("users")
+}

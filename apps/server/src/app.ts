@@ -7,18 +7,25 @@ import ConfigSchema, { ApiConfig } from './types/config.js';
 import http from 'http';
 import { setupWebSockets } from './websockets.js';
 import { EventsRouter } from './events/index.js';
+import cookieParser from 'cookie-parser';
+import { setupAuth } from './entities/auth-strategies.js';
+import { setupDatabase } from './database.js';
+import { setupDao } from './dao/index.js';
 
 const APP_NAME = 'iEngineer-Server';
 
 // backend/public, resolved relative to src/ (tsx) or dist/ (compiled)
 const publicDir = path.resolve(import.meta.dirname, '..', 'public');
 
-export function createApp() {
+export async function createApp() {
   const app = express();
   const server = http.createServer(app);
   
-  setupConfig(app)
+  setupConfig(app);
   setupLogger(app);
+  setupDatabase(app);
+  setupDao(app);
+  await setupAuth(app);
   
   const wss = setupWebSockets(app, server);
 
@@ -27,12 +34,17 @@ export function createApp() {
   app.use(express.json());
   app.use('/api', apiRouter);
   app.use(express.static(publicDir));
+  app.use(cookieParser());
 
   const onError: ErrorRequestHandler = (err, _req, res, _next) => {
     console.error(err);
     res.status(500).json({ error: 'Internal server error' });
   };
+
+
   app.use(onError);
+
+  app.disable('x-powered-by');
 
   return {
     app,

@@ -1,3 +1,4 @@
 import { createApp } from './app.js';
 
-createApp().start();
+const app = await createApp();
+app.start();
