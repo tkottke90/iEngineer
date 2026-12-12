@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { LoggerConfigSchema } from '@tkottke90/logger';
 
-const ApiConfig = z.object({
+export const ApiConfig = z.object({
   port: z.number().positive(),
   host: z.string()
 }).default({
@@ -9,7 +9,7 @@ const ApiConfig = z.object({
   host: '127.0.0.1'
 })
 
-const LoggerConfig = LoggerConfigSchema.default({
+export const LoggerConfig = LoggerConfigSchema.default({
   level: 'info',
   console: {
     enabled: true

@@ -29,6 +29,9 @@ export default tseslint.config(
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn',
     },
+    ignores: [
+      'apps/server/**'
+    ]
   },
 
   // Disable all ESLint formatting rules — Prettier owns formatting

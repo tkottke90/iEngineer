@@ -3,7 +3,11 @@ import express, { type Application, type ErrorRequestHandler } from 'express';
 import { apiRouter } from './routes/index.js';
 import { configureFromSchema, LoggerConfigSchema } from '@tkottke90/logger';
 import { loadConfig } from '@tkottke90/config-manager';
-import ConfigSchema from './types/config.js';
+import ConfigSchema, { ApiConfig } from './types/config.js';
+import http from 'http';
+import { WebSocketServer, WebSocket } from 'ws';
+import { setupWebSockets } from './websockets.js';
+import { EventsRouter } from './events/index.js';
 
 const APP_NAME = 'iEngineer-Server';
 
@@ -12,9 +16,14 @@ const publicDir = path.resolve(import.meta.dirname, '..', 'public');
 
 export function createApp() {
   const app = express();
-
+  const server = http.createServer(app);
+  
   setupConfig(app)
   setupLogger(app);
+  
+  const wss = setupWebSockets(app, server);
+
+  wss.use(EventsRouter)
 
   app.use(express.json());
   app.use('/api', apiRouter);
@@ -29,8 +38,11 @@ export function createApp() {
   return {
     app,
     start: () => {
-      app.listen(3000, () => {
-        app.logger.info('Server Started, listening for requests at http://localhost:3000');
+      server.listen(3000, () => {
+        const { port, host } = app.config.getSection('api', ApiConfig);
+
+        app.logger.info(`Http Server Started, listening for requests at http://${host}:${port}`);
+        app.logger.info(`Websocket Server Started, listening for clients on http://${host}:${port}/ws`)
       });
     }
   }

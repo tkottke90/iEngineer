@@ -1,5 +1,5 @@
 {
   "node-option": ["import=tsx"],
   "extension": ["ts"],
-  "spec": "test/**/*.test.ts"
+  "spec": ["test/**/*.test.ts", "src/**/*.test.ts"]
 }
