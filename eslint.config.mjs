@@ -29,9 +29,6 @@ export default tseslint.config(
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn',
     },
-    ignores: [
-      'apps/server/**'
-    ]
   },
 
   // Disable all ESLint formatting rules — Prettier owns formatting
@@ -39,6 +36,8 @@ export default tseslint.config(
 
   // Project-wide rule overrides
   {
+    // Explicit, because nested configs (apps/server) leave typescript-eslint unable to infer it.
+    languageOptions: { parserOptions: { tsconfigRootDir: import.meta.dirname } },
     rules: {
       '@typescript-eslint/no-unused-vars': [
         'error',

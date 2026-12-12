@@ -5,7 +5,6 @@ import { configureFromSchema, LoggerConfigSchema } from '@tkottke90/logger';
 import { loadConfig } from '@tkottke90/config-manager';
 import ConfigSchema, { ApiConfig } from './types/config.js';
 import http from 'http';
-import { WebSocketServer, WebSocket } from 'ws';
 import { setupWebSockets } from './websockets.js';
 import { EventsRouter } from './events/index.js';
 
