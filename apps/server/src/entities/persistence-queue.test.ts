@@ -1,6 +1,7 @@
 // Ported from apps/hub-server/tests/unit/persistence/queue.test.ts; the multiInsert case lives in
 // src/utils/pg-writer.utils.test.ts.
 import { expect } from 'chai';
+import { useFakeTimers } from 'sinon';
 import { PersistenceQueue, isDataError } from './persistence-queue.js';
 import { isBoundary } from '../types/persist-records.js';
 import type { PersistRecord } from '../types/persist-records.js';
@@ -120,5 +121,160 @@ describe('PersistenceQueue', () => {
     expect(isDataError({ code: '42P01' })).to.equal(true);
     expect(isDataError({ code: '57P01' })).to.equal(false);
     expect(isDataError(new Error('x'))).to.equal(false);
+  });
+});
+
+const OUTAGE = () => Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
+const DATA_ERROR = () => Object.assign(new Error('invalid input'), { code: '22P02' });
+
+/** A promise whose resolution the test controls. */
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((r) => (resolve = r));
+  return { promise, resolve };
+}
+
+describe('PersistenceQueue#flush', () => {
+  it(`should report idle when nothing is queued ${TestTypes.UNIT}`, async () => {
+    const q = new PersistenceQueue(async () => {});
+
+    expect(await q.flush()).to.equal('idle');
+  });
+
+  it(`should report written when the writer accepts the batch ${TestTypes.UNIT}`, async () => {
+    const q = new PersistenceQueue(async () => {});
+    q.enqueue(sample(1));
+
+    expect(await q.flush()).to.equal('written');
+  });
+
+  it(`should report dropped when the writer fails with a data error ${TestTypes.UNIT}`, async () => {
+    const q = new PersistenceQueue(async () => {
+      throw DATA_ERROR();
+    });
+    q.enqueue(sample(1));
+
+    expect(await q.flush()).to.equal('dropped');
+  });
+
+  it(`should report requeued when the writer fails with a connection error ${TestTypes.UNIT}`, async () => {
+    const q = new PersistenceQueue(async () => {
+      throw OUTAGE();
+    });
+    q.enqueue(sample(1));
+
+    expect(await q.flush()).to.equal('requeued');
+  });
+
+  it(`should return the running flush instead of starting a second one ${TestTypes.UNIT}`, async () => {
+    const gate = deferred();
+    let calls = 0;
+    const q = new PersistenceQueue(async () => {
+      calls++;
+      await gate.promise;
+    });
+    q.enqueue(sample(1));
+
+    const first = q.flush();
+    const second = q.flush();
+    gate.resolve();
+
+    expect(second).to.equal(first);
+    expect(await second).to.equal('written');
+    expect(calls).to.equal(1);
+  });
+});
+
+describe('PersistenceQueue#stop', () => {
+  it(`should write batch after batch until the queue is empty ${TestTypes.UNIT}`, async () => {
+    const batches: number[] = [];
+    const q = new PersistenceQueue(async (b) => void batches.push(b.length));
+    for (let i = 0; i < 1_200; i++) q.enqueue(sample(i));
+
+    const result = await q.stop({ deadlineMs: 5_000 });
+
+    expect(batches).to.deep.equal([500, 500, 200]);
+    expect(result).to.deep.equal({ written: 1_200, left: { boundary: 0, samples: 0 }, reason: 'drained' });
+  });
+
+  it(`should wait for a running flush before draining ${TestTypes.UNIT}`, async () => {
+    const gate = deferred();
+    const order: string[] = [];
+    let first = true;
+    const q = new PersistenceQueue(
+      async () => {
+        if (first) {
+          first = false;
+          await gate.promise;
+          order.push('running flush');
+        } else {
+          order.push('drain');
+        }
+      },
+      { batchSize: 1 },
+    );
+    q.enqueue(sample(1));
+    q.enqueue(sample(2));
+    void q.flush();
+
+    const stopped = q.stop({ deadlineMs: 5_000 });
+    gate.resolve();
+    const result = await stopped;
+
+    expect(order).to.deep.equal(['running flush', 'drain']);
+    expect(result.reason).to.equal('drained');
+  });
+
+  it(`should stop at a connection error and report what was left ${TestTypes.UNIT}`, async () => {
+    let calls = 0;
+    const q = new PersistenceQueue(async () => {
+      calls++;
+      if (calls === 2) throw OUTAGE();
+    });
+    for (let i = 0; i < 1_200; i++) q.enqueue(sample(i));
+    q.enqueue(start('k'));
+
+    const result = await q.stop({ deadlineMs: 5_000 });
+
+    expect(calls).to.equal(2);
+    expect(result).to.deep.equal({ written: 500, left: { boundary: 0, samples: 701 }, reason: 'write_failed' });
+  });
+
+  it(`should keep draining after a batch dropped for a data error ${TestTypes.UNIT}`, async () => {
+    let calls = 0;
+    const q = new PersistenceQueue(
+      async () => {
+        calls++;
+        if (calls === 1) throw DATA_ERROR();
+      },
+      { batchSize: 2 },
+    );
+    for (let i = 0; i < 4; i++) q.enqueue(sample(i));
+
+    const result = await q.stop({ deadlineMs: 5_000 });
+
+    expect(result).to.deep.equal({ written: 2, left: { boundary: 0, samples: 0 }, reason: 'drained' });
+  });
+
+  it(`should stop once the deadline has passed and report what was left ${TestTypes.UNIT}`, async () => {
+    const clock = useFakeTimers({ now: 0, toFake: ['Date'] });
+    try {
+      const q = new PersistenceQueue(async () => void clock.tick(3_000));
+      for (let i = 0; i < 1_200; i++) q.enqueue(sample(i));
+
+      const result = await q.stop({ deadlineMs: 5_000 });
+
+      expect(result).to.deep.equal({ written: 1_000, left: { boundary: 0, samples: 200 }, reason: 'deadline' });
+    } finally {
+      clock.restore();
+    }
+  });
+
+  it(`should report drained with nothing written when the queue is empty ${TestTypes.UNIT}`, async () => {
+    const q = new PersistenceQueue(async () => {});
+
+    const result = await q.stop({ deadlineMs: 5_000 });
+
+    expect(result).to.deep.equal({ written: 0, left: { boundary: 0, samples: 0 }, reason: 'drained' });
   });
 });

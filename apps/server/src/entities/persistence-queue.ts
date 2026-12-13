@@ -11,6 +11,9 @@ import { isBoundary, type PersistRecord } from '../types/persist-records.js';
  * - When a queue is full the OLDEST entry of that queue is dropped and counted.
  * - Connection/availability failures requeue the batch; data errors (SQLSTATE
  *   class 22/23/42) drop it, so one bad row cannot block the queue forever.
+ * - `stop()` drains: it writes batch after batch until the queue is empty, a
+ *   write fails with a connection error, or the deadline passes, and reports
+ *   what was left (Docs/Specs/persistence-shutdown-drain.md).
  */
 export type BatchWriter = (batch: PersistRecord[]) => Promise<void>;
 
@@ -25,6 +28,16 @@ export interface PersistenceStats {
   lastFlushAt: number | null;
   /** True when the last flush attempt succeeded (or nothing has failed yet). */
   healthy: boolean;
+}
+
+/** What one flush did: nothing queued, batch written, batch dropped (data error), or batch put back (outage). */
+export type FlushOutcome = 'idle' | 'written' | 'dropped' | 'requeued';
+
+export interface DrainResult {
+  /** Records written during the drain. */
+  written: number;
+  left: { boundary: number; samples: number };
+  reason: 'drained' | 'write_failed' | 'deadline';
 }
 
 export interface QueueOptions {
@@ -42,7 +55,7 @@ export function isDataError(err: unknown): boolean {
 export class PersistenceQueue {
   private boundary: PersistRecord[] = [];
   private samples: PersistRecord[] = [];
-  private flushing = false;
+  private running: Promise<FlushOutcome> | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private written = 0;
   private dropped = 0;
@@ -81,17 +94,52 @@ export class PersistenceQueue {
     this.timer.unref?.();
   }
 
-  /** Stop the timer and make a final flush attempt. */
-  async stop(): Promise<void> {
+  /**
+   * Stop the timer, then drain: wait for a running flush and write batch after batch until the queue is empty, a write
+   * fails with a connection error, or `deadlineMs` passes. A batch that has started always finishes.
+   */
+  async stop({ deadlineMs }: { deadlineMs: number }): Promise<DrainResult> {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
-    await this.flush();
+
+    const writtenBefore = this.written;
+    let last: FlushOutcome | undefined = this.running ? await this.running : undefined;
+    const deadline = Date.now() + deadlineMs;
+    let reason: DrainResult['reason'];
+    for (;;) {
+      if (this.boundary.length === 0 && this.samples.length === 0) {
+        reason = 'drained';
+        break;
+      }
+      if (last === 'requeued') {
+        reason = 'write_failed';
+        break;
+      }
+      if (Date.now() >= deadline) {
+        reason = 'deadline';
+        break;
+      }
+      last = await this.flush();
+    }
+
+    return {
+      written: this.written - writtenBefore,
+      left: { boundary: this.boundary.length, samples: this.samples.length },
+      reason,
+    };
   }
 
-  async flush(): Promise<void> {
-    if (this.flushing) return;
-    if (this.boundary.length === 0 && this.samples.length === 0) return;
-    this.flushing = true;
+  /** Write one batch. While a flush is running, returns that flush instead of starting another. */
+  flush(): Promise<FlushOutcome> {
+    if (this.running) return this.running;
+    this.running = this.writeBatch().finally(() => {
+      this.running = null;
+    });
+    return this.running;
+  }
+
+  private async writeBatch(): Promise<FlushOutcome> {
+    if (this.boundary.length === 0 && this.samples.length === 0) return 'idle';
     const fromBoundary = this.boundary.splice(0, this.opts.batchSize);
     const fromSamples = this.samples.splice(0, this.opts.batchSize - fromBoundary.length);
     const batch = [...fromBoundary, ...fromSamples];
@@ -100,28 +148,28 @@ export class PersistenceQueue {
       this.written += batch.length;
       this.healthy = true;
       this.lastFlushAt = Date.now();
+      return 'written';
     } catch (err) {
       this.healthy = false;
       this.lastError = err instanceof Error ? err.message : String(err);
       this.lastErrorAt = Date.now();
       if (isDataError(err)) {
         this.dropped += batch.length;
-      } else {
-        // Put the batch back in front, then re-apply the bounds.
-        this.boundary.unshift(...fromBoundary);
-        this.samples.unshift(...fromSamples);
-        for (const [q, max] of [
-          [this.boundary, this.opts.maxBoundary],
-          [this.samples, this.opts.maxSamples],
-        ] as const) {
-          while (q.length > max) {
-            q.shift();
-            this.dropped++;
-          }
+        return 'dropped';
+      }
+      // Put the batch back in front, then re-apply the bounds.
+      this.boundary.unshift(...fromBoundary);
+      this.samples.unshift(...fromSamples);
+      for (const [q, max] of [
+        [this.boundary, this.opts.maxBoundary],
+        [this.samples, this.opts.maxSamples],
+      ] as const) {
+        while (q.length > max) {
+          q.shift();
+          this.dropped++;
         }
       }
-    } finally {
-      this.flushing = false;
+      return 'requeued';
     }
   }
 

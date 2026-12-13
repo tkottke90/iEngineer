@@ -17,6 +17,7 @@ const CONFIG: PersistenceConfig = {
   flushMs: 60_000,
   sampleHz: 1,
   retentionDays: 30,
+  shutdownDrainMs: 5_000,
 };
 const HOUR_MS = 60 * 60 * 1000;
 const NOW = 1_700_000_000_000;
@@ -377,6 +378,53 @@ describe('Persistence', () => {
 
       assert.calledOnce(pool.end);
       expect(persistence.stats()).to.include({ queued: 1, healthy: false });
+    });
+
+    it(`should log the records written when the drain empties the queue ${TestTypes.ORCHESTRATION}`, async () => {
+      const persistence = create();
+      persistence.enqueue(endedSession);
+
+      await persistence.stop();
+
+      assert.calledOnceWithExactly(logger.info as SinonStub, 'Persistence drained', { written: 1 });
+      assert.notCalled(logger.warn as SinonStub);
+    });
+
+    it(`should warn with what was left when a write fails during the drain ${TestTypes.ORCHESTRATION}`, async () => {
+      pool.connect.rejects(
+        Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), { code: 'ECONNREFUSED' }),
+      );
+      const persistence = create();
+      persistence.enqueue(endedSession);
+
+      await persistence.stop();
+
+      assert.calledOnceWithExactly(logger.warn as SinonStub, 'Persistence stopped with unwritten records', {
+        written: 0,
+        boundary: 1,
+        samples: 0,
+        reason: 'write_failed',
+        lastError: 'connect ECONNREFUSED 127.0.0.1:5432',
+      });
+    });
+
+    it(`should stop draining once shutdownDrainMs has passed ${TestTypes.ORCHESTRATION}`, async () => {
+      client.query.callsFake(async () => {
+        clock.tick(10);
+        return { rowCount: 0, rows: [] };
+      });
+      const persistence = create({ ...CONFIG, shutdownDrainMs: 5 });
+      for (let i = 0; i < 501; i++) persistence.enqueue(endedSession);
+
+      await persistence.stop();
+
+      assert.calledOnceWithExactly(logger.warn as SinonStub, 'Persistence stopped with unwritten records', {
+        written: 500,
+        boundary: 1,
+        samples: 0,
+        reason: 'deadline',
+        lastError: null,
+      });
     });
 
     it(`should resolve when closing the pool fails ${TestTypes.EXTERNAL}`, async () => {

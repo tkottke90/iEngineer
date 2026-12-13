@@ -109,13 +109,25 @@ export class Persistence {
     this.retention.unref?.();
   }
 
-  /** Stop sampling and retention, make a final flush attempt, then close the pool. */
+  /** Stop sampling and retention, drain the queue within `shutdownDrainMs`, log what was left, then close the pool. */
   async stop(): Promise<void> {
     this.stopSampler?.();
     this.stopSampler = null;
     if (this.retention) clearInterval(this.retention);
     this.retention = null;
-    await this.queue.stop().catch(() => {});
+
+    const { written, left, reason } = await this.queue.stop({ deadlineMs: this.config.shutdownDrainMs });
+    if (reason === 'drained') {
+      this.logger.info('Persistence drained', { written });
+    } else {
+      this.logger.warn('Persistence stopped with unwritten records', {
+        written,
+        boundary: left.boundary,
+        samples: left.samples,
+        reason,
+        lastError: this.queue.stats().lastError,
+      });
+    }
     await this.pool.end().catch(() => {});
   }
 }

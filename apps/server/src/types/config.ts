@@ -56,12 +56,14 @@ export const PipelineConfigSchema = z.object({
     queueMax: z.number().int().positive(),
     flushMs: z.number().int().positive(),
     sampleHz: z.number().positive(),
-    retentionDays: z.number().int().positive()
+    retentionDays: z.number().int().positive(),
+    /** How long shutdown may keep writing queued records before giving up (ms). */
+    shutdownDrainMs: z.number().int().positive().default(5_000)
   })
 }).default({
   safetyMarginLaps: 0.5,
   carSampleIntervalS: 5,
-  persistence: { queueMax: 10_000, flushMs: 1_000, sampleHz: 1, retentionDays: 30 }
+  persistence: { queueMax: 10_000, flushMs: 1_000, sampleHz: 1, retentionDays: 30, shutdownDrainMs: 5_000 }
 })
 
 export const LoggerConfig =LoggerConfigSchema.default({
