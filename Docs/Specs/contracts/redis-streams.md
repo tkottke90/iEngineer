@@ -173,5 +173,6 @@ These are unchanged from v0.
 | `hub:live-processor` | `iracing:telemetry:live` |
 | `hub:session-processor` | `iracing:telemetry:session` |
 | `hub:session-event-processor` | `iracing:events:session` |
+| `hub:connection-event-processor` | `iracing:events:connection` |
 
 Pre-reset groups `hub:racing-engineer` and `hub:stream-engineer` are destroyed on hub startup.
