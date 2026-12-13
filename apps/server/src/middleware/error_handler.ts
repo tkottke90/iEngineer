@@ -1,5 +1,6 @@
 import type { ErrorRequestHandler } from 'express';
-import { BaseError } from '@tkottke90/js-errors';
+import type { BaseError } from '@tkottke90/js-errors';
+import { toBaseError } from '../utils/error.utils.js';
 
 /**
  * Responds to any error passed to `next()` or thrown from a handler. The response status is the error's `statusCode`
@@ -10,8 +11,7 @@ export const error_middleware: ErrorRequestHandler = (err, req, res, next) => {
   // Express can only hand the response back to its default handler once streaming has started.
   if (res.headersSent) return next(err);
 
-  // fromCatch throws on non-object values (`next('oops')`), despite its docs.
-  const error = BaseError.fromCatch(typeof err === 'object' && err !== null ? err : new Error(String(err)));
+  const error = toBaseError(err);
   const status = statusOf(error);
   // The request logger is only mounted on /api, so errors from app-level middleware (auth, static) fall back to the app's.
   const logger = req.logger ?? req.app.logger;

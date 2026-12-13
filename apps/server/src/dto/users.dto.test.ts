@@ -1,7 +1,7 @@
 import { expect } from 'chai';
 import type { User } from '../dao/users.dao.js';
 import { TestTypes } from '../../test/helpers/test-types.js';
-import { displayNameOf, toUserDTO, type UserClaims } from './users.dto.js';
+import { displayNameOf, toUserDTO, UserClaimsSchema, type UserClaims } from './users.dto.js';
 
 const SUB = '9ba121ec99f300cbefcf995c8eca6bde59fcc8644ba36cda180189a963a2ef23';
 
@@ -98,5 +98,73 @@ describe('toUserDTO', () => {
 
   it(`should return a null iRacing ID when the record has none ${TestTypes.UNIT}`, () => {
     expect(toUserDTO({ ...RECORD, iracing_id: null }, CLAIMS).iracingId).to.equal(null);
+  });
+});
+
+// Contract: Authentik OIDC ID token and userinfo claims (openid, profile and email scopes).
+describe('UserClaimsSchema', () => {
+  const ID_TOKEN = {
+    iss: 'https://auth.homelab.lan/application/o/iengineer/',
+    sub: SUB,
+    aud: 'iengineer',
+    exp: 1797073200,
+    iat: 1797069600,
+    auth_time: 1797069590,
+    acr: 'goauthentik.io/providers/oauth2/default',
+    email: 'jane@example.com',
+    email_verified: true,
+    name: 'Jane Racer',
+    given_name: 'Jane Racer',
+    preferred_username: 'jracer',
+    nickname: 'jracer',
+    groups: ['authentik Admins', 'iengineer-users'],
+    entitlements: [],
+  };
+
+  it(`should keep only the identity claims when given an ID token ${TestTypes.UNIT}`, () => {
+    expect(UserClaimsSchema.parse(ID_TOKEN)).to.deep.equal({
+      sub: SUB,
+      email: 'jane@example.com',
+      email_verified: true,
+      name: 'Jane Racer',
+      preferred_username: 'jracer',
+      roles: [],
+      groups: ['authentik Admins', 'iengineer-users'],
+    });
+  });
+
+  it(`should accept a userinfo response, which carries no iss, aud or exp ${TestTypes.UNIT}`, () => {
+    const userInfo = { sub: SUB, email: 'jane@example.com', email_verified: true, name: 'Jane Racer', groups: [] };
+
+    expect(UserClaimsSchema.safeParse(userInfo).success).to.be.true;
+  });
+
+  it(`should default roles and groups to empty arrays when the claims omit them ${TestTypes.UNIT}`, () => {
+    const claims = UserClaimsSchema.parse({ sub: SUB });
+
+    expect(claims.roles).to.deep.equal([]);
+    expect(claims.groups).to.deep.equal([]);
+  });
+
+  it(`should accept claims without the email and profile scopes ${TestTypes.UNIT}`, () => {
+    expect(UserClaimsSchema.parse({ sub: SUB })).to.deep.equal({ sub: SUB, roles: [], groups: [] });
+  });
+
+  it(`should reject claims without a subject ${TestTypes.UNIT}`, () => {
+    const { sub: _sub, ...withoutSub } = ID_TOKEN;
+
+    expect(UserClaimsSchema.safeParse(withoutSub).success).to.be.false;
+  });
+
+  it(`should reject an email claim that is not an email address ${TestTypes.UNIT}`, () => {
+    expect(UserClaimsSchema.safeParse({ ...ID_TOKEN, email: 'jane' }).success).to.be.false;
+  });
+
+  it(`should reject a groups claim that is not an array ${TestTypes.UNIT}`, () => {
+    expect(UserClaimsSchema.safeParse({ ...ID_TOKEN, groups: 'iengineer-users' }).success).to.be.false;
+  });
+
+  it(`should reject an email_verified claim that is not a boolean ${TestTypes.UNIT}`, () => {
+    expect(UserClaimsSchema.safeParse({ ...ID_TOKEN, email_verified: 'true' }).success).to.be.false;
   });
 });

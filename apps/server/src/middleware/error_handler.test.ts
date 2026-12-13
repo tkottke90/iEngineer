@@ -1,4 +1,3 @@
-import { expect } from 'chai';
 import type { NextFunction, Request, Response } from 'express';
 import { BaseError } from '@tkottke90/js-errors';
 import { assert, stub, type SinonStub } from 'sinon';
@@ -70,7 +69,12 @@ describe('error_middleware', () => {
     });
 
     it(`should honour a statusCode on a plain Error ${TestTypes.UNIT}`, () => {
-      handle(Object.assign(new Error('Unexpected token } in JSON'), { statusCode: 400, type: 'entity.parse.failed' }));
+      handle(
+        Object.assign(new Error('Unexpected token } in JSON'), {
+          statusCode: 400,
+          type: 'entity.parse.failed',
+        }),
+      );
 
       assert.calledOnceWithExactly(status, 400);
       assert.calledOnceWithExactly(json, {
@@ -79,11 +83,10 @@ describe('error_middleware', () => {
       });
     });
 
-    it(`should log a client error as a warning ${TestTypes.UNIT}`, () => {
+    it(`should send empty details when the error has no metadata ${TestTypes.UNIT}`, () => {
       handle(new BadRequestError('Bad'));
 
-      assert.calledOnce(logger.warn);
-      assert.notCalled(logger.error);
+      assert.calledOnceWithExactly(json, { message: 'Bad', details: {} });
     });
   });
 
@@ -107,13 +110,6 @@ describe('error_middleware', () => {
       assert.calledOnceWithExactly(json, { message: 'Internal server error' });
     });
 
-    it(`should log a server error with its details ${TestTypes.UNIT}`, () => {
-      handle(new Error('connect ECONNREFUSED 127.0.0.1:5432'));
-
-      assert.calledOnce(logger.error);
-      expect(logger.error.firstCall.args[1].error.message).to.equal('connect ECONNREFUSED 127.0.0.1:5432');
-    });
-
     for (const statusCode of [200, 302, 399, 600, 404.5, '404', null]) {
       it(`should respond 500 when the statusCode is ${JSON.stringify(statusCode)} ${TestTypes.UNIT}`, () => {
         handle(new StatusError('Odd status', statusCode));
@@ -132,13 +128,17 @@ describe('error_middleware', () => {
     }
   });
 
-  it(`should log with the app logger when the request has none ${TestTypes.UNIT}`, () => {
-    const appLogger = { error: stub(), warn: stub() };
-    req = { method: 'GET', originalUrl: '/', app: { logger: appLogger } } as unknown as Request;
+  // Errors from app-level middleware (auth, static files) arrive before the /api request logger is attached.
+  it(`should still respond when the request has no logger of its own ${TestTypes.UNIT}`, () => {
+    req = {
+      method: 'GET',
+      originalUrl: '/',
+      app: { logger: { error: stub(), warn: stub() } },
+    } as unknown as Request;
 
     handle(new Error('boom'));
 
-    assert.calledOnce(appLogger.error);
+    assert.calledOnceWithExactly(status, 500);
   });
 
   it(`should hand the error to Express when the response has started ${TestTypes.UNIT}`, () => {

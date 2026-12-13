@@ -20,7 +20,7 @@ export function setupDatabase(app: Application) {
 }
 
 /** The server URL from config with the database name and credentials added; URL's setters percent-encode them. */
-function connectionUrl(config: z.infer<typeof DatabaseConfigSchema>): string {
+export function connectionUrl(config: z.infer<typeof DatabaseConfigSchema>): string {
   const url = new URL(config.url);
 
   url.username = config.username;

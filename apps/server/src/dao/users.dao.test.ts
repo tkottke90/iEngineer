@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import { SqlConnectionError, SqlQueryError } from '@prisma/orm-family-sql/errors';
 import { assert, restore, stub, type SinonStub } from 'sinon';
 import type { Db } from '../prisma/db.js';
 import { TestTypes } from '../../test/helpers/test-types.js';
@@ -22,7 +23,8 @@ const CREATED_USER: User = {
   updatedAt: new Date('2026-12-12T09:30:00.000Z'),
 };
 
-// Contract: @prisma/orm-postgres 8.0.0-rc.28 collection API (`first`, `upsert`).
+// Contract: @prisma/orm-postgres 8.0.0-rc.28 collection API (`first`, `upsert`) and the driver-normalized errors from
+// @prisma/orm-family-sql/errors.
 describe('UserDao', () => {
   let first: SinonStub;
   let upsert: SinonStub;
@@ -37,6 +39,37 @@ describe('UserDao', () => {
 
   afterEach(() => {
     restore();
+  });
+
+  describe('#findBySub', () => {
+    it(`should look the user up by their subject ${TestTypes.EXTERNAL}`, async () => {
+      first.resolves(EXISTING_USER);
+
+      await dao.findBySub(EXISTING_USER.sub);
+
+      assert.calledOnceWithExactly(first, { sub: EXISTING_USER.sub });
+    });
+
+    it(`should return the user when one has the subject ${TestTypes.EXTERNAL}`, async () => {
+      first.resolves(EXISTING_USER);
+
+      expect(await dao.findBySub(EXISTING_USER.sub)).to.equal(EXISTING_USER);
+    });
+
+    it(`should return null when no user has the subject ${TestTypes.EXTERNAL}`, async () => {
+      first.resolves(null);
+
+      expect(await dao.findBySub('unknown-subject')).to.equal(null);
+    });
+
+    it(`should reject with the driver error when the connection drops ${TestTypes.EXTERNAL}`, async () => {
+      const failure = new SqlConnectionError('Connection terminated unexpectedly', { transient: true });
+      first.rejects(failure);
+
+      const result = await dao.findBySub(EXISTING_USER.sub).catch((err) => err);
+
+      expect(result).to.equal(failure);
+    });
   });
 
   describe('#findOrCreateBySub', () => {
@@ -87,7 +120,7 @@ describe('UserDao', () => {
     });
 
     it(`should reject without writing when the lookup fails ${TestTypes.EXTERNAL}`, async () => {
-      const failure = new Error('connect ECONNREFUSED 127.0.0.1:5432');
+      const failure = new SqlConnectionError('connect ECONNREFUSED 127.0.0.1:5432', { transient: true });
       first.rejects(failure);
 
       const result = await dao
@@ -99,7 +132,7 @@ describe('UserDao', () => {
     });
 
     it(`should reject when the upsert fails ${TestTypes.EXTERNAL}`, async () => {
-      const failure = new Error('canceling statement due to statement timeout');
+      const failure = new SqlQueryError('canceling statement due to statement timeout', { sqlState: '57014' });
       first.resolves(null);
       upsert.rejects(failure);
 

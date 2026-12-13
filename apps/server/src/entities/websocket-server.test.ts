@@ -700,7 +700,7 @@ describe('WebSocketRouter', () => {
         expect(sentMessage(socket)).to.include({ type: 'system:error:invocation-error' });
       });
 
-      it.skip(`should send an invocation error when the handler throws a non-Error value ${TestTypes.EXTERNAL}`, async () => {
+      it(`should send an invocation error when the handler throws a non-Error value ${TestTypes.EXTERNAL}`, async () => {
         router.use('system:test', () => {
           throw 'boom';
         });

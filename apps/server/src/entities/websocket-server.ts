@@ -7,6 +7,7 @@ import { ConfigManager } from "@tkottke90/config-manager";
 import { NamespacedLogger } from "@tkottke90/logger";
 import { randomUUID } from "crypto";
 import { WebsocketGroup } from "./websocket-group.js";
+import { toBaseError } from "../utils/error.utils.js";
 
 export type WSHandlerResult = Partial<WebsocketEvent> | void;
 
@@ -153,7 +154,7 @@ export class WebSocketRouter {
           this.send(ws, { ...result, type: this.buildReplyType(data.type, result.type) });
         }
       } catch (err) {
-        const parsedErr = BaseError.fromCatch(err);
+        const parsedErr = toBaseError(err);
   
         this.send(ws, {
           type: 'system:error:invocation-error',
@@ -227,7 +228,7 @@ export class WsServer extends WebSocketRouter {
   
         this.logger.debug('New socket setup', { id });
       } catch (error) {
-        const parsedErr = BaseError.fromCatch(error);
+        const parsedErr = toBaseError(error);
 
         this.logger.error(parsedErr);
       }

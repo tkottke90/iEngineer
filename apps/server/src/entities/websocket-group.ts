@@ -29,6 +29,9 @@ export class WebsocketGroup {
     // Add the socket to the group under the ID
     this.group.get(id)!.add(ws);
     this.aliveMap.set(ws, true);
+
+    // However the connection ends (client disconnect, heartbeat termination, teardown), it leaves the group
+    ws.once('close', () => this.dropSocket(id, ws));
   }
 
   broadcast(message: string) {
@@ -41,16 +44,18 @@ export class WebsocketGroup {
 
   heartbeat() {
     // Loop over each of the clients in the map
-    this.group.forEach(client => {
+    this.group.forEach((client, id) => {
       // Get all the clients ws connections
       client.forEach(ws => {
-        if (this.aliveMap.has(ws)) {
+        if (this.aliveMap.get(ws)) {
           // Ping the ones which are active
           this.aliveMap.set(ws, false);
           ws.ping();
         } else {
-          // Terminate the ones that are not
+          // Terminate the ones that are not. ws emits 'close' for a terminated socket asynchronously, so drop it now
+          // rather than ping it again on the next beat.
           ws.terminate();
+          this.dropSocket(id, ws);
         }
       })
     });
@@ -66,12 +71,16 @@ export class WebsocketGroup {
     this.aliveMap.set(ws, true)
   }
 
+  /** Drops every socket under the id from the group. The connections stay open; closing them is the caller's call. */
   remove(id: string) {
     // Abort early when the id does not exist
     if (!this.isInGroup(id)) {
       this.logger.debug(`No clients are connected with that ID`, { clientId: id, trace: getCleanTrace() });
       return;
     }
+
+    this.group.get(id)!.forEach((ws) => this.aliveMap.delete(ws));
+    this.group.delete(id);
   }
 
   send(id: string, message: unknown) {
@@ -84,6 +93,19 @@ export class WebsocketGroup {
 
     const payload = JSON.stringify(message);
     this.sendMessage(sockets, payload);
+  }
+
+  /** Removes one socket from the id's set, and the id itself once it has no sockets left. */
+  private dropSocket(id: string, ws: WebSocket) {
+    const sockets = this.group.get(id);
+
+    if (!sockets?.delete(ws)) return;
+
+    this.aliveMap.delete(ws);
+
+    if (sockets.size === 0) {
+      this.group.delete(id);
+    }
   }
 
   private sendMessage(sockets: Set<WebSocket>, message: string) {

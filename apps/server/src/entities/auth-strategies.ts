@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import cookieParser from 'cookie-parser';
 import cookieSession from 'cookie-session';
-import { Application, CookieOptions, Request, Response } from 'express';
+import { Application, CookieOptions, Request, RequestHandler, Response } from 'express';
 import * as client from 'openid-client';
 import {
   type AuthenticateOptions,
@@ -35,9 +35,18 @@ const BASE_SCOPE = 'openid profile email';
 type Logger = Application['logger'];
 type VerifiedCallback = (error: unknown, user?: UserDTO | false) => void;
 /** Exchanges the request's refresh token cookie for new tokens; resolves to the new access token, or false if there is no session. */
-type SessionRefresher = (req: Request) => Promise<string | false>;
+export type SessionRefresher = (req: Request) => Promise<string | false>;
 
-interface ActiveAuth {
+// Every call that reaches the provider goes through this object so tests can stub it: Sinon cannot replace ESM named
+// exports.
+export const oidc = {
+  discovery: client.discovery,
+  fetchUserInfo: client.fetchUserInfo,
+  refreshTokenGrant: client.refreshTokenGrant,
+  tokenRevocation: client.tokenRevocation,
+};
+
+export interface ActiveAuth {
   oidcConfig: client.Configuration;
   cookieOptions: CookieOptions;
   postLogoutRedirectUrl: string;
@@ -77,14 +86,9 @@ export async function setupAuth(app: Application) {
   }
 
   logger.debug('Loading OIDC configuration', { url: discoveryUrl.href });
-  const oidcConfig = await client.discovery(discoveryUrl, config.client, config.secret, undefined, options);
+  const oidcConfig = await oidc.discovery(discoveryUrl, config.client, config.secret, undefined, options);
 
-  const cookieOptions: CookieOptions = {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: new URL(config.callbackUrl).protocol === 'https:',
-    path: '/'
-  };
+  const cookieOptions = cookieOptionsFor(config.callbackUrl);
 
   app.use(cookieParser());
   // openid-client keeps the PKCE verifier and state in req.session between the redirect and the callback. A per-process
@@ -102,20 +106,7 @@ export async function setupAuth(app: Application) {
   
   const refreshSession = createSessionRefresher(oidcConfig, cookieOptions);
 
-  // The browser drops the access token cookie when the token expires, and passport-cookie rejects a request without
-  // the cookie before its verify runs, so the refresh has to happen ahead of the strategy.
-  app.use(async (req, _res, next) => {
-    if (req.cookies[ACCESS_TOKEN_COOKIE] || !req.cookies[REFRESH_TOKEN_COOKIE]) return next();
-
-    try {
-      await refreshSession(req);
-      next();
-    } catch (err) {
-      app.logger.error('Failed to refresh the session with the OIDC provider', { error: err });
-      next(err);
-    }
-  });
-
+  app.use(createRefreshMiddleware(refreshSession, app.logger));
   app.use(passport.initialize());
 
   setupOidcStrategy(oidcConfig, config.callbackUrl, cookieOptions, app.dao.users, app.logger);
@@ -136,10 +127,15 @@ export async function setupAuth(app: Application) {
  * revocation, and resolves to the URL the browser should go to next. That is the provider's end-session endpoint when
  * it has one, so its login session ends too and the next login asks for credentials again.
  */
-export async function endSession(req: Request, res: Response): Promise<string> {
-  if (!activeAuth) return '/';
+export function endSession(req: Request, res: Response): Promise<string> {
+  return endSessionFor(activeAuth, req, res);
+}
 
-  const { oidcConfig, cookieOptions, postLogoutRedirectUrl, logger } = activeAuth;
+/** endSession against the given auth setup; undefined means authentication is not configured. */
+export async function endSessionFor(auth: ActiveAuth | undefined, req: Request, res: Response): Promise<string> {
+  if (!auth) return '/';
+
+  const { oidcConfig, cookieOptions, postLogoutRedirectUrl, logger } = auth;
   const metadata = oidcConfig.serverMetadata();
   const refreshToken: string | undefined = req.cookies?.[REFRESH_TOKEN_COOKIE];
 
@@ -147,7 +143,7 @@ export async function endSession(req: Request, res: Response): Promise<string> {
 
   if (refreshToken && metadata.revocation_endpoint) {
     try {
-      await client.tokenRevocation(oidcConfig, refreshToken, { token_type_hint: 'refresh_token' });
+      await oidc.tokenRevocation(oidcConfig, refreshToken, { token_type_hint: 'refresh_token' });
     } catch (err) {
       // The cookies are already cleared, so the browser is logged out either way; the token just lives until it expires.
       logger.warn('Failed to revoke the refresh token at the OIDC provider', { error: err });
@@ -164,7 +160,7 @@ export async function endSession(req: Request, res: Response): Promise<string> {
  * `state=` on the callback, which openid-client rejects as unexpected. With a state sent, the strategy stores it in the
  * login session and checks that the callback echoes it.
  */
-class StatefulOidcStrategy extends OidcStrategy {
+export class StatefulOidcStrategy extends OidcStrategy {
   override authorizationRequestParams<TOptions extends AuthenticateOptions>(req: Request, options: TOptions) {
     const params = new URLSearchParams(super.authorizationRequestParams(req, options));
     params.set('state', client.randomState());
@@ -180,12 +176,74 @@ function setupOidcStrategy(
   users: UserDao,
   logger: Logger
 ) {
-  // Most providers only issue a refresh token when offline_access is requested.
-  const scope = oidcConfig.serverMetadata().scopes_supported?.includes('offline_access')
+  passport.use(
+    new StatefulOidcStrategy(
+      {
+        name: OIDC_STRATEGY_NAME,
+        config: oidcConfig,
+        callbackURL: callbackUrl,
+        scope: scopeFor(oidcConfig),
+        passReqToCallback: true
+      },
+      createOidcVerify(cookieOptions, users, logger)
+    )
+  );
+}
+
+function setupCookieStrategy(
+  oidcConfig: client.Configuration,
+  cookieOptions: CookieOptions,
+  refreshSession: SessionRefresher,
+  users: UserDao,
+  logger: Logger
+) {
+  passport.use(
+    COOKIE_STRATEGY_NAME,
+    new CookieStrategy(
+      { cookieName: ACCESS_TOKEN_COOKIE, passReqToCallback: true },
+      createCookieVerify(oidcConfig, cookieOptions, refreshSession, users, logger)
+    )
+  );
+}
+
+/** The scope to request: most providers only issue a refresh token when offline_access is requested. */
+export function scopeFor(oidcConfig: client.Configuration): string {
+  return oidcConfig.serverMetadata().scopes_supported?.includes('offline_access')
     ? `${BASE_SCOPE} offline_access`
     : BASE_SCOPE;
+}
 
-  const verify: VerifyFunctionWithRequest = async (req, tokens, verified) => {
+/** Cookie options for the token cookies; they are only marked secure when the app is served over HTTPS. */
+export function cookieOptionsFor(callbackUrl: string): CookieOptions {
+  return {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: new URL(callbackUrl).protocol === 'https:',
+    path: '/'
+  };
+}
+
+/**
+ * Refreshes an expired session ahead of the cookie strategy. The browser drops the access token cookie when the token
+ * expires, and passport-cookie rejects a request without the cookie before its verify runs.
+ */
+export function createRefreshMiddleware(refreshSession: SessionRefresher, logger: Logger): RequestHandler {
+  return async (req, _res, next) => {
+    if (req.cookies[ACCESS_TOKEN_COOKIE] || !req.cookies[REFRESH_TOKEN_COOKIE]) return next();
+
+    try {
+      await refreshSession(req);
+      next();
+    } catch (err) {
+      logger.error('Failed to refresh the session with the OIDC provider', { error: err });
+      next(err);
+    }
+  };
+}
+
+/** The OIDC strategy's verify: runs on the login callback, once the provider has returned tokens. */
+export function createOidcVerify(cookieOptions: CookieOptions, users: UserDao, logger: Logger): VerifyFunctionWithRequest {
+  return async (req, tokens, verified) => {
     // claims() is undefined only when the token response carried no ID token, which the `openid` scope prevents.
     const idToken = tokens.claims();
 
@@ -210,22 +268,10 @@ function setupOidcStrategy(
       verified(err instanceof Error ? err : new Error('Failed to load the user', { cause: err }));
     }
   };
-
-  passport.use(
-    new StatefulOidcStrategy(
-      {
-        name: OIDC_STRATEGY_NAME,
-        config: oidcConfig,
-        callbackURL: callbackUrl,
-        scope,
-        passReqToCallback: true
-      },
-      verify
-    )
-  );
 }
 
-function setupCookieStrategy(
+/** The cookie strategy's verify: resolves the user for a request that carries an access token cookie. */
+export function createCookieVerify(
   oidcConfig: client.Configuration,
   cookieOptions: CookieOptions,
   refreshSession: SessionRefresher,
@@ -234,7 +280,7 @@ function setupCookieStrategy(
 ) {
   async function resolveUser(req: Request, accessToken: string): Promise<client.UserInfoResponse | false> {
     try {
-      return await client.fetchUserInfo(oidcConfig, accessToken, client.skipSubjectCheck);
+      return await oidc.fetchUserInfo(oidcConfig, accessToken, client.skipSubjectCheck);
     } catch (err) {
       if (rejectionStatus(err) !== 401) throw err;
     }
@@ -244,34 +290,28 @@ function setupCookieStrategy(
 
     if (!refreshedToken) return false;
 
-    return client.fetchUserInfo(oidcConfig, refreshedToken, client.skipSubjectCheck);
+    return oidc.fetchUserInfo(oidcConfig, refreshedToken, client.skipSubjectCheck);
   }
 
-  passport.use(
-    COOKIE_STRATEGY_NAME,
-    new CookieStrategy(
-      { cookieName: ACCESS_TOKEN_COOKIE, passReqToCallback: true },
-      async (req: Request, accessToken: string, done: VerifiedCallback) => {
-        try {
-          const userInfo = await resolveUser(req, accessToken);
+  return async (req: Request, accessToken: string, done: VerifiedCallback) => {
+    try {
+      const userInfo = await resolveUser(req, accessToken);
 
-          if (!userInfo) {
-            clearTokenCookies(req.res!, cookieOptions);
-            return done(null, false);
-          }
-
-          // Also creates the user here, not only at login: a session that predates the user's record is still valid.
-          done(null, await loadUser(users, userInfo));
-        } catch (err) {
-          logger.error('Failed to resolve the session', { error: err });
-          done(err);
-        }
+      if (!userInfo) {
+        clearTokenCookies(req.res!, cookieOptions);
+        return done(null, false);
       }
-    )
-  );
+
+      // Also creates the user here, not only at login: a session that predates the user's record is still valid.
+      done(null, await loadUser(users, userInfo));
+    } catch (err) {
+      logger.error('Failed to resolve the session', { error: err });
+      done(err);
+    }
+  };
 }
 
-function createSessionRefresher(oidcConfig: client.Configuration, cookieOptions: CookieOptions): SessionRefresher {
+export function createSessionRefresher(oidcConfig: client.Configuration, cookieOptions: CookieOptions): SessionRefresher {
   // A page load after the access token expires sends several requests with the same refresh token. Providers that
   // rotate refresh tokens treat a second use as theft and revoke the session, so concurrent requests, and requests that
   // arrive before the browser has stored the new cookie, share one grant per refresh token.
@@ -282,7 +322,7 @@ function createSessionRefresher(oidcConfig: client.Configuration, cookieOptions:
 
     if (existing) return existing;
 
-    const pending = client.refreshTokenGrant(oidcConfig, refreshToken).then(
+    const pending = oidc.refreshTokenGrant(oidcConfig, refreshToken).then(
       (tokens): client.TokenEndpointResponse | false => tokens,
       (err: unknown): false => {
         const status = rejectionStatus(err);
@@ -321,7 +361,7 @@ function createSessionRefresher(oidcConfig: client.Configuration, cookieOptions:
   };
 }
 
-function writeTokenCookies(res: Response, tokens: client.TokenEndpointResponse, cookieOptions: CookieOptions) {
+export function writeTokenCookies(res: Response, tokens: client.TokenEndpointResponse, cookieOptions: CookieOptions) {
   // Without expires_in the token's lifetime is unknown: a browser-session cookie, with the 401 path as the fallback.
   const accessOptions: CookieOptions =
     tokens.expires_in === undefined
@@ -339,7 +379,7 @@ function writeTokenCookies(res: Response, tokens: client.TokenEndpointResponse, 
   }
 }
 
-function clearTokenCookies(res: Response, cookieOptions: CookieOptions) {
+export function clearTokenCookies(res: Response, cookieOptions: CookieOptions) {
   res.clearCookie(ACCESS_TOKEN_COOKIE, cookieOptions);
   res.clearCookie(REFRESH_TOKEN_COOKIE, cookieOptions);
 }
@@ -348,7 +388,7 @@ function clearTokenCookies(res: Response, cookieOptions: CookieOptions) {
  * Validates the provider's claims and joins them with the user's record, creating the record on first sight. Only the
  * subject and an initial display name are stored; every other claim is read fresh from the provider each time.
  */
-async function loadUser(users: UserDao, rawClaims: unknown): Promise<UserDTO> {
+export async function loadUser(users: UserDao, rawClaims: unknown): Promise<UserDTO> {
   const claims = UserClaimsSchema.parse(rawClaims);
   const user = await users.findOrCreateBySub(claims.sub, displayNameOf(claims) ?? '');
 
@@ -356,7 +396,7 @@ async function loadUser(users: UserDao, rawClaims: unknown): Promise<UserDTO> {
 }
 
 /** HTTP status of a provider response that rejected a request, if the error carries one. */
-function rejectionStatus(err: unknown): number | undefined {
+export function rejectionStatus(err: unknown): number | undefined {
   if (err instanceof client.WWWAuthenticateChallengeError || err instanceof client.ResponseBodyError) {
     return err.status;
   }
