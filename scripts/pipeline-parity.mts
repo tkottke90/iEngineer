@@ -10,7 +10,7 @@
  * checkpoints), and the final strategy snapshot, race state, session key and car checkpoint.
  *
  * The server deliberately differs from the hub in two places: unknown values (Docs/Specs/unknown-is-null.md), where it
- * reports null for the hub's 0 or stale live value, and the gap model (Docs/Specs/gap-model-battles.md), which emits
+ * reports null for the hub's 0 or stale live value (car samples included), and the gap model (Docs/Specs/gap-model-battles.md), which emits
  * different gap:* events and battles. `blankKnownDivergences` blanks or drops exactly those on both sides before the
  * comparison; everything else, including which other events are published and in what order, must still match.
  *
@@ -310,7 +310,8 @@ function isGapEvent(value: unknown): boolean {
 /**
  * A copy of `value` with the fields the two pipelines differ on by design blanked, descending into arrays, objects and
  * JSON strings (Redis values). Race events: the envelope's `sessionTime` / `lapNumber` / `lapDistPct` and a pit exit's
- * `estimatedPitDuration`. Race-state snapshots: the hero's own values, every car's pit times and `activeBattles`. The fuel
+ * `estimatedPitDuration`. Race-state snapshots: the hero's own values, every car's pit times and `activeBattles`.
+ * Persisted car samples: `lapDistPct` and `trackSurface`, which the hub copies from a stale live frame. The fuel
  * model's fields appear in none of the compared outputs (the strategy snapshot carries its own fuel figures, and the
  * pit-window payload's deficit is always a number), so nothing of it is blanked.
  *
@@ -336,6 +337,7 @@ function blankKnownDivergences(value: unknown): unknown {
     blankFields(out, EVENT_FIELDS);
     blankFields(out.payload, ['estimatedPitDuration']);
   }
+  if (out.kind === 'car_sample' && isObject(out.sample)) blankFields(out.sample, ['lapDistPct', 'trackSurface']);
   if ('field' in out && 'hero' in out && 'signals' in out) {
     if (isObject(out.hero)) blankFields(out.hero, HERO_FIELDS);
     if (isObject(out.signals)) blankFields(out.signals, ['activeBattles']);
@@ -348,9 +350,10 @@ function blankKnownDivergences(value: unknown): unknown {
 // Diff
 
 function report(hubRaw: Output, srvRaw: Output): boolean {
-  // Persisted records, notifications, strategy, session key and car checkpoints are compared as they are.
+  // Notifications, strategy, session key and car checkpoints are compared as they are.
   const normalize = (o: Output): Output => ({
     ...o,
+    persisted: blankKnownDivergences(o.persisted) as unknown[],
     redis: blankKnownDivergences(o.redis) as Call[],
     race: blankKnownDivergences(o.race)
   });

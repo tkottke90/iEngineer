@@ -1,6 +1,6 @@
 # Design: unknown is null in the server's pipeline outputs
 
-**Status:** Implemented 2026-12-13 on `fix/unknown-is-null`. Extended to car samples (bug #4) the same day; see "Car samples" below (not yet implemented).
+**Status:** Implemented 2026-12-13 on `fix/unknown-is-null`. Extended to car samples (bug #4) the same day on `fix/car-samples-fresh-live`; see "Car samples" below.
 **Origin:** bug #1 in `Docs/plans/pipeline-flagged-bugs.md` (unknown hero values stored as 0), widened to the race-event envelope and the fuel model.
 **Scope:** `apps/server` behaviour, the shared types in `packages/types`, type-only edits in `apps/hub-server` and `packages/ui`, and the parity script. No schema or migration changes.
 

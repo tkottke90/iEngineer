@@ -15,7 +15,7 @@ Server paths are relative to `apps/server/src/entities/`, hub paths to `apps/hub
 | [x] | 1 | Unknown hero values are stored as 0 | Missing fuel, speed or temperature looks like a real reading | High |
 | [x] | 2 | Battles are never removed from `activeBattles` | The battle list fills with pairs that stopped racing each other | High |
 | [x] | 3 | `gap:pulling_away` fires when the gap is closing, and fires on every frame | The event means the opposite of its name and repeats at 15 Hz | High |
-| [ ] | 4 | Car samples keep the last live position after live frames stop | The stored track position of every car freezes while the player is out of the car | Medium |
+| [x] | 4 | Car samples keep the last live position after live frames stop | The stored track position of every car freezes while the live stream is stopped | Medium |
 | [ ] | 5 | Shutdown flushes one batch (500 records at most) | Records still queued at shutdown are lost | Medium |
 | [ ] | 6 | A pit stop with no lap counter is recorded on lap 0 | A pit stop is stored on lap 0 when the lap counter is missing | Low |
 | [ ] | 7 | A session checkpoint without `savedAt` never goes stale | A malformed checkpoint resumes an old session | Low |
@@ -61,11 +61,15 @@ Server paths are relative to `apps/server/src/entities/`, hub paths to `apps/hub
 
 ## 4. Car samples keep the last live position after live frames stop
 
+**Fixed** in `apps/server` (not the hub) by the "Car samples" section of `Docs/Specs/unknown-is-null.md`: `CarTracker` takes `TelemetryStore.freshLive`'s frame, or `null`.
+
 **Where:** `car-tracker.ts:253-269` (hub: `cars/car-tracker.ts`); the frame comes from `analysis-pipeline.ts:148`.
 
 `CarTracker.onSession` is passed `t.live`, the latest live frame in the store, however old. It uses the age of that frame to set `inCar` (`MAX_LIVE_AGE_MS`, 2 s), but each `car_sample` still takes `lapDistPct` and `trackSurface` from it unconditionally.
 
-**Effect:** live frames stop when the player leaves the car (driver swap, spectating, replay). Every car's `car_samples` row then repeats the track position and surface from the last live frame, while lap, position and gap keep updating from the session stream. Track-position history looks plausible but is wrong for that whole period.
+**Effect:** while the live stream is stopped and session frames keep coming, every car's `car_samples` row then repeats the track position and surface from the last live frame, while lap, position and gap keep updating from the session stream. Track-position history looks plausible but is wrong for that whole period.
+
+**Correction:** this entry first said live frames stop when the player leaves the car. Under the publish scopes in `Docs/Specs/contracts/redis-streams.md` they don't: the real client keeps sending `IsOnTrack` and the field-scoped `CarIdx*` arrays while the player is out of the car. The freeze needs the live stream itself to stop: an outage, a stalled live consumer, or the simulator's `--player-out-lap`.
 
 **Fix:** use `null` for the live-only fields when the live frame is older than `MAX_LIVE_AGE_MS`.
 
