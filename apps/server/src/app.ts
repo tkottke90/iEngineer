@@ -37,6 +37,7 @@ export async function createApp() {
   await setupAuth(app);
 
   const wss = setupWebSockets(app, server);
+  app.wss = wss;
   setupCamera(app, wss);
 
   wss.use(createEventsRouter(app))

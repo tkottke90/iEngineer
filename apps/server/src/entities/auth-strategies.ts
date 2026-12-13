@@ -57,6 +57,11 @@ export interface ActiveAuth {
 // Set by setupAuth once discovery succeeds; undefined while authentication is not configured.
 let activeAuth: ActiveAuth | undefined;
 
+/** False while authentication is not configured: no strategy is registered, so nothing can identify a user. */
+export function isAuthConfigured(): boolean {
+  return activeAuth !== undefined;
+}
+
 export async function setupAuth(app: Application) {
   const config = app.config.getSection('auth', AuthConfigSchema);
   const logger = app.logger.createChildLogger('Auth');

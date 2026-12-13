@@ -83,6 +83,18 @@ export class WebsocketGroup {
     this.group.delete(id);
   }
 
+  /** Closes every socket under the id with the code and reason; each leaves the group through its close handler. */
+  close(id: string, code: number, reason: string) {
+    const sockets = this.group.get(id);
+
+    if (!sockets) {
+      this.logger.debug(`No clients are connected with that ID`, { clientId: id, trace: getCleanTrace() });
+      return;
+    }
+
+    [...sockets].forEach((ws) => ws.close(code, reason));
+  }
+
   send(id: string, message: unknown) {
     const sockets = this.group.get(id);
     

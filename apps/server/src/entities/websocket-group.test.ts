@@ -11,6 +11,7 @@ type FakeSocket = EventEmitter & {
   send: SinonStub;
   ping: SinonStub;
   terminate: SinonStub;
+  close: SinonStub;
 };
 
 /** The parts of a `ws` WebSocket the group touches; `emit('close')` stands in for the connection ending. */
@@ -20,6 +21,7 @@ function createSocket(readyState: number = WebSocket.OPEN): FakeSocket {
     send: stub(),
     ping: stub(),
     terminate: stub(),
+    close: stub(),
   });
 }
 
@@ -275,6 +277,35 @@ describe('WebsocketGroup', () => {
       group.heartbeat();
 
       expect(() => socket.emit('close')).to.not.throw();
+    });
+  });
+
+  describe('#close', () => {
+    it(`should close every socket under the id with the code and reason ${TestTypes.EXTERNAL}`, () => {
+      const first = createSocket();
+      const second = createSocket();
+      group.add('user-sub', asWebSocket(first));
+      group.add('user-sub', asWebSocket(second));
+
+      group.close('user-sub', 4001, 'Logged out');
+
+      assert.calledOnceWithExactly(first.close, 4001, 'Logged out');
+      assert.calledOnceWithExactly(second.close, 4001, 'Logged out');
+    });
+
+    it(`should leave sockets under other ids open ${TestTypes.EXTERNAL}`, () => {
+      const mine = createSocket();
+      const theirs = createSocket();
+      group.add('user-sub', asWebSocket(mine));
+      group.add('other-sub', asWebSocket(theirs));
+
+      group.close('user-sub', 4001, 'Logged out');
+
+      assert.notCalled(theirs.close);
+    });
+
+    it(`should do nothing when no socket is under the id ${TestTypes.EXTERNAL}`, () => {
+      expect(() => group.close('nobody', 4001, 'Logged out')).to.not.throw();
     });
   });
 

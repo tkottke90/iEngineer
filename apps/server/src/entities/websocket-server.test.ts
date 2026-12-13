@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { duplexPair } from 'node:stream';
 import { expect } from 'chai';
 import { BaseError } from '@tkottke90/js-errors';
-import { assert, restore, stub, useFakeTimers, type SinonFakeTimers, type SinonStub } from 'sinon';
+import { assert, restore, spy, stub, useFakeTimers, type SinonFakeTimers, type SinonStub } from 'sinon';
 import type { WebSocket } from 'ws';
 import type { ConfigManager } from '@tkottke90/config-manager';
 import type { NamespacedLogger } from '@tkottke90/logger';
@@ -885,16 +885,14 @@ describe('WsServer', () => {
       assert.calledOnceWithExactly(authenticate, socket.req);
     });
 
-    it(`should not look the user up until a handler asks for it ${TestTypes.ORCHESTRATION}`, async () => {
+    it(`should look the user up as soon as the socket connects ${TestTypes.ORCHESTRATION}`, async () => {
       const authenticate = stub<[IncomingMessage], Promise<UserDTO | undefined>>().resolves(USER);
       createServerWith(authenticate);
       const socket = openSocket(http, 'iengineer_auth=at-123');
-      const received = nextRequest(handler);
 
-      socket.send({ type: 'system:test' });
-      await received;
+      await settle();
 
-      assert.notCalled(authenticate);
+      assert.calledOnceWithExactly(authenticate, socket.req);
     });
 
     it(`should look the user up once for every message on the same socket ${TestTypes.ORCHESTRATION}`, async () => {
@@ -966,6 +964,83 @@ describe('WsServer', () => {
       await req.user();
 
       assert.calledOnce(authenticate);
+    });
+  });
+
+  describe('#disconnectUser', () => {
+    /** Opens a socket, waits until its user lookup has resolved, and returns the server-side ws with `close` spied. */
+    async function connected(cookie: string) {
+      const socket = openSocket(http, cookie);
+      const received = nextRequest(handler);
+      socket.send({ type: 'system:test' });
+      const { req, ws } = await received;
+      await req.user();
+      await settle();
+      return spy(ws, 'close');
+    }
+
+    it(`should close the user's socket with 4001 once it has joined under the user's sub ${TestTypes.ORCHESTRATION}`, async () => {
+      const wsServer = createServerWith(stub<[IncomingMessage], Promise<UserDTO | undefined>>().resolves(USER));
+      const close = await connected('iengineer_auth=at-123');
+
+      wsServer.disconnectUser('user-sub');
+
+      assert.calledOnceWithExactly(close, 4001, 'Logged out');
+    });
+
+    it(`should close every socket the user has open ${TestTypes.ORCHESTRATION}`, async () => {
+      const wsServer = createServerWith(stub<[IncomingMessage], Promise<UserDTO | undefined>>().resolves(USER));
+      const first = await connected('iengineer_auth=at-123');
+      const second = await connected('iengineer_auth=at-123');
+
+      wsServer.disconnectUser('user-sub');
+
+      assert.calledOnce(first);
+      assert.calledOnce(second);
+    });
+
+    it(`should leave another user's sockets open ${TestTypes.ORCHESTRATION}`, async () => {
+      const OTHER = { id: 8, sub: 'other-sub', displayName: 'Bob' } as unknown as UserDTO;
+      const authenticate = stub<[IncomingMessage], Promise<UserDTO | undefined>>().callsFake(async (req) =>
+        req.headers.cookie?.includes('at-other') ? OTHER : USER,
+      );
+      const wsServer = createServerWith(authenticate);
+      const mine = await connected('iengineer_auth=at-123');
+      const theirs = await connected('iengineer_auth=at-other');
+
+      wsServer.disconnectUser('user-sub');
+
+      assert.calledOnce(mine);
+      assert.notCalled(theirs);
+    });
+
+    it(`should not close an anonymous socket ${TestTypes.ORCHESTRATION}`, async () => {
+      const wsServer = createServerWith(stub<[IncomingMessage], Promise<UserDTO | undefined>>().resolves(undefined));
+      const close = await connected('iengineer_auth=at-123');
+
+      wsServer.disconnectUser('user-sub');
+
+      assert.notCalled(close);
+    });
+
+    it(`should not add a socket that closed before its user was found ${TestTypes.ORCHESTRATION}`, async () => {
+      let resolveUser!: (user: UserDTO) => void;
+      const authenticate = stub<[IncomingMessage], Promise<UserDTO | undefined>>().returns(
+        new Promise((resolve) => (resolveUser = resolve)),
+      );
+      const wsServer = createServerWith(authenticate);
+      const socket = openSocket(http, 'iengineer_auth=at-123');
+      const received = nextRequest(handler);
+      socket.send({ type: 'system:test' });
+      const { ws } = await received;
+      ws.terminate();
+      const close = spy(ws, 'close');
+
+      resolveUser(USER);
+      await settle();
+      wsServer.disconnectUser('user-sub');
+
+      assert.notCalled(close);
     });
   });
 

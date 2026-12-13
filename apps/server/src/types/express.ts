@@ -10,6 +10,7 @@ import type { CameraService } from '../entities/camera-service.js';
 import type { RaceState } from '../entities/race-state.js';
 import type { RaceEventPublisher } from '../entities/race-event-publisher.js';
 import type { AnalysisPipeline } from '../entities/analysis-pipeline.js';
+import type { WsServer } from '../entities/websocket-server.js';
 
 // passport types req.user as the global Express.User, which can only be augmented through its namespace. The auth
 // strategies always authenticate a UserDTO.
@@ -35,6 +36,7 @@ declare module 'express-serve-static-core' {
     raceEvents: RaceEventPublisher;
     pipeline: AnalysisPipeline;
     persistence: import('../entities/persistence.js').Persistence;
+    wss: WsServer;
     start: () => void;
   }
 

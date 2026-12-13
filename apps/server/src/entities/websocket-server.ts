@@ -222,6 +222,11 @@ export class WsServer extends WebSocketRouter {
     return new Promise((resolve) => this.wss.close(() => resolve()));
   }
 
+  /** Closes every socket the user has open, with 4001 so a client can tell signing out from a dropped network. */
+  disconnectUser(sub: string) {
+    this.room.close(sub, 4001, 'Logged out');
+  }
+
   broadcast(message: WebsocketEvent) {
     this.room.broadcast(
       WebSocketEventMessageSchema.encode(message)
@@ -248,23 +253,29 @@ export class WsServer extends WebSocketRouter {
     };
   }
 
+  /**
+   * Adds the socket to the room under its user's sub, so one user's tabs share an entry and can be closed together,
+   * or under a fresh anonymous id. A socket that closed while its user was being looked up is left out.
+   */
+  private join(ws: WebSocket, user: UserDTO | undefined) {
+    if (ws.readyState !== WebSocket.OPEN) return;
+
+    const id = user?.sub ?? `anon:${randomUUID()}`;
+    this.room.add(id, ws);
+    ws.on('pong', () => this.room.markAlive(ws));
+
+    this.logger.debug('New socket setup', { id });
+  }
+
   private connect() {
     return (ws: WebSocket, req: IncomingMessage) => {
       this.logger.debug('New connection received');
       
       try {
-        // Add member
-        const id = randomUUID()
-        this.room.add(id, ws);
-        
-        // Configure member
-        ws.on('pong', () => {
-          this.room.markAlive(ws);
-        });
-        
-        this.register(ws, this.config, this.logger, this.socketUser(req));
-  
-        this.logger.debug('New socket setup', { id });
+        const user = this.socketUser(req);
+        // Messages are handled at once; the socket joins the room once its user is known.
+        this.register(ws, this.config, this.logger, user);
+        void user().then((found) => this.join(ws, found));
       } catch (error) {
         const parsedErr = toBaseError(error);
 
