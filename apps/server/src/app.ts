@@ -53,6 +53,9 @@ export async function createApp() {
 
   wss.use(createEventsRouter(app))
 
+  // The overlay editor saves text files up to 1 MB and previews carry every unsaved buffer. Mounted first: a body is
+  // parsed once, so the global parser below skips these requests.
+  app.use(['/api/v1/overlays', '/api/v1/styles'], express.json({ limit: '10mb' }));
   app.use(express.json());
   app.use('/api', apiRouter);
   // Overlays for OBS: public, cache-first, outside /api (Docs/Specs/contracts/overlays.md).
@@ -62,6 +65,7 @@ export async function createApp() {
       store: () => app.overlays.store,
       renderer: app.overlays.renderer,
       feed: () => app.overlays.feed,
+      previews: app.overlays.previews,
       assets: app.overlays.assets,
       cspExtra: app.config.getSection('overlays', OverlaysConfigSchema).cspExtra,
       logger: app.logger.createChildLogger('overlay-routes')

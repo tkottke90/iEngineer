@@ -9,9 +9,15 @@ import type { OverlayStaticAssets } from '../entities/overlays/static-assets.js'
 import type { OverlayDataFeed } from '../entities/overlays/data-feed.js';
 import { readSample } from '../entities/overlays/data-feed.js';
 import { sampleContext } from '../entities/overlays/sample.js';
+import {
+  PREVIEW_ID_RE,
+  effectiveStyleSlug,
+  servedFromPreview,
+  type PreviewStore
+} from '../entities/overlays/previews.js';
 
 // The hub's overlay routes (apps/hub-server/src/overlays/routes.ts, and /o/_data from its api.ts) on an Express router
-// (Docs/Specs/server-overlays-serving.md). Editor previews (/o/_preview/*) come with the editor API.
+// (Docs/Specs/server-overlays-serving.md), plus the editor's previews (Docs/Specs/server-overlays-editor.md).
 
 export interface ServedFile {
   content: Buffer;
@@ -19,7 +25,7 @@ export interface ServedFile {
   etag: string;
 }
 
-/** A served overlay: a stored bundle (later also a preview layered on one). */
+/** A served overlay: a stored bundle, or a preview layered on one. */
 export interface ServedOverlay {
   base: string;
   pollMs: number;
@@ -36,6 +42,8 @@ export interface OverlayRouterDeps {
   store: () => OverlayStore | undefined;
   renderer: OverlayRenderer;
   feed: () => OverlayDataFeed | undefined;
+  /** Editor preview sessions. */
+  previews: PreviewStore;
   assets: OverlayStaticAssets;
   cspExtra?: string;
   logger: NamespacedLogger;
@@ -178,6 +186,37 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
   router.get('/_vendor/nunjucks-slim.min.js', (_req, res) => js(res, deps.assets.nunjucksSlim));
   router.get('/_vendor/idiomorph.js', (_req, res) => js(res, deps.assets.idiomorphEsm));
 
+  // Editor previews: unsaved buffers layered over the saved overlay and style. Before /:slug; `_preview` is never a slug.
+  const resolvePreview = (req: Request, res: Response): ServedOverlay | null => {
+    const id = String(req.params.id);
+    const session = PREVIEW_ID_RE.test(id) ? deps.previews.get(id) : undefined;
+    const store = deps.store();
+    const bundle = session ? store?.get(session.slug) : undefined;
+    if (!session || !bundle) {
+      notFound(res);
+      return null;
+    }
+    return servedFromPreview(session, bundle, store?.getStyle(effectiveStyleSlug(session, bundle)));
+  };
+
+  router.get('/_preview/:id/', async (req, res) => {
+    const served = resolvePreview(req, res);
+    if (served) await renderOverlayPage(req, res, served);
+  });
+  router.get('/_preview/:id/_template.js', (req, res) => {
+    const served = resolvePreview(req, res);
+    if (served) precompiled(res, served);
+  });
+  // Before the catch-all below; overlay paths never start with `_`.
+  router.get('/_preview/:id/_style/*path', (req, res) => {
+    const served = resolvePreview(req, res);
+    if (served) serveFile(req, res, served.styleFile, pathFrom(req.params.path));
+  });
+  router.get('/_preview/:id/*path', (req, res) => {
+    const served = resolvePreview(req, res);
+    if (served) serveFile(req, res, served.file, pathFrom(req.params.path));
+  });
+
   // Shared style files. Before /:slug/*; `_styles` is never a slug.
   router.get('/_styles/:slug/*path', (req, res) => {
     const slug = String(req.params.slug);
@@ -223,9 +262,7 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
   });
 
   // `?source=sample` renders and polls sample data (previews, and checking an overlay in OBS without a session).
-  router.get('/:slug/', async (req, res) => {
-    const served = resolve(req, res);
-    if (!served) return;
+  const renderOverlayPage = async (req: Request, res: Response, served: ServedOverlay) => {
     const sample = req.query.source === 'sample';
     const context: OverlayContext | undefined = sample
       ? sampleContext(Math.floor(Date.now() / 1000))
@@ -255,17 +292,27 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
         errorPage('Overlay template error', `${file ?? 'template'}${line !== null ? `:${line}:${column}` : ''}\n${message}`)
       );
     }
-  });
+  };
 
-  router.get('/:slug/_template.js', (req, res) => {
-    const served = resolve(req, res);
-    if (!served) return;
+  const precompiled = (res: Response, served: ServedOverlay) => {
     try {
       js(res, deps.renderer.precompile(served.source));
     } catch (err) {
       deps.logger.warn('Overlay precompile failed', { error: String(err) });
       js(res, `console.error(${JSON.stringify(String((err as Error).message))});`);
     }
+  };
+
+  router.get('/:slug/', async (req, res) => {
+    const served = resolve(req, res);
+    if (!served) return;
+    await renderOverlayPage(req, res, served);
+  });
+
+  router.get('/:slug/_template.js', (req, res) => {
+    const served = resolve(req, res);
+    if (!served) return;
+    precompiled(res, served);
   });
 
   router.get('/:slug/_version', (req, res) => {
