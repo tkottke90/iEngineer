@@ -82,46 +82,61 @@ svg{flex:none}
   .slot{grid-template-columns:150px minmax(0,1fr) minmax(0,1fr);align-items:center}
   .inl{grid-column:2/-1;padding-left:0;margin-top:0}
 }
+
+select.pick{flex:1;min-width:0;min-height:44px;border-radius:10px;border:1px solid var(--border-strong);background:var(--raised);color:var(--text);font:inherit;font-weight:600;padding:0 10px}
+select.pick.empty{border-style:dashed;color:var(--accent-soft)}
+select.pick:disabled{opacity:.6;cursor:not-allowed}
+select.pick:focus-visible{outline:2px solid var(--accent-soft);outline-offset:2px}
+.team{width:100%;border-collapse:collapse;font-size:13px}
+.team th{font-size:12px;font-weight:600;color:var(--muted);text-align:left;padding:0 4px 6px;letter-spacing:.04em}
+.team td{padding:6px 4px;border-top:1px solid var(--border);vertical-align:middle}
+.team tr.sel td{background:var(--selected)}
+.team tr{cursor:pointer}
+.team .num{text-align:right}
+.mini{height:6px;border-radius:3px;background:var(--border);min-width:56px}
+.mini>div{height:6px;border-radius:3px}
+.wchip{display:inline-block;min-width:20px;text-align:center;border-radius:6px;background:var(--warn-chip-bg);color:var(--warn);font-weight:700;font-size:12px;padding:1px 6px}
 </style>
 </head>
 <body>
 <div class="page">
   <div class="titlebar">
     <h1>Daytona 24 · Signup</h1>
-    <div style="display:flex;gap:8px;align-items:center">
-      <span class="xs mut">Status</span>
-      <span class="status" id="status"><i></i><span id="stxt">Signup open</span></span>
-    </div>
+    <span class="status" id="status"><i></i><span id="stxt">Signup open</span></span>
   </div>
 
   <div class="side">
     <section class="sec">
-      <div class="lbl">Who are you on this device?</div>
-      <div class="who" id="who"></div>
-      <div class="note">Not verified. It only decides which claims are yours.</div>
-    </section>
-    <section class="sec" id="me"></section>
-    <section class="sec late">
-      <div class="lbl">Rules in force</div>
-      <div class="rules">
-        <div><b>Max 2 stints in a row</b> <span class="mut">(110 min in the car)</span></div>
-        <div><b>Spotter is never the driver</b> <span class="mut">of the same stint</span></div>
-        <div class="note">Breaking a rule warns. It never blocks a claim. <a class="link" style="min-height:0;padding:0" href="#" onclick="return false">View rules</a></div>
-      </div>
-    </section>
-    <section class="sec late">
       <div class="lbl">Schedule status</div>
       <div class="seg" id="stseg">
         <button data-s="draft">Draft</button><button data-s="open" class="on">Signup open</button><button data-s="final">Final</button>
       </div>
       <div class="note" id="stnote"></div>
     </section>
+    <section class="sec">
+      <div class="lbl">Focus driver</div>
+      <div class="who" id="who"></div>
+      <div class="note">Only highlights a driver and shows their totals. Any stint can be assigned to anyone.</div>
+    </section>
+    <section class="sec" id="me"></section>
+    <section class="sec late">
+      <div class="lbl">Team totals</div>
+      <table class="team" id="team"></table>
+    </section>
+    <section class="sec late">
+      <div class="lbl">Rules in force</div>
+      <div class="rules">
+        <div><b>Max 2 stints in a row</b> <span class="mut">(110 min in the car)</span></div>
+        <div><b>Spotter is never the driver</b> <span class="mut">of the same stint</span></div>
+        <div class="note">Breaking a rule warns. It never blocks an assignment. <a class="link" style="min-height:0;padding:0" href="#" onclick="return false">View rules</a></div>
+      </div>
+    </section>
   </div>
 
   <div class="main">
     <div class="titlebar" style="align-items:center">
       <div class="seg" id="filter" style="flex:1;max-width:360px">
-        <button data-f="all" class="on">All</button><button data-f="open">Open</button><button data-f="mine">Mine</button>
+        <button data-f="all" class="on">All</button><button data-f="open">Open</button><button data-f="mine">Focus</button>
       </div>
       <div class="xs mut" id="openct"></div>
     </div>
@@ -170,21 +185,35 @@ svg{flex:none}
     var pct=Math.min(100,laps/FAIR*100);var ok=laps>=FAIR;
     document.getElementById('me').innerHTML='<div style="display:flex;gap:12px;align-items:center">'+
       '<span class="chip lg" style="--c:'+m.c+'">'+m.n.slice(0,2).toUpperCase()+'</span>'+
-      '<div><div style="font-size:16px;font-weight:700">'+m.n+'</div><div class="xs mut">Your claims</div></div></div>'+
+      '<div><div style="font-size:16px;font-weight:700">'+m.n+'</div><div class="xs mut">Focus driver totals</div></div></div>'+
       '<div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="stat"><span class="lbl">Driving</span><span class="statv">'+d+' <span class="small mut">'+(d===1?'stint':'stints')+'</span></span></div>'+
       '<div class="stat"><span class="lbl">Spotting</span><span class="statv">'+s+' <span class="small mut">'+(s===1?'stint':'stints')+'</span></span></div></div>'+
       '<div><div style="display:flex;justify-content:space-between" class="small"><span>Projected laps</span><span><b>'+laps+'</b> / fair share '+FAIR+'</span></div>'+
       '<div class="bar lg" style="margin-top:6px"><div style="width:'+pct+'%;--c:'+(ok?'var(--accent)':'var(--warn)')+'"></div></div></div>'+
       (ok?'<div class="note">At or above fair share.</div>':'<div class="small" style="color:var(--warn)">'+Math.ceil((FAIR-laps)/LAPS)+' more stint'+(Math.ceil((FAIR-laps)/LAPS)>1?'s':'')+' to reach your fair share. Warning only.</div>')+
-      '<div class="note">Your saved preferences were copied in: 2 stints per turn, 4 stints, evenings, prefer to spot.</div>';
+      '<div class="note">Saved preferences copied in: 2 stints per turn, 4 stints, evenings, prefer to spot.</div>';
+  }
+  function renderTeam(){
+    var ws=allWarns();
+    var rows='<tr><th></th><th class="num">Drive</th><th class="num">Spot</th><th>Laps vs fair</th><th class="num">⚠</th></tr>';
+    M.forEach(function(m){
+      var d=turns(m.id),sc=sp.filter(function(x){return x===m.id;}).length,laps=d*LAPS,wc=ws.filter(function(x){return x.who===m.id;}).length;
+      var ok=laps>=FAIR;
+      rows+='<tr data-who="'+m.id+'" class="'+(m.id===st.me?'sel':'')+'"><td>'+chip(m)+' '+m.n+'</td><td class="num">'+d+'</td><td class="num">'+sc+'</td>'+
+        '<td><div class="mini"><div style="width:'+Math.min(100,laps/FAIR*100)+'%;background:'+(ok?'var(--accent)':'var(--warn)')+'"></div></div><div class="xs mut">'+laps+' / '+FAIR+'</div></td>'+
+        '<td class="num">'+(wc?'<span class="wchip">'+wc+'</span>':'<span class="mut">0</span>')+'</td></tr>';
+    });
+    var dt=drv.filter(function(x){return !x;}).length,stt=sp.filter(function(x){return !x;}).length;
+    rows+='<tr style="cursor:default"><td class="mut">Unassigned</td><td class="num">'+dt+'</td><td class="num">'+stt+'</td><td></td><td></td></tr>';
+    document.getElementById('team').innerHTML=rows;
   }
   function posHtml(i,role){
     var arr=role==='drv'?drv:sp,id=arr[i],label=role==='drv'?'Driver':'Spotter',open=st.status==='open';
-    var h='<div class="pos"><span class="xs mut role">'+label+'</span>';
-    if(id){var m=byId[id];h+='<div class="who2">'+chip(m)+'<span>'+m.n+'</span></div>';
-      if(open)h+='<button class="link" data-rel="'+role+':'+i+'">Release</button>';}
-    else h+='<button class="btn claim" data-claim="'+role+':'+i+'"'+(open?'':' disabled')+'>'+(open?'Claim':'Signup closed')+'</button>';
-    return h+'</div>';
+    var h='<div class="pos"><span class="xs mut role">'+label+'</span>'+(id?chip(byId[id]):'')+
+      '<select class="pick'+(id?'':' empty')+'" data-sel="'+role+':'+i+'" aria-label="'+label+' for stint '+(i+1)+'"'+(open?'':' disabled')+'>'+
+      '<option value="">'+(open?'Open: choose':'Open')+'</option>'+
+      M.map(function(m){return '<option value="'+m.id+'"'+(m.id===id?' selected':'')+'>'+m.n+'</option>';}).join('')+'</select></div>';
+    return h;
   }
   function renderList(){
     var h='',shown=0;
@@ -205,23 +234,24 @@ svg{flex:none}
     var oc=0;for(var i=0;i<N;i++){if(!drv[i])oc++;if(!sp[i])oc++;}
     document.getElementById('openct').textContent=oc+' of '+(N*2)+' positions open';
     var ws=allWarns(),box=document.getElementById('warns');
-    box.innerHTML=ws.length?'<div class="warnbox"><div class="t">⚠ '+ws.length+' warning'+(ws.length>1?'s':'')+' in current claims</div>'+ws.slice(0,4).map(function(x){return '<div class="w">Stint '+(x.i+1)+': '+x.t.replace(/^(\w+) /,'$1 ')+(x.t.indexOf(byId[x.who].n)===0?'':' ('+byId[x.who].n+')')+'</div>';}).join('')+(ws.length>4?'<div class="note">and '+(ws.length-4)+' more</div>':'')+'</div>':'';
+    box.innerHTML=ws.length?'<div class="warnbox"><div class="t">⚠ '+ws.length+' warning'+(ws.length>1?'s':'')+' in current assignments</div>'+ws.slice(0,4).map(function(x){return '<div class="w">Stint '+(x.i+1)+': '+x.t.replace(/^(\w+) /,'$1 ')+(x.t.indexOf(byId[x.who].n)===0?'':' ('+byId[x.who].n+')')+'</div>';}).join('')+(ws.length>4?'<div class="note">and '+(ws.length-4)+' more</div>':'')+'</div>':'';
     var s=st.status;document.getElementById('status').className='status '+(s==='open'?'':s);
     document.getElementById('stxt').textContent={draft:'Draft',open:'Signup open',final:'Final'}[s];
-    document.getElementById('stnote').textContent={draft:'Signup has not opened. The plan can still be edited.',open:'Anyone can claim an open position, first come first served.',final:'Signup is closed. Claims stay in the plan and the plan can still be edited.'}[s];
+    document.getElementById('stnote').textContent={draft:'Signup has not opened. The plan can still be edited.',open:'Anyone can assign any position from its dropdown. The last change wins.',final:'Signup is closed. Assignments stay in the plan and the plan can still be edited.'}[s];
     [].forEach.call(document.querySelectorAll('#stseg button'),function(b){b.classList.toggle('on',b.dataset.s===s);});
     [].forEach.call(document.querySelectorAll('#filter button'),function(b){b.classList.toggle('on',b.dataset.f===st.filter);});
     document.getElementById('who').innerHTML=M.map(function(m){return '<button data-who="'+m.id+'" class="'+(m.id===st.me?'on':'')+'">'+chip(m)+'<span>'+m.n+'</span></button>';}).join('');
-    renderMe();renderList();
+    renderMe();renderTeam();renderList();
   }
+  document.addEventListener('change',function(e){
+    var t=e.target;if(!t.dataset.sel)return;var a=t.dataset.sel.split(':');(a[0]==='drv'?drv:sp)[+a[1]]=t.value||null;render();
+  });
   document.addEventListener('click',function(e){
-    var b=e.target.closest('button');if(!b)return;
+    var b=e.target.closest('button,tr[data-who]');if(!b)return;
     if(b.dataset.who){st.me=b.dataset.who;}
     else if(b.dataset.f){st.filter=b.dataset.f;}
     else if(b.dataset.s){st.status=b.dataset.s;}
-    else if(b.dataset.claim){var a=b.dataset.claim.split(':');(a[0]==='drv'?drv:sp)[+a[1]]=st.me;}
-    else if(b.dataset.rel){var r=b.dataset.rel.split(':');(r[0]==='drv'?drv:sp)[+r[1]]=null;}
-    else return;
+        else return;
     render();
   });
   render();
