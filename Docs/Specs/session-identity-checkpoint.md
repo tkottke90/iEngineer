@@ -1,6 +1,6 @@
 # Design: validate the session identity checkpoint
 
-**Status:** Approved 2026-12-13; not yet implemented.
+**Status:** Implemented 2026-12-13 on `fix/session-identity-checkpoint`.
 **Origin:** bug #7 in `Docs/plans/pipeline-flagged-bugs.md` (a session checkpoint without `savedAt` never goes stale).
 **Scope:** `apps/server` only: `CheckpointStore`, its construction in `telemetry.ts`, tests and docs. The hub is untouched.
 

@@ -18,7 +18,7 @@ Server paths are relative to `apps/server/src/entities/`, hub paths to `apps/hub
 | [x] | 4 | Car samples keep the last live position after live frames stop | The stored track position of every car freezes while the live stream is stopped | Medium |
 | [x] | 5 | Shutdown flushes one batch (500 records at most) | Records still queued at shutdown are lost | Medium |
 | [x] | 6 | A pit stop with no lap counter is recorded on lap 0 | A pit stop is stored on lap 0 when the lap counter is missing | Low |
-| [ ] | 7 | A session checkpoint without `savedAt` never goes stale | A malformed checkpoint resumes an old session | Low |
+| [x] | 7 | A session checkpoint without `savedAt` never goes stale | A malformed checkpoint resumes an old session | Low |
 
 ## 1. Unknown hero values are stored as 0
 
@@ -101,6 +101,8 @@ When the player enters the pits, the stop's lap is `frame.lapCompleted ?? 0`. A 
 **Fix:** record `null` and make `pit_stops.lap` nullable, or take the lap from the last known value.
 
 ## 7. A session checkpoint without `savedAt` never goes stale
+
+**Fixed** in `apps/server` (not the hub) by `Docs/Specs/session-identity-checkpoint.md`: the identity is validated with a zod schema, and one from more than 5 minutes in the future is rejected as well as one over a day old.
 
 **Where:** `checkpoint-store.ts:47-53` (hub: `cars/checkpoint.ts`).
 
