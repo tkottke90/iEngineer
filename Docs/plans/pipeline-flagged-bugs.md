@@ -1,10 +1,19 @@
 # Suspected bugs carried over in the pipeline port
 
-**Status:** open, 2026-12-13. Found while porting the hub's analysis pipeline to `apps/server` (commit `99df37b`, plan in `server-analysis-pipeline.md`).
+**Status:** all seven listed bugs fixed in `apps/server` on 2026-12-13, and merged into `replace-hono-preact`. The hub still has every one of them. Of the "Other flagged items", three were fixed along the way and ten are still open. The bugs were found while porting the hub's analysis pipeline to `apps/server` (commit `99df37b`, plan in `server-analysis-pipeline.md`).
 
 The port copies the hub's code as it is, so `scripts/pipeline-parity.mts` can show that both pipelines produce identical output. The agents doing the port reported suspected bugs in the hub code; all of them were carried over unfixed. This document lists the seven that matter most, with the evidence for each, followed by the rest in brief.
 
-**How to fix them:** a fix changes behaviour. Make it in both `apps/hub-server` and `apps/server` in the same change so the parity script still passes, or fix only `apps/server` once the hub is retired. Each fix needs a test that fails before it.
+**How they were fixed:** each fix landed in `apps/server` only, with a spec and tests that fail before the fix. The hub was left alone because it is being replaced. Where a fix makes the server's output differ from the hub's on purpose, `blankKnownDivergences` in the parity script blanks or drops exactly those fields. Every other output must still match, and both built-in scenarios do. An open item fixed later should follow the same pattern.
+
+| # | Spec | Fix commit |
+|---|---|---|
+| 1 | `Docs/Specs/unknown-is-null.md` | `f1d72c6`, `f4505f8` |
+| 2, 3 | `Docs/Specs/gap-model-battles.md` | `b3c045a` |
+| 4 | `Docs/Specs/unknown-is-null.md`, "Car samples" | `666f8ce` |
+| 5 | `Docs/Specs/persistence-shutdown-drain.md` | `5d3c30e` |
+| 6 | `Docs/Specs/pit-stop-lap.md` | `3c86d81` |
+| 7 | `Docs/Specs/session-identity-checkpoint.md` | `af65a4f` |
 
 Server paths are relative to `apps/server/src/entities/`, hub paths to `apps/hub-server/src/`.
 
@@ -114,7 +123,7 @@ When the player enters the pits, the stop's lap is `frame.lapCompleted ?? 0`. A 
 
 ## Other flagged items
 
-Reported by the agents and carried over, but not judged as important. Check each one before acting on it.
+Reported by the agents and carried over, but not judged as important. Check each one before acting on it. Three are fixed (struck through); the other ten are open and unconfirmed.
 
 **Cars**
 
