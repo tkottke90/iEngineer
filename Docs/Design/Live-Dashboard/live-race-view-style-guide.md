@@ -2,7 +2,7 @@
 
 Covers the live race view of the endurance schedule tool. The reference implementation is `live-race-view.html`, and the renders are `live-race-view-phone.png` (390 px), `live-race-view-tablet.png` (834 px) and `live-race-view-desktop.png` (1440 px). The data in them is invented.
 
-Requirements this view answers are in `endurance-schedule-requirements.md`.
+Requirements this view answers are in `Docs/Product/endurance-schedule-requirements.md`.
 
 ## 1. Principles
 
