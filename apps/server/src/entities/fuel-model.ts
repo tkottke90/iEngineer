@@ -22,7 +22,7 @@ export class FuelModelEngine {
   private referenceLapTimeOverride: number | null = null;
   private lapCount = 0;
   private fuelAtLapStart: number | null = null;
-  private currentFuel = 0;
+  private currentFuel: number | null = null;
   private sessionCtx: SessionContext = { lapsRemaining: null, timeRemaining: null };
 
   constructor(opts: FuelModelOptions = {}) {
@@ -87,7 +87,7 @@ export class FuelModelEngine {
     this.referenceLapTimeOverride = null;
     this.lapCount = 0;
     this.fuelAtLapStart = null;
-    this.currentFuel = 0;
+    this.currentFuel = null;
     this.sessionCtx = { lapsRemaining: null, timeRemaining: null };
   }
 
@@ -103,8 +103,9 @@ export class FuelModelEngine {
     return this._liveSnapshot();
   }
 
-  private _avgBurnRate(): number {
-    if (this.lapBurns.length === 0) return 0;
+  /** Mean burn of the valid laps in the window, or null before the first one. */
+  private _avgBurnRate(): number | null {
+    if (this.lapBurns.length === 0) return null;
     return this.lapBurns.reduce((s, v) => s + v, 0) / this.lapBurns.length;
   }
 
@@ -114,45 +115,40 @@ export class FuelModelEngine {
     return 'low';
   }
 
+  // Unknown is null, never 0 (Docs/Specs/unknown-is-null.md): each figure is null unless everything it is derived
+  // from is known.
   private _liveSnapshot(): FuelModel {
     const burnRatePerLap = this._avgBurnRate();
     const fuelRemaining = this.currentFuel;
     const { lapsRemaining, timeRemaining } = this.sessionCtx;
+    const refLap = this.referenceLapTime();
     const isTimeBased = lapsRemaining === null;
 
-    let lapsRemainingCalc: number | null = null;
-    let timeRemainingCalc: number | null = null;
-    let fuelToFinish = 0;
-    let fuelDeficit = 0;
+    // Laps left in the race: counted in a lap-based race, estimated from the rolling lap time in a timed one.
+    const raceLapsLeft =
+      lapsRemaining !== null
+        ? lapsRemaining
+        : timeRemaining !== null && refLap !== null
+          ? timeRemaining / refLap
+          : null;
 
-    if (!isTimeBased && lapsRemaining !== null) {
-      fuelToFinish = burnRatePerLap * lapsRemaining;
-      fuelDeficit = fuelToFinish - fuelRemaining;
-      lapsRemainingCalc = burnRatePerLap > 0 ? fuelRemaining / burnRatePerLap : 0;
-    } else if (timeRemaining !== null && this.referenceLapTime() !== null) {
-      // Time-based race: estimate laps left from the rolling lap time.
-      const lapTime = this.referenceLapTime()!;
-      const estimatedLapsLeft = timeRemaining / lapTime;
-      fuelToFinish = burnRatePerLap * estimatedLapsLeft;
-      fuelDeficit = fuelToFinish - fuelRemaining;
-      timeRemainingCalc = burnRatePerLap > 0 ? (fuelRemaining / burnRatePerLap) * lapTime : 0;
-    }
-
-    const lapBuffer =
-      burnRatePerLap > 0 ? Math.floor((fuelRemaining - fuelToFinish) / burnRatePerLap) : 0;
-    const refLap = this.referenceLapTime() ?? 0;
-    const minuteBuffer =
-      burnRatePerLap > 0
-        ? Math.round((((fuelRemaining - fuelToFinish) / burnRatePerLap) * refLap) / 60)
-        : 0;
+    const fuelToFinish =
+      burnRatePerLap !== null && raceLapsLeft !== null ? burnRatePerLap * raceLapsLeft : null;
+    const fuelDeficit =
+      fuelToFinish !== null && fuelRemaining !== null ? fuelToFinish - fuelRemaining : null;
+    const lapsOnLoad =
+      burnRatePerLap !== null && fuelRemaining !== null ? fuelRemaining / burnRatePerLap : null;
+    const lapsRemainingCalc = isTimeBased ? null : lapsOnLoad;
+    const timeRemainingCalc =
+      isTimeBased && lapsOnLoad !== null && refLap !== null ? lapsOnLoad * refLap : null;
 
     const summary = this._buildSummary(
       isTimeBased,
       lapsRemainingCalc,
       fuelDeficit,
-      lapBuffer,
-      minuteBuffer,
       burnRatePerLap,
+      fuelRemaining,
+      refLap,
     );
 
     return {
@@ -173,16 +169,26 @@ export class FuelModelEngine {
   private _buildSummary(
     isTimeBased: boolean,
     lapsRemaining: number | null,
-    fuelDeficit: number,
-    lapBuffer: number,
-    minuteBuffer: number,
-    burnRatePerLap: number,
+    fuelDeficit: number | null,
+    burnRatePerLap: number | null,
+    fuelRemaining: number | null,
+    refLapTime: number | null,
   ): string {
-    if (burnRatePerLap === 0) {
+    if (burnRatePerLap === null) {
       return 'Fuel status unknown — no lap data yet';
     }
+    if (fuelRemaining === null) {
+      return 'Fuel status unknown — no fuel reading';
+    }
+    if (fuelDeficit === null) {
+      return 'Fuel status unknown — race length unknown';
+    }
+
+    const lapBuffer = Math.floor(-fuelDeficit / burnRatePerLap);
 
     if (isTimeBased) {
+      // A known deficit in a timed race implies a reference lap time.
+      const minuteBuffer = Math.round(((-fuelDeficit / burnRatePerLap) * (refLapTime ?? 0)) / 60);
       if (fuelDeficit > 0) {
         return `Fuel critical — short by ${Math.abs(minuteBuffer)}-minute buffer`;
       } else if (fuelDeficit === 0) {
@@ -220,8 +226,8 @@ export class FuelModelEngine {
         defaults.defaultBurnRatePerLap > 0
           ? Math.floor(estimated / defaults.defaultBurnRatePerLap)
           : null,
-      fuelToFinish: 0,
-      fuelDeficit: 0,
+      fuelToFinish: null,
+      fuelDeficit: null,
       confidenceLevel: 'low',
       dataSource: 'estimated',
       lapsSinceCalibration: 0,

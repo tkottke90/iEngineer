@@ -564,6 +564,41 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
     });
   });
 
+  describe('the live frame handed to the session processor', () => {
+    const liveEntry = () => wire({ _ts: 10_000, SessionTime: 100, SessionNum: 0, PlayerCarIdx: 0, Speed: 50 });
+    const sessionEntry = () => wire({ _ts: 10_000, FuelLevel: 20 });
+
+    it(`should pass the latest live frame when it arrived 2000 ms before the session frame ${TestTypes.ORCHESTRATION}`, async () => {
+      const onSessionFrame = stub(pipeline.sessionProcessor, 'onSessionFrame').resolves();
+      await pipeline.live(liveEntry());
+      const live = telemetry.live;
+
+      clock.tick(2_000);
+      await pipeline.session(sessionEntry());
+
+      expect(live).to.not.equal(null);
+      assert.calledOnceWithExactly(onSessionFrame, match.object, live);
+    });
+
+    it(`should pass null when the latest live frame arrived 2001 ms before the session frame ${TestTypes.ORCHESTRATION}`, async () => {
+      const onSessionFrame = stub(pipeline.sessionProcessor, 'onSessionFrame').resolves();
+      await pipeline.live(liveEntry());
+
+      clock.tick(2_001);
+      await pipeline.session(sessionEntry());
+
+      assert.calledOnceWithExactly(onSessionFrame, match.object, null);
+    });
+
+    it(`should pass null when no live frame has arrived ${TestTypes.ORCHESTRATION}`, async () => {
+      const onSessionFrame = stub(pipeline.sessionProcessor, 'onSessionFrame').resolves();
+
+      await pipeline.session(sessionEntry());
+
+      assert.calledOnceWithExactly(onSessionFrame, match.object, null);
+    });
+  });
+
   describe('#sessionEvent', () => {
     it(`should set the telemetry session key to the tracker's key ${TestTypes.ORCHESTRATION}`, async () => {
       await pipeline.sessionEvent(sessionEvent({ sub_session_id: 0, session_id: 77 }));
@@ -790,8 +825,8 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
           type: 'hero:lap_complete',
           sessionId: '4242:0',
           lapNumber: 1,
-          sessionTime: 0,
-          lapDistPct: 0,
+          sessionTime: null,
+          lapDistPct: null,
         }),
         '4242:0',
         NOW,

@@ -13,6 +13,12 @@ export interface ClientTelemetry {
 }
 
 /**
+ * A live frame older than this (ms) is stale: the player has left the car or the stream has stopped. The same threshold
+ * as `CarTracker`'s `MAX_LIVE_AGE_MS` and the browser feed's `stale` (Docs/Specs/contracts/browser-feed.md).
+ */
+export const LIVE_STALE_MS = 2_000;
+
+/**
  * The latest decoded input from each stream, with server-side receive times. The live and session streams stay
  * separate inputs; readers combine them. `clients` holds every client; the other fields mirror the accepted client
  * only. In memory only: the live path never waits on Redis or PostgreSQL.
@@ -47,6 +53,12 @@ export class TelemetryStore {
   setLive(frame: LiveFrame, receivedAt: number): void {
     this.live = frame;
     this.liveReceivedAt = receivedAt;
+  }
+
+  /** The latest live frame if it arrived at most `LIVE_STALE_MS` before `now`, else null. */
+  freshLive(now: number): LiveFrame | null {
+    if (this.live === null || this.liveReceivedAt === null) return null;
+    return now - this.liveReceivedAt <= LIVE_STALE_MS ? this.live : null;
   }
 
   setSessionFrame(frame: SessionFrame, receivedAt: number): void {

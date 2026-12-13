@@ -108,9 +108,9 @@ describe('SessionEventProcessor', () => {
       {
         type: 'session:phase_change',
         sessionId: '555:0',
-        sessionTime: 0,
-        lapNumber: 0,
-        lapDistPct: 0,
+        sessionTime: null,
+        lapNumber: null,
+        lapDistPct: null,
         payload: { from: 'PreSession', to: 'PostRace' },
       },
       '555:0',

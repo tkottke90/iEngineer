@@ -147,6 +147,30 @@ describe('TelemetryStore', () => {
     });
   });
 
+  describe('#freshLive', () => {
+    it(`should return null when no live frame has arrived ${TestTypes.UNIT}`, () => {
+      expect(store.freshLive(10_000)).to.equal(null);
+    });
+
+    it(`should return the live frame when it arrived in the same millisecond as now ${TestTypes.UNIT}`, () => {
+      store.setLive(LIVE, 10_000);
+
+      expect(store.freshLive(10_000)).to.equal(LIVE);
+    });
+
+    it(`should return the live frame when it arrived exactly 2000 ms before now ${TestTypes.UNIT}`, () => {
+      store.setLive(LIVE, 8_000);
+
+      expect(store.freshLive(10_000)).to.equal(LIVE);
+    });
+
+    it(`should return null when the live frame arrived 2001 ms before now ${TestTypes.UNIT}`, () => {
+      store.setLive(LIVE, 7_999);
+
+      expect(store.freshLive(10_000)).to.equal(null);
+    });
+  });
+
   describe('#setSessionFrame', () => {
     it(`should store the frame and its receive time ${TestTypes.UNIT}`, () => {
       store.setSessionFrame(SESSION, 200);

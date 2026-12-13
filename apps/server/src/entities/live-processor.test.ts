@@ -126,7 +126,7 @@ describe('LiveProcessor (incident detection)', () => {
     );
   });
 
-  it(`should publish with an empty session id and lap 0 when there is no session or lap data ${TestTypes.ORCHESTRATION}`, () => {
+  it(`should publish with an empty session id and a null lap and position when there is no session or lap data ${TestTypes.ORCHESTRATION}`, () => {
     const proc = new LiveProcessor(race, events);
 
     proc.onFrame(liveFrame({ ts: 1, sessionTime: 100, longAccel: SPIKE, speed: 50 }));
@@ -138,8 +138,8 @@ describe('LiveProcessor (incident detection)', () => {
         type: 'hero:incident',
         sessionId: '',
         sessionTime: 100.2,
-        lapNumber: 0,
-        lapDistPct: 0,
+        lapNumber: null,
+        lapDistPct: null,
         payload: { longAccel: -5, speedDrop: 22, sessionTime: 100.2 },
       },
       '',

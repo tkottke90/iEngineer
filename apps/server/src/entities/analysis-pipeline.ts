@@ -144,7 +144,7 @@ export class AnalysisPipeline implements StreamHandlers {
     const receivedAt = t.sessionReceivedAt ?? Date.now();
 
     this.strategy.onSession(frame, receivedAt);
-    await this.sessionProcessor.onSessionFrame(frame, t.live);
+    await this.sessionProcessor.onSessionFrame(frame, t.freshLive(receivedAt));
     this.cars.onSession(frame, t.live, t.liveReceivedAt, receivedAt);
     this.checkpointCars(receivedAt);
     this.flushHeroStops(receivedAt);
@@ -317,9 +317,9 @@ export class AnalysisPipeline implements StreamHandlers {
         {
           type: 'hero:lap_complete',
           sessionId,
-          sessionTime: 0,
+          sessionTime: null,
           lapNumber: lap.lap,
-          lapDistPct: 0,
+          lapDistPct: null,
           payload: { ...lap }
         },
         sessionId,
@@ -332,9 +332,9 @@ export class AnalysisPipeline implements StreamHandlers {
           {
             type: 'hero:fuel_critical',
             sessionId,
-            sessionTime: 0,
+            sessionTime: null,
             lapNumber: lap.lap,
-            lapDistPct: 0,
+            lapDistPct: null,
             payload: { lapsOfFuel: fuel.lapsOfFuel, fuelLevel: fuel.level }
           },
           sessionId,

@@ -113,9 +113,11 @@ describe('FuelModelEngine', () => {
     // 5 laps of 2.5 L from 50 L leave 37.5 L: binary-exact, so values compare exactly.
     it(`should report an unknown status before any lap ${TestTypes.UNIT}`, () => {
       expect(engine.getSnapshot()).to.include({
-        burnRatePerLap: 0,
+        burnRatePerLap: null,
         burnRateConfidence: 0,
-        fuelRemaining: 0,
+        fuelRemaining: null,
+        fuelToFinish: null,
+        fuelDeficit: null,
         lapsRemaining: null,
         timeRemaining: null,
         confidenceLevel: 'low',
@@ -178,6 +180,47 @@ describe('FuelModelEngine', () => {
       });
     });
 
+    it(`should report the fuel but no figures derived from the burn rate when no lap has been timed ${TestTypes.UNIT}`, () => {
+      engine.setCurrentFuel(30);
+      engine.setSessionContext({ lapsRemaining: 10, timeRemaining: null });
+      expect(engine.getSnapshot()).to.include({
+        burnRatePerLap: null,
+        fuelRemaining: 30,
+        fuelToFinish: null,
+        fuelDeficit: null,
+        lapsRemaining: null,
+        summary: 'Fuel status unknown — no lap data yet',
+      });
+    });
+
+    it(`should report an unknown race length when neither laps nor time remaining is known ${TestTypes.UNIT}`, () => {
+      feed(engine, 5, { startFuel: 50, burn: 2.5 });
+      expect(engine.getSnapshot()).to.include({
+        burnRatePerLap: 2.5,
+        fuelRemaining: 37.5,
+        fuelToFinish: null,
+        fuelDeficit: null,
+        lapsRemaining: null,
+        summary: 'Fuel status unknown — race length unknown',
+      });
+    });
+
+    it(`should report the time the current load lasts when the race length is unknown ${TestTypes.UNIT}`, () => {
+      feed(engine, 5, { startFuel: 50, burn: 2.5, lapTime: 60 });
+      expect(engine.getSnapshot().timeRemaining).to.equal(900);
+    });
+
+    it(`should report an unknown race length for a timed race without a reference lap time ${TestTypes.UNIT}`, () => {
+      feed(engine, 5, { startFuel: 50, burn: 2.5, lapTime: 0 });
+      engine.setSessionContext({ lapsRemaining: null, timeRemaining: 600 });
+      expect(engine.getSnapshot()).to.include({
+        fuelToFinish: null,
+        fuelDeficit: null,
+        timeRemaining: null,
+        summary: 'Fuel status unknown — race length unknown',
+      });
+    });
+
     it(`should average only the newest windowSize burns ${TestTypes.UNIT}`, () => {
       engine = new FuelModelEngine({ windowSize: 2 });
       engine.onLapCompletion(50, 46, 90, false, false);
@@ -188,7 +231,7 @@ describe('FuelModelEngine', () => {
 
     it(`should ignore a lap whose fuel did not fall ${TestTypes.UNIT}`, () => {
       engine.onLapCompletion(40, 42, 90, false, false);
-      expect(engine.getSnapshot()).to.include({ burnRatePerLap: 0, fuelRemaining: 42 });
+      expect(engine.getSnapshot()).to.include({ burnRatePerLap: null, fuelRemaining: 42 });
     });
 
     it(`should report the latest level set between laps as the fuel remaining ${TestTypes.UNIT}`, () => {
@@ -237,8 +280,8 @@ describe('FuelModelEngine', () => {
     engine.reset();
     expect(engine.referenceLapTime()).to.equal(null);
     expect(engine.getSnapshot()).to.include({
-      burnRatePerLap: 0,
-      fuelRemaining: 0,
+      burnRatePerLap: null,
+      fuelRemaining: null,
       lapsRemaining: null,
       confidenceLevel: 'low',
     });
@@ -252,8 +295,8 @@ describe('FuelModelEngine', () => {
         burnRateConfidence: 0.3,
         fuelRemaining: 60,
         lapsRemaining: 20,
-        fuelToFinish: 0,
-        fuelDeficit: 0,
+        fuelToFinish: null,
+        fuelDeficit: null,
         confidenceLevel: 'low',
         dataSource: 'estimated',
         lapsSinceCalibration: 0,

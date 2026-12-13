@@ -199,6 +199,21 @@ describe('SessionProcessor', () => {
       expect(signals.pitWindowOpen).to.be.true;
     });
 
+    it(`pitWindowOpen === false when fuelDeficit is unknown AND lapAge > 5 ${TestTypes.UNIT}`, async () => {
+      const fuel = new FuelModelEngine({ windowSize: 5 });
+      const tire = new TireModelEngine();
+      const gap = new GapModelEngine();
+      const proc = new SessionProcessor(race, events, fuel, tire, gap);
+
+      // No lap of fuel data, so the deficit is null; tires are old.
+      for (let i = 0; i < 7; i++) {
+        tire.onLapCompletion(90 + i * 0.05, false, false);
+      }
+
+      const signals = proc.evaluatePitWindow();
+      expect(signals.pitWindowOpen).to.be.false;
+    });
+
     it(`pitWindowOpen === false when fuelDeficit < 0 AND degradationSignal === "nominal" AND lapAge ≤ 5 ${TestTypes.UNIT}`, async () => {
       const fuel = new FuelModelEngine({ windowSize: 5 });
       const tire = new TireModelEngine();
@@ -435,6 +450,61 @@ describe('SessionProcessor', () => {
       });
     });
 
+    it(`should publish a pit entry with no session time or position when there is no fresh live frame ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(twoCars(), null);
+
+      await proc.onSessionFrame(twoCars({ carIdxOnPitRoad: [false, true] }), null);
+
+      assert.calledOnceWithExactly(
+        events.publish,
+        {
+          type: 'hero:pit_entry',
+          sessionId: '555:0',
+          sessionTime: null,
+          lapNumber: 5,
+          lapDistPct: null,
+          payload: { lapNumber: 5, carIdx: HERO },
+        },
+        '555:0',
+        NOW,
+      );
+      expect(race.getSnapshot().field[HERO].pitEntryTime).to.equal(null);
+    });
+
+    it(`should report no pit duration when the stop's entry time is unknown ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(twoCars(), null);
+      await proc.onSessionFrame(twoCars({ carIdxOnPitRoad: [false, true] }), null);
+      events.publish.resetHistory();
+
+      await proc.onSessionFrame(twoCars(), liveFrame({ ts: 3, sessionTime: 230 }));
+
+      expect(events.publish.firstCall.args[0].payload).to.deep.equal({
+        lapNumber: 5,
+        carIdx: HERO,
+        estimatedPitDuration: null,
+      });
+      expect(race.getSnapshot().field[HERO]).to.deep.include({
+        pitExitTime: 230,
+        estimatedPitDuration: null,
+      });
+    });
+
+    it(`should report no pit exit time or duration when the stop ends without a fresh live frame ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(twoCars(), liveFrame({ ts: 1, sessionTime: 190 }));
+      await proc.onSessionFrame(
+        twoCars({ carIdxOnPitRoad: [false, true] }),
+        liveFrame({ ts: 2, sessionTime: 200 }),
+      );
+
+      await proc.onSessionFrame(twoCars(), null);
+
+      expect(race.getSnapshot().field[HERO]).to.deep.include({
+        pitEntryTime: 200,
+        pitExitTime: null,
+        estimatedPitDuration: null,
+      });
+    });
+
     it(`should publish competitor:pit_exit and leave the tyre model alone when another car leaves pit road ${TestTypes.ORCHESTRATION}`, async () => {
       tire.onLapCompletion(90, false, false);
       await proc.onSessionFrame(twoCars(), null);
@@ -479,12 +549,27 @@ describe('SessionProcessor', () => {
           sessionId: '555:0',
           sessionTime: 200,
           lapNumber: 4,
-          lapDistPct: 0,
+          lapDistPct: null,
           payload: { from: 'PreSession', to: 'Racing' },
         },
         '555:0',
         NOW,
       );
+    });
+
+    it(`should publish a session event with no lap when the player is not in a car ${TestTypes.ORCHESTRATION}`, async () => {
+      race.setSession(session({ playerCarIdx: null }));
+
+      await proc.onSessionFrame(
+        twoCars(),
+        liveFrame({ ts: 1, sessionTime: 200, sessionFlags: SessionFlags.green }),
+      );
+
+      expect(events.publish.firstCall.args[0]).to.include({
+        type: 'session:phase_change',
+        lapNumber: null,
+        lapDistPct: null,
+      });
     });
 
     it(`should copy the flags and the laps and time remaining into the session ${TestTypes.ORCHESTRATION}`, async () => {
@@ -608,14 +693,34 @@ describe('SessionProcessor', () => {
       });
     });
 
-    it(`should report missing hero values as 0, as the hub does ${TestTypes.ORCHESTRATION}`, async () => {
+    it(`should report each hero value the frames do not carry as null ${TestTypes.ORCHESTRATION}`, async () => {
       await proc.onSessionFrame(twoCars(), null);
 
       expect(race.getSnapshot().hero).to.deep.include({
-        fuelLevel: 0,
-        speed: 0,
-        gear: 0,
-        incidentCount: 0,
+        fuelLevel: null,
+        fuelUsePerHour: null,
+        brake: null,
+        throttle: null,
+        latAccel: null,
+        longAccel: null,
+        speed: null,
+        gear: null,
+        waterTemp: null,
+        oilTemp: null,
+        incidentCount: null,
+        lapDeltaToBest: null,
+        lapCurrentTime: null,
+      });
+    });
+
+    it(`should keep the hero's session-rate values when there is no fresh live frame ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(twoCars({ fuelLevel: 30, incidentCount: 4 }), null);
+
+      expect(race.getSnapshot().hero).to.deep.include({
+        fuelLevel: 30,
+        incidentCount: 4,
+        speed: null,
+        gear: null,
       });
     });
 
@@ -627,7 +732,7 @@ describe('SessionProcessor', () => {
       expect(race.getSnapshot().hero).to.equal(null);
     });
 
-    it(`should list a battle in the signals and publish its gap event at lap 0 ${TestTypes.ORCHESTRATION}`, async () => {
+    it(`should list a battle in the signals and publish its gap event with no lap or position ${TestTypes.ORCHESTRATION}`, async () => {
       await proc.onSessionFrame(
         twoCars({ carIdxF2Time: [0, 0.5] }),
         liveFrame({ ts: 1, sessionTime: 200 }),
@@ -642,8 +747,8 @@ describe('SessionProcessor', () => {
           type: 'gap:battle',
           sessionId: '555:0',
           sessionTime: 200,
-          lapNumber: 0,
-          lapDistPct: 0,
+          lapNumber: null,
+          lapDistPct: null,
           payload: { leadCarIdx: 0, trailCarIdx: HERO, gapSeconds: 0.5 },
         },
         '555:0',
@@ -653,14 +758,25 @@ describe('SessionProcessor', () => {
 
     it(`should publish hero:pit_window_open once when the window opens ${TestTypes.ORCHESTRATION}`, async () => {
       for (let i = 0; i < 6; i++) tire.onLapCompletion(90, false, false);
+      fuel.onLapCompletion(50, 47.5, 90, false, false);
+      fuel.setSessionContext({ lapsRemaining: 10, timeRemaining: null });
 
       await proc.onSessionFrame(twoCars(), null);
       await proc.onSessionFrame(twoCars(), null);
 
       expect(events.publish.args.map(([event]) => [event.type, event.payload])).to.deep.equal([
-        ['hero:pit_window_open', { lapAge: 6, fuelDeficit: 0 }],
+        ['hero:pit_window_open', { lapAge: 6, fuelDeficit: -22.5 }],
       ]);
       expect(race.getSnapshot().signals.pitWindowOpen).to.be.true;
+    });
+
+    it(`should keep the pit window closed while the fuel deficit is unknown ${TestTypes.ORCHESTRATION}`, async () => {
+      for (let i = 0; i < 6; i++) tire.onLapCompletion(90, false, false);
+
+      await proc.onSessionFrame(twoCars(), null);
+
+      expect(publishedTypes()).to.not.include('hero:pit_window_open');
+      expect(race.getSnapshot().signals.pitWindowOpen).to.be.false;
     });
 
     it(`should publish hero:pace_degradation when the tyre signal turns to watch ${TestTypes.ORCHESTRATION}`, async () => {

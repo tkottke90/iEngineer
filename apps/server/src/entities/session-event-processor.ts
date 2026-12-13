@@ -27,9 +27,9 @@ export class SessionEventProcessor {
         {
           type: 'session:phase_change',
           sessionId: existing.sessionId,
-          sessionTime: 0,
-          lapNumber: 0,
-          lapDistPct: 0,
+          sessionTime: null,
+          lapNumber: null,
+          lapDistPct: null,
           payload: { from: prevPhase, to: 'PostRace' },
         },
         existing.sessionId,
