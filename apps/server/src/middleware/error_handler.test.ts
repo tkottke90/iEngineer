@@ -103,6 +103,38 @@ describe('error_middleware', () => {
       assert.calledOnceWithExactly(json, { message: 'Internal server error' });
     });
 
+    it(`should send the message and details of a 5xx HTTPError that exposes them ${TestTypes.UNIT}`, () => {
+      class ExposedError extends HTTPError {
+        override readonly expose = true;
+      }
+      const error = new ExposedError('the database is not reachable', 503);
+      error.metadata = { code: 'unavailable', errors: {} };
+
+      handle(error);
+
+      assert.calledOnceWithExactly(status, 503);
+      assert.calledOnceWithExactly(json, {
+        message: 'the database is not reachable',
+        details: { code: 'unavailable', errors: {} },
+      });
+    });
+
+    it(`should still log a 5xx that exposes its message as an error ${TestTypes.UNIT}`, () => {
+      class ExposedError extends HTTPError {
+        override readonly expose = true;
+      }
+
+      handle(new ExposedError('the metric took too long to evaluate', 504));
+
+      assert.calledOnce(logger.error);
+    });
+
+    it(`should hide the message of a 5xx HTTPError that does not expose it ${TestTypes.UNIT}`, () => {
+      handle(new HTTPError('Upstream down', 503));
+
+      assert.calledOnceWithExactly(json, { message: 'Internal server error' });
+    });
+
     it(`should honour a 5xx statusCode ${TestTypes.UNIT}`, () => {
       handle(new StatusError('Upstream down', 503));
 

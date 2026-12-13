@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { AuthRouter } from '../../handlers/auth.js';
 import { PipelineRouter } from '../../handlers/pipeline.js';
 import { DashboardRouter } from '../../handlers/dashboard.js';
+import { createMetricsRouter } from '../../handlers/metrics.js';
+import { requireUser } from '../../middleware/auth.js';
 
 export const v1_Router = Router();
 
@@ -10,3 +12,5 @@ v1_Router.use('/auth', AuthRouter);
 v1_Router.use(PipelineRouter);
 // The live dashboard snapshot: signed-in users only.
 v1_Router.use(DashboardRouter);
+// Configurable metrics: signed-in users only.
+v1_Router.use('/metrics', createMetricsRouter({ requireUser }));

@@ -16,15 +16,21 @@ export const error_middleware: ErrorRequestHandler = (err, req, res, next) => {
   // The request logger is only mounted on /api, so errors from app-level middleware (auth, static) fall back to the app's.
   const logger = req.logger ?? req.app.logger;
 
+  const { statusCode: _statusCode, ...details } = error.metadata;
+
   if (status >= 500) {
     logger.error(`${req.method} ${req.originalUrl} failed`, { status, error: error.toJSON() });
+    // An error that opts in (HTTPError.expose) keeps its message, e.g. "the database is not reachable".
+    if ((error as { expose?: unknown }).expose === true) {
+      res.status(status).json({ message: error.message, details });
+      return;
+    }
     res.status(status).json({ message: 'Internal server error' });
     return;
   }
 
   logger.warn(`${req.method} ${req.originalUrl} rejected`, { status, error: error.toString() });
 
-  const { statusCode: _statusCode, ...details } = error.metadata;
   res.status(status).json({ message: error.message, details });
 };
 

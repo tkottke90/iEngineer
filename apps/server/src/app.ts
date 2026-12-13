@@ -13,6 +13,7 @@ import { setupDatabase } from './database.js';
 import { setupDao } from './dao/index.js';
 import { setupRedis } from './redis.js';
 import { setupPersistence } from './persistence.js';
+import { setupMetrics } from './metrics.js';
 import { setupTelemetry } from './telemetry.js';
 import { setupCamera } from './camera.js';
 import { setupDashboard } from './dashboard.js';
@@ -35,6 +36,7 @@ export async function createApp() {
   setupDao(app);
   setupRedis(app);
   setupPersistence(app);
+  setupMetrics(app);
   setupTelemetry(app);
   await setupAuth(app);
 
@@ -66,6 +68,9 @@ export async function createApp() {
         app.logger.info(`Websocket Server Started, listening for clients on http://${host}:${port}/ws`)
       });
 
+      // Built-ins are seeded in the background, retrying while PostgreSQL is down; startup never waits for it.
+      void app.metrics.seed();
+
       app.persistence.start({
         telemetry: app.telemetry,
         driverId: (carIdx) => app.pipeline.cars.occupantId(carIdx)
@@ -86,6 +91,7 @@ export async function createApp() {
       app.dashboard.stop();
       await app.streams.stop();
       await app.persistence.stop();
+      await app.metrics.stop();
       await wss.close();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await app.redis.close();

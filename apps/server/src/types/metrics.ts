@@ -1,4 +1,5 @@
-// Ported from apps/hub-server/src/metrics/types.ts (Docs/Specs/server-metrics.md).
+// Ported from apps/hub-server/src/metrics/types.ts (Docs/Specs/server-metrics.md). MetricError is an HTTPError here.
+import { HTTPError } from '../errors/http.js';
 export type MetricSource = 'laps' | 'stints' | 'pit_stops' | 'car_samples' | 'telemetry_samples';
 export type MetricAggregation = 'avg' | 'min' | 'max' | 'sum' | 'count' | 'percentile' | 'stddev';
 export type MetricShape = 'value' | 'series';
@@ -83,20 +84,31 @@ export interface MetricRow {
 export type MetricErrorCode =
   'invalid' | 'not_found' | 'conflict' | 'builtin' | 'timeout' | 'unavailable';
 
+const STATUS: Record<MetricErrorCode, number> = {
+  invalid: 400,
+  builtin: 403,
+  not_found: 404,
+  conflict: 409,
+  unavailable: 503,
+  timeout: 504,
+};
+
 /**
- * Matched with `isMetricError`, never `instanceof`: after a dev SSR reload a
- * `globalThis`-anchored holder can throw a class from the previous module.
+ * An HTTP error whose status follows its code; `code` and `errors` reach the client as `details` through
+ * error_middleware, and its message is shown even on a 503/504. Kept matchable with `isMetricError`, as in the hub.
  */
-export class MetricError extends Error {
+export class MetricError extends HTTPError {
   readonly isMetricError = true;
+  override readonly expose = true;
   constructor(
     readonly code: MetricErrorCode,
     message: string,
     /** Field-level problems, keyed by path (`filter.carClass`, `window.n`, …). */
     readonly errors: Record<string, string> = {},
   ) {
-    super(message);
+    super(message, STATUS[code]);
     this.name = 'MetricError';
+    this.metadata = { code, errors };
   }
 }
 

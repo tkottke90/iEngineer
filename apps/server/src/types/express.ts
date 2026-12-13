@@ -13,6 +13,7 @@ import type { AnalysisPipeline } from '../entities/analysis-pipeline.js';
 import type { WsServer } from '../entities/websocket-server.js';
 import type { ChannelHub } from '../entities/channel-hub.js';
 import type { DashboardFeed } from '../dashboard.js';
+import type { MetricsService } from '../entities/metrics/metrics-service.js';
 
 // passport types req.user as the global Express.User, which can only be augmented through its namespace. The auth
 // strategies always authenticate a UserDTO.
@@ -41,6 +42,7 @@ declare module 'express-serve-static-core' {
     wss: WsServer;
     channels: ChannelHub;
     dashboard: DashboardFeed;
+    metrics: MetricsService;
     start: () => void;
   }
 
