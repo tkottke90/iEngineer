@@ -11,11 +11,12 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 ## 2. Definitions
 
 - **Stint**: the period between one pit entry and the next, or between session start and the first pit entry. A drive-through, repair stop or driver change each end a stint. This is the stint definition already used by `Docs/Specs/multi-driver-tracking.md`.
-- **Turn**: one or more consecutive stints by the same driver.
-- **Plan**: the baseline schedule, a sequence of turns with a driver, optional spotters and a planned time window each.
+- **Slot**: one stint-sized period of the plan, with a planned start and end. It has one driver position and one spotter position. Every slot is the estimated stint length, except the last, which is whatever remains.
+- **Turn**: one or more consecutive slots held by the same driver. Turns are derived from slots.
+- **Plan**: the baseline schedule, a sequence of slots, each with a driver, an optional spotter and a planned time window. Slots are grouped into turns for display.
 - **Actual**: what telemetry or a manual correction records as having happened.
 - **Forecast**: the plan re-projected forward from the latest actual.
-- **Spotter**: a team member assisting the current driver. A turn can have zero, one or several.
+- **Spotter**: a team member assisting the current driver. A slot's spotter position can be empty.
 - **Fair share**: the minimum laps a driver must drive to meet the iRacing driver-change requirement:
   `Fair Share = CEILING((Total Team Laps / Driver Count) * 0.25)`.
   Total Team Laps is the laps the team's car completes by the end of the race, so it is not known until then. During the race the system uses the projected lap total.
@@ -27,6 +28,10 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - **Repair threshold**: the stop duration above which a stop counts as a repair. Below it, a stop is a pit stop. The default is 3 minutes.
 - **Repair time remaining**: the repair time, mandatory or optional, that the game reports while the car is being repaired.
 - **Availability**: when a member can drive or spot. It is **hard** (cannot) or **soft** (prefers not).
+- **Preference**: how a member would like to drive, from a fixed set (section 6). Preferences are always soft.
+- **Rule**: a team limit chosen from a fixed catalogue, with an on/off switch and a value (section 5).
+- **Claim**: a member's signup for the driver position or the spotter position of one slot (section 7).
+- **Schedule status**: Draft, Signup open or Final.
 
 ## 3. Roster
 
@@ -38,38 +43,84 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 
 ## 4. Planning
 
-- P1. The user must be able to create a schedule from: the roster, an estimated stint length, a planned lap time, a race duration and an estimated start time.
-- P2. The system must preview the resulting plan as a list of turns with planned start and end times.
+- P1. The user must be able to create a schedule from: the roster, an estimated stint length, a planned lap time, a race duration, an estimated start time and the rules to apply.
+- P2. The system must preview the resulting plan as a list of slots, grouped into turns, with planned start and end times, and must show the number of slots before the schedule is saved.
 - P3. The user must be able to create and keep more than one plan variant for the same event (for example, different start times or driver counts).
-- P4. The user must be able to edit any turn's driver, spotters and time window by hand.
-- P5. The planned finish time must be derived from the race duration, not entered. The final turn is whatever remains.
-- P6. A spotter must never be the driver of the same turn. No other spotter rule is enforced.
-- P7. A turn's spotter slot may be empty.
+- P4. The user must be able to edit any slot's driver and spotter by hand.
+- P5. The planned finish time must be derived from the race duration, not entered. The final slot is whatever remains.
+- P6. A spotter must never be the driver of the same slot. No other spotter rule is enforced.
+- P7. A slot's spotter position may be empty.
+- P9. Every schedule has a status: Draft, Signup open or Final. Any member can change it.
+- P10. Status controls signup only (section 7). It never locks editing. In every status, any member can edit the plan.
 - P8. Fairness must be measured in laps. The system must convert planned time to laps using the planned lap time. For planning, the projected lap total is the race duration divided by the planned lap time.
 
-## 5. Generating and checking plans
+## 5. Rules
 
-- G1. The system must generate candidate plans from the roster, availability, the estimated stint length, the planned lap time, and the rules in G3.
+- RL1. The system must provide a fixed catalogue of rule types. Teams can switch each rule on or off and set its value. They cannot add new rule types or write their own expressions.
+- RL2. The catalogue is:
+  - maximum consecutive time in the car (default: unlimited);
+  - minimum rest between a driver's turns (default: zero);
+  - minimum stints per driver (default: none);
+  - maximum stints per driver (default: unlimited);
+  - a spotter is never the driver of the same slot (always on, cannot be switched off).
+- RL3. A rule applies to the whole team. The team can set a different value for one driver.
+- RL4. Every rule must have a plain-language description of what it does and how the system checks it. The description appears wherever the rule appears.
+- RL5. A broken rule only warns (G5). The warning must name the rule and link to it. Generation respects enabled rules where it can (G3).
+- RL6. Any member must be able to view the rules, their values and which ones are on.
+- RL7. When a member views a rule, the system must show which slots currently break it, with the member's own slots highlighted.
+- RL8. Any member must be able to change a rule's switch or value. Each change is recorded with who made it and when (S1, S2).
+
+## 6. Preferences
+
+- PF1. Each member must be able to set and edit their own preferences at any time, including during the race.
+- PF2. The preferences are a fixed set:
+  - preferred turn length, in stints;
+  - target number of stints across the race;
+  - preferred times of day, in the member's local time;
+  - spotting: prefer to spot, no preference, or prefer not to.
+- PF3. Preferences are soft. They never block anything and never produce a warning.
+- PF4. The system must show each member which of their preferences the current plan does not meet. This is information only.
+- PF5. Because there are no permissions (Z2), any member can edit another member's preferences. Each change is recorded with who made it and when (S1, S2).
+
+## 7. Signup
+
+- SU1. While a schedule's status is Signup open, any member can claim the driver position and the spotter position of any slot. The two positions are claimed separately.
+- SU2. Claims are first come, first served. A claimed position cannot be claimed by someone else until it is released.
+- SU3. A member must be able to release a claim they hold. Because there are no permissions, any member can also release another member's claim. The release is recorded with who made it and when.
+- SU4. A claim that breaks a member's hard availability or an enabled rule is accepted, and shows a warning (G5).
+- SU5. While claiming, the system must show the member their running totals: slots claimed, and projected laps against the fair share.
+- SU6. The system must show which positions are still open.
+- SU7. A claimed position is pinned (A2). Generation and suggestions never change it.
+- SU8. Moving the status to Final ends signup. Existing claims stay in the plan, and the plan can still be edited.
+- SU9. Every claim and release is recorded as a snapshot entry with who made it and when (S1, S2).
+
+## 8. Generating and checking plans
+
+- G1. The system must generate candidate plans from the roster, availability, preferences, claims, the enabled rules, the estimated stint length and the planned lap time.
 - G2. The system must present several candidates ranked, each with its trade-offs stated, not a single answer.
 - G3. The rules are:
   - hard availability is never assigned;
   - soft availability is avoided where possible;
+  - preferences are met where possible;
   - driving load is balanced across drivers, measured in laps;
   - every driver reaches the fair share where possible;
-  - a maximum consecutive time in the car and a minimum rest between turns can be set by the team. The defaults are unlimited maximum and zero minimum, so the system imposes no limit unless the team sets one.
+  - the enabled rules (section 5) are respected where possible. With the defaults, the system imposes no limit unless the team sets one.
 - G4. Where availability and the fair share conflict, availability wins.
 - G5. The system must warn, and never block, when a plan or an edit breaks any rule. The user can always proceed.
 - G6. When no plan can satisfy the hard rules, the system must say so and name the availability window or rule that prevents it.
 - G7. Generation and re-planning must return within a few seconds.
+- G8. Where inputs conflict, they take precedence in this order: hard availability, enabled rules, claims, preferences, then fairness and the fair share.
+- G9. Generation must fill only positions that are not claimed or pinned. The user can also ask it to regenerate everything except pins.
+- G10. A claim is never changed by generation. When a claim breaks hard availability or an enabled rule, generation keeps it and reports the conflict.
 
-## 6. Linking to a session
+## 9. Linking to a session
 
 - L1. A plan must be linkable to an iRacing session after the plan exists, and before the session exists.
 - L2. The system must identify the team's own car among the cars in the session.
 - L3. A plan must be unlinkable and relinkable.
 - L4. Replacing a session with a different one while a plan is linked is not supported.
 
-## 7. Tracking actuals
+## 10. Tracking actuals
 
 - T1. Once linked, the system must record each stint's start and end, and which driver was in the car, from telemetry.
 - T2. The system must show the car's current driver, and must show "unconfirmed" when the driver is not yet known.
@@ -81,7 +132,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - T8. During the race the system must keep a working lap time, derived from observed laps. It must exclude laps that do not represent race pace, such as in-laps, out-laps and laps under caution. The planned lap time is the baseline and must not be overwritten.
 - T9. When telemetry for a linked session stops and then resumes, the system must continue from the last recorded state. It must show the interruption and mark any stint it affected, so the team can correct it by hand.
 
-## 8. Pit stop and repair tracking
+## 11. Pit stop and repair tracking
 
 - RT1. While a session is ongoing, the system must detect every pit stop and record it as an actual: entry, exit, duration, whether the driver changed (and from whom to whom), and its kind (ordinary, driver change or repair). Pit stops must stay available for review after the race.
 - RT2. A stop shorter than the repair threshold is a pit stop. A stop longer than the repair threshold is a repair. The threshold is a setting, and its default is 3 minutes.
@@ -93,39 +144,39 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - RT8. Any member must be able to change the kind of a stop, or clear a repair, by hand. A manual change overrides detection and is shown as manual.
 - RT9. A pit stop ends the stint, whatever its kind.
 
-## 9. Forecasting and answering questions
+## 12. Forecasting and answering questions
 
 - F1. The system must forecast the start time and driver of the next turn.
 - F2. The system must answer, for any member, when their next turn and next spotting duty are.
-- F3. The system must show the forecast against the plan for every remaining turn, with the difference.
+- F3. The system must show the forecast against the plan for every remaining slot, with the difference.
 - F4. The system must show, per driver, laps still needed to reach the fair share, laps the remaining race can plausibly give them, and their remaining availability.
 - F5. The system must warn when a driver is not on course to reach the fair share. The team can accept the warning or opt that driver out of the requirement. An opted-out driver stops generating that warning.
 - F6. Forecasts of turn timing, alerts and plan suggestions during the race must use the working lap time, not the planned lap time. The projected lap total uses the overall average lap time, as defined in section 2.
 
-## 10. Re-planning
+## 13. Re-planning
 
-- A1. The system must let the team change the remaining plan at any time during the race. Turns already completed or in progress are locked.
-- A2. The user must be able to pin any future turn so that generation and suggestions leave it alone.
+- A1. The system must let the team change the remaining plan at any time during the race. Slots already completed or in progress are locked.
+- A2. The user must be able to pin any future slot so that generation and suggestions leave it alone.
 - A3. The system must suggest several ways to adjust the remaining plan after a departure from it, such as a crash or an extended stop. Each suggestion states its effect on availability and on the fair share.
 - A4. Availability must win over the clock when suggesting changes. The clock times are for planning, and are not a thing to be protected.
-- A5. The system must show the effect of any manual change on every later turn before it is applied.
+- A5. The system must show the effect of any manual change on every later slot before it is applied.
 
-## 11. Snapshots and undo
+## 14. Snapshots and undo
 
-- S1. The system must record a snapshot of the plan on every change.
+- S1. The system must record a snapshot of the plan on every change, including changes to rules, preferences, claims and releases.
 - S2. Each snapshot must say who changed it and when. Identity is a name chosen by the user on their device.
 - S3. Any member must be able to undo a change and restore an earlier snapshot.
 - S4. Undo and restore apply to the plan and to manual corrections only. They never alter turns already completed.
 - S5. When two people edit at once, the later save wins. The earlier user must be able to see that it was overwritten and undo it.
 
-## 12. Monitoring
+## 15. Monitoring
 
 - M1. Every team member must be able to view, live, the plan, the actuals, the forecast, the current driver and the next handover.
 - M2. Changes to the plan must appear for all viewers without a reload.
 - M3. Each member must be able to view the plan in their own local time.
 - M4. A member's own upcoming duties must be easy to find.
 
-## 13. Alerts
+## 16. Alerts
 
 - N1. The system must integrate with Discord as a bot, and deliver alerts as messages in a Discord channel.
 - N2. Alerts must address the affected member by their Discord identity.
@@ -133,7 +184,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - N4. The system must alert the next driver when the car is about to enter the pits for a handover.
 - N5. The system must alert every affected member when a change to the plan alters their assignment.
 - N6. The system must alert when a driver is not on course to reach the fair share.
-- N7. The system must alert when a turn has no spotter, if the team has asked for spotters on that turn.
+- N7. The system must alert when a slot has no spotter, if the team has asked for spotters on that slot.
 - N8. A forecast change smaller than a threshold must not generate a new alert. The threshold is a setting, and its default is 10 minutes.
 - N9. The system does not escalate an unanswered alert. The team handles that itself.
 - N10. An alert that asks someone to act must carry an acknowledge button. The system must record who pressed it and when, and show the acknowledgement to the team. Only the addressed member's press counts as an acknowledgement, except for the repair confirmation (N12).
@@ -143,17 +194,22 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - N14. The system must send an alert when a repair ends.
 - N15. The repair alerts (N11 and N14) must be switchable off with one team-wide setting. The default is on.
 
-## 14. Time
+## 17. Time
 
 - X1. All times must be stored in UTC.
 - X2. All times must be displayed in the viewer's local time.
 - X3. The system must distinguish the race clock from wall-clock time and show both where it helps.
 
-## 15. Access
+## 18. Access
 
 - Z1. The system is for a trusted LAN. There are no accounts, roles or permissions.
 - Z2. Any person who can reach it can view and edit everything.
+- Z3. Members choose who they are on each device. The system does not verify it, and uses it to show a member's own claims, preferences and duties.
 
-## 16. Open items
+## 19. Open items
 
-None. The fair-share formula is taken as given. If it proves wrong against the game, it will be revisited in a later iteration.
+1. **More than one spotter.** The spotter position of a slot is claimed first come, first served, so it holds one person. Should the plan still be able to hold several spotters on a slot by manual edit, as the team's spreadsheet sometimes does?
+2. **Preference scope.** Are a member's preferences kept per schedule, or carried from one schedule to the next?
+3. **Rule catalogue.** The five rules in RL2 are taken from earlier discussion. Confirm the list.
+4. **Signup alerts.** Should the system send a Discord alert when signup opens, or when open positions remain as it closes?
+5. **Fair-share formula.** It is taken as given. If it proves wrong against the game, it will be revisited in a later iteration.
