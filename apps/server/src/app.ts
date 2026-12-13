@@ -1,5 +1,5 @@
 import path from 'node:path';
-import express, { type Application, type ErrorRequestHandler } from 'express';
+import express, { type Application } from 'express';
 import { apiRouter } from './routes/index.js';
 import { configureFromSchema, LoggerConfigSchema } from '@tkottke90/logger';
 import { loadConfig } from '@tkottke90/config-manager';
@@ -12,6 +12,7 @@ import { setupAuth } from './entities/auth-strategies.js';
 import { setupDatabase } from './database.js';
 import { setupDao } from './dao/index.js';
 import { config } from 'dotenv';
+import { error_middleware } from './middleware/error_handler.js';
 
 const APP_NAME = 'iEngineer-Server';
 
@@ -37,13 +38,8 @@ export async function createApp() {
   app.use(express.static(publicDir));
   app.use(cookieParser());
 
-  const onError: ErrorRequestHandler = (err, _req, res, _next) => {
-    console.error(err);
-    res.status(500).json({ error: 'Internal server error' });
-  };
 
-
-  app.use(onError);
+  app.use(error_middleware);
 
   app.disable('x-powered-by');
 

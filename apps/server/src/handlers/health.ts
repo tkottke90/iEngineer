@@ -1,6 +1,5 @@
-import type { Handler } from '../types/handler.js';
+import type { RequestHandler } from 'express';
 
-export const getHealth: Handler<unknown, { status: 'ok' }> = () => ({
-  status: 200,
-  body: { status: 'ok' },
-});
+export const getHealth: RequestHandler = (_req, res) => {
+  res.status(200).json({ status: 'ok' });
+};
