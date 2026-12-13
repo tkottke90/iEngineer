@@ -322,6 +322,41 @@ describe('StrategyEngine', () => {
       ]);
     });
 
+    it(`should take the stop's lap from the session frame when the live frame has no lap counter ${TestTypes.UNIT}`, () => {
+      tick(engine, 0, { lapCompleted: null, playerCarIdx: 0 }, { carIdxLapCompleted: [7] });
+      tick(engine, 1000, { lapCompleted: null, playerCarIdx: 0, onPitRoad: true }, { carIdxLapCompleted: [7] });
+      tick(engine, 41000, { lapCompleted: null, playerCarIdx: 0, onPitRoad: false }, { carIdxLapCompleted: [7] });
+
+      expect(stops).to.have.length(1);
+      expect(stops[0].lap).to.equal(7);
+    });
+
+    it(`should fall back to the last lap counter when the session frame is more than 2000 ms old ${TestTypes.UNIT}`, () => {
+      tick(engine, 0, { lapCompleted: 3, playerCarIdx: 0 }, { carIdxLapCompleted: [7] });
+
+      engine.onLive(liveFrame({ ts: 2001, lapCompleted: null, playerCarIdx: 0, onPitRoad: true }), 2001);
+      engine.onLive(liveFrame({ ts: 41000, lapCompleted: null, playerCarIdx: 0, onPitRoad: false }), 41000);
+
+      expect(stops[0].lap).to.equal(3);
+    });
+
+    it(`should fall back to the last lap counter when the session frame has the player off the world ${TestTypes.UNIT}`, () => {
+      tick(engine, 0, { lapCompleted: 3, playerCarIdx: 0 }, { carIdxLapCompleted: [-1] });
+      tick(engine, 1000, { lapCompleted: null, playerCarIdx: 0, onPitRoad: true }, { carIdxLapCompleted: [-1] });
+      tick(engine, 41000, { lapCompleted: null, playerCarIdx: 0, onPitRoad: false }, { carIdxLapCompleted: [-1] });
+
+      expect(stops[0].lap).to.equal(3);
+    });
+
+    it(`should record no stop when no source gives a lap ${TestTypes.UNIT}`, () => {
+      tick(engine, 0, { lapCompleted: null, playerCarIdx: 0 });
+      tick(engine, 1000, { lapCompleted: null, playerCarIdx: 0, onPitRoad: true });
+      tick(engine, 41000, { lapCompleted: null, playerCarIdx: 0, onPitRoad: false });
+
+      expect(stops).to.deep.equal([]);
+      expect(engine.snapshot(41000).pit.lastStop).to.equal(null);
+    });
+
     it(`should record zero fuel added when the level did not rise ${TestTypes.UNIT}`, () => {
       tick(engine, 0, { lapCompleted: 3 }, { fuelLevel: 20 });
       tick(engine, 1000, { lapCompleted: 3, onPitRoad: true }, { fuelLevel: 20 });

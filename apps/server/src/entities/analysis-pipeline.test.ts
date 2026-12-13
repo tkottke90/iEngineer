@@ -806,6 +806,41 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       expect(stops[0]).to.include({ carIdx: 0, lap: 2, serviced: true });
     });
 
+    it(`should persist one player pit stop on the session frame's lap when the live frames have no lap counter ${TestTypes.ORCHESTRATION}`, async () => {
+      await live(1000, { OnPitRoad: false });
+      await session(1000, [2], [false]);
+      await live(1500, { OnPitRoad: true });
+      await session(1500, [2], [true]);
+      await live(2000, { OnPitRoad: true, PlayerCarInPitStall: true });
+      await live(2500, { OnPitRoad: false });
+      await session(2500, [2], [false]);
+      clock.tick(500);
+
+      await session(3000, [2], [false]);
+
+      const stops = stopsOf();
+      expect(stops).to.have.length(1);
+      expect(stops[0]).to.include({ carIdx: 0, lap: 2, serviced: true });
+    });
+
+    it(`should persist CarTracker's player pit stop once when no source gives StrategyEngine a lap ${TestTypes.ORCHESTRATION}`, async () => {
+      await live(1000, { OnPitRoad: false });
+      await session(1000, [2], [false]);
+      clock.tick(2_001);
+      await live(3001, { OnPitRoad: true });
+      await session(3001, [2], [true]);
+      await live(3500, { OnPitRoad: true, PlayerCarInPitStall: true });
+      await live(4000, { OnPitRoad: false });
+      await session(4000, [2], [false]);
+      clock.tick(500);
+
+      await session(4500, [2], [false]);
+
+      const stops = stopsOf();
+      expect(stops).to.have.length(1);
+      expect(stops[0]).to.include({ carIdx: 0, lap: 2, serviced: null });
+    });
+
     it(`should flush the held player pit stop at once when the session ends ${TestTypes.ORCHESTRATION}`, async () => {
       await stopWhileAway();
 

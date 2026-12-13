@@ -14,6 +14,7 @@ import type {
 import { SessionFlags } from '@iracing-engineer/types';
 import { FuelModelEngine } from './fuel-model.js';
 import { PitSvFlag } from '../utils/telemetry-decode.utils.js';
+import { LIVE_STALE_MS } from './telemetry-store.js';
 
 /**
  * Hero fuel / lap / pit analysis.
@@ -191,11 +192,11 @@ export class StrategyEngine {
       }
     }
 
-    this.trackPit(prev, frame);
+    this.trackPit(prev, frame, receivedAt);
     this.trackLap(frame);
   }
 
-  private trackPit(prev: LiveFrame | null, frame: LiveFrame): void {
+  private trackPit(prev: LiveFrame | null, frame: LiveFrame, receivedAt: number): void {
     if (this.pit && prev && frame.ts - prev.ts > this.opts.liveGapMs) {
       // The stop straddles a gap in the live frames (the player left the car):
       // its exit time and service flags are not trustworthy.
@@ -204,14 +205,19 @@ export class StrategyEngine {
     const wasOn = prev?.onPitRoad === true;
     const isOn = frame.onPitRoad === true;
     if (!wasOn && isOn) {
-      this.pit = {
-        lap: frame.lapCompleted ?? 0,
-        enteredAt: frame.ts,
-        fuelBefore: this.session?.fuelLevel ?? null,
-        serviced: false,
-        repairLeft: this.session?.pitRepairLeft ?? null,
-        optRepairLeft: this.session?.pitOptRepairLeft ?? null,
-      };
+      const lap = this.pitEntryLap(frame, receivedAt);
+      // With no lap from any source the stop is left to CarTracker, whose copy the pipeline keeps instead.
+      this.pit =
+        lap === null
+          ? null
+          : {
+              lap,
+              enteredAt: frame.ts,
+              fuelBefore: this.session?.fuelLevel ?? null,
+              serviced: false,
+              repairLeft: this.session?.pitRepairLeft ?? null,
+              optRepairLeft: this.session?.pitOptRepairLeft ?? null,
+            };
     }
     if (this.pit && isOn && (frame.inPitStall || frame.pitstopActive)) {
       this.pit.serviced = true;
@@ -244,6 +250,21 @@ export class StrategyEngine {
       this.lastStop = stop;
       this.cb.onPitStop?.(stop);
     }
+  }
+
+  /**
+   * The player's lap at pit entry: the live counter, else the session frame's counter for the player (CarTracker's
+   * source, so the pipeline's merge matches the two copies of the stop) when it arrived within LIVE_STALE_MS, else the
+   * last counter seen. Null when none is known (Docs/Specs/pit-stop-lap.md).
+   */
+  private pitEntryLap(frame: LiveFrame, receivedAt: number): number | null {
+    if (frame.lapCompleted !== null) return frame.lapCompleted;
+    const idx = frame.playerCarIdx;
+    const sessionLap = idx === null ? undefined : this.session?.carIdxLapCompleted[idx];
+    const sessionFresh =
+      this.sessionReceivedAt !== null && Math.abs(receivedAt - this.sessionReceivedAt) <= LIVE_STALE_MS;
+    if (sessionLap !== undefined && sessionLap >= 0 && sessionFresh) return sessionLap;
+    return this.lastLapCompleted;
   }
 
   private trackLap(frame: LiveFrame): void {
