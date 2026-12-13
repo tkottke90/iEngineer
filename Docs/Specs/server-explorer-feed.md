@@ -1,6 +1,6 @@
 # Design: the session explorer feed on the server
 
-**Status:** Approved 2026-12-13; not yet implemented.
+**Status:** Implemented 2026-12-13 on `feat/explorer-feed`.
 **Origin:** the "Session explorer feed" row of `Docs/plans/server-backend-feature-gap.md`.
 **Scope:** `apps/server` only, backend only (no UI). It ports `apps/hub-server/src/explorer/`.
 **Contract:** `Docs/Specs/contracts/explorer-feed.md`. **Design of the feature:** `Docs/Specs/session-explorer.md`. **Types:** `ExplorerSlice` and `ExplorerSnapshot` in `packages/types/src/explorer.ts`, unchanged.

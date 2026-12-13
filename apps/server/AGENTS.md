@@ -4,7 +4,7 @@ Express 5 + `ws` API server (ESM, Node 24) with Prisma 8 on PostgreSQL and OIDC 
 
 ## Bootstrap
 
-`createApp()` in `src/app.ts` wires everything in order: config → logger → database → DAOs → Redis → persistence → metrics → telemetry (store, race state, analysis pipeline, stream consumer) → auth → WebSockets (`app.wss`, `app.channels`) → dashboard feed → camera → `/api` routes → static `public/`. Each step attaches a service to the Express `app` (`app.config`, `app.logger`, `app.database`, `app.dao`, `app.redis`, `app.persistence`, `app.metrics`, `app.telemetry`, `app.race`, `app.raceEvents`, `app.pipeline`, `app.streams`, `app.wss`, `app.channels`, `app.dashboard`, `app.camera`), typed in `src/types/express.ts`. `start()` listens, seeds the built-in metrics in the background, starts persistence and the camera service, recovers the previous session, then starts the stream consumer. `stop()`, run on `SIGTERM`/`SIGINT`, stops them and the dashboard feed and closes the sockets, the HTTP server and Redis. Reach services through `app` (or `req.app`), and use `req.logger`: a per-request child logger carrying the request id.
+`createApp()` in `src/app.ts` wires everything in order: config → logger → database → DAOs → Redis → persistence → metrics → telemetry (store, race state, analysis pipeline, stream consumer) → auth → WebSockets (`app.wss`, `app.channels`) → dashboard feed → session explorer → camera → `/api` routes → static `public/`. Each step attaches a service to the Express `app` (`app.config`, `app.logger`, `app.database`, `app.dao`, `app.redis`, `app.persistence`, `app.metrics`, `app.telemetry`, `app.race`, `app.raceEvents`, `app.pipeline`, `app.streams`, `app.wss`, `app.channels`, `app.dashboard`, `app.explorer`, `app.camera`), typed in `src/types/express.ts`. `start()` listens, seeds the built-in metrics in the background, starts the explorer's refresher, starts persistence and the camera service, recovers the previous session, then starts the stream consumer. `stop()`, run on `SIGTERM`/`SIGINT`, stops them and the dashboard feed and closes the sockets, the HTTP server and Redis. Reach services through `app` (or `req.app`), and use `req.logger`: a per-request child logger carrying the request id.
 
 ## Config
 
@@ -55,6 +55,16 @@ A faithful port of the hub's configurable metrics (`Docs/Specs/server-metrics.md
 - No data is `null`, never 0. Built-ins are seeded on start (retrying while PostgreSQL is down) and are read-only.
 - Driving time per driver (`drivingTimeByDriver`, `src/entities/car-queries.ts`, the hub's `cars/queries.ts`) runs on the same pool through `app.metrics.drivingTime` and is served at `/api/v1/metrics/sessions/:key/cars/:carIdx/drivers`; the overlay-metrics evaluator will use it for teammates.
 - `/api/v1/metrics` (`src/handlers/metrics.ts`) needs a signed-in user for every route. `MetricError` is an `HTTPError`: its status follows its code, and `{ code, errors }` reaches the client as `details`.
+
+## Session explorer
+
+A port of the hub's explorer (`Docs/Specs/server-explorer-feed.md`, contract `Docs/Specs/contracts/explorer-feed.md`). The pure logic keeps the hub's names (`src/utils/explorer-series.utils.ts`, `explorer-params.utils.ts`, `explorer-slice.utils.ts`); the cache, metric lines, loader and runner are `ExplorerService` (`src/entities/explorer/explorer-service.ts`, `app.explorer`) on a pool of its own.
+
+- The live session's series are an in-memory snapshot rebuilt by a background refresher (`src/entities/refresher.ts`, the shared rate-limited rebuild helper): at most every 5 s on laps, pit stops and session changes, at least every 10 s, never on telemetry frames. A rebuild reads only samples newer than a watermark, in chunks that fit the statement timeout; a failed one keeps the previous snapshot as `stale`.
+- Slices are cut from memory: never query PostgreSQL per request for the live session. A finished session is built once and kept (three at most).
+- Null is a gap, never 0. Bucket with `bucketKey` (integer arithmetic): `floor(2.3 / 0.1)` is 22 and merges neighbouring buckets.
+- Metric reference lines go through the service's cache (stale-while-revalidate); never evaluate per push.
+- Transport: after each rebuild `explorer:changed` goes to the `explorer` channel's subscribers, and each client fetches its own slice from `GET /api/v1/explorer`. Both need a signed-in user; the GET always answers 200, a database problem being an `unavailable` or `stale` slice.
 
 ## DAOs and DTOs
 

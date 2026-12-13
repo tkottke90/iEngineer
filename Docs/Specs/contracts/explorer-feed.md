@@ -58,3 +58,16 @@ Unknown or out-of-range values fall back to their defaults; nothing in the query
 - Database down with a cached snapshot: the last good data with `stale: true`; the dashboard and ingestion are unaffected.
 - Database down with nothing cached: `state: unavailable`.
 - A metric that fails or has no data produces a `metricNote`, never a failed page.
+
+## Server (`apps/server`)
+
+`apps/server`, the hub's replacement, serves the same slices, query, semantics and degraded states (design: `Docs/Specs/server-explorer-feed.md`). Changes from the hub:
+
+- **Transport.** It is a signal followed by a fetch, over the server's WebSocket at `/ws` and HTTP:
+  1. Send `{ "type": "explorer:subscribe" }`. A signed-in socket receives `explorer:subscribe:reply` with `{ details: { liveSessionKey } }`; an anonymous one receives `system:error:unauthorized` and is not subscribed.
+  2. After each rebuild of the live session, subscribers receive `{ "type": "explorer:changed", "details": { "sessionKey", "builtAt", "stale" } }`. A client showing that session refetches; a client showing a finished session can ignore it.
+  3. `GET /api/v1/explorer?session=&cars=&drivers=&point=&axis=&scope=&metric=&lines=` returns the `ExplorerSlice`. It always answers 200: a database problem is `state: unavailable` or `stale: true`, never an error status.
+  4. Send `{ "type": "explorer:unsubscribe" }` to stop.
+- **Sign-in.** Reads need a signed-in user. Without one the GET answers `401 { "message": "Sign in required" }`; with authentication unconfigured every request gets that answer.
+- **Own pool.** The explorer pool (two connections, 3 s statement timeout) is apart from persistence and the metric routes.
+
