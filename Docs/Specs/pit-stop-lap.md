@@ -1,6 +1,6 @@
 # Design: the lap of the player's pit stop
 
-**Status:** Approved 2026-12-13; not yet implemented.
+**Status:** Implemented 2026-12-13 on `fix/pit-stop-lap`.
 **Origin:** bug #6 in `Docs/plans/pipeline-flagged-bugs.md` (a pit stop with no lap counter is recorded on lap 0).
 **Scope:** `apps/server` only: `StrategyEngine`, tests and docs. No type, schema or hub changes.
 

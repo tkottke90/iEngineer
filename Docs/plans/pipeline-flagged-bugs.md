@@ -17,7 +17,7 @@ Server paths are relative to `apps/server/src/entities/`, hub paths to `apps/hub
 | [x] | 3 | `gap:pulling_away` fires when the gap is closing, and fires on every frame | The event means the opposite of its name and repeats at 15 Hz | High |
 | [x] | 4 | Car samples keep the last live position after live frames stop | The stored track position of every car freezes while the live stream is stopped | Medium |
 | [x] | 5 | Shutdown flushes one batch (500 records at most) | Records still queued at shutdown are lost | Medium |
-| [ ] | 6 | A pit stop with no lap counter is recorded on lap 0 | A pit stop is stored on lap 0 when the lap counter is missing | Low |
+| [x] | 6 | A pit stop with no lap counter is recorded on lap 0 | A pit stop is stored on lap 0 when the lap counter is missing | Low |
 | [ ] | 7 | A session checkpoint without `savedAt` never goes stale | A malformed checkpoint resumes an old session | Low |
 
 ## 1. Unknown hero values are stored as 0
@@ -90,11 +90,13 @@ Server paths are relative to `apps/server/src/entities/`, hub paths to `apps/hub
 
 ## 6. A pit stop with no lap counter is recorded on lap 0
 
+**Fixed** in `apps/server` (not the hub) by `Docs/Specs/pit-stop-lap.md`: the lap comes from the live frame, else the session frame's player counter, else the last counter seen; with none, `CarTracker`'s copy is kept.
+
 **Where:** `strategy-engine.ts:208` (hub: `analysis/strategy-engine.ts`).
 
 When the player enters the pits, the stop's lap is `frame.lapCompleted ?? 0`. A frame without `LapCompleted` stores the stop on lap 0.
 
-**Effect:** a pit stop row in PostgreSQL on lap 0, indistinguishable from a real stop on lap 0. It skews stint and fuel analysis that groups by lap. It is rare with live iRacing, but more likely with replays and partial streams.
+**Effect:** a pit stop row in PostgreSQL on lap 0, indistinguishable from a real stop on lap 0. It skews stint and fuel analysis that groups by lap. It is rare with live iRacing, but more likely with replays and partial streams. It also breaks the pipeline's merge of the player's two pit-stop writers, which matches on the lap: `CarTracker`'s copy carries the real lap, so both are written and the player gets two rows for one stop.
 
 **Fix:** record `null` and make `pit_stops.lap` nullable, or take the lap from the last known value.
 
