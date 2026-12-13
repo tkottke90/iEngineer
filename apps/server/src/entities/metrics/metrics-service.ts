@@ -15,6 +15,7 @@ import {
   type MetricInput
 } from './store.js';
 import { toMetricError } from './errors.js';
+import { drivingTimeByDriver, type DrivingTime } from '../car-queries.js';
 
 export type PoolFactory = (config: PoolConfig) => Pool;
 
@@ -77,6 +78,11 @@ export class MetricsService {
 
   targets(sessionKey: string): Promise<SessionTargets> {
     return this.run(() => listSessionTargets(this.pool, sessionKey));
+  }
+
+  /** How long each driver has had the car, most first; an open occupancy counts up to now. */
+  drivingTime(sessionKey: string, carIdx: number): Promise<DrivingTime[]> {
+    return this.run(() => drivingTimeByDriver(this.pool, sessionKey, carIdx));
   }
 
   /** A value, or a series when the definition's shape says so. */

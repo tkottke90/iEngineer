@@ -49,6 +49,16 @@ export function createMetricsRouter({ requireUser }: MetricsRouterDeps): Router 
     res.json(await req.app.metrics.targets(req.params.key));
   });
 
+  router.get('/sessions/:key/cars/:carIdx/drivers', async (req, res) => {
+    const carIdx = Number(req.params.carIdx);
+    if (!Number.isInteger(carIdx) || carIdx < 0) throw new MetricError('invalid', 'car must be an integer');
+    res.json({
+      sessionKey: req.params.key,
+      carIdx,
+      drivers: await req.app.metrics.drivingTime(req.params.key, carIdx)
+    });
+  });
+
   router.get('/', async (req, res) => {
     res.json({ metrics: await req.app.metrics.list() });
   });

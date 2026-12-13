@@ -83,6 +83,25 @@ describe('MetricsService', () => {
     });
   });
 
+  describe('#drivingTime', () => {
+    it(`should query driving time on its own pool ${TestTypes.EXTERNAL}`, async () => {
+      pool.query.resolves({ rows: [{ driver_id: 'a', driver_name: 'A', seconds: '600', stints: '1', laps: '5' }] });
+
+      const rows = await create().drivingTime('77:0', 5);
+
+      expect(rows).to.deep.equal([{ driverId: 'a', driverName: 'A', seconds: 600, stints: 1, laps: 5 }]);
+      assert.calledOnceWithExactly(pool.query, match(/FROM car_occupancy/), ['77:0', 5, match.date]);
+    });
+
+    it(`should turn a database outage into an unavailable MetricError ${TestTypes.EXTERNAL}`, async () => {
+      pool.query.rejects(OUTAGE());
+
+      const err = await create().drivingTime('77:0', 5).catch((e: unknown) => e);
+
+      expect(err).to.include({ code: 'unavailable' });
+    });
+  });
+
   describe('#evaluate', () => {
     it(`should evaluate a value metric to a single value ${TestTypes.EXTERNAL}`, async () => {
       pool.query.resolves({ rows: [{ value: '91.5', samples: '3', partial: false }] });

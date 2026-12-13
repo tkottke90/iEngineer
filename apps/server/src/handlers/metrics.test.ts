@@ -78,6 +78,7 @@ describe('createMetricsRouter', () => {
       targets: stub().resolves({ cars: [], drivers: [] }),
       evaluate: stub().resolves({ value: 91.5, samples: 3, partial: false, status: 'ok' }),
       liveSessionKey: stub().returns('77:0'),
+      drivingTime: stub().resolves([{ driverId: 'a', driverName: 'A', seconds: 600, stints: 1, laps: 5 }]),
     };
     router = createMetricsRouter({ requireUser: pass }) as unknown as RequestHandler;
   });
@@ -131,6 +132,42 @@ describe('createMetricsRouter', () => {
 
       expect(result.body).to.deep.equal({ cars: [], drivers: [] });
       assert.calledOnceWithExactly(metrics.targets, '77:0');
+    });
+  });
+
+  describe('GET /sessions/:key/cars/:carIdx/drivers', () => {
+    it(`should answer each driver's time in the car ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await call(router, metrics, 'GET', '/sessions/77%3A0/cars/5/drivers');
+
+      expect(result).to.deep.equal({
+        status: 200,
+        body: {
+          sessionKey: '77:0',
+          carIdx: 5,
+          drivers: [{ driverId: 'a', driverName: 'A', seconds: 600, stints: 1, laps: 5 }],
+        },
+      });
+      assert.calledOnceWithExactly(metrics.drivingTime, '77:0', 5);
+    });
+
+    for (const carIdx of ['-1', 'x', '1.5']) {
+      it(`should answer 400 for car ${carIdx} ${TestTypes.ORCHESTRATION}`, async () => {
+        const result = await call(router, metrics, 'GET', `/sessions/77%3A0/cars/${carIdx}/drivers`);
+
+        expect(result.status).to.equal(400);
+        expect(result.body).to.have.property('message', 'car must be an integer');
+        assert.notCalled(metrics.drivingTime);
+      });
+    }
+
+    it(`should answer 401 and leave the service alone when requireUser refuses ${TestTypes.ORCHESTRATION}`, async () => {
+      const refuse: RequestHandler = (_req, res) => void res.status(401).json({ message: 'Sign in required' });
+      const guarded = createMetricsRouter({ requireUser: refuse }) as unknown as RequestHandler;
+
+      const result = await call(guarded, metrics, 'GET', '/sessions/77%3A0/cars/5/drivers');
+
+      expect(result.status).to.equal(401);
+      assert.notCalled(metrics.drivingTime);
     });
   });
 

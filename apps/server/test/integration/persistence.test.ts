@@ -24,6 +24,7 @@ import pg from 'pg';
 import contractJson from '../../src/prisma/contract.json' with { type: 'json' };
 import { createPgWriter, applyRetention } from '../../src/utils/pg-writer.utils.js';
 import { PersistenceQueue } from '../../src/entities/persistence-queue.js';
+import { drivingTimeByDriver } from '../../src/entities/car-queries.js';
 import type { PersistRecord } from '../../src/types/persist-records.js';
 import { TestTypes } from '../helpers/test-types.js';
 
@@ -385,6 +386,48 @@ describe('PostgreSQL persistence', function () {
     q.enqueue(lap(8, 1, null));
     await q.flush();
     expect(q.stats().healthy).to.equal(true);
+  });
+
+  it(`should sum driving time per driver, counting an open occupancy up to the given time ${TestTypes.EXTERNAL}`, async () => {
+    await dropAll(pool);
+    migrate(DATABASE_URL!);
+    const t0 = Date.parse('2026-01-01T12:00:00Z');
+    const at = (s: number) => new Date(t0 + s * 1000);
+    const occ = (id: string | null, from: number, to: number | null) =>
+      pool.query(
+        `INSERT INTO car_occupancy (session_key, car_idx, driver_id, driver_name, started_at, ended_at)
+         VALUES ('dt:0', 5, $1, $2, $3, $4)`,
+        [id, id && `Driver ${id}`, at(from), to === null ? null : at(to)],
+      );
+    await occ('a', 0, 600);
+    await occ('b', 600, 1200);
+    await occ('a', 1200, 1500);
+    await occ(null, 1500, 1560);
+    await occ('b', 1560, null);
+    await pool.query(
+      `INSERT INTO stints (session_key, car_idx, stint_no, driver_id, started_at) VALUES
+         ('dt:0', 5, 1, 'a', $1), ('dt:0', 5, 2, 'b', $1), ('dt:0', 5, 3, 'a', $1)`,
+      [at(0)],
+    );
+    await pool.query(
+      `INSERT INTO laps (session_key, car_idx, lap, driver_id, valid_for_fuel, valid_for_pace, completed_at)
+       VALUES ('dt:0', 5, 1, 'a', false, true, $1), ('dt:0', 5, 2, 'b', false, true, $1),
+              ('dt:0', 5, 3, 'a', false, true, $1)`,
+      [at(0)],
+    );
+    // Another car's rows must not leak in.
+    await pool.query(
+      `INSERT INTO car_occupancy (session_key, car_idx, driver_id, started_at) VALUES ('dt:0', 6, 'a', $1)`,
+      [at(0)],
+    );
+
+    const rows = await drivingTimeByDriver(pool, 'dt:0', 5, at(2000));
+    expect(rows.map((r) => [r.driverId, r.seconds, r.stints, r.laps])).to.deep.equal([
+      ['b', 600 + 440, 1, 1],
+      ['a', 600 + 300, 2, 2],
+      [null, 60, 0, 0],
+    ]);
+    expect(rows[0].driverName).to.equal('Driver b');
   });
 
   it(`should refuse a lap that does not name a car ${TestTypes.EXTERNAL}`, async () => {
