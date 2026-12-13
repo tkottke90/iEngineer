@@ -35,13 +35,14 @@ Redis is the only boundary with the Tauri client. Read `Docs/Specs/contracts/red
 
 A faithful port of the hub's pipeline (`Docs/plans/server-analysis-pipeline.md`, whose feature map lists where each hub piece went). Ported classes keep their hub names, methods, thresholds and comments so they can be diffed against the hub; suspected hub bugs were carried over deliberately, not fixed. Change behaviour only on purpose, and then in both places or not at all until the hub is retired.
 
+- Deliberate difference from the hub: a value the pipeline did not measure is `null`, never 0 (hero state, the race-event envelope, the fuel model), and a live frame more than 2 s old counts as unmeasured (`TelemetryStore.freshLive`). See `Docs/Specs/unknown-is-null.md`.
 - `AnalysisPipeline` (`app.pipeline`) is the stream consumer's handler. `TelemetryIngest` runs first (decode, validation, the one-client rule) and returns what it accepted; analysis runs on that only. Its handlers are not idempotent, so the consumer gives them one attempt.
 - Components: `SessionTracker` (session key), `StrategyEngine` + `FuelModelEngine` (the player's laps, fuel, pit stops), `SessionProcessor` / `SessionEventProcessor` / `LiveProcessor` + the gap and tire models (field race state, flags, events, the snapshot), `CarTracker` and its helpers (every car's drivers, stints, laps, pit stops, incidents, samples), `CheckpointStore` (Redis recovery). `RaceState` (`app.race`) and `RaceEventPublisher` (`app.raceEvents`) are injected instead of the hub's `globalThis` modules.
 - The player's car has two writers: `StrategyEngine`'s sound laps and pit stops win; `CarTracker`'s are kept when the live stream had a gap (`AnalysisPipeline.persistCarRecord`).
 - Subscribe to changes with `app.pipeline.onChange`; wrap browser pushes in `createChangeNotifier` (it coalesces 60 Hz changes).
 - Persistence (`app.persistence`) is the hub's bounded queue and raw-SQL writer on its own small `pg` pool, never on the live path. The writer's SQL names tables Prisma owns; `pg-writer.utils.contract.test.ts` fails if they drift. Tunables are in the `pipeline` config section.
 - Read-only routes: `/api/v1/strategy`, `/race-state`, `/fuel-model`, `/tire-model`, `/events/recent`.
-- `scripts/pipeline-parity.mts` replays a simulated session into both the hub's pipeline and this one and diffs every output. Run it after changing either: `npx tsx scripts/pipeline-parity.mts --redis redis://localhost:6379/15`. It needs a Redis database other than 0.
+- `scripts/pipeline-parity.mts` replays a simulated session into both the hub's pipeline and this one and diffs every output. Run it after changing either: `npx tsx scripts/pipeline-parity.mts --redis redis://localhost:6379/15`. It needs a Redis database other than 0. It blanks the fields the two differ on by design (`blankKnownDivergences`); extend that list only for a documented difference, never to silence an unexplained one.
 
 ## DAOs and DTOs
 

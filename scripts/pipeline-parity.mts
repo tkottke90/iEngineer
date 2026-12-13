@@ -9,6 +9,10 @@
  * persisted records, change notifications, every Redis write (events, the events ring, the race-state snapshot,
  * checkpoints), and the final strategy snapshot, race state, session key and car checkpoint.
  *
+ * The server deliberately differs from the hub on unknown values (Docs/Specs/unknown-is-null.md): it reports null where
+ * the hub reports 0 or a stale live value. `blankKnownDivergences` blanks exactly those fields on both sides before the
+ * comparison; everything else, including which events are published and in what order, must still match.
+ *
  * Neither pipeline touches Redis or PostgreSQL during the replay: both get recording fakes. Only the simulator's
  * capture uses Redis, and only a database other than 0 (the one the hub and the Tauri client use), whose
  * `iracing:*` streams it deletes.
@@ -275,9 +279,65 @@ async function main() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Known divergences (Docs/Specs/unknown-is-null.md)
+
+const BLANKED = '<blanked: unknown-is-null>';
+const HERO_FIELDS = [
+  'fuelLevel', 'fuelUsePerHour', 'brake', 'throttle', 'latAccel', 'longAccel', 'speed', 'gear', 'waterTemp',
+  'oilTemp', 'incidentCount', 'lapDeltaToBest', 'lapCurrentTime'
+];
+const EVENT_FIELDS = ['sessionTime', 'lapNumber', 'lapDistPct'];
+const PIT_FIELDS = ['pitEntryTime', 'pitExitTime', 'estimatedPitDuration'];
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const blankFields = (o: Record<string, unknown>, fields: string[]) => {
+  for (const f of fields) if (f in o) o[f] = BLANKED;
+};
+
+/**
+ * A copy of `value` with the fields the two pipelines differ on by design blanked, descending into arrays, objects and
+ * JSON strings (Redis values). Race events: the envelope's `sessionTime` / `lapNumber` / `lapDistPct` and a pit exit's
+ * `estimatedPitDuration`. Race-state snapshots: the hero's own values and every car's pit times. The fuel model's
+ * fields appear in none of the compared outputs (the strategy snapshot carries its own fuel figures, and the pit-window
+ * payload's deficit is always a number), so nothing of it is blanked.
+ */
+function blankKnownDivergences(value: unknown): unknown {
+  if (typeof value === 'string') {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      return value;
+    }
+    return typeof parsed === 'object' && parsed !== null ? JSON.stringify(blankKnownDivergences(parsed)) : value;
+  }
+  if (Array.isArray(value)) return value.map(blankKnownDivergences);
+  if (!isObject(value)) return value;
+
+  const out = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, blankKnownDivergences(v)]));
+  if (typeof out.type === 'string' && 'sessionId' in out && isObject(out.payload)) {
+    blankFields(out, EVENT_FIELDS);
+    blankFields(out.payload, ['estimatedPitDuration']);
+  }
+  if ('field' in out && 'hero' in out && 'signals' in out) {
+    if (isObject(out.hero)) blankFields(out.hero, HERO_FIELDS);
+    if (isObject(out.field)) for (const car of Object.values(out.field)) if (isObject(car)) blankFields(car, PIT_FIELDS);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Diff
 
-function report(hub: Output, srv: Output): boolean {
+function report(hubRaw: Output, srvRaw: Output): boolean {
+  // Persisted records, notifications, strategy, session key and car checkpoints are compared as they are.
+  const normalize = (o: Output): Output => ({
+    ...o,
+    redis: blankKnownDivergences(o.redis) as Call[],
+    race: blankKnownDivergences(o.race)
+  });
+  const hub = normalize(hubRaw);
+  const srv = normalize(srvRaw);
   let ok = true;
   const summary = (label: string, a: unknown, b: unknown, detail?: string) => {
     const same = isDeepStrictEqual(a, b);
@@ -298,12 +358,13 @@ function report(hub: Output, srv: Output): boolean {
     }
     return Object.fromEntries([...map].sort(([a], [b]) => a.localeCompare(b)));
   };
-  const stateOf = (r: RedisState) => ({
-    kv: Object.fromEntries([...r.kv].sort()),
-    lists: Object.fromEntries([...r.lists].sort()),
-    hashes: Object.fromEntries([...r.hashes].sort()),
-    ttl: Object.fromEntries([...r.ttl].sort())
-  });
+  const stateOf = (r: RedisState) =>
+    blankKnownDivergences({
+      kv: Object.fromEntries([...r.kv].sort()),
+      lists: Object.fromEntries([...r.lists].sort()),
+      hashes: Object.fromEntries([...r.hashes].sort()),
+      ttl: Object.fromEntries([...r.ttl].sort())
+    });
   diffList('redis published messages', published(hub.redis), published(srv.redis));
   const hubWrites = contentWrites(hub.redis);
   const srvWrites = contentWrites(srv.redis);
