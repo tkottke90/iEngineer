@@ -1,6 +1,6 @@
 # Design: unknown is null in the server's pipeline outputs
 
-**Status:** Implemented 2026-12-13 on `fix/unknown-is-null`.
+**Status:** Implemented 2026-12-13 on `fix/unknown-is-null`. Extended to car samples (bug #4) the same day; see "Car samples" below (not yet implemented).
 **Origin:** bug #1 in `Docs/plans/pipeline-flagged-bugs.md` (unknown hero values stored as 0), widened to the race-event envelope and the fuel model.
 **Scope:** `apps/server` behaviour, the shared types in `packages/types`, type-only edits in `apps/hub-server` and `packages/ui`, and the parity script. No schema or migration changes.
 
@@ -26,7 +26,7 @@ In the server's pipeline outputs, a value the pipeline did not measure is `null`
 2. there is no frame;
 3. the only live frame is stale.
 
-**Stale** means the newest live frame arrived more than 2,000 ms before the session frame being processed. This is the threshold `CarTracker` uses (`MAX_LIVE_AGE_MS`) and the browser-feed contract's definition of stale. Exactly 2,000 ms is fresh.
+**Stale** means the newest live frame arrived more than 2,000 ms before the session frame being processed. It is `LIVE_STALE_MS` in `telemetry-store.ts`, the browser-feed contract's definition of stale. Exactly 2,000 ms is fresh.
 
 ## Type changes (`packages/types`)
 
@@ -59,7 +59,7 @@ freshLive(now: number): LiveFrame | null
 
 Flags are the exception: they already fall back to the last known flags when there is no live frame, and keep doing so. For a field car, `lapDistPct` and `trackSurface` keep their previous value (`?? car.lapDistPct`), because `CarState` is out of scope.
 
-`CarTracker` keeps its own live-age check and its own frame. Its samples using a stale frame is bug #4, a separate fix.
+`CarTracker` gets the same fresh frame; see "Car samples".
 
 ## Producers
 
@@ -145,6 +145,31 @@ The hub keeps producing numbers, which fit the nullable types, so its writers do
 - Any hub test doing arithmetic on a now-nullable field gets the same narrowing. Assertions do not change.
 
 Gates: the root `npm run typecheck`, and the hub's tests passing unchanged.
+
+## Car samples
+
+Bug #4: `CarTracker` set `inCar` from the live frame's age (its own `MAX_LIVE_AGE_MS`, also 2,000 ms), but built each `car_sample`'s `lapDistPct` and `trackSurface` from the newest live frame however old it was. While the live stream is stopped and session frames keep coming, every car's samples repeat the last track position and surface.
+
+Under the publish scopes in `Docs/Specs/contracts/redis-streams.md`, the real client keeps sending live frames while the player is out of the car. `CarIdxLapDistPct` and `CarIdxTrackSurface` are field-scoped, so they continue too. The freeze therefore needs the live stream itself to stop (an outage, a stalled live consumer, or the simulator's `--player-out-lap`), not just a driver leaving the car.
+
+The fix:
+
+- **`CarTracker.onSession(frame, live, now = Date.now())`.** `liveReceivedAt` is removed. `live` is the fresh live frame from `TelemetryStore.freshLive`, or `null`.
+- **`inCar`** is `live !== null && live.isOnTrack !== false`. The result is the same as before, because `freshLive` now applies the 2 s check. `MAX_LIVE_AGE_MS` is deleted, so staleness is defined only by `LIVE_STALE_MS`.
+- **Unchanged:** the `playerCarIdx` update from `live?.playerCarIdx`, and how samples are built. With `live` null, a sample's `lapDistPct` and `trackSurface` are `null`; lap, position, class position, gap and pit road still come from the session frame.
+- **`AnalysisPipeline.session`** computes `t.freshLive(receivedAt)` once and passes the same value to `SessionProcessor.onSessionFrame` and `CarTracker.onSession`.
+
+The hub's session explorer reads `car_samples` and already treats a `null` `lapDistPct` as a gap (`Docs/Specs/contracts/explorer-feed.md`).
+
+Tests:
+
+- **`car-tracker.test.ts`.** Every `onSession` call drops its `liveReceivedAt` argument; a call that was stale on purpose passes `null` instead. New cases:
+  - `inCar` is false with no frame, false when `isOnTrack` is false, and true otherwise;
+  - a sample taken without a frame has `lapDistPct` and `trackSurface` `null` and keeps lap and position;
+  - a sample taken with a frame copies both from it.
+- **`analysis-pipeline.test.ts`.** `cars.onSession` receives the live frame at 2,000 ms and `null` at 2,001 ms.
+
+The parity script also blanks `sample.lapDistPct` and `sample.trackSurface` in persisted `car_sample` records. Every other persisted field is still compared exactly, including occupancy and stints, which depend on `inCar`.
 
 ## Parity script
 
