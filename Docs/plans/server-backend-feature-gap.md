@@ -1,0 +1,158 @@
+# Backend features the hub has and the server lacks
+
+**Status:** analysis, 2026-12-13. Nothing here is started.
+**Scope:** work inside `apps/server` only. `apps/frontend` and every UI are out of scope for now.
+**Context:** `apps/server` replaces `apps/hub-server`. The Redis layer (`server-redis-parity.md`) and the analysis pipeline (`server-analysis-pipeline.md`) are already ported. This document lists what is left on the backend.
+
+## Summary
+
+Below the UI, the server already matches the hub: Redis, camera control, the analysis pipeline, persistence, the read-only pipeline routes and health checks. Every user-facing feature is still missing, and most of each one's logic is server code. Leaving the UI out therefore removes only the in-app docs pages. Four backend features remain, plus two pieces of groundwork they need.
+
+The "Hub code" column counts lines in `apps/hub-server/src`, tests excluded, to show relative size. A port is not a line-for-line copy. Each hub feature is built on hono-preact loaders, actions and live loaders, which become Express routes and WebSocket events on the server, so every feature needs its own design.
+
+| Done | Feature | Backend work | Hub code | Depends on | Spec |
+|---|---|---|---|---|---|
+| [ ] | WebSocket channels | A subscribe and push layer over `WsServer` for the hub's live channels (`dashboard`, `explorer`) | `realtime/` (~60) | none | |
+| [ ] | Live dashboard feed | Build `DashboardDTO` and push it over a channel, throttled; add a GET for the first load | `dashboard/`, `pages/home.server.ts` (~310) | WebSocket channels | |
+| [ ] | Multi-driver read queries | Port `cars/queries.ts`, the read side of the multi-driver tables (driving time per driver) | `cars/queries.ts` | none | |
+| [ ] | Configurable metrics | Definition validation, the query compiler, the evaluator on its own pool, built-ins, and the `/api/metrics` routes | `metrics/` (~1,400), plus the manage page's actions | Multi-driver read queries | |
+| [ ] | Session explorer feed | Background series cache and refresher, slicing, metric lines, a live push and a GET for a slice | `explorer/` (~1,290) | WebSocket channels, configurable metrics | |
+| [ ] | Overlays | Storage, Nunjucks rendering, `/o/*` serving, the `/o/_data` feed, the editor API, styles, and metrics in overlays | `overlays/` (~4,100), plus the editor pages' actions | Configurable metrics | |
+
+## Features
+
+### WebSocket channels
+
+The hub's live loaders run on signal channels (`apps/hub-server/src/realtime/channels.ts`): a page subscribes, and the server pushes when the data changes. The server has `WsServer.broadcast` and event routers, but nothing for subscriptions.
+
+The dashboard and the explorer both need a small layer:
+
+- clients subscribe to a named channel;
+- the server pushes to that channel's subscribers;
+- pushes are throttled, with `createChangeNotifier`, which already exists.
+
+Contract: `Docs/Specs/contracts/browser-feed.md` and `explorer-feed.md` describe the feeds; the transport changes from hono-preact signals to WebSocket events.
+
+### Live dashboard feed
+
+The hub's home page reads `DashboardDTO` (`packages/types/src/dashboard.ts`) through a live loader on the `dashboard` channel. The DTO carries:
+
+- connection state and client presence;
+- persistence health;
+- the session and its phase;
+- telemetry ages and staleness;
+- strategy;
+- the field and battles.
+
+Backend work:
+
+- **The builder.** A `DashboardDTO` builder, like `dashboard/build-dto.ts`, reading `app.telemetry`, `app.race`, `app.pipeline.strategy`, `app.persistence.stats()` and camera presence.
+- **The push.** A throttled push on `app.pipeline.onChange`, through `createChangeNotifier`.
+- **The first load.** A GET that returns the current DTO, so a client has data before the first push.
+
+Already in place:
+
+- every input above;
+- `createChangeNotifier`;
+- `WsServer.broadcast`;
+- the `camera:set` socket event, which covers the hub's camera-switch action.
+
+Contract: `Docs/Specs/contracts/browser-feed.md`.
+
+### Multi-driver read queries
+
+`apps/hub-server/src/cars/queries.ts` reads the multi-driver tables, for example driving time per driver. The pipeline port took only the write side, so the server has no equivalent. Configurable metrics and metrics in overlays both use it.
+
+### Configurable metrics
+
+Metric definitions are declarative JSON, checked against a field whitelist and compiled to one parameterized SELECT. Never build SQL from user input; a new field is a whitelist edit. Evaluation runs on request, on its own small pool with a short statement timeout. "No data" is `null`, never 0.
+
+Backend work:
+
+- **Definitions:** validation (`whitelist.ts`, `validate.ts`) and the query compiler (`query.ts`).
+- **Evaluation:** the evaluator (`evaluate.ts`), on its own pool (`pool.ts`).
+- **Storage:** metric CRUD in the `metrics` table (`store.ts`). Built-in metrics are seeded at startup and are read-only.
+- **The routes** (`metrics/routes.ts`):
+
+  | Route | Purpose |
+  |---|---|
+  | `GET /api/metrics` | List |
+  | `GET /api/metrics/sessions` | Sessions |
+  | `GET /api/metrics/sessions/:key/targets` | Targets in a session |
+  | `GET /api/metrics/:id/evaluate` | Evaluate |
+  | `POST /api/metrics` | Create |
+  | `PUT /api/metrics/:id` | Update |
+  | `DELETE /api/metrics/:id` | Delete |
+  | `POST /api/metrics/:id/clone` | Clone |
+
+- **The manage page's actions.** Save, delete and clone in `pages/metrics/manage.server.ts` map onto the routes above.
+
+The `metrics` table is already in the server's Prisma contract. Match errors with `isMetricError`, never `instanceof`.
+
+Contract: `Docs/Specs/contracts/metrics-api.md`. Design: `Docs/Specs/configurable-metrics.md`.
+
+### Session explorer feed
+
+The live session's series are an in-memory snapshot. A background refresher rebuilds it on its own small pool, reading only samples newer than a watermark, in time chunks that fit the statement timeout. A failed rebuild keeps the previous snapshot and marks it `stale`. Loaders slice the cache and never query PostgreSQL for the live session.
+
+Backend work:
+
+- **The cache and refresher:** the series cache (`cache.ts`), the refresher (`refresher.ts`, `runner.ts`), its pool (`pool.ts`) and its queries (`queries.ts`).
+- **Building and slicing:** series building (`build.ts`, `series.ts`), bucketing with `bucketKey`, and slicing by session, car and range (`slice.ts`, `params.ts`).
+- **Metric lines** (`metric-lines.ts`), cached and refreshed in the background. They are never evaluated per push.
+- **The feed:** a push on the `explorer` channel after each rebuild (`feed.ts`), and a GET for a slice.
+
+`null` is a gap, never 0. The `car_samples`, `laps` and `stints` tables are already written by the server's persistence.
+
+Contract: `Docs/Specs/contracts/explorer-feed.md`. Design: `Docs/Specs/session-explorer.md`.
+
+### Overlays
+
+Stream overlays for OBS: Nunjucks templates over live data. OBS loads `/o/*` straight from the server, so this feature needs no frontend at all. Serving is cache-first: `/o/*` reads the in-memory `OverlayStore` and the race state, never PostgreSQL. Writes go to PostgreSQL first, then update the cache.
+
+Backend work:
+
+- **Storage:** `OverlayStore`, the overlay and style tables plus their files (`store.ts`, `files.ts`, `file-rows.ts`).
+- **Rendering:** with the Nunjucks callback API (`render.ts`). The synchronous API throws include errors out of its task queue and crashes the process.
+- **The context and its catalogue:** the context builder (`context-builder.ts`), and the field catalogue in `packages/types/src/overlay-fields.ts`, which a test keeps in step with it.
+- **Serving:** the `/o/*` routes (`routes.ts`). These cover the page, template, files and version; previews; style files; and the browser runtime with its vendored scripts.
+- **The data feed:** the versioned `/o/_data` feed (`data-feed.ts`).
+- **The browser runtime and filters:** `runtime.js` and `filters.js`. `filters.js` is the one filter implementation, used by both the server and the browser.
+- **Editing:**
+  - the editor API: create, update, delete and duplicate overlays and styles, plus file uploads (`editor-api.ts`, and `POST /api/overlays/:slug/files` and `/api/styles/:slug/files`);
+  - the editor pages' actions;
+  - previews (`previews.ts`) and seeded examples (`seed.ts`, `seeds/`).
+- **Shared styles:** CSS and assets only. A style's `style.css` is injected ahead of the overlay's own CSS, and a style in use cannot be deleted.
+- **Metrics in overlays** (`overlays/metrics/`): a background evaluator, a cache, and aliases (`player`, `camera`, `ahead`, `behind`). It was built in the hub in #17, although `Docs/Specs/overlay-metrics.md` still says "draft".
+
+The rules carried over:
+
+- routes live under the fixed `/o/` prefix, and names starting with `_` are reserved for the system;
+- match errors with `isOverlayError` / `isRenderError`, never `instanceof`;
+- the editor and upload endpoints are unauthenticated by design until RBAC lands, so overlay authors' template code runs on the server. Keep it on a trusted LAN.
+
+Contract: `Docs/Specs/contracts/overlays.md`. Designs: `Docs/Specs/overlays.md`, `overlay-styles.md` and `overlay-metrics.md`.
+
+## Already done or not needed
+
+| Item | State |
+|---|---|
+| Redis layer, camera control, stream consumer | Done (`server-redis-parity.md`) |
+| Analysis pipeline, persistence, race state, events | Done (`server-analysis-pipeline.md`) |
+| `/api/strategy`, `/race-state`, `/fuel-model`, `/tire-model`, `/events/recent` | Done, under `/api/v1/` |
+| Health check | Done: `/api/health` replaces `/healthz` |
+| SQL migration runner (`_migrations`) | Not needed: the server's Prisma contract already includes every hub table |
+| In-app docs pages (`/docs`) | Frontend only, out of scope |
+| UI pages for the dashboard, metrics, explorer and overlay editor | Frontend only, out of scope |
+
+## Backend debt outside the hub comparison
+
+- **Open flagged items.** The ten open items in `Docs/plans/pipeline-flagged-bugs.md`, "Other flagged items".
+- **The persistence integration test** (`apps/server/test/integration/persistence.test.ts`) has never run: it needs a `DATABASE_TEST_URL` naming a database ending in `_test`.
+
+## Suggested order
+
+1. **WebSocket channels and the dashboard feed:** the smallest feature, and the server already has every input.
+2. **Multi-driver read queries and configurable metrics:** the explorer and the overlays both build on metrics.
+3. **Session explorer feed.**
+4. **Overlays:** the largest, and it carries the trusted-LAN rule.
