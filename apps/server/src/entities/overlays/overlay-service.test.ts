@@ -200,6 +200,25 @@ describe('OverlayService', () => {
     });
   });
 
+  describe('#requireStore', () => {
+    it(`should throw unavailable before the store has loaded ${TestTypes.ORCHESTRATION}`, () => {
+      expect(() => create().requireStore()).to.throw().with.property('code', 'unavailable');
+    });
+
+    it(`should return the store once it has loaded ${TestTypes.ORCHESTRATION}`, async () => {
+      const service = create();
+      await service.start();
+
+      expect(service.requireStore()).to.equal(service.store);
+    });
+  });
+
+  describe('#previews', () => {
+    it(`should start with no preview sessions ${TestTypes.ORCHESTRATION}`, () => {
+      expect(create().previews.size).to.equal(0);
+    });
+  });
+
   describe('#notify', () => {
     it(`should advance the feed version at once on a lap ${TestTypes.ORCHESTRATION}`, () => {
       const service = create();

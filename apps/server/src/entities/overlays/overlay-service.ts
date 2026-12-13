@@ -6,6 +6,8 @@ import type { NamespacedLogger } from '@tkottke90/logger';
 import type { ChangeReason } from '../analysis-pipeline.js';
 import { createChangeNotifier } from '../change-notifier.js';
 import { OverlayDataFeed } from './data-feed.js';
+import { OverlayError } from './files.js';
+import { PreviewStore } from './previews.js';
 import type { OverlayInputs } from './context-builder.js';
 import { OverlayRenderer } from './render.js';
 import { loadDriverTagSeed, loadOverlayAssets, type OverlayStaticAssets } from './static-assets.js';
@@ -32,6 +34,8 @@ export class OverlayService {
   readonly renderer = new OverlayRenderer();
   readonly assets: OverlayStaticAssets;
   readonly feed: OverlayDataFeed;
+  /** Editor preview sessions, in memory only (Docs/Specs/server-overlays-editor.md). */
+  readonly previews = new PreviewStore();
   private readonly pool: Pool;
   private readonly notifier: { notify: (reason: ChangeReason) => void; stop: () => void };
   private loadTimer: ReturnType<typeof setTimeout> | null = null;
@@ -54,6 +58,14 @@ export class OverlayService {
     this.assets = loadOverlayAssets();
     this.feed = new OverlayDataFeed(deps.inputs);
     this.notifier = createChangeNotifier(() => this.feed.bump());
+  }
+
+  /** The store, once it has loaded; the editor's guard (503 until then). */
+  requireStore(): OverlayStore {
+    if (!this.store.ready) {
+      throw new OverlayError('unavailable', 'Overlay storage is not available (is PostgreSQL up?)');
+    }
+    return this.store;
   }
 
   /** A pipeline change; versions the data feed, coalesced. */

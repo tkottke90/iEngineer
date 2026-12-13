@@ -1,5 +1,6 @@
 // Ported from apps/hub-server/src/overlays/files.ts (Docs/Specs/server-overlays-serving.md).
 import { createHash } from 'node:crypto';
+import { HTTPError } from '../../errors/http.js';
 
 /**
  * Overlay naming, file types and limits (Docs/Specs/overlays.md §8). Slugs and
@@ -68,13 +69,30 @@ export type OverlayErrorCode =
   | 'in_use'
   | 'unavailable';
 
-export class OverlayError extends Error {
+const STATUS: Record<OverlayErrorCode, number> = {
+  invalid: 400,
+  not_found: 404,
+  exists: 409,
+  conflict: 409,
+  in_use: 409,
+  limit: 413,
+  unavailable: 503,
+};
+
+/**
+ * An HTTPError on the server (Docs/Specs/server-overlays-editor.md): its status follows its code, and `code` plus any
+ * details reach the client as `details` through error_middleware. Its message is shown even on a 503.
+ */
+export class OverlayError extends HTTPError {
+  override readonly expose = true;
   constructor(
     readonly code: OverlayErrorCode,
     message: string,
+    details: Record<string, unknown> = {},
   ) {
-    super(message);
+    super(message, STATUS[code]);
     this.name = 'OverlayError';
+    this.metadata = { code, ...details };
   }
 }
 
