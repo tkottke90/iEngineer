@@ -217,6 +217,23 @@ describe('TelemetryIngest', () => {
 
       expect(ingest.acceptedClient()).to.equal(null);
     });
+
+    it(`should return the frame it stored when the client is accepted ${TestTypes.ORCHESTRATION}`, () => {
+      const frame = ingest.live(livePayload('rig-1'));
+
+      expect(frame).to.include({ clientId: 'rig-1', speed: 61.2 });
+      expect(frame).to.equal(store.setLive.firstCall.args[0]);
+    });
+
+    it(`should return null when the payload is malformed ${TestTypes.ORCHESTRATION}`, () => {
+      expect(ingest.live('not json')).to.equal(null);
+    });
+
+    it(`should return null when another client is accepted ${TestTypes.ORCHESTRATION}`, () => {
+      ingest.live(livePayload('rig-1'));
+
+      expect(ingest.live(livePayload('rig-2'))).to.equal(null);
+    });
   });
 
   describe('#session', () => {
@@ -270,6 +287,23 @@ describe('TelemetryIngest', () => {
 
       assert.notCalled(store.recordClient);
       assert.notCalled(store.setSessionFrame);
+    });
+
+    it(`should return the frame it stored when the client is accepted ${TestTypes.ORCHESTRATION}`, () => {
+      const frame = ingest.session(sessionPayload('rig-1'));
+
+      expect(frame).to.include({ clientId: 'rig-1', fuelLevel: 42.5 });
+      expect(frame).to.equal(store.setSessionFrame.firstCall.args[0]);
+    });
+
+    it(`should return null when the payload is malformed ${TestTypes.ORCHESTRATION}`, () => {
+      expect(ingest.session('{broken')).to.equal(null);
+    });
+
+    it(`should return null when another client is accepted ${TestTypes.ORCHESTRATION}`, () => {
+      ingest.session(sessionPayload('rig-1'));
+
+      expect(ingest.session(sessionPayload('rig-2'))).to.equal(null);
     });
   });
 
@@ -351,6 +385,38 @@ describe('TelemetryIngest', () => {
 
       expect(ingest.acceptedClient()).to.equal(null);
     });
+
+    it(`should return the parsed event when an active event is accepted ${TestTypes.ORCHESTRATION}`, () => {
+      const event = activeSessionEvent();
+
+      expect(ingest.sessionEvent(JSON.stringify(event))).to.deep.equal(event);
+    });
+
+    it(`should return the parsed event when an inactive event is accepted ${TestTypes.ORCHESTRATION}`, () => {
+      expect(
+        ingest.sessionEvent(JSON.stringify({ active: false, ts: 1_000, client_id: 'rig-1' })),
+      ).to.deep.equal({
+        active: false,
+        ts: 1_000,
+        client_id: 'rig-1',
+      });
+    });
+
+    it(`should return null when the payload is not JSON ${TestTypes.ORCHESTRATION}`, () => {
+      expect(ingest.sessionEvent('not json')).to.equal(null);
+    });
+
+    it(`should return null when the event is malformed ${TestTypes.ORCHESTRATION}`, () => {
+      expect(
+        ingest.sessionEvent(JSON.stringify({ active: true, ts: 1_000, client_id: 'rig-1' })),
+      ).to.equal(null);
+    });
+
+    it(`should return null when another client is accepted ${TestTypes.ORCHESTRATION}`, () => {
+      ingest.live(livePayload('rig-1'));
+
+      expect(ingest.sessionEvent(JSON.stringify(activeSessionEvent('rig-2')))).to.equal(null);
+    });
   });
 
   describe('#connectionEvent', () => {
@@ -424,6 +490,38 @@ describe('TelemetryIngest', () => {
 
       assert.notCalled(store.recordClient);
       assert.notCalled(store.setConnection);
+    });
+
+    it(`should return the parsed event when a Connected event is accepted ${TestTypes.ORCHESTRATION}`, () => {
+      expect(ingest.connectionEvent(connectionPayload('Connected', 'rig-1', 777))).to.deep.equal({
+        status: 'Connected',
+        ts: 777,
+        client_id: 'rig-1',
+      });
+    });
+
+    it(`should return the parsed event when a Disconnected event is accepted ${TestTypes.ORCHESTRATION}`, () => {
+      expect(ingest.connectionEvent(connectionPayload('Disconnected', 'rig-1', 888))).to.deep.equal(
+        {
+          status: 'Disconnected',
+          ts: 888,
+          client_id: 'rig-1',
+        },
+      );
+    });
+
+    it(`should return null when the payload is not JSON ${TestTypes.ORCHESTRATION}`, () => {
+      expect(ingest.connectionEvent('not json')).to.equal(null);
+    });
+
+    it(`should return null when the status is unknown ${TestTypes.ORCHESTRATION}`, () => {
+      expect(ingest.connectionEvent(connectionPayload('Connecting'))).to.equal(null);
+    });
+
+    it(`should return null when another client is accepted ${TestTypes.ORCHESTRATION}`, () => {
+      ingest.live(livePayload('rig-1'));
+
+      expect(ingest.connectionEvent(connectionPayload('Disconnected', 'rig-2'))).to.equal(null);
     });
   });
 });

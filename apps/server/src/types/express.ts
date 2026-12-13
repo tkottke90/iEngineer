@@ -7,6 +7,9 @@ import type { RedisService } from '../entities/redis-service.js';
 import type { StreamConsumer } from '../entities/stream-consumer.js';
 import type { TelemetryStore } from '../entities/telemetry-store.js';
 import type { CameraService } from '../entities/camera-service.js';
+import type { RaceState } from '../entities/race-state.js';
+import type { RaceEventPublisher } from '../entities/race-event-publisher.js';
+import type { AnalysisPipeline } from '../entities/analysis-pipeline.js';
 
 // passport types req.user as the global Express.User, which can only be augmented through its namespace. The auth
 // strategies always authenticate a UserDTO.
@@ -28,6 +31,10 @@ declare module 'express-serve-static-core' {
     telemetry: TelemetryStore;
     streams: StreamConsumer;
     camera: CameraService;
+    race: RaceState;
+    raceEvents: RaceEventPublisher;
+    pipeline: AnalysisPipeline;
+    persistence: import('../entities/persistence.js').Persistence;
     start: () => void;
   }
 

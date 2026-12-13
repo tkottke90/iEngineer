@@ -4,7 +4,7 @@ Express 5 + `ws` API server (ESM, Node 24) with Prisma 8 on PostgreSQL and OIDC 
 
 ## Bootstrap
 
-`createApp()` in `src/app.ts` wires everything in order: config → logger → database → DAOs → Redis → telemetry → auth → WebSockets → camera → `/api` routes → static `public/`. Each step attaches a service to the Express `app` (`app.config`, `app.logger`, `app.database`, `app.dao`, `app.redis`, `app.telemetry`, `app.streams`, `app.camera`), typed in `src/types/express.ts`. `start()` listens, then starts the stream consumer and camera service. `stop()`, run on `SIGTERM`/`SIGINT`, stops them and closes the sockets, the HTTP server and Redis. Reach services through `app` (or `req.app`), and use `req.logger`: a per-request child logger carrying the request id.
+`createApp()` in `src/app.ts` wires everything in order: config → logger → database → DAOs → Redis → persistence → telemetry (store, race state, analysis pipeline, stream consumer) → auth → WebSockets → camera → `/api` routes → static `public/`. Each step attaches a service to the Express `app` (`app.config`, `app.logger`, `app.database`, `app.dao`, `app.redis`, `app.persistence`, `app.telemetry`, `app.race`, `app.raceEvents`, `app.pipeline`, `app.streams`, `app.camera`), typed in `src/types/express.ts`. `start()` listens, starts persistence and the camera service, recovers the previous session, then starts the stream consumer. `stop()`, run on `SIGTERM`/`SIGINT`, stops them and closes the sockets, the HTTP server and Redis. Reach services through `app` (or `req.app`), and use `req.logger`: a per-request child logger carrying the request id.
 
 ## Config
 
@@ -29,7 +29,19 @@ Redis is the only boundary with the Tauri client. Read `Docs/Specs/contracts/red
 - `parseEntries` (`src/utils/stream-entries.utils.ts`) is the wire format, and `src/utils/telemetry-decode.utils.ts` is the only place SDK names map to `LiveFrame`/`SessionFrame`. Keep both in step with the hub's copies until the hub is gone.
 - `TelemetryIngest` applies the one-client-at-a-time rule and writes `TelemetryStore` (`app.telemetry`). Keep the 60 Hz path to a decode and a store write.
 - `CameraService` (`app.camera`) validates, targets a client from presence, publishes `camera:command` and waits for its `camera:ack`. Every request ends in exactly one outcome. The `camera:*` WebSocket events wrap it, and each change is broadcast as `camera:status`.
-- The server never writes `hub:events`, `hub:events:ring:*` or `hub:race-state:*`. Those were the hub's, and nothing read them.
+- The analysis pipeline writes race events (`<keyPrefix>:events`, `<keyPrefix>:events:ring:<sessionId>`), the race-state snapshot (`<keyPrefix>:race-state:*`) and recovery checkpoints, all with the hub's keys under the default prefix.
+
+## Analysis pipeline
+
+A faithful port of the hub's pipeline (`Docs/plans/server-analysis-pipeline.md`, whose feature map lists where each hub piece went). Ported classes keep their hub names, methods, thresholds and comments so they can be diffed against the hub; suspected hub bugs were carried over deliberately, not fixed. Change behaviour only on purpose, and then in both places or not at all until the hub is retired.
+
+- `AnalysisPipeline` (`app.pipeline`) is the stream consumer's handler. `TelemetryIngest` runs first (decode, validation, the one-client rule) and returns what it accepted; analysis runs on that only. Its handlers are not idempotent, so the consumer gives them one attempt.
+- Components: `SessionTracker` (session key), `StrategyEngine` + `FuelModelEngine` (the player's laps, fuel, pit stops), `SessionProcessor` / `SessionEventProcessor` / `LiveProcessor` + the gap and tire models (field race state, flags, events, the snapshot), `CarTracker` and its helpers (every car's drivers, stints, laps, pit stops, incidents, samples), `CheckpointStore` (Redis recovery). `RaceState` (`app.race`) and `RaceEventPublisher` (`app.raceEvents`) are injected instead of the hub's `globalThis` modules.
+- The player's car has two writers: `StrategyEngine`'s sound laps and pit stops win; `CarTracker`'s are kept when the live stream had a gap (`AnalysisPipeline.persistCarRecord`).
+- Subscribe to changes with `app.pipeline.onChange`; wrap browser pushes in `createChangeNotifier` (it coalesces 60 Hz changes).
+- Persistence (`app.persistence`) is the hub's bounded queue and raw-SQL writer on its own small `pg` pool, never on the live path. The writer's SQL names tables Prisma owns; `pg-writer.utils.contract.test.ts` fails if they drift. Tunables are in the `pipeline` config section.
+- Read-only routes: `/api/v1/strategy`, `/race-state`, `/fuel-model`, `/tire-model`, `/events/recent`.
+- `scripts/pipeline-parity.mts` replays a simulated session into both the hub's pipeline and this one and diffs every output. Run it after changing either: `npx tsx scripts/pipeline-parity.mts --redis redis://localhost:6379/15`. It needs a Redis database other than 0.
 
 ## DAOs and DTOs
 
@@ -60,7 +72,9 @@ Redis is the only boundary with the Tauri client. Read `Docs/Specs/contracts/red
 
 - Mocha + Chai + Sinon. Specs sit beside the code (`src/**/*.test.ts`) or in `test/`.
 - Tag every `it` name with a `TestTypes` value (`test/helpers/test-types.ts`: unit, orchestration, external orchestration, as defined by the `developer-testing` skill) so suites filter with `mocha --grep`.
-- `test/integration/` holds integration tests against real services. They skip unless their URL is set. The Redis one deletes the `iracing:*` streams, so it reads `REDIS_TEST_URL` (never `REDIS_URL`), which must name a database other than 0: `REDIS_TEST_URL=redis://localhost:6379/15 npx mocha test/integration/redis-round-trip.test.ts`.
+- `test/integration/` holds integration tests against real services. They skip unless their URL is set, and never read the server's own `REDIS_URL` / `DATABASE_URL`, since they delete data:
+  - Redis: `REDIS_TEST_URL` must name a database other than 0 (`REDIS_TEST_URL=redis://localhost:6379/15 npx mocha test/integration/redis-round-trip.test.ts`).
+  - PostgreSQL: `DATABASE_TEST_URL` must name a database ending in `_test`; the test applies the Prisma migrations to it and drops the tables afterwards (see its header).
 - DAO tests stub the Prisma collection and name the Prisma API version they were written against in a `// Contract:` comment.
 
 ## ESM conventions

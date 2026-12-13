@@ -1,6 +1,12 @@
-import { isConnectionEvent, isSessionEvent } from '@iracing-engineer/types';
+import {
+  isConnectionEvent,
+  isSessionEvent,
+  type ConnectionEvent,
+  type LiveFrame,
+  type SessionEvent,
+  type SessionFrame
+} from '@iracing-engineer/types';
 import type { NamespacedLogger } from '@tkottke90/logger';
-import type { StreamHandlers } from './stream-consumer.js';
 import type { TelemetryStore } from './telemetry-store.js';
 import { parseRawFrame, toLiveFrame, toSessionFrame } from '../utils/telemetry-decode.utils.js';
 
@@ -13,8 +19,11 @@ export const CLIENT_STALE_MS = 5_000;
  * Turns stream entries into store updates. Until per-car analysis exists, one client at a time drives the server
  * (Docs/Specs/contracts/redis-streams.md, "Several clients"): the first to send, sticky until it goes silent. Every
  * other client is only recorded. The 60 Hz path is a decode and a store write.
+ *
+ * Each handler returns what it accepted (the decoded frame or event), or null when the entry was malformed or came
+ * from a client that is only recorded. `AnalysisPipeline` runs analysis on accepted entries only.
  */
-export class TelemetryIngest implements StreamHandlers {
+export class TelemetryIngest {
   private accepted: { id: string; lastSeen: number } | null = null;
 
   constructor(
@@ -28,39 +37,41 @@ export class TelemetryIngest implements StreamHandlers {
     return this.accepted?.id ?? null;
   }
 
-  live = (payload: string): void => {
+  live = (payload: string): LiveFrame | null => {
     const raw = parseRawFrame(payload);
-    if (!raw) return;
+    if (!raw) return null;
 
     const receivedAt = this.now();
     const frame = toLiveFrame(raw, receivedAt);
     const clientId = frame.clientId || LEGACY_CLIENT;
 
     this.store.recordClient(clientId, { live: frame, liveReceivedAt: receivedAt }, receivedAt);
-    if (!this.accept(clientId, receivedAt)) return;
+    if (!this.accept(clientId, receivedAt)) return null;
 
     this.store.setLive(frame, receivedAt);
+    return frame;
   };
 
-  session = (payload: string): void => {
+  session = (payload: string): SessionFrame | null => {
     const raw = parseRawFrame(payload);
-    if (!raw) return;
+    if (!raw) return null;
 
     const receivedAt = this.now();
     const frame = toSessionFrame(raw, receivedAt);
     const clientId = frame.clientId || LEGACY_CLIENT;
 
     this.store.recordClient(clientId, { session: frame, sessionReceivedAt: receivedAt }, receivedAt);
-    if (!this.accept(clientId, receivedAt)) return;
+    if (!this.accept(clientId, receivedAt)) return null;
 
     this.store.setSessionFrame(frame, receivedAt);
+    return frame;
   };
 
-  sessionEvent = (payload: string): void => {
+  sessionEvent = (payload: string): SessionEvent | null => {
     const event = parseJson(payload);
     if (!isSessionEvent(event)) {
       this.logger.warn('Ignoring a malformed session event', { snippet: payload.slice(0, 200) });
-      return;
+      return null;
     }
 
     const receivedAt = this.now();
@@ -68,17 +79,18 @@ export class TelemetryIngest implements StreamHandlers {
     const info = event.active ? event : null;
 
     this.store.recordClient(clientId, { sessionInfo: info }, receivedAt);
-    if (!this.accept(clientId, receivedAt)) return;
+    if (!this.accept(clientId, receivedAt)) return null;
 
     this.store.setSessionInfo(info);
     if (event.active) this.store.setConnection(true, receivedAt);
+    return event;
   };
 
-  connectionEvent = (payload: string): void => {
+  connectionEvent = (payload: string): ConnectionEvent | null => {
     const event = parseJson(payload);
     if (!isConnectionEvent(event)) {
       this.logger.warn('Ignoring a malformed connection event', { snippet: payload.slice(0, 200) });
-      return;
+      return null;
     }
 
     const receivedAt = this.now();
@@ -86,10 +98,11 @@ export class TelemetryIngest implements StreamHandlers {
     const connected = event.status === 'Connected';
 
     this.store.recordClient(clientId, { iracingConnected: connected }, receivedAt);
-    if (!this.accept(clientId, receivedAt)) return;
+    if (!this.accept(clientId, receivedAt)) return null;
 
     this.store.setConnection(connected, event.ts);
     if (!connected) this.store.setSessionInfo(null);
+    return event;
   };
 
   private accept(clientId: string, now: number): boolean {

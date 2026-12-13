@@ -22,6 +22,8 @@ export class TelemetryStore {
   iracingConnected: boolean | null = null;
   connectionChangedAt: number | null = null;
   sessionInfo: SessionEvent | null = null;
+  /** The session key the analysis pipeline derived; null between sessions or without a pipeline. */
+  sessionKey: string | null = null;
   live: LiveFrame | null = null;
   liveReceivedAt: number | null = null;
   session: SessionFrame | null = null;
@@ -54,6 +56,10 @@ export class TelemetryStore {
 
   setSessionInfo(info: SessionEvent | null): void {
     this.sessionInfo = info;
+  }
+
+  setSessionKey(key: string | null): void {
+    this.sessionKey = key;
   }
 
   setConnection(connected: boolean, at: number): void {

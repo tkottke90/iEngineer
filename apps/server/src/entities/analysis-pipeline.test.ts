@@ -1,0 +1,854 @@
+import { expect } from 'chai';
+import {
+  assert,
+  createStubInstance,
+  match,
+  restore,
+  spy,
+  stub,
+  useFakeTimers,
+  type SinonFakeTimers,
+  type SinonSpy,
+  type SinonStubbedInstance,
+} from 'sinon';
+import type { NamespacedLogger } from '@tkottke90/logger';
+import { TestTypes } from '../../test/helpers/test-types.js';
+import { fakeRedis } from '../../test/helpers/fake-redis.js';
+import { AnalysisPipeline, type ChangeReason } from './analysis-pipeline.js';
+import { TelemetryIngest } from './telemetry-ingest.js';
+import { TelemetryStore } from './telemetry-store.js';
+import { RaceState } from './race-state.js';
+import { RaceEventPublisher } from './race-event-publisher.js';
+import { CheckpointStore, type CarCheckpointEntry } from './checkpoint-store.js';
+import { buildSample } from '../utils/sampler.utils.js';
+import type { PersistRecord } from '../types/persist-records.js';
+
+const NOW = Date.UTC(2026, 11, 12, 18, 0, 0);
+
+/** Field-per-column payload as `parseEntries` reconstructs it (SDK names). */
+const wire = (o: Record<string, unknown>) => JSON.stringify(o);
+
+const driver = (carIdx: number, name: string, number: string) => ({
+  car_idx: carIdx,
+  user_name: name,
+  car_number: number,
+  team_name: '',
+  car_class_id: 1,
+  car_class_short_name: 'MX5',
+  car_screen_name: 'MX-5',
+  is_spectator: false,
+  is_pace_car: false,
+});
+
+/** A session event as the publisher's `payload` JSON. */
+const sessionEvent = (o: Record<string, unknown> = {}) =>
+  JSON.stringify({
+    active: true,
+    ts: 1000,
+    track_name: 'Okayama',
+    player_car_name: 'MX-5',
+    player_car_idx: 0,
+    session_type: 'Race',
+    wall_clock_time: '',
+    sub_session_id: 4242,
+    session_id: 1,
+    fuel_max_ltr: 40,
+    max_fuel_pct: 1,
+    drivers: [driver(0, 'Jane', '7')],
+    camera_groups: [{ group_num: 9, group_name: 'TV1' }],
+    ...o,
+  });
+
+const disconnected = (o: Record<string, unknown> = {}) =>
+  JSON.stringify({ status: 'Disconnected', ts: 2, ...o });
+
+type Kind = PersistRecord['kind'];
+type RecordOf<K extends Kind> = Extract<PersistRecord, { kind: K }>;
+
+// Ported from apps/hub-server/tests/unit/pipeline/hub-pipeline.test.ts. The hub's global telemetry store and race
+// state are the injected `telemetry` and `race`; its `notify` dep is an `onChange` listener. The clock is frozen, as
+// the hub's real clock barely moved within a test, and only moves where a scenario needs it to.
+describe('AnalysisPipeline (wire format → session → analysis → persistence)', () => {
+  let clock: SinonFakeTimers;
+  let redis: ReturnType<typeof fakeRedis>;
+  let telemetry: TelemetryStore;
+  let race: RaceState;
+  let events: SinonStubbedInstance<RaceEventPublisher>;
+  let checkpoints: CheckpointStore;
+  let logger: NamespacedLogger;
+  let persist: SinonSpy<[PersistRecord], void>;
+  let notified: ChangeReason[];
+  let pipeline: AnalysisPipeline;
+
+  function build(store: CheckpointStore = checkpoints): AnalysisPipeline {
+    telemetry = new TelemetryStore();
+    race = new RaceState();
+    const built = new AnalysisPipeline({
+      ingest: new TelemetryIngest(telemetry, logger, () => Date.now()),
+      telemetry,
+      race,
+      events,
+      checkpoints: store,
+      logger,
+      persist,
+    });
+    built.onChange((reason) => notified.push(reason));
+    return built;
+  }
+
+  const persisted = (): PersistRecord[] => persist.args.map(([r]) => r);
+  const kinds = () => persisted().map((r) => r.kind);
+  const of = <K extends Kind>(kind: K): Array<RecordOf<K>> =>
+    persisted().filter((r): r is RecordOf<K> => r.kind === kind);
+  const lapsOf = () => of('lap').map((r) => r.record);
+  const stopsOf = () => of('pit_stop').map((r) => r.record);
+
+  beforeEach(() => {
+    clock = useFakeTimers({ now: NOW, toFake: ['Date'] });
+    redis = fakeRedis();
+    events = createStubInstance(RaceEventPublisher);
+    events.publish.resolves();
+    events.writeRaceState.resolves();
+    checkpoints = new CheckpointStore(redis);
+    logger = {
+      info: stub(),
+      warn: stub(),
+      error: stub(),
+      debug: stub(),
+    } as unknown as NamespacedLogger;
+    persist = spy((record: PersistRecord) => void record);
+    notified = [];
+    pipeline = build();
+  });
+
+  afterEach(() => {
+    restore();
+    clock.restore();
+  });
+
+  /** `laps` laps of `lapTime` s at 4 Hz live / 2 Hz session, burning `burn` L per lap from `startFuel`. */
+  async function drive(laps: number, lapTime = 90, burn = 2, startFuel = 30) {
+    let ts = 10_000;
+    let t = 100;
+    let fuel = startFuel;
+    let lc = 0;
+    for (let lap = 0; lap <= laps; lap++) {
+      for (let i = 0; i < lapTime * 4; i++) {
+        await pipeline.live(
+          wire({
+            _ts: ts,
+            SessionTime: t,
+            SessionNum: 0,
+            PlayerCarIdx: 0,
+            SessionFlags: 4,
+            LapCompleted: lc,
+            Lap: lc + 1,
+            OnPitRoad: false,
+            Speed: 50,
+          }),
+        );
+        if (i % 2 === 0) {
+          await pipeline.session(
+            wire({
+              _ts: ts,
+              FuelLevel: fuel,
+              SessionLapsRemain: 20 - lc,
+              CarIdxLapCompleted: [lc],
+              CarIdxPosition: [1],
+              CarIdxOnPitRoad: [false],
+            }),
+          );
+        }
+        ts += 250;
+        t += 0.25;
+        fuel -= burn / (lapTime * 4);
+      }
+      lc++;
+    }
+    await pipeline.live(
+      wire({
+        _ts: ts,
+        SessionTime: t,
+        SessionNum: 0,
+        PlayerCarIdx: 0,
+        LapCompleted: lc,
+        OnPitRoad: false,
+      }),
+    );
+  }
+
+  describe('ported hub scenarios', () => {
+    it(`should open a session keyed by sub-session, seed the field and persist the session row when an active session event arrives ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(sessionEvent());
+
+      expect(telemetry.sessionKey).to.equal('4242:0');
+      expect(race.getSnapshot().session?.sessionId).to.equal('4242:0');
+      expect(race.getSnapshot().field[0].carNumber).to.equal('7');
+      expect(persisted()[0]).to.include({
+        kind: 'session_start',
+        sessionKey: '4242:0',
+        trackName: 'Okayama',
+        subSessionId: 4242,
+      });
+      expect(notified).to.include('session_event');
+    });
+
+    it(`should turn SDK-named stream entries into lap records with fuel use ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(sessionEvent());
+
+      await drive(4);
+
+      const laps = lapsOf();
+      expect(laps.length).to.be.greaterThanOrEqual(4);
+      const valid = laps.filter((l) => l.validForFuel);
+      expect(valid.length).to.be.greaterThanOrEqual(3);
+      expect(valid.map((l) => Math.round(l.fuelUsed! * 10) / 10)).to.deep.equal(valid.map(() => 2));
+      // Persisted under the player's car and the driver the car tracker knows.
+      expect(laps.map((l) => l.carIdx)).to.deep.equal(laps.map(() => 0));
+      expect(laps[laps.length - 1].driverId).to.equal('name:Jane');
+      expect(persisted().some((r) => r.kind === 'stint' && r.carIdx === 0)).to.equal(true);
+      const snap = pipeline.strategy.snapshot();
+      expect(snap.fuel.tankCapacity).to.equal(40);
+      expect(snap.fuel.perLapAverage!).to.be.closeTo(2, 0.05);
+      expect(snap.pit.recommendation.fuelNeeded).to.not.equal(null);
+      // Race state is fed from the same frames.
+      expect(race.getSnapshot().hero?.fuelLevel).to.be.lessThan(30);
+    });
+
+    it(`should close the session on SessionNum change and on an iRacing disconnect ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(sessionEvent());
+      await pipeline.live(wire({ _ts: 1, SessionNum: 1, LapCompleted: 0 }));
+
+      expect(telemetry.sessionKey).to.equal('4242:1');
+      expect(kinds().filter((k) => k !== 'session_car')).to.deep.equal([
+        'session_start',
+        'session_end',
+        'session_start',
+      ]);
+      // Each session gets its own class rows, under its own key.
+      const carKeys = of('session_car').map((r) => r.sessionKey);
+      expect(carKeys).to.include('4242:0').and.to.include('4242:1');
+
+      await pipeline.connectionEvent(disconnected());
+
+      expect(telemetry.sessionKey).to.equal(null);
+      expect(telemetry.iracingConnected).to.equal(false);
+      expect(persisted()[persisted().length - 1]).to.include({
+        kind: 'session_end',
+        sessionKey: '4242:1',
+      });
+    });
+
+    it(`should leave the store ready for 1 Hz samples only for fresh data in a session ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(sessionEvent());
+      await pipeline.live(
+        wire({ _ts: 5, SessionTime: 1, Speed: 42, LapCompleted: 0, SessionNum: 0 }),
+      );
+
+      expect(buildSample(telemetry, telemetry.liveReceivedAt! + 10)).to.include({
+        sessionKey: '4242:0',
+        ts: 5,
+        speed: 42,
+      });
+      expect(buildSample(telemetry, telemetry.liveReceivedAt! + 5_000), 'stale').to.equal(null);
+    });
+
+    it(`should persist nothing when payloads are malformed ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.live('not json');
+      await pipeline.session('{');
+      await pipeline.sessionEvent('{');
+
+      assert.notCalled(persist);
+    });
+
+    it(`should carry on the same session and stint after a restart ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(sessionEvent());
+      await pipeline.live(wire({ _ts: 1, SessionNum: 2, PlayerCarIdx: 0, LapCompleted: 0 }));
+      await pipeline.session(
+        wire({ _ts: 2, CarIdxLapCompleted: [3], CarIdxPosition: [1], CarIdxOnPitRoad: [false] }),
+      );
+      expect(telemetry.sessionKey).to.equal('4242:2');
+      expect(race.getSnapshot().field[0].stintNo).to.equal(1);
+
+      // The server dies and a new process starts on the same Redis.
+      persist.resetHistory();
+      const restarted = build(new CheckpointStore(redis));
+      await restarted.recover();
+      expect(restarted.tracker.currentKey).to.equal('4242:2');
+
+      // The consumer replays the latest session event and live frame.
+      await restarted.sessionEvent(sessionEvent());
+      await restarted.live(wire({ _ts: 3, SessionNum: 2, PlayerCarIdx: 0, LapCompleted: 3 }));
+      await restarted.session(
+        wire({ _ts: 4, CarIdxLapCompleted: [3], CarIdxPosition: [1], CarIdxOnPitRoad: [false] }),
+      );
+
+      expect(telemetry.sessionKey).to.equal('4242:2');
+      expect(kinds()).to.not.include('session_start');
+      expect(of('stint')).to.have.length(0);
+      expect(race.getSnapshot().field[0]).to.include({ stintNo: 1, driverId: 'name:Jane' });
+      expect(race.getSnapshot().session?.sessionId).to.equal('4242:2');
+    });
+
+    it(`should start clean when there is nothing to recover ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.recover();
+
+      expect(pipeline.tracker.currentKey).to.equal(null);
+    });
+
+    it(`should notify camera only when the car on camera changes ${TestTypes.ORCHESTRATION}`, async () => {
+      const live = (cam: number) =>
+        pipeline.live(
+          wire({ _ts: 1, SessionTime: 1, SessionNum: 0, PlayerCarIdx: 0, CamCarIdx: cam }),
+        );
+
+      await live(3);
+      await live(3);
+      expect(notified.filter((r) => r === 'camera')).to.have.length(0);
+
+      await live(5);
+      await live(5);
+      expect(notified.filter((r) => r === 'camera')).to.have.length(1);
+    });
+
+    describe("the player's car has two writers", () => {
+      const live = (ts: number, o: Record<string, unknown> = {}) =>
+        pipeline.live(
+          wire({ _ts: ts, SessionTime: ts / 1000, SessionNum: 0, PlayerCarIdx: 0, ...o }),
+        );
+      const session = (ts: number, lap: number, pit: boolean) =>
+        pipeline.session(
+          wire({
+            _ts: ts,
+            CarIdxLapCompleted: [lap],
+            CarIdxLastLapTime: [88.5],
+            CarIdxPosition: [1],
+            CarIdxOnPitRoad: [pit],
+          }),
+        );
+
+      beforeEach(async () => {
+        await pipeline.sessionEvent(sessionEvent());
+      });
+
+      it(`should write each lap once, with StrategyEngine's detail, while the player is in the car ${TestTypes.ORCHESTRATION}`, async () => {
+        await live(1000, { LapCompleted: 0 });
+        await session(1000, 0, false);
+        await live(2000, { LapCompleted: 0 });
+        await live(3000, { LapCompleted: 1 });
+        await session(3000, 1, false);
+        await live(4000, { LapCompleted: 1 });
+
+        const laps = lapsOf();
+        expect(laps.map((l) => [l.carIdx, l.lap])).to.deep.equal([[0, 1]]);
+        expect(laps[0].lapTime).to.be.closeTo(2, 0.01); // StrategyEngine's, from SessionTime
+      });
+
+      it(`should keep CarTracker's lap when the live stream had a gap ${TestTypes.ORCHESTRATION}`, async () => {
+        await live(1000, { LapCompleted: 0 });
+        await session(1000, 0, false);
+        // The player leaves the car; the session stream sees the lap complete.
+        await session(31_000, 1, false);
+        // They come back, much later.
+        await live(300_000, { LapCompleted: 2 });
+
+        expect(lapsOf().map((l) => [l.carIdx, l.lap, l.lapTime])).to.deep.equal([[0, 1, 88.5]]);
+      });
+
+      it(`should write one pit stop with service detail when the stream was continuous ${TestTypes.ORCHESTRATION}`, async () => {
+        await live(1000, { LapCompleted: 2, OnPitRoad: false });
+        await session(1000, 2, false);
+        await live(1500, { LapCompleted: 2, OnPitRoad: true });
+        await session(1500, 2, true);
+        await live(2000, { LapCompleted: 2, OnPitRoad: true, PlayerCarInPitStall: true });
+        await live(2500, { LapCompleted: 2, OnPitRoad: false });
+        await session(2500, 2, false);
+        await pipeline.connectionEvent(disconnected({ ts: 9 }));
+
+        const stops = stopsOf();
+        expect(stops).to.have.length(1);
+        expect(stops[0]).to.include({ carIdx: 0, serviced: true });
+      });
+
+      it(`should record the stop from CarTracker when the player was away for it ${TestTypes.ORCHESTRATION}`, async () => {
+        await live(1000, { LapCompleted: 2, OnPitRoad: false });
+        await session(1000, 2, false);
+        await live(1500, { LapCompleted: 2, OnPitRoad: true });
+        await session(1500, 2, true);
+        // The player leaves the car in the stall; the car goes on without them.
+        await session(40_000, 2, false);
+        await live(90_000, { LapCompleted: 2, OnPitRoad: false });
+        await pipeline.connectionEvent(disconnected({ ts: 9 }));
+
+        const stops = stopsOf();
+        expect(stops).to.have.length(1);
+        expect(stops[0]).to.include({ carIdx: 0, serviced: null, lap: 2 });
+      });
+    });
+
+    describe('several clients', () => {
+      const frame = (client: string, ts: number, extra: Record<string, unknown> = {}) =>
+        wire({
+          _ts: ts,
+          _client: client,
+          SessionTime: 100,
+          SessionNum: 0,
+          PlayerCarIdx: 0,
+          ...extra,
+        });
+
+      it(`should follow the first client and record the others without driving the pipeline ${TestTypes.ORCHESTRATION}`, async () => {
+        await pipeline.sessionEvent(sessionEvent({ client_id: 'A' }));
+        await pipeline.live(frame('A', 1, { Speed: 10 }));
+        await pipeline.live(frame('B', 2, { Speed: 99 }));
+
+        expect(telemetry.live?.speed).to.equal(10);
+        expect(telemetry.clients.get('A')?.live?.speed).to.equal(10);
+        expect(telemetry.clients.get('B')?.live?.speed).to.equal(99);
+      });
+
+      it(`should ignore another client's inactive and disconnect events ${TestTypes.ORCHESTRATION}`, async () => {
+        await pipeline.sessionEvent(sessionEvent({ client_id: 'A' }));
+        await pipeline.live(frame('A', 1));
+        await pipeline.sessionEvent(JSON.stringify({ active: false, ts: 5, client_id: 'B' }));
+        await pipeline.connectionEvent(disconnected({ ts: 6, client_id: 'B' }));
+
+        expect(telemetry.sessionKey).to.equal('4242:0');
+        expect(telemetry.iracingConnected).to.equal(true);
+        expect(telemetry.clients.get('B')?.iracingConnected).to.equal(false);
+      });
+
+      it(`should hand over to another client once the accepted one has been silent for 5 s ${TestTypes.ORCHESTRATION}`, async () => {
+        await pipeline.live(frame('A', 1, { Speed: 10 }));
+        clock.tick(4_000);
+        await pipeline.live(frame('B', 2, { Speed: 20 }));
+        expect(telemetry.live?.speed).to.equal(10);
+
+        clock.tick(6_000);
+        await pipeline.live(frame('B', 3, { Speed: 30 }));
+        expect(telemetry.live?.speed).to.equal(30);
+
+        clock.tick(1_000);
+        await pipeline.live(frame('A', 4, { Speed: 40 }));
+        expect(telemetry.live?.speed).to.equal(30);
+      });
+
+      it(`should treat entries without a client id as one legacy client ${TestTypes.ORCHESTRATION}`, async () => {
+        await pipeline.live(wire({ _ts: 1, SessionTime: 1, SessionNum: 0, Speed: 7 }));
+
+        expect(telemetry.live?.speed).to.equal(7);
+        expect(telemetry.clients.has('legacy')).to.equal(true);
+      });
+    });
+  });
+
+  describe('entries the ingest does not accept', () => {
+    const fromB = (o: Record<string, unknown>) =>
+      wire({ _client: 'B', SessionTime: 100, PlayerCarIdx: 0, ...o });
+
+    beforeEach(async () => {
+      await pipeline.sessionEvent(sessionEvent({ client_id: 'A' }));
+      await pipeline.live(
+        wire({ _ts: 1, _client: 'A', SessionTime: 100, SessionNum: 0, PlayerCarIdx: 0 }),
+      );
+      persist.resetHistory();
+      notified = [];
+    });
+
+    it(`should run no analysis and notify nothing when a live frame comes from another client ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.live(fromB({ _ts: 2, SessionNum: 1, CamCarIdx: 4 }));
+
+      expect(pipeline.tracker.currentKey).to.equal('4242:0');
+      assert.notCalled(persist);
+      expect(notified).to.deep.equal([]);
+    });
+
+    it(`should run no analysis and notify nothing when a session frame comes from another client ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.session(
+        fromB({ _ts: 2, CarIdxLapCompleted: [3], CarIdxPosition: [1], CarIdxOnPitRoad: [false] }),
+      );
+
+      assert.notCalled(persist);
+      assert.notCalled(events.writeRaceState);
+      expect(notified).to.deep.equal([]);
+    });
+
+    it(`should open no session and notify nothing when a session event comes from another client ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(sessionEvent({ client_id: 'B', sub_session_id: 9999 }));
+
+      expect(pipeline.tracker.currentKey).to.equal('4242:0');
+      assert.notCalled(persist);
+      expect(notified).to.deep.equal([]);
+    });
+
+    it(`should end no session and notify nothing when a disconnect comes from another client ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.connectionEvent(disconnected({ client_id: 'B' }));
+
+      expect(pipeline.tracker.currentKey).to.equal('4242:0');
+      assert.notCalled(persist);
+      expect(notified).to.deep.equal([]);
+    });
+
+    it(`should notify nothing when every payload is malformed ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.live('not json');
+      await pipeline.session('{');
+      await pipeline.sessionEvent('{');
+      await pipeline.connectionEvent('{');
+
+      expect(notified).to.deep.equal([]);
+    });
+  });
+
+  describe('#onChange', () => {
+    it(`should notify every subscribed listener ${TestTypes.ORCHESTRATION}`, async () => {
+      const listener = spy();
+      pipeline.onChange(listener);
+
+      await pipeline.connectionEvent(JSON.stringify({ status: 'Connected', ts: 1 }));
+
+      assert.calledOnceWithExactly(listener, 'connection');
+      expect(notified).to.deep.equal(['connection']);
+    });
+
+    it(`should stop notifying a listener once it unsubscribes ${TestTypes.ORCHESTRATION}`, async () => {
+      const listener = spy();
+      const unsubscribe = pipeline.onChange(listener);
+
+      unsubscribe();
+      await pipeline.connectionEvent(JSON.stringify({ status: 'Connected', ts: 1 }));
+
+      assert.notCalled(listener);
+      expect(notified).to.deep.equal(['connection']);
+    });
+
+    it(`should notify live and session for accepted telemetry frames ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.live(wire({ _ts: 1, SessionNum: 0 }));
+      await pipeline.session(wire({ _ts: 1, FuelLevel: 20 }));
+
+      expect(notified).to.deep.equal(['live', 'session']);
+    });
+  });
+
+  describe('#connectionEvent', () => {
+    beforeEach(async () => {
+      await pipeline.sessionEvent(sessionEvent());
+      persist.resetHistory();
+    });
+
+    it(`should end the session and clear the session key when iRacing disconnects ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.connectionEvent(disconnected());
+
+      expect(pipeline.tracker.currentKey).to.equal(null);
+      expect(telemetry.sessionKey).to.equal(null);
+      expect(persisted()).to.deep.equal([
+        { kind: 'session_end', sessionKey: '4242:0', endedAt: NOW },
+      ]);
+    });
+
+    it(`should clear the identity checkpoint and expire the car checkpoint when iRacing disconnects ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(redis.kv.has('hub:session-identity')).to.equal(true);
+
+      await pipeline.connectionEvent(disconnected());
+      await Promise.resolve();
+
+      expect(redis.kv.has('hub:session-identity')).to.equal(false);
+      expect(redis.ttl.get('hub:car-state:4242:0')).to.equal(86_400);
+    });
+
+    it(`should keep the session when iRacing connects ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.connectionEvent(JSON.stringify({ status: 'Connected', ts: 3 }));
+
+      expect(telemetry.sessionKey).to.equal('4242:0');
+      assert.notCalled(persist);
+      expect(notified).to.include('connection');
+    });
+  });
+
+  describe('#sessionEvent', () => {
+    it(`should set the telemetry session key to the tracker's key ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(sessionEvent({ sub_session_id: 0, session_id: 77 }));
+
+      expect(telemetry.sessionKey).to.equal('s77:0');
+    });
+
+    it(`should clear the telemetry session key and persist the end when the event is inactive ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(sessionEvent());
+
+      await pipeline.sessionEvent(JSON.stringify({ active: false, ts: 5 }));
+
+      expect(telemetry.sessionKey).to.equal(null);
+      expect(persisted()[persisted().length - 1]).to.deep.equal({
+        kind: 'session_end',
+        sessionKey: '4242:0',
+        endedAt: NOW,
+      });
+    });
+
+    it(`should save the new session's identity checkpoint ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(sessionEvent());
+
+      expect(JSON.parse(redis.kv.get('hub:session-identity'))).to.deep.equal({
+        base: '4242',
+        sessionNum: 0,
+        key: '4242:0',
+        savedAt: NOW,
+      });
+    });
+
+    it(`should set the tank capacity from an active event ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(sessionEvent({ fuel_max_ltr: 55, max_fuel_pct: 1 }));
+
+      expect(pipeline.strategy.snapshot().fuel.tankCapacity).to.equal(55);
+    });
+  });
+
+  describe('#recover', () => {
+    let store: SinonStubbedInstance<CheckpointStore>;
+    const identity = { base: '4242', sessionNum: 2, key: '4242:2', savedAt: NOW };
+
+    beforeEach(() => {
+      store = createStubInstance(CheckpointStore);
+      store.loadCars.resolves(new Map());
+      pipeline = build(store);
+    });
+
+    it(`should restore the session identity from the checkpoint store ${TestTypes.ORCHESTRATION}`, async () => {
+      store.loadIdentity.resolves(identity);
+
+      await pipeline.recover();
+
+      expect(pipeline.tracker.identity()).to.deep.equal({
+        base: '4242',
+        sessionNum: 2,
+        key: '4242:2',
+      });
+      expect(pipeline.strategy.snapshot().sessionKey).to.equal('4242:2');
+    });
+
+    it(`should restore the car state saved under the recovered key ${TestTypes.ORCHESTRATION}`, async () => {
+      const cars = new Map<number, CarCheckpointEntry>([
+        [0, { occupant: null, exit: null, stint: null, lastStintNo: 3, onPit: false }],
+      ]);
+      store.loadIdentity.resolves(identity);
+      store.loadCars.resolves(cars);
+      const start = spy(pipeline.cars, 'start');
+      const restoreCars = spy(pipeline.cars, 'restore');
+
+      await pipeline.recover();
+
+      assert.calledOnceWithExactly(store.loadCars, '4242:2');
+      assert.calledOnceWithExactly(start, '4242:2');
+      assert.calledOnceWithExactly(restoreCars, cars);
+      assert.callOrder(start, restoreCars);
+    });
+
+    it(`should load no car state when there is no identity ${TestTypes.ORCHESTRATION}`, async () => {
+      store.loadIdentity.resolves(null);
+
+      await pipeline.recover();
+
+      assert.notCalled(store.loadCars);
+      expect(pipeline.tracker.currentKey).to.equal(null);
+    });
+
+    it(`should start clean without throwing when loading the identity fails ${TestTypes.ORCHESTRATION}`, async () => {
+      store.loadIdentity.rejects(new Error('redis down'));
+
+      await pipeline.recover();
+
+      expect(pipeline.tracker.currentKey).to.equal(null);
+      expect(pipeline.strategy.snapshot().sessionKey).to.equal(null);
+    });
+
+    it(`should resolve without throwing when loading the car state fails ${TestTypes.ORCHESTRATION}`, async () => {
+      store.loadIdentity.resolves(identity);
+      store.loadCars.rejects(new Error('redis down'));
+
+      const error = await pipeline.recover().then(
+        () => null,
+        (err: unknown) => err,
+      );
+
+      expect(error).to.equal(null);
+    });
+  });
+
+  describe('the player-car record merge (persistCarRecord)', () => {
+    const live = (ts: number, o: Record<string, unknown> = {}) =>
+      pipeline.live(
+        wire({ _ts: ts, SessionTime: ts / 1000, SessionNum: 0, PlayerCarIdx: 0, ...o }),
+      );
+    const session = (ts: number, laps: number[], pits: boolean[]) =>
+      pipeline.session(
+        wire({
+          _ts: ts,
+          CarIdxLapCompleted: laps,
+          CarIdxLastLapTime: laps.map(() => 88.5),
+          CarIdxPosition: laps.map((_, i) => i + 1),
+          CarIdxOnPitRoad: pits,
+        }),
+      );
+
+    /** The player pits on lap 2 and leaves the car in the stall, so only CarTracker sees the stop end. */
+    async function stopWhileAway() {
+      await live(1000, { LapCompleted: 2, OnPitRoad: false });
+      await session(1000, [2], [false]);
+      await live(1500, { LapCompleted: 2, OnPitRoad: true });
+      await session(1500, [2], [true]);
+      await session(40_000, [2], [false]);
+    }
+
+    beforeEach(async () => {
+      await pipeline.sessionEvent(
+        sessionEvent({ drivers: [driver(0, 'Jane', '7'), driver(1, 'Bob', '12')] }),
+      );
+    });
+
+    it(`should hold CarTracker's player pit stop for 500 ms ${TestTypes.ORCHESTRATION}`, async () => {
+      await stopWhileAway();
+      clock.tick(499);
+
+      await session(40_500, [2], [false]);
+
+      expect(stopsOf()).to.have.length(0);
+    });
+
+    it(`should persist the held player pit stop on the first session frame 500 ms later when StrategyEngine recorded none ${TestTypes.ORCHESTRATION}`, async () => {
+      await stopWhileAway();
+      clock.tick(500);
+
+      await session(40_500, [2], [false]);
+
+      const stops = stopsOf();
+      expect(stops).to.have.length(1);
+      expect(stops[0]).to.include({ carIdx: 0, lap: 2, serviced: null });
+    });
+
+    it(`should drop the held player pit stop when StrategyEngine recorded a stop on the same lap ${TestTypes.ORCHESTRATION}`, async () => {
+      await live(1000, { LapCompleted: 2, OnPitRoad: false });
+      await session(1000, [2], [false]);
+      await live(1500, { LapCompleted: 2, OnPitRoad: true });
+      await session(1500, [2], [true]);
+      await live(2000, { LapCompleted: 2, OnPitRoad: true, PlayerCarInPitStall: true });
+      await live(2500, { LapCompleted: 2, OnPitRoad: false });
+      await session(2500, [2], [false]);
+      clock.tick(500);
+
+      await session(3000, [2], [false]);
+
+      const stops = stopsOf();
+      expect(stops).to.have.length(1);
+      expect(stops[0]).to.include({ carIdx: 0, lap: 2, serviced: true });
+    });
+
+    it(`should flush the held player pit stop at once when the session ends ${TestTypes.ORCHESTRATION}`, async () => {
+      await stopWhileAway();
+
+      await pipeline.connectionEvent(disconnected());
+
+      expect(stopsOf()).to.have.length(1);
+    });
+
+    it(`should drop CarTracker's player lap when StrategyEngine wrote that lap ${TestTypes.ORCHESTRATION}`, async () => {
+      await live(1000, { LapCompleted: 0 });
+      await session(1000, [0], [false]);
+      await live(2000, { LapCompleted: 0 });
+      await live(3000, { LapCompleted: 1 });
+      await session(3000, [1], [false]);
+
+      expect(lapsOf().filter((l) => l.carIdx === 0)).to.have.length(1);
+    });
+
+    it(`should persist another car's laps straight through ${TestTypes.ORCHESTRATION}`, async () => {
+      await live(1000, { LapCompleted: 0 });
+      await session(1000, [0, 4], [false, false]);
+      await live(1100, { LapCompleted: 0 });
+      await session(1100, [0, 5], [false, false]);
+
+      expect(lapsOf().map((l) => [l.carIdx, l.lap, l.lapTime])).to.deep.equal([[1, 5, 88.5]]);
+    });
+
+    it(`should persist another car's pit stop without holding it ${TestTypes.ORCHESTRATION}`, async () => {
+      await live(1000, { LapCompleted: 0 });
+      await session(1000, [0, 4], [false, false]);
+      await session(1100, [0, 4], [false, true]);
+      await session(1200, [0, 4], [false, false]);
+
+      expect(stopsOf().map((s) => [s.carIdx, s.lap])).to.deep.equal([[1, 4]]);
+    });
+  });
+
+  describe('race events from completed laps', () => {
+    it(`should publish hero:lap_complete for each completed lap under the session key ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(sessionEvent());
+
+      await drive(1);
+
+      assert.calledWith(
+        events.publish,
+        match({
+          type: 'hero:lap_complete',
+          sessionId: '4242:0',
+          lapNumber: 1,
+          sessionTime: 0,
+          lapDistPct: 0,
+        }),
+        '4242:0',
+        NOW,
+      );
+    });
+
+    it(`should carry the lap record as the hero:lap_complete payload ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(sessionEvent());
+
+      await drive(1);
+
+      const call = events.publish.getCalls().find((c) => c.args[0].type === 'hero:lap_complete');
+      expect(call?.args[0].payload).to.include({ sessionKey: '4242:0', lap: 1 });
+    });
+
+    it(`should publish hero:fuel_critical when less than one lap of fuel is left ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(sessionEvent());
+
+      await drive(3, 90, 2, 7);
+
+      assert.calledWith(
+        events.publish,
+        match({
+          type: 'hero:fuel_critical',
+          sessionId: '4242:0',
+          payload: match({ lapsOfFuel: match.number }),
+        }),
+        '4242:0',
+        NOW,
+      );
+    });
+
+    it(`should publish no hero:fuel_critical when plenty of fuel is left ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(sessionEvent());
+
+      await drive(3);
+
+      assert.neverCalledWith(events.publish, match({ type: 'hero:fuel_critical' }));
+    });
+
+    it(`should notify lap for each lap the strategy engine completes ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(sessionEvent());
+
+      await drive(1);
+
+      expect(notified.filter((r) => r === 'lap')).to.have.length.greaterThanOrEqual(1);
+    });
+
+    it(`should keep running when publishing hero:lap_complete fails ${TestTypes.ORCHESTRATION}`, async () => {
+      events.publish
+        .withArgs(match({ type: 'hero:lap_complete' }))
+        .rejects(new Error('redis down'));
+      await pipeline.sessionEvent(sessionEvent());
+
+      await drive(2);
+
+      expect(lapsOf().length).to.be.greaterThanOrEqual(2);
+    });
+  });
+});

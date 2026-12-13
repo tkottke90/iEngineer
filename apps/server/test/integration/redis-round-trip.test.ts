@@ -13,7 +13,7 @@ import { expect } from 'chai';
 import { Redis } from 'ioredis';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import { RedisService } from '../../src/entities/redis-service.js';
-import { STREAMS, StreamConsumer } from '../../src/entities/stream-consumer.js';
+import { STREAMS, StreamConsumer, type StreamHandlers } from '../../src/entities/stream-consumer.js';
 import { TelemetryIngest } from '../../src/entities/telemetry-ingest.js';
 import { TelemetryStore } from '../../src/entities/telemetry-store.js';
 
@@ -97,9 +97,16 @@ describe('Redis integration (wire format → server store)', function () {
   let clientId: string;
 
   function createConsumer(reclaimIdleMs?: number) {
+    // The ingest returns what it accepted; the consumer only needs it to run.
+    const handlers: StreamHandlers = {
+      live: (payload) => void ingest.live(payload),
+      session: (payload) => void ingest.session(payload),
+      sessionEvent: (payload) => void ingest.sessionEvent(payload),
+      connectionEvent: (payload) => void ingest.connectionEvent(payload),
+    };
     return new StreamConsumer(
       redis,
-      ingest,
+      handlers,
       {
         keyPrefix,
         consumerName,

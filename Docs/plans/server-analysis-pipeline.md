@@ -41,7 +41,7 @@ Hub paths are relative to `apps/hub-server/src`, server paths to `apps/server/sr
 | Session restart recovery | `HubPipeline.recover()`, `CheckpointStore`, `cars/checkpoint.ts` | `AnalysisPipeline.recover()`, called in `start()` before the consumer; `CheckpointStore` with keys from `redis.keyPrefix` | 2, 5 |
 | Race state (session, field, hero, signals) | `state/race-state.ts` (a `globalThis` module) | `RaceState` class, `entities/race-state.ts`, on `app.race` | 2 |
 | Race events (`hub:events`, `hub:events:ring:<id>`) | `publishEvent`, `pipeline/event-bus.ts` | `RaceEventPublisher`, `entities/race-event-publisher.ts`, injected into the processors | 2 |
-| Race-state snapshot (`hub:race-state:*`) | `writeKvSnapshot`, `state/race-state.ts` | A `RaceState` method that writes through the publisher's connection | 2 |
+| Race-state snapshot (`hub:race-state:*`) | `writeKvSnapshot`, `state/race-state.ts` | `RaceEventPublisher.writeRaceState` | 2 |
 | Player laps, fuel, pit stops, strategy snapshot | `StrategyEngine`, `analysis/strategy-engine.ts` | Same name, `entities/strategy-engine.ts`, at `app.pipeline.strategy` | 3 |
 | Fuel model (burn window, laps of fuel, fuel to finish) | `FuelModelEngine`, `models/fuel-model.ts` (+ `car-class-defaults.ts`) | Same name, `entities/fuel-model.ts` (+ `utils/car-class-defaults.utils.ts`) | 3 |
 | Field race state, flags and phase, hero snapshot, pit window | `SessionProcessor`, `pipeline/session-processor.ts` | Same name, `entities/session-processor.ts` | 4 |
@@ -121,8 +121,8 @@ These hub features consume the pipeline's output and are out of scope here. The 
 
 ### Redis side effects
 
-- **Race events.** `publishEvent` becomes a `RaceEventPublisher` (`src/entities/race-event-publisher.ts`) over `app.redis.command`. It keeps the same channel, list key, trim length (100), TTL (7200 s) and fire-and-forget calls, and validates the type against the hub's `VALID_EVENT_TYPES`. Processors receive the publisher instead of a raw Redis connection, so tests stub one method.
-- **Race-state snapshot.** `writeKvSnapshot` becomes a `RaceState` method that takes the publisher's connection. Same keys, same 7200 s TTL, once per session-processor cycle.
+- **Race events.** `publishEvent` becomes a `RaceEventPublisher` (`src/entities/race-event-publisher.ts`) over `app.redis.command`. It keeps the same channel, list key, trim length (100), TTL (7200 s) and fire-and-forget calls. `VALID_EVENT_TYPES` is exported but not enforced, as in the hub (`hero:lap_complete` is not in it). Processors receive the publisher instead of a raw Redis connection, so tests stub one method.
+- **Race-state snapshot.** `writeKvSnapshot` becomes `RaceEventPublisher.writeRaceState(sessionId, snapshot)`, so every Redis write the processors make goes through one injected object. Same keys, same 7200 s TTL, once per session-processor cycle.
 - **Checkpoints.** `CheckpointStore` is ported with its keys built from the `redis.keyPrefix` config (default `hub`). `AnalysisPipeline.recover()` runs in `start()` after Redis is configured and before `app.streams.start()`, exactly as in the hub.
 
 ### Persistence

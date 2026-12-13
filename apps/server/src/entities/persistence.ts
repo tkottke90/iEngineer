@@ -1,0 +1,121 @@
+import pg from 'pg';
+import type { Pool, PoolConfig } from 'pg';
+import type { NamespacedLogger } from '@tkottke90/logger';
+import type { z } from 'zod';
+import type { PipelineConfigSchema } from '../types/config.js';
+import type { PersistRecord } from '../types/persist-records.js';
+import type { TelemetryStore } from './telemetry-store.js';
+import { PersistenceQueue, type PersistenceStats } from './persistence-queue.js';
+import { applyRetention, createPgWriter } from '../utils/pg-writer.utils.js';
+import { startSampler } from '../utils/sampler.utils.js';
+
+export type PoolFactory = (config: PoolConfig) => Pool;
+
+export type PersistenceConfig = z.infer<typeof PipelineConfigSchema>['persistence'];
+
+export interface PersistenceStartOptions {
+  telemetry: TelemetryStore;
+  /** The driver in a car, or null while unknown (`CarTracker.occupantId`). */
+  driverId: (carIdx: number) => string | null;
+}
+
+const RETENTION_INTERVAL_MS = 60 * 60 * 1000;
+
+/**
+ * Owns the persistence pool, the queue, the 1 Hz sampler and the hourly retention job, wired as the hub's
+ * `startPipeline()` wires them. PostgreSQL is never on the live path: `enqueue` never awaits, and an outage only
+ * shows in `stats()` and `ping()`.
+ */
+export class Persistence {
+  private readonly pool: Pool;
+  private readonly queue: PersistenceQueue;
+  private stopSampler: (() => void) | null = null;
+  private retention: ReturnType<typeof setInterval> | null = null;
+
+  constructor(
+    connectionString: string,
+    private readonly config: PersistenceConfig,
+    private readonly logger: NamespacedLogger,
+    factory: PoolFactory = (poolConfig) => new pg.Pool(poolConfig),
+  ) {
+    // A pool of its own, so a slow flush cannot starve request handlers.
+    this.pool = factory({
+      connectionString,
+      // Fail fast when PostgreSQL is down instead of queueing forever; the
+      // persistence queue retries on its own schedule.
+      connectionTimeoutMillis: 3_000,
+      statement_timeout: 10_000,
+      max: 2,
+    });
+    // An idle client erroring (e.g. the server restarted) must not crash the server.
+    this.pool.on('error', (err) =>
+      this.logger.warn('PostgreSQL pool error', { error: String(err) }),
+    );
+
+    this.queue = new PersistenceQueue(createPgWriter(this.pool), {
+      maxSamples: config.queueMax,
+      flushMs: config.flushMs,
+    });
+  }
+
+  enqueue(record: PersistRecord): void {
+    this.queue.enqueue(record);
+  }
+
+  stats(): PersistenceStats {
+    return this.queue.stats();
+  }
+
+  /** True when PostgreSQL answers `SELECT 1` within the timeout. */
+  async ping(timeoutMs: number): Promise<boolean> {
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<false>((resolve) => {
+      timer = setTimeout(() => resolve(false), timeoutMs);
+    });
+
+    try {
+      return await Promise.race([this.pool.query('SELECT 1').then(() => true), timeout]);
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Start flushing, sampling and retention. A second call does nothing. */
+  start({ telemetry, driverId }: PersistenceStartOptions): void {
+    if (this.stopSampler) return;
+
+    this.queue.start();
+
+    this.stopSampler = startSampler(
+      () => telemetry,
+      (sample) => {
+        const carIdx = telemetry.live?.playerCarIdx;
+        const id = carIdx == null ? null : driverId(carIdx);
+        this.queue.enqueue({ kind: 'sample', sample: { ...sample, driverId: id } });
+      },
+      this.config.sampleHz,
+    );
+
+    const retentionDays = this.config.retentionDays;
+    this.retention = setInterval(() => {
+      applyRetention(this.pool, retentionDays).then(
+        (deleted) =>
+          deleted && this.logger.info('Retention removed samples', { deleted, retentionDays }),
+        (err) => this.logger.warn('Retention failed', { error: String(err) }),
+      );
+    }, RETENTION_INTERVAL_MS);
+    this.retention.unref?.();
+  }
+
+  /** Stop sampling and retention, make a final flush attempt, then close the pool. */
+  async stop(): Promise<void> {
+    this.stopSampler?.();
+    this.stopSampler = null;
+    if (this.retention) clearInterval(this.retention);
+    this.retention = null;
+    await this.queue.stop().catch(() => {});
+    await this.pool.end().catch(() => {});
+  }
+}

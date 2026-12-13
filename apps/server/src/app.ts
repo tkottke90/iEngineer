@@ -12,6 +12,7 @@ import { setupAuth } from './entities/auth-strategies.js';
 import { setupDatabase } from './database.js';
 import { setupDao } from './dao/index.js';
 import { setupRedis } from './redis.js';
+import { setupPersistence } from './persistence.js';
 import { setupTelemetry } from './telemetry.js';
 import { setupCamera } from './camera.js';
 import { config } from 'dotenv';
@@ -31,6 +32,7 @@ export async function createApp() {
   setupDatabase(app);
   setupDao(app);
   setupRedis(app);
+  setupPersistence(app);
   setupTelemetry(app);
   await setupAuth(app);
 
@@ -51,7 +53,7 @@ export async function createApp() {
 
   return {
     app,
-    start: () => {
+    start: async () => {
       const { port, host } = app.config.getSection('api', ApiConfig);
 
       server.listen(port, host, () => {
@@ -59,17 +61,25 @@ export async function createApp() {
         app.logger.info(`Websocket Server Started, listening for clients on http://${host}:${port}/ws`)
       });
 
-      // Both wait on Redis in the background and recover once it is reachable.
-      void app.streams.start();
+      app.persistence.start({
+        telemetry: app.telemetry,
+        driverId: (carIdx) => app.pipeline.cars.occupantId(carIdx)
+      });
+
       app.camera
         .start()
         .catch((err: unknown) => app.logger.error('Camera service failed to start', { error: String(err) }));
+
+      // Resume the session this server was in before the consumers replay into it. Both wait for Redis.
+      await app.pipeline.recover();
+      void app.streams.start();
     },
     stop: async () => {
       app.logger.info('Shutting down');
 
       app.camera.stop();
       await app.streams.stop();
+      await app.persistence.stop();
       await wss.close();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await app.redis.close();

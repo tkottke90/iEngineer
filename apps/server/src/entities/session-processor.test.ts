@@ -1,0 +1,742 @@
+import { expect } from 'chai';
+import {
+  assert,
+  createStubInstance,
+  restore,
+  useFakeTimers,
+  type SinonStubbedInstance,
+} from 'sinon';
+import type {
+  EventType,
+  LiveFrame,
+  SessionFrame,
+  SessionPhase,
+  SessionState,
+} from '@iracing-engineer/types';
+import { SessionFlags } from '@iracing-engineer/types';
+import { TestTypes } from '../../test/helpers/test-types.js';
+import { SessionProcessor, derivePhase } from './session-processor.js';
+import { FuelModelEngine } from './fuel-model.js';
+import { TireModelEngine } from './tire-model.js';
+import { GapModelEngine } from './gap-model.js';
+import { RaceState } from './race-state.js';
+import { RaceEventPublisher } from './race-event-publisher.js';
+
+const NOW = Date.UTC(2026, 11, 12, 18, 0, 0);
+const HERO = 1;
+
+// The hub's frame builders (tests/unit/analysis/sim.ts), with every field.
+function liveFrame(p: Partial<LiveFrame> & { ts: number }): LiveFrame {
+  return {
+    clientId: null,
+    sessionTime: null,
+    sessionNum: 0,
+    sessionState: 4,
+    sessionFlags: 0,
+    playerCarIdx: 0,
+    lap: null,
+    lapCompleted: null,
+    lapDistPct: null,
+    onPitRoad: false,
+    inPitStall: false,
+    pitstopActive: false,
+    isOnTrack: true,
+    playerCarMyIncidentCount: null,
+    playerCarTeamIncidentCount: null,
+    playerCarDriverIncidentCount: null,
+    pitSvFuel: null,
+    speed: 50,
+    gear: 4,
+    rpm: 7000,
+    throttle: 1,
+    brake: 0,
+    latAccel: 0,
+    longAccel: 0,
+    camCarIdx: null,
+    camGroupNumber: null,
+    camCameraNumber: null,
+    carIdxLapDistPct: [],
+    carIdxTrackSurface: [],
+    ...p,
+  };
+}
+
+function sessionFrame(p: Partial<SessionFrame> & { ts: number }): SessionFrame {
+  return {
+    clientId: null,
+    fuelLevel: null,
+    fuelLevelPct: null,
+    fuelUsePerHour: null,
+    waterTemp: null,
+    oilTemp: null,
+    lapLastLapTime: null,
+    lapBestLapTime: null,
+    lapCurrentLapTime: null,
+    lapDeltaToBestLap: null,
+    sessionLapsRemain: null,
+    sessionTimeRemain: null,
+    incidentCount: null,
+    playerCarPosition: null,
+    playerCarClassPosition: null,
+    pitSvFlags: null,
+    pitRepairLeft: null,
+    pitOptRepairLeft: null,
+    carIdxPosition: [],
+    carIdxClassPosition: [],
+    carIdxLapCompleted: [],
+    carIdxLastLapTime: [],
+    carIdxBestLapTime: [],
+    carIdxEstTime: [],
+    carIdxF2Time: [],
+    carIdxOnPitRoad: [],
+    carIdxTireCompound: [],
+    carIdxFastRepairsUsed: [],
+    ...p,
+  };
+}
+
+/** Two cars on lap 5, P1 and P2, far apart, both on track. */
+function twoCars(p: Partial<SessionFrame> = {}): SessionFrame {
+  return sessionFrame({
+    ts: 1,
+    carIdxPosition: [1, 2],
+    carIdxClassPosition: [1, 2],
+    carIdxLapCompleted: [5, 5],
+    carIdxF2Time: [0, 30],
+    carIdxOnPitRoad: [false, false],
+    carIdxTireCompound: [0, 0],
+    ...p,
+  });
+}
+
+function session(overrides: Partial<SessionState> = {}): SessionState {
+  return {
+    sessionId: '555:0',
+    trackName: 'Watkins Glen Boot',
+    trackLengthMeters: 0,
+    sessionType: 'Race',
+    sessionPhase: 'PreSession',
+    lapsTotal: null,
+    lapsRemaining: null,
+    timeRemaining: null,
+    flags: 0,
+    weather: { tempCelsius: 0, humidity: 0, windSpeedMs: 0, skies: 'Clear' },
+    sessionStartWallClock: 1719619200000,
+    playerCarIdx: HERO,
+    ...overrides,
+  };
+}
+
+function stubPublisher(): SinonStubbedInstance<RaceEventPublisher> {
+  const events = createStubInstance(RaceEventPublisher);
+  events.publish.resolves();
+  events.writeRaceState.resolves();
+  return events;
+}
+
+describe('SessionProcessor', () => {
+  // A real RaceState stands in for the hub's global race-state module; the publisher is stubbed.
+  let race: RaceState;
+  let events: SinonStubbedInstance<RaceEventPublisher>;
+
+  beforeEach(() => {
+    race = new RaceState();
+    events = stubPublisher();
+  });
+
+  afterEach(() => {
+    restore();
+  });
+
+  describe('pitWindowOpen (T045, FR-029)', () => {
+    it(`pitWindowOpen === false when fuelDeficit > 0 (fuel short) ${TestTypes.UNIT}`, async () => {
+      const fuel = new FuelModelEngine({ windowSize: 5 });
+      const tire = new TireModelEngine();
+      const gap = new GapModelEngine();
+      const proc = new SessionProcessor(race, events, fuel, tire, gap);
+
+      // 5 laps of fuel data
+      let f = 10.0;
+      const burn = 2.8;
+      for (let i = 0; i < 5; i++) {
+        fuel.onLapCompletion(f, f - burn, 90, false, false);
+        f -= burn;
+      }
+      tire.onLapCompletion(90, false, false);
+      tire.onLapCompletion(90.1, false, false);
+
+      // 20 laps remaining but only ~0.7L fuel left → fuelDeficit > 0
+      fuel.setSessionContext({ lapsRemaining: 20, timeRemaining: null });
+
+      const signals = proc.evaluatePitWindow();
+      expect(signals.pitWindowOpen).to.be.false;
+    });
+
+    it(`pitWindowOpen === true when fuelDeficit === 0 AND lapAge > 5 ${TestTypes.UNIT}`, async () => {
+      const fuel = new FuelModelEngine({ windowSize: 5 });
+      const tire = new TireModelEngine();
+      const gap = new GapModelEngine();
+      const proc = new SessionProcessor(race, events, fuel, tire, gap);
+
+      // 5 laps of fuel data at 2.8L/lap
+      let f = 45.0;
+      const burn = 2.8;
+      for (let i = 0; i < 5; i++) {
+        fuel.onLapCompletion(f, f - burn, 90, false, false);
+        f -= burn;
+      }
+      // Remaining fuel exactly matches remaining laps (fuelDeficit ≈ 0)
+      const fuelLeft = f;
+      const lapsLeft = Math.floor(fuelLeft / burn);
+      fuel.setSessionContext({ lapsRemaining: lapsLeft, timeRemaining: null });
+
+      // Tires are old (lapAge > 5)
+      for (let i = 0; i < 7; i++) {
+        tire.onLapCompletion(90 + i * 0.05, false, false);
+      }
+
+      const signals = proc.evaluatePitWindow();
+      expect(signals.pitWindowOpen).to.be.true;
+    });
+
+    it(`pitWindowOpen === false when fuelDeficit < 0 AND degradationSignal === "nominal" AND lapAge ≤ 5 ${TestTypes.UNIT}`, async () => {
+      const fuel = new FuelModelEngine({ windowSize: 5 });
+      const tire = new TireModelEngine();
+      const gap = new GapModelEngine();
+      const proc = new SessionProcessor(race, events, fuel, tire, gap);
+
+      let f = 45.0;
+      const burn = 2.8;
+      for (let i = 0; i < 5; i++) {
+        fuel.onLapCompletion(f, f - burn, 90, false, false);
+        f -= burn;
+      }
+      // Very few laps remaining → fuel surplus (fuelDeficit < 0)
+      fuel.setSessionContext({ lapsRemaining: 3, timeRemaining: null });
+
+      // Tires are fresh (lapAge ≤ 5) and nominal
+      for (let i = 0; i < 3; i++) {
+        tire.onLapCompletion(90 + i * 0.05, false, false);
+      }
+
+      const signals = proc.evaluatePitWindow();
+      expect(signals.pitWindowOpen).to.be.false;
+    });
+  });
+
+  describe('FR-006 FieldState seed (T046)', () => {
+    it(`all carIdx keys appear in FieldState even if only 1 car sends telemetry ${TestTypes.UNIT}`, async () => {
+      const fuel = new FuelModelEngine({ windowSize: 5 });
+      const tire = new TireModelEngine();
+      const gap = new GapModelEngine();
+      const proc = new SessionProcessor(race, events, fuel, tire, gap);
+
+      // Simulate session event with 3 cars
+      proc.seedFieldState([
+        { carIdx: 0, userName: 'Driver 0', carNumber: '0', teamName: '', carClassID: 4074 },
+        { carIdx: 1, userName: 'Driver 1', carNumber: '1', teamName: '', carClassID: 4074 },
+        { carIdx: 2, userName: 'Driver 2', carNumber: '2', teamName: '', carClassID: 4074 },
+      ]);
+
+      const snapshot = race.getSnapshot();
+      expect(snapshot.field).to.have.property('0');
+      expect(snapshot.field).to.have.property('1');
+      expect(snapshot.field).to.have.property('2');
+    });
+  });
+
+  // Added in the port: the cycle itself, which the hub suite did not cover.
+
+  describe('seedFieldState', () => {
+    it(`should update the identity of a car already in the field and keep its race data ${TestTypes.UNIT}`, () => {
+      const proc = new SessionProcessor(
+        race,
+        events,
+        new FuelModelEngine(),
+        new TireModelEngine(),
+        new GapModelEngine(),
+      );
+      proc.seedFieldState([
+        { carIdx: 0, userName: 'Jane', carNumber: '7', teamName: 'A', carClassID: 1 },
+      ]);
+      race.updateCarState(0, { position: 3 });
+
+      proc.seedFieldState([
+        { carIdx: 0, userName: 'John', carNumber: '7', teamName: 'A', carClassID: 1 },
+      ]);
+
+      expect(race.getSnapshot().field[0]).to.deep.include({ driverName: 'John', position: 3 });
+    });
+  });
+
+  describe('onSessionFrame', () => {
+    let fuel: FuelModelEngine;
+    let tire: TireModelEngine;
+    let gap: GapModelEngine;
+    let proc: SessionProcessor;
+
+    beforeEach(() => {
+      useFakeTimers({ now: NOW, toFake: ['Date'] });
+      fuel = new FuelModelEngine();
+      tire = new TireModelEngine();
+      gap = new GapModelEngine();
+      proc = new SessionProcessor(race, events, fuel, tire, gap);
+      race.setSession(session());
+    });
+
+    function publishedTypes(): EventType[] {
+      return events.publish.args.map(([event]) => event.type);
+    }
+
+    it(`should do nothing when no session has started ${TestTypes.ORCHESTRATION}`, async () => {
+      race.reset();
+
+      await proc.onSessionFrame(twoCars(), null);
+
+      expect(race.getSnapshot().field).to.deep.equal({});
+      assert.notCalled(events.publish);
+      assert.notCalled(events.writeRaceState);
+    });
+
+    it(`should add a placeholder car for each telemetry slot missing from the field ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(twoCars(), null);
+
+      expect(race.getSnapshot().field[0]).to.deep.include({
+        carIdx: 0,
+        driverName: 'Car 0',
+        carNumber: '0',
+        teamName: '',
+        carClassId: 0,
+      });
+    });
+
+    it(`should keep the seeded identity of a known car ${TestTypes.ORCHESTRATION}`, async () => {
+      proc.seedFieldState([
+        { carIdx: 0, userName: 'Jane', carNumber: '007', teamName: 'J', carClassID: 4029 },
+      ]);
+
+      await proc.onSessionFrame(twoCars(), null);
+
+      expect(race.getSnapshot().field[0]).to.deep.include({
+        driverName: 'Jane',
+        carNumber: '007',
+      });
+    });
+
+    it(`should copy each car's timing from the session frame and the latest live frame ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(
+        twoCars({
+          carIdxClassPosition: [2, 1],
+          carIdxLastLapTime: [91.2, 92.3],
+          carIdxBestLapTime: [90.1, 90.9],
+          carIdxEstTime: [45.5, 44.0],
+          carIdxFastRepairsUsed: [1, 0],
+        }),
+        liveFrame({
+          ts: 1,
+          sessionTime: 200,
+          carIdxLapDistPct: [0.5, 0.4],
+          carIdxTrackSurface: [3, 1],
+        }),
+      );
+
+      expect(race.getSnapshot().field[0]).to.deep.include({
+        lapCompleted: 5,
+        position: 1,
+        classPosition: 2,
+        lapDistPct: 0.5,
+        onPitRoad: false,
+        gapToLeader: 0,
+        lastLapTime: 91.2,
+        bestLapTime: 90.1,
+        estimatedLapTime: 45.5,
+        trackSurface: 3,
+        fastRepairsUsed: 1,
+        lapsSinceLastPit: null,
+      });
+    });
+
+    it(`should take the first frame as the baseline and publish no pit or position events ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(twoCars({ carIdxOnPitRoad: [true, false] }), null);
+
+      expect(publishedTypes()).to.deep.equal([]);
+    });
+
+    it(`should publish competitor:pit_entry and record the stop when another car enters pit road ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(twoCars(), liveFrame({ ts: 1, sessionTime: 199 }));
+
+      await proc.onSessionFrame(
+        twoCars({ carIdxOnPitRoad: [true, false] }),
+        liveFrame({ ts: 2, sessionTime: 200, carIdxLapDistPct: [0.98, 0.5] }),
+      );
+
+      assert.calledOnceWithExactly(
+        events.publish,
+        {
+          type: 'competitor:pit_entry',
+          sessionId: '555:0',
+          sessionTime: 200,
+          lapNumber: 5,
+          lapDistPct: 0.98,
+          payload: { lapNumber: 5, carIdx: 0 },
+        },
+        '555:0',
+        NOW,
+      );
+      expect(race.getSnapshot().field[0]).to.deep.include({
+        onPitRoad: true,
+        pitEntryTime: 200,
+        lastPitLap: 5,
+        pitStops: 1,
+        lapsSinceLastPit: 0,
+      });
+    });
+
+    it(`should publish hero:pit_entry when the player's car enters pit road ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(twoCars(), null);
+
+      await proc.onSessionFrame(twoCars({ carIdxOnPitRoad: [false, true] }), null);
+
+      expect(publishedTypes()).to.deep.equal(['hero:pit_entry']);
+    });
+
+    it(`should publish hero:pit_exit with the time on pit road and start a new tyre stint ${TestTypes.ORCHESTRATION}`, async () => {
+      tire.onLapCompletion(90, false, false);
+      await proc.onSessionFrame(twoCars(), liveFrame({ ts: 1, sessionTime: 190 }));
+      await proc.onSessionFrame(
+        twoCars({ carIdxOnPitRoad: [false, true] }),
+        liveFrame({ ts: 2, sessionTime: 200 }),
+      );
+      events.publish.resetHistory();
+
+      await proc.onSessionFrame(
+        twoCars({ carIdxLapCompleted: [5, 6], carIdxTireCompound: [0, 2] }),
+        liveFrame({ ts: 3, sessionTime: 230, carIdxLapDistPct: [0.5, 0.05] }),
+      );
+
+      assert.calledOnceWithExactly(
+        events.publish,
+        {
+          type: 'hero:pit_exit',
+          sessionId: '555:0',
+          sessionTime: 230,
+          lapNumber: 6,
+          lapDistPct: 0.05,
+          payload: { lapNumber: 6, carIdx: HERO, estimatedPitDuration: 30 },
+        },
+        '555:0',
+        NOW,
+      );
+      expect(tire.getSnapshot()).to.deep.include({ compound: '2', lapAge: 0 });
+      expect(race.getSnapshot().field[HERO]).to.deep.include({
+        pitExitTime: 230,
+        estimatedPitDuration: 30,
+        lapsSinceLastPit: 1,
+      });
+    });
+
+    it(`should publish competitor:pit_exit and leave the tyre model alone when another car leaves pit road ${TestTypes.ORCHESTRATION}`, async () => {
+      tire.onLapCompletion(90, false, false);
+      await proc.onSessionFrame(twoCars(), null);
+      await proc.onSessionFrame(twoCars({ carIdxOnPitRoad: [true, false] }), null);
+
+      await proc.onSessionFrame(twoCars({ carIdxTireCompound: [2, 0] }), null);
+
+      expect(publishedTypes()).to.deep.equal(['competitor:pit_entry', 'competitor:pit_exit']);
+      expect(tire.getSnapshot()).to.deep.include({ compound: 'Unknown', lapAge: 1 });
+    });
+
+    it(`should publish a position change for each car that moved ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(twoCars(), null);
+
+      await proc.onSessionFrame(twoCars({ carIdxPosition: [2, 1], carIdxF2Time: [30, 0] }), null);
+
+      expect(events.publish.args.map(([event]) => [event.type, event.payload])).to.deep.equal([
+        ['competitor:position_change', { carIdx: 0, from: 1, to: 2 }],
+        ['hero:position_change', { carIdx: HERO, from: 2, to: 1 }],
+      ]);
+    });
+
+    it(`should not publish a position change from or to position 0 ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(twoCars({ carIdxPosition: [0, 0] }), null);
+
+      await proc.onSessionFrame(twoCars(), null);
+
+      expect(publishedTypes()).to.deep.equal([]);
+    });
+
+    it(`should move to Racing and publish session:phase_change on the green flag ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(
+        twoCars({ carIdxLapCompleted: [5, 4] }),
+        liveFrame({ ts: 1, sessionTime: 200, sessionFlags: SessionFlags.green }),
+      );
+
+      expect(race.getSnapshot().session.sessionPhase).to.equal('Racing');
+      assert.calledOnceWithExactly(
+        events.publish,
+        {
+          type: 'session:phase_change',
+          sessionId: '555:0',
+          sessionTime: 200,
+          lapNumber: 4,
+          lapDistPct: 0,
+          payload: { from: 'PreSession', to: 'Racing' },
+        },
+        '555:0',
+        NOW,
+      );
+    });
+
+    it(`should copy the flags and the laps and time remaining into the session ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(
+        twoCars({ sessionLapsRemain: 12, sessionTimeRemain: 1800 }),
+        liveFrame({ ts: 1, sessionFlags: SessionFlags.green | SessionFlags.servicible }),
+      );
+
+      expect(race.getSnapshot().session).to.deep.include({
+        flags: SessionFlags.green | SessionFlags.servicible,
+        lapsRemaining: 12,
+        timeRemaining: 1800,
+      });
+    });
+
+    it(`should keep the previous flags when there is no live frame ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(twoCars(), liveFrame({ ts: 1, sessionFlags: SessionFlags.green }));
+
+      await proc.onSessionFrame(twoCars(), null);
+
+      expect(race.getSnapshot().session.flags).to.equal(SessionFlags.green);
+    });
+
+    it(`should publish the yellow flag and enter Caution when a caution comes out while racing ${TestTypes.ORCHESTRATION}`, async () => {
+      race.setSession(session({ sessionPhase: 'Racing' }));
+
+      await proc.onSessionFrame(
+        twoCars(),
+        liveFrame({ ts: 1, sessionFlags: SessionFlags.caution }),
+      );
+
+      expect(publishedTypes()).to.deep.equal(['session:phase_change', 'session:flag_yellow']);
+      expect(race.getSnapshot().session.sessionPhase).to.equal('Caution');
+    });
+
+    it(`should publish the green flag when racing resumes after a caution ${TestTypes.ORCHESTRATION}`, async () => {
+      race.setSession(session({ sessionPhase: 'Racing' }));
+      await proc.onSessionFrame(
+        twoCars(),
+        liveFrame({ ts: 1, sessionFlags: SessionFlags.caution }),
+      );
+      events.publish.resetHistory();
+
+      await proc.onSessionFrame(twoCars(), liveFrame({ ts: 2, sessionFlags: SessionFlags.green }));
+
+      expect(publishedTypes()).to.deep.equal(['session:phase_change', 'session:flag_green']);
+    });
+
+    it(`should not publish the green flag at the start of the race ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(twoCars(), liveFrame({ ts: 1, sessionFlags: SessionFlags.green }));
+
+      expect(publishedTypes()).to.deep.equal(['session:phase_change']);
+    });
+
+    it(`should publish the checkered flag and end the race ${TestTypes.ORCHESTRATION}`, async () => {
+      race.setSession(session({ sessionPhase: 'Racing' }));
+
+      await proc.onSessionFrame(
+        twoCars(),
+        liveFrame({ ts: 1, sessionFlags: SessionFlags.checkered }),
+      );
+
+      expect(publishedTypes()).to.deep.equal(['session:phase_change', 'session:flag_checkered']);
+      expect(race.getSnapshot().session.sessionPhase).to.equal('PostRace');
+    });
+
+    it(`should publish a flag only on the frame it appears ${TestTypes.ORCHESTRATION}`, async () => {
+      race.setSession(session({ sessionPhase: 'Racing' }));
+      await proc.onSessionFrame(
+        twoCars(),
+        liveFrame({ ts: 1, sessionFlags: SessionFlags.caution }),
+      );
+      events.publish.resetHistory();
+
+      await proc.onSessionFrame(
+        twoCars(),
+        liveFrame({ ts: 2, sessionFlags: SessionFlags.caution }),
+      );
+
+      expect(publishedTypes()).to.deep.equal([]);
+    });
+
+    it(`should build the hero from the player's car, the session frame and the live frame ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(
+        twoCars({
+          fuelLevel: 30,
+          fuelUsePerHour: 40,
+          waterTemp: 90,
+          oilTemp: 100,
+          incidentCount: 4,
+          lapDeltaToBestLap: 0.3,
+          lapCurrentLapTime: 45,
+        }),
+        liveFrame({
+          ts: 1,
+          brake: 0.5,
+          throttle: 0.2,
+          latAccel: 1,
+          longAccel: -2,
+          speed: 60,
+          gear: 3,
+        }),
+      );
+
+      expect(race.getSnapshot().hero).to.deep.include({
+        carIdx: HERO,
+        position: 2,
+        fuelLevel: 30,
+        fuelUsePerHour: 40,
+        brake: 0.5,
+        throttle: 0.2,
+        latAccel: 1,
+        longAccel: -2,
+        speed: 60,
+        gear: 3,
+        waterTemp: 90,
+        oilTemp: 100,
+        incidentCount: 4,
+        lapDeltaToBest: 0.3,
+        lapCurrentTime: 45,
+      });
+    });
+
+    it(`should report missing hero values as 0, as the hub does ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(twoCars(), null);
+
+      expect(race.getSnapshot().hero).to.deep.include({
+        fuelLevel: 0,
+        speed: 0,
+        gear: 0,
+        incidentCount: 0,
+      });
+    });
+
+    it(`should leave the hero unset when the player is not in a car ${TestTypes.ORCHESTRATION}`, async () => {
+      race.setSession(session({ playerCarIdx: null }));
+
+      await proc.onSessionFrame(twoCars(), null);
+
+      expect(race.getSnapshot().hero).to.equal(null);
+    });
+
+    it(`should list a battle in the signals and publish its gap event at lap 0 ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(
+        twoCars({ carIdxF2Time: [0, 0.5] }),
+        liveFrame({ ts: 1, sessionTime: 200 }),
+      );
+
+      expect(race.getSnapshot().signals.activeBattles).to.deep.equal([
+        { leadCarIdx: 0, trailCarIdx: HERO },
+      ]);
+      assert.calledOnceWithExactly(
+        events.publish,
+        {
+          type: 'gap:battle',
+          sessionId: '555:0',
+          sessionTime: 200,
+          lapNumber: 0,
+          lapDistPct: 0,
+          payload: { leadCarIdx: 0, trailCarIdx: HERO, gapSeconds: 0.5 },
+        },
+        '555:0',
+        NOW,
+      );
+    });
+
+    it(`should publish hero:pit_window_open once when the window opens ${TestTypes.ORCHESTRATION}`, async () => {
+      for (let i = 0; i < 6; i++) tire.onLapCompletion(90, false, false);
+
+      await proc.onSessionFrame(twoCars(), null);
+      await proc.onSessionFrame(twoCars(), null);
+
+      expect(events.publish.args.map(([event]) => [event.type, event.payload])).to.deep.equal([
+        ['hero:pit_window_open', { lapAge: 6, fuelDeficit: 0 }],
+      ]);
+      expect(race.getSnapshot().signals.pitWindowOpen).to.be.true;
+    });
+
+    it(`should publish hero:pace_degradation when the tyre signal turns to watch ${TestTypes.ORCHESTRATION}`, async () => {
+      tire.onLapCompletion(90, false, false);
+      tire.onLapCompletion(90.5, false, false);
+
+      await proc.onSessionFrame(twoCars(), null);
+
+      const degradation = events.publish.args.find(
+        ([event]) => event.type === 'hero:pace_degradation',
+      );
+      expect(degradation?.[0].payload).to.deep.equal({ signal: 'watch', trend: 0.5 });
+    });
+
+    it(`should write the race-state snapshot under the session once per cycle ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(twoCars(), null);
+
+      assert.calledOnceWithExactly(events.writeRaceState, '555:0', race.getSnapshot());
+    });
+
+    it(`should write the snapshot after publishing the cycle's events ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(twoCars(), liveFrame({ ts: 1, sessionFlags: SessionFlags.green }));
+
+      assert.callOrder(events.publish, events.writeRaceState);
+    });
+
+    it(`should reject when publishing an event fails ${TestTypes.ORCHESTRATION}`, async () => {
+      events.publish.rejects(new Error('Connection is closed.'));
+
+      const err = await proc
+        .onSessionFrame(twoCars(), liveFrame({ ts: 1, sessionFlags: SessionFlags.green }))
+        .catch((e: Error) => e);
+
+      expect(err).to.be.instanceOf(Error).with.property('message', 'Connection is closed.');
+      assert.notCalled(events.writeRaceState);
+    });
+
+    it(`should treat the next frame as a new baseline after reset ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(twoCars(), null);
+
+      proc.reset();
+      await proc.onSessionFrame(twoCars({ carIdxOnPitRoad: [true, true] }), null);
+
+      expect(publishedTypes()).to.deep.equal([]);
+    });
+  });
+
+  describe('derivePhase', () => {
+    const cases: Array<[SessionPhase, string, number, SessionPhase]> = [
+      ['PreSession', 'startReady', SessionFlags.startReady, 'Formation'],
+      ['PreSession', 'startGo', SessionFlags.startGo, 'Formation'],
+      ['PreSession', 'green', SessionFlags.green, 'Racing'],
+      ['PreSession', 'startGo and green', SessionFlags.startGo | SessionFlags.green, 'Formation'],
+      ['PreSession', 'no flags', 0, 'PreSession'],
+      ['Formation', 'green', SessionFlags.green, 'Racing'],
+      ['Formation', 'caution', SessionFlags.caution, 'Formation'],
+      ['Racing', 'checkered', SessionFlags.checkered, 'PostRace'],
+      ['Racing', 'caution', SessionFlags.caution, 'Caution'],
+      ['Racing', 'cautionWaving', SessionFlags.cautionWaving, 'Caution'],
+      [
+        'Racing',
+        'checkered and caution',
+        SessionFlags.checkered | SessionFlags.caution,
+        'PostRace',
+      ],
+      ['Racing', 'yellow only', SessionFlags.yellow, 'Racing'],
+      ['Caution', 'green', SessionFlags.green, 'Racing'],
+      ['Caution', 'checkered', SessionFlags.checkered, 'PostRace'],
+      ['Caution', 'caution', SessionFlags.caution, 'Caution'],
+      ['PostRace', 'green', SessionFlags.green, 'PostRace'],
+    ];
+
+    for (const [from, label, flags, to] of cases) {
+      it(`should go from ${from} to ${to} on ${label} ${TestTypes.UNIT}`, () => {
+        expect(derivePhase(from, flags)).to.equal(to);
+      });
+    }
+  });
+});

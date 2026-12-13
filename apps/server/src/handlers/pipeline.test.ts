@@ -1,0 +1,176 @@
+import type { NextFunction, Request, Response } from 'express';
+import { expect } from 'chai';
+import { assert, restore, stub, type SinonStub } from 'sinon';
+import { TestTypes } from '../../test/helpers/test-types.js';
+import {
+  getFuelModel,
+  getRaceState,
+  getRecentEvents,
+  getStrategy,
+  getTireModel,
+} from './pipeline.js';
+
+const STRATEGY = { sessionKey: '4242:0', laps: [] };
+const FUEL_MODEL = { fuelPerLap: 2.1 };
+const TIRE_MODEL = { degradationPerLap: 0.05 };
+const EVENTS = [{ type: 'hero:lap_complete', sessionId: '4242:0', lapNumber: 3 }];
+
+function snapshotWithSession(sessionId: string | null) {
+  return {
+    session: sessionId === null ? null : { sessionId },
+    field: {},
+    hero: null,
+    signals: { pitWindowOpen: false, activeBattles: [] },
+  };
+}
+
+describe('pipeline handlers', () => {
+  let getSnapshot: SinonStub;
+  let strategySnapshot: SinonStub;
+  let fuelSnapshot: SinonStub;
+  let tireSnapshot: SinonStub;
+  let recent: SinonStub;
+  let status: SinonStub;
+  let json: SinonStub;
+  let req: Request;
+  let res: Response;
+  const next = (() => {}) as NextFunction;
+
+  beforeEach(() => {
+    getSnapshot = stub().returns(snapshotWithSession('4242:0'));
+    strategySnapshot = stub().returns(STRATEGY);
+    fuelSnapshot = stub().returns(FUEL_MODEL);
+    tireSnapshot = stub().returns(TIRE_MODEL);
+    recent = stub().resolves(EVENTS);
+    json = stub();
+    status = stub().returns({ json });
+    req = {
+      app: {
+        race: { getSnapshot },
+        raceEvents: { recent },
+        pipeline: {
+          strategy: { snapshot: strategySnapshot },
+          fuelModel: { getSnapshot: fuelSnapshot },
+          tireModel: { getSnapshot: tireSnapshot },
+        },
+      },
+    } as unknown as Request;
+    res = { json, status } as unknown as Response;
+  });
+
+  afterEach(() => {
+    restore();
+  });
+
+  describe('getStrategy', () => {
+    it(`should respond with the strategy snapshot ${TestTypes.ORCHESTRATION}`, () => {
+      getStrategy(req, res, next);
+
+      assert.calledOnce(strategySnapshot);
+      assert.calledOnceWithExactly(json, STRATEGY);
+    });
+  });
+
+  describe('getRaceState', () => {
+    it(`should respond with the in-memory race state snapshot ${TestTypes.ORCHESTRATION}`, () => {
+      const snapshot = snapshotWithSession('4242:0');
+      getSnapshot.returns(snapshot);
+
+      getRaceState(req, res, next);
+
+      assert.calledOnceWithExactly(json, snapshot);
+    });
+
+    it(`should respond with the snapshot even when there is no session ${TestTypes.ORCHESTRATION}`, () => {
+      const snapshot = snapshotWithSession(null);
+      getSnapshot.returns(snapshot);
+
+      getRaceState(req, res, next);
+
+      assert.calledOnceWithExactly(json, snapshot);
+      assert.notCalled(status);
+    });
+  });
+
+  describe('getFuelModel', () => {
+    it(`should respond with the fuel model snapshot when a session is running ${TestTypes.ORCHESTRATION}`, () => {
+      getFuelModel(req, res, next);
+
+      assert.calledOnceWithExactly(json, FUEL_MODEL);
+      assert.notCalled(status);
+    });
+
+    it(`should respond 404 with a null body and not read the model when there is no session ${TestTypes.ORCHESTRATION}`, () => {
+      getSnapshot.returns(snapshotWithSession(null));
+
+      getFuelModel(req, res, next);
+
+      assert.calledOnceWithExactly(status, 404);
+      assert.calledOnceWithExactly(json, null);
+      assert.notCalled(fuelSnapshot);
+    });
+
+    it(`should respond 404 when the session has an empty id ${TestTypes.ORCHESTRATION}`, () => {
+      getSnapshot.returns(snapshotWithSession(''));
+
+      getFuelModel(req, res, next);
+
+      assert.calledOnceWithExactly(status, 404);
+    });
+  });
+
+  describe('getTireModel', () => {
+    it(`should respond with the tire model snapshot when a session is running ${TestTypes.ORCHESTRATION}`, () => {
+      getTireModel(req, res, next);
+
+      assert.calledOnceWithExactly(json, TIRE_MODEL);
+      assert.notCalled(status);
+    });
+
+    it(`should respond 404 with a null body and not read the model when there is no session ${TestTypes.ORCHESTRATION}`, () => {
+      getSnapshot.returns(snapshotWithSession(null));
+
+      getTireModel(req, res, next);
+
+      assert.calledOnceWithExactly(status, 404);
+      assert.calledOnceWithExactly(json, null);
+      assert.notCalled(tireSnapshot);
+    });
+  });
+
+  describe('getRecentEvents', () => {
+    it(`should ask for the newest 20 events of the current session ${TestTypes.ORCHESTRATION}`, async () => {
+      await getRecentEvents(req, res, next);
+
+      assert.calledOnceWithExactly(recent, '4242:0', 20);
+    });
+
+    it(`should respond with the events the publisher returns ${TestTypes.ORCHESTRATION}`, async () => {
+      await getRecentEvents(req, res, next);
+
+      assert.calledOnceWithExactly(json, EVENTS);
+    });
+
+    it(`should respond with an empty list without reading events when there is no session ${TestTypes.ORCHESTRATION}`, async () => {
+      getSnapshot.returns(snapshotWithSession(null));
+
+      await getRecentEvents(req, res, next);
+
+      assert.calledOnceWithExactly(json, []);
+      assert.notCalled(recent);
+    });
+
+    it(`should reject so Express 5 forwards the error when reading the events fails ${TestTypes.ORCHESTRATION}`, async () => {
+      const failure = new Error('redis down');
+      recent.rejects(failure);
+
+      const error = await (getRecentEvents(req, res, next) as unknown as Promise<void>).then(
+        () => null,
+        (err: unknown) => err,
+      );
+
+      expect(error).to.equal(failure);
+      assert.notCalled(json);
+    });
+  });
+});

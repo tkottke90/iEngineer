@@ -1,19 +1,42 @@
 import type { Application } from 'express';
+import { AnalysisPipeline } from './entities/analysis-pipeline.js';
+import { CheckpointStore } from './entities/checkpoint-store.js';
+import { RaceEventPublisher } from './entities/race-event-publisher.js';
+import { RaceState } from './entities/race-state.js';
 import { StreamConsumer } from './entities/stream-consumer.js';
 import { TelemetryIngest } from './entities/telemetry-ingest.js';
 import { TelemetryStore } from './entities/telemetry-store.js';
-import { RedisConfigSchema } from './types/config.js';
+import { PipelineConfigSchema, RedisConfigSchema } from './types/config.js';
 
-/** Attaches the telemetry store and the stream consumer that fills it. `app.streams.start()` begins reading. */
+/**
+ * Attaches the telemetry store, the race state, the analysis pipeline and the stream consumer that feeds it.
+ * `app.pipeline.recover()` and then `app.streams.start()` begin the work. Needs `app.redis` and `app.persistence`.
+ */
 export function setupTelemetry(app: Application) {
   const { consumerName, keyPrefix } = app.config.getSection('redis', RedisConfigSchema);
+  const { safetyMarginLaps, carSampleIntervalS } = app.config.getSection('pipeline', PipelineConfigSchema);
   const logger = app.logger.createChildLogger('race-telemetry');
 
   app.telemetry = new TelemetryStore();
+  app.race = new RaceState();
+  app.raceEvents = new RaceEventPublisher(app.redis.command, logger.createChildLogger('race-events'), keyPrefix);
+  app.pipeline = new AnalysisPipeline({
+    ingest: new TelemetryIngest(app.telemetry, logger),
+    telemetry: app.telemetry,
+    race: app.race,
+    events: app.raceEvents,
+    checkpoints: new CheckpointStore(app.redis.command, keyPrefix),
+    logger: logger.createChildLogger('race-pipeline'),
+    persist: (record) => app.persistence.enqueue(record),
+    safetyMarginLaps,
+    carSampleIntervalS
+  });
   app.streams = new StreamConsumer(
     app.redis,
-    new TelemetryIngest(app.telemetry, logger),
-    { consumerName, keyPrefix },
+    app.pipeline,
+    // One attempt: the pipeline's handlers are not idempotent (a retry would re-run the analysis on the same frame
+    // and re-publish its events), so a failing entry is logged and dropped, as the hub did.
+    { consumerName, keyPrefix, maxAttempts: 1 },
     logger.createChildLogger('race-streams')
   );
 }

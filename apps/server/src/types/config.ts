@@ -47,6 +47,23 @@ export const RedisConfigSchema = z.object({
   keyPrefix: 'hub'
 })
 
+export const PipelineConfigSchema = z.object({
+  /** Extra laps of fuel added to the requirement. */
+  safetyMarginLaps: z.number().nonnegative(),
+  /** Seconds between per-car samples; 0 turns them off. */
+  carSampleIntervalS: z.number().nonnegative(),
+  persistence: z.object({
+    queueMax: z.number().int().positive(),
+    flushMs: z.number().int().positive(),
+    sampleHz: z.number().positive(),
+    retentionDays: z.number().int().positive()
+  })
+}).default({
+  safetyMarginLaps: 0.5,
+  carSampleIntervalS: 5,
+  persistence: { queueMax: 10_000, flushMs: 1_000, sampleHz: 1, retentionDays: 30 }
+})
+
 export const LoggerConfig =LoggerConfigSchema.default({
   baseUrl: '',
   level: 'info',
@@ -73,6 +90,7 @@ const ConfigSchema = z.object({
   auth: AuthConfigSchema,
   database: DatabaseConfigSchema,
   redis: RedisConfigSchema,
+  pipeline: PipelineConfigSchema,
   logging: LoggerConfig
 })
 
