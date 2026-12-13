@@ -34,6 +34,107 @@ describe('CheckpointStore', () => {
     expect(await s.loadIdentity()).to.equal(null);
   });
 
+  describe('#loadIdentity validation', () => {
+    const NOW = 10 * 24 * 3600 * 1000;
+    const MINUTES_5 = 5 * 60 * 1000;
+    const DAY = 24 * 3600 * 1000;
+    const valid = { base: '77', sessionNum: 2, key: '77:2', savedAt: NOW };
+
+    /** A store whose identity key holds `value` as JSON. */
+    function storeWith(value: unknown, logger?: { debug: sinon.SinonStub }) {
+      const r = fakeRedis();
+      r.kv.set('hub:session-identity', JSON.stringify(value));
+      return new CheckpointStore(r, 'hub', logger as never);
+    }
+
+    it(`should reject an identity without savedAt ${TestTypes.EXTERNAL}`, async () => {
+      const { savedAt: _omit, ...noSavedAt } = valid;
+
+      expect(await storeWith(noSavedAt).loadIdentity(NOW)).to.equal(null);
+    });
+
+    it(`should reject an identity whose savedAt is a numeric string ${TestTypes.EXTERNAL}`, async () => {
+      expect(await storeWith({ ...valid, savedAt: String(NOW) }).loadIdentity(NOW)).to.equal(null);
+    });
+
+    it(`should reject an identity saved 5 minutes and 1 ms in the future ${TestTypes.EXTERNAL}`, async () => {
+      expect(await storeWith({ ...valid, savedAt: NOW + MINUTES_5 + 1 }).loadIdentity(NOW)).to.equal(null);
+    });
+
+    it(`should accept an identity saved exactly 5 minutes in the future ${TestTypes.EXTERNAL}`, async () => {
+      expect(await storeWith({ ...valid, savedAt: NOW + MINUTES_5 }).loadIdentity(NOW)).to.deep.equal({
+        ...valid,
+        savedAt: NOW + MINUTES_5,
+      });
+    });
+
+    it(`should accept an identity saved exactly 24 hours ago ${TestTypes.EXTERNAL}`, async () => {
+      expect(await storeWith({ ...valid, savedAt: NOW - DAY }).loadIdentity(NOW)).to.deep.equal({
+        ...valid,
+        savedAt: NOW - DAY,
+      });
+    });
+
+    it(`should reject an identity whose key is not base:sessionNum ${TestTypes.EXTERNAL}`, async () => {
+      expect(await storeWith({ ...valid, key: '77:3' }).loadIdentity(NOW)).to.equal(null);
+    });
+
+    it(`should reject an identity with a negative session number ${TestTypes.EXTERNAL}`, async () => {
+      expect(await storeWith({ ...valid, sessionNum: -1, key: '77:-1' }).loadIdentity(NOW)).to.equal(null);
+    });
+
+    it(`should reject an identity whose session number is not an integer ${TestTypes.EXTERNAL}`, async () => {
+      expect(await storeWith({ ...valid, sessionNum: 1.5, key: '77:1.5' }).loadIdentity(NOW)).to.equal(null);
+    });
+
+    it(`should reject an identity with an empty base ${TestTypes.EXTERNAL}`, async () => {
+      expect(await storeWith({ ...valid, base: '', key: ':2' }).loadIdentity(NOW)).to.equal(null);
+    });
+
+    it(`should log why it ignored an invalid identity ${TestTypes.EXTERNAL}`, async () => {
+      const logger = { debug: sinon.stub() };
+
+      await storeWith({ ...valid, key: '77:3' }, logger).loadIdentity(NOW);
+
+      sinon.assert.calledOnceWithExactly(logger.debug, 'Ignoring session checkpoint', {
+        reason: 'invalid',
+        issues: ['key is not base:sessionNum'],
+      });
+    });
+
+    it(`should log why it ignored an identity over a day old ${TestTypes.EXTERNAL}`, async () => {
+      const logger = { debug: sinon.stub() };
+
+      await storeWith({ ...valid, savedAt: NOW - DAY - 1 }, logger).loadIdentity(NOW);
+
+      sinon.assert.calledOnceWithExactly(logger.debug, 'Ignoring session checkpoint', {
+        reason: 'too_old',
+        savedAt: NOW - DAY - 1,
+        ageMs: DAY + 1,
+      });
+    });
+
+    it(`should log why it ignored an identity from the future ${TestTypes.EXTERNAL}`, async () => {
+      const logger = { debug: sinon.stub() };
+
+      await storeWith({ ...valid, savedAt: NOW + MINUTES_5 + 1 }, logger).loadIdentity(NOW);
+
+      sinon.assert.calledOnceWithExactly(logger.debug, 'Ignoring session checkpoint', {
+        reason: 'in_future',
+        savedAt: NOW + MINUTES_5 + 1,
+        ageMs: -(MINUTES_5 + 1),
+      });
+    });
+
+    it(`should log nothing when there is no identity ${TestTypes.EXTERNAL}`, async () => {
+      const logger = { debug: sinon.stub() };
+      const s = new CheckpointStore(fakeRedis(), 'hub', logger as never);
+
+      expect(await s.loadIdentity(NOW)).to.equal(null);
+      sinon.assert.notCalled(logger.debug);
+    });
+  });
+
   it(`round-trips car state, skips bad fields and sets a TTL once the session ends ${TestTypes.EXTERNAL}`, async () => {
     const r = fakeRedis();
     const s = new CheckpointStore(r);

@@ -1,4 +1,7 @@
 import type { Redis } from 'ioredis';
+import type { NamespacedLogger } from '@tkottke90/logger';
+import { z } from 'zod';
+import { jsonCodec } from '../utils/zod.utils.js';
 import type { Current } from './occupancy.js';
 import type { OpenStint } from './stints.js';
 
@@ -7,12 +10,19 @@ import type { OpenStint } from './stints.js';
  * Redis only lets a restarted hub carry on the session it was in. Nothing here
  * is on the live path; callers fire and forget.
  */
-export interface SessionIdentity {
-  base: string;
-  sessionNum: number;
-  key: string;
-  savedAt: number;
-}
+// The tracker always builds key as base:sessionNum and restores the three separately, so they must agree.
+const SessionIdentitySchema = z
+  .object({
+    base: z.string().min(1),
+    sessionNum: z.number().int().nonnegative(),
+    key: z.string().min(1),
+    savedAt: z.number().finite(),
+  })
+  .refine((id) => id.key === `${id.base}:${id.sessionNum}`, { message: 'key is not base:sessionNum' });
+
+const IdentityCodec = jsonCodec(SessionIdentitySchema);
+
+export type SessionIdentity = z.infer<typeof SessionIdentitySchema>;
 
 export interface CarCheckpointEntry {
   occupant: Current | null;
@@ -24,6 +34,8 @@ export interface CarCheckpointEntry {
 
 /** A checkpoint older than this is from a session that is long over. */
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
+/** A checkpoint saved further ahead than this is broken, not fresh; within it, clocks merely disagree. */
+const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
 const ENDED_TTL_S = 24 * 60 * 60;
 
 export class CheckpointStore {
@@ -32,6 +44,7 @@ export class CheckpointStore {
   constructor(
     private readonly redis: Redis,
     private readonly keyPrefix = 'hub',
+    private readonly logger?: NamespacedLogger,
   ) {
     this.identityKey = `${keyPrefix}:session-identity`;
   }
@@ -44,11 +57,27 @@ export class CheckpointStore {
     await this.redis.set(this.identityKey, JSON.stringify({ ...id, savedAt: now }));
   }
 
+  /** The saved identity, or null when there is none or it is malformed, over a day old, or from the future. */
   async loadIdentity(now = Date.now()): Promise<SessionIdentity | null> {
     const raw = await this.redis.get(this.identityKey);
-    const id = parse<SessionIdentity>(raw);
-    if (!id || typeof id.base !== 'string' || typeof id.key !== 'string') return null;
-    if (typeof id.sessionNum !== 'number' || now - id.savedAt > MAX_AGE_MS) return null;
+    if (!raw) return null;
+
+    const parsed = IdentityCodec.safeParse(raw);
+    if (!parsed.success) {
+      this.logger?.debug('Ignoring session checkpoint', {
+        reason: 'invalid',
+        issues: parsed.error.issues.map((i) => i.message),
+      });
+      return null;
+    }
+
+    const id = parsed.data;
+    const ageMs = now - id.savedAt;
+    const reason = ageMs > MAX_AGE_MS ? 'too_old' : ageMs < -FUTURE_TOLERANCE_MS ? 'in_future' : null;
+    if (reason) {
+      this.logger?.debug('Ignoring session checkpoint', { reason, savedAt: id.savedAt, ageMs });
+      return null;
+    }
     return id;
   }
 

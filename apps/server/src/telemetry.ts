@@ -25,7 +25,7 @@ export function setupTelemetry(app: Application) {
     telemetry: app.telemetry,
     race: app.race,
     events: app.raceEvents,
-    checkpoints: new CheckpointStore(app.redis.command, keyPrefix),
+    checkpoints: new CheckpointStore(app.redis.command, keyPrefix, logger.createChildLogger('race-checkpoints')),
     logger: logger.createChildLogger('race-pipeline'),
     persist: (record) => app.persistence.enqueue(record),
     safetyMarginLaps,
