@@ -1,6 +1,6 @@
 # Design: configurable metrics on the server
 
-**Status:** Approved 2026-12-13; not yet implemented.
+**Status:** Implemented 2026-12-13 on `feat/configurable-metrics`.
 **Origin:** the "Configurable metrics" row of `Docs/plans/server-backend-feature-gap.md`.
 **Scope:** `apps/server` only, backend only (no UI). It is a faithful port of `apps/hub-server/src/metrics/`.
 **Contract:** `Docs/Specs/contracts/metrics-api.md`. **Design of the feature:** `Docs/Specs/configurable-metrics.md`.

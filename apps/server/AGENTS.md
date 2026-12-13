@@ -4,7 +4,7 @@ Express 5 + `ws` API server (ESM, Node 24) with Prisma 8 on PostgreSQL and OIDC 
 
 ## Bootstrap
 
-`createApp()` in `src/app.ts` wires everything in order: config → logger → database → DAOs → Redis → persistence → telemetry (store, race state, analysis pipeline, stream consumer) → auth → WebSockets (`app.wss`, `app.channels`) → dashboard feed → camera → `/api` routes → static `public/`. Each step attaches a service to the Express `app` (`app.config`, `app.logger`, `app.database`, `app.dao`, `app.redis`, `app.persistence`, `app.telemetry`, `app.race`, `app.raceEvents`, `app.pipeline`, `app.streams`, `app.wss`, `app.channels`, `app.dashboard`, `app.camera`), typed in `src/types/express.ts`. `start()` listens, starts persistence and the camera service, recovers the previous session, then starts the stream consumer. `stop()`, run on `SIGTERM`/`SIGINT`, stops them and the dashboard feed and closes the sockets, the HTTP server and Redis. Reach services through `app` (or `req.app`), and use `req.logger`: a per-request child logger carrying the request id.
+`createApp()` in `src/app.ts` wires everything in order: config → logger → database → DAOs → Redis → persistence → metrics → telemetry (store, race state, analysis pipeline, stream consumer) → auth → WebSockets (`app.wss`, `app.channels`) → dashboard feed → camera → `/api` routes → static `public/`. Each step attaches a service to the Express `app` (`app.config`, `app.logger`, `app.database`, `app.dao`, `app.redis`, `app.persistence`, `app.metrics`, `app.telemetry`, `app.race`, `app.raceEvents`, `app.pipeline`, `app.streams`, `app.wss`, `app.channels`, `app.dashboard`, `app.camera`), typed in `src/types/express.ts`. `start()` listens, seeds the built-in metrics in the background, starts persistence and the camera service, recovers the previous session, then starts the stream consumer. `stop()`, run on `SIGTERM`/`SIGINT`, stops them and the dashboard feed and closes the sockets, the HTTP server and Redis. Reach services through `app` (or `req.app`), and use `req.logger`: a per-request child logger carrying the request id.
 
 ## Config
 
@@ -46,6 +46,15 @@ A faithful port of the hub's pipeline (`Docs/plans/server-analysis-pipeline.md`,
 - Read-only routes: `/api/v1/strategy`, `/race-state`, `/fuel-model`, `/tire-model`, `/events/recent`.
 - `scripts/pipeline-parity.mts` replays a simulated session into both the hub's pipeline and this one and diffs every output. Run it after changing either: `npx tsx scripts/pipeline-parity.mts --redis redis://localhost:6379/15`. It needs a Redis database other than 0. It blanks the fields the two differ on by design (`blankKnownDivergences`); extend that list only for a documented difference, never to silence an unexplained one.
 
+## Metrics
+
+A faithful port of the hub's configurable metrics (`Docs/Specs/server-metrics.md`, contract `Docs/Specs/contracts/metrics-api.md`). File names follow the hub's, so each can be diffed against its original.
+
+- Definitions are declarative JSON, validated against the whitelist (`src/utils/metrics-whitelist.utils.ts`, `metrics-validate.utils.ts`) and compiled to one parameterized SELECT (`metrics-query.utils.ts`). Never build SQL from user input and never add free-form expressions; a new field is a whitelist edit.
+- `MetricsService` (`src/entities/metrics/metrics-service.ts`, `app.metrics`) runs the store, evaluator and session queries on its own pool: two connections, a 3 s statement timeout, apart from persistence. Evaluation runs only on request, never on the ingestion path. A database outage becomes `MetricError('unavailable')` (503).
+- No data is `null`, never 0. Built-ins are seeded on start (retrying while PostgreSQL is down) and are read-only.
+- `/api/v1/metrics` (`src/handlers/metrics.ts`) needs a signed-in user for every route. `MetricError` is an `HTTPError`: its status follows its code, and `{ code, errors }` reaches the client as `details`.
+
 ## DAOs and DTOs
 
 - A DAO extends `BaseDao<Collection>` (`src/entities/base-dao.ts`: CRUD by numeric `id`), implements the `collection` getter, and is registered in `DaoList` (`src/dao/index.ts`) so it is reachable as `app.dao.<name>`. Derive row types with `RowOf<>` / `CreateOf<>` / `UpdateOf<>` so they track the contract.
@@ -62,6 +71,7 @@ A faithful port of the hub's pipeline (`Docs/plans/server-analysis-pipeline.md`,
 
 - Routes mount under `/api`; versioned endpoints go in `src/routes/v1/` (`/api/v1/...`), and handlers in `src/handlers/` as Express handlers or routers.
 - Validate requests with the zod middleware in `src/middleware/validation.ts` (`ZodBodyValidator`, `ZodQueryValidator`, `ZodParamValidator`, `ZodIdValidator`). It reports failures as `BadRequestError` (`src/errors/http.ts`).
+- Errors reach the client through `error_middleware` as `{ message, details }`, where `details` is the error's metadata. A 5xx answers `Internal server error` unless the error is an `HTTPError` with `expose` set (`MetricError` does), for messages the client must see such as "the database is not reachable".
 
 ## WebSockets
 

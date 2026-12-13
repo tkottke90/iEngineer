@@ -111,3 +111,19 @@ A series metric returns `{ metricId, sessionKey, target, points, partial, status
 ## Isolation from the live path
 
 Evaluation and reads run on their own pool (2 connections, 3 s statement timeout), apart from the persistence writer and the overlay store. They run only on request: nothing computes a metric on the ingestion path, and nothing here is on the dashboard's or the overlays' hot path. A database outage turns these routes into `503` and affects nothing else.
+
+## Server (`apps/server`)
+
+`apps/server`, the hub's replacement, serves the same definitions, semantics and response bodies (design: `Docs/Specs/server-metrics.md`). Changes from the hub:
+
+- **Prefix.** The routes are under `/api/v1/metrics` (`GET /api/v1/metrics`, `GET /api/v1/metrics/:id/evaluate`, ...).
+- **Sign-in.** Every route, reads included, needs a signed-in user. Without one the answer is `401 { "message": "Sign in required" }`, and with authentication unconfigured every request gets that answer.
+- **Error body.** Errors use the server's format, with the same codes and statuses as the table above:
+
+  ```jsonc
+  { "message": "the metric is not valid", "details": { "code": "invalid", "errors": { "definition.field": "..." } } }
+  ```
+
+  A `503` (`unavailable`) or `504` (`timeout`) keeps its message, so a client can show it.
+- **Isolation.** Evaluation, reads and writes share the metrics pool: 2 connections and a 3 s statement timeout, apart from persistence.
+
