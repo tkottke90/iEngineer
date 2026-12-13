@@ -1,17 +1,15 @@
 import type { Application } from 'express';
 import { CameraService } from './entities/camera-service.js';
-import type { WsServer } from './entities/websocket-server.js';
-import { cameraStatus } from './events/camera.js';
 
-/** Attaches camera control. Every change (presence, a command's outcome) is broadcast as `camera:status`. */
-export function setupCamera(app: Application, wss: WsServer) {
+/** Attaches camera control. Every change (presence, a command's outcome) pushes the dashboard at once. Needs `app.dashboard`. */
+export function setupCamera(app: Application) {
   const camera = new CameraService(
     app.redis.command,
     app.redis.duplicate('camera-ack'),
     app.logger.createChildLogger('camera'),
     {
       sessionInfo: () => app.telemetry.sessionInfo,
-      onChange: () => wss.broadcast({ type: 'camera:status', details: cameraStatus(camera) })
+      onChange: () => app.dashboard.notify('camera')
     }
   );
 

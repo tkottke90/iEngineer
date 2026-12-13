@@ -15,6 +15,8 @@ import { setupRedis } from './redis.js';
 import { setupPersistence } from './persistence.js';
 import { setupTelemetry } from './telemetry.js';
 import { setupCamera } from './camera.js';
+import { setupDashboard } from './dashboard.js';
+import { ChannelHub } from './entities/channel-hub.js';
 import { config } from 'dotenv';
 import { error_middleware } from './middleware/error_handler.js';
 
@@ -38,7 +40,9 @@ export async function createApp() {
 
   const wss = setupWebSockets(app, server);
   app.wss = wss;
-  setupCamera(app, wss);
+  app.channels = new ChannelHub();
+  setupDashboard(app);
+  setupCamera(app);
 
   wss.use(createEventsRouter(app))
 
@@ -79,6 +83,7 @@ export async function createApp() {
       app.logger.info('Shutting down');
 
       app.camera.stop();
+      app.dashboard.stop();
       await app.streams.stop();
       await app.persistence.stop();
       await wss.close();
