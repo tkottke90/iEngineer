@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live race view (design mockup)</title>
+<style>
+:root{
+  --bg:#0e1116; --surface:#171b22; --surface-now:#1c2330; --raised:#232b38; --selected:#2f3b4f;
+  --border:#262c36; --border-strong:#3a4556;
+  --text:#e8ebf0; --muted:#9aa4b2; --subtle:#cbd5e1;
+  --accent:#60a5fa; --accent-strong:#3b82f6; --accent-soft:#93c5fd;
+  --warn:#fbbf24; --warn-bg:#1c1a12; --warn-border:#4a3d14; --warn-chip-bg:#3b2f10;
+  --repair:#ff6b6b; --repair-soft:#ffb4b4; --repair-icon:#ff8a8a;
+  --font:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);font-size:14px;line-height:1.4;font-variant-numeric:tabular-nums}
+button{font-family:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent-soft);outline-offset:2px}
+h1,h2{margin:0}
+svg{flex:none}
+
+/* Layout */
+.page{max-width:520px;margin:0 auto;padding:16px 16px 48px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+.colL,.colM,.colR{display:contents}
+.titlebar{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.titlebar h1{font-size:20px;font-weight:700}
+.foot{font-size:12px;text-align:center}
+@media (min-width:700px){
+  .page{max-width:900px;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .clock,.foot,.colL{grid-column:1/-1}
+  .seg{justify-self:end;width:100%;max-width:360px}
+  .colL{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+  .colL .confirm,.colL .warnings{grid-column:1/-1}
+  .colM{display:block}
+  .colR{display:flex;flex-direction:column;gap:14px}
+}
+@media (min-width:1100px){
+  .page{max-width:1400px;grid-template-columns:340px minmax(0,1fr) 340px}
+  .titlebar{grid-column:1/3}
+  .seg{grid-column:3}
+  .clock,.foot{grid-column:1/-1}
+  .colL{grid-column:1;display:flex;flex-direction:column;align-items:stretch}
+}
+
+/* Primitives */
+.sec{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.lbl{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.mut{color:var(--muted)}
+.small{font-size:13px}
+.xs{font-size:12px}
+.btn{min-height:44px;border-radius:10px;border:1px solid var(--border-strong);background:var(--raised);color:var(--text);font-size:14px;font-weight:600;padding:0 14px}
+.btn.selected{background:var(--selected);border-color:var(--accent-soft)}
+.btn.icon{width:44px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stat{display:flex;flex-direction:column;gap:2px;min-width:0}
+.statv{font-size:20px;font-weight:700}
+.chip{display:inline-flex;align-items:center;justify-content:center;min-width:32px;height:24px;padding:0 6px;border-radius:6px;background:var(--c);color:var(--bg);font-weight:700;font-size:12px}
+.chip.lg{width:48px;height:48px;border-radius:12px;font-size:18px}
+.badge{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid var(--border-strong);color:var(--subtle);white-space:nowrap}
+.badge.repair{border-color:var(--repair);color:var(--repair-soft)}
+.bar{height:6px;border-radius:3px;background:var(--border)}
+.bar>div{height:6px;border-radius:3px;background:var(--c,var(--accent))}
+
+/* Segmented control */
+.seg{display:flex;gap:6px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:4px}
+.seg button{flex:1;min-height:44px;border:0;border-radius:8px;font-size:14px;font-weight:600;color:var(--text);background:transparent}
+.seg button.on{background:var(--selected)}
+
+/* Current driver / pit card */
+.sec.now{border-left:6px solid var(--c,var(--accent))}
+.now .head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.now .who{display:flex;align-items:center;gap:12px}
+.nm{font-size:30px;font-weight:700;line-height:1.1}
+.now.pit{--c:var(--repair);background:repeating-linear-gradient(135deg,rgba(255,107,107,.16) 0 10px,rgba(255,107,107,.05) 10px 20px),var(--surface)}
+.now.pit .lbl.strong{color:var(--text)}
+.pit-icon{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:12px;background:var(--repair);color:var(--bg)}
+.next-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.big{font-size:24px;font-weight:700}
+
+/* Confirmation */
+.msg{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.msg .row{display:flex;gap:10px;flex-wrap:wrap}
+
+/* Warnings */
+.count{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--warn-chip-bg);color:var(--warn)}
+.warn{display:flex;gap:10px;align-items:flex-start;background:var(--warn-bg);border:1px solid var(--warn-border);border-radius:10px;padding:10px 12px}
+.warn .body{min-width:0;flex:1;display:flex;flex-direction:column;gap:8px}
+
+/* Timeline */
+.tl-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.tl-tools{display:flex;align-items:center;gap:8px}
+.tl{display:flex;flex-direction:column;gap:8px}
+.trow{display:grid;grid-template-columns:48px minmax(0,1fr);gap:10px}
+.trow.done{opacity:.72}
+.trow.next{opacity:.6}
+.ttime{font-size:12px;color:var(--muted);padding-top:11px;text-align:right}
+.tcard{border-radius:10px}
+.turn{background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.turn.now{background:var(--surface-now);border-color:var(--accent-strong);border-left-color:var(--c)}
+.turn.next{background:transparent;border:1px dashed var(--border-strong);border-left:4px solid var(--c)}
+.turn .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.turn .top strong{font-size:16px}
+.turn .note{color:var(--warn);font-size:13px}
+.stop{display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px dashed var(--border-strong)}
+.stop .ic{display:inline-flex;color:var(--muted)}
+.stop.swap .ic{color:var(--accent-soft)}
+.stop.repair{border:1px solid var(--repair);background:repeating-linear-gradient(135deg,rgba(255,107,107,.22) 0 8px,rgba(255,107,107,.08) 8px 16px)}
+.stop.repair .ic{color:var(--repair-icon)}
+.stop .txt{min-width:0;flex:1}
+.stop .txt strong{font-weight:600}
+.collapsed{border:1px dashed var(--border-strong);padding:10px 12px;font-size:13px;color:var(--muted)}
+.nowrow{display:block}
+.nowline{display:flex;align-items:center;gap:10px;padding:2px 0}
+.nowline .pill{font-size:12px;font-weight:700;color:var(--bg);background:var(--accent);border-radius:999px;padding:3px 10px;white-space:nowrap}
+.nowline .rule{flex:1;height:2px;background:var(--accent)}
+
+/* Fair share and alerts */
+.fair-list{display:flex;flex-direction:column;gap:12px}
+.fair-row{display:flex;flex-direction:column;gap:5px}
+.fair-row .line{display:flex;align-items:center;gap:8px}
+.fair-row .line strong{flex:1}
+.alert{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;padding-top:8px;border-top:1px solid var(--border)}
+.alert time{font-size:12px;color:var(--muted);text-align:right}
+.state-wait{color:var(--warn);font-size:13px}
+.state-ok{color:var(--accent-soft);font-size:13px}
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="titlebar"><h1>Live race</h1><span class="mut xs">24h · 6 drivers · plan B</span></div>
+  <div class="seg" role="group" aria-label="Mockup situation">
+    <button id="segRacing" data-action="racing">Racing</button>
+    <button id="segRepair" data-action="repair">Car in the pits</button>
+  </div>
+
+  <section class="sec clock" aria-label="Clocks">
+    <div class="stats">
+      <div class="stat"><span class="lbl">Local (CST)</span><span class="statv" id="clockLocal"></span></div>
+      <div class="stat"><span class="lbl">Race clock</span><span class="statv" id="clockRace"></span></div>
+      <div class="stat"><span class="lbl">Remaining</span><span class="statv" id="clockLeft"></span></div>
+    </div>
+    <div class="bar"><div id="raceBar"></div></div>
+  </section>
+
+  <div class="colL">
+    <div id="nowSlot" style="display:contents"></div>
+    <div class="next-pair" id="nextPair"></div>
+    <div id="confirmSlot" style="display:contents"></div>
+    <section class="sec warnings" aria-label="Warnings">
+      <div style="display:flex;justify-content:space-between;align-items:center"><h2 class="lbl">Warnings</h2><span class="count" id="warnCount"></span></div>
+      <div id="warnList" style="display:flex;flex-direction:column;gap:10px"></div>
+    </section>
+  </div>
+
+  <div class="colM">
+    <section class="sec" aria-label="Timeline">
+      <div class="tl-head">
+        <h2 class="lbl">Timeline</h2>
+        <div class="tl-tools"><span class="mut xs" id="updated"></span><button class="btn icon" data-action="refresh" aria-label="Refresh timeline" id="refreshIcon"></button></div>
+      </div>
+      <div class="mut xs">Newest at the top. Faded entries are forecasts, and the line marks now. The list refreshes every 30 s.</div>
+      <div class="tl" id="timeline"></div>
+    </section>
+  </div>
+
+  <div class="colR">
+    <section class="sec" aria-label="Fair share">
+      <h2 class="lbl">Fair share</h2>
+      <div><span class="big" id="fairLabel"></span><span class="mut"> each</span></div>
+      <div class="mut small" id="fairNote"></div>
+      <div class="fair-list" id="fairList"></div>
+    </section>
+    <section class="sec" aria-label="Alerts">
+      <h2 class="lbl">Alerts sent</h2>
+      <div id="alertList" style="display:flex;flex-direction:column;gap:8px"></div>
+    </section>
+  </div>
+
+  <div class="foot mut">Mockup with invented data. LAN only, no sign-in.</div>
+</main>
+
+<script>
+(function () {
+  var C = { Mark: '#e879f9', Ben: '#60a5fa', Eric: '#22d3ee', Royce: '#fb923c', Tom: '#86efac', James: '#fde047' };
+  var state = { scenario: 'racing', answer: 'none', simSec: 0, refreshedAt: 0 };
+  var ICON = {
+    wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+    swap: '<path d="M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4"/>',
+    fuel: '<path d="M12 2.7s6 6.3 6 10.8a6 6 0 0 1-12 0C6 9 12 2.7 12 2.7z"/>',
+    warn: '<path d="M12 3 2 20h20L12 3zM12 10v4M12 17.5v.01"/>',
+    refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/>'
+  };
+  function icon(name, size, color) {
+    return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="' + (color || 'currentColor') + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[name] + '</svg>';
+  }
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var ini = function (n) { return n.slice(0, 2).toUpperCase(); };
+  var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+  var rep = function () { return state.scenario === 'repair'; };
+  function clockAt(sec) {
+    var t = (rep() ? 3 * 3600 + 31 * 60 : 3 * 3600 + 12 * 60) + sec;
+    return p2(Math.floor(t / 3600) % 24) + ':' + p2(Math.floor(t / 60) % 60) + ':' + p2(t % 60);
+  }
+  function chip(name, big) { return '<span class="chip' + (big ? ' lg' : '') + '" style="--c:' + C[name] + '">' + ini(name) + '</span>'; }
+
+  function renderNow() {
+    if (!rep()) {
+      $('nowSlot').innerHTML =
+        '<section class="sec now" style="--c:' + C.Ben + '" aria-label="Current driver">' +
+        '<div class="head"><h2 class="lbl">In the car</h2><span class="mut small">Turn 6 · stint 11</span></div>' +
+        '<div class="who">' + chip('Ben', true) + '<div><div class="nm">Ben</div><div class="mut">Spotter: Mark</div></div></div>' +
+        '<div class="stats"><div class="stat"><span class="lbl">In stint</span><span class="statv">23:18</span></div>' +
+        '<div class="stat"><span class="lbl">Laps</span><span class="statv">12</span></div>' +
+        '<div class="stat"><span class="lbl">Pace</span><span class="statv">1:56</span></div></div></section>';
+      return;
+    }
+    var a = state.answer, isRep = a !== 'no';
+    var label = a === 'none' ? 'Repair · probable' : (a === 'yes' ? 'Repair · confirmed' : 'Driver change · manual');
+    $('nowSlot').innerHTML =
+      '<section class="sec now pit" aria-label="Car in the pits">' +
+      '<div class="head"><h2 class="lbl strong">Car in the pits</h2><span class="badge repair">' + label + '</span></div>' +
+      '<div class="who"><span class="pit-icon">' + icon(isRep ? 'wrench' : 'swap', 26) + '</span><div><div class="nm">' + (isRep ? 'Repair' : 'Driver change') + '</div><div class="mut">Ben came in at 03:27 · turn 6</div></div></div>' +
+      '<div class="stats"><div class="stat"><span class="lbl">Stopped</span><span class="statv">4:12</span></div>' +
+      '<div class="stat"><span class="lbl">Threshold</span><span class="statv">3:00</span></div>' +
+      '<div class="stat"><span class="lbl">Game repair time</span><span style="font-size:15px;font-weight:600;padding-top:3px">not reported</span></div></div></section>';
+  }
+
+  function renderNext() {
+    var r = rep();
+    $('nextPair').innerHTML =
+      '<section class="sec" aria-label="Next pit stop"><h2 class="lbl">Next pit stop</h2><div class="big">' + (r ? 'Now' : '~03:44') + '</div><div class="mut small">' + (r ? 'The car is already in the pits' : 'in 32 min · Ben stays in') + '</div></section>' +
+      '<section class="sec" aria-label="Next driver change"><h2 class="lbl">Next driver</h2><div class="big">' + (r ? '≥04:48' : '~04:39') + '</div>' +
+      '<div style="display:flex;align-items:center;gap:6px">' + chip('James') + '<strong>James</strong></div>' +
+      '<div class="mut small">' + (r ? '+18 min vs plan 04:30, rising · alert 10 min before' : '+9 min vs plan 04:30 · alert 04:29') + '</div></section>';
+  }
+
+  function renderConfirm() {
+    if (!rep()) { $('confirmSlot').innerHTML = ''; return; }
+    var a = state.answer;
+    var line = a === 'none' ? 'Waiting for an answer.' : (a === 'yes' ? 'Tom answered: repair, 03:32.' : 'Tom answered: not a repair, 03:32. Changed to a driver change stop (manual).');
+    $('confirmSlot').innerHTML =
+      '<section class="sec confirm" aria-label="Confirm the repair"><h2 class="lbl strong" style="color:var(--text)">Is the car under repair?</h2>' +
+      '<div class="msg"><div class="mut xs">Posted to #race-control at 03:30</div>' +
+      '<div>The car has been in the pits for 4:12 and the game reports no repair time. Is it under repair?</div>' +
+      '<div class="row"><button class="btn' + (a === 'yes' ? ' selected' : '') + '" data-action="yes">Yes, repair</button><button class="btn' + (a === 'no' ? ' selected' : '') + '" data-action="no">Not a repair</button></div></div>' +
+      '<div class="small">' + line + '</div>' +
+      '<div class="mut xs">Anyone on the team can answer. The latest answer decides; earlier ones stay in the record.</div></section>';
+  }
+
+  function renderWarnings() {
+    var w = [{ title: 'Eric is asleep until 07:00', body: 'He changed his availability at 03:02. Turn 8 now starts at ' + (rep() ? '06:38' : '06:29') + ' and overlaps it. The plan still stands; this is a warning only.', action: true }];
+    if (rep()) w.unshift({ title: 'Car in the pits for 4:12', body: 'The forecast keeps moving until the car leaves. Every later turn is pushed by the same amount.', action: false });
+    $('warnCount').textContent = w.length;
+    $('warnList').innerHTML = w.map(function (x) {
+      return '<div class="warn">' + icon('warn', 20, 'var(--warn)') + '<div class="body"><div><strong>' + esc(x.title) + '</strong></div><div class="mut small">' + esc(x.body) + '</div>' +
+        (x.action ? '<button class="btn" style="align-self:flex-start">Suggest a re-plan</button>' : '') + '</div></div>';
+    }).join('');
+  }
+
+  function turn(o) {
+    return '<div class="trow ' + o.state + '"><div class="ttime">' + o.time + '</div><div class="tcard turn ' + o.state + '" style="--c:' + C[o.driver] + '">' +
+      '<div class="top">' + chip(o.driver) + '<strong>' + o.driver + '</strong>' + (o.badge ? '<span class="badge">' + o.badge + '</span>' : '') + '</div>' +
+      '<div class="mut small">' + esc(o.sub) + '</div>' + (o.note ? '<div class="note">' + esc(o.note) + '</div>' : '') + '</div></div>';
+  }
+  function stop(o) {
+    return '<div class="trow ' + o.state + '"><div class="ttime">' + o.time + '</div><div class="tcard stop ' + o.kind + '"><span class="ic">' + icon(o.kind === 'repair' ? 'wrench' : o.kind, 20) + '</span>' +
+      '<div class="txt"><div><strong>' + esc(o.title) + '</strong></div><div class="mut small">' + esc(o.sub) + '</div></div></div></div>';
+  }
+  function collapsed(t, state) { return '<div class="trow ' + (state || '') + '"><div class="ttime"></div><div class="tcard collapsed">' + esc(t) + '</div></div>'; }
+
+  function renderTimeline() {
+    var r = rep(), a = state.answer, isRep = a !== 'no';
+    var label = a === 'none' ? 'Repair · probable' : (a === 'yes' ? 'Repair · confirmed' : 'Driver change · manual');
+    var up = [], hist = [];
+    hist.push(collapsed('Turns 1–4 done: Mark, Royce, Mark, Ben', 'done'));
+    hist.push(turn({ driver: 'James', state: 'done', time: '00:50', sub: 'Turn 5 · 00:50–02:49 · 57 laps · plan ended 02:40', badge: 'Done' }));
+    hist.push(stop({ kind: 'repair', state: 'done', time: '01:45', title: 'Repair · 7:20', sub: 'Confirmed from game data' }));
+    hist.push(stop({ kind: 'swap', state: 'done', time: '02:47', title: 'Driver change · 2:08', sub: 'James to Ben' }));
+    if (!r) {
+      hist.push(turn({ driver: 'Ben', state: 'now', time: '02:49', sub: 'Turn 6 · stints 11–12 · plan 02:40–04:30', badge: 'Driving' }));
+      up.push(stop({ kind: 'fuel', state: 'next', time: '~03:44', title: 'Pit stop · ~1:45', sub: 'Ben stays in the car' }));
+      up.push(stop({ kind: 'swap', state: 'next', time: '~04:39', title: 'Driver change', sub: 'Ben to James · +9 vs plan · alert 04:29' }));
+      up.push(turn({ driver: 'James', state: 'next', time: '~04:39', sub: 'Turn 7 · spotter Ben · until ~06:29' }));
+      up.push(stop({ kind: 'swap', state: 'next', time: '~06:29', title: 'Driver change', sub: 'James to Eric' }));
+      up.push(turn({ driver: 'Eric', state: 'next', time: '~06:29', sub: 'Turn 8 · until ~08:19', note: 'Conflict: Eric is asleep until 07:00' }));
+      up.push(collapsed('5 more turns. Finish forecast 17:29 (plan 17:20)', 'next'));
+    } else {
+      hist.push(turn({ driver: 'Ben', state: 'now', time: '02:49', sub: 'Turn 6 · cut short at 03:27 · stint 11, 38 min', badge: 'Stopped' }));
+      hist.push(stop({ kind: isRep ? 'repair' : 'swap', state: 'now', time: '03:27', title: (isRep ? 'Repair' : 'Driver change') + ' · 4:12 and counting', sub: label }));
+      up.push(stop({ kind: 'swap', state: 'next', time: '≥04:48', title: 'Driver change', sub: 'Ben to James · +18 and rising' }));
+      up.push(turn({ driver: 'James', state: 'next', time: '≥04:48', sub: 'Turn 7 · spotter Ben · until ~06:38' }));
+      up.push(stop({ kind: 'swap', state: 'next', time: '~06:38', title: 'Driver change', sub: 'James to Eric' }));
+      up.push(turn({ driver: 'Eric', state: 'next', time: '~06:38', sub: 'Turn 8 · until ~08:28', note: 'Conflict: Eric is asleep until 07:00' }));
+      up.push(collapsed('5 more turns. Finish forecast 17:38 (plan 17:20)', 'next'));
+    }
+    var now = '<div class="trow nowrow"><div class="nowline"><span class="pill" id="nowLabel">Now · ' + clockAt(state.simSec) + '</span><span class="rule"></span></div></div>';
+    $('timeline').innerHTML = up.reverse().join('') + now + hist.reverse().join('');
+  }
+
+  function renderFair() {
+    var r = rep(), fair = 31;
+    var laps = [['Mark', 114], ['Ben', r ? 76 : 69], ['Royce', 57], ['James', 57], ['Eric', 0], ['Tom', 0]];
+    $('fairLabel').textContent = fair + ' laps';
+    $('fairNote').textContent = 'Projected ' + (r ? 728 : 735) + ' team laps ÷ 6 drivers × 25%. ' + (r ? 304 : 297) + ' laps so far, average lap ' + (r ? '1:59' : '1:58') + ' with pit time.';
+    $('fairList').innerHTML = laps.map(function (p) {
+      var status = p[1] >= fair ? 'Met' : (p[0] === 'Eric' ? 'On course · 2 turns left, the first one has a conflict' : 'On course · 2 turns left');
+      return '<div class="fair-row"><div class="line">' + chip(p[0]) + '<strong>' + p[0] + '</strong><span>' + p[1] + ' / ' + fair + '</span></div>' +
+        '<div class="bar" style="--c:' + C[p[0]] + '"><div style="width:' + Math.min(100, Math.round(p[1] / fair * 100)) + '%"></div></div><div class="mut small">' + status + '</div></div>';
+    }).join('');
+  }
+
+  function renderAlerts() {
+    var a = state.answer, list = [];
+    if (rep()) list.push(['03:30', 'Repair detected. Asking the channel to confirm.', a === 'none' ? 'Waiting for an answer' : (a === 'yes' ? 'Confirmed by Tom, 03:32' : 'Tom said not a repair, 03:32'), a === 'none' ? 'wait' : 'ok']);
+    list.push(['03:04', 'Eric: turn 8 now conflicts with your availability.', 'Not acknowledged', 'wait']);
+    list.push(['02:39', 'Ben: your turn starts in 10 minutes.', 'Acknowledged by Ben, 02:40', 'ok']);
+    list.push(['01:52', 'Repair detected. Asking the channel to confirm.', 'Confirmed by game data', 'ok']);
+    $('alertList').innerHTML = list.map(function (x) {
+      return '<div class="alert"><time>' + x[0] + '</time><div><div>' + esc(x[1]) + '</div><div class="state-' + x[3] + '">' + esc(x[2]) + '</div></div></div>';
+    }).join('');
+  }
+
+  function renderClocks() {
+    var r = rep();
+    $('clockLocal').textContent = r ? '03:31' : '03:12';
+    $('clockRace').textContent = r ? '10:01' : '9:42';
+    $('clockLeft').textContent = r ? '13:59' : '14:18';
+    $('raceBar').style.width = r ? '41.8%' : '40.4%';
+    $('segRacing').className = r ? '' : 'on';
+    $('segRepair').className = r ? 'on' : '';
+  }
+  function renderUpdated() { $('updated').textContent = 'Updated ' + clockAt(state.refreshedAt); }
+
+  function render() {
+    renderClocks(); renderNow(); renderNext(); renderConfirm(); renderWarnings(); renderTimeline(); renderFair(); renderAlerts(); renderUpdated();
+  }
+  $('refreshIcon').innerHTML = icon('refresh', 20);
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-action]');
+    if (!b) return;
+    var act = b.getAttribute('data-action');
+    if (act === 'racing') state.scenario = 'racing';
+    else if (act === 'repair') { state.scenario = 'repair'; state.answer = 'none'; }
+    else if (act === 'yes' || act === 'no') state.answer = act;
+    else if (act === 'refresh') { state.refreshedAt = state.simSec; renderUpdated(); return; }
+    render();
+  });
+
+  // The now line ticks every second. The list itself only refreshes every 30 s, or on demand.
+  if (!/[?&]freeze\b/.test(location.search)) {
+    setInterval(function () {
+      state.simSec += 1;
+      $('nowLabel').textContent = 'Now · ' + clockAt(state.simSec);
+      if (state.simSec - state.refreshedAt >= 30) { state.refreshedAt = state.simSec; renderUpdated(); }
+    }, 1000);
+  }
+  render();
+})();
+</script>
+</body>
+</html>
