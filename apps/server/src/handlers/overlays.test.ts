@@ -9,6 +9,7 @@ import { OverlayRenderer } from '../entities/overlays/render.js';
 import type { OverlayBundle, StyleBundle } from '../entities/overlays/store.js';
 import type { OverlayDataFeed } from '../entities/overlays/data-feed.js';
 import { sampleContext } from '../entities/overlays/sample.js';
+import { PreviewStore } from '../entities/overlays/previews.js';
 import { bundleRev, createOverlayRouter, overlayCsp, pathFrom } from './overlays.js';
 
 // Ported from the "overlay routes" block of apps/hub-server/tests/unit/overlays/render.test.ts, onto the router
@@ -100,7 +101,9 @@ function feedStub(): FeedStub {
   };
 }
 
-function router(opts: { ready?: boolean; b?: OverlayBundle; style?: StyleBundle; feed?: FeedStub | null } = {}) {
+function router(
+  opts: { ready?: boolean; b?: OverlayBundle; style?: StyleBundle; feed?: FeedStub | null; previews?: PreviewStore } = {},
+) {
   const b = opts.b ?? bundle();
   const st = opts.style ?? style();
   const feed = opts.feed === undefined ? feedStub() : opts.feed;
@@ -114,6 +117,7 @@ function router(opts: { ready?: boolean; b?: OverlayBundle; style?: StyleBundle;
       }) as never,
     renderer: new OverlayRenderer(),
     feed: () => (feed ?? undefined) as unknown as OverlayDataFeed | undefined,
+    previews: opts.previews ?? new PreviewStore(),
     assets: ASSETS,
     logger,
   }) as unknown as RequestHandler;
@@ -333,6 +337,108 @@ describe('createOverlayRouter', () => {
       const res = await get(router(), '/demo/_version');
 
       expect((res.body as { rev: string }).rev).to.be.a('string').with.length(16);
+    });
+  });
+
+  describe('previews', () => {
+    let previews: PreviewStore;
+
+    beforeEach(() => {
+      previews = new PreviewStore();
+    });
+
+    it(`should render unsaved buffers over the saved overlay ${TestTypes.ORCHESTRATION}`, async () => {
+      const s = previews.put({ slug: 'demo', buffers: { 'index.njk': '<html><body>draft {{ player.name }}</body></html>' } });
+
+      const res = await get(router({ previews }), `/_preview/${s.id}/`);
+
+      expect(res.status).to.equal(200);
+      expect(res.body).to.contain('draft Alex Rivera');
+    });
+
+    it(`should point the runtime at the preview's base ${TestTypes.ORCHESTRATION}`, async () => {
+      const s = previews.put({ slug: 'demo', buffers: {} });
+
+      const res = await get(router({ previews }), `/_preview/${s.id}/`);
+
+      expect(res.body).to.contain(`base=%2Fo%2F_preview%2F${s.id}%2F`);
+    });
+
+    it(`should send the CSP with a preview page ${TestTypes.ORCHESTRATION}`, async () => {
+      const s = previews.put({ slug: 'demo', buffers: {} });
+
+      const res = await get(router({ previews }), `/_preview/${s.id}/`);
+
+      expect(res.headers['content-security-policy']).to.contain("default-src 'self'");
+    });
+
+    it(`should serve the preview's templates precompiled ${TestTypes.ORCHESTRATION}`, async () => {
+      const s = previews.put({ slug: 'demo', buffers: {} });
+
+      const res = await get(router({ previews }), `/_preview/${s.id}/_template.js`);
+
+      expect(res.body).to.contain('nunjucksPrecompiled');
+    });
+
+    it(`should serve a file buffer with a per-revision etag ${TestTypes.ORCHESTRATION}`, async () => {
+      const s = previews.put({ slug: 'demo', buffers: { 'style.css': 'i{}' } });
+
+      const res = await get(router({ previews }), `/_preview/${s.id}/style.css`);
+
+      expect(res.body).to.equal('i{}');
+      expect(res.headers.etag).to.equal('"p1-3"');
+    });
+
+    it(`should serve a saved file that has no buffer ${TestTypes.ORCHESTRATION}`, async () => {
+      const s = previews.put({ slug: 'demo', buffers: {} });
+
+      const res = await get(router({ previews }), `/_preview/${s.id}/style.css`);
+
+      expect(res.headers.etag).to.equal('"e-style.css"');
+    });
+
+    it(`should serve style buffers over the saved style ${TestTypes.ORCHESTRATION}`, async () => {
+      const s = previews.put({ slug: 'demo', buffers: {}, style: { slug: 'team', buffers: { 'style.css': 'draft{}' } } });
+
+      const res = await get(router({ previews }), `/_preview/${s.id}/_style/style.css`);
+
+      expect(res.body).to.equal('draft{}');
+    });
+
+    it(`should inject the effective style into a preview page ${TestTypes.ORCHESTRATION}`, async () => {
+      const s = previews.put({ slug: 'demo', buffers: {}, style: { slug: 'team', buffers: {} } });
+
+      const res = await get(router({ previews, b: styled() }), `/_preview/${s.id}/`);
+
+      expect(res.body).to.contain(`href="/o/_preview/${s.id}/_style/style.css?v=1" data-iengineer-style`);
+    });
+
+    it(`should answer 404 for an unknown preview id ${TestTypes.ORCHESTRATION}`, async () => {
+      const res = await get(router({ previews }), '/_preview/0123456789abcdef/');
+
+      expect(res.status).to.equal(404);
+    });
+
+    it(`should answer 404 for a malformed preview id ${TestTypes.ORCHESTRATION}`, async () => {
+      const res = await get(router({ previews }), '/_preview/nope/');
+
+      expect(res.status).to.equal(404);
+    });
+
+    it(`should answer 404 when the preview's overlay is gone ${TestTypes.ORCHESTRATION}`, async () => {
+      const s = previews.put({ slug: 'deleted', buffers: {} });
+
+      const res = await get(router({ previews }), `/_preview/${s.id}/`);
+
+      expect(res.status).to.equal(404);
+    });
+
+    it(`should send CORS with a preview file ${TestTypes.ORCHESTRATION}`, async () => {
+      const s = previews.put({ slug: 'demo', buffers: {} });
+
+      const res = await get(router({ previews }), `/_preview/${s.id}/style.css`);
+
+      expect(res.headers['access-control-allow-origin']).to.equal('*');
     });
   });
 
