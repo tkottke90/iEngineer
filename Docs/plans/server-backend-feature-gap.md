@@ -14,7 +14,7 @@ The "Hub code" column counts lines in `apps/hub-server/src`, tests excluded, to 
 |---|---|---|---|---|---|
 | [x] | WebSocket channels | A subscribe and push layer over `WsServer` for the hub's live channels (`dashboard`, `explorer`) | `realtime/` (~60) | none | `Docs/Specs/server-dashboard-feed.md` |
 | [x] | Live dashboard feed | Build `DashboardDTO` and push it over a channel, throttled; add a GET for the first load | `dashboard/`, `pages/home.server.ts` (~310) | WebSocket channels | `Docs/Specs/server-dashboard-feed.md` |
-| [ ] | Multi-driver read queries | Port `cars/queries.ts`, the read side of the multi-driver tables (driving time per driver) | `cars/queries.ts` | none | |
+| [x] | Multi-driver read queries | Port `cars/queries.ts`, the read side of the multi-driver tables (driving time per driver) | `cars/queries.ts` | none | `Docs/Specs/server-driving-time.md` |
 | [x] | Configurable metrics | Definition validation, the query compiler, the evaluator on its own pool, built-ins, and the `/api/metrics` routes | `metrics/` (~1,400), plus the manage page's actions | none | `Docs/Specs/server-metrics.md` |
 | [ ] | Session explorer feed | Background series cache and refresher, slicing, metric lines, a live push and a GET for a slice | `explorer/` (~1,290) | WebSocket channels, configurable metrics | |
 | [ ] | Overlays | Storage, Nunjucks rendering, `/o/*` serving, the `/o/_data` feed, the editor API, styles, and metrics in overlays | `overlays/` (~4,100), plus the editor pages' actions | Configurable metrics, multi-driver read queries | |
@@ -61,7 +61,7 @@ Contract: `Docs/Specs/contracts/browser-feed.md`.
 
 ### Multi-driver read queries
 
-`apps/hub-server/src/cars/queries.ts` reads the multi-driver tables, for example driving time per driver. The pipeline port took only the write side, so the server has no equivalent. Only metrics in overlays (the overlay-metrics evaluator) uses it; configurable metrics does not, so it waits for the overlays port.
+`apps/hub-server/src/cars/queries.ts` reads the multi-driver tables, for example driving time per driver. The pipeline port took only the write side, so the server has no equivalent. Only metrics in overlays (the overlay-metrics evaluator) uses it; configurable metrics does not. Done: `drivingTimeByDriver` runs through `app.metrics.drivingTime` and is served at `/api/v1/metrics/sessions/:key/cars/:carIdx/drivers` (`Docs/Specs/server-driving-time.md`).
 
 ### Configurable metrics
 
@@ -155,4 +155,4 @@ Contract: `Docs/Specs/contracts/overlays.md`. Designs: `Docs/Specs/overlays.md`,
 1. **WebSocket channels and the dashboard feed:** the smallest feature, and the server already has every input.
 2. **Configurable metrics:** the explorer and the overlays both build on it. Done (`Docs/Specs/server-metrics.md`).
 3. **Session explorer feed.**
-4. **Overlays, with the multi-driver read queries:** the largest, and it carries the trusted-LAN rule. Only its overlay-metrics evaluator needs the multi-driver read queries.
+4. **Overlays:** the largest, and it carries the trusted-LAN rule. The multi-driver read queries its overlay-metrics evaluator needs are already ported.

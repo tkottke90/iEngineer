@@ -53,6 +53,7 @@ A faithful port of the hub's configurable metrics (`Docs/Specs/server-metrics.md
 - Definitions are declarative JSON, validated against the whitelist (`src/utils/metrics-whitelist.utils.ts`, `metrics-validate.utils.ts`) and compiled to one parameterized SELECT (`metrics-query.utils.ts`). Never build SQL from user input and never add free-form expressions; a new field is a whitelist edit.
 - `MetricsService` (`src/entities/metrics/metrics-service.ts`, `app.metrics`) runs the store, evaluator and session queries on its own pool: two connections, a 3 s statement timeout, apart from persistence. Evaluation runs only on request, never on the ingestion path. A database outage becomes `MetricError('unavailable')` (503).
 - No data is `null`, never 0. Built-ins are seeded on start (retrying while PostgreSQL is down) and are read-only.
+- Driving time per driver (`drivingTimeByDriver`, `src/entities/car-queries.ts`, the hub's `cars/queries.ts`) runs on the same pool through `app.metrics.drivingTime` and is served at `/api/v1/metrics/sessions/:key/cars/:carIdx/drivers`; the overlay-metrics evaluator will use it for teammates.
 - `/api/v1/metrics` (`src/handlers/metrics.ts`) needs a signed-in user for every route. `MetricError` is an `HTTPError`: its status follows its code, and `{ code, errors }` reaches the client as `details`.
 
 ## DAOs and DTOs

@@ -1,6 +1,6 @@
 # Design: driving time per driver on the server
 
-**Status:** Approved 2026-12-13; not yet implemented.
+**Status:** Implemented 2026-12-13 on `feat/driving-time`.
 **Origin:** the "Multi-driver read queries" row of `Docs/plans/server-backend-feature-gap.md`.
 **Scope:** `apps/server` only, backend only. It is a faithful port of `apps/hub-server/src/cars/queries.ts`, plus a read route.
 **Contract:** the server section of `Docs/Specs/contracts/metrics-api.md`.

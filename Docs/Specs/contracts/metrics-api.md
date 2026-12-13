@@ -125,5 +125,6 @@ Evaluation and reads run on their own pool (2 connections, 3 s statement timeout
   ```
 
   A `503` (`unavailable`) or `504` (`timeout`) keeps its message, so a client can show it.
+- **Driving time.** `GET /api/v1/metrics/sessions/:key/cars/:carIdx/drivers` returns `{ sessionKey, carIdx, drivers }`. `drivers` is `[{ driverId, driverName, seconds, stints, laps }]`, most time first, from the occupancy timeline; an open occupancy counts up to now, and time when nobody could be identified has `driverId: null`. A car with no occupancy gives `drivers: []`. A `carIdx` that is not an integer of 0 or more is a 400 (`invalid`, `car must be an integer`).
 - **Isolation.** Evaluation, reads and writes share the metrics pool: 2 connections and a 3 s statement timeout, apart from persistence.
 
