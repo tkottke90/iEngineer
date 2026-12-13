@@ -18,7 +18,7 @@ The "Hub code" column counts lines in `apps/hub-server/src`, tests excluded, to 
 | [x] | Configurable metrics | Definition validation, the query compiler, the evaluator on its own pool, built-ins, and the `/api/metrics` routes | `metrics/` (~1,400), plus the manage page's actions | none | `Docs/Specs/server-metrics.md` |
 | [x] | Session explorer feed | Background series cache and refresher, slicing, metric lines, a live push and a GET for a slice | `explorer/` (~1,290) | WebSocket channels, configurable metrics | `Docs/Specs/server-explorer-feed.md` |
 | [x] | Overlay serving | `OverlayStore`, Nunjucks rendering, the context builder, `/o/*` serving, the `/o/_data` feed, shared-style injection, the browser runtime and filters, the first-run seed | `overlays/` serving half (~2,100) | Configurable metrics | `Docs/Specs/server-overlays-serving.md` |
-| [ ] | Overlay editor API | Create, update, delete and duplicate overlays and styles, file uploads, previews (`/o/_preview/*`) | `editor-api.ts`, `previews.ts` (~280), plus the editor pages' actions | Overlay serving | |
+| [x] | Overlay editor API | Create, update, delete and duplicate overlays and styles, file uploads, previews (`/o/_preview/*`) | `editor-api.ts`, `previews.ts` (~280), plus the editor pages' actions | Overlay serving | `Docs/Specs/server-overlays-editor.md` |
 | [ ] | Metrics in overlays | The background evaluator and cache that fill `data.metrics`, and the aliases | `overlays/metrics/` (~510) | Overlay serving, configurable metrics, multi-driver read queries | |
 
 ## Features
@@ -135,7 +135,7 @@ The rules carried over:
 
 Contract: `Docs/Specs/contracts/overlays.md`. Designs: `Docs/Specs/overlays.md`, `overlay-styles.md` and `overlay-metrics.md`.
 
-Split into three parts, each with its own spec and branch: serving, the editor API, and metrics in overlays. Serving is done (`Docs/Specs/server-overlays-serving.md`): storage, rendering, the context, `/o/*`, the data feed, shared-style injection, the runtime and filters, and the `driver-tag` seed. `data.metrics` is `null` until metrics in overlays.
+Split into three parts, each with its own spec and branch: serving, the editor API, and metrics in overlays. Serving is done (`Docs/Specs/server-overlays-serving.md`): storage, rendering, the context, `/o/*`, the data feed, shared-style injection, the runtime and filters, and the `driver-tag` seed. The editor API is done too (`Docs/Specs/server-overlays-editor.md`): REST routes under `/api/v1/overlays` and `/api/v1/styles`, signed-in only, multipart uploads and previews. `data.metrics` is `null` until metrics in overlays.
 
 ## Already done or not needed
 
@@ -161,5 +161,5 @@ Split into three parts, each with its own spec and branch: serving, the editor A
 3. **Session explorer feed.** Done (`Docs/Specs/server-explorer-feed.md`).
 4. **Overlays:** the largest, and it carries the trusted-LAN rule, so it is split in three:
    1. Serving. Done (`Docs/Specs/server-overlays-serving.md`).
-   2. The editor API, with previews.
+   2. The editor API, with previews. Done (`Docs/Specs/server-overlays-editor.md`).
    3. Metrics in overlays. The multi-driver read queries its evaluator needs are already ported.

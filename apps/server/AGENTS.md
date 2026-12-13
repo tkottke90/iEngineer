@@ -68,14 +68,18 @@ A port of the hub's explorer (`Docs/Specs/server-explorer-feed.md`, contract `Do
 
 ## Overlays
 
-A port of the hub's overlay serving (`Docs/Specs/server-overlays-serving.md`, contract `Docs/Specs/contracts/overlays.md`). The editor API and metrics in overlays come later. The store, renderer, context builder and data feed keep the hub's names under `src/entities/overlays/`; `OverlayService` (`overlay-service.ts`, `app.overlays`) owns them on a pool of its own, and `createOverlayRouter` (`src/handlers/overlays.ts`) serves `/o/*`.
+A port of the hub's overlay serving and editor (`Docs/Specs/server-overlays-serving.md`, `server-overlays-editor.md`, contract `Docs/Specs/contracts/overlays.md`). Metrics in overlays come later. The store, renderer, context builder, data feed, editor helpers and previews keep the hub's names under `src/entities/overlays/`; `OverlayService` (`overlay-service.ts`, `app.overlays`) owns them on a pool of its own. `createOverlayRouter` (`src/handlers/overlays.ts`) serves `/o/*`; `createOverlayEditorRouter` and `createStyleEditorRouter` (`src/handlers/overlay-editor.ts`) serve `/api/v1/overlays` and `/api/v1/styles`.
 
 - Serving is cache-first: `/o/*` reads the in-memory `OverlayStore` and the race state, never PostgreSQL. Writes go to PostgreSQL first, then update the cache. The store loads at startup with a backoff retry; until then pages answer `503`.
 - Routes live under the fixed `/o/` prefix and are public (OBS has no credentials) and CORS-open. `_`-prefixed names are system routes; slugs and file paths can never start with `_`. The router is strict, because relative URLs inside an overlay depend on the trailing slash.
 - `browser/filters.js` is the one filter implementation, imported by the renderer and served to the browser runtime. Change filters there only. `browser/runtime.js` and `browser/filters.js` stay byte-identical to the hub's while both exist.
 - `tsc` does not emit `.js` or `.njk` from `src`: `npm run build` copies `src/entities/overlays/browser/` and `seeds/` into `dist/` (`scripts/copy-overlay-assets.mjs`). Add any new non-TypeScript overlay file there. The vendored Nunjucks slim build and idiomorph are read from `node_modules` at startup.
 - Render Nunjucks with the callback API. The synchronous API throws include errors out of its task queue and crashes the process.
-- Match errors with `isOverlayError` / `isRenderError`, as on the hub.
+- Match errors with `isOverlayError` / `isRenderError`, as on the hub. `OverlayError` is an `HTTPError`: its status follows its code, and `code` plus any details reach the client as `details`.
+- The editor API needs a signed-in user; `/o/*`, previews included, stays public. Every editor route gets the store from `app.overlays.requireStore()`, which answers 503 until it has loaded.
+- Editor bodies are checked for type with zod at the router (`parseBody`); value rules (slugs, paths, kinds, limits, ranges) stay in the store and `files.ts`. The editor routes have their own 10 MB JSON parser, mounted before the global one in `createApp`.
+- Previews live in memory (`app.overlays.previews`: 10 minutes after the last update, 50 sessions) and are served at `/o/_preview/<id>/`.
+- Uploads go through multer (`src/handlers/overlay-upload.ts`): memory storage, 5 MB a file, 200 files, a 26 MB request cap checked before parsing, and `defParamCharset: 'utf8'` so file names are not read as latin1.
 - The data feed is versioned through a change notifier (at most 5 times a second, plus a 1 s heartbeat); the context and its JSON are built once per version, however many overlays poll.
 - The CSP on pages comes from `overlayCsp(overlays.cspExtra)`.
 

@@ -1,6 +1,6 @@
 # Design: the overlay editor API on the server (overlays part 2 of 3)
 
-**Status:** Approved 2026-12-13; not yet implemented.
+**Status:** Implemented 2026-12-13 on `feat/overlay-editor-api`.
 **Origin:** the "Overlay editor API" row of `Docs/plans/server-backend-feature-gap.md`. Part 1, serving, is `Docs/Specs/server-overlays-serving.md`; part 3 is metrics in overlays.
 **Scope:** `apps/server` only, backend only (no UI). It ports the hub's editor actions and loaders (`apps/hub-server/src/pages/overlays/*.server.ts`, `src/pages/styles/*.server.ts`), `src/overlays/editor-api.ts`, `src/overlays/previews.ts`, the upload endpoints in `src/api.ts`, and the `/o/_preview/*` routes.
 **Contract:** `Docs/Specs/contracts/overlays.md`. **Designs:** `Docs/Specs/overlays.md` (§9 previews) and `overlay-styles.md` (§8 style previews).
@@ -152,7 +152,7 @@ The store's `onChange` fires on writes, but serving does not need it: the runtim
 
 ## Uploads
 
-**`POST /:slug/files`** on both routers. `createUploadMiddleware()` (`src/handlers/overlay-upload.ts`) wraps `multer` 2.0.2 with memory storage:
+**`POST /:slug/files`** on both routers. `createUploadMiddleware()` (`src/handlers/overlay-upload.ts`) wraps `multer` 2.5.0 with memory storage:
 
 | Limit | Value | Why |
 |---|---|---|
@@ -171,7 +171,7 @@ The store's `onChange` fires on writes, but serving does not need it: the runtim
 | Any other multer error, such as an unexpected field | `400 invalid` |
 | Store not loaded | `503 unavailable` |
 
-**Dependencies.** `multer` 2.0.2, plus `@types/multer` as a dev dependency.
+**Dependencies.** `multer` 2.5.0, plus `@types/multer` 2.3.0 as a dev dependency.
 
 ## Unchanged
 

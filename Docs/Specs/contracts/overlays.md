@@ -90,13 +90,42 @@ The runtime keeps its own `<script>` tags across morphs.
 
 ## Server (`apps/server`)
 
-`apps/server`, the hub's replacement, serves overlays in three parts. Part 1, serving, is in place (design: `Docs/Specs/server-overlays-serving.md`). The editor API and previews come in part 2, and `data.metrics` in part 3.
+`apps/server`, the hub's replacement, delivers overlays in three parts. Serving (design: `Docs/Specs/server-overlays-serving.md`) and the editor API with previews (design: `Docs/Specs/server-overlays-editor.md`) are in place; `data.metrics` comes in part 3.
 
-- **What is served.** Every route in the URL table except `/o/_preview/*`, with the same responses, the same data feed and runtime protocol, and the same shared-style injection. `?source=sample` renders and polls sample data. `data.metrics` is always `null` until part 3.
+- **What is served.** Every route in the URL table, with the same responses, the same data feed and runtime protocol, and the same shared-style injection. `?source=sample` renders and polls sample data. `data.metrics` is always `null` until part 3.
 - **Headers.** Every `/o/` response carries `Access-Control-Allow-Origin: *`. Rendered pages and error pages carry the overlay CSP; files, scripts and the feed do not.
 - **CSP sources.** The `overlays.cspExtra` config value (same syntax) replaces `OVERLAY_CSP_EXTRA`.
 - **Startup.** Overlays load into memory on a pool of their own (two connections, 3 s timeouts), retrying with backoff while PostgreSQL is down. Until the load succeeds, pages and style files answer `503` "Overlays are loading"; the runtime, filters, vendored libraries and data feed are served from the start. On first run with no overlays, `driver-tag` is seeded, with `wsu.style.css` when the server's `public/assets/` holds it.
-- **Sign-in.** None: OBS loads `/o/*` without credentials, as on the hub.
+- **Sign-in.** None for `/o/*`, previews included: OBS loads it without credentials, as on the hub. The editor API below needs a signed-in user.
+
+### Editor API (server)
+
+Unlike the hub's unauthenticated editor actions, these routes need a signed-in user: without one they answer `401 { "message": "Sign in required" }`, and with authentication unconfigured every request gets that answer.
+
+`/api/v1/overlays`:
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /` | | `200 { overlays: OverlayListItem[] }` |
+| `POST /` | `{ slug, name, width?, height? }` | `201 OverlayMeta`, with the starter `index.njk` and `style.css` |
+| `GET /:slug` | | `200 { meta, files: EditorFile[], styles: [{ slug, name }] }` |
+| `PATCH /:slug` | `{ slug?, name?, width?, height?, pollMs?, live?, styleSlug? }` | `200 OverlayMeta` |
+| `DELETE /:slug` | | `204` |
+| `POST /:slug/duplicate` | `{ newSlug, newName }` | `201 OverlayMeta` |
+| `GET /:slug/files` | | `200 EditorFile[]`, the entry file first |
+| `PUT /:slug/files/<path>` | `{ content, expectedEtag: string \| null, force? }` | `200 EditorFile` |
+| `PATCH /:slug/files/<path>` | `{ to }` | `200 EditorFile[]` |
+| `DELETE /:slug/files/<path>` | | `200 EditorFile[]` |
+| `POST /:slug/files` | multipart: `file` (repeatable), optional `dir` | `200 { saved: [{ path, size, etag }] }` |
+| `POST /:slug/preview` | `{ buffers: { <path>: <text> }, previewId? }` | `200 { id, url, error }` |
+
+`/api/v1/styles` has the same routes for styles: `GET /` answers `{ styles: StyleListItem[] }`, `POST /` takes `{ slug, name }`, `GET /:slug` answers `{ meta, files, overlays: PreviewTarget[] }` (overlays using the style first), `PATCH /:slug` takes `{ slug?, name? }`, and `POST /:slug/preview` takes `{ overlay, buffers, previewId? }` and renders the style's unsaved buffers on that overlay. Style files are CSS and assets only, and a style in use cannot be deleted (`409 in_use`).
+
+- **Saves.** `expectedEtag` is the last etag the editor saw; a mismatch is `409 conflict`. `null` means the file must not exist yet. `force: true` skips the check. Uploads overwrite without a check.
+- **Uploads.** At most 5 MB a file (1 MB for text), 200 files, and 26 MB a request (refused before parsing). File names are UTF-8. A file's path is `<dir>/<name>`, with slashes trimmed from `dir`. When a save fails partway, the error's `details.saved` lists the files already saved.
+- **Previews.** A preview stores the unsaved buffers in memory (10 minutes after the last update, 50 sessions at most) and renders once with sample data. `url` is `/o/_preview/<id>/`, and `error` is `{ file, line, column, message }` or `null`: a template error still answers 200. Passing the last `previewId` back for the same overlay keeps the id.
+- **Errors.** `{ message, details: { code } }`, with the status from the code: `invalid` 400, `not_found` 404, `exists`, `conflict` and `in_use` 409, `limit` 413, `unavailable` 503 (storage not loaded yet). A body of the wrong type is `400 invalid` naming the field.
+- **Body size.** JSON bodies on these routes may be up to 10 MB.
 
 ## Template filters
 
