@@ -1,0 +1,103 @@
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import pg from 'pg';
+import type { Pool, PoolConfig } from 'pg';
+import type { NamespacedLogger } from '@tkottke90/logger';
+import type { ChangeReason } from '../analysis-pipeline.js';
+import { createChangeNotifier } from '../change-notifier.js';
+import { OverlayDataFeed } from './data-feed.js';
+import type { OverlayInputs } from './context-builder.js';
+import { OverlayRenderer } from './render.js';
+import { loadDriverTagSeed, loadOverlayAssets, type OverlayStaticAssets } from './static-assets.js';
+import { OverlayStore } from './store.js';
+
+export type PoolFactory = (config: PoolConfig) => Pool;
+
+export interface OverlayServiceDeps {
+  /** The live state the overlay context is built from (telemetry, race state, strategy, metrics). */
+  inputs: () => Omit<OverlayInputs, 'dataVersion' | 'now'>;
+  /** Directories that may hold `assets/wsu.style.css` for the first-run seed. */
+  staticRoots: string[];
+}
+
+const MAX_LOAD_RETRY_MS = 30_000;
+
+/**
+ * Overlays (Docs/Specs/server-overlays-serving.md): every overlay and shared style cached in memory by OverlayStore, on
+ * a pool of its own. Serving reads only memory, so a PostgreSQL outage leaves `/o/*` working; writes go to PostgreSQL
+ * first, then the cache. The data feed advances at most 5 times a second, plus a heartbeat.
+ */
+export class OverlayService {
+  readonly store: OverlayStore;
+  readonly renderer = new OverlayRenderer();
+  readonly assets: OverlayStaticAssets;
+  readonly feed: OverlayDataFeed;
+  private readonly pool: Pool;
+  private readonly notifier: { notify: (reason: ChangeReason) => void; stop: () => void };
+  private loadTimer: ReturnType<typeof setTimeout> | null = null;
+  private stopped = false;
+
+  constructor(
+    connectionString: string,
+    private readonly logger: NamespacedLogger,
+    private readonly deps: OverlayServiceDeps,
+    factory: PoolFactory = (config) => new pg.Pool(config)
+  ) {
+    this.pool = factory({
+      connectionString,
+      connectionTimeoutMillis: 3_000,
+      statement_timeout: 3_000,
+      max: 2
+    });
+    this.pool.on('error', (err) => this.logger.warn('Overlay pool error', { error: String(err) }));
+    this.store = new OverlayStore(this.pool);
+    this.assets = loadOverlayAssets();
+    this.feed = new OverlayDataFeed(deps.inputs);
+    this.notifier = createChangeNotifier(() => this.feed.bump());
+  }
+
+  /** A pipeline change; versions the data feed, coalesced. */
+  notify(reason: ChangeReason): void {
+    this.notifier.notify(reason);
+  }
+
+  /** Loads the store into memory, retrying with backoff while PostgreSQL is down, then seeds a first-run overlay. */
+  async start(attempt = 0): Promise<void> {
+    if (this.stopped) return;
+    try {
+      await this.store.load();
+    } catch (err) {
+      if (this.stopped) return;
+      const retryMs = Math.min(MAX_LOAD_RETRY_MS, 2_000 * 2 ** attempt);
+      this.logger.warn('Loading overlays failed; retrying', { error: String(err), retryMs });
+      this.loadTimer = setTimeout(() => void this.start(attempt + 1), retryMs);
+      this.loadTimer.unref?.();
+      return;
+    }
+    this.logger.info('Overlays loaded', { overlays: this.store.list().length });
+    await this.seed().catch((err: unknown) => this.logger.warn('Seeding overlays failed', { error: String(err) }));
+  }
+
+  async stop(): Promise<void> {
+    this.stopped = true;
+    if (this.loadTimer) clearTimeout(this.loadTimer);
+    this.loadTimer = null;
+    this.notifier.stop();
+    await this.pool.end().catch(() => {});
+  }
+
+  /**
+   * First run only: with no overlays, create `driver-tag` from the bundled template, plus `wsu.style.css` when the
+   * operator has put it in a static root's `assets/`. The hub's seedOverlays.
+   */
+  private async seed(): Promise<void> {
+    if (this.store.list().length > 0) return;
+    const files = [{ path: 'index.njk', content: Buffer.from(loadDriverTagSeed()) }];
+    const css = this.deps.staticRoots
+      .map((root) => path.join(root, 'assets', 'wsu.style.css'))
+      .find((p) => existsSync(p));
+    if (css) files.push({ path: 'wsu.style.css', content: readFileSync(css) });
+    await this.store.create({ slug: 'driver-tag', name: 'Driver tag', files });
+    this.logger.info('Seeded overlay "driver-tag"', { withStylesheet: Boolean(css) });
+  }
+}

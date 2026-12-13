@@ -3,7 +3,7 @@ import express, { type Application } from 'express';
 import { apiRouter } from './routes/index.js';
 import { configureFromSchema, LoggerConfigSchema } from '@tkottke90/logger';
 import { loadConfig } from '@tkottke90/config-manager';
-import ConfigSchema, { ApiConfig } from './types/config.js';
+import ConfigSchema, { ApiConfig, OverlaysConfigSchema } from './types/config.js';
 import http from 'http';
 import { setupWebSockets } from './websockets.js';
 import { createEventsRouter } from './events/index.js';
@@ -18,6 +18,8 @@ import { setupTelemetry } from './telemetry.js';
 import { setupCamera } from './camera.js';
 import { setupDashboard } from './dashboard.js';
 import { setupExplorer } from './explorer.js';
+import { setupOverlays } from './overlays.js';
+import { createOverlayRouter } from './handlers/overlays.js';
 import { ChannelHub } from './entities/channel-hub.js';
 import { config } from 'dotenv';
 import { error_middleware } from './middleware/error_handler.js';
@@ -46,12 +48,25 @@ export async function createApp() {
   app.channels = new ChannelHub();
   setupDashboard(app);
   setupExplorer(app);
+  setupOverlays(app);
   setupCamera(app);
 
   wss.use(createEventsRouter(app))
 
   app.use(express.json());
   app.use('/api', apiRouter);
+  // Overlays for OBS: public, cache-first, outside /api (Docs/Specs/contracts/overlays.md).
+  app.use(
+    '/o',
+    createOverlayRouter({
+      store: () => app.overlays.store,
+      renderer: app.overlays.renderer,
+      feed: () => app.overlays.feed,
+      assets: app.overlays.assets,
+      cspExtra: app.config.getSection('overlays', OverlaysConfigSchema).cspExtra,
+      logger: app.logger.createChildLogger('overlay-routes')
+    })
+  );
   app.use(express.static(publicDir));
   app.use(cookieParser());
 
@@ -73,6 +88,7 @@ export async function createApp() {
       // Built-ins are seeded in the background, retrying while PostgreSQL is down; startup never waits for it.
       void app.metrics.seed();
       app.explorer.start();
+      void app.overlays.start();
 
       app.persistence.start({
         telemetry: app.telemetry,
@@ -96,6 +112,7 @@ export async function createApp() {
       await app.persistence.stop();
       await app.metrics.stop();
       await app.explorer.stop();
+      await app.overlays.stop();
       await wss.close();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await app.redis.close();

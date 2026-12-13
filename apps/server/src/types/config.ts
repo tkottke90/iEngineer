@@ -87,12 +87,18 @@ export const LoggerConfig =LoggerConfigSchema.default({
   }
 })
 
+export const OverlaysConfigSchema = z.object({
+  /** Sources appended to the overlay CSP, e.g. "connect-src https://api.example.com; img-src https://cdn.example.com". */
+  cspExtra: z.string().default('')
+}).default({ cspExtra: '' })
+
 const ConfigSchema = z.object({
   api: ApiConfig,
   auth: AuthConfigSchema,
   database: DatabaseConfigSchema,
   redis: RedisConfigSchema,
   pipeline: PipelineConfigSchema,
+  overlays: OverlaysConfigSchema,
   logging: LoggerConfig
 })
 

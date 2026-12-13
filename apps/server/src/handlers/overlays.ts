@@ -1,0 +1,284 @@
+import { createHash } from 'node:crypto';
+import { Router, type Request, type Response } from 'express';
+import type { NamespacedLogger } from '@tkottke90/logger';
+import type { OverlayContext } from '@iracing-engineer/types';
+import { SLUG_RE, isTemplate, validatePath } from '../entities/overlays/files.js';
+import type { OverlayBundle, OverlayStore, StyleBundle } from '../entities/overlays/store.js';
+import { isRenderError, sourceFrom, type OverlayRenderer, type RenderSource } from '../entities/overlays/render.js';
+import type { OverlayStaticAssets } from '../entities/overlays/static-assets.js';
+import type { OverlayDataFeed } from '../entities/overlays/data-feed.js';
+import { readSample } from '../entities/overlays/data-feed.js';
+import { sampleContext } from '../entities/overlays/sample.js';
+
+// The hub's overlay routes (apps/hub-server/src/overlays/routes.ts, and /o/_data from its api.ts) on an Express router
+// (Docs/Specs/server-overlays-serving.md). Editor previews (/o/_preview/*) come with the editor API.
+
+export interface ServedFile {
+  content: Buffer;
+  contentType: string;
+  etag: string;
+}
+
+/** A served overlay: a stored bundle (later also a preview layered on one). */
+export interface ServedOverlay {
+  base: string;
+  pollMs: number;
+  live: boolean;
+  rev: string;
+  source: RenderSource;
+  /** The attached style's entry stylesheet, injected into the page; null without a style. */
+  styleHref: string | null;
+  file(path: string): ServedFile | undefined;
+  styleFile(path: string): ServedFile | undefined;
+}
+
+export interface OverlayRouterDeps {
+  store: () => OverlayStore | undefined;
+  renderer: OverlayRenderer;
+  feed: () => OverlayDataFeed | undefined;
+  assets: OverlayStaticAssets;
+  cspExtra?: string;
+  logger: NamespacedLogger;
+}
+
+const CSP_BASE = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline' https:",
+  "font-src 'self' https: data:",
+  "img-src 'self' https: data:",
+  "connect-src 'self'"
+];
+
+export function overlayCsp(extra?: string): string {
+  const directives = [...CSP_BASE];
+  for (const part of (extra ?? '')
+    .split(';')
+    .map((p) => p.trim())
+    .filter(Boolean)) {
+    const [name, ...sources] = part.split(/\s+/);
+    const i = directives.findIndex((d) => d.startsWith(`${name} `));
+    if (i === -1) directives.push(part);
+    else directives[i] = `${directives[i]} ${sources.join(' ')}`;
+  }
+  return directives.join('; ');
+}
+
+const hashFiles = (h: ReturnType<typeof createHash>, files: Map<string, { path: string; etag: string }>) => {
+  for (const f of [...files.values()].sort((x, y) => x.path.localeCompare(y.path))) {
+    h.update(f.path).update(f.etag);
+  }
+};
+
+/** Content version of a style: changes whenever any of its files changes. */
+export function styleRev(style: StyleBundle): string {
+  const h = createHash('sha256').update(style.meta.slug);
+  hashFiles(h, style.files);
+  return h.digest('hex').slice(0, 16);
+}
+
+/** Content version of a bundle: changes whenever any file, the live setting, the poll interval or the attached style (or any of its files) changes. */
+export function bundleRev(b: OverlayBundle, style?: StyleBundle): string {
+  const h = createHash('sha256').update(String(b.meta.live)).update(String(b.meta.pollMs));
+  hashFiles(h, b.files);
+  h.update(style ? styleRev(style) : 'no-style');
+  return h.digest('hex').slice(0, 16);
+}
+
+export function servedFromBundle(b: OverlayBundle, style?: StyleBundle): ServedOverlay {
+  return {
+    base: `/o/${b.meta.slug}/`,
+    pollMs: b.meta.pollMs,
+    live: b.meta.live,
+    rev: bundleRev(b, style),
+    source: sourceFrom(b.files.values()),
+    styleHref: style ? `/o/_styles/${style.meta.slug}/style.css?v=${styleRev(style)}` : null,
+    file: (path) => b.files.get(path),
+    styleFile: (path) => style?.files.get(path)
+  };
+}
+
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+function errorPage(title: string, detail: string): string {
+  return `<!doctype html><meta charset="utf-8"><title>${escapeHtml(title)}</title>
+<body style="font:14px system-ui;color:#fecaca;background:#3b1414;margin:0;padding:12px">
+<strong>${escapeHtml(title)}</strong><pre style="white-space:pre-wrap">${escapeHtml(detail)}</pre></body>`;
+}
+
+const notFound = (res: Response) => void res.status(404).type('text/plain').send('Not found');
+
+/** Joins and decodes an Express 5 wildcard (an array of segments); '' when it does not decode. */
+export function pathFrom(segments: unknown): string {
+  try {
+    return decodeURIComponent(Array.isArray(segments) ? segments.join('/') : String(segments ?? ''));
+  } catch {
+    return '';
+  }
+}
+
+/** Serve a stored file (never a template), honouring If-None-Match. */
+export function serveFile(req: Request, res: Response, lookup: (path: string) => ServedFile | undefined, path: string): void {
+  try {
+    validatePath(path);
+  } catch {
+    return notFound(res);
+  }
+  const file = isTemplate(path) ? undefined : lookup(path);
+  if (!file) return notFound(res);
+  const etag = `"${file.etag}"`;
+  res.set('ETag', etag);
+  res.set('Cache-Control', 'no-cache');
+  if (req.headers['if-none-match'] === etag) {
+    res.status(304).end();
+    return;
+  }
+  res.status(200).type(file.contentType).send(file.content);
+}
+
+/**
+ * Overlay routes under the fixed `/o/` prefix, public (OBS loads them without credentials) and CORS-open. System routes
+ * start with `_`; slugs and file paths cannot, so they never collide. Serving reads only memory.
+ */
+export function createOverlayRouter(deps: OverlayRouterDeps): Router {
+  // Strict: `/o/x` and `/o/x/` differ, and relative URLs inside an overlay depend on the trailing slash.
+  const router = Router({ strict: true });
+  const csp = overlayCsp(deps.cspExtra);
+  const js = (res: Response, body: string) =>
+    void res.status(200).set('Cache-Control', 'no-cache').type('text/javascript; charset=utf-8').send(body);
+  const html = (res: Response, status: number, body: string) =>
+    void res.status(status).set('Content-Security-Policy', csp).type('text/html; charset=utf-8').send(body);
+  const loading = (res: Response) => html(res, 503, errorPage('Overlays are loading', 'Overlay storage is not available yet.'));
+
+  router.use((_req, res, next) => {
+    res.set('Access-Control-Allow-Origin', '*');
+    next();
+  });
+
+  // Overlay data for the polling runtime. 204 = unchanged since `since`.
+  router.get('/_data', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const sinceRaw = req.query.since;
+    const since = typeof sinceRaw === 'string' && /^\d+$/.test(sinceRaw) ? Number(sinceRaw) : null;
+    let out;
+    if (req.query.source === 'sample') {
+      out = readSample(since);
+    } else {
+      const feed = deps.feed();
+      if (!feed) return void res.status(503).json({ error: 'pipeline not started' });
+      out = feed.read(since);
+    }
+    if (out.body === null) return void res.status(204).end();
+    res.status(200).type('application/json; charset=utf-8').send(out.body);
+  });
+
+  router.get('/_runtime.js', (_req, res) => js(res, deps.assets.runtimeJs));
+  router.get('/_filters.js', (_req, res) => js(res, deps.assets.filtersJs));
+  router.get('/_vendor/nunjucks-slim.min.js', (_req, res) => js(res, deps.assets.nunjucksSlim));
+  router.get('/_vendor/idiomorph.js', (_req, res) => js(res, deps.assets.idiomorphEsm));
+
+  // Shared style files. Before /:slug/*; `_styles` is never a slug.
+  router.get('/_styles/:slug/*path', (req, res) => {
+    const slug = String(req.params.slug);
+    if (!SLUG_RE.test(slug)) return notFound(res);
+    const store = deps.store();
+    if (!store?.ready) return loading(res);
+    const style = store.getStyle(slug);
+    if (!style) return notFound(res);
+    serveFile(req, res, (p) => style.files.get(p), pathFrom(req.params.path));
+  });
+
+  const resolve = (req: Request, res: Response): ServedOverlay | null => {
+    const slug = String(req.params.slug ?? '');
+    if (!SLUG_RE.test(slug)) {
+      notFound(res);
+      return null;
+    }
+    const store = deps.store();
+    if (!store?.ready) {
+      loading(res);
+      return null;
+    }
+    const bundle = store.get(slug);
+    if (!bundle) {
+      notFound(res);
+      return null;
+    }
+    const style = store.getStyle(bundle.meta.styleSlug);
+    if (bundle.meta.styleSlug && !style) {
+      deps.logger.warn('Attached overlay style missing; serving without it', {
+        overlay: slug,
+        style: bundle.meta.styleSlug
+      });
+    }
+    return servedFromBundle(bundle, style);
+  };
+
+  router.get('/:slug', (req, res) => {
+    const slug = String(req.params.slug);
+    if (!SLUG_RE.test(slug)) return notFound(res);
+    const q = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
+    res.redirect(301, `/o/${slug}/${q}`);
+  });
+
+  // `?source=sample` renders and polls sample data (previews, and checking an overlay in OBS without a session).
+  router.get('/:slug/', async (req, res) => {
+    const served = resolve(req, res);
+    if (!served) return;
+    const sample = req.query.source === 'sample';
+    const context: OverlayContext | undefined = sample
+      ? sampleContext(Math.floor(Date.now() / 1000))
+      : deps.feed()?.current().context;
+    res.set('Cache-Control', 'no-store');
+    if (!context) return html(res, 503, errorPage('Server is starting', 'The telemetry pipeline is not running yet.'));
+    try {
+      const page = await deps.renderer.render(served.source, context, {
+        styleHref: served.styleHref,
+        runtime: served.live
+          ? {
+              base: served.base,
+              pollMs: served.pollMs,
+              dataUrl: sample ? '/o/_data?source=sample' : '/o/_data',
+              rev: served.rev
+            }
+          : undefined
+      });
+      html(res, 200, page);
+    } catch (err) {
+      if (!isRenderError(err)) throw err;
+      const { file, line, column, message } = err.info;
+      res.set('X-Overlay-Error', encodeURIComponent(JSON.stringify(err.info)));
+      html(
+        res,
+        500,
+        errorPage('Overlay template error', `${file ?? 'template'}${line !== null ? `:${line}:${column}` : ''}\n${message}`)
+      );
+    }
+  });
+
+  router.get('/:slug/_template.js', (req, res) => {
+    const served = resolve(req, res);
+    if (!served) return;
+    try {
+      js(res, deps.renderer.precompile(served.source));
+    } catch (err) {
+      deps.logger.warn('Overlay precompile failed', { error: String(err) });
+      js(res, `console.error(${JSON.stringify(String((err as Error).message))});`);
+    }
+  });
+
+  router.get('/:slug/_version', (req, res) => {
+    const served = resolve(req, res);
+    if (!served) return;
+    res.set('Cache-Control', 'no-store').json({ rev: served.rev });
+  });
+
+  router.get('/:slug/*path', (req, res) => {
+    const served = resolve(req, res);
+    if (!served) return;
+    serveFile(req, res, served.file, pathFrom(req.params.path));
+  });
+
+  return router;
+}
