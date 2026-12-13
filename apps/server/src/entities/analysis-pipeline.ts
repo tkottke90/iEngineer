@@ -143,9 +143,11 @@ export class AnalysisPipeline implements StreamHandlers {
     const t = this.deps.telemetry;
     const receivedAt = t.sessionReceivedAt ?? Date.now();
 
+    const live = t.freshLive(receivedAt);
+
     this.strategy.onSession(frame, receivedAt);
-    await this.sessionProcessor.onSessionFrame(frame, t.freshLive(receivedAt));
-    this.cars.onSession(frame, t.live, t.liveReceivedAt, receivedAt);
+    await this.sessionProcessor.onSessionFrame(frame, live);
+    this.cars.onSession(frame, live, receivedAt);
     this.checkpointCars(receivedAt);
     this.flushHeroStops(receivedAt);
     this.notify('session');

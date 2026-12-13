@@ -7,9 +7,6 @@ import { IncidentTracker } from './incidents.js';
 import type { CarCheckpointEntry } from './checkpoint-store.js';
 import type { RaceState } from './race-state.js';
 
-/** A live frame older than this no longer says the player is in the car. */
-const MAX_LIVE_AGE_MS = 2_000;
-
 export interface CarTrackerOptions {
   persist: (record: PersistRecord) => void;
   /** Seconds between per-car samples. 0 or less turns the series off. */
@@ -171,21 +168,16 @@ export class CarTracker {
     for (const r of records) this.opts.persist(r);
   }
 
-  onSession(
-    frame: SessionFrame,
-    live: LiveFrame | null,
-    liveReceivedAt: number | null,
-    now = Date.now(),
-  ): void {
+  /**
+   * `live` is the fresh live frame (`TelemetryStore.freshLive`), or null when there is none: the player is then not
+   * in the car, and each sample's track position and surface are unknown.
+   */
+  onSession(frame: SessionFrame, live: LiveFrame | null, now = Date.now()): void {
     const s = this.s;
     if (!s) return;
     const { persist } = this.opts;
     if (live?.playerCarIdx != null) this.playerCarIdx = live.playerCarIdx;
-    this.inCar =
-      live !== null &&
-      liveReceivedAt !== null &&
-      now - liveReceivedAt <= MAX_LIVE_AGE_MS &&
-      live.isOnTrack !== false;
+    this.inCar = live !== null && live.isOnTrack !== false;
 
     const sampling =
       this.opts.sampleIntervalS > 0 &&

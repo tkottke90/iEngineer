@@ -65,7 +65,7 @@ describe('CarTracker', () => {
   });
 
   it(`opens an occupant and a stint for every car on first sight ${TestTypes.UNIT}`, () => {
-    t.onSession(frame([0, 0]), live(), 1000, 1000);
+    t.onSession(frame([0, 0]), live(), 1000);
     expect(kinds('occupancy').map((r) => [r.carIdx, r.driverId])).to.deep.equal([
       [0, '100'],
       [1, '200'],
@@ -77,8 +77,8 @@ describe('CarTracker', () => {
   });
 
   it(`records every car's laps, the player's included, with iRacing's own timing ${TestTypes.UNIT}`, () => {
-    t.onSession(frame([2, 2]), live(), 1000, 1000);
-    t.onSession(frame([3, 3]), live(), 61_000, 61_000);
+    t.onSession(frame([2, 2]), live(), 1000);
+    t.onSession(frame([3, 3]), live(), 61_000);
     expect(kinds('lap').map((r) => [r.carIdx, r.lap, r.lapTime, r.driverId])).to.deep.equal([
       [0, 3, 90, '100'],
       [1, 3, 95, '200'],
@@ -86,29 +86,29 @@ describe('CarTracker', () => {
   });
 
   it(`attributes the player's car to the team-mate once the player has left it ${TestTypes.UNIT}`, () => {
-    t.onSession(frame([2, 2]), live(), 1000, 1000);
+    t.onSession(frame([2, 2]), live(), 1000);
     t.onSessionEvent(event([driver(0, 101, 'Mate'), driver(1, 200, 'Rival')]));
     // Live frames have stopped for 10 s: the player is out, so the YAML decides.
-    t.onSession(frame([3, 3]), live(), 1000, 11_000);
+    t.onSession(frame([3, 3]), null, 11_000);
     expect(t.playerInCar()).to.equal(false);
     expect(t.occupantId(0)).to.equal('101');
     // Back in the car: the player's own id wins while the YAML still lags.
-    t.onSession(frame([4, 4]), live(), 21_000, 21_000);
+    t.onSession(frame([4, 4]), live(), 21_000);
     expect(t.playerInCar()).to.equal(true);
     expect(t.occupantId(0)).to.equal('100');
     // IsOnTrack false says the player is out even while frames arrive.
-    t.onSession(frame([5, 5]), live({ isOnTrack: false }), 22_000, 22_000);
+    t.onSession(frame([5, 5]), live({ isOnTrack: false }), 22_000);
     expect(t.playerInCar()).to.equal(false);
   });
 
   it(`swaps the team car's driver at the pit exit and splits the stints ${TestTypes.UNIT}`, () => {
-    t.onSession(frame([5, 5]), live(), 1000, 1000);
-    t.onSession(frame([6, 5], [true, false]), live(), 2000, 2000); // box
+    t.onSession(frame([5, 5]), live(), 1000);
+    t.onSession(frame([6, 5], [true, false]), live(), 2000); // box
     // The mate takes the car; the YAML catches up while it is still on pit road.
     t.onSessionEvent(event([driver(0, 101, 'Mate'), driver(1, 200, 'Rival')]));
-    t.onSession(frame([6, 5], [true, false]), live({ isOnTrack: false }), 2000, 30_000);
+    t.onSession(frame([6, 5], [true, false]), null, 30_000);
     out.length = 0;
-    t.onSession(frame([6, 5], [false, false]), live({ isOnTrack: false }), 2000, 60_000); // out
+    t.onSession(frame([6, 5], [false, false]), null, 60_000); // out
     expect(kinds('occupancy').map((r) => [r.driverId, r.startedAt, r.endedAt])).to.deep.equal([
       ['100', 1000, 60_000],
       ['101', 60_000, null],
@@ -117,9 +117,9 @@ describe('CarTracker', () => {
   });
 
   it(`a pit stop without a swap starts a new stint under the same driver ${TestTypes.UNIT}`, () => {
-    t.onSession(frame([5, 5]), live(), 1000, 1000);
-    t.onSession(frame([5, 6], [false, true]), live(), 2000, 2000);
-    t.onSession(frame([5, 6], [false, false]), live(), 3000, 40_000);
+    t.onSession(frame([5, 5]), live(), 1000);
+    t.onSession(frame([5, 6], [false, true]), live(), 2000);
+    t.onSession(frame([5, 6], [false, false]), null, 40_000);
     const stints = kinds('stint').filter((r) => r.carIdx === 1);
     expect(stints.map((r) => [r.stintNo, r.driverId, r.closedReason])).to.deep.equal([
       [1, '200', null],
@@ -131,11 +131,11 @@ describe('CarTracker', () => {
   });
 
   it(`samples every car at the configured interval ${TestTypes.UNIT}`, () => {
-    t.onSession(frame([0, 0]), live(), 1000, 1000);
+    t.onSession(frame([0, 0]), live(), 1000);
     expect(kinds('car_sample')).to.have.length(2);
-    t.onSession(frame([0, 0]), live(), 3000, 3000);
+    t.onSession(frame([0, 0]), live(), 3000);
     expect(kinds('car_sample'), 'not due yet').to.have.length(2);
-    t.onSession(frame([0, 0]), live(), 7000, 7000);
+    t.onSession(frame([0, 0]), live(), 7000);
     expect(kinds('car_sample')).to.have.length(4);
     expect(kinds('car_sample')[1]).to.include({
       carIdx: 1,
@@ -145,16 +145,52 @@ describe('CarTracker', () => {
     });
   });
 
+  it(`should take each sample's track position and surface from the live frame ${TestTypes.UNIT}`, () => {
+    t.onSession(frame([0, 0]), live(), 1000);
+
+    expect(kinds('car_sample')[1]).to.include({ carIdx: 1, lapDistPct: 0.5, trackSurface: 3 });
+  });
+
+  it(`should report track position and surface as null when there is no fresh live frame ${TestTypes.UNIT}`, () => {
+    t.onSession(frame([0, 0]), null, 1000);
+
+    expect(kinds('car_sample')[1]).to.include({
+      carIdx: 1,
+      lap: 0,
+      position: 2,
+      lapDistPct: null,
+      trackSurface: null,
+    });
+  });
+
+  it(`should find the player out of the car when there is no fresh live frame ${TestTypes.UNIT}`, () => {
+    t.onSession(frame([0, 0]), null, 1000);
+
+    expect(t.playerInCar()).to.equal(false);
+  });
+
+  it(`should find the player out of the car when the live frame says they are off track ${TestTypes.UNIT}`, () => {
+    t.onSession(frame([0, 0]), live({ isOnTrack: false }), 1000);
+
+    expect(t.playerInCar()).to.equal(false);
+  });
+
+  it(`should find the player in the car when the live frame says they are on track ${TestTypes.UNIT}`, () => {
+    t.onSession(frame([0, 0]), live(), 1000);
+
+    expect(t.playerInCar()).to.equal(true);
+  });
+
   it(`sampling can be turned off ${TestTypes.UNIT}`, () => {
     t = new CarTracker({ persist: (r) => out.push(r), sampleIntervalS: 0 }, raceState);
     t.start('k:0');
     t.onSessionEvent(event([driver(0, 100, 'P')]));
-    t.onSession(frame([0, 0]), live(), 1000, 1000);
+    t.onSession(frame([0, 0]), live(), 1000);
     expect(kinds('car_sample')).to.have.length(0);
   });
 
   it(`attributes incidents and closes everything at the end ${TestTypes.UNIT}`, () => {
-    t.onSession(frame([0, 0]), live(), 1000, 1000);
+    t.onSession(frame([0, 0]), live(), 1000);
     t.onLive(live({ playerCarMyIncidentCount: 0, playerCarTeamIncidentCount: 0 }), 1000);
     t.onLive(live({ playerCarMyIncidentCount: 2, playerCarTeamIncidentCount: 2 }), 2000);
     expect(kinds('incident')[0]).to.include({
@@ -171,7 +207,7 @@ describe('CarTracker', () => {
 
   it(`puts driver and stint on the race state ${TestTypes.UNIT}`, () => {
     raceState.updateCarState(1, { carIdx: 1 } as never);
-    t.onSession(frame([0, 0]), live(), 1000, 1000);
+    t.onSession(frame([0, 0]), live(), 1000);
     expect(raceState.getSnapshot().field[1]).to.include({ driverId: '200', stintNo: 1 });
   });
   describe('session_car', () => {
@@ -229,12 +265,12 @@ describe('CarTracker recovery', () => {
 
   it(`resumes the open stint and occupant, writing nothing new ${TestTypes.UNIT}`, () => {
     const { t, kinds } = mk();
-    t.onSession(frame([12, 12]), live(), 1000, 1000);
+    t.onSession(frame([12, 12]), live(), 1000);
     expect(kinds('stint').filter((r) => r.carIdx === 1)).to.have.length(0);
     expect(kinds('occupancy').filter((r) => r.carIdx === 1)).to.have.length(0);
     expect(t.occupantId(1)).to.equal('200');
     // The next pit entry closes stint 3, not a fresh stint 1.
-    t.onSession(frame([12, 13], [false, true]), live(), 2000, 2000);
+    t.onSession(frame([12, 13], [false, true]), live(), 2000);
     expect(kinds('stint').find((r) => r.carIdx === 1)).to.include({
       stintNo: 3,
       closedReason: 'pit_entry',
@@ -243,15 +279,15 @@ describe('CarTracker recovery', () => {
 
   it(`closes a stint whose pit entry was missed and opens the next after the exit ${TestTypes.UNIT}`, () => {
     const { t, kinds } = mk();
-    t.onSession(frame([12, 12]), live(), 1000, 1000); // reconciles car 0 only
+    t.onSession(frame([12, 12]), live(), 1000); // reconciles car 0 only
     const fresh = mk();
-    fresh.t.onSession(frame([12, 12], [false, true]), live(), 1000, 1000);
+    fresh.t.onSession(frame([12, 12], [false, true]), live(), 1000);
     expect(fresh.kinds('stint').find((r) => r.carIdx === 1)).to.include({
       stintNo: 3,
       closedReason: 'closed_on_recovery',
     });
     // Back on track: the next stint is numbered after the recovered one.
-    fresh.t.onSession(frame([12, 12], [false, false]), live(), 2000, 2000);
+    fresh.t.onSession(frame([12, 12], [false, false]), live(), 2000);
     expect(
       fresh
         .kinds('stint')
@@ -266,7 +302,7 @@ describe('CarTracker recovery', () => {
 
   it(`snapshots what a restore needs ${TestTypes.UNIT}`, () => {
     const { t } = mk();
-    t.onSession(frame([12, 12]), live(), 1000, 1000);
+    t.onSession(frame([12, 12]), live(), 1000);
     const cp = t.checkpoint();
     expect(cp.get(1)).to.deep.include({ lastStintNo: 3, onPit: false });
     expect(cp.get(1)!.stint).to.include({ stintNo: 3 });

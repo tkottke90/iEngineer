@@ -564,7 +564,7 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
     });
   });
 
-  describe('the live frame handed to the session processor', () => {
+  describe('the live frame handed to the session processor and car tracker', () => {
     const liveEntry = () => wire({ _ts: 10_000, SessionTime: 100, SessionNum: 0, PlayerCarIdx: 0, Speed: 50 });
     const sessionEntry = () => wire({ _ts: 10_000, FuelLevel: 20 });
 
@@ -596,6 +596,36 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       await pipeline.session(sessionEntry());
 
       assert.calledOnceWithExactly(onSessionFrame, match.object, null);
+    });
+
+    it(`should pass the car tracker the latest live frame when it arrived 2000 ms before the session frame ${TestTypes.ORCHESTRATION}`, async () => {
+      const onSession = stub(pipeline.cars, 'onSession');
+      await pipeline.live(liveEntry());
+      const live = telemetry.live;
+
+      clock.tick(2_000);
+      await pipeline.session(sessionEntry());
+
+      expect(live).to.not.equal(null);
+      assert.calledOnceWithExactly(onSession, match.object, live, NOW + 2_000);
+    });
+
+    it(`should pass the car tracker null when the latest live frame arrived 2001 ms before the session frame ${TestTypes.ORCHESTRATION}`, async () => {
+      const onSession = stub(pipeline.cars, 'onSession');
+      await pipeline.live(liveEntry());
+
+      clock.tick(2_001);
+      await pipeline.session(sessionEntry());
+
+      assert.calledOnceWithExactly(onSession, match.object, null, NOW + 2_001);
+    });
+
+    it(`should pass the car tracker null when no live frame has arrived ${TestTypes.ORCHESTRATION}`, async () => {
+      const onSession = stub(pipeline.cars, 'onSession');
+
+      await pipeline.session(sessionEntry());
+
+      assert.calledOnceWithExactly(onSession, match.object, null, NOW);
     });
   });
 
