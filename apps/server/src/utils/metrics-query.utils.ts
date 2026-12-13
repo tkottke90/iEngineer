@@ -1,0 +1,201 @@
+// Ported from apps/hub-server/src/metrics/query.ts (Docs/Specs/server-metrics.md).
+import { MetricError } from '../types/metrics.js';
+import type { MetricDefinition, MetricTarget } from '../types/metrics.js';
+import { DEFAULT_SERIES_LIMIT, SOURCES } from './metrics-whitelist.utils.js';
+
+export interface BuiltQuery {
+  text: string;
+  values: unknown[];
+}
+
+interface Prepared {
+  spec: (typeof SOURCES)[keyof typeof SOURCES];
+  field: { expr: string };
+  values: unknown[];
+  param: (v: unknown) => string;
+  where: string[];
+  /** SQL for "the open stint or lap contributed". */
+  partial: string;
+  driverParam: string | null;
+  stint: number | 'last' | null;
+}
+
+/**
+ * The rows a definition and a target select, shared by the value and the series
+ * compilers: the WHERE clauses and the `partial` expression.
+ */
+function prepare(def: MetricDefinition, target: MetricTarget, sessionKey: string): Prepared {
+  const spec = SOURCES[def.source];
+  const field = spec.fields[def.field];
+  const values: unknown[] = [sessionKey];
+  const param = (v: unknown): string => {
+    values.push(v);
+    return `$${values.length}`;
+  };
+
+  const carIdx = target.carIdx ?? def.filter.carIdx ?? null;
+  const driverId = target.driverId ?? def.filter.driverId ?? null;
+  const { carClass, validForPace, validForFuel } = def.filter;
+
+  if (carIdx !== null && !spec.hasCar) {
+    throw new MetricError('invalid', `${spec.table} has no car; evaluate it for a driver`, {
+      carIdx: `not available on ${spec.table}`,
+    });
+  }
+
+  const where = ['t.session_key = $1', `(${field.expr}) IS NOT NULL`];
+  if (carIdx !== null) where.push(`t.car_idx = ${param(carIdx)}`);
+  const driverParam = driverId !== null ? param(driverId) : null;
+  if (driverParam) where.push(`t.driver_id = ${driverParam}`);
+  if (carClass != null) {
+    where.push(
+      `EXISTS (SELECT 1 FROM session_cars sc WHERE sc.session_key = t.session_key
+         AND sc.car_idx = t.car_idx AND sc.car_class_id = ${param(carClass)})`,
+    );
+  }
+  if (validForPace != null) where.push(`t.valid_for_pace = ${param(validForPace)}`);
+  if (validForFuel != null) where.push(`t.valid_for_fuel = ${param(validForFuel)}`);
+
+  // The stint a lap belongs to. A stint owns the laps completed after it opened,
+  // up to the start of the next one: the in lap completes after the pit entry
+  // that closed its stint, so `end_lap` alone would leave it with nobody. The
+  // newest stint has no next one and runs to `end_lap` (open: no limit).
+  // `last` is resolved per row's car, and per driver for a driver target, so a
+  // class-wide metric works too.
+  const stint = def.window.kind === 'lastStint' ? 'last' : (def.filter.stint ?? null);
+  if (spec.stintScoped && stint !== null) {
+    const by = (a: string) => (driverParam ? ` AND ${a}.driver_id = ${driverParam}` : '');
+    const which =
+      stint === 'last'
+        ? `(SELECT max(s2.stint_no) FROM stints s2
+             WHERE s2.session_key = t.session_key AND s2.car_idx = t.car_idx${by('s2')})`
+        : param(stint);
+    where.push(
+      `EXISTS (SELECT 1 FROM stints st WHERE st.session_key = t.session_key
+         AND st.car_idx = t.car_idx${by('st')} AND st.stint_no = ${which}
+         AND t.lap > st.start_lap
+         AND (st.end_lap IS NULL OR t.lap <= COALESCE(
+           (SELECT nx.start_lap FROM stints nx WHERE nx.session_key = st.session_key
+              AND nx.car_idx = st.car_idx AND nx.stint_no = st.stint_no + 1), st.end_lap)))`,
+    );
+  }
+
+  let partial = 'false';
+  if (def.source === 'stints') partial = '(t.ended_at IS NULL)';
+  else if (spec.stintScoped && stint !== null) {
+    partial = `EXISTS (SELECT 1 FROM stints o WHERE o.session_key = t.session_key
+      AND o.car_idx = t.car_idx AND o.ended_at IS NULL AND t.lap > o.start_lap)`;
+  }
+
+  return { spec, field, values, param, where, partial, driverParam, stint };
+}
+
+/**
+ * Compiles a validated definition and a target into one parameterized SELECT
+ * that returns `value`, `samples` and `partial`. Pure: no I/O.
+ *
+ * Every identifier comes from the whitelist; every value is a bound parameter.
+ * The inner select picks the rows (and the newest N for a `lastN` window), the
+ * outer one aggregates, so a window never changes the aggregation SQL.
+ */
+export function buildQuery(
+  def: MetricDefinition,
+  target: MetricTarget,
+  sessionKey: string,
+): BuiltQuery {
+  const { spec, field, values, param, where, partial } = prepare(def, target, sessionKey);
+  const limit =
+    def.window.kind === 'lastN'
+      ? ` ORDER BY ${spec.orderBy} DESC LIMIT ${Math.trunc(def.window.n)}`
+      : '';
+  const inner = `SELECT ${field.expr} AS v, ${partial} AS p FROM ${spec.table} t WHERE ${where.join(' AND ')}${limit}`;
+
+  const agg =
+    def.aggregation === 'percentile'
+      ? `percentile_cont(${param(def.p)}::double precision) WITHIN GROUP (ORDER BY v)`
+      : aggregate(def.aggregation, 'v');
+
+  return {
+    text: `SELECT ${agg} AS value, count(v) AS samples, COALESCE(bool_or(p), false) AS partial FROM (${inner}) w`,
+    values,
+  };
+}
+
+/** The aggregate over a column. The name comes from the validated whitelist, never from input. */
+function aggregate(aggregation: MetricDefinition['aggregation'], col: string): string {
+  // Postgres' `stddev` is the sample deviation; say so, and a single row is NULL (no data).
+  return aggregation === 'stddev' ? `stddev_samp(${col})` : `${aggregation}(${col})`;
+}
+
+export interface BuiltSeriesQuery extends BuiltQuery {
+  /** Rows come newest first, capped at the limit; the caller reverses them. */
+  newestFirst: true;
+}
+
+/**
+ * Compiles a series definition into one parameterized SELECT returning one row
+ * per point: `x`, `y`, `samples`, `partial` and `driver_id`. Same safety rules
+ * as `buildQuery`: identifiers from the whitelist, values as parameters.
+ *
+ * Sparse by construction: only laps (or stints) that have a non-null value
+ * produce a row, so a pit stop leaves a gap and is never bridged. A rolling
+ * window is by lap number, not by row count, for the same reason.
+ */
+export function buildSeriesQuery(
+  def: MetricDefinition,
+  target: MetricTarget,
+  sessionKey: string,
+): BuiltSeriesQuery {
+  const groupBy = def.groupBy;
+  if (def.shape !== 'series' || !groupBy) {
+    throw new MetricError('invalid', 'not a series metric', { shape: 'must be series' });
+  }
+  const { spec, field, values, param, where, partial } = prepare(def, target, sessionKey);
+  const limit = Math.trunc(def.limit ?? DEFAULT_SERIES_LIMIT);
+
+  // The inner select exposes x (lap or stint number), v (the value), p (partial) and d (driver).
+  let inner: string;
+  if (groupBy === 'lap') {
+    const rows =
+      def.window.kind === 'lastN'
+        ? ` ORDER BY ${spec.orderBy} DESC LIMIT ${Math.trunc(def.window.n)}`
+        : '';
+    inner = `SELECT t.lap AS x, ${field.expr} AS v, ${partial} AS p, t.driver_id AS d FROM ${spec.table} t WHERE ${where.join(' AND ')}${rows}`;
+  } else if (def.source === 'stints') {
+    inner = `SELECT t.stint_no AS x, ${field.expr} AS v, (t.ended_at IS NULL) AS p, t.driver_id AS d FROM stints t WHERE ${where.join(' AND ')}`;
+  } else {
+    // Laps by stint: a lap belongs to the stint it was completed after, as in `buildQuery`.
+    inner = `SELECT gs.stint_no AS x, ${field.expr} AS v,
+        (gs.ended_at IS NULL) AS p, gs.driver_id AS d
+      FROM ${spec.table} t
+      JOIN stints gs ON gs.session_key = t.session_key AND gs.car_idx = t.car_idx
+        AND t.lap > gs.start_lap
+        AND (gs.end_lap IS NULL OR t.lap <= COALESCE(
+          (SELECT gn.start_lap FROM stints gn WHERE gn.session_key = gs.session_key
+             AND gn.car_idx = gs.car_idx AND gn.stint_no = gs.stint_no + 1), gs.end_lap))
+      WHERE ${where.join(' AND ')}`;
+  }
+
+  const agg = (col: string): string =>
+    def.aggregation === 'percentile'
+      ? `percentile_cont(${param(def.p)}::double precision) WITHIN GROUP (ORDER BY ${col})`
+      : aggregate(def.aggregation, col);
+
+  const cap = ` ORDER BY x DESC LIMIT ${limit}`;
+  let text: string;
+  if (groupBy === 'lap' && def.rolling) {
+    const n = Math.trunc(def.rolling);
+    text = `WITH base AS (${inner})
+      SELECT g.x AS x, ${agg('w.v')} AS y, count(w.v) AS samples,
+        COALESCE(bool_or(w.p), false) AS partial, NULL::text AS driver_id
+      FROM (SELECT DISTINCT x FROM base) g
+      JOIN base w ON w.x BETWEEN g.x - ${n - 1} AND g.x
+      GROUP BY g.x${cap.replace('ORDER BY x', 'ORDER BY g.x')}`;
+  } else {
+    text = `SELECT x, ${agg('v')} AS y, count(v) AS samples,
+        COALESCE(bool_or(p), false) AS partial, max(d) AS driver_id
+      FROM (${inner}) w
+      GROUP BY x${cap}`;
+  }
+  return { text, values, newestFirst: true };
+}
