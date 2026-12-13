@@ -8,16 +8,25 @@ import { NamespacedLogger } from "@tkottke90/logger";
 import { randomUUID } from "crypto";
 import { WebsocketGroup } from "./websocket-group.js";
 import { toBaseError } from "../utils/error.utils.js";
+import type { UserDTO } from "../dto/users.dto.js";
 
 export type WSHandlerResult = Partial<WebsocketEvent> | void;
 
-interface WSRequest {
+/** Resolves the user who opened the socket, or undefined for an anonymous one. */
+export type SocketUser = () => Promise<UserDTO | undefined>;
+
+export type SocketAuthenticator = (req: IncomingMessage) => Promise<UserDTO | undefined>;
+
+const anonymous: SocketUser = () => Promise.resolve(undefined);
+
+export interface WSRequest {
   reqId: string,
   payload: WebsocketEvent,
   isBinary: boolean,
   config: ConfigManager
   logger: NamespacedLogger
   event: string;
+  user: SocketUser;
 }
 
 /**
@@ -38,9 +47,9 @@ export class WebSocketRouter {
     return new Map(this.collectEvents());
   }
 
-  register(ws: WebSocket, config: ConfigManager, logger: NamespacedLogger) {
+  register(ws: WebSocket, config: ConfigManager, logger: NamespacedLogger, user: SocketUser = anonymous) {
     ws.on('message', (payload, isBinary) => {
-      void this.handleMessage(ws, payload, isBinary, config, logger);
+      void this.handleMessage(ws, payload, isBinary, config, logger, user);
     });
   }
 
@@ -74,14 +83,15 @@ export class WebSocketRouter {
     return this
   }
 
-  protected constructReqObject(payload: WebsocketEvent, isBinary: boolean, config: ConfigManager, logger: NamespacedLogger) {
+  protected constructReqObject(payload: WebsocketEvent, isBinary: boolean, config: ConfigManager, logger: NamespacedLogger, user: SocketUser = anonymous): WSRequest {
     return ({
       payload,
       isBinary,
       reqId: randomUUID(),
       event: payload.type,
       config: config,
-      logger: logger
+      logger: logger,
+      user
     });
   }
 
@@ -133,7 +143,7 @@ export class WebSocketRouter {
     });
   }
 
-  private async handleMessage(ws: WebSocket, payload: RawData, isBinary: boolean, config: ConfigManager, logger: NamespacedLogger) {
+  private async handleMessage(ws: WebSocket, payload: RawData, isBinary: boolean, config: ConfigManager, logger: NamespacedLogger, user: SocketUser) {
     // Ensure the event is correctly shaped
     const { success, data, error } = WebSocketEventMessageSchema.safeParse(payload.toString());
 
@@ -146,7 +156,7 @@ export class WebSocketRouter {
     } else {
       try {
         // Find and execute the handler function
-        const result = await this.getEvent(data.type).call(ws, this.constructReqObject(data, isBinary, config, logger));
+        const result = await this.getEvent(data.type).call(ws, this.constructReqObject(data, isBinary, config, logger, user));
   
 
         if (result) { // If a result is passed, reply back to the caller - no result simply skips responding
@@ -185,7 +195,8 @@ export class WsServer extends WebSocketRouter {
     readonly name: string,
     server: Server,
     readonly config: ConfigManager,
-    readonly logger: NamespacedLogger
+    readonly logger: NamespacedLogger,
+    private readonly authenticate?: SocketAuthenticator
   ) {
     super();
 
@@ -196,12 +207,19 @@ export class WsServer extends WebSocketRouter {
 
     this.wss.on('connection', this.connect())
 
+    // 'close' fires once the server has closed. Calling wss.close() here again would emit 'close' again, forever.
     this.wss.on('close', () => {
       clearInterval(this.heartbeat)
-
-      this.wss.close();
       this.logger.debug('Websocket Server Closed')
     })
+  }
+
+  /** Stops accepting connections and drops the open ones. */
+  close(): Promise<void> {
+    clearInterval(this.heartbeat);
+    this.wss.clients.forEach((client) => client.terminate());
+
+    return new Promise((resolve) => this.wss.close(() => resolve()));
   }
 
   broadcast(message: WebsocketEvent) {
@@ -210,8 +228,28 @@ export class WsServer extends WebSocketRouter {
     )
   }
 
+  /**
+   * Looks the user up on first use and remembers the answer for the life of the socket. A failed lookup is logged
+   * and treated as anonymous, so it only denies what needs a user.
+   */
+  private socketUser(req: IncomingMessage): SocketUser {
+    const authenticate = this.authenticate;
+    if (!authenticate) return anonymous;
+
+    let lookup: Promise<UserDTO | undefined> | undefined;
+
+    return () => {
+      lookup ??= authenticate(req).catch((err: unknown) => {
+        this.logger.error('Socket authentication failed', { error: toBaseError(err).message });
+        return undefined;
+      });
+
+      return lookup;
+    };
+  }
+
   private connect() {
-    return (ws: WebSocket, _req: IncomingMessage) => {
+    return (ws: WebSocket, req: IncomingMessage) => {
       this.logger.debug('New connection received');
       
       try {
@@ -224,7 +262,7 @@ export class WsServer extends WebSocketRouter {
           this.room.markAlive(ws);
         });
         
-        this.register(ws, this.config, this.logger);
+        this.register(ws, this.config, this.logger, this.socketUser(req));
   
         this.logger.debug('New socket setup', { id });
       } catch (error) {

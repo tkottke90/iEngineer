@@ -1,13 +1,25 @@
-import { EventEmitter } from 'node:events';
+import { EventEmitter, once } from 'node:events';
+import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { duplexPair } from 'node:stream';
 import { expect } from 'chai';
 import { BaseError } from '@tkottke90/js-errors';
-import { assert, restore, stub, type SinonStub } from 'sinon';
+import { assert, restore, stub, useFakeTimers, type SinonFakeTimers, type SinonStub } from 'sinon';
 import type { WebSocket } from 'ws';
 import type { ConfigManager } from '@tkottke90/config-manager';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import type { WebsocketEvent } from '../types/websockets.js';
+import type { UserDTO } from '../dto/users.dto.js';
 import { TestTypes } from '../../test/helpers/test-types.js';
-import { WebSocketRouter, type WSHandlerFn, type WSHandlerResult } from './websocket-server.js';
+import {
+  WebSocketRouter,
+  WsServer,
+  type SocketAuthenticator,
+  type WSHandlerFn,
+  type WSHandlerResult,
+  type WSRequest,
+} from './websocket-server.js';
+
+const USER = { id: 7, sub: 'user-sub', displayName: 'Jane Racer' } as unknown as UserDTO;
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -334,6 +346,29 @@ describe('WebSocketRouter', () => {
 
         expect(handler.firstCall.args[0].config).to.equal(config);
         expect(handler.firstCall.args[0].logger).to.equal(logger);
+      });
+
+      it(`should give the handler the user function passed to register ${TestTypes.ORCHESTRATION}`, async () => {
+        const handler = createHandler();
+        const user = stub<[], Promise<UserDTO | undefined>>().resolves(USER);
+        router.use('system:test', handler);
+        router.register(asWebSocket(socket), config, logger, user);
+
+        socket.emit('message', toPayload({ type: 'system:test' }), false);
+        await settle();
+
+        expect(handler.firstCall.args[0].user).to.equal(user);
+      });
+
+      it(`should give the handler an anonymous user when register is given none ${TestTypes.ORCHESTRATION}`, async () => {
+        const handler = createHandler();
+        router.use('system:test', handler);
+        connect();
+
+        socket.emit('message', toPayload({ type: 'system:test' }), false);
+        await settle();
+
+        expect(await handler.firstCall.args[0].user()).to.equal(undefined);
       });
 
       it(`should give the request a UUID reqId when a message arrives ${TestTypes.ORCHESTRATION}`, async () => {
@@ -714,6 +749,287 @@ describe('WebSocketRouter', () => {
           type: 'system:error:invocation-error',
         });
       });
+    });
+  });
+});
+
+/**
+ * Opens a socket the way a browser does, without a listening port (the developer sandbox forbids binding one): an
+ * upgrade request emitted on the HTTP server over an in-memory stream pair. ws completes the handshake on one end and
+ * the test writes client frames on the other.
+ */
+function openSocket(http: Server, cookie?: string) {
+  const [serverEnd, clientEnd] = duplexPair();
+  const req = {
+    method: 'GET',
+    url: '/ws',
+    headers: {
+      host: 'iengineer.homelab.lan',
+      upgrade: 'websocket',
+      connection: 'Upgrade',
+      'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==',
+      'sec-websocket-version': '13',
+      cookie,
+    },
+    socket: serverEnd,
+  } as unknown as IncomingMessage;
+  // The handshake response and server frames are not under test.
+  clientEnd.resume();
+  http.emit('upgrade', req, serverEnd, Buffer.alloc(0));
+
+  return {
+    req,
+    send(event: WebsocketEvent) {
+      clientEnd.write(clientFrame(JSON.stringify(event)));
+    },
+  };
+}
+
+/** A text frame as a client sends it (RFC 6455 5.2): masked, here with an all-zero key. Payloads under 126 bytes. */
+function clientFrame(text: string) {
+  const payload = Buffer.from(text);
+  return Buffer.concat([Buffer.from([0x81, 0x80 | payload.length, 0, 0, 0, 0]), payload]);
+}
+
+/** Resolves with the request (and the socket it was bound to) the next time the handler runs. */
+function nextRequest(handler: SinonStub) {
+  return new Promise<{ req: WSRequest; ws: WebSocket }>((resolve) => {
+    handler.callsFake(function (this: WebSocket, req: WSRequest) {
+      resolve({ req, ws: this });
+    });
+  });
+}
+
+/**
+ * Queues process.nextTick callbacks instead of running them, so a test can step through what closing schedules.
+ * `release` restores process.nextTick, drops what is still queued and says how much that was.
+ */
+function captureNextTicks() {
+  const queued: Array<() => void> = [];
+  const nextTick = stub(process, 'nextTick').callsFake((callback, ...args: unknown[]) => {
+    queued.push(() => Reflect.apply(callback, undefined, args));
+  });
+
+  return {
+    runQueued() {
+      queued.splice(0).forEach((run) => run());
+    },
+    release() {
+      nextTick.restore();
+      return queued.splice(0).length;
+    },
+  };
+}
+
+describe('WsServer', () => {
+  let clock: SinonFakeTimers;
+  let http: Server;
+  let config: ConfigManager;
+  let logger: NamespacedLogger;
+  let handler: SinonStub;
+
+  function createServerWith(authenticate?: SocketAuthenticator) {
+    const wsServer = new WsServer('test', http, config, logger, authenticate);
+    wsServer.use('system:test', handler);
+    return wsServer;
+  }
+
+  beforeEach(() => {
+    // Only the heartbeat interval is faked, so the stream pair and ws keep their real ticks.
+    clock = useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    http = createServer();
+    config = { getNumber: stub().returns(30_000) } as unknown as ConfigManager;
+    const fakeLogger = { debug: stub(), info: stub(), warn: stub(), error: stub(), createChildLogger: stub() };
+    fakeLogger.createChildLogger.returns(fakeLogger);
+    logger = fakeLogger as unknown as NamespacedLogger;
+    handler = createHandler();
+  });
+
+  afterEach(() => {
+    restore();
+  });
+
+  describe('socket user', () => {
+    it(`should give handlers an anonymous user when no authenticator is given ${TestTypes.ORCHESTRATION}`, async () => {
+      createServerWith();
+      const socket = openSocket(http, 'iengineer_auth=at-123');
+      const received = nextRequest(handler);
+
+      socket.send({ type: 'system:test' });
+      const { req } = await received;
+
+      expect(await req.user()).to.equal(undefined);
+    });
+
+    it(`should resolve the user the authenticator finds for the socket ${TestTypes.ORCHESTRATION}`, async () => {
+      const authenticate = stub<[IncomingMessage], Promise<UserDTO | undefined>>().resolves(USER);
+      createServerWith(authenticate);
+      const socket = openSocket(http, 'iengineer_auth=at-123');
+      const received = nextRequest(handler);
+
+      socket.send({ type: 'system:test' });
+      const { req } = await received;
+
+      expect(await req.user()).to.equal(USER);
+    });
+
+    it(`should give the authenticator the socket's upgrade request ${TestTypes.ORCHESTRATION}`, async () => {
+      const authenticate = stub<[IncomingMessage], Promise<UserDTO | undefined>>().resolves(USER);
+      createServerWith(authenticate);
+      const socket = openSocket(http, 'iengineer_auth=at-123');
+      const received = nextRequest(handler);
+
+      socket.send({ type: 'system:test' });
+      await (await received).req.user();
+
+      assert.calledOnceWithExactly(authenticate, socket.req);
+    });
+
+    it(`should not look the user up until a handler asks for it ${TestTypes.ORCHESTRATION}`, async () => {
+      const authenticate = stub<[IncomingMessage], Promise<UserDTO | undefined>>().resolves(USER);
+      createServerWith(authenticate);
+      const socket = openSocket(http, 'iengineer_auth=at-123');
+      const received = nextRequest(handler);
+
+      socket.send({ type: 'system:test' });
+      await received;
+
+      assert.notCalled(authenticate);
+    });
+
+    it(`should look the user up once for every message on the same socket ${TestTypes.ORCHESTRATION}`, async () => {
+      const authenticate = stub<[IncomingMessage], Promise<UserDTO | undefined>>().resolves(USER);
+      createServerWith(authenticate);
+      const socket = openSocket(http, 'iengineer_auth=at-123');
+
+      const first = nextRequest(handler);
+      socket.send({ type: 'system:test' });
+      await (await first).req.user();
+      const second = nextRequest(handler);
+      socket.send({ type: 'system:test' });
+      await (await second).req.user();
+
+      assert.calledOnce(authenticate);
+    });
+
+    it(`should share one lookup between concurrent calls on the same socket ${TestTypes.ORCHESTRATION}`, async () => {
+      const authenticate = stub<[IncomingMessage], Promise<UserDTO | undefined>>().resolves(USER);
+      createServerWith(authenticate);
+      const socket = openSocket(http, 'iengineer_auth=at-123');
+      const received = nextRequest(handler);
+
+      socket.send({ type: 'system:test' });
+      const { req } = await received;
+      await Promise.all([req.user(), req.user()]);
+
+      assert.calledOnce(authenticate);
+    });
+
+    it(`should look the user up separately for each socket ${TestTypes.ORCHESTRATION}`, async () => {
+      const authenticate = stub<[IncomingMessage], Promise<UserDTO | undefined>>().resolves(USER);
+      createServerWith(authenticate);
+      const firstSocket = openSocket(http, 'iengineer_auth=at-123');
+      const secondSocket = openSocket(http, 'iengineer_auth=at-456');
+
+      const first = nextRequest(handler);
+      firstSocket.send({ type: 'system:test' });
+      await (await first).req.user();
+      const second = nextRequest(handler);
+      secondSocket.send({ type: 'system:test' });
+      await (await second).req.user();
+
+      assert.calledTwice(authenticate);
+      expect(authenticate.secondCall.args[0]).to.equal(secondSocket.req);
+    });
+
+    it(`should treat the socket as anonymous when the lookup fails ${TestTypes.ORCHESTRATION}`, async () => {
+      const authenticate = stub<[IncomingMessage], Promise<UserDTO | undefined>>().rejects(new TypeError('fetch failed'));
+      createServerWith(authenticate);
+      const socket = openSocket(http, 'iengineer_auth=at-123');
+      const received = nextRequest(handler);
+
+      socket.send({ type: 'system:test' });
+      const { req } = await received;
+
+      expect(await req.user()).to.equal(undefined);
+    });
+
+    it(`should not retry a failed lookup on the same socket ${TestTypes.ORCHESTRATION}`, async () => {
+      const authenticate = stub<[IncomingMessage], Promise<UserDTO | undefined>>().rejects(new TypeError('fetch failed'));
+      createServerWith(authenticate);
+      const socket = openSocket(http, 'iengineer_auth=at-123');
+      const received = nextRequest(handler);
+
+      socket.send({ type: 'system:test' });
+      const { req } = await received;
+      await req.user();
+      await req.user();
+
+      assert.calledOnce(authenticate);
+    });
+  });
+
+  describe('#close', () => {
+    it(`should resolve once the server has closed ${TestTypes.ORCHESTRATION}`, async () => {
+      const wsServer = createServerWith();
+      const ticks = captureNextTicks();
+
+      const closing = wsServer.close();
+      ticks.runQueued();
+      const result = await closing;
+      ticks.release();
+
+      expect(result).to.equal(undefined);
+    });
+
+    it(`should stop the heartbeat ${TestTypes.ORCHESTRATION}`, () => {
+      const wsServer = createServerWith();
+      const ticks = captureNextTicks();
+
+      void wsServer.close();
+      const timers = clock.countTimers();
+      ticks.release();
+
+      expect(timers).to.equal(0);
+    });
+
+    it(`should leave nothing scheduled once closed ${TestTypes.ORCHESTRATION}`, async () => {
+      const wsServer = createServerWith();
+      const ticks = captureNextTicks();
+
+      const closing = wsServer.close();
+      ticks.runQueued();
+      await closing;
+      const stillScheduled = ticks.release();
+
+      expect(stillScheduled, 'callbacks scheduled after close resolved').to.equal(0);
+    });
+
+    it(`should terminate the open sockets ${TestTypes.ORCHESTRATION}`, async () => {
+      const wsServer = createServerWith();
+      const socket = openSocket(http);
+      const received = nextRequest(handler);
+      socket.send({ type: 'system:test' });
+      const { ws } = await received;
+      const socketClosed = once(ws, 'close');
+
+      await wsServer.close();
+
+      await socketClosed;
+    });
+
+    it(`should not answer messages that arrive after closing ${TestTypes.ORCHESTRATION}`, async () => {
+      const wsServer = createServerWith();
+      const socket = openSocket(http);
+      const received = nextRequest(handler);
+      socket.send({ type: 'system:test' });
+      await received;
+
+      await wsServer.close();
+      socket.send({ type: 'system:test' });
+      await settle();
+
+      assert.calledOnce(handler);
     });
   });
 });

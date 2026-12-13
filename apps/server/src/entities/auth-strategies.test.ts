@@ -1,3 +1,4 @@
+import type { IncomingMessage } from 'node:http';
 import { expect } from 'chai';
 import type { Application, CookieOptions, NextFunction, Request, Response } from 'express';
 import * as client from 'openid-client';
@@ -14,10 +15,12 @@ import {
   createOidcVerify,
   createRefreshMiddleware,
   createSessionRefresher,
+  createSocketAuthenticator,
   endSessionFor,
   loadUser,
   OIDC_STRATEGY_NAME,
   oidc,
+  readCookie,
   rejectionStatus,
   scopeFor,
   setupAuth,
@@ -1114,6 +1117,270 @@ describe('auth-strategies', () => {
       await setupAuth(createApp(AUTH_CONFIG));
 
       assert.calledWith(appUse, INITIALIZE_MIDDLEWARE);
+    });
+  });
+
+  describe('readCookie', () => {
+    it(`should return the value when the header holds only that cookie ${TestTypes.UNIT}`, () => {
+      expect(readCookie('iengineer_auth=at-123', 'iengineer_auth')).to.equal('at-123');
+    });
+
+    it(`should return the named cookie when the header holds several ${TestTypes.UNIT}`, () => {
+      expect(readCookie('theme=dark; iengineer_auth=at-123; lang=en', 'iengineer_auth')).to.equal(
+        'at-123',
+      );
+    });
+
+    it(`should ignore the whitespace around names and values ${TestTypes.UNIT}`, () => {
+      expect(
+        readCookie('theme=dark;   iengineer_auth = at-123 ;lang=en', 'iengineer_auth'),
+      ).to.equal('at-123');
+    });
+
+    it(`should return undefined when the header has no cookie of that name ${TestTypes.UNIT}`, () => {
+      expect(readCookie('theme=dark; lang=en', 'iengineer_auth')).to.equal(undefined);
+    });
+
+    it(`should not match a longer name that starts with the name ${TestTypes.UNIT}`, () => {
+      expect(readCookie('iengineer_auth_refresh=rt-0001', 'iengineer_auth')).to.equal(undefined);
+    });
+
+    it(`should find the name when a longer name starting with it comes first ${TestTypes.UNIT}`, () => {
+      expect(
+        readCookie('iengineer_auth_refresh=rt-0001; iengineer_auth=at-123', 'iengineer_auth'),
+      ).to.equal('at-123');
+    });
+
+    it(`should not match a longer name that ends with the name ${TestTypes.UNIT}`, () => {
+      expect(readCookie('old_iengineer_auth=at-old', 'iengineer_auth')).to.equal(undefined);
+    });
+
+    it(`should decode a URI-encoded value ${TestTypes.UNIT}`, () => {
+      expect(readCookie('iengineer_auth=eyJ0eXAi%3D%3D.a%20b', 'iengineer_auth')).to.equal(
+        'eyJ0eXAi==.a b',
+      );
+    });
+
+    it(`should keep the equals signs inside a value ${TestTypes.UNIT}`, () => {
+      expect(readCookie('iengineer_auth=dG9rZW4=', 'iengineer_auth')).to.equal('dG9rZW4=');
+    });
+
+    it(`should return undefined when the value's encoding is malformed ${TestTypes.UNIT}`, () => {
+      expect(readCookie('iengineer_auth=%E0%A4%A', 'iengineer_auth')).to.equal(undefined);
+    });
+
+    it(`should return an empty string when the cookie has no value ${TestTypes.UNIT}`, () => {
+      expect(readCookie('iengineer_auth=', 'iengineer_auth')).to.equal('');
+    });
+
+    it(`should return the first value when the name appears twice ${TestTypes.UNIT}`, () => {
+      expect(readCookie('iengineer_auth=first; iengineer_auth=second', 'iengineer_auth')).to.equal(
+        'first',
+      );
+    });
+
+    it(`should skip a pair without an equals sign ${TestTypes.UNIT}`, () => {
+      expect(readCookie('iengineer_auth; iengineer_auth=at-123', 'iengineer_auth')).to.equal(
+        'at-123',
+      );
+    });
+
+    it(`should return undefined when the header is empty ${TestTypes.UNIT}`, () => {
+      expect(readCookie('', 'iengineer_auth')).to.equal(undefined);
+    });
+
+    it(`should return undefined when there is no header ${TestTypes.UNIT}`, () => {
+      expect(readCookie(undefined, 'iengineer_auth')).to.equal(undefined);
+    });
+  });
+
+  describe('createSocketAuthenticator', () => {
+    const ACCESS_TOKEN = 'eyJhbGciOiJSUzI1NiJ9.access.current';
+    const AUTH_CONFIG = {
+      open_id_config: ISSUER,
+      client: 'iengineer',
+      secret: 'client-secret',
+      callbackUrl: 'https://iengineer.homelab.lan/api/v1/auth/code',
+    };
+    let oidcConfig: client.Configuration;
+    let fetchUserInfo: SinonStub;
+    let users: ReturnType<typeof createUsers>;
+
+    function upgradeRequest(cookie: string | undefined) {
+      return { headers: { cookie } } as IncomingMessage;
+    }
+
+    /** setupAuth with discovery stubbed is what makes auth active for the module. */
+    async function configureAuth() {
+      oidcConfig = providerConfig();
+      stub(oidc, 'discovery').resolves(oidcConfig);
+      stub(passport, 'use');
+      stub(passport, 'initialize').returns(stub());
+      await setupAuth({
+        config: { getSection: stub().withArgs('auth').returns(AUTH_CONFIG) },
+        logger: createLogger(),
+        use: stub(),
+        dao: { users: asUserDao(createUsers()) },
+      } as unknown as Application);
+    }
+
+    beforeEach(async () => {
+      await configureAuth();
+      fetchUserInfo = stub(oidc, 'fetchUserInfo').resolves(
+        USER_INFO as Awaited<ReturnType<typeof oidc.fetchUserInfo>>,
+      );
+      users = createUsers();
+    });
+
+    it(`should resolve undefined without asking the provider when auth is not configured ${TestTypes.EXTERNAL}`, async () => {
+      // Auth is module state that setupAuth sets and nothing clears, so a fresh instance of the module is the only one
+      // where it was never configured, whatever ran before this test.
+      const fresh = (await import(
+        './auth-strategies.js?unconfigured' as string
+      )) as typeof import('./auth-strategies.js');
+      const freshFetchUserInfo = stub(fresh.oidc, 'fetchUserInfo');
+      const authenticate = fresh.createSocketAuthenticator(asUserDao(users));
+
+      const user = await authenticate(upgradeRequest(`iengineer_auth=${ACCESS_TOKEN}`));
+
+      expect(user).to.equal(undefined);
+      assert.notCalled(freshFetchUserInfo);
+    });
+
+    it(`should resolve undefined without asking the provider when there is no access token cookie ${TestTypes.EXTERNAL}`, async () => {
+      const authenticate = createSocketAuthenticator(asUserDao(users));
+
+      const user = await authenticate(upgradeRequest('iengineer_auth_refresh=rt-rotated-0002'));
+
+      expect(user).to.equal(undefined);
+      assert.notCalled(fetchUserInfo);
+    });
+
+    it(`should resolve undefined without asking the provider when the upgrade has no cookie header ${TestTypes.EXTERNAL}`, async () => {
+      const authenticate = createSocketAuthenticator(asUserDao(users));
+
+      const user = await authenticate(upgradeRequest(undefined));
+
+      expect(user).to.equal(undefined);
+      assert.notCalled(fetchUserInfo);
+    });
+
+    it(`should resolve undefined without asking the provider when the access token cookie is empty ${TestTypes.EXTERNAL}`, async () => {
+      const authenticate = createSocketAuthenticator(asUserDao(users));
+
+      const user = await authenticate(upgradeRequest('iengineer_auth='));
+
+      expect(user).to.equal(undefined);
+      assert.notCalled(fetchUserInfo);
+    });
+
+    it(`should ask the provider who the access token cookie belongs to ${TestTypes.EXTERNAL}`, async () => {
+      const authenticate = createSocketAuthenticator(asUserDao(users));
+
+      await authenticate(upgradeRequest(`theme=dark; iengineer_auth=${ACCESS_TOKEN}`));
+
+      assert.calledOnceWithExactly(
+        fetchUserInfo,
+        oidcConfig,
+        ACCESS_TOKEN,
+        client.skipSubjectCheck,
+      );
+    });
+
+    it(`should find or create the user from the userinfo claims ${TestTypes.EXTERNAL}`, async () => {
+      const authenticate = createSocketAuthenticator(asUserDao(users));
+
+      await authenticate(upgradeRequest(`iengineer_auth=${ACCESS_TOKEN}`));
+
+      assert.calledOnceWithExactly(users.findOrCreateBySub, SUB, 'Jane Racer');
+    });
+
+    it(`should resolve the user when the provider accepts the access token ${TestTypes.EXTERNAL}`, async () => {
+      const authenticate = createSocketAuthenticator(asUserDao(users));
+
+      const user = await authenticate(upgradeRequest(`iengineer_auth=${ACCESS_TOKEN}`));
+
+      expect(user).to.deep.equal({
+        id: 7,
+        sub: SUB,
+        displayName: 'Jane Racer',
+        username: 'jracer',
+        email: 'jane@example.com',
+        emailVerified: true,
+        roles: [],
+        groups: ['authentik Admins', 'iengineer-users'],
+        iracingId: null,
+        createdAt: USER_ROW.createdAt,
+        updatedAt: USER_ROW.updatedAt,
+      });
+    });
+
+    it(`should resolve undefined when the provider rejects the access token with a 401 ${TestTypes.EXTERNAL}`, async () => {
+      fetchUserInfo.rejects(invalidToken());
+      const authenticate = createSocketAuthenticator(asUserDao(users));
+
+      const user = await authenticate(upgradeRequest(`iengineer_auth=${ACCESS_TOKEN}`));
+
+      expect(user).to.equal(undefined);
+      assert.notCalled(users.findOrCreateBySub);
+    });
+
+    it(`should reject with the provider error when the provider is unavailable (503) ${TestTypes.EXTERNAL}`, async () => {
+      const failure = unexpectedStatus(503);
+      fetchUserInfo.rejects(failure);
+      const authenticate = createSocketAuthenticator(asUserDao(users));
+
+      const result = await authenticate(upgradeRequest(`iengineer_auth=${ACCESS_TOKEN}`)).catch(
+        (err) => err,
+      );
+
+      expect(result).to.equal(failure);
+    });
+
+    it(`should reject with the provider error when the provider answers 400 ${TestTypes.EXTERNAL}`, async () => {
+      const failure = invalidGrant();
+      fetchUserInfo.rejects(failure);
+      const authenticate = createSocketAuthenticator(asUserDao(users));
+
+      const result = await authenticate(upgradeRequest(`iengineer_auth=${ACCESS_TOKEN}`)).catch(
+        (err) => err,
+      );
+
+      expect(result).to.equal(failure);
+    });
+
+    it(`should reject with the network error when the provider cannot be reached ${TestTypes.EXTERNAL}`, async () => {
+      fetchUserInfo.rejects(NETWORK_FAILURE);
+      const authenticate = createSocketAuthenticator(asUserDao(users));
+
+      const result = await authenticate(upgradeRequest(`iengineer_auth=${ACCESS_TOKEN}`)).catch(
+        (err) => err,
+      );
+
+      expect(result).to.equal(NETWORK_FAILURE);
+    });
+
+    it(`should reject with the database error when the user lookup fails ${TestTypes.EXTERNAL}`, async () => {
+      const failure = new Error('Connection terminated unexpectedly');
+      users.findOrCreateBySub.rejects(failure);
+      const authenticate = createSocketAuthenticator(asUserDao(users));
+
+      const result = await authenticate(upgradeRequest(`iengineer_auth=${ACCESS_TOKEN}`)).catch(
+        (err) => err,
+      );
+
+      expect(result).to.equal(failure);
+    });
+
+    it(`should reject with a ZodError when the userinfo response has no subject ${TestTypes.EXTERNAL}`, async () => {
+      fetchUserInfo.resolves({ email: 'jane@example.com' });
+      const authenticate = createSocketAuthenticator(asUserDao(users));
+
+      const result = await authenticate(upgradeRequest(`iengineer_auth=${ACCESS_TOKEN}`)).catch(
+        (err) => err,
+      );
+
+      expect(result).to.be.an.instanceOf(ZodError);
     });
   });
 });

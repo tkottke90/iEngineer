@@ -13,6 +13,7 @@ import { Strategy as CookieStrategy } from 'passport-cookie';
 import type { UserDao } from '../dao/users.dao.js';
 import { displayNameOf, toUserDTO, UserClaimsSchema, type UserDTO } from '../dto/users.dto.js';
 import { AuthConfigSchema } from '../types/config.js';
+import type { SocketAuthenticator } from './websocket-server.js';
 
 // The auth handlers authenticate against these names; openid-client would otherwise name its strategy after the issuer host.
 export const OIDC_STRATEGY_NAME = 'openidconnect';
@@ -393,6 +394,43 @@ export async function loadUser(users: UserDao, rawClaims: unknown): Promise<User
   const user = await users.findOrCreateBySub(claims.sub, displayNameOf(claims) ?? '');
 
   return toUserDTO(user, claims);
+}
+
+/**
+ * Resolves the user behind a WebSocket upgrade from its access token cookie, or undefined when there is no valid
+ * session or auth is not configured. An upgrade cannot set cookies, so an expired token is not refreshed here: the
+ * browser's next HTTP request refreshes it, and a reconnect picks the new one up.
+ */
+export function createSocketAuthenticator(users: UserDao): SocketAuthenticator {
+  return async (req) => {
+    const auth = activeAuth;
+    const accessToken = readCookie(req.headers.cookie, ACCESS_TOKEN_COOKIE);
+
+    if (!auth || !accessToken) return undefined;
+
+    try {
+      return await loadUser(users, await oidc.fetchUserInfo(auth.oidcConfig, accessToken, client.skipSubjectCheck));
+    } catch (err) {
+      if (rejectionStatus(err) === 401) return undefined;
+      throw err;
+    }
+  };
+}
+
+/** One cookie's value from a raw Cookie header. */
+export function readCookie(header: string | undefined, name: string): string | undefined {
+  for (const pair of header?.split(';') ?? []) {
+    const eq = pair.indexOf('=');
+    if (eq === -1 || pair.slice(0, eq).trim() !== name) continue;
+
+    try {
+      return decodeURIComponent(pair.slice(eq + 1).trim());
+    } catch {
+      return undefined;
+    }
+  }
+
+  return undefined;
 }
 
 /** HTTP status of a provider response that rejected a request, if the error carries one. */

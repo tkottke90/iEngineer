@@ -32,7 +32,22 @@ export const DatabaseConfigSchema = z.object({
   password: '${DATABASE_PASSWORD}',
 })
 
-export const LoggerConfig = LoggerConfigSchema.default({
+export const RedisConfigSchema = z.object({
+  /** Overridden by the REDIS_URL environment variable, which Docker Compose sets. */
+  url: z.string(),
+  maxRetryDelayMs: z.number().positive(),
+  /** This server's name in the telemetry consumer groups. */
+  consumerName: z.string().min(1),
+  /** Prefix of the consumer groups and the server's own keys. Give a second server sharing a Redis its own. */
+  keyPrefix: z.string().min(1)
+}).default({
+  url: 'redis://localhost:6379',
+  maxRetryDelayMs: 15_000,
+  consumerName: 'hub-server-1',
+  keyPrefix: 'hub'
+})
+
+export const LoggerConfig =LoggerConfigSchema.default({
   baseUrl: '',
   level: 'info',
   console: {
@@ -57,6 +72,7 @@ const ConfigSchema = z.object({
   api: ApiConfig,
   auth: AuthConfigSchema,
   database: DatabaseConfigSchema,
+  redis: RedisConfigSchema,
   logging: LoggerConfig
 })
 

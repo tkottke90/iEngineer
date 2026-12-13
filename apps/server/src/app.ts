@@ -6,11 +6,14 @@ import { loadConfig } from '@tkottke90/config-manager';
 import ConfigSchema, { ApiConfig } from './types/config.js';
 import http from 'http';
 import { setupWebSockets } from './websockets.js';
-import { EventsRouter } from './events/index.js';
+import { createEventsRouter } from './events/index.js';
 import cookieParser from 'cookie-parser';
 import { setupAuth } from './entities/auth-strategies.js';
 import { setupDatabase } from './database.js';
 import { setupDao } from './dao/index.js';
+import { setupRedis } from './redis.js';
+import { setupTelemetry } from './telemetry.js';
+import { setupCamera } from './camera.js';
 import { config } from 'dotenv';
 import { error_middleware } from './middleware/error_handler.js';
 
@@ -22,16 +25,19 @@ const publicDir = path.resolve(import.meta.dirname, '..', 'public');
 export async function createApp() {
   const app = express();
   const server = http.createServer(app);
-  
+
   setupConfig(app);
   setupLogger(app);
   setupDatabase(app);
   setupDao(app);
+  setupRedis(app);
+  setupTelemetry(app);
   await setupAuth(app);
-  
-  const wss = setupWebSockets(app, server);
 
-  wss.use(EventsRouter)
+  const wss = setupWebSockets(app, server);
+  setupCamera(app, wss);
+
+  wss.use(createEventsRouter(app))
 
   app.use(express.json());
   app.use('/api', apiRouter);
@@ -46,12 +52,27 @@ export async function createApp() {
   return {
     app,
     start: () => {
-      server.listen(3000, () => {
-        const { port, host } = app.config.getSection('api', ApiConfig);
+      const { port, host } = app.config.getSection('api', ApiConfig);
 
+      server.listen(port, host, () => {
         app.logger.info(`Http Server Started, listening for requests at http://${host}:${port}`);
         app.logger.info(`Websocket Server Started, listening for clients on http://${host}:${port}/ws`)
       });
+
+      // Both wait on Redis in the background and recover once it is reachable.
+      void app.streams.start();
+      app.camera
+        .start()
+        .catch((err: unknown) => app.logger.error('Camera service failed to start', { error: String(err) }));
+    },
+    stop: async () => {
+      app.logger.info('Shutting down');
+
+      app.camera.stop();
+      await app.streams.stop();
+      await wss.close();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await app.redis.close();
     }
   }
 }
@@ -72,7 +93,7 @@ function setupConfig(app: Application) {
 
 /**
  * Sets up the global logger and attaches it to the application
- * @param app 
+ * @param app
  */
 function setupLogger(app: Application) {
   app.logger = configureFromSchema(APP_NAME, app.config.getSection('logging', LoggerConfigSchema));

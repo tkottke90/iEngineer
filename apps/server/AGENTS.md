@@ -4,7 +4,7 @@ Express 5 + `ws` API server (ESM, Node 24) with Prisma 8 on PostgreSQL and OIDC 
 
 ## Bootstrap
 
-`createApp()` in `src/app.ts` wires everything in order: config → logger → database → DAOs → auth → WebSockets → `/api` routes → static `public/`. Each step attaches a service to the Express `app` (`app.config`, `app.logger`, `app.database`, `app.dao`), typed in `src/types/express.ts`. Reach services through `app` (or `req.app`), and use `req.logger`: a per-request child logger carrying the request id.
+`createApp()` in `src/app.ts` wires everything in order: config → logger → database → DAOs → Redis → telemetry → auth → WebSockets → camera → `/api` routes → static `public/`. Each step attaches a service to the Express `app` (`app.config`, `app.logger`, `app.database`, `app.dao`, `app.redis`, `app.telemetry`, `app.streams`, `app.camera`), typed in `src/types/express.ts`. `start()` listens, then starts the stream consumer and camera service. `stop()`, run on `SIGTERM`/`SIGINT`, stops them and closes the sockets, the HTTP server and Redis. Reach services through `app` (or `req.app`), and use `req.logger`: a per-request child logger carrying the request id.
 
 ## Config
 
@@ -18,6 +18,18 @@ Express 5 + `ws` API server (ESM, Node 24) with Prisma 8 on PostgreSQL and OIDC 
 - Schema changes are migrations: `npx prisma migration plan` writes a package under `migrations/app/` (with snapshots under `migrations/snapshots/`), and `npx prisma db migrate` applies it. Planned packages and snapshots are generated; use `npx prisma migration new` for a hand-written one.
 - The contract was introspected from the hub's database, so it also describes the `apps/hub-server` tables and `_migrations`.
 - `src/database.ts` builds the runtime client from `app.config`. `src/prisma/db.ts` builds a second client from `DATABASE_URL` and exists for the `Db` type: import it with `import type` only.
+
+## Redis
+
+Redis is the only boundary with the Tauri client. Read `Docs/Specs/contracts/redis-streams.md` and `camera.md` before changing anything here. The design and the remaining work are in `Docs/plans/server-redis-parity.md`.
+
+- `RedisService` (`src/entities/redis-service.ts`, on `app.redis`) owns every connection. Use `command` for non-blocking commands. Anything that blocks or subscribes takes its own connection from `duplicate(purpose)`, which `close()` also quits. Connections retry forever: a Redis outage must not stop the server starting.
+- The `redis` config section holds the URL (overridden by `REDIS_URL`), the consumer name and `keyPrefix`. Consumer groups are `<keyPrefix>:<processor>`. A second server sharing a Redis (say, next to `apps/hub-server`) needs its own prefix: two servers in one group split the telemetry between them.
+- `StreamConsumer` (`src/entities/stream-consumer.ts`, on `app.streams`) reads the four streams. Every entry is acked once its handler has run (retried `maxAttempts` times, then dropped), so the pending list only holds what a crash interrupted. At startup it processes that backlog, ignoring entries more than a minute old, then seeds the newest event per client, then reads new entries.
+- `parseEntries` (`src/utils/stream-entries.utils.ts`) is the wire format, and `src/utils/telemetry-decode.utils.ts` is the only place SDK names map to `LiveFrame`/`SessionFrame`. Keep both in step with the hub's copies until the hub is gone.
+- `TelemetryIngest` applies the one-client-at-a-time rule and writes `TelemetryStore` (`app.telemetry`). Keep the 60 Hz path to a decode and a store write.
+- `CameraService` (`app.camera`) validates, targets a client from presence, publishes `camera:command` and waits for its `camera:ack`. Every request ends in exactly one outcome. The `camera:*` WebSocket events wrap it, and each change is broadcast as `camera:status`.
+- The server never writes `hub:events`, `hub:events:ring:*` or `hub:race-state:*`. Those were the hub's, and nothing read them.
 
 ## DAOs and DTOs
 
@@ -41,11 +53,14 @@ Express 5 + `ws` API server (ESM, Node 24) with Prisma 8 on PostgreSQL and OIDC 
 - Clients connect on `/ws`. Every message is JSON `{ type, message?, details?, ... }` (`src/types/websockets.ts`), routed by `type` through a `WebSocketRouter` (`src/entities/websocket-server.ts`).
 - A router mounted with `use(prefix, router)` exposes its events as `<prefix>:<event>`; register event groups in `src/events/index.ts`.
 - A handler returns an event to reply to the sender (sent as `<event>:reply` when it has no `type`) or nothing to stay silent. Bad messages, unknown events and thrown errors reply as `system:error:*`. `WsServer.broadcast` sends to every client.
+- A handler that needs a signed-in user awaits `req.user()`, which resolves the socket's user from the access-token cookie on first use (`createSocketAuthenticator`), or `undefined`. An upgrade cannot set cookies, so the socket never refreshes a token itself. With auth unconfigured there is never a user, so `camera:set` is refused.
+- Event routers that need services are built by factories that take them (`createEventsRouter(app)`), not module-level singletons.
 
 ## Testing
 
 - Mocha + Chai + Sinon. Specs sit beside the code (`src/**/*.test.ts`) or in `test/`.
 - Tag every `it` name with a `TestTypes` value (`test/helpers/test-types.ts`: unit, orchestration, external orchestration, as defined by the `developer-testing` skill) so suites filter with `mocha --grep`.
+- `test/integration/` holds integration tests against real services. They skip unless their URL is set. The Redis one deletes the `iracing:*` streams, so it reads `REDIS_TEST_URL` (never `REDIS_URL`), which must name a database other than 0: `REDIS_TEST_URL=redis://localhost:6379/15 npx mocha test/integration/redis-round-trip.test.ts`.
 - DAO tests stub the Prisma collection and name the Prisma API version they were written against in a `// Contract:` comment.
 
 ## ESM conventions
