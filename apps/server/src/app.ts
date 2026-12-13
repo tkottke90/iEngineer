@@ -17,6 +17,7 @@ import { setupMetrics } from './metrics.js';
 import { setupTelemetry } from './telemetry.js';
 import { setupCamera } from './camera.js';
 import { setupDashboard } from './dashboard.js';
+import { setupExplorer } from './explorer.js';
 import { ChannelHub } from './entities/channel-hub.js';
 import { config } from 'dotenv';
 import { error_middleware } from './middleware/error_handler.js';
@@ -44,6 +45,7 @@ export async function createApp() {
   app.wss = wss;
   app.channels = new ChannelHub();
   setupDashboard(app);
+  setupExplorer(app);
   setupCamera(app);
 
   wss.use(createEventsRouter(app))
@@ -70,6 +72,7 @@ export async function createApp() {
 
       // Built-ins are seeded in the background, retrying while PostgreSQL is down; startup never waits for it.
       void app.metrics.seed();
+      app.explorer.start();
 
       app.persistence.start({
         telemetry: app.telemetry,
@@ -92,6 +95,7 @@ export async function createApp() {
       await app.streams.stop();
       await app.persistence.stop();
       await app.metrics.stop();
+      await app.explorer.stop();
       await wss.close();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await app.redis.close();

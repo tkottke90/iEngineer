@@ -1,66 +1,23 @@
 import { expect } from 'chai';
-import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import type { RequestHandler } from 'express';
 import { assert, restore, stub, type SinonStub } from 'sinon';
 import { TestTypes } from '../../test/helpers/test-types.js';
-import { error_middleware } from '../middleware/error_handler.js';
+import { callRouter, passUser, type RouterResult } from '../../test/helpers/router-harness.js';
 import { MetricError, type MetricRow } from '../types/metrics.js';
 import { createMetricsRouter } from './metrics.js';
 
 const ROW = { id: 5, name: 'Stint pace', definition: { shape: 'value' } } as unknown as MetricRow;
 
-interface Result {
-  status: number;
-  body: unknown;
-}
-
-const pass: RequestHandler = (_req, _res, next) => next();
-
-/**
- * Runs one request through the router with plain request/response objects (no network). An error the router passes
- * on goes through the real error_middleware, so the result is what a client would receive.
- */
-function call(
+/** Runs a request through the router with `metrics` as the service. */
+const call = (
   router: RequestHandler,
   metrics: Record<string, SinonStub>,
   method: string,
   url: string,
   init: { query?: Record<string, string>; body?: unknown } = {},
-): Promise<Result> {
-  return new Promise((resolve, reject) => {
-    const logger = { warn: stub(), error: stub() };
-    const res = {
-      statusCode: 200,
-      headersSent: false,
-      status(code: number) {
-        this.statusCode = code;
-        return this;
-      },
-      json(body: unknown) {
-        resolve({ status: this.statusCode, body });
-        return this;
-      },
-      end() {
-        resolve({ status: this.statusCode, body: undefined });
-        return this;
-      },
-    };
-    const req = {
-      method,
-      url,
-      originalUrl: url,
-      headers: {},
-      query: init.query ?? {},
-      body: init.body,
-      app: { metrics, logger },
-      logger,
-    };
-    const next: NextFunction = (err?: unknown) => {
-      if (err === undefined || err === 'route' || err === 'router') return reject(new Error(`no route for ${method} ${url}`));
-      error_middleware(err, req as unknown as Request, res as unknown as Response, () => reject(err));
-    };
-    router(req as unknown as Request, res as unknown as Response, next);
-  });
-}
+): Promise<RouterResult> => callRouter(router, { metrics }, method, url, init);
+
+const pass = passUser;
 
 describe('createMetricsRouter', () => {
   let metrics: Record<string, SinonStub>;
