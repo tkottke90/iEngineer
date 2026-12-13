@@ -1,6 +1,6 @@
 # Design: overlay serving on the server (overlays part 1 of 3)
 
-**Status:** Approved 2026-12-13; not yet implemented.
+**Status:** Implemented 2026-12-13 on `feat/overlay-serving`.
 **Origin:** the "Overlays" row of `Docs/plans/server-backend-feature-gap.md`. Overlays are split into three parts, each with its own spec and branch:
 
 1. **Serving** (this spec): the store, rendering, the context builder, the data feed, and the `/o/*` routes.
