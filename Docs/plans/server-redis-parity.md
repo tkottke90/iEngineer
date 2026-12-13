@@ -106,7 +106,7 @@ This depends on `SessionTracker` and `CarTracker`.
 These need an answer before the matching phase starts. A recommendation is given for each.
 
 1. **Client library.** Recommended: `ioredis`, as in the hub. The consumer, camera and checkpoint code then port with few changes, and `XAUTOCLAIM` and `duplicate()` work as they do now.
-2. **Race events and snapshot (use 5).** Recommended: do not port the `hub:events` publish, the ring or the `hub:race-state:*` snapshots. Serve race state and recent events from memory if the new frontend needs them. Porting them would keep Redis writes on the 15 Hz path that nothing reads.
+2. **Race events and snapshot (use 5).** *Reversed 2026-12-12: the analysis pipeline is ported faithfully, events and snapshot included (`Docs/plans/server-analysis-pipeline.md`).* Originally recommended: do not port the `hub:events` publish, the ring or the `hub:race-state:*` snapshots. Serve race state and recent events from memory if the new frontend needs them. Porting them would keep Redis writes on the 15 Hz path that nothing reads.
 3. **Dead endpoints.** Recommended: drop `/api/fuel-model` and `/api/tire-model`. If the frontend needs fuel and tire models, serve them from the in-memory models.
 4. **Where ingestion handlers live.** The Redis layer can be ported now, but its handlers drive the analysis pipeline, which has not moved. Recommended: port the pipeline in its own plan. Until then, `apps/server` gets a minimal handler set: decode, the one-client-at-a-time rule and the telemetry store. Camera validation and the dashboard need nothing more.
 5. **Running both servers against one Redis.** Both use the same group names and consumer name. A consumer group delivers each entry to only one consumer, so two servers sharing a group split the telemetry between them. Both would also read and write `hub:session-identity`. Recommended: the group and key prefix come from config (default `hub`), and an `apps/server` run next to the hub in development uses its own prefix. Only one server runs camera control at a time, because both would poll presence and could each answer the dashboard.
@@ -182,6 +182,8 @@ Each phase ends with `npm run typecheck && npm run lint && npm test` in `apps/se
 
 ### Phase 4: Recovery checkpoints
 
+Moved to `Docs/plans/server-analysis-pipeline.md` (Phases 2 and 5).
+
 Blocked on porting `SessionTracker` and `CarTracker` (decision 4).
 
 - Port `CheckpointStore` as it is, with keys built from `keyPrefix`.
@@ -189,6 +191,8 @@ Blocked on porting `SessionTracker` and `CarTracker` (decision 4).
 - Keep checkpoint writes fire-and-forget, at most every 5 s, off the 60 Hz path.
 
 ### Phase 5: Race events and snapshot
+
+Moved to `Docs/plans/server-analysis-pipeline.md` (Phase 2), which ports them.
 
 Only if decision 2 goes the other way. Port `publishEvent` and `writeKvSnapshot` with the same keys, TTLs and trim length, and keep them fire-and-forget. Otherwise there is nothing to build here: `apps/server` never writes `hub:events`, `hub:events:ring:*` or `hub:race-state:*`.
 
