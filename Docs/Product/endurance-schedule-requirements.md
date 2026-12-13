@@ -73,6 +73,8 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 ## 6. Preferences
 
 - PF1. Each member must be able to set and edit their own preferences at any time, including during the race.
+- PF6. Each member has one saved set of preferences, which they can set before any schedule exists.
+- PF7. When a member signs up to a schedule, the system copies their saved preferences into that schedule. Later edits to the saved set do not change the copy. A member can edit the copy for that schedule alone.
 - PF2. The preferences are a fixed set:
   - preferred turn length, in stints;
   - target number of stints across the race;
@@ -84,6 +86,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 
 ## 7. Signup
 
+- SU0. The spotter position is a planning aid. It lets the team see ahead of time who is committed and when they are expected to be available. It is not official, and a slot has at most one spotter.
 - SU1. While a schedule's status is Signup open, any member can claim the driver position and the spotter position of any slot. The two positions are claimed separately.
 - SU2. Claims are first come, first served. A claimed position cannot be claimed by someone else until it is released.
 - SU3. A member must be able to release a claim they hold. Because there are no permissions, any member can also release another member's claim. The release is recorded with who made it and when.
@@ -208,8 +211,4 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 
 ## 19. Open items
 
-1. **More than one spotter.** The spotter position of a slot is claimed first come, first served, so it holds one person. Should the plan still be able to hold several spotters on a slot by manual edit, as the team's spreadsheet sometimes does?
-2. **Preference scope.** Are a member's preferences kept per schedule, or carried from one schedule to the next?
-3. **Rule catalogue.** The five rules in RL2 are taken from earlier discussion. Confirm the list.
-4. **Signup alerts.** Should the system send a Discord alert when signup opens, or when open positions remain as it closes?
-5. **Fair-share formula.** It is taken as given. If it proves wrong against the game, it will be revisited in a later iteration.
+None. The fair-share formula is taken as given. If it proves wrong against the game, it will be revisited in a later iteration.
