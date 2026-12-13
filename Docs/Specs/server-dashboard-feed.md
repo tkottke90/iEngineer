@@ -1,6 +1,6 @@
 # Design: the dashboard feed on the server
 
-**Status:** Approved 2026-12-13; not yet implemented.
+**Status:** Implemented 2026-12-13 on `feat/dashboard-feed`.
 **Origin:** the "WebSocket channels" and "Live dashboard feed" rows of `Docs/plans/server-backend-feature-gap.md`.
 **Scope:** `apps/server` only, with no UI. This design also changes how sockets are identified, and makes logout close a user's sockets.
 **Contract:** `Docs/Specs/contracts/browser-feed.md`. `DashboardDTO` is in `packages/types/src/dashboard.ts` and is used unchanged.

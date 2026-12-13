@@ -175,7 +175,7 @@ Each phase ends with `npm run typecheck && npm run lint && npm test` in `apps/se
 - Fill in the `CameraEvents` router:
   - `camera:current` replies with `{ presences, lastCommand }`.
   - `camera:set` takes `{ carNumber, group, camera?, targetClientId? }`, validates it with zod at the boundary, awaits `switchCamera`, and replies with the `CameraActionResult`.
-  - The service's `onChange` (presence change, command result) broadcasts a `camera:status` event, so every dashboard sees the same state.
+  - The service's `onChange` (presence change, command result) broadcasts a `camera:status` event, so every dashboard sees the same state. *(Later replaced: camera changes now push the dashboard feed, `Docs/Specs/server-dashboard-feed.md`.)*
 - WebSocket handlers receive only `config` and `logger` today. Give `WSRequest` a way to reach app services (`app` or a service registry) and the authenticated user (decision 6).
 - Start the presence poll on startup and stop it on shutdown. Pending commands resolve as `timeout` on stop, as in the hub.
 - Run `npm run sim:camera-client` against the server, and check every outcome in the contract's table.

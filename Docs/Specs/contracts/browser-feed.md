@@ -46,3 +46,18 @@ The `switchCamera` server action (`POST /` with `{module: "src/pages/home", acti
 ## Static assets
 
 Files in `apps/hub-server/public/` (`/assets/*`, `/favicon.svg`) are copied to `dist/client` by `vite build` and served by the hub with content types from their extension. A missing `/assets/*` path returns 404. The JS bundle is served by the Node adapter under `/static/*`. There is no upload or user-managed asset feature.
+
+## Server transport (`apps/server`)
+
+`apps/server`, the hub's replacement, serves the same `DashboardDTO` over its WebSocket at `/ws` instead of hono-preact SSE (design: `Docs/Specs/server-dashboard-feed.md`). The snapshot, the publishing rules (200 ms coalescing, immediate boundary changes, 1 s heartbeat) and the in-memory-only loading are as above. Changes from the hub:
+
+- **Subscribing.** Send `{ "type": "dashboard:subscribe" }`.
+  - A signed-in socket receives `dashboard:subscribe:reply` with the current snapshot in `details`, then `dashboard:update` events with a full snapshot in `details` on every publish.
+  - Send `{ "type": "dashboard:unsubscribe" }` to stop.
+  - An anonymous socket receives `system:error:unauthorized` and is not subscribed. With authentication unconfigured, every socket is anonymous.
+- **One-off read.** `GET /api/v1/dashboard` returns the snapshot as JSON to a signed-in user, and 401 `{ "message": "Sign in required" }` otherwise, including when authentication is unconfigured.
+- **Logout.** Logging out (`/api/v1/auth/logout`) closes every socket of that user with close code **4001** (`Logged out`). A client should treat 4001 as signed out and not reconnect.
+- **Camera.**
+  - There is no `camera:status` broadcast: camera changes push the dashboard, whose `camera` panel carries presences and the last command.
+  - Switching the camera is the `camera:set` socket event (signed-in only). It replies with a `CameraActionResult` and uses the same outcomes as the hub's `switchCamera` action.
+  - `camera:current` answers one socket with the presences and last command.

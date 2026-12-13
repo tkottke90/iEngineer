@@ -12,8 +12,8 @@ The "Hub code" column counts lines in `apps/hub-server/src`, tests excluded, to 
 
 | Done | Feature | Backend work | Hub code | Depends on | Spec |
 |---|---|---|---|---|---|
-| [ ] | WebSocket channels | A subscribe and push layer over `WsServer` for the hub's live channels (`dashboard`, `explorer`) | `realtime/` (~60) | none | |
-| [ ] | Live dashboard feed | Build `DashboardDTO` and push it over a channel, throttled; add a GET for the first load | `dashboard/`, `pages/home.server.ts` (~310) | WebSocket channels | |
+| [x] | WebSocket channels | A subscribe and push layer over `WsServer` for the hub's live channels (`dashboard`, `explorer`) | `realtime/` (~60) | none | `Docs/Specs/server-dashboard-feed.md` |
+| [x] | Live dashboard feed | Build `DashboardDTO` and push it over a channel, throttled; add a GET for the first load | `dashboard/`, `pages/home.server.ts` (~310) | WebSocket channels | `Docs/Specs/server-dashboard-feed.md` |
 | [ ] | Multi-driver read queries | Port `cars/queries.ts`, the read side of the multi-driver tables (driving time per driver) | `cars/queries.ts` | none | |
 | [ ] | Configurable metrics | Definition validation, the query compiler, the evaluator on its own pool, built-ins, and the `/api/metrics` routes | `metrics/` (~1,400), plus the manage page's actions | Multi-driver read queries | |
 | [ ] | Session explorer feed | Background series cache and refresher, slicing, metric lines, a live push and a GET for a slice | `explorer/` (~1,290) | WebSocket channels, configurable metrics | |
