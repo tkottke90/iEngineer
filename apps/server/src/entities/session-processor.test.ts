@@ -2,7 +2,9 @@ import { expect } from 'chai';
 import {
   assert,
   createStubInstance,
+  match,
   restore,
+  spy,
   useFakeTimers,
   type SinonStubbedInstance,
 } from 'sinon';
@@ -754,6 +756,36 @@ describe('SessionProcessor', () => {
         '555:0',
         NOW,
       );
+    });
+
+    it(`should give the gap model the session frame's timestamp ${TestTypes.ORCHESTRATION}`, async () => {
+      const update = spy(gap, 'update');
+
+      await proc.onSessionFrame(twoCars({ ts: 4242 }), null);
+
+      assert.calledOnceWithExactly(update, match.object, 4242);
+    });
+
+    it(`should drop a battle from the signals once another car is between the pair ${TestTypes.ORCHESTRATION}`, async () => {
+      const threeCars = (p: Partial<SessionFrame>) =>
+        sessionFrame({
+          ts: 1,
+          carIdxLapCompleted: [5, 5, 5],
+          carIdxOnPitRoad: [false, false, false],
+          carIdxTireCompound: [0, 0, 0],
+          ...p,
+        });
+      await proc.onSessionFrame(threeCars({ carIdxPosition: [1, 2, 3], carIdxF2Time: [0, 0.5, 10] }), null);
+
+      await proc.onSessionFrame(
+        threeCars({ ts: 2, carIdxPosition: [1, 3, 2], carIdxF2Time: [0, 0.6, 0.3] }),
+        null,
+      );
+
+      expect(race.getSnapshot().signals.activeBattles).to.have.deep.members([
+        { leadCarIdx: 0, trailCarIdx: 2 },
+        { leadCarIdx: 2, trailCarIdx: 1 },
+      ]);
     });
 
     it(`should publish hero:pit_window_open once when the window opens ${TestTypes.ORCHESTRATION}`, async () => {

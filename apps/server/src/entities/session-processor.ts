@@ -270,11 +270,7 @@ export class SessionProcessor {
 
     // Gaps / battles.
     const current = this.race.getSnapshot();
-    const heroEst = playerCarIdx !== null ? frame.carIdxEstTime[playerCarIdx] : undefined;
-    const gapResult = this.gapModel.update(current.field, {
-      ...current.session!,
-      estimatedLapTime: heroEst ?? 90,
-    } as never);
+    const gapResult = this.gapModel.update(current.field, frame.ts);
     this.race.updateSignals({
       activeBattles: this.gapModel
         .getEntries()
