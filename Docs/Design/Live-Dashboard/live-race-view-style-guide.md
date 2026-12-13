@@ -89,17 +89,29 @@ The grid is fluid. There are three breakpoints, and the content order on a phone
 
 | Viewport | Layout |
 |---|---|
-| Phone, under 700 px | One column. Maximum width 520 px, centred. |
+| Phone, under 700 px | One column. Maximum width 520 px, centred. The track map is the full column width. |
 | Tablet, 700 to 1099 px | Two columns, maximum width 900 px. The car card and the next-stop cards share a row. Warnings and the repair confirmation run full width. Below them, the timeline is on the left and fair share and alerts are stacked on the right. |
 | Desktop, 1100 px and up | Three columns: 340 px, flexible, 340 px. Maximum width 1400 px. Left: car card, next cards, repair confirmation, warnings. Middle: timeline. Right: fair share, alerts. Every card fills its column's width. |
 
-Order of cards on a phone, top to bottom: title and scenario switch, clocks, car or pit card, next stop and next driver, repair confirmation (when relevant), warnings, timeline, fair share, alerts.
+Order of cards on a phone, top to bottom: title and scenario switch, track map, clocks, car or pit card, next stop and next driver, repair confirmation (when relevant), warnings, timeline, fair share, alerts.
 
 ## 4. Components
 
 ### Card
 
 Surface `--surface`, 1 px `--border`, 14 px radius, 14 px padding. Every card has an uppercase label as its heading.
+
+### Track map
+
+The first card under the title, full width at every breakpoint. It sits above the clocks.
+
+- **Shape:** the map itself is a 16:9 landscape rectangle. On a phone it fills the card. On wider screens it is capped at 675 × 380 px and centred, so it does not push the rest of the view down. The card stays full width.
+- **Card:** `#12161c` fill (a step darker than other cards), no padding. A label (the track name) sits at the top left and the lap and location at the top right, both in the standard label and caption styles.
+- **Track:** a 16 px stroke in `#303a4a` with a dotted 2 px centre line in `#56647c`. The pit lane is a 5 px stroke in `--border-strong` alongside the front straight. A white bar marks start and finish, with a caption in `--muted` beside it.
+- **Car markers:** our car is a rounded chip with its initials, filled with `--accent` and a 3 px soft halo. Other cars are 9 px grey dots (`#6b7686`) with a dark outline.
+- **In the pits:** our marker turns `--repair`, with a red halo, and moves onto the pit lane.
+- **Text:** captions over the map are HTML, not drawn inside the picture, so they stay at 12 px at every size.
+- **Outline:** the Daytona road course drawing is a hand-made schematic of the layout and is not to scale. Real positions are placed along the outline from each car's fraction of a lap.
 
 ### Clocks card
 
