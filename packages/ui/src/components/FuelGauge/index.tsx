@@ -4,9 +4,19 @@ interface FuelGaugeProps {
   model: FuelModel;
 }
 
+const UNKNOWN = '—';
+
+function fixed(value: number | null, digits: number): string {
+  return value === null ? UNKNOWN : value.toFixed(digits);
+}
+
 export function FuelGauge({ model }: FuelGaugeProps) {
-  const pct = Math.min(100, Math.max(0, (model.fuelRemaining / model.fuelToFinish) * 100));
-  const isDeficit = model.fuelDeficit > 0;
+  const { fuelRemaining, fuelToFinish, fuelDeficit } = model;
+  const pct =
+    fuelRemaining !== null && fuelToFinish !== null
+      ? Math.min(100, Math.max(0, (fuelRemaining / fuelToFinish) * 100))
+      : 0;
+  const isDeficit = fuelDeficit !== null && fuelDeficit > 0;
 
   return (
     <div class="fuel-gauge">
@@ -14,10 +24,10 @@ export function FuelGauge({ model }: FuelGaugeProps) {
         <div class="fuel-fill" style={{ width: `${pct}%` }} />
       </div>
       <div class="fuel-stats">
-        <span>{model.fuelRemaining.toFixed(1)}L remaining</span>
-        <span>{model.burnRatePerLap.toFixed(3)}L/lap</span>
-        <span>{model.lapsRemaining != null ? model.lapsRemaining.toFixed(1) : '—'} laps</span>
-        {isDeficit && <span class="deficit">+{model.fuelDeficit.toFixed(2)}L needed</span>}
+        <span>{fixed(fuelRemaining, 1)}L remaining</span>
+        <span>{fixed(model.burnRatePerLap, 3)}L/lap</span>
+        <span>{fixed(model.lapsRemaining, 1)} laps</span>
+        {isDeficit && <span class="deficit">+{fuelDeficit.toFixed(2)}L needed</span>}
       </div>
       <div class="fuel-meta">
         <span class={`confidence-${model.confidenceLevel}`}>{model.confidenceLevel}</span>

@@ -95,7 +95,7 @@ export class SessionProcessor {
     const tire = this.tireModel.getSnapshot();
     // Pit window: fuel is sufficient to finish AND tyres have aged/degraded.
     const pitWindowOpen =
-      fuel.fuelDeficit <= 0 && (tire.degradationSignal !== 'nominal' || tire.lapAge > 5);
+      (fuel.fuelDeficit ?? 0) <= 0 && (tire.degradationSignal !== 'nominal' || tire.lapAge > 5);
     return { pitWindowOpen };
   }
 

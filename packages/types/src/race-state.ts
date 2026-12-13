@@ -83,19 +83,19 @@ export interface CarState {
 }
 
 export interface HeroState extends CarState {
-  fuelLevel: number;
-  fuelUsePerHour: number;
-  brake: number;
-  throttle: number;
-  latAccel: number;
-  longAccel: number;
-  speed: number;
-  gear: number;
-  waterTemp: number;
-  oilTemp: number;
-  incidentCount: number;
-  lapDeltaToBest: number;
-  lapCurrentTime: number;
+  fuelLevel: number | null;
+  fuelUsePerHour: number | null;
+  brake: number | null;
+  throttle: number | null;
+  latAccel: number | null;
+  longAccel: number | null;
+  speed: number | null;
+  gear: number | null;
+  waterTemp: number | null;
+  oilTemp: number | null;
+  incidentCount: number | null;
+  lapDeltaToBest: number | null;
+  lapCurrentTime: number | null;
 }
 
 export interface ActiveBattle {

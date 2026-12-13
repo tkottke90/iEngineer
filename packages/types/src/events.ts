@@ -28,8 +28,8 @@ export type EventType =
 export interface RaceEvent {
   type: EventType;
   sessionId: string;
-  sessionTime: number;
-  lapNumber: number;
-  lapDistPct: number;
+  sessionTime: number | null;
+  lapNumber: number | null;
+  lapDistPct: number | null;
   payload: Record<string, unknown>;
 }

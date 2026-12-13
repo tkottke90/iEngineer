@@ -94,9 +94,12 @@ export class SessionProcessor {
   evaluatePitWindow(): { pitWindowOpen: boolean } {
     const fuel = this.fuelModel.getSnapshot();
     const tire = this.tireModel.getSnapshot();
-    // Pit window: fuel is sufficient to finish AND tyres have aged/degraded.
+    // Pit window: fuel is sufficient to finish AND tyres have aged/degraded. An unknown deficit keeps it closed
+    // (`null <= 0` is true in JS).
     const pitWindowOpen =
-      fuel.fuelDeficit <= 0 && (tire.degradationSignal !== 'nominal' || tire.lapAge > 5);
+      fuel.fuelDeficit !== null &&
+      fuel.fuelDeficit <= 0 &&
+      (tire.degradationSignal !== 'nominal' || tire.lapAge > 5);
     return { pitWindowOpen };
   }
 
