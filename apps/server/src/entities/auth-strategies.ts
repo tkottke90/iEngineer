@@ -3,9 +3,15 @@ import cookieParser from 'cookie-parser';
 import cookieSession from 'cookie-session';
 import { Application, CookieOptions, Request, Response } from 'express';
 import * as client from 'openid-client';
-import { Strategy as OidcStrategy, VerifyFunctionWithRequest } from 'openid-client/passport';
+import {
+  type AuthenticateOptions,
+  Strategy as OidcStrategy,
+  type VerifyFunctionWithRequest
+} from 'openid-client/passport';
 import passport from 'passport';
 import { Strategy as CookieStrategy } from 'passport-cookie';
+import type { UserDao } from '../dao/users.dao.js';
+import { displayNameOf, toUserDTO, UserClaimsSchema, type UserDTO } from '../dto/users.dto.js';
 import { AuthConfigSchema } from '../types/config.js';
 
 // The auth handlers authenticate against these names; openid-client would otherwise name its strategy after the issuer host.
@@ -27,7 +33,7 @@ const REFRESH_REUSE_WINDOW_MS = 30 * 1000;
 const BASE_SCOPE = 'openid profile email';
 
 type Logger = Application['logger'];
-type VerifiedCallback = (error: unknown, user?: client.UserInfoResponse | false) => void;
+type VerifiedCallback = (error: unknown, user?: UserDTO | false) => void;
 /** Exchanges the request's refresh token cookie for new tokens; resolves to the new access token, or false if there is no session. */
 type SessionRefresher = (req: Request) => Promise<string | false>;
 
@@ -43,11 +49,12 @@ let activeAuth: ActiveAuth | undefined;
 
 export async function setupAuth(app: Application) {
   const config = app.config.getSection('auth', AuthConfigSchema);
+  const logger = app.logger.createChildLogger('Auth');
 
   if (!config.open_id_config) {
     const { secret: _secret, ...rest } = config;
 
-    app.logger.warn('No Authentication Setup - Check config file [auth.open_id_config]', {
+    logger.warn('No Authentication Setup - Check config file [auth.open_id_config]', {
       config: rest
     });
 
@@ -63,13 +70,13 @@ export async function setupAuth(app: Application) {
   const options: client.DiscoveryRequestOptions = {};
 
   if (discoveryUrl.protocol === 'http:') {
-    app.logger.warn('OIDC provider is served over plain HTTP; only use this on a trusted network', {
+    logger.warn('OIDC provider is served over plain HTTP; only use this on a trusted network', {
       url: discoveryUrl.href
     });
     options.execute = [client.allowInsecureRequests];
   }
 
-  app.logger.debug('Loading OIDC configuration', { url: discoveryUrl.href });
+  logger.debug('Loading OIDC configuration', { url: discoveryUrl.href });
   const oidcConfig = await client.discovery(discoveryUrl, config.client, config.secret, undefined, options);
 
   const cookieOptions: CookieOptions = {
@@ -111,8 +118,8 @@ export async function setupAuth(app: Application) {
 
   app.use(passport.initialize());
 
-  setupOidcStrategy(oidcConfig, config.callbackUrl, cookieOptions, app.logger);
-  setupCookieStrategy(oidcConfig, cookieOptions, refreshSession, app.logger);
+  setupOidcStrategy(oidcConfig, config.callbackUrl, cookieOptions, app.dao.users, app.logger);
+  setupCookieStrategy(oidcConfig, cookieOptions, refreshSession, app.dao.users, app.logger);
 
   activeAuth = {
     oidcConfig,
@@ -121,7 +128,7 @@ export async function setupAuth(app: Application) {
     logger: app.logger
   };
 
-  app.logger.debug('Auth Setup Complete', { issuer: oidcConfig.serverMetadata().issuer });
+  logger.debug('Auth Setup Complete', { issuer: oidcConfig.serverMetadata().issuer });
 }
 
 /**
@@ -152,10 +159,25 @@ export async function endSession(req: Request, res: Response): Promise<string> {
   return client.buildEndSessionUrl(oidcConfig, { post_logout_redirect_uri: postLogoutRedirectUrl }).href;
 }
 
+/**
+ * Always sends a `state`. openid-client omits it when the provider supports PKCE, but Authentik then returns an empty
+ * `state=` on the callback, which openid-client rejects as unexpected. With a state sent, the strategy stores it in the
+ * login session and checks that the callback echoes it.
+ */
+class StatefulOidcStrategy extends OidcStrategy {
+  override authorizationRequestParams<TOptions extends AuthenticateOptions>(req: Request, options: TOptions) {
+    const params = new URLSearchParams(super.authorizationRequestParams(req, options));
+    params.set('state', client.randomState());
+
+    return params;
+  }
+}
+
 function setupOidcStrategy(
   oidcConfig: client.Configuration,
   callbackUrl: string,
   cookieOptions: CookieOptions,
+  users: UserDao,
   logger: Logger
 ) {
   // Most providers only issue a refresh token when offline_access is requested.
@@ -163,26 +185,34 @@ function setupOidcStrategy(
     ? `${BASE_SCOPE} offline_access`
     : BASE_SCOPE;
 
-  const verify: VerifyFunctionWithRequest = (req, tokens, verified) => {
+  const verify: VerifyFunctionWithRequest = async (req, tokens, verified) => {
     // claims() is undefined only when the token response carried no ID token, which the `openid` scope prevents.
-    const claims = tokens.claims();
+    const idToken = tokens.claims();
 
-    if (!claims) {
+    if (!idToken) {
       return verified(new Error('Token response did not include an ID token'));
     }
 
     if (!tokens.refresh_token) {
       logger.warn('OIDC provider did not issue a refresh token; the session ends when the access token expires', {
-        sub: claims.sub
+        sub: idToken.sub
       });
     }
 
-    writeTokenCookies(req.res!, tokens, cookieOptions);
-    verified(null, claims);
+    try {
+      const user = await loadUser(users, idToken);
+
+      // Written only once the user is loaded, so a failed login leaves no session behind.
+      writeTokenCookies(req.res!, tokens, cookieOptions);
+      verified(null, user);
+    } catch (err) {
+      logger.error('Failed to load the user for a login', { error: err, sub: idToken.sub });
+      verified(err instanceof Error ? err : new Error('Failed to load the user', { cause: err }));
+    }
   };
 
   passport.use(
-    new OidcStrategy(
+    new StatefulOidcStrategy(
       {
         name: OIDC_STRATEGY_NAME,
         config: oidcConfig,
@@ -199,6 +229,7 @@ function setupCookieStrategy(
   oidcConfig: client.Configuration,
   cookieOptions: CookieOptions,
   refreshSession: SessionRefresher,
+  users: UserDao,
   logger: Logger
 ) {
   async function resolveUser(req: Request, accessToken: string): Promise<client.UserInfoResponse | false> {
@@ -222,15 +253,17 @@ function setupCookieStrategy(
       { cookieName: ACCESS_TOKEN_COOKIE, passReqToCallback: true },
       async (req: Request, accessToken: string, done: VerifiedCallback) => {
         try {
-          const user = await resolveUser(req, accessToken);
+          const userInfo = await resolveUser(req, accessToken);
 
-          if (!user) {
+          if (!userInfo) {
             clearTokenCookies(req.res!, cookieOptions);
+            return done(null, false);
           }
 
-          done(null, user);
+          // Also creates the user here, not only at login: a session that predates the user's record is still valid.
+          done(null, await loadUser(users, userInfo));
         } catch (err) {
-          logger.error('Failed to resolve the session with the OIDC provider', { error: err });
+          logger.error('Failed to resolve the session', { error: err });
           done(err);
         }
       }
@@ -309,6 +342,17 @@ function writeTokenCookies(res: Response, tokens: client.TokenEndpointResponse, 
 function clearTokenCookies(res: Response, cookieOptions: CookieOptions) {
   res.clearCookie(ACCESS_TOKEN_COOKIE, cookieOptions);
   res.clearCookie(REFRESH_TOKEN_COOKIE, cookieOptions);
+}
+
+/**
+ * Validates the provider's claims and joins them with the user's record, creating the record on first sight. Only the
+ * subject and an initial display name are stored; every other claim is read fresh from the provider each time.
+ */
+async function loadUser(users: UserDao, rawClaims: unknown): Promise<UserDTO> {
+  const claims = UserClaimsSchema.parse(rawClaims);
+  const user = await users.findOrCreateBySub(claims.sub, displayNameOf(claims) ?? '');
+
+  return toUserDTO(user, claims);
 }
 
 /** HTTP status of a provider response that rejected a request, if the error carries one. */

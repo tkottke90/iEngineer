@@ -11,6 +11,7 @@ import cookieParser from 'cookie-parser';
 import { setupAuth } from './entities/auth-strategies.js';
 import { setupDatabase } from './database.js';
 import { setupDao } from './dao/index.js';
+import { config } from 'dotenv';
 
 const APP_NAME = 'iEngineer-Server';
 
@@ -64,6 +65,8 @@ export async function createApp() {
  * @param app
  */
 function setupConfig(app: Application) {
+  config();
+
   app.config = loadConfig({
     appName: APP_NAME,
     schema: ConfigSchema,

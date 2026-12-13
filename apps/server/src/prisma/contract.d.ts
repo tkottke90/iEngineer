@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'f755e7e01f4f1ee963db2d05bdc5ac4d052dcf31d56c3b2cb983ce167300c308'>;
+  StorageHashBase<'6d1c8fb9f406c8b83c5485d4bc15d9646969c3f492d6ff14bbc9008914979aa8'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -1653,7 +1653,7 @@ type ContractBase = Omit<
                 readonly iracing_id: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
+                  readonly nullable: true;
                   readonly many: false;
                 };
                 readonly sub: {
@@ -2725,7 +2725,7 @@ type ContractBase = Omit<
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
               readonly iracing_id: {
-                readonly nullable: false;
+                readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly sub: {

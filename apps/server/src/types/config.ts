@@ -17,7 +17,7 @@ export const AuthConfigSchema = z.object({
 }).default({
   client: '',
   secret: '',
-  callbackUrl: 'http://localhost:3000/api/auth/code'
+  callbackUrl: 'http://localhost:3000/api/v1/auth/code'
 });
 
 export const DatabaseConfigSchema = z.object({
@@ -26,10 +26,10 @@ export const DatabaseConfigSchema = z.object({
   username: z.string(),
   password: z.string()
 }).default({
-  url: 'localhost:5432',
+  url: 'postgres://localhost:5432',
   name: 'iracing_engineer',
-  username: '$DB_USERNAME',
-  password: '$DB_PASSWORD',
+  username: '${DATABASE_USERNAME}',
+  password: '${DATABASE_PASSWORD}',
 })
 
 export const LoggerConfig = LoggerConfigSchema.default({

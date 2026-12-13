@@ -1,0 +1,59 @@
+import { z } from 'zod';
+import type { User } from '../dao/users.dao.js';
+import { IdTokenClaimsSchema } from '../types/auth.js';
+
+/** The identity claims a user is built from. The ID token (at login) and the userinfo response (per request) both carry them. */
+export const UserClaimsSchema = IdTokenClaimsSchema.pick({
+  sub: true,
+  email: true,
+  email_verified: true,
+  name: true,
+  preferred_username: true,
+  roles: true,
+  groups: true,
+});
+
+export type UserClaims = z.infer<typeof UserClaimsSchema>;
+
+/**
+ * A user as the API presents it. Identity comes from the OIDC claims, which are the source of truth and are never
+ * stored; the database supplies only what the app owns.
+ */
+export const UserDTOSchema = z.object({
+  id: z.number(),
+  sub: z.string(),
+  displayName: z.string(),
+  username: z.string().nullable(),
+  email: z.email().nullable(),
+  emailVerified: z.boolean(),
+  roles: z.array(z.string()),
+  groups: z.array(z.string()),
+  iracingId: z.string().nullable(),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+});
+
+export type UserDTO = z.infer<typeof UserDTOSchema>;
+
+/** The name to show for the user: the `name` claim, else `preferred_username`. */
+export function displayNameOf(claims: UserClaims): string | undefined {
+  return claims.name || claims.preferred_username || undefined;
+}
+
+/** Joins the user's record with their current claims. `user` must be the record for `claims.sub`. */
+export function toUserDTO(user: User, claims: UserClaims): UserDTO {
+  return {
+    id: user.id,
+    sub: claims.sub,
+    // The stored name only covers a token that carries neither name claim.
+    displayName: displayNameOf(claims) ?? user.displayName,
+    username: claims.preferred_username ?? null,
+    email: claims.email ?? null,
+    emailVerified: claims.email_verified ?? false,
+    roles: claims.roles,
+    groups: claims.groups,
+    iracingId: user.iracing_id,
+    createdAt: user.createdAt,
+    updatedAt: user.updatedAt,
+  };
+}

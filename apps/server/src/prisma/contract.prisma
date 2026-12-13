@@ -237,7 +237,7 @@ model Users {
   id          Int                    @id @default(autoincrement())
   displayName String                 @default("")
   sub         String                 @unique
-  iracing_id  String                 @unique
+  iracing_id  String?                @unique
 
   createdAt   DateTime(precision: 6) @default(now()) @map("created_at")
   updatedAt   DateTime(precision: 6) @default(now()) @map("updated_at") @onUpdate(now())

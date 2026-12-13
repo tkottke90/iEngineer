@@ -1718,7 +1718,7 @@
                 }
               },
               "iracing_id": {
-                "nullable": false,
+                "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
@@ -2987,7 +2987,7 @@
                 "iracing_id": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
-                  "nullable": false
+                  "nullable": true
                 },
                 "sub": {
                   "codecId": "pg/text@1",
@@ -3033,7 +3033,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "f755e7e01f4f1ee963db2d05bdc5ac4d052dcf31d56c3b2cb983ce167300c308"
+    "storageHash": "6d1c8fb9f406c8b83c5485d4bc15d9646969c3f492d6ff14bbc9008914979aa8"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

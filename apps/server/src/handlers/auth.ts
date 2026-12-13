@@ -1,6 +1,6 @@
 import { Response, Router, Request } from "express";
 import passport from "passport";
-import { endSession, OIDC_STRATEGY_NAME } from "../entities/auth-strategies.js";
+import { COOKIE_STRATEGY_NAME, endSession, OIDC_STRATEGY_NAME } from "../entities/auth-strategies.js";
 
 
 export const AuthRouter = Router();
@@ -13,14 +13,17 @@ AuthRouter.get('/logout', async (req: Request, res: Response) => {
 
 AuthRouter.get(
   '/code',
-  passport.authenticate(OIDC_STRATEGY_NAME, { session: false, failureRedirect: '/login', failureMessage: true }),
+  passport.authenticate(OIDC_STRATEGY_NAME, { session: false, failureRedirect: '/?login=failed' }),
   function(req: Request, res: Response) {
     res.redirect('/')
   }
 )
 
-AuthRouter.get('/me', (req: Request, res: Response) => {
-  
-
-
-});
+// passport responds 401 itself when there is no valid session.
+AuthRouter.get(
+  '/me',
+  passport.authenticate(COOKIE_STRATEGY_NAME, { session: false }),
+  (req: Request, res: Response) => {
+    res.json(req.user);
+  }
+);

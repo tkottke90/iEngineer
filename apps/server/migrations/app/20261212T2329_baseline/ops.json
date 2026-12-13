@@ -1,0 +1,1487 @@
+[
+  {
+    "id": "schema.public",
+    "label": "Create schema \"public\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Create schema \"public\"",
+        "sql": "CREATE SCHEMA IF NOT EXISTS \"public\"",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "table._migrations",
+    "label": "Create table \"_migrations\"",
+    "summary": "Creates table \"_migrations\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "_migrations"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"_migrations\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"_migrations\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"_migrations\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"_migrations\"",
+        "sql": "CREATE TABLE \"public\".\"_migrations\" (\n  \"applied_at\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  \"filename\" text NOT NULL,\n  CONSTRAINT \"_migrations_pkey\" PRIMARY KEY (\"filename\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"_migrations\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"_migrations\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"_migrations\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.car_incidents",
+    "label": "Create table \"car_incidents\"",
+    "summary": "Creates table \"car_incidents\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "car_incidents"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"car_incidents\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"car_incidents\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"car_incidents\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"car_incidents\"",
+        "sql": "CREATE TABLE \"public\".\"car_incidents\" (\n  \"car_idx\" int4 NOT NULL,\n  \"delta\" int4 NOT NULL,\n  \"driver_id\" text,\n  \"lap\" int4,\n  \"session_key\" text NOT NULL,\n  \"source\" text NOT NULL,\n  \"ts\" timestamptz(6) NOT NULL,\n  CONSTRAINT \"car_incidents_pkey\" PRIMARY KEY (\"session_key\", \"car_idx\", \"ts\", \"source\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"car_incidents\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"car_incidents\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"car_incidents\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.car_occupancy",
+    "label": "Create table \"car_occupancy\"",
+    "summary": "Creates table \"car_occupancy\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "car_occupancy"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"car_occupancy\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"car_occupancy\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"car_occupancy\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"car_occupancy\"",
+        "sql": "CREATE TABLE \"public\".\"car_occupancy\" (\n  \"car_idx\" int4 NOT NULL,\n  \"driver_id\" text,\n  \"driver_name\" text,\n  \"ended_at\" timestamptz(6),\n  \"mid_stint\" bool DEFAULT false NOT NULL,\n  \"session_key\" text NOT NULL,\n  \"started_at\" timestamptz(6) NOT NULL,\n  CONSTRAINT \"car_occupancy_pkey\" PRIMARY KEY (\"session_key\", \"car_idx\", \"started_at\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"car_occupancy\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"car_occupancy\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"car_occupancy\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.car_samples",
+    "label": "Create table \"car_samples\"",
+    "summary": "Creates table \"car_samples\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "car_samples"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"car_samples\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"car_samples\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"car_samples\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"car_samples\"",
+        "sql": "CREATE TABLE \"public\".\"car_samples\" (\n  \"car_idx\" int4 NOT NULL,\n  \"class_position\" int2,\n  \"driver_id\" text,\n  \"gap_to_leader\" float4,\n  \"lap\" int4,\n  \"lap_dist_pct\" float4,\n  \"on_pit_road\" bool,\n  \"position\" int2,\n  \"session_key\" text NOT NULL,\n  \"track_surface\" int2,\n  \"ts\" timestamptz(6) NOT NULL,\n  CONSTRAINT \"car_samples_pkey\" PRIMARY KEY (\"session_key\", \"car_idx\", \"ts\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"car_samples\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"car_samples\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"car_samples\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.laps",
+    "label": "Create table \"laps\"",
+    "summary": "Creates table \"laps\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "laps"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"laps\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"laps\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"laps\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"laps\"",
+        "sql": "CREATE TABLE \"public\".\"laps\" (\n  \"car_idx\" int4 NOT NULL,\n  \"completed_at\" timestamptz(6) NOT NULL,\n  \"driver_id\" text,\n  \"exclusions\" text[] DEFAULT '{}' NOT NULL,\n  \"fuel_end\" float4,\n  \"fuel_start\" float4,\n  \"fuel_used\" float4,\n  \"lap\" int4 NOT NULL,\n  \"lap_time\" float8,\n  \"session_key\" text NOT NULL,\n  \"valid_for_fuel\" bool NOT NULL,\n  \"valid_for_pace\" bool NOT NULL,\n  CONSTRAINT \"laps_pkey\" PRIMARY KEY (\"session_key\", \"car_idx\", \"lap\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"laps\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"laps\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"laps\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.metrics",
+    "label": "Create table \"metrics\"",
+    "summary": "Creates table \"metrics\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "metrics"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"metrics\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"metrics\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"metrics\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"metrics\"",
+        "sql": "CREATE TABLE \"public\".\"metrics\" (\n  \"builtin\" bool DEFAULT false NOT NULL,\n  \"created_at\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  \"definition\" jsonb NOT NULL,\n  \"description\" text,\n  \"exposed\" bool DEFAULT false NOT NULL,\n  \"id\" BIGSERIAL NOT NULL,\n  \"name\" text NOT NULL,\n  \"slug\" text,\n  \"updated_at\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  CONSTRAINT \"metrics_pkey\" PRIMARY KEY (\"id\"),\n  CONSTRAINT \"metrics_slug_format\" CHECK (((slug IS NULL) OR (slug ~ '^[a-z][a-z0-9_]{0,39}$'::text)))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"metrics\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"metrics\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"metrics\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.overlay_files",
+    "label": "Create table \"overlay_files\"",
+    "summary": "Creates table \"overlay_files\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "overlay_files"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"overlay_files\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_files\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"overlay_files\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"overlay_files\"",
+        "sql": "CREATE TABLE \"public\".\"overlay_files\" (\n  \"content\" bytea NOT NULL,\n  \"content_type\" text NOT NULL,\n  \"etag\" text NOT NULL,\n  \"overlay_id\" int8 NOT NULL,\n  \"path\" text NOT NULL,\n  \"size\" int4 NOT NULL,\n  \"updated_at\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  CONSTRAINT \"overlay_files_pkey\" PRIMARY KEY (\"overlay_id\", \"path\"),\n  CONSTRAINT \"overlay_files_path_check\" CHECK ((path ~ '^[A-Za-z0-9-][A-Za-z0-9._-]*(/[A-Za-z0-9-][A-Za-z0-9._-]*)*$'::text))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"overlay_files\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_files\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"overlay_files\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.overlay_style_files",
+    "label": "Create table \"overlay_style_files\"",
+    "summary": "Creates table \"overlay_style_files\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "overlay_style_files"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"overlay_style_files\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_style_files\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"overlay_style_files\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"overlay_style_files\"",
+        "sql": "CREATE TABLE \"public\".\"overlay_style_files\" (\n  \"content\" bytea NOT NULL,\n  \"content_type\" text NOT NULL,\n  \"etag\" text NOT NULL,\n  \"path\" text NOT NULL,\n  \"size\" int4 NOT NULL,\n  \"style_id\" int8 NOT NULL,\n  \"updated_at\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  CONSTRAINT \"overlay_style_files_pkey\" PRIMARY KEY (\"style_id\", \"path\"),\n  CONSTRAINT \"overlay_style_files_path_check\" CHECK ((path ~ '^[A-Za-z0-9-][A-Za-z0-9._-]*(/[A-Za-z0-9-][A-Za-z0-9._-]*)*$'::text))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"overlay_style_files\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_style_files\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"overlay_style_files\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.overlay_styles",
+    "label": "Create table \"overlay_styles\"",
+    "summary": "Creates table \"overlay_styles\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "overlay_styles"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"overlay_styles\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_styles\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"overlay_styles\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"overlay_styles\"",
+        "sql": "CREATE TABLE \"public\".\"overlay_styles\" (\n  \"created_at\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  \"id\" BIGSERIAL NOT NULL,\n  \"name\" text NOT NULL,\n  \"slug\" text NOT NULL,\n  \"updated_at\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  CONSTRAINT \"overlay_styles_pkey\" PRIMARY KEY (\"id\"),\n  CONSTRAINT \"overlay_styles_slug_check\" CHECK ((slug ~ '^[a-z0-9][a-z0-9-]{0,62}$'::text))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"overlay_styles\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_styles\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"overlay_styles\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.overlays",
+    "label": "Create table \"overlays\"",
+    "summary": "Creates table \"overlays\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "overlays"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"overlays\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"overlays\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"overlays\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"overlays\"",
+        "sql": "CREATE TABLE \"public\".\"overlays\" (\n  \"created_at\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  \"height\" int4,\n  \"id\" BIGSERIAL NOT NULL,\n  \"live\" bool DEFAULT true NOT NULL,\n  \"name\" text NOT NULL,\n  \"poll_ms\" int4 DEFAULT 1000 NOT NULL,\n  \"slug\" text NOT NULL,\n  \"style_id\" int8,\n  \"updated_at\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  \"width\" int4,\n  CONSTRAINT \"overlays_pkey\" PRIMARY KEY (\"id\"),\n  CONSTRAINT \"overlays_height_check\" CHECK (((height >= 1) AND (height <= 4320))),\n  CONSTRAINT \"overlays_poll_ms_check\" CHECK ((poll_ms >= 250)),\n  CONSTRAINT \"overlays_slug_check\" CHECK ((slug ~ '^[a-z0-9][a-z0-9-]{0,62}$'::text)),\n  CONSTRAINT \"overlays_width_check\" CHECK (((width >= 1) AND (width <= 7680)))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"overlays\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"overlays\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"overlays\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.pit_stops",
+    "label": "Create table \"pit_stops\"",
+    "summary": "Creates table \"pit_stops\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "pit_stops"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"pit_stops\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pit_stops\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"pit_stops\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"pit_stops\"",
+        "sql": "CREATE TABLE \"public\".\"pit_stops\" (\n  \"car_idx\" int4 NOT NULL,\n  \"driver_id\" text,\n  \"duration_s\" float4 NOT NULL,\n  \"entered_at\" timestamptz(6) NOT NULL,\n  \"exited_at\" timestamptz(6) NOT NULL,\n  \"fuel_added\" float4,\n  \"fuel_after\" float4,\n  \"fuel_before\" float4,\n  \"id\" BIGSERIAL NOT NULL,\n  \"lap\" int4 NOT NULL,\n  \"opt_repair_left_at_entry\" float4,\n  \"repair_left_at_entry\" float4,\n  \"serviced\" bool,\n  \"session_key\" text NOT NULL,\n  CONSTRAINT \"pit_stops_pkey\" PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"pit_stops\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"pit_stops\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"pit_stops\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.session_cars",
+    "label": "Create table \"session_cars\"",
+    "summary": "Creates table \"session_cars\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "session_cars"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"session_cars\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"session_cars\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"session_cars\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"session_cars\"",
+        "sql": "CREATE TABLE \"public\".\"session_cars\" (\n  \"car_class_id\" int4,\n  \"car_class_name\" text,\n  \"car_idx\" int4 NOT NULL,\n  \"car_number\" text,\n  \"session_key\" text NOT NULL,\n  \"team_name\" text,\n  CONSTRAINT \"session_cars_pkey\" PRIMARY KEY (\"session_key\", \"car_idx\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"session_cars\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"session_cars\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"session_cars\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.sessions",
+    "label": "Create table \"sessions\"",
+    "summary": "Creates table \"sessions\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "sessions"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"sessions\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"sessions\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"sessions\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"sessions\"",
+        "sql": "CREATE TABLE \"public\".\"sessions\" (\n  \"car_name\" text,\n  \"ended_at\" timestamptz(6),\n  \"session_id\" int8,\n  \"session_key\" text NOT NULL,\n  \"session_num\" int4,\n  \"session_type\" text,\n  \"started_at\" timestamptz(6) NOT NULL,\n  \"sub_session_id\" int8,\n  \"track_name\" text,\n  CONSTRAINT \"sessions_pkey\" PRIMARY KEY (\"session_key\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"sessions\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"sessions\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"sessions\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.stints",
+    "label": "Create table \"stints\"",
+    "summary": "Creates table \"stints\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "stints"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"stints\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"stints\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"stints\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"stints\"",
+        "sql": "CREATE TABLE \"public\".\"stints\" (\n  \"car_idx\" int4 NOT NULL,\n  \"closed_reason\" text,\n  \"driver_id\" text,\n  \"end_lap\" int4,\n  \"ended_at\" timestamptz(6),\n  \"laps\" int4,\n  \"session_key\" text NOT NULL,\n  \"start_lap\" int4,\n  \"started_at\" timestamptz(6) NOT NULL,\n  \"stint_no\" int4 NOT NULL,\n  CONSTRAINT \"stints_pkey\" PRIMARY KEY (\"session_key\", \"car_idx\", \"stint_no\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"stints\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"stints\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"stints\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.telemetry_samples",
+    "label": "Create table \"telemetry_samples\"",
+    "summary": "Creates table \"telemetry_samples\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "telemetry_samples"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"telemetry_samples\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"telemetry_samples\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"telemetry_samples\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"telemetry_samples\"",
+        "sql": "CREATE TABLE \"public\".\"telemetry_samples\" (\n  \"brake\" float4,\n  \"driver_id\" text,\n  \"fuel_level\" float4,\n  \"gear\" int2,\n  \"lap\" int4,\n  \"lap_dist_pct\" float4,\n  \"on_pit_road\" bool,\n  \"rpm\" float4,\n  \"session_key\" text NOT NULL,\n  \"session_time\" float8,\n  \"speed\" float4,\n  \"throttle\" float4,\n  \"ts\" timestamptz(6) NOT NULL,\n  CONSTRAINT \"telemetry_samples_pkey\" PRIMARY KEY (\"session_key\", \"ts\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"telemetry_samples\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"telemetry_samples\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"telemetry_samples\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.users",
+    "label": "Create table \"users\"",
+    "summary": "Creates table \"users\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "users"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"users\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"users\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"users\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"users\"",
+        "sql": "CREATE TABLE \"public\".\"users\" (\n  \"created_at\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  \"displayName\" text DEFAULT '' NOT NULL,\n  \"id\" SERIAL NOT NULL,\n  \"iracing_id\" text NOT NULL,\n  \"sub\" text NOT NULL,\n  \"updated_at\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"users\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"users\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"users\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.metrics.metrics_name_key",
+    "label": "Add unique constraint on \"metrics\" (name)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "metrics_name_key",
+        "table": "metrics"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"metrics_name_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "metrics_name_key",
+          "public",
+          "\"public\".\"metrics\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"metrics_name_key\" on \"metrics\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"metrics_name_key\"",
+        "sql": "ALTER TABLE \"public\".\"metrics\" ADD CONSTRAINT \"metrics_name_key\" UNIQUE (\"name\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"metrics_name_key\" exists on (name)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "metrics_name_key",
+          "public",
+          "\"public\".\"metrics\"",
+          "u",
+          "[\"name\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.overlay_styles.overlay_styles_slug_key",
+    "label": "Add unique constraint on \"overlay_styles\" (slug)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "overlay_styles_slug_key",
+        "table": "overlay_styles"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"overlay_styles_slug_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "overlay_styles_slug_key",
+          "public",
+          "\"public\".\"overlay_styles\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"overlay_styles_slug_key\" on \"overlay_styles\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"overlay_styles_slug_key\"",
+        "sql": "ALTER TABLE \"public\".\"overlay_styles\" ADD CONSTRAINT \"overlay_styles_slug_key\" UNIQUE (\"slug\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"overlay_styles_slug_key\" exists on (slug)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "overlay_styles_slug_key",
+          "public",
+          "\"public\".\"overlay_styles\"",
+          "u",
+          "[\"slug\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.overlays.overlays_slug_key",
+    "label": "Add unique constraint on \"overlays\" (slug)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "overlays_slug_key",
+        "table": "overlays"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"overlays_slug_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "overlays_slug_key",
+          "public",
+          "\"public\".\"overlays\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"overlays_slug_key\" on \"overlays\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"overlays_slug_key\"",
+        "sql": "ALTER TABLE \"public\".\"overlays\" ADD CONSTRAINT \"overlays_slug_key\" UNIQUE (\"slug\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"overlays_slug_key\" exists on (slug)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "overlays_slug_key",
+          "public",
+          "\"public\".\"overlays\"",
+          "u",
+          "[\"slug\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.pit_stops.pit_stops_session_key_car_idx_entered_at_key",
+    "label": "Add unique constraint on \"pit_stops\" (session_key, car_idx, entered_at)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "pit_stops_session_key_car_idx_entered_at_key",
+        "table": "pit_stops"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"pit_stops_session_key_car_idx_entered_at_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "pit_stops_session_key_car_idx_entered_at_key",
+          "public",
+          "\"public\".\"pit_stops\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"pit_stops_session_key_car_idx_entered_at_key\" on \"pit_stops\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"pit_stops_session_key_car_idx_entered_at_key\"",
+        "sql": "ALTER TABLE \"public\".\"pit_stops\" ADD CONSTRAINT \"pit_stops_session_key_car_idx_entered_at_key\" UNIQUE (\"session_key\", \"car_idx\", \"entered_at\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"pit_stops_session_key_car_idx_entered_at_key\" exists on (session_key, car_idx, entered_at)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "pit_stops_session_key_car_idx_entered_at_key",
+          "public",
+          "\"public\".\"pit_stops\"",
+          "u",
+          "[\"session_key\",\"car_idx\",\"entered_at\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.users.users_iracing_id_key",
+    "label": "Add unique constraint on \"users\" (iracing_id)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "users_iracing_id_key",
+        "table": "users"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"users_iracing_id_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "users_iracing_id_key",
+          "public",
+          "\"public\".\"users\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"users_iracing_id_key\" on \"users\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"users_iracing_id_key\"",
+        "sql": "ALTER TABLE \"public\".\"users\" ADD CONSTRAINT \"users_iracing_id_key\" UNIQUE (\"iracing_id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"users_iracing_id_key\" exists on (iracing_id)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "users_iracing_id_key",
+          "public",
+          "\"public\".\"users\"",
+          "u",
+          "[\"iracing_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.users.users_sub_key",
+    "label": "Add unique constraint on \"users\" (sub)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "users_sub_key",
+        "table": "users"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"users_sub_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "users_sub_key",
+          "public",
+          "\"public\".\"users\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"users_sub_key\" on \"users\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"users_sub_key\"",
+        "sql": "ALTER TABLE \"public\".\"users\" ADD CONSTRAINT \"users_sub_key\" UNIQUE (\"sub\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"users_sub_key\" exists on (sub)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "users_sub_key",
+          "public",
+          "\"public\".\"users\"",
+          "u",
+          "[\"sub\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.car_samples.car_samples_ts_brin",
+    "label": "Create index \"car_samples_ts_brin\" on \"car_samples\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "car_samples_ts_brin",
+        "table": "car_samples"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"car_samples_ts_brin\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"car_samples_ts_brin\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"car_samples_ts_brin\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"car_samples_ts_brin\"",
+        "sql": "CREATE INDEX \"car_samples_ts_brin\" ON \"public\".\"car_samples\" USING \"brin\" (\"ts\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"car_samples_ts_brin\" exists on \"car_samples\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"car_samples_ts_brin\"",
+          "i",
+          "I",
+          "\"public\".\"car_samples\"",
+          "brin",
+          "[\"ts\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.metrics.metrics_slug_key",
+    "label": "Create index \"metrics_slug_key\" on \"metrics\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "metrics_slug_key",
+        "table": "metrics"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"metrics_slug_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"metrics_slug_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"metrics_slug_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"metrics_slug_key\"",
+        "sql": "CREATE UNIQUE INDEX \"metrics_slug_key\" ON \"public\".\"metrics\" (\"slug\") WHERE ((slug IS NOT NULL))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"metrics_slug_key\" exists on \"metrics\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"metrics_slug_key\"",
+          "i",
+          "I",
+          "\"public\".\"metrics\"",
+          "btree",
+          "[\"slug\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.pit_stops.pit_stops_session_idx",
+    "label": "Create index \"pit_stops_session_idx\" on \"pit_stops\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "pit_stops_session_idx",
+        "table": "pit_stops"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"pit_stops_session_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"pit_stops_session_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"pit_stops_session_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"pit_stops_session_idx\"",
+        "sql": "CREATE INDEX \"pit_stops_session_idx\" ON \"public\".\"pit_stops\" (\"session_key\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"pit_stops_session_idx\" exists on \"pit_stops\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"pit_stops_session_idx\"",
+          "i",
+          "I",
+          "\"public\".\"pit_stops\"",
+          "btree",
+          "[\"session_key\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.sessions.sessions_started_at_idx",
+    "label": "Create index \"sessions_started_at_idx\" on \"sessions\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "sessions_started_at_idx",
+        "table": "sessions"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"sessions_started_at_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"sessions_started_at_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"sessions_started_at_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"sessions_started_at_idx\"",
+        "sql": "CREATE INDEX \"sessions_started_at_idx\" ON \"public\".\"sessions\" (\"started_at\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"sessions_started_at_idx\" exists on \"sessions\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"sessions_started_at_idx\"",
+          "i",
+          "I",
+          "\"public\".\"sessions\"",
+          "btree",
+          "[\"started_at\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.telemetry_samples.telemetry_samples_ts_brin",
+    "label": "Create index \"telemetry_samples_ts_brin\" on \"telemetry_samples\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "telemetry_samples_ts_brin",
+        "table": "telemetry_samples"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"telemetry_samples_ts_brin\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"telemetry_samples_ts_brin\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"telemetry_samples_ts_brin\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"telemetry_samples_ts_brin\"",
+        "sql": "CREATE INDEX \"telemetry_samples_ts_brin\" ON \"public\".\"telemetry_samples\" USING \"brin\" (\"ts\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"telemetry_samples_ts_brin\" exists on \"telemetry_samples\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"telemetry_samples_ts_brin\"",
+          "i",
+          "I",
+          "\"public\".\"telemetry_samples\"",
+          "brin",
+          "[\"ts\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.overlay_files.overlay_files_overlay_id_fkey",
+    "label": "Add foreign key \"overlay_files_overlay_id_fkey\" on \"overlay_files\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "overlay_files_overlay_id_fkey",
+        "table": "overlay_files"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"overlay_files_overlay_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "overlay_files_overlay_id_fkey",
+          "public",
+          "\"public\".\"overlay_files\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"overlay_files_overlay_id_fkey\" on \"overlay_files\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"overlay_files_overlay_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"overlay_files\"\nADD CONSTRAINT \"overlay_files_overlay_id_fkey\"\nFOREIGN KEY (\"overlay_id\")\nREFERENCES \"public\".\"overlays\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"overlay_files_overlay_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "overlay_files_overlay_id_fkey",
+          "public",
+          "\"public\".\"overlay_files\"",
+          "f",
+          "[\"overlay_id\"]",
+          "\"public\".\"overlays\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.overlay_style_files.overlay_style_files_style_id_fkey",
+    "label": "Add foreign key \"overlay_style_files_style_id_fkey\" on \"overlay_style_files\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "overlay_style_files_style_id_fkey",
+        "table": "overlay_style_files"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"overlay_style_files_style_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "overlay_style_files_style_id_fkey",
+          "public",
+          "\"public\".\"overlay_style_files\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"overlay_style_files_style_id_fkey\" on \"overlay_style_files\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"overlay_style_files_style_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"overlay_style_files\"\nADD CONSTRAINT \"overlay_style_files_style_id_fkey\"\nFOREIGN KEY (\"style_id\")\nREFERENCES \"public\".\"overlay_styles\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"overlay_style_files_style_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "overlay_style_files_style_id_fkey",
+          "public",
+          "\"public\".\"overlay_style_files\"",
+          "f",
+          "[\"style_id\"]",
+          "\"public\".\"overlay_styles\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.overlays.overlays_style_id_fkey",
+    "label": "Add foreign key \"overlays_style_id_fkey\" on \"overlays\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "overlays_style_id_fkey",
+        "table": "overlays"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"overlays_style_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "overlays_style_id_fkey",
+          "public",
+          "\"public\".\"overlays\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"overlays_style_id_fkey\" on \"overlays\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"overlays_style_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"overlays\"\nADD CONSTRAINT \"overlays_style_id_fkey\"\nFOREIGN KEY (\"style_id\")\nREFERENCES \"public\".\"overlay_styles\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"overlays_style_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "overlays_style_id_fkey",
+          "public",
+          "\"public\".\"overlays\"",
+          "f",
+          "[\"style_id\"]",
+          "\"public\".\"overlay_styles\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  }
+]
