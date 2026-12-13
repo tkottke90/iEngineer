@@ -1,6 +1,6 @@
 # Design: drain the persistence queue on shutdown
 
-**Status:** Approved 2026-12-13; not yet implemented.
+**Status:** Implemented 2026-12-13 on `fix/persistence-shutdown-drain`.
 **Origin:** bug #5 in `Docs/plans/pipeline-flagged-bugs.md` (shutdown flushes one batch).
 **Scope:** `apps/server` only: `PersistenceQueue`, `Persistence`, the `pipeline` config section and docs. The hub is untouched.
 

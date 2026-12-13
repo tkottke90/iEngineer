@@ -16,7 +16,7 @@ Server paths are relative to `apps/server/src/entities/`, hub paths to `apps/hub
 | [x] | 2 | Battles are never removed from `activeBattles` | The battle list fills with pairs that stopped racing each other | High |
 | [x] | 3 | `gap:pulling_away` fires when the gap is closing, and fires on every frame | The event means the opposite of its name and repeats at 15 Hz | High |
 | [x] | 4 | Car samples keep the last live position after live frames stop | The stored track position of every car freezes while the live stream is stopped | Medium |
-| [ ] | 5 | Shutdown flushes one batch (500 records at most) | Records still queued at shutdown are lost | Medium |
+| [x] | 5 | Shutdown flushes one batch (500 records at most) | Records still queued at shutdown are lost | Medium |
 | [ ] | 6 | A pit stop with no lap counter is recorded on lap 0 | A pit stop is stored on lap 0 when the lap counter is missing | Low |
 | [ ] | 7 | A session checkpoint without `savedAt` never goes stale | A malformed checkpoint resumes an old session | Low |
 
@@ -74,6 +74,8 @@ Server paths are relative to `apps/server/src/entities/`, hub paths to `apps/hub
 **Fix:** use `null` for the live-only fields when the live frame is older than `MAX_LIVE_AGE_MS`.
 
 ## 5. Shutdown flushes one batch (500 records at most)
+
+**Fixed** in `apps/server` (not the hub) by `Docs/Specs/persistence-shutdown-drain.md`: `stop()` drains within `shutdownDrainMs` and logs what was left.
 
 **Where:** `persistence-queue.ts:85-89` and `91-125` (hub: `persistence/queue.ts`); called from `persistence.ts:118`.
 
