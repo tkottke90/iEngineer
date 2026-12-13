@@ -9,9 +9,10 @@
  * persisted records, change notifications, every Redis write (events, the events ring, the race-state snapshot,
  * checkpoints), and the final strategy snapshot, race state, session key and car checkpoint.
  *
- * The server deliberately differs from the hub on unknown values (Docs/Specs/unknown-is-null.md): it reports null where
- * the hub reports 0 or a stale live value. `blankKnownDivergences` blanks exactly those fields on both sides before the
- * comparison; everything else, including which events are published and in what order, must still match.
+ * The server deliberately differs from the hub in two places: unknown values (Docs/Specs/unknown-is-null.md), where it
+ * reports null for the hub's 0 or stale live value, and the gap model (Docs/Specs/gap-model-battles.md), which emits
+ * different gap:* events and battles. `blankKnownDivergences` blanks or drops exactly those on both sides before the
+ * comparison; everything else, including which other events are published and in what order, must still match.
  *
  * Neither pipeline touches Redis or PostgreSQL during the replay: both get recording fakes. Only the simulator's
  * capture uses Redis, and only a database other than 0 (the one the hub and the Tauri client use), whose
@@ -279,9 +280,9 @@ async function main() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Known divergences (Docs/Specs/unknown-is-null.md)
+// Known divergences (Docs/Specs/unknown-is-null.md, Docs/Specs/gap-model-battles.md)
 
-const BLANKED = '<blanked: unknown-is-null>';
+const BLANKED = '<blanked: known divergence>';
 const HERO_FIELDS = [
   'fuelLevel', 'fuelUsePerHour', 'brake', 'throttle', 'latAccel', 'longAccel', 'speed', 'gear', 'waterTemp',
   'oilTemp', 'incidentCount', 'lapDeltaToBest', 'lapCurrentTime'
@@ -294,12 +295,28 @@ const blankFields = (o: Record<string, unknown>, fields: string[]) => {
   for (const f of fields) if (f in o) o[f] = BLANKED;
 };
 
+/** A gap:* race event as a JSON string (a Redis value), or a recorded call (publish, lpush) carrying one last. */
+function isGapEvent(value: unknown): boolean {
+  if (Array.isArray(value)) return value.length > 0 && isGapEvent(value[value.length - 1]);
+  if (typeof value !== 'string' || !value.includes('"gap:')) return false;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return isObject(parsed) && typeof parsed.type === 'string' && parsed.type.startsWith('gap:') && 'payload' in parsed;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * A copy of `value` with the fields the two pipelines differ on by design blanked, descending into arrays, objects and
  * JSON strings (Redis values). Race events: the envelope's `sessionTime` / `lapNumber` / `lapDistPct` and a pit exit's
- * `estimatedPitDuration`. Race-state snapshots: the hero's own values and every car's pit times. The fuel model's
- * fields appear in none of the compared outputs (the strategy snapshot carries its own fuel figures, and the pit-window
- * payload's deficit is always a number), so nothing of it is blanked.
+ * `estimatedPitDuration`. Race-state snapshots: the hero's own values, every car's pit times and `activeBattles`. The fuel
+ * model's fields appear in none of the compared outputs (the strategy snapshot carries its own fuel figures, and the
+ * pit-window payload's deficit is always a number), so nothing of it is blanked.
+ *
+ * Every gap:* event is dropped from arrays: the published messages, the ring writes and the ring lists. The ring is
+ * trimmed to 100 entries, so the filtered rings stay comparable only while a scenario publishes fewer than 100 events
+ * (the built-in ones publish about 20).
  */
 function blankKnownDivergences(value: unknown): unknown {
   if (typeof value === 'string') {
@@ -311,7 +328,7 @@ function blankKnownDivergences(value: unknown): unknown {
     }
     return typeof parsed === 'object' && parsed !== null ? JSON.stringify(blankKnownDivergences(parsed)) : value;
   }
-  if (Array.isArray(value)) return value.map(blankKnownDivergences);
+  if (Array.isArray(value)) return value.filter((v) => !isGapEvent(v)).map(blankKnownDivergences);
   if (!isObject(value)) return value;
 
   const out = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, blankKnownDivergences(v)]));
@@ -321,6 +338,7 @@ function blankKnownDivergences(value: unknown): unknown {
   }
   if ('field' in out && 'hero' in out && 'signals' in out) {
     if (isObject(out.hero)) blankFields(out.hero, HERO_FIELDS);
+    if (isObject(out.signals)) blankFields(out.signals, ['activeBattles']);
     if (isObject(out.field)) for (const car of Object.values(out.field)) if (isObject(car)) blankFields(car, PIT_FIELDS);
   }
   return out;

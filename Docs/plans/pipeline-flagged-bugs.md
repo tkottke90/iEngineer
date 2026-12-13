@@ -13,8 +13,8 @@ Server paths are relative to `apps/server/src/entities/`, hub paths to `apps/hub
 | Done | # | Bug | Effect | Severity |
 |---|---|---|---|---|
 | [x] | 1 | Unknown hero values are stored as 0 | Missing fuel, speed or temperature looks like a real reading | High |
-| [ ] | 2 | Battles are never removed from `activeBattles` | The battle list fills with pairs that stopped racing each other | High |
-| [ ] | 3 | `gap:pulling_away` fires when the gap is closing, and fires on every frame | The event means the opposite of its name and repeats at 15 Hz | High |
+| [x] | 2 | Battles are never removed from `activeBattles` | The battle list fills with pairs that stopped racing each other | High |
+| [x] | 3 | `gap:pulling_away` fires when the gap is closing, and fires on every frame | The event means the opposite of its name and repeats at 15 Hz | High |
 | [ ] | 4 | Car samples keep the last live position after live frames stop | The stored track position of every car freezes while the player is out of the car | Medium |
 | [ ] | 5 | Shutdown flushes one batch (500 records at most) | Records still queued at shutdown are lost | Medium |
 | [ ] | 6 | A pit stop with no lap counter is recorded on lap 0 | A pit stop is stored on lap 0 when the lap counter is missing | Low |
@@ -34,6 +34,8 @@ Server paths are relative to `apps/server/src/entities/`, hub paths to `apps/hub
 
 ## 2. Battles are never removed from `activeBattles`
 
+**Fixed** in `apps/server` (not the hub) by `Docs/Specs/gap-model-battles.md`, which also stops phantom cars at position 0 being paired.
+
 **Where:** `gap-model.ts:54-170` and `getEntries()` at line 186 (hub: `models/gap-model.ts`); read at `session-processor.ts:274-277`.
 
 `GapModelEngine.update` updates only the pairs that are next to each other in position order on this frame. A pair stays in `pairs` until `reset()`, which runs only at a session change. `activeBattles` is built from `getEntries()`, which returns every pair ever seen.
@@ -43,6 +45,8 @@ Server paths are relative to `apps/server/src/entities/`, hub paths to `apps/hub
 **Fix:** drop pairs that were not updated on this frame (or mark them `resolved`), and build `activeBattles` from the current pairs only.
 
 ## 3. `gap:pulling_away` fires when the gap is closing
+
+**Fixed** in `apps/server` (not the hub) by `Docs/Specs/gap-model-battles.md`: the rate is in s/lap over a time window, and the event fires once per episode while the gap grows.
 
 **Where:** `gap-model.ts:67` and `128-145` (hub: `models/gap-model.ts`).
 
@@ -118,7 +122,7 @@ Reported by the agents and carried over, but not judged as important. Check each
 
 - The tire compound is stored as a numeric string.
 - An incident that arrives with no session goes to an event ring with an empty session key.
-- A lap-time estimate of 0 makes every pair count as lapped in the gap model.
+- ~~A lap-time estimate of 0 makes every pair count as lapped in the gap model.~~ Fixed in `apps/server` with items 2 and 3: the gap model uses the pair's own lap times.
 
 **Persistence**
 

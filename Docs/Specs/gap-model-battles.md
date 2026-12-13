@@ -1,6 +1,6 @@
 # Design: gap model pairs, rates and battle events
 
-**Status:** Approved 2026-12-13; not yet implemented.
+**Status:** Implemented 2026-12-13 on `fix/gap-model-battles`.
 **Origin:** bugs #2 (stale battles in `activeBattles`) and #3 (`gap:pulling_away` inverted and repeating) in `Docs/plans/pipeline-flagged-bugs.md`. Also covers two problems found while designing: phantom cars being paired, and the gap model's lap time not being a lap time.
 **Scope:** `apps/server` only: `GapModelEngine`, its wiring in `SessionProcessor`, the parity script and docs. No shared types change, and the hub is untouched.
 
