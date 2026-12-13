@@ -88,6 +88,16 @@ It goes right after the opening `<head>` tag, else after `<html>`, else after th
 
 The runtime keeps its own `<script>` tags across morphs.
 
+## Server (`apps/server`)
+
+`apps/server`, the hub's replacement, serves overlays in three parts. Part 1, serving, is in place (design: `Docs/Specs/server-overlays-serving.md`). The editor API and previews come in part 2, and `data.metrics` in part 3.
+
+- **What is served.** Every route in the URL table except `/o/_preview/*`, with the same responses, the same data feed and runtime protocol, and the same shared-style injection. `?source=sample` renders and polls sample data. `data.metrics` is always `null` until part 3.
+- **Headers.** Every `/o/` response carries `Access-Control-Allow-Origin: *`. Rendered pages and error pages carry the overlay CSP; files, scripts and the feed do not.
+- **CSP sources.** The `overlays.cspExtra` config value (same syntax) replaces `OVERLAY_CSP_EXTRA`.
+- **Startup.** Overlays load into memory on a pool of their own (two connections, 3 s timeouts), retrying with backoff while PostgreSQL is down. Until the load succeeds, pages and style files answer `503` "Overlays are loading"; the runtime, filters, vendored libraries and data feed are served from the start. On first run with no overlays, `driver-tag` is seeded, with `wsu.style.css` when the server's `public/assets/` holds it.
+- **Sign-in.** None: OBS loads `/o/*` without credentials, as on the hub.
+
 ## Template filters
 
 `apps/hub-server/src/overlays/filters.js` is one ESM module registered on the server and in the browser, so both render the same. Display helpers only (no enum translation). Missing or invalid input renders as `—`.

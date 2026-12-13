@@ -4,7 +4,7 @@ Express 5 + `ws` API server (ESM, Node 24) with Prisma 8 on PostgreSQL and OIDC 
 
 ## Bootstrap
 
-`createApp()` in `src/app.ts` wires everything in order: config → logger → database → DAOs → Redis → persistence → metrics → telemetry (store, race state, analysis pipeline, stream consumer) → auth → WebSockets (`app.wss`, `app.channels`) → dashboard feed → session explorer → camera → `/api` routes → static `public/`. Each step attaches a service to the Express `app` (`app.config`, `app.logger`, `app.database`, `app.dao`, `app.redis`, `app.persistence`, `app.metrics`, `app.telemetry`, `app.race`, `app.raceEvents`, `app.pipeline`, `app.streams`, `app.wss`, `app.channels`, `app.dashboard`, `app.explorer`, `app.camera`), typed in `src/types/express.ts`. `start()` listens, seeds the built-in metrics in the background, starts the explorer's refresher, starts persistence and the camera service, recovers the previous session, then starts the stream consumer. `stop()`, run on `SIGTERM`/`SIGINT`, stops them and the dashboard feed and closes the sockets, the HTTP server and Redis. Reach services through `app` (or `req.app`), and use `req.logger`: a per-request child logger carrying the request id.
+`createApp()` in `src/app.ts` wires everything in order: config → logger → database → DAOs → Redis → persistence → metrics → telemetry (store, race state, analysis pipeline, stream consumer) → auth → WebSockets (`app.wss`, `app.channels`) → dashboard feed → session explorer → overlays → camera → `/api` routes → `/o` routes → static `public/`. Each step attaches a service to the Express `app` (`app.config`, `app.logger`, `app.database`, `app.dao`, `app.redis`, `app.persistence`, `app.metrics`, `app.telemetry`, `app.race`, `app.raceEvents`, `app.pipeline`, `app.streams`, `app.wss`, `app.channels`, `app.dashboard`, `app.explorer`, `app.overlays`, `app.camera`), typed in `src/types/express.ts`. `start()` listens, seeds the built-in metrics in the background, starts the explorer's refresher, loads the overlays in the background, starts persistence and the camera service, recovers the previous session, then starts the stream consumer. `stop()`, run on `SIGTERM`/`SIGINT`, stops them and the dashboard feed and closes the sockets, the HTTP server and Redis. Reach services through `app` (or `req.app`), and use `req.logger`: a per-request child logger carrying the request id.
 
 ## Config
 
@@ -65,6 +65,19 @@ A port of the hub's explorer (`Docs/Specs/server-explorer-feed.md`, contract `Do
 - Null is a gap, never 0. Bucket with `bucketKey` (integer arithmetic): `floor(2.3 / 0.1)` is 22 and merges neighbouring buckets.
 - Metric reference lines go through the service's cache (stale-while-revalidate); never evaluate per push.
 - Transport: after each rebuild `explorer:changed` goes to the `explorer` channel's subscribers, and each client fetches its own slice from `GET /api/v1/explorer`. Both need a signed-in user; the GET always answers 200, a database problem being an `unavailable` or `stale` slice.
+
+## Overlays
+
+A port of the hub's overlay serving (`Docs/Specs/server-overlays-serving.md`, contract `Docs/Specs/contracts/overlays.md`). The editor API and metrics in overlays come later. The store, renderer, context builder and data feed keep the hub's names under `src/entities/overlays/`; `OverlayService` (`overlay-service.ts`, `app.overlays`) owns them on a pool of its own, and `createOverlayRouter` (`src/handlers/overlays.ts`) serves `/o/*`.
+
+- Serving is cache-first: `/o/*` reads the in-memory `OverlayStore` and the race state, never PostgreSQL. Writes go to PostgreSQL first, then update the cache. The store loads at startup with a backoff retry; until then pages answer `503`.
+- Routes live under the fixed `/o/` prefix and are public (OBS has no credentials) and CORS-open. `_`-prefixed names are system routes; slugs and file paths can never start with `_`. The router is strict, because relative URLs inside an overlay depend on the trailing slash.
+- `browser/filters.js` is the one filter implementation, imported by the renderer and served to the browser runtime. Change filters there only. `browser/runtime.js` and `browser/filters.js` stay byte-identical to the hub's while both exist.
+- `tsc` does not emit `.js` or `.njk` from `src`: `npm run build` copies `src/entities/overlays/browser/` and `seeds/` into `dist/` (`scripts/copy-overlay-assets.mjs`). Add any new non-TypeScript overlay file there. The vendored Nunjucks slim build and idiomorph are read from `node_modules` at startup.
+- Render Nunjucks with the callback API. The synchronous API throws include errors out of its task queue and crashes the process.
+- Match errors with `isOverlayError` / `isRenderError`, as on the hub.
+- The data feed is versioned through a change notifier (at most 5 times a second, plus a 1 s heartbeat); the context and its JSON are built once per version, however many overlays poll.
+- The CSP on pages comes from `overlayCsp(overlays.cspExtra)`.
 
 ## DAOs and DTOs
 
