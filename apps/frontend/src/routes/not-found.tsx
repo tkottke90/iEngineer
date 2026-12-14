@@ -1,7 +1,14 @@
+import { AppLayout } from '@/components/layout/app-layout';
+
 export function NotFound() {
   return (
-    <main class="mx-auto max-w-3xl p-6">
-      <h1 class="text-2xl font-semibold">Page not found</h1>
-    </main>
+    <AppLayout>
+      <section aria-labelledby="not-found-title" class="ht-plate max-w-xl">
+        <h1 id="not-found-title" class="ht-plate-title">
+          Page not found
+        </h1>
+        <p class="mt-3 text-text-muted">This page is not built yet, or the address is wrong.</p>
+      </section>
+    </AppLayout>
   );
 }

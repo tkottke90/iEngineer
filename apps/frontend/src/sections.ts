@@ -1,0 +1,54 @@
+import { CalendarDays, ChartLine, Gauge, House, MonitorPlay, type LucideIcon } from 'lucide-preact';
+
+export interface NavItem {
+  path: string;
+  label: string;
+  /** For the phone tab bar. */
+  shortLabel: string;
+  icon: LucideIcon;
+}
+
+export interface Section extends NavItem {
+  description: string;
+}
+
+// The Home launcher reads this list; the header nav and the phone tab bar read navItems.
+export const sections: Section[] = [
+  {
+    path: '/race-control',
+    label: 'Race Control',
+    shortLabel: 'Race',
+    description: 'Strategy, stints and the camera.',
+    icon: Gauge,
+  },
+  {
+    path: '/stream-control',
+    label: 'Stream Control',
+    shortLabel: 'Stream',
+    description: 'What the broadcast shows.',
+    icon: MonitorPlay,
+  },
+  {
+    path: '/data-explorer',
+    label: 'Data Explorer',
+    shortLabel: 'Data',
+    description: 'Laps and series for the session.',
+    icon: ChartLine,
+  },
+  {
+    path: '/schedule',
+    label: 'Schedule',
+    shortLabel: 'Schedule',
+    description: 'Upcoming sessions and events.',
+    icon: CalendarDays,
+  },
+];
+
+export const home: NavItem = { path: '/', label: 'Home', shortLabel: 'Home', icon: House };
+
+export const navItems: NavItem[] = [home, ...sections];
+
+export function isCurrent(item: NavItem, path: string): boolean {
+  if (item.path === '/') return path === '/';
+  return path === item.path || path.startsWith(`${item.path}/`);
+}
