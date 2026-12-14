@@ -61,3 +61,18 @@ Files in `apps/hub-server/public/` (`/assets/*`, `/favicon.svg`) are copied to `
   - There is no `camera:status` broadcast: camera changes push the dashboard, whose `camera` panel carries presences and the last command.
   - Switching the camera is the `camera:set` socket event (signed-in only). It replies with a `CameraActionResult` and uses the same outcomes as the hub's `switchCamera` action.
   - `camera:current` answers one socket with the presences and last command.
+
+## Race state feed (`apps/server`)
+
+The field-wide `RaceState` (`packages/types/src/race-state.ts`: the session, every car, the player's car and the derived signals) on the same socket, for pages that need the whole field at the dashboard's rate (design: `Docs/Specs/race-control-driver-view.md`).
+
+| Event | Direction | Behaviour |
+| --- | --- | --- |
+| `race:subscribe` | client → server | A signed-in socket is subscribed to `race` and receives `race:subscribe:reply` with the current race state in `details`. An anonymous socket receives `{ type: 'system:error:unauthorized', message: 'Sign in to see the race' }` and is not subscribed. |
+| `race:unsubscribe` | client → server | Leaves the feed. No reply. |
+| `race:update` | server → client | `{ type: 'race:update', details: <RaceState> }`, to subscribers only. |
+
+- Publishing follows the dashboard's rules: live and session telemetry coalesce to one push per 200 ms, boundary changes push at once, a 1 s heartbeat pushes when nothing else has, and nothing is built while nobody is subscribed.
+- `details.session` is null until the first session event, although the type does not say so. A client must treat it as nullable.
+- A 40-car field is about 15–25 KB per push.
+- `GET /api/v1/race-state` returns the same object, unauthenticated, for a one-off read or a polling fallback.
