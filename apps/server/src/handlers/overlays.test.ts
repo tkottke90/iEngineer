@@ -10,12 +10,20 @@ import type { OverlayBundle, StyleBundle } from '../entities/overlays/store.js';
 import type { OverlayDataFeed } from '../entities/overlays/data-feed.js';
 import { sampleContext } from '../entities/overlays/sample.js';
 import { PreviewStore } from '../entities/overlays/previews.js';
+import type { ExposedMetric } from '../entities/overlays/metrics/types.js';
 import { bundleRev, createOverlayRouter, overlayCsp, pathFrom } from './overlays.js';
 
 // Ported from the "overlay routes" block of apps/hub-server/tests/unit/overlays/render.test.ts, onto the router
 // harness. Paths are relative to the /o mount.
 
 const ctx = sampleContext(10, 1_000);
+const AVG_LAP: ExposedMetric = {
+  id: 5,
+  slug: 'avg_lap',
+  name: 'Average lap',
+  definition: { source: 'laps', field: 'lap_time', aggregation: 'avg', filter: {}, window: { kind: 'all' } },
+  stamp: 'u1',
+};
 const ASSETS = {
   runtimeJs: '/*runtime*/',
   filtersJs: '/*filters*/',
@@ -102,7 +110,14 @@ function feedStub(): FeedStub {
 }
 
 function router(
-  opts: { ready?: boolean; b?: OverlayBundle; style?: StyleBundle; feed?: FeedStub | null; previews?: PreviewStore } = {},
+  opts: {
+    ready?: boolean;
+    b?: OverlayBundle;
+    style?: StyleBundle;
+    feed?: FeedStub | null;
+    previews?: PreviewStore;
+    exposed?: readonly ExposedMetric[];
+  } = {},
 ) {
   const b = opts.b ?? bundle();
   const st = opts.style ?? style();
@@ -118,6 +133,7 @@ function router(
     renderer: new OverlayRenderer(),
     feed: () => (feed ?? undefined) as unknown as OverlayDataFeed | undefined,
     previews: opts.previews ?? new PreviewStore(),
+    exposedMetrics: () => opts.exposed ?? [],
     assets: ASSETS,
     logger,
   }) as unknown as RequestHandler;
@@ -188,6 +204,14 @@ describe('createOverlayRouter', () => {
       const res = await get(router(), '/demo/?source=sample');
 
       expect(res.body).to.contain('data=%2Fo%2F_data%3Fsource%3Dsample');
+    });
+
+    it(`should render ?source=sample with the exposed metrics ${TestTypes.ORCHESTRATION}`, async () => {
+      const b = bundle(false, { 'index.njk': '{% if metrics.avg_lap %}has-avg-lap{% endif %}' });
+
+      const res = await get(router({ b, exposed: [AVG_LAP] }), '/demo/?source=sample');
+
+      expect(res.body).to.contain('has-avg-lap');
     });
 
     it(`should render ?source=sample when the pipeline has not started ${TestTypes.ORCHESTRATION}`, async () => {
@@ -479,6 +503,18 @@ describe('createOverlayRouter', () => {
 
       expect(res.status).to.equal(200);
       expect(JSON.parse(res.body as string)).to.have.keys('dataVersion', 'data');
+    });
+
+    it(`should give the sample feed a value for each exposed metric ${TestTypes.ORCHESTRATION}`, async () => {
+      const res = await get(router({ exposed: [AVG_LAP] }), '/_data?source=sample');
+
+      expect(JSON.parse(res.body as string).data.metrics).to.have.property('avg_lap');
+    });
+
+    it(`should give the sample feed no metrics when none is exposed ${TestTypes.ORCHESTRATION}`, async () => {
+      const res = await get(router(), '/_data?source=sample');
+
+      expect(JSON.parse(res.body as string).data.metrics).to.deep.equal({});
     });
 
     it(`should answer 503 when the pipeline has not started ${TestTypes.ORCHESTRATION}`, async () => {

@@ -90,9 +90,10 @@ The runtime keeps its own `<script>` tags across morphs.
 
 ## Server (`apps/server`)
 
-`apps/server`, the hub's replacement, delivers overlays in three parts. Serving (design: `Docs/Specs/server-overlays-serving.md`) and the editor API with previews (design: `Docs/Specs/server-overlays-editor.md`) are in place; `data.metrics` comes in part 3.
+`apps/server`, the hub's replacement, delivers overlays in three parts, all in place: serving (design: `Docs/Specs/server-overlays-serving.md`), the editor API with previews (design: `Docs/Specs/server-overlays-editor.md`), and metrics in overlays (design: `Docs/Specs/server-overlays-metrics.md`).
 
-- **What is served.** Every route in the URL table, with the same responses, the same data feed and runtime protocol, and the same shared-style injection. `?source=sample` renders and polls sample data. `data.metrics` is always `null` until part 3.
+- **What is served.** Every route in the URL table, with the same responses, the same data feed and runtime protocol, and the same shared-style injection. `?source=sample` renders and polls sample data, with a sample value for every exposed metric.
+- **`data.metrics`.** Filled as on the hub, by a background evaluator on a pool of its own (two connections, 3 s timeouts), apart from the `/api/v1/metrics` routes. It rebuilds after laps, pit stops and session changes (at most every 5 s), within about 1 s of a camera cut, and every 10 s. `/o/*` only reads its snapshot. With no session the exposed metrics have no values; with the database down the last values stay, marked stale; an edited metric is `pending` until its next evaluation; before the first rebuild `data.metrics` is `{}`. No data is `null`, never 0.
 - **Headers.** Every `/o/` response carries `Access-Control-Allow-Origin: *`. Rendered pages and error pages carry the overlay CSP; files, scripts and the feed do not.
 - **CSP sources.** The `overlays.cspExtra` config value (same syntax) replaces `OVERLAY_CSP_EXTRA`.
 - **Startup.** Overlays load into memory on a pool of their own (two connections, 3 s timeouts), retrying with backoff while PostgreSQL is down. Until the load succeeds, pages and style files answer `503` "Overlays are loading"; the runtime, filters, vendored libraries and data feed are served from the start. On first run with no overlays, `driver-tag` is seeded, with `wsu.style.css` when the server's `public/assets/` holds it.

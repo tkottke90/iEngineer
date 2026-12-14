@@ -1,4 +1,4 @@
-// The types and entryKey of apps/hub-server/src/overlays/metrics/cache.ts; its snapshot comes with part 3 (Docs/Specs/server-overlays-serving.md).
+// The types and entryKey of apps/hub-server/src/overlays/metrics/cache.ts; its snapshot is OverlayMetrics (Docs/Specs/server-overlays-metrics.md).
 import type { MetricDefinition, MetricResult, MetricSeriesResult } from '../../../types/metrics.js';
 import { targetKey, type AliasTarget } from './aliases.js';
 

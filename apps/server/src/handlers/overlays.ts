@@ -9,6 +9,7 @@ import type { OverlayStaticAssets } from '../entities/overlays/static-assets.js'
 import type { OverlayDataFeed } from '../entities/overlays/data-feed.js';
 import { readSample } from '../entities/overlays/data-feed.js';
 import { sampleContext } from '../entities/overlays/sample.js';
+import type { ExposedMetric } from '../entities/overlays/metrics/types.js';
 import {
   PREVIEW_ID_RE,
   effectiveStyleSlug,
@@ -44,6 +45,8 @@ export interface OverlayRouterDeps {
   feed: () => OverlayDataFeed | undefined;
   /** Editor preview sessions. */
   previews: PreviewStore;
+  /** The metrics offered to overlays, for sample data. */
+  exposedMetrics: () => readonly ExposedMetric[];
   assets: OverlayStaticAssets;
   cspExtra?: string;
   logger: NamespacedLogger;
@@ -171,7 +174,7 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
     const since = typeof sinceRaw === 'string' && /^\d+$/.test(sinceRaw) ? Number(sinceRaw) : null;
     let out;
     if (req.query.source === 'sample') {
-      out = readSample(since);
+      out = readSample(since, Date.now(), deps.exposedMetrics());
     } else {
       const feed = deps.feed();
       if (!feed) return void res.status(503).json({ error: 'pipeline not started' });
@@ -265,7 +268,7 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
   const renderOverlayPage = async (req: Request, res: Response, served: ServedOverlay) => {
     const sample = req.query.source === 'sample';
     const context: OverlayContext | undefined = sample
-      ? sampleContext(Math.floor(Date.now() / 1000))
+      ? sampleContext(Math.floor(Date.now() / 1000), Date.now(), deps.exposedMetrics())
       : deps.feed()?.current().context;
     res.set('Cache-Control', 'no-store');
     if (!context) return html(res, 503, errorPage('Server is starting', 'The telemetry pipeline is not running yet.'));

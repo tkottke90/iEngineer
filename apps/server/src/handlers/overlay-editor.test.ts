@@ -6,6 +6,7 @@ import { callRouter, passUser, refuseUser } from '../../test/helpers/router-harn
 import { OverlayError, kindOf } from '../entities/overlays/files.js';
 import { OverlayRenderer } from '../entities/overlays/render.js';
 import { PreviewStore } from '../entities/overlays/previews.js';
+import type { ExposedMetric } from '../entities/overlays/metrics/types.js';
 import type { OverlayBundle, OverlayFile, StyleBundle } from '../entities/overlays/store.js';
 import { MAX_UPLOAD_BYTES } from './overlay-upload.js';
 import { createOverlayEditorRouter, createStyleEditorRouter } from './overlay-editor.js';
@@ -81,6 +82,7 @@ describe('overlay editor routers', () => {
   let store: StoreStub;
   let requireStore: SinonStub;
   let previews: PreviewStore;
+  let exposed: ExposedMetric[];
   let app: Record<string, unknown>;
   let upload: SinonStub;
   let uploaded: { files: Array<{ originalname: string; buffer: Buffer }>; dir?: string };
@@ -89,7 +91,8 @@ describe('overlay editor routers', () => {
     store = storeStub();
     requireStore = stub().returns(store);
     previews = new PreviewStore();
-    app = { overlays: { requireStore, previews, renderer: new OverlayRenderer() } };
+    exposed = [];
+    app = { overlays: { requireStore, previews, renderer: new OverlayRenderer(), metrics: { exposed: () => exposed } } };
     uploaded = { files: [{ originalname: 'logo.svg', buffer: Buffer.from('<svg/>') }] };
     upload = stub().callsFake((req: Request, _res: Response, next: NextFunction) => {
       (req as unknown as { files: unknown }).files = uploaded.files;
@@ -380,6 +383,24 @@ describe('overlay editor routers', () => {
       const second = await callRouter(overlays(), app, 'POST', '/tag/preview', { body: { buffers: {}, previewId: id } });
 
       expect((second.body as { id: string }).id).to.equal(id);
+    });
+
+    it(`should check the preview against sample values of the exposed metrics ${TestTypes.ORCHESTRATION}`, async () => {
+      exposed = [
+        {
+          id: 5,
+          slug: 'avg_lap',
+          name: 'Average lap',
+          definition: { source: 'laps', field: 'lap_time', aggregation: 'avg', filter: {}, window: { kind: 'all' } },
+          stamp: 'u1',
+        },
+      ];
+
+      const render = stub((app.overlays as { renderer: OverlayRenderer }).renderer, 'render').resolves('');
+
+      await callRouter(overlays(), app, 'POST', '/tag/preview', { body: { buffers: {} } });
+
+      expect(render.firstCall.args[1].metrics).to.have.property('avg_lap');
     });
 
     it(`should answer 404 when previewing an unknown overlay ${TestTypes.ORCHESTRATION}`, async () => {

@@ -66,6 +66,7 @@ export async function createApp() {
       renderer: app.overlays.renderer,
       feed: () => app.overlays.feed,
       previews: app.overlays.previews,
+      exposedMetrics: () => app.overlays.metrics.exposed(),
       assets: app.overlays.assets,
       cspExtra: app.config.getSection('overlays', OverlaysConfigSchema).cspExtra,
       logger: app.logger.createChildLogger('overlay-routes')

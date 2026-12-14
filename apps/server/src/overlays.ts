@@ -15,10 +15,10 @@ export function setupOverlays(app: Application) {
     inputs: () => ({
       telemetry: app.telemetry,
       race: app.race.getSnapshot(),
-      strategy: app.pipeline.strategy.snapshot(),
-      // Filled by the overlay-metrics evaluator once it is ported (overlays part 3).
-      metrics: null
+      strategy: app.pipeline.strategy.snapshot()
     }),
+    sessionKey: () => app.telemetry.sessionKey ?? null,
+    occupant: (carIdx) => app.pipeline.cars.occupantId(carIdx),
     staticRoots: [PUBLIC_DIR]
   });
   app.pipeline.onChange((reason) => app.overlays.notify(reason));

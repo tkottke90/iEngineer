@@ -28,6 +28,8 @@ const overlayRow = {
 
 describe('OverlayService', () => {
   let pool: { on: SinonStub; query: SinonStub; connect: SinonStub; end: SinonStub };
+  /** The overlay metrics evaluator's own pool: the factory's second pool. */
+  let metricsPool: { on: SinonStub; query: SinonStub; end: SinonStub };
   let client: { query: SinonStub; release: SinonStub };
   let factory: SinonStub<[PoolConfig], Pool>;
   let logger: NamespacedLogger;
@@ -36,11 +38,16 @@ describe('OverlayService', () => {
   let stored: unknown[];
   let down: boolean;
 
-  const create = () =>
+  const create = (sessionKey: string | null = null) =>
     new OverlayService(
       'postgres://u:p@localhost:5432/db',
       logger,
-      { inputs: () => ({}) as never, staticRoots: [staticRoot] },
+      {
+        inputs: () => ({}) as never,
+        sessionKey: () => sessionKey,
+        occupant: () => null,
+        staticRoots: [staticRoot],
+      },
       factory,
     );
   const fileInserts = () =>
@@ -67,7 +74,10 @@ describe('OverlayService', () => {
       connect: stub().resolves(client),
       end: stub().resolves(),
     };
-    factory = stub<[PoolConfig], Pool>().returns(pool as unknown as Pool);
+    metricsPool = { on: stub(), query: stub().resolves({ rows: [] }), end: stub().resolves() };
+    factory = stub<[PoolConfig], Pool>();
+    factory.onFirstCall().returns(pool as unknown as Pool);
+    factory.onSecondCall().returns(metricsPool as unknown as Pool);
     logger = { info: stub(), warn: stub(), error: stub(), debug: stub() } as unknown as NamespacedLogger;
   });
 
@@ -81,12 +91,18 @@ describe('OverlayService', () => {
     it(`should build a two-connection pool with 3 s timeouts ${TestTypes.EXTERNAL}`, () => {
       create();
 
-      assert.calledOnceWithExactly(factory, {
+      assert.calledWithExactly(factory.firstCall, {
         connectionString: 'postgres://u:p@localhost:5432/db',
         connectionTimeoutMillis: 3_000,
         statement_timeout: 3_000,
         max: 2,
       });
+    });
+
+    it(`should build a second pool for the metrics evaluator ${TestTypes.EXTERNAL}`, () => {
+      create();
+
+      assert.calledTwice(factory);
     });
 
     it(`should handle pool errors ${TestTypes.EXTERNAL}`, () => {
@@ -216,6 +232,64 @@ describe('OverlayService', () => {
   describe('#previews', () => {
     it(`should start with no preview sessions ${TestTypes.ORCHESTRATION}`, () => {
       expect(create().previews.size).to.equal(0);
+    });
+  });
+
+  describe('metrics', () => {
+    it(`should give the feed the metrics input with the live inputs ${TestTypes.ORCHESTRATION}`, () => {
+      const service = create();
+      const input = { exposed: [] } as never;
+      stub(service.metrics, 'input').returns(input);
+      // The feed's input function is what buildOverlayContext receives each version.
+      const inputs = (service.feed as unknown as { inputs: () => Record<string, unknown> }).inputs;
+
+      expect(inputs().metrics).to.equal(input);
+    });
+
+    it(`should start the metrics evaluator with the store ${TestTypes.ORCHESTRATION}`, async () => {
+      const service = create();
+      const start = stub(service.metrics, 'start');
+
+      await service.start();
+
+      assert.calledOnce(start);
+    });
+
+    it(`should start the metrics evaluator once across load retries ${TestTypes.ORCHESTRATION}`, async () => {
+      down = true;
+      const service = create();
+      const start = stub(service.metrics, 'start');
+      await service.start();
+
+      await clock.tickAsync(2_000);
+
+      assert.calledOnce(start);
+    });
+
+    it(`should pass pipeline changes to the metrics evaluator ${TestTypes.ORCHESTRATION}`, () => {
+      const service = create();
+      const notify = stub(service.metrics, 'notify');
+
+      service.notify('camera');
+
+      assert.calledOnceWithExactly(notify, 'camera');
+    });
+
+    it(`should stop the metrics evaluator and end its pool ${TestTypes.EXTERNAL}`, async () => {
+      await create().stop();
+
+      assert.calledOnce(metricsPool.end);
+    });
+
+    it(`should read the standings, player and camera for the metric aliases from the feed ${TestTypes.ORCHESTRATION}`, async () => {
+      const service = create('k');
+      const current = stub(service.feed, 'current').returns({
+        context: { standings: [], player: { carIdx: 4 }, camera: { driver: { carIdx: 7 } } },
+        json: '',
+      } as never);
+      await service.metrics.rebuild();
+
+      assert.called(current);
     });
   });
 
