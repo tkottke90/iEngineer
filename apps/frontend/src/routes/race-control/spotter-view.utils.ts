@@ -1,5 +1,5 @@
-import type { CarState, CarStatus, RaceState } from '@iracing-engineer/types';
-import { UNKNOWN } from './driver-view.utils';
+import type { CarState, CarStatus, RaceEvent, RaceState } from '@iracing-engineer/types';
+import { formatElapsed, UNKNOWN } from './driver-view.utils';
 
 const TROUBLE: ReadonlySet<CarStatus> = new Set(['off_track', 'stopped', 'slow', 'towing']);
 
@@ -169,4 +169,169 @@ export function stripDots(race: RaceState): StripDot[] {
       else if (hero && car.carClassId !== hero.carClassId) kind = 'other';
       return { carIdx: car.carIdx, x: Math.min(1, Math.max(0, car.lapDistPct)), kind };
     });
+}
+
+// ---- The event feed (Docs/Specs/race-control-event-feed.md) ----
+
+export type EventChip = 'trouble' | 'pits' | 'positions' | 'battles' | 'ours' | 'laps';
+
+export const CHIPS: ReadonlyArray<{ id: EventChip; label: string; on: boolean }> = [
+  { id: 'trouble', label: 'Trouble & flags', on: true },
+  { id: 'pits', label: 'Pits', on: true },
+  { id: 'positions', label: 'Positions', on: true },
+  { id: 'battles', label: 'Battles', on: true },
+  { id: 'ours', label: 'Our car', on: false },
+  { id: 'laps', label: 'Laps', on: false },
+];
+
+export const DEFAULT_CHIPS: ReadonlySet<EventChip> = new Set(CHIPS.filter((c) => c.on).map((c) => c.id));
+
+const OUR_CAR_TYPES = new Set([
+  'hero:fuel_critical',
+  'hero:blue_flag',
+  'hero:blue_flag_cleared',
+  'hero:pit_window_open',
+  'hero:pace_degradation',
+  'hero:pit_limiter_active',
+]);
+
+/** The chip an event belongs to; null for internal events the feed never shows. */
+export function chipOf(type: string): EventChip | null {
+  if (type.endsWith(':status_change') || type === 'hero:incident') return 'trouble';
+  if (type.startsWith('session:')) return 'trouble';
+  if (type.endsWith(':pit_entry') || type.endsWith(':pit_exit')) return 'pits';
+  if (type.endsWith(':position_change')) return 'positions';
+  if (type.startsWith('gap:')) return 'battles';
+  if (OUR_CAR_TYPES.has(type)) return 'ours';
+  if (type === 'hero:lap_complete') return 'laps';
+  return null;
+}
+
+const numberOr = (value: unknown): number | null => (typeof value === 'number' ? value : null);
+
+/** The cars an event is about: `carIdx`, or a battle's `leadCarIdx` and `trailCarIdx`. */
+export function eventCarIdxs(event: RaceEvent): number[] {
+  const p = event.payload;
+  return [numberOr(p.carIdx), numberOr(p.leadCarIdx), numberOr(p.trailCarIdx)].filter((i): i is number => i !== null);
+}
+
+/** A status change into or out of trouble. */
+export function isTroubleEvent(event: RaceEvent): boolean {
+  if (!event.type.endsWith(':status_change')) return false;
+  return isTrouble(event.payload.from as CarStatus) || isTrouble(event.payload.to as CarStatus);
+}
+
+/**
+ * The events the chips allow, narrowed to our class in Class scope: other classes' competitor and battle events hide;
+ * session events, our car's and trouble anywhere always show.
+ */
+export function visibleEvents(
+  events: RaceEvent[],
+  { chips, scope, race }: { chips: ReadonlySet<EventChip>; scope: StandingsScope; race: RaceState | null },
+): RaceEvent[] {
+  const hero = race?.hero ?? null;
+  return events.filter((event) => {
+    const chip = chipOf(event.type);
+    if (chip === null || !chips.has(chip)) return false;
+    if (scope === 'all' || !hero || !race) return true;
+    if (!event.type.startsWith('competitor:') && !event.type.startsWith('gap:')) return true;
+    if (isTroubleEvent(event)) return true;
+    return eventCarIdxs(event).some((idx) => race.field?.[idx]?.carClassId === hero.carClassId);
+  });
+}
+
+export type EventTone = 'trouble' | 'pit' | 'us' | 'neutral';
+
+export interface DescribedEvent {
+  text: string;
+  tone: EventTone;
+}
+
+const INTO_TROUBLE: Partial<Record<CarStatus, string>> = {
+  stopped: 'stopped',
+  off_track: 'went off track',
+  slow: 'is slow',
+  towing: 'is being towed',
+};
+
+const OUT_OF_TROUBLE: Partial<Record<CarStatus, string>> = {
+  racing: 'is moving again',
+  pit: 'is in the pits',
+  out: 'is out',
+};
+
+const SIMPLE: Record<string, DescribedEvent> = {
+  'session:flag_yellow': { text: 'Yellow flag', tone: 'pit' },
+  'session:flag_green': { text: 'Green flag', tone: 'neutral' },
+  'session:flag_checkered': { text: 'Checkered flag', tone: 'neutral' },
+  'session:safety_car_deployed': { text: 'Safety car out', tone: 'pit' },
+  'session:safety_car_cleared': { text: 'Safety car in', tone: 'neutral' },
+  'hero:incident': { text: 'Incident', tone: 'trouble' },
+  'hero:fuel_critical': { text: 'Fuel critical', tone: 'us' },
+  'hero:blue_flag': { text: 'Blue flag', tone: 'us' },
+  'hero:blue_flag_cleared': { text: 'Blue flag cleared', tone: 'us' },
+  'hero:pit_window_open': { text: 'Pit window open', tone: 'us' },
+  'hero:pace_degradation': { text: 'Pace dropping', tone: 'us' },
+  'hero:pit_limiter_active': { text: 'Pit limiter on', tone: 'us' },
+};
+
+/** The sentence and colour for one event, naming cars from the race state. */
+export function describeEvent(event: RaceEvent, race: RaceState | null): DescribedEvent {
+  const hero = race?.hero ?? null;
+  const p = event.payload;
+  const name = (idx: number | null): string => {
+    if (idx === null) return 'A car';
+    if (hero && idx === hero.carIdx) return 'Us';
+    const car = race?.field?.[idx];
+    return car ? `#${car.carNumber} ${car.driverName}` : `Car ${idx}`;
+  };
+  const car = name(numberOr(p.carIdx));
+  const isUs = event.type.startsWith('hero:');
+
+  if (SIMPLE[event.type]) return SIMPLE[event.type];
+
+  if (event.type.endsWith(':status_change')) {
+    const to = p.to as CarStatus;
+    if (isTrouble(to)) return { text: `${car} ${INTO_TROUBLE[to]}`, tone: 'trouble' };
+    return { text: `${car} ${OUT_OF_TROUBLE[to] ?? 'is racing'}`, tone: 'neutral' };
+  }
+  if (event.type.endsWith(':pit_entry')) return { text: `${car} pits`, tone: 'pit' };
+  if (event.type.endsWith(':pit_exit')) return { text: `${car} leaves the pits`, tone: 'pit' };
+  if (event.type.endsWith(':position_change')) {
+    const from = numberOr(p.from);
+    const to = numberOr(p.to);
+    const direction = from !== null && to !== null && to > from ? 'down to' : 'up to';
+    return { text: `${car} ${direction} P${to ?? UNKNOWN}`, tone: isUs ? 'us' : 'neutral' };
+  }
+
+  if (event.type.startsWith('gap:')) {
+    const lead = name(numberOr(p.leadCarIdx));
+    const trail = name(numberOr(p.trailCarIdx));
+    const gap = numberOr(p.gapSeconds);
+    const gapText = gap === null ? '' : ` · ${gap.toFixed(1)}s`;
+    switch (event.type) {
+      case 'gap:closing': {
+        const laps = numberOr(p.lapsToContact);
+        return { text: `${trail} closing on ${lead}${gapText}${laps === null ? '' : `, ~${Math.round(laps)} laps`}`, tone: 'neutral' };
+      }
+      case 'gap:battle':
+        return { text: `${trail} and ${lead} battling${gapText}`, tone: 'neutral' };
+      case 'gap:resolved':
+        return { text: `${trail} and ${lead}: battle over`, tone: 'neutral' };
+      case 'gap:pulling_away':
+        return { text: `${lead} pulling away from ${trail}`, tone: 'neutral' };
+    }
+  }
+
+  if (event.type === 'session:phase_change') return { text: `Session: ${String(p.to ?? UNKNOWN)}`, tone: 'neutral' };
+  if (event.type === 'hero:lap_complete') return { text: `Lap ${event.lapNumber ?? UNKNOWN} complete`, tone: 'us' };
+
+  return { text: event.type, tone: 'neutral' };
+}
+
+/** "L21 · 38:12": the lap and the session time; a dash for either when unknown. */
+export function formatEventTime(event: RaceEvent): string {
+  const lap = event.lapNumber === null ? UNKNOWN : `L${event.lapNumber}`;
+  const time = event.sessionTime === null ? UNKNOWN : formatElapsed(event.sessionTime * 1000);
+  return `${lap} · ${time}`;
 }
