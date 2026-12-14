@@ -120,6 +120,7 @@ export class CarTracker {
     for (const record of s.laps.flushAll((c) => s.occupancy.occupant(c)?.id ?? null)) {
       persist({ kind: 'lap', record });
     }
+    for (const r of s.incidents.flush()) persist(r);
     for (const r of s.stints.closeAll(now, (c) => s.laps.lapOf(c))) persist(r);
     for (const r of s.occupancy.closeAll(now)) persist(r);
     this.s = null;

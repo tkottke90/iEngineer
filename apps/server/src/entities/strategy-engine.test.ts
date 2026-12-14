@@ -567,6 +567,16 @@ describe('StrategyEngine', () => {
       tick(engine, 91000, { lapCompleted: 2 }, { fuelLevel: 47 });
       expect(laps).to.have.length(1);
     });
+
+    it(`should record no lap across a session change that arrives mid-lap ${TestTypes.UNIT}`, () => {
+      engine = build({ liveGapMs: GAP_OFF, sessionGapMs: GAP_OFF });
+      startLap(engine);
+      const before = laps.length;
+
+      engine.startSession('123:1');
+
+      expect(laps).to.have.length(before);
+    });
   });
 
   describe('setTankCapacity', () => {

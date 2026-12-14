@@ -70,7 +70,6 @@ const FUEL_EXCLUSIONS: ReadonlySet<LapExclusion> = new Set([
   'pit_road',
   'refuel',
   'caution',
-  'session_change',
   'missing_data',
   'partial',
 ]);
@@ -79,7 +78,6 @@ const PACE_EXCLUSIONS: ReadonlySet<LapExclusion> = new Set([
   'in_lap',
   'pit_road',
   'caution',
-  'session_change',
   'missing_data',
   'partial',
 ]);

@@ -21,7 +21,6 @@ export class FuelModelEngine {
   private lapTimes: number[] = [];
   private referenceLapTimeOverride: number | null = null;
   private lapCount = 0;
-  private fuelAtLapStart: number | null = null;
   private currentFuel: number | null = null;
   private sessionCtx: SessionContext = { lapsRemaining: null, timeRemaining: null };
 
@@ -57,7 +56,6 @@ export class FuelModelEngine {
         if (this.lapTimes.length > this.windowSize) this.lapTimes.shift();
       }
     }
-    this.fuelAtLapStart = fuelAtEnd;
   }
 
   /** Latest fuel level between lap boundaries (keeps the snapshot current). */
@@ -86,13 +84,11 @@ export class FuelModelEngine {
     this.lapTimes = [];
     this.referenceLapTimeOverride = null;
     this.lapCount = 0;
-    this.fuelAtLapStart = null;
     this.currentFuel = null;
     this.sessionCtx = { lapsRemaining: null, timeRemaining: null };
   }
 
   onPitExit(currentFuelLevel: number): void {
-    this.fuelAtLapStart = currentFuelLevel;
     this.currentFuel = currentFuelLevel;
   }
 
@@ -184,7 +180,9 @@ export class FuelModelEngine {
       return 'Fuel status unknown — race length unknown';
     }
 
+    // A surplus rounds down and a shortfall rounds up: neither promises fuel that is not there.
     const lapBuffer = Math.floor(-fuelDeficit / burnRatePerLap);
+    const lapsShort = Math.ceil(fuelDeficit / burnRatePerLap);
 
     if (isTimeBased) {
       // A known deficit in a timed race implies a reference lap time.
@@ -202,7 +200,7 @@ export class FuelModelEngine {
     const lapsStr = lapsRemaining !== null ? Math.floor(lapsRemaining) : 0;
     if (fuelDeficit > 0) {
       // Short on fuel: critical
-      return `Fuel critical — ${lapsStr} laps remaining on current load. ${Math.abs(lapBuffer)}-lap buffer needed`;
+      return `Fuel critical — ${lapsStr} laps remaining on current load. ${lapsShort}-lap buffer needed`;
     } else if (fuelDeficit === 0 || lapBuffer === 0) {
       // Exactly enough: tight
       return `Fuel tight — ${lapsStr} laps remaining on current load. 0-lap buffer`;
