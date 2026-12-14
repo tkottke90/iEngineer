@@ -1,8 +1,8 @@
 # Design: the open pipeline flagged items
 
-**Status:** Approved 2026-12-14; not yet implemented.
+**Status:** Implemented 2026-12-14 on `fix/flagged-items`.
 **Origin:** the ten open rows of "Other flagged items" in `Docs/plans/pipeline-flagged-bugs.md`, rechecked against `replace-hono-preact` on 2026-12-14.
-**Scope:** `apps/server`, plus one additive change to the session event across the Redis contract (the Tauri client, `packages/types`, `packages/ui`, the simulator) for tire compound names. The hub is left alone, as with the earlier fixes.
+**Scope:** `apps/server`, plus one additive change (contract v1.4) to the session event across the Redis contract (the Tauri client, `packages/types`, `packages/ui`, the simulator) for tire compound names. The hub is left alone, as with the earlier fixes.
 
 ## Intent
 
@@ -13,7 +13,7 @@ The pipeline port carried over thirteen minor items besides the seven main bugs.
 | Strategy and fuel | `session_change` is never set | Unreachable: removed from the server's exclusion sets |
 | Strategy and fuel | `fuelAtLapStart` is tracked but never used | Deleted |
 | Strategy and fuel | The fuel-critical laps figure can be one too high | Intended (a shortfall rounds up); made explicit and pinned by tests |
-| Cars | Incidents may be counted twice | A team-only rise is held for 1 s before it is attributed to a team-mate |
+| Cars | Incidents may be counted twice | Team-mate incidents come from the running total `team - mine`, held for 1 s |
 | Field race state | The tire compound is stored as a numeric string | Names from the session YAML's `DriverTires`, carried in the session event; null when unknown |
 | Field race state | An incident with no session goes to a ring with an empty key | Not published without a session |
 | Persistence | The boundary queue limit is not configurable | `persistence.boundaryMax` |
@@ -44,26 +44,32 @@ In a lap-based race the summary's buffer is `Math.floor(-fuelDeficit / burnRateP
 - Compute the critical case as `Math.ceil(fuelDeficit / burnRatePerLap)`, which gives the same number and says what it means. The surplus case keeps `Math.floor`.
 - Tests: a 2.3-lap shortfall gives "3-lap buffer needed"; a 2.0-lap shortfall gives 2; a 2.7-lap surplus gives a 2-lap buffer.
 
-## Incidents: hold a team-only rise
+## Incidents: a running total, held
 
-`entities/incidents.ts`'s `IncidentTracker.onLive` records the player's own rise (`myDelta`) as theirs, and the rest of the team counter's rise (`teamDelta - myDelta`) as the car's occupant's. Within one frame nothing is counted twice. If iRacing raised the team counter on an earlier frame than the player's counter, the first frame would record the whole rise as a team-mate's, and the next frame the player's own: the same incident twice.
+`entities/incidents.ts`'s `IncidentTracker.onLive` recorded the player's own rise (`myDelta`) as theirs, and the rest of the team counter's rise (`teamDelta - myDelta`) as the car's occupant's, frame by frame. Within one frame nothing is counted twice. When the two counters rise on different frames, though, the per-frame difference records one incident twice, in either order:
 
-The fix holds a team-only rise back before attributing it:
+- the team counter first: its rise is recorded as a team-mate's, then the player's own rise a frame later;
+- the player's counter first: its rise is recorded as the player's, then the team counter's rise a frame later as a team-mate's.
 
-- A positive `teamDelta - myDelta` is added to a pending amount, with the `ts`, lap, car and occupant of the first frame that showed it.
-- While pending, a rise of the player's own counter reduces the pending amount by that rise (floored at 0). The player's record is written as now.
-- When a frame arrives at least 1 s (`TEAM_HOLD_MS = 1_000`) after the pending amount started, whatever is left is written as the team-mate's incident, with the first frame's `ts`, lap and occupant.
-- A new `flush(now)` writes anything still pending. `CarTracker` calls it when the session ends (`end()`), so nothing is lost.
+(The design first proposed holding the per-frame team-only rise; a test showed that still double counts the second order, so the fix works on totals instead.)
 
-Unchanged: the player's own counter rising first, and both counters rising on the same frame.
+The fix:
 
-Tests (`[unit]` on `IncidentTracker`):
+- The player's own records are unchanged: each rise of the player's counter is recorded at once.
+- The team-mates' share is the running total `team - mine` since a baseline frame (the first frame with both counters). The share above what has already been recorded is held for `TEAM_HOLD_MS = 1_000` from the frame where it first appeared, with that frame's `ts`, lap, car and occupant. If the share falls back to what was recorded within the hold (the player's counter caught up), nothing is written.
+- When a frame arrives at least 1 s later, the share still above the recorded amount is written as the team-mates' incident.
+- A counter going down (a reset) starts a new baseline; nothing is counted across it.
+- `flush()` writes a held share. `CarTracker.end()` calls it, so nothing is lost at the session end.
+
+Tests (`[unit]` on `IncidentTracker`, plus one on `CarTracker.end`):
 
 - the team counter first, then the player's within 1 s: one record, the player's;
 - the player's counter first, then the team's: one record, the player's;
 - both on the same frame: one record, the player's;
-- a team-mate's own incident (only the team counter rises): held, then written after 1 s with the first frame's `ts` and occupant;
-- `flush` at session end writes a pending rise.
+- a team-mate's own incident: held, then written after 1 s with the first frame's `ts` and occupant, and never written twice;
+- a share split from the player's on the same frame: the player's at once, the team-mates' after the hold;
+- after a counter reset, a team-mate's incident counts from the new baseline;
+- `flush` writes a held share, and nothing when none is held; `CarTracker.end()` writes a held share.
 
 ## Field race state
 
@@ -89,7 +95,7 @@ iRacing sends `CarIdxTireCompound` as an index. The names are only in the sessio
 - `TireModel.compound` and the hero's `tireCompound` (`packages/types/src/race-state.ts`) become `string | null`. The hub still compiles: it only assigns strings.
 - `packages/ui`'s `TireStatus` shows `—` for `null`.
 
-**Contract:** `Docs/Specs/contracts/redis-streams.md` adds `tire_compounds` to the session event example and field list as a v1.3 additive field. Consumers must tolerate its absence.
+**Contract:** `Docs/Specs/contracts/redis-streams.md` adds `tire_compounds` to the session event example and field list as a v1.4 additive field (v1.3 was already `client_id`). Consumers must tolerate its absence.
 
 **Simulator:** `scripts/simulate-session.mjs` sends `tire_compounds` (`Hard` at index 0, `Wet` at index 1) and keeps the player's `CarIdxTireCompound` at 0, so a simulated session shows names end to end.
 
@@ -165,7 +171,7 @@ Both built-in scenarios must match.
 
 ## Docs
 
-- `Docs/Specs/contracts/redis-streams.md`: `tire_compounds` (v1.3), in commit 3 with the change it describes.
+- `Docs/Specs/contracts/redis-streams.md`: `tire_compounds` (v1.4), in commit 3 with the change it describes.
 - `Docs/plans/pipeline-flagged-bugs.md`: tick each item with this spec and its commit; the fuel-critical item closed as "rounds up on purpose", `session_change` as "unreachable; removed from the server's sets"; update the status line.
 - `apps/server/AGENTS.md`: `persistence.boundaryMax`, if the persistence settings are listed there.
 
