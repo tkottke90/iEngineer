@@ -119,8 +119,11 @@ describe('aroundUs', () => {
     expect(laps).toEqual({ 1: 1, 2: -1, 3: 2, 7: 0 });
   });
 
-  it('leaves out cars that are out of the world', () => {
-    const r = race([hero, car({ carIdx: 1, lapDistPct: 0.6, status: 'out' })], 7);
+  it('leaves out cars that are out of the world or being towed', () => {
+    const r = race(
+      [hero, car({ carIdx: 1, lapDistPct: 0.6, status: 'out' }), car({ carIdx: 2, lapDistPct: 0.4, status: 'towing' })],
+      7,
+    );
     expect(aroundUs(r).map((row) => row.car.carIdx)).toEqual([7]);
   });
 
@@ -218,6 +221,7 @@ describe('stripDots', () => {
         car({ carIdx: 3, lapDistPct: 0.6, status: 'pit', onPitRoad: true }),
         car({ carIdx: 4, lapDistPct: 0.7, status: 'stopped' }),
         car({ carIdx: 5, lapDistPct: 0.8, status: 'out' }),
+        car({ carIdx: 6, lapDistPct: 0.9, status: 'towing' }),
       ],
       7,
     );

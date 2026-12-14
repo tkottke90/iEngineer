@@ -116,7 +116,7 @@ function StatusCell({ car }: { car: CarState }) {
   return (
     <span
       class={cn(
-        'text-xs font-bold tracking-widest',
+        'text-xs font-bold tracking-widest whitespace-nowrap',
         isTrouble(car.status) ? 'text-danger-500' : car.status === 'pit' ? 'text-warning-500' : 'text-text-muted',
       )}
     >

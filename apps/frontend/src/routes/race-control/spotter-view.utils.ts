@@ -26,6 +26,8 @@ export function referenceLapTime(car: CarState): number | null {
 }
 
 const inWorld = (car: CarState) => car.status !== 'out';
+/** On track somewhere: in the world and not being towed (a towed car's lap position is where it was, not where it is). */
+const onTrack = (car: CarState) => inWorld(car) && car.status !== 'towing';
 const progress = (car: CarState) => car.lapCompleted + car.lapDistPct;
 
 /** On-track distance from `from` to `car` in laps, wrapped into (−0.5, 0.5]: positive is ahead. */
@@ -61,7 +63,7 @@ export function aroundUs(race: RaceState, n = 5): AroundRow[] {
   const lapTime = referenceLapTime(hero);
 
   const others = Object.values(race.field ?? {})
-    .filter((car) => car.carIdx !== hero.carIdx && inWorld(car))
+    .filter((car) => car.carIdx !== hero.carIdx && onTrack(car))
     .map((car) => {
       const offset = trackOffset(car, hero);
       return {
@@ -154,11 +156,11 @@ export interface StripDot {
   kind: DotKind;
 }
 
-/** A dot for each car in the world, placed by lap position. Trouble outranks the pits, which outrank class. */
+/** A dot for each car on track, placed by lap position. Trouble outranks the pits, which outrank class. */
 export function stripDots(race: RaceState): StripDot[] {
   const hero = race.hero;
   return Object.values(race.field ?? {})
-    .filter(inWorld)
+    .filter(onTrack)
     .map((car) => {
       let kind: DotKind = 'class';
       if (hero && car.carIdx === hero.carIdx) kind = 'us';
