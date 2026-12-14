@@ -1,6 +1,6 @@
 # Suspected bugs carried over in the pipeline port
 
-**Status:** all seven listed bugs fixed in `apps/server` on 2026-12-13, and merged into `replace-hono-preact`. The hub still has every one of them. Of the "Other flagged items", three were fixed along the way and ten are still open. The bugs were found while porting the hub's analysis pipeline to `apps/server` (commit `99df37b`, plan in `server-analysis-pipeline.md`).
+**Status:** all seven listed bugs fixed in `apps/server` on 2026-12-13, and merged into `replace-hono-preact`. The hub still has every one of them. Of the thirteen "Other flagged items", three were fixed along the way and ten are still open; on 2026-12-14 the ten were checked again against `replace-hono-preact`, after the dashboard feed, metrics, explorer and overlay ports, and none had changed. The bugs were found while porting the hub's analysis pipeline to `apps/server` (commit `99df37b`, plan in `server-analysis-pipeline.md`).
 
 The port copies the hub's code as it is, so `scripts/pipeline-parity.mts` can show that both pipelines produce identical output. The agents doing the port reported suspected bugs in the hub code; all of them were carried over unfixed. This document lists the seven that matter most, with the evidence for each, followed by the rest in brief.
 
@@ -123,29 +123,20 @@ When the player enters the pits, the stop's lap is `frame.lapCompleted ?? 0`. A 
 
 ## Other flagged items
 
-Reported by the agents and carried over, but not judged as important. Check each one before acting on it. Three are fixed (struck through); the other ten are open and unconfirmed.
+Reported by the agents and carried over, but not judged as important. Check each one before acting on it. Three are fixed; the other ten are open. "Checked" says what the server code showed on 2026-12-14; an item marked unconfirmed has not been reproduced.
 
-**Cars**
-
-- Incidents may be counted twice (`incidents.ts`); not confirmed.
-
-**Strategy and fuel**
-
-- `session_change` is never set.
-- ~~`FuelModelEngine` reports unknown values as 0.~~ Fixed in `apps/server` with item 1 (`Docs/Specs/unknown-is-null.md`).
-- ~~Strategy says "Fuel tight" when the race length is unknown.~~ Fixed in `apps/server` with item 1.
-- `fuelAtLapStart` is tracked but never used.
-- The laps figure in the fuel-critical summary can be one too high.
-
-**Field race state**
-
-- The tire compound is stored as a numeric string.
-- An incident that arrives with no session goes to an event ring with an empty session key.
-- ~~A lap-time estimate of 0 makes every pair count as lapped in the gap model.~~ Fixed in `apps/server` with items 2 and 3: the gap model uses the pair's own lap times.
-
-**Persistence**
-
-- The boundary queue's 2,000-record limit is not configurable.
-- SQLSTATE `42P01` (missing table) is treated as a data error, so the batch is dropped rather than retried.
-- The first retention run is an hour after start, not at start.
-- The `session_start` upsert keeps the identity fields from the first write and ignores later corrections.
+| Done | Area | Item | Checked (2026-12-14) |
+|---|---|---|---|
+| [ ] | Cars | Incidents may be counted twice (`incidents.ts`) | Unconfirmed. Within one frame the team record is `teamDelta - myDelta`, so nothing is counted twice. It would double count if iRacing raised the player's counter and the team counter on different frames: the player's incident is recorded on the first, then again as a team-mate's on the second. Not reproduced. |
+| [ ] | Strategy and fuel | `session_change` is never set | Open. It appears only in `strategy-engine.ts`'s fuel and pace exclusion sets; nothing marks a lap with it. |
+| [x] | Strategy and fuel | `FuelModelEngine` reports unknown values as 0 | Fixed in `apps/server` with item 1 (`Docs/Specs/unknown-is-null.md`). |
+| [x] | Strategy and fuel | Strategy says "Fuel tight" when the race length is unknown | Fixed in `apps/server` with item 1. |
+| [ ] | Strategy and fuel | `fuelAtLapStart` is tracked but never used | Open. `fuel-model.ts` sets it in three places and never reads it. |
+| [ ] | Strategy and fuel | The laps figure in the fuel-critical summary can be one too high | Unconfirmed. |
+| [ ] | Field race state | The tire compound is stored as a numeric string | Open. `session-processor.ts` passes `String(frame.carIdxTireCompound[carIdx] ?? 'Unknown')` to the tire model. |
+| [ ] | Field race state | An incident that arrives with no session goes to an event ring with an empty session key | Open. `live-processor.ts` falls back to `sessionId ?? ''`. |
+| [x] | Field race state | A lap-time estimate of 0 makes every pair count as lapped in the gap model | Fixed in `apps/server` with items 2 and 3: the gap model uses the pair's own lap times. |
+| [ ] | Persistence | The boundary queue's 2,000-record limit is not configurable | Open. `persistence-queue.ts` defaults `maxBoundary` to 2,000, and the `persistence` config section has no setting for it. |
+| [ ] | Persistence | SQLSTATE `42P01` (missing table) is treated as a data error, so the batch is dropped rather than retried | Open. `isDataError` matches every code in classes `22`, `23` and `42`. |
+| [ ] | Persistence | The first retention run is an hour after start, not at start | Open. `persistence.ts` starts `applyRetention` on a one-hour `setInterval` with no run at start. |
+| [ ] | Persistence | The `session_start` upsert keeps the identity fields from the first write and ignores later corrections | Open. `pg-writer.utils.ts` updates `track_name`, `car_name`, `session_type` and `ended_at` on conflict, but not `sub_session_id`, `session_id`, `session_num` or `started_at`. |
