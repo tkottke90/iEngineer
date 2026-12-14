@@ -10,7 +10,7 @@ export function Header() {
   const snapshot = useDashboard();
   const connection = connectionState(snapshot);
   // Without a fresh snapshot the five tags would show what the server last said, not what is true now.
-  const statuses = !connection && snapshot.dashboard ? dashboardStatuses(snapshot.dashboard) : null;
+  const statuses = !connection && snapshot.data ? dashboardStatuses(snapshot.data) : null;
 
   return (
     <header class="flex shrink-0 items-center gap-4 border-b-3 border-border bg-linear-to-b from-surface-raised to-surface px-4 py-2 md:gap-6 md:px-5">

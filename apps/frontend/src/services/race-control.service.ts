@@ -1,6 +1,6 @@
 import type { DashboardDTO } from '@iracing-engineer/types';
 import { useEffect, useState } from 'preact/hooks';
-import { DashboardState, type DashboardSnapshot } from '@/models/dashboard.model';
+import { LiveState, type DashboardSnapshot } from '@/models/live-state.model';
 import { apiFetch, UnauthorizedError } from './api';
 
 const POLL_MS = 1000;
@@ -10,7 +10,7 @@ export function fetchDashboard(signal?: AbortSignal): Promise<DashboardDTO> {
 }
 
 export interface DashboardPoller {
-  state: DashboardState;
+  state: LiveState<DashboardDTO>;
   /** Counts a user in; the first starts polling. Returns the release, and the last release stops it. */
   acquire(): () => void;
 }
@@ -22,7 +22,7 @@ export interface DashboardPoller {
 export function createDashboardPoller(
   fetcher: (signal: AbortSignal) => Promise<DashboardDTO> = fetchDashboard,
   intervalMs = POLL_MS,
-  state = new DashboardState(),
+  state = new LiveState<DashboardDTO>(),
 ): DashboardPoller {
   let users = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;

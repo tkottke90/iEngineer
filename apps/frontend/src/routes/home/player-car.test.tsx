@@ -3,12 +3,12 @@ import type { DashboardDTO } from '@iracing-engineer/types';
 import { render } from 'preact';
 import { afterEach, describe, expect, it } from 'vitest';
 import { samples } from '@/dashboard/samples';
-import type { DashboardSnapshot } from '@/models/dashboard.model';
+import type { DashboardSnapshot } from '@/models/live-state.model';
 import { LOGIN_URL, UnauthorizedError } from '@/services/api';
 import { PlayerCar } from './player-car';
 
 function ready(dashboard: DashboardDTO): DashboardSnapshot {
-  return { dashboard, status: 'ready', error: null, receivedAt: 0 };
+  return { data: dashboard, status: 'ready', error: null, receivedAt: 0 };
 }
 
 describe('PlayerCar', () => {
@@ -64,13 +64,13 @@ describe('PlayerCar', () => {
   });
 
   it('says it is connecting before the first answer', () => {
-    mount({ dashboard: null, status: 'loading', error: null, receivedAt: null });
+    mount({ data: null, status: 'loading', error: null, receivedAt: null });
     expect(host.textContent).toContain('Connecting to the server');
     expect(host.querySelector('theme-counter')).toBeNull();
   });
 
   it('says the server cannot be reached when there is nothing to show', () => {
-    mount({ dashboard: null, status: 'error', error: new Error('offline'), receivedAt: null });
+    mount({ data: null, status: 'error', error: new Error('offline'), receivedAt: null });
     expect(host.textContent).toContain("Can't reach the server");
   });
 
@@ -81,7 +81,7 @@ describe('PlayerCar', () => {
   });
 
   it('offers sign-in again after a failed sign-in', () => {
-    mount({ dashboard: null, status: 'error', error: new UnauthorizedError(), receivedAt: null });
+    mount({ data: null, status: 'error', error: new UnauthorizedError(), receivedAt: null });
     expect(host.textContent).toContain('Sign-in failed.');
     expect(host.querySelector('a')?.getAttribute('href')).toBe(LOGIN_URL);
   });

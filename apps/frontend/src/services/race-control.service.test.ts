@@ -21,7 +21,7 @@ describe('createDashboardPoller', () => {
 
     await vi.advanceTimersByTimeAsync(0);
     expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(poller.state.snapshot.dashboard).toBe(samples.live);
+    expect(poller.state.snapshot.data).toBe(samples.live);
 
     await vi.advanceTimersByTimeAsync(1000);
     expect(fetcher).toHaveBeenCalledTimes(2);

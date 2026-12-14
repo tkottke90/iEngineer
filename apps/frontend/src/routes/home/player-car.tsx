@@ -2,7 +2,7 @@ import type { DashboardDTO } from '@iracing-engineer/types';
 import type { ComponentChildren } from 'preact';
 import { StatusTag } from '@/components/layout/status-tags';
 import { liveState, type TagState } from '@/dashboard/status';
-import type { DashboardSnapshot } from '@/models/dashboard.model';
+import type { DashboardSnapshot } from '@/models/live-state.model';
 import { LOGIN_URL, UnauthorizedError } from '@/services/api';
 import { cn } from '@/utilities/cn';
 
@@ -20,7 +20,7 @@ const EDGE = {
 } as const;
 
 export function PlayerCar({ snapshot }: { snapshot: DashboardSnapshot }) {
-  const { dashboard, status, error } = snapshot;
+  const { data: dashboard, status, error } = snapshot;
 
   if (!dashboard) {
     if (status === 'loading') {

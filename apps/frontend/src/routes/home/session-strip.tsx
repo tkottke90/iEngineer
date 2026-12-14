@@ -1,17 +1,17 @@
 import type { ComponentChildren } from 'preact';
 import { StatusTag } from '@/components/layout/status-tags';
 import { connectionState, liveState } from '@/dashboard/status';
-import type { DashboardSnapshot } from '@/models/dashboard.model';
+import type { DashboardSnapshot } from '@/models/live-state.model';
 import { cn } from '@/utilities/cn';
 
 const LIVE_LABEL = { on: 'Live', alert: 'Stale', off: 'Idle' } as const;
 
 /** Home's sub-header: which session this is and whether it is live. */
 export function SessionStrip({ snapshot }: { snapshot: DashboardSnapshot }) {
-  const session = snapshot.dashboard?.session ?? null;
+  const session = snapshot.data?.session ?? null;
   // Without a fresh snapshot, say why rather than showing the last live state as current.
   const connection = connectionState(snapshot);
-  const live = snapshot.dashboard ? liveState(snapshot.dashboard) : 'off';
+  const live = snapshot.data ? liveState(snapshot.data) : 'off';
   const tag = connection ?? { state: live, label: LIVE_LABEL[live] };
 
   return (
@@ -25,7 +25,7 @@ export function SessionStrip({ snapshot }: { snapshot: DashboardSnapshot }) {
           </Field>
         </div>
       ) : (
-        <span class="text-sm text-text-muted">{snapshot.dashboard ? 'No session' : 'No data yet'}</span>
+        <span class="text-sm text-text-muted">{snapshot.data ? 'No session' : 'No data yet'}</span>
       )}
       <StatusTag state={tag.state}>{tag.label}</StatusTag>
     </div>
