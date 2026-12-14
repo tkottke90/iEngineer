@@ -1,5 +1,7 @@
+import '@tkottke90/theme-hexagon-tactical';
+import '@tkottke90/theme-hexagon-tactical/tokens.css';
+import '@/index.css';
 import { render } from 'preact';
 import { App } from '@/app';
-import '@/index.css';
 
 render(<App />, document.getElementById('app')!);
