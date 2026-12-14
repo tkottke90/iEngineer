@@ -28,6 +28,7 @@ export default defineConfig(({ mode }) => {
     test: {
       environment: 'jsdom',
       include: ['src/**/*.test.{ts,tsx}', 'vite/**/*.test.ts'],
+      setupFiles: ['src/test-setup.ts'],
       // Bundled through Vite so the dedupe above applies; Node would resolve the root's Preact 10.
       server: { deps: { inline: ['lucide-preact'] } },
     },
