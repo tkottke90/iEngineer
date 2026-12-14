@@ -45,6 +45,7 @@ function emptyCarState(carIdx: number, info: DriverInfo): CarState {
     driverId: null,
     stintNo: null,
     stintStartedAt: null,
+    status: 'racing',
   };
 }
 
