@@ -3,7 +3,7 @@
  * create the pipeline tables in an empty database, and the writer stores sessions, laps, pit stops, samples and the
  * per-car rows, queryable by session.
  *
- * It drops every contract table and the `prisma_contract` schema before and after, so it needs a DISPOSABLE database:
+ * It drops every contract table and Prisma's migration record (the `prisma` schema) before and after, so it needs a DISPOSABLE database:
  * DATABASE_TEST_URL must name a database whose name ends in `_test`, and the test throws before connecting when it
  * does not. It is skipped when DATABASE_TEST_URL is unset, so `npm test` stays hermetic. DATABASE_URL and the
  * `database` config are deliberately not read: they point at the live database.
@@ -46,7 +46,9 @@ function databaseName(url: string): string {
 /** Drop every table the contract owns and Prisma's marker schema, leaving the database empty. */
 async function dropAll(pool: pg.Pool): Promise<void> {
   await pool.query(`DROP TABLE IF EXISTS ${ALL_TABLES} CASCADE`);
-  await pool.query('DROP SCHEMA IF EXISTS prisma_contract CASCADE');
+  // Prisma's migration record: `prisma` since 8.0.0-rc.43, `prisma_contract` before. Left behind, the next migrate
+  // thinks the dropped tables still exist and applies nothing.
+  await pool.query('DROP SCHEMA IF EXISTS prisma, prisma_contract CASCADE');
 }
 
 function migrate(url: string): void {
