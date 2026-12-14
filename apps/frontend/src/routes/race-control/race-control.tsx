@@ -7,6 +7,7 @@ import { isUserInCar, RaceControlView, type RaceControlViewName } from '@/models
 import { useDashboard, useRaceState } from '@/services/race-control.service';
 import { useCurrentUser } from '@/services/user.service';
 import { DriverView } from './driver-view';
+import { SpotterView } from './spotter-view';
 
 const AUTO_KEY = 'iengineer.race-control.auto';
 const LIVE_LABEL = { on: 'Live', alert: 'Stale', off: 'Idle' } as const;
@@ -115,12 +116,7 @@ export function RaceControl() {
       {model.view === 'driver' ? (
         <DriverView race={race} dashboard={dashboard} />
       ) : (
-        <section aria-labelledby="spotter-title" class="ht-plate max-w-xl">
-          <h2 id="spotter-title" class="ht-plate-title">
-            Spotter
-          </h2>
-          <p class="mt-3 text-text-muted">Spotter view is coming next.</p>
-        </section>
+        <SpotterView race={race} dashboard={dashboard} />
       )}
     </AppLayout>
   );
