@@ -1,6 +1,6 @@
 # Design: the live event feed on the Spotter view
 
-**Status:** Approved 2026-12-14, not implemented.
+**Status:** Implemented 2026-12-14 on `feat/race-control-event-feed`.
 **Scope:** `apps/server` (an `events` WebSocket channel) and `apps/frontend` (the feed on the Spotter view).
 **Builds on:** `Docs/Specs/race-control-spotter-view.md` (car status, status-change events, stored race events). Contract: `Docs/Specs/contracts/browser-feed.md`, which this change extends.
 
@@ -37,6 +37,7 @@ The spotter sees what happens as it happens: trouble, flags, pit stops, overtake
   - `load(sessionId, events)`: replace with the subscribe reply.
   - `add(event)`: put first; when `event.sessionId` differs from the log's, clear the log and take the new session; drop an event equal (same type, session time, lap and payload) to the newest one.
   - `subscribe(listener)`; each change replaces the snapshot object (as `LiveState`).
+- `SocketClient` (`src/services/socket.ts`) routes a channel's `<channel>:new` pushes to its listeners, as it does `:subscribe:reply` and `:update`; the `events` channel is the first to use it.
 - `useRaceEvents()` in `src/services/race-control.service.ts`: while anything uses it, subscribes the socket to `events` (`services/socket.ts`), loads the reply and adds each push. Returns the log's snapshot and whether the socket is open. No watchdog (a quiet channel is normal) and no polling.
 
 ### Filters

@@ -10,14 +10,14 @@ The Spotter view serves whoever is acting as race engineer: calling traffic to t
 
 This spec covers the core of the view, track position and the standings tower, and the server work it needs: each car's status (racing, in the pits, or in trouble), events when a car gets into or out of trouble, and every race event of a session kept in PostgreSQL so a session can be reviewed afterwards.
 
-Later specs: battles with closing rates (C), pit planning against rivals (D), and a live event feed in the browser (E).
+Later specs: battles with closing rates (C), pit planning against rivals (D), and a live event feed in the browser (E, built: `Docs/Specs/race-control-event-feed.md`).
 
 ## Non-goals
 
 - A track map. No track geometry exists; position is drawn along the lap as a straight strip.
 - Battles, closing rates and laps to contact (spec C).
 - Pit planning against rivals (spec D).
-- Pushing events to the browser, and any UI for browsing past events (spec E, the Data Explorer).
+- Pushing events to the browser (spec E, `Docs/Specs/race-control-event-feed.md`), and any UI for browsing a whole session's events (the Data Explorer).
 - Overlays reading car status.
 
 ## 1. Server
