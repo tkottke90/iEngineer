@@ -774,6 +774,7 @@ mod tests {
             player_user_id: None,
             drivers: vec![],
             camera_groups: vec![],
+            tire_compounds: vec![],
         };
 
         publish_snapshot(

@@ -18,7 +18,8 @@ export interface FuelModel {
 export type DegradationSignal = 'nominal' | 'watch' | 'critical';
 
 export interface TireModel {
-  compound: string;
+  /** The compound name from the session's DriverTires, or null when unknown. */
+  compound: string | null;
   lapAge: number;
   setsRemaining: number;
   paceDegradationTrend: number;

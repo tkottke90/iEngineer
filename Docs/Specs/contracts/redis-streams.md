@@ -92,7 +92,8 @@ It is emitted whenever iRacing's session-info update counter changes, which can 
       "user_id": 841653
     }
   ],
-  "camera_groups": [{ "group_num": 9, "group_name": "TV1" }]
+  "camera_groups": [{ "group_num": 9, "group_name": "TV1" }],
+  "tire_compounds": [{ "index": 0, "name": "Hard" }, { "index": 1, "name": "Wet" }]
 }
 ```
 
@@ -109,6 +110,7 @@ It is emitted whenever iRacing's session-info update counter changes, which can 
 
   **One entry per car.** In a team event the YAML lists a single `Drivers` entry per `car_idx`, naming the current driver. It lags a driver swap: when a team-mate hands over, the entry still names the previous driver for some time (by the player's recollection under about a minute; not yet measured). The player's own identity in their car is therefore `player_user_id`, not the entry for `player_car_idx`. `CurDriverIncidentCount` and `TeamIncidentCount` in the YAML are -1 for every car but the player's, so the contract does not carry them.
 - **v1.3 addition (additive):** `client_id` on both event payloads, the publishing client's id. Every event of a client carries it, including the inactive one.
+- **v1.4 addition (additive, 2026-12):** `tire_compounds` on the event: `DriverInfo.DriverTires`, one `{ index, name }` per compound (`TireIndex`, `TireCompoundType`). `CarIdxTireCompound` on the session stream holds the index. An entry without an index or a name is left out. Consumers must tolerate its absence (an older client); without it a compound has no name, which the server reports as `null`.
 - When `active` is false, the payload is exactly `{ "active": false, "ts": …, "client_id": … }`.
 - `player_car_name` is the player's car (`DriverCarIdx`), not `Drivers[0]`.
 - `session_type` is the type of the session that is running (`Practice`, `Open Qualify`, `Race`, ...), taken from `SessionInfo.Sessions[]` for the live `SessionNum`. It falls back to the event type (`WeekendInfo.EventType`), then `unknown`. Clients before 2026-12 sent the event type only, so a practice or qualifying session in a race weekend read "Race".

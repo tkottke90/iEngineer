@@ -66,7 +66,8 @@ export interface CarState {
   estimatedLapTime: number;
   gapToLeader: number;
   onPitRoad: boolean;
-  tireCompound: string;
+  /** The compound name from the session's DriverTires, or null when unknown. */
+  tireCompound: string | null;
   fastRepairsUsed: number;
   pitEntryTime: number | null;
   pitExitTime: number | null;

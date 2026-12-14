@@ -146,7 +146,7 @@ export class AnalysisPipeline implements StreamHandlers {
     const live = t.freshLive(receivedAt);
 
     this.strategy.onSession(frame, receivedAt);
-    await this.sessionProcessor.onSessionFrame(frame, live);
+    await this.sessionProcessor.onSessionFrame(frame, live, t.sessionInfo);
     this.cars.onSession(frame, live, receivedAt);
     this.checkpointCars(receivedAt);
     this.flushHeroStops(receivedAt);

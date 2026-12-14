@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::iracing::types::{CameraGroup, SessionDriver, SessionInfo};
+use crate::iracing::types::{CameraGroup, SessionDriver, SessionInfo, TireCompound};
 
 pub const CONN_EVENT_STREAM: &str = "iracing:events:connection";
 pub const SESSION_EVENT_STREAM: &str = "iracing:events:session";
@@ -106,6 +106,11 @@ pub struct SessionEventPayload {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub camera_groups: Option<Vec<CameraGroup>>,
+    /// v1.3 — DriverInfo.DriverTires: the names `CarIdxTireCompound` indexes into.
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tire_compounds: Option<Vec<TireCompound>>,
 }
 
 impl SessionEventPayload {
@@ -129,6 +134,7 @@ impl SessionEventPayload {
                 player_user_id: None,
                 drivers: None,
                 camera_groups: None,
+                tire_compounds: None,
             },
             Some(s) => Self {
                 active: true,
@@ -148,6 +154,7 @@ impl SessionEventPayload {
                 player_user_id: s.player_user_id,
                 drivers: Some(s.drivers.clone()),
                 camera_groups: Some(s.camera_groups.clone()),
+                tire_compounds: Some(s.tire_compounds.clone()),
             },
         }
     }
@@ -180,10 +187,12 @@ mod tests {
             player_user_id: Some(841653),
             drivers: vec![],
             camera_groups: vec![CameraGroup { group_num: 9, group_name: "TV1".into() }],
+            tire_compounds: vec![TireCompound { index: 0, name: "Hard".into() }],
         };
         let payload = SessionEventPayload::from_session(&Some(info), 7, "c1");
         let json = serde_json::to_string(&payload).unwrap();
         assert!(json.contains(r#""sub_session_id":20"#));
+        assert!(json.contains(r#""tire_compounds":[{"index":0,"name":"Hard"}]"#));
         assert!(!json.contains("max_fuel_pct"), "None fields are omitted");
         assert!(json.contains(r#""player_user_id":841653"#));
         let back: SessionEventPayload = serde_json::from_str(&json).unwrap();
