@@ -1,6 +1,6 @@
 # Design: the frontend shell and Home page
 
-**Status:** Approved 2026-12-14, not implemented.
+**Status:** Implemented 2026-12-14 on `feat/frontend-shell`.
 **Scope:** `apps/frontend` only. The hub's UI (`apps/hub-server`) is not reused; this is a fresh start.
 **Theme:** `@tkottke90/theme-hexagon-tactical` 1.0.0. Its `AGENTS.md` (shipped in the package) is the style guide and is not repeated here.
 **Data:** `DashboardDTO` from `packages/types/src/dashboard.ts`, unchanged. Contract: `Docs/Specs/contracts/browser-feed.md`.
@@ -58,9 +58,10 @@ Utilities are named after the token, so `--color-text-muted` is `text-text-muted
 
 - `@layer base`: `html, body, #app` fill the viewport and do not scroll. `body` uses the theme's page-background recipe (carbon weave plus sheen), `--color-text` and `--font-sans`.
 - `@layer components` holds the theme's recipes for parts the package does not ship as elements:
-  - `.ht-plate`: the cut-corner plate recipe. Its edge colour is a custom property (`--edge`), so a plate is marked lime (active) or red (alert) by changing the colour, never the border width.
+  - `.ht-plate`: the cut-corner plate recipe. Its edge colour is a custom property (`--edge`), so a plate is marked lime (active) or red (alert) by changing the colour, never the border width. It sets no `display`: that would show a closed `popover` plate.
+  - `.ht-plate-title`: a plate's title, led by a skewed lime tab.
   - `.ht-tag`: the skewed status tag, with `data-state="on" | "off" | "alert"`.
-  - `.ht-navkey`: a nav link styled as a theme key (three-stop gradient, `--color-void` border, ledge, press). `aria-current="page"` makes it a lime key; others are graphite.
+  - `.ht-navkey`: a nav link styled as a theme key (three-stop gradient, `--color-void` border, ledge, press). `aria-current="page"` makes it a lime key; others are graphite with `--color-text` ink (the theme measures muted ink on graphite at 3.1:1).
 
 Everything else (layout, spacing, breakpoints) is Tailwind utilities. Anything the package ships (`theme-counter`, `theme-toolbar-button`, `theme-text`, …) is used as the element, not rebuilt.
 
@@ -85,7 +86,10 @@ The frontend was scaffolded from another project.
 - Add `lit` (the theme's peer dependency) and `@iracing-engineer/types`.
 - Remove `@radix-ui/react-slot`, `class-variance-authority`, `tw-animate-css`, `three` and `@types/three`.
 - Delete `components.json`, `src/components/ui/button.tsx` and `src/components/scene.tsx`.
-- Keep `clsx` and `tailwind-merge` (`cn`), `lucide-react` (icons) and `preact-iso` (routing).
+- Replace `lucide-react` with `lucide-preact`: `lucide-react` 1.x renders nothing through `preact/compat`.
+- Keep `clsx` and `tailwind-merge` (`cn`) and `preact-iso` (routing).
+
+The repository root holds Preact 10 for the hub, and hoisted packages (`lucide-preact`) would bind to it and render nothing. `vite.config.ts` sets `resolve.dedupe: ['preact']`, and inlines `lucide-preact` in Vitest so the dedupe applies there too. `launcher.test.tsx` fails if icons stop rendering.
 
 ## 2. The shell
 
@@ -97,7 +101,7 @@ The frontend was scaffolded from another project.
 
 Every page renders `AppLayout`. The sub-header is shown only when `subHeader` is passed.
 
-`app.tsx` nests `DashboardProvider` > `LocationProvider` > `Router`, so the dashboard state survives route changes.
+`app.tsx` nests `LocationProvider` > `DashboardProvider` > `Router`: the provider reads the sample from the query string, and the dashboard state survives route changes.
 
 ### Structure
 
@@ -113,10 +117,10 @@ A column of fixed rows filling `h-dvh` (not `h-screen`, which a phone's browser 
 | Width | Nav | Status |
 | --- | --- | --- |
 | < `md` (768px) | bottom tab bar: icon and short label | one summary tag |
-| `md` to < `xl` | inline nav keys in the header | one summary tag |
+| `md` to < `xl` | inline nav keys in the header: icon and short label below `lg`, full label from `lg` | one summary tag |
 | ≥ `xl` (1280px) | inline nav keys in the header | all five tags |
 
-The full desktop header needs about 1100px, which is why the five tags wait for `xl`.
+The full desktop header needs about 1100px, which is why the five tags wait for `xl` and full nav labels wait for `lg`.
 
 ### Header
 
@@ -214,6 +218,7 @@ src/components/layout/status-tags.tsx
 src/routes/home/home.tsx
 src/routes/home/player-car.tsx
 src/routes/home/launcher.tsx
+src/routes/home/session-strip.tsx
 src/routes/not-found.tsx
 ```
 
@@ -226,6 +231,7 @@ Vitest with jsdom, already configured.
 - `theme-elements.test.tsx`: the Preact 11 check in section 1. Runs first.
 - `status.test.ts`: every cell of the status table, and the summary's count and state.
 - `player-car.test.tsx`: `null` renders "—"; the stale state shows the alert tag with its age; no session shows the waiting message.
+- `launcher.test.tsx`: every section is linked, with its icon rendered.
 
 Check by eye with `npm run dev` at 375px, 800px and 1440px wide, with each of `?sample=live`, `stale` and `none`:
 
