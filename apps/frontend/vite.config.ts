@@ -18,7 +18,11 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       host: '0.0.0.0',
-      proxy: { '/api': { target: apiTarget, changeOrigin: true } },
+      proxy: {
+        '/api': { target: apiTarget, changeOrigin: true },
+        // The session cookie rides the upgrade, so the socket knows who is signed in.
+        '/ws': { target: apiTarget, changeOrigin: true, ws: true },
+      },
     },
     build: { outDir: 'dist', emptyOutDir: true },
     test: {
