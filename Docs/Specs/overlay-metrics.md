@@ -1,6 +1,6 @@
 # Design: Metrics in overlays
 
-**Status:** Draft, awaiting approval. Nothing here is built. Once built, the wire shape moves into `contracts/overlays.md` and `contracts/metrics-api.md`.
+**Status:** Implemented (hub); ported to the server in `server-overlays-metrics.md`. The wire shape is in `contracts/overlays.md` and `contracts/metrics-api.md`.
 **Builds on:** `configurable-metrics.md` (the metrics engine, whose "Overlay integration" non-goal this closes) and `overlays.md` (the overlay data feed).
 **Reference mockups:** Metric Overlays Mockups canvas, https://claude.ai/artifact/VC77RgNFz5HFkUTxMTyMPL (three broadcast frames: current stint pace, pace across stints, us vs the field).
 

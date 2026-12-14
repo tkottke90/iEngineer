@@ -26,7 +26,7 @@ const NAMES = [
 export function sampleContext(
   tick: number,
   now = Date.now(),
-  // The metrics exposed to overlays; empty until the overlay-metrics evaluator is ported (part 3).
+  // The metrics exposed to overlays (OverlayMetrics.exposed()); the hub's default read a module-level snapshot.
   exposed: readonly ExposedMetric[] = [],
 ): OverlayContext {
   const wobble = (base: number, amp: number, phase = 0) =>

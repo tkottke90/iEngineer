@@ -1,6 +1,6 @@
 # Design: metrics in overlays on the server (overlays part 3 of 3)
 
-**Status:** Approved 2026-12-14; not yet implemented.
+**Status:** Implemented 2026-12-14 on `feat/overlay-metrics`.
 **Origin:** the "Metrics in overlays" row of `Docs/plans/server-backend-feature-gap.md`. Part 1 is `Docs/Specs/server-overlays-serving.md`, part 2 `Docs/Specs/server-overlays-editor.md`.
 **Scope:** `apps/server` only, backend only. It ports the state of `apps/hub-server/src/overlays/metrics/cache.ts` and all of `evaluator.ts`, and wires them into the overlay feed.
 **Contract:** `Docs/Specs/contracts/overlays.md` (the `metrics` tree). **Design of the feature:** `Docs/Specs/overlay-metrics.md`.
