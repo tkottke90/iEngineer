@@ -1,6 +1,6 @@
 # Design: the Pit plan on the Spotter view
 
-**Status:** Approved 2026-12-14, not implemented.
+**Status:** Implemented 2026-12-14 on `feat/race-control-pit-plan`.
 **Scope:** `apps/frontend` only. No server or contract changes.
 **Builds on:** `Docs/Specs/race-control-spotter-view.md`, `Docs/Specs/race-control-event-feed.md`. Data: `StrategySnapshot` (`packages/types/src/analysis.ts`) from the dashboard feed, `RaceState` from the race feed.
 
@@ -39,7 +39,7 @@ Both are pure functions in `src/routes/race-control/pit-plan.utils.ts`.
 
 - **Measured:** the newest lap in `strategy.laps` with `in_lap` in its `exclusions`, and the lap after it with `out_lap`. Loss = in-lap `lapTime` + out-lap `lapTime` − 2 × `lapStats.average`. No measurement when either lap, either time or the average is missing, or the result is not positive.
 - **Remembered:** `strategy.laps` holds only the last 20 laps, so a measurement is kept in this browser per track: `localStorage` key `iengineer.pit-loss.<trackName>`, value `{ measured, measuredLap, manual }`, read and written in try/catch. A fresh measurement replaces the stored one.
-- **Manual:** an "edit" link beside the loss opens a number input (seconds, > 0). A manual value is used until cleared ("Use measured").
+- **Manual:** an "edit" link beside the loss opens a number input (seconds, > 0). A manual value is used until cleared ("Use measured"). Saving reads the input itself, not the component's draft state, which can lag a submit that follows the last keystroke.
 - **Used:** manual, else measured now, else measured and stored, else none. The line names the source: "Loss 54.2 s · measured lap 18", "Loss 50 s · set by hand".
 - With no loss, the rejoin reads "Set the pit loss to see where you'd rejoin", with the input open.
 
@@ -65,7 +65,7 @@ From `lg` (1024 px) the Spotter view is a three-column grid, rows `auto auto 1fr
 | Events | 1–2 | 3 |
 | Pit plan | 3 | 1–3 |
 
-Below `lg`, one column: Track, Trouble, Pit plan, Around us, Standings, Events.
+Below `lg`, one column: Track, Trouble, Pit plan, Around us, Standings, Events; from `md` to `lg` Around us and Standings stay side by side. From `lg` their wrapper is `display: contents`, so they become grid items and fill row 2 by auto-placement; only the Pit plan (column 3, rows 1–3) and Events (columns 1–2) are placed explicitly.
 
 Standings' Int, Last, Best and Pits columns show from `xl` (was `md`), so the narrower middle column fits between 1024 and 1279 px.
 
