@@ -1,23 +1,23 @@
 import { useLocation } from 'preact-iso';
-import { isCurrentSection, sections } from '@/sections';
+import { isCurrent, navItems } from '@/sections';
 import { cn } from '@/utilities/cn';
 
-/** Phones only: the sections at thumb reach. */
+/** Phones and tablets: the sections at thumb reach. */
 export function TabBar() {
   const { path } = useLocation();
 
   return (
     <nav
       aria-label="Sections"
-      class="flex shrink-0 border-t-3 border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+      class="flex shrink-0 border-t-3 border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
-      {sections.map((section) => {
-        const Icon = section.icon;
-        const current = isCurrentSection(section, path);
+      {navItems.map((item) => {
+        const Icon = item.icon;
+        const current = isCurrent(item, path);
         return (
           <a
-            key={section.path}
-            href={section.path}
+            key={item.path}
+            href={item.path}
             aria-current={current ? 'page' : undefined}
             class={cn(
               'relative flex flex-1 flex-col items-center gap-1 pt-2.5 pb-2 text-[0.6875rem] font-bold tracking-[0.08em] uppercase',
@@ -32,7 +32,7 @@ export function TabBar() {
               />
             )}
             <Icon aria-hidden="true" class="size-5" />
-            {section.shortLabel}
+            {item.shortLabel}
           </a>
         );
       })}

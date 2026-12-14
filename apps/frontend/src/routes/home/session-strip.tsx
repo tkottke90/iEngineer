@@ -12,27 +12,27 @@ export function SessionStrip({ dashboard }: { dashboard: DashboardDTO }) {
   const live = liveState(dashboard);
 
   return (
-    <>
+    <div class="flex justify-between w-full">
       {session ? (
-        <>
+        <div class="flex gap-4">
           <Field label="Track">{session.trackName}</Field>
           <Field label="Session">{session.sessionType}</Field>
           <Field label="Car" class="hidden md:flex">
             {session.carName}
           </Field>
-        </>
+        </div>
       ) : (
         <span class="text-sm text-text-muted">No session</span>
       )}
       <StatusTag state={live}>{LIVE_LABEL[live]}</StatusTag>
-    </>
+    </div>
   );
 }
 
 function Field({ label, children, class: className }: { label: string; children: ComponentChildren; class?: string }) {
   return (
-    <span class={cn('flex min-w-0 items-baseline gap-2 text-sm', className)}>
-      <span class="hidden text-[0.6875rem] font-semibold tracking-[0.1em] text-text-muted uppercase md:inline">
+    <span class={cn('flex min-w-0 flex-col gap-0.5 text-sm', className)}>
+      <span class="text-[0.6875rem] font-semibold tracking-widest text-text-muted uppercase">
         {label}
       </span>
       <span class="truncate">{children}</span>

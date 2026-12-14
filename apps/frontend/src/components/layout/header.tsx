@@ -2,7 +2,7 @@ import { Settings } from 'lucide-preact';
 import { useLocation } from 'preact-iso';
 import { useDashboard } from '@/dashboard/context';
 import { dashboardStatuses } from '@/dashboard/status';
-import { isCurrentSection, sections } from '@/sections';
+import { isCurrent, navItems } from '@/sections';
 import { StatusSummary, StatusTags } from './status-tags';
 
 export function Header() {
@@ -18,28 +18,28 @@ export function Header() {
         iEngineer
       </a>
 
-      <nav aria-label="Sections" class="hidden gap-2.5 md:flex">
-        {sections.map((section) => {
-          const Icon = section.icon;
+      <nav aria-label="Sections" class="hidden gap-2.5 lg:flex">
+        {navItems.map((item) => {
+          const Icon = item.icon;
           return (
             <a
-              key={section.path}
-              href={section.path}
+              key={item.path}
+              href={item.path}
               class="ht-navkey"
-              aria-current={isCurrentSection(section, path) ? 'page' : undefined}
+              aria-current={isCurrent(item, path) ? 'page' : undefined}
             >
-              {/* Full labels need about 1100px with the brand and status; tablets get icon and short label. */}
-              <Icon aria-hidden="true" class="size-4 lg:hidden" />
-              <span class="lg:hidden">{section.shortLabel}</span>
-              <span class="hidden lg:inline">{section.label}</span>
+              {/* Full labels only just fit at 1024px, so they wait for xl; below that, icon and short label. */}
+              <Icon aria-hidden="true" class="size-4" />
+              <span class="xl:hidden">{item.shortLabel}</span>
+              <span class="hidden xl:inline">{item.label}</span>
             </a>
           );
         })}
       </nav>
 
       <div class="ml-auto flex items-center gap-4">
-        <StatusTags statuses={statuses} class="hidden xl:flex" />
-        <StatusSummary statuses={statuses} class="xl:hidden" />
+        <StatusTags statuses={statuses} class="hidden wide:flex" />
+        <StatusSummary statuses={statuses} class="wide:hidden" />
         <theme-toolbar-button material="graphite" label="Preferences" onClick={() => route('/preferences')}>
           <Settings aria-hidden="true" />
         </theme-toolbar-button>

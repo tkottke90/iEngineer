@@ -14,7 +14,7 @@ Home is a starting place: it shows whether live data is arriving and links to th
 ## Non-goals
 
 - Connecting to the server's dashboard feed. Home runs on typed sample data; the feed is the next spec.
-- Content for Race Control, Stream Control, Data Explorer, Overlays or Preferences. Their routes render the not-found page inside the shell.
+- Content for Race Control, Stream Control, Data Explorer, Schedule or Preferences. Their routes render the not-found page inside the shell.
 - Light mode. The theme is dark only.
 
 ## 1. Theme setup
@@ -110,43 +110,44 @@ A column of fixed rows filling `h-dvh` (not `h-screen`, which a phone's browser 
 1. Header.
 2. Sub-header (optional).
 3. Content: takes the remaining height and is the only part that scrolls.
-4. Tab bar (phones only), padded by `env(safe-area-inset-bottom)`.
+4. Tab bar (phones and tablets), padded by `env(safe-area-inset-bottom)`.
 
 ### Breakpoints
 
 | Width | Nav | Status |
 | --- | --- | --- |
-| < `md` (768px) | bottom tab bar: icon and short label | one summary tag |
-| `md` to < `xl` | inline nav keys in the header: icon and short label below `lg`, full label from `lg` | one summary tag |
-| ≥ `xl` (1280px) | inline nav keys in the header | all five tags |
+| < `lg` (1024px), phones and tablets | bottom tab bar: icon and short label | one summary tag |
+| `lg` to < `xl` | nav keys in the header: icon and short label | one summary tag |
+| `xl` (1280px) to < `wide` | nav keys in the header: full label | one summary tag |
+| ≥ `wide` (1440px, defined in `index.css`) | nav keys in the header: full label | all five tags |
 
-The full desktop header needs about 1100px, which is why the five tags wait for `xl` and full nav labels wait for `lg`.
+Measured with the five nav keys: full labels leave no room at 1024px, and full labels with the five tags overflow 1280px by 41px. Each step above leaves about 100px spare.
 
 ### Header
 
 Left to right:
 
 - **Brand:** "iEngineer", uppercase, linking to `/`.
-- **Nav** (≥ `md`): one `.ht-navkey` per section. The current section comes from `useLocation()` and is marked `aria-current="page"`.
-- **Status:** five `.ht-tag`s (≥ `xl`), or one summary tag. The summary tag is a button that opens a native `popover` listing all five.
+- **Nav** (≥ `lg`): one `.ht-navkey` per nav item (Home, then the sections). The current section comes from `useLocation()` and is marked `aria-current="page"`.
+- **Status:** five `.ht-tag`s (≥ `wide`), or one summary tag. The summary tag is a button that opens a native `popover` listing all five.
 - **Preferences:** a `theme-toolbar-button` with a lucide settings icon and `label="Preferences"`, routing to `/preferences`.
 
 The header is a full-width bar: a `--color-surface-raised` to `--color-surface` gradient with a 3px `--color-border` bottom edge. It does not cut its corners, because it meets the screen edges.
 
 ### Tab bar
 
-Below `md`, one tab per section: icon and short label. The current tab is lime (ink and a top bar with a small glow); the others are `--color-text-muted`. It sits on `--color-surface` with a 3px `--color-border` top edge.
+Below `lg`, one tab per nav item (Home, then the sections): icon and short label. The current tab is lime (ink and a top bar with a small glow); the others are `--color-text-muted`. It sits on `--color-surface` with a 3px `--color-border` top edge.
 
 ### Sections
 
-`src/sections.ts` lists the four sections once. The header nav, the tab bar and the Home launcher all read it.
+`src/sections.ts` lists the four sections once, for the Home launcher. It also exports `navItems`, Home (`/`, lucide `House`) followed by the sections, which the header nav and the tab bar read so the current page is always marked. Home is current only on `/`.
 
 | Path | Label | Short label | Description |
 | --- | --- | --- | --- |
 | `/race-control` | Race Control | Race | Strategy, stints and the camera. |
 | `/stream-control` | Stream Control | Stream | What the broadcast shows. |
 | `/data-explorer` | Data Explorer | Data | Laps and series for the session. |
-| `/overlays` | Overlays | Overlays | OBS overlay templates. |
+| `/schedule` | Schedule | Schedule | Upcoming sessions and events. |
 
 Each entry also names a lucide icon. Preferences (`/preferences`) is not a section: it is reached only from the header's settings key.
 
@@ -174,7 +175,7 @@ Arrangement: stacked. The same order on every screen.
 
 ### Sub-header: session identity
 
-Track, session type and car, each with a small uppercase label, then a Live / Stale / Idle tag derived from the same rule as the Live status tag (off reads "Idle"). Below `md` it shortens to track and session type. With no session it reads "No session".
+Track, session type and car, each with a small uppercase label stacked above its value (at every width), then a Live / Stale / Idle tag derived from the same rule as the Live status tag (off reads "Idle"). Below `md` it shortens to track and session type. With no session it reads "No session".
 
 ### Player car plate
 

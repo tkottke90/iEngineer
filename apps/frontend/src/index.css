@@ -3,6 +3,8 @@
 /* Only the theme's colours exist: a colour outside @tkottke90/theme-hexagon-tactical is not a class. */
 @theme {
   --color-*: initial;
+  /* The header fits all five status tags from here. */
+  --breakpoint-wide: 90rem;
 }
 
 /*

@@ -1,15 +1,18 @@
-import { ChartLine, Gauge, Layers, MonitorPlay, type LucideIcon } from 'lucide-preact';
+import { CalendarDays, ChartLine, Gauge, House, MonitorPlay, type LucideIcon } from 'lucide-preact';
 
-export interface Section {
+export interface NavItem {
   path: string;
   label: string;
   /** For the phone tab bar. */
   shortLabel: string;
-  description: string;
   icon: LucideIcon;
 }
 
-// The header nav, the phone tab bar and the Home launcher all read this list.
+export interface Section extends NavItem {
+  description: string;
+}
+
+// The Home launcher reads this list; the header nav and the phone tab bar read navItems.
 export const sections: Section[] = [
   {
     path: '/race-control',
@@ -33,14 +36,19 @@ export const sections: Section[] = [
     icon: ChartLine,
   },
   {
-    path: '/overlays',
-    label: 'Overlays',
-    shortLabel: 'Overlays',
-    description: 'OBS overlay templates.',
-    icon: Layers,
+    path: '/schedule',
+    label: 'Schedule',
+    shortLabel: 'Schedule',
+    description: 'Upcoming sessions and events.',
+    icon: CalendarDays,
   },
 ];
 
-export function isCurrentSection(section: Section, path: string): boolean {
-  return path === section.path || path.startsWith(`${section.path}/`);
+export const home: NavItem = { path: '/', label: 'Home', shortLabel: 'Home', icon: House };
+
+export const navItems: NavItem[] = [home, ...sections];
+
+export function isCurrent(item: NavItem, path: string): boolean {
+  if (item.path === '/') return path === '/';
+  return path === item.path || path.startsWith(`${item.path}/`);
 }
