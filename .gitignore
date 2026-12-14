@@ -151,3 +151,4 @@ target/
 # hub-server winston log files
 apps/hub-server/logs/
 .config-local
+.superpowers/
