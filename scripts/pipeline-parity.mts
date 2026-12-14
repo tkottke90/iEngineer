@@ -285,10 +285,10 @@ async function main() {
 const BLANKED = '<blanked: known divergence>';
 const HERO_FIELDS = [
   'fuelLevel', 'fuelUsePerHour', 'brake', 'throttle', 'latAccel', 'longAccel', 'speed', 'gear', 'waterTemp',
-  'oilTemp', 'incidentCount', 'lapDeltaToBest', 'lapCurrentTime'
+  'oilTemp', 'incidentCount', 'lapDeltaToBest', 'lapCurrentTime', 'tireCompound'
 ];
 const EVENT_FIELDS = ['sessionTime', 'lapNumber', 'lapDistPct'];
-const PIT_FIELDS = ['pitEntryTime', 'pitExitTime', 'estimatedPitDuration'];
+const CAR_FIELDS = ['pitEntryTime', 'pitExitTime', 'estimatedPitDuration', 'tireCompound'];
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const blankFields = (o: Record<string, unknown>, fields: string[]) => {
@@ -310,7 +310,8 @@ function isGapEvent(value: unknown): boolean {
 /**
  * A copy of `value` with the fields the two pipelines differ on by design blanked, descending into arrays, objects and
  * JSON strings (Redis values). Race events: the envelope's `sessionTime` / `lapNumber` / `lapDistPct` and a pit exit's
- * `estimatedPitDuration`. Race-state snapshots: the hero's own values, every car's pit times and `activeBattles`.
+ * `estimatedPitDuration`. Race-state snapshots: the hero's own values, every car's pit times and tire compound (a
+ * name or null on the server, the index as a string or 'Unknown' on the hub), and `activeBattles`.
  * Persisted car samples: `lapDistPct` and `trackSurface`, which the hub copies from a stale live frame. The fuel
  * model's fields appear in none of the compared outputs (the strategy snapshot carries its own fuel figures, and the
  * pit-window payload's deficit is always a number), so nothing of it is blanked.
@@ -341,7 +342,7 @@ function blankKnownDivergences(value: unknown): unknown {
   if ('field' in out && 'hero' in out && 'signals' in out) {
     if (isObject(out.hero)) blankFields(out.hero, HERO_FIELDS);
     if (isObject(out.signals)) blankFields(out.signals, ['activeBattles']);
-    if (isObject(out.field)) for (const car of Object.values(out.field)) if (isObject(car)) blankFields(car, PIT_FIELDS);
+    if (isObject(out.field)) for (const car of Object.values(out.field)) if (isObject(car)) blankFields(car, CAR_FIELDS);
   }
   return out;
 }

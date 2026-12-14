@@ -159,6 +159,31 @@ describe('FuelModelEngine', () => {
       });
     });
 
+    it(`should round a part-lap shortfall up to the next whole lap ${TestTypes.UNIT}`, () => {
+      feed(engine, 5, { startFuel: 50, burn: 2.5 });
+      engine.setSessionContext({ lapsRemaining: 17.3, timeRemaining: null });
+
+      expect(engine.getSnapshot().summary).to.equal(
+        'Fuel critical — 15 laps remaining on current load. 3-lap buffer needed',
+      );
+    });
+
+    it(`should report an exact whole-lap shortfall as it is ${TestTypes.UNIT}`, () => {
+      feed(engine, 5, { startFuel: 50, burn: 2.5 });
+      engine.setSessionContext({ lapsRemaining: 17, timeRemaining: null });
+
+      expect(engine.getSnapshot().summary).to.equal(
+        'Fuel critical — 15 laps remaining on current load. 2-lap buffer needed',
+      );
+    });
+
+    it(`should round a part-lap surplus down to the whole laps it covers ${TestTypes.UNIT}`, () => {
+      feed(engine, 5, { startFuel: 50, burn: 2.5 });
+      engine.setSessionContext({ lapsRemaining: 12.3, timeRemaining: null });
+
+      expect(engine.getSnapshot().summary).to.equal('Fuel is good — 15 laps remaining on current load. 2-lap buffer');
+    });
+
     it(`should report a minute buffer for a timed race with a surplus ${TestTypes.UNIT}`, () => {
       feed(engine, 5, { startFuel: 50, burn: 2.5, lapTime: 60 });
       engine.setSessionContext({ lapsRemaining: null, timeRemaining: 600 });

@@ -54,6 +54,8 @@ export const PipelineConfigSchema = z.object({
   carSampleIntervalS: z.number().nonnegative(),
   persistence: z.object({
     queueMax: z.number().int().positive(),
+    /** Laps, pit stops, stints and the other boundary records the queue holds while PostgreSQL is down. */
+    boundaryMax: z.number().int().positive().default(2_000),
     flushMs: z.number().int().positive(),
     sampleHz: z.number().positive(),
     retentionDays: z.number().int().positive(),
@@ -63,7 +65,14 @@ export const PipelineConfigSchema = z.object({
 }).default({
   safetyMarginLaps: 0.5,
   carSampleIntervalS: 5,
-  persistence: { queueMax: 10_000, flushMs: 1_000, sampleHz: 1, retentionDays: 30, shutdownDrainMs: 5_000 }
+  persistence: {
+    queueMax: 10_000,
+    boundaryMax: 2_000,
+    flushMs: 1_000,
+    sampleHz: 1,
+    retentionDays: 30,
+    shutdownDrainMs: 5_000
+  }
 })
 
 export const LoggerConfig =LoggerConfigSchema.default({

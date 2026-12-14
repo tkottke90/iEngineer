@@ -1,9 +1,10 @@
-import type { CarState, LiveFrame, SessionFrame, SessionPhase } from '@iracing-engineer/types';
+import type { CarState, LiveFrame, SessionEvent, SessionFrame, SessionPhase } from '@iracing-engineer/types';
 import { SessionFlags } from '@iracing-engineer/types';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import type { RaceState } from './race-state.js';
 import type { RaceEventPublisher } from './race-event-publisher.js';
 import { withSpan } from '../utils/tracing.utils.js';
+import { compoundName } from '../utils/tire-compound.utils.js';
 import type { FuelModelEngine } from './fuel-model.js';
 import type { TireModelEngine } from './tire-model.js';
 import type { GapModelEngine } from './gap-model.js';
@@ -33,7 +34,7 @@ function emptyCarState(carIdx: number, info: DriverInfo): CarState {
     estimatedLapTime: 0,
     gapToLeader: 0,
     onPitRoad: false,
-    tireCompound: 'Unknown',
+    tireCompound: null,
     fastRepairsUsed: 0,
     pitEntryTime: null,
     pitExitTime: null,
@@ -103,14 +104,17 @@ export class SessionProcessor {
     return { pitWindowOpen };
   }
 
-  /** `live` is the fresh live frame (`TelemetryStore.freshLive`), or null when there is none: its values are then unknown. */
-  async onSessionFrame(frame: SessionFrame, live: LiveFrame | null): Promise<void> {
+  /**
+   * `live` is the fresh live frame (`TelemetryStore.freshLive`), or null when there is none: its values are then unknown.
+   * `info` is the last session event; its `tire_compounds` name the compound indexes.
+   */
+  async onSessionFrame(frame: SessionFrame, live: LiveFrame | null, info: SessionEvent | null = null): Promise<void> {
     return withSpan('hub.session-processor.cycle', { eventCount: 0 }, () =>
-      this.process(frame, live),
+      this.process(frame, live, info),
     );
   }
 
-  private async process(frame: SessionFrame, live: LiveFrame | null): Promise<void> {
+  private async process(frame: SessionFrame, live: LiveFrame | null, info: SessionEvent | null): Promise<void> {
     const cycleStart = Date.now();
     const snapshot = this.race.getSnapshot();
     const session = snapshot.session;
@@ -178,7 +182,7 @@ export class SessionProcessor {
         pitExitTime = sessionTime;
         estimatedPitDuration =
           pitEntryTime !== null && sessionTime !== null ? sessionTime - pitEntryTime : null;
-        if (isHero) this.tireModel.onPitStop(String(frame.carIdxTireCompound[carIdx] ?? 'Unknown'));
+        if (isHero) this.tireModel.onPitStop(compoundName(frame.carIdxTireCompound[carIdx], info));
         await emit(
           isHero ? 'hero:pit_exit' : 'competitor:pit_exit',
           newLap,
@@ -210,6 +214,7 @@ export class SessionProcessor {
         bestLapTime: frame.carIdxBestLapTime[carIdx] ?? car.bestLapTime,
         estimatedLapTime: frame.carIdxEstTime[carIdx] ?? car.estimatedLapTime,
         trackSurface: trackSurfaces[carIdx] ?? car.trackSurface,
+        tireCompound: compoundName(frame.carIdxTireCompound[carIdx], info),
         fastRepairsUsed: frame.carIdxFastRepairsUsed[carIdx] ?? car.fastRepairsUsed,
         lapsSinceLastPit: lastPitLap !== null ? newLap - lastPitLap : null,
         pitEntryTime,

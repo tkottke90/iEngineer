@@ -54,6 +54,7 @@ export class Persistence {
 
     this.queue = new PersistenceQueue(createPgWriter(this.pool), {
       maxSamples: config.queueMax,
+      maxBoundary: config.boundaryMax,
       flushMs: config.flushMs,
     });
   }
@@ -98,15 +99,18 @@ export class Persistence {
       this.config.sampleHz,
     );
 
-    const retentionDays = this.config.retentionDays;
-    this.retention = setInterval(() => {
-      applyRetention(this.pool, retentionDays).then(
-        (deleted) =>
-          deleted && this.logger.info('Retention removed samples', { deleted, retentionDays }),
-        (err) => this.logger.warn('Retention failed', { error: String(err) }),
-      );
-    }, RETENTION_INTERVAL_MS);
+    // Once now, so old samples go at start rather than an hour in, then hourly.
+    this.runRetention();
+    this.retention = setInterval(() => this.runRetention(), RETENTION_INTERVAL_MS);
     this.retention.unref?.();
+  }
+
+  private runRetention(): void {
+    const retentionDays = this.config.retentionDays;
+    applyRetention(this.pool, retentionDays).then(
+      (deleted) => deleted && this.logger.info('Retention removed samples', { deleted, retentionDays }),
+      (err) => this.logger.warn('Retention failed', { error: String(err) }),
+    );
   }
 
   /** Stop sampling and retention, drain the queue within `shutdownDrainMs`, log what was left, then close the pool. */

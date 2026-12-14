@@ -149,8 +149,14 @@ const carSample: CarSample = {
 const SESSION_START_SQL = `INSERT INTO sessions (session_key, sub_session_id, session_id, session_num, track_name, car_name, session_type, started_at)
  VALUES ($1, $2, $3, $4, $5, $6, $7, to_timestamp($8 / 1000.0))
  ON CONFLICT (session_key) DO UPDATE SET
- track_name = EXCLUDED.track_name, car_name = EXCLUDED.car_name,
- session_type = EXCLUDED.session_type, ended_at = NULL`;
+ sub_session_id = COALESCE(EXCLUDED.sub_session_id, sessions.sub_session_id),
+ session_id = COALESCE(EXCLUDED.session_id, sessions.session_id),
+ session_num = COALESCE(EXCLUDED.session_num, sessions.session_num),
+ track_name = COALESCE(EXCLUDED.track_name, sessions.track_name),
+ car_name = COALESCE(EXCLUDED.car_name, sessions.car_name),
+ session_type = COALESCE(EXCLUDED.session_type, sessions.session_type),
+ started_at = LEAST(sessions.started_at, EXCLUDED.started_at),
+ ended_at = NULL`;
 const LAPS_SQL = `INSERT INTO laps (session_key, car_idx, driver_id, lap, lap_time, fuel_start, fuel_end, fuel_used, valid_for_fuel, valid_for_pace, exclusions, completed_at)
  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
  ON CONFLICT (session_key, car_idx, lap) DO UPDATE SET

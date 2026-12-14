@@ -9,7 +9,7 @@ const signalColor = { nominal: 'green', watch: 'yellow', critical: 'red' } as co
 export function TireStatus({ model }: TireStatusProps) {
   return (
     <div class="tire-status">
-      <span class="compound-badge">{model.compound}</span>
+      <span class="compound-badge">{model.compound ?? '—'}</span>
       <span class="lap-age">{model.lapAge} laps</span>
       <span class={`degradation-signal signal-${signalColor[model.degradationSignal]}`}>
         {model.degradationSignal}

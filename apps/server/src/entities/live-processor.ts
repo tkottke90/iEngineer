@@ -44,21 +44,24 @@ export class LiveProcessor {
     const speedDrop = this.incidentSpikeSpeed - speed;
     if (elapsed <= INCIDENT_WINDOW_S && speedDrop > INCIDENT_SPEED_DROP_MS) {
       this.eventCallback?.('hero:incident');
-      const sessionId = this.race.getSnapshot().session?.sessionId ?? '';
-      this.events
-        .publish(
-          {
-            type: 'hero:incident',
+      // With no session there is no event ring to put it in (Docs/Specs/pipeline-flagged-items.md).
+      const sessionId = this.race.getSnapshot().session?.sessionId;
+      if (sessionId) {
+        this.events
+          .publish(
+            {
+              type: 'hero:incident',
+              sessionId,
+              sessionTime,
+              lapNumber: frame.lapCompleted ?? null,
+              lapDistPct: frame.lapDistPct ?? null,
+              payload: { longAccel, speedDrop, sessionTime },
+            },
             sessionId,
-            sessionTime,
-            lapNumber: frame.lapCompleted ?? null,
-            lapDistPct: frame.lapDistPct ?? null,
-            payload: { longAccel, speedDrop, sessionTime },
-          },
-          sessionId,
-          Date.now(),
-        )
-        .catch(() => {});
+            Date.now(),
+          )
+          .catch(() => {});
+      }
       this.reset();
     } else if (elapsed > INCIDENT_WINDOW_S) {
       this.reset();

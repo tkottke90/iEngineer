@@ -143,6 +143,11 @@ function sessionEvent() {
       { group_num: 10, group_name: 'TV2' },
       { group_num: 14, group_name: 'Chase' },
     ],
+    // DriverInfo.DriverTires: CarIdxTireCompound below sends index 0 for every car.
+    tire_compounds: [
+      { index: 0, name: 'Hard' },
+      { index: 1, name: 'Wet' },
+    ],
   });
 }
 

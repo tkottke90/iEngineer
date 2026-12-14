@@ -14,6 +14,7 @@ import { TestTypes } from '../../test/helpers/test-types.js';
 const URL = 'postgres://engineer:secret@localhost:5432/iracing_engineer';
 const CONFIG: PersistenceConfig = {
   queueMax: 10_000,
+  boundaryMax: 2_000,
   flushMs: 60_000,
   sampleHz: 1,
   retentionDays: 30,
@@ -271,17 +272,27 @@ describe('Persistence', () => {
       ).to.equal(null);
     });
 
-    it(`should apply retention hourly with retentionDays ${TestTypes.EXTERNAL}`, async () => {
+    it(`should apply retention at start with retentionDays ${TestTypes.EXTERNAL}`, async () => {
       create({ ...CONFIG, retentionDays: 14 }).start({ telemetry, driverId });
 
-      await clock.tickAsync(HOUR_MS - 1);
-      assert.notCalled(pool.query);
-      await clock.tickAsync(1);
+      await clock.tickAsync(0);
 
       expect(pool.query.getCalls().map((c) => c.args)).to.deep.equal([
         ['DELETE FROM telemetry_samples WHERE ts < now() - make_interval(days => $1)', [14]],
         ['DELETE FROM car_samples WHERE ts < now() - make_interval(days => $1)', [14]],
       ]);
+    });
+
+    it(`should apply retention again an hour after start ${TestTypes.EXTERNAL}`, async () => {
+      create().start({ telemetry, driverId });
+      await clock.tickAsync(0);
+      pool.query.resetHistory();
+
+      await clock.tickAsync(HOUR_MS - 1);
+      assert.notCalled(pool.query);
+      await clock.tickAsync(1);
+
+      assert.calledWith(pool.query, 'DELETE FROM telemetry_samples WHERE ts < now() - make_interval(days => $1)');
     });
 
     it(`should keep running retention after a failed run ${TestTypes.EXTERNAL}`, async () => {
@@ -292,7 +303,20 @@ describe('Persistence', () => {
 
       await clock.tickAsync(2 * HOUR_MS);
 
-      expect(pool.query.callCount).to.equal(2);
+      // At start, then twice hourly; a failed run stops after its first statement.
+      expect(pool.query.callCount).to.equal(3);
+    });
+
+    it(`should hold at most boundaryMax boundary records while the database is down ${TestTypes.ORCHESTRATION}`, async () => {
+      pool.connect.rejects(Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }));
+      const persistence = create({ ...CONFIG, boundaryMax: 1 });
+      persistence.start({ telemetry, driverId });
+      persistence.enqueue(endedSession);
+      persistence.enqueue({ ...endedSession, sessionKey: '9002:0' });
+
+      await clock.tickAsync(CONFIG.flushMs);
+
+      expect(persistence.stats().queuedBoundary).to.equal(1);
     });
 
     it(`should start only once when called twice ${TestTypes.ORCHESTRATION}`, async () => {
@@ -338,6 +362,7 @@ describe('Persistence', () => {
       const persistence = create();
       persistence.start({ telemetry, driverId: () => null });
       await persistence.stop();
+      pool.query.resetHistory();
 
       await clock.tickAsync(2 * HOUR_MS);
 

@@ -63,9 +63,9 @@ describe('TireModel', () => {
 
   // Added in the port: the rest of the public behaviour.
 
-  it(`should report an empty stint with Unknown compound when no lap has completed ${TestTypes.UNIT}`, () => {
+  it(`should report an empty stint with an unknown (null) compound when no lap has completed ${TestTypes.UNIT}`, () => {
     expect(engine.getSnapshot()).to.deep.equal({
-      compound: 'Unknown',
+      compound: null,
       lapAge: 0,
       setsRemaining: -1,
       paceDegradationTrend: 0,
@@ -126,6 +126,6 @@ describe('TireModel', () => {
 
     engine.reset();
 
-    expect(engine.getSnapshot()).to.deep.include({ compound: 'Unknown', lapAge: 0 });
+    expect(engine.getSnapshot()).to.deep.include({ compound: null, lapAge: 0 });
   });
 });

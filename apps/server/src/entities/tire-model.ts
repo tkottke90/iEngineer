@@ -3,7 +3,8 @@ import type { TireModel, DegradationSignal } from '@iracing-engineer/types';
 export class TireModelEngine {
   private stintLaps: number[] = []; // only valid (non-outlap, non-inlap) lap times
   private lapAge = 0;
-  private compound = 'Unknown';
+  /** The compound name, or null when unknown (Docs/Specs/pipeline-flagged-items.md). */
+  private compound: string | null = null;
 
   onLapCompletion(lapTime: number, isOutlap: boolean, isInlap: boolean): void {
     if (!isOutlap && !isInlap) {
@@ -12,7 +13,7 @@ export class TireModelEngine {
     }
   }
 
-  onPitStop(newCompound: string): void {
+  onPitStop(newCompound: string | null): void {
     this.stintLaps = [];
     this.lapAge = 0;
     this.compound = newCompound;
@@ -22,7 +23,7 @@ export class TireModelEngine {
   reset(): void {
     this.stintLaps = [];
     this.lapAge = 0;
-    this.compound = 'Unknown';
+    this.compound = null;
   }
 
   getSnapshot(): TireModel {

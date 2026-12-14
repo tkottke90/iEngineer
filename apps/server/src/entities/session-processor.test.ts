@@ -11,6 +11,7 @@ import {
 import type {
   EventType,
   LiveFrame,
+  SessionEvent,
   SessionFrame,
   SessionPhase,
   SessionState,
@@ -25,6 +26,9 @@ import { RaceState } from './race-state.js';
 import { RaceEventPublisher } from './race-event-publisher.js';
 
 const NOW = Date.UTC(2026, 11, 12, 18, 0, 0);
+/** A session event naming the compounds `CarIdxTireCompound` indexes into. */
+const COMPOUNDS = { tire_compounds: [{ index: 0, name: 'Hard' }, { index: 2, name: 'Soft' }] } as unknown as SessionEvent;
+
 const HERO = 1;
 
 // The hub's frame builders (tests/unit/analysis/sim.ts), with every field.
@@ -429,6 +433,7 @@ describe('SessionProcessor', () => {
       await proc.onSessionFrame(
         twoCars({ carIdxLapCompleted: [5, 6], carIdxTireCompound: [0, 2] }),
         liveFrame({ ts: 3, sessionTime: 230, carIdxLapDistPct: [0.5, 0.05] }),
+        COMPOUNDS,
       );
 
       assert.calledOnceWithExactly(
@@ -444,7 +449,7 @@ describe('SessionProcessor', () => {
         '555:0',
         NOW,
       );
-      expect(tire.getSnapshot()).to.deep.include({ compound: '2', lapAge: 0 });
+      expect(tire.getSnapshot()).to.deep.include({ compound: 'Soft', lapAge: 0 });
       expect(race.getSnapshot().field[HERO]).to.deep.include({
         pitExitTime: 230,
         estimatedPitDuration: 30,
@@ -515,7 +520,30 @@ describe('SessionProcessor', () => {
       await proc.onSessionFrame(twoCars({ carIdxTireCompound: [2, 0] }), null);
 
       expect(publishedTypes()).to.deep.equal(['competitor:pit_entry', 'competitor:pit_exit']);
-      expect(tire.getSnapshot()).to.deep.include({ compound: 'Unknown', lapAge: 1 });
+      expect(tire.getSnapshot()).to.deep.include({ compound: null, lapAge: 1 });
+    });
+
+    it(`should name each car's compound from the session's tire compounds ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(twoCars({ carIdxTireCompound: [0, 2] }), null, COMPOUNDS);
+
+      const field = race.getSnapshot().field;
+      expect([field[0].tireCompound, field[HERO].tireCompound]).to.deep.equal(['Hard', 'Soft']);
+    });
+
+    it(`should leave each car's compound null without the session's tire compounds ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(twoCars({ carIdxTireCompound: [0, 2] }), null);
+
+      expect(race.getSnapshot().field[HERO].tireCompound).to.equal(null);
+    });
+
+    it(`should record a null compound at the pit exit without the session's tire compounds ${TestTypes.ORCHESTRATION}`, async () => {
+      tire.onLapCompletion(90, false, false);
+      await proc.onSessionFrame(twoCars(), null);
+      await proc.onSessionFrame(twoCars({ carIdxOnPitRoad: [false, true] }), null);
+
+      await proc.onSessionFrame(twoCars({ carIdxTireCompound: [0, 2] }), null);
+
+      expect(tire.getSnapshot()).to.deep.include({ compound: null, lapAge: 0 });
     });
 
     it(`should publish a position change for each car that moved ${TestTypes.ORCHESTRATION}`, async () => {

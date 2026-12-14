@@ -3,6 +3,7 @@ import {
   assert,
   createStubInstance,
   restore,
+  stub,
   useFakeTimers,
   type SinonStubbedInstance,
 } from 'sinon';
@@ -60,6 +61,8 @@ describe('LiveProcessor (incident detection)', () => {
   beforeEach(() => {
     useFakeTimers({ now: NOW, toFake: ['Date'] });
     race = new RaceState();
+    // Incidents are published under the open session; the no-session cases start from a fresh race state.
+    race.setSession({ sessionId: '555:0' } as SessionState);
     events = createStubInstance(RaceEventPublisher);
     events.publish.resolves();
   });
@@ -126,7 +129,8 @@ describe('LiveProcessor (incident detection)', () => {
     );
   });
 
-  it(`should publish with an empty session id and a null lap and position when there is no session or lap data ${TestTypes.ORCHESTRATION}`, () => {
+  it(`should publish with a null lap and position when there is no lap data ${TestTypes.ORCHESTRATION}`, () => {
+    race.setSession({ sessionId: '555:0' } as SessionState);
     const proc = new LiveProcessor(race, events);
 
     proc.onFrame(liveFrame({ ts: 1, sessionTime: 100, longAccel: SPIKE, speed: 50 }));
@@ -136,15 +140,34 @@ describe('LiveProcessor (incident detection)', () => {
       events.publish,
       {
         type: 'hero:incident',
-        sessionId: '',
+        sessionId: '555:0',
         sessionTime: 100.2,
         lapNumber: null,
         lapDistPct: null,
         payload: { longAccel: -5, speedDrop: 22, sessionTime: 100.2 },
       },
-      '',
+      '555:0',
       NOW,
     );
+  });
+
+  it(`should not publish an incident when there is no session ${TestTypes.ORCHESTRATION}`, () => {
+    const proc = new LiveProcessor(new RaceState(), events);
+
+    proc.onFrame(liveFrame({ ts: 1, sessionTime: 100, longAccel: SPIKE, speed: 50 }));
+    proc.onFrame(liveFrame({ ts: 2, sessionTime: 100.2, longAccel: -5, speed: 28 }));
+
+    assert.notCalled(events.publish);
+  });
+
+  it(`should still report an incident to the callback when there is no session ${TestTypes.ORCHESTRATION}`, () => {
+    const callback = stub();
+    const proc = new LiveProcessor(new RaceState(), events, callback);
+
+    proc.onFrame(liveFrame({ ts: 1, sessionTime: 100, longAccel: SPIKE, speed: 50 }));
+    proc.onFrame(liveFrame({ ts: 2, sessionTime: 100.2, longAccel: -5, speed: 28 }));
+
+    assert.calledOnceWithExactly(callback, 'hero:incident');
   });
 
   it(`should swallow a failed publish ${TestTypes.ORCHESTRATION}`, async () => {

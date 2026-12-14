@@ -577,7 +577,7 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       await pipeline.session(sessionEntry());
 
       expect(live).to.not.equal(null);
-      assert.calledOnceWithExactly(onSessionFrame, match.object, live);
+      assert.calledOnceWithExactly(onSessionFrame, match.object, live, null);
     });
 
     it(`should pass null when the latest live frame arrived 2001 ms before the session frame ${TestTypes.ORCHESTRATION}`, async () => {
@@ -587,7 +587,7 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       clock.tick(2_001);
       await pipeline.session(sessionEntry());
 
-      assert.calledOnceWithExactly(onSessionFrame, match.object, null);
+      assert.calledOnceWithExactly(onSessionFrame, match.object, null, null);
     });
 
     it(`should pass null when no live frame has arrived ${TestTypes.ORCHESTRATION}`, async () => {
@@ -595,7 +595,17 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
 
       await pipeline.session(sessionEntry());
 
-      assert.calledOnceWithExactly(onSessionFrame, match.object, null);
+      assert.calledOnceWithExactly(onSessionFrame, match.object, null, null);
+    });
+
+    it(`should pass the last session event, which names the tire compounds ${TestTypes.ORCHESTRATION}`, async () => {
+      const onSessionFrame = stub(pipeline.sessionProcessor, 'onSessionFrame').resolves();
+      const info = { active: true, ts: 1, client_id: 'c', tire_compounds: [{ index: 0, name: 'Hard' }] } as never;
+      telemetry.setSessionInfo(info);
+
+      await pipeline.session(sessionEntry());
+
+      assert.calledOnceWithExactly(onSessionFrame, match.object, null, info);
     });
 
     it(`should pass the car tracker the latest live frame when it arrived 2000 ms before the session frame ${TestTypes.ORCHESTRATION}`, async () => {

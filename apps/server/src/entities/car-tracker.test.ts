@@ -205,6 +205,17 @@ describe('CarTracker', () => {
     expect(kinds('occupancy').every((r) => r.endedAt === 9000)).to.equal(true);
   });
 
+  it(`should write a team-mate's held incident when the session ends ${TestTypes.UNIT}`, () => {
+    t.onSession(frame([0, 0]), live(), 1000);
+    t.onLive(live({ playerCarMyIncidentCount: 0, playerCarTeamIncidentCount: 0 }), 1000);
+    t.onLive(live({ playerCarMyIncidentCount: 0, playerCarTeamIncidentCount: 4 }), 1500);
+
+    t.end(1600);
+
+    expect(kinds('incident')).to.have.length(1);
+    expect(kinds('incident')[0]).to.include({ delta: 4, source: 'team', ts: 1500 });
+  });
+
   it(`puts driver and stint on the race state ${TestTypes.UNIT}`, () => {
     raceState.updateCarState(1, { carIdx: 1 } as never);
     t.onSession(frame([0, 0]), live(), 1000);
