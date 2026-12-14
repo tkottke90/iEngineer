@@ -31,7 +31,7 @@ const onTrack = (car: CarState) => inWorld(car) && car.status !== 'towing';
 const progress = (car: CarState) => car.lapCompleted + car.lapDistPct;
 
 /** On-track distance from `from` to `car` in laps, wrapped into (−0.5, 0.5]: positive is ahead. */
-function trackOffset(car: CarState, from: CarState): number {
+export function trackOffset(car: Pick<CarState, 'lapDistPct'>, from: Pick<CarState, 'lapDistPct'>): number {
   let d = car.lapDistPct - from.lapDistPct;
   if (d > 0.5) d -= 1;
   else if (d <= -0.5) d += 1;
