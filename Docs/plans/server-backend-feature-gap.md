@@ -1,12 +1,12 @@
 # Backend features the hub has and the server lacks
 
-**Status:** analysis, 2026-12-13. Nothing here is started.
+**Status:** complete, 2026-12-14. Every feature below is ported and merged into `replace-hono-preact`, each with its own spec. What remains is the debt at the end: tests that have never run and checks that need a live environment.
 **Scope:** work inside `apps/server` only. `apps/frontend` and every UI are out of scope for now.
 **Context:** `apps/server` replaces `apps/hub-server`. The Redis layer (`server-redis-parity.md`) and the analysis pipeline (`server-analysis-pipeline.md`) are already ported. This document lists what is left on the backend.
 
 ## Summary
 
-Below the UI, the server already matches the hub: Redis, camera control, the analysis pipeline, persistence, the read-only pipeline routes and health checks. Every user-facing feature is still missing, and most of each one's logic is server code. Leaving the UI out therefore removes only the in-app docs pages. Four backend features remain, plus two pieces of groundwork they need.
+Below the UI, the server now matches the hub. When this analysis was written (2026-12-13) it already had Redis, camera control, the analysis pipeline, persistence, the read-only pipeline routes and health checks; every user-facing feature was missing. All of them are now ported: four backend features (overlays in three parts) and the two pieces of groundwork they needed. Leaving the UI out removed only the in-app docs pages.
 
 The "Hub code" column counts lines in `apps/hub-server/src`, tests excluded, to show relative size. A port is not a line-for-line copy. Each hub feature is built on hono-preact loaders, actions and live loaders, which become Express routes and WebSocket events on the server, so every feature needs its own design.
 
@@ -22,6 +22,8 @@ The "Hub code" column counts lines in `apps/hub-server/src`, tests excluded, to 
 | [x] | Metrics in overlays | The background evaluator and cache that fill `data.metrics`, and the aliases | `overlays/metrics/` (~510) | Overlay serving, configurable metrics, multi-driver read queries | `Docs/Specs/server-overlays-metrics.md` |
 
 ## Features
+
+Each section below is the analysis as written before the work started; the table above links the spec that settled it. Where the port changed the hub's behaviour on purpose, the spec says so (for example: the dashboard, metrics, explorer and overlay editor need a signed-in user on the server).
 
 ### WebSocket channels
 
@@ -131,7 +133,7 @@ The rules carried over:
 
 - routes live under the fixed `/o/` prefix, and names starting with `_` are reserved for the system;
 - match errors with `isOverlayError` / `isRenderError`, never `instanceof`;
-- the editor and upload endpoints are unauthenticated by design until RBAC lands, so overlay authors' template code runs on the server. Keep it on a trusted LAN.
+- on the hub, the editor and upload endpoints are unauthenticated by design until RBAC lands, so overlay authors' template code runs on the server: keep it on a trusted LAN. On the server the editor API needs a signed-in user (`Docs/Specs/server-overlays-editor.md`); `/o/*` stays public, since OBS loads it without credentials.
 
 Contract: `Docs/Specs/contracts/overlays.md`. Designs: `Docs/Specs/overlays.md`, `overlay-styles.md` and `overlay-metrics.md`.
 
@@ -145,19 +147,27 @@ Split into three parts, each with its own spec and branch: serving, the editor A
 | Analysis pipeline, persistence, race state, events | Done (`server-analysis-pipeline.md`) |
 | `/api/strategy`, `/race-state`, `/fuel-model`, `/tire-model`, `/events/recent` | Done, under `/api/v1/` |
 | Health check | Done: `/api/health` replaces `/healthz` |
+| The seven pipeline bugs and the thirteen other flagged items carried over in the pipeline port | Settled (`Docs/plans/pipeline-flagged-bugs.md`; the last ten by `Docs/Specs/pipeline-flagged-items.md`) |
 | SQL migration runner (`_migrations`) | Not needed: the server's Prisma contract already includes every hub table |
 | In-app docs pages (`/docs`) | Frontend only, out of scope |
 | UI pages for the dashboard, metrics, explorer and overlay editor | Frontend only, out of scope |
 
 ## Backend debt outside the hub comparison
 
-- **Open flagged items.** The ten open items in `Docs/plans/pipeline-flagged-bugs.md`, "Other flagged items".
-- **The persistence integration test** (`apps/server/test/integration/persistence.test.ts`) has never run: it needs a `DATABASE_TEST_URL` naming a database ending in `_test`.
+| Done | Item | Detail |
+|---|---|---|
+| [x] | Open flagged items | All settled on 2026-12-14 (`Docs/Specs/pipeline-flagged-items.md`). |
+| [ ] | The PostgreSQL integration suites have never run | `apps/server/test/integration/`: `persistence` (8 cases), `metrics` (44), `explorer` (5) and `overlays` (9). They skip unless `DATABASE_TEST_URL` names a database ending in `_test`; each applies the Prisma migrations and drops every table, so it must be a disposable database. Until they run, the SQL of persistence, metrics, the explorer and the overlay store is covered only by unit tests with stubbed pools. |
+| [ ] | The Redis round-trip suite | `test/integration/redis-round-trip.test.ts` (3 cases) skips unless `REDIS_TEST_URL` is set. Point it at a database other than 0. |
+| [ ] | The Tauri client's Redis tests write to DB 0 | In `apps/tauri-client/src-tauri`, seven publisher tests (`telemetry/publisher_task.rs`) and the replay end-to-end test (`replay/mod.rs`) hard-code `redis://localhost:6379`, the database the hub and the client use, and delete `iracing:*` streams there; the camera listener test reads `REDIS_URL` but defaults to it too. They should read the URL from the environment and default to a test database before anyone runs them on a machine with live data. |
+| [ ] | Tire compound names from real iRacing | `tire_compounds` (contract v1.4) is checked with the simulator and unit tests. Seeing real names needs a Windows build of the client and a live session or an `.ibt` replay whose YAML has `DriverTires`. |
 
-## Suggested order
+## Order taken
 
-1. **WebSocket channels and the dashboard feed:** the smallest feature, and the server already has every input.
-2. **Configurable metrics:** the explorer and the overlays both build on it. Done (`Docs/Specs/server-metrics.md`).
+All done, in this order:
+
+1. **WebSocket channels and the dashboard feed:** the smallest feature, and the server already had every input. Done (`Docs/Specs/server-dashboard-feed.md`).
+2. **Configurable metrics:** the explorer and the overlays both build on it. Done (`Docs/Specs/server-metrics.md`), with the multi-driver read queries alongside (`Docs/Specs/server-driving-time.md`).
 3. **Session explorer feed.** Done (`Docs/Specs/server-explorer-feed.md`).
 4. **Overlays:** the largest, and it carries the trusted-LAN rule, so it is split in three:
    1. Serving. Done (`Docs/Specs/server-overlays-serving.md`).
