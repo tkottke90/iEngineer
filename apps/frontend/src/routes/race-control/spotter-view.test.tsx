@@ -131,10 +131,16 @@ describe('SpotterView', () => {
   describe('event feed', () => {
     const lines = () => [...(section('Events')?.querySelectorAll('li') ?? [])].map((li) => li.textContent);
 
-    it('sits under the lists', () => {
+    it('sits under the lists, with the Pit plan after the trouble line', () => {
       mount(ready(race(FIELD, 7)));
       const order = [...host.querySelectorAll('section[aria-label]')].map((el) => el.getAttribute('aria-label'));
-      expect(order).toEqual(['Track', 'Trouble', 'Around us', 'Standings', 'Events']);
+      expect(order).toEqual(['Track', 'Trouble', 'Pit plan', 'Around us', 'Standings', 'Events']);
+    });
+
+    it('places the Pit plan in the third column, full height, from lg', () => {
+      mount(ready(race(FIELD, 7)));
+      const plan = section('Pit plan')!;
+      expect([...plan.classList]).toEqual(expect.arrayContaining(['lg:col-start-3', 'lg:row-span-3', 'lg:row-start-1']));
     });
 
     it('lists the events newest first with their lap and time', () => {
