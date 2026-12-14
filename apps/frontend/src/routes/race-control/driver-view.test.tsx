@@ -1,0 +1,99 @@
+import type { DashboardDTO, HeroState, RaceState, StrategySnapshot } from '@iracing-engineer/types';
+import { render } from 'preact';
+import { afterEach, describe, expect, it } from 'vitest';
+import { samples } from '@/dashboard/samples';
+import type { LiveSnapshot } from '@/models/live-state.model';
+import { DriverView } from './driver-view';
+
+const HERO = {
+  carIdx: 7,
+  carNumber: '7',
+  driverName: 'Sample Driver',
+  carClassId: 1,
+  position: 3,
+  classPosition: 2,
+  gapToLeader: 20,
+  lapCompleted: 20,
+  lastLapTime: 102.3,
+  bestLapTime: 101.9,
+  lapDeltaToBest: -0.31,
+  fuelLevel: 42.1,
+  throttle: 0.92,
+  brake: 0,
+  gear: 5,
+  speed: 67.1,
+  lapsSinceLastPit: 19,
+  stintNo: 2,
+  stintStartedAt: null,
+} as unknown as HeroState;
+
+const RACE = {
+  session: null,
+  hero: HERO,
+  field: {
+    7: HERO,
+    12: { carIdx: 12, carNumber: '12', driverName: 'Hansen', carClassId: 1, classPosition: 1, gapToLeader: 18.6, lastLapTime: 102, bestLapTime: 101 },
+  },
+  signals: { activeBattles: [], pitWindowOpen: false },
+} as unknown as RaceState;
+
+const STRATEGY = {
+  fuel: { level: 42.1, perLapAverage: 2.31, lapsOfFuel: 18.2 },
+  pit: { recommendation: { canFinishWithoutStop: false } },
+} as unknown as StrategySnapshot;
+
+function ready<T>(data: T): LiveSnapshot<T> {
+  return { data, status: 'ready', error: null, receivedAt: 0 };
+}
+
+const DASHBOARD: DashboardDTO = { ...samples.live, strategy: STRATEGY };
+
+describe('DriverView', () => {
+  const host = document.createElement('div');
+
+  afterEach(() => render(null, host));
+
+  function readouts() {
+    return Object.fromEntries(
+      [...host.querySelectorAll('.ht-readout')].map((el) => [el.closest('section')!.getAttribute('aria-label'), el.textContent]),
+    );
+  }
+
+  it('shows position, delta, fuel and pit-in as the four large readouts', () => {
+    render(<DriverView race={ready(RACE)} dashboard={ready(DASHBOARD)} />, host);
+    expect(readouts()).toEqual({ Position: 'P3', Delta: '−0.31', Fuel: '42.1', 'Pit in': '18' });
+  });
+
+  it('shows the car ahead in class with its gap, and the inputs', () => {
+    render(<DriverView race={ready(RACE)} dashboard={ready(DASHBOARD)} />, host);
+    const text = host.textContent ?? '';
+    expect(text).toContain('#12');
+    expect(text).toContain('1.4');
+    expect(host.querySelector('[aria-label="Throttle"]')?.getAttribute('aria-valuenow')).toBe('92');
+    expect(text).toContain('242');
+  });
+
+  it('shows unknown values as a dash, never 0', () => {
+    const hero = { ...HERO, position: 0, lapDeltaToBest: null, fuelLevel: null };
+    render(<DriverView race={ready({ ...RACE, hero })} dashboard={ready({ ...DASHBOARD, strategy: null })} />, host);
+    expect(readouts()).toEqual({ Position: '—', Delta: '—', Fuel: '—', 'Pit in': '—' });
+  });
+
+  it('says there is no car when the race has no player car', () => {
+    render(<DriverView race={ready({ ...RACE, hero: null })} dashboard={ready(DASHBOARD)} />, host);
+    expect(host.textContent).toContain('No car to show.');
+    expect(host.querySelector('.ht-readout')).toBeNull();
+  });
+
+  it('dims the readouts when the telemetry is stale', () => {
+    const stale = { ...DASHBOARD, telemetry: { ...DASHBOARD.telemetry, stale: true } };
+    render(<DriverView race={ready(RACE)} dashboard={ready(stale)} />, host);
+    const tones = [...host.querySelectorAll('.ht-readout')].map((el) => el.getAttribute('data-tone'));
+    expect(tones).toEqual(['dim', 'dim', 'dim', 'dim']);
+  });
+
+  it('dims the readouts when a feed is in error', () => {
+    render(<DriverView race={{ ...ready(RACE), status: 'error', error: new Error('offline') }} dashboard={ready(DASHBOARD)} />, host);
+    expect(host.querySelector('.ht-readout')?.getAttribute('data-tone')).toBe('dim');
+  });
+});

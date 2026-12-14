@@ -1,33 +1,30 @@
-import { WebSocket } from 'ws';
+import type { WebSocket } from 'ws';
 import { WebSocketEventMessageSchema, type WebsocketEvent } from '../types/websockets.js';
+import { SocketSet } from './socket-set.js';
 
 /**
- * Named feeds a socket opts into (`dashboard`, later `explorer`): a publish goes only to that channel's subscribers.
+ * Named feeds a socket opts into (`dashboard`, `explorer`, `race`): a publish goes only to that channel's subscribers.
  * A socket leaves every channel when it closes. Kept apart from `WebsocketGroup`, which carries the room's heartbeat
- * and groups sockets by member; a channel only needs the set of sockets on it.
+ * and groups sockets by member; both keep their sockets in `SocketSet`s.
  */
 export class ChannelHub {
-  private readonly channels = new Map<string, Set<WebSocket>>();
-  private readonly watched = new WeakSet<WebSocket>();
+  private readonly channels = new Map<string, SocketSet>();
 
   subscribe(channel: string, ws: WebSocket): void {
     let sockets = this.channels.get(channel);
     if (!sockets) {
-      sockets = new Set();
-      this.channels.set(channel, sockets);
+      const created = new SocketSet(() => {
+        // A newer set may hold the name by the time an old one empties.
+        if (this.channels.get(channel) === created) this.channels.delete(channel);
+      });
+      this.channels.set(channel, created);
+      sockets = created;
     }
     sockets.add(ws);
-
-    if (!this.watched.has(ws)) {
-      this.watched.add(ws);
-      ws.once('close', () => this.leaveAll(ws));
-    }
   }
 
   unsubscribe(channel: string, ws: WebSocket): void {
-    const sockets = this.channels.get(channel);
-    if (!sockets?.delete(ws)) return;
-    if (sockets.size === 0) this.channels.delete(channel);
+    this.channels.get(channel)?.delete(ws);
   }
 
   /** Encodes the event once and sends it to each subscriber that is still open. */
@@ -35,17 +32,10 @@ export class ChannelHub {
     const sockets = this.channels.get(channel);
     if (!sockets?.size) return;
 
-    const message = WebSocketEventMessageSchema.encode(event);
-    for (const ws of sockets) {
-      if (ws.readyState === WebSocket.OPEN) ws.send(message);
-    }
+    sockets.send(WebSocketEventMessageSchema.encode(event));
   }
 
   subscriberCount(channel: string): number {
     return this.channels.get(channel)?.size ?? 0;
-  }
-
-  private leaveAll(ws: WebSocket): void {
-    for (const channel of [...this.channels.keys()]) this.unsubscribe(channel, ws);
   }
 }

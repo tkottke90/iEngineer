@@ -13,7 +13,7 @@ Home is a starting place: it shows whether live data is arriving and links to th
 
 ## Non-goals
 
-- The WebSocket dashboard feed. Home polls `GET /api/v1/dashboard` (section 4); the socket can replace the poll inside the service later.
+- The WebSocket dashboard feed. Home polled `GET /api/v1/dashboard`; `Docs/Specs/race-control-driver-view.md` moved it onto the socket, with the poll as the fallback (section 4).
 - The server's page gate. Signed-out users are sent to sign in by the dev gate and by the API client (section 4); gating pages on the server belongs with serving the built frontend from it.
 - Content for Race Control, Stream Control, Data Explorer, Schedule or Preferences. Their routes render the not-found page inside the shell.
 - Light mode. The theme is dark only.
@@ -212,14 +212,15 @@ One `.ht-plate` link per section from `sections.ts`: icon, label, description. T
 | File | Role |
 | --- | --- |
 | `services/api.ts` | `apiFetch(path)`: JSON with the session cookie. 401 sends the browser to `/api/v1/auth/login` and throws `UnauthorizedError`; other failures throw `ApiError` with the status. |
-| `services/race-control.service.ts` | `fetchDashboard()` (`GET /api/v1/dashboard`), a shared poller, and `useDashboard()` |
+| `services/race-control.service.ts` | `fetchDashboard()` (`GET /api/v1/dashboard`), `fetchRaceState()`, `createLiveFeed`, `useDashboard()` and `useRaceState()` |
 | `services/user.service.ts` | `fetchCurrentUser()` (`GET /api/v1/auth/me`), fetched once per page load and shared (a failure is retried on next use), `useCurrentUser()`, and `LOGOUT_URL` |
 | `models/user.model.ts` | `User`, validated from the `/auth/me` body: `iracingId` (null when not configured), `shortName`, `initial`, `tile` |
 
 `app.tsx` scopes preact-iso's link handling to paths outside `/api` (`CLIENT_ROUTES`): links to sign in and log out are server pages, and preact-iso would otherwise route them in the browser to the not-found page.
-| `models/dashboard.model.ts` | `DashboardState`: the last good `DashboardDTO`, `loading` / `ready` / `error`, the error, when it arrived; `update`, `fail`, `reset`, `subscribe`. Each change replaces the snapshot object. |
+| `models/live-state.model.ts` | `LiveState<T>`: the last good value (`data`), `loading` / `ready` / `error`, the error, when it arrived; `update`, `fail`, `reset`, `subscribe`. Each change replaces the snapshot object. |
+| `services/socket.ts` | `SocketClient`: the page's one connection to `/ws` (see `Docs/Specs/race-control-driver-view.md`, section 2) |
 
-The poller runs while at least one component uses `useDashboard()`. It fetches at once, then 1s after each answer (one request at a time), aborts the request in flight when the last user releases it, keeps polling through failures, and stops on `UnauthorizedError`. A failed poll keeps the last snapshot and marks it `error`.
+A feed (`createLiveFeed`) runs while at least one component uses its hook. It listens to its server channel over the socket; while the socket is not open it polls the REST read instead: at once, then 1s after each answer (one request at a time), aborting the request in flight when the last user releases it, polling on through failures, and stopping on `UnauthorizedError`. A failure keeps the last snapshot and marks it `error`, as does 3s of silence on an open socket.
 
 `src/dashboard/samples.ts` keeps three `DashboardDTO` fixtures (`live`, `stale`, `none`) for tests.
 
@@ -247,7 +248,7 @@ src/theme-hexagon-tactical.d.ts
 src/sections.ts
 src/dashboard/status.ts
 src/dashboard/samples.ts
-src/models/dashboard.model.ts
+src/models/live-state.model.ts
 src/services/api.ts
 src/services/race-control.service.ts
 src/services/user.service.ts
@@ -277,9 +278,9 @@ Vitest with jsdom, already configured.
 - `launcher.test.tsx`: every section is linked, with its icon rendered.
 - `user.model.test.ts`, `user.service.test.ts`, `user-menu.test.tsx`: the short name, initial and stable tile; the body is validated; the user is fetched once and retried after a failure; the menu's avatar, name and two links.
 - `app.test.ts`: `/api` links are left to the browser.
-- `dashboard.model.test.ts`: the state's transitions, and that each change replaces the snapshot.
+- `live-state.model.test.ts`: the state's transitions, and that each change replaces the snapshot.
 - `api.test.ts`: the body is returned; 401 redirects, except after `?login=failed`; other failures carry their status.
-- `race-control.service.test.ts`: the poller starts on first use, shares one poll, stops and aborts on last release, recovers after a failure, and stops on 401.
+- `race-control.service.test.ts`: a feed starts on first use, shares one poll, stops and aborts on last release, recovers after a failure, stops polling on 401, polls only while the socket is not open, and marks a silent socket an error.
 - `player-car.test.tsx` also covers connecting, unreachable with and without a snapshot, and failed sign-in.
 - `vite/auth-gate.test.ts`: which requests are page loads, and the session check's answers (signed in with refreshed cookies, signed out, cannot say).
 

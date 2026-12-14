@@ -1,32 +1,58 @@
-import type { DashboardDTO } from '@iracing-engineer/types';
+import type { DashboardDTO, RaceState } from '@iracing-engineer/types';
 import { useEffect, useState } from 'preact/hooks';
-import { DashboardState, type DashboardSnapshot } from '@/models/dashboard.model';
+import { LiveState, type LiveSnapshot } from '@/models/live-state.model';
 import { apiFetch, UnauthorizedError } from './api';
+import { socket as defaultSocket, type SocketClient } from './socket';
 
 const POLL_MS = 1000;
+/** Every channel sends at least once a second; this much silence on an open socket means it is dead. */
+const WATCHDOG_MS = 3000;
 
 export function fetchDashboard(signal?: AbortSignal): Promise<DashboardDTO> {
   return apiFetch<DashboardDTO>('/api/v1/dashboard', { signal });
 }
 
-export interface DashboardPoller {
-  state: DashboardState;
-  /** Counts a user in; the first starts polling. Returns the release, and the last release stops it. */
+export function fetchRaceState(signal?: AbortSignal): Promise<RaceState> {
+  return apiFetch<RaceState>('/api/v1/race-state', { signal });
+}
+
+export interface LiveFeedOptions<T> {
+  /** The server channel that pushes this value. */
+  channel: string;
+  /** The REST read used while the socket is not open. */
+  fetcher: (signal: AbortSignal) => Promise<T>;
+  socket?: Pick<SocketClient, 'status' | 'subscribe' | 'onStatus'>;
+  intervalMs?: number;
+  watchdogMs?: number;
+  state?: LiveState<T>;
+}
+
+export interface LiveFeed<T> {
+  state: LiveState<T>;
+  /** Counts a user in; the first starts the feed. Returns the release, and the last release stops it. */
   acquire(): () => void;
 }
 
 /**
- * Polls the dashboard while anything uses it: one request at a time, the next `intervalMs` after the last answer. An
- * UnauthorizedError stops it (the browser is off to sign in, or sign-in failed).
+ * A value the server pushes on a channel, kept while anything uses it. The socket is the source; while it is not
+ * open, the REST read is polled instead (one request at a time, `intervalMs` after the last answer). A poll that comes
+ * back unauthorized stops polling: the browser is off to sign in, or sign-in failed.
  */
-export function createDashboardPoller(
-  fetcher: (signal: AbortSignal) => Promise<DashboardDTO> = fetchDashboard,
+export function createLiveFeed<T>({
+  channel,
+  fetcher,
+  socket = defaultSocket,
   intervalMs = POLL_MS,
-  state = new DashboardState(),
-): DashboardPoller {
+  watchdogMs = WATCHDOG_MS,
+  state = new LiveState<T>(),
+}: LiveFeedOptions<T>): LiveFeed<T> {
   let users = 0;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopFeed: (() => void) | undefined;
+
+  let polling = false;
+  let pollTimer: ReturnType<typeof setTimeout> | undefined;
   let inFlight: AbortController | undefined;
+  let watchdog: ReturnType<typeof setTimeout> | undefined;
 
   async function poll() {
     const controller = new AbortController();
@@ -36,45 +62,96 @@ export function createDashboardPoller(
     } catch (error) {
       if (controller.signal.aborted) return;
       state.fail(error instanceof Error ? error : new Error(String(error)));
-      if (error instanceof UnauthorizedError) return;
+      if (error instanceof UnauthorizedError) {
+        polling = false;
+        return;
+      }
     }
-    if (!controller.signal.aborted && users > 0) timer = setTimeout(poll, intervalMs);
+    if (!controller.signal.aborted && polling) pollTimer = setTimeout(poll, intervalMs);
   }
 
-  function stop() {
-    clearTimeout(timer);
+  function startPolling() {
+    if (polling) return;
+    polling = true;
+    void poll();
+  }
+
+  function stopPolling() {
+    polling = false;
+    clearTimeout(pollTimer);
     inFlight?.abort();
+  }
+
+  function armWatchdog() {
+    clearTimeout(watchdog);
+    watchdog = setTimeout(() => state.fail(new Error(`No ${channel} updates from the server`)), watchdogMs);
+  }
+
+  function follow() {
+    if (socket.status === 'open') {
+      stopPolling();
+      armWatchdog();
+    } else {
+      clearTimeout(watchdog);
+      startPolling();
+    }
+  }
+
+  function start() {
+    const unsubscribe = socket.subscribe(channel, (details) => {
+      state.update(details as T);
+      armWatchdog();
+    });
+    const offStatus = socket.onStatus(follow);
+    follow();
+
+    return () => {
+      unsubscribe();
+      offStatus();
+      stopPolling();
+      clearTimeout(watchdog);
+    };
   }
 
   return {
     state,
     acquire() {
-      if (users++ === 0) void poll();
+      if (users++ === 0) stopFeed = start();
       let released = false;
       return () => {
         if (released) return;
         released = true;
-        if (--users === 0) stop();
+        if (--users === 0) stopFeed?.();
       };
     },
   };
 }
 
-const poller = createDashboardPoller();
-
-/** The live dashboard; polls the server while at least one component is mounted with it. */
-export function useDashboard(): DashboardSnapshot {
-  const [snapshot, setSnapshot] = useState(poller.state.snapshot);
+function useLiveFeed<T>(feed: LiveFeed<T>): LiveSnapshot<T> {
+  const [snapshot, setSnapshot] = useState(feed.state.snapshot);
 
   useEffect(() => {
-    const unsubscribe = poller.state.subscribe(() => setSnapshot(poller.state.snapshot));
-    setSnapshot(poller.state.snapshot);
-    const release = poller.acquire();
+    const unsubscribe = feed.state.subscribe(() => setSnapshot(feed.state.snapshot));
+    setSnapshot(feed.state.snapshot);
+    const release = feed.acquire();
     return () => {
       unsubscribe();
       release();
     };
-  }, []);
+  }, [feed]);
 
   return snapshot;
+}
+
+const dashboardFeed = createLiveFeed<DashboardDTO>({ channel: 'dashboard', fetcher: fetchDashboard });
+const raceFeed = createLiveFeed<RaceState>({ channel: 'race', fetcher: fetchRaceState });
+
+/** The live dashboard; fed while at least one component is mounted with it. */
+export function useDashboard(): LiveSnapshot<DashboardDTO> {
+  return useLiveFeed(dashboardFeed);
+}
+
+/** The field-wide race state; fed while at least one component is mounted with it. */
+export function useRaceState(): LiveSnapshot<RaceState> {
+  return useLiveFeed(raceFeed);
 }

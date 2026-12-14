@@ -2,79 +2,177 @@ import type { DashboardDTO } from '@iracing-engineer/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { samples } from '@/dashboard/samples';
 import { UnauthorizedError } from './api';
-import { createDashboardPoller } from './race-control.service';
+import { createLiveFeed } from './race-control.service';
+import type { SocketStatus } from './socket';
 
-describe('createDashboardPoller', () => {
+/** Stands in for the SocketClient: the test sets its status and pushes channel messages. */
+function fakeSocket(initial: SocketStatus = 'closed') {
+  const listeners = new Map<string, (details: unknown) => void>();
+  const statusListeners = new Set<(s: SocketStatus) => void>();
+  const socket = {
+    status: initial,
+    subscribe: vi.fn((channel: string, listener: (details: unknown) => void) => {
+      listeners.set(channel, listener);
+      return () => void listeners.delete(channel);
+    }),
+    onStatus: (l: (s: SocketStatus) => void) => {
+      statusListeners.add(l);
+      return () => void statusListeners.delete(l);
+    },
+    setStatus(status: SocketStatus) {
+      socket.status = status;
+      for (const l of statusListeners) l(status);
+    },
+    push(channel: string, details: unknown) {
+      listeners.get(channel)?.(details);
+    },
+    isSubscribed: (channel: string) => listeners.has(channel),
+  };
+  return socket;
+}
+
+function feedWith(fetcher: (signal: AbortSignal) => Promise<DashboardDTO>, socket = fakeSocket()) {
+  const feed = createLiveFeed<DashboardDTO>({ channel: 'dashboard', fetcher, socket, intervalMs: 1000, watchdogMs: 3000 });
+  return { socket, feed };
+}
+
+describe('createLiveFeed', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it('does not fetch until something acquires it', () => {
-    const fetcher = vi.fn().mockResolvedValue(samples.live);
-    createDashboardPoller(fetcher, 1000);
-    expect(fetcher).not.toHaveBeenCalled();
-  });
-
-  it('fetches at once, then again an interval after each answer', async () => {
-    const fetcher = vi.fn().mockResolvedValue(samples.live);
-    const poller = createDashboardPoller(fetcher, 1000);
-    poller.acquire();
-
-    await vi.advanceTimersByTimeAsync(0);
-    expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(poller.state.snapshot.dashboard).toBe(samples.live);
-
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(fetcher).toHaveBeenCalledTimes(2);
-  });
-
-  it('shares one poll between users and stops when the last releases', async () => {
-    const fetcher = vi.fn().mockResolvedValue(samples.live);
-    const poller = createDashboardPoller(fetcher, 1000);
-    const releaseA = poller.acquire();
-    const releaseB = poller.acquire();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(fetcher).toHaveBeenCalledTimes(1);
-
-    releaseA();
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(fetcher).toHaveBeenCalledTimes(2);
-
-    releaseB();
-    releaseB(); // a second release of the same user is ignored
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(fetcher).toHaveBeenCalledTimes(2);
-  });
-
-  it('aborts the request in flight when released', async () => {
-    let signal: AbortSignal | undefined;
-    const fetcher = vi.fn((s: AbortSignal) => {
-      signal = s;
-      return new Promise<DashboardDTO>(() => {});
+  describe('while the socket is not open (polling)', () => {
+    it('does not fetch until something acquires it', () => {
+      const fetcher = vi.fn().mockResolvedValue(samples.live);
+      feedWith(fetcher);
+      expect(fetcher).not.toHaveBeenCalled();
     });
-    const release = createDashboardPoller(fetcher, 1000).acquire();
-    release();
-    expect(signal?.aborted).toBe(true);
+
+    it('fetches at once, then again an interval after each answer', async () => {
+      const fetcher = vi.fn().mockResolvedValue(samples.live);
+      const { feed } = feedWith(fetcher);
+      feed.acquire();
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(feed.state.snapshot.data).toBe(samples.live);
+
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    });
+
+    it('shares one feed between users and stops when the last releases', async () => {
+      const fetcher = vi.fn().mockResolvedValue(samples.live);
+      const { feed, socket } = feedWith(fetcher);
+      const releaseA = feed.acquire();
+      const releaseB = feed.acquire();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(socket.subscribe).toHaveBeenCalledOnce();
+
+      releaseA();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(fetcher).toHaveBeenCalledTimes(2);
+
+      releaseB();
+      releaseB(); // a second release of the same user is ignored
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      expect(socket.isSubscribed('dashboard')).toBe(false);
+    });
+
+    it('aborts the request in flight when released', () => {
+      let signal: AbortSignal | undefined;
+      const fetcher = vi.fn((s: AbortSignal) => {
+        signal = s;
+        return new Promise<DashboardDTO>(() => {});
+      });
+      const release = feedWith(fetcher).feed.acquire();
+      release();
+      expect(signal?.aborted).toBe(true);
+    });
+
+    it('keeps polling after a failure, and recovers', async () => {
+      const fetcher = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(samples.live);
+      const { feed } = feedWith(fetcher);
+      feed.acquire();
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(feed.state.snapshot.status).toBe('error');
+
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(feed.state.snapshot.status).toBe('ready');
+    });
+
+    it('stops polling when unauthorized', async () => {
+      const fetcher = vi.fn().mockRejectedValue(new UnauthorizedError());
+      const { feed } = feedWith(fetcher);
+      feed.acquire();
+
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(feed.state.snapshot.error).toBeInstanceOf(UnauthorizedError);
+    });
   });
 
-  it('keeps polling after a failure, and recovers', async () => {
-    const fetcher = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(samples.live);
-    const poller = createDashboardPoller(fetcher, 1000);
-    poller.acquire();
+  describe('with the socket', () => {
+    it('subscribes to its channel when acquired', () => {
+      const { feed, socket } = feedWith(vi.fn().mockResolvedValue(samples.live), fakeSocket('open'));
+      feed.acquire();
+      expect(socket.isSubscribed('dashboard')).toBe(true);
+    });
 
-    await vi.advanceTimersByTimeAsync(0);
-    expect(poller.state.snapshot.status).toBe('error');
+    it('does not poll while the socket is open', async () => {
+      const fetcher = vi.fn().mockResolvedValue(samples.live);
+      const { feed } = feedWith(fetcher, fakeSocket('open'));
+      feed.acquire();
 
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(poller.state.snapshot.status).toBe('ready');
-  });
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(fetcher).not.toHaveBeenCalled();
+    });
 
-  it('stops polling when unauthorized', async () => {
-    const fetcher = vi.fn().mockRejectedValue(new UnauthorizedError());
-    const poller = createDashboardPoller(fetcher, 1000);
-    poller.acquire();
+    it('puts what the socket pushes into the state', () => {
+      const { feed, socket } = feedWith(vi.fn(), fakeSocket('open'));
+      feed.acquire();
+      socket.push('dashboard', samples.stale);
+      expect(feed.state.snapshot).toMatchObject({ data: samples.stale, status: 'ready' });
+    });
 
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(poller.state.snapshot.error).toBeInstanceOf(UnauthorizedError);
+    it('stops polling when the socket opens and polls again when it closes', async () => {
+      const fetcher = vi.fn().mockResolvedValue(samples.live);
+      const { feed, socket } = feedWith(fetcher, fakeSocket('connecting'));
+      feed.acquire();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+
+      socket.setStatus('open');
+      socket.push('dashboard', samples.live);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+
+      socket.setStatus('closed');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    });
+
+    it('marks the feed in error, keeping the data, when an open socket stays silent for 3 seconds', async () => {
+      const { feed, socket } = feedWith(vi.fn(), fakeSocket('open'));
+      feed.acquire();
+      socket.push('dashboard', samples.live);
+
+      await vi.advanceTimersByTimeAsync(2999);
+      expect(feed.state.snapshot.status).toBe('ready');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(feed.state.snapshot).toMatchObject({ status: 'error', data: samples.live });
+    });
+
+    it('keeps the feed ready while pushes keep arriving', async () => {
+      const { feed, socket } = feedWith(vi.fn(), fakeSocket('open'));
+      feed.acquire();
+      for (let i = 0; i < 5; i++) {
+        socket.push('dashboard', samples.live);
+        await vi.advanceTimersByTimeAsync(1000);
+      }
+      expect(feed.state.snapshot.status).toBe('ready');
+    });
   });
 });

@@ -224,6 +224,22 @@
     --ring: var(--color-chip-ring-rust);
   }
 
+  /* A driver-view readout: one large number read at a glance. Lime by default, toned for gain/loss, dim when stale. */
+  .ht-readout {
+    font: 700 clamp(2.5rem, 7vw, 4.5rem) / 1 var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-brand-500);
+  }
+  .ht-readout[data-tone='bad'] {
+    color: var(--color-danger-500);
+  }
+  .ht-readout[data-tone='neutral'] {
+    color: var(--color-text);
+  }
+  .ht-readout[data-tone='dim'] {
+    color: var(--color-text-muted);
+  }
+
   /*
    * A nav link built as a theme key (theme-button's recipe): lit from above, pressing onto a hard ledge.
    * The current page is a lime key. Others take --color-text ink: muted ink on graphite is 3.1:1.
@@ -269,7 +285,8 @@
     outline: 2px solid var(--color-brand-500);
     outline-offset: 3px;
   }
-  .ht-navkey[aria-current='page'] {
+  .ht-navkey[aria-current='page'],
+  .ht-navkey[aria-pressed='true'] {
     --face-hi: var(--color-brand-400);
     --face: var(--color-brand-500);
     --face-lo: var(--color-brand-600);

@@ -1,0 +1,166 @@
+import { loginFailed, LOGIN_URL } from './api';
+
+export type SocketStatus = 'connecting' | 'open' | 'closed';
+
+/** The parts of a browser WebSocket the client uses. */
+export interface SocketLike {
+  readyState: number;
+  send(data: string): void;
+  close(code?: number, reason?: string): void;
+  onopen: (() => void) | null;
+  onmessage: ((event: { data: unknown }) => void) | null;
+  onclose: ((event: { code: number }) => void) | null;
+}
+
+export interface SocketDeps {
+  createSocket: (url: string) => SocketLike;
+  url: () => string;
+  /** The current page's query string. */
+  search: () => string;
+  toLogin: () => void;
+}
+
+type Listener = (details: unknown) => void;
+
+const OPEN = 1;
+/** The server closes a user's sockets with this code on logout. */
+const LOGGED_OUT = 4001;
+const BACKOFF_MS = [1_000, 2_000, 4_000, 8_000, 15_000];
+
+const browser: SocketDeps = {
+  createSocket: (url) => new WebSocket(url) as unknown as SocketLike,
+  url: () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`,
+  search: () => location.search,
+  toLogin: () => location.assign(LOGIN_URL),
+};
+
+/**
+ * The page's one connection to the server's `/ws`. Channels are counted per listener: the first sends
+ * `<channel>:subscribe`, the last to leave sends `<channel>:unsubscribe`, and the socket closes with no channel left.
+ * A drop reconnects with backoff and subscribes again. A logout (4001) or an unauthorized reply sends the browser to
+ * sign in and stops.
+ */
+export class SocketClient {
+  #ws: SocketLike | null = null;
+  #status: SocketStatus = 'closed';
+  #attempt = 0;
+  #retry: ReturnType<typeof setTimeout> | undefined;
+  #signedOut = false;
+  readonly #channels = new Map<string, Set<Listener>>();
+  readonly #statusListeners = new Set<(status: SocketStatus) => void>();
+
+  constructor(private readonly deps: SocketDeps = browser) {}
+
+  get status(): SocketStatus {
+    return this.#status;
+  }
+
+  onStatus(listener: (status: SocketStatus) => void): () => void {
+    this.#statusListeners.add(listener);
+    return () => this.#statusListeners.delete(listener);
+  }
+
+  /** Listens to a channel's snapshot reply and updates; returns the unsubscribe. */
+  subscribe(channel: string, listener: Listener): () => void {
+    let listeners = this.#channels.get(channel);
+    if (!listeners) {
+      listeners = new Set();
+      this.#channels.set(channel, listeners);
+      this.#send({ type: `${channel}:subscribe` });
+    }
+    listeners.add(listener);
+    this.#connect();
+
+    let left = false;
+    return () => {
+      if (left) return;
+      left = true;
+      this.#leave(channel, listener);
+    };
+  }
+
+  #leave(channel: string, listener: Listener) {
+    const listeners = this.#channels.get(channel);
+    if (!listeners?.delete(listener) || listeners.size > 0) return;
+
+    this.#channels.delete(channel);
+    this.#send({ type: `${channel}:unsubscribe` });
+    if (this.#channels.size === 0) this.#disconnect();
+  }
+
+  #connect() {
+    if (this.#ws || this.#retry || this.#signedOut) return;
+
+    const ws = this.deps.createSocket(this.deps.url());
+    this.#ws = ws;
+    this.#setStatus('connecting');
+
+    ws.onopen = () => {
+      this.#attempt = 0;
+      this.#setStatus('open');
+      for (const channel of this.#channels.keys()) this.#send({ type: `${channel}:subscribe` });
+    };
+    ws.onmessage = (event) => this.#receive(event.data);
+    ws.onclose = (event) => {
+      if (this.#ws !== ws) return;
+      this.#ws = null;
+      this.#setStatus('closed');
+      if (event.code === LOGGED_OUT) return this.#signOut();
+      if (this.#channels.size > 0) this.#scheduleReconnect();
+    };
+  }
+
+  #scheduleReconnect() {
+    const delay = BACKOFF_MS[Math.min(this.#attempt, BACKOFF_MS.length - 1)];
+    this.#attempt++;
+    this.#retry = setTimeout(() => {
+      this.#retry = undefined;
+      this.#connect();
+    }, delay);
+  }
+
+  #disconnect() {
+    clearTimeout(this.#retry);
+    this.#retry = undefined;
+    const ws = this.#ws;
+    this.#ws = null;
+    ws?.close(1000);
+    this.#setStatus('closed');
+  }
+
+  #receive(raw: unknown) {
+    let message: unknown;
+    try {
+      message = JSON.parse(String(raw));
+    } catch {
+      return;
+    }
+    if (typeof message !== 'object' || message === null) return;
+    const { type, details } = message as { type?: unknown; details?: unknown };
+    if (typeof type !== 'string') return;
+
+    if (type === 'system:error:unauthorized') return this.#signOut();
+
+    const match = /^(.+):(subscribe:reply|update)$/.exec(type);
+    if (!match) return;
+    for (const listener of this.#channels.get(match[1]) ?? []) listener(details);
+  }
+
+  #signOut() {
+    this.#signedOut = true;
+    this.#disconnect();
+    if (!loginFailed(this.deps.search())) this.deps.toLogin();
+  }
+
+  #send(message: { type: string }) {
+    if (this.#ws?.readyState === OPEN) this.#ws.send(JSON.stringify(message));
+  }
+
+  #setStatus(status: SocketStatus) {
+    if (status === this.#status) return;
+    this.#status = status;
+    for (const listener of this.#statusListeners) listener(status);
+  }
+}
+
+export const socket = new SocketClient();

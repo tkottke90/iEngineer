@@ -1,5 +1,5 @@
 import type { DashboardDTO } from '@iracing-engineer/types';
-import type { DashboardSnapshot } from '@/models/dashboard.model';
+import type { DashboardSnapshot } from '@/models/live-state.model';
 import { UnauthorizedError } from '@/services/api';
 
 export type TagState = 'on' | 'off' | 'alert';

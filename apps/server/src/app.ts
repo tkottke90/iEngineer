@@ -18,6 +18,7 @@ import { setupTelemetry } from './telemetry.js';
 import { setupCamera } from './camera.js';
 import { setupDashboard } from './dashboard.js';
 import { setupExplorer } from './explorer.js';
+import { setupRace } from './race.js';
 import { setupOverlays } from './overlays.js';
 import { createOverlayRouter } from './handlers/overlays.js';
 import { ChannelHub } from './entities/channel-hub.js';
@@ -47,6 +48,7 @@ export async function createApp() {
   app.wss = wss;
   app.channels = new ChannelHub();
   setupDashboard(app);
+  setupRace(app);
   setupExplorer(app);
   setupOverlays(app);
   setupCamera(app);
@@ -113,6 +115,7 @@ export async function createApp() {
 
       app.camera.stop();
       app.dashboard.stop();
+      app.raceFeed.stop();
       await app.streams.stop();
       await app.persistence.stop();
       await app.metrics.stop();

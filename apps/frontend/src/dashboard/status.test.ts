@@ -1,7 +1,7 @@
 import type { DashboardDTO } from '@iracing-engineer/types';
 import { describe, expect, it } from 'vitest';
 import { samples } from './samples';
-import type { DashboardSnapshot } from '@/models/dashboard.model';
+import type { DashboardSnapshot } from '@/models/live-state.model';
 import { UnauthorizedError } from '@/services/api';
 import { connectionState, dashboardStatuses, liveState, statusSummary, type TagState } from './status';
 
@@ -98,14 +98,14 @@ describe('statusSummary', () => {
 });
 
 describe('connectionState', () => {
-  const base: DashboardSnapshot = { dashboard: samples.live, status: 'ready', error: null, receivedAt: 0 };
+  const base: DashboardSnapshot = { data: samples.live, status: 'ready', error: null, receivedAt: 0 };
 
   it('is null while the snapshot is fresh', () => {
     expect(connectionState(base)).toBeNull();
   });
 
   it('is connecting before the first answer', () => {
-    expect(connectionState({ ...base, dashboard: null, status: 'loading' })).toEqual({ state: 'off', label: 'Connecting' });
+    expect(connectionState({ ...base, data: null, status: 'loading' })).toEqual({ state: 'off', label: 'Connecting' });
   });
 
   it('is offline when the server cannot be reached', () => {

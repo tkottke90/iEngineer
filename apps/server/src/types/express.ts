@@ -13,6 +13,7 @@ import type { AnalysisPipeline } from '../entities/analysis-pipeline.js';
 import type { WsServer } from '../entities/websocket-server.js';
 import type { ChannelHub } from '../entities/channel-hub.js';
 import type { DashboardFeed } from '../dashboard.js';
+import type { RaceFeed } from '../race.js';
 import type { MetricsService } from '../entities/metrics/metrics-service.js';
 import type { ExplorerService } from '../entities/explorer/explorer-service.js';
 import type { OverlayService } from '../entities/overlays/overlay-service.js';
@@ -44,6 +45,7 @@ declare module 'express-serve-static-core' {
     wss: WsServer;
     channels: ChannelHub;
     dashboard: DashboardFeed;
+    raceFeed: RaceFeed;
     metrics: MetricsService;
     explorer: ExplorerService;
     overlays: OverlayService;

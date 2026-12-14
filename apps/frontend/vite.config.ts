@@ -18,12 +18,17 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       host: '0.0.0.0',
-      proxy: { '/api': { target: apiTarget, changeOrigin: true } },
+      proxy: {
+        '/api': { target: apiTarget, changeOrigin: true },
+        // The session cookie rides the upgrade, so the socket knows who is signed in.
+        '/ws': { target: apiTarget, changeOrigin: true, ws: true },
+      },
     },
     build: { outDir: 'dist', emptyOutDir: true },
     test: {
       environment: 'jsdom',
       include: ['src/**/*.test.{ts,tsx}', 'vite/**/*.test.ts'],
+      setupFiles: ['src/test-setup.ts'],
       // Bundled through Vite so the dedupe above applies; Node would resolve the root's Preact 10.
       server: { deps: { inline: ['lucide-preact'] } },
     },
