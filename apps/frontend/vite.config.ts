@@ -12,11 +12,19 @@ export default defineConfig(({ mode }) => {
     plugins: [preact(), tailwindcss()],
     resolve: {
       alias: { '@': path.resolve(import.meta.dirname, 'src') },
+      // The root has Preact 10 (the hub); hoisted packages such as lucide-preact must use this app's Preact 11.
+      dedupe: ['preact'],
     },
     server: {
+      host: '0.0.0.0',
       proxy: { '/api': { target: apiTarget, changeOrigin: true } },
     },
     build: { outDir: 'dist', emptyOutDir: true },
-    test: { environment: 'jsdom', include: ['src/**/*.test.{ts,tsx}'] },
+    test: {
+      environment: 'jsdom',
+      include: ['src/**/*.test.{ts,tsx}'],
+      // Bundled through Vite so the dedupe above applies; Node would resolve the root's Preact 10.
+      server: { deps: { inline: ['lucide-preact'] } },
+    },
   };
 });

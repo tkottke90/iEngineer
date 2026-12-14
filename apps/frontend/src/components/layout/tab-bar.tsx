@@ -31,7 +31,7 @@ export function TabBar() {
                 class="absolute inset-x-4 -top-[3px] h-[3px] bg-brand-500 shadow-[0_0_6px_rgb(163_206_66/0.5)]"
               />
             )}
-            <Icon aria-hidden="true" className="size-5" />
+            <Icon aria-hidden="true" class="size-5" />
             {section.shortLabel}
           </a>
         );

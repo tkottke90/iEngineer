@@ -1,4 +1,4 @@
-import { ChartLine, Gauge, Layers, MonitorPlay, type LucideIcon } from 'lucide-react';
+import { ChartLine, Gauge, Layers, MonitorPlay, type LucideIcon } from 'lucide-preact';
 
 export interface Section {
   path: string;

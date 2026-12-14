@@ -16,7 +16,7 @@
     "@tkottke90/theme-hexagon-tactical": "1.0.0",
     "clsx": "2.1.1",
     "lit": "3.3.3",
-    "lucide-react": "1.87.0",
+    "lucide-preact": "1.87.0",
     "preact": "11.2.0",
     "preact-iso": "2.12.2",
     "tailwind-merge": "3.7.3"

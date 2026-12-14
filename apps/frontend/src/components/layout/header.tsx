@@ -1,4 +1,4 @@
-import { Settings } from 'lucide-react';
+import { Settings } from 'lucide-preact';
 import { useLocation } from 'preact-iso';
 import { useDashboard } from '@/dashboard/context';
 import { dashboardStatuses } from '@/dashboard/status';
@@ -29,7 +29,7 @@ export function Header() {
               aria-current={isCurrentSection(section, path) ? 'page' : undefined}
             >
               {/* Full labels need about 1100px with the brand and status; tablets get icon and short label. */}
-              <Icon aria-hidden="true" className="size-4 lg:hidden" />
+              <Icon aria-hidden="true" class="size-4 lg:hidden" />
               <span class="lg:hidden">{section.shortLabel}</span>
               <span class="hidden lg:inline">{section.label}</span>
             </a>
