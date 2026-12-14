@@ -1,5 +1,6 @@
-import type { DashboardDTO, RaceState } from '@iracing-engineer/types';
+import type { DashboardDTO, RaceEvent, RaceState } from '@iracing-engineer/types';
 import { useEffect, useState } from 'preact/hooks';
+import { EventLog, type EventLogSnapshot } from '@/models/event-log.model';
 import { LiveState, type LiveSnapshot } from '@/models/live-state.model';
 import { apiFetch, UnauthorizedError } from './api';
 import { socket as defaultSocket, type SocketClient } from './socket';
@@ -154,4 +155,72 @@ export function useDashboard(): LiveSnapshot<DashboardDTO> {
 /** The field-wide race state; fed while at least one component is mounted with it. */
 export function useRaceState(): LiveSnapshot<RaceState> {
   return useLiveFeed(raceFeed);
+}
+
+export interface EventFeed {
+  log: EventLog;
+  /** Counts a user in; the first subscribes to the channel. Returns the release; the last release leaves it. */
+  acquire(): () => void;
+}
+
+/** The subscribe reply carries the session's recent events; each push is one event. */
+function isReply(details: unknown): details is { sessionId: string | null; events: RaceEvent[] } {
+  return typeof details === 'object' && details !== null && Array.isArray((details as { events?: unknown }).events);
+}
+
+function isEvent(details: unknown): details is RaceEvent {
+  return typeof details === 'object' && details !== null && typeof (details as { type?: unknown }).type === 'string';
+}
+
+/**
+ * The race event log, fed by the `events` channel while anything uses it. No polling and no watchdog: a quiet channel
+ * is normal, and on reconnect the subscribe reply refills the log.
+ */
+export function createEventFeed({
+  socket = defaultSocket,
+  log = new EventLog(),
+}: { socket?: Pick<SocketClient, 'subscribe'>; log?: EventLog } = {}): EventFeed {
+  let users = 0;
+  let leave: (() => void) | undefined;
+
+  return {
+    log,
+    acquire() {
+      if (users++ === 0) {
+        leave = socket.subscribe('events', (details) => {
+          if (isReply(details)) log.load(details.sessionId, details.events);
+          else if (isEvent(details)) log.add(details);
+        });
+      }
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        if (--users === 0) leave?.();
+      };
+    },
+  };
+}
+
+const eventFeed = createEventFeed();
+
+/** The session's race events, newest first, and whether the socket is open to bring new ones. */
+export function useRaceEvents(): { log: EventLogSnapshot; connected: boolean } {
+  const [log, setLog] = useState(eventFeed.log.snapshot);
+  const [connected, setConnected] = useState(defaultSocket.status === 'open');
+
+  useEffect(() => {
+    const offLog = eventFeed.log.subscribe(() => setLog(eventFeed.log.snapshot));
+    const offStatus = defaultSocket.onStatus((status) => setConnected(status === 'open'));
+    setLog(eventFeed.log.snapshot);
+    setConnected(defaultSocket.status === 'open');
+    const release = eventFeed.acquire();
+    return () => {
+      offLog();
+      offStatus();
+      release();
+    };
+  }, []);
+
+  return { log, connected };
 }

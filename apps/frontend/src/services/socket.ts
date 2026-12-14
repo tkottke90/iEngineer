@@ -60,7 +60,7 @@ export class SocketClient {
     return () => this.#statusListeners.delete(listener);
   }
 
-  /** Listens to a channel's snapshot reply and updates; returns the unsubscribe. */
+  /** Listens to a channel's subscribe reply and its pushes (`:update`, `:new`); returns the unsubscribe. */
   subscribe(channel: string, listener: Listener): () => void {
     let listeners = this.#channels.get(channel);
     if (!listeners) {
@@ -141,7 +141,8 @@ export class SocketClient {
 
     if (type === 'system:error:unauthorized') return this.#signOut();
 
-    const match = /^(.+):(subscribe:reply|update)$/.exec(type);
+    // A channel pushes either a fresh snapshot (`update`) or one new item (`new`, e.g. a race event).
+    const match = /^(.+):(subscribe:reply|update|new)$/.exec(type);
     if (!match) return;
     for (const listener of this.#channels.get(match[1]) ?? []) listener(details);
   }
