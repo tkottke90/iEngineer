@@ -1,6 +1,6 @@
 # Design: the Spotter view, car status and persisted race events
 
-**Status:** Approved 2026-12-14, not implemented.
+**Status:** Implemented 2026-12-14 on `feat/race-control-spotter-view`.
 **Scope:** `apps/server` (car status, status-change events, persisting race events, reading them back) and `apps/frontend` (the Spotter view).
 **Builds on:** `Docs/Specs/race-control-driver-view.md` (the Race Control page, the `race` channel, the WebSocket client). Contract: `Docs/Specs/contracts/browser-feed.md`, which this change extends.
 
@@ -43,12 +43,13 @@ Rules, first match wins:
 | `pit` | `onPitRoad` |
 | `off_track` | `trackSurface === 0` (iRacing's OffTrack) |
 | `stopped` | Less than 5 m of progress across a full 3 s window, while the session phase is `Racing` or `Caution`. |
-| `slow` | Average speed across a full window below half the car's normal speed, while the phase is `Racing` (under caution every car is slow). Normal speed is track length ÷ reference lap: last lap, else best, else estimated. |
+| `slow` | Average speed across a full window below half the car's normal speed, while the phase is `Racing` (under caution every car is slow). Normal speed is track length ÷ reference lap: last lap, else best, else estimated. Not within 10 s of leaving pit road: a car is still at the limiter then. |
 | `racing` | Everything else, including formation laps and before the start. |
 
 - A window is full when its samples span at least 3 s. `stopped` and `slow` are not called before that.
 - Progress is continuous across start/finish (`lapCompleted` rises as `lapDistPct` wraps); a drop in progress (a car reset to the pits) clears the window.
 - A status clears as soon as its condition stops holding.
+- Track surface and lap position come from the live frame. Without a fresh one the status is unknown: the car keeps its last status and the tracker is not fed.
 - The tracker resets with the session (`AnalysisPipeline` reset).
 - `CarState.status` reaches the `race` channel, `GET /api/v1/race-state` and the Redis snapshot through the existing race state.
 
@@ -111,7 +112,7 @@ Every race event is kept in PostgreSQL, not only Redis's last 100 per session.
 
 ### Track strip
 
-- A full-width bar: the lap as a line, start/finish at the left. Each car in the world is a dot at `lapDistPct`; `out` cars are not drawn.
+- A full-width bar: the lap as a line, start/finish at the left. Each car on track is a dot at `lapDistPct`; `out` and `towing` cars are not drawn (a towed car's lap position is where it was, not where it is).
 - Our car lime and larger; our class `--color-chip-ring`; other classes `--color-chip-ring-blue`; cars on pit road `--color-warning-500`; trouble `--color-danger-500`.
 - Spans, not a canvas. The strip's accessible label summarises it ("31 cars on track, 2 in trouble"); the lists carry the detail.
 
@@ -121,10 +122,10 @@ Shown only when a car in the whole field is in trouble: one tag per car, e.g. `#
 
 ### Around us
 
-- The 5 cars ahead and 5 behind **on track**, any class, pit road included, ordered by on-track distance from our car (`lapDistPct` difference wrapped into (−0.5, 0.5]).
-- Columns: class position, or a class badge for another class; number and name; gap in seconds; lap tag; status.
+- The 5 cars ahead and 5 behind **on track**, any class, pit road included, `out` and `towing` left out, ordered by on-track distance from our car (`lapDistPct` difference wrapped into (−0.5, 0.5]).
+- Columns: class position, or for another class its overall position in the other-class blue (the race state carries class ids, not names); number and name; gap in seconds; lap tag; status.
 - Gap: on-track distance × our reference lap time (last, else best, else estimated), `+` ahead and `−` behind, one decimal.
-- Lap tag: `+1L` when the car's `lapCompleted + lapDistPct` is more than half a lap above ours (it is lapping us), `−1L` when more than half a lap below; `+2L` and so on for more.
+- Lap tag: the whole laps the car is up or down on us beyond its on-track offset, `round(Δ(lapCompleted + lapDistPct) − offset)`: `+1L` (lapping us), `−1L`, `+2L` and so on.
 - Our row is highlighted. With no player car (`race.hero` null): "No car to follow".
 
 ### Standings

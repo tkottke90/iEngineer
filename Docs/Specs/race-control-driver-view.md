@@ -104,7 +104,7 @@ The page writes the view to the URL with `replace`, so automatic switches do not
 
 ### Spotter tab
 
-A plate reading "Spotter view is coming next", so the switch works end to end.
+The Spotter view: `Docs/Specs/race-control-spotter-view.md`.
 
 ## 4. The Driver view
 
