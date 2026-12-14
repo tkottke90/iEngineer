@@ -54,94 +54,6 @@ describe('WebsocketGroup', () => {
     });
   });
 
-  describe('#send', () => {
-    it(`should send the message as JSON to the id's socket ${TestTypes.EXTERNAL}`, () => {
-      const socket = createSocket();
-      group.add('client-1', asWebSocket(socket));
-
-      group.send('client-1', { type: 'camera:changed', details: { carIdx: 4 } });
-
-      assert.calledOnceWithExactly(socket.send, '{"type":"camera:changed","details":{"carIdx":4}}');
-    });
-
-    it(`should send to every socket added under the id ${TestTypes.EXTERNAL}`, () => {
-      const first = createSocket();
-      const second = createSocket();
-      group.add('client-1', asWebSocket(first));
-      group.add('client-1', asWebSocket(second));
-
-      group.send('client-1', { type: 'ping' });
-
-      assert.calledOnce(first.send);
-      assert.calledOnce(second.send);
-    });
-
-    it(`should not send to sockets under other ids ${TestTypes.EXTERNAL}`, () => {
-      const other = createSocket();
-      group.add('client-1', asWebSocket(createSocket()));
-      group.add('client-2', asWebSocket(other));
-
-      group.send('client-1', { type: 'ping' });
-
-      assert.notCalled(other.send);
-    });
-
-    it(`should send nothing and not throw when the id is unknown ${TestTypes.EXTERNAL}`, () => {
-      const socket = createSocket();
-      group.add('client-1', asWebSocket(socket));
-
-      expect(() => group.send('client-9', { type: 'ping' })).to.not.throw();
-      assert.notCalled(socket.send);
-    });
-
-    const notOpen: Array<[string, number]> = [
-      ['CONNECTING', WebSocket.CONNECTING],
-      ['CLOSING', WebSocket.CLOSING],
-      ['CLOSED', WebSocket.CLOSED],
-    ];
-
-    notOpen.forEach(([label, readyState]) => {
-      it(`should skip a socket that is ${label} ${TestTypes.EXTERNAL}`, () => {
-        const socket = createSocket(readyState);
-        group.add('client-1', asWebSocket(socket));
-
-        group.send('client-1', { type: 'ping' });
-
-        assert.notCalled(socket.send);
-      });
-    });
-  });
-
-  describe('#broadcast', () => {
-    it(`should send the message unchanged to the sockets of every id ${TestTypes.EXTERNAL}`, () => {
-      const first = createSocket();
-      const second = createSocket();
-      group.add('client-1', asWebSocket(first));
-      group.add('client-2', asWebSocket(second));
-
-      group.broadcast('{"type":"session:started"}');
-
-      assert.calledOnceWithExactly(first.send, '{"type":"session:started"}');
-      assert.calledOnceWithExactly(second.send, '{"type":"session:started"}');
-    });
-
-    it(`should skip sockets that are not open ${TestTypes.EXTERNAL}`, () => {
-      const open = createSocket();
-      const closed = createSocket(WebSocket.CLOSED);
-      group.add('client-1', asWebSocket(open));
-      group.add('client-2', asWebSocket(closed));
-
-      group.broadcast('{"type":"session:started"}');
-
-      assert.calledOnce(open.send);
-      assert.notCalled(closed.send);
-    });
-
-    it(`should not throw when the group is empty ${TestTypes.EXTERNAL}`, () => {
-      expect(() => group.broadcast('{"type":"session:started"}')).to.not.throw();
-    });
-  });
-
   describe('#heartbeat', () => {
     it(`should ping a socket that was just added ${TestTypes.EXTERNAL}`, () => {
       const socket = createSocket();
@@ -217,10 +129,9 @@ describe('WebsocketGroup', () => {
       group.heartbeat();
       group.markAlive(asWebSocket(answered));
       group.heartbeat();
-      group.broadcast('{"type":"session:started"}');
 
       expect(group.isInGroup('client-1')).to.be.true;
-      assert.calledOnce(answered.send);
+      assert.notCalled(answered.terminate);
     });
   });
 
@@ -241,11 +152,11 @@ describe('WebsocketGroup', () => {
       group.add('client-1', asWebSocket(remaining));
 
       closing.emit('close');
-      group.send('client-1', { type: 'ping' });
+      group.heartbeat();
 
       expect(group.isInGroup('client-1')).to.be.true;
-      assert.notCalled(closing.send);
-      assert.calledOnce(remaining.send);
+      assert.notCalled(closing.ping);
+      assert.calledOnce(remaining.ping);
     });
 
     it(`should no longer ping a socket that closed ${TestTypes.EXTERNAL}`, () => {
@@ -262,7 +173,9 @@ describe('WebsocketGroup', () => {
       const old = createSocket();
       const newer = createSocket();
       group.add('client-1', asWebSocket(old));
-      group.remove('client-1');
+      // Two unanswered beats terminate and drop it; its close event arrives later
+      group.heartbeat();
+      group.heartbeat();
       group.add('client-1', asWebSocket(newer));
 
       old.emit('close');
@@ -306,51 +219,6 @@ describe('WebsocketGroup', () => {
 
     it(`should do nothing when no socket is under the id ${TestTypes.EXTERNAL}`, () => {
       expect(() => group.close('nobody', 4001, 'Logged out')).to.not.throw();
-    });
-  });
-
-  describe('#remove', () => {
-    it(`should drop the id from the group ${TestTypes.UNIT}`, () => {
-      group.add('client-1', asWebSocket(createSocket()));
-
-      group.remove('client-1');
-
-      expect(group.isInGroup('client-1')).to.be.false;
-    });
-
-    it(`should stop broadcasts reaching every socket under the id ${TestTypes.EXTERNAL}`, () => {
-      const first = createSocket();
-      const second = createSocket();
-      group.add('client-1', asWebSocket(first));
-      group.add('client-1', asWebSocket(second));
-
-      group.remove('client-1');
-      group.broadcast('{"type":"session:started"}');
-
-      assert.notCalled(first.send);
-      assert.notCalled(second.send);
-    });
-
-    it(`should leave the connections open ${TestTypes.EXTERNAL}`, () => {
-      const socket = createSocket();
-      group.add('client-1', asWebSocket(socket));
-
-      group.remove('client-1');
-
-      assert.notCalled(socket.terminate);
-    });
-
-    it(`should leave other ids in the group ${TestTypes.UNIT}`, () => {
-      group.add('client-1', asWebSocket(createSocket()));
-      group.add('client-2', asWebSocket(createSocket()));
-
-      group.remove('client-1');
-
-      expect(group.isInGroup('client-2')).to.be.true;
-    });
-
-    it(`should not throw when the id is unknown ${TestTypes.UNIT}`, () => {
-      expect(() => group.remove('client-9')).to.not.throw();
     });
   });
 

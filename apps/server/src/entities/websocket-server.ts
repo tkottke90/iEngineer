@@ -227,12 +227,6 @@ export class WsServer extends WebSocketRouter {
     this.room.close(sub, 4001, 'Logged out');
   }
 
-  broadcast(message: WebsocketEvent) {
-    this.room.broadcast(
-      WebSocketEventMessageSchema.encode(message)
-    )
-  }
-
   /**
    * Looks the user up on first use and remembers the answer for the life of the socket. A failed lookup is logged
    * and treated as anonymous, so it only denies what needs a user.
