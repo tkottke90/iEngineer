@@ -119,10 +119,10 @@ A column of fixed rows filling `h-dvh` (not `h-screen`, which a phone's browser 
 | --- | --- | --- |
 | < `lg` (1024px), phones and tablets | bottom tab bar: icon and short label | one summary tag |
 | `lg` to < `xl` | nav keys in the header: icon and short label | one summary tag |
-| `xl` (1280px) to < `wide` | nav keys in the header: full label | one summary tag |
-| ≥ `wide` (1440px, defined in `index.css`) | nav keys in the header: full label | all five tags |
+| `xl` (1280px) to < `wide` | nav keys in the header: icon and full label | one summary tag |
+| ≥ `wide` (1600px, defined in `index.css`) | nav keys in the header: icon and full label | all five tags |
 
-Measured with the five nav keys: full labels leave no room at 1024px, and full labels with the five tags overflow 1280px by 41px. Each step above leaves about 100px spare.
+Measured with the five nav keys and the user menu ("T. Kottke"): full labels leave no room at 1024px, and full labels with the five tags overflow 1440px by 77px. Beyond the header's 24px gap, about 21px is spare at 1024px, 49px at 1280px and 63px at 1600px. The 1024px step is the tightest: a wider fallback font or a long name (the name truncates at 10rem) could overflow it.
 
 ### Header
 
@@ -131,7 +131,7 @@ Left to right:
 - **Brand:** "iEngineer", uppercase, linking to `/`.
 - **Nav** (≥ `lg`): one `.ht-navkey` per nav item (Home, then the sections). The current section comes from `useLocation()` and is marked `aria-current="page"`.
 - **Status:** five `.ht-tag`s (≥ `wide`), or one summary tag. The summary tag is a button that opens a native `popover` listing all five.
-- **Preferences:** a `theme-toolbar-button` with a lucide settings icon and `label="Preferences"`, routing to `/preferences`.
+- **User menu:** the signed-in user's avatar (`.ht-avatar`, the theme's tile recipe at 32px, since `theme-chip` fixes its size at 50px) with their short name ("T. Kottke", from `md`) and a chevron. It is a button that opens a native `popover`: the full name, email and iRacing ID (`iracingId` from `/auth/me`, `-` when not configured), then Preferences (`/preferences`) and Log out (`/api/v1/auth/logout`). The avatar shows the name's first letter on a grey, blue or rust tile, picked from a hash of `sub` so a user keeps one colour. Until the user is known it is a blank grey tile.
 
 The header is a full-width bar: a `--color-surface-raised` to `--color-surface` gradient with a 3px `--color-border` bottom edge. It does not cut its corners, because it meets the screen edges.
 
@@ -150,7 +150,7 @@ Below `lg`, one tab per nav item (Home, then the sections): icon and short label
 | `/data-explorer` | Data Explorer | Data | Laps and series for the session. |
 | `/schedule` | Schedule | Schedule | Upcoming sessions and events. |
 
-Each entry also names a lucide icon. Preferences (`/preferences`) is not a section: it is reached only from the header's settings key.
+Each entry also names a lucide icon. Preferences (`/preferences`) is not a section: it is reached only from the user menu.
 
 Until they are built, the five paths render `NotFound` inside `AppLayout`, so the nav works and the shell can be checked on every route.
 
@@ -213,6 +213,10 @@ One `.ht-plate` link per section from `sections.ts`: icon, label, description. T
 | --- | --- |
 | `services/api.ts` | `apiFetch(path)`: JSON with the session cookie. 401 sends the browser to `/api/v1/auth/login` and throws `UnauthorizedError`; other failures throw `ApiError` with the status. |
 | `services/race-control.service.ts` | `fetchDashboard()` (`GET /api/v1/dashboard`), a shared poller, and `useDashboard()` |
+| `services/user.service.ts` | `fetchCurrentUser()` (`GET /api/v1/auth/me`), fetched once per page load and shared (a failure is retried on next use), `useCurrentUser()`, and `LOGOUT_URL` |
+| `models/user.model.ts` | `User`, validated from the `/auth/me` body: `iracingId` (null when not configured), `shortName`, `initial`, `tile` |
+
+`app.tsx` scopes preact-iso's link handling to paths outside `/api` (`CLIENT_ROUTES`): links to sign in and log out are server pages, and preact-iso would otherwise route them in the browser to the not-found page.
 | `models/dashboard.model.ts` | `DashboardState`: the last good `DashboardDTO`, `loading` / `ready` / `error`, the error, when it arrived; `update`, `fail`, `reset`, `subscribe`. Each change replaces the snapshot object. |
 
 The poller runs while at least one component uses `useDashboard()`. It fetches at once, then 1s after each answer (one request at a time), aborts the request in flight when the last user releases it, keeps polling through failures, and stops on `UnauthorizedError`. A failed poll keeps the last snapshot and marks it `error`.
@@ -246,10 +250,13 @@ src/dashboard/samples.ts
 src/models/dashboard.model.ts
 src/services/api.ts
 src/services/race-control.service.ts
+src/services/user.service.ts
+src/models/user.model.ts
 src/components/layout/app-layout.tsx
 src/components/layout/header.tsx
 src/components/layout/tab-bar.tsx
 src/components/layout/status-tags.tsx
+src/components/layout/user-menu.tsx
 src/routes/home/home.tsx
 src/routes/home/player-car.tsx
 src/routes/home/launcher.tsx
@@ -268,6 +275,8 @@ Vitest with jsdom, already configured.
 - `status.test.ts`: every cell of the status table, and the summary's count and state.
 - `player-car.test.tsx`: `null` renders "—"; the stale state shows the alert tag with its age; no session shows the waiting message.
 - `launcher.test.tsx`: every section is linked, with its icon rendered.
+- `user.model.test.ts`, `user.service.test.ts`, `user-menu.test.tsx`: the short name, initial and stable tile; the body is validated; the user is fetched once and retried after a failure; the menu's avatar, name and two links.
+- `app.test.ts`: `/api` links are left to the browser.
 - `dashboard.model.test.ts`: the state's transitions, and that each change replaces the snapshot.
 - `api.test.ts`: the body is returned; 401 redirects, except after `?login=failed`; other failures carry their status.
 - `race-control.service.test.ts`: the poller starts on first use, shares one poll, stops and aborts on last release, recovers after a failure, and stops on 401.
@@ -278,7 +287,7 @@ Check by eye with `npm run dev` against a running server, at 375px, 800px and 14
 
 - only the content area scrolls; header, sub-header and tab bar stay put;
 - the tab bar clears the phone's safe area;
-- tabbing through brand, nav, status summary, settings key and launcher shows the lime focus ring on each;
+- tabbing through brand, nav, status summary, user menu and launcher shows the lime focus ring on each;
 - no colour on the page comes from outside the theme's tokens.
 
 Gates: the frontend's `typecheck`, `test` and `build`, and the root `lint`.

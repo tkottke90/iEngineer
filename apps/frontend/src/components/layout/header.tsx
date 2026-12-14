@@ -1,12 +1,12 @@
-import { Settings } from 'lucide-preact';
 import { useLocation } from 'preact-iso';
 import { connectionState, dashboardStatuses } from '@/dashboard/status';
 import { useDashboard } from '@/services/race-control.service';
 import { isCurrent, navItems } from '@/sections';
 import { StatusSummary, StatusTag, StatusTags } from './status-tags';
+import { UserMenu } from './user-menu';
 
 export function Header() {
-  const { path, route } = useLocation();
+  const { path } = useLocation();
   const snapshot = useDashboard();
   const connection = connectionState(snapshot);
   // Without a fresh snapshot the five tags would show what the server last said, not what is true now.
@@ -49,9 +49,7 @@ export function Header() {
         ) : (
           connection && <StatusTag state={connection.state}>{connection.label}</StatusTag>
         )}
-        <theme-toolbar-button material="graphite" label="Preferences" onClick={() => route('/preferences')}>
-          <Settings aria-hidden="true" />
-        </theme-toolbar-button>
+        <UserMenu />
       </div>
     </header>
   );

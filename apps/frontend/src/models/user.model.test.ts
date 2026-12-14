@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { User } from './user.model';
+
+function user(displayName: string, sub = 'sub-1', email: string | null = null) {
+  return new User({ sub, displayName, email });
+}
+
+describe('User', () => {
+  it('shortens a full name to first initial and last name', () => {
+    expect(user('Thomas Kottke').shortName).toBe('T. Kottke');
+    expect(user('mary ann Smith').shortName).toBe('M. Smith');
+    expect(user('  Thomas   Kottke ').shortName).toBe('T. Kottke');
+  });
+
+  it('shows a single name or username as it is', () => {
+    expect(user('tkottke').shortName).toBe('tkottke');
+    expect(user('').shortName).toBe('');
+  });
+
+  it('puts the first letter on the avatar', () => {
+    expect(user('thomas Kottke').initial).toBe('T');
+    expect(user('', 'sub', 'racer@example.com').initial).toBe('R');
+    expect(user('').initial).toBe('?');
+  });
+
+  it('gives the same user the same tile', () => {
+    expect(user('A', 'abc').tile).toBe(user('B', 'abc').tile);
+    const tiles = new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((sub) => user('X', sub).tile));
+    expect(tiles.size).toBeGreaterThan(1);
+  });
+
+  it('reads the iRacing ID, null when not configured', () => {
+    expect(new User({ sub: 's', displayName: 'T', email: null, iracingId: '123456' }).iracingId).toBe('123456');
+    expect(new User({ sub: 's', displayName: 'T', email: null, iracingId: null }).iracingId).toBeNull();
+    expect(new User({ sub: 's', displayName: 'T', email: null, iracingId: ' ' }).iracingId).toBeNull();
+    expect(user('T').iracingId).toBeNull();
+  });
+
+  it('validates the /auth/me body', () => {
+    const body = { id: 1, sub: 's', displayName: 'Thomas Kottke', email: 't@example.com', roles: [] };
+    expect(User.from(body).shortName).toBe('T. Kottke');
+    expect(() => User.from({ sub: 's' })).toThrow();
+    expect(() => User.from(null)).toThrow();
+    expect(() => User.from({ ...body, iracingId: 123456 })).toThrow();
+  });
+});

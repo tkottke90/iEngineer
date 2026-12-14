@@ -4,7 +4,7 @@
 @theme {
   --color-*: initial;
   /* The header fits all five status tags from here. */
-  --breakpoint-wide: 90rem;
+  --breakpoint-wide: 100rem;
 }
 
 /*
@@ -188,6 +188,40 @@
   .ht-tag[data-state='alert']::before {
     background: var(--color-danger-500);
     box-shadow: 0 0 6px rgb(224 87 60 / 0.5);
+  }
+
+  /*
+   * A user's avatar: the theme's tile (chip) recipe at header size. theme-chip fixes its own size at 50px, so this
+   * redraws it from the same tokens. The tile colour marks who, not state.
+   */
+  .ht-avatar {
+    --face: var(--color-chip);
+    --ring: var(--color-chip-ring);
+    display: inline-grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 32px;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    font: 700 0.875rem/1 var(--font-sans);
+    color: var(--color-neutral-50);
+    background: radial-gradient(
+      circle at 50% 32%,
+      color-mix(in srgb, var(--face) 70%, white),
+      var(--face) 62%
+    );
+    box-shadow:
+      0 0 0 3px var(--color-void),
+      0 0 0 5px var(--ring),
+      inset 0 -2px 4px rgb(0 0 0 / 0.45);
+  }
+  .ht-avatar[data-tile='blue'] {
+    --face: var(--color-chip-blue);
+    --ring: var(--color-chip-ring-blue);
+  }
+  .ht-avatar[data-tile='rust'] {
+    --face: var(--color-chip-rust);
+    --ring: var(--color-chip-ring-rust);
   }
 
   /*
