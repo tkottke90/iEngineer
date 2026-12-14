@@ -74,5 +74,7 @@ The field-wide `RaceState` (`packages/types/src/race-state.ts`: the session, eve
 
 - Publishing follows the dashboard's rules: live and session telemetry coalesce to one push per 200 ms, boundary changes push at once, a 1 s heartbeat pushes when nothing else has, and nothing is built while nobody is subscribed.
 - `details.session` is null until the first session event, although the type does not say so. A client must treat it as nullable.
+- Each car carries `status` (`CarStatus`): `racing`, `pit`, `out`, or trouble: `off_track`, `stopped` (under 5 m in 3 s while racing or under caution), `slow` (under half its normal pace across 3 s while racing, not within 10 s of leaving pit road) or `towing` (left the world from the track mid-race). Rules: `Docs/Specs/race-control-spotter-view.md` §1a.
+- A car entering or leaving trouble produces a `hero:status_change` / `competitor:status_change` race event, payload `{ carIdx, from, to }`. Every race event is also stored; `GET /api/v1/sessions/:key/events` (signed-in) pages through a session's history.
 - A 40-car field is about 15–25 KB per push.
 - `GET /api/v1/race-state` returns the same object, unauthenticated, for a one-off read or a polling fallback.

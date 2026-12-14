@@ -1,6 +1,7 @@
 import type { Redis } from 'ioredis';
 import type { EventType, RaceEvent, RaceState as RaceStateSnapshot } from '@iracing-engineer/types';
 import type { NamespacedLogger } from '@tkottke90/logger';
+import type { PersistRecord } from '../types/persist-records.js';
 
 /** Allowlist of event types. Exported for consumers; not enforced, as in the hub (`hero:lap_complete` is not in it). */
 export const VALID_EVENT_TYPES: Set<EventType> = new Set([
@@ -20,9 +21,11 @@ export const VALID_EVENT_TYPES: Set<EventType> = new Set([
   'hero:pit_limiter_active',
   'hero:pit_window_open',
   'hero:pace_degradation',
+  'hero:status_change',
   'competitor:pit_entry',
   'competitor:pit_exit',
   'competitor:position_change',
+  'competitor:status_change',
   'gap:closing',
   'gap:battle',
   'gap:resolved',
@@ -43,7 +46,9 @@ export class RaceEventPublisher {
   constructor(
     private readonly redis: Redis,
     private readonly logger: NamespacedLogger,
-    private readonly keyPrefix = 'hub'
+    private readonly keyPrefix = 'hub',
+    /** Keeps every event in PostgreSQL through the persistence queue (Redis keeps only the last 100). */
+    private readonly persist?: (record: PersistRecord) => void
   ) {}
 
   get channel(): string {
@@ -56,6 +61,18 @@ export class RaceEventPublisher {
 
   async publish(event: RaceEvent, sessionId: string, detectedAtMs: number): Promise<void> {
     const emitLatencyMs = Date.now() - detectedAtMs;
+    // First, and whatever Redis does: the history must not depend on Redis being up.
+    this.persist?.({
+      kind: 'race_event',
+      sessionKey: sessionId,
+      ts: detectedAtMs,
+      type: event.type,
+      sessionTime: event.sessionTime,
+      lap: event.lapNumber,
+      lapDistPct: event.lapDistPct,
+      carIdx: typeof event.payload.carIdx === 'number' ? event.payload.carIdx : null,
+      payload: event.payload
+    });
     const json = JSON.stringify(event);
     const ringKey = this.ringKey(sessionId);
 

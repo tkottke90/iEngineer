@@ -48,6 +48,10 @@
       "model": "PitStops",
       "namespace": "public"
     },
+    "race_events": {
+      "model": "RaceEvents",
+      "namespace": "public"
+    },
     "session_cars": {
       "model": "SessionCars",
       "namespace": "public"
@@ -1250,6 +1254,110 @@
               },
               "namespaceId": "public",
               "table": "pit_stops"
+            }
+          },
+          "RaceEvents": {
+            "fields": {
+              "carIdx": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int8@1",
+                  "kind": "scalar"
+                }
+              },
+              "lap": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "lapDistPct": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "payload": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/jsonb@1",
+                  "kind": "scalar"
+                }
+              },
+              "sessionKey": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "sessionTime": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "ts": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "type": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "carIdx": {
+                  "column": "car_idx"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "lap": {
+                  "column": "lap"
+                },
+                "lapDistPct": {
+                  "column": "lap_dist_pct"
+                },
+                "payload": {
+                  "column": "payload"
+                },
+                "sessionKey": {
+                  "column": "session_key"
+                },
+                "sessionTime": {
+                  "column": "session_time"
+                },
+                "ts": {
+                  "column": "ts"
+                },
+                "type": {
+                  "column": "type"
+                }
+              },
+              "namespaceId": "public",
+              "table": "race_events"
             }
           },
           "SessionCars": {
@@ -2674,6 +2782,89 @@
                 }
               ]
             },
+            "race_events": {
+              "columns": {
+                "car_idx": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
+                "id": {
+                  "codecId": "pg/int8@1",
+                  "dataType": "pg/int8",
+                  "default": {
+                    "expression": "autoincrement()",
+                    "kind": "function"
+                  },
+                  "nullable": false
+                },
+                "lap": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
+                "lap_dist_pct": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "payload": {
+                  "codecId": "pg/jsonb@1",
+                  "dataType": "pg/jsonb",
+                  "nullable": false
+                },
+                "session_key": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "session_time": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "ts": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "type": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [
+                {
+                  "columns": [
+                    "session_key",
+                    "ts",
+                    "id"
+                  ],
+                  "name": "race_events_session_ts_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "session_key",
+                    "type"
+                  ],
+                  "name": "race_events_session_type_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ],
+                "name": "race_events_pkey"
+              },
+              "uniques": []
+            },
             "session_cars": {
               "columns": {
                 "car_class_id": {
@@ -3033,7 +3224,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "6d1c8fb9f406c8b83c5485d4bc15d9646969c3f492d6ff14bbc9008914979aa8"
+    "storageHash": "d2b0ca256582cb48defe81df8c7eb2ffe6bfdb9769399456aa11ab758f1e952f"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

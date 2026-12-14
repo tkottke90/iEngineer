@@ -50,6 +50,12 @@ export interface SessionState {
   playerCarIdx: number | null;
 }
 
+/**
+ * What a car is doing, worked out by the server each session frame (`Docs/Specs/race-control-spotter-view.md`).
+ * `off_track`, `stopped`, `slow` and `towing` are trouble; `pit` and `out` are normal.
+ */
+export type CarStatus = 'racing' | 'pit' | 'off_track' | 'stopped' | 'slow' | 'towing' | 'out';
+
 export interface CarState {
   carIdx: number;
   driverName: string;
@@ -81,6 +87,7 @@ export interface CarState {
   /** The current stint (1-based) and when it began (Unix ms); null before the car is tracked. */
   stintNo: number | null;
   stintStartedAt: number | null;
+  status: CarStatus;
 }
 
 export interface HeroState extends CarState {

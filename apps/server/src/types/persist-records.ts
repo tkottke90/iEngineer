@@ -75,6 +75,21 @@ export interface IncidentRecord {
   source: 'driver' | 'team';
 }
 
+/** A race event, kept for the session's history (`race_events`). */
+export interface RaceEventRecord {
+  kind: 'race_event';
+  sessionKey: string;
+  /** When the event was detected, Unix ms. */
+  ts: number;
+  type: string;
+  sessionTime: number | null;
+  lap: number | null;
+  lapDistPct: number | null;
+  /** The car the event is about, from `payload.carIdx`; null for session-wide events. */
+  carIdx: number | null;
+  payload: Record<string, unknown>;
+}
+
 /** One car at one instant, from the CarIdx* arrays every car provides. */
 export interface CarSample {
   sessionKey: string;
@@ -110,6 +125,7 @@ export type PersistRecord =
   | StintRecord
   | IncidentRecord
   | SessionCarRecord
+  | RaceEventRecord
   | { kind: 'sample'; sample: TelemetrySample }
   | { kind: 'car_sample'; sample: CarSample };
 

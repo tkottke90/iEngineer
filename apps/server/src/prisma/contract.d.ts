@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'6d1c8fb9f406c8b83c5485d4bc15d9646969c3f492d6ff14bbc9008914979aa8'>;
+  StorageHashBase<'d2b0ca256582cb48defe81df8c7eb2ffe6bfdb9769399456aa11ab758f1e952f'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -434,6 +434,18 @@ export namespace Models {
     sessionKey: FieldOutputTypes['public']['PitStops']['sessionKey'];
     readonly [RelationKeys]?: never;
   };
+  export type public_RaceEvents = {
+    carIdx: FieldOutputTypes['public']['RaceEvents']['carIdx'];
+    id: FieldOutputTypes['public']['RaceEvents']['id'];
+    lap: FieldOutputTypes['public']['RaceEvents']['lap'];
+    lapDistPct: FieldOutputTypes['public']['RaceEvents']['lapDistPct'];
+    payload: FieldOutputTypes['public']['RaceEvents']['payload'];
+    sessionKey: FieldOutputTypes['public']['RaceEvents']['sessionKey'];
+    sessionTime: FieldOutputTypes['public']['RaceEvents']['sessionTime'];
+    ts: FieldOutputTypes['public']['RaceEvents']['ts'];
+    type: FieldOutputTypes['public']['RaceEvents']['type'];
+    readonly [RelationKeys]?: never;
+  };
   export type public_SessionCars = {
     carClassId: FieldOutputTypes['public']['SessionCars']['carClassId'];
     carClassName: FieldOutputTypes['public']['SessionCars']['carClassName'];
@@ -508,6 +520,7 @@ export declare const models: {
     OverlayStyles: Models.public_OverlayStyles;
     Overlays: Models.public_Overlays;
     PitStops: Models.public_PitStops;
+    RaceEvents: Models.public_RaceEvents;
     SessionCars: Models.public_SessionCars;
     Sessions: Models.public_Sessions;
     Stints: Models.public_Stints;
@@ -1330,6 +1343,84 @@ type ContractBase = Omit<
               ];
               foreignKeys: readonly [];
             };
+            readonly race_events: {
+              columns: {
+                readonly car_idx: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'function';
+                    readonly expression: 'autoincrement()';
+                  };
+                  readonly many: false;
+                };
+                readonly lap: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly lap_dist_pct: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly payload: {
+                  readonly dataType: 'pg/jsonb';
+                  readonly codecId: 'pg/jsonb@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly session_key: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly session_time: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly ts: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly type: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id']; readonly name: 'race_events_pkey' };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'race_events_session_ts_idx';
+                  readonly columns: readonly ['session_key', 'ts', 'id'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'race_events_session_type_idx';
+                  readonly columns: readonly ['session_key', 'type'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
             readonly session_cars: {
               columns: {
                 readonly car_class_id: {
@@ -1722,6 +1813,10 @@ type ContractBase = Omit<
     };
     readonly overlays: { readonly namespace: 'public' & NamespaceId; readonly model: 'Overlays' };
     readonly pit_stops: { readonly namespace: 'public' & NamespaceId; readonly model: 'PitStops' };
+    readonly race_events: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'RaceEvents';
+    };
     readonly session_cars: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'SessionCars';
@@ -2449,6 +2544,66 @@ type ContractBase = Omit<
                 readonly repairLeftAtEntry: { readonly column: 'repair_left_at_entry' };
                 readonly serviced: { readonly column: 'serviced' };
                 readonly sessionKey: { readonly column: 'session_key' };
+              };
+            };
+          };
+          readonly RaceEvents: {
+            readonly fields: {
+              readonly carIdx: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
+              readonly lap: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly lapDistPct: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly payload: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/jsonb@1' };
+              };
+              readonly sessionKey: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly sessionTime: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly ts: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly type: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'race_events';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly carIdx: { readonly column: 'car_idx' };
+                readonly id: { readonly column: 'id' };
+                readonly lap: { readonly column: 'lap' };
+                readonly lapDistPct: { readonly column: 'lap_dist_pct' };
+                readonly payload: { readonly column: 'payload' };
+                readonly sessionKey: { readonly column: 'session_key' };
+                readonly sessionTime: { readonly column: 'session_time' };
+                readonly ts: { readonly column: 'ts' };
+                readonly type: { readonly column: 'type' };
               };
             };
           };

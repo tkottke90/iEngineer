@@ -6,6 +6,7 @@ import { applyRetention, createPgWriter, multiInsert } from './pg-writer.utils.j
 import type {
   CarSample,
   IncidentRecord,
+  RaceEventRecord,
   OccupancyRecord,
   PersistRecord,
   SessionCarRecord,
@@ -122,6 +123,18 @@ const stint = (over: Partial<StintRecord> = {}): StintRecord => ({
   closedReason: null,
   ...over,
 });
+const raceEvent: RaceEventRecord = {
+  kind: 'race_event',
+  sessionKey: KEY,
+  ts: T0 + 6_000,
+  type: 'competitor:status_change',
+  sessionTime: 812.4,
+  lap: 3,
+  lapDistPct: 0.42,
+  carIdx: 7,
+  payload: { carIdx: 7, from: 'racing', to: 'stopped' },
+};
+
 const incident: IncidentRecord = {
   kind: 'incident',
   sessionKey: KEY,
@@ -190,6 +203,8 @@ const STINTS_SQL = `INSERT INTO stints (session_key, car_idx, stint_no, driver_i
 const CAR_INCIDENTS_SQL = `INSERT INTO car_incidents (session_key, car_idx, driver_id, ts, lap, delta, source)
  VALUES ($1, $2, $3, $4, $5, $6, $7)
  ON CONFLICT (session_key, car_idx, ts, source) DO NOTHING`;
+const RACE_EVENTS_SQL = `INSERT INTO race_events (session_key, ts, type, session_time, lap, lap_dist_pct, car_idx, payload)
+ VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`;
 const CAR_SAMPLES_SQL = `INSERT INTO car_samples (session_key, car_idx, ts, driver_id, lap, lap_dist_pct, position, class_position, gap_to_leader, on_pit_road, track_surface)
  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
  ON CONFLICT (session_key, car_idx, ts) DO NOTHING`;
@@ -390,6 +405,7 @@ describe('createPgWriter', () => {
       await write([
         { kind: 'car_sample', sample: carSample },
         sessionEnd,
+        raceEvent,
         incident,
         stint(),
         occupancy(),
@@ -410,6 +426,7 @@ describe('createPgWriter', () => {
         squash(CAR_OCCUPANCY_SQL),
         squash(STINTS_SQL),
         squash(CAR_INCIDENTS_SQL),
+        squash(RACE_EVENTS_SQL),
         squash(CAR_SAMPLES_SQL),
         SESSION_END_SQL,
         'COMMIT',
@@ -615,6 +632,29 @@ describe('createPgWriter', () => {
       const { text, values } = callFor('INSERT INTO car_incidents');
       expect(text).to.equal(squash(CAR_INCIDENTS_SQL));
       expect(values).to.deep.equal([KEY, 7, 'u7', new Date(T0 + 5_000), 2, 2, 'driver']);
+    });
+
+    it(`should insert a race event with its timestamp as a Date and its payload as JSON ${TestTypes.EXTERNAL}`, async () => {
+      await write([raceEvent]);
+
+      const { text, values } = callFor('INSERT INTO race_events');
+      expect(text).to.equal(squash(RACE_EVENTS_SQL));
+      expect(values).to.deep.equal([
+        KEY,
+        new Date(T0 + 6_000),
+        'competitor:status_change',
+        812.4,
+        3,
+        0.42,
+        7,
+        '{"carIdx":7,"from":"racing","to":"stopped"}',
+      ]);
+    });
+
+    it(`should insert a session-wide race event with no car ${TestTypes.EXTERNAL}`, async () => {
+      await write([{ ...raceEvent, type: 'session:flag_yellow', carIdx: null, payload: {} }]);
+
+      expect(callFor('INSERT INTO race_events').values[6]).to.equal(null);
     });
 
     it(`should insert a car sample with its timestamp as a Date ${TestTypes.EXTERNAL}`, async () => {

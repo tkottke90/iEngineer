@@ -1,0 +1,147 @@
+[
+  {
+    "id": "table.race_events",
+    "label": "Create table \"race_events\"",
+    "summary": "Creates table \"race_events\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "race_events"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"race_events\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"race_events\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"race_events\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"race_events\"",
+        "sql": "CREATE TABLE \"public\".\"race_events\" (\n  \"car_idx\" int4,\n  \"id\" BIGSERIAL NOT NULL,\n  \"lap\" int4,\n  \"lap_dist_pct\" float8,\n  \"payload\" jsonb NOT NULL,\n  \"session_key\" text NOT NULL,\n  \"session_time\" float8,\n  \"ts\" timestamptz(6) NOT NULL,\n  \"type\" text NOT NULL,\n  CONSTRAINT \"race_events_pkey\" PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"race_events\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"race_events\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"race_events\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "index.race_events.race_events_session_ts_idx",
+    "label": "Create index \"race_events_session_ts_idx\" on \"race_events\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "race_events_session_ts_idx",
+        "table": "race_events"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"race_events_session_ts_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"race_events_session_ts_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"race_events_session_ts_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"race_events_session_ts_idx\"",
+        "sql": "CREATE INDEX \"race_events_session_ts_idx\" ON \"public\".\"race_events\" (\"session_key\", \"ts\", \"id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"race_events_session_ts_idx\" exists on \"race_events\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"race_events_session_ts_idx\"",
+          "i",
+          "I",
+          "\"public\".\"race_events\"",
+          "btree",
+          "[\"session_key\",\"ts\",\"id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.race_events.race_events_session_type_idx",
+    "label": "Create index \"race_events_session_type_idx\" on \"race_events\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "race_events_session_type_idx",
+        "table": "race_events"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"race_events_session_type_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"race_events_session_type_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"race_events_session_type_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"race_events_session_type_idx\"",
+        "sql": "CREATE INDEX \"race_events_session_type_idx\" ON \"public\".\"race_events\" (\"session_key\", \"type\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"race_events_session_type_idx\" exists on \"race_events\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"race_events_session_type_idx\"",
+          "i",
+          "I",
+          "\"public\".\"race_events\"",
+          "btree",
+          "[\"session_key\",\"type\"]"
+        ]
+      }
+    ]
+  }
+]

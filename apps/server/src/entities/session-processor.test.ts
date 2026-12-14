@@ -24,6 +24,7 @@ import { TireModelEngine } from './tire-model.js';
 import { GapModelEngine } from './gap-model.js';
 import { RaceState } from './race-state.js';
 import { RaceEventPublisher } from './race-event-publisher.js';
+import { CarStatusTracker } from './car-status.js';
 
 const NOW = Date.UTC(2026, 11, 12, 18, 0, 0);
 /** A session event naming the compounds `CarIdxTireCompound` indexes into. */
@@ -881,6 +882,122 @@ describe('SessionProcessor', () => {
       await proc.onSessionFrame(twoCars({ carIdxOnPitRoad: [true, true] }), null);
 
       expect(publishedTypes()).to.deep.equal([]);
+    });
+  });
+
+  describe('car status', () => {
+    let tracker: SinonStubbedInstance<CarStatusTracker>;
+    let proc: SessionProcessor;
+
+    beforeEach(() => {
+      useFakeTimers({ now: NOW, toFake: ['Date'] });
+      tracker = createStubInstance(CarStatusTracker);
+      tracker.update.returns('racing');
+      proc = new SessionProcessor(race, events, new FuelModelEngine(), new TireModelEngine(), new GapModelEngine(), undefined, tracker);
+      race.setSession(session({ trackLengthMeters: 4_000, sessionPhase: 'Racing' }));
+    });
+
+    /** Both cars on track in a fresh live frame, so the status can be worked out. */
+    const onTrack = (p: Partial<LiveFrame> = {}) =>
+      liveFrame({ ts: 1, carIdxTrackSurface: [3, 3], carIdxLapDistPct: [0.2, 0.4], ...p });
+
+    function statusEvents() {
+      return events.publish.args
+        .map(([event]) => event)
+        .filter((e) => e.type === 'competitor:status_change' || e.type === 'hero:status_change')
+        .map((e) => ({ type: e.type, payload: e.payload }));
+    }
+
+    it(`should give the tracker each car's position, surface, pit road and lap times with the session ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(twoCars({ ts: 42, carIdxLastLapTime: [101, 102] }), onTrack());
+
+      assert.calledWithExactly(
+        tracker.update,
+        0,
+        match({ lapDistPct: 0.2, trackSurface: 3, onPitRoad: false, lastLapTime: 101 }),
+        { trackLengthMeters: 4_000, phase: 'Racing' },
+        42,
+      );
+    });
+
+    it(`should put the tracker's status on the car ${TestTypes.ORCHESTRATION}`, async () => {
+      tracker.update.withArgs(0).returns('stopped');
+
+      await proc.onSessionFrame(twoCars(), onTrack());
+
+      expect(race.getSnapshot().field[0].status).to.equal('stopped');
+    });
+
+    it(`should publish competitor:status_change when another car gets into trouble ${TestTypes.ORCHESTRATION}`, async () => {
+      tracker.update.withArgs(0).returns('stopped');
+
+      await proc.onSessionFrame(twoCars(), onTrack());
+
+      expect(statusEvents()).to.deep.equal([
+        { type: 'competitor:status_change', payload: { carIdx: 0, from: 'racing', to: 'stopped' } },
+      ]);
+    });
+
+    it(`should publish hero:status_change when the player's car gets into trouble ${TestTypes.ORCHESTRATION}`, async () => {
+      tracker.update.withArgs(HERO).returns('off_track');
+
+      await proc.onSessionFrame(twoCars(), onTrack());
+
+      expect(statusEvents()).to.deep.equal([
+        { type: 'hero:status_change', payload: { carIdx: HERO, from: 'racing', to: 'off_track' } },
+      ]);
+    });
+
+    it(`should publish when a car leaves trouble ${TestTypes.ORCHESTRATION}`, async () => {
+      tracker.update.withArgs(0).returns('towing');
+      await proc.onSessionFrame(twoCars(), onTrack());
+      events.publish.resetHistory();
+      tracker.update.withArgs(0).returns('racing');
+
+      await proc.onSessionFrame(twoCars({ ts: 2 }), onTrack({ ts: 2 }));
+
+      expect(statusEvents()).to.deep.equal([
+        { type: 'competitor:status_change', payload: { carIdx: 0, from: 'towing', to: 'racing' } },
+      ]);
+    });
+
+    it(`should publish when trouble changes to another kind of trouble ${TestTypes.ORCHESTRATION}`, async () => {
+      tracker.update.withArgs(0).returns('slow');
+      await proc.onSessionFrame(twoCars(), onTrack());
+      events.publish.resetHistory();
+      tracker.update.withArgs(0).returns('stopped');
+
+      await proc.onSessionFrame(twoCars({ ts: 2 }), onTrack({ ts: 2 }));
+
+      expect(statusEvents()).to.have.length(1);
+    });
+
+    it(`should publish nothing for moves between racing, the pits and out ${TestTypes.ORCHESTRATION}`, async () => {
+      tracker.update.withArgs(0).returns('pit');
+      await proc.onSessionFrame(twoCars(), onTrack());
+      tracker.update.withArgs(0).returns('out');
+      await proc.onSessionFrame(twoCars({ ts: 2 }), onTrack({ ts: 2 }));
+      tracker.update.withArgs(0).returns('racing');
+      await proc.onSessionFrame(twoCars({ ts: 3 }), onTrack({ ts: 3 }));
+
+      expect(statusEvents()).to.deep.equal([]);
+    });
+
+    it(`should keep the last status and not ask the tracker without a fresh live frame ${TestTypes.ORCHESTRATION}`, async () => {
+      tracker.update.withArgs(0).returns('stopped');
+      await proc.onSessionFrame(twoCars(), onTrack());
+      tracker.update.resetHistory();
+
+      await proc.onSessionFrame(twoCars({ ts: 2 }), null);
+
+      assert.notCalled(tracker.update);
+      expect(race.getSnapshot().field[0].status).to.equal('stopped');
+    });
+
+    it(`should reset the tracker with the session ${TestTypes.ORCHESTRATION}`, () => {
+      proc.reset();
+
+      assert.calledOnce(tracker.reset);
     });
   });
 

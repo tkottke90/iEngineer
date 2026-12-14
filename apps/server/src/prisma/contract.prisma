@@ -170,6 +170,22 @@ model PitStops {
   @@map("pit_stops")
 }
 
+model RaceEvents {
+  id          BigInt                 @id(map: "race_events_pkey") @default(autoincrement())
+  sessionKey  String                 @map("session_key")
+  ts          DateTime(precision: 6)
+  type        String
+  sessionTime Float?                 @map("session_time")
+  lap         Int?
+  lapDistPct  Float?                 @map("lap_dist_pct")
+  carIdx      Int?                   @map("car_idx")
+  payload     Json(storage: jsonb)
+
+  @@index([sessionKey, ts, id], map: "race_events_session_ts_idx")
+  @@index([sessionKey, type], map: "race_events_session_type_idx")
+  @@map("race_events")
+}
+
 model SessionCars {
   sessionKey   String  @map("session_key")
   carIdx       Int     @map("car_idx")

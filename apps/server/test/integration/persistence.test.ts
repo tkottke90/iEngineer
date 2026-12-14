@@ -3,7 +3,7 @@
  * create the pipeline tables in an empty database, and the writer stores sessions, laps, pit stops, samples and the
  * per-car rows, queryable by session.
  *
- * It drops every contract table and the `prisma_contract` schema before and after, so it needs a DISPOSABLE database:
+ * It drops every contract table and Prisma's migration record (the `prisma` schema) before and after, so it needs a DISPOSABLE database:
  * DATABASE_TEST_URL must name a database whose name ends in `_test`, and the test throws before connecting when it
  * does not. It is skipped when DATABASE_TEST_URL is unset, so `npm test` stays hermetic. DATABASE_URL and the
  * `database` config are deliberately not read: they point at the live database.
@@ -25,6 +25,13 @@ import contractJson from '../../src/prisma/contract.json' with { type: 'json' };
 import { createPgWriter, applyRetention } from '../../src/utils/pg-writer.utils.js';
 import { PersistenceQueue } from '../../src/entities/persistence-queue.js';
 import { drivingTimeByDriver } from '../../src/entities/car-queries.js';
+import postgres from '@prisma/orm-postgres/runtime';
+import { contractFromJson } from '@prisma/orm-postgres/static';
+import type { Contract } from '../../src/prisma/contract.d.js';
+import type { Db } from '../../src/prisma/db.js';
+import { RaceEventsDao } from '../../src/dao/race-events.dao.js';
+import { createSessionsRouter } from '../../src/handlers/sessions.js';
+import { callRouter, passUser } from '../helpers/router-harness.js';
 import type { PersistRecord } from '../../src/types/persist-records.js';
 import { TestTypes } from '../helpers/test-types.js';
 
@@ -39,7 +46,9 @@ function databaseName(url: string): string {
 /** Drop every table the contract owns and Prisma's marker schema, leaving the database empty. */
 async function dropAll(pool: pg.Pool): Promise<void> {
   await pool.query(`DROP TABLE IF EXISTS ${ALL_TABLES} CASCADE`);
-  await pool.query('DROP SCHEMA IF EXISTS prisma_contract CASCADE');
+  // Prisma's migration record: `prisma` since 8.0.0-rc.43, `prisma_contract` before. Left behind, the next migrate
+  // thinks the dropped tables still exist and applies nothing.
+  await pool.query('DROP SCHEMA IF EXISTS prisma, prisma_contract CASCADE');
 }
 
 function migrate(url: string): void {
@@ -86,6 +95,7 @@ describe('PostgreSQL persistence', function () {
       'car_incidents',
       'car_samples',
       'session_cars',
+      'race_events',
     ]);
   });
 
@@ -481,6 +491,65 @@ describe('PostgreSQL persistence', function () {
       err = e as { code?: string };
     }
     expect(err?.code, 'not-null violation: no silent default car').to.equal('23502');
+  });
+
+  it(`should store race events through the queue and page through them by type, car and cursor ${TestTypes.EXTERNAL}`, async () => {
+    const q = new PersistenceQueue(createPgWriter(pool));
+    const key = 'it-9100:0';
+    const t0 = Date.now() - 60_000;
+    const event = (ts: number, type: string, carIdx: number | null) =>
+      ({
+        kind: 'race_event',
+        sessionKey: key,
+        ts,
+        type,
+        sessionTime: 100 + ts - t0,
+        lap: 2,
+        lapDistPct: 0.5,
+        carIdx,
+        payload: carIdx === null ? {} : { carIdx },
+      }) as const;
+    q.enqueue(event(t0, 'session:flag_yellow', null));
+    q.enqueue(event(t0 + 1, 'competitor:status_change', 4));
+    q.enqueue(event(t0 + 2, 'competitor:pit_entry', 4));
+    q.enqueue(event(t0 + 3, 'hero:status_change', 1));
+    q.enqueue({ ...event(t0, 'session:flag_yellow', null), sessionKey: 'other:0' });
+    await q.flush();
+
+    const db = postgres({ contract: contractFromJson<Contract>(contractJson), url: DATABASE_URL! }) as unknown as Db;
+    const app = { dao: { raceEvents: RaceEventsDao.createInstance(db) } };
+    const router = createSessionsRouter({ requireUser: passUser }) as unknown as Parameters<typeof callRouter>[0];
+    const get = async (query: Record<string, unknown> = {}) => {
+      const { body } = await callRouter(router, app, 'GET', `/${encodeURIComponent(key)}/events`, { query });
+      return body as { events: Array<{ type: string; carIdx: number | null; payload: unknown }>; next: string | null };
+    };
+
+    const all = await get();
+    expect(all.events.map((e) => e.type)).to.deep.equal([
+      'session:flag_yellow',
+      'competitor:status_change',
+      'competitor:pit_entry',
+      'hero:status_change',
+    ]);
+    expect(all.events[1]).to.deep.include({ carIdx: 4, payload: { carIdx: 4 } });
+
+    const byPrefixAndType = await get({ type: 'competitor:,hero:status_change' });
+    expect(byPrefixAndType.events.map((e) => e.type)).to.deep.equal([
+      'competitor:status_change',
+      'competitor:pit_entry',
+      'hero:status_change',
+    ]);
+
+    const byCar = await get({ carIdx: '4' });
+    expect(byCar.events.map((e) => e.type)).to.deep.equal(['competitor:status_change', 'competitor:pit_entry']);
+
+    const first = await get({ limit: '3' });
+    const rest = await get({ limit: '3', after: first.next });
+    expect(first.events).to.have.length(3);
+    expect(rest.events.map((e) => e.type)).to.deep.equal(['hero:status_change']);
+    expect(rest.next).to.equal(null);
+
+    await db.runtime().close();
   });
 
   it(`should keep data queued while the database is unreachable ${TestTypes.EXTERNAL}`, async () => {

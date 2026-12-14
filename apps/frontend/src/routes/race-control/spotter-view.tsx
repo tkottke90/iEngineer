@@ -1,0 +1,273 @@
+import type { CarState, DashboardDTO, RaceState } from '@iracing-engineer/types';
+import type { ComponentChildren } from 'preact';
+import { useState } from 'preact/hooks';
+import type { LiveSnapshot } from '@/models/live-state.model';
+import { cn } from '@/utilities/cn';
+import { formatLapTime, UNKNOWN } from './driver-view.utils';
+import {
+  aroundUs,
+  hasMultipleClasses,
+  isTrouble,
+  lapTag,
+  STATUS_LABEL,
+  standings,
+  stripDots,
+  troubleCars,
+  type AroundRow,
+  type DotKind,
+  type StandingRow,
+  type StandingsScope,
+} from './spotter-view.utils';
+
+interface SpotterViewProps {
+  race: LiveSnapshot<RaceState>;
+  dashboard: LiveSnapshot<DashboardDTO>;
+}
+
+/** Race-level information for whoever is spotting: where every car is, who is around us, the order, and trouble. */
+export function SpotterView({ race, dashboard }: SpotterViewProps) {
+  const [scope, setScope] = useState<StandingsScope>('class');
+  const data = race.data;
+
+  if (!data) {
+    return (
+      <Plate title="Spotter">
+        <Message>{race.status === 'loading' ? 'Connecting to the server…' : "Can't reach the server. Retrying…"}</Message>
+      </Plate>
+    );
+  }
+  if (!data.session) {
+    return (
+      <Plate title="Spotter">
+        <Message>No session</Message>
+      </Plate>
+    );
+  }
+
+  // The lists dim when either feed is in error or the telemetry has gone stale; the sub-header tag says why.
+  const dim = race.status === 'error' || dashboard.status === 'error' || Boolean(dashboard.data?.telemetry.stale);
+  const multiClass = data.hero !== null && hasMultipleClasses(data);
+
+  return (
+    <div class={cn('flex flex-col gap-4 md:gap-6', dim && 'opacity-60')} data-dim={dim || undefined}>
+      <TrackStrip race={data} />
+      <TroubleLine cars={troubleCars(data)} />
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-[1fr_1.3fr] md:gap-6">
+        <AroundUs rows={aroundUs(data)} hero={data.hero} />
+        <Standings
+          rows={standings(data, multiClass ? scope : 'all')}
+          scope={multiClass ? scope : null}
+          onScope={setScope}
+        />
+      </div>
+    </div>
+  );
+}
+
+const DOT_CLASS: Record<DotKind, string> = {
+  us: 'z-10 size-3.5 bg-brand-500',
+  trouble: 'z-[5] size-2.5 bg-danger-500',
+  pit: 'size-2.5 bg-warning-500',
+  class: 'size-2.5 bg-chip-ring',
+  other: 'size-2.5 bg-chip-ring-blue',
+};
+
+function TrackStrip({ race }: { race: RaceState }) {
+  const dots = stripDots(race);
+  const trouble = dots.filter((d) => d.kind === 'trouble').length;
+  const summary = `${dots.length} cars on track${trouble ? `, ${trouble} in trouble` : ''}`;
+
+  return (
+    <Plate title="Track" class="py-3">
+      <div role="img" aria-label={summary} class="relative mt-2 h-6 rounded-theme-sm bg-surface-alt">
+        <span aria-hidden="true" class="absolute inset-y-0 left-0 w-0.5 bg-text" />
+        {dots.map((dot) => (
+          <span
+            key={dot.carIdx}
+            data-kind={dot.kind}
+            class={cn(
+              'absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-void',
+              DOT_CLASS[dot.kind],
+            )}
+            style={{ left: `${dot.x * 100}%` }}
+          />
+        ))}
+      </div>
+    </Plate>
+  );
+}
+
+function TroubleLine({ cars }: { cars: CarState[] }) {
+  if (cars.length === 0) return null;
+  return (
+    <section aria-label="Trouble" class="flex flex-wrap gap-x-6 gap-y-2">
+      {cars.map((car) => (
+        <span key={car.carIdx} class="ht-tag" data-state="alert">
+          #{car.carNumber} {car.driverName} · {STATUS_LABEL[car.status]}
+        </span>
+      ))}
+    </section>
+  );
+}
+
+function StatusCell({ car }: { car: CarState }) {
+  const label = STATUS_LABEL[car.status];
+  if (!label) return null;
+  return (
+    <span
+      class={cn(
+        'text-xs font-bold tracking-widest whitespace-nowrap',
+        isTrouble(car.status) ? 'text-danger-500' : car.status === 'pit' ? 'text-warning-500' : 'text-text-muted',
+      )}
+    >
+      {label}
+    </span>
+  );
+}
+
+function AroundUs({ rows, hero }: { rows: AroundRow[]; hero: RaceState['hero'] }) {
+  return (
+    <Plate title="Around us">
+      {rows.length === 0 ? (
+        <Message>No car to follow.</Message>
+      ) : (
+        <table class="mt-3 w-full border-collapse text-sm">
+          <tbody>
+            {rows.map((row) => {
+              const otherClass = hero !== null && row.car.carClassId !== hero.carClassId;
+              return (
+                <tr key={row.car.carIdx} data-us={row.isUs || undefined} class={cn(row.isUs && 'bg-brand-900 text-brand-400')}>
+                  <td class={cn('px-2 py-1 font-semibold', otherClass && 'text-chip-ring-blue')}>
+                    <span aria-label={otherClass ? 'Other class, overall position' : 'Class position'}>
+                      P{otherClass ? row.car.position || UNKNOWN : row.car.classPosition || UNKNOWN}
+                    </span>
+                  </td>
+                  <td class="w-full truncate px-2 py-1">
+                    <span class="font-semibold">#{row.car.carNumber}</span>{' '}
+                    <span class={cn(!row.isUs && 'text-text-muted')}>{row.isUs ? 'Us' : row.car.driverName}</span>
+                  </td>
+                  <td class="px-2 py-1 text-right tabular-nums">{row.isUs ? '' : formatSigned(row.gapS)}</td>
+                  <td class="px-2 py-1 text-right text-xs font-bold">{lapTag(row.laps)}</td>
+                  <td class="px-2 py-1 text-right">
+                    <StatusCell car={row.car} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </Plate>
+  );
+}
+
+function formatSigned(seconds: number | null): string {
+  if (seconds === null) return UNKNOWN;
+  return `${seconds >= 0 ? '+' : '−'}${Math.abs(seconds).toFixed(1)}`;
+}
+
+function Standings({
+  rows,
+  scope,
+  onScope,
+}: {
+  rows: StandingRow[];
+  /** null: one class (or no player car), so no toggle. */
+  scope: StandingsScope | null;
+  onScope: (scope: StandingsScope) => void;
+}) {
+  return (
+    <Plate
+      title="Standings"
+      action={
+        scope && (
+          <div role="group" aria-label="Standings scope" class="flex gap-2">
+            {(['class', 'all'] as const).map((s) => (
+              <button
+                key={s}
+                type="button"
+                class="ht-navkey cursor-pointer px-2.5 py-1 text-xs"
+                aria-pressed={scope === s}
+                onClick={() => onScope(s)}
+              >
+                {s === 'class' ? 'Class' : 'All'}
+              </button>
+            ))}
+          </div>
+        )
+      }
+    >
+      <table class="mt-3 w-full border-collapse text-sm">
+        <thead>
+          <tr class="text-left text-xs tracking-widest text-text-muted uppercase">
+            <th class="px-2 py-1 font-semibold">Pos</th>
+            <th class="px-2 py-1 font-semibold">Car</th>
+            <th class="px-2 py-1 text-right font-semibold">Gap</th>
+            <th class="hidden px-2 py-1 text-right font-semibold md:table-cell">Int</th>
+            <th class="hidden px-2 py-1 text-right font-semibold md:table-cell">Last</th>
+            <th class="hidden px-2 py-1 text-right font-semibold md:table-cell">Best</th>
+            <th class="hidden px-2 py-1 text-right font-semibold md:table-cell">Pits</th>
+            <th class="px-2 py-1 text-right font-semibold">
+              <span class="sr-only">Status</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr
+              key={row.car.carIdx}
+              data-us={row.isUs || undefined}
+              data-trouble={isTrouble(row.car.status) || undefined}
+              class={cn(
+                row.isUs && 'bg-brand-900 text-brand-400',
+                isTrouble(row.car.status) && 'shadow-[inset_3px_0_0_var(--color-danger-500)]',
+              )}
+            >
+              <td class="px-2 py-1 font-semibold">{row.position > 0 ? `P${row.position}` : UNKNOWN}</td>
+              <td class="w-full max-w-0 truncate px-2 py-1">
+                <span class="font-semibold">#{row.car.carNumber}</span>{' '}
+                <span class={cn(!row.isUs && 'text-text-muted')}>{row.car.driverName}</span>
+              </td>
+              <td class="px-2 py-1 text-right tabular-nums">{row.gap}</td>
+              <td class="hidden px-2 py-1 text-right tabular-nums md:table-cell">{row.interval}</td>
+              <td class="hidden px-2 py-1 text-right tabular-nums md:table-cell">{formatLapTime(row.car.lastLapTime)}</td>
+              <td class={cn('hidden px-2 py-1 text-right tabular-nums md:table-cell', row.fastest && 'text-brand-500')}>
+                {formatLapTime(row.car.bestLapTime)}
+              </td>
+              <td class="hidden px-2 py-1 text-right tabular-nums md:table-cell">{row.car.pitStops}</td>
+              <td class="px-2 py-1 text-right">
+                <StatusCell car={row.car} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Plate>
+  );
+}
+
+function Plate({
+  title,
+  action,
+  class: className,
+  children,
+}: {
+  title: string;
+  action?: ComponentChildren;
+  class?: string;
+  children: ComponentChildren;
+}) {
+  return (
+    <section aria-label={title} class={cn('ht-plate', className)}>
+      <div class="flex items-center justify-between gap-3">
+        <h2 class="ht-plate-title">{title}</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Message({ children }: { children: ComponentChildren }) {
+  return <p class="mt-3 text-text-muted">{children}</p>;
+}
