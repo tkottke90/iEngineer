@@ -41,6 +41,7 @@ const EVERY_KIND = [
   { kind: 'stint', sessionKey: 'k', carIdx: 0, stintNo: 1, startedAt: 1, endedAt: null },
   { kind: 'incident', sessionKey: 'k', carIdx: 0, ts: 1, source: 'driver' },
   { kind: 'session_car', sessionKey: 'k', carIdx: 0 },
+  { kind: 'race_event', sessionKey: 'k', ts: 1, type: 'session:flag_yellow', payload: {} },
   { kind: 'sample', sample: { sessionKey: 'k', ts: 1 } },
   { kind: 'car_sample', sample: { sessionKey: 'k', carIdx: 0, ts: 1 } },
 ] as unknown as PersistRecord[];
@@ -115,6 +116,7 @@ describe('pg-writer SQL against the Prisma contract', () => {
       'car_samples',
       'laps',
       'pit_stops',
+      'race_events',
       'session_cars',
       'sessions',
       'stints',

@@ -19,7 +19,9 @@ export function setupTelemetry(app: Application) {
 
   app.telemetry = new TelemetryStore();
   app.race = new RaceState();
-  app.raceEvents = new RaceEventPublisher(app.redis.command, logger.createChildLogger('race-events'), keyPrefix);
+  app.raceEvents = new RaceEventPublisher(app.redis.command, logger.createChildLogger('race-events'), keyPrefix, (record) =>
+    app.persistence.enqueue(record)
+  );
   app.pipeline = new AnalysisPipeline({
     ingest: new TelemetryIngest(app.telemetry, logger),
     telemetry: app.telemetry,

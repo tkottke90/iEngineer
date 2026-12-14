@@ -4,6 +4,7 @@ import type {
   IncidentRecord,
   OccupancyRecord,
   PersistRecord,
+  RaceEventRecord,
   SessionCarRecord,
   SessionEndRecord,
   SessionStartRecord,
@@ -37,6 +38,7 @@ export function createPgWriter(pool: Pool) {
     const occupancy: OccupancyRecord[] = [];
     const stints: StintRecord[] = [];
     const incidents: IncidentRecord[] = [];
+    const raceEvents: RaceEventRecord[] = [];
     const sessionCars: SessionCarRecord[] = [];
     const samples: TelemetrySample[] = [];
     const carSamples: CarSample[] = [];
@@ -49,6 +51,7 @@ export function createPgWriter(pool: Pool) {
       else if (r.kind === 'stint') stints.push(r);
       else if (r.kind === 'incident') incidents.push(r);
       else if (r.kind === 'session_car') sessionCars.push(r);
+      else if (r.kind === 'race_event') raceEvents.push(r);
       else if (r.kind === 'car_sample') carSamples.push(r.sample);
       else samples.push(r.sample);
     }
@@ -280,6 +283,23 @@ export function createPgWriter(pool: Pool) {
             i.source,
           ]),
           'ON CONFLICT (session_key, car_idx, ts, source) DO NOTHING',
+        );
+        await client.query(text, values);
+      }
+      if (raceEvents.length) {
+        const { text, values } = multiInsert(
+          'race_events',
+          ['session_key', 'ts', 'type', 'session_time', 'lap', 'lap_dist_pct', 'car_idx', 'payload'],
+          raceEvents.map((e) => [
+            e.sessionKey,
+            new Date(e.ts),
+            e.type,
+            e.sessionTime,
+            e.lap,
+            e.lapDistPct,
+            e.carIdx,
+            JSON.stringify(e.payload),
+          ]),
         );
         await client.query(text, values);
       }

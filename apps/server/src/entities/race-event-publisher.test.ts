@@ -79,6 +79,47 @@ describe('RaceEventPublisher', () => {
     });
   });
 
+  describe('publish to the history', () => {
+    it(`should enqueue the event for PostgreSQL with the session key and detection time ${TestTypes.ORCHESTRATION}`, async () => {
+      const persist = stub();
+      const keeping = new RaceEventPublisher(redis as unknown as Redis, createLogger(), 'hub', persist);
+
+      await keeping.publish(event(), '555:0', 1_700_000_000_000);
+
+      assert.calledOnceWithExactly(persist, {
+        kind: 'race_event',
+        sessionKey: '555:0',
+        ts: 1_700_000_000_000,
+        type: 'hero:pit_entry',
+        sessionTime: 1234.5,
+        lap: 12,
+        lapDistPct: 0.97,
+        carIdx: 3,
+        payload: { lapNumber: 12, carIdx: 3 },
+      });
+    });
+
+    it(`should record no car for an event whose payload names none ${TestTypes.ORCHESTRATION}`, async () => {
+      const persist = stub();
+      const keeping = new RaceEventPublisher(redis as unknown as Redis, createLogger(), 'hub', persist);
+
+      await keeping.publish(event({ type: 'session:flag_yellow', payload: {} }), '555:0', 1);
+
+      assert.calledWithMatch(persist, { carIdx: null });
+    });
+
+    it(`should enqueue the event even when Redis is down ${TestTypes.ORCHESTRATION}`, async () => {
+      const persist = stub();
+      redis.publish.rejects(new Error('Connection is closed.'));
+      redis.lpush.rejects(new Error('Connection is closed.'));
+      const keeping = new RaceEventPublisher(redis as unknown as Redis, createLogger(), 'hub', persist);
+
+      await keeping.publish(event(), '555:0', 1).catch(() => {});
+
+      assert.calledOnce(persist);
+    });
+  });
+
   describe('publish', () => {
     it(`should publish the event as JSON on the events channel ${TestTypes.EXTERNAL}`, async () => {
       await publisher.publish(event(), '555:0', Date.now());
