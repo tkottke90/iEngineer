@@ -1,9 +1,20 @@
-import type { CarState, DashboardDTO, HeroState, RaceState } from '@iracing-engineer/types';
+import type { CarState, DashboardDTO, HeroState, RaceEvent, RaceState } from '@iracing-engineer/types';
 import { render } from 'preact';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act } from 'preact/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { samples } from '@/dashboard/samples';
 import type { LiveSnapshot } from '@/models/live-state.model';
 import { SpotterView } from './spotter-view';
+
+const feed = vi.hoisted(() => ({
+  log: { sessionId: 's1' as string | null, events: [] as RaceEvent[] },
+  connected: true,
+}));
+vi.mock('@/services/race-control.service', () => ({ useRaceEvents: () => feed }));
+
+function raceEvent(type: string, payload: Record<string, unknown>, sessionTime: number): RaceEvent {
+  return { type: type as RaceEvent['type'], sessionId: 's1', sessionTime, lapNumber: 21, lapDistPct: 0.5, payload };
+}
 
 function car(over: Partial<CarState>): CarState {
   return {
@@ -50,7 +61,12 @@ const DASHBOARD = ready<DashboardDTO>(samples.live);
 describe('SpotterView', () => {
   const host = document.createElement('div');
 
-  afterEach(() => render(null, host));
+  afterEach(() => {
+    render(null, host);
+    feed.log.events = [];
+    feed.connected = true;
+    localStorage.clear();
+  });
 
   const mount = (r: LiveSnapshot<RaceState>, d = DASHBOARD) => render(<SpotterView race={r} dashboard={d} />, host);
   const section = (label: string) => host.querySelector(`section[aria-label="${label}"]`);
@@ -110,6 +126,57 @@ describe('SpotterView', () => {
 
     mount(ready(race(FIELD, 7, null)));
     expect(host.textContent).toContain('No session');
+  });
+
+  describe('event feed', () => {
+    const lines = () => [...(section('Events')?.querySelectorAll('li') ?? [])].map((li) => li.textContent);
+
+    it('sits under the lists', () => {
+      mount(ready(race(FIELD, 7)));
+      const order = [...host.querySelectorAll('section[aria-label]')].map((el) => el.getAttribute('aria-label'));
+      expect(order).toEqual(['Track', 'Trouble', 'Around us', 'Standings', 'Events']);
+    });
+
+    it('lists the events newest first with their lap and time', () => {
+      feed.log.events = [
+        raceEvent('competitor:status_change', { carIdx: 22, from: 'racing', to: 'stopped' }, 2292),
+        raceEvent('competitor:pit_entry', { carIdx: 12 }, 2278),
+      ];
+      mount(ready(race(FIELD, 7)));
+      expect(lines()).toEqual(['L21 · 38:12#22 Stone stopped', 'L21 · 37:58#12 Hansen pits']);
+    });
+
+    it("hides another class's events in Class scope and shows them in All", () => {
+      feed.log.events = [raceEvent('competitor:pit_entry', { carIdx: 31 }, 100)];
+      mount(ready(race(FIELD, 7)));
+      expect(lines()).toEqual([]);
+
+      const all = [...(section('Standings')?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'All')!;
+      act(() => all.click());
+      expect(lines()).toEqual(['L21 · 1:40#31 Kato pits']);
+    });
+
+    it("hides a chip's events when it is turned off, and remembers the choice", () => {
+      feed.log.events = [raceEvent('competitor:pit_entry', { carIdx: 12 }, 100)];
+      mount(ready(race(FIELD, 7)));
+      const pits = [...(section('Events')?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Pits')!;
+
+      act(() => pits.click());
+
+      expect(lines()).toEqual([]);
+      expect(JSON.parse(localStorage.getItem('iengineer.race-control.event-filters')!)).not.toContain('pits');
+    });
+
+    it('says when there is nothing to show', () => {
+      mount(ready(race(FIELD, 7)));
+      expect(section('Events')?.textContent).toContain('No events yet');
+    });
+
+    it('notes when the socket is not open', () => {
+      feed.connected = false;
+      mount(ready(race(FIELD, 7)));
+      expect(section('Events')?.textContent).toContain('Live events need the connection to the server.');
+    });
   });
 
   it('dims the lists when the telemetry is stale', () => {

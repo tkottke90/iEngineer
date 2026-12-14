@@ -2,10 +2,18 @@ import type { CarState, DashboardDTO, RaceState } from '@iracing-engineer/types'
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import type { LiveSnapshot } from '@/models/live-state.model';
+import { useRaceEvents } from '@/services/race-control.service';
 import { cn } from '@/utilities/cn';
 import { formatLapTime, UNKNOWN } from './driver-view.utils';
 import {
   aroundUs,
+  CHIPS,
+  DEFAULT_CHIPS,
+  describeEvent,
+  formatEventTime,
+  visibleEvents,
+  type EventChip,
+  type EventTone,
   hasMultipleClasses,
   isTrouble,
   lapTag,
@@ -60,6 +68,7 @@ export function SpotterView({ race, dashboard }: SpotterViewProps) {
           onScope={setScope}
         />
       </div>
+      <EventFeed race={data} scope={multiClass ? scope : 'all'} />
     </div>
   );
 }
@@ -259,7 +268,7 @@ function Plate({
 }) {
   return (
     <section aria-label={title} class={cn('ht-plate', className)}>
-      <div class="flex items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="ht-plate-title">{title}</h2>
         {action}
       </div>
@@ -270,4 +279,90 @@ function Plate({
 
 function Message({ children }: { children: ComponentChildren }) {
   return <p class="mt-3 text-text-muted">{children}</p>;
+}
+
+const FILTERS_KEY = 'iengineer.race-control.event-filters';
+const CHIP_IDS = new Set<string>(CHIPS.map((c) => c.id));
+
+// Per browser, like Auto: storage can be unavailable (private windows), and the defaults apply then.
+function readChips(): Set<EventChip> {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(FILTERS_KEY) ?? 'null');
+    if (Array.isArray(stored)) return new Set(stored.filter((id): id is EventChip => CHIP_IDS.has(id)));
+  } catch {
+    // Fall through to the defaults.
+  }
+  return new Set(DEFAULT_CHIPS);
+}
+
+function writeChips(chips: Set<EventChip>): void {
+  try {
+    localStorage.setItem(FILTERS_KEY, JSON.stringify([...chips]));
+  } catch {
+    // Not remembered; the chips still work for this page.
+  }
+}
+
+const TONE_CLASS: Record<EventTone, string> = {
+  trouble: 'text-danger-500',
+  pit: 'text-warning-500',
+  us: 'text-brand-500',
+  neutral: 'text-text',
+};
+
+/** What happened, newest first: the session's recent race events, filtered by chips and the standings' scope. */
+function EventFeed({ race, scope }: { race: RaceState; scope: StandingsScope }) {
+  const { log, connected } = useRaceEvents();
+  const [chips, setChips] = useState(readChips);
+
+  const toggle = (id: EventChip) => {
+    const next = new Set(chips);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setChips(next);
+    writeChips(next);
+  };
+
+  const shown = visibleEvents(log.events, { chips, scope, race });
+
+  return (
+    <Plate
+      title="Events"
+      action={
+        <div role="group" aria-label="Event filters" class="flex flex-wrap gap-1.5">
+          {CHIPS.map((chip) => (
+            <button
+              key={chip.id}
+              type="button"
+              class="ht-navkey cursor-pointer px-2 py-0.5 text-[0.6875rem]"
+              aria-pressed={chips.has(chip.id)}
+              onClick={() => toggle(chip.id)}
+            >
+              {chip.label}
+            </button>
+          ))}
+        </div>
+      }
+    >
+      {!connected && <p class="mt-3 mb-0 text-sm text-text-muted">Live events need the connection to the server.</p>}
+      {shown.length === 0 ? (
+        <Message>No events yet</Message>
+      ) : (
+        <ol aria-label="Race events, newest first" class="mt-3 max-h-64 overflow-y-auto">
+          {shown.map((event, i) => {
+            const { text, tone } = describeEvent(event, race);
+            return (
+              <li
+                key={`${event.sessionTime}-${event.type}-${i}`}
+                class="flex gap-4 border-b border-border-lo py-1 text-sm"
+              >
+                <span class="w-28 shrink-0 text-text-muted tabular-nums">{formatEventTime(event)}</span>
+                <span class={TONE_CLASS[tone]}>{text}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </Plate>
+  );
 }
