@@ -150,7 +150,9 @@ export function PitPlan({ race, strategy, class: className }: PitPlanProps) {
             class="mt-2 flex flex-wrap items-center gap-2"
             onSubmit={(e) => {
               e.preventDefault();
-              const seconds = Number.parseFloat(draft);
+              // Read the field itself: the draft state can lag a submit that follows the last keystroke.
+              const field = e.currentTarget.elements.namedItem('loss');
+              const seconds = Number.parseFloat(field instanceof HTMLInputElement ? field.value : draft);
               if (Number.isFinite(seconds) && seconds > 0) save({ ...stored, manual: seconds });
             }}
           >
@@ -159,6 +161,7 @@ export function PitPlan({ race, strategy, class: className }: PitPlanProps) {
               min="0"
               step="0.1"
               inputMode="decimal"
+              name="loss"
               aria-label="Pit loss in seconds"
               placeholder="Pit loss, s"
               value={draft}
