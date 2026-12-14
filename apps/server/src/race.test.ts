@@ -51,10 +51,10 @@ describe('setupRace', () => {
     );
   });
 
-  it(`should publish at once on a pit change ${TestTypes.ORCHESTRATION}`, () => {
+  it(`should publish at once on a pit stop ${TestTypes.ORCHESTRATION}`, () => {
     fixture.channels.subscriberCount.returns(1);
 
-    feed.notify('pit');
+    feed.notify('pit_stop');
 
     assert.calledOnce(fixture.channels.publish);
   });
