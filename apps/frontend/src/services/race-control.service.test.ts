@@ -2,7 +2,7 @@ import type { DashboardDTO } from '@iracing-engineer/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { samples } from '@/dashboard/samples';
 import { UnauthorizedError } from './api';
-import { createLiveFeed } from './race-control.service';
+import { createEventFeed, createLiveFeed } from './race-control.service';
 import type { SocketStatus } from './socket';
 
 /** Stands in for the SocketClient: the test sets its status and pushes channel messages. */
@@ -174,5 +174,59 @@ describe('createLiveFeed', () => {
       }
       expect(feed.state.snapshot.status).toBe('ready');
     });
+  });
+});
+
+describe('createEventFeed', () => {
+  const reply = {
+    sessionId: 's1',
+    events: [{ type: 'session:flag_yellow', sessionId: 's1', sessionTime: 100, lapNumber: 3, lapDistPct: null, payload: {} }],
+  };
+  const push = { type: 'competitor:pit_entry', sessionId: 's1', sessionTime: 150, lapNumber: 3, lapDistPct: 0.9, payload: { carIdx: 4 } };
+
+  it('does not subscribe until something acquires it', () => {
+    const socket = fakeSocket('open');
+    createEventFeed({ socket });
+    expect(socket.subscribe).not.toHaveBeenCalled();
+  });
+
+  it('subscribes to the events channel once, however many users', () => {
+    const socket = fakeSocket('open');
+    const feed = createEventFeed({ socket });
+    feed.acquire();
+    feed.acquire();
+    expect(socket.subscribe).toHaveBeenCalledOnce();
+    expect(socket.isSubscribed('events')).toBe(true);
+  });
+
+  it('loads the subscribe reply and adds each push first', () => {
+    const socket = fakeSocket('open');
+    const feed = createEventFeed({ socket });
+    feed.acquire();
+
+    socket.push('events', reply);
+    socket.push('events', push);
+
+    expect(feed.log.snapshot.sessionId).toBe('s1');
+    expect(feed.log.snapshot.events.map((e) => e.type)).toEqual(['competitor:pit_entry', 'session:flag_yellow']);
+  });
+
+  it('ignores a message that is neither a reply nor an event', () => {
+    const socket = fakeSocket('open');
+    const feed = createEventFeed({ socket });
+    feed.acquire();
+    socket.push('events', { nonsense: true });
+    expect(feed.log.snapshot.events).toEqual([]);
+  });
+
+  it('leaves the channel when the last user releases', () => {
+    const socket = fakeSocket('open');
+    const feed = createEventFeed({ socket });
+    const releaseA = feed.acquire();
+    const releaseB = feed.acquire();
+    releaseA();
+    expect(socket.isSubscribed('events')).toBe(true);
+    releaseB();
+    expect(socket.isSubscribed('events')).toBe(false);
   });
 });

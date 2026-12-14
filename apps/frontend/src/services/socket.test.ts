@@ -96,6 +96,17 @@ describe('SocketClient', () => {
     expect(dashboard).not.toHaveBeenCalled();
   });
 
+  it("routes a channel's :new pushes to its listeners", () => {
+    const client = new SocketClient(deps);
+    const events = vi.fn();
+    client.subscribe('events', events);
+    latest().open();
+
+    latest().receive({ type: 'events:new', details: { type: 'session:flag_yellow' } });
+
+    expect(events).toHaveBeenCalledWith({ type: 'session:flag_yellow' });
+  });
+
   it('drops messages that are not JSON or have no type', () => {
     const client = new SocketClient(deps);
     const race = vi.fn();

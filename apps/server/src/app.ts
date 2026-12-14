@@ -19,6 +19,7 @@ import { setupCamera } from './camera.js';
 import { setupDashboard } from './dashboard.js';
 import { setupExplorer } from './explorer.js';
 import { setupRace } from './race.js';
+import { setupRaceEventsFeed } from './race-events.js';
 import { setupOverlays } from './overlays.js';
 import { createOverlayRouter } from './handlers/overlays.js';
 import { ChannelHub } from './entities/channel-hub.js';
@@ -49,6 +50,7 @@ export async function createApp() {
   app.channels = new ChannelHub();
   setupDashboard(app);
   setupRace(app);
+  setupRaceEventsFeed(app);
   setupExplorer(app);
   setupOverlays(app);
   setupCamera(app);
