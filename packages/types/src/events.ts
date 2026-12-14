@@ -16,9 +16,12 @@ export type EventType =
   | 'hero:pit_window_open'
   | 'hero:pace_degradation'
   | 'hero:lap_complete'
+  /** A car's status entered or left trouble (`CarStatus`): payload `{ carIdx, from, to }`. */
+  | 'hero:status_change'
   | 'competitor:pit_entry'
   | 'competitor:pit_exit'
   | 'competitor:position_change'
+  | 'competitor:status_change'
   | 'gap:closing'
   | 'gap:battle'
   | 'gap:resolved'

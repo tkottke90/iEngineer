@@ -1,4 +1,4 @@
-import type { CarState, LiveFrame, SessionEvent, SessionFrame, SessionPhase } from '@iracing-engineer/types';
+import type { CarState, CarStatus, LiveFrame, SessionEvent, SessionFrame, SessionPhase } from '@iracing-engineer/types';
 import { SessionFlags } from '@iracing-engineer/types';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import type { RaceState } from './race-state.js';
@@ -8,6 +8,7 @@ import { compoundName } from '../utils/tire-compound.utils.js';
 import type { FuelModelEngine } from './fuel-model.js';
 import type { TireModelEngine } from './tire-model.js';
 import type { GapModelEngine } from './gap-model.js';
+import { CarStatusTracker, isTrouble } from './car-status.js';
 
 export interface DriverInfo {
   carIdx: number;
@@ -57,6 +58,7 @@ function emptyCarState(carIdx: number, info: DriverInfo): CarState {
  */
 export class SessionProcessor {
   private prevOnPitRoad: Record<number, boolean> = {};
+  private prevStatus: Record<number, CarStatus> = {};
   private prevPosition: Record<number, number> = {};
   private prevFlags = 0;
   private prevPitWindowOpen = false;
@@ -69,6 +71,7 @@ export class SessionProcessor {
     private readonly tireModel: TireModelEngine,
     private readonly gapModel: GapModelEngine,
     private readonly logger?: NamespacedLogger,
+    private readonly carStatus: CarStatusTracker = new CarStatusTracker(),
   ) {}
 
   seedFieldState(drivers: DriverInfo[]): void {
@@ -87,6 +90,8 @@ export class SessionProcessor {
   /** Forget per-session transition state (new session). */
   reset(): void {
     this.prevOnPitRoad = {};
+    this.prevStatus = {};
+    this.carStatus.reset();
     this.prevPosition = {};
     this.prevFlags = 0;
     this.prevPitWindowOpen = false;
@@ -204,6 +209,36 @@ export class SessionProcessor {
       }
       this.prevPosition[carIdx] = newPos;
 
+      // Track surface and lap position come from the live frame; without a fresh one the status is unknown and stays.
+      const surface = trackSurfaces[carIdx];
+      const status: CarStatus =
+        surface === undefined || surface === null
+          ? car.status
+          : this.carStatus.update(
+              carIdx,
+              {
+                lapDistPct: lapDistPcts[carIdx] ?? car.lapDistPct,
+                trackSurface: surface,
+                onPitRoad: newOnPit,
+                lastLapTime: frame.carIdxLastLapTime[carIdx] ?? car.lastLapTime,
+                bestLapTime: frame.carIdxBestLapTime[carIdx] ?? car.bestLapTime,
+                estimatedLapTime: frame.carIdxEstTime[carIdx] ?? car.estimatedLapTime,
+              },
+              { trackLengthMeters: session.trackLengthMeters, phase: session.sessionPhase },
+              frame.ts,
+            );
+      const prevStatus = this.prevStatus[carIdx] ?? 'racing';
+      // Only trouble is news: moving between racing, the pits and out has its own events (pit entry/exit).
+      if (status !== prevStatus && (isTrouble(status) || isTrouble(prevStatus))) {
+        await emit(
+          isHero ? 'hero:status_change' : 'competitor:status_change',
+          newLap,
+          lapDistPcts[carIdx] ?? null,
+          { carIdx, from: prevStatus, to: status },
+        );
+      }
+      this.prevStatus[carIdx] = status;
+
       this.race.updateCarState(carIdx, {
         lapCompleted: newLap,
         position: newPos,
@@ -223,6 +258,7 @@ export class SessionProcessor {
         lastPitLap,
         estimatedPitDuration,
         pitStops,
+        status,
       });
     }
 
