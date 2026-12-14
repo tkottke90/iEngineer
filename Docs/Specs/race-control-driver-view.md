@@ -1,6 +1,6 @@
 # Design: Race Control foundation and the Driver view
 
-**Status:** Approved 2026-12-14, not implemented.
+**Status:** Implemented 2026-12-14 on `feat/race-control-driver-view`.
 **Scope:** `apps/server` (a `race` WebSocket channel, WebSocket cleanup) and `apps/frontend` (a WebSocket client, the Race Control page, the Driver view).
 **Builds on:** `Docs/Specs/frontend-home-layout.md` (shell, theme, services and models). Contract: `Docs/Specs/contracts/browser-feed.md`, which this change extends.
 
@@ -46,7 +46,7 @@ A third channel beside `dashboard` and `explorer`, built the same way as `dashbo
 
 `ChannelHub` (sockets by channel) and `WebsocketGroup` (sockets by user, for keep-alive and logout) do different jobs but duplicate the same bookkeeping, and some of `WebsocketGroup` is unused.
 
-- Delete `WebsocketGroup.send`, `WebsocketGroup.remove`, `WebsocketGroup.isInGroup` (only `remove` uses it) and `WsServer.broadcast`. Nothing calls them; `send` was also the one path that encoded with `JSON.stringify` instead of `WebSocketEventMessageSchema`.
+- Delete `WebsocketGroup.send`, `WebsocketGroup.remove`, `WebsocketGroup.broadcast` and `WsServer.broadcast` (its only caller). Nothing calls them; `send` was also the one path that encoded with `JSON.stringify` instead of `WebSocketEventMessageSchema`. `isInGroup` stays: the group's tests observe membership through it.
 - Extract `SocketSet` (`src/entities/socket-set.ts`): adds a socket and drops it when it closes, sends an already-encoded message to the open ones, reports its size, and tells its owner when it empties. `ChannelHub` keeps a `SocketSet` per channel; `WebsocketGroup` keeps one per user id.
 - Behaviour does not change. The existing `ChannelHub`, `WebsocketGroup` and `WsServer` tests pass unchanged, apart from removing tests of the deleted methods.
 
@@ -65,7 +65,7 @@ One shared connection, `SocketClient`.
 
 ### `LiveState<T>`
 
-`models/dashboard.model.ts` becomes `models/live-state.model.ts`: `DashboardState` generalises to `LiveState<T>` (snapshot, `loading` / `ready` / `error`, error, `receivedAt`; `update`, `fail`, `reset`, `subscribe`). `DashboardSnapshot` becomes `LiveSnapshot<DashboardDTO>`. `connectionState` and the existing components keep working.
+`models/dashboard.model.ts` becomes `models/live-state.model.ts`: `DashboardState` generalises to `LiveState<T>` (snapshot, `loading` / `ready` / `error`, error, `receivedAt`; `update`, `fail`, `reset`, `subscribe`), with the value in `data` (was `dashboard`). `DashboardSnapshot` is `LiveSnapshot<DashboardDTO>`. `connectionState` and the existing components keep working.
 
 ### Feeds in `services/race-control.service.ts`
 
@@ -123,7 +123,7 @@ The large values use a new `.ht-readout` class (lime, 700, about 4rem on a table
 
 ### Detail row
 
-- **Gaps:** the cars directly ahead and behind in the user's class: `classPosition` ± 1 within `hero.carClassId`. Each shows car number, short name and gap. The gap is `|car.gapToLeader − hero.gapToLeader|` in seconds to one decimal, marked ▲ for the car ahead and ▼ for the car behind (`gapToLeader` is iRacing's `CarIdxF2Time`; `src/entities/gap-model.ts` uses the same difference). It reads "lapped" instead when that model would call the pair lapped: the trailing car's `gapToLeader` is negative, or the gap exceeds `LAPPED_FRACTION` of the trailing car's lap time. A side with no car is left out.
+- **Gaps:** the cars directly ahead and behind in the user's class: `classPosition` ± 1 within `hero.carClassId`. Each shows car number, short name and gap. The gap is `|car.gapToLeader − hero.gapToLeader|` in seconds to one decimal, marked ▲ for the car ahead and ▼ for the car behind (`gapToLeader` is iRacing's `CarIdxF2Time`; `src/entities/gap-model.ts` uses the same difference). It reads "lapped" instead when that model would call the pair lapped: the trailing car's `gapToLeader` is negative, or the gap exceeds `LAPPED_FRACTION` (0.8) of the trailing car's last lap time (its best lap when it has no last lap). A side with no car is left out.
 - **Inputs:** throttle and brake as vertical bars (lime and red, 0–1), gear large (`R` for −1, `N` for 0), speed in km/h (`hero.speed` is m/s).
 - **Laps and stint:** last and best lap (`hero.lastLapTime`, `hero.bestLapTime`). A stint bar: `hero.lapsSinceLastPit` of `lapsSinceLastPit + strategy.fuel.lapsOfFuel` ("Stint 2 · 19 / ~37", `hero.stintNo`). Time in the car since `hero.stintStartedAt` ("38:12"), ticking each second.
 
@@ -179,6 +179,7 @@ Frontend (Vitest):
 
 - `SocketClient` with a fake WebSocket: connects on first subscribe; counts per channel; routes reply and updates; unsubscribes and closes when the last leaves; reconnects with backoff and re-subscribes; `4001` and `unauthorized` send to sign in, not after `?login=failed`.
 - `LiveState`: the existing `DashboardState` tests, moved.
+- `theme-elements.test.tsx`: `theme-input`'s `checked` arrives as a property and a click fires `change`. jsdom's `ElementInternals` has no form API, which the theme's form controls call; `src/test-setup.ts` gives tests no-ops.
 - Feeds: the poll runs only while the socket is not open; the 3 s watchdog marks a silent feed `error`.
 - `RaceControlView`: every rule in section 3.
 - In-car detection: matching `driverId`; not-in-world; no `iracingId`.
