@@ -10,7 +10,7 @@ import { isBoundary, type PersistRecord } from '../types/persist-records.js';
  *   separately and flushed boundary-first.
  * - When a queue is full the OLDEST entry of that queue is dropped and counted.
  * - Connection/availability failures requeue the batch; data errors (SQLSTATE
- *   class 22/23/42) drop it, so one bad row cannot block the queue forever.
+ *   class 22/23/42, except a missing table or column) drop it, so one bad row cannot block the queue forever.
  * - `stop()` drains: it writes batch after batch until the queue is empty, a
  *   write fails with a connection error, or the deadline passes, and reports
  *   what was left (Docs/Specs/persistence-shutdown-drain.md).
@@ -47,9 +47,12 @@ export interface QueueOptions {
   flushMs?: number;
 }
 
+/** A missing table or column: the schema is not migrated yet, and the records are fine, so the batch is retried. */
+const SCHEMA_NOT_READY = new Set(['42P01', '42703']);
+
 export function isDataError(err: unknown): boolean {
   const code = (err as { code?: unknown } | null)?.code;
-  return typeof code === 'string' && /^(22|23|42)/.test(code);
+  return typeof code === 'string' && /^(22|23|42)/.test(code) && !SCHEMA_NOT_READY.has(code);
 }
 
 export class PersistenceQueue {

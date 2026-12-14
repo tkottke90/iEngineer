@@ -212,6 +212,47 @@ describe('PostgreSQL persistence', function () {
     expect(q.stats().healthy).to.equal(true);
   });
 
+  it(`should fill in a session's identity from a later session_start without losing what it has ${TestTypes.EXTERNAL}`, async () => {
+    const write = createPgWriter(pool);
+    const key = 'it-upsert:0';
+    const t0 = Date.now() - 60_000;
+    await write([
+      {
+        kind: 'session_start',
+        sessionKey: key,
+        startedAt: t0,
+        subSessionId: 9100,
+        sessionId: null,
+        sessionNum: 0,
+        trackName: 'Okayama',
+        carName: 'MX-5',
+        sessionType: 'Race',
+      },
+    ]);
+    // A resumed session: later start, the session id now known, no track name.
+    await write([
+      {
+        kind: 'session_start',
+        sessionKey: key,
+        startedAt: t0 + 30_000,
+        subSessionId: 9100,
+        sessionId: 77,
+        sessionNum: 0,
+        trackName: null,
+        carName: 'MX-5',
+        sessionType: 'Race',
+      },
+    ]);
+
+    const { rows } = await pool.query(
+      'SELECT session_id, track_name, extract(epoch from started_at) * 1000 AS started_ms FROM sessions WHERE session_key = $1',
+      [key],
+    );
+    expect(rows[0].session_id).to.equal(77);
+    expect(rows[0].track_name).to.equal('Okayama');
+    expect(Math.round(Number(rows[0].started_ms))).to.equal(t0);
+  });
+
   it(`should remove only samples older than the window on retention ${TestTypes.EXTERNAL}`, async () => {
     await pool.query(
       `INSERT INTO telemetry_samples (session_key, ts) VALUES ('old', now() - interval '40 days'), ('new', now())`,

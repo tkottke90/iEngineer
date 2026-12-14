@@ -118,9 +118,33 @@ describe('PersistenceQueue', () => {
 
   it(`should classify data errors by SQLSTATE ${TestTypes.UNIT}`, () => {
     expect(isDataError({ code: '23505' })).to.equal(true);
-    expect(isDataError({ code: '42P01' })).to.equal(true);
     expect(isDataError({ code: '57P01' })).to.equal(false);
     expect(isDataError(new Error('x'))).to.equal(false);
+  });
+
+  it(`should treat a bad value (22P02) as a data error ${TestTypes.UNIT}`, () => {
+    expect(isDataError({ code: '22P02' })).to.equal(true);
+  });
+
+  it(`should treat a syntax error (42601) as a data error ${TestTypes.UNIT}`, () => {
+    expect(isDataError({ code: '42601' })).to.equal(true);
+  });
+
+  it(`should not treat a missing table (42P01) as a data error ${TestTypes.UNIT}`, () => {
+    expect(isDataError({ code: '42P01' })).to.equal(false);
+  });
+
+  it(`should not treat a missing column (42703) as a data error ${TestTypes.UNIT}`, () => {
+    expect(isDataError({ code: '42703' })).to.equal(false);
+  });
+
+  it(`should requeue a batch when its table is missing ${TestTypes.EXTERNAL}`, async () => {
+    const q = new PersistenceQueue(async () => {
+      throw Object.assign(new Error('relation "laps" does not exist'), { code: '42P01' });
+    });
+    q.enqueue(sample(1));
+
+    expect(await q.flush()).to.equal('requeued');
   });
 });
 

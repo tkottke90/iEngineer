@@ -61,8 +61,14 @@ export function createPgWriter(pool: Pool) {
           `INSERT INTO sessions (session_key, sub_session_id, session_id, session_num, track_name, car_name, session_type, started_at)
            VALUES ($1, $2, $3, $4, $5, $6, $7, to_timestamp($8 / 1000.0))
            ON CONFLICT (session_key) DO UPDATE SET
-             track_name = EXCLUDED.track_name, car_name = EXCLUDED.car_name,
-             session_type = EXCLUDED.session_type, ended_at = NULL`,
+             sub_session_id = COALESCE(EXCLUDED.sub_session_id, sessions.sub_session_id),
+             session_id = COALESCE(EXCLUDED.session_id, sessions.session_id),
+             session_num = COALESCE(EXCLUDED.session_num, sessions.session_num),
+             track_name = COALESCE(EXCLUDED.track_name, sessions.track_name),
+             car_name = COALESCE(EXCLUDED.car_name, sessions.car_name),
+             session_type = COALESCE(EXCLUDED.session_type, sessions.session_type),
+             started_at = LEAST(sessions.started_at, EXCLUDED.started_at),
+             ended_at = NULL`,
           [
             s.sessionKey,
             s.subSessionId,
