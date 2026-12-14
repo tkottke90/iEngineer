@@ -43,6 +43,8 @@ const TTL_S = 7200;
  * a second server sharing a Redis does not overwrite them.
  */
 export class RaceEventPublisher {
+  private readonly listeners = new Set<(event: RaceEvent) => void>();
+
   constructor(
     private readonly redis: Redis,
     private readonly logger: NamespacedLogger,
@@ -57,6 +59,12 @@ export class RaceEventPublisher {
 
   ringKey(sessionId: string): string {
     return `${this.keyPrefix}:events:ring:${sessionId}`;
+  }
+
+  /** Called with each event after it is published (Redis and the history); returns the remover. */
+  onPublish(listener: (event: RaceEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
   }
 
   async publish(event: RaceEvent, sessionId: string, detectedAtMs: number): Promise<void> {
@@ -90,6 +98,15 @@ export class RaceEventPublisher {
       sessionTime: event.sessionTime,
       emitLatencyMs
     });
+
+    // A listener (the browser feed) must not break the analysis that published the event.
+    for (const listener of this.listeners) {
+      try {
+        listener(event);
+      } catch (error) {
+        this.logger.warn('Race event listener failed', { type: event.type, error: String(error) });
+      }
+    }
   }
 
   async writeRaceState(sessionId: string, snapshot: RaceStateSnapshot): Promise<void> {

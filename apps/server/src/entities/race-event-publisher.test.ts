@@ -79,6 +79,45 @@ describe('RaceEventPublisher', () => {
     });
   });
 
+  describe('onPublish', () => {
+    it(`should call each listener with the event once Redis has it ${TestTypes.ORCHESTRATION}`, async () => {
+      const listener = stub();
+      publisher.onPublish(listener);
+
+      await publisher.publish(event(), '555:0', 1);
+
+      assert.calledOnceWithExactly(listener, event());
+      assert.callOrder(redis.publish, listener);
+    });
+
+    it(`should log a failing listener and still call the others ${TestTypes.ORCHESTRATION}`, async () => {
+      const logger = createLogger();
+      const quiet = new RaceEventPublisher(redis as unknown as Redis, logger);
+      const after = stub();
+      quiet.onPublish(() => {
+        throw new Error('boom');
+      });
+      quiet.onPublish(after);
+
+      await quiet.publish(event(), '555:0', 1);
+
+      assert.calledOnce(after);
+      assert.calledWithMatch(logger.warn as unknown as ReturnType<typeof stub>, 'Race event listener failed', {
+        type: 'hero:pit_entry',
+      });
+    });
+
+    it(`should stop calling a listener once it is removed ${TestTypes.ORCHESTRATION}`, async () => {
+      const listener = stub();
+      const remove = publisher.onPublish(listener);
+
+      remove();
+      await publisher.publish(event(), '555:0', 1);
+
+      assert.notCalled(listener);
+    });
+  });
+
   describe('publish to the history', () => {
     it(`should enqueue the event for PostgreSQL with the session key and detection time ${TestTypes.ORCHESTRATION}`, async () => {
       const persist = stub();

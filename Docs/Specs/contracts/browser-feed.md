@@ -78,3 +78,18 @@ The field-wide `RaceState` (`packages/types/src/race-state.ts`: the session, eve
 - A car entering or leaving trouble produces a `hero:status_change` / `competitor:status_change` race event, payload `{ carIdx, from, to }`. Every race event is also stored; `GET /api/v1/sessions/:key/events` (signed-in) pages through a session's history.
 - A 40-car field is about 15–25 KB per push.
 - `GET /api/v1/race-state` returns the same object, unauthenticated, for a one-off read or a polling fallback.
+
+## Race event feed (`apps/server`)
+
+Race events as they happen, on the same socket (design: `Docs/Specs/race-control-event-feed.md`).
+
+| Event | Direction | Behaviour |
+| --- | --- | --- |
+| `events:subscribe` | client → server | A signed-in socket is subscribed to `events` and receives `events:subscribe:reply` with `{ sessionId, events }`: the current session's last 100 events (the Redis ring), newest first; `{ sessionId: null, events: [] }` with no session. An anonymous socket receives `{ type: 'system:error:unauthorized', message: 'Sign in to see race events' }` and is not subscribed. |
+| `events:unsubscribe` | client → server | Leaves the feed. No reply. |
+| `events:new` | server → client | `{ type: 'events:new', details: <RaceEvent> }` for each event as it is published, to subscribers only. |
+
+- No coalescing and no heartbeat: events are small and occasional, and a quiet feed is normal.
+- `RaceEvent.sessionId` changes when a new session starts.
+- An event published between subscribing and the ring read can arrive both in the reply and as `events:new`; a client should drop a push identical to the newest event it holds.
+- Older history: `GET /api/v1/sessions/:key/events`.
