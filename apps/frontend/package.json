@@ -12,8 +12,8 @@
     "test:ui": "vitest --ui"
   },
   "dependencies": {
-    "@tkottke90/theme-hexagon-tactical": "*",
     "@radix-ui/react-slot": "1.5.0",
+    "@tkottke90/theme-hexagon-tactical": "1.0.0",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "lucide-react": "1.87.0",

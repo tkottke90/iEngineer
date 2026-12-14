@@ -56,6 +56,49 @@
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
+
+  /* Surfaces */
+  --color-bg: #0e1116;
+  --color-surface: #171b22;
+  --color-surface-now: #1c2330;
+  --color-raised: #232b38;
+  --color-selected: #2f3b4f;
+  --color-map: #12161c;
+
+  /* Borders */
+  --color-border: #262c36;
+  --color-border-strong: #3a4556;
+
+  /* Text */
+  --color-text: #e8ebf0;
+  --color-muted: #9aa4b2;
+  --color-subtle: #cbd5e1;
+
+  /* Accent (now line, current driver, selection) */
+  --color-accent: #60a5fa;
+  --color-accent-strong: #3b82f6;
+  --color-accent-soft: #93c5fd;
+
+  /* Warning */
+  --color-warn: #fbbf24;
+  --color-warn-bg: #1c1a12;
+  --color-warn-border: #4a3d14;
+  --color-warn-chip: #3b2f10;
+
+  /* Repair */
+  --color-repair: #ff6b6b;
+  --color-repair-soft: #ffb4b4;
+  --color-repair-icon: #ff8a8a;
+
+  /* Drivers (one fixed colour each; chip text is bg) */
+  --color-driver-mark: #e879f9;
+  --color-driver-ben: #60a5fa;
+  --color-driver-eric: #22d3ee;
+  --color-driver-royce: #fb923c;
+  --color-driver-tom: #86efac;
+  --color-driver-james: #fde047;
+
+  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
 @layer base {
@@ -64,5 +107,11 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+
+  html, body, #app {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
   }
 }
