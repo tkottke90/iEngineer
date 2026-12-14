@@ -1,4 +1,6 @@
 import type { DashboardDTO } from '@iracing-engineer/types';
+import type { DashboardSnapshot } from '@/models/dashboard.model';
+import { UnauthorizedError } from '@/services/api';
 
 export type TagState = 'on' | 'off' | 'alert';
 
@@ -40,4 +42,12 @@ export function statusSummary(statuses: Status[]): StatusSummary {
       ? 'on'
       : 'off';
   return { text: `${on}/${statuses.length} OK`, state };
+}
+
+/** The one tag to show instead of the dashboard's own when there is no fresh snapshot; null when it is fresh. */
+export function connectionState(snapshot: DashboardSnapshot): { state: TagState; label: string } | null {
+  if (snapshot.status === 'ready') return null;
+  if (snapshot.status === 'loading') return { state: 'off', label: 'Connecting' };
+  if (snapshot.error instanceof UnauthorizedError) return { state: 'alert', label: 'Signed out' };
+  return { state: 'alert', label: 'Offline' };
 }

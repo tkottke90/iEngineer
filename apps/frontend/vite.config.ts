@@ -2,6 +2,7 @@ import { defineConfig, loadEnv } from 'vite';
 import preact from '@preact/preset-vite';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
+import { authGate } from './vite/auth-gate.ts';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, import.meta.dirname, '');
@@ -9,7 +10,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     // preset-vite aliases react / react-dom to preact/compat for us
-    plugins: [preact(), tailwindcss()],
+    plugins: [preact(), tailwindcss(), authGate(apiTarget)],
     resolve: {
       alias: { '@': path.resolve(import.meta.dirname, 'src') },
       // The root has Preact 10 (the hub); hoisted packages such as lucide-preact must use this app's Preact 11.
@@ -22,7 +23,7 @@ export default defineConfig(({ mode }) => {
     build: { outDir: 'dist', emptyOutDir: true },
     test: {
       environment: 'jsdom',
-      include: ['src/**/*.test.{ts,tsx}'],
+      include: ['src/**/*.test.{ts,tsx}', 'vite/**/*.test.ts'],
       // Bundled through Vite so the dedupe above applies; Node would resolve the root's Preact 10.
       server: { deps: { inline: ['lucide-preact'] } },
     },

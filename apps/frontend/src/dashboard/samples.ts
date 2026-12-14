@@ -1,6 +1,6 @@
 import type { DashboardDTO } from '@iracing-engineer/types';
 
-// Stand-ins for the server's dashboard feed until it is wired in. Pick one with ?sample=live|stale|none.
+// DashboardDTO fixtures for tests: a live session, the same gone stale, and no session.
 
 const generatedAt = Date.UTC(2026, 11, 14, 18, 0, 0);
 
@@ -94,10 +94,4 @@ const none: DashboardDTO = {
   },
 };
 
-export type SampleName = 'live' | 'stale' | 'none';
-
-export const samples: Record<SampleName, DashboardDTO> = { live, stale, none };
-
-export function isSampleName(value: string | undefined): value is SampleName {
-  return value !== undefined && Object.hasOwn(samples, value);
-}
+export const samples = { live, stale, none } satisfies Record<string, DashboardDTO>;

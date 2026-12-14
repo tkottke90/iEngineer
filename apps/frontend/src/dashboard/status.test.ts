@@ -1,7 +1,9 @@
 import type { DashboardDTO } from '@iracing-engineer/types';
 import { describe, expect, it } from 'vitest';
 import { samples } from './samples';
-import { dashboardStatuses, liveState, statusSummary, type TagState } from './status';
+import type { DashboardSnapshot } from '@/models/dashboard.model';
+import { UnauthorizedError } from '@/services/api';
+import { connectionState, dashboardStatuses, liveState, statusSummary, type TagState } from './status';
 
 type Overrides = {
   connection?: Partial<DashboardDTO['connection']>;
@@ -92,5 +94,31 @@ describe('statusSummary', () => {
 
   it('counts only Redis when no racing client is connected', () => {
     expect(statusSummary(dashboardStatuses(samples.none)).text).toBe('1/5 OK');
+  });
+});
+
+describe('connectionState', () => {
+  const base: DashboardSnapshot = { dashboard: samples.live, status: 'ready', error: null, receivedAt: 0 };
+
+  it('is null while the snapshot is fresh', () => {
+    expect(connectionState(base)).toBeNull();
+  });
+
+  it('is connecting before the first answer', () => {
+    expect(connectionState({ ...base, dashboard: null, status: 'loading' })).toEqual({ state: 'off', label: 'Connecting' });
+  });
+
+  it('is offline when the server cannot be reached', () => {
+    expect(connectionState({ ...base, status: 'error', error: new Error('offline') })).toEqual({
+      state: 'alert',
+      label: 'Offline',
+    });
+  });
+
+  it('is signed out on a 401', () => {
+    expect(connectionState({ ...base, status: 'error', error: new UnauthorizedError() })).toEqual({
+      state: 'alert',
+      label: 'Signed out',
+    });
   });
 });

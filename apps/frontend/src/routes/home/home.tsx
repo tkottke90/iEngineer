@@ -1,17 +1,17 @@
 import { AppLayout } from '@/components/layout/app-layout';
-import { useDashboard } from '@/dashboard/context';
+import { useDashboard } from '@/services/race-control.service';
 import { Launcher } from './launcher';
 import { PlayerCar } from './player-car';
 import { SessionStrip } from './session-strip';
 
 export function Home() {
-  const dashboard = useDashboard();
+  const snapshot = useDashboard();
 
   return (
-    <AppLayout subHeader={<SessionStrip dashboard={dashboard} />}>
+    <AppLayout subHeader={<SessionStrip snapshot={snapshot} />}>
       <h1 class="sr-only">Home</h1>
       <div class="flex flex-col gap-6">
-        <PlayerCar dashboard={dashboard} />
+        <PlayerCar snapshot={snapshot} />
         <Launcher />
       </div>
     </AppLayout>

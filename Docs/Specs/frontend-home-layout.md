@@ -13,7 +13,8 @@ Home is a starting place: it shows whether live data is arriving and links to th
 
 ## Non-goals
 
-- Connecting to the server's dashboard feed. Home runs on typed sample data; the feed is the next spec.
+- The WebSocket dashboard feed. Home polls `GET /api/v1/dashboard` (section 4); the socket can replace the poll inside the service later.
+- The server's page gate. Signed-out users are sent to sign in by the dev gate and by the API client (section 4); gating pages on the server belongs with serving the built frontend from it.
 - Content for Race Control, Stream Control, Data Explorer, Schedule or Preferences. Their routes render the not-found page inside the shell.
 - Light mode. The theme is dark only.
 
@@ -101,7 +102,7 @@ The repository root holds Preact 10 for the hub, and hoisted packages (`lucide-p
 
 Every page renders `AppLayout`. The sub-header is shown only when `subHeader` is passed.
 
-`app.tsx` nests `LocationProvider` > `DashboardProvider` > `Router`: the provider reads the sample from the query string, and the dashboard state survives route changes.
+`app.tsx` nests `LocationProvider` > `Router`. Components read the dashboard from `useDashboard()` in `services/race-control.service.ts`; its state lives in the service, so it survives route changes.
 
 ### Structure
 
@@ -175,7 +176,7 @@ Arrangement: stacked. The same order on every screen.
 
 ### Sub-header: session identity
 
-Track, session type and car, each with a small uppercase label stacked above its value (at every width), then a Live / Stale / Idle tag derived from the same rule as the Live status tag (off reads "Idle"). Below `md` it shortens to track and session type. With no session it reads "No session".
+Track, session type and car, each with a small uppercase label stacked above its value (at every width), then a Live / Stale / Idle tag derived from the same rule as the Live status tag (off reads "Idle"). Below `md` it shortens to track and session type. With no session it reads "No session". Without a fresh snapshot the tag says why instead: Connecting, Offline or Signed out (`connectionState`), and with no snapshot at all it reads "No data yet".
 
 ### Player car plate
 
@@ -190,16 +191,47 @@ A `.ht-plate` titled "Player car" (plate-title style: uppercase, muted, led by a
 | Live | session present, Live tag on | lime edge, readouts lit |
 | Stale | session present, `telemetry.stale` | red edge, readouts dimmed, a "Stale · 14s" alert tag (age from `liveAgeMs`) in the title row |
 | No session | `session` null | grey edge, "No session. Waiting for a racing client to publish telemetry." |
+| Connecting | no answer yet | grey edge, "Connecting to the server…" |
+| Unreachable | a poll failed, last snapshot known | the last values, red edge, readouts dimmed, a "Server unreachable" alert tag |
+| Unreachable, nothing known | a poll failed, no snapshot yet | red edge, "Can't reach the server. Retrying…" |
+| Sign-in failed | 401 after `?login=failed` | red edge, "Sign-in failed." with a "Try again" link to sign in |
+
+The header shows the five status tags only while the snapshot is fresh; otherwise one tag says Connecting, Offline or Signed out, because the server's last word is not what is true now.
 
 ### Launcher
 
 One `.ht-plate` link per section from `sections.ts`: icon, label, description. The grid is 1 across below `md`, 2 across from `md`, and 4 across from `xl`. A launcher plate's edge turns lime on hover and keyboard focus, and focus also shows the theme's 2px lime outline.
 
-## 4. Sample data
+## 4. Data
 
-`src/dashboard/samples.ts` holds three typed `DashboardDTO` fixtures: `live`, `stale` and `none` (no session, no client, `liveAgeMs` null).
+### Services and models
 
-`src/dashboard/context.tsx` provides `DashboardProvider` and `useDashboard()`. For now the provider returns the fixture named by `?sample=live|stale|none` in the URL, and `live` for a missing or unknown value. Components read only `useDashboard()`, so wiring the live feed later changes this file alone.
+- `src/services/` holds data access: fetch functions for the API, any state they keep, and the hooks components use.
+- `src/models/` holds state as classes with helpers to read and change it.
+
+| File | Role |
+| --- | --- |
+| `services/api.ts` | `apiFetch(path)`: JSON with the session cookie. 401 sends the browser to `/api/v1/auth/login` and throws `UnauthorizedError`; other failures throw `ApiError` with the status. |
+| `services/race-control.service.ts` | `fetchDashboard()` (`GET /api/v1/dashboard`), a shared poller, and `useDashboard()` |
+| `models/dashboard.model.ts` | `DashboardState`: the last good `DashboardDTO`, `loading` / `ready` / `error`, the error, when it arrived; `update`, `fail`, `reset`, `subscribe`. Each change replaces the snapshot object. |
+
+The poller runs while at least one component uses `useDashboard()`. It fetches at once, then 1s after each answer (one request at a time), aborts the request in flight when the last user releases it, keeps polling through failures, and stops on `UnauthorizedError`. A failed poll keeps the last snapshot and marks it `error`.
+
+`src/dashboard/samples.ts` keeps three `DashboardDTO` fixtures (`live`, `stale`, `none`) for tests.
+
+### Signed out
+
+The dashboard routes need a signed-in user. Two places send a signed-out browser to sign in:
+
+- **`apiFetch`**, on any 401: covers a session that expires while a page is open.
+- **The dev gate** (`vite/auth-gate.ts`, dev server only), on page loads. It stands in for a server page gate, which never sees pages Vite serves. For a page request (GET or HEAD, `Accept: text/html`, not `/api`, `/src`, `/node_modules`, `/@…` or a file with an extension) it asks `${API_URL}/api/v1/auth/me` with the browser's cookies:
+  - 401: redirect to `/api/v1/auth/login`;
+  - 2xx: serve the page, passing on any `Set-Cookie` (the server refreshes an expired access token while answering, and with rotating refresh tokens a dropped cookie would sign the user out);
+  - anything else, or no answer (server down, auth not configured): serve the page, warn once in the Vite log, and let the API calls handle it.
+
+Neither redirects when the URL has `?login=failed` (the server's callback after a failed sign-in), so a broken sign-in cannot loop; Home offers "Try again" instead.
+
+For the callback to land back on the Vite dev server, set the OIDC callback URL to the Vite origin (`http://localhost:5173/api/v1/auth/code`); the proxy forwards it to the server, and the session cookies are set on the Vite origin.
 
 ## 5. Files
 
@@ -211,7 +243,9 @@ src/theme-hexagon-tactical.d.ts
 src/sections.ts
 src/dashboard/status.ts
 src/dashboard/samples.ts
-src/dashboard/context.tsx
+src/models/dashboard.model.ts
+src/services/api.ts
+src/services/race-control.service.ts
 src/components/layout/app-layout.tsx
 src/components/layout/header.tsx
 src/components/layout/tab-bar.tsx
@@ -221,6 +255,7 @@ src/routes/home/player-car.tsx
 src/routes/home/launcher.tsx
 src/routes/home/session-strip.tsx
 src/routes/not-found.tsx
+vite/auth-gate.ts
 ```
 
 `src/components/layout.tsx` (the dashed wireframe) and `src/routes/home.tsx` are replaced by the files above.
@@ -233,8 +268,13 @@ Vitest with jsdom, already configured.
 - `status.test.ts`: every cell of the status table, and the summary's count and state.
 - `player-car.test.tsx`: `null` renders "—"; the stale state shows the alert tag with its age; no session shows the waiting message.
 - `launcher.test.tsx`: every section is linked, with its icon rendered.
+- `dashboard.model.test.ts`: the state's transitions, and that each change replaces the snapshot.
+- `api.test.ts`: the body is returned; 401 redirects, except after `?login=failed`; other failures carry their status.
+- `race-control.service.test.ts`: the poller starts on first use, shares one poll, stops and aborts on last release, recovers after a failure, and stops on 401.
+- `player-car.test.tsx` also covers connecting, unreachable with and without a snapshot, and failed sign-in.
+- `vite/auth-gate.test.ts`: which requests are page loads, and the session check's answers (signed in with refreshed cookies, signed out, cannot say).
 
-Check by eye with `npm run dev` at 375px, 800px and 1440px wide, with each of `?sample=live`, `stale` and `none`:
+Check by eye with `npm run dev` against a running server, at 375px, 800px and 1440px wide:
 
 - only the content area scrolls; header, sub-header and tab bar stay put;
 - the tab bar clears the phone's safe area;
