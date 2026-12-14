@@ -6,6 +6,7 @@ import type { NamespacedLogger } from '@tkottke90/logger';
 import type { ChangeReason } from '../analysis-pipeline.js';
 import { createChangeNotifier } from '../change-notifier.js';
 import { OverlayDataFeed } from './data-feed.js';
+import { OverlayMetrics } from './metrics/overlay-metrics.js';
 import { OverlayError } from './files.js';
 import { PreviewStore } from './previews.js';
 import type { OverlayInputs } from './context-builder.js';
@@ -16,8 +17,12 @@ import { OverlayStore } from './store.js';
 export type PoolFactory = (config: PoolConfig) => Pool;
 
 export interface OverlayServiceDeps {
-  /** The live state the overlay context is built from (telemetry, race state, strategy, metrics). */
-  inputs: () => Omit<OverlayInputs, 'dataVersion' | 'now'>;
+  /** The live state the overlay context is built from (telemetry, race state, strategy); metrics come from `metrics`. */
+  inputs: () => Omit<OverlayInputs, 'dataVersion' | 'now' | 'metrics'>;
+  /** The live session, if any. */
+  sessionKey: () => string | null;
+  /** The driver in a car now, or null. */
+  occupant: (carIdx: number) => string | null;
   /** Directories that may hold `assets/wsu.style.css` for the first-run seed. */
   staticRoots: string[];
 }
@@ -36,6 +41,8 @@ export class OverlayService {
   readonly feed: OverlayDataFeed;
   /** Editor preview sessions, in memory only (Docs/Specs/server-overlays-editor.md). */
   readonly previews = new PreviewStore();
+  /** Exposed metrics, evaluated in the background into memory (Docs/Specs/server-overlays-metrics.md). */
+  readonly metrics: OverlayMetrics;
   private readonly pool: Pool;
   private readonly notifier: { notify: (reason: ChangeReason) => void; stop: () => void };
   private loadTimer: ReturnType<typeof setTimeout> | null = null;
@@ -56,8 +63,27 @@ export class OverlayService {
     this.pool.on('error', (err) => this.logger.warn('Overlay pool error', { error: String(err) }));
     this.store = new OverlayStore(this.pool);
     this.assets = loadOverlayAssets();
-    this.feed = new OverlayDataFeed(deps.inputs);
+    this.feed = new OverlayDataFeed(() => ({ ...deps.inputs(), metrics: this.metrics.input(deps.occupant) }));
     this.notifier = createChangeNotifier(() => this.feed.bump());
+    // Reads the same standings the overlay context holds, and redraws live overlays as soon as a rebuild lands.
+    this.metrics = new OverlayMetrics(
+      connectionString,
+      logger,
+      {
+        sessionKey: deps.sessionKey,
+        occupant: deps.occupant,
+        aliases: () => {
+          const ctx = this.feed.current().context;
+          return {
+            standings: ctx.standings,
+            playerIdx: ctx.player?.carIdx ?? null,
+            cameraIdx: ctx.camera.driver?.carIdx ?? null
+          };
+        },
+        bump: () => this.feed.bump()
+      },
+      factory
+    );
   }
 
   /** The store, once it has loaded; the editor's guard (503 until then). */
@@ -68,14 +94,19 @@ export class OverlayService {
     return this.store;
   }
 
-  /** A pipeline change; versions the data feed, coalesced. */
+  /** A pipeline change; versions the data feed, coalesced, and may schedule a metrics rebuild. */
   notify(reason: ChangeReason): void {
     this.notifier.notify(reason);
+    this.metrics.notify(reason);
   }
 
-  /** Loads the store into memory, retrying with backoff while PostgreSQL is down, then seeds a first-run overlay. */
+  /**
+   * Starts the metrics refresher, then loads the store into memory, retrying with backoff while PostgreSQL is down, and
+   * seeds a first-run overlay.
+   */
   async start(attempt = 0): Promise<void> {
     if (this.stopped) return;
+    if (attempt === 0) this.metrics.start();
     try {
       await this.store.load();
     } catch (err) {
@@ -95,6 +126,7 @@ export class OverlayService {
     if (this.loadTimer) clearTimeout(this.loadTimer);
     this.loadTimer = null;
     this.notifier.stop();
+    await this.metrics.stop();
     await this.pool.end().catch(() => {});
   }
 

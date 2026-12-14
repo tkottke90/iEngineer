@@ -2,6 +2,7 @@
 import type { OverlayContext } from '@iracing-engineer/types';
 import { buildOverlayContext, type OverlayInputs } from './context-builder.js';
 import { sampleContext } from './sample.js';
+import type { ExposedMetric } from './metrics/types.js';
 
 export interface FeedResponse {
   /** null when the client is already at the current version (→ 204). */
@@ -48,12 +49,16 @@ export class OverlayDataFeed {
   }
 }
 
-/** Sample feed: a new version every second so previews animate. */
-export function readSample(since: number | null, now = Date.now()): FeedResponse {
+/** Sample feed: a new version every second so previews animate; `exposed` gets a sample value each. */
+export function readSample(
+  since: number | null,
+  now = Date.now(),
+  exposed: readonly ExposedMetric[] = [],
+): FeedResponse {
   const tick = Math.floor(now / 1000);
   if (since !== null && since === tick) return { body: null, dataVersion: tick };
   return {
-    body: JSON.stringify({ dataVersion: tick, data: sampleContext(tick, now) }),
+    body: JSON.stringify({ dataVersion: tick, data: sampleContext(tick, now, exposed) }),
     dataVersion: tick,
   };
 }

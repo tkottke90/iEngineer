@@ -125,7 +125,10 @@ async function preview(req: Request, input: PreviewInput, previewId?: string): P
   const session = req.app.overlays.previews.put(input, previewId);
   let error: RenderErrorInfo | null = null;
   try {
-    await req.app.overlays.renderer.render(servedFromPreview(session, bundle, style).source, sampleContext(0));
+    await req.app.overlays.renderer.render(
+      servedFromPreview(session, bundle, style).source,
+      sampleContext(0, Date.now(), req.app.overlays.metrics.exposed())
+    );
   } catch (err) {
     if (!isRenderError(err)) throw err;
     error = err.info;

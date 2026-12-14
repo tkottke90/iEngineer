@@ -272,7 +272,7 @@ describe('OverlayStore (PostgreSQL)', function () {
       new OverlayService(
         DATABASE_URL!,
         silent,
-        { inputs: () => ({}) as never, staticRoots: [] },
+        { inputs: () => ({}) as never, sessionKey: () => null, occupant: () => null, staticRoots: [] },
         () =>
           ({
             on() {},
