@@ -5,6 +5,7 @@ import type { LiveSnapshot } from '@/models/live-state.model';
 import { useRaceEvents } from '@/services/race-control.service';
 import { cn } from '@/utilities/cn';
 import { formatLapTime, UNKNOWN } from './driver-view.utils';
+import { PitPlan } from './pit-plan';
 import {
   aroundUs,
   CHIPS,
@@ -57,10 +58,26 @@ export function SpotterView({ race, dashboard }: SpotterViewProps) {
   const multiClass = data.hero !== null && hasMultipleClasses(data);
 
   return (
-    <div class={cn('flex flex-col gap-4 md:gap-6', dim && 'opacity-60')} data-dim={dim || undefined}>
-      <TrackStrip race={data} />
-      <TroubleLine cars={troubleCars(data)} />
-      <div class="grid grid-cols-1 gap-4 md:grid-cols-[1fr_1.3fr] md:gap-6">
+    <div
+      class={cn(
+        'flex flex-col gap-4 md:gap-6',
+        // From lg: the Pit plan is a full-height third column; the rest fill columns 1–2 in order.
+        'lg:grid lg:grid-cols-[1fr_1.3fr_minmax(18rem,0.95fr)] lg:grid-rows-[auto_auto_1fr]',
+        dim && 'opacity-60',
+      )}
+      data-dim={dim || undefined}
+    >
+      {/* self-start: the track keeps its own height however tall the Pit plan beside it is. */}
+      <div class="flex flex-col gap-4 lg:col-span-2 lg:self-start">
+        <TrackStrip race={data} />
+        <TroubleLine cars={troubleCars(data)} />
+      </div>
+      <PitPlan
+        race={data}
+        strategy={dashboard.data?.strategy ?? null}
+        class="lg:col-start-3 lg:row-span-3 lg:row-start-1"
+      />
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-[1fr_1.3fr] md:gap-6 lg:contents">
         <AroundUs rows={aroundUs(data)} hero={data.hero} />
         <Standings
           rows={standings(data, multiClass ? scope : 'all')}
@@ -68,7 +85,7 @@ export function SpotterView({ race, dashboard }: SpotterViewProps) {
           onScope={setScope}
         />
       </div>
-      <EventFeed race={data} scope={multiClass ? scope : 'all'} />
+      <EventFeed race={data} scope={multiClass ? scope : 'all'} class="lg:col-span-2" />
     </div>
   );
 }
@@ -212,10 +229,10 @@ function Standings({
             <th class="px-2 py-1 font-semibold">Pos</th>
             <th class="px-2 py-1 font-semibold">Car</th>
             <th class="px-2 py-1 text-right font-semibold">Gap</th>
-            <th class="hidden px-2 py-1 text-right font-semibold md:table-cell">Int</th>
-            <th class="hidden px-2 py-1 text-right font-semibold md:table-cell">Last</th>
-            <th class="hidden px-2 py-1 text-right font-semibold md:table-cell">Best</th>
-            <th class="hidden px-2 py-1 text-right font-semibold md:table-cell">Pits</th>
+            <th class="hidden px-2 py-1 text-right font-semibold xl:table-cell">Int</th>
+            <th class="hidden px-2 py-1 text-right font-semibold xl:table-cell">Last</th>
+            <th class="hidden px-2 py-1 text-right font-semibold xl:table-cell">Best</th>
+            <th class="hidden px-2 py-1 text-right font-semibold xl:table-cell">Pits</th>
             <th class="px-2 py-1 text-right font-semibold">
               <span class="sr-only">Status</span>
             </th>
@@ -238,12 +255,12 @@ function Standings({
                 <span class={cn(!row.isUs && 'text-text-muted')}>{row.car.driverName}</span>
               </td>
               <td class="px-2 py-1 text-right tabular-nums">{row.gap}</td>
-              <td class="hidden px-2 py-1 text-right tabular-nums md:table-cell">{row.interval}</td>
-              <td class="hidden px-2 py-1 text-right tabular-nums md:table-cell">{formatLapTime(row.car.lastLapTime)}</td>
-              <td class={cn('hidden px-2 py-1 text-right tabular-nums md:table-cell', row.fastest && 'text-brand-500')}>
+              <td class="hidden px-2 py-1 text-right tabular-nums xl:table-cell">{row.interval}</td>
+              <td class="hidden px-2 py-1 text-right tabular-nums xl:table-cell">{formatLapTime(row.car.lastLapTime)}</td>
+              <td class={cn('hidden px-2 py-1 text-right tabular-nums xl:table-cell', row.fastest && 'text-brand-500')}>
                 {formatLapTime(row.car.bestLapTime)}
               </td>
-              <td class="hidden px-2 py-1 text-right tabular-nums md:table-cell">{row.car.pitStops}</td>
+              <td class="hidden px-2 py-1 text-right tabular-nums xl:table-cell">{row.car.pitStops}</td>
               <td class="px-2 py-1 text-right">
                 <StatusCell car={row.car} />
               </td>
@@ -311,7 +328,7 @@ const TONE_CLASS: Record<EventTone, string> = {
 };
 
 /** What happened, newest first: the session's recent race events, filtered by chips and the standings' scope. */
-function EventFeed({ race, scope }: { race: RaceState; scope: StandingsScope }) {
+function EventFeed({ race, scope, class: className }: { race: RaceState; scope: StandingsScope; class?: string }) {
   const { log, connected } = useRaceEvents();
   const [chips, setChips] = useState(readChips);
 
@@ -328,6 +345,7 @@ function EventFeed({ race, scope }: { race: RaceState; scope: StandingsScope }) 
   return (
     <Plate
       title="Events"
+      class={className}
       action={
         <div role="group" aria-label="Event filters" class="flex flex-wrap gap-1.5">
           {CHIPS.map((chip) => (
