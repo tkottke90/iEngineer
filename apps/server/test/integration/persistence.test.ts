@@ -30,6 +30,7 @@ import { contractFromJson } from '@prisma/orm-postgres/static';
 import type { Contract } from '../../src/prisma/contract.d.js';
 import type { Db } from '../../src/prisma/db.js';
 import { RaceEventsDao } from '../../src/dao/race-events.dao.js';
+import { FuelSettingsDao } from '../../src/dao/fuel-settings.dao.js';
 import { createSessionsRouter } from '../../src/handlers/sessions.js';
 import { callRouter, passUser } from '../helpers/router-harness.js';
 import type { PersistRecord } from '../../src/types/persist-records.js';
@@ -548,6 +549,22 @@ describe('PostgreSQL persistence', function () {
     expect(first.events).to.have.length(3);
     expect(rest.events.map((e) => e.type)).to.deep.equal(['hero:status_change']);
     expect(rest.next).to.equal(null);
+
+    await db.runtime().close();
+  });
+
+  it(`should store and replace fuel settings per car and track ${TestTypes.EXTERNAL}`, async () => {
+    const db = postgres({ contract: contractFromJson<Contract>(contractJson), url: DATABASE_URL! }) as unknown as Db;
+    const dao = FuelSettingsDao.createInstance(db);
+
+    expect(await dao.get('Dallara P217 LMP2', 'daytona 2011 road')).to.equal(null);
+    await dao.upsert('Dallara P217 LMP2', 'daytona 2011 road', { fuelPerLap: 2.41, stopFill: null }, 'Jane Racer');
+    await dao.upsert('Dallara P217 LMP2', 'spa 2024 gp', { fuelPerLap: 3.1, stopFill: 60 }, null);
+    const replaced = await dao.upsert('Dallara P217 LMP2', 'daytona 2011 road', { fuelPerLap: 2.5, stopFill: 50 }, 'Sam');
+
+    expect(replaced).to.deep.include({ fuelPerLap: 2.5, stopFill: 50, updatedBy: 'Sam' });
+    expect(await dao.get('Dallara P217 LMP2', 'daytona 2011 road')).to.deep.include({ fuelPerLap: 2.5, stopFill: 50 });
+    expect(await dao.get('Dallara P217 LMP2', 'spa 2024 gp')).to.deep.include({ fuelPerLap: 3.1, stopFill: 60 });
 
     await db.runtime().close();
   });

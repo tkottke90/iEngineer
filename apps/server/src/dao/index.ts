@@ -2,11 +2,13 @@ import { Application } from 'express';
 import type { Db } from '../prisma/db.js';
 import { UserDao } from './users.dao.js';
 import { RaceEventsDao } from './race-events.dao.js';
+import { FuelSettingsDao } from './fuel-settings.dao.js';
 
 export function DaoList(db: Db) {
   return {
     users: UserDao.createInstance(db),
     raceEvents: RaceEventsDao.createInstance(db),
+    fuelSettings: FuelSettingsDao.createInstance(db),
   } as const;
 }
 

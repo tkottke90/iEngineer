@@ -8,13 +8,14 @@ import {
   stub,
   useFakeTimers,
   type SinonFakeTimers,
+  type SinonStub,
   type SinonSpy,
   type SinonStubbedInstance,
 } from 'sinon';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import { TestTypes } from '../../test/helpers/test-types.js';
 import { fakeRedis } from '../../test/helpers/fake-redis.js';
-import { AnalysisPipeline, type ChangeReason } from './analysis-pipeline.js';
+import { AnalysisPipeline, type AnalysisPipelineDeps, type ChangeReason } from './analysis-pipeline.js';
 import { TelemetryIngest } from './telemetry-ingest.js';
 import { TelemetryStore } from './telemetry-store.js';
 import { RaceState } from './race-state.js';
@@ -80,7 +81,7 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
   let notified: ChangeReason[];
   let pipeline: AnalysisPipeline;
 
-  function build(store: CheckpointStore = checkpoints): AnalysisPipeline {
+  function build(store: CheckpointStore = checkpoints, extra: Partial<AnalysisPipelineDeps> = {}): AnalysisPipeline {
     telemetry = new TelemetryStore();
     race = new RaceState();
     const built = new AnalysisPipeline({
@@ -91,6 +92,7 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       checkpoints: store,
       logger,
       persist,
+      ...extra,
     });
     built.onChange((reason) => notified.push(reason));
     return built;
@@ -934,6 +936,19 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       );
     });
 
+    it(`should publish no hero:fuel_critical from an estimated fuel level ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(sessionEvent());
+      const real = pipeline.strategy.snapshot.bind(pipeline.strategy);
+      stub(pipeline.strategy, 'snapshot').callsFake((now?: number) => {
+        const snap = real(now);
+        return { ...snap, fuel: { ...snap.fuel, source: 'estimated', lapsOfFuel: 0.5 } };
+      });
+
+      await drive(3);
+
+      assert.neverCalledWith(events.publish, match({ type: 'hero:fuel_critical' }));
+    });
+
     it(`should publish no hero:fuel_critical when plenty of fuel is left ${TestTypes.ORCHESTRATION}`, async () => {
       await pipeline.sessionEvent(sessionEvent());
 
@@ -961,4 +976,63 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       expect(lapsOf().length).to.be.greaterThanOrEqual(2);
     });
   });
+
+  describe('fuel settings', () => {
+    const MX5 = { fuelPerLap: 2.2, stopFill: null };
+    let get: SinonStub;
+    let load: SinonStub;
+    let changeListener: ((car: string, track: string, s: { fuelPerLap: number | null; stopFill: number | null }) => void) | undefined;
+    let setFuelSettings: SinonStub;
+
+    beforeEach(() => {
+      get = stub().returns({ fuelPerLap: 2, stopFill: null });
+      load = stub().resolves(MX5);
+      const onChange = stub().callsFake((l: typeof changeListener) => {
+        changeListener = l;
+        return () => {};
+      });
+      pipeline = build(checkpoints, { fuelSettings: { get, load, onChange } });
+      setFuelSettings = stub(pipeline.strategy, 'setFuelSettings');
+    });
+
+    it(`should give the strategy the cached setting, then the stored one, for the session's car and track ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(sessionEvent());
+      await Promise.resolve();
+
+      assert.calledWith(get, 'MX-5', 'Okayama');
+      assert.calledWith(load, 'MX-5', 'Okayama');
+      expect(setFuelSettings.args.map(([s]) => s)).to.deep.equal([{ fuelPerLap: 2, stopFill: null }, MX5]);
+    });
+
+    it(`should not read the setting again for another event of the same car and track ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(sessionEvent());
+      await pipeline.sessionEvent(sessionEvent({ ts: 2000 }));
+      assert.calledOnce(load);
+    });
+
+    it(`should clear the setting when a session's car name is empty ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(sessionEvent());
+      await Promise.resolve();
+      setFuelSettings.resetHistory();
+      load.resetHistory();
+      await pipeline.sessionEvent(sessionEvent({ ts: 2000, player_car_name: '' }));
+      assert.calledOnceWithExactly(setFuelSettings, null);
+      assert.notCalled(load);
+    });
+
+    it(`should apply a saved setting for the session's car and track at once ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(sessionEvent());
+      setFuelSettings.resetHistory();
+      changeListener!('MX-5', 'Okayama', { fuelPerLap: 2.6, stopFill: 30 });
+      assert.calledOnceWithExactly(setFuelSettings, { fuelPerLap: 2.6, stopFill: 30 });
+    });
+
+    it(`should ignore a saved setting for another car or track ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(sessionEvent());
+      setFuelSettings.resetHistory();
+      changeListener!('MX-5', 'Spa', { fuelPerLap: 2.6, stopFill: null });
+      assert.notCalled(setFuelSettings);
+    });
+  });
 });
+

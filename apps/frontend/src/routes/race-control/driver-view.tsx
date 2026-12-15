@@ -86,13 +86,15 @@ export function HeroRow({ hero, strategy, dim }: { hero: Hero; strategy: Strateg
     const level = strategy.value?.fuel.level ?? hero.value?.fuelLevel ?? null;
     return level === null ? UNKNOWN : level.toFixed(1);
   });
+  // An estimate (no in-car fuel) is labelled (Docs/Specs/pit-plan-fuel-estimate.md).
+  const estimated = useComputed(() => strategy.value?.fuel.source === 'estimated');
   const perLap = useComputed(() => {
     const avg = strategy.value?.fuel.perLapAverage ?? null;
-    return `L${avg === null ? '' : ` · ${avg.toFixed(2)}/lap`}`;
+    return `L${estimated.value ? ' est.' : ''}${avg === null ? '' : ` · ${avg.toFixed(2)}/lap`}`;
   });
   const pitValue = useComputed(() => pitIn(strategy.value).value);
   const pitTone = useComputed(() => pitIn(strategy.value).tone ?? undefined);
-  const pitUnit = useComputed(() => pitIn(strategy.value).unit);
+  const pitUnit = useComputed(() => `${pitIn(strategy.value).unit}${estimated.value ? ' · est.' : ''}`);
 
   return (
     <div class="grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-6">

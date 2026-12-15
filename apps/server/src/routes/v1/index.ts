@@ -5,6 +5,7 @@ import { DashboardRouter } from '../../handlers/dashboard.js';
 import { createMetricsRouter } from '../../handlers/metrics.js';
 import { createExplorerRouter } from '../../handlers/explorer.js';
 import { createSessionsRouter } from '../../handlers/sessions.js';
+import { createFuelSettingsRouter } from '../../handlers/fuel-settings.js';
 import { createOverlayEditorRouter, createStyleEditorRouter } from '../../handlers/overlay-editor.js';
 import { createUploadMiddleware } from '../../handlers/overlay-upload.js';
 import { requireUser } from '../../middleware/auth.js';
@@ -22,6 +23,8 @@ v1_Router.use('/metrics', createMetricsRouter({ requireUser }));
 v1_Router.use('/explorer', createExplorerRouter({ requireUser }));
 // A session's race event history: signed-in users only.
 v1_Router.use('/sessions', createSessionsRouter({ requireUser }));
+// Fuel settings per car and track, for the estimate without in-car fuel: signed-in users only.
+v1_Router.use('/fuel-settings', createFuelSettingsRouter({ requireUser }));
 // The overlay and style editor: signed-in users only (Docs/Specs/server-overlays-editor.md).
 const upload = createUploadMiddleware();
 v1_Router.use('/overlays', createOverlayEditorRouter({ requireUser, upload }));

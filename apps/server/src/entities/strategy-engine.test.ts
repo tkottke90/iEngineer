@@ -679,4 +679,194 @@ describe('StrategyEngine', () => {
     expect(engine.fuelModel.referenceLapTime()!).to.be.closeTo(120, 0.2);
     expect(engine.fuelModel.getSnapshot().burnRatePerLap).to.be.closeTo(3, 0.05);
   });
+
+  // Docs/Specs/pit-plan-fuel-estimate.md: the client's driver is out of the car, so only the field arrays arrive.
+  describe('estimate without in-car fuel', () => {
+    /** A lean frame pair: our car (index 0) at `lap`, no fuel, no player lap or pit road. */
+    const lean = (
+      ts: number,
+      lap: number,
+      p: { onPit?: boolean; lastLapTime?: number; timeRemain?: number; flags?: number } = {},
+    ): void => {
+      engine.onLive(
+        liveFrame({ ts, sessionTime: ts / 1000, lapCompleted: null, onPitRoad: null, sessionFlags: p.flags ?? 0 }),
+        ts,
+      );
+      engine.onSession(
+        sessionFrame({
+          ts,
+          carIdxLapCompleted: [lap],
+          carIdxOnPitRoad: [p.onPit ?? false],
+          carIdxLastLapTime: [p.lastLapTime ?? 100],
+          sessionTimeRemain: p.timeRemain ?? null,
+        }),
+        ts,
+      );
+    };
+    /** Laps `from`..`to` in turn, one frame each, 100 s apart. */
+    const laps_ = (from: number, to: number, p: Parameters<typeof lean>[2] = {}): void => {
+      for (let lap = from; lap <= to; lap++) lean(lap * 100_000, lap, p);
+    };
+
+    beforeEach(() => {
+      engine = build({ liveGapMs: GAP_OFF, sessionGapMs: GAP_OFF });
+      // As the pipeline does from the session event.
+      engine.setTankCapacity(75, 0);
+      engine.setPlayerCarIdx(0);
+    });
+
+    it(`should count down from a full tank at the start with the set fuel per lap ${TestTypes.UNIT}`, () => {
+      engine.setFuelSettings({ fuelPerLap: 2.5, stopFill: null });
+      laps_(0, 4);
+      expect(engine.snapshot().fuel).to.deep.include({
+        source: 'estimated',
+        perLapSource: 'configured',
+        anchor: { kind: 'start', lap: 0, litres: 75 },
+        level: 65,
+        perLapAverage: 2.5,
+        lapsOfFuel: 26,
+      });
+    });
+
+    it(`should not assume a full tank at the start once the car has run longer than a tank lasts ${TestTypes.UNIT}`, () => {
+      engine.setFuelSettings({ fuelPerLap: 2.5, stopFill: null });
+      laps_(40, 41);
+      const snap = engine.snapshot();
+      expect(snap.fuel).to.include({ source: 'none', level: null });
+      expect(snap.pit.recommendation.missing).to.include('fuel level');
+    });
+
+    it(`should report no estimate and ask for fuel per lap when none is measured or set ${TestTypes.UNIT}`, () => {
+      laps_(0, 3);
+      const snap = engine.snapshot();
+      expect(snap.fuel).to.include({ source: 'none', perLapSource: null, level: null });
+      expect(snap.pit.recommendation.missing.join(' ')).to.contain('set it for this car and track');
+    });
+
+    it(`should anchor on a full tank where the car left pit road ${TestTypes.UNIT}`, () => {
+      engine.setFuelSettings({ fuelPerLap: 2.5, stopFill: null });
+      laps_(30, 30, { onPit: true });
+      laps_(31, 35);
+      expect(engine.snapshot().fuel).to.deep.include({
+        source: 'estimated',
+        anchor: { kind: 'stop', lap: 31, litres: 75 },
+        level: 65,
+      });
+    });
+
+    it(`should anchor a stop on the set fill instead of a full tank ${TestTypes.UNIT}`, () => {
+      engine.setFuelSettings({ fuelPerLap: 2.5, stopFill: 50 });
+      laps_(30, 30, { onPit: true });
+      laps_(31, 31);
+      expect(engine.snapshot().fuel.anchor).to.deep.equal({ kind: 'stop', lap: 31, litres: 50 });
+    });
+
+    it(`should cap a set fill at the tank ${TestTypes.UNIT}`, () => {
+      engine.setFuelSettings({ fuelPerLap: 2.5, stopFill: 100 });
+      laps_(30, 30, { onPit: true });
+      laps_(31, 31);
+      expect(engine.snapshot().fuel.anchor).to.deep.equal({ kind: 'stop', lap: 31, litres: 75 });
+    });
+
+    it(`should count down from the last in-car reading ${TestTypes.UNIT}`, () => {
+      engine.setFuelSettings({ fuelPerLap: 2, stopFill: null });
+      tick(engine, 1_000_000, { lapCompleted: 10 }, { fuelLevel: 40, carIdxLapCompleted: [10] });
+      laps_(11, 13);
+      expect(engine.snapshot().fuel).to.deep.include({
+        source: 'estimated',
+        anchor: { kind: 'reading', lap: 10, litres: 40 },
+        level: 34,
+      });
+    });
+
+    it(`should anchor a reading on the lap of the frame it came in, though the live frame still shows the lap before ${TestTypes.UNIT}`, () => {
+      engine.setFuelSettings({ fuelPerLap: 2.5, stopFill: null });
+      engine.onLive(liveFrame({ ts: 1_000_000, lapCompleted: 9 }), 1_000_000);
+      engine.onSession(sessionFrame({ ts: 1_000_000, fuelLevel: 30, carIdxLapCompleted: [10] }), 1_000_000);
+      expect(engine.snapshot().fuel.anchor).to.deep.equal({ kind: 'reading', lap: 10, litres: 30 });
+    });
+
+    it(`should anchor on the first reading of a lap, the fuel at the line ${TestTypes.UNIT}`, () => {
+      engine.setFuelSettings({ fuelPerLap: 2.5, stopFill: null });
+      tick(engine, 1_000_000, { lapCompleted: 10 }, { fuelLevel: 40, carIdxLapCompleted: [10] });
+      tick(engine, 1_050_000, { lapCompleted: 10 }, { fuelLevel: 38.8, carIdxLapCompleted: [10] });
+      laps_(11, 11);
+      expect(engine.snapshot().fuel).to.deep.include({ anchor: { kind: 'reading', lap: 10, litres: 40 }, level: 37.5 });
+    });
+
+    it(`should anchor again on a reading that went up within the lap ${TestTypes.UNIT}`, () => {
+      engine.setFuelSettings({ fuelPerLap: 2.5, stopFill: null });
+      tick(engine, 1_000_000, { lapCompleted: 10 }, { fuelLevel: 5, carIdxLapCompleted: [10] });
+      tick(engine, 1_050_000, { lapCompleted: 10 }, { fuelLevel: 60, carIdxLapCompleted: [10] });
+      expect(engine.snapshot().fuel.anchor).to.deep.equal({ kind: 'reading', lap: 10, litres: 60 });
+    });
+
+    it(`should let a real reading after a stop replace the assumed fill ${TestTypes.UNIT}`, () => {
+      engine.setFuelSettings({ fuelPerLap: 2, stopFill: null });
+      laps_(30, 30, { onPit: true });
+      laps_(31, 31);
+      tick(engine, 3_150_000, { lapCompleted: 31 }, { fuelLevel: 60, carIdxLapCompleted: [31] });
+      expect(engine.snapshot().fuel).to.deep.include({
+        source: 'live',
+        anchor: { kind: 'reading', lap: 31, litres: 60 },
+        level: 60,
+      });
+    });
+
+    it(`should prefer fuel per lap measured this session to the set one ${TestTypes.UNIT}`, () => {
+      engine.setFuelSettings({ fuelPerLap: 9, stopFill: null });
+      simulate(engine, green(4, 90, 2.5), { startFuel: 60 });
+      const fuel = engine.snapshot().fuel;
+      expect(fuel.source).to.equal('live');
+      expect(fuel.perLapSource).to.equal('measured');
+      expect(fuel.perLapAverage!).to.be.closeTo(2.5, 0.01);
+    });
+
+    it(`should never estimate below empty ${TestTypes.UNIT}`, () => {
+      engine.setFuelSettings({ fuelPerLap: 2.5, stopFill: null });
+      laps_(30, 30, { onPit: true });
+      laps_(31, 31);
+      laps_(70, 70);
+      expect(engine.snapshot().fuel.level).to.equal(0);
+    });
+
+    it(`should go back to the live reading when in-car fuel returns ${TestTypes.UNIT}`, () => {
+      engine.setFuelSettings({ fuelPerLap: 2.5, stopFill: null });
+      laps_(0, 4);
+      tick(engine, 500_000, { lapCompleted: 5 }, { fuelLevel: 63, carIdxLapCompleted: [5] });
+      expect(engine.snapshot().fuel).to.include({ source: 'live', level: 63 });
+    });
+
+    it(`should estimate race laps in a timed race from our green laps in the field ${TestTypes.UNIT}`, () => {
+      engine.setFuelSettings({ fuelPerLap: 2.5, stopFill: null });
+      laps_(0, 3, { lastLapTime: 100 });
+      lean(400_000, 4, { onPit: true, lastLapTime: 150 });
+      lean(500_000, 5, { lastLapTime: 160 });
+      lean(600_000, 6, { lastLapTime: 100, timeRemain: 1000 });
+      const fuel = engine.snapshot().fuel;
+      expect(fuel).to.include({ raceLapsRemaining: 10, raceLapsEstimated: true });
+    });
+
+    it(`should leave caution laps out of the field pace ${TestTypes.UNIT}`, () => {
+      engine.setFuelSettings({ fuelPerLap: 2.5, stopFill: null });
+      laps_(0, 2, { lastLapTime: 100 });
+      laps_(3, 4, { lastLapTime: 200, flags: SessionFlags.caution });
+      lean(500_000, 5, { lastLapTime: 100, timeRemain: 1000 });
+      expect(engine.snapshot().fuel.raceLapsRemaining).to.equal(10);
+    });
+
+    it(`should spell out the estimate in the recommendation's assumptions ${TestTypes.UNIT}`, () => {
+      engine.setFuelSettings({ fuelPerLap: 2.5, stopFill: null });
+      laps_(30, 30, { onPit: true });
+      laps_(31, 34);
+      lean(3_500_000, 35, { timeRemain: 3600 });
+      const rec = engine.snapshot().pit.recommendation;
+      expect(rec.missing).to.deep.equal([]);
+      expect(rec.assumptions).to.include(
+        'Fuel estimated: full tank (75 L) at the stop on lap 31, 4 laps × 2.50 L/lap (set)',
+      );
+      expect(rec.assumptions).to.include('Fuel per lap 2.50 L — set for this car and track');
+    });
+  });
 });
+

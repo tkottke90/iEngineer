@@ -25,7 +25,7 @@ The feed uses hono-preact realtime: a `route.liveLoader` subscribed to the `dash
 | `connection` | Hub Redis readiness, iRacing connection (from `iracing:events:connection`), the Tauri clients' presence (`clients`, empty when none), and persistence health (`healthy`, `queued`, `dropped`, `lastError`) |
 | `session` | Session key, track, session type, car, driver, phase, laps or time remaining. `null` when there is no active session. |
 | `telemetry` | Current hero values plus `liveAgeMs` / `sessionAgeMs` and `stale` (live data older than 2 s, or none) |
-| `strategy` | The `StrategySnapshot` from the hub analysis: laps, lap stats, fuel analysis, pit recommendation with assumptions and missing inputs, service state and last stop |
+| `strategy` | The `StrategySnapshot` from the hub analysis: laps, lap stats, fuel analysis, pit recommendation with assumptions and missing inputs, service state and last stop. In `apps/server`, `fuel` says where its figures come from (below). |
 | `camera` | `available` with a `reason`, the session's camera groups, the car list (pace car and spectators excluded, ordered by position), `clients` (each racing client as a camera target: `available` with a `reason`, `inCar`, and `current`, the selection from that client's own live `Cam*` values), and the last command result |
 
 ### Freshness and degraded states
@@ -61,6 +61,27 @@ Files in `apps/hub-server/public/` (`/assets/*`, `/favicon.svg`) are copied to `
   - There is no `camera:status` broadcast: camera changes push the dashboard, whose `camera` panel carries presences and the last command.
   - Switching the camera is the `camera:set` socket event (signed-in only). It replies with a `CameraActionResult` and uses the same outcomes as the hub's `switchCamera` action.
   - `camera:current` answers one socket with the presences and last command.
+
+## Fuel without in-car data (`apps/server`)
+
+When the client's driver is out of the car (a team race) the client publishes no `FuelLevel` or pit menu, and `apps/server` estimates the fuel (design: `Docs/Specs/pit-plan-fuel-estimate.md`). `strategy.fuel` carries the provenance:
+
+| Field | Values |
+| --- | --- |
+| `source` | `live` (an in-car reading now), `estimated` (counted down from `anchor` at `perLapAverage`), `none` (neither: `pit.recommendation.missing` says what is needed) |
+| `perLapSource` | `measured` (green laps this session), `configured` (the car and track setting), `null` |
+| `anchor` | `{ kind: 'reading' \| 'stop' \| 'start', lap, litres }`: the first reading of a lap, a stop's assumed fill (full tank or the setting), or a full tank at lap 0; `null` when none |
+
+- With `source: estimated`, `level`, `lapsOfFuel`, `perLapAverage` and the recommendation are estimates; the recommendation's first assumption spells the estimate out. `pit.service` is all null without in-car data.
+- `hero:fuel_critical` is published only from a measured level.
+- The hub (`apps/hub-server`) reports `source` `live` or `none` and no anchor: it does not estimate.
+
+Fuel settings, per car and track (signed-in users only):
+
+| Route | Behaviour |
+| --- | --- |
+| `GET /api/v1/fuel-settings/current` | `FuelSettingsDTO` `{ carName, trackName, fuelPerLap, stopFill }` for the current session's car (`player_car_name`) and track (`track_name`); values null when unset (`stopFill` null = a full tank). 409 with no session. |
+| `PUT /api/v1/fuel-settings/current` | Body `{ fuelPerLap: number \| null, stopFill: number \| null }`, litres. 400 when a value is not above 0 or is more than the tank; 409 with no session; 503 when PostgreSQL cannot take the write; 200 with the saved DTO. The strategy uses a saved setting at once. |
 
 ## Race state feed (`apps/server`)
 

@@ -11,6 +11,19 @@ const feed = vi.hoisted(() => ({
   log: { sessionId: 's1' as string | null, events: [] as RaceEvent[] },
   connected: true,
 }));
+// The Pit plan reads the car and track's fuel setting; these tests are about the rest of the view.
+vi.mock('@/services/fuel-settings.service', async () => {
+  const { signal } = await import('@preact/signals');
+  return {
+    useFuelSettings: () => ({
+      settings: signal(null),
+      saving: signal(false),
+      error: signal(null),
+      reload: async () => {},
+      save: async () => true,
+    }),
+  };
+});
 vi.mock('@/services/race-control.service', async () => {
   const { signal } = await import('@preact/signals');
   return { useRaceEvents: () => ({ log: signal({ ...feed.log }), connected: signal(feed.connected) }) };
