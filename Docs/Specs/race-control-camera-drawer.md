@@ -38,7 +38,7 @@ The server already has everything: the dashboard feed's `camera` panel (availabi
 
 Changed 2026-12-15 (`feat/camera-drawer-hls`, design in `Docs/Specs/camera-drawer-hls.md`): the stream is HLS, played in a video instead of a frame.
 
-- Configured: the saved URL in a 16:9 `HlsPlayer` (muted, autoplaying, with controls for sound and fullscreen; a status line while connecting or retrying), and a ⚙ button to change or remove it.
+- Configured: the saved URL in a 16:9 `HlsPlayer` (muted, autoplaying, with controls for sound and fullscreen; a status line while connecting or retrying). Under it, a `● Live` / `Go to live` button that jumps back to the live edge, and a ⚙ button to change or remove the stream.
 - Not configured: a "Set up a stream" prompt that opens a one-field form. Only `http:` and `https:` URLs are accepted; anything else shows "Enter an http or https URL". The hint: "An HLS stream URL (.m3u8), kept in this browser."
 - Kept in this browser (`iengineer.camera.stream-url`). Closing the drawer unmounts the player, which stops the download.
 - The stream works whether or not the camera can be switched.

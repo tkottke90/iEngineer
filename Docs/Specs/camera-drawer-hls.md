@@ -20,9 +20,9 @@ The user's stream server (`stream.tdkottke.com`, nginx-style HLS) serves a live 
 ## 1. The player
 
 - `HlsPlayer({ url })` (`apps/frontend/src/routes/race-control/hls-player.tsx`) replaces the frame in the drawer's stream section: `<video muted autoplay playsinline controls>` in the same 16:9 box. The controls give unmute and fullscreen.
-- How it plays:
-  - Native HLS (`video.canPlayType('application/vnd.apple.mpegurl')`, e.g. Safari): `video.src = url`; hls.js is never loaded.
-  - Otherwise `hls.js/dist/hls.light.mjs` is loaded with a dynamic `import()` (its own chunk); when `Hls.isSupported()`, an `Hls` is created, `loadSource(url)`, `attachMedia(video)`.
+- How it plays (order changed during the build, see Deviations):
+  - Where Media Source exists (`MediaSource`, or `ManagedMediaSource` on iOS 17.1+): `hls.js/light` is loaded with a dynamic `import()` (its own chunk); when `Hls.isSupported()`, an `Hls` is created, `loadSource(url)`, `attachMedia(video)`. This includes browsers that also play HLS natively.
+  - Otherwise, or when hls.js does not support the browser, native HLS (`video.canPlayType('application/vnd.apple.mpegurl')`): `video.src = url`. Without Media Source hls.js is never loaded.
   - Neither: `This browser can't play HLS`.
 - hls.js settings: `backBufferLength: 30` and `maxBufferLength: 30` (seconds), so memory stays bounded through a long race (the default back buffer is unbounded). Live sync stays at hls.js's default, 3 segments behind the newest.
 - A new URL or unmounting destroys the `Hls` and releases the source (`removeAttribute('src')`, `load()`). The drawer unmounts the player when it closes, so a closed drawer downloads nothing.
@@ -31,6 +31,7 @@ The user's stream server (`stream.tdkottke.com`, nginx-style HLS) serves a live 
   - A fatal network error: `Stream unavailable, retrying…`, then `startLoad()` after 5 s.
   - A fatal media error: `recoverMediaError()` once; if it is fatal again, the player is rebuilt.
   - Any other fatal error: `Stream unavailable, retrying…` and the player is rebuilt after 10 s.
+- Live, a button under the video beside ⚙ Stream (added 2026-12-15 at the user's request): `● Live` at the live edge, `Go to live` once paused or more than 1.5 × hls.js's target latency behind (about 4½ segments; 45 s on a native player, which reports no segment length). Clicking seeks to `hls.liveSyncPosition` (native: the end of the seekable range, or a reload of the playlist when there is none) and plays. It shows only while playing.
 - The URL: `isStreamUrl` still accepts `http:` and `https:` only. The setup hint becomes `An HLS stream URL (.m3u8), kept in this browser.` The saved URL (`iengineer.camera.stream-url`) carries over.
 
 ## 2. Testing
@@ -65,14 +66,19 @@ Gates: the frontend's typecheck, test and build; the root lint.
 
 ## Results
 
-Headless Chrome, the Vite dev server and the stand-in API, playing the user's live stream at 1440×900:
+Headless Chrome 159, the Vite dev server and the stand-in API, playing the user's live stream at 1440×900.
 
-- Playing within 3 s of opening the drawer: `readyState` 4, 1920×1080, `currentTime` keeping pace with the clock (29.8 s after 30 s, 333 s after 5½ minutes), no status line.
-- The buffer stays about 34 s wide (306–340 s at the end): the back buffer is trimmed.
-- Heap after a forced collection, every 15 s for 5 minutes: 12.5 → 13.4 MB with the stream, 12.9 → 14.2 MB on the same page without it. The stream adds nothing measurable; the video's buffers live outside the JS heap.
+First runs, before the order changed: Chrome 159 answers `maybe` for native HLS, so the player took the native path and never loaded hls.js. It played (1920×1080, `currentTime` keeping pace with the clock for 5½ minutes, a heap no different from the page without the stream), but Chrome's native player reports an infinite duration and no seekable range, so no seek worked, and the caps and retries did not apply.
+
+With hls.js first (the shipped order):
+
+- Playing within 3 s of opening the drawer from a `blob:` source: `readyState` 4, 1920×1080, `currentTime` keeping pace with the clock, no status line.
+- The buffer holds 60 s (30 s back, 30 s ahead; 450–510 s at the end of a 3-minute run). A seekable range follows the playlist window.
+- Live button: `● Live` while playing 21–28 s behind the edge (10 s segments); scrubbed back 60 s, `Go to live`; clicked, back to 24 s behind. Paused, `Go to live`; clicked, live again.
+- Heap after a forced collection, every 15 s for 3 minutes: 13.9 → 15.4 MB (hls.js itself adds about 2 MB on load).
 - Closing the drawer: no playlist or segment request in the 25 s after.
 - Build: hls.js light in its own chunk (363 kB, 116 kB gzip). The main bundle grew 2.9 kB (1.2 kB gzip), more than the few hundred bytes estimated: the player and Vite's dynamic-import helper.
-- Frontend: 526 tests (16 for the player).
+- Frontend: 537 tests (27 for the player).
 
 ## Deviations
 
@@ -80,4 +86,6 @@ Headless Chrome, the Vite dev server and the stand-in API, playing the user's li
 - hls.js is not inlined in tests: `HlsPlayer` takes its loader as a prop, and the tests pass a fake `Hls` instead of mocking the module. The drawer's tests mock `./hls-player`.
 - The status line also clears on `playing`: after a network retry the same source resumes without another `loadeddata`.
 - A second fatal media error rebuilds the player after 10 s, like any other fatal error.
+- hls.js comes before native HLS, the reverse of the design: Chrome now plays HLS natively, but cannot seek, and its native path skips the buffer caps and retries. hls.js's own documentation recommends this order. Safari and iOS 17.1+ now load the hls.js chunk too.
+- The Live button was not in the design; the user asked for it after the build.
 - If the hls.js chunk fails to load (offline, or a deploy replaced it), the player shows `Stream unavailable, retrying…` and loads it again after 10 s.
