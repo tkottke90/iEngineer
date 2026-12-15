@@ -1,15 +1,19 @@
 import type { ComponentChildren } from 'preact';
+import { cn } from '@/utilities/cn';
 import { Header } from './header';
 import { TabBar } from './tab-bar';
 
 interface AppLayoutProps {
   /** Shown in a fixed row under the header; omit it for no sub-header. */
   subHeader?: ComponentChildren;
+  /** From lg the page takes the content area's full height, to fit itself to the window. The area still scrolls if
+   * the page is taller. */
+  fill?: boolean;
   children?: ComponentChildren;
 }
 
 /** Fixed header, optional fixed sub-header, scrolling content, and on phones a fixed tab bar. */
-export function AppLayout({ subHeader, children }: AppLayoutProps) {
+export function AppLayout({ subHeader, fill, children }: AppLayoutProps) {
   return (
     <div class="flex h-dvh flex-col">
       <Header />
@@ -19,7 +23,7 @@ export function AppLayout({ subHeader, children }: AppLayoutProps) {
         </div>
       )}
       <main class="min-h-0 flex-1 overflow-y-auto">
-        <div class="p-4 md:p-6">{children}</div>
+        <div class={cn('p-4 md:p-6', fill && 'lg:h-full')}>{children}</div>
       </main>
       <TabBar />
     </div>

@@ -137,7 +137,7 @@ export function RaceControl() {
   );
 
   return (
-    <AppLayout subHeader={subHeader}>
+    <AppLayout subHeader={subHeader} fill={view === 'spotter'}>
       <h1 class="sr-only">Race Control · {view === 'driver' ? 'Driver' : 'Spotter'}</h1>
       {view === 'driver' ? (
         <DriverView race={race} dashboard={dashboard} />
