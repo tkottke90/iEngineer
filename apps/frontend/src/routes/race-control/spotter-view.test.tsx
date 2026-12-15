@@ -1,4 +1,4 @@
-import type { CarState, DashboardDTO, HeroState, RaceEvent, RaceState } from '@iracing-engineer/types';
+import type { CarState, DashboardDTO, GapPair, HeroState, RaceEvent, RaceState } from '@iracing-engineer/types';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -46,11 +46,24 @@ const FIELD = [
   car({ carIdx: 40, carNumber: '40', driverName: 'Gone', position: 6, classPosition: 4, status: 'out' }),
 ];
 
-function race(cars: CarState[], heroIdx: number | null, session: unknown = { sessionId: 's' }): RaceState {
+function race(
+  cars: CarState[],
+  heroIdx: number | null,
+  session: unknown = { sessionId: 's' },
+  gaps: GapPair[] = [],
+): RaceState {
   const field = Object.fromEntries(cars.map((c) => [c.carIdx, c]));
   const hero = heroIdx === null ? null : ({ ...field[heroIdx] } as HeroState);
-  return { session, field, hero, signals: { activeBattles: [], pitWindowOpen: false } } as unknown as RaceState;
+  return { session, field, hero, signals: { activeBattles: [], gaps, pitWindowOpen: false } } as unknown as RaceState;
 }
+
+function gapPair(leadCarIdx: number, trailCarIdx: number, over: Partial<GapPair> = {}): GapPair {
+  return { leadCarIdx, trailCarIdx, gapSeconds: 1.4, closingRate: null, lapsToContact: null, battleStatus: 'open', ...over };
+}
+
+// Hansen (12) leads our class, we (7) are second, Stone (22) third.
+const CATCHING_HANSEN = gapPair(12, 7, { gapSeconds: 1.4, closingRate: 0.2, lapsToContact: 7 });
+const STONE_CATCHING_US = gapPair(7, 22, { gapSeconds: 0.6, closingRate: 0.3, lapsToContact: 2 });
 
 function ready<T>(data: T): LiveSnapshot<T> {
   return { data, status: 'ready', error: null, receivedAt: 0 };
@@ -128,19 +141,60 @@ describe('SpotterView', () => {
     expect(host.textContent).toContain('No session');
   });
 
+  describe('ahead / behind', () => {
+    const side = (name: string) => section('Ahead / Behind')?.querySelector(`[data-side="${name}"]`);
+
+    it('spans columns 1–2 from lg', () => {
+      mount(ready(race(FIELD, 7)));
+      expect(section('Ahead / Behind')?.classList).toContain('lg:col-span-2');
+    });
+
+    it('shows the car ahead with its gap and that we are catching it, in lime', () => {
+      mount(ready(race(FIELD, 7, undefined, [CATCHING_HANSEN, STONE_CATCHING_US])));
+      expect(side('ahead')?.textContent).toBe('Ahead▲#12Hansen+1.4sCatching 0.2 s/lap · ~7 laps');
+      expect(side('ahead')?.querySelector('[data-tone]')?.getAttribute('data-tone')).toBe('good');
+    });
+
+    it('shows the car behind with its gap and that it is catching us, in red', () => {
+      mount(ready(race(FIELD, 7, undefined, [CATCHING_HANSEN, STONE_CATCHING_US])));
+      expect(side('behind')?.textContent).toBe('Behind▼#22Stone−0.6sCatching us 0.3 s/lap · ~2 laps');
+      expect(side('behind')?.querySelector('[data-tone]')?.getAttribute('data-tone')).toBe('bad');
+    });
+
+    it('says we lead the class when there is no pair ahead', () => {
+      mount(ready(race(FIELD, 7, undefined, [STONE_CATCHING_US])));
+      expect(section('Ahead / Behind')?.textContent).toContain('Leading the class');
+    });
+
+    it('says we are last in class when there is no pair behind', () => {
+      mount(ready(race(FIELD, 7, undefined, [CATCHING_HANSEN])));
+      expect(section('Ahead / Behind')?.textContent).toContain('Last in class');
+    });
+
+    it('is hidden without a player car', () => {
+      mount(ready(race(FIELD, null, undefined, [CATCHING_HANSEN])));
+      expect(section('Ahead / Behind')).toBeNull();
+    });
+
+    it('is hidden while our car has no class position', () => {
+      mount(ready(race([{ ...US, classPosition: 0 }, ...FIELD.slice(1)], 7)));
+      expect(section('Ahead / Behind')).toBeNull();
+    });
+  });
+
   describe('event feed', () => {
     const lines = () => [...(section('Events')?.querySelectorAll('li') ?? [])].map((li) => li.textContent);
 
     it('sits under the lists, with the Pit plan after the trouble line', () => {
       mount(ready(race(FIELD, 7)));
       const order = [...host.querySelectorAll('section[aria-label]')].map((el) => el.getAttribute('aria-label'));
-      expect(order).toEqual(['Track', 'Trouble', 'Pit plan', 'Around us', 'Standings', 'Events']);
+      expect(order).toEqual(['Track', 'Trouble', 'Ahead / Behind', 'Pit plan', 'Around us', 'Standings', 'Events']);
     });
 
     it('places the Pit plan in the third column, full height, from lg', () => {
       mount(ready(race(FIELD, 7)));
       const plan = section('Pit plan')!;
-      expect([...plan.classList]).toEqual(expect.arrayContaining(['lg:col-start-3', 'lg:row-span-3', 'lg:row-start-1']));
+      expect([...plan.classList]).toEqual(expect.arrayContaining(['lg:col-start-3', 'lg:row-span-4', 'lg:row-start-1']));
     });
 
     it('lists the events newest first with their lap and time', () => {

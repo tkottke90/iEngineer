@@ -12,7 +12,7 @@ const race = (o: Partial<RaceState> = {}): RaceState =>
     session: null,
     field: {},
     hero: null,
-    signals: { pitWindowOpen: false, activeBattles: [] },
+    signals: { pitWindowOpen: false, activeBattles: [], gaps: [] },
     ...o,
   }) as never;
 

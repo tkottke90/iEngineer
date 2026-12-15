@@ -20,7 +20,7 @@ function snapshotWithSession(sessionId: string | null) {
     session: sessionId === null ? null : { sessionId },
     field: {},
     hero: null,
-    signals: { pitWindowOpen: false, activeBattles: [] },
+    signals: { pitWindowOpen: false, activeBattles: [], gaps: [] },
   };
 }
 

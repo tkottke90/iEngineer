@@ -318,6 +318,7 @@ export class SessionProcessor {
         .getEntries()
         .filter((e) => e.battleStatus === 'battle' || e.battleStatus === 'closing')
         .map((e) => ({ leadCarIdx: e.leadCarIdx, trailCarIdx: e.trailCarIdx })),
+      gaps: this.gapModel.getEntries(),
     });
     for (const evt of gapResult.events) {
       await emit(evt.type as never, null, null, evt.payload);

@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { LiveSnapshot } from '@/models/live-state.model';
 import { cn } from '@/utilities/cn';
+import { heroGaps, trend, TREND_CLASS, type HeroGap, type Side } from './battle.utils';
 import {
   classNeighbours,
   deltaTone,
@@ -106,32 +107,39 @@ function Readout({
 
 function Gaps({ race }: { race: RaceState }) {
   const { ahead, behind } = classNeighbours(race);
+  const measured = heroGaps(race);
   return (
     <Plate title="Gaps">
       {!ahead && !behind ? (
         <p class="mt-3 text-text-muted">No cars in class around you.</p>
       ) : (
         <dl class="mt-3 flex flex-col gap-2">
-          {ahead && <GapRow mark="▲" label="Ahead" neighbour={ahead} />}
-          {behind && <GapRow mark="▼" label="Behind" neighbour={behind} />}
+          {ahead && <GapRow side="ahead" neighbour={ahead} measured={measured.ahead} />}
+          {behind && <GapRow side="behind" neighbour={behind} measured={measured.behind} />}
         </dl>
       )}
     </Plate>
   );
 }
 
-function GapRow({ mark, label, neighbour }: { mark: string; label: string; neighbour: Neighbour }) {
+function GapRow({ side, neighbour, measured }: { side: Side; neighbour: Neighbour; measured: HeroGap | null }) {
   const { car, gap } = neighbour;
+  // The gap model and the class order can disagree for a frame (mid-pass): no trend for a different car.
+  const { text, tone } =
+    measured?.car.carIdx === car.carIdx ? trend(side, measured.pair) : { text: 'Measuring…', tone: 'muted' as const };
   return (
-    <div class="flex items-baseline gap-3 text-lg font-semibold">
+    <div class="flex flex-wrap items-baseline gap-x-3 text-lg font-semibold">
       <dt class="flex min-w-0 flex-1 items-baseline gap-2">
-        <span aria-label={label} class="text-text-muted">
-          {mark}
+        <span aria-label={side === 'ahead' ? 'Ahead' : 'Behind'} class="text-text-muted">
+          {side === 'ahead' ? '▲' : '▼'}
         </span>
         <span>#{car.carNumber}</span>
         <span class="truncate text-sm font-normal text-text-muted">{car.driverName}</span>
       </dt>
       <dd class="m-0 tabular-nums">{gap === 'lapped' ? 'lapped' : gap.toFixed(1)}</dd>
+      <dd data-tone={tone} class={cn('m-0 basis-full text-sm font-normal', TREND_CLASS[tone])}>
+        {text}
+      </dd>
     </div>
   );
 }
