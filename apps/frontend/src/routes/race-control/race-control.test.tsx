@@ -31,11 +31,11 @@ vi.mock('./spotter-view', () => ({ SpotterView: () => <p>spotter view</p> }));
 vi.mock('./camera-drawer', () => ({
   CameraDrawer: ({ open, onClose }: { open: boolean; onClose: () => void }) =>
     open ? (
-      <div role="dialog" aria-label="Camera">
+      <dialog open aria-label="Camera">
         <button type="button" onClick={onClose}>
           close
         </button>
-      </div>
+      </dialog>
     ) : null,
 }));
 
@@ -56,7 +56,7 @@ describe('RaceControl camera button', () => {
     [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Camera') as HTMLButtonElement | undefined;
   const viewButton = (name: string) =>
     [...host.querySelectorAll('[aria-label="View"] button')].find((b) => b.textContent === name) as HTMLButtonElement;
-  const drawer = () => host.querySelector('[role="dialog"][aria-label="Camera"]');
+  const drawer = () => host.querySelector('dialog[aria-label="Camera"]');
 
   it('shows the Camera button on the Spotter view only', () => {
     act(() => render(<RaceControl />, host));

@@ -102,12 +102,14 @@ export function CameraDrawer({ open, onClose, race, camera }: CameraDrawerProps)
   if (!open) return null;
 
   return (
-    <section
+    // A non-modal <dialog> (rendered open, never showModal()): the page beside it stays live and usable. The resets
+    // undo the browser's dialog defaults: left:0 and margin:auto would pin it left and centre it, height:fit-content
+    // would shrink it, and the white background and border would cover the plate.
+    <dialog
+      open
       id="camera-drawer"
-      role="dialog"
-      aria-modal="false"
       aria-label="Camera"
-      class="ht-plate fixed inset-y-0 right-0 z-40 flex w-[90%] flex-col gap-4 overflow-y-auto md:w-[max(25%,20rem)]"
+      class="ht-plate fixed inset-y-0 right-0 left-auto z-40 m-0 flex h-auto max-h-none w-[90%] max-w-none flex-col gap-4 overflow-y-auto border-0 bg-transparent text-text md:w-[50%]"
     >
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
@@ -149,7 +151,7 @@ export function CameraDrawer({ open, onClose, race, camera }: CameraDrawerProps)
       />
       <Cars cars={cars} query={query} canSwitch={canSwitch} pressed={pressed} onSwitch={switchCar} />
       <StatusLine status={status} />
-    </section>
+    </dialog>
   );
 }
 

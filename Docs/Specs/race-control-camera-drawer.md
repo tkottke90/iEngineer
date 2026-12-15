@@ -24,9 +24,9 @@ The server already has everything: the dashboard feed's `camera` panel (availabi
 ### Opening
 
 - A **Camera** button in the Race Control sub-header, only on the Spotter view. It toggles the drawer and carries `aria-expanded`.
-- A slide-over on the right, over the page without dimming it: the page stays live and usable. Width (changed 2026-12-15, `feat/camera-drawer-width`): below `md`, 90% of the window, so the page shows down the left edge; from `md`, a quarter of the window but at least 20rem (`max(25%, 20rem)`): 320 px up to 1280 px wide, 360 px at 1440, 480 px at 1920. At 20rem the quick targets and group chips wrap, car names truncate, and the stream frame keeps 16:9.
+- A slide-over on the right, over the page without dimming it: the page stays live and usable. Width (changed 2026-12-15, `feat/camera-drawer-width`): below `md`, 90% of the window, so the page shows down the left edge; from `md`, half the window (`md:w-[50%]`): 384 px at 768, 512 at 1024, 720 at 1440, 960 at 1920. It covers the right half of the Spotter (Standings and the Pit plan included) while open; the stream frame keeps 16:9.
 - ✕ or Esc closes it and returns focus to the button. It always starts closed. Switching to the Driver view closes it.
-- `role="dialog"`, labelled "Camera", not modal.
+- A non-modal `<dialog open>` (never `showModal()`), labelled "Camera": the page beside it stays usable. Its classes undo the browser's dialog defaults (`left: 0`, `margin: auto`, `height: fit-content`, border and background).
 
 ### Header
 
