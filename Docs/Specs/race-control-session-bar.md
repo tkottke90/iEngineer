@@ -109,7 +109,7 @@ Frontend (Vitest):
 
 By eye: the Spotter stand-in API cycling green, caution, white and checkered, with a blue flag for us, at 375, 1024 and 1440 px.
 
-Against the real server: `npm run sim -- --race-laps 6 --caution-lap 2` drives green, a two-lap caution (waving as it comes out, one lap to green on its last lap), green, the white flag on lap 6 and the checkered flag after it.
+Against the real server: `npm run sim -- --race-laps 6 --caution-lap 2 --yellow-lap 4 --blue-lap 5` drives green, a two-lap caution (waving as it comes out, one lap to green on its last lap), green, a local yellow on lap 4, a blue flag for us on lap 5, the white flag on lap 6 and the checkered flag after it.
 
 Gates: the frontend's typecheck, test and build; the types build; the server's typecheck and test (the constant change); the root lint.
 

@@ -41,8 +41,11 @@
  *                       waving as it comes out, one lap to green on its last lap,
  *                       then green again
  *   --caution-laps K    laps the caution lasts [2]
+ *   --yellow-lap N      local yellow from 30% to 60% of lap N, waving for its
+ *                       first part; green stays out [0 = never]
+ *   --blue-lap N        blue flag for the player from 50% to 80% of lap N [0 = never]
  *
- * Every flag state: --race-laps 6 --caution-lap 2
+ * Every flag state: --race-laps 6 --caution-lap 2 --yellow-lap 4 --blue-lap 5
  */
 import Redis from 'ioredis';
 
@@ -78,6 +81,8 @@ const incidentLap = Number(opt('incident-lap', 0));
 const rivalPits = has('rival-pits');
 const cautionLap = Number(opt('caution-lap', 0));
 const cautionLaps = Number(opt('caution-laps', 2));
+const yellowLap = Number(opt('yellow-lap', 0));
+const blueLap = Number(opt('blue-lap', 0));
 const PLAYER_USER_ID = 1000;
 
 // irsdk_Flags and irsdk_SessionState (irsdk_defines.h).
@@ -85,6 +90,9 @@ const FLAG = {
   checkered: 0x1,
   white: 0x2,
   green: 0x4,
+  yellow: 0x8,
+  blue: 0x20,
+  yellowWaving: 0x100,
   oneLapToGreen: 0x200,
   caution: 0x4000,
   cautionWaving: 0x8000,
@@ -104,8 +112,10 @@ function flagsAt(lap, pct) {
     if (lap === cautionLap + cautionLaps - 1) flags |= FLAG.oneLapToGreen;
     return flags;
   }
-  if (finish && lap === laps) return FLAG.green | FLAG.white;
-  return FLAG.green;
+  let flags = finish && lap === laps ? FLAG.green | FLAG.white : FLAG.green;
+  if (lap === yellowLap && pct >= 0.3 && pct < 0.6) flags |= pct < 0.4 ? FLAG.yellow | FLAG.yellowWaving : FLAG.yellow;
+  if (lap === blueLap && pct >= 0.5 && pct < 0.8) flags |= FLAG.blue;
+  return flags;
 }
 
 const LIVE_HZ = 60;
@@ -197,6 +207,11 @@ async function main() {
   console.log(
     `[sim] sub_session=${subSession} laps=${laps} lap=${lapTime}s burn=${burn}L fuel=${fuel}L speed=${speed}x`,
   );
+  for (const [name, at] of [['yellow-lap', yellowLap], ['blue-lap', blueLap]]) {
+    if (at > laps) console.warn(`[sim] --${name} ${at} is after the last lap driven (${laps}): no flag`);
+  }
+  if (yellowLap > 0 && yellowLap <= laps) console.log(`[sim] local yellow on lap ${yellowLap}`);
+  if (blueLap > 0 && blueLap <= laps) console.log(`[sim] blue flag for us on lap ${blueLap}`);
   if (cautionLap > laps) console.warn(`[sim] --caution-lap ${cautionLap} is after the last lap driven (${laps}): no caution`);
   else if (cautionLap > 0) console.log(`[sim] caution on laps ${cautionLap}–${Math.min(laps, cautionLap + cautionLaps - 1)}`);
   if (finish) console.log(`[sim] white flag on lap ${laps}, checkered after it`);
