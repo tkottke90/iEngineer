@@ -1,6 +1,6 @@
 # Design: Camera drawer (Spotter view)
 
-**Status:** Approved 2026-12-15, not implemented.
+**Status:** Implemented 2026-12-15 on `feat/race-control-camera-drawer`, with the deviations listed at the end.
 **Scope:** `apps/frontend` only (a slide-over drawer on the Spotter view that switches the game camera and can show a live stream; a request/reply call on the socket client). No server or contract change.
 **Builds on:** `Docs/Specs/race-control-driver-view.md` (where the drawer was first planned), `Docs/Specs/race-control-spotter-view.md`. Contracts: `Docs/Specs/contracts/camera.md` (outcomes), `Docs/Specs/contracts/browser-feed.md` (the dashboard's `camera` panel, the `camera:set` socket event).
 **Follow-up:** OBS control and HLS playback, issue #21.
@@ -122,3 +122,9 @@ Frontend (Vitest):
 By eye: the stand-in API answering `camera:set` (applied, and `driving` from a second client) with a camera panel of two clients, at 375, 1024 and 1440 px. Against the real server: `npm run sim` and `npm run sim:camera-client`.
 
 Gates: the frontend's typecheck, test and build; the root lint.
+
+## Deviations
+
+- Opening the drawer moves focus to its close button, so Esc and Tab start inside it.
+- The slide-over covers the full window height, header included, rather than starting below the sub-header.
+- `browserStorage` is now exported from `pit-plan.utils.ts` and shared by the drawer's storage helpers.
