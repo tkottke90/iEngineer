@@ -124,6 +124,22 @@ describe('DriverView', () => {
     expect(host.querySelector('.ht-readout')?.getAttribute('data-tone')).toBe('dim');
   });
 
+  it('labels an estimated fuel level and the pit-in it drives', () => {
+    const estimated = {
+      ...STRATEGY,
+      fuel: { ...STRATEGY.fuel, source: 'estimated', level: 30.2, perLapAverage: 2.4, lapsOfFuel: 12.6 },
+    } as unknown as StrategySnapshot;
+    render(<DriverView race={ready(RACE)} dashboard={ready({ ...DASHBOARD, strategy: estimated })} />, host);
+    const sub = (label: string) => host.querySelector(`section[aria-label="${label}"] p:last-child`)?.textContent;
+    expect(sub('Fuel')).toBe('L est. · 2.40/lap');
+    expect(sub('Pit in')).toBe('laps · est.');
+  });
+
+  it('leaves a measured fuel level unlabelled', () => {
+    render(<DriverView race={ready(RACE)} dashboard={ready(DASHBOARD)} />, host);
+    expect(host.querySelector('section[aria-label="Fuel"] p:last-child')?.textContent).toBe('L · 2.31/lap');
+  });
+
   describe('on a push', () => {
     let renders: RenderCount;
     let race: Signal<LiveSnapshot<RaceState>>;

@@ -1,5 +1,6 @@
 import type {
   CarState,
+  FuelAnalysis,
   HeroState,
   LapRecord,
   PitRecommendation,
@@ -22,6 +23,9 @@ import {
   readStoredLoss,
   resolvePitLoss,
   writeStoredLoss,
+  estimateLine,
+  menuKnown,
+  settingsLine,
 } from './pit-plan.utils';
 
 function lap(n: number, lapTime: number | null, exclusions: LapRecord['exclusions'] = []): LapRecord {
@@ -246,3 +250,86 @@ describe('stop plan text', () => {
     expect(missingLine(rec({ missing: [] }))).toBeNull();
   });
 });
+
+describe('the estimate without in-car fuel', () => {
+  const fuel = (over: Partial<FuelAnalysis>): FuelAnalysis =>
+    ({
+      source: 'estimated',
+      perLapSource: 'configured',
+      anchor: { kind: 'stop', lap: 172, litres: 75 },
+      level: 53.4,
+      tankCapacity: 75,
+      perLapAverage: 2.4,
+      ...over,
+    }) as FuelAnalysis;
+
+  it('names a full tank at the stop, the laps since and the set fuel per lap', () => {
+    expect(estimateLine(fuel({}))).toBe('Estimated: full tank at the stop on lap 172 · 9 laps × 2.40 L/lap (set)');
+  });
+
+  it('names the fill when a stop leaves less than a full tank', () => {
+    expect(estimateLine(fuel({ anchor: { kind: 'stop', lap: 172, litres: 50 }, level: 47.6 }))).toBe(
+      'Estimated: 50.0 L at the stop on lap 172 · 1 lap × 2.40 L/lap (set)',
+    );
+  });
+
+  it('names the last reading and measured fuel per lap', () => {
+    expect(
+      estimateLine(fuel({ anchor: { kind: 'reading', lap: 40, litres: 30 }, level: 25.2, perLapSource: 'measured' })),
+    ).toBe('Estimated: 30.0 L read on lap 40 · 2 laps × 2.40 L/lap (measured)');
+  });
+
+  it('names a full tank at the start', () => {
+    expect(estimateLine(fuel({ anchor: { kind: 'start', lap: 0, litres: 75 }, level: 70.2 }))).toBe(
+      'Estimated: full tank at the start · 2 laps × 2.40 L/lap (set)',
+    );
+  });
+
+  it('is nothing for a measured level', () => {
+    expect(estimateLine(fuel({ source: 'live' }))).toBeNull();
+  });
+
+  it('is nothing without an estimate', () => {
+    expect(estimateLine(fuel({ source: 'none', level: null, anchor: null }))).toBeNull();
+  });
+});
+
+describe('settingsLine', () => {
+  it('names the fuel per lap and a full-tank fill', () => {
+    expect(settingsLine({ fuelPerLap: 2.4, stopFill: null })).toBe('2.40 L/lap · stops fill the tank');
+  });
+
+  it('names a set fill', () => {
+    expect(settingsLine({ fuelPerLap: 2.4, stopFill: 50 })).toBe('2.40 L/lap · stops leave 50.0 L');
+  });
+
+  it('says when only the fill is set', () => {
+    expect(settingsLine({ fuelPerLap: null, stopFill: 50 })).toBe('fuel per lap not set · stops leave 50.0 L');
+  });
+
+  it('is nothing when nothing is set', () => {
+    expect(settingsLine({ fuelPerLap: null, stopFill: null })).toBeNull();
+    expect(settingsLine(null)).toBeNull();
+  });
+});
+
+describe('menuKnown', () => {
+  const unknown = {
+    pitSvFuel: null,
+    tiresRequested: null,
+    fuelFill: null,
+    fastRepair: null,
+    windshieldTearoff: null,
+    repairLeft: null,
+    optRepairLeft: null,
+  };
+
+  it('is false when every part of the menu is unknown', () => {
+    expect(menuKnown(unknown)).toBe(false);
+  });
+
+  it('is true when any part is known', () => {
+    expect(menuKnown({ ...unknown, pitSvFuel: 20 })).toBe(true);
+  });
+});
+

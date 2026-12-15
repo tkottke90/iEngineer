@@ -1,5 +1,7 @@
 import type {
   CarState,
+  FuelAnalysis,
+  FuelSettings,
   PitRecommendation,
   PitStopRecord,
   RaceState,
@@ -158,6 +160,37 @@ export function finishLine(rec: PitRecommendation): { text: string; tone: PlanTo
   if (rec.canFinishWithoutStop === true) return { text: `Can finish${margin}`, tone: 'good' };
   if (rec.canFinishWithoutStop === false) return { text: `Can't finish without a stop${margin}`, tone: 'warn' };
   return { text: `Finish: ${UNKNOWN}`, tone: 'neutral' };
+}
+
+/** Whether the pit menu is known at all: without in-car data every part of it is null. */
+export function menuKnown(service: ServiceState): boolean {
+  return Object.values(service).some((v) => v !== null);
+}
+
+// ---- The estimate without in-car fuel (Docs/Specs/pit-plan-fuel-estimate.md) ----
+
+/** "Estimated: full tank at the stop on lap 172 · 9 laps × 2.40 L/lap (set)", or null when the level is measured. */
+export function estimateLine(fuel: FuelAnalysis): string | null {
+  const { anchor, perLapAverage: perLap, level } = fuel;
+  if (fuel.source !== 'estimated' || !anchor || perLap === null || level === null) return null;
+  const full = anchor.litres === fuel.tankCapacity;
+  const from =
+    anchor.kind === 'reading'
+      ? `${anchor.litres.toFixed(1)} L read on lap ${anchor.lap}`
+      : anchor.kind === 'stop'
+        ? `${full ? 'full tank' : `${anchor.litres.toFixed(1)} L`} at the stop on lap ${anchor.lap}`
+        : 'full tank at the start';
+  const laps = Math.round((anchor.litres - level) / perLap);
+  const per = `${perLap.toFixed(2)} L/lap (${fuel.perLapSource === 'configured' ? 'set' : 'measured'})`;
+  return `Estimated: ${from} · ${laps} lap${laps === 1 ? '' : 's'} × ${per}`;
+}
+
+/** "2.40 L/lap · stops fill the tank", or null when nothing is set. */
+export function settingsLine(settings: FuelSettings | null): string | null {
+  if (!settings || (settings.fuelPerLap === null && settings.stopFill === null)) return null;
+  const perLap = settings.fuelPerLap === null ? 'fuel per lap not set' : `${settings.fuelPerLap.toFixed(2)} L/lap`;
+  const fill = settings.stopFill === null ? 'stops fill the tank' : `stops leave ${settings.stopFill.toFixed(1)} L`;
+  return `${perLap} · ${fill}`;
 }
 
 /** "Menu: 20.0 L · 4 tyres · fast repair". */
