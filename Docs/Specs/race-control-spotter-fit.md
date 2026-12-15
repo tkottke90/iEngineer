@@ -1,6 +1,6 @@
 # Design: Spotter fitted to the screen
 
-**Status:** Approved 2026-12-15; to be built on `feat/race-control-spotter-fit`.
+**Status:** Implemented 2026-12-15 on `feat/race-control-spotter-fit`, with the deviations and measurements at the end.
 **Scope:** `apps/frontend` only. From 1024 px wide the Spotter view fills the content area and the page does not scroll; Around us, Standings, Events and the Pit plan scroll inside themselves. No server, contract or data change.
 **Builds on:** `Docs/Specs/race-control-spotter-view.md` (the layout this fits), `Docs/Specs/race-control-pit-plan.md`, `Docs/Specs/race-control-event-feed.md`, `Docs/Specs/race-control-session-bar.md`.
 
@@ -68,3 +68,27 @@ One commit per step, each green:
 2. The Spotter grid's explicit rows and sizes; the scrolling lists and Pit plan; pinned Standings headings.
 3. Standings bringing our row into view.
 4. This spec's status; a line in `race-control-spotter-view.md`.
+
+## Deviations
+
+- The lists' share and the spacing changed after the first build. With the rows at 3:2 and today's 24 px gaps, a 1024×768 tablet showed about 1½ Standings rows: the 8 rem floor applies to the whole plate (title and padding included), and the fixed plates above took most of the height. From `lg` now: Around us and Standings take 2 parts and Events 1; gaps are 16 px; the track title sits beside its strip; the track, Ahead / Behind and list plates have less vertical padding. The floor stays at 8 rem per row, as the fallback.
+- Each list plate keeps its background still and scrolls an inner element (the table's wrapper, the events `<ol>`, a wrapper inside the Pit plan): a plate draws its background with absolutely positioned pseudo-elements, which would scroll away if the plate itself scrolled.
+- Standings centres our row a second time once `document.fonts` is ready (unless the user has scrolled since): on a cold load the web fonts arrive after the first centring and change the row heights.
+
+## Measurements
+
+Headless Chrome against the stand-in API, 40 cars with drifting gaps. Heights are each list's visible scroll area in px; Standings rows are about 28 px under a 25 px heading row.
+
+| Window | Page scrolls | Around us | Standings | Events | Pit plan |
+| --- | --- | --- | --- | --- | --- |
+| 1024×768 | no | 135 | 122 (~3½ rows) | 68 | fits (1 px over) |
+| 1280×800 | no | 167 | 154 | 68 | fits |
+| 1440×900 | no | 267 | 254 (~8 rows) | 100 | fits |
+| 1920×1080 | no | 387 (all) | 374 | 160 | fits |
+| 1280×560 | yes, the fallback | 75 | 62 | 68 | scrolls |
+| 800 and 375 wide | yes, as before (stacked) | | | | |
+
+- Standings' headings stay pinned while its rows scroll.
+- With our car at P20 in class (P30 overall), Standings opens with our row centred, re-centres on Class/All, and a user's scroll position survives pushes; the page never scrolls. With a cold browser cache, 6 of 6 loads showed our row (3 of 4 did not before the fonts fix).
+- With Ahead / Behind hidden (our car unclassified) its row is empty and the lists take the room (1024×768: Standings 209 px); no page scroll.
+
