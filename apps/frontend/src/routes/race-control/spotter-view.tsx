@@ -1,7 +1,6 @@
 import type { CarState, DashboardDTO, RaceState } from '@iracing-engineer/types';
 import { signal, useComputed, useSignal, type ReadonlySignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
-import { memo } from 'preact/compat';
 import { useCallback, useMemo } from 'preact/hooks';
 import type { LiveSnapshot } from '@/models/live-state.model';
 import { useRaceEvents } from '@/services/race-control.service';
@@ -138,8 +137,8 @@ function TrackStrip({ race }: { race: Race }) {
   );
 }
 
-/** One car on the strip: renders only when it moves about a pixel or changes kind. */
-export function DotBody({ kind, left }: { kind: DotKind; left: string }) {
+/** One car on the strip. */
+function Dot({ kind, left }: { kind: DotKind; left: string }) {
   return (
     <span
       data-kind={kind}
@@ -148,8 +147,6 @@ export function DotBody({ kind, left }: { kind: DotKind; left: string }) {
     />
   );
 }
-
-const Dot = memo(DotBody);
 
 function TroubleLine({ race }: { race: Race }) {
   const cars: CarState[] = race.value ? troubleCars(race.value) : [];
@@ -249,8 +246,8 @@ function AroundUs({ race }: { race: Race }) {
   );
 }
 
-/** One car around us, from plain values: renders only when one of them changes. */
-export function AroundRowBody(v: AroundView) {
+/** One car around us, from its display values. */
+function AroundRow(v: AroundView) {
   return (
     <tr data-us={v.isUs || undefined} class={cn(v.isUs && 'bg-brand-900 text-brand-400')}>
       <td class={cn('px-2 py-1 font-semibold', v.otherClass && 'text-chip-ring-blue')}>
@@ -268,8 +265,6 @@ export function AroundRowBody(v: AroundView) {
     </tr>
   );
 }
-
-const AroundRow = memo(AroundRowBody);
 
 function Standings({
   race,
@@ -329,8 +324,8 @@ function Standings({
   );
 }
 
-/** One car in the standings, from plain values: renders only when one of them changes. */
-export function StandingRowBody(v: StandingView) {
+/** One car in the standings, from its display values. */
+function StandingRow(v: StandingView) {
   return (
     <tr
       data-us={v.isUs || undefined}
@@ -353,8 +348,6 @@ export function StandingRowBody(v: StandingView) {
     </tr>
   );
 }
-
-const StandingRow = memo(StandingRowBody);
 
 function Plate({
   title,

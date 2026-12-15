@@ -1,7 +1,6 @@
 import type { CameraCar, CameraClientState, CameraGroup, CameraPanelState, RaceState } from '@iracing-engineer/types';
 import { batch, signal, useComputed, useSignal, type ReadonlySignal, type Signal } from '@preact/signals';
 import { Settings, X } from 'lucide-preact';
-import { memo } from 'preact/compat';
 import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { useCameraSwitch } from '@/services/camera.service';
 import { cn } from '@/utilities/cn';
@@ -310,8 +309,8 @@ interface CarRowProps {
   onSwitch: SwitchCar;
 }
 
-/** One car in the list, from plain values: renders only when one of them changes. */
-export function CarRowBody({ carIdx, carNumber, position, label, isUs, disabled, onSwitch }: CarRowProps) {
+/** One car in the list. */
+function CarRow({ carIdx, carNumber, position, label, isUs, disabled, onSwitch }: CarRowProps) {
   return (
     <li class="border-b border-border-lo">
       <button
@@ -327,8 +326,6 @@ export function CarRowBody({ carIdx, carNumber, position, label, isUs, disabled,
     </li>
   );
 }
-
-const CarRow = memo(CarRowBody);
 
 function StatusLine({ status }: { status: ReadonlySignal<{ text: string; tone: 'good' | 'bad' } | null> }) {
   const shown = useComputed(() => status.value !== null);

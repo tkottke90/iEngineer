@@ -4,8 +4,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CameraSwitch, CameraSwitchResult } from '@/services/camera.service';
-import { countRenders } from '@/testing/render-count';
-import { CameraDrawer, CarRowBody } from './camera-drawer';
+import { CameraDrawer } from './camera-drawer';
 
 const cam = vi.hoisted(() => ({
   state: null as unknown as CameraSwitch,
@@ -222,34 +221,4 @@ describe('CameraDrawer', () => {
     (host.querySelector('button[aria-label="Close camera"]') as HTMLButtonElement).click();
     expect(onClose).toHaveBeenCalledOnce();
   });
-
-  describe('car rows', () => {
-    const open = () => {
-      const camera = signal<CameraPanelState | null>(panel());
-      act(() => render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host));
-      return camera;
-    };
-
-    it('renders no car row for a push with the same cars', () => {
-      const camera = open();
-      const renders = countRenders();
-      act(() => {
-        camera.value = panel();
-      });
-      renders.restore();
-      expect(renders.of(CarRowBody)).toBe(0);
-    });
-
-    it('renders only the pressed row while its switch is in flight', async () => {
-      switchTo.mockReturnValue(new Promise(() => {}));
-      open();
-      const renders = countRenders();
-      const row = [...host.querySelectorAll('ul[aria-label="Cars"] button')].find((b) => b.textContent?.includes('Hansen'));
-      await act(async () => (row as HTMLButtonElement).click());
-      renders.restore();
-      expect(row?.textContent).toContain('Switching…');
-      expect(renders.of(CarRowBody)).toBe(1);
-    });
-  });
 });
-

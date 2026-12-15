@@ -1,6 +1,6 @@
 # Design: Stable list rows
 
-**Status:** Implemented 2026-12-15 on `feat/frontend-stable-rows`, with the deviations and measurement at the end.
+**Status:** Partly kept, 2026-12-15. The display models are in use; the `memo` rows were built, measured and removed because they leaked memory (see Outcome at the end). The design below is the one that was built.
 **Scope:** `apps/frontend` only. List rows take only what they display and are wrapped in `memo` from `preact/compat`, so a push re-renders only the rows whose shown values changed. No server, contract or visible change.
 **Builds on:** `Docs/Specs/frontend-signals.md` (its measurement: Spotter's lists are what still re-render), `Docs/Specs/race-control-spotter-view.md`, `Docs/Specs/race-control-camera-drawer.md`.
 
@@ -68,13 +68,13 @@ One commit per step, each green:
 3. Camera car list and track strip rows, with render tests.
 4. This spec's status and the measurement; one line in `apps/frontend/AGENTS.md`: list rows take plain values and are wrapped in compat's `memo`.
 
-## Deviations
+## Deviations (as built)
 
-- Each row's inner component is exported (`StandingRowBody`, `AroundRowBody`, `CarRowBody`, `DotBody`) so render tests can count it; the list uses the `memo` wrapper.
-- One `StatusText({ status, tone })` replaces `StatusCell({ car })` in both Spotter lists; `statusTone` and `formatSigned` moved into `spotter-view.utils.ts`.
-- The compat guard is its own test file (`src/compat.test.tsx`).
+- Each row's inner component was exported (`StandingRowBody`, `AroundRowBody`, `CarRowBody`, `DotBody`) so render tests could count it; the list used the `memo` wrapper.
+- One `StatusText({ status, tone })` replaces `StatusCell({ car })` in both Spotter lists; `statusTone` and `formatSigned` moved into `spotter-view.utils.ts`. Both are kept.
+- The compat guard was its own test file (`src/compat.test.tsx`).
 
-## Measurement
+## Measurement (memo rows, 9 cars)
 
 Against the stand-in API: 9 cars, race and dashboard each pushed at 5 Hz, every car moving every push.
 
@@ -99,4 +99,25 @@ Production builds, `replace-hono-preact` (`00c40a4`) against this branch (`bb6d5
 - CPU shows no change beyond run-to-run noise (the two Spotter runs differ by more than the effect). With 9 cars, the remaining cost is the lists still mapping every push, the memo comparisons, the dots (all of which move), and parsing the push. The saving grows with the field; this field is small.
 - Compat and the wrappers add about 0.1 MB kept and 4.0 kB to the bundle (1.8 kB gzipped).
 - Driver has no memoised rows; its numbers are noise.
+
+## Outcome: memo rows removed
+
+With 40 cars whose gaps drift a few tenths (`FIELD=40 DRIFT=1` on the stand-in, 25.7 kB per race push), the memo rows leaked. The JS heap after GC on Spotter grew about 1.1 MB every 10 s (about 400 MB an hour), where `replace-hono-preact` stayed flat. CPU and allocation at 40 cars, before → after: tasks 27.6 → 26.9 and 26.6 → 21.4 ms/s; allocated 1,179 → 883 KB/s (−25%).
+
+Bisected with production builds, heap after GC every 10 s for 60 s on Spotter:
+
+| Build | Heap | |
+| --- | --- | --- |
+| `replace-hono-preact` | 2.5 → 2.7 MB | flat |
+| This branch, memo rows | 2.9 → 9.3 MB | leaks |
+| No `memo` anywhere | 2.6 → 2.9 MB | flat |
+| `preact/compat` imported, no `memo` | 2.7 → 3.0 MB | flat |
+| `memo` on track dots only (render every push) | 2.7 → 3.4 MB | flat |
+| `memo` on Standings rows only (mostly skip) | 2.9 → 8.9 MB | leaks |
+| Memo rows, grid `class` not signal-bound | 3.0 → 9.5 MB | leaks |
+
+- The leak comes from `memo` rows that mostly skip, in this app's tree (Preact 11.2.0, `@preact/signals` 2.12.0, Chrome). A heap snapshot shows chains of old row vnode trees joined through `__` (parent) links, kept alive from a vnode that is never re-rendered.
+- It does not reproduce in jsdom, even with the Standings shape (a signal-driven parent, a wrapper taking `children`, a table of keyed memo rows). The root cause is not found. Closest upstream report: preactjs/preact#4909 (an earlier VNode tree retained in Preact 11).
+- Kept: the display models (`standingView`, `aroundView`, `statusTone`, `formatSigned`, `StripDot.left`) and plain row components fed by them, without `memo`; `preact/compat` is not imported. The final build's heap matches `replace-hono-preact` (2.6 → 2.9 MB against 2.5 → 2.7 MB over 60 s, 40 cars).
+- Revisit row skipping once the leak is understood or fixed upstream; a per-row signal approach goes through the same skip path in Preact and needs the same heap check.
 
