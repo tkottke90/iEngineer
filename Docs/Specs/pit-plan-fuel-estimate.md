@@ -1,6 +1,6 @@
 # Design: Pit plan without in-car fuel data
 
-**Status:** Approved 2026-12-15; to be built on `feat/pit-plan-fuel-estimate`.
+**Status:** Implemented 2026-12-15 on `feat/pit-plan-fuel-estimate`, with the deviations and verification at the end.
 **Scope:** `apps/server` (strategy estimate, fuel settings table, cache and route), `packages/types` (snapshot provenance), `apps/frontend` (Pit plan, Driver view), `scripts/simulate-session.mjs` (an out-of-car mode). Contracts: `browser-feed.md`.
 **Builds on:** `Docs/Specs/race-control-pit-plan.md`, `Docs/Specs/multi-driver-tracking.md`, `Docs/Specs/unknown-is-null.md`.
 
@@ -99,3 +99,23 @@ One commit per step, each green:
 2. `fuel_settings`: migration, DAO, cache, route.
 3. Frontend: service, Pit plan, Driver view.
 4. Simulator out-of-car mode; contracts; this spec's status.
+
+## Deviations
+
+- The `reading` anchor is the first reading of each lap (the fuel at the line), or any reading that went up (a refuel), with its lap from the same session frame's field arrays. Anchoring on the latest reading left every estimate a lap's fuel low: the last reading before the driver got out came late in a lap, and at the line the last live frame can still show the lap before.
+- The `start` anchor (a full tank at lap 0) is used only while laps completed × fuel per lap fit in the tank, so a hub that joins mid-race does not count down from a tank the car used long ago; past that the estimate waits for a stop (`source: none`).
+- `hero:fuel_critical` fires only on a measured level: an estimate is a planning aid, not a reading.
+- `apps/server` only (recorded in `apps/server/AGENTS.md` as a deliberate difference). `apps/hub-server` reports `source` `live` or `none` with no anchor, so its types still build.
+- The estimate's confidence is `low`.
+- Saving needs a session (409 without): the setting is keyed by the session's car and track.
+
+## Verification
+
+- Server: 2,110 tests (estimate, settings store, DAO, route, pipeline wiring); the DAO round-trip against `iracing_engineer_test`. Frontend: 508 tests.
+- Real wire data: the simulator's new `--out-of-car-from-lap N` publishes the lean stream from lap N. A harness fed it through the real `TelemetryIngest` and `AnalysisPipeline` from a throwaway Redis:
+  - In the car for 4 laps, out from lap 5, a stop on lap 8 (60 L tank, 2.5 L/lap): measured 2.50 L/lap; from lap 5 the estimate counted down from the lap-3 reading and matched the simulated fuel exactly (30.0, 27.5, 25.0, 22.5 L); after the stop it re-anchored on a full tank (57.5 L against 57.65 L simulated).
+  - Never in the car, setting 2.5 L/lap (simulated burn 2.4): a full tank at the start, counting down at 2.5 (drifting 0.1 L a lap, as the setting says); race laps from the field pace.
+- Browser (stand-in API, estimated strategy): Pit in and Add carry `est.`, the basis line reads `Estimated: full tank at the stop on lap 172 · 9 laps × 2.40 L/lap (set)`, the menu line is hidden, and editing the Fuel section saved 2.55 L/lap and a 50 L fill through the route.
+- Not yet run against the real hub on a team-race replay.
+- Unrelated and already failing before this work: the integration test `should fill in a session's identity from a later session_start` (`'77'` against `77`).
+
