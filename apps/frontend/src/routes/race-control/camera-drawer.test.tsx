@@ -72,7 +72,7 @@ describe('CameraDrawer', () => {
   });
 
   const mount = (camera: CameraPanelState | null = panel(), open = true) =>
-    render(<CameraDrawer open={open} onClose={onClose} race={RACE} camera={camera} />, host);
+    render(<CameraDrawer open={open} onClose={onClose} race={signal(RACE)} camera={signal(camera)} />, host);
   const drawer = () => host.querySelector('[role="dialog"][aria-label="Camera"]');
   const button = (name: string) =>
     [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === name) as HTMLButtonElement | undefined;
@@ -165,10 +165,13 @@ describe('CameraDrawer', () => {
   });
 
   it('offers a client picker only with more than one client', () => {
-    mount();
+    const camera = signal<CameraPanelState | null>(panel());
+    act(() => render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host));
     expect(host.querySelector('select:not([aria-label])')).toBeNull();
     const second = { ...panel().clients[0], clientId: 'rig-team-b' };
-    mount(panel({ clients: [...panel().clients, second] }));
+    act(() => {
+      camera.value = panel({ clients: [...panel().clients, second] });
+    });
     expect([...host.querySelectorAll('option')].map((o) => o.textContent)).toContain('Racing PC rig-te');
   });
 

@@ -1,6 +1,9 @@
 import { SessionFlags as F, type SessionState, type StrategySnapshot } from '@iracing-engineer/types';
+import { signal } from '@preact/signals';
 import { render } from 'preact';
+import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
+import { countRenders } from '@/testing/render-count';
 import { SessionBar } from './session-bar';
 
 function session(over: Partial<SessionState> = {}): SessionState {
@@ -21,7 +24,7 @@ describe('SessionBar', () => {
 
   const bar = () => host.querySelector('section[aria-label="Session"]');
   const mount = (s: SessionState, hasHero = true, strategy: StrategySnapshot | null = null) =>
-    render(<SessionBar session={s} hasHero={hasHero} strategy={strategy} />, host);
+    render(<SessionBar session={signal(s)} hasHero={signal(hasHero)} strategy={signal(strategy)} />, host);
 
   it('takes the colour of the flag out now', () => {
     mount(session({ flags: F.caution | F.cautionWaving, sessionPhase: 'Caution' }));
@@ -63,5 +66,17 @@ describe('SessionBar', () => {
   it('shows no flags for our car without a player car', () => {
     mount(session({ flags: F.green | F.blue }), false);
     expect(bar()?.querySelector('[data-hero]')).toBeNull();
+  });
+
+  it('updates only the clock text as the laps count down', () => {
+    const live = signal<SessionState | null>(session());
+    act(() => render(<SessionBar session={live} hasHero={signal(true)} strategy={signal(null)} />, host));
+    const renders = countRenders();
+    act(() => {
+      live.value = session({ lapsRemaining: 17 });
+    });
+    renders.restore();
+    expect(bar()?.querySelector('[aria-label="Clock"]')?.textContent).toBe('17 laps to go');
+    expect(renders.of(SessionBar)).toBe(0);
   });
 });

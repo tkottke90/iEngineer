@@ -1,9 +1,9 @@
+import { useComputed, useSignal, useSignalEffect } from '@preact/signals';
 import { Video } from 'lucide-preact';
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { AppLayout } from '@/components/layout/app-layout';
-import { StatusTag } from '@/components/layout/status-tags';
-import { connectionState, liveState } from '@/dashboard/status';
+import { LiveTag } from '@/components/layout/status-tags';
 import { isUserInCar, RaceControlView, type RaceControlViewName } from '@/models/race-control-view.model';
 import { useDashboard, useRaceState } from '@/services/race-control.service';
 import { useCurrentUser } from '@/services/user.service';
@@ -12,7 +12,6 @@ import { DriverView } from './driver-view';
 import { SpotterView } from './spotter-view';
 
 const AUTO_KEY = 'iengineer.race-control.auto';
-const LIVE_LABEL = { on: 'Live', alert: 'Stale', off: 'Idle' } as const;
 
 function parseView(value: string | undefined): RaceControlViewName | null {
   return value === 'driver' || value === 'spotter' ? value : null;
@@ -37,29 +36,33 @@ function writeAuto(on: boolean): void {
 
 export function RaceControl() {
   const { path, query, route } = useLocation();
-  const race = useRaceState().value;
-  const dashboard = useDashboard().value;
-  const user = useCurrentUser().value;
+  const race = useRaceState();
+  const dashboard = useDashboard();
+  const user = useCurrentUser();
   const urlView = parseView(query.view);
 
   // Built once from the URL; after that the URL follows the model, and back/forward is handled below.
-  const [model] = useState(() => new RaceControlView(urlView ?? 'driver', false));
-  const view = model.view.value;
-  const auto = model.auto.value;
-  const canAuto = Boolean(user?.iracingId);
-  const [cameraOpen, setCameraOpen] = useState(false);
+  const modelRef = useRef<RaceControlView | null>(null);
+  modelRef.current ??= new RaceControlView(urlView ?? 'driver', false);
+  const model = modelRef.current;
+  const hasUser = useComputed(() => user.value !== null);
+  const canAuto = useComputed(() => Boolean(user.value?.iracingId));
+  const cameraOpen = useSignal(false);
   const cameraButton = useRef<HTMLButtonElement>(null);
   const closeCamera = useCallback(() => {
-    setCameraOpen(false);
+    cameraOpen.value = false;
     cameraButton.current?.focus();
-  }, []);
+  }, [cameraOpen]);
+  const raceData = useComputed(() => race.value.data);
+  const camera = useComputed(() => dashboard.value.data?.camera ?? null);
 
   // Model → URL. Replace, so automatic switches do not fill the history.
-  useEffect(() => {
+  useSignalEffect(() => {
+    const view = model.view.value;
     if (parseView(new URLSearchParams(location.search).get('view') ?? undefined) !== view) {
       route(`${path}?view=${view}`, true);
     }
-  }, [view, path, route]);
+  });
 
   // URL → model, for back/forward.
   useEffect(() => {
@@ -67,23 +70,22 @@ export function RaceControl() {
   }, [urlView, model]);
 
   // Auto only applies once we know who the user is; without an iRacing id it cannot tell when they are in the car.
-  useEffect(() => {
-    if (user) model.setAuto(canAuto && readAuto());
-  }, [user, canAuto, model]);
+  useSignalEffect(() => {
+    if (user.value) model.setAuto(canAuto.value && readAuto());
+  });
 
-  useEffect(() => {
-    if (user && race.data) model.observe(isUserInCar(race.data, user.iracingId));
-  }, [user, race.data, model]);
+  useSignalEffect(() => {
+    const u = user.value;
+    const data = race.value.data;
+    if (u && data) model.observe(isUserInCar(data, u.iracingId));
+  });
 
   // The drawer belongs to the Spotter view: leaving it (by hand or Auto) closes the drawer.
-  useEffect(() => {
-    if (view !== 'spotter') setCameraOpen(false);
-  }, [view]);
+  useSignalEffect(() => {
+    if (model.view.value !== 'spotter') cameraOpen.value = false;
+  });
 
-  const connection = connectionState(dashboard);
-  const live = dashboard.data ? liveState(dashboard.data) : 'off';
-  const tag = connection ?? { state: live, label: LIVE_LABEL[live] };
-
+  const view = model.view.value;
   const subHeader = (
     <div class="flex w-full flex-wrap items-center gap-x-6 gap-y-2">
       <div role="group" aria-label="View" class="flex gap-2">
@@ -102,8 +104,8 @@ export function RaceControl() {
       <label class="flex items-center gap-2 text-xs font-semibold tracking-widest text-text-muted uppercase">
         <theme-input
           type="checkbox"
-          checked={auto}
-          disabled={!canAuto}
+          checked={model.auto.value}
+          disabled={!canAuto.value}
           onChange={(e) => {
             const on = e.currentTarget.checked;
             writeAuto(on);
@@ -111,7 +113,9 @@ export function RaceControl() {
           }}
         />
         Auto
-        {user && !canAuto && <span class="font-normal tracking-normal normal-case">· Needs your iRacing ID</span>}
+        {hasUser.value && !canAuto.value && (
+          <span class="font-normal tracking-normal normal-case">· Needs your iRacing ID</span>
+        )}
       </label>
       <span class="ml-auto flex items-center gap-4">
         {view === 'spotter' && (
@@ -119,15 +123,15 @@ export function RaceControl() {
             ref={cameraButton}
             type="button"
             class="ht-navkey flex cursor-pointer items-center gap-2"
-            aria-expanded={cameraOpen}
+            aria-expanded={cameraOpen.value}
             aria-controls="camera-drawer"
-            onClick={() => (cameraOpen ? closeCamera() : setCameraOpen(true))}
+            onClick={() => (cameraOpen.value ? closeCamera() : (cameraOpen.value = true))}
           >
             <Video size={16} aria-hidden="true" />
             Camera
           </button>
         )}
-        <StatusTag state={tag.state}>{tag.label}</StatusTag>
+        <LiveTag dashboard={dashboard} />
       </span>
     </div>
   );
@@ -141,10 +145,10 @@ export function RaceControl() {
         <SpotterView race={race} dashboard={dashboard} />
       )}
       <CameraDrawer
-        open={cameraOpen && view === 'spotter'}
+        open={cameraOpen.value && view === 'spotter'}
         onClose={closeCamera}
-        race={race.data}
-        camera={dashboard.data?.camera ?? null}
+        race={raceData}
+        camera={camera}
       />
     </AppLayout>
   );

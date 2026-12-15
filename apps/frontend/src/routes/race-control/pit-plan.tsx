@@ -1,6 +1,7 @@
 import type { RaceState, StrategySnapshot } from '@iracing-engineer/types';
+import { batch, useComputed, useSignal, useSignalEffect, type ReadonlySignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useRef } from 'preact/hooks';
 import { cn } from '@/utilities/cn';
 import { pitIn, UNKNOWN, type Tone } from './driver-view.utils';
 import {
@@ -28,46 +29,79 @@ const TONE_CLASS: Record<PlanTone, string> = {
 };
 
 interface PitPlanProps {
-  race: RaceState | null;
-  strategy: StrategySnapshot | null;
+  race: ReadonlySignal<RaceState | null>;
+  strategy: ReadonlySignal<StrategySnapshot | null>;
   class?: string;
 }
 
 /** Our stop plan and what pitting now would cost (Docs/Specs/race-control-pit-plan.md). */
 export function PitPlan({ race, strategy, class: className }: PitPlanProps) {
-  const track = race?.session?.trackName ?? 'unknown';
-  const [stored, setStored] = useState<StoredLoss>(() => readStoredLoss(track));
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState('');
+  const track = useComputed(() => race.value?.session?.trackName ?? 'unknown');
+  // The plate renders rarely (only when a section appears or goes), so this read is not per push.
+  const stored = useSignal<StoredLoss>(readStoredLoss(track.peek()));
+  const loadedFor = useRef(track.peek());
+  const editing = useSignal(false);
+  const draft = useSignal('');
 
-  useEffect(() => setStored(readStoredLoss(track)), [track]);
+  const measured = useComputed(() => measurePitLoss(strategy.value));
+  const measuredSeconds = useComputed(() => measured.value?.seconds ?? null);
+  const measuredLap = useComputed(() => measured.value?.lap ?? null);
+  // Reload on a track change, and keep a fresh measurement per track: strategy carries only the last 20 laps.
+  useSignalEffect(() => {
+    const t = track.value;
+    const seconds = measuredSeconds.value;
+    const lap = measuredLap.value;
+    let next = loadedFor.current === t ? stored.peek() : readStoredLoss(t);
+    loadedFor.current = t;
+    if (seconds !== null && (next.measured !== seconds || next.measuredLap !== lap)) {
+      next = { ...next, measured: seconds, measuredLap: lap };
+      writeStoredLoss(t, next);
+    }
+    stored.value = next;
+  });
 
-  const measured = measurePitLoss(strategy);
-  const measuredSeconds = measured?.seconds ?? null;
-  const measuredLap = measured?.lap ?? null;
-  // A fresh measurement is kept per track: strategy carries only the last 20 laps.
-  useEffect(() => {
-    if (measuredSeconds === null) return;
-    if (stored.measured === measuredSeconds && stored.measuredLap === measuredLap) return;
-    const next = { ...stored, measured: measuredSeconds, measuredLap };
-    writeStoredLoss(track, next);
-    setStored(next);
-  }, [measuredSeconds, measuredLap, stored, track]);
+  const save = (next: StoredLoss) =>
+    batch(() => {
+      writeStoredLoss(track.peek(), next);
+      stored.value = next;
+      editing.value = false;
+    });
 
-  const save = (next: StoredLoss) => {
-    writeStoredLoss(track, next);
-    setStored(next);
-    setEditing(false);
-  };
+  const state = useComputed(() => (!race.value?.hero ? 'no-car' : !strategy.value ? 'no-strategy' : 'ready'));
+  const rec = useComputed(() => strategy.value?.pit.recommendation ?? null);
+  const pit = useComputed(() => pitIn(strategy.value));
+  const pitValue = useComputed(() => pit.value.value);
+  const pitUnit = useComputed(() => pit.value.unit);
+  const pitTone = useComputed(() => pit.value.tone ?? undefined);
+  const add = useComputed(() => {
+    const litres = rec.value?.suggestedAdd ?? null;
+    return litres === null ? UNKNOWN : litres.toFixed(1);
+  });
+  const finish = useComputed(() => (rec.value ? finishLine(rec.value) : null));
+  const finishText = useComputed(() => finish.value?.text ?? '');
+  const finishClass = useComputed(() => cn('mt-4 mb-0 font-semibold', finish.value && TONE_CLASS[finish.value.tone]));
+  const menu = useComputed(() => (strategy.value ? menuLine(strategy.value.pit.service) : ''));
+  const check = useComputed(() => (strategy.value ? (menuCheck(strategy.value) ?? '') : ''));
+  const missing = useComputed(() => (rec.value ? (missingLine(rec.value) ?? '') : ''));
+  const last = useComputed(() => (strategy.value ? (lastStopLine(strategy.value.pit.lastStop) ?? '') : ''));
+  const loss = useComputed(() => resolvePitLoss(measured.value, stored.value));
+  const lossSeconds = useComputed(() => loss.value?.seconds ?? null);
+  const lossText = useComputed(() => (loss.value ? lossLine(loss.value) : ''));
+  const hasLoss = useComputed(() => loss.value !== null);
+  const showEditor = useComputed(() => editing.value || !hasLoss.value);
+  const hasManual = useComputed(() => stored.value.manual !== null);
+  const hasCheck = useComputed(() => Boolean(check.value));
+  const hasMissing = useComputed(() => Boolean(missing.value));
+  const hasLast = useComputed(() => Boolean(last.value));
 
-  if (!race?.hero) {
+  if (state.value === 'no-car') {
     return (
       <Shell class={className}>
         <Muted>No car to plan for.</Muted>
       </Shell>
     );
   }
-  if (!strategy) {
+  if (state.value === 'no-strategy') {
     return (
       <Shell class={className}>
         <Muted>No pit plan without our car's fuel data.</Muted>
@@ -75,85 +109,51 @@ export function PitPlan({ race, strategy, class: className }: PitPlanProps) {
     );
   }
 
-  const rec = strategy.pit.recommendation;
-  const pit = pitIn(strategy);
-  const finish = finishLine(rec);
-  const check = menuCheck(strategy);
-  const missing = missingLine(rec);
-  const last = lastStopLine(strategy.pit.lastStop);
-  const loss = resolvePitLoss(measured, stored);
-  const rejoin = loss ? pitRejoin(race, loss.seconds) : null;
-  const showEditor = editing || !loss;
-
   return (
     <Shell class={className}>
       <div class="mt-3 flex flex-wrap gap-x-8 gap-y-3">
-        <Readout label="Pit in" value={pit.value} unit={pit.unit} tone={pit.tone ?? undefined} />
-        <Readout
-          label="Add"
-          value={rec.suggestedAdd === null ? UNKNOWN : rec.suggestedAdd.toFixed(1)}
-          unit="litres"
-        />
+        <Readout label="Pit in" value={pitValue} unit={pitUnit} tone={pitTone} />
+        <Readout label="Add" value={add} unit="litres" />
       </div>
 
-      <p class={cn('mt-4 mb-0 font-semibold', TONE_CLASS[finish.tone])}>{finish.text}</p>
+      <p class={finishClass}>{finishText}</p>
       <p class="mt-2 mb-0 text-sm">
-        {menuLine(strategy.pit.service)}
-        {check && <span class="font-semibold text-warning-500"> · {check}</span>}
+        {menu}
+        {hasCheck.value && <span class="font-semibold text-warning-500"> · {check}</span>}
       </p>
-      {missing && <p class="mt-2 mb-0 text-sm text-text-muted">{missing}</p>}
+      {hasMissing.value && <p class="mt-2 mb-0 text-sm text-text-muted">{missing}</p>}
 
       <section aria-label="Pit now" class="mt-4 border-t border-border-lo pt-4">
         <h3 class="ht-plate-title">Pit now</h3>
-        {loss && rejoin ? (
-          <>
-            <p class="mt-3 mb-0 flex items-baseline gap-2">
-              <span class="ht-readout text-[clamp(1.75rem,3vw,2.5rem)]">P{rejoin.classPosition}</span>
-              {rejoin.placesLost !== null && rejoin.placesLost > 0 && (
-                <span class="font-bold text-danger-500">{`−${rejoin.placesLost}`}</span>
-              )}
-              <span class="text-xs font-semibold tracking-widest text-text-muted uppercase">in class</span>
-            </p>
-            <table class="mt-2 w-full border-collapse text-sm">
-              <tbody>
-                <NeighbourRow neighbour={rejoin.ahead} hero={race.hero.carClassId} />
-                <tr>
-                  <td class="py-0.5 font-semibold text-brand-500">Us</td>
-                  <td />
-                </tr>
-                <NeighbourRow neighbour={rejoin.behind} hero={race.hero.carClassId} />
-              </tbody>
-            </table>
-          </>
-        ) : (
-          <Muted>Set the pit loss to see where you'd rejoin.</Muted>
-        )}
+        <Rejoin race={race} lossSeconds={lossSeconds} />
 
         <div class="mt-3 flex flex-wrap items-center gap-2 text-xs text-text-muted">
-          {loss && <span>{lossLine(loss)}</span>}
-          {!showEditor && (
+          {hasLoss.value && <span>{lossText}</span>}
+          {!showEditor.value && (
             <button
               type="button"
               class="cursor-pointer rounded-theme-sm text-brand-500 underline focus-visible:outline-2 focus-visible:outline-brand-500"
-              onClick={() => {
-                setDraft(loss ? loss.seconds.toFixed(1) : '');
-                setEditing(true);
-              }}
+              onClick={() =>
+                batch(() => {
+                  draft.value = loss.peek()?.seconds.toFixed(1) ?? '';
+                  editing.value = true;
+                })
+              }
             >
               edit
             </button>
           )}
         </div>
 
-        {showEditor && (
+        {showEditor.value && (
           <form
             class="mt-2 flex flex-wrap items-center gap-2"
             onSubmit={(e) => {
               e.preventDefault();
-              // Read the field itself: the draft state can lag a submit that follows the last keystroke.
+              // Read the field itself: the draft can lag a submit that follows the last keystroke.
               const field = e.currentTarget.elements.namedItem('loss');
-              const seconds = Number.parseFloat(field instanceof HTMLInputElement ? field.value : draft);
-              if (Number.isFinite(seconds) && seconds > 0) save({ ...stored, manual: seconds });
+              const seconds = Number.parseFloat(field instanceof HTMLInputElement ? field.value : draft.peek());
+              if (Number.isFinite(seconds) && seconds > 0) save({ ...stored.peek(), manual: seconds });
             }}
           >
             <input
@@ -165,17 +165,19 @@ export function PitPlan({ race, strategy, class: className }: PitPlanProps) {
               aria-label="Pit loss in seconds"
               placeholder="Pit loss, s"
               value={draft}
-              onInput={(e) => setDraft(e.currentTarget.value)}
+              onInput={(e) => {
+                draft.value = e.currentTarget.value;
+              }}
               class="w-28 rounded-theme border border-border bg-surface-alt px-2 py-1 text-sm text-text focus-visible:outline-1 focus-visible:outline-brand-500"
             />
             <button type="submit" class="ht-navkey cursor-pointer px-2.5 py-1 text-xs">
               Save
             </button>
-            {stored.manual !== null && (
+            {hasManual.value && (
               <button
                 type="button"
                 class="ht-navkey cursor-pointer px-2.5 py-1 text-xs"
-                onClick={() => save({ ...stored, manual: null })}
+                onClick={() => save({ ...stored.peek(), manual: null })}
               >
                 Use measured
               </button>
@@ -183,20 +185,49 @@ export function PitPlan({ race, strategy, class: className }: PitPlanProps) {
           </form>
         )}
 
-        {loss && (
+        {hasLoss.value && (
           <p class="mt-2 mb-0 text-xs text-text-muted">
             Estimate: assumes nobody else stops; service time as at the measured stop.
           </p>
         )}
       </section>
 
-      {last && (
+      {hasLast.value && (
         <section aria-label="Last stop" class="mt-4 border-t border-border-lo pt-4">
           <h3 class="ht-plate-title">Last stop</h3>
           <p class="mt-2 mb-0 text-sm">{last}</p>
         </section>
       )}
     </Shell>
+  );
+}
+
+/** Where pitting now would put us: a list, re-rendered with each race push. */
+function Rejoin({ race: raceSignal, lossSeconds }: { race: ReadonlySignal<RaceState | null>; lossSeconds: ReadonlySignal<number | null> }) {
+  const race = raceSignal.value;
+  const seconds = lossSeconds.value;
+  const rejoin = race?.hero && seconds !== null ? pitRejoin(race, seconds) : null;
+  if (!race?.hero || !rejoin) return <Muted>Set the pit loss to see where you'd rejoin.</Muted>;
+  return (
+    <>
+      <p class="mt-3 mb-0 flex items-baseline gap-2">
+        <span class="ht-readout text-[clamp(1.75rem,3vw,2.5rem)]">P{rejoin.classPosition}</span>
+        {rejoin.placesLost !== null && rejoin.placesLost > 0 && (
+          <span class="font-bold text-danger-500">{`−${rejoin.placesLost}`}</span>
+        )}
+        <span class="text-xs font-semibold tracking-widest text-text-muted uppercase">in class</span>
+      </p>
+      <table class="mt-2 w-full border-collapse text-sm">
+        <tbody>
+          <NeighbourRow neighbour={rejoin.ahead} hero={race.hero.carClassId} />
+          <tr>
+            <td class="py-0.5 font-semibold text-brand-500">Us</td>
+            <td />
+          </tr>
+          <NeighbourRow neighbour={rejoin.behind} hero={race.hero.carClassId} />
+        </tbody>
+      </table>
+    </>
   );
 }
 
@@ -217,7 +248,17 @@ function NeighbourRow({ neighbour, hero }: { neighbour: RejoinNeighbour | null; 
   );
 }
 
-function Readout({ label, value, unit, tone }: { label: string; value: string; unit: string; tone?: Tone }) {
+function Readout({
+  label,
+  value,
+  unit,
+  tone,
+}: {
+  label: string;
+  value: ReadonlySignal<string>;
+  unit: string | ReadonlySignal<string>;
+  tone?: ReadonlySignal<Tone | undefined>;
+}) {
   return (
     <div class="flex flex-col gap-1">
       <span class="ht-readout text-[clamp(2rem,4vw,3rem)]" data-tone={tone}>

@@ -1,6 +1,7 @@
 import type { CarState, DashboardDTO, RaceState } from '@iracing-engineer/types';
+import { signal, useComputed, useSignal, type ReadonlySignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
+import { useCallback, useMemo } from 'preact/hooks';
 import type { LiveSnapshot } from '@/models/live-state.model';
 import { useRaceEvents } from '@/services/race-control.service';
 import { cn } from '@/utilities/cn';
@@ -31,71 +32,80 @@ import {
 } from './spotter-view.utils';
 
 interface SpotterViewProps {
-  race: LiveSnapshot<RaceState>;
-  dashboard: LiveSnapshot<DashboardDTO>;
+  race: ReadonlySignal<LiveSnapshot<RaceState>>;
+  dashboard: ReadonlySignal<LiveSnapshot<DashboardDTO>>;
 }
+
+/** The race as of the last push; null in the moment it is gone and the view has not yet switched. */
+type Race = ReadonlySignal<RaceState | null>;
 
 /** Race-level information for whoever is spotting: where every car is, who is around us, the order, and trouble. */
 export function SpotterView({ race, dashboard }: SpotterViewProps) {
-  const [scope, setScope] = useState<StandingsScope>('class');
-  const data = race.data;
+  const state = useComputed(() => {
+    const { data, status } = race.value;
+    if (!data) return status === 'loading' ? 'connecting' : 'unreachable';
+    return data.session ? 'ready' : 'no-session';
+  });
 
-  if (!data) {
-    return (
-      <Plate title="Spotter">
-        <Message>{race.status === 'loading' ? 'Connecting to the server…' : "Can't reach the server. Retrying…"}</Message>
-      </Plate>
-    );
-  }
-  if (!data.session) {
-    return (
-      <Plate title="Spotter">
-        <Message>No session</Message>
-      </Plate>
-    );
-  }
+  if (state.value === 'ready') return <SpotterPanels race={race} dashboard={dashboard} />;
+  return (
+    <Plate title="Spotter">
+      <Message>
+        {state.value === 'connecting'
+          ? 'Connecting to the server…'
+          : state.value === 'unreachable'
+            ? "Can't reach the server. Retrying…"
+            : 'No session'}
+      </Message>
+    </Plate>
+  );
+}
 
+/** Renders once per session: each plate below reads the race itself. */
+function SpotterPanels({ race: snapshot, dashboard }: SpotterViewProps) {
+  const scope = useSignal<StandingsScope>('class');
+  const chooseScope = useCallback((next: StandingsScope) => {
+    scope.value = next;
+  }, [scope]);
+  const race = useComputed(() => snapshot.value.data);
+  const strategy = useComputed(() => dashboard.value.data?.strategy ?? null);
+  const session = useComputed(() => race.value?.session ?? null);
+  const hasHero = useComputed(() => Boolean(race.value?.hero));
+  const multiClass = useComputed(() => Boolean(race.value?.hero) && hasMultipleClasses(race.value!));
+  /** null: one class (or no player car), so no toggle. */
+  const shownScope = useComputed(() => (multiClass.value ? scope.value : null));
+  const eventScope = useComputed(() => shownScope.value ?? 'all');
   // The lists dim when either feed is in error or the telemetry has gone stale; the sub-header tag says why.
-  const dim = race.status === 'error' || dashboard.status === 'error' || Boolean(dashboard.data?.telemetry.stale);
-  const multiClass = data.hero !== null && hasMultipleClasses(data);
+  const dim = useComputed(
+    () =>
+      snapshot.value.status === 'error' || dashboard.value.status === 'error' || Boolean(dashboard.value.data?.telemetry.stale),
+  );
+  const gridClass = useComputed(() =>
+    cn(
+      'flex flex-col gap-4 md:gap-6',
+      // From lg: the session bar spans the top; under it the Pit plan is a full-height third column and the rest
+      // fill columns 1–2 in order.
+      'lg:grid lg:grid-cols-[1fr_1.3fr_minmax(18rem,0.95fr)] lg:grid-rows-[auto_auto_auto_auto_1fr]',
+      dim.value && 'opacity-60',
+    ),
+  );
+  const dataDim = useComputed(() => dim.value || undefined);
 
   return (
-    <div
-      class={cn(
-        'flex flex-col gap-4 md:gap-6',
-        // From lg: the session bar spans the top; under it the Pit plan is a full-height third column and the rest
-        // fill columns 1–2 in order.
-        'lg:grid lg:grid-cols-[1fr_1.3fr_minmax(18rem,0.95fr)] lg:grid-rows-[auto_auto_auto_auto_1fr]',
-        dim && 'opacity-60',
-      )}
-      data-dim={dim || undefined}
-    >
-      <SessionBar
-        session={data.session}
-        hasHero={data.hero !== null}
-        strategy={dashboard.data?.strategy ?? null}
-        class="lg:col-span-3"
-      />
+    <div class={gridClass} data-dim={dataDim}>
+      <SessionBar session={session} hasHero={hasHero} strategy={strategy} class="lg:col-span-3" />
       {/* self-start: the track keeps its own height however tall the Pit plan beside it is. */}
       <div class="flex flex-col gap-4 lg:col-span-2 lg:self-start">
-        <TrackStrip race={data} />
-        <TroubleLine cars={troubleCars(data)} />
+        <TrackStrip race={race} />
+        <TroubleLine race={race} />
       </div>
-      <AheadBehind race={data} class="lg:col-span-2" />
-      <PitPlan
-        race={data}
-        strategy={dashboard.data?.strategy ?? null}
-        class="lg:col-start-3 lg:row-span-4 lg:row-start-2"
-      />
+      <AheadBehind race={race} class="lg:col-span-2" />
+      <PitPlan race={race} strategy={strategy} class="lg:col-start-3 lg:row-span-4 lg:row-start-2" />
       <div class="grid grid-cols-1 gap-4 md:grid-cols-[1fr_1.3fr] md:gap-6 lg:contents">
-        <AroundUs rows={aroundUs(data)} hero={data.hero} />
-        <Standings
-          rows={standings(data, multiClass ? scope : 'all')}
-          scope={multiClass ? scope : null}
-          onScope={setScope}
-        />
+        <AroundUs race={race} />
+        <Standings race={race} scope={shownScope} onScope={chooseScope} />
       </div>
-      <EventFeed race={data} scope={multiClass ? scope : 'all'} class="lg:col-span-2" />
+      <EventFeed race={race} scope={eventScope} class="lg:col-span-2" />
     </div>
   );
 }
@@ -108,8 +118,9 @@ const DOT_CLASS: Record<DotKind, string> = {
   other: 'size-2.5 bg-chip-ring-blue',
 };
 
-function TrackStrip({ race }: { race: RaceState }) {
-  const dots = stripDots(race);
+function TrackStrip({ race }: { race: Race }) {
+  if (!race.value) return null;
+  const dots = stripDots(race.value);
   const trouble = dots.filter((d) => d.kind === 'trouble').length;
   const summary = `${dots.length} cars on track${trouble ? `, ${trouble} in trouble` : ''}`;
 
@@ -133,7 +144,8 @@ function TrackStrip({ race }: { race: RaceState }) {
   );
 }
 
-function TroubleLine({ cars }: { cars: CarState[] }) {
+function TroubleLine({ race }: { race: Race }) {
+  const cars: CarState[] = race.value ? troubleCars(race.value) : [];
   if (cars.length === 0) return null;
   return (
     <section aria-label="Trouble" class="flex flex-wrap gap-x-6 gap-y-2">
@@ -147,21 +159,33 @@ function TroubleLine({ cars }: { cars: CarState[] }) {
 }
 
 /** The cars directly ahead and behind in our class: gap, and whether it is shrinking or growing. */
-function AheadBehind({ race, class: className }: { race: RaceState; class?: string }) {
+function AheadBehind({ race, class: className }: { race: Race; class?: string }) {
   // Unclassified (before the start, or not yet scored), "leading" and "last" would both be wrong.
-  if (!race.hero || race.hero.classPosition <= 0) return null;
-  const { ahead, behind } = heroGaps(race);
+  const shown = useComputed(() => Boolean(race.value?.hero && race.value.hero.classPosition > 0));
+  if (!shown.value) return null;
   return (
     <section aria-label="Ahead / Behind" class={cn('ht-plate grid gap-4 md:grid-cols-2 md:gap-6', className)}>
-      <BattleSide side="ahead" gap={ahead} />
-      <BattleSide side="behind" gap={behind} />
+      <BattleSide race={race} side="ahead" />
+      <BattleSide race={race} side="behind" />
     </section>
   );
 }
 
-function BattleSide({ side, gap }: { side: Side; gap: HeroGap | null }) {
+function BattleSide({ race, side }: { race: Race; side: Side }) {
   const title = side === 'ahead' ? 'Ahead' : 'Behind';
-  if (!gap) {
+  const gap = useComputed<HeroGap | null>(() => (race.value ? heroGaps(race.value)[side] : null));
+  const has = useComputed(() => gap.value !== null);
+  const carNumber = useComputed(() => `#${gap.value?.car.carNumber ?? ''}`);
+  const driver = useComputed(() => gap.value?.car.driverName ?? '');
+  const seconds = useComputed(() => {
+    const s = gap.value?.pair.gapSeconds.toFixed(1) ?? UNKNOWN;
+    return side === 'ahead' ? `+${s}s` : `−${s}s`;
+  });
+  const trendText = useComputed(() => (gap.value ? trend(side, gap.value.pair).text : ''));
+  const tone = useComputed(() => (gap.value ? trend(side, gap.value.pair).tone : 'muted'));
+  const toneClass = useComputed(() => cn('mt-1 mb-0 text-sm', TREND_CLASS[tone.value]));
+
+  if (!has.value) {
     return (
       <div>
         <h2 class="ht-plate-title">{title}</h2>
@@ -169,8 +193,6 @@ function BattleSide({ side, gap }: { side: Side; gap: HeroGap | null }) {
       </div>
     );
   }
-  const { text, tone } = trend(side, gap.pair);
-  const seconds = gap.pair.gapSeconds.toFixed(1);
   return (
     <div data-side={side} class="min-w-0">
       <h2 class="ht-plate-title">{title}</h2>
@@ -178,12 +200,12 @@ function BattleSide({ side, gap }: { side: Side; gap: HeroGap | null }) {
         <span aria-hidden="true" class="text-text-muted">
           {side === 'ahead' ? '▲' : '▼'}
         </span>
-        <span class="font-semibold">#{gap.car.carNumber}</span>
-        <span class="min-w-0 flex-1 truncate text-text-muted">{gap.car.driverName}</span>
-        <span class="font-semibold tabular-nums">{side === 'ahead' ? `+${seconds}s` : `−${seconds}s`}</span>
+        <span class="font-semibold">{carNumber}</span>
+        <span class="min-w-0 flex-1 truncate text-text-muted">{driver}</span>
+        <span class="font-semibold tabular-nums">{seconds}</span>
       </p>
-      <p data-tone={tone} class={cn('mt-1 mb-0 text-sm', TREND_CLASS[tone])}>
-        {text}
+      <p data-tone={tone} class={toneClass}>
+        {trendText}
       </p>
     </div>
   );
@@ -204,7 +226,9 @@ function StatusCell({ car }: { car: CarState }) {
   );
 }
 
-function AroundUs({ rows, hero }: { rows: AroundRow[]; hero: RaceState['hero'] }) {
+function AroundUs({ race }: { race: Race }) {
+  const rows: AroundRow[] = race.value ? aroundUs(race.value) : [];
+  const hero = race.value?.hero ?? null;
   return (
     <Plate title="Around us">
       {rows.length === 0 ? (
@@ -246,15 +270,17 @@ function formatSigned(seconds: number | null): string {
 }
 
 function Standings({
-  rows,
-  scope,
+  race,
+  scope: shownScope,
   onScope,
 }: {
-  rows: StandingRow[];
+  race: Race;
   /** null: one class (or no player car), so no toggle. */
-  scope: StandingsScope | null;
+  scope: ReadonlySignal<StandingsScope | null>;
   onScope: (scope: StandingsScope) => void;
 }) {
+  const scope = shownScope.value;
+  const rows: StandingRow[] = race.value ? standings(race.value, scope ?? 'all') : [];
   return (
     <Plate
       title="Standings"
@@ -381,21 +407,32 @@ const TONE_CLASS: Record<EventTone, string> = {
 };
 
 /** What happened, newest first: the session's recent race events, filtered by chips and the standings' scope. */
-function EventFeed({ race, scope, class: className }: { race: RaceState; scope: StandingsScope; class?: string }) {
+function EventFeed({
+  race: raceSignal,
+  scope,
+  class: className,
+}: {
+  race: Race;
+  scope: ReadonlySignal<StandingsScope>;
+  class?: string;
+}) {
   const events = useRaceEvents();
-  const log = events.log.value;
+  // Storage is read once, not on every push.
+  const chipsSignal = useMemo(() => signal(readChips()), []);
+  const race = raceSignal.value;
+  const chips = chipsSignal.value;
   const connected = events.connected.value;
-  const [chips, setChips] = useState(readChips);
 
   const toggle = (id: EventChip) => {
     const next = new Set(chips);
     if (next.has(id)) next.delete(id);
     else next.add(id);
-    setChips(next);
+    chipsSignal.value = next;
     writeChips(next);
   };
 
-  const shown = visibleEvents(log.events, { chips, scope, race });
+  if (!race) return null;
+  const shown = visibleEvents(events.log.value.events, { chips, scope: scope.value, race });
 
   return (
     <Plate

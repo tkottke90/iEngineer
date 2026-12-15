@@ -1,13 +1,37 @@
+import { useComputed, type ReadonlySignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
-import { statusSummary, type Status, type TagState } from '@/dashboard/status';
+import { connectionState, liveState, statusSummary, type Status, type TagState } from '@/dashboard/status';
+import type { DashboardSnapshot } from '@/models/live-state.model';
 import { cn } from '@/utilities/cn';
 
-export function StatusTag({ state, children }: { state: TagState; children: ComponentChildren }) {
+const LIVE_LABEL = { on: 'Live', alert: 'Stale', off: 'Idle' } as const;
+
+export function StatusTag({
+  state,
+  children,
+}: {
+  state: TagState | ReadonlySignal<TagState>;
+  children: ComponentChildren;
+}) {
   return (
     <span class="ht-tag" data-state={state}>
       {children}
     </span>
   );
+}
+
+/** Whether the telemetry is live, or why the page cannot tell. Renders once; its text and state follow the feed. */
+export function LiveTag({ dashboard }: { dashboard: ReadonlySignal<DashboardSnapshot> }) {
+  const tag = useComputed(() => {
+    const snapshot = dashboard.value;
+    const connection = connectionState(snapshot);
+    if (connection) return connection;
+    const live = snapshot.data ? liveState(snapshot.data) : 'off';
+    return { state: live, label: LIVE_LABEL[live] };
+  });
+  const state = useComputed(() => tag.value.state);
+  const label = useComputed(() => tag.value.label);
+  return <StatusTag state={state}>{label}</StatusTag>;
 }
 
 export function StatusTags({ statuses, class: className }: { statuses: Status[]; class?: string }) {

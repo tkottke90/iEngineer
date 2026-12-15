@@ -1,9 +1,12 @@
 import type { DashboardDTO, HeroState, RaceState, StrategySnapshot } from '@iracing-engineer/types';
+import { signal, type Signal } from '@preact/signals';
 import { render } from 'preact';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act } from 'preact/test-utils';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { samples } from '@/dashboard/samples';
 import type { LiveSnapshot } from '@/models/live-state.model';
-import { DriverView } from './driver-view';
+import { countRenders, type RenderCount } from '@/testing/render-count';
+import { DriverView, Gaps, HeroRow, Readout } from './driver-view';
 
 const HERO = {
   carIdx: 7,
@@ -42,8 +45,12 @@ const STRATEGY = {
   pit: { recommendation: { canFinishWithoutStop: false } },
 } as unknown as StrategySnapshot;
 
-function ready<T>(data: T): LiveSnapshot<T> {
+function snapshot<T>(data: T): LiveSnapshot<T> {
   return { data, status: 'ready', error: null, receivedAt: 0 };
+}
+
+function ready<T>(data: T): Signal<LiveSnapshot<T>> {
+  return signal(snapshot(data));
 }
 
 const DASHBOARD: DashboardDTO = { ...samples.live, strategy: STRATEGY };
@@ -113,7 +120,51 @@ describe('DriverView', () => {
   });
 
   it('dims the readouts when a feed is in error', () => {
-    render(<DriverView race={{ ...ready(RACE), status: 'error', error: new Error('offline') }} dashboard={ready(DASHBOARD)} />, host);
+    render(<DriverView race={signal({ ...snapshot(RACE), status: 'error' as const, error: new Error('offline') })} dashboard={ready(DASHBOARD)} />, host);
     expect(host.querySelector('.ht-readout')?.getAttribute('data-tone')).toBe('dim');
+  });
+
+  describe('on a push', () => {
+    let renders: RenderCount;
+    let race: Signal<LiveSnapshot<RaceState>>;
+    let dashboard: Signal<LiveSnapshot<DashboardDTO>>;
+
+    beforeEach(() => {
+      race = ready(RACE);
+      dashboard = ready(DASHBOARD);
+      act(() => render(<DriverView race={race} dashboard={dashboard} />, host));
+      renders = countRenders();
+    });
+
+    afterEach(() => renders.restore());
+
+    const push = (next: RaceState, strategy: StrategySnapshot = STRATEGY) =>
+      act(() => {
+        race.value = snapshot(next);
+        dashboard.value = snapshot({ ...DASHBOARD, strategy });
+      });
+    const positionText = () => host.querySelector('section[aria-label="Position"] .ht-readout')!.firstChild;
+
+    it('updates only the fuel text when only the fuel changes', () => {
+      const before = positionText();
+      push(RACE, { ...STRATEGY, fuel: { ...STRATEGY.fuel, level: 40.3 } });
+      expect(readouts()).toEqual({ Position: 'P3', Delta: '−0.31', Fuel: '40.3', 'Pit in': '18' });
+      expect(positionText()).toBe(before);
+      expect(renders.of(Readout)).toBe(0);
+      expect(renders.of(HeroRow)).toBe(0);
+    });
+
+    it('renders neither the view nor a readout for a push that changes no number', () => {
+      push({ ...RACE });
+      expect(renders.of(DriverView)).toBe(0);
+      expect(renders.of(Readout)).toBe(0);
+    });
+
+    it('re-renders the gaps, and not the readouts, when a gap changes', () => {
+      const field = { ...RACE.field, 12: { ...RACE.field[12], gapToLeader: 19.1 } };
+      push({ ...RACE, field });
+      expect(renders.of(Gaps)).toBe(1);
+      expect(renders.of(HeroRow)).toBe(0);
+    });
   });
 });
