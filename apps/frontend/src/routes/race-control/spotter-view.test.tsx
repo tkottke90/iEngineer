@@ -292,6 +292,21 @@ describe('SpotterView', () => {
       expect(set).toHaveBeenCalledOnce();
     });
 
+    it('centres our row again once the fonts are ready', async () => {
+      let fontsLoaded!: () => void;
+      const fonts = new Promise<void>((r) => (fontsLoaded = r));
+      Object.defineProperty(document, 'fonts', { configurable: true, value: { ready: fonts } });
+      const { set, restore } = scrolls();
+      mount(ready(race(FIELD, 7)));
+      await act(async () => {
+        fontsLoaded();
+        await fonts;
+      });
+      restore();
+      delete (document as { fonts?: unknown }).fonts;
+      expect(set).toHaveBeenCalledTimes(2);
+    });
+
     it('leaves the scroll position alone on a push', () => {
       mount(ready(race(FIELD, 7)));
       const { set, restore } = scrolls();

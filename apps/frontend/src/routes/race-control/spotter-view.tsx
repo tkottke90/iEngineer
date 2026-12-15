@@ -297,8 +297,23 @@ function Standings({
   // so a push never moves it.
   useEffect(() => {
     const list = scroller.current;
-    const row = list?.querySelector<HTMLElement>('tr[data-us]');
-    if (list && row) list.scrollTop = rowScrollTop(list, row);
+    if (!list) return;
+    let placed = -1;
+    const centre = () => {
+      const row = list.querySelector<HTMLElement>('tr[data-us]');
+      if (!row) return;
+      list.scrollTop = rowScrollTop(list, row);
+      placed = list.scrollTop;
+    };
+    centre();
+    // Web fonts arriving after the first show change the row heights; centre again unless the user has scrolled.
+    let live = true;
+    void document.fonts?.ready.then(() => {
+      if (live && list.scrollTop === placed) centre();
+    });
+    return () => {
+      live = false;
+    };
   }, [hasUs, scope]);
   return (
     <Plate
