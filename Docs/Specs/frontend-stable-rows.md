@@ -1,6 +1,6 @@
 # Design: Stable list rows
 
-**Status:** Approved 2026-12-15; to be built on `feat/frontend-stable-rows`.
+**Status:** Implemented 2026-12-15 on `feat/frontend-stable-rows`, with the deviations and measurement at the end.
 **Scope:** `apps/frontend` only. List rows take only what they display and are wrapped in `memo` from `preact/compat`, so a push re-renders only the rows whose shown values changed. No server, contract or visible change.
 **Builds on:** `Docs/Specs/frontend-signals.md` (its measurement: Spotter's lists are what still re-render), `Docs/Specs/race-control-spotter-view.md`, `Docs/Specs/race-control-camera-drawer.md`.
 
@@ -67,3 +67,36 @@ One commit per step, each green:
 2. Standings and Around us rows, with render tests.
 3. Camera car list and track strip rows, with render tests.
 4. This spec's status and the measurement; one line in `apps/frontend/AGENTS.md`: list rows take plain values and are wrapped in compat's `memo`.
+
+## Deviations
+
+- Each row's inner component is exported (`StandingRowBody`, `AroundRowBody`, `CarRowBody`, `DotBody`) so render tests can count it; the list uses the `memo` wrapper.
+- One `StatusText({ status, tone })` replaces `StatusCell({ car })` in both Spotter lists; `statusTone` and `formatSigned` moved into `spotter-view.utils.ts`.
+- The compat guard is its own test file (`src/compat.test.tsx`).
+
+## Measurement
+
+Against the stand-in API: 9 cars, race and dashboard each pushed at 5 Hz, every car moving every push.
+
+Spotter, renders over 20 s (counted on `options.diffed`):
+
+| Row | Memo checks | Rendered |
+| --- | --- | --- |
+| Standings | 600 | 5 |
+| Around us | 779 | 25 |
+| Status text (was `StatusCell`, 1,366 renders) | | 30 |
+| Track dots | 779 | 760 (every car moves more than 0.1% per push) |
+
+Production builds, `replace-hono-preact` (`00c40a4`) against this branch (`bb6d580`), 40 s per view, read as in `frontend-signals.md`:
+
+| View | Tasks, before → after | Allocated, before → after | Kept after GC, before → after |
+| --- | --- | --- | --- |
+| Spotter (run 1) | 18.3 → 17.9 ms/s | 541 → 440 KB/s (−19%) | 2.58 → 2.67 MB |
+| Spotter (run 2) | 19.1 → 22.8 ms/s | 572 → 452 KB/s (−21%) | 2.58 → 2.69 MB |
+| Driver | 7.6 → 7.8 ms/s | 91 → 106 KB/s | 2.05 → 2.09 MB |
+
+- Rows now render only when what they show changes, and allocation on Spotter is about a fifth lower.
+- CPU shows no change beyond run-to-run noise (the two Spotter runs differ by more than the effect). With 9 cars, the remaining cost is the lists still mapping every push, the memo comparisons, the dots (all of which move), and parsing the push. The saving grows with the field; this field is small.
+- Compat and the wrappers add about 0.1 MB kept and 4.0 kB to the bundle (1.8 kB gzipped).
+- Driver has no memoised rows; its numbers are noise.
+
