@@ -1,0 +1,124 @@
+# Design: Camera drawer (Spotter view)
+
+**Status:** Approved 2026-12-15, not implemented.
+**Scope:** `apps/frontend` only (a slide-over drawer on the Spotter view that switches the game camera and can show a live stream; a request/reply call on the socket client). No server or contract change.
+**Builds on:** `Docs/Specs/race-control-driver-view.md` (where the drawer was first planned), `Docs/Specs/race-control-spotter-view.md`. Contracts: `Docs/Specs/contracts/camera.md` (outcomes), `Docs/Specs/contracts/browser-feed.md` (the dashboard's `camera` panel, the `camera:set` socket event).
+**Follow-up:** OBS control and HLS playback, issue #21.
+
+## Intent
+
+The spotter switches the game camera (which car, which camera group) from the Spotter view, without another page or tab, and can watch the result in an optional live stream beside the race picture.
+
+The server already has everything: the dashboard feed's `camera` panel (availability, the session's camera groups, the cars, each racing client with what its iRacing shows now, the last command) and the `camera:set` socket event, which switches and replies with a `CameraActionResult`.
+
+## Non-goals
+
+- The Driver view. The drawer is on the Spotter view only.
+- "Watch" actions on rows in Around us, Standings or Trouble.
+- Choosing a camera within a group (`camera` is always omitted: iRacing picks).
+- OBS control, HLS playback, stream status (issue #21). The stream is any URL in a frame.
+- Any server change.
+
+## 1. The drawer
+
+### Opening
+
+- A **Camera** button in the Race Control sub-header, only on the Spotter view. It toggles the drawer and carries `aria-expanded`.
+- A slide-over on the right, about 26rem wide, over the page without dimming it: the page stays live and usable. Below `md` it fills the screen.
+- ✕ or Esc closes it and returns focus to the button. It always starts closed. Switching to the Driver view closes it.
+- `role="dialog"`, labelled "Camera", not modal.
+
+### Header
+
+- `Camera`, then the target client and its state: `Racing PC · Ready`, or the client's own `reason` when it cannot take a command.
+- A client has no friendly name: it is `Racing PC`, with the first 6 characters of its id (`Racing PC c0ffee`) when more than one is connected.
+- With more than one client, a picker. The choice is kept in this browser (`iengineer.camera.client`); the default, and the fallback when the stored one has gone, is the first client that is `available`, else the first client.
+
+### Stream
+
+- Configured: a 16:9 frame of the saved URL, and a ⚙ button to change or remove it.
+- Not configured: a "Set up a stream" prompt that opens a one-field form. Only `http:` and `https:` URLs are accepted; anything else shows "Enter an http or https URL". The hint says some sites refuse to be shown in a frame, and that a Twitch embed needs `parent=<this host>`.
+- Kept in this browser (`iengineer.camera.stream-url`). The frame has `allow="autoplay; fullscreen"` and `referrerpolicy="no-referrer"`.
+- The stream works whether or not the camera can be switched.
+
+### Now showing
+
+`#7 Us · TV1` (or `#12 Hansen · TV1`), from the target client's `current` (its own live `Cam*` values), with the driver name from the camera car list. Unknown parts are `—`.
+
+### Quick targets
+
+Buttons, each switching to its car with the selected group:
+
+| Button | Car |
+| --- | --- |
+| Us | the player's car (`race.hero`) |
+| Ahead | the car ahead in class (`classNeighbours`) |
+| Behind | the car behind in class (`classNeighbours`) |
+| Leader | class position 1 in our class; overall P1 without a player car |
+| `#22` (red) | the first car in trouble (`troubleCars`); hidden when none |
+
+A button whose car is unknown, or not in the camera car list, is disabled.
+
+### Camera groups
+
+- Up to 4 recently used groups first, as chips, most recent first; then an "All" select with every group of the session. Recent groups are kept in this browser (`iengineer.camera.recent-groups`); a group the session no longer has is dropped.
+- The selected group: the one the target client shows now (`current.group`), else the most recent, else the first group.
+- Picking a group switches the car shown now (`current.carNumber`) to it; disabled while that car is unknown.
+- A successful switch (`applied`) moves its group to the front of the recent list.
+
+### Cars
+
+A search box (number or name, case-insensitive) above the camera car list (already in position order, pace car and spectators excluded). Our car is marked `Us`. Tapping a row switches to that car with the selected group.
+
+### Switching and the outcome
+
+- One switch at a time: while one is in flight every switching control is disabled and the one pressed reads `Switching…`.
+- The request is `{ targetClientId, carNumber, group }`.
+- The outcome line under the controls, lime for `applied`, red otherwise:
+
+| Outcome | Text |
+| --- | --- |
+| `applied` | `Applied · #12 Hansen · TV1` |
+| `rejected` | `Refused: <reason>` |
+| `disabled` | `Camera control is off on <client>` |
+| `driving` | `Driver is in the car` |
+| `unsupported` | `<client> can't switch cameras` |
+| `not_connected` | `<client> is not connected` |
+| `not_delivered` | `<client> didn't receive it` |
+| `timeout` | `No answer from <client>` |
+| `invalid` | `Invalid request: <reason>` |
+| `error` | `Error: <reason>` |
+| no reply in 5 s | `No reply from the server` |
+| socket not open | `Not connected to the server` |
+
+- "Now showing" confirms the switch from live telemetry; the drawer never assumes it.
+- When `camera.available` is false, every switching control is disabled and the panel's `reason` shows in place of the outcome. With no dashboard data or no client: "No racing client connected".
+
+## 2. Structure
+
+```
+apps/frontend/src/services/socket.ts                          SocketClient.request
+apps/frontend/src/services/camera.service.ts                  useCameraSwitch
+apps/frontend/src/routes/race-control/camera-drawer.utils.ts  quickTargets, pickClient, clientName, selectedGroup,
+                                                              pushRecent, filterCars, outcomeLine, isStreamUrl, storage
+apps/frontend/src/routes/race-control/camera-drawer.tsx       CameraDrawer
+apps/frontend/src/routes/race-control/race-control.tsx        the Camera button, open state
+```
+
+- `SocketClient.request<T>(type, details, timeoutMs = 5000)` sends `{ type, details }` and resolves with the `details` of `<type>:reply`. It rejects on timeout, when the socket closes, and at once when the socket is not open (never queued). One request per type at a time: a second rejects at once. A `system:error:unauthorized` reply still signs out.
+- `useCameraSwitch()` → `{ pending, result, switchTo(request) }`; a rejected request becomes a result the drawer shows (`No reply from the server`, `Not connected to the server`).
+- The drawer reads `dashboard.data.camera` and the race state the page already has. No new subscription.
+- Storage helpers take an injectable storage, as `pit-plan.utils.ts` does, and fall back to defaults when storage is unavailable.
+
+## 3. Testing
+
+Frontend (Vitest):
+
+- `SocketClient.request`: resolves on the reply; rejects on timeout, on close, when not open; a second request of the same type rejects; an unauthorized reply signs out.
+- Utils: `quickTargets` (each target; ahead/behind missing; leader with and without a player car; trouble hidden), `pickClient` (stored, gone, first available, none), `clientName` (one, several), `selectedGroup`, `pushRecent` (front, dedupe, cap 4, unknown groups dropped), `filterCars`, `outcomeLine` (every row), `isStreamUrl`, storage read/write with broken storage.
+- `CameraDrawer`: target and Now showing; quick targets disabled without a car; a car row sends the request; controls disabled while pending; the outcome after the reply; unavailable disables and shows the reason; stream set up through the form, a bad URL refused, removed through ⚙; Esc closes.
+- `RaceControl`: the Camera button only on the Spotter view; it toggles the drawer; switching to Driver closes it.
+
+By eye: the stand-in API answering `camera:set` (applied, and `driving` from a second client) with a camera panel of two clients, at 375, 1024 and 1440 px. Against the real server: `npm run sim` and `npm run sim:camera-client`.
+
+Gates: the frontend's typecheck, test and build; the root lint.
