@@ -1,0 +1,64 @@
+# Design: HLS stream in the Camera drawer
+
+**Status:** Approved 2026-12-15; to be built on `feat/camera-drawer-hls`.
+**Scope:** `apps/frontend` only (the drawer's stream, a new `HlsPlayer`, the `hls.js` dependency). No server change.
+**Builds on:** `Docs/Specs/race-control-camera-drawer.md` (its Stream section, which this replaces), `Docs/Specs/frontend-dev-memory-leak.md` (why buffers are capped). Issue #21 (OBS control and HLS).
+
+## Intent
+
+The drawer shows the saved stream URL in an `<iframe>`. An HLS playlist (`.m3u8`) is not a page, so the browser downloads it instead. The stream is HLS: play it in a `<video>`.
+
+The user's stream server (`stream.tdkottke.com`, nginx-style HLS) serves a live playlist (`application/vnd.apple.mpegurl`, no end marker) of 10 s MPEG-TS segments (~9 MB each, ~7 Mbit/s), and answers playlist and segments with `access-control-allow-origin: *`, so a player on the frontend's origin can fetch them. With 10 s segments the picture runs about 20–30 s behind live; that is set by the server's segment length.
+
+## Non-goals
+
+- Other kinds of stream (an embeddable page, Twitch): the frame goes; the stream is assumed HLS.
+- OBS control (still issue #21).
+- Lower latency through player tuning: it needs shorter segments on the server.
+- Sound on by default: browsers block autoplay with sound.
+
+## 1. The player
+
+- `HlsPlayer({ url })` (`apps/frontend/src/routes/race-control/hls-player.tsx`) replaces the frame in the drawer's stream section: `<video muted autoplay playsinline controls>` in the same 16:9 box. The controls give unmute and fullscreen.
+- How it plays:
+  - Native HLS (`video.canPlayType('application/vnd.apple.mpegurl')`, e.g. Safari): `video.src = url`; hls.js is never loaded.
+  - Otherwise `hls.js/dist/hls.light.mjs` is loaded with a dynamic `import()` (its own chunk); when `Hls.isSupported()`, an `Hls` is created, `loadSource(url)`, `attachMedia(video)`.
+  - Neither: `This browser can't play HLS`.
+- hls.js settings: `backBufferLength: 30` and `maxBufferLength: 30` (seconds), so memory stays bounded through a long race (the default back buffer is unbounded). Live sync stays at hls.js's default, 3 segments behind the newest.
+- A new URL or unmounting destroys the `Hls` and releases the source (`removeAttribute('src')`, `load()`). The drawer unmounts the player when it closes, so a closed drawer downloads nothing.
+- Status, in a line under the video:
+  - `Connecting…` until the video can play (`loadeddata`).
+  - A fatal network error: `Stream unavailable, retrying…`, then `startLoad()` after 5 s.
+  - A fatal media error: `recoverMediaError()` once; if it is fatal again, the player is rebuilt.
+  - Any other fatal error: `Stream unavailable, retrying…` and the player is rebuilt after 10 s.
+- The URL: `isStreamUrl` still accepts `http:` and `https:` only. The setup hint becomes `An HLS stream URL (.m3u8), kept in this browser.` The saved URL (`iengineer.camera.stream-url`) carries over.
+
+## 2. Testing
+
+Frontend (Vitest), with `hls.js/dist/hls.light.mjs` mocked by a fake `Hls`:
+
+- Native: the video's `src` is the URL; hls.js is not imported.
+- hls.js: created with the buffer caps; `loadSource(url)` and `attachMedia(video)` called.
+- A new URL destroys the old `Hls` and creates a new one; unmounting destroys it and releases the source.
+- Neither: the `can't play HLS` message.
+- A fatal network error: `Stream unavailable, retrying…`, `startLoad()` after 5 s (fake timers).
+- A fatal media error: `recoverMediaError()`.
+- `Connecting…` until `loadeddata`.
+- The drawer's stream tests move from the frame to the player; set, change and remove the URL still work, with the new hint.
+
+Browser (headless Chrome, the stand-in API, the user's real stream):
+
+- Set the URL: `video.readyState ≥ 2` and `currentTime` advancing over 20 s.
+- Heap after a forced collection flat over 2 minutes with the stream playing.
+- Closing the drawer stops the playlist requests.
+- `hls.js` in its own chunk; the main bundle grows by a few hundred bytes.
+
+Gates: the frontend's typecheck, test and build; the root lint.
+
+## 3. Rollout
+
+`hls.js` `1.7.5`, exact, in `apps/frontend` only, and inlined in tests like the signals packages. One commit per step, each green:
+
+1. The dependency and `HlsPlayer` with its tests.
+2. The drawer uses the player; its tests and hint.
+3. Docs: the drawer spec's Stream section, this spec's status, a comment on issue #21 that HLS playback is built (OBS control stays open).
