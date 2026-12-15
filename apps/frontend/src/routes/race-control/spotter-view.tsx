@@ -1,35 +1,36 @@
 import type { CarState, DashboardDTO, RaceState } from '@iracing-engineer/types';
 import { signal, useComputed, useSignal, type ReadonlySignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
+import { memo } from 'preact/compat';
 import { useCallback, useMemo } from 'preact/hooks';
 import type { LiveSnapshot } from '@/models/live-state.model';
 import { useRaceEvents } from '@/services/race-control.service';
 import { cn } from '@/utilities/cn';
 import { heroGaps, trend, TREND_CLASS, type HeroGap, type Side } from './battle.utils';
-import { formatLapTime, UNKNOWN } from './driver-view.utils';
+import { UNKNOWN } from './driver-view.utils';
 import { PitPlan } from './pit-plan';
 import { SessionBar } from './session-bar';
 import {
   aroundUs,
+  aroundView,
   CHIPS,
   DEFAULT_CHIPS,
   describeEvent,
-  formatSigned,
   formatEventTime,
-  visibleEvents,
-  type EventChip,
-  type EventTone,
   hasMultipleClasses,
-  isTrouble,
-  lapTag,
   STATUS_LABEL,
   standings,
+  standingView,
   stripDots,
   troubleCars,
-  type AroundRow,
+  visibleEvents,
+  type AroundView,
   type DotKind,
-  type StandingRow,
+  type EventChip,
+  type EventTone,
   type StandingsScope,
+  type StandingView,
+  type StatusTone,
 } from './spotter-view.utils';
 
 interface SpotterViewProps {
@@ -212,24 +213,20 @@ function BattleSide({ race, side }: { race: Race; side: Side }) {
   );
 }
 
-function StatusCell({ car }: { car: CarState }) {
-  const label = STATUS_LABEL[car.status];
-  if (!label) return null;
-  return (
-    <span
-      class={cn(
-        'text-xs font-bold tracking-widest whitespace-nowrap',
-        isTrouble(car.status) ? 'text-danger-500' : car.status === 'pit' ? 'text-warning-500' : 'text-text-muted',
-      )}
-    >
-      {label}
-    </span>
-  );
+const STATUS_TONE_CLASS: Record<StatusTone, string> = {
+  trouble: 'text-danger-500',
+  pit: 'text-warning-500',
+  muted: 'text-text-muted',
+};
+
+function StatusText({ status, tone }: { status: string; tone: StatusTone }) {
+  if (!status) return null;
+  return <span class={cn('text-xs font-bold tracking-widest whitespace-nowrap', STATUS_TONE_CLASS[tone])}>{status}</span>;
 }
 
 function AroundUs({ race }: { race: Race }) {
-  const rows: AroundRow[] = race.value ? aroundUs(race.value) : [];
   const hero = race.value?.hero ?? null;
+  const rows = race.value ? aroundUs(race.value).map((row) => aroundView(row, hero)) : [];
   return (
     <Plate title="Around us">
       {rows.length === 0 ? (
@@ -237,33 +234,37 @@ function AroundUs({ race }: { race: Race }) {
       ) : (
         <table class="mt-3 w-full border-collapse text-sm">
           <tbody>
-            {rows.map((row) => {
-              const otherClass = hero !== null && row.car.carClassId !== hero.carClassId;
-              return (
-                <tr key={row.car.carIdx} data-us={row.isUs || undefined} class={cn(row.isUs && 'bg-brand-900 text-brand-400')}>
-                  <td class={cn('px-2 py-1 font-semibold', otherClass && 'text-chip-ring-blue')}>
-                    <span aria-label={otherClass ? 'Other class, overall position' : 'Class position'}>
-                      P{otherClass ? row.car.position || UNKNOWN : row.car.classPosition || UNKNOWN}
-                    </span>
-                  </td>
-                  <td class="w-full truncate px-2 py-1">
-                    <span class="font-semibold">#{row.car.carNumber}</span>{' '}
-                    <span class={cn(!row.isUs && 'text-text-muted')}>{row.isUs ? 'Us' : row.car.driverName}</span>
-                  </td>
-                  <td class="px-2 py-1 text-right tabular-nums">{row.isUs ? '' : formatSigned(row.gapS)}</td>
-                  <td class="px-2 py-1 text-right text-xs font-bold">{lapTag(row.laps)}</td>
-                  <td class="px-2 py-1 text-right">
-                    <StatusCell car={row.car} />
-                  </td>
-                </tr>
-              );
-            })}
+            {rows.map((v) => (
+              <AroundRow key={v.carIdx} {...v} />
+            ))}
           </tbody>
         </table>
       )}
     </Plate>
   );
 }
+
+/** One car around us, from plain values: renders only when one of them changes. */
+export function AroundRowBody(v: AroundView) {
+  return (
+    <tr data-us={v.isUs || undefined} class={cn(v.isUs && 'bg-brand-900 text-brand-400')}>
+      <td class={cn('px-2 py-1 font-semibold', v.otherClass && 'text-chip-ring-blue')}>
+        <span aria-label={v.positionLabel}>{v.position}</span>
+      </td>
+      <td class="w-full truncate px-2 py-1">
+        <span class="font-semibold">#{v.carNumber}</span>{' '}
+        <span class={cn(!v.isUs && 'text-text-muted')}>{v.name}</span>
+      </td>
+      <td class="px-2 py-1 text-right tabular-nums">{v.gap}</td>
+      <td class="px-2 py-1 text-right text-xs font-bold">{v.lapTag}</td>
+      <td class="px-2 py-1 text-right">
+        <StatusText status={v.status} tone={v.statusTone} />
+      </td>
+    </tr>
+  );
+}
+
+const AroundRow = memo(AroundRowBody);
 
 function Standings({
   race,
@@ -276,7 +277,7 @@ function Standings({
   onScope: (scope: StandingsScope) => void;
 }) {
   const scope = shownScope.value;
-  const rows: StandingRow[] = race.value ? standings(race.value, scope ?? 'all') : [];
+  const rows = race.value ? standings(race.value, scope ?? 'all').map(standingView) : [];
   return (
     <Plate
       title="Standings"
@@ -314,38 +315,41 @@ function Standings({
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
-            <tr
-              key={row.car.carIdx}
-              data-us={row.isUs || undefined}
-              data-trouble={isTrouble(row.car.status) || undefined}
-              class={cn(
-                row.isUs && 'bg-brand-900 text-brand-400',
-                isTrouble(row.car.status) && 'shadow-[inset_3px_0_0_var(--color-danger-500)]',
-              )}
-            >
-              <td class="px-2 py-1 font-semibold">{row.position > 0 ? `P${row.position}` : UNKNOWN}</td>
-              <td class="w-full max-w-0 truncate px-2 py-1">
-                <span class="font-semibold">#{row.car.carNumber}</span>{' '}
-                <span class={cn(!row.isUs && 'text-text-muted')}>{row.car.driverName}</span>
-              </td>
-              <td class="px-2 py-1 text-right tabular-nums">{row.gap}</td>
-              <td class="hidden px-2 py-1 text-right tabular-nums xl:table-cell">{row.interval}</td>
-              <td class="hidden px-2 py-1 text-right tabular-nums xl:table-cell">{formatLapTime(row.car.lastLapTime)}</td>
-              <td class={cn('hidden px-2 py-1 text-right tabular-nums xl:table-cell', row.fastest && 'text-brand-500')}>
-                {formatLapTime(row.car.bestLapTime)}
-              </td>
-              <td class="hidden px-2 py-1 text-right tabular-nums xl:table-cell">{row.car.pitStops}</td>
-              <td class="px-2 py-1 text-right">
-                <StatusCell car={row.car} />
-              </td>
-            </tr>
+          {rows.map((v) => (
+            <StandingRow key={v.carIdx} {...v} />
           ))}
         </tbody>
       </table>
     </Plate>
   );
 }
+
+/** One car in the standings, from plain values: renders only when one of them changes. */
+export function StandingRowBody(v: StandingView) {
+  return (
+    <tr
+      data-us={v.isUs || undefined}
+      data-trouble={v.trouble || undefined}
+      class={cn(v.isUs && 'bg-brand-900 text-brand-400', v.trouble && 'shadow-[inset_3px_0_0_var(--color-danger-500)]')}
+    >
+      <td class="px-2 py-1 font-semibold">{v.position}</td>
+      <td class="w-full max-w-0 truncate px-2 py-1">
+        <span class="font-semibold">#{v.carNumber}</span>{' '}
+        <span class={cn(!v.isUs && 'text-text-muted')}>{v.driver}</span>
+      </td>
+      <td class="px-2 py-1 text-right tabular-nums">{v.gap}</td>
+      <td class="hidden px-2 py-1 text-right tabular-nums xl:table-cell">{v.interval}</td>
+      <td class="hidden px-2 py-1 text-right tabular-nums xl:table-cell">{v.last}</td>
+      <td class={cn('hidden px-2 py-1 text-right tabular-nums xl:table-cell', v.fastest && 'text-brand-500')}>{v.best}</td>
+      <td class="hidden px-2 py-1 text-right tabular-nums xl:table-cell">{v.pits}</td>
+      <td class="px-2 py-1 text-right">
+        <StatusText status={v.status} tone={v.statusTone} />
+      </td>
+    </tr>
+  );
+}
+
+const StandingRow = memo(StandingRowBody);
 
 function Plate({
   title,

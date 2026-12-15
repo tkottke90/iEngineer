@@ -5,7 +5,8 @@ import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { samples } from '@/dashboard/samples';
 import type { LiveSnapshot } from '@/models/live-state.model';
-import { SpotterView } from './spotter-view';
+import { countRenders } from '@/testing/render-count';
+import { AroundRowBody, SpotterView, StandingRowBody } from './spotter-view';
 
 const feed = vi.hoisted(() => ({
   log: { sessionId: 's1' as string | null, events: [] as RaceEvent[] },
@@ -265,4 +266,35 @@ describe('SpotterView', () => {
     mount(ready(race(FIELD, 7)), stale);
     expect(host.querySelector('[data-dim]')).not.toBeNull();
   });
+
+  describe('rows on a push', () => {
+    const withCar = (carIdx: number, over: Partial<CarState>) =>
+      FIELD.map((c) => (c.carIdx === carIdx ? { ...c, ...over } : c));
+    const pushRenders = (row: unknown, cars: CarState[]) => {
+      mount(ready(race(FIELD, 7)));
+      const renders = countRenders();
+      mount(ready(race(cars, 7)));
+      renders.restore();
+      return renders.of(row as never);
+    };
+
+    it('renders only the standings row whose gap changed', () => {
+      expect(pushRenders(StandingRowBody, withCar(22, { gapToLeader: 30.5 }))).toBe(1);
+      expect(section('Standings')?.textContent).toContain('+11.9');
+    });
+
+    it('renders no standings row when the gaps move by hundredths', () => {
+      expect(pushRenders(StandingRowBody, FIELD.map((c) => ({ ...c, gapToLeader: c.gapToLeader + 0.01 })))).toBe(0);
+    });
+
+    it('renders only the around-us row whose gap changed', () => {
+      expect(pushRenders(AroundRowBody, withCar(12, { lapDistPct: 0.53 }))).toBe(1);
+      expect(section('Around us')?.textContent).toContain('+3.0');
+    });
+
+    it('renders no around-us row when the cars move by hundredths of a second', () => {
+      expect(pushRenders(AroundRowBody, withCar(12, { lapDistPct: 0.5201 }))).toBe(0);
+    });
+  });
 });
+
