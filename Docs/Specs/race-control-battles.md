@@ -1,6 +1,6 @@
 # Design: gaining and losing on us (battles in class)
 
-**Status:** Approved 2026-12-14, not implemented.
+**Status:** Implemented 2026-12-14 on `feat/race-control-battles`, with the deviations listed at the end.
 **Scope:** `apps/server` (the gap model pairs within a class; the race state carries the pairs) and `apps/frontend` (an Ahead / Behind plate on the Spotter view, trend lines in the Driver view's Gaps plate).
 **Builds on:** `Docs/Specs/gap-model-battles.md` (changed here), `Docs/Specs/race-control-spotter-view.md`, `Docs/Specs/race-control-pit-plan.md`. Contract: `Docs/Specs/contracts/browser-feed.md`.
 
@@ -104,3 +104,9 @@ Frontend (Vitest):
 By eye: the Spotter stand-in API with `signals.gaps` (one car catching us, us catching one), at 375, 1024 and 1440 px, both views.
 
 Gates: the server's typecheck, lint and test; the hub's typecheck; the frontend's typecheck, test and build; the root lint.
+
+## Deviations
+
+- `GapPair.battleStatus` reuses the existing `BattleStatus` in `packages/types/src/models.ts`. The gap model uses `GapPair` and `BattleStatus` directly; its own `GapEntry` type is gone.
+- The Ahead / Behind plate is also hidden while our car has no class position (before the start, or not yet scored): "Leading the class" and "Last in class" would both be wrong then.
+- Laps to contact say `~1 lap` in the singular.
