@@ -188,13 +188,18 @@ describe('SpotterView', () => {
     it('sits under the lists, with the Pit plan after the trouble line', () => {
       mount(ready(race(FIELD, 7)));
       const order = [...host.querySelectorAll('section[aria-label]')].map((el) => el.getAttribute('aria-label'));
-      expect(order).toEqual(['Track', 'Trouble', 'Ahead / Behind', 'Pit plan', 'Around us', 'Standings', 'Events']);
+      expect(order).toEqual(['Session', 'Track', 'Trouble', 'Ahead / Behind', 'Pit plan', 'Around us', 'Standings', 'Events']);
     });
 
-    it('places the Pit plan in the third column, full height, from lg', () => {
+    it('spans the session bar across all three columns from lg', () => {
+      mount(ready(race(FIELD, 7)));
+      expect(section('Session')?.classList).toContain('lg:col-span-3');
+    });
+
+    it('places the Pit plan in the third column, full height under the session bar, from lg', () => {
       mount(ready(race(FIELD, 7)));
       const plan = section('Pit plan')!;
-      expect([...plan.classList]).toEqual(expect.arrayContaining(['lg:col-start-3', 'lg:row-span-4', 'lg:row-start-1']));
+      expect([...plan.classList]).toEqual(expect.arrayContaining(['lg:col-start-3', 'lg:row-span-4', 'lg:row-start-2']));
     });
 
     it('lists the events newest first with their lap and time', () => {

@@ -133,7 +133,7 @@ describe('clock', () => {
   });
 
   it('says one lap in the singular', () => {
-    expect(clock(session({ lapsRemaining: 1 }), null).unit).toBe('lap to go');
+    expect(clock(session({ lapsRemaining: 1 }), null)?.unit).toBe('lap to go');
   });
 
   it('adds the time left when a lap race also has a time limit', () => {
@@ -151,6 +151,10 @@ describe('clock', () => {
   it('shows the time left alone before the laps can be estimated', () => {
     expect(clock(session({ timeRemaining: 1720 }), strategy(null))).toEqual({ value: '28:40', unit: 'left', extra: null });
     expect(clock(session({ timeRemaining: 1720 }), null)).toEqual({ value: '28:40', unit: 'left', extra: null });
+  });
+
+  it('is null once the race is over', () => {
+    expect(clock(session({ sessionPhase: 'PostRace', lapsRemaining: 0 }), null)).toBeNull();
   });
 
   it('shows a dash when neither is known', () => {

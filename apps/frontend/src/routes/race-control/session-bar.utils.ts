@@ -68,8 +68,9 @@ export interface Clock {
   extra: string | null;
 }
 
-/** Laps to go in a lap race; time left (and the estimated laps) in a timed one. */
-export function clock(session: SessionState, strategy: StrategySnapshot | null): Clock {
+/** Laps to go in a lap race; time left (and the estimated laps) in a timed one. Null once the race is over. */
+export function clock(session: SessionState, strategy: StrategySnapshot | null): Clock | null {
+  if (session.sessionPhase === 'PostRace') return null;
   const { lapsRemaining: laps, timeRemaining: time } = session;
   if (laps !== null && laps !== undefined) {
     return {
