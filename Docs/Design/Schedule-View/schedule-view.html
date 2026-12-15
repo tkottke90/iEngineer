@@ -124,6 +124,22 @@ select.pick:disabled{opacity:.55;cursor:not-allowed}
 
 @media (max-width:1200px){.wrap{grid-template-columns:minmax(0,1fr)}.row2{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:700px){.nn{grid-template-columns:1fr}.wrap{padding:12px}}
+
+.seg.done{opacity:1}
+.seg.cur{background:linear-gradient(90deg,var(--c) 35%,#262626 35%);box-shadow:0 0 0 2px var(--lime-hi);opacity:1}
+.seg.fut{background:transparent;border:1px dashed var(--c);opacity:.55}
+.seg.fut.open{border:1px dashed #555}
+.fut-row td{color:var(--muted)}
+.fut-row .when{font-style:italic}
+tr.cur td{background:var(--lime-row)}
+.pit{font-size:12px;letter-spacing:.04em}
+.pit.rep{color:var(--bad);font-weight:700;text-transform:uppercase}
+.rline{border-top:2px solid var(--lime);position:relative;margin:0}
+.nowrow td{padding:0;border:0;height:0}
+.nowrow .nl{display:flex;align-items:center;gap:8px;color:var(--lime-hi);font-size:12px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;padding:4px 0}
+.nowrow .nl:after{content:"";flex:1;border-top:2px solid var(--lime)}
+.plainname{display:flex;align-items:center;gap:8px}
+.driftb{color:var(--warn);font-weight:700}
 </style>
 </head>
 <body>
@@ -148,34 +164,26 @@ select.pick:disabled{opacity:.55;cursor:not-allowed}
 
 <div class="wrap">
  <div class="main">
-
   <div class="pn"><div class="in stat" style="flex-direction:row">
-    <span class="badge up" id="badge">Signup open</span>
-    <span class="clock">23:59:12 <span class="mut sm" style="font-weight:400">to start · 26 stints · ~28 laps each</span></span>
-    <span class="mut">Daytona 24 · Race</span>
+    <span class="badge open up">Racing</span>
+    <span class="clock">19:55:00 <span class="mut sm" style="font-weight:400">left · ~560 laps</span></span>
+    <span class="mut">Race · Lap 120</span>
     <span class="sp" style="flex:1"></span>
-    <span class="mut xs">Status</span>
-    <div class="tbs up" id="stbtn">
-      <button class="tb up" data-s="draft">Draft</button><button class="tb up on" data-s="open">Signup open</button><button class="tb up" data-s="final">Final</button>
-    </div>
+    <span class="mut xs up">Behind plan</span><span class="driftb">+6 min</span>
   </div></div>
 
   <div class="pn"><div class="in" style="padding-block:12px">
-    <div class="strip-wrap">
-      <span class="h">Race</span>
-      <div class="strip" id="strip"></div>
-    </div>
-    <div class="legend xs mut" id="legend"></div>
+    <div class="strip-wrap"><span class="h">Race</span><div class="strip" id="strip"></div></div>
   </div></div>
 
   <div class="nn">
-    <div class="pn"><div class="in">
-      <div class="h">Starts with</div>
-      <div class="nx" id="first"></div>
+    <div class="pn hl"><div class="in">
+      <div class="h">Now</div>
+      <div class="nx" id="now"></div>
     </div></div>
     <div class="pn"><div class="in">
-      <div class="h">Then</div>
-      <div class="nx" id="then"></div>
+      <div class="h">Next</div>
+      <div class="nx" id="next"></div>
     </div></div>
   </div>
 
@@ -194,7 +202,7 @@ select.pick:disabled{opacity:.55;cursor:not-allowed}
 
   <div class="pn"><div class="in">
     <div class="h">Changes <span class="sp"></span>
-      <div class="tbs up"><button class="tb up on">All</button><button class="tb up">Assignments</button><button class="tb up">Rules</button><button class="tb up">Status</button></div>
+      <div class="tbs up"><button class="tb up on">All</button><button class="tb up">Pits</button><button class="tb up">Plan edits</button></div>
     </div>
     <div class="ev" id="log"></div>
   </div></div>
@@ -203,22 +211,11 @@ select.pick:disabled{opacity:.55;cursor:not-allowed}
  <aside class="pn hl"><div class="in" style="gap:14px">
    <div class="h">Acting as</div>
    <div class="tbs" id="who" style="flex-wrap:wrap"></div>
-   <div class="xs mut">Not verified. Totals and highlights follow this driver, and changes are logged under this name.</div>
    <div class="hr"></div>
    <div id="me"></div>
    <div class="hr"></div>
    <div class="h">Warnings</div>
    <div class="wl" id="warns"></div>
-   <div class="hr"></div>
-   <div class="h">Rules in force</div>
-   <div class="kv sm">
-     <span><b>Max stints in a row</b></span><span>2 <span class="mut">(110 min)</span></span>
-     <span><b>Spotter ≠ driver</b></span><span class="mut">same stint</span>
-   </div>
-   <div class="xs mut">A broken rule warns. It never blocks. <a href="#" onclick="return false" style="color:var(--lime-hi)">View rules</a></div>
-   <div class="hr"></div>
-   <div class="h">Preferences <span class="sp"></span><span class="mut xs" style="letter-spacing:.04em;text-transform:none">copied from your saved set</span></div>
-   <div class="pref" id="pref"></div>
  </div></aside>
 </div>
 
@@ -226,101 +223,112 @@ select.pick:disabled{opacity:.55;cursor:not-allowed}
 (function(){
   var M=[{id:'mark',n:'Mark',c:'#e879f9'},{id:'ben',n:'Ben',c:'#60a5fa'},{id:'eric',n:'Eric',c:'#22d3ee'},{id:'royce',n:'Royce',c:'#fb923c'},{id:'tom',n:'Tom',c:'#86efac'},{id:'james',n:'James',c:'#fde047'}];
   var by={};M.forEach(function(m){by[m.id]=m;});
-  var N=26,LAPS=28,FAIR=31,MAXRUN=2,start=new Date(2027,0,23,14,0).getTime();
+  var N=26,LAPS=28,FAIR=31,MAXRUN=2,CUR=4,DRIFT=6,start=new Date(2027,0,23,14,0).getTime();
   var avail={ben:{},mark:{},tom:{}};
   for(var i=8;i<=12;i++)avail.ben[i]='hard';
   for(var j=14;j<=16;j++)avail.mark[j]='soft';
-  avail.tom[2]='hard';avail.tom[3]='hard';
   var drv=[],sp=[],chg=[];for(var k=0;k<N;k++){drv.push(null);sp.push(null);chg.push(null);}
-  var pre={0:'mark',1:'mark',2:'ben',3:'ben',4:'eric',5:'eric',6:'royce',7:'tom',8:'james',9:'james',10:'tom',11:'tom'};
+  var pre={0:'mark',1:'mark',2:'ben',3:'ben',4:'eric',5:'eric',6:'royce',7:'tom',8:'james',9:'james',10:'tom',11:'tom',14:'mark'};
   for(var p in pre)drv[p]=pre[p];
-  sp[0]='ben';sp[1]='eric';sp[2]='mark';sp[4]='royce';sp[6]='tom';
-  chg[3]={role:'Driver',was:'eric',by:'ben',ago:'3 min ago'};
-  var log=[
-    {t:'09:38',c:'o',x:'<b>Ben</b> set Stint 4 driver: Eric → Ben'},
-    {t:'09:31',c:'g',x:'<b>Tom</b> set Stint 7 spotter: Open → Tom'},
-    {t:'09:12',c:'',x:'<b>Eric</b> set Stint 5 driver: Open → Eric'},
-    {t:'09:02',c:'g',x:'<b>Mark</b> changed status: Draft → Signup open'},
-    {t:'08:47',c:'',x:'<b>Mark</b> set rule “Max stints in a row” to 2'},
-    {t:'08:40',c:'',x:'<b>Mark</b> created schedule “Daytona 24” from 6 drivers, 55 min stints'}
+  sp[0]='ben';sp[1]='eric';sp[2]='mark';sp[3]='royce';sp[4]='royce';sp[6]='tom';sp[7]='james';
+  chg[6]={role:'Driver',was:'tom',by:'eric',ago:'44 min ago'};
+  // actuals for finished stints
+  var act=[
+    {s:'14:00',laps:28,pit:'Stop 1:10'},
+    {s:'14:56',laps:28,pit:'Driver change 1:15'},
+    {s:'15:52',laps:26,pit:'Repair 4:10',rep:true},
+    {s:'16:50',laps:28,pit:'Driver change 1:18'}
   ];
-  var st={me:'ben',filter:'all',status:'open'};
+  var curStart='17:46',curLaps=10;
+  var log=[
+    {t:'17:46',c:'g',x:'Stint 5 started: <b>Eric</b> in the car (+6 min vs plan)'},
+    {t:'17:45',c:'',x:'Pit stop 1:18 · driver change Ben → Eric'},
+    {t:'17:21',c:'o',x:'<b>Eric</b> set Stint 7 driver: Tom → Royce'},
+    {t:'16:50',c:'g',x:'Stint 4 started: <b>Ben</b>'},
+    {t:'16:46',c:'rd',x:'Repair stop 4:10 · game repair time 3:55 (confirmed by Mark)'},
+    {t:'15:52',c:'g',x:'Stint 3 started: <b>Ben</b> (+2 min vs plan)'}
+  ];
+  var st={me:'eric',filter:'all'};
   var $=function(id){return document.getElementById(id);};
   function fmt(t){var d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
   function day(t){return ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(t).getDay()];}
   function chip(m){return '<span class="chip" style="--c:'+m.c+'">'+m.n.slice(0,2).toUpperCase()+'</span>';}
+  function nm(id){return id?'<span class="plainname">'+chip(by[id])+by[id].n+'</span>':'<span class="mut">Open</span>';}
   function runLen(id,i){var a=function(x){return x===i||drv[x]===id;},l=1,x=i-1;while(x>=0&&a(x)){l++;x--;}x=i+1;while(x<N&&a(x)){l++;x++;}return l;}
   function warnFor(id,i,role){var w=[],av=avail[id]&&avail[id][i];
-    if(av==='hard')w.push(by[id].n+' is unavailable');
-    if(av==='soft')w.push(by[id].n+' would rather not '+(role==='drv'?'drive':'spot'));
+    if(av==='hard')w.push('is unavailable');
+    if(av==='soft')w.push('would rather not '+(role==='drv'?'drive':'spot'));
     if(role==='drv'){var r=runLen(id,i);if(r>MAXRUN)w.push(r+' stints in a row (max '+MAXRUN+')');if(sp[i]===id)w.push('is also the spotter');}
     if(role==='sp'&&drv[i]===id)w.push('is also the driver');
     return w;}
-  function allWarns(){var o=[];for(var i=0;i<N;i++){
+  function allWarns(){var o=[];for(var i=CUR;i<N;i++){
     if(drv[i])warnFor(drv[i],i,'drv').forEach(function(t){o.push({i:i,t:t,who:drv[i]});});
     if(sp[i])warnFor(sp[i],i,'sp').forEach(function(t){o.push({i:i,t:t,who:sp[i]});});}return o;}
-  function cnt(a,id){return a.filter(function(x){return x===id;}).length;}
-  function times(i){var a=start+i*55*60000,b=i===N-1?start+24*3600000:a+55*60000;return day(a)+' '+fmt(a)+'–'+fmt(b);}
-  function nx(i){var who=drv[i]?chip(by[drv[i]])+' <span class="t">'+by[drv[i]].n+'</span>':'<span class="t" style="color:var(--lime)">Driver open</span>';
-    var s=sp[i]?'spotter '+by[sp[i]].n:'spotter open';
-    return '<span class="up mut">Stint '+(i+1)+'</span>'+who+'<span class="mut">'+s+'</span><span class="r">'+times(i).replace(/^\w+ /,'')+'</span>';}
+  function plan(i){return start+i*55*60000;}
+  function fc(i){return plan(i)+DRIFT*60000;}
+  function laps(id){var l=0;for(var i=0;i<N;i++){if(drv[i]!==id)continue;l+= i<CUR?act[i].laps : i===CUR?curLaps+(LAPS-curLaps) : LAPS;}return l;}
+  function done(id){var l=0;for(var i=0;i<N;i++){if(drv[i]!==id)continue;if(i<CUR)l+=act[i].laps;else if(i===CUR)l+=curLaps;}return l;}
+  function cnt(a,id,from){var n=0;for(var i=from||0;i<N;i++)if(a[i]===id)n++;return n;}
   function render(){
     var ws=allWarns(),wi={};ws.forEach(function(w){wi[w.i]=1;});
-    $('strip').innerHTML=drv.map(function(d,i){return '<div class="seg'+(d?'':' open')+(wi[i]?' w':'')+(i===0?' now':'')+'" style="'+(d?'--c:'+by[d].c:'')+'" title="Stint '+(i+1)+(d?': '+by[d].n:': open')+'"></div>';}).join('');
-    $('legend').innerHTML=M.map(function(m){return '<span><i style="background:'+m.c+'"></i>'+m.n+'</span>';}).join('')+'<span><i style="background:#262626;border:1px dashed #555"></i>Open</span><span><i style="background:var(--warn);border-radius:50%"></i>Warning</span>';
-    $('first').innerHTML=nx(0);$('then').innerHTML=nx(1);
-    var s=st.status;$('badge').textContent={draft:'Draft',open:'Signup open',final:'Final'}[s];$('badge').className='badge up '+(s==='open'?'open':s==='final'?'final':'');
-    [].forEach.call(document.querySelectorAll('#stbtn .tb'),function(b){b.classList.toggle('on',b.dataset.s===s);});
-    [].forEach.call(document.querySelectorAll('#filter .tb'),function(b){b.classList.toggle('on',b.dataset.f===st.filter);});
-    var oc=0;for(var i2=0;i2<N;i2++){if(!drv[i2])oc++;if(!sp[i2])oc++;}$('openct').textContent=oc+' of 52 open';
-    // who
+    $('strip').innerHTML=drv.map(function(d,i){var c=i<CUR?'done':i===CUR?'cur':'fut';return '<div class="seg '+c+(d?'':' open')+(wi[i]?' w':'')+'" style="'+(d?'--c:'+by[d].c:'')+'" title="Stint '+(i+1)+(d?': '+by[d].n:': open')+'"></div>';}).join('');
+    // now/next
+    $('now').innerHTML='<span class="up mut">Stint 5</span>'+chip(by[drv[CUR]])+'<span class="t">'+by[drv[CUR]].n+'</span><span class="mut">spotter '+(sp[CUR]?by[sp[CUR]].n:'open')+'</span><span class="r">Lap '+curLaps+' / ~'+LAPS+' · 00:19:22 in car</span>';
+    var nn=CUR+1;
+    $('next').innerHTML='<span class="up mut">Stint '+(nn+1)+'</span>'+(drv[nn]?chip(by[drv[nn]])+'<span class="t">'+by[drv[nn]].n+'</span>':'<span class="t" style="color:var(--lime)">Driver open</span>')+'<span class="mut">spotter '+(sp[nn]?by[sp[nn]].n:'open')+'</span><span class="r">Pit ≈ '+fmt(fc(nn))+' <span class="mut sm" style="font-weight:400">plan '+fmt(plan(nn))+'</span></span>';
+    var oc=0;for(var q=CUR+1;q<N;q++){if(!drv[q])oc++;if(!sp[q])oc++;}$('openct').textContent=oc+' open ahead';
     $('who').innerHTML=M.map(function(m){return '<button class="tb up'+(m.id===st.me?' on':'')+'" data-who="'+m.id+'">'+m.n+'</button>';}).join('');
     // team
-    var rows='<thead><tr><th>Driver</th><th class="num">Drive</th><th class="num">Spot</th><th>Laps / fair</th><th class="num">⚠</th></tr></thead><tbody>';
-    M.forEach(function(m){var d=cnt(drv,m.id),sc=cnt(sp,m.id),laps=d*LAPS,wc=ws.filter(function(x){return x.who===m.id;}).length;
-      rows+='<tr class="pick'+(m.id===st.me?' sel':'')+'" data-who="'+m.id+'"><td><span class="who">'+chip(m)+m.n+'</span></td><td class="num">'+d+'</td><td class="num">'+sc+'</td>'+
-      '<td><span class="mini"><i style="width:'+Math.min(100,laps/FAIR*100)+'%;background:'+(laps>=FAIR?'var(--lime)':'var(--warn)')+'"></i></span><span class="xs">'+laps+' / '+FAIR+'</span></td>'+
+    var rows='<thead><tr><th>Driver</th><th class="num">Laps</th><th class="num">Left</th><th>Proj / fair</th><th class="num">⚠</th></tr></thead><tbody>';
+    M.forEach(function(m){var pl=laps(m.id),dn=done(m.id),left=cnt(drv,m.id,CUR+1),wc=ws.filter(function(x){return x.who===m.id;}).length;
+      rows+='<tr class="pick'+(m.id===st.me?' sel':'')+'" data-who="'+m.id+'"><td><span class="plainname">'+chip(m)+m.n+'</span></td><td class="num">'+dn+'</td><td class="num">'+left+'</td>'+
+      '<td><span class="mini"><i style="width:'+Math.min(100,pl/FAIR*100)+'%;background:'+(pl>=FAIR?'var(--lime)':'var(--warn)')+'"></i></span><span class="xs">'+pl+' / '+FAIR+'</span></td>'+
       '<td class="num">'+(wc?'<span class="wc">'+wc+'</span>':'<span class="dim">0</span>')+'</td></tr>';});
-    rows+='<tr><td class="mut">Unassigned</td><td class="num">'+cnt(drv,null)+'</td><td class="num">'+cnt(sp,null)+'</td><td></td><td></td></tr></tbody>';
-    $('team').innerHTML=rows;
+    $('team').innerHTML=rows+'</tbody>';
     // stints
-    var open=s==='open',h='<thead><tr><th>Stint</th><th>Time</th><th>Driver</th><th>Spotter</th><th></th></tr></thead><tbody>';
+    var h='<thead><tr><th>Stint</th><th>Start</th><th>Driver</th><th>Spotter</th><th>Laps</th><th></th></tr></thead><tbody>';
     for(var i3=0;i3<N;i3++){
-      var mine=drv[i3]===st.me||sp[i3]===st.me,isOpen=!drv[i3]||!sp[i3];
+      var mine=drv[i3]===st.me||sp[i3]===st.me,isOpen=i3>CUR&&(!drv[i3]||!sp[i3]);
       if(st.filter==='open'&&!isOpen)continue;if(st.filter==='mine'&&!mine)continue;
-      var fl=[];if(drv[i3])warnFor(drv[i3],i3,'drv').forEach(function(t){fl.push(by[drv[i3]].n+' '+t);});
-      if(sp[i3])warnFor(sp[i3],i3,'sp').forEach(function(t){fl.push(by[sp[i3]].n+' '+t);});
-      var sel=function(role,arr){var id=arr[i3];return '<span class="who">'+(id?chip(by[id]):'')+'<select class="pick'+(id?'':' empty')+'" data-sel="'+role+':'+i3+'" aria-label="'+(role==='drv'?'Driver':'Spotter')+' for stint '+(i3+1)+'"'+(open?'':' disabled')+'><option value="">Open</option>'+M.map(function(m){return '<option value="'+m.id+'"'+(m.id===id?' selected':'')+'>'+m.n+'</option>';}).join('')+'</select></span>';};
-      var c=chg[i3];
-      h+='<tr'+(mine?' class="mine"':'')+'><td><b>'+(i3+1)+'</b></td><td class="when">'+times(i3)+'</td><td>'+sel('drv',drv)+'</td><td>'+sel('sp',sp)+'</td><td>'+
-        (fl.length?'<span class="flag" title="'+fl.join('; ')+'">⚠ '+fl[0]+(fl.length>1?' +'+(fl.length-1):'')+'</span>':'')+
-        (c?'<span class="tag'+(c.fresh?' new':'')+'">'+c.role+' was '+(c.was?by[c.was].n:'open')+' · '+by[c.by].n+' '+c.ago+'</span>':'')+'</td></tr>';
+      if(i3===CUR&&st.filter==='all')h+='';
+      if(i3<CUR){var a=act[i3];
+        h+='<tr><td><b>'+(i3+1)+'</b></td><td class="when">'+a.s+'</td><td>'+nm(drv[i3])+'</td><td>'+nm(sp[i3])+'</td><td>'+a.laps+'</td><td><span class="pit'+(a.rep?' rep':' mut')+'">'+a.pit+'</span></td></tr>';
+      } else if(i3===CUR){
+        h+='<tr class="cur"><td><b>'+(i3+1)+'</b></td><td>'+curStart+'</td><td>'+nm(drv[i3])+'</td><td>'+nm(sp[i3])+'</td><td>'+curLaps+'…</td><td><span class="pit" style="color:var(--lime-hi)">IN THE CAR</span></td></tr>'+
+        '<tr class="nowrow"><td colspan="6"><div class="nl">Now · 18:05</div></td></tr>';
+      } else {
+        var fl=[];if(drv[i3])warnFor(drv[i3],i3,'drv').forEach(function(t){fl.push(by[drv[i3]].n+' '+t);});
+        if(sp[i3])warnFor(sp[i3],i3,'sp').forEach(function(t){fl.push(by[sp[i3]].n+' '+t);});
+        var sel=function(role,arr){var id=arr[i3];return '<span class="who">'+(id?chip(by[id]):'')+'<select class="pick'+(id?'':' empty')+'" data-sel="'+role+':'+i3+'" aria-label="'+(role==='drv'?'Driver':'Spotter')+' for stint '+(i3+1)+'"><option value="">Open</option>'+M.map(function(m){return '<option value="'+m.id+'"'+(m.id===id?' selected':'')+'>'+m.n+'</option>';}).join('')+'</select></span>';};
+        var c=chg[i3];
+        h+='<tr class="fut-row'+(mine?' mine':'')+'"><td><b>'+(i3+1)+'</b></td><td class="when" title="Plan '+fmt(plan(i3))+'">'+day(fc(i3)).slice(0,3)+' '+fmt(fc(i3))+'</td><td>'+sel('drv',drv)+'</td><td>'+sel('sp',sp)+'</td><td class="dim">~'+LAPS+'</td><td>'+
+          (fl.length?'<span class="flag" title="'+fl.join('; ')+'">⚠ '+fl[0]+(fl.length>1?' +'+(fl.length-1):'')+'</span>':'')+
+          (c?'<span class="tag'+(c.fresh?' new':'')+'">'+c.role+' was '+(c.was?by[c.was].n:'open')+' · '+by[c.by].n+' '+c.ago+'</span>':'')+'</td></tr>';
+      }
     }
     $('stints').innerHTML=h+'</tbody>';
-    // log
     $('log').innerHTML=log.map(function(l){return '<div class="'+l.c+'"><span class="t">'+l.t+'</span>'+l.x+'</div>';}).join('');
     // me
-    var m=by[st.me],d=cnt(drv,st.me),sc=cnt(sp,st.me),laps=d*LAPS,ok=laps>=FAIR,need=Math.ceil((FAIR-laps)/LAPS);
-    $('me').innerHTML='<div style="display:flex;align-items:center;gap:14px"><span class="chip lg" style="--c:'+m.c+'">'+m.n.slice(0,2).toUpperCase()+'</span><div><div style="font-size:20px;font-weight:700">'+m.n+'</div><div class="xs mut up">Focus driver</div></div></div>'+
-      '<div style="display:flex;gap:36px;margin:16px 0 12px"><div><div class="big">'+d+'<small>DRIVE</small></div></div><div><div class="big" style="color:var(--text)">'+sc+'<small>SPOT</small></div></div></div>'+
-      '<div class="kv sm" style="margin-bottom:6px"><span class="mut up xs">Projected laps</span><span><b>'+laps+'</b> / fair share '+FAIR+'</span></div>'+
-      '<div class="bar'+(ok?'':' low')+'"><i style="width:'+Math.min(100,laps/FAIR*100)+'%"></i></div>'+
-      '<div class="xs '+(ok?'mut':'o')+'" style="margin-top:6px;'+(ok?'':'color:var(--warn)')+'">'+(ok?'At or above fair share.':need+' more stint'+(need>1?'s':'')+' to reach fair share. Warning only.')+'</div>';
+    var m=by[st.me],dn=done(st.me),pl=laps(st.me),ok=pl>=FAIR,nextI=-1;for(var z=CUR+1;z<N;z++){if(drv[z]===st.me){nextI=z;break;}}
+    var nxt=st.me===drv[CUR]?'In the car now':nextI<0?'No more stints planned':'Stint '+(nextI+1)+' · '+day(fc(nextI))+' '+fmt(fc(nextI));
+    $('me').innerHTML='<div style="display:flex;align-items:center;gap:14px"><span class="chip lg" style="--c:'+m.c+'">'+m.n.slice(0,2).toUpperCase()+'</span><div><div style="font-size:20px;font-weight:700">'+m.n+'</div><div class="xs mut up">Next on duty</div></div></div>'+
+      '<div style="margin:14px 0 4px;font-size:20px;font-weight:700;color:var(--lime-hi)">'+nxt+'</div>'+
+      (nextI>=0?'<div class="xs mut">Forecast. Plan was '+fmt(plan(nextI))+'.</div>':'')+
+      '<div style="display:flex;gap:36px;margin:16px 0 12px"><div class="big">'+dn+'<small>LAPS DONE</small></div><div class="big" style="color:var(--text)">'+pl+'<small>PROJ</small></div></div>'+
+      '<div class="kv sm" style="margin-bottom:6px"><span class="mut up xs">Projected laps</span><span><b>'+pl+'</b> / fair share '+FAIR+'</span></div>'+
+      '<div class="bar'+(ok?'':' low')+'"><i style="width:'+Math.min(100,pl/FAIR*100)+'%"></i></div>';
     var mw=ws.filter(function(x){return x.who===st.me;});
-    $('warns').innerHTML=mw.length?mw.map(function(x){return '<div>⚠ Stint '+(x.i+1)+': '+x.t+'</div>';}).join(''):'<div class="mut" style="color:var(--muted)">None for '+m.n+'.</div>';
-    $('pref').innerHTML='<span>Turn length</span><span>2 stints</span><span>Target</span><span>4 stints</span><span>Time of day</span><span>Evenings</span><span>Spotting</span><span>Prefer to spot</span>';
+    $('warns').innerHTML=mw.length?mw.map(function(x){return '<div>⚠ Stint '+(x.i+1)+': '+x.t+'</div>';}).join(''):'<div style="color:var(--muted)">None for '+m.n+'.</div>';
   }
-  function stamp(){return 'just now';}
   document.addEventListener('change',function(e){var t=e.target;if(!t.dataset.sel)return;
     var a=t.dataset.sel.split(':'),arr=a[0]==='drv'?drv:sp,i=+a[1],was=arr[i],now=t.value||null;if(was===now)return;arr[i]=now;
     var role=a[0]==='drv'?'Driver':'Spotter';
     chg[i]={role:role,was:was,by:st.me,ago:'just now',fresh:true};
-    log.unshift({t:'now',c:was&&now?'o':'g',x:'<b>'+by[st.me].n+'</b> set Stint '+(i+1)+' '+role.toLowerCase()+': '+(was?by[was].n:'Open')+' → '+(now?by[now].n:'Open')});
+    log.unshift({t:'18:05',c:'o',x:'<b>'+by[st.me].n+'</b> set Stint '+(i+1)+' '+role.toLowerCase()+': '+(was?by[was].n:'Open')+' → '+(now?by[now].n:'Open')});
     render();});
   document.addEventListener('click',function(e){var b=e.target.closest('button,tr.pick');if(!b)return;
-    if(b.dataset.who)st.me=b.dataset.who;else if(b.dataset.f)st.filter=b.dataset.f;
-    else if(b.dataset.s){log.unshift({t:'now',c:'g',x:'<b>'+by[st.me].n+'</b> changed status: '+{draft:'Draft',open:'Signup open',final:'Final'}[st.status]+' → '+{draft:'Draft',open:'Signup open',final:'Final'}[b.dataset.s]});st.status=b.dataset.s;}
-    else return;render();});
+    if(b.dataset.who)st.me=b.dataset.who;else if(b.dataset.f)st.filter=b.dataset.f;else return;
+    [].forEach.call(document.querySelectorAll('#filter .tb'),function(x){x.classList.toggle('on',x.dataset.f===st.filter);});render();});
   render();
 })();
 </script>
