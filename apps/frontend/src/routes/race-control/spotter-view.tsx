@@ -1,7 +1,7 @@
 import type { CarState, DashboardDTO, RaceState } from '@iracing-engineer/types';
 import { signal, useComputed, useSignal, type ReadonlySignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
-import { useCallback, useMemo } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef } from 'preact/hooks';
 import type { LiveSnapshot } from '@/models/live-state.model';
 import { useRaceEvents } from '@/services/race-control.service';
 import { cn } from '@/utilities/cn';
@@ -17,6 +17,7 @@ import {
   describeEvent,
   formatEventTime,
   hasMultipleClasses,
+  rowScrollTop,
   STATUS_LABEL,
   standings,
   standingView,
@@ -289,6 +290,16 @@ function Standings({
 }) {
   const scope = shownScope.value;
   const rows = race.value ? standings(race.value, scope ?? 'all').map(standingView) : [];
+  const scroller = useRef<HTMLDivElement>(null);
+  const hasUs = rows.some((v) => v.isUs);
+
+  // Our row in view when it first shows and when the scope changes; after that the scroll position is the user's,
+  // so a push never moves it.
+  useEffect(() => {
+    const list = scroller.current;
+    const row = list?.querySelector<HTMLElement>('tr[data-us]');
+    if (list && row) list.scrollTop = rowScrollTop(list, row);
+  }, [hasUs, scope]);
   return (
     <Plate
       title="Standings"
@@ -311,7 +322,7 @@ function Standings({
         )
       }
     >
-      <div class={cn('mt-3', LIST_SCROLL)}>
+      <div ref={scroller} class={cn('mt-3', LIST_SCROLL)}>
         <table class="w-full border-collapse text-sm">
           {/* Pinned while the rows scroll, on the plate's upper colour. */}
           <thead class="lg:sticky lg:top-0 lg:z-10 lg:bg-surface-raised">
