@@ -22,6 +22,12 @@ export interface SocketDeps {
 
 type Listener = (details: unknown) => void;
 
+interface Pending {
+  resolve: (details: unknown) => void;
+  reject: (error: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
 const OPEN = 1;
 /** The server closes a user's sockets with this code on logout. */
 const LOGGED_OUT = 4001;
@@ -48,6 +54,7 @@ export class SocketClient {
   #signedOut = false;
   readonly #channels = new Map<string, Set<Listener>>();
   readonly #statusListeners = new Set<(status: SocketStatus) => void>();
+  readonly #pending = new Map<string, Pending>();
 
   constructor(private readonly deps: SocketDeps = browser) {}
 
@@ -79,6 +86,33 @@ export class SocketClient {
     };
   }
 
+  /**
+   * Sends `type` with `details` and resolves with the details of `<type>:reply`. The server's replies carry no request
+   * id, so only one request per type may be in flight. Rejects at once when the socket is not open (never queued),
+   * and with `timeout` or `closed` otherwise.
+   */
+  request<T>(type: string, details: unknown, timeoutMs = 5_000): Promise<T> {
+    if (this.#ws?.readyState !== OPEN) return Promise.reject(new Error('not_connected'));
+    if (this.#pending.has(type)) return Promise.reject(new Error('busy'));
+
+    return new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.#pending.delete(type);
+        reject(new Error('timeout'));
+      }, timeoutMs);
+      this.#pending.set(type, { resolve: resolve as (details: unknown) => void, reject, timer });
+      this.#send({ type, details });
+    });
+  }
+
+  #rejectPending(reason: string) {
+    for (const { reject, timer } of this.#pending.values()) {
+      clearTimeout(timer);
+      reject(new Error(reason));
+    }
+    this.#pending.clear();
+  }
+
   #leave(channel: string, listener: Listener) {
     const listeners = this.#channels.get(channel);
     if (!listeners?.delete(listener) || listeners.size > 0) return;
@@ -105,6 +139,7 @@ export class SocketClient {
       if (this.#ws !== ws) return;
       this.#ws = null;
       this.#setStatus('closed');
+      this.#rejectPending('closed');
       if (event.code === LOGGED_OUT) return this.#signOut();
       if (this.#channels.size > 0) this.#scheduleReconnect();
     };
@@ -126,6 +161,7 @@ export class SocketClient {
     this.#ws = null;
     ws?.close(1000);
     this.#setStatus('closed');
+    this.#rejectPending('closed');
   }
 
   #receive(raw: unknown) {
@@ -141,6 +177,14 @@ export class SocketClient {
 
     if (type === 'system:error:unauthorized') return this.#signOut();
 
+    const requested = type.endsWith(':reply') && !type.endsWith(':subscribe:reply') ? type.slice(0, -':reply'.length) : null;
+    const pending = requested === null ? undefined : this.#pending.get(requested);
+    if (requested !== null && pending) {
+      clearTimeout(pending.timer);
+      this.#pending.delete(requested);
+      return pending.resolve(details);
+    }
+
     // A channel pushes either a fresh snapshot (`update`) or one new item (`new`, e.g. a race event).
     const match = /^(.+):(subscribe:reply|update|new)$/.exec(type);
     if (!match) return;
@@ -153,7 +197,7 @@ export class SocketClient {
     if (!loginFailed(this.deps.search())) this.deps.toLogin();
   }
 
-  #send(message: { type: string }) {
+  #send(message: { type: string; details?: unknown }) {
     if (this.#ws?.readyState === OPEN) this.#ws.send(JSON.stringify(message));
   }
 

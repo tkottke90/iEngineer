@@ -13,7 +13,7 @@ Race Control is delivered in four specs. This one covers:
 1. the foundation: the page, the view switch, the Auto opt-in, and live data over WebSocket;
 2. the Driver view.
 
-Later specs: the Spotter view; a Camera drawer for switching the game camera from this page.
+Later specs: the Spotter view; a Camera drawer for switching the game camera from this page (built on the Spotter view only: `Docs/Specs/race-control-camera-drawer.md`).
 
 ## Non-goals
 

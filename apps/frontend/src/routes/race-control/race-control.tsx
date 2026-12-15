@@ -1,4 +1,5 @@
-import { useEffect, useReducer, useState } from 'preact/hooks';
+import { Video } from 'lucide-preact';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { AppLayout } from '@/components/layout/app-layout';
 import { StatusTag } from '@/components/layout/status-tags';
@@ -6,6 +7,7 @@ import { connectionState, liveState } from '@/dashboard/status';
 import { isUserInCar, RaceControlView, type RaceControlViewName } from '@/models/race-control-view.model';
 import { useDashboard, useRaceState } from '@/services/race-control.service';
 import { useCurrentUser } from '@/services/user.service';
+import { CameraDrawer } from './camera-drawer';
 import { DriverView } from './driver-view';
 import { SpotterView } from './spotter-view';
 
@@ -44,6 +46,12 @@ export function RaceControl() {
   const [model] = useState(() => new RaceControlView(urlView ?? 'driver', false));
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const canAuto = Boolean(user?.iracingId);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const cameraButton = useRef<HTMLButtonElement>(null);
+  const closeCamera = useCallback(() => {
+    setCameraOpen(false);
+    cameraButton.current?.focus();
+  }, []);
 
   // Model → URL. Replace, so automatic switches do not fill the history.
   useEffect(
@@ -70,6 +78,11 @@ export function RaceControl() {
   useEffect(() => {
     if (user && race.data) model.observe(isUserInCar(race.data, user.iracingId));
   }, [user, race.data, model]);
+
+  // The drawer belongs to the Spotter view: leaving it (by hand or Auto) closes the drawer.
+  useEffect(() => {
+    if (model.view !== 'spotter') setCameraOpen(false);
+  }, [model.view]);
 
   const connection = connectionState(dashboard);
   const live = dashboard.data ? liveState(dashboard.data) : 'off';
@@ -104,7 +117,20 @@ export function RaceControl() {
         Auto
         {user && !canAuto && <span class="font-normal tracking-normal normal-case">· Needs your iRacing ID</span>}
       </label>
-      <span class="ml-auto">
+      <span class="ml-auto flex items-center gap-4">
+        {model.view === 'spotter' && (
+          <button
+            ref={cameraButton}
+            type="button"
+            class="ht-navkey flex cursor-pointer items-center gap-2"
+            aria-expanded={cameraOpen}
+            aria-controls="camera-drawer"
+            onClick={() => (cameraOpen ? closeCamera() : setCameraOpen(true))}
+          >
+            <Video size={16} aria-hidden="true" />
+            Camera
+          </button>
+        )}
         <StatusTag state={tag.state}>{tag.label}</StatusTag>
       </span>
     </div>
@@ -118,6 +144,12 @@ export function RaceControl() {
       ) : (
         <SpotterView race={race} dashboard={dashboard} />
       )}
+      <CameraDrawer
+        open={cameraOpen && model.view === 'spotter'}
+        onClose={closeCamera}
+        race={race.data}
+        camera={dashboard.data?.camera ?? null}
+      />
     </AppLayout>
   );
 }
