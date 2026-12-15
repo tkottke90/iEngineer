@@ -7,6 +7,7 @@ import { cn } from '@/utilities/cn';
 import { heroGaps, trend, TREND_CLASS, type HeroGap, type Side } from './battle.utils';
 import { formatLapTime, UNKNOWN } from './driver-view.utils';
 import { PitPlan } from './pit-plan';
+import { SessionBar } from './session-bar';
 import {
   aroundUs,
   CHIPS,
@@ -62,12 +63,19 @@ export function SpotterView({ race, dashboard }: SpotterViewProps) {
     <div
       class={cn(
         'flex flex-col gap-4 md:gap-6',
-        // From lg: the Pit plan is a full-height third column; the rest fill columns 1–2 in order.
-        'lg:grid lg:grid-cols-[1fr_1.3fr_minmax(18rem,0.95fr)] lg:grid-rows-[auto_auto_auto_1fr]',
+        // From lg: the session bar spans the top; under it the Pit plan is a full-height third column and the rest
+        // fill columns 1–2 in order.
+        'lg:grid lg:grid-cols-[1fr_1.3fr_minmax(18rem,0.95fr)] lg:grid-rows-[auto_auto_auto_auto_1fr]',
         dim && 'opacity-60',
       )}
       data-dim={dim || undefined}
     >
+      <SessionBar
+        session={data.session}
+        hasHero={data.hero !== null}
+        strategy={dashboard.data?.strategy ?? null}
+        class="lg:col-span-3"
+      />
       {/* self-start: the track keeps its own height however tall the Pit plan beside it is. */}
       <div class="flex flex-col gap-4 lg:col-span-2 lg:self-start">
         <TrackStrip race={data} />
@@ -77,7 +85,7 @@ export function SpotterView({ race, dashboard }: SpotterViewProps) {
       <PitPlan
         race={data}
         strategy={dashboard.data?.strategy ?? null}
-        class="lg:col-start-3 lg:row-span-4 lg:row-start-1"
+        class="lg:col-start-3 lg:row-span-4 lg:row-start-2"
       />
       <div class="grid grid-cols-1 gap-4 md:grid-cols-[1fr_1.3fr] md:gap-6 lg:contents">
         <AroundUs rows={aroundUs(data)} hero={data.hero} />
