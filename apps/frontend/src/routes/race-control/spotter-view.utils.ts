@@ -1,5 +1,5 @@
-import type { CarState, CarStatus, RaceEvent, RaceState } from '@iracing-engineer/types';
-import { formatElapsed, UNKNOWN } from './driver-view.utils';
+import type { CarState, CarStatus, HeroState, RaceEvent, RaceState } from '@iracing-engineer/types';
+import { formatElapsed, formatLapTime, UNKNOWN } from './driver-view.utils';
 
 const TROUBLE: ReadonlySet<CarStatus> = new Set(['off_track', 'stopped', 'slow', 'towing']);
 
@@ -16,6 +16,20 @@ export const STATUS_LABEL: Record<CarStatus, string> = {
   slow: 'SLOW',
   towing: 'TOWING',
 };
+
+export type StatusTone = 'trouble' | 'pit' | 'muted';
+
+/** How a status reads in a list: trouble in red, the pits in amber, the rest muted. */
+export function statusTone(status: CarStatus): StatusTone {
+  if (isTrouble(status)) return 'trouble';
+  return status === 'pit' ? 'pit' : 'muted';
+}
+
+/** Signed seconds to one decimal ("+12.2", "−2.0"), or a dash when unknown. */
+export function formatSigned(seconds: number | null): string {
+  if (seconds === null) return UNKNOWN;
+  return `${seconds >= 0 ? '+' : '−'}${Math.abs(seconds).toFixed(1)}`;
+}
 
 /** The lap time on-track distance is turned into seconds with: last lap, else best, else iRacing's estimate. */
 export function referenceLapTime(car: CarState): number | null {
@@ -51,6 +65,42 @@ export interface AroundRow {
   gapS: number | null;
   /** Whole laps the car is up (+) or down (−) on us, beyond where it is on track. */
   laps: number;
+}
+
+/** An Around us row as shown: plain values only, so an unchanged row can skip a push. */
+export interface AroundView {
+  carIdx: number;
+  /** "P4" by class position, or by overall position for another class's car; "P—" while unknown. */
+  position: string;
+  positionLabel: string;
+  otherClass: boolean;
+  carNumber: string;
+  /** "Us" on our row. */
+  name: string;
+  /** "" on our row. */
+  gap: string;
+  lapTag: string;
+  status: string;
+  statusTone: StatusTone;
+  isUs: boolean;
+}
+
+export function aroundView(row: AroundRow, hero: HeroState | null): AroundView {
+  const { car } = row;
+  const otherClass = hero !== null && car.carClassId !== hero.carClassId;
+  return {
+    carIdx: car.carIdx,
+    position: `P${(otherClass ? car.position : car.classPosition) || UNKNOWN}`,
+    positionLabel: otherClass ? 'Other class, overall position' : 'Class position',
+    otherClass,
+    carNumber: car.carNumber,
+    name: row.isUs ? 'Us' : car.driverName,
+    gap: row.isUs ? '' : formatSigned(row.gapS),
+    lapTag: lapTag(row.laps),
+    status: STATUS_LABEL[car.status] ?? '',
+    statusTone: statusTone(car.status),
+    isUs: row.isUs,
+  };
 }
 
 /**
@@ -94,6 +144,45 @@ export interface StandingRow {
   /** To the car above: as `gap`. */
   interval: string;
   fastest: boolean;
+}
+
+/** A Standings row as shown: plain values only, so an unchanged row can skip a push. */
+export interface StandingView {
+  carIdx: number;
+  /** "P2", or a dash while not classified. */
+  position: string;
+  carNumber: string;
+  driver: string;
+  gap: string;
+  interval: string;
+  last: string;
+  best: string;
+  pits: number;
+  status: string;
+  statusTone: StatusTone;
+  isUs: boolean;
+  trouble: boolean;
+  fastest: boolean;
+}
+
+export function standingView(row: StandingRow): StandingView {
+  const { car } = row;
+  return {
+    carIdx: car.carIdx,
+    position: row.position > 0 ? `P${row.position}` : UNKNOWN,
+    carNumber: car.carNumber,
+    driver: car.driverName,
+    gap: row.gap,
+    interval: row.interval,
+    last: formatLapTime(car.lastLapTime),
+    best: formatLapTime(car.bestLapTime),
+    pits: car.pitStops,
+    status: STATUS_LABEL[car.status] ?? '',
+    statusTone: statusTone(car.status),
+    isUs: row.isUs,
+    trouble: isTrouble(car.status),
+    fastest: row.fastest,
+  };
 }
 
 /** "+1.4" between two cars, or "+1L" when the trailing one is a lap or more down. */
@@ -153,6 +242,8 @@ export interface StripDot {
   carIdx: number;
   /** 0–1 along the lap, start/finish at 0. */
   x: number;
+  /** `x` as a CSS left, to 0.1% (about a pixel), so a car that has barely moved keeps its value. */
+  left: string;
   kind: DotKind;
 }
 
@@ -167,7 +258,8 @@ export function stripDots(race: RaceState): StripDot[] {
       else if (isTrouble(car.status)) kind = 'trouble';
       else if (car.status === 'pit' || car.onPitRoad) kind = 'pit';
       else if (hero && car.carClassId !== hero.carClassId) kind = 'other';
-      return { carIdx: car.carIdx, x: Math.min(1, Math.max(0, car.lapDistPct)), kind };
+      const x = Math.min(1, Math.max(0, car.lapDistPct));
+      return { carIdx: car.carIdx, x, left: `${Math.round(x * 1000) / 10}%`, kind };
     });
 }
 

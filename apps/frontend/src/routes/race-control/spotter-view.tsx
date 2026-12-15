@@ -14,6 +14,7 @@ import {
   CHIPS,
   DEFAULT_CHIPS,
   describeEvent,
+  formatSigned,
   formatEventTime,
   visibleEvents,
   type EventChip,
@@ -262,11 +263,6 @@ function AroundUs({ race }: { race: Race }) {
       )}
     </Plate>
   );
-}
-
-function formatSigned(seconds: number | null): string {
-  if (seconds === null) return UNKNOWN;
-  return `${seconds >= 0 ? '+' : '−'}${Math.abs(seconds).toFixed(1)}`;
 }
 
 function Standings({
