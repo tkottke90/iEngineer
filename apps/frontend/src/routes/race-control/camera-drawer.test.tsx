@@ -1,6 +1,6 @@
 import type { CameraPanelState, CameraSwitchRequest, CarState, HeroState, RaceState } from '@iracing-engineer/types';
 import { signal } from '@preact/signals';
-import { render } from 'preact';
+import { render, type ComponentChildren } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CameraSwitch, CameraSwitchResult } from '@/services/camera.service';
@@ -11,7 +11,14 @@ const cam = vi.hoisted(() => ({
 }));
 vi.mock('@/services/camera.service', () => ({ useCameraSwitch: () => cam.state }));
 // The player's own tests cover playback; here it only has to show the saved URL.
-vi.mock('./hls-player', () => ({ HlsPlayer: ({ url }: { url: string }) => <video data-url={url} /> }));
+vi.mock('./hls-player', () => ({
+  HlsPlayer: ({ url, actions }: { url: string; actions?: ComponentChildren }) => (
+    <div>
+      <video data-url={url} />
+      {actions}
+    </div>
+  ),
+}));
 
 function car(over: Partial<CarState>): CarState {
   return { carClassId: 1, status: 'racing', position: 1, classPosition: 1, gapToLeader: 0, ...over } as CarState;

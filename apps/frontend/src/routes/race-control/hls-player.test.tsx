@@ -15,6 +15,9 @@ class FakeHls {
   static Events = { ERROR: 'hlsError' };
   static ErrorTypes = { NETWORK_ERROR: 'networkError', MEDIA_ERROR: 'mediaError', OTHER_ERROR: 'otherError' };
 
+  latency = 0;
+  targetLatency: number | null = 30;
+  liveSyncPosition: number | null = 100;
   handlers = new Map<string, (event: string, data: unknown) => void>();
   on = vi.fn((event: string, fn: (event: string, data: unknown) => void) => this.handlers.set(event, fn));
   loadSource = vi.fn();
@@ -40,6 +43,34 @@ const video = () => host.querySelector('video')!;
 const status = () => host.querySelector('[role="status"]')?.textContent ?? null;
 const latest = () => FakeHls.instances.at(-1)!;
 
+const liveButton = () =>
+  [...host.querySelectorAll('button')].find((b) => /^(Live|Go to live)$/.test(b.textContent!.trim())) ?? null;
+
+/** jsdom never plays: give the video a playhead, a paused flag and a seekable range the test controls. */
+function playhead(media: HTMLVideoElement, state: { t: number; paused: boolean; end?: number }) {
+  Object.defineProperties(media, {
+    paused: { configurable: true, get: () => state.paused },
+    currentTime: {
+      configurable: true,
+      get: () => state.t,
+      set: (v: number) => {
+        state.t = v;
+      },
+    },
+    seekable: {
+      configurable: true,
+      get: () => (state.end == null ? { length: 0 } : { length: 1, start: () => 0, end: () => state.end }),
+    },
+  });
+  return state;
+}
+
+async function fire(type: string) {
+  await act(async () => {
+    video().dispatchEvent(new Event(type));
+  });
+}
+
 async function mount(url = URL_A) {
   await act(async () => render(<HlsPlayer url={url} loader={loader} />, host));
 }
@@ -50,28 +81,55 @@ beforeEach(() => {
   FakeHls.supported = true;
   FakeHls.instances = [];
   canPlay = '';
+  // jsdom has no Media Source; a browser that can run hls.js does.
+  vi.stubGlobal('MediaSource', class {});
   loader = vi.fn<HlsLoader>(async () => ({ default: FakeHls as unknown as typeof Hls }));
   vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation(() => canPlay as CanPlayTypeResult);
   // jsdom has no media loading; the player calls load() to release a source.
   vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
 });
 
 afterEach(() => {
   act(() => render(null, host));
   host.remove();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
 describe('HlsPlayer', () => {
-  it('plays natively, without loading hls.js, when the browser has HLS', async () => {
+  it('plays natively, without loading hls.js, when the browser has HLS but no Media Source', async () => {
+    vi.unstubAllGlobals();
     canPlay = 'maybe';
     await mount();
     expect(video().getAttribute('src')).toBe(URL_A);
     expect(loader).not.toHaveBeenCalled();
   });
 
-  it('plays through hls.js with capped buffers when the browser has no HLS', async () => {
+  it('plays through hls.js even when the browser plays HLS itself', async () => {
+    canPlay = 'maybe';
+    await mount();
+    expect(FakeHls.instances).toHaveLength(1);
+    expect(video().hasAttribute('src')).toBe(false);
+  });
+
+  it('plays natively when hls.js does not support the browser but the browser has HLS', async () => {
+    FakeHls.supported = false;
+    canPlay = 'maybe';
+    await mount();
+    expect(video().getAttribute('src')).toBe(URL_A);
+    expect(FakeHls.instances).toHaveLength(0);
+  });
+
+  it("says the browser can't play HLS when it has neither Media Source nor native HLS", async () => {
+    vi.unstubAllGlobals();
+    await mount();
+    expect(status()).toBe("This browser can't play HLS");
+    expect(loader).not.toHaveBeenCalled();
+  });
+
+  it('plays through hls.js with capped buffers', async () => {
     await mount();
     expect(FakeHls.instances).toHaveLength(1);
     expect(latest().config).toEqual({ backBufferLength: 30, maxBufferLength: 30 });
@@ -117,7 +175,7 @@ describe('HlsPlayer', () => {
     expect(FakeHls.instances).toHaveLength(0);
   });
 
-  it("says the browser can't play HLS when it has neither native HLS nor Media Source", async () => {
+  it("says the browser can't play HLS when hls.js does not support it and it has no native HLS", async () => {
     FakeHls.supported = false;
     await mount();
     expect(status()).toBe("This browser can't play HLS");
@@ -224,5 +282,84 @@ describe('HlsPlayer', () => {
     });
     expect(loader).toHaveBeenCalledTimes(2);
     expect(FakeHls.instances).toHaveLength(1);
+  });
+
+  describe('Live button', () => {
+    it('appears once the stream plays, not while connecting', async () => {
+      await mount();
+      expect(liveButton()).toBeNull();
+      playhead(video(), { t: 70, paused: false });
+      await fire('playing');
+      expect(liveButton()?.textContent?.trim()).toBe('Live');
+    });
+
+    it('stays Live within half a target latency of the target', async () => {
+      await mount();
+      playhead(video(), { t: 70, paused: false });
+      await fire('playing');
+      latest().latency = 45;
+      await fire('timeupdate');
+      expect(liveButton()?.textContent?.trim()).toBe('Live');
+    });
+
+    it('offers Go to live when playback falls further behind', async () => {
+      await mount();
+      playhead(video(), { t: 40, paused: false });
+      await fire('playing');
+      latest().latency = 46;
+      await fire('timeupdate');
+      expect(liveButton()?.textContent?.trim()).toBe('Go to live');
+    });
+
+    it('offers Go to live when paused', async () => {
+      await mount();
+      const state = playhead(video(), { t: 70, paused: false });
+      await fire('playing');
+      state.paused = true;
+      await fire('pause');
+      expect(liveButton()?.textContent?.trim()).toBe('Go to live');
+    });
+
+    it("seeks to hls.js's live position and plays when clicked", async () => {
+      await mount();
+      const state = playhead(video(), { t: 40, paused: true });
+      await fire('playing');
+      await act(async () => liveButton()!.click());
+      expect(state.t).toBe(100);
+      expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+    });
+
+    it('seeks to the end of the seekable range when playing natively', async () => {
+      vi.unstubAllGlobals();
+      canPlay = 'maybe';
+      await mount();
+      const state = playhead(video(), { t: 100, paused: false, end: 200 });
+      await fire('playing');
+      await fire('timeupdate');
+      expect(liveButton()?.textContent?.trim()).toBe('Go to live');
+      await act(async () => liveButton()!.click());
+      expect(state.t).toBe(200);
+    });
+
+    it('reloads the playlist when playing natively without a seekable range', async () => {
+      vi.unstubAllGlobals();
+      canPlay = 'maybe';
+      await mount();
+      const state = playhead(video(), { t: 30, paused: false });
+      await fire('playing');
+      state.paused = true;
+      await fire('pause');
+      video().removeAttribute('src');
+      await act(async () => liveButton()!.click());
+      expect(video().getAttribute('src')).toBe(URL_A);
+      expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+    });
+
+    it('shows the given actions beside it', async () => {
+      await act(async () =>
+        render(<HlsPlayer url={URL_A} loader={loader} actions={<button type="button">Stream</button>} />, host),
+      );
+      expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toContain('Stream');
+    });
   });
 });

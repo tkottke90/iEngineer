@@ -352,19 +352,21 @@ function Stream({ prefs, onSave }: { prefs: ReadonlySignal<CameraPrefs>; onSave:
 
   if (!editing.value && url) {
     return (
-      <div class="flex flex-col gap-1">
-        <HlsPlayer url={url} />
-        <button
-          type="button"
-          aria-label="Stream settings"
-          class="flex cursor-pointer items-center gap-1 self-end text-xs text-text-muted hover:text-text"
-          onClick={() => {
-            editing.value = true;
-          }}
-        >
-          <Settings size={14} aria-hidden="true" /> Stream
-        </button>
-      </div>
+      <HlsPlayer
+        url={url}
+        actions={
+          <button
+            type="button"
+            aria-label="Stream settings"
+            class="flex cursor-pointer items-center gap-1 text-xs text-text-muted hover:text-text"
+            onClick={() => {
+              editing.value = true;
+            }}
+          >
+            <Settings size={14} aria-hidden="true" /> Stream
+          </button>
+        }
+      />
     );
   }
 
