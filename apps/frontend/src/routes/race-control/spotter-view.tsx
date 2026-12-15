@@ -32,6 +32,10 @@ import {
   type StatusTone,
 } from './spotter-view.utils';
 
+/** From lg a list plate is a column: its title row on top, the list filling the rest and scrolling inside it. */
+const LIST_PLATE = 'lg:flex lg:min-h-0 lg:flex-col lg:py-3';
+const LIST_SCROLL = 'lg:min-h-0 lg:flex-1 lg:overflow-y-auto';
+
 interface SpotterViewProps {
   race: ReadonlySignal<LiveSnapshot<RaceState>>;
   dashboard: ReadonlySignal<LiveSnapshot<DashboardDTO>>;
@@ -84,9 +88,12 @@ function SpotterPanels({ race: snapshot, dashboard }: SpotterViewProps) {
   const gridClass = useComputed(() =>
     cn(
       'flex flex-col gap-4 md:gap-6',
-      // From lg: the session bar spans the top; under it the Pit plan is a full-height third column and the rest
-      // fill columns 1–2 in order.
-      'lg:grid lg:grid-cols-[1fr_1.3fr_minmax(18rem,0.95fr)] lg:grid-rows-[auto_auto_auto_auto_1fr]',
+      // From lg the view fills the window (Docs/Specs/race-control-spotter-fit.md): the session bar spans the top, the
+      // Pit plan is a full-height third column, and the lists share what is left (Around us and Standings two parts,
+      // Events one), each at least 8rem. Every plate has an explicit row, so a hidden one (Ahead / Behind) leaves its
+      // row empty rather than shifting the rest. Gaps and plate padding are tighter there, to leave the lists room.
+      'lg:grid lg:h-full lg:gap-4 lg:grid-cols-[1fr_1.3fr_minmax(18rem,0.95fr)]',
+      'lg:grid-rows-[auto_auto_auto_minmax(8rem,2fr)_minmax(8rem,1fr)]',
       dim.value && 'opacity-60',
     ),
   );
@@ -94,19 +101,18 @@ function SpotterPanels({ race: snapshot, dashboard }: SpotterViewProps) {
 
   return (
     <div class={gridClass} data-dim={dataDim}>
-      <SessionBar session={session} hasHero={hasHero} strategy={strategy} class="lg:col-span-3" />
-      {/* self-start: the track keeps its own height however tall the Pit plan beside it is. */}
-      <div class="flex flex-col gap-4 lg:col-span-2 lg:self-start">
+      <SessionBar session={session} hasHero={hasHero} strategy={strategy} class="lg:col-span-3 lg:row-start-1" />
+      <div class="flex flex-col gap-4 lg:col-span-2 lg:row-start-2">
         <TrackStrip race={race} />
         <TroubleLine race={race} />
       </div>
-      <AheadBehind race={race} class="lg:col-span-2" />
+      <AheadBehind race={race} class="lg:col-span-2 lg:row-start-3" />
       <PitPlan race={race} strategy={strategy} class="lg:col-start-3 lg:row-span-4 lg:row-start-2" />
       <div class="grid grid-cols-1 gap-4 md:grid-cols-[1fr_1.3fr] md:gap-6 lg:contents">
-        <AroundUs race={race} />
-        <Standings race={race} scope={shownScope} onScope={chooseScope} />
+        <AroundUs race={race} class="lg:row-start-4" />
+        <Standings race={race} scope={shownScope} onScope={chooseScope} class="lg:row-start-4" />
       </div>
-      <EventFeed race={race} scope={eventScope} class="lg:col-span-2" />
+      <EventFeed race={race} scope={eventScope} class="lg:col-span-2 lg:row-start-5" />
     </div>
   );
 }
@@ -126,8 +132,9 @@ function TrackStrip({ race }: { race: Race }) {
   const summary = `${dots.length} cars on track${trouble ? `, ${trouble} in trouble` : ''}`;
 
   return (
-    <Plate title="Track" class="py-3">
-      <div role="img" aria-label={summary} class="relative mt-2 h-6 rounded-theme-sm bg-surface-alt">
+    // From lg the title sits beside the strip, to leave the lists room.
+    <Plate title="Track" class="py-3 lg:flex lg:items-center lg:gap-4">
+      <div role="img" aria-label={summary} class="relative mt-2 h-6 rounded-theme-sm bg-surface-alt lg:mt-0 lg:flex-1">
         <span aria-hidden="true" class="absolute inset-y-0 left-0 w-0.5 bg-text" />
         {dots.map((dot) => (
           <Dot key={dot.carIdx} kind={dot.kind} left={dot.left} />
@@ -168,7 +175,7 @@ function AheadBehind({ race, class: className }: { race: Race; class?: string })
   const shown = useComputed(() => Boolean(race.value?.hero && race.value.hero.classPosition > 0));
   if (!shown.value) return null;
   return (
-    <section aria-label="Ahead / Behind" class={cn('ht-plate grid gap-4 md:grid-cols-2 md:gap-6', className)}>
+    <section aria-label="Ahead / Behind" class={cn('ht-plate grid gap-4 md:grid-cols-2 md:gap-6 lg:py-3', className)}>
       <BattleSide race={race} side="ahead" />
       <BattleSide race={race} side="behind" />
     </section>
@@ -226,21 +233,23 @@ function StatusText({ status, tone }: { status: string; tone: StatusTone }) {
   return <span class={cn('text-xs font-bold tracking-widest whitespace-nowrap', STATUS_TONE_CLASS[tone])}>{status}</span>;
 }
 
-function AroundUs({ race }: { race: Race }) {
+function AroundUs({ race, class: className }: { race: Race; class?: string }) {
   const hero = race.value?.hero ?? null;
   const rows = race.value ? aroundUs(race.value).map((row) => aroundView(row, hero)) : [];
   return (
-    <Plate title="Around us">
+    <Plate title="Around us" class={cn(LIST_PLATE, className)}>
       {rows.length === 0 ? (
         <Message>No car to follow.</Message>
       ) : (
-        <table class="mt-3 w-full border-collapse text-sm">
-          <tbody>
-            {rows.map((v) => (
-              <AroundRow key={v.carIdx} {...v} />
-            ))}
-          </tbody>
-        </table>
+        <div class={cn('mt-3', LIST_SCROLL)}>
+          <table class="w-full border-collapse text-sm">
+            <tbody>
+              {rows.map((v) => (
+                <AroundRow key={v.carIdx} {...v} />
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Plate>
   );
@@ -270,8 +279,10 @@ function Standings({
   race,
   scope: shownScope,
   onScope,
+  class: className,
 }: {
   race: Race;
+  class?: string;
   /** null: one class (or no player car), so no toggle. */
   scope: ReadonlySignal<StandingsScope | null>;
   onScope: (scope: StandingsScope) => void;
@@ -281,6 +292,7 @@ function Standings({
   return (
     <Plate
       title="Standings"
+      class={cn(LIST_PLATE, className)}
       action={
         scope && (
           <div role="group" aria-label="Standings scope" class="flex gap-2">
@@ -299,27 +311,30 @@ function Standings({
         )
       }
     >
-      <table class="mt-3 w-full border-collapse text-sm">
-        <thead>
-          <tr class="text-left text-xs tracking-widest text-text-muted uppercase">
-            <th class="px-2 py-1 font-semibold">Pos</th>
-            <th class="px-2 py-1 font-semibold">Car</th>
-            <th class="px-2 py-1 text-right font-semibold">Gap</th>
-            <th class="hidden px-2 py-1 text-right font-semibold xl:table-cell">Int</th>
-            <th class="hidden px-2 py-1 text-right font-semibold xl:table-cell">Last</th>
-            <th class="hidden px-2 py-1 text-right font-semibold xl:table-cell">Best</th>
-            <th class="hidden px-2 py-1 text-right font-semibold xl:table-cell">Pits</th>
-            <th class="px-2 py-1 text-right font-semibold">
-              <span class="sr-only">Status</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((v) => (
-            <StandingRow key={v.carIdx} {...v} />
-          ))}
-        </tbody>
-      </table>
+      <div class={cn('mt-3', LIST_SCROLL)}>
+        <table class="w-full border-collapse text-sm">
+          {/* Pinned while the rows scroll, on the plate's upper colour. */}
+          <thead class="lg:sticky lg:top-0 lg:z-10 lg:bg-surface-raised">
+            <tr class="text-left text-xs tracking-widest text-text-muted uppercase">
+              <th class="px-2 py-1 font-semibold">Pos</th>
+              <th class="px-2 py-1 font-semibold">Car</th>
+              <th class="px-2 py-1 text-right font-semibold">Gap</th>
+              <th class="hidden px-2 py-1 text-right font-semibold xl:table-cell">Int</th>
+              <th class="hidden px-2 py-1 text-right font-semibold xl:table-cell">Last</th>
+              <th class="hidden px-2 py-1 text-right font-semibold xl:table-cell">Best</th>
+              <th class="hidden px-2 py-1 text-right font-semibold xl:table-cell">Pits</th>
+              <th class="px-2 py-1 text-right font-semibold">
+                <span class="sr-only">Status</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((v) => (
+              <StandingRow key={v.carIdx} {...v} />
+            ))}
+          </tbody>
+        </table>
+      </div>
     </Plate>
   );
 }
@@ -435,7 +450,7 @@ function EventFeed({
   return (
     <Plate
       title="Events"
-      class={className}
+      class={cn(LIST_PLATE, className)}
       action={
         <div role="group" aria-label="Event filters" class="flex flex-wrap gap-1.5">
           {CHIPS.map((chip) => (
@@ -456,7 +471,7 @@ function EventFeed({
       {shown.length === 0 ? (
         <Message>No events yet</Message>
       ) : (
-        <ol aria-label="Race events, newest first" class="mt-3 max-h-64 overflow-y-auto">
+        <ol aria-label="Race events, newest first" class={cn('mt-3 max-h-64 overflow-y-auto lg:max-h-none', LIST_SCROLL)}>
           {shown.map((event, i) => {
             const { text, tone } = describeEvent(event, race);
             return (
