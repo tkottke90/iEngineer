@@ -2,12 +2,16 @@ import type { CarState, HeroState, RaceState } from '@iracing-engineer/types';
 import { describe, expect, it } from 'vitest';
 import {
   aroundUs,
+  aroundView,
+  formatSigned,
   gapText,
   hasMultipleClasses,
   isTrouble,
   lapTag,
   referenceLapTime,
   standings,
+  standingView,
+  statusTone,
   stripDots,
   troubleCars,
 } from './spotter-view.utils';
@@ -226,11 +230,144 @@ describe('stripDots', () => {
       7,
     );
     expect(stripDots(r)).toEqual([
-      { carIdx: 1, x: 0.4, kind: 'class' },
-      { carIdx: 2, x: 0.5, kind: 'other' },
-      { carIdx: 3, x: 0.6, kind: 'pit' },
-      { carIdx: 4, x: 0.7, kind: 'trouble' },
-      { carIdx: 7, x: 0.3, kind: 'us' },
+      { carIdx: 1, x: 0.4, left: '40%', kind: 'class' },
+      { carIdx: 2, x: 0.5, left: '50%', kind: 'other' },
+      { carIdx: 3, x: 0.6, left: '60%', kind: 'pit' },
+      { carIdx: 4, x: 0.7, left: '70%', kind: 'trouble' },
+      { carIdx: 7, x: 0.3, left: '30%', kind: 'us' },
     ]);
   });
 });
+
+describe('stripDots left', () => {
+  const leftOf = (lapDistPct: number) => stripDots(race([car({ carIdx: 7, lapDistPct })], 7))[0].left;
+
+  it('rounds the position to 0.1%', () => {
+    expect(leftOf(0.12345)).toBe('12.3%');
+  });
+
+  it('keeps the same value for a move under half of 0.1%', () => {
+    expect(leftOf(0.5001)).toBe(leftOf(0.5003));
+  });
+
+  it('changes once the car has moved 0.1%', () => {
+    expect(leftOf(0.501)).not.toBe(leftOf(0.502));
+  });
+});
+
+describe('statusTone', () => {
+  it.each([
+    ['off_track', 'trouble'],
+    ['stopped', 'trouble'],
+    ['slow', 'trouble'],
+    ['towing', 'trouble'],
+    ['pit', 'pit'],
+    ['out', 'muted'],
+    ['racing', 'muted'],
+  ] as const)('reads %s as %s', (status, tone) => {
+    expect(statusTone(status)).toBe(tone);
+  });
+});
+
+describe('formatSigned', () => {
+  it('signs seconds to one decimal', () => {
+    expect(formatSigned(12.24)).toBe('+12.2');
+    expect(formatSigned(-2)).toBe('−2.0');
+  });
+
+  it('is a dash when unknown', () => {
+    expect(formatSigned(null)).toBe('—');
+  });
+});
+
+describe('standingView', () => {
+  const row = (over: Partial<CarState> = {}, extra: Partial<Parameters<typeof standingView>[0]> = {}) =>
+    standingView({
+      car: car({ carIdx: 12, carNumber: '12', driverName: 'Hansen', pitStops: 2, ...over }),
+      isUs: false,
+      position: 3,
+      gap: '+1.4',
+      interval: '+0.6',
+      fastest: false,
+      ...extra,
+    });
+
+  it('shows the position, car, gaps, lap times and pit stops', () => {
+    expect(row({ lastLapTime: 102.3, bestLapTime: 101.9 })).toMatchObject({
+      carIdx: 12,
+      position: 'P3',
+      carNumber: '12',
+      driver: 'Hansen',
+      gap: '+1.4',
+      interval: '+0.6',
+      last: '1:42.3',
+      best: '1:41.9',
+      pits: 2,
+    });
+  });
+
+  it('shows a dash for an unclassified car and for unknown lap times', () => {
+    expect(row({ lastLapTime: 0, bestLapTime: -1 }, { position: 0 })).toMatchObject({
+      position: '—',
+      last: '—',
+      best: '—',
+    });
+  });
+
+  it('carries us and the fastest lap', () => {
+    expect(row({}, { isUs: true, fastest: true })).toMatchObject({ isUs: true, fastest: true });
+  });
+
+  it('marks a car in trouble, with its status in red', () => {
+    expect(row({ status: 'off_track' })).toMatchObject({ trouble: true, status: 'OFF TRACK', statusTone: 'trouble' });
+  });
+
+  it('shows the pits in amber and no status while racing', () => {
+    expect(row({ status: 'pit' })).toMatchObject({ trouble: false, status: 'PIT', statusTone: 'pit' });
+    expect(row({ status: 'racing' })).toMatchObject({ status: '', statusTone: 'muted' });
+  });
+});
+
+describe('aroundView', () => {
+  const hero = car({ carIdx: 7, carClassId: 1 }) as HeroState;
+  const view = (over: Partial<CarState>, extra: Partial<Parameters<typeof aroundView>[0]> = {}) =>
+    aroundView({ car: car({ carIdx: 31, carNumber: '31', driverName: 'Kato', ...over }), isUs: false, gapS: 12.24, laps: 0, ...extra }, hero);
+
+  it('shows a car of our class by class position, with its signed gap', () => {
+    expect(view({ classPosition: 2, position: 5 })).toMatchObject({
+      position: 'P2',
+      positionLabel: 'Class position',
+      otherClass: false,
+      carNumber: '31',
+      name: 'Kato',
+      gap: '+12.2',
+      lapTag: '',
+    });
+  });
+
+  it("shows another class's car by overall position", () => {
+    expect(view({ carClassId: 2, classPosition: 1, position: 4 })).toMatchObject({
+      position: 'P4',
+      positionLabel: 'Other class, overall position',
+      otherClass: true,
+    });
+  });
+
+  it('shows an unknown position and gap as dashes', () => {
+    expect(view({ classPosition: 0 }, { gapS: null })).toMatchObject({ position: 'P—', gap: '—' });
+  });
+
+  it('tags laps up and down', () => {
+    expect(view({}, { laps: 1 }).lapTag).toBe('+1L');
+    expect(view({}, { laps: -2 }).lapTag).toBe('−2L');
+  });
+
+  it('names our row Us, with no gap', () => {
+    expect(view({ carIdx: 7 }, { isUs: true, gapS: 0 })).toMatchObject({ name: 'Us', gap: '', isUs: true });
+  });
+
+  it('carries the status and its tone', () => {
+    expect(view({ status: 'pit' })).toMatchObject({ status: 'PIT', statusTone: 'pit' });
+  });
+});
+

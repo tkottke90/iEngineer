@@ -282,23 +282,48 @@ function Cars({
       />
       <ul aria-label="Cars" class="m-0 max-h-72 list-none overflow-y-auto p-0">
         {filterCars(cars.value, query.value).map((car) => (
-          <li key={car.carIdx} class="border-b border-border-lo">
-            <button
-              type="button"
-              class="flex w-full cursor-pointer items-baseline gap-3 px-2 py-1.5 text-left text-sm hover:bg-surface-alt disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={!canSwitch.value}
-              onClick={() => onSwitch(`car-${car.carIdx}`, car.carNumber)}
-            >
-              <span class="w-8 text-text-muted">{car.position ? `P${car.position}` : UNKNOWN}</span>
-              <span class="font-semibold">#{car.carNumber}</span>
-              <span class={cn('truncate', !car.isPlayer && 'text-text-muted', car.isPlayer && 'text-brand-500')}>
-                {label(pressed, `car-${car.carIdx}`, car.isPlayer ? 'Us' : car.driverName)}
-              </span>
-            </button>
-          </li>
+          <CarRow
+            key={car.carIdx}
+            carIdx={car.carIdx}
+            carNumber={car.carNumber}
+            position={car.position ? `P${car.position}` : UNKNOWN}
+            label={label(pressed, `car-${car.carIdx}`, car.isPlayer ? 'Us' : car.driverName)}
+            isUs={car.isPlayer}
+            disabled={!canSwitch.value}
+            onSwitch={onSwitch}
+          />
         ))}
       </ul>
     </div>
+  );
+}
+
+interface CarRowProps {
+  carIdx: number;
+  carNumber: string;
+  position: string;
+  /** The driver, `Us`, or `Switching…` while this car's switch is in flight. */
+  label: string;
+  isUs: boolean;
+  disabled: boolean;
+  onSwitch: SwitchCar;
+}
+
+/** One car in the list. */
+function CarRow({ carIdx, carNumber, position, label, isUs, disabled, onSwitch }: CarRowProps) {
+  return (
+    <li class="border-b border-border-lo">
+      <button
+        type="button"
+        class="flex w-full cursor-pointer items-baseline gap-3 px-2 py-1.5 text-left text-sm hover:bg-surface-alt disabled:cursor-not-allowed disabled:opacity-50"
+        disabled={disabled}
+        onClick={() => onSwitch(`car-${carIdx}`, carNumber)}
+      >
+        <span class="w-8 text-text-muted">{position}</span>
+        <span class="font-semibold">#{carNumber}</span>
+        <span class={cn('truncate', isUs ? 'text-brand-500' : 'text-text-muted')}>{label}</span>
+      </button>
+    </li>
   );
 }
 
