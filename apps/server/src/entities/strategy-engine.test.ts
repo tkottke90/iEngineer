@@ -779,6 +779,28 @@ describe('StrategyEngine', () => {
       });
     });
 
+    it(`should anchor a reading on the lap of the frame it came in, though the live frame still shows the lap before ${TestTypes.UNIT}`, () => {
+      engine.setFuelSettings({ fuelPerLap: 2.5, stopFill: null });
+      engine.onLive(liveFrame({ ts: 1_000_000, lapCompleted: 9 }), 1_000_000);
+      engine.onSession(sessionFrame({ ts: 1_000_000, fuelLevel: 30, carIdxLapCompleted: [10] }), 1_000_000);
+      expect(engine.snapshot().fuel.anchor).to.deep.equal({ kind: 'reading', lap: 10, litres: 30 });
+    });
+
+    it(`should anchor on the first reading of a lap, the fuel at the line ${TestTypes.UNIT}`, () => {
+      engine.setFuelSettings({ fuelPerLap: 2.5, stopFill: null });
+      tick(engine, 1_000_000, { lapCompleted: 10 }, { fuelLevel: 40, carIdxLapCompleted: [10] });
+      tick(engine, 1_050_000, { lapCompleted: 10 }, { fuelLevel: 38.8, carIdxLapCompleted: [10] });
+      laps_(11, 11);
+      expect(engine.snapshot().fuel).to.deep.include({ anchor: { kind: 'reading', lap: 10, litres: 40 }, level: 37.5 });
+    });
+
+    it(`should anchor again on a reading that went up within the lap ${TestTypes.UNIT}`, () => {
+      engine.setFuelSettings({ fuelPerLap: 2.5, stopFill: null });
+      tick(engine, 1_000_000, { lapCompleted: 10 }, { fuelLevel: 5, carIdxLapCompleted: [10] });
+      tick(engine, 1_050_000, { lapCompleted: 10 }, { fuelLevel: 60, carIdxLapCompleted: [10] });
+      expect(engine.snapshot().fuel.anchor).to.deep.equal({ kind: 'reading', lap: 10, litres: 60 });
+    });
+
     it(`should let a real reading after a stop replace the assumed fill ${TestTypes.UNIT}`, () => {
       engine.setFuelSettings({ fuelPerLap: 2, stopFill: null });
       laps_(30, 30, { onPit: true });

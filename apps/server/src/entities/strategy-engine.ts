@@ -185,9 +185,17 @@ export class StrategyEngine {
     this.sessionReceivedAt = receivedAt;
     if (this.sessionKey) this.trackField(frame);
     if (frame.fuelLevel !== null) {
-      // A reading made after a stop replaces the stop's assumed fill: the newest anchor wins.
-      const lap = this.live?.lapCompleted ?? this.fieldLapCompleted;
-      if (lap !== null) this.anchor = { kind: 'reading', lap, litres: frame.fuelLevel };
+      // The estimate counts whole laps, so it anchors on the first reading of each lap (the fuel at the line), and on
+      // any reading that went up (a refuel). A reading after a stop replaces the stop's assumed fill. The lap comes
+      // from the same frame's field arrays where it can: at the line the last live frame can still show the lap before.
+      const lap = this.ourLap();
+      const a = this.anchor;
+      if (
+        lap !== null &&
+        (a === null || a.kind !== 'reading' || a.lap !== lap || frame.fuelLevel > a.litres + this.opts.refuelThreshold)
+      ) {
+        this.anchor = { kind: 'reading', lap, litres: frame.fuelLevel };
+      }
     }
 
     if (frame.fuelLevel !== null) {
@@ -441,6 +449,11 @@ export class StrategyEngine {
     this.fieldOnPit = onPit;
   }
 
+  /** Our car's laps completed: the field arrays (the session frame the fuel came with), else the live counter. */
+  private ourLap(): number | null {
+    return this.fieldLapCompleted ?? this.live?.lapCompleted ?? null;
+  }
+
   /** Average of our car's last green laps off pit road, from the field arrays. */
   private fieldPace(): number | null {
     const times = this.fieldLaps
@@ -480,7 +493,7 @@ export class StrategyEngine {
         perLap = this.settings.fuelPerLap;
         perLapSource = 'configured';
       }
-      const lap = this.live?.lapCompleted ?? this.fieldLapCompleted;
+      const lap = this.ourLap();
       anchor ??= this.startAnchor(lap, perLap);
       if (perLap !== null && anchor !== null && lap !== null) {
         level = Math.max(0, anchor.litres - Math.max(0, lap - anchor.lap) * perLap);
@@ -598,7 +611,7 @@ export class StrategyEngine {
 
   /** "Fuel estimated: full tank (75 L) at the stop on lap 172, 9 laps × 2.40 L/lap (set)". */
   private estimateAssumption(fuel: FuelAnalysis, anchor: FuelAnchor): string {
-    const lap = this.live?.lapCompleted ?? this.fieldLapCompleted ?? anchor.lap;
+    const lap = this.ourLap() ?? anchor.lap;
     const laps = Math.max(0, lap - anchor.lap);
     const full = anchor.litres === this.tankCapacity;
     const from =
