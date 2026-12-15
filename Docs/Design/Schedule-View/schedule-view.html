@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schedule view (design mockup)</title>
+<style>
+:root{
+  --page:#181818; --panel:#161616; --bar:#141414; --line:#2a2a2a; --edge:#4c4c4c; --edge-soft:#303030;
+  --btn:#2b2b2b; --btn-hi:#3a3a3a; --btn-lo:#1f1f1f;
+  --text:#e8e8e8; --muted:#a3a3a3; --dim:#7a7a7a;
+  --lime:#8fd12f; --lime-hi:#a6e63e; --lime-dark:#224200; --lime-row:#1d2a06;
+  --warn:#f5a623; --bad:#e8452c; --dot:#6b6bd6;
+  --font:"Chakra Petch","Segoe UI",Inter,system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;color:var(--text);font-family:var(--font);font-size:14px;line-height:1.35;font-variant-numeric:tabular-nums;
+  background:#181818 conic-gradient(#1c1c1c 25%,#171717 0 50%,#1c1c1c 0 75%,#171717 0) 0 0/8px 8px}
+button,select{font-family:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--lime-hi);outline-offset:2px}
+.up{text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+
+/* Top bars */
+.top{background:var(--bar);border-bottom:2px solid var(--edge-soft);display:flex;align-items:center;gap:14px;padding:12px 24px;flex-wrap:wrap}
+.brand{font-weight:800;font-size:20px;letter-spacing:.1em;margin-right:12px}
+.nb{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 18px;border:1px solid #111;border-radius:4px;color:var(--text);
+  background:linear-gradient(var(--btn-hi),var(--btn));box-shadow:0 2px 3px #000a;font-size:14px}
+.nb.on{background:linear-gradient(var(--lime-hi),var(--lime));color:#10200a;border-color:#4d7a14}
+.nb.sm{min-height:34px;padding:0 16px}
+.sp{flex:1}
+.ind{display:inline-flex;align-items:center;gap:8px;color:var(--lime);font-size:12px}
+.ind:before{content:"";width:18px;height:5px;background:var(--lime);border-radius:1px;transform:skewX(-20deg)}
+.user{display:inline-flex;align-items:center;gap:8px}
+.avatar{width:34px;height:34px;border-radius:50%;border:2px solid #b4572b;background:#3a2a22;display:grid;place-items:center;font-weight:700}
+.sub{background:#151515;border-bottom:2px solid var(--edge-soft);display:flex;align-items:center;gap:12px;padding:10px 24px;flex-wrap:wrap}
+.sub .hint{color:var(--muted);font-size:12px}
+
+/* Panels: chamfered with a 2px edge */
+.pn{--c:12px;background:var(--edge);clip-path:polygon(var(--c) 0,calc(100% - var(--c)) 0,100% var(--c),100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,var(--c) 100%,0 calc(100% - var(--c)),0 var(--c));min-width:0;display:flex}
+.pn>.in{flex:1;margin:2px;background:var(--panel);--c2:11px;clip-path:polygon(var(--c2) 0,calc(100% - var(--c2)) 0,100% var(--c2),100% calc(100% - var(--c2)),calc(100% - var(--c2)) 100%,var(--c2) 100%,0 calc(100% - var(--c2)),0 var(--c2));padding:16px 20px;min-width:0;display:flex;flex-direction:column;gap:12px}
+.pn.hl{background:var(--lime)}
+.h{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.12em;font-weight:700}
+.h:before{content:"";width:20px;height:6px;background:var(--lime);transform:skewX(-20deg);border-radius:1px}
+.h .sp{flex:1}
+.mut{color:var(--muted)} .dim{color:var(--dim)} .xs{font-size:12px} .sm{font-size:13px}
+.badge{display:inline-block;background:#2a2a2a;color:var(--muted);padding:5px 12px;font-size:12px}
+.badge.open{background:var(--lime-dark);color:var(--lime-hi)}
+.badge.final{background:#3a2a10;color:var(--warn)}
+.tb{min-height:28px;padding:0 12px;font-size:11px;border:1px solid #111;border-radius:3px;background:linear-gradient(var(--btn-hi),var(--btn));color:var(--text);box-shadow:0 1px 2px #000a}
+.tb.on{background:linear-gradient(var(--lime-hi),var(--lime));color:#10200a;border-color:#4d7a14}
+.tbs{display:flex;gap:6px}
+
+/* Layout, 1:1 with the spotter page */
+.wrap{padding:24px;display:grid;gap:18px;grid-template-columns:minmax(0,1fr) 560px;align-items:start;max-width:2000px;margin:0 auto}
+.main{display:grid;gap:18px;min-width:0}
+.row2{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:18px;align-items:stretch}
+.nn{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.chip{display:inline-flex;align-items:center;justify-content:center;min-width:32px;height:24px;padding:0 6px;border-radius:4px;background:var(--c);color:#141414;font-weight:800;font-size:12px}
+.chip.lg{width:56px;height:56px;border-radius:6px;font-size:20px}
+
+/* status + strip */
+.stat{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding-block:6px}
+.clock{font-size:22px;font-weight:700}
+.strip{display:grid;grid-template-columns:repeat(26,minmax(0,1fr));gap:3px;flex:1}
+.seg{height:22px;background:var(--c,#2a2a2a);border-radius:2px;position:relative;opacity:.9}
+.seg.open{background:#262626;border:1px dashed #444}
+.seg.w:after{content:"";position:absolute;left:50%;top:-5px;width:6px;height:6px;margin-left:-3px;background:var(--warn);border-radius:50%}
+.seg.now{box-shadow:0 0 0 2px var(--lime-hi)}
+.strip-wrap{display:flex;align-items:center;gap:14px}
+.legend{display:flex;gap:14px;flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+
+/* Now/Next */
+.nx{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.nx .t{font-size:17px;font-weight:600}
+.nx .r{margin-left:auto;font-weight:700;font-size:17px}
+
+/* tables */
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;color:var(--muted);text-align:left;letter-spacing:.1em;text-transform:uppercase;padding:0 8px 8px;font-weight:700}
+td{padding:6px 8px;vertical-align:middle;white-space:nowrap}
+.st td:last-child{white-space:normal;min-width:180px}
+.tag{display:inline-block;margin:2px 0 0 0}
+.num{text-align:right}
+tr.sel td{background:var(--lime-row);color:var(--lime-hi)}
+tr.pick{cursor:pointer}
+.mini{display:inline-block;width:70px;height:6px;background:#2a2a2a;border-radius:3px;vertical-align:middle;margin-right:6px}
+.mini>i{display:block;height:6px;border-radius:3px}
+.wc{display:inline-block;min-width:22px;text-align:center;background:#3b2a0a;color:var(--warn);font-weight:700;font-size:12px;padding:1px 6px;border-radius:3px}
+
+/* stints list */
+.scroll{max-height:640px;overflow:auto;margin-right:-8px;padding-right:8px}
+.st td{border-top:1px solid #222}
+.st tr.mine td{background:var(--lime-row)}
+.st thead th{position:sticky;top:0;background:var(--panel);z-index:1}
+.when{color:var(--muted)}
+select.pick{width:100%;min-width:120px;min-height:34px;border-radius:5px;border:1px solid #3a3a3a;background:#1c1c1c;color:var(--text);font-size:14px;padding:0 8px}
+select.pick.empty{border-style:dashed;color:var(--lime);}
+select.pick:disabled{opacity:.55;cursor:not-allowed}
+.who{display:flex;align-items:center;gap:8px}
+.tag{font-size:11px;color:var(--warn);border:1px solid #5a4012;padding:1px 6px;border-radius:3px;letter-spacing:.06em;text-transform:uppercase;margin-left:6px}
+.flag{color:var(--warn);font-size:12px}
+.tag.new{color:var(--lime-hi);border-color:#3d5a14}
+
+/* events */
+.ev{max-height:210px;overflow:auto;display:flex;flex-direction:column}
+.ev div{padding:5px 0;font-size:14px}
+.ev .t{color:var(--muted);display:inline-block;width:110px}
+.o{color:var(--warn)} .g{color:var(--lime-hi)} .rd{color:var(--bad)}
+
+/* right panel */
+.big{font-size:56px;font-weight:800;color:var(--lime-hi);line-height:1}
+.big small{font-size:16px;color:var(--muted);font-weight:600;letter-spacing:.1em;margin-left:6px}
+.hr{border-top:1px solid #2a2a2a;margin:2px 0}
+.bar{height:8px;background:#2a2a2a;border-radius:4px}
+.bar>i{display:block;height:8px;border-radius:4px;background:var(--lime)}
+.bar.low>i{background:var(--warn)}
+.kv{display:grid;grid-template-columns:1fr auto;gap:6px 12px}
+.kv b{font-weight:600}
+.wl div{color:var(--warn);font-size:13px;padding:3px 0}
+.pref{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13px}
+.pref span:nth-child(odd){color:var(--muted)}
+
+@media (max-width:1200px){.wrap{grid-template-columns:minmax(0,1fr)}.row2{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:700px){.nn{grid-template-columns:1fr}.wrap{padding:12px}}
+</style>
+</head>
+<body>
+<header class="top up">
+  <span class="brand">IENGINEER</span>
+  <button class="nb up">⌂ Home</button>
+  <button class="nb on up">◔ Race control</button>
+  <button class="nb up">▣ Stream control</button>
+  <button class="nb up">⌁ Data explorer</button>
+  <button class="nb up">▦ Schedule</button>
+  <span class="sp"></span>
+  <span class="ind up">Live</span><span class="ind up">Redis</span><span class="ind up">iRacing</span><span class="ind up">Client</span><span class="ind up">Rec</span>
+  <span class="user"><span class="avatar">T</span>T. Kottke</span>
+</header>
+<div class="sub up">
+  <button class="nb sm up">Driver</button>
+  <button class="nb sm up">Spotter</button>
+  <button class="nb sm on up" aria-current="page">Schedule</button>
+  <span class="sp"></span>
+  <span class="ind up">Live</span>
+</div>
+
+<div class="wrap">
+ <div class="main">
+
+  <div class="pn"><div class="in stat" style="flex-direction:row">
+    <span class="badge up" id="badge">Signup open</span>
+    <span class="clock">23:59:12 <span class="mut sm" style="font-weight:400">to start · 26 stints · ~28 laps each</span></span>
+    <span class="mut">Daytona 24 · Race</span>
+    <span class="sp" style="flex:1"></span>
+    <span class="mut xs">Status</span>
+    <div class="tbs up" id="stbtn">
+      <button class="tb up" data-s="draft">Draft</button><button class="tb up on" data-s="open">Signup open</button><button class="tb up" data-s="final">Final</button>
+    </div>
+  </div></div>
+
+  <div class="pn"><div class="in" style="padding-block:12px">
+    <div class="strip-wrap">
+      <span class="h">Race</span>
+      <div class="strip" id="strip"></div>
+    </div>
+    <div class="legend xs mut" id="legend"></div>
+  </div></div>
+
+  <div class="nn">
+    <div class="pn"><div class="in">
+      <div class="h">Starts with</div>
+      <div class="nx" id="first"></div>
+    </div></div>
+    <div class="pn"><div class="in">
+      <div class="h">Then</div>
+      <div class="nx" id="then"></div>
+    </div></div>
+  </div>
+
+  <div class="row2">
+    <div class="pn"><div class="in">
+      <div class="h">Team totals <span class="sp"></span><span class="mut xs" id="openct" style="letter-spacing:.04em;text-transform:none"></span></div>
+      <table id="team"></table>
+    </div></div>
+    <div class="pn"><div class="in">
+      <div class="h">Stints <span class="sp"></span>
+        <div class="tbs up" id="filter"><button class="tb up on" data-f="all">All</button><button class="tb up" data-f="open">Open</button><button class="tb up" data-f="mine">Focus</button></div>
+      </div>
+      <div class="scroll"><table class="st" id="stints"></table></div>
+    </div></div>
+  </div>
+
+  <div class="pn"><div class="in">
+    <div class="h">Changes <span class="sp"></span>
+      <div class="tbs up"><button class="tb up on">All</button><button class="tb up">Assignments</button><button class="tb up">Rules</button><button class="tb up">Status</button></div>
+    </div>
+    <div class="ev" id="log"></div>
+  </div></div>
+ </div>
+
+ <aside class="pn hl"><div class="in" style="gap:14px">
+   <div class="h">Acting as</div>
+   <div class="tbs" id="who" style="flex-wrap:wrap"></div>
+   <div class="xs mut">Not verified. Totals and highlights follow this driver, and changes are logged under this name.</div>
+   <div class="hr"></div>
+   <div id="me"></div>
+   <div class="hr"></div>
+   <div class="h">Warnings</div>
+   <div class="wl" id="warns"></div>
+   <div class="hr"></div>
+   <div class="h">Rules in force</div>
+   <div class="kv sm">
+     <span><b>Max stints in a row</b></span><span>2 <span class="mut">(110 min)</span></span>
+     <span><b>Spotter ≠ driver</b></span><span class="mut">same stint</span>
+   </div>
+   <div class="xs mut">A broken rule warns. It never blocks. <a href="#" onclick="return false" style="color:var(--lime-hi)">View rules</a></div>
+   <div class="hr"></div>
+   <div class="h">Preferences <span class="sp"></span><span class="mut xs" style="letter-spacing:.04em;text-transform:none">copied from your saved set</span></div>
+   <div class="pref" id="pref"></div>
+ </div></aside>
+</div>
+
+<script>
+(function(){
+  var M=[{id:'mark',n:'Mark',c:'#e879f9'},{id:'ben',n:'Ben',c:'#60a5fa'},{id:'eric',n:'Eric',c:'#22d3ee'},{id:'royce',n:'Royce',c:'#fb923c'},{id:'tom',n:'Tom',c:'#86efac'},{id:'james',n:'James',c:'#fde047'}];
+  var by={};M.forEach(function(m){by[m.id]=m;});
+  var N=26,LAPS=28,FAIR=31,MAXRUN=2,start=new Date(2027,0,23,14,0).getTime();
+  var avail={ben:{},mark:{},tom:{}};
+  for(var i=8;i<=12;i++)avail.ben[i]='hard';
+  for(var j=14;j<=16;j++)avail.mark[j]='soft';
+  avail.tom[2]='hard';avail.tom[3]='hard';
+  var drv=[],sp=[],chg=[];for(var k=0;k<N;k++){drv.push(null);sp.push(null);chg.push(null);}
+  var pre={0:'mark',1:'mark',2:'ben',3:'ben',4:'eric',5:'eric',6:'royce',7:'tom',8:'james',9:'james',10:'tom',11:'tom'};
+  for(var p in pre)drv[p]=pre[p];
+  sp[0]='ben';sp[1]='eric';sp[2]='mark';sp[4]='royce';sp[6]='tom';
+  chg[3]={role:'Driver',was:'eric',by:'ben',ago:'3 min ago'};
+  var log=[
+    {t:'09:38',c:'o',x:'<b>Ben</b> set Stint 4 driver: Eric → Ben'},
+    {t:'09:31',c:'g',x:'<b>Tom</b> set Stint 7 spotter: Open → Tom'},
+    {t:'09:12',c:'',x:'<b>Eric</b> set Stint 5 driver: Open → Eric'},
+    {t:'09:02',c:'g',x:'<b>Mark</b> changed status: Draft → Signup open'},
+    {t:'08:47',c:'',x:'<b>Mark</b> set rule “Max stints in a row” to 2'},
+    {t:'08:40',c:'',x:'<b>Mark</b> created schedule “Daytona 24” from 6 drivers, 55 min stints'}
+  ];
+  var st={me:'ben',filter:'all',status:'open'};
+  var $=function(id){return document.getElementById(id);};
+  function fmt(t){var d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
+  function day(t){return ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(t).getDay()];}
+  function chip(m){return '<span class="chip" style="--c:'+m.c+'">'+m.n.slice(0,2).toUpperCase()+'</span>';}
+  function runLen(id,i){var a=function(x){return x===i||drv[x]===id;},l=1,x=i-1;while(x>=0&&a(x)){l++;x--;}x=i+1;while(x<N&&a(x)){l++;x++;}return l;}
+  function warnFor(id,i,role){var w=[],av=avail[id]&&avail[id][i];
+    if(av==='hard')w.push(by[id].n+' is unavailable');
+    if(av==='soft')w.push(by[id].n+' would rather not '+(role==='drv'?'drive':'spot'));
+    if(role==='drv'){var r=runLen(id,i);if(r>MAXRUN)w.push(r+' stints in a row (max '+MAXRUN+')');if(sp[i]===id)w.push('is also the spotter');}
+    if(role==='sp'&&drv[i]===id)w.push('is also the driver');
+    return w;}
+  function allWarns(){var o=[];for(var i=0;i<N;i++){
+    if(drv[i])warnFor(drv[i],i,'drv').forEach(function(t){o.push({i:i,t:t,who:drv[i]});});
+    if(sp[i])warnFor(sp[i],i,'sp').forEach(function(t){o.push({i:i,t:t,who:sp[i]});});}return o;}
+  function cnt(a,id){return a.filter(function(x){return x===id;}).length;}
+  function times(i){var a=start+i*55*60000,b=i===N-1?start+24*3600000:a+55*60000;return day(a)+' '+fmt(a)+'–'+fmt(b);}
+  function nx(i){var who=drv[i]?chip(by[drv[i]])+' <span class="t">'+by[drv[i]].n+'</span>':'<span class="t" style="color:var(--lime)">Driver open</span>';
+    var s=sp[i]?'spotter '+by[sp[i]].n:'spotter open';
+    return '<span class="up mut">Stint '+(i+1)+'</span>'+who+'<span class="mut">'+s+'</span><span class="r">'+times(i).replace(/^\w+ /,'')+'</span>';}
+  function render(){
+    var ws=allWarns(),wi={};ws.forEach(function(w){wi[w.i]=1;});
+    $('strip').innerHTML=drv.map(function(d,i){return '<div class="seg'+(d?'':' open')+(wi[i]?' w':'')+(i===0?' now':'')+'" style="'+(d?'--c:'+by[d].c:'')+'" title="Stint '+(i+1)+(d?': '+by[d].n:': open')+'"></div>';}).join('');
+    $('legend').innerHTML=M.map(function(m){return '<span><i style="background:'+m.c+'"></i>'+m.n+'</span>';}).join('')+'<span><i style="background:#262626;border:1px dashed #555"></i>Open</span><span><i style="background:var(--warn);border-radius:50%"></i>Warning</span>';
+    $('first').innerHTML=nx(0);$('then').innerHTML=nx(1);
+    var s=st.status;$('badge').textContent={draft:'Draft',open:'Signup open',final:'Final'}[s];$('badge').className='badge up '+(s==='open'?'open':s==='final'?'final':'');
+    [].forEach.call(document.querySelectorAll('#stbtn .tb'),function(b){b.classList.toggle('on',b.dataset.s===s);});
+    [].forEach.call(document.querySelectorAll('#filter .tb'),function(b){b.classList.toggle('on',b.dataset.f===st.filter);});
+    var oc=0;for(var i2=0;i2<N;i2++){if(!drv[i2])oc++;if(!sp[i2])oc++;}$('openct').textContent=oc+' of 52 open';
+    // who
+    $('who').innerHTML=M.map(function(m){return '<button class="tb up'+(m.id===st.me?' on':'')+'" data-who="'+m.id+'">'+m.n+'</button>';}).join('');
+    // team
+    var rows='<thead><tr><th>Driver</th><th class="num">Drive</th><th class="num">Spot</th><th>Laps / fair</th><th class="num">⚠</th></tr></thead><tbody>';
+    M.forEach(function(m){var d=cnt(drv,m.id),sc=cnt(sp,m.id),laps=d*LAPS,wc=ws.filter(function(x){return x.who===m.id;}).length;
+      rows+='<tr class="pick'+(m.id===st.me?' sel':'')+'" data-who="'+m.id+'"><td><span class="who">'+chip(m)+m.n+'</span></td><td class="num">'+d+'</td><td class="num">'+sc+'</td>'+
+      '<td><span class="mini"><i style="width:'+Math.min(100,laps/FAIR*100)+'%;background:'+(laps>=FAIR?'var(--lime)':'var(--warn)')+'"></i></span><span class="xs">'+laps+' / '+FAIR+'</span></td>'+
+      '<td class="num">'+(wc?'<span class="wc">'+wc+'</span>':'<span class="dim">0</span>')+'</td></tr>';});
+    rows+='<tr><td class="mut">Unassigned</td><td class="num">'+cnt(drv,null)+'</td><td class="num">'+cnt(sp,null)+'</td><td></td><td></td></tr></tbody>';
+    $('team').innerHTML=rows;
+    // stints
+    var open=s==='open',h='<thead><tr><th>Stint</th><th>Time</th><th>Driver</th><th>Spotter</th><th></th></tr></thead><tbody>';
+    for(var i3=0;i3<N;i3++){
+      var mine=drv[i3]===st.me||sp[i3]===st.me,isOpen=!drv[i3]||!sp[i3];
+      if(st.filter==='open'&&!isOpen)continue;if(st.filter==='mine'&&!mine)continue;
+      var fl=[];if(drv[i3])warnFor(drv[i3],i3,'drv').forEach(function(t){fl.push(by[drv[i3]].n+' '+t);});
+      if(sp[i3])warnFor(sp[i3],i3,'sp').forEach(function(t){fl.push(by[sp[i3]].n+' '+t);});
+      var sel=function(role,arr){var id=arr[i3];return '<span class="who">'+(id?chip(by[id]):'')+'<select class="pick'+(id?'':' empty')+'" data-sel="'+role+':'+i3+'" aria-label="'+(role==='drv'?'Driver':'Spotter')+' for stint '+(i3+1)+'"'+(open?'':' disabled')+'><option value="">Open</option>'+M.map(function(m){return '<option value="'+m.id+'"'+(m.id===id?' selected':'')+'>'+m.n+'</option>';}).join('')+'</select></span>';};
+      var c=chg[i3];
+      h+='<tr'+(mine?' class="mine"':'')+'><td><b>'+(i3+1)+'</b></td><td class="when">'+times(i3)+'</td><td>'+sel('drv',drv)+'</td><td>'+sel('sp',sp)+'</td><td>'+
+        (fl.length?'<span class="flag" title="'+fl.join('; ')+'">⚠ '+fl[0]+(fl.length>1?' +'+(fl.length-1):'')+'</span>':'')+
+        (c?'<span class="tag'+(c.fresh?' new':'')+'">'+c.role+' was '+(c.was?by[c.was].n:'open')+' · '+by[c.by].n+' '+c.ago+'</span>':'')+'</td></tr>';
+    }
+    $('stints').innerHTML=h+'</tbody>';
+    // log
+    $('log').innerHTML=log.map(function(l){return '<div class="'+l.c+'"><span class="t">'+l.t+'</span>'+l.x+'</div>';}).join('');
+    // me
+    var m=by[st.me],d=cnt(drv,st.me),sc=cnt(sp,st.me),laps=d*LAPS,ok=laps>=FAIR,need=Math.ceil((FAIR-laps)/LAPS);
+    $('me').innerHTML='<div style="display:flex;align-items:center;gap:14px"><span class="chip lg" style="--c:'+m.c+'">'+m.n.slice(0,2).toUpperCase()+'</span><div><div style="font-size:20px;font-weight:700">'+m.n+'</div><div class="xs mut up">Focus driver</div></div></div>'+
+      '<div style="display:flex;gap:36px;margin:16px 0 12px"><div><div class="big">'+d+'<small>DRIVE</small></div></div><div><div class="big" style="color:var(--text)">'+sc+'<small>SPOT</small></div></div></div>'+
+      '<div class="kv sm" style="margin-bottom:6px"><span class="mut up xs">Projected laps</span><span><b>'+laps+'</b> / fair share '+FAIR+'</span></div>'+
+      '<div class="bar'+(ok?'':' low')+'"><i style="width:'+Math.min(100,laps/FAIR*100)+'%"></i></div>'+
+      '<div class="xs '+(ok?'mut':'o')+'" style="margin-top:6px;'+(ok?'':'color:var(--warn)')+'">'+(ok?'At or above fair share.':need+' more stint'+(need>1?'s':'')+' to reach fair share. Warning only.')+'</div>';
+    var mw=ws.filter(function(x){return x.who===st.me;});
+    $('warns').innerHTML=mw.length?mw.map(function(x){return '<div>⚠ Stint '+(x.i+1)+': '+x.t+'</div>';}).join(''):'<div class="mut" style="color:var(--muted)">None for '+m.n+'.</div>';
+    $('pref').innerHTML='<span>Turn length</span><span>2 stints</span><span>Target</span><span>4 stints</span><span>Time of day</span><span>Evenings</span><span>Spotting</span><span>Prefer to spot</span>';
+  }
+  function stamp(){return 'just now';}
+  document.addEventListener('change',function(e){var t=e.target;if(!t.dataset.sel)return;
+    var a=t.dataset.sel.split(':'),arr=a[0]==='drv'?drv:sp,i=+a[1],was=arr[i],now=t.value||null;if(was===now)return;arr[i]=now;
+    var role=a[0]==='drv'?'Driver':'Spotter';
+    chg[i]={role:role,was:was,by:st.me,ago:'just now',fresh:true};
+    log.unshift({t:'now',c:was&&now?'o':'g',x:'<b>'+by[st.me].n+'</b> set Stint '+(i+1)+' '+role.toLowerCase()+': '+(was?by[was].n:'Open')+' → '+(now?by[now].n:'Open')});
+    render();});
+  document.addEventListener('click',function(e){var b=e.target.closest('button,tr.pick');if(!b)return;
+    if(b.dataset.who)st.me=b.dataset.who;else if(b.dataset.f)st.filter=b.dataset.f;
+    else if(b.dataset.s){log.unshift({t:'now',c:'g',x:'<b>'+by[st.me].n+'</b> changed status: '+{draft:'Draft',open:'Signup open',final:'Final'}[st.status]+' → '+{draft:'Draft',open:'Signup open',final:'Final'}[b.dataset.s]});st.status=b.dataset.s;}
+    else return;render();});
+  render();
+})();
+</script>
+</body>
+</html>
