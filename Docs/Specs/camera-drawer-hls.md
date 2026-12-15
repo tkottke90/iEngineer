@@ -1,6 +1,6 @@
 # Design: HLS stream in the Camera drawer
 
-**Status:** Approved 2026-12-15; to be built on `feat/camera-drawer-hls`.
+**Status:** Implemented 2026-12-15 on `feat/camera-drawer-hls`, with the results and deviations at the end.
 **Scope:** `apps/frontend` only (the drawer's stream, a new `HlsPlayer`, the `hls.js` dependency). No server change.
 **Builds on:** `Docs/Specs/race-control-camera-drawer.md` (its Stream section, which this replaces), `Docs/Specs/frontend-dev-memory-leak.md` (why buffers are capped). Issue #21 (OBS control and HLS).
 
@@ -62,3 +62,22 @@ Gates: the frontend's typecheck, test and build; the root lint.
 1. The dependency and `HlsPlayer` with its tests.
 2. The drawer uses the player; its tests and hint.
 3. Docs: the drawer spec's Stream section, this spec's status, a comment on issue #21 that HLS playback is built (OBS control stays open).
+
+## Results
+
+Headless Chrome, the Vite dev server and the stand-in API, playing the user's live stream at 1440×900:
+
+- Playing within 3 s of opening the drawer: `readyState` 4, 1920×1080, `currentTime` keeping pace with the clock (29.8 s after 30 s, 333 s after 5½ minutes), no status line.
+- The buffer stays about 34 s wide (306–340 s at the end): the back buffer is trimmed.
+- Heap after a forced collection, every 15 s for 5 minutes: 12.5 → 13.4 MB with the stream, 12.9 → 14.2 MB on the same page without it. The stream adds nothing measurable; the video's buffers live outside the JS heap.
+- Closing the drawer: no playlist or segment request in the 25 s after.
+- Build: hls.js light in its own chunk (363 kB, 116 kB gzip). The main bundle grew 2.9 kB (1.2 kB gzip), more than the few hundred bytes estimated: the player and Vite's dynamic-import helper.
+- Frontend: 526 tests (16 for the player).
+
+## Deviations
+
+- The import is `hls.js/light` (the package's export for `dist/hls.light.mjs`), with a declaration (`src/hls-light.d.ts`) that gives it the full build's types; hls.js ships none for the light build.
+- hls.js is not inlined in tests: `HlsPlayer` takes its loader as a prop, and the tests pass a fake `Hls` instead of mocking the module. The drawer's tests mock `./hls-player`.
+- The status line also clears on `playing`: after a network retry the same source resumes without another `loadeddata`.
+- A second fatal media error rebuilds the player after 10 s, like any other fatal error.
+- If the hls.js chunk fails to load (offline, or a deploy replaced it), the player shows `Stream unavailable, retrying…` and loads it again after 10 s.
