@@ -163,6 +163,7 @@ export class AnalysisPipeline implements StreamHandlers {
     this.cars.onSessionEvent(event);
     if (event.active) {
       this.strategy.setTankCapacity(event.fuel_max_ltr, event.max_fuel_pct);
+      this.strategy.setPlayerCarIdx(event.player_car_idx);
     }
     await this.sessionEventProcessor.apply(event, key);
     this.notify('session_event');
@@ -328,7 +329,8 @@ export class AnalysisPipeline implements StreamHandlers {
         Date.now()
       )
       .catch(() => {});
-    if (fuel.lapsOfFuel !== null && fuel.lapsOfFuel < 1) {
+    // Only a measured level raises the alarm: an estimate (no in-car fuel) is a planning aid, not a reading.
+    if (fuel.source === 'live' && fuel.lapsOfFuel !== null && fuel.lapsOfFuel < 1) {
       this.deps.events
         .publish(
           {

@@ -371,7 +371,11 @@ export class StrategyEngine {
       raceLapsEstimated = true;
     }
 
+    // Provenance only: the hub does not estimate fuel without an in-car reading (apps/server does).
     return {
+      source: level !== null ? 'live' : 'none',
+      perLapSource: perLapAverage !== null ? 'measured' : null,
+      anchor: null,
       level,
       tankCapacity: this.tankCapacity,
       perLapLast: fuelLaps.length ? fuelLaps[fuelLaps.length - 1] : null,

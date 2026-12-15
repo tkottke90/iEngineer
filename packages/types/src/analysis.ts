@@ -77,7 +77,36 @@ export interface LapStats {
   validCount: number;
 }
 
+/** Where an estimated fuel level starts from (Docs/Specs/pit-plan-fuel-estimate.md). */
+export interface FuelAnchor {
+  /** `reading`: the last in-car fuel reading; `stop`: a pit stop's assumed fill; `start`: a full tank at lap 0. */
+  kind: 'reading' | 'stop' | 'start';
+  /** Our car's laps completed at the anchor. */
+  lap: number;
+  litres: number;
+}
+
+/** What the hub assumes for a car and track when no in-car fuel data arrives. */
+export interface FuelSettings {
+  /** Litres per lap; null when not set. */
+  fuelPerLap: number | null;
+  /** Litres a stop leaves in the tank; null means a full tank. */
+  stopFill: number | null;
+}
+
+/** `GET/PUT /api/v1/fuel-settings/current`: the current session's car and track, and their setting. */
+export interface FuelSettingsDTO extends FuelSettings {
+  carName: string;
+  trackName: string;
+}
+
 export interface FuelAnalysis {
+  /** `live`: an in-car reading now; `estimated`: worked out from an anchor, laps and fuel per lap; `none`: neither. */
+  source: 'live' | 'estimated' | 'none';
+  /** Where `perLapAverage` comes from: laps measured this session, or the car and track setting. */
+  perLapSource: 'measured' | 'configured' | null;
+  /** What an estimated level counts down from; the last reading's anchor when live. */
+  anchor: FuelAnchor | null;
   level: number | null;
   /** Usable tank capacity in litres (FuelMaxLtr × MaxFuelPct), if known. */
   tankCapacity: number | null;

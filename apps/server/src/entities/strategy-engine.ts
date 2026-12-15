@@ -1,6 +1,8 @@
 import type {
   AnalysisConfidence,
   FuelAnalysis,
+  FuelAnchor,
+  FuelSettings,
   LapExclusion,
   LapRecord,
   LapStats,
@@ -55,6 +57,15 @@ interface OpenLap {
   exclusions: Set<LapExclusion>;
 }
 
+/** One of our car's laps as the field arrays saw it: the only lap record while the client's driver is out of the car. */
+interface FieldLap {
+  lap: number;
+  lapTime: number | null;
+  /** Touched pit road during the lap. */
+  pit: boolean;
+  caution: boolean;
+}
+
 interface OpenPit {
   lap: number;
   enteredAt: number;
@@ -84,6 +95,7 @@ const PACE_EXCLUSIONS: ReadonlySet<LapExclusion> = new Set([
 const CAUTION_MASK = SessionFlags.caution | SessionFlags.cautionWaving;
 const ROLLING_WINDOW = 5;
 const PACE_WINDOW = 10;
+const FIELD_LAP_HISTORY = 50;
 
 export class StrategyEngine {
   readonly fuelModel: FuelModelEngine;
@@ -102,6 +114,17 @@ export class StrategyEngine {
   private pit: OpenPit | null = null;
   private laps: LapRecord[] = [];
   private lastStop: PitStopRecord | null = null;
+
+  // The estimate without in-car fuel (Docs/Specs/pit-plan-fuel-estimate.md): our car read from the session frame's
+  // field arrays, and what the fuel level counts down from.
+  private settings: FuelSettings | null = null;
+  private eventPlayerCarIdx: number | null = null;
+  private fieldLapCompleted: number | null = null;
+  private fieldOnPit = false;
+  private fieldLapPit = false;
+  private fieldLapCaution = false;
+  private fieldLaps: FieldLap[] = [];
+  private anchor: FuelAnchor | null = null;
 
   constructor(opts: StrategyOptions = {}, callbacks: StrategyCallbacks = {}) {
     this.fuelModel = opts.fuelModel ?? new FuelModelEngine();
@@ -144,12 +167,28 @@ export class StrategyEngine {
     this.tankCapacity = fuelMaxLtr * pct;
   }
 
+  /** The car and track's fuel setting, used when no in-car fuel arrives (set per session by the pipeline). */
+  setFuelSettings(settings: FuelSettings | null): void {
+    this.settings = settings;
+  }
+
+  /** Our car's index from the session event, for when live frames do not carry it. */
+  setPlayerCarIdx(idx: number | null | undefined): void {
+    this.eventPlayerCarIdx = idx !== null && idx !== undefined && idx >= 0 ? idx : null;
+  }
+
   onSession(frame: SessionFrame, receivedAt = Date.now()): void {
     if (this.open && this.session && frame.ts - this.session.ts > this.opts.sessionGapMs) {
       this.open.exclusions.add('missing_data');
     }
     this.session = frame;
     this.sessionReceivedAt = receivedAt;
+    if (this.sessionKey) this.trackField(frame);
+    if (frame.fuelLevel !== null) {
+      // A reading made after a stop replaces the stop's assumed fill: the newest anchor wins.
+      const lap = this.live?.lapCompleted ?? this.fieldLapCompleted;
+      if (lap !== null) this.anchor = { kind: 'reading', lap, litres: frame.fuelLevel };
+    }
 
     if (frame.fuelLevel !== null) {
       this.fuelModel.setCurrentFuel(frame.fuelLevel);
@@ -361,6 +400,56 @@ export class StrategyEngine {
     this.cb.onLap?.(record);
   }
 
+  /**
+   * Our car's laps and stops from the field arrays, whoever is driving. Mirrors `CarLapTracker.onCar`: a lap count
+   * that goes up closes a lap, and leaving pit road anchors the estimate on the stop's assumed fill.
+   */
+  private trackField(frame: SessionFrame): void {
+    const idx = this.live?.playerCarIdx ?? this.eventPlayerCarIdx;
+    if (idx === null || idx < 0) return;
+    const lap = frame.carIdxLapCompleted[idx];
+    if (lap === undefined || lap < 0) return;
+    const onPit = frame.carIdxOnPitRoad[idx] ?? false;
+    const flags = this.live?.sessionFlags ?? null;
+    const caution = flags !== null && (flags & CAUTION_MASK) !== 0;
+
+    if (this.fieldLapCompleted === null || lap < this.fieldLapCompleted) {
+      this.fieldLapCompleted = lap;
+      this.fieldLapPit = onPit;
+      this.fieldLapCaution = caution;
+    } else if (lap > this.fieldLapCompleted) {
+      const lapTime = frame.carIdxLastLapTime[idx];
+      this.fieldLaps.push({
+        lap,
+        lapTime: lapTime !== undefined && lapTime > 0 && lap - this.fieldLapCompleted === 1 ? lapTime : null,
+        pit: this.fieldLapPit || onPit,
+        caution: this.fieldLapCaution || caution,
+      });
+      if (this.fieldLaps.length > FIELD_LAP_HISTORY) this.fieldLaps.shift();
+      this.fieldLapCompleted = lap;
+      this.fieldLapPit = onPit;
+      this.fieldLapCaution = caution;
+    } else {
+      this.fieldLapPit ||= onPit;
+      this.fieldLapCaution ||= caution;
+    }
+
+    if (this.fieldOnPit && !onPit && this.tankCapacity !== null) {
+      const fill = this.settings?.stopFill ?? this.tankCapacity;
+      this.anchor = { kind: 'stop', lap, litres: Math.min(this.tankCapacity, fill) };
+    }
+    this.fieldOnPit = onPit;
+  }
+
+  /** Average of our car's last green laps off pit road, from the field arrays. */
+  private fieldPace(): number | null {
+    const times = this.fieldLaps
+      .filter((l) => l.lapTime !== null && !l.pit && !l.caution)
+      .map((l) => l.lapTime!)
+      .slice(-PACE_WINDOW);
+    return times.length ? mean(times) : null;
+  }
+
   lapStats(): LapStats {
     const pace = this.laps.filter((l) => l.validForPace).map((l) => l.lapTime!);
     const window = pace.slice(-PACE_WINDOW);
@@ -377,30 +466,64 @@ export class StrategyEngine {
   private fuelAnalysis(stats: LapStats): FuelAnalysis {
     const fuelLaps = this.laps.filter((l) => l.validForFuel).map((l) => l.fuelUsed!);
     const recent = fuelLaps.slice(-ROLLING_WINDOW);
-    const perLapAverage = recent.length ? mean(recent) : null;
-    const level = this.session?.fuelLevel ?? null;
+    const measured = recent.length ? mean(recent) : null;
+    const reading = this.session?.fuelLevel ?? null;
+
+    let level = reading;
+    let perLap = measured;
+    let perLapSource: FuelAnalysis['perLapSource'] = measured !== null ? 'measured' : null;
+    let source: FuelAnalysis['source'] = 'live';
+    let anchor = this.anchor;
+    if (reading === null) {
+      // No in-car reading: count down from the last reading, stop or the start (Docs/Specs/pit-plan-fuel-estimate.md).
+      if (perLap === null && this.settings?.fuelPerLap) {
+        perLap = this.settings.fuelPerLap;
+        perLapSource = 'configured';
+      }
+      const lap = this.live?.lapCompleted ?? this.fieldLapCompleted;
+      anchor ??= this.startAnchor(lap, perLap);
+      if (perLap !== null && anchor !== null && lap !== null) {
+        level = Math.max(0, anchor.litres - Math.max(0, lap - anchor.lap) * perLap);
+        source = 'estimated';
+      } else {
+        source = 'none';
+      }
+    }
 
     let raceLapsRemaining: number | null = null;
     let raceLapsEstimated = false;
     const s = this.session;
+    const pace = stats.average ?? this.fieldPace();
     if (s?.sessionLapsRemain != null) {
       raceLapsRemaining = s.sessionLapsRemain;
-    } else if (s?.sessionTimeRemain != null && stats.average) {
-      raceLapsRemaining = Math.ceil(s.sessionTimeRemain / stats.average);
+    } else if (s?.sessionTimeRemain != null && pace) {
+      raceLapsRemaining = Math.ceil(s.sessionTimeRemain / pace);
       raceLapsEstimated = true;
     }
 
     return {
+      source,
+      perLapSource,
+      anchor,
       level,
       tankCapacity: this.tankCapacity,
       perLapLast: fuelLaps.length ? fuelLaps[fuelLaps.length - 1] : null,
-      perLapAverage,
-      lapsOfFuel: level !== null && perLapAverage ? level / perLapAverage : null,
+      perLapAverage: perLap,
+      lapsOfFuel: level !== null && perLap ? level / perLap : null,
       raceLapsRemaining,
       raceLapsEstimated,
-      confidence: confidenceFor(fuelLaps.length),
+      confidence: source === 'estimated' ? 'low' : confidenceFor(fuelLaps.length),
       validLaps: fuelLaps.length,
     };
+  }
+
+  /**
+   * A full tank at lap 0, when nothing later is known. Only while that could still be true: a hub that joins
+   * mid-race must not count down from a tank the car has long since used.
+   */
+  private startAnchor(lap: number | null, perLap: number | null): FuelAnchor | null {
+    if (this.tankCapacity === null || lap === null || perLap === null) return null;
+    return lap * perLap <= this.tankCapacity ? { kind: 'start', lap: 0, litres: this.tankCapacity } : null;
   }
 
   private recommendation(fuel: FuelAnalysis): PitRecommendation {
@@ -409,7 +532,8 @@ export class StrategyEngine {
     const assumptions: string[] = [];
     if (fuel.level === null) missing.push('fuel level');
     if (fuel.perLapAverage === null)
-      missing.push('fuel per lap (needs a completed green-flag lap)');
+      missing.push('fuel per lap (needs a completed green-flag lap, or set it for this car and track)');
+    else if (fuel.level === null && fuel.tankCapacity === null) missing.push('tank capacity');
     if (fuel.raceLapsRemaining === null) {
       missing.push(
         this.session?.sessionTimeRemain != null
@@ -432,8 +556,11 @@ export class StrategyEngine {
     const level = fuel.level!;
     const perLap = fuel.perLapAverage!;
     const laps = fuel.raceLapsRemaining!;
+    if (fuel.source === 'estimated' && fuel.anchor) assumptions.push(this.estimateAssumption(fuel, fuel.anchor));
     assumptions.push(
-      `Fuel per lap ${perLap.toFixed(2)} L — average of the last ${Math.min(fuel.validLaps, ROLLING_WINDOW)} green-flag lap(s)`,
+      fuel.perLapSource === 'configured'
+        ? `Fuel per lap ${perLap.toFixed(2)} L — set for this car and track`
+        : `Fuel per lap ${perLap.toFixed(2)} L — average of the last ${Math.min(fuel.validLaps, ROLLING_WINDOW)} green-flag lap(s)`,
     );
     assumptions.push(
       fuel.raceLapsEstimated
@@ -467,6 +594,21 @@ export class StrategyEngine {
       assumptions,
       missing,
     };
+  }
+
+  /** "Fuel estimated: full tank (75 L) at the stop on lap 172, 9 laps × 2.40 L/lap (set)". */
+  private estimateAssumption(fuel: FuelAnalysis, anchor: FuelAnchor): string {
+    const lap = this.live?.lapCompleted ?? this.fieldLapCompleted ?? anchor.lap;
+    const laps = Math.max(0, lap - anchor.lap);
+    const full = anchor.litres === this.tankCapacity;
+    const from =
+      anchor.kind === 'reading'
+        ? `${anchor.litres.toFixed(1)} L read on lap ${anchor.lap}`
+        : anchor.kind === 'stop'
+          ? `${full ? `full tank (${anchor.litres.toFixed(0)} L)` : `${anchor.litres.toFixed(1)} L`} at the stop on lap ${anchor.lap}`
+          : `full tank (${anchor.litres.toFixed(0)} L) at the start`;
+    const per = `${fuel.perLapAverage!.toFixed(2)} L/lap (${fuel.perLapSource === 'configured' ? 'set' : 'measured'})`;
+    return `Fuel estimated: ${from}, ${laps} lap${laps === 1 ? '' : 's'} × ${per}`;
   }
 
   private service(): ServiceState {
@@ -519,9 +661,15 @@ export class StrategyEngine {
     this.pit = null;
     this.laps = [];
     this.lastStop = null;
+    this.fieldLapCompleted = null;
+    this.fieldOnPit = false;
+    this.fieldLapPit = false;
+    this.fieldLapCaution = false;
+    this.fieldLaps = [];
+    this.anchor = null;
     this.fuelModel.reset();
-    // Keep the latest frames (for freshness display) and tank capacity (set
-    // again by the next session event).
+    // Keep the latest frames (for freshness display), tank capacity and player index (set again by the next session
+    // event), and the fuel setting (set again by the pipeline on the next session start).
   }
 }
 

@@ -934,6 +934,19 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       );
     });
 
+    it(`should publish no hero:fuel_critical from an estimated fuel level ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(sessionEvent());
+      const real = pipeline.strategy.snapshot.bind(pipeline.strategy);
+      stub(pipeline.strategy, 'snapshot').callsFake((now?: number) => {
+        const snap = real(now);
+        return { ...snap, fuel: { ...snap.fuel, source: 'estimated', lapsOfFuel: 0.5 } };
+      });
+
+      await drive(3);
+
+      assert.neverCalledWith(events.publish, match({ type: 'hero:fuel_critical' }));
+    });
+
     it(`should publish no hero:fuel_critical when plenty of fuel is left ${TestTypes.ORCHESTRATION}`, async () => {
       await pipeline.sessionEvent(sessionEvent());
 
