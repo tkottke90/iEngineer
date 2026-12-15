@@ -1,6 +1,6 @@
 # Design: The dev server's memory leak (Prefresh)
 
-**Status:** Approved 2026-12-15; to be built on `fix/frontend-prefresh-leak`.
+**Status:** Implemented 2026-12-15 on `fix/frontend-prefresh-leak`. Verified on the user's dev server: with Prefresh off the heap stays flat (snapshots 24–26 MB).
 **Scope:** `apps/frontend` dev tooling only (`vite.config.ts`, `AGENTS.md`). No application code changes.
 **Builds on:** `Docs/Specs/frontend-signals.md`, `Docs/Specs/frontend-stable-rows.md` (its memo leak, a different one).
 
