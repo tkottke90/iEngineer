@@ -286,7 +286,8 @@
     outline-offset: 3px;
   }
   .ht-navkey[aria-current='page'],
-  .ht-navkey[aria-pressed='true'] {
+  .ht-navkey[aria-pressed='true'],
+  .ht-navkey[aria-expanded='true'] {
     --face-hi: var(--color-brand-400);
     --face: var(--color-brand-500);
     --face-lo: var(--color-brand-600);
