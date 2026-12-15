@@ -10,14 +10,16 @@
  *   node scripts/simulate-session.js [options]
  *
  * Options (defaults in brackets):
- *   --laps N            laps to drive [5]
+ *   --laps N            laps to drive [the race distance with --race-laps, else 5];
+ *                       a drive that reaches the race's last lap ends it
  *   --lap-time S        seconds per lap [90]
  *   --burn L            litres per green lap [2.5]
  *   --fuel L            starting fuel [40]
  *   --tank L            tank capacity reported in the session event [60]
  *   --pit-lap N         enter the pits at the end of lap N (0 = never) [0]
  *   --refuel-to L       fuel level after the stop [tank]
- *   --race-laps N       laps race of N laps (SessionLapsRemain) [30]
+ *   --race-laps N       laps race of N laps (SessionLapsRemain) [30]; on its last
+ *                       lap the white flag is out, after it the checkered flag
  *   --race-time S       timed race of S seconds instead of a laps race
  *   --speed X           time compression; 10 = a 90 s lap takes 9 s [10]
  *   --cars N            cars in the field [6]
@@ -39,11 +41,8 @@
  *                       waving as it comes out, one lap to green on its last lap,
  *                       then green again
  *   --caution-laps K    laps the caution lasts [2]
- *   --finish            the race ends with the drive: laps remaining counts down
- *                       to it, the white flag is out on the last lap, and the
- *                       checkered flag after the line
  *
- * Every flag state: --laps 6 --caution-lap 2 --finish
+ * Every flag state: --race-laps 6 --caution-lap 2
  */
 import Redis from 'ioredis';
 
@@ -55,7 +54,6 @@ const opt = (name, def) => {
 const has = (name) => args.includes(`--${name}`);
 
 const REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
-const laps = Number(opt('laps', 5));
 const lapTime = Number(opt('lap-time', 90));
 const burn = Number(opt('burn', 2.5));
 const tank = Number(opt('tank', 60));
@@ -64,6 +62,11 @@ const pitLap = Number(opt('pit-lap', 0));
 const refuelTo = Number(opt('refuel-to', tank));
 const raceLaps = Number(opt('race-laps', 30));
 const raceTime = opt('race-time') ? Number(opt('race-time')) : null;
+// A lap race given its length is driven to the flag unless --laps says otherwise.
+const lapsAsked = Number(opt('laps', has('race-laps') && raceTime === null ? raceLaps : 5));
+/** The drive reaches the end of a lap race: white flag on its last lap, checkered after it. */
+const finish = raceTime === null && lapsAsked >= raceLaps;
+const laps = finish ? raceLaps : lapsAsked;
 const speed = Number(opt('speed', 10));
 const cars = Number(opt('cars', 6));
 const subSession = Number(opt('sub-session', Math.floor(Math.random() * 1e7)));
@@ -75,7 +78,6 @@ const incidentLap = Number(opt('incident-lap', 0));
 const rivalPits = has('rival-pits');
 const cautionLap = Number(opt('caution-lap', 0));
 const cautionLaps = Number(opt('caution-laps', 2));
-const finish = has('finish');
 const PLAYER_USER_ID = 1000;
 
 // irsdk_Flags and irsdk_SessionState (irsdk_defines.h).
@@ -195,7 +197,8 @@ async function main() {
   console.log(
     `[sim] sub_session=${subSession} laps=${laps} lap=${lapTime}s burn=${burn}L fuel=${fuel}L speed=${speed}x`,
   );
-  if (cautionLap > 0) console.log(`[sim] caution on laps ${cautionLap}–${cautionLap + cautionLaps - 1}`);
+  if (cautionLap > laps) console.warn(`[sim] --caution-lap ${cautionLap} is after the last lap driven (${laps}): no caution`);
+  else if (cautionLap > 0) console.log(`[sim] caution on laps ${cautionLap}–${Math.min(laps, cautionLap + cautionLaps - 1)}`);
   if (finish) console.log(`[sim] white flag on lap ${laps}, checkered after it`);
   await redis.xadd(
     'iracing:events:connection',
@@ -222,7 +225,7 @@ async function main() {
     return (lap === stopLap && pct > 0.92) || (lap === stopLap + 1 && pct < 0.06);
   };
 
-  // With --finish, one more pass after the last lap: the cool-down under the checkered flag, not counted as a lap.
+  // When the race ends, one more pass after the last lap: the cool-down under the checkered flag, not counted as a lap.
   for (let lap = 1; lap <= laps + (finish ? 1 : 0); lap++) {
     const coolDown = lap > laps;
     const pitting = lap === pitLap;
@@ -291,8 +294,7 @@ async function main() {
           }),
         );
       if (tick % SESSION_EVERY === 0) {
-        const totalLaps = finish ? laps : raceLaps;
-        const lapsRemain = raceTime === null ? Math.max(0, totalLaps - lapCompleted) : 32767;
+        const lapsRemain = raceTime === null ? Math.max(0, raceLaps - lapCompleted) : 32767;
         const timeRemain = raceTime === null ? 604800 : Math.max(0, raceTime - sessionTime);
         await redis.xadd(
           'iracing:telemetry:session',
