@@ -73,7 +73,7 @@ describe('CameraDrawer', () => {
 
   const mount = (camera: CameraPanelState | null = panel(), open = true) =>
     render(<CameraDrawer open={open} onClose={onClose} race={signal(RACE)} camera={signal(camera)} />, host);
-  const drawer = () => host.querySelector('[role="dialog"][aria-label="Camera"]');
+  const drawer = () => host.querySelector('dialog[aria-label="Camera"]');
   const button = (name: string) =>
     [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === name) as HTMLButtonElement | undefined;
 
