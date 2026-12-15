@@ -221,4 +221,82 @@ describe('SocketClient', () => {
 
     expect(seen).toEqual(['connecting', 'open', 'closed']);
   });
+
+  describe('request', () => {
+    /** A client with an open socket (a subscription keeps it open). */
+    const connected = () => {
+      const client = new SocketClient(deps);
+      client.subscribe('race', () => {});
+      latest().open();
+      return client;
+    };
+
+    it('sends the request and resolves with the details of its reply', async () => {
+      const client = connected();
+      const reply = client.request('camera:set', { carNumber: '7', group: 9 });
+
+      expect(latest().sent).toContainEqual({ type: 'camera:set', details: { carNumber: '7', group: 9 } });
+      latest().receive({ type: 'camera:set:reply', details: { outcome: 'applied' } });
+      await expect(reply).resolves.toEqual({ outcome: 'applied' });
+    });
+
+    it('rejects at once when the socket is not open, without connecting', async () => {
+      const client = new SocketClient(deps);
+      await expect(client.request('camera:set', {})).rejects.toThrow('not_connected');
+      expect(sockets).toHaveLength(0);
+    });
+
+    it('rejects a second request of the same type while one is in flight', async () => {
+      const client = connected();
+      void client.request('camera:set', {}).catch(() => {});
+      await expect(client.request('camera:set', {})).rejects.toThrow('busy');
+    });
+
+    it('rejects when no reply comes within the timeout', async () => {
+      const client = connected();
+      const reply = client.request('camera:set', {}, 5_000);
+      const settled = expect(reply).rejects.toThrow('timeout');
+      vi.advanceTimersByTime(5_000);
+      await settled;
+    });
+
+    it('allows a new request once the last one has timed out', async () => {
+      const client = connected();
+      void client.request('camera:set', {}, 100).catch(() => {});
+      vi.advanceTimersByTime(100);
+      const next = client.request('camera:set', {});
+      latest().receive({ type: 'camera:set:reply', details: 2 });
+      await expect(next).resolves.toBe(2);
+    });
+
+    it('rejects when the socket closes before the reply', async () => {
+      const client = connected();
+      const reply = client.request('camera:set', {});
+      latest().drop();
+      await expect(reply).rejects.toThrow('closed');
+    });
+
+    it('rejects and signs out on an unauthorized reply', async () => {
+      const client = connected();
+      const reply = client.request('camera:set', {});
+      latest().receive({ type: 'system:error:unauthorized' });
+      await expect(reply).rejects.toThrow('closed');
+      expect(deps.toLogin).toHaveBeenCalledOnce();
+    });
+
+    it("still routes a channel's subscribe reply to its listeners", () => {
+      const client = new SocketClient(deps);
+      const race = vi.fn();
+      client.subscribe('race', race);
+      latest().open();
+      void client.request('race', {}).catch(() => {});
+      latest().receive({ type: 'race:subscribe:reply', details: { n: 1 } });
+      expect(race).toHaveBeenCalledWith({ n: 1 });
+    });
+
+    it('ignores a reply nobody is waiting for', () => {
+      connected();
+      expect(() => latest().receive({ type: 'camera:set:reply', details: {} })).not.toThrow();
+    });
+  });
 });
