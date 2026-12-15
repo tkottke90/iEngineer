@@ -134,3 +134,19 @@ Component renders over 20 s against the stand-in API (race and dashboard each pu
 
 Before, the header with its five nav icons and status tags re-rendered with every push on every page.
 
+### CPU and memory
+
+Production builds (`vite build`, served by `vite preview`) of `replace-hono-preact` (`f8b4e03`) and this branch (`4c7d3aa`), in headless Chrome at 1440 px, against the stand-in API: 40 s per view, alternating before and after, read over CDP. CPU is main-thread time per second of wall time (`Performance.getMetrics`). Allocated is every byte allocated, including objects collected since (`HeapProfiler` sampling, 8 KB interval). Kept is the JS heap after a forced GC.
+
+| View | Tasks, before → after | Script, before → after | Allocated, before → after | Kept after GC, before → after |
+| --- | --- | --- | --- | --- |
+| Driver | 16.7 → 9.6 ms/s (−43%) | 10.3 → 4.0 ms/s (−61%) | 1,211 → 86 KB/s (−93%) | 2.02 → 2.06 MB |
+| Spotter | 30.8 → 23.9 ms/s (−22%) | 16.6 → 10.1 ms/s (−39%) | 2,185 → 565 KB/s (−74%) | 2.45 → 2.65 MB |
+| Home | 10.2 → 4.4 ms/s (−57%) | 7.8 → 2.3 ms/s (−71%) | 679 → 19 KB/s (−97%) | 1.78 → 1.71 MB |
+
+- The gain is headroom, not visible speed: before, the busiest view (Spotter) used about 3% of one core. It matters most on the racing PC, beside iRacing.
+- Signals cut garbage, not retained memory. The heap kept after GC is flat; Spotter is about 0.2 MB higher, from the computed signals each component holds. The bundle is 13.8 kB larger (4.3 kB gzipped).
+- Spotter gains least because its lists still re-render on every push (a non-goal). Stable list rows are where more would come from.
+- Allocation includes parsing each pushed message, which both builds do.
+- A repeat of Driver and Spotter under Chrome's 4× CPU throttling barely moved the numbers, so it did not stand in for a slower device. It agreed with the table, and a weak-device measurement on real hardware is still open.
+
