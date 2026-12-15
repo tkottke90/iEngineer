@@ -107,7 +107,7 @@ export function CameraDrawer({ open, onClose, race, camera }: CameraDrawerProps)
       role="dialog"
       aria-modal="false"
       aria-label="Camera"
-      class="ht-plate fixed inset-y-0 right-0 z-40 flex w-full flex-col gap-4 overflow-y-auto md:w-[26rem]"
+      class="ht-plate fixed inset-y-0 right-0 z-40 flex w-[90%] flex-col gap-4 overflow-y-auto md:w-[max(25%,20rem)]"
     >
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
