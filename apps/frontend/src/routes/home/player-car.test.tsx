@@ -1,11 +1,14 @@
 import '@tkottke90/theme-hexagon-tactical';
 import type { DashboardDTO } from '@iracing-engineer/types';
+import { signal } from '@preact/signals';
 import { render } from 'preact';
+import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
 import { samples } from '@/dashboard/samples';
 import type { DashboardSnapshot } from '@/models/live-state.model';
 import { LOGIN_URL, UnauthorizedError } from '@/services/api';
-import { PlayerCar } from './player-car';
+import { countRenders } from '@/testing/render-count';
+import { PlayerCar, Readout } from './player-car';
 
 function ready(dashboard: DashboardDTO): DashboardSnapshot {
   return { data: dashboard, status: 'ready', error: null, receivedAt: 0 };
@@ -22,7 +25,7 @@ describe('PlayerCar', () => {
   function mount(snapshot: DashboardSnapshot) {
     host = document.createElement('div');
     document.body.append(host);
-    render(<PlayerCar snapshot={snapshot} />, host);
+    render(<PlayerCar snapshot={signal(snapshot)} />, host);
   }
 
   function readouts() {
@@ -84,5 +87,20 @@ describe('PlayerCar', () => {
     mount({ data: null, status: 'error', error: new UnauthorizedError(), receivedAt: null });
     expect(host.textContent).toContain('Sign-in failed.');
     expect(host.querySelector('a')?.getAttribute('href')).toBe(LOGIN_URL);
+  });
+
+  it('updates only the lap counter when only the lap changes', () => {
+    host = document.createElement('div');
+    document.body.append(host);
+    const live = signal(ready(samples.live));
+    act(() => render(<PlayerCar snapshot={live} />, host));
+    const renders = countRenders();
+    act(() => {
+      live.value = ready({ ...samples.live, telemetry: { ...samples.live.telemetry, lap: 13 } });
+    });
+    renders.restore();
+    expect(readouts()).toEqual(['P3', '13', '42.1']);
+    expect(renders.of(Readout)).toBe(0);
+    expect(renders.of(PlayerCar)).toBe(0);
   });
 });

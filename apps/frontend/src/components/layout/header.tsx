@@ -1,16 +1,13 @@
 import { useLocation } from 'preact-iso';
 import { connectionState, dashboardStatuses } from '@/dashboard/status';
 import { useDashboard } from '@/services/race-control.service';
+import { useStableComputed } from '@/utilities/signals';
 import { isCurrent, navItems } from '@/sections';
 import { StatusSummary, StatusTag, StatusTags } from './status-tags';
 import { UserMenu } from './user-menu';
 
 export function Header() {
   const { path } = useLocation();
-  const snapshot = useDashboard().value;
-  const connection = connectionState(snapshot);
-  // Without a fresh snapshot the five tags would show what the server last said, not what is true now.
-  const statuses = !connection && snapshot.data ? dashboardStatuses(snapshot.data) : null;
 
   return (
     <header class="flex shrink-0 items-center gap-4 border-b-3 border-border bg-linear-to-b from-surface-raised to-surface px-4 py-2 md:gap-6 md:px-5">
@@ -41,16 +38,31 @@ export function Header() {
       </nav>
 
       <div class="ml-auto flex items-center gap-4">
-        {statuses ? (
-          <>
-            <StatusTags statuses={statuses} class="hidden wide:flex" />
-            <StatusSummary statuses={statuses} class="wide:hidden" />
-          </>
-        ) : (
-          connection && <StatusTag state={connection.state}>{connection.label}</StatusTag>
-        )}
+        <HeaderStatus />
         <UserMenu />
       </div>
     </header>
   );
+}
+
+/** The connection tags; re-renders only when one of them changes, not on every push. */
+function HeaderStatus() {
+  const snapshot = useDashboard();
+  const connection = useStableComputed(() => connectionState(snapshot.value));
+  // Without a fresh snapshot the five tags would show what the server last said, not what is true now.
+  const statuses = useStableComputed(() =>
+    !connection.value && snapshot.value.data ? dashboardStatuses(snapshot.value.data) : null,
+  );
+  const list = statuses.value;
+  const tag = connection.value;
+
+  if (list) {
+    return (
+      <>
+        <StatusTags statuses={list} class="hidden wide:flex" />
+        <StatusSummary statuses={list} class="wide:hidden" />
+      </>
+    );
+  }
+  return tag && <StatusTag state={tag.state}>{tag.label}</StatusTag>;
 }

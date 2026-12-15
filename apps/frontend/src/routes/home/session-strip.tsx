@@ -1,33 +1,33 @@
+import { useComputed, type ReadonlySignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
-import { StatusTag } from '@/components/layout/status-tags';
-import { connectionState, liveState } from '@/dashboard/status';
+import { LiveTag } from '@/components/layout/status-tags';
 import type { DashboardSnapshot } from '@/models/live-state.model';
 import { cn } from '@/utilities/cn';
 
-const LIVE_LABEL = { on: 'Live', alert: 'Stale', off: 'Idle' } as const;
-
 /** Home's sub-header: which session this is and whether it is live. */
-export function SessionStrip({ snapshot }: { snapshot: DashboardSnapshot }) {
-  const session = snapshot.data?.session ?? null;
-  // Without a fresh snapshot, say why rather than showing the last live state as current.
-  const connection = connectionState(snapshot);
-  const live = snapshot.data ? liveState(snapshot.data) : 'off';
-  const tag = connection ?? { state: live, label: LIVE_LABEL[live] };
+export function SessionStrip({ snapshot }: { snapshot: ReadonlySignal<DashboardSnapshot> }) {
+  const session = useComputed(() => snapshot.value.data?.session ?? null);
+  const hasSession = useComputed(() => session.value !== null);
+  const track = useComputed(() => session.value?.trackName ?? '');
+  const type = useComputed(() => session.value?.sessionType ?? '');
+  const car = useComputed(() => session.value?.carName ?? '');
+  const empty = useComputed(() => (snapshot.value.data ? 'No session' : 'No data yet'));
 
   return (
     <div class="flex justify-between w-full">
-      {session ? (
+      {hasSession.value ? (
         <div class="flex gap-4">
-          <Field label="Track">{session.trackName}</Field>
-          <Field label="Session">{session.sessionType}</Field>
+          <Field label="Track">{track}</Field>
+          <Field label="Session">{type}</Field>
           <Field label="Car" class="hidden md:flex">
-            {session.carName}
+            {car}
           </Field>
         </div>
       ) : (
-        <span class="text-sm text-text-muted">{snapshot.data ? 'No session' : 'No data yet'}</span>
+        <span class="text-sm text-text-muted">{empty}</span>
       )}
-      <StatusTag state={tag.state}>{tag.label}</StatusTag>
+      {/* Without a fresh snapshot, the tag says why rather than showing the last live state as current. */}
+      <LiveTag dashboard={snapshot} />
     </div>
   );
 }
