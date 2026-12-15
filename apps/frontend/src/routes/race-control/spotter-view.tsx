@@ -131,20 +131,25 @@ function TrackStrip({ race }: { race: Race }) {
       <div role="img" aria-label={summary} class="relative mt-2 h-6 rounded-theme-sm bg-surface-alt">
         <span aria-hidden="true" class="absolute inset-y-0 left-0 w-0.5 bg-text" />
         {dots.map((dot) => (
-          <span
-            key={dot.carIdx}
-            data-kind={dot.kind}
-            class={cn(
-              'absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-void',
-              DOT_CLASS[dot.kind],
-            )}
-            style={{ left: `${dot.x * 100}%` }}
-          />
+          <Dot key={dot.carIdx} kind={dot.kind} left={dot.left} />
         ))}
       </div>
     </Plate>
   );
 }
+
+/** One car on the strip: renders only when it moves about a pixel or changes kind. */
+export function DotBody({ kind, left }: { kind: DotKind; left: string }) {
+  return (
+    <span
+      data-kind={kind}
+      class={cn('absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-void', DOT_CLASS[kind])}
+      style={{ left }}
+    />
+  );
+}
+
+const Dot = memo(DotBody);
 
 function TroubleLine({ race }: { race: Race }) {
   const cars: CarState[] = race.value ? troubleCars(race.value) : [];

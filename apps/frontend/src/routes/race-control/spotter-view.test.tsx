@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { samples } from '@/dashboard/samples';
 import type { LiveSnapshot } from '@/models/live-state.model';
 import { countRenders } from '@/testing/render-count';
-import { AroundRowBody, SpotterView, StandingRowBody } from './spotter-view';
+import { AroundRowBody, DotBody, SpotterView, StandingRowBody } from './spotter-view';
 
 const feed = vi.hoisted(() => ({
   log: { sessionId: 's1' as string | null, events: [] as RaceEvent[] },
@@ -294,6 +294,10 @@ describe('SpotterView', () => {
 
     it('renders no around-us row when the cars move by hundredths of a second', () => {
       expect(pushRenders(AroundRowBody, withCar(12, { lapDistPct: 0.5201 }))).toBe(0);
+    });
+
+    it('renders only the dot of the car that moved', () => {
+      expect(pushRenders(DotBody, withCar(12, { lapDistPct: 0.53 }))).toBe(1);
     });
   });
 });
