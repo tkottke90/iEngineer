@@ -35,6 +35,15 @@
  *   --incident-lap N    +2 incidents on lap N: the player's own while in the car,
  *                       the team's only while out of it [0 = never]
  *   --rival-pits        rival c (1..) pits at the end of lap 2+c
+ *   --caution-lap N     full-course caution from the start of lap N [0 = never]:
+ *                       waving as it comes out, one lap to green on its last lap,
+ *                       then green again
+ *   --caution-laps K    laps the caution lasts [2]
+ *   --finish            the race ends with the drive: laps remaining counts down
+ *                       to it, the white flag is out on the last lap, and the
+ *                       checkered flag after the line
+ *
+ * Every flag state: --laps 6 --caution-lap 2 --finish
  */
 import Redis from 'ioredis';
 
@@ -64,7 +73,38 @@ const yamlLagS = has('yaml-lag-s') ? Number(opt('yaml-lag-s', 0)) : null;
 const playerOutLap = Number(opt('player-out-lap', 0));
 const incidentLap = Number(opt('incident-lap', 0));
 const rivalPits = has('rival-pits');
+const cautionLap = Number(opt('caution-lap', 0));
+const cautionLaps = Number(opt('caution-laps', 2));
+const finish = has('finish');
 const PLAYER_USER_ID = 1000;
+
+// irsdk_Flags and irsdk_SessionState (irsdk_defines.h).
+const FLAG = {
+  checkered: 0x1,
+  white: 0x2,
+  green: 0x4,
+  oneLapToGreen: 0x200,
+  caution: 0x4000,
+  cautionWaving: 0x8000,
+};
+const STATE_RACING = 4;
+const STATE_CHECKERED = 5;
+/** Sim seconds the checkered flag stays out after the line. */
+const CHECKERED_FOR_S = 30;
+
+/** The flags out at this point of the drive. No green under a caution: the hub's phase machine restarts on it. */
+function flagsAt(lap, pct) {
+  if (lap > laps) return FLAG.checkered;
+  const inCaution = cautionLap > 0 && lap >= cautionLap && lap < cautionLap + cautionLaps;
+  if (inCaution) {
+    let flags = FLAG.caution;
+    if (lap === cautionLap && pct < 0.15) flags |= FLAG.cautionWaving;
+    if (lap === cautionLap + cautionLaps - 1) flags |= FLAG.oneLapToGreen;
+    return flags;
+  }
+  if (finish && lap === laps) return FLAG.green | FLAG.white;
+  return FLAG.green;
+}
 
 const LIVE_HZ = 60;
 const SESSION_EVERY = 4; // 15 Hz
@@ -155,6 +195,8 @@ async function main() {
   console.log(
     `[sim] sub_session=${subSession} laps=${laps} lap=${lapTime}s burn=${burn}L fuel=${fuel}L speed=${speed}x`,
   );
+  if (cautionLap > 0) console.log(`[sim] caution on laps ${cautionLap}–${cautionLap + cautionLaps - 1}`);
+  if (finish) console.log(`[sim] white flag on lap ${laps}, checkered after it`);
   await redis.xadd(
     'iracing:events:connection',
     '*',
@@ -180,10 +222,14 @@ async function main() {
     return (lap === stopLap && pct > 0.92) || (lap === stopLap + 1 && pct < 0.06);
   };
 
-  for (let lap = 1; lap <= laps; lap++) {
+  // With --finish, one more pass after the last lap: the cool-down under the checkered flag, not counted as a lap.
+  for (let lap = 1; lap <= laps + (finish ? 1 : 0); lap++) {
+    const coolDown = lap > laps;
     const pitting = lap === pitLap;
     const outLap = lap === pitLap + 1 && pitLap > 0;
-    for (let i = 0; i < stepsPerLap; i++) {
+    const steps = coolDown ? Math.round(CHECKERED_FOR_S * LIVE_HZ) : stepsPerLap;
+    if (coolDown) console.log(`[sim] checkered flag (${CHECKERED_FOR_S}s cool-down)`);
+    for (let i = 0; i < steps; i++) {
       const pct = i / stepsPerLap;
       const onPitRoad = (pitting && pct > 0.92) || (outLap && pct < 0.06);
       const playerOut = playerOutLap > 0 && lap > playerOutLap;
@@ -216,8 +262,8 @@ async function main() {
             _ts: ts,
             SessionTime: sessionTime.toFixed(3),
             SessionNum: 0,
-            SessionState: 4,
-            SessionFlags: 4,
+            SessionState: coolDown ? STATE_CHECKERED : STATE_RACING,
+            SessionFlags: flagsAt(lap, pct),
             PlayerCarIdx: 0,
             IsOnTrack: true,
             PlayerCarMyIncidentCount: myIncidents,
@@ -245,7 +291,8 @@ async function main() {
           }),
         );
       if (tick % SESSION_EVERY === 0) {
-        const lapsRemain = raceTime === null ? Math.max(0, raceLaps - lapCompleted) : 32767;
+        const totalLaps = finish ? laps : raceLaps;
+        const lapsRemain = raceTime === null ? Math.max(0, totalLaps - lapCompleted) : 32767;
         const timeRemain = raceTime === null ? 604800 : Math.max(0, raceTime - sessionTime);
         await redis.xadd(
           'iracing:telemetry:session',
@@ -289,6 +336,7 @@ async function main() {
       sessionTime += dt;
       if (tick % 6 === 0) await sleep((6 * dt * 1000) / speed);
     }
+    if (coolDown) break;
     lapCompleted++;
     console.log(`[sim] lap ${lap} done — fuel ${fuel.toFixed(2)} L${pitting ? ' (pit stop)' : ''}`);
     if (lap === driverSwapLap && yamlLagS === null) {
