@@ -34,6 +34,12 @@ export function heroGaps(race: RaceState): { ahead: HeroGap | null; behind: Hero
 export type Side = 'ahead' | 'behind';
 export type TrendTone = 'good' | 'bad' | 'muted';
 
+export const TREND_CLASS: Record<TrendTone, string> = {
+  good: 'text-brand-500',
+  bad: 'text-danger-500',
+  muted: 'text-text-muted',
+};
+
 /** A rate this small reads as noise, not a trend. */
 const STEADY_RATE = 0.05;
 

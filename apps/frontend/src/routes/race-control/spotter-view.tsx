@@ -4,6 +4,7 @@ import { useState } from 'preact/hooks';
 import type { LiveSnapshot } from '@/models/live-state.model';
 import { useRaceEvents } from '@/services/race-control.service';
 import { cn } from '@/utilities/cn';
+import { heroGaps, trend, TREND_CLASS, type HeroGap, type Side } from './battle.utils';
 import { formatLapTime, UNKNOWN } from './driver-view.utils';
 import { PitPlan } from './pit-plan';
 import {
@@ -62,7 +63,7 @@ export function SpotterView({ race, dashboard }: SpotterViewProps) {
       class={cn(
         'flex flex-col gap-4 md:gap-6',
         // From lg: the Pit plan is a full-height third column; the rest fill columns 1–2 in order.
-        'lg:grid lg:grid-cols-[1fr_1.3fr_minmax(18rem,0.95fr)] lg:grid-rows-[auto_auto_1fr]',
+        'lg:grid lg:grid-cols-[1fr_1.3fr_minmax(18rem,0.95fr)] lg:grid-rows-[auto_auto_auto_1fr]',
         dim && 'opacity-60',
       )}
       data-dim={dim || undefined}
@@ -72,10 +73,11 @@ export function SpotterView({ race, dashboard }: SpotterViewProps) {
         <TrackStrip race={data} />
         <TroubleLine cars={troubleCars(data)} />
       </div>
+      <AheadBehind race={data} class="lg:col-span-2" />
       <PitPlan
         race={data}
         strategy={dashboard.data?.strategy ?? null}
-        class="lg:col-start-3 lg:row-span-3 lg:row-start-1"
+        class="lg:col-start-3 lg:row-span-4 lg:row-start-1"
       />
       <div class="grid grid-cols-1 gap-4 md:grid-cols-[1fr_1.3fr] md:gap-6 lg:contents">
         <AroundUs rows={aroundUs(data)} hero={data.hero} />
@@ -133,6 +135,49 @@ function TroubleLine({ cars }: { cars: CarState[] }) {
         </span>
       ))}
     </section>
+  );
+}
+
+/** The cars directly ahead and behind in our class: gap, and whether it is shrinking or growing. */
+function AheadBehind({ race, class: className }: { race: RaceState; class?: string }) {
+  // Unclassified (before the start, or not yet scored), "leading" and "last" would both be wrong.
+  if (!race.hero || race.hero.classPosition <= 0) return null;
+  const { ahead, behind } = heroGaps(race);
+  return (
+    <section aria-label="Ahead / Behind" class={cn('ht-plate grid gap-4 md:grid-cols-2 md:gap-6', className)}>
+      <BattleSide side="ahead" gap={ahead} />
+      <BattleSide side="behind" gap={behind} />
+    </section>
+  );
+}
+
+function BattleSide({ side, gap }: { side: Side; gap: HeroGap | null }) {
+  const title = side === 'ahead' ? 'Ahead' : 'Behind';
+  if (!gap) {
+    return (
+      <div>
+        <h2 class="ht-plate-title">{title}</h2>
+        <p class="mt-2 mb-0 text-sm text-text-muted">{side === 'ahead' ? 'Leading the class' : 'Last in class'}</p>
+      </div>
+    );
+  }
+  const { text, tone } = trend(side, gap.pair);
+  const seconds = gap.pair.gapSeconds.toFixed(1);
+  return (
+    <div data-side={side} class="min-w-0">
+      <h2 class="ht-plate-title">{title}</h2>
+      <p class="mt-2 mb-0 flex items-baseline gap-2">
+        <span aria-hidden="true" class="text-text-muted">
+          {side === 'ahead' ? '▲' : '▼'}
+        </span>
+        <span class="font-semibold">#{gap.car.carNumber}</span>
+        <span class="min-w-0 flex-1 truncate text-text-muted">{gap.car.driverName}</span>
+        <span class="font-semibold tabular-nums">{side === 'ahead' ? `+${seconds}s` : `−${seconds}s`}</span>
+      </p>
+      <p data-tone={tone} class={cn('mt-1 mb-0 text-sm', TREND_CLASS[tone])}>
+        {text}
+      </p>
+    </div>
   );
 }
 

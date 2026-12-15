@@ -34,7 +34,7 @@ const RACE = {
     7: HERO,
     12: { carIdx: 12, carNumber: '12', driverName: 'Hansen', carClassId: 1, classPosition: 1, gapToLeader: 18.6, lastLapTime: 102, bestLapTime: 101 },
   },
-  signals: { activeBattles: [], pitWindowOpen: false },
+  signals: { activeBattles: [], gaps: [], pitWindowOpen: false },
 } as unknown as RaceState;
 
 const STRATEGY = {
@@ -71,6 +71,26 @@ describe('DriverView', () => {
     expect(text).toContain('1.4');
     expect(host.querySelector('[aria-label="Throttle"]')?.getAttribute('aria-valuenow')).toBe('92');
     expect(text).toContain('242');
+  });
+
+  describe('gap trends', () => {
+    const gapsPlate = () => host.querySelector('section[aria-label="Gaps"]');
+    const trendLine = () => gapsPlate()?.querySelector('[data-tone]');
+    const withGaps = (gaps: unknown[]) => ({ ...RACE, signals: { ...RACE.signals, gaps } }) as unknown as RaceState;
+
+    it('shows under the car ahead that we are catching it, in lime', () => {
+      const pair = { leadCarIdx: 12, trailCarIdx: 7, gapSeconds: 1.4, closingRate: 0.2, lapsToContact: 7, battleStatus: 'closing' };
+      render(<DriverView race={ready(withGaps([pair]))} dashboard={ready(DASHBOARD)} />, host);
+      expect(trendLine()?.textContent).toBe('Catching 0.2 s/lap · ~7 laps');
+      expect(trendLine()?.getAttribute('data-tone')).toBe('good');
+    });
+
+    it('says measuring when no pair matches the row\'s car', () => {
+      const other = { leadCarIdx: 31, trailCarIdx: 7, gapSeconds: 0.3, closingRate: 0.4, lapsToContact: 1, battleStatus: 'battle' };
+      render(<DriverView race={ready(withGaps([other]))} dashboard={ready(DASHBOARD)} />, host);
+      expect(trendLine()?.textContent).toBe('Measuring…');
+      expect(trendLine()?.getAttribute('data-tone')).toBe('muted');
+    });
   });
 
   it('shows unknown values as a dash, never 0', () => {
