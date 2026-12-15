@@ -1,6 +1,7 @@
-import type { CameraPanelState, RaceState } from '@iracing-engineer/types';
+import type { CameraCar, CameraClientState, CameraGroup, CameraPanelState, RaceState } from '@iracing-engineer/types';
+import { batch, signal, useComputed, useSignal, type ReadonlySignal, type Signal } from '@preact/signals';
 import { Settings, X } from 'lucide-preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { useCameraSwitch } from '@/services/camera.service';
 import { cn } from '@/utilities/cn';
 import {
@@ -23,19 +24,23 @@ import { UNKNOWN } from './driver-view.utils';
 interface CameraDrawerProps {
   open: boolean;
   onClose: () => void;
-  race: RaceState | null;
-  camera: CameraPanelState | null;
+  race: ReadonlySignal<RaceState | null>;
+  camera: ReadonlySignal<CameraPanelState | null>;
 }
 
 const INPUT =
   'w-full rounded-theme border border-border bg-surface-alt px-2 py-1 text-sm text-text focus-visible:outline-1 focus-visible:outline-brand-500';
 const KEY = 'ht-navkey cursor-pointer px-2.5 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-50';
 
+/** Switches `carNumber` to `group` (the selected group when omitted); `control` names the button pressed. */
+type SwitchCar = (control: string, carNumber: string, group?: number) => void;
+
 /** Switches the game camera and shows the stream, beside the Spotter view (Docs/Specs/race-control-camera-drawer.md). */
 export function CameraDrawer({ open, onClose, race, camera }: CameraDrawerProps) {
-  const [prefs, setPrefs] = useState<CameraPrefs>(() => readCameraPrefs());
-  const [query, setQuery] = useState('');
-  const [pressed, setPressed] = useState<string | null>(null);
+  // Storage is read once; the prefs, search and last outcome outlive closing the drawer.
+  const prefs = useMemo(() => signal<CameraPrefs>(readCameraPrefs()), []);
+  const query = useSignal('');
+  const pressed = useSignal<string | null>(null);
   const { pending, result, switchTo } = useCameraSwitch();
   const closeButton = useRef<HTMLButtonElement>(null);
 
@@ -49,44 +54,52 @@ export function CameraDrawer({ open, onClose, race, camera }: CameraDrawerProps)
     return () => document.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
-  if (!open) return null;
+  const clients = useComputed(() => camera.value?.clients ?? []);
+  const groups = useComputed(() => camera.value?.groups ?? []);
+  const cars = useComputed(() => camera.value?.cars ?? []);
+  const target = useComputed(() => pickClient(clients.value, prefs.value.clientId));
+  const name = useComputed(() => (target.value ? clientName(target.value.clientId, clients.value.length) : 'Racing PC'));
+  const current = useComputed(() => target.value?.current ?? null);
+  const group = useComputed(() => selectedGroup(current.value, prefs.value.recentGroups, groups.value));
+  const carNow = useComputed(() => current.value?.carNumber ?? null);
+  const canSwitch = useComputed(
+    () => Boolean(camera.value?.available && target.value?.available) && pending.value === null && group.value !== null,
+  );
+  const state = useComputed(() => {
+    const t = target.value;
+    return t ? (t.available ? 'Ready' : (t.reason ?? 'Unavailable')) : 'Not connected';
+  });
+  const stateClass = useComputed(() => (target.value?.available ? 'text-brand-500' : 'text-danger-500'));
+  const inCar = useComputed(() => (target.value?.inCar ? ' · driver in the car' : ''));
+  const showing = useComputed(() => nowShowing(current.value, cars.value));
+  const status = useComputed(() => {
+    const t = target.value;
+    if (!t) return { text: 'No racing client connected', tone: 'bad' as const };
+    if (!t.available) return { text: t.reason ?? `${name.value} can't take a command`, tone: 'bad' as const };
+    if (!camera.value?.available) return { text: camera.value?.reason ?? 'Camera unavailable', tone: 'bad' as const };
+    return result.value ? outcomeLine(result.value, name.value, cars.value, groups.value) : null;
+  });
 
   const save = <K extends keyof CameraPrefs>(key: K, value: CameraPrefs[K]) => {
-    setPrefs((p) => ({ ...p, [key]: value }));
+    prefs.value = { ...prefs.peek(), [key]: value };
     writeCameraPref(key, value);
   };
 
-  const clients = camera?.clients ?? [];
-  const groups = camera?.groups ?? [];
-  const cars = camera?.cars ?? [];
-  const target = pickClient(clients, prefs.clientId);
-  const name = target ? clientName(target.clientId, clients.length) : 'Racing PC';
-  const current = target?.current ?? null;
-  const group = selectedGroup(current, prefs.recentGroups, groups);
-  const canSwitch = Boolean(camera?.available && target?.available) && pending === null && group !== null;
-
-  const switchCar = async (control: string, carNumber: string, toGroup: number | null = group) => {
-    if (!target || toGroup === null) return;
-    setPressed(control);
-    const outcome = await switchTo({ targetClientId: target.clientId, carNumber, group: toGroup });
-    setPressed(null);
-    if (outcome.kind === 'result' && outcome.result.outcome === 'applied') {
-      setPrefs((p) => {
-        const recentGroups = pushRecent(p.recentGroups, toGroup, groups);
-        writeCameraPref('recentGroups', recentGroups);
-        return { ...p, recentGroups };
-      });
-    }
+  const switchCar: SwitchCar = async (control, carNumber, toGroup = group.peek() ?? undefined) => {
+    const t = target.peek();
+    if (!t || toGroup === undefined) return;
+    pressed.value = control;
+    const outcome = await switchTo({ targetClientId: t.clientId, carNumber, group: toGroup });
+    const applied = outcome.kind === 'result' && outcome.result.outcome === 'applied';
+    const recentGroups = applied ? pushRecent(prefs.peek().recentGroups, toGroup, groups.peek()) : null;
+    batch(() => {
+      pressed.value = null;
+      if (recentGroups) prefs.value = { ...prefs.peek(), recentGroups };
+    });
+    if (recentGroups) writeCameraPref('recentGroups', recentGroups);
   };
-  const label = (control: string, text: string) => (pressed === control ? 'Switching…' : text);
 
-  let status: { text: string; tone: 'good' | 'bad' } | null = null;
-  if (!target) status = { text: 'No racing client connected', tone: 'bad' };
-  else if (!target.available) status = { text: target.reason ?? `${name} can't take a command`, tone: 'bad' };
-  else if (!camera?.available) status = { text: camera?.reason ?? 'Camera unavailable', tone: 'bad' };
-  else if (result) status = outcomeLine(result, name, cars, groups);
-
-  const groupNow = current?.carNumber ?? null;
+  if (!open) return null;
 
   return (
     <section
@@ -100,11 +113,8 @@ export function CameraDrawer({ open, onClose, race, camera }: CameraDrawerProps)
         <div class="min-w-0">
           <h2 class="ht-plate-title">Camera</h2>
           <p class="mt-1 mb-0 text-sm">
-            {name} ·{' '}
-            <span class={target?.available ? 'text-brand-500' : 'text-danger-500'}>
-              {target ? (target.available ? 'Ready' : (target.reason ?? 'Unavailable')) : 'Not connected'}
-            </span>
-            {target?.inCar && <span class="text-text-muted"> · driver in the car</span>}
+            {name} · <span class={stateClass}>{state}</span>
+            <span class="text-text-muted">{inCar}</span>
           </p>
         </div>
         <button
@@ -118,123 +128,201 @@ export function CameraDrawer({ open, onClose, race, camera }: CameraDrawerProps)
         </button>
       </div>
 
-      {clients.length > 1 && (
-        <label class="flex items-center gap-2 text-xs font-semibold tracking-widest text-text-muted uppercase">
-          Client
-          <select
-            class={INPUT}
-            value={target?.clientId}
-            onChange={(e) => save('clientId', e.currentTarget.value)}
-          >
-            {clients.map((c) => (
-              <option key={c.clientId} value={c.clientId}>
-                {clientName(c.clientId, clients.length)}
-                {c.available ? '' : ' (unavailable)'}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+      <ClientPicker clients={clients} target={target} onPick={(id) => save('clientId', id)} />
 
-      <Stream url={prefs.streamUrl} onSave={(url) => save('streamUrl', url)} />
+      <Stream prefs={prefs} onSave={(url) => save('streamUrl', url)} />
 
       <p class="m-0 text-sm">
         <span class="text-text-muted">Now showing </span>
-        <span class="font-semibold">{nowShowing(current, cars)}</span>
+        <span class="font-semibold">{showing}</span>
       </p>
 
-      <div role="group" aria-label="Quick targets" class="flex flex-wrap gap-2">
-        {quickTargets(race, cars).map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            title={t.title ?? undefined}
-            class={cn(KEY, t.id === 'trouble' && 'text-danger-500')}
-            disabled={!canSwitch || t.carNumber === null}
-            onClick={() => t.carNumber && void switchCar(t.id, t.carNumber)}
-          >
-            {label(t.id, t.label)}
-          </button>
-        ))}
-      </div>
-
-      <div role="group" aria-label="Camera groups" class="flex flex-wrap items-center gap-2">
-        {recentChips(prefs.recentGroups, groups).map((g) => (
-          <button
-            key={g.group_num}
-            type="button"
-            class={KEY}
-            aria-pressed={g.group_num === group}
-            disabled={!canSwitch || groupNow === null}
-            onClick={() => groupNow && void switchCar(`group-${g.group_num}`, groupNow, g.group_num)}
-          >
-            {label(`group-${g.group_num}`, g.group_name)}
-          </button>
-        ))}
-        <select
-          aria-label="All camera groups"
-          class={cn(INPUT, 'w-auto')}
-          value={group ?? ''}
-          disabled={!canSwitch || groupNow === null}
-          onChange={(e) => groupNow && void switchCar('group-all', groupNow, Number(e.currentTarget.value))}
-        >
-          {groups.length === 0 && <option value="">No camera groups</option>}
-          {groups.map((g) => (
-            <option key={g.group_num} value={g.group_num}>
-              {g.group_name}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div class="flex min-h-0 flex-col gap-2">
-        <input
-          type="search"
-          aria-label="Find a car"
-          placeholder="Find a car: number or name"
-          class={INPUT}
-          value={query}
-          onInput={(e) => setQuery(e.currentTarget.value)}
-        />
-        <ul aria-label="Cars" class="m-0 max-h-72 list-none overflow-y-auto p-0">
-          {filterCars(cars, query).map((car) => (
-            <li key={car.carIdx} class="border-b border-border-lo">
-              <button
-                type="button"
-                class="flex w-full cursor-pointer items-baseline gap-3 px-2 py-1.5 text-left text-sm hover:bg-surface-alt disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={!canSwitch}
-                onClick={() => void switchCar(`car-${car.carIdx}`, car.carNumber)}
-              >
-                <span class="w-8 text-text-muted">{car.position ? `P${car.position}` : UNKNOWN}</span>
-                <span class="font-semibold">#{car.carNumber}</span>
-                <span class={cn('truncate', !car.isPlayer && 'text-text-muted', car.isPlayer && 'text-brand-500')}>
-                  {pressed === `car-${car.carIdx}` ? 'Switching…' : car.isPlayer ? 'Us' : car.driverName}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      {status && (
-        <p
-          role="status"
-          data-tone={status.tone}
-          class={cn('m-0 text-sm', status.tone === 'good' ? 'text-brand-500' : 'text-danger-500')}
-        >
-          {status.text}
-        </p>
-      )}
+      <QuickTargets race={race} cars={cars} canSwitch={canSwitch} pressed={pressed} onSwitch={switchCar} />
+      <Groups
+        prefs={prefs}
+        groups={groups}
+        group={group}
+        carNow={carNow}
+        canSwitch={canSwitch}
+        pressed={pressed}
+        onSwitch={switchCar}
+      />
+      <Cars cars={cars} query={query} canSwitch={canSwitch} pressed={pressed} onSwitch={switchCar} />
+      <StatusLine status={status} />
     </section>
   );
 }
 
-/** The optional stream: any http(s) page in a frame, kept in this browser. */
-function Stream({ url, onSave }: { url: string | null; onSave: (url: string | null) => void }) {
-  const [editing, setEditing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+const label = (pressed: ReadonlySignal<string | null>, control: string, text: string) =>
+  pressed.value === control ? 'Switching…' : text;
 
-  if (!editing && url) {
+function ClientPicker({
+  clients,
+  target,
+  onPick,
+}: {
+  clients: ReadonlySignal<CameraClientState[]>;
+  target: ReadonlySignal<CameraClientState | null>;
+  onPick: (clientId: string) => void;
+}) {
+  const list = clients.value;
+  if (list.length <= 1) return null;
+  return (
+    <label class="flex items-center gap-2 text-xs font-semibold tracking-widest text-text-muted uppercase">
+      Client
+      <select class={INPUT} value={target.value?.clientId} onChange={(e) => onPick(e.currentTarget.value)}>
+        {list.map((c) => (
+          <option key={c.clientId} value={c.clientId}>
+            {clientName(c.clientId, list.length)}
+            {c.available ? '' : ' (unavailable)'}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+interface SwitchProps {
+  canSwitch: ReadonlySignal<boolean>;
+  pressed: ReadonlySignal<string | null>;
+  onSwitch: SwitchCar;
+}
+
+function QuickTargets({
+  race,
+  cars,
+  canSwitch,
+  pressed,
+  onSwitch,
+}: SwitchProps & { race: ReadonlySignal<RaceState | null>; cars: ReadonlySignal<CameraCar[]> }) {
+  return (
+    <div role="group" aria-label="Quick targets" class="flex flex-wrap gap-2">
+      {quickTargets(race.value, cars.value).map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          title={t.title ?? undefined}
+          class={cn(KEY, t.id === 'trouble' && 'text-danger-500')}
+          disabled={!canSwitch.value || t.carNumber === null}
+          onClick={() => t.carNumber && onSwitch(t.id, t.carNumber)}
+        >
+          {label(pressed, t.id, t.label)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Groups({
+  prefs,
+  groups,
+  group,
+  carNow,
+  canSwitch,
+  pressed,
+  onSwitch,
+}: SwitchProps & {
+  prefs: ReadonlySignal<CameraPrefs>;
+  groups: ReadonlySignal<CameraGroup[]>;
+  group: ReadonlySignal<number | null>;
+  carNow: ReadonlySignal<string | null>;
+}) {
+  const car = carNow.value;
+  const disabled = !canSwitch.value || car === null;
+  return (
+    <div role="group" aria-label="Camera groups" class="flex flex-wrap items-center gap-2">
+      {recentChips(prefs.value.recentGroups, groups.value).map((g) => (
+        <button
+          key={g.group_num}
+          type="button"
+          class={KEY}
+          aria-pressed={g.group_num === group.value}
+          disabled={disabled}
+          onClick={() => car && onSwitch(`group-${g.group_num}`, car, g.group_num)}
+        >
+          {label(pressed, `group-${g.group_num}`, g.group_name)}
+        </button>
+      ))}
+      <select
+        aria-label="All camera groups"
+        class={cn(INPUT, 'w-auto')}
+        value={group.value ?? ''}
+        disabled={disabled}
+        onChange={(e) => car && onSwitch('group-all', car, Number(e.currentTarget.value))}
+      >
+        {groups.value.length === 0 && <option value="">No camera groups</option>}
+        {groups.value.map((g) => (
+          <option key={g.group_num} value={g.group_num}>
+            {g.group_name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function Cars({
+  cars,
+  query,
+  canSwitch,
+  pressed,
+  onSwitch,
+}: SwitchProps & { cars: ReadonlySignal<CameraCar[]>; query: Signal<string> }) {
+  return (
+    <div class="flex min-h-0 flex-col gap-2">
+      <input
+        type="search"
+        aria-label="Find a car"
+        placeholder="Find a car: number or name"
+        class={INPUT}
+        value={query}
+        onInput={(e) => {
+          query.value = e.currentTarget.value;
+        }}
+      />
+      <ul aria-label="Cars" class="m-0 max-h-72 list-none overflow-y-auto p-0">
+        {filterCars(cars.value, query.value).map((car) => (
+          <li key={car.carIdx} class="border-b border-border-lo">
+            <button
+              type="button"
+              class="flex w-full cursor-pointer items-baseline gap-3 px-2 py-1.5 text-left text-sm hover:bg-surface-alt disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={!canSwitch.value}
+              onClick={() => onSwitch(`car-${car.carIdx}`, car.carNumber)}
+            >
+              <span class="w-8 text-text-muted">{car.position ? `P${car.position}` : UNKNOWN}</span>
+              <span class="font-semibold">#{car.carNumber}</span>
+              <span class={cn('truncate', !car.isPlayer && 'text-text-muted', car.isPlayer && 'text-brand-500')}>
+                {label(pressed, `car-${car.carIdx}`, car.isPlayer ? 'Us' : car.driverName)}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function StatusLine({ status }: { status: ReadonlySignal<{ text: string; tone: 'good' | 'bad' } | null> }) {
+  const shown = useComputed(() => status.value !== null);
+  const text = useComputed(() => status.value?.text ?? '');
+  const tone = useComputed(() => status.value?.tone);
+  const toneClass = useComputed(() => cn('m-0 text-sm', tone.value === 'good' ? 'text-brand-500' : 'text-danger-500'));
+  if (!shown.value) return null;
+  return (
+    <p role="status" data-tone={tone} class={toneClass}>
+      {text}
+    </p>
+  );
+}
+
+/** The optional stream: any http(s) page in a frame, kept in this browser. */
+function Stream({ prefs, onSave }: { prefs: ReadonlySignal<CameraPrefs>; onSave: (url: string | null) => void }) {
+  const streamUrl = useComputed(() => prefs.value.streamUrl);
+  const editing = useSignal(false);
+  const error = useSignal<string | null>(null);
+  const url = streamUrl.value;
+
+  if (!editing.value && url) {
     return (
       <div class="flex flex-col gap-1">
         <div class="relative aspect-video overflow-hidden rounded-theme-sm bg-void">
@@ -250,7 +338,9 @@ function Stream({ url, onSave }: { url: string | null; onSave: (url: string | nu
           type="button"
           aria-label="Stream settings"
           class="flex cursor-pointer items-center gap-1 self-end text-xs text-text-muted hover:text-text"
-          onClick={() => setEditing(true)}
+          onClick={() => {
+            editing.value = true;
+          }}
         >
           <Settings size={14} aria-hidden="true" /> Stream
         </button>
@@ -258,9 +348,11 @@ function Stream({ url, onSave }: { url: string | null; onSave: (url: string | nu
     );
   }
 
-  if (!editing) {
+  if (!editing.value) {
     return (
-      <button type="button" class={cn(KEY, 'self-start')} onClick={() => setEditing(true)}>
+      <button type="button" class={cn(KEY, 'self-start')} onClick={() => {
+            editing.value = true;
+          }}>
         Set up a stream
       </button>
     );
@@ -275,9 +367,14 @@ function Stream({ url, onSave }: { url: string | null; onSave: (url: string | nu
         // Read the field itself: a submit can follow the last keystroke before state catches up.
         const field = e.currentTarget.elements.namedItem('stream-url');
         const value = field instanceof HTMLInputElement ? field.value.trim() : '';
-        if (!isStreamUrl(value)) return setError('Enter an http or https URL');
-        setError(null);
-        setEditing(false);
+        if (!isStreamUrl(value)) {
+          error.value = 'Enter an http or https URL';
+          return;
+        }
+        batch(() => {
+          error.value = null;
+          editing.value = false;
+        });
         onSave(value);
       }}
     >
@@ -289,7 +386,7 @@ function Stream({ url, onSave }: { url: string | null; onSave: (url: string | nu
         defaultValue={url ?? ''}
         class={INPUT}
       />
-      {error && <p class="m-0 text-xs text-danger-500">{error}</p>}
+      {error.value && <p class="m-0 text-xs text-danger-500">{error}</p>}
       <p class="m-0 text-xs text-text-muted">
         Any page that plays the stream, shown in a frame and kept in this browser. Some sites refuse to be framed; a
         Twitch embed needs <code>parent={location.hostname}</code>.
@@ -303,14 +400,20 @@ function Stream({ url, onSave }: { url: string | null; onSave: (url: string | nu
             type="button"
             class={KEY}
             onClick={() => {
-              setEditing(false);
+              editing.value = false;
               onSave(null);
             }}
           >
             Remove
           </button>
         )}
-        <button type="button" class={KEY} onClick={() => setEditing(false)}>
+        <button
+          type="button"
+          class={KEY}
+          onClick={() => {
+            editing.value = false;
+          }}
+        >
           Cancel
         </button>
       </div>

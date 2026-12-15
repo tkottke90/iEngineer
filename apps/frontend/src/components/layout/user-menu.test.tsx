@@ -1,13 +1,15 @@
+import type { Signal } from '@preact/signals';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { User } from '@/models/user.model';
 
-const current = { user: null as User | null };
-vi.mock('@/services/user.service', () => ({
-  LOGOUT_URL: '/api/v1/auth/logout',
-  useCurrentUser: () => current.user,
-}));
+const current = vi.hoisted(() => ({ user: null as unknown as Signal<User | null> }));
+vi.mock('@/services/user.service', async () => {
+  const { signal } = await import('@preact/signals');
+  current.user = signal<User | null>(null);
+  return { LOGOUT_URL: '/api/v1/auth/logout', useCurrentUser: () => current.user };
+});
 
 const { UserMenu } = await import('./user-menu');
 
@@ -16,7 +18,7 @@ describe('UserMenu', () => {
 
   afterEach(() => {
     render(null, host);
-    current.user = null;
+    current.user.value = null;
   });
 
   function mount() {
@@ -24,7 +26,7 @@ describe('UserMenu', () => {
   }
 
   it('shows the avatar and short name of the signed-in user', () => {
-    current.user = new User({ sub: 's', displayName: 'Thomas Kottke', email: 't@example.com' });
+    current.user.value = new User({ sub: 's', displayName: 'Thomas Kottke', email: 't@example.com' });
     mount();
     const button = host.querySelector('button')!;
     expect(button.querySelector('.ht-avatar')?.textContent).toBe('T');
@@ -34,11 +36,11 @@ describe('UserMenu', () => {
   });
 
   it("shows the user's iRacing ID, or - when none is configured", () => {
-    current.user = new User({ sub: 's', displayName: 'Thomas Kottke', email: null, iracingId: '123456' });
+    current.user.value = new User({ sub: 's', displayName: 'Thomas Kottke', email: null, iracingId: '123456' });
     mount();
     expect(host.querySelector('#user-menu')?.textContent).toContain('iRacing ID123456');
 
-    current.user = new User({ sub: 's', displayName: 'Thomas Kottke', email: null, iracingId: null });
+    current.user.value = new User({ sub: 's', displayName: 'Thomas Kottke', email: null, iracingId: null });
     mount();
     expect(host.querySelector('#user-menu')?.textContent).toContain('iRacing ID-');
   });

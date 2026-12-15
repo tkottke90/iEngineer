@@ -1,4 +1,5 @@
 import type { CarState, HeroState, LapRecord, RaceState, StrategySnapshot } from '@iracing-engineer/types';
+import { signal } from '@preact/signals';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -52,7 +53,8 @@ describe('PitPlan', () => {
     localStorage.clear();
   });
 
-  const mount = (race: RaceState | null, s: StrategySnapshot | null) => act(() => render(<PitPlan race={race} strategy={s} />, host));
+  const mount = (race: RaceState | null, s: StrategySnapshot | null) =>
+    act(() => render(<PitPlan race={signal(race)} strategy={signal(s)} />, host));
   const text = () => host.textContent ?? '';
   const button = (label: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === label)!;
 

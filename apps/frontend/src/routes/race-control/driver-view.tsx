@@ -1,6 +1,7 @@
 import type { DashboardDTO, HeroState, RaceState, StrategySnapshot } from '@iracing-engineer/types';
+import { useComputed, useSignal, type ReadonlySignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect } from 'preact/hooks';
 import type { LiveSnapshot } from '@/models/live-state.model';
 import { cn } from '@/utilities/cn';
 import { heroGaps, trend, TREND_CLASS, type HeroGap, type Side } from './battle.utils';
@@ -21,35 +22,45 @@ import {
 } from './driver-view.utils';
 
 interface DriverViewProps {
-  race: LiveSnapshot<RaceState>;
-  dashboard: LiveSnapshot<DashboardDTO>;
+  race: ReadonlySignal<LiveSnapshot<RaceState>>;
+  dashboard: ReadonlySignal<LiveSnapshot<DashboardDTO>>;
 }
+
+type Hero = ReadonlySignal<HeroState | null>;
+type Strategy = ReadonlySignal<StrategySnapshot | null>;
 
 /** Live, in-the-moment numbers for the driver, read at a glance: four large readouts, then the detail. */
 export function DriverView({ race, dashboard }: DriverViewProps) {
-  const hero = race.data?.hero ?? null;
+  const state = useComputed(() =>
+    race.value.data?.hero ? 'ready' : race.value.status === 'loading' ? 'connecting' : 'no-car',
+  );
 
-  if (!hero) {
-    return (
-      <Plate title="Driver">
-        <p class="mt-3 text-text-muted">
-          {race.status === 'loading'
-            ? 'Connecting to the server…'
-            : 'No car to show. Waiting for a racing client to publish telemetry.'}
-        </p>
-      </Plate>
-    );
-  }
+  if (state.value === 'ready') return <DriverPanels race={race} dashboard={dashboard} />;
+  return (
+    <Plate title="Driver">
+      <p class="mt-3 text-text-muted">
+        {state.value === 'connecting'
+          ? 'Connecting to the server…'
+          : 'No car to show. Waiting for a racing client to publish telemetry.'}
+      </p>
+    </Plate>
+  );
+}
 
-  const strategy = dashboard.data?.strategy ?? null;
+/** Renders once per car: each number below is bound to its own derived signal. */
+function DriverPanels({ race, dashboard }: DriverViewProps) {
+  const hero = useComputed(() => race.value.data?.hero ?? null);
+  const strategy = useComputed(() => dashboard.value.data?.strategy ?? null);
   // Readouts dim when either feed is in error or the telemetry has gone stale; the sub-header tag says why.
-  const dim = race.status === 'error' || dashboard.status === 'error' || Boolean(dashboard.data?.telemetry.stale);
+  const dim = useComputed(
+    () => race.value.status === 'error' || dashboard.value.status === 'error' || Boolean(dashboard.value.data?.telemetry.stale),
+  );
 
   return (
     <div class="flex flex-col gap-4 md:gap-6">
       <HeroRow hero={hero} strategy={strategy} dim={dim} />
       <div class="grid grid-cols-1 gap-4 md:grid-cols-3 md:gap-6">
-        <Gaps race={race.data!} />
+        <Gaps race={race} />
         <Inputs hero={hero} />
         <Stint hero={hero} strategy={strategy} />
       </div>
@@ -57,55 +68,71 @@ export function DriverView({ race, dashboard }: DriverViewProps) {
   );
 }
 
-function HeroRow({ hero, strategy, dim }: { hero: HeroState; strategy: StrategySnapshot | null; dim: boolean }) {
-  const fuel = strategy?.fuel.level ?? hero.fuelLevel;
-  const perLap = strategy?.fuel.perLapAverage ?? null;
-  const pit = pitIn(strategy);
-  const lap = hero.lapCompleted >= 0 ? hero.lapCompleted + 1 : null;
+/** A derived value of our car, or `fallback` in the moment the car is gone and the view has not yet switched. */
+function useHero<T>(hero: Hero, read: (h: HeroState) => T, fallback: T): ReadonlySignal<T> {
+  return useComputed(() => {
+    const h = hero.value;
+    return h ? read(h) : fallback;
+  });
+}
+
+export function HeroRow({ hero, strategy, dim }: { hero: Hero; strategy: Strategy; dim: ReadonlySignal<boolean> }) {
+  const position = useHero(hero, (h) => formatPosition(h.position), UNKNOWN);
+  const classPosition = useHero(hero, (h) => `Class ${formatPosition(h.classPosition)}`, '');
+  const delta = useHero(hero, (h) => formatDelta(h.lapDeltaToBest), UNKNOWN);
+  const toneOfDelta = useHero(hero, (h) => deltaTone(h.lapDeltaToBest), undefined);
+  const lap = useHero(hero, (h) => `Lap ${h.lapCompleted >= 0 ? h.lapCompleted + 1 : UNKNOWN}`, '');
+  const fuel = useComputed(() => {
+    const level = strategy.value?.fuel.level ?? hero.value?.fuelLevel ?? null;
+    return level === null ? UNKNOWN : level.toFixed(1);
+  });
+  const perLap = useComputed(() => {
+    const avg = strategy.value?.fuel.perLapAverage ?? null;
+    return `L${avg === null ? '' : ` · ${avg.toFixed(2)}/lap`}`;
+  });
+  const pitValue = useComputed(() => pitIn(strategy.value).value);
+  const pitTone = useComputed(() => pitIn(strategy.value).tone ?? undefined);
+  const pitUnit = useComputed(() => pitIn(strategy.value).unit);
 
   return (
     <div class="grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-6">
-      <Readout label="Position" value={formatPosition(hero.position)} dim={dim}>
-        Class {formatPosition(hero.classPosition)}
-      </Readout>
-      <Readout label="Delta" value={formatDelta(hero.lapDeltaToBest)} tone={deltaTone(hero.lapDeltaToBest)} dim={dim}>
-        Lap {lap ?? UNKNOWN}
-      </Readout>
-      <Readout label="Fuel" value={fuel === null ? UNKNOWN : fuel.toFixed(1)} dim={dim}>
-        L{perLap === null ? '' : ` · ${perLap.toFixed(2)}/lap`}
-      </Readout>
-      <Readout label="Pit in" value={pit.value} tone={pit.tone ?? undefined} dim={dim}>
-        {pit.unit}
-      </Readout>
+      <Readout label="Position" value={position} dim={dim} sub={classPosition} />
+      <Readout label="Delta" value={delta} tone={toneOfDelta} dim={dim} sub={lap} />
+      <Readout label="Fuel" value={fuel} dim={dim} sub={perLap} />
+      <Readout label="Pit in" value={pitValue} tone={pitTone} dim={dim} sub={pitUnit} />
     </div>
   );
 }
 
-function Readout({
+export function Readout({
   label,
   value,
   tone,
   dim,
-  children,
+  sub,
 }: {
   label: string;
-  value: string;
-  tone?: Tone;
-  dim: boolean;
-  children: ComponentChildren;
+  value: ReadonlySignal<string>;
+  tone?: ReadonlySignal<Tone | undefined>;
+  dim: ReadonlySignal<boolean>;
+  sub: ReadonlySignal<string>;
 }) {
+  const dataTone = useComputed(() => (dim.value ? 'dim' : tone?.value));
   return (
     <section aria-label={label} class="ht-plate flex flex-col gap-2 px-4 py-4 md:px-5">
       <h2 class="ht-plate-title">{label}</h2>
-      <p class="ht-readout m-0" data-tone={dim ? 'dim' : tone}>
+      <p class="ht-readout m-0" data-tone={dataTone}>
         {value}
       </p>
-      <p class="m-0 text-xs font-semibold tracking-widest text-text-muted uppercase">{children}</p>
+      <p class="m-0 text-xs font-semibold tracking-widest text-text-muted uppercase">{sub}</p>
     </section>
   );
 }
 
-function Gaps({ race }: { race: RaceState }) {
+/** A list: re-renders with each race push, on its own. */
+export function Gaps({ race: snapshot }: { race: ReadonlySignal<LiveSnapshot<RaceState>> }) {
+  const race = snapshot.value.data;
+  if (!race) return null;
   const { ahead, behind } = classNeighbours(race);
   const measured = heroGaps(race);
   return (
@@ -144,21 +171,24 @@ function GapRow({ side, neighbour, measured }: { side: Side; neighbour: Neighbou
   );
 }
 
-function Inputs({ hero }: { hero: HeroState }) {
-  const speed = kph(hero.speed);
+function Inputs({ hero }: { hero: Hero }) {
+  const gear = useHero(hero, (h) => gearLabel(h.gear), UNKNOWN);
+  const speed = useHero(hero, (h) => String(kph(h.speed) ?? UNKNOWN), UNKNOWN);
+  const throttle = useHero(hero, (h) => h.throttle, null);
+  const brake = useHero(hero, (h) => h.brake, null);
   return (
     <Plate title="Inputs">
       <div class="mt-3 flex items-end gap-6">
         <div class="flex h-24 items-end gap-2">
-          <Bar label="Throttle" value={hero.throttle} class="bg-brand-500" />
-          <Bar label="Brake" value={hero.brake} class="bg-danger-500" />
+          <Bar label="Throttle" value={throttle} class="bg-brand-500" />
+          <Bar label="Brake" value={brake} class="bg-danger-500" />
         </div>
         <div>
-          <p class="m-0 text-5xl leading-none font-bold">{gearLabel(hero.gear)}</p>
+          <p class="m-0 text-5xl leading-none font-bold">{gear}</p>
           <p class="m-0 mt-1 text-xs font-semibold tracking-widest text-text-muted uppercase">Gear</p>
         </div>
         <div>
-          <p class="m-0 text-3xl leading-none font-bold tabular-nums">{speed ?? UNKNOWN}</p>
+          <p class="m-0 text-3xl leading-none font-bold tabular-nums">{speed}</p>
           <p class="m-0 mt-1 text-xs font-semibold tracking-widest text-text-muted uppercase">km/h</p>
         </div>
       </div>
@@ -166,59 +196,71 @@ function Inputs({ hero }: { hero: HeroState }) {
   );
 }
 
-function Bar({ label, value, class: fill }: { label: string; value: number | null; class: string }) {
-  const pct = value === null ? 0 : Math.round(Math.min(1, Math.max(0, value)) * 100);
+function Bar({ label, value, class: fill }: { label: string; value: ReadonlySignal<number | null>; class: string }) {
+  const pct = useComputed(() => (value.value === null ? 0 : Math.round(Math.min(1, Math.max(0, value.value)) * 100)));
+  const now = useComputed(() => (value.value === null ? undefined : pct.value));
+  const height = useComputed(() => `height: ${pct.value}%`);
   return (
     <div
       role="meter"
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={value === null ? undefined : pct}
+      aria-valuenow={now}
       class="relative h-full w-5 overflow-hidden rounded-theme-sm bg-surface-alt"
     >
-      <span class={cn('absolute inset-x-0 bottom-0', fill)} style={{ height: `${pct}%` }} />
+      <span class={cn('absolute inset-x-0 bottom-0', fill)} style={height} />
     </div>
   );
 }
 
-function Stint({ hero, strategy }: { hero: HeroState; strategy: StrategySnapshot | null }) {
-  const progress = stintProgress(hero, strategy);
-  const inCar = useElapsedSince(hero.stintStartedAt);
+function Stint({ hero, strategy }: { hero: Hero; strategy: Strategy }) {
+  const progress = useComputed(() => (hero.value ? stintProgress(hero.value, strategy.value) : null));
+  const title = useHero(hero, (h) => (h.stintNo === null ? 'Stint' : `Stint ${h.stintNo}`), 'Stint');
+  const inCar = useElapsedSince(useHero(hero, (h) => h.stintStartedAt, null));
+  const total = useComputed(() => progress.value?.total ?? undefined);
+  const done = useComputed(() => progress.value?.done ?? undefined);
+  const width = useComputed(() => `width: ${Math.round((progress.value?.fraction ?? 0) * 100)}%`);
+  const summary = useComputed(() => {
+    const p = progress.value;
+    const h = hero.value;
+    return (
+      `Lap ${p?.done ?? UNKNOWN} of ${p?.total == null ? UNKNOWN : `~${p.total}`} · ` +
+      `Last ${formatLapTime(h?.lastLapTime ?? null)} · Best ${formatLapTime(h?.bestLapTime ?? null)}`
+    );
+  });
   return (
-    <Plate title={hero.stintNo === null ? 'Stint' : `Stint ${hero.stintNo}`}>
-      <p class="mt-3 mb-0 text-3xl leading-none font-bold tabular-nums">{formatElapsed(inCar)}</p>
+    <Plate title={title}>
+      <p class="mt-3 mb-0 text-3xl leading-none font-bold tabular-nums">{inCar}</p>
       <p class="m-0 mt-1 text-xs font-semibold tracking-widest text-text-muted uppercase">In the car</p>
       <div
         role="meter"
         aria-label="Stint progress"
         aria-valuemin={0}
-        aria-valuemax={progress.total ?? undefined}
-        aria-valuenow={progress.done ?? undefined}
+        aria-valuemax={total}
+        aria-valuenow={done}
         class="mt-4 h-3 overflow-hidden rounded-theme-sm bg-surface-alt"
       >
-        <span class="block h-full bg-brand-500" style={{ width: `${Math.round((progress.fraction ?? 0) * 100)}%` }} />
+        <span class="block h-full bg-brand-500" style={width} />
       </div>
-      <p class="m-0 mt-2 text-sm text-text-muted">
-        Lap {progress.done ?? UNKNOWN} of {progress.total === null ? UNKNOWN : `~${progress.total}`} · Last{' '}
-        {formatLapTime(hero.lastLapTime)} · Best {formatLapTime(hero.bestLapTime)}
-      </p>
+      <p class="m-0 mt-2 text-sm text-text-muted">{summary}</p>
     </Plate>
   );
 }
 
-/** Milliseconds since `start`, ticking each second; null without a start. */
-function useElapsedSince(start: number | null): number | null {
-  const [now, setNow] = useState(() => Date.now());
+/** Time since `start`, as text, ticking each second; a dash without a start. */
+function useElapsedSince(start: ReadonlySignal<number | null>): ReadonlySignal<string> {
+  const now = useSignal(Date.now());
   useEffect(() => {
-    if (start === null) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const timer = setInterval(() => {
+      now.value = Date.now();
+    }, 1000);
     return () => clearInterval(timer);
-  }, [start]);
-  return start === null ? null : Math.max(0, now - start);
+  }, [now]);
+  return useComputed(() => formatElapsed(start.value === null ? null : Math.max(0, now.value - start.value)));
 }
 
-function Plate({ title, children }: { title: string; children: ComponentChildren }) {
+function Plate({ title, children }: { title: string | ReadonlySignal<string>; children: ComponentChildren }) {
   return (
     <section aria-label={title} class="ht-plate">
       <h2 class="ht-plate-title">{title}</h2>

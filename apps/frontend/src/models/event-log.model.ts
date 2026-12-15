@@ -1,4 +1,5 @@
 import type { RaceEvent } from '@iracing-engineer/types';
+import { signal, type ReadonlySignal } from '@preact/signals';
 
 /** The most events the feed keeps in memory. */
 const CAP = 300;
@@ -21,10 +22,9 @@ function sameEvent(a: RaceEvent, b: RaceEvent): boolean {
 
 /** The current session's race events as the browser knows them, newest first. Each change replaces the snapshot. */
 export class EventLog {
-  #snapshot: EventLogSnapshot = { sessionId: null, events: [] };
-  readonly #listeners = new Set<() => void>();
+  readonly #snapshot = signal<EventLogSnapshot>({ sessionId: null, events: [] });
 
-  get snapshot(): EventLogSnapshot {
+  get snapshot(): ReadonlySignal<EventLogSnapshot> {
     return this.#snapshot;
   }
 
@@ -35,19 +35,13 @@ export class EventLog {
 
   /** One new event. An event from another session starts that session's log. */
   add(event: RaceEvent): void {
-    const { sessionId, events } = this.#snapshot;
+    const { sessionId, events } = this.#snapshot.peek();
     if (event.sessionId !== sessionId) return this.#set({ sessionId: event.sessionId, events: [event] });
     if (events[0] && sameEvent(events[0], event)) return;
     this.#set({ sessionId, events: [event, ...events].slice(0, CAP) });
   }
 
-  subscribe(listener: () => void): () => void {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  }
-
   #set(snapshot: EventLogSnapshot): void {
-    this.#snapshot = snapshot;
-    for (const listener of this.#listeners) listener();
+    this.#snapshot.value = snapshot;
   }
 }

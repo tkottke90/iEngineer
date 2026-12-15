@@ -1,3 +1,4 @@
+import { signal, type ReadonlySignal } from '@preact/signals';
 import { loginFailed, LOGIN_URL } from './api';
 
 export type SocketStatus = 'connecting' | 'open' | 'closed';
@@ -48,7 +49,7 @@ const browser: SocketDeps = {
  */
 export class SocketClient {
   #ws: SocketLike | null = null;
-  #status: SocketStatus = 'closed';
+  readonly #status = signal<SocketStatus>('closed');
   #attempt = 0;
   #retry: ReturnType<typeof setTimeout> | undefined;
   #signedOut = false;
@@ -59,6 +60,11 @@ export class SocketClient {
   constructor(private readonly deps: SocketDeps = browser) {}
 
   get status(): SocketStatus {
+    return this.#status.peek();
+  }
+
+  /** The status for rendering; `onStatus` is for code that acts on a change. */
+  get statusSignal(): ReadonlySignal<SocketStatus> {
     return this.#status;
   }
 
@@ -202,8 +208,8 @@ export class SocketClient {
   }
 
   #setStatus(status: SocketStatus) {
-    if (status === this.#status) return;
-    this.#status = status;
+    if (status === this.#status.peek()) return;
+    this.#status.value = status;
     for (const listener of this.#statusListeners) listener(status);
   }
 }

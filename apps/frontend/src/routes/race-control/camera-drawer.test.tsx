@@ -1,4 +1,5 @@
 import type { CameraPanelState, CameraSwitchRequest, CarState, HeroState, RaceState } from '@iracing-engineer/types';
+import { signal } from '@preact/signals';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,7 +7,7 @@ import type { CameraSwitch, CameraSwitchResult } from '@/services/camera.service
 import { CameraDrawer } from './camera-drawer';
 
 const cam = vi.hoisted(() => ({
-  state: { pending: null, result: null, switchTo: async () => ({ kind: 'no_reply' }) } as unknown as CameraSwitch,
+  state: null as unknown as CameraSwitch,
 }));
 vi.mock('@/services/camera.service', () => ({ useCameraSwitch: () => cam.state }));
 
@@ -61,7 +62,7 @@ describe('CameraDrawer', () => {
     document.body.appendChild(host);
     onClose = vi.fn<() => void>();
     switchTo = vi.fn<(r: CameraSwitchRequest) => Promise<CameraSwitchResult>>().mockResolvedValue({ kind: 'no_reply' });
-    cam.state = { pending: null, result: null, switchTo };
+    cam.state = { pending: signal(null), result: signal(null), switchTo };
   });
 
   afterEach(() => {
@@ -71,7 +72,7 @@ describe('CameraDrawer', () => {
   });
 
   const mount = (camera: CameraPanelState | null = panel(), open = true) =>
-    render(<CameraDrawer open={open} onClose={onClose} race={RACE} camera={camera} />, host);
+    render(<CameraDrawer open={open} onClose={onClose} race={signal(RACE)} camera={signal(camera)} />, host);
   const drawer = () => host.querySelector('[role="dialog"][aria-label="Camera"]');
   const button = (name: string) =>
     [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === name) as HTMLButtonElement | undefined;
@@ -117,7 +118,7 @@ describe('CameraDrawer', () => {
   });
 
   it('disables every switching control while a switch is in flight', () => {
-    cam.state = { pending: { carNumber: '12', group: 9 }, result: null, switchTo };
+    cam.state = { pending: signal({ targetClientId: 'rig-windows', carNumber: '12', group: 9 }), result: signal(null), switchTo };
     mount();
     expect(button('Us')?.disabled).toBe(true);
     expect((host.querySelector('ul[aria-label="Cars"] button') as HTMLButtonElement).disabled).toBe(true);
@@ -125,11 +126,11 @@ describe('CameraDrawer', () => {
 
   it('shows the outcome of the last switch', () => {
     cam.state = {
-      pending: null,
-      result: {
+      pending: signal(null),
+      result: signal<CameraSwitchResult | null>({
         kind: 'result',
         result: { id: 'c', targetClientId: 'rig-windows', outcome: 'driving', reason: null, carNumber: '12', group: 9, camera: 0, at: 1 },
-      },
+      }),
       switchTo,
     };
     mount();
@@ -164,10 +165,13 @@ describe('CameraDrawer', () => {
   });
 
   it('offers a client picker only with more than one client', () => {
-    mount();
+    const camera = signal<CameraPanelState | null>(panel());
+    act(() => render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host));
     expect(host.querySelector('select:not([aria-label])')).toBeNull();
     const second = { ...panel().clients[0], clientId: 'rig-team-b' };
-    mount(panel({ clients: [...panel().clients, second] }));
+    act(() => {
+      camera.value = panel({ clients: [...panel().clients, second] });
+    });
     expect([...host.querySelectorAll('option')].map((o) => o.textContent)).toContain('Racing PC rig-te');
   });
 

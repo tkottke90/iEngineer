@@ -1,5 +1,6 @@
 import type { CameraActionResult, CameraSwitchRequest } from '@iracing-engineer/types';
-import { useState } from 'preact/hooks';
+import { batch, signal, type ReadonlySignal } from '@preact/signals';
+import { useMemo } from 'preact/hooks';
 import { socket, type SocketClient } from './socket';
 
 /** A switch the server answered, or one that never got an answer. */
@@ -22,24 +23,31 @@ export async function requestSwitch(request: CameraSwitchRequest, client: Reques
 
 export interface CameraSwitch {
   /** The switch in flight, null when none. */
-  pending: CameraSwitchRequest | null;
+  pending: ReadonlySignal<CameraSwitchRequest | null>;
   /** The last switch's outcome, null before the first. */
-  result: CameraSwitchResult | null;
+  result: ReadonlySignal<CameraSwitchResult | null>;
   switchTo: (request: CameraSwitchRequest) => Promise<CameraSwitchResult>;
 }
 
 /** One camera switch at a time, with its outcome. */
-export function useCameraSwitch(client: Requester = socket): CameraSwitch {
-  const [pending, setPending] = useState<CameraSwitchRequest | null>(null);
-  const [result, setResult] = useState<CameraSwitchResult | null>(null);
-
-  const switchTo = async (request: CameraSwitchRequest) => {
-    setPending(request);
-    const outcome = await requestSwitch(request, client);
-    setPending(null);
-    setResult(outcome);
-    return outcome;
+export function createCameraSwitch(client: Requester = socket): CameraSwitch {
+  const pending = signal<CameraSwitchRequest | null>(null);
+  const result = signal<CameraSwitchResult | null>(null);
+  return {
+    pending,
+    result,
+    async switchTo(request) {
+      pending.value = request;
+      const outcome = await requestSwitch(request, client);
+      batch(() => {
+        pending.value = null;
+        result.value = outcome;
+      });
+      return outcome;
+    },
   };
+}
 
-  return { pending, result, switchTo };
+export function useCameraSwitch(client: Requester = socket): CameraSwitch {
+  return useMemo(() => createCameraSwitch(client), [client]);
 }

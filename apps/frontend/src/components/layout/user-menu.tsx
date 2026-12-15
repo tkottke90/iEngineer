@@ -9,7 +9,7 @@ const ITEM =
 
 /** The signed-in user's avatar; it opens a menu with Preferences and Log out. */
 export function UserMenu() {
-  const user = useCurrentUser();
+  const user = useCurrentUser().value;
   const menu = useRef<HTMLDivElement>(null);
   // Choosing Preferences while already on it would leave the menu open.
   const close = () => menu.current?.hidePopover();

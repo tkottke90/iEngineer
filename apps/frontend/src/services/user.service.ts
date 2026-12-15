@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'preact/hooks';
+import { signal, type ReadonlySignal } from '@preact/signals';
+import { useEffect } from 'preact/hooks';
 import { User } from '@/models/user.model';
 import { apiFetch } from './api';
 
@@ -26,22 +27,37 @@ export function createUserCache(load: () => Promise<User> = fetchCurrentUser): U
   };
 }
 
-const cache = createUserCache();
+export interface UserState {
+  /** The signed-in user, or null until they are known (or when the server cannot say who they are). */
+  user: ReadonlySignal<User | null>;
+  /** Asks once; after a failure the next call asks again. */
+  load(): void;
+}
 
-/** The signed-in user, or null until they are known (or when the server cannot say who they are). */
-export function useCurrentUser(): User | null {
-  const [user, setUser] = useState<User | null>(null);
+export function createUserState(cache: UserCache = createUserCache()): UserState {
+  const user = signal<User | null>(null);
+  let asked = false;
+  return {
+    user,
+    load() {
+      if (asked) return;
+      asked = true;
+      cache.get().then(
+        (u) => {
+          user.value = u;
+        },
+        () => {
+          asked = false;
+        },
+      );
+    },
+  };
+}
 
-  useEffect(() => {
-    let live = true;
-    cache.get().then(
-      (u) => live && setUser(u),
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, []);
+const userState = createUserState();
 
-  return user;
+/** The signed-in user, shared by every caller; null until they are known. */
+export function useCurrentUser(): ReadonlySignal<User | null> {
+  useEffect(() => userState.load(), []);
+  return userState.user;
 }

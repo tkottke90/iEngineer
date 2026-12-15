@@ -1,4 +1,5 @@
 import type { CarState, DashboardDTO, GapPair, HeroState, RaceEvent, RaceState } from '@iracing-engineer/types';
+import { signal, type Signal } from '@preact/signals';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,7 +11,10 @@ const feed = vi.hoisted(() => ({
   log: { sessionId: 's1' as string | null, events: [] as RaceEvent[] },
   connected: true,
 }));
-vi.mock('@/services/race-control.service', () => ({ useRaceEvents: () => feed }));
+vi.mock('@/services/race-control.service', async () => {
+  const { signal } = await import('@preact/signals');
+  return { useRaceEvents: () => ({ log: signal({ ...feed.log }), connected: signal(feed.connected) }) };
+});
 
 function raceEvent(type: string, payload: Record<string, unknown>, sessionTime: number): RaceEvent {
   return { type: type as RaceEvent['type'], sessionId: 's1', sessionTime, lapNumber: 21, lapDistPct: 0.5, payload };
@@ -76,12 +80,24 @@ describe('SpotterView', () => {
 
   afterEach(() => {
     render(null, host);
+    live = null;
     feed.log.events = [];
     feed.connected = true;
     localStorage.clear();
   });
 
-  const mount = (r: LiveSnapshot<RaceState>, d = DASHBOARD) => render(<SpotterView race={r} dashboard={d} />, host);
+  // One pair of signals per test, as in the app: a second mount is a push.
+  let live: { race: Signal<LiveSnapshot<RaceState>>; dashboard: Signal<LiveSnapshot<DashboardDTO>> } | null = null;
+  const mount = (r: LiveSnapshot<RaceState>, d = DASHBOARD) =>
+    act(() => {
+      if (live) {
+        live.race.value = r;
+        live.dashboard.value = d;
+        return;
+      }
+      live = { race: signal(r), dashboard: signal(d) };
+      render(<SpotterView race={live.race} dashboard={live.dashboard} />, host);
+    });
   const section = (label: string) => host.querySelector(`section[aria-label="${label}"]`);
 
   it('draws a dot for each car in the world, by kind', () => {

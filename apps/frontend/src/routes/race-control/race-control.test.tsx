@@ -17,11 +17,15 @@ vi.mock('@/components/layout/app-layout', () => ({
     </div>
   ),
 }));
-vi.mock('@/services/race-control.service', () => ({
-  useDashboard: () => ({ data: null, status: 'loading', error: null, receivedAt: null }),
-  useRaceState: () => ({ data: null, status: 'loading', error: null, receivedAt: null }),
-}));
-vi.mock('@/services/user.service', () => ({ useCurrentUser: () => null }));
+vi.mock('@/services/race-control.service', async () => {
+  const { signal } = await import('@preact/signals');
+  const loading = { data: null, status: 'loading', error: null, receivedAt: null };
+  return { useDashboard: () => signal(loading), useRaceState: () => signal(loading) };
+});
+vi.mock('@/services/user.service', async () => {
+  const { signal } = await import('@preact/signals');
+  return { useCurrentUser: () => signal(null) };
+});
 vi.mock('./driver-view', () => ({ DriverView: () => <p>driver view</p> }));
 vi.mock('./spotter-view', () => ({ SpotterView: () => <p>spotter view</p> }));
 vi.mock('./camera-drawer', () => ({
