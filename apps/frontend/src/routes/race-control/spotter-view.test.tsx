@@ -265,4 +265,55 @@ describe('SpotterView', () => {
     mount(ready(race(FIELD, 7)), stale);
     expect(host.querySelector('[data-dim]')).not.toBeNull();
   });
+
+  describe('standings scroll', () => {
+    /** Every scroll position set on the Standings list. */
+    const scrolls = () => {
+      const set = vi.fn();
+      const spy = vi.spyOn(Element.prototype, 'scrollTop', 'set').mockImplementation(function (this: Element, v: number) {
+        if (this.closest('section[aria-label="Standings"]')) set(v);
+      });
+      return { set, restore: () => spy.mockRestore() };
+    };
+
+    it('brings our row into view when it first shows', () => {
+      const { set, restore } = scrolls();
+      mount(ready(race(FIELD, 7)));
+      restore();
+      expect(set).toHaveBeenCalledOnce();
+    });
+
+    it('brings our row into view again when the scope changes', () => {
+      mount(ready(race(FIELD, 7)));
+      const { set, restore } = scrolls();
+      const all = [...host.querySelectorAll('[aria-label="Standings scope"] button')].find((b) => b.textContent === 'All');
+      act(() => (all as HTMLButtonElement).click());
+      restore();
+      expect(set).toHaveBeenCalledOnce();
+    });
+
+    it('centres our row again once the fonts are ready', async () => {
+      let fontsLoaded!: () => void;
+      const fonts = new Promise<void>((r) => (fontsLoaded = r));
+      Object.defineProperty(document, 'fonts', { configurable: true, value: { ready: fonts } });
+      const { set, restore } = scrolls();
+      mount(ready(race(FIELD, 7)));
+      await act(async () => {
+        fontsLoaded();
+        await fonts;
+      });
+      restore();
+      delete (document as { fonts?: unknown }).fonts;
+      expect(set).toHaveBeenCalledTimes(2);
+    });
+
+    it('leaves the scroll position alone on a push', () => {
+      mount(ready(race(FIELD, 7)));
+      const { set, restore } = scrolls();
+      mount(ready(race(FIELD.map((c) => ({ ...c, gapToLeader: c.gapToLeader + 0.5 })), 7)));
+      restore();
+      expect(set).not.toHaveBeenCalled();
+    });
+  });
 });
+

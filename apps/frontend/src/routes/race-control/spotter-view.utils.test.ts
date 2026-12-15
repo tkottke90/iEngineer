@@ -9,6 +9,7 @@ import {
   isTrouble,
   lapTag,
   referenceLapTime,
+  rowScrollTop,
   standings,
   standingView,
   statusTone,
@@ -368,6 +369,26 @@ describe('aroundView', () => {
 
   it('carries the status and its tone', () => {
     expect(view({ status: 'pit' })).toMatchObject({ status: 'PIT', statusTone: 'pit' });
+  });
+});
+
+describe('rowScrollTop', () => {
+  const list = { clientHeight: 200, scrollHeight: 1000 };
+
+  it('centres the row in the list', () => {
+    expect(rowScrollTop(list, { offsetTop: 500, offsetHeight: 20 })).toBe(410);
+  });
+
+  it('stays at the top for a row near the top', () => {
+    expect(rowScrollTop(list, { offsetTop: 40, offsetHeight: 20 })).toBe(0);
+  });
+
+  it('stops at the bottom for a row near the bottom', () => {
+    expect(rowScrollTop(list, { offsetTop: 980, offsetHeight: 20 })).toBe(800);
+  });
+
+  it('does not scroll a list that holds all its rows', () => {
+    expect(rowScrollTop({ clientHeight: 400, scrollHeight: 400 }, { offsetTop: 300, offsetHeight: 20 })).toBe(0);
   });
 });
 

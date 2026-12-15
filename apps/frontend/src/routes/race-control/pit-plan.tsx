@@ -272,10 +272,14 @@ function Readout({
 }
 
 function Shell({ class: className, children }: { class?: string; children: ComponentChildren }) {
+  // From lg the plate is as tall as the Spotter column; its content scrolls inside it, under the title.
   return (
-    <section aria-label="Pit plan" class={cn('ht-plate [--edge:var(--color-brand-500)]', className)}>
+    <section
+      aria-label="Pit plan"
+      class={cn('ht-plate [--edge:var(--color-brand-500)] lg:flex lg:min-h-0 lg:flex-col', className)}
+    >
       <h2 class="ht-plate-title">Pit plan</h2>
-      {children}
+      <div class="lg:min-h-0 lg:flex-1 lg:overflow-y-auto">{children}</div>
     </section>
   );
 }

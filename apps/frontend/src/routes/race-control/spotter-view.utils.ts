@@ -229,6 +229,19 @@ export function standings(race: RaceState, scope: StandingsScope): StandingRow[]
   }));
 }
 
+/**
+ * The scroll position that centres `row` in `list`, kept within the list's range. Set on the list itself: unlike
+ * `scrollIntoView`, it never scrolls the page.
+ */
+export function rowScrollTop(
+  list: { clientHeight: number; scrollHeight: number },
+  row: { offsetTop: number; offsetHeight: number },
+): number {
+  const max = Math.max(0, list.scrollHeight - list.clientHeight);
+  const centred = row.offsetTop + row.offsetHeight / 2 - list.clientHeight / 2;
+  return Math.round(Math.min(max, Math.max(0, centred)));
+}
+
 /** Every car in trouble across the whole field, in race order. */
 export function troubleCars(race: RaceState): CarState[] {
   return Object.values(race.field ?? {})

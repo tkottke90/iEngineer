@@ -10,8 +10,8 @@ vi.mock('preact-iso', () => ({
   useLocation: () => ({ path: '/race-control', query: loc.query, route: loc.route }),
 }));
 vi.mock('@/components/layout/app-layout', () => ({
-  AppLayout: ({ subHeader, children }: { subHeader?: ComponentChildren; children?: ComponentChildren }) => (
-    <div>
+  AppLayout: ({ subHeader, fill, children }: { subHeader?: ComponentChildren; fill?: boolean; children?: ComponentChildren }) => (
+    <div data-fill={String(Boolean(fill))}>
       {subHeader}
       {children}
     </div>
@@ -95,5 +95,12 @@ describe('RaceControl camera button', () => {
     act(() => viewButton('Driver').click());
     expect(drawer()).toBeNull();
     expect(cameraButton()).toBeUndefined();
+  });
+
+  it('fills the content area on the Spotter view only', () => {
+    act(() => render(<RaceControl />, host));
+    expect(host.querySelector('[data-fill]')?.getAttribute('data-fill')).toBe('true');
+    act(() => viewButton('Driver').click());
+    expect(host.querySelector('[data-fill]')?.getAttribute('data-fill')).toBe('false');
   });
 });
