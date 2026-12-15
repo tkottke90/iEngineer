@@ -45,7 +45,7 @@ export const pitLossKey = (track: string) => `iengineer.pit-loss.${track}`;
 type KeyValueStore = Pick<Storage, 'getItem' | 'setItem'>;
 
 /** localStorage, or nothing when the browser refuses it (private windows, blocked storage). */
-function browserStorage(): KeyValueStore | null {
+export function browserStorage(): Storage | null {
   try {
     return globalThis.localStorage ?? null;
   } catch {
