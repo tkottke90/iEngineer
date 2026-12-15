@@ -1,0 +1,21 @@
+# AGENTS.md — frontend
+
+Preact 11 + Vite. State is held in `@preact/signals` so a socket push updates only what changed (design: `Docs/Specs/frontend-signals.md`).
+
+## Signals
+
+- State is a signal: `useSignal` in a component, `signal` in a model. The live feeds, the event log, the Race Control view and the socket status are signals; their hooks return the signal.
+- A single value (a readout, the clock, a flag, a tag) is a primitive derived with `useComputed` and passed into JSX as the signal itself: `<p>{position}</p>`, `data-tone={tone}`, `<theme-counter value={fuel}>`. The text or attribute updates; the component renders once.
+- Read `.value` in a component body only where a re-render is wanted: a structural branch (a computed boolean or enum, so it re-renders when that flips) or a list. A list lives in its own small component that reads the computed array, so only that component re-renders.
+- `useStableComputed` (`src/utilities/signals.ts`) keeps a small derived list's object while its content is equal, for lists rebuilt on every push that rarely change.
+- `*.utils.ts` stay pure functions of plain data, called inside `useComputed`.
+- Pass a component the same signal for its lifetime. `useComputed` tracks the signal it first read, and a signal-driven component skips a re-render when its props are equal. In tests, push by setting `.value` inside `act`, never by re-mounting with a new signal.
+- `useSignalEffect` relays data (model → URL, Auto). `useEffect` owns DOM listeners, timers and the router's location.
+
+## Preact 10 at the root
+
+The hub has Preact 10 at the repo root. Signals hook Preact's internals, so they must resolve this app's Preact 11: they are installed in this workspace and inlined in tests (`vite.config.ts`). `src/signals.test.tsx` fails if they pick up the wrong copy.
+
+## Render tests
+
+Count renders with `countRenders` (`src/testing/render-count.ts`). DOM identity proves nothing: Preact reuses elements when a component re-renders.

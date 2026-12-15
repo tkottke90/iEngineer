@@ -1,6 +1,6 @@
 # Design: Signals in the frontend
 
-**Status:** Approved 2026-12-15; to be built on `feat/frontend-signals`.
+**Status:** Implemented 2026-12-15 on `feat/frontend-signals`, with the deviations and measurement at the end.
 **Scope:** `apps/frontend` only. Replace hand-rolled observables and every `useState`/`useReducer` with `@preact/signals`, so a socket push updates only what changed. No server, contract or visible change.
 **Builds on:** `Docs/Specs/frontend-home-layout.md`, `Docs/Specs/race-control-driver-view.md`, `Docs/Specs/race-control-spotter-view.md`, `Docs/Specs/race-control-camera-drawer.md`.
 
@@ -112,3 +112,25 @@ One commit per step, each green:
 3. Race Control: page, Driver, Spotter, session bar, Pit plan, Camera drawer, with their render tests.
 4. Home: player car, session strip.
 5. `apps/frontend/AGENTS.md`, this spec's status, the measurement.
+
+## Deviations
+
+- The header also read the dashboard (the spec missed it), so it re-rendered, nav and all, on every push. Its connection tags moved into their own component, and `useStableComputed` keeps their list while it is unchanged, so they re-render only when a status changes.
+- The Live tag is one shared component (`LiveTag`), used by Race Control and Home.
+- A camera switch's outcome is batched with its pending request (`createCameraSwitch`); the drawer's pressed button and recent groups follow in a second batch, in the same tick.
+- Storage is read once where a component re-renders on pushes (the event chips, the camera prefs). The Pit plan keeps `useSignal`'s initial read, since it now renders only when a section appears or goes.
+- Theme element props (`theme-counter`'s `value` and `label`) accept signals.
+- Re-mounting a component with a new signal does not work: `useComputed` keeps the signal it first read. Tests push through one signal per test.
+
+## Measurement
+
+Component renders over 20 s against the stand-in API (race and dashboard each pushed at 5 Hz), counted on `options.diffed`:
+
+| View | Before | After |
+| --- | --- | --- |
+| Driver | 13,060 (653/s) | 396 (20/s): the Gaps list |
+| Spotter | 17,810 (891/s) | 2,801 (140/s): the lists |
+| Home | 6,600 (330/s) | 0 |
+
+Before, the header with its five nav icons and status tags re-rendered with every push on every page.
+
