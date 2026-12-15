@@ -1,0 +1,51 @@
+[
+  {
+    "id": "table.fuel_settings",
+    "label": "Create table \"fuel_settings\"",
+    "summary": "Creates table \"fuel_settings\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "fuel_settings"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"fuel_settings\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"fuel_settings\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"fuel_settings\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"fuel_settings\"",
+        "sql": "CREATE TABLE \"public\".\"fuel_settings\" (\n  \"car_name\" text NOT NULL,\n  \"fuel_per_lap\" float8,\n  \"stop_fill\" float8,\n  \"track_name\" text NOT NULL,\n  \"updated_at\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  \"updated_by\" text,\n  CONSTRAINT \"fuel_settings_pkey\" PRIMARY KEY (\"car_name\", \"track_name\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"fuel_settings\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"fuel_settings\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"fuel_settings\""
+        }
+      }
+    ]
+  }
+]

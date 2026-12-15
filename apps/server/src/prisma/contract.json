@@ -20,6 +20,10 @@
       "model": "CarSamples",
       "namespace": "public"
     },
+    "fuel_settings": {
+      "model": "FuelSettings",
+      "namespace": "public"
+    },
     "laps": {
       "model": "Laps",
       "namespace": "public"
@@ -370,6 +374,80 @@
               },
               "namespaceId": "public",
               "table": "car_samples"
+            }
+          },
+          "FuelSettings": {
+            "fields": {
+              "carName": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "fuelPerLap": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "stopFill": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "trackName": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "updatedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "updatedBy": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "carName": {
+                  "column": "car_name"
+                },
+                "fuelPerLap": {
+                  "column": "fuel_per_lap"
+                },
+                "stopFill": {
+                  "column": "stop_fill"
+                },
+                "trackName": {
+                  "column": "track_name"
+                },
+                "updatedAt": {
+                  "column": "updated_at"
+                },
+                "updatedBy": {
+                  "column": "updated_by"
+                }
+              },
+              "namespaceId": "public",
+              "table": "fuel_settings"
             }
           },
           "Laps": {
@@ -2111,6 +2189,57 @@
               },
               "uniques": []
             },
+            "fuel_settings": {
+              "columns": {
+                "car_name": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "fuel_per_lap": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "stop_fill": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "track_name": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "updated_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "updated_by": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [],
+              "primaryKey": {
+                "columns": [
+                  "car_name",
+                  "track_name"
+                ],
+                "name": "fuel_settings_pkey"
+              },
+              "uniques": []
+            },
             "laps": {
               "columns": {
                 "car_idx": {
@@ -3224,7 +3353,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "d2b0ca256582cb48defe81df8c7eb2ffe6bfdb9769399456aa11ab758f1e952f"
+    "storageHash": "4358841f5dc30bc50da7567c8bb5c3d8dd5625c04f7760442446e476f307e37d"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

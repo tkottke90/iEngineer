@@ -17,6 +17,7 @@ import type { RaceFeed } from '../race.js';
 import type { MetricsService } from '../entities/metrics/metrics-service.js';
 import type { ExplorerService } from '../entities/explorer/explorer-service.js';
 import type { OverlayService } from '../entities/overlays/overlay-service.js';
+import type { FuelSettingsStore } from '../entities/fuel-settings.js';
 
 // passport types req.user as the global Express.User, which can only be augmented through its namespace. The auth
 // strategies always authenticate a UserDTO.
@@ -49,6 +50,7 @@ declare module 'express-serve-static-core' {
     metrics: MetricsService;
     explorer: ExplorerService;
     overlays: OverlayService;
+    fuelSettings: FuelSettingsStore;
     start: () => void;
   }
 

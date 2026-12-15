@@ -170,6 +170,19 @@ model PitStops {
   @@map("pit_stops")
 }
 
+/// What the hub assumes for a car and track when no in-car fuel data arrives (Docs/Specs/pit-plan-fuel-estimate.md).
+model FuelSettings {
+  carName    String                 @map("car_name")
+  trackName  String                 @map("track_name")
+  fuelPerLap Float?                 @map("fuel_per_lap")
+  stopFill   Float?                 @map("stop_fill")
+  updatedAt  DateTime(precision: 6) @default(now()) @map("updated_at")
+  updatedBy  String?                @map("updated_by")
+
+  @@id([carName, trackName], map: "fuel_settings_pkey")
+  @@map("fuel_settings")
+}
+
 model RaceEvents {
   id          BigInt                 @id(map: "race_events_pkey") @default(autoincrement())
   sessionKey  String                 @map("session_key")

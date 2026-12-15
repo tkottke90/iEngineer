@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'d2b0ca256582cb48defe81df8c7eb2ffe6bfdb9769399456aa11ab758f1e952f'>;
+  StorageHashBase<'4358841f5dc30bc50da7567c8bb5c3d8dd5625c04f7760442446e476f307e37d'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -338,6 +338,15 @@ export namespace Models {
     ts: FieldOutputTypes['public']['CarSamples']['ts'];
     readonly [RelationKeys]?: never;
   };
+  export type public_FuelSettings = {
+    carName: FieldOutputTypes['public']['FuelSettings']['carName'];
+    fuelPerLap: FieldOutputTypes['public']['FuelSettings']['fuelPerLap'];
+    stopFill: FieldOutputTypes['public']['FuelSettings']['stopFill'];
+    trackName: FieldOutputTypes['public']['FuelSettings']['trackName'];
+    updatedAt: FieldOutputTypes['public']['FuelSettings']['updatedAt'];
+    updatedBy: FieldOutputTypes['public']['FuelSettings']['updatedBy'];
+    readonly [RelationKeys]?: never;
+  };
   export type public_Laps = {
     carIdx: FieldOutputTypes['public']['Laps']['carIdx'];
     completedAt: FieldOutputTypes['public']['Laps']['completedAt'];
@@ -512,6 +521,7 @@ export declare const models: {
     CarIncidents: Models.public_CarIncidents;
     CarOccupancy: Models.public_CarOccupancy;
     CarSamples: Models.public_CarSamples;
+    FuelSettings: Models.public_FuelSettings;
     Laps: Models.public_Laps;
     Metrics: Models.public_Metrics;
     Migrations: Models.public_Migrations;
@@ -768,6 +778,55 @@ type ContractBase = Omit<
                   readonly type: 'brin';
                 },
               ];
+              foreignKeys: readonly [];
+            };
+            readonly fuel_settings: {
+              columns: {
+                readonly car_name: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly fuel_per_lap: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly stop_fill: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly track_name: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly updated_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly updated_by: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+              };
+              primaryKey: {
+                readonly columns: readonly ['car_name', 'track_name'];
+                readonly name: 'fuel_settings_pkey';
+              };
+              uniques: readonly [];
+              indexes: readonly [];
               foreignKeys: readonly [];
             };
             readonly laps: {
@@ -1797,6 +1856,10 @@ type ContractBase = Omit<
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'CarSamples';
     };
+    readonly fuel_settings: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'FuelSettings';
+    };
     readonly laps: { readonly namespace: 'public' & NamespaceId; readonly model: 'Laps' };
     readonly metrics: { readonly namespace: 'public' & NamespaceId; readonly model: 'Metrics' };
     readonly overlay_files: {
@@ -2004,6 +2067,51 @@ type ContractBase = Omit<
                 readonly sessionKey: { readonly column: 'session_key' };
                 readonly trackSurface: { readonly column: 'track_surface' };
                 readonly ts: { readonly column: 'ts' };
+              };
+            };
+          };
+          readonly FuelSettings: {
+            readonly fields: {
+              readonly carName: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly fuelPerLap: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly stopFill: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly trackName: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly updatedBy: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'fuel_settings';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly carName: { readonly column: 'car_name' };
+                readonly fuelPerLap: { readonly column: 'fuel_per_lap' };
+                readonly stopFill: { readonly column: 'stop_fill' };
+                readonly trackName: { readonly column: 'track_name' };
+                readonly updatedAt: { readonly column: 'updated_at' };
+                readonly updatedBy: { readonly column: 'updated_by' };
               };
             };
           };

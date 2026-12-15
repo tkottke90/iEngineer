@@ -6,11 +6,12 @@ import { RaceState } from './entities/race-state.js';
 import { StreamConsumer } from './entities/stream-consumer.js';
 import { TelemetryIngest } from './entities/telemetry-ingest.js';
 import { TelemetryStore } from './entities/telemetry-store.js';
+import { FuelSettingsStore } from './entities/fuel-settings.js';
 import { PipelineConfigSchema, RedisConfigSchema } from './types/config.js';
 
 /**
  * Attaches the telemetry store, the race state, the analysis pipeline and the stream consumer that feeds it.
- * `app.pipeline.recover()` and then `app.streams.start()` begin the work. Needs `app.redis` and `app.persistence`.
+ * `app.pipeline.recover()` and then `app.streams.start()` begin the work. Needs `app.redis`, `app.persistence` and `app.dao`.
  */
 export function setupTelemetry(app: Application) {
   const { consumerName, keyPrefix } = app.config.getSection('redis', RedisConfigSchema);
@@ -18,6 +19,7 @@ export function setupTelemetry(app: Application) {
   const logger = app.logger.createChildLogger('race-telemetry');
 
   app.telemetry = new TelemetryStore();
+  app.fuelSettings = new FuelSettingsStore(app.dao.fuelSettings, logger.createChildLogger('fuel-settings'));
   app.race = new RaceState();
   app.raceEvents = new RaceEventPublisher(app.redis.command, logger.createChildLogger('race-events'), keyPrefix, (record) =>
     app.persistence.enqueue(record)
@@ -31,7 +33,8 @@ export function setupTelemetry(app: Application) {
     logger: logger.createChildLogger('race-pipeline'),
     persist: (record) => app.persistence.enqueue(record),
     safetyMarginLaps,
-    carSampleIntervalS
+    carSampleIntervalS,
+    fuelSettings: app.fuelSettings
   });
   app.streams = new StreamConsumer(
     app.redis,

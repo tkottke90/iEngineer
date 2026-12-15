@@ -21,6 +21,7 @@ import type { TelemetryIngest } from './telemetry-ingest.js';
 import type { TelemetryStore } from './telemetry-store.js';
 import type { StreamHandlers } from './stream-consumer.js';
 import type { PersistRecord } from '../types/persist-records.js';
+import type { FuelSettingsStore } from './fuel-settings.js';
 
 /** Why the pipeline tells its listeners something changed. */
 export type ChangeReason =
@@ -48,6 +49,8 @@ export interface AnalysisPipelineDeps {
   safetyMarginLaps?: number;
   /** Seconds between per-car samples (0 = off). Default 5. */
   carSampleIntervalS?: number;
+  /** Fuel settings per car and track, for the strategy's estimate without in-car fuel. */
+  fuelSettings?: Pick<FuelSettingsStore, 'get' | 'load' | 'onChange'>;
 }
 
 /**
@@ -77,6 +80,8 @@ export class AnalysisPipeline implements StreamHandlers {
   private readonly heroLaps = new Set<number>();
   private readonly heroStopLaps = new Set<number>();
   private pendingHeroStops: Array<{ due: number; record: CarPitStopRecord }> = [];
+  /** The car and track whose fuel setting the strategy has, `car\0track`. */
+  private fuelSettingsKey: string | null = null;
 
   constructor(private readonly deps: AnalysisPipelineDeps) {
     this.strategy = new StrategyEngine(
@@ -103,6 +108,10 @@ export class AnalysisPipeline implements StreamHandlers {
       },
       deps.race
     );
+    // A saved setting for the session's car and track reaches the strategy at once.
+    deps.fuelSettings?.onChange((car, track, settings) => {
+      if (this.fuelSettingsKey === `${car}\u0000${track}`) this.strategy.setFuelSettings(settings);
+    });
   }
 
   /** Subscribe to changes; returns an unsubscribe function. */
@@ -164,6 +173,7 @@ export class AnalysisPipeline implements StreamHandlers {
     if (event.active) {
       this.strategy.setTankCapacity(event.fuel_max_ltr, event.max_fuel_pct);
       this.strategy.setPlayerCarIdx(event.player_car_idx);
+      this.applyFuelSettings(event);
     }
     await this.sessionEventProcessor.apply(event, key);
     this.notify('session_event');
@@ -265,6 +275,31 @@ export class AnalysisPipeline implements StreamHandlers {
     if (t.started || t.ended) {
       telemetry.setSessionKey(this.tracker.currentKey);
     }
+  }
+
+  /**
+   * The strategy's fuel setting follows the session's car and track: the cached value at once, then PostgreSQL's when
+   * it answers (if the car and track are still the same). Never awaited: PostgreSQL stays off the live path.
+   */
+  private applyFuelSettings(event: SessionEvent): void {
+    const store = this.deps.fuelSettings;
+    if (!store) return;
+    const car = event.player_car_name;
+    const track = event.track_name;
+    const key = car && track ? `${car}\u0000${track}` : null;
+    if (key === this.fuelSettingsKey) return;
+    this.fuelSettingsKey = key;
+    if (!car || !track) {
+      this.strategy.setFuelSettings(null);
+      return;
+    }
+    this.strategy.setFuelSettings(store.get(car, track));
+    store
+      .load(car, track)
+      .then((settings) => {
+        if (this.fuelSettingsKey === key) this.strategy.setFuelSettings(settings);
+      })
+      .catch((err) => this.deps.logger.warn('Fuel settings load failed', { error: String(err) }));
   }
 
   /** The player's car and, once known, its driver. -1 = the player's car index was not reported. */
