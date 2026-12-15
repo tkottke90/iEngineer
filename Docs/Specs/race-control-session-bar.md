@@ -1,6 +1,6 @@
 # Design: session and flags bar (Spotter view)
 
-**Status:** Approved 2026-12-14, not implemented.
+**Status:** Implemented 2026-12-14 on `feat/race-control-session-bar`, with the deviations listed at the end.
 **Scope:** `apps/frontend` (a session bar across the top of the Spotter view) and `packages/types` (the `SessionFlags` constant's driver-flag bits are corrected).
 **Builds on:** `Docs/Specs/race-control-spotter-view.md`, `Docs/Specs/race-control-pit-plan.md`, `Docs/Specs/race-control-battles.md`. Contract: `Docs/Specs/contracts/browser-feed.md` (race state feed, unchanged).
 
@@ -110,3 +110,8 @@ Frontend (Vitest):
 By eye: the Spotter stand-in API cycling green, caution, white and checkered, with a blue flag for us, at 375, 1024 and 1440 px.
 
 Gates: the frontend's typecheck, test and build; the types build; the server's typecheck and test (the constant change); the root lint.
+
+## Deviations
+
+- Once the race is over (phase `PostRace`) the clock is hidden: it read `0 laps to go` beside `Checkered` and `Race · Finished`.
+- Wind shows one decimal under 10 m/s, so the example reads `wind 2.0 m/s`.
