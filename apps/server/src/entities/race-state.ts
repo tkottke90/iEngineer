@@ -13,7 +13,8 @@ function initial(): RaceStateSnapshot {
     hero: null,
     signals: {
       pitWindowOpen: false,
-      activeBattles: []
+      activeBattles: [],
+      gaps: []
     }
   };
 }

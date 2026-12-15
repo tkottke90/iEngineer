@@ -76,7 +76,8 @@ The field-wide `RaceState` (`packages/types/src/race-state.ts`: the session, eve
 - `details.session` is null until the first session event, although the type does not say so. A client must treat it as nullable.
 - Each car carries `status` (`CarStatus`): `racing`, `pit`, `out`, or trouble: `off_track`, `stopped` (under 5 m in 3 s while racing or under caution), `slow` (under half its normal pace across 3 s while racing, not within 10 s of leaving pit road) or `towing` (left the world from the track mid-race). Rules: `Docs/Specs/race-control-spotter-view.md` §1a.
 - A car entering or leaving trouble produces a `hero:status_change` / `competitor:status_change` race event, payload `{ carIdx, from, to }`. Every race event is also stored; `GET /api/v1/sessions/:key/events` (signed-in) pages through a session's history.
-- A 40-car field is about 15–25 KB per push.
+- `signals.gaps` lists every pair of cars adjacent within their class (`GapPair`: lead and trail car, gap, closing rate in s/lap with + closing, laps to contact, battle status). Rules: `Docs/Specs/gap-model-battles.md`.
+- A 40-car field is about 15–25 KB per push, plus about 2 KB of `signals.gaps`.
 - `GET /api/v1/race-state` returns the same object, unauthenticated, for a one-off read or a polling fallback.
 
 ## Race event feed (`apps/server`)

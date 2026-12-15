@@ -34,7 +34,7 @@ describe('RaceState', () => {
         session: null,
         field: {},
         hero: null,
-        signals: { pitWindowOpen: false, activeBattles: [] },
+        signals: { pitWindowOpen: false, activeBattles: [], gaps: [] },
       });
     });
 
@@ -123,6 +123,7 @@ describe('RaceState', () => {
       expect(race.getSnapshot().signals).to.deep.equal({
         pitWindowOpen: true,
         activeBattles: [{ leadCarIdx: 0, trailCarIdx: 1 }],
+        gaps: [],
       });
     });
   });
@@ -140,7 +141,7 @@ describe('RaceState', () => {
         session: null,
         field: {},
         hero: null,
-        signals: { pitWindowOpen: false, activeBattles: [] },
+        signals: { pitWindowOpen: false, activeBattles: [], gaps: [] },
       });
     });
 

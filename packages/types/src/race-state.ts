@@ -1,3 +1,5 @@
+import type { BattleStatus } from './models.js';
+
 export const SessionFlags = {
   checkered: 0x0001,
   white: 0x0002,
@@ -111,8 +113,21 @@ export interface ActiveBattle {
   trailCarIdx: number;
 }
 
+/** One pair of adjacent cars in a class, as the gap model sees it (`Docs/Specs/gap-model-battles.md`). */
+export interface GapPair {
+  leadCarIdx: number;
+  trailCarIdx: number;
+  gapSeconds: number;
+  /** Seconds per lap, positive while the gap shrinks; null until the rate window and a lap time are known. */
+  closingRate: number | null;
+  lapsToContact: number | null;
+  battleStatus: BattleStatus;
+}
+
 export interface DerivedSignals {
   activeBattles: ActiveBattle[];
+  /** Every pair of adjacent cars within a class. */
+  gaps: GapPair[];
   pitWindowOpen: boolean;
 }
 

@@ -49,7 +49,7 @@ const SNAPSHOT = {
   session: { sessionId: '555:0', sessionPhase: 'Racing' },
   field: { 3: { carIdx: 3, position: 1 } },
   hero: null,
-  signals: { pitWindowOpen: false, activeBattles: [] },
+  signals: { pitWindowOpen: false, activeBattles: [], gaps: [] },
 } as unknown as RaceStateSnapshot;
 
 describe('RaceEventPublisher', () => {

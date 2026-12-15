@@ -1,21 +1,9 @@
-import type { CarState, RaceEvent } from '@iracing-engineer/types';
+import type { BattleStatus, CarState, GapPair, RaceEvent } from '@iracing-engineer/types';
 
 // Diverges from the hub's gap model on purpose: see Docs/Specs/gap-model-battles.md.
 
-export type BattleStatus = 'open' | 'closing' | 'battle' | 'resolved';
-
-export interface GapEntry {
-  leadCarIdx: number;
-  trailCarIdx: number;
-  gapSeconds: number;
-  /** Seconds per lap, positive while the gap shrinks; null until the rate window and a lap time are known. */
-  closingRate: number | null;
-  lapsToContact: number | null;
-  battleStatus: BattleStatus;
-}
-
 interface PairState {
-  entry: GapEntry;
+  entry: GapPair;
   samples: Array<{ t: number; gap: number }>;
   /** When the gap last rose above RESOLVE_GAP without dropping back; null while at or below it. */
   aboveResolveSince: number | null;
@@ -23,7 +11,7 @@ interface PairState {
 }
 
 export interface GapUpdateResult {
-  changed: GapEntry[];
+  changed: GapPair[];
   events: Pick<RaceEvent, 'type' | 'payload'>[];
 }
 
@@ -68,23 +56,35 @@ function closingRateOf(samples: PairState['samples'], lapTime: number | null): n
   return rate === 0 ? 0 : rate; // no -0
 }
 
+/** Adjacent couples within each class, in class order. */
+function classPairs(field: Record<number, CarState>): Array<[CarState, CarState]> {
+  // Empty SDK slots, the pace car and unclassified cars sit at position 0 or off the world (lap < 0).
+  const classes = new Map<number, CarState[]>();
+  for (const car of Object.values(field)) {
+    if (car.position <= 0 || car.classPosition <= 0 || car.lapCompleted < 0) continue;
+    const group = classes.get(car.carClassId) ?? [];
+    group.push(car);
+    classes.set(car.carClassId, group);
+  }
+
+  const pairs: Array<[CarState, CarState]> = [];
+  for (const group of classes.values()) {
+    group.sort((a, b) => a.classPosition - b.classPosition || a.carIdx - b.carIdx);
+    for (let i = 0; i < group.length - 1; i++) pairs.push([group[i], group[i + 1]]);
+  }
+  return pairs;
+}
+
 export class GapModelEngine {
   private pairs: Map<string, PairState> = new Map();
 
-  /** Updates the pairs of adjacent classified cars from one session frame taken at `nowMs`. */
+  /** Updates the pairs of cars adjacent within their class from one session frame taken at `nowMs`. */
   update(field: Record<number, CarState>, nowMs: number): GapUpdateResult {
-    // Empty SDK slots, the pace car and unclassified cars sit at position 0 or off the world (lap < 0).
-    const cars = Object.values(field)
-      .filter((c) => c.position > 0 && c.lapCompleted >= 0)
-      .sort((a, b) => a.position - b.position || a.carIdx - b.carIdx);
-
-    const changed: GapEntry[] = [];
+    const changed: GapPair[] = [];
     const events: GapUpdateResult['events'] = [];
     const seen = new Set<string>();
 
-    for (let i = 0; i < cars.length - 1; i++) {
-      const lead = cars[i];
-      const trail = cars[i + 1];
+    for (const [lead, trail] of classPairs(field)) {
       const key = pairKey(lead.carIdx, trail.carIdx);
       seen.add(key);
 
@@ -191,7 +191,7 @@ export class GapModelEngine {
     this.pairs.clear();
   }
 
-  getEntries(): GapEntry[] {
+  getEntries(): GapPair[] {
     return Array.from(this.pairs.values()).map((p) => p.entry);
   }
 }

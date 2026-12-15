@@ -787,6 +787,13 @@ describe('SessionProcessor', () => {
       );
     });
 
+    it(`should send every gap model pair in the signals ${TestTypes.ORCHESTRATION}`, async () => {
+      await proc.onSessionFrame(twoCars({ carIdxF2Time: [0, 2.5] }), null);
+
+      expect(race.getSnapshot().signals.gaps).to.deep.equal(gap.getEntries());
+      expect(race.getSnapshot().signals.gaps).to.have.length(1);
+    });
+
     it(`should give the gap model the session frame's timestamp ${TestTypes.ORCHESTRATION}`, async () => {
       const update = spy(gap, 'update');
 
@@ -804,10 +811,10 @@ describe('SessionProcessor', () => {
           carIdxTireCompound: [0, 0, 0],
           ...p,
         });
-      await proc.onSessionFrame(threeCars({ carIdxPosition: [1, 2, 3], carIdxF2Time: [0, 0.5, 10] }), null);
+      await proc.onSessionFrame(threeCars({ carIdxPosition: [1, 2, 3], carIdxClassPosition: [1, 2, 3], carIdxF2Time: [0, 0.5, 10] }), null);
 
       await proc.onSessionFrame(
-        threeCars({ ts: 2, carIdxPosition: [1, 3, 2], carIdxF2Time: [0, 0.6, 0.3] }),
+        threeCars({ ts: 2, carIdxPosition: [1, 3, 2], carIdxClassPosition: [1, 3, 2], carIdxF2Time: [0, 0.6, 0.3] }),
         null,
       );
 

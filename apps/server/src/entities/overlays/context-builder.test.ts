@@ -159,7 +159,7 @@ function fullInputs(): OverlayInputs {
       }),
     },
     hero: null,
-    signals: { pitWindowOpen: false, activeBattles: [{ leadCarIdx: 1, trailCarIdx: 2 }] },
+    signals: { pitWindowOpen: false, activeBattles: [{ leadCarIdx: 1, trailCarIdx: 2 }], gaps: [] },
   } as unknown as RaceState;
   const strategy = {
     lapStats: { last: 91.9, best: 91.4, average: 91.7, trendPerLap: -0.02, validCount: 5 },
@@ -289,7 +289,7 @@ describe('buildOverlayContext', () => {
         session: null,
         sessionReceivedAt: null,
       } as TelemetryFixture,
-      race: { ...base.race, field: {}, signals: { pitWindowOpen: false, activeBattles: [] } },
+      race: { ...base.race, field: {}, signals: { pitWindowOpen: false, activeBattles: [], gaps: [] } },
     });
     expect(ctx.meta).to.include({ sessionActive: false, stale: true, ageMs: null });
     expect(ctx.player).to.equal(null);

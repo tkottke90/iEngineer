@@ -8,12 +8,15 @@ interface CarSpec {
   /** CarIdxF2Time: seconds behind the leader. */
   f2: number;
   position?: number;
+  /** Defaults to `position`. */
+  classPosition?: number;
+  carClassId?: number;
   lapCompleted?: number;
   lastLapTime?: number;
   bestLapTime?: number;
 }
 
-/** Cars in position order unless a spec sets `position`. */
+/** Cars in position order, all in class 0, unless a spec says otherwise. */
 function makeField(specs: CarSpec[]): Record<number, CarState> {
   const field: Record<number, CarState> = {};
   specs.forEach((spec, i) => {
@@ -22,11 +25,11 @@ function makeField(specs: CarSpec[]): Record<number, CarState> {
       driverName: `Driver ${spec.carIdx}`,
       carNumber: String(spec.carIdx),
       teamName: '',
-      carClassId: 0,
+      carClassId: spec.carClassId ?? 0,
       lapDistPct: 0,
       trackSurface: 1,
       position: spec.position ?? i + 1,
-      classPosition: spec.position ?? i + 1,
+      classPosition: spec.classPosition ?? spec.position ?? i + 1,
       lapCompleted: spec.lapCompleted ?? 5,
       lastLapTime: spec.lastLapTime ?? 90,
       bestLapTime: spec.bestLapTime ?? 89.5,
@@ -117,7 +120,20 @@ describe('GapModelEngine', () => {
       expect(engine.getEntries().map((e) => [e.leadCarIdx, e.trailCarIdx])).to.deep.equal([[0, 2]]);
     });
 
-    it(`should pair cars by position, not by car index ${TestTypes.UNIT}`, () => {
+    it(`should leave out a car at class position 0 ${TestTypes.UNIT}`, () => {
+      engine.update(
+        makeField([
+          { carIdx: 0, f2: 0, position: 1 },
+          { carIdx: 1, f2: 2, position: 2, classPosition: 0 },
+          { carIdx: 2, f2: 5, position: 3, classPosition: 2 },
+        ]),
+        0,
+      );
+
+      expect(engine.getEntries().map((e) => [e.leadCarIdx, e.trailCarIdx])).to.deep.equal([[0, 2]]);
+    });
+
+    it(`should pair cars by class position, not by car index ${TestTypes.UNIT}`, () => {
       engine.update(
         makeField([
           { carIdx: 9, f2: 10, position: 3 },
@@ -131,6 +147,73 @@ describe('GapModelEngine', () => {
         [5, 2],
         [2, 9],
       ]);
+    });
+
+    it(`should pair cars within their class when two classes are interleaved overall ${TestTypes.UNIT}`, () => {
+      engine.update(
+        makeField([
+          { carIdx: 0, f2: 0, position: 1, carClassId: 10, classPosition: 1 },
+          { carIdx: 1, f2: 2, position: 2, carClassId: 20, classPosition: 1 },
+          { carIdx: 2, f2: 4, position: 3, carClassId: 10, classPosition: 2 },
+          { carIdx: 3, f2: 6, position: 4, carClassId: 20, classPosition: 2 },
+        ]),
+        0,
+      );
+
+      expect(engine.getEntries().map((e) => [e.leadCarIdx, e.trailCarIdx])).to.have.deep.members([
+        [0, 2],
+        [1, 3],
+      ]);
+    });
+
+    it(`should measure a class pair's gap between its own two cars ${TestTypes.UNIT}`, () => {
+      engine.update(
+        makeField([
+          { carIdx: 0, f2: 0, position: 1, carClassId: 10, classPosition: 1 },
+          { carIdx: 1, f2: 2, position: 2, carClassId: 20, classPosition: 1 },
+          { carIdx: 2, f2: 4.5, position: 3, carClassId: 10, classPosition: 2 },
+        ]),
+        0,
+      );
+
+      expect(engine.getEntries()).to.have.length(1);
+      expect(engine.getEntries()[0]).to.include({ leadCarIdx: 0, trailCarIdx: 2, gapSeconds: 4.5 });
+    });
+
+    it(`should give no pair to a class of one car ${TestTypes.UNIT}`, () => {
+      engine.update(
+        makeField([
+          { carIdx: 0, f2: 0, position: 1, carClassId: 10, classPosition: 1 },
+          { carIdx: 1, f2: 0.5, position: 2, carClassId: 20, classPosition: 1 },
+        ]),
+        0,
+      );
+
+      expect(engine.getEntries()).to.deep.equal([]);
+    });
+
+    it(`should keep a car's class pair when it passes a car of another class ${TestTypes.UNIT}`, () => {
+      engine.update(
+        makeField([
+          { carIdx: 0, f2: 0, position: 1, carClassId: 10, classPosition: 1 },
+          { carIdx: 1, f2: 0.5, position: 2, carClassId: 20, classPosition: 1 },
+          { carIdx: 2, f2: 0.8, position: 3, carClassId: 10, classPosition: 2 },
+        ]),
+        0,
+      );
+
+      const result = engine.update(
+        makeField([
+          { carIdx: 0, f2: 0, position: 1, carClassId: 10, classPosition: 1 },
+          { carIdx: 2, f2: 0.4, position: 2, carClassId: 10, classPosition: 2 },
+          { carIdx: 1, f2: 0.5, position: 3, carClassId: 20, classPosition: 1 },
+        ]),
+        100,
+      );
+
+      expect(result.events).to.deep.equal([]);
+      expect(engine.getEntries()).to.have.length(1);
+      expect(engine.getEntries()[0]).to.include({ leadCarIdx: 0, trailCarIdx: 2, battleStatus: 'battle' });
     });
 
     it(`should track no pairs when only one car is classified ${TestTypes.UNIT}`, () => {

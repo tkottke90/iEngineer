@@ -15,6 +15,7 @@ function initial(): RaceState {
     signals: {
       pitWindowOpen: false,
       activeBattles: [],
+      gaps: [],
     },
   };
 }

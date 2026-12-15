@@ -3,6 +3,7 @@
 **Status:** Implemented 2026-12-13 on `fix/gap-model-battles`.
 **Origin:** bugs #2 (stale battles in `activeBattles`) and #3 (`gap:pulling_away` inverted and repeating) in `Docs/plans/pipeline-flagged-bugs.md`. Also covers two problems found while designing: phantom cars being paired, and the gap model's lap time not being a lap time.
 **Scope:** `apps/server` only: `GapModelEngine`, its wiring in `SessionProcessor`, the parity script and docs. No shared types change, and the hub is untouched.
+**Changed by:** `Docs/Specs/race-control-battles.md` (2026-12-14): pairs are within a class, and every pair is sent to the browser as `signals.gaps`.
 
 ## Intent
 
@@ -22,13 +23,15 @@ The hub has the same code. Its stream overlays read `activeBattles` (`apps/hub-s
 
 ## Pairing
 
-**Classified cars only.** A car is paired only when `position > 0` and `lapCompleted >= 0`. That second test is `CarTracker`'s "lap < 0 means not in the world" rule. Cars on pit road are paired: their race position is real.
+**Classified cars only.** A car is paired only when `position > 0`, `classPosition > 0` and `lapCompleted >= 0`. That second test is `CarTracker`'s "lap < 0 means not in the world" rule. Cars on pit road are paired: their race position is real.
 
-**A pair has no order.** The key is the two car indices in ascending order (`"3-7"`), not `"<lead>-<trail>"`. On each frame the cars are sorted by position, with car index breaking ties, and each adjacent couple is a pair. Its `leadCarIdx` and `trailCarIdx` are set from that frame's order. A pass inside a battle keeps the same pair and its history, rather than starting a new pair that fires `gap:battle` again.
+**Within a class.** Cars are grouped by `carClassId`. On each frame each group is sorted by `classPosition`, with car index breaking ties, and each adjacent couple within a group is a pair. A single-class race pairs as by overall position; in a multi-class race a car of another class between two cars never splits their pair, so `gap:*` events are always about two cars of one class.
+
+**A pair has no order.** The key is the two car indices in ascending order (`"3-7"`), not `"<lead>-<trail>"`. Its `leadCarIdx` and `trailCarIdx` are set from that frame's order. A pass inside a battle keeps the same pair and its history, rather than starting a new pair that fires `gap:battle` again.
 
 **Pruning.** After each update, every pair that was not adjacent on that frame is removed with its samples and state. A pair that forms again later starts fresh. Removing a pair whose status is `battle` or `closing` emits `gap:resolved` with its last lead and trail. Removing an `open` or `resolved` pair emits nothing.
 
-**`activeBattles`** is built from the remaining pairs whose status is `battle` or `closing` (`SessionProcessor`, unchanged).
+**`activeBattles`** is built from the remaining pairs whose status is `battle` or `closing` (`SessionProcessor`, unchanged). **`gaps`** carries every remaining pair (`GapPair` in `packages/types/src/race-state.ts`), for the Race Control views.
 
 ## The closing rate
 
@@ -118,7 +121,7 @@ All other events must still match exactly, in order. The comment notes one limit
 
 | Area | Scenarios |
 |---|---|
-| Pairing | A car at position 0 is left out; a car at lap −1 is left out; pairs follow position order, not car index; a single classified car gives no pairs; a pass within a battle keeps one pair and emits no second `gap:battle` |
+| Pairing | A car at position 0 is left out; a car at lap −1 is left out; a car at class position 0 is left out; pairs follow class position order, not car index; two classes interleaved overall pair within their class, each pair's gap between its own cars; a class of one gives no pair; a single classified car gives no pairs; a pass within a battle keeps one pair and emits no second `gap:battle`; passing a car of another class keeps a car's class pair |
 | Pruning | A pair that is no longer adjacent is removed from `getEntries()`; removing a `battle` pair emits `gap:resolved`; removing a `closing` pair emits `gap:resolved`; removing an `open` pair emits nothing; a pair that forms again reports a `null` rate on its first update |
 | Rate | `null` with a 4,999 ms span; `null` with 2 samples; `null` without a lap time; the correct s/lap for a constant slope; samples older than 10,000 ms do not affect the slope; `lastLapTime` is preferred over `bestLapTime`; `bestLapTime` is used when `lastLapTime` is 0 |
 | Lapped | `trail.gapToLeader < 0` makes the pair `open`; a gap above 0.8 × lap time makes it `open`; with no lap time a large gap is not lapped |
