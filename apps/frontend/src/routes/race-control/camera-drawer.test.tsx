@@ -1,6 +1,6 @@
 import type { CameraPanelState, CameraSwitchRequest, CarState, HeroState, RaceState } from '@iracing-engineer/types';
 import { signal } from '@preact/signals';
-import { render } from 'preact';
+import { render, type ComponentChildren } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CameraSwitch, CameraSwitchResult } from '@/services/camera.service';
@@ -10,6 +10,15 @@ const cam = vi.hoisted(() => ({
   state: null as unknown as CameraSwitch,
 }));
 vi.mock('@/services/camera.service', () => ({ useCameraSwitch: () => cam.state }));
+// The player's own tests cover playback; here it only has to show the saved URL.
+vi.mock('./hls-player', () => ({
+  HlsPlayer: ({ url, actions }: { url: string; actions?: ComponentChildren }) => (
+    <div>
+      <video data-url={url} />
+      {actions}
+    </div>
+  ),
+}));
 
 function car(over: Partial<CarState>): CarState {
   return { carClassId: 1, status: 'racing', position: 1, classPosition: 1, gapToLeader: 0, ...over } as CarState;
@@ -188,8 +197,23 @@ describe('CameraDrawer', () => {
       mount();
       await act(async () => button('Set up a stream')!.click());
       await submit('https://hub.lan/race');
-      expect(host.querySelector('iframe')?.getAttribute('src')).toBe('https://hub.lan/race');
+      expect(host.querySelector('video')?.dataset.url).toBe('https://hub.lan/race');
       expect(localStorage.getItem('iengineer.camera.stream-url')).toBe('https://hub.lan/race');
+    });
+
+    it('asks for an HLS stream URL', async () => {
+      mount();
+      await act(async () => button('Set up a stream')!.click());
+      expect(host.textContent).toContain('An HLS stream URL (.m3u8), kept in this browser.');
+    });
+
+    it('changes the stream from its settings', async () => {
+      localStorage.setItem('iengineer.camera.stream-url', 'https://hub.lan/race');
+      mount();
+      await act(async () => (host.querySelector('button[aria-label="Stream settings"]') as HTMLButtonElement).click());
+      await submit('https://hub.lan/other.m3u8');
+      expect(host.querySelector('video')?.dataset.url).toBe('https://hub.lan/other.m3u8');
+      expect(localStorage.getItem('iengineer.camera.stream-url')).toBe('https://hub.lan/other.m3u8');
     });
 
     it('refuses a URL that is not http or https', async () => {
@@ -197,7 +221,7 @@ describe('CameraDrawer', () => {
       await act(async () => button('Set up a stream')!.click());
       await submit('javascript:alert(1)');
       expect(host.textContent).toContain('Enter an http or https URL');
-      expect(host.querySelector('iframe')).toBeNull();
+      expect(host.querySelector('video')).toBeNull();
     });
 
     it('removes the stream from its settings', async () => {
@@ -205,7 +229,7 @@ describe('CameraDrawer', () => {
       mount();
       await act(async () => (host.querySelector('button[aria-label="Stream settings"]') as HTMLButtonElement).click());
       await act(async () => button('Remove')!.click());
-      expect(host.querySelector('iframe')).toBeNull();
+      expect(host.querySelector('video')).toBeNull();
       expect(localStorage.getItem('iengineer.camera.stream-url')).toBeNull();
     });
   });

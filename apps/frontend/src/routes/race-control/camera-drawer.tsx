@@ -20,6 +20,7 @@ import {
   type CameraPrefs,
 } from './camera-drawer.utils';
 import { UNKNOWN } from './driver-view.utils';
+import { HlsPlayer } from './hls-player';
 
 interface CameraDrawerProps {
   open: boolean;
@@ -342,7 +343,7 @@ function StatusLine({ status }: { status: ReadonlySignal<{ text: string; tone: '
   );
 }
 
-/** The optional stream: any http(s) page in a frame, kept in this browser. */
+/** The optional stream: an HLS URL, kept in this browser. */
 function Stream({ prefs, onSave }: { prefs: ReadonlySignal<CameraPrefs>; onSave: (url: string | null) => void }) {
   const streamUrl = useComputed(() => prefs.value.streamUrl);
   const editing = useSignal(false);
@@ -351,27 +352,21 @@ function Stream({ prefs, onSave }: { prefs: ReadonlySignal<CameraPrefs>; onSave:
 
   if (!editing.value && url) {
     return (
-      <div class="flex flex-col gap-1">
-        <div class="relative aspect-video overflow-hidden rounded-theme-sm bg-void">
-          <iframe
-            title="Race stream"
-            src={url}
-            class="absolute inset-0 size-full border-0"
-            allow="autoplay; fullscreen"
-            referrerpolicy="no-referrer"
-          />
-        </div>
-        <button
-          type="button"
-          aria-label="Stream settings"
-          class="flex cursor-pointer items-center gap-1 self-end text-xs text-text-muted hover:text-text"
-          onClick={() => {
-            editing.value = true;
-          }}
-        >
-          <Settings size={14} aria-hidden="true" /> Stream
-        </button>
-      </div>
+      <HlsPlayer
+        url={url}
+        actions={
+          <button
+            type="button"
+            aria-label="Stream settings"
+            class="flex cursor-pointer items-center gap-1 text-xs text-text-muted hover:text-text"
+            onClick={() => {
+              editing.value = true;
+            }}
+          >
+            <Settings size={14} aria-hidden="true" /> Stream
+          </button>
+        }
+      />
     );
   }
 
@@ -415,8 +410,7 @@ function Stream({ prefs, onSave }: { prefs: ReadonlySignal<CameraPrefs>; onSave:
       />
       {error.value && <p class="m-0 text-xs text-danger-500">{error}</p>}
       <p class="m-0 text-xs text-text-muted">
-        Any page that plays the stream, shown in a frame and kept in this browser. Some sites refuse to be framed; a
-        Twitch embed needs <code>parent={location.hostname}</code>.
+        An HLS stream URL (.m3u8), kept in this browser.
       </p>
       <div class="flex flex-wrap gap-2">
         <button type="submit" class={KEY}>
