@@ -75,7 +75,16 @@ With hls.js first (the shipped order):
 - Playing within 3 s of opening the drawer from a `blob:` source: `readyState` 4, 1920×1080, `currentTime` keeping pace with the clock, no status line.
 - The buffer holds 60 s (30 s back, 30 s ahead; 450–510 s at the end of a 3-minute run). A seekable range follows the playlist window.
 - Live button: `● Live` while playing 21–28 s behind the edge (10 s segments); scrubbed back 60 s, `Go to live`; clicked, back to 24 s behind. Paused, `Go to live`; clicked, live again.
-- Heap after a forced collection, every 15 s for 3 minutes: 13.9 → 15.4 MB (hls.js itself adds about 2 MB on load).
+- Heap after a forced collection, every 15 s, on the production build (`vite preview`), with a same-page baseline without the stream in a separate process:
+
+  | | Stream playing (35 min) | No stream (30 min) |
+  | --- | --- | --- |
+  | Before the drawer opens | 2.5 MB | 2.5 MB |
+  | Warm-up | 4.3 → 5.1 MB by minute 4 (hls.js's code and first buffers) | 2.8 → 3.3 MB by minute 10 |
+  | Steady state | 5.1 → 5.5 MB over minutes 4–29, about 1 MB an hour | flat at 3.36 MB |
+
+  About 20 MB over a 24-hour race: no fix needed. Closing the drawer returns to 5.1 MB; hls.js's module stays loaded for the next open. The dev server grows on its own (about 1.5 MB per 10 minutes without the stream), so measure memory on a production build.
+- A tab that has never been shown does not load media in Chrome: a stream started in a background tab waits on `Connecting…` (its playlist reloads, no segment loads) until the tab is shown. The drawer opens on a click, so a user's stream always starts in a visible tab; a test that opens several tabs must start the stream in the front one.
 - Closing the drawer: no playlist or segment request in the 25 s after.
 - Build: hls.js light in its own chunk (363 kB, 116 kB gzip). The main bundle grew 2.9 kB (1.2 kB gzip), more than the few hundred bytes estimated: the player and Vite's dynamic-import helper.
 - Frontend: 537 tests (27 for the player).
