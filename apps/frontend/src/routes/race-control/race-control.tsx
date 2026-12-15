@@ -1,5 +1,5 @@
 import { Video } from 'lucide-preact';
-import { useCallback, useEffect, useReducer, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { AppLayout } from '@/components/layout/app-layout';
 import { StatusTag } from '@/components/layout/status-tags';
@@ -37,14 +37,15 @@ function writeAuto(on: boolean): void {
 
 export function RaceControl() {
   const { path, query, route } = useLocation();
-  const race = useRaceState();
-  const dashboard = useDashboard();
-  const user = useCurrentUser();
+  const race = useRaceState().value;
+  const dashboard = useDashboard().value;
+  const user = useCurrentUser().value;
   const urlView = parseView(query.view);
 
   // Built once from the URL; after that the URL follows the model, and back/forward is handled below.
   const [model] = useState(() => new RaceControlView(urlView ?? 'driver', false));
-  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  const view = model.view.value;
+  const auto = model.auto.value;
   const canAuto = Boolean(user?.iracingId);
   const [cameraOpen, setCameraOpen] = useState(false);
   const cameraButton = useRef<HTMLButtonElement>(null);
@@ -54,20 +55,15 @@ export function RaceControl() {
   }, []);
 
   // Model → URL. Replace, so automatic switches do not fill the history.
-  useEffect(
-    () =>
-      model.subscribe(() => {
-        rerender(0);
-        if (parseView(new URLSearchParams(location.search).get('view') ?? undefined) !== model.view) {
-          route(`${path}?view=${model.view}`, true);
-        }
-      }),
-    [model, path, route],
-  );
+  useEffect(() => {
+    if (parseView(new URLSearchParams(location.search).get('view') ?? undefined) !== view) {
+      route(`${path}?view=${view}`, true);
+    }
+  }, [view, path, route]);
 
   // URL → model, for back/forward.
   useEffect(() => {
-    if (urlView && urlView !== model.view) model.choose(urlView);
+    if (urlView && urlView !== model.view.peek()) model.choose(urlView);
   }, [urlView, model]);
 
   // Auto only applies once we know who the user is; without an iRacing id it cannot tell when they are in the car.
@@ -81,8 +77,8 @@ export function RaceControl() {
 
   // The drawer belongs to the Spotter view: leaving it (by hand or Auto) closes the drawer.
   useEffect(() => {
-    if (model.view !== 'spotter') setCameraOpen(false);
-  }, [model.view]);
+    if (view !== 'spotter') setCameraOpen(false);
+  }, [view]);
 
   const connection = connectionState(dashboard);
   const live = dashboard.data ? liveState(dashboard.data) : 'off';
@@ -96,7 +92,7 @@ export function RaceControl() {
             key={name}
             type="button"
             class="ht-navkey cursor-pointer"
-            aria-pressed={model.view === name}
+            aria-pressed={view === name}
             onClick={() => model.choose(name)}
           >
             {name === 'driver' ? 'Driver' : 'Spotter'}
@@ -106,7 +102,7 @@ export function RaceControl() {
       <label class="flex items-center gap-2 text-xs font-semibold tracking-widest text-text-muted uppercase">
         <theme-input
           type="checkbox"
-          checked={model.auto}
+          checked={auto}
           disabled={!canAuto}
           onChange={(e) => {
             const on = e.currentTarget.checked;
@@ -118,7 +114,7 @@ export function RaceControl() {
         {user && !canAuto && <span class="font-normal tracking-normal normal-case">· Needs your iRacing ID</span>}
       </label>
       <span class="ml-auto flex items-center gap-4">
-        {model.view === 'spotter' && (
+        {view === 'spotter' && (
           <button
             ref={cameraButton}
             type="button"
@@ -138,14 +134,14 @@ export function RaceControl() {
 
   return (
     <AppLayout subHeader={subHeader}>
-      <h1 class="sr-only">Race Control · {model.view === 'driver' ? 'Driver' : 'Spotter'}</h1>
-      {model.view === 'driver' ? (
+      <h1 class="sr-only">Race Control · {view === 'driver' ? 'Driver' : 'Spotter'}</h1>
+      {view === 'driver' ? (
         <DriverView race={race} dashboard={dashboard} />
       ) : (
         <SpotterView race={race} dashboard={dashboard} />
       )}
       <CameraDrawer
-        open={cameraOpen && model.view === 'spotter'}
+        open={cameraOpen && view === 'spotter'}
         onClose={closeCamera}
         race={race.data}
         camera={dashboard.data?.camera ?? null}

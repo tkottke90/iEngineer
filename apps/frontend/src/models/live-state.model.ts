@@ -1,4 +1,5 @@
 import type { DashboardDTO } from '@iracing-engineer/types';
+import { signal, type ReadonlySignal } from '@preact/signals';
 
 export type LiveStatus = 'loading' | 'ready' | 'error';
 
@@ -16,33 +17,21 @@ export type DashboardSnapshot = LiveSnapshot<DashboardDTO>;
 
 /** A live feed's value as the browser last knew it, with the helpers that change it. */
 export class LiveState<T> {
-  #snapshot: LiveSnapshot<T> = { data: null, status: 'loading', error: null, receivedAt: null };
-  readonly #listeners = new Set<() => void>();
+  readonly #snapshot = signal<LiveSnapshot<T>>({ data: null, status: 'loading', error: null, receivedAt: null });
 
-  get snapshot(): LiveSnapshot<T> {
+  get snapshot(): ReadonlySignal<LiveSnapshot<T>> {
     return this.#snapshot;
   }
 
   update(data: T, receivedAt = Date.now()): void {
-    this.#set({ data, status: 'ready', error: null, receivedAt });
+    this.#snapshot.value = { data, status: 'ready', error: null, receivedAt };
   }
 
   fail(error: Error): void {
-    this.#set({ ...this.#snapshot, status: 'error', error });
+    this.#snapshot.value = { ...this.#snapshot.peek(), status: 'error', error };
   }
 
   reset(): void {
-    this.#set({ data: null, status: 'loading', error: null, receivedAt: null });
-  }
-
-  /** Calls `listener` after every change; returns the unsubscribe. */
-  subscribe(listener: () => void): () => void {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  }
-
-  #set(snapshot: LiveSnapshot<T>): void {
-    this.#snapshot = snapshot;
-    for (const listener of this.#listeners) listener();
+    this.#snapshot.value = { data: null, status: 'loading', error: null, receivedAt: null };
   }
 }

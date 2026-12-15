@@ -1,5 +1,6 @@
 import type { DashboardDTO, RaceEvent, RaceState } from '@iracing-engineer/types';
-import { useEffect, useState } from 'preact/hooks';
+import { computed, type ReadonlySignal } from '@preact/signals';
+import { useEffect } from 'preact/hooks';
 import { EventLog, type EventLogSnapshot } from '@/models/event-log.model';
 import { LiveState, type LiveSnapshot } from '@/models/live-state.model';
 import { apiFetch, UnauthorizedError } from './api';
@@ -128,32 +129,21 @@ export function createLiveFeed<T>({
   };
 }
 
-function useLiveFeed<T>(feed: LiveFeed<T>): LiveSnapshot<T> {
-  const [snapshot, setSnapshot] = useState(feed.state.snapshot);
-
-  useEffect(() => {
-    const unsubscribe = feed.state.subscribe(() => setSnapshot(feed.state.snapshot));
-    setSnapshot(feed.state.snapshot);
-    const release = feed.acquire();
-    return () => {
-      unsubscribe();
-      release();
-    };
-  }, [feed]);
-
-  return snapshot;
+function useLiveFeed<T>(feed: LiveFeed<T>): ReadonlySignal<LiveSnapshot<T>> {
+  useEffect(() => feed.acquire(), [feed]);
+  return feed.state.snapshot;
 }
 
 const dashboardFeed = createLiveFeed<DashboardDTO>({ channel: 'dashboard', fetcher: fetchDashboard });
 const raceFeed = createLiveFeed<RaceState>({ channel: 'race', fetcher: fetchRaceState });
 
 /** The live dashboard; fed while at least one component is mounted with it. */
-export function useDashboard(): LiveSnapshot<DashboardDTO> {
+export function useDashboard(): ReadonlySignal<LiveSnapshot<DashboardDTO>> {
   return useLiveFeed(dashboardFeed);
 }
 
 /** The field-wide race state; fed while at least one component is mounted with it. */
-export function useRaceState(): LiveSnapshot<RaceState> {
+export function useRaceState(): ReadonlySignal<LiveSnapshot<RaceState>> {
   return useLiveFeed(raceFeed);
 }
 
@@ -202,25 +192,16 @@ export function createEventFeed({
   };
 }
 
+/** Whether the socket is open, for rendering. */
+export function socketOpen(socket: Pick<SocketClient, 'statusSignal'>): ReadonlySignal<boolean> {
+  return computed(() => socket.statusSignal.value === 'open');
+}
+
 const eventFeed = createEventFeed();
+const connected = socketOpen(defaultSocket);
 
 /** The session's race events, newest first, and whether the socket is open to bring new ones. */
-export function useRaceEvents(): { log: EventLogSnapshot; connected: boolean } {
-  const [log, setLog] = useState(eventFeed.log.snapshot);
-  const [connected, setConnected] = useState(defaultSocket.status === 'open');
-
-  useEffect(() => {
-    const offLog = eventFeed.log.subscribe(() => setLog(eventFeed.log.snapshot));
-    const offStatus = defaultSocket.onStatus((status) => setConnected(status === 'open'));
-    setLog(eventFeed.log.snapshot);
-    setConnected(defaultSocket.status === 'open');
-    const release = eventFeed.acquire();
-    return () => {
-      offLog();
-      offStatus();
-      release();
-    };
-  }, []);
-
-  return { log, connected };
+export function useRaceEvents(): { log: ReadonlySignal<EventLogSnapshot>; connected: ReadonlySignal<boolean> } {
+  useEffect(() => eventFeed.acquire(), []);
+  return { log: eventFeed.log.snapshot, connected };
 }

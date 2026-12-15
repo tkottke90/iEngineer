@@ -5,7 +5,7 @@ import { PlayerCar } from './player-car';
 import { SessionStrip } from './session-strip';
 
 export function Home() {
-  const snapshot = useDashboard();
+  const snapshot = useDashboard().value;
 
   return (
     <AppLayout subHeader={<SessionStrip snapshot={snapshot} />}>

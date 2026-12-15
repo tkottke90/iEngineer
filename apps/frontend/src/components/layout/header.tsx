@@ -7,7 +7,7 @@ import { UserMenu } from './user-menu';
 
 export function Header() {
   const { path } = useLocation();
-  const snapshot = useDashboard();
+  const snapshot = useDashboard().value;
   const connection = connectionState(snapshot);
   // Without a fresh snapshot the five tags would show what the server last said, not what is true now.
   const statuses = !connection && snapshot.data ? dashboardStatuses(snapshot.data) : null;

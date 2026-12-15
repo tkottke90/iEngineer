@@ -36,7 +36,10 @@ export function CameraDrawer({ open, onClose, race, camera }: CameraDrawerProps)
   const [prefs, setPrefs] = useState<CameraPrefs>(() => readCameraPrefs());
   const [query, setQuery] = useState('');
   const [pressed, setPressed] = useState<string | null>(null);
-  const { pending, result, switchTo } = useCameraSwitch();
+  const camera_ = useCameraSwitch();
+  const pending = camera_.pending.value;
+  const result = camera_.result.value;
+  const switchTo = camera_.switchTo;
   const closeButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {

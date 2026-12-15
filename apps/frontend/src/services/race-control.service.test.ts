@@ -2,7 +2,8 @@ import type { DashboardDTO } from '@iracing-engineer/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { samples } from '@/dashboard/samples';
 import { UnauthorizedError } from './api';
-import { createEventFeed, createLiveFeed } from './race-control.service';
+import { signal } from '@preact/signals';
+import { createEventFeed, createLiveFeed, socketOpen } from './race-control.service';
 import type { SocketStatus } from './socket';
 
 /** Stands in for the SocketClient: the test sets its status and pushes channel messages. */
@@ -54,7 +55,7 @@ describe('createLiveFeed', () => {
 
       await vi.advanceTimersByTimeAsync(0);
       expect(fetcher).toHaveBeenCalledTimes(1);
-      expect(feed.state.snapshot.data).toBe(samples.live);
+      expect(feed.state.snapshot.value.data).toBe(samples.live);
 
       await vi.advanceTimersByTimeAsync(1000);
       expect(fetcher).toHaveBeenCalledTimes(2);
@@ -97,10 +98,10 @@ describe('createLiveFeed', () => {
       feed.acquire();
 
       await vi.advanceTimersByTimeAsync(0);
-      expect(feed.state.snapshot.status).toBe('error');
+      expect(feed.state.snapshot.value.status).toBe('error');
 
       await vi.advanceTimersByTimeAsync(1000);
-      expect(feed.state.snapshot.status).toBe('ready');
+      expect(feed.state.snapshot.value.status).toBe('ready');
     });
 
     it('stops polling when unauthorized', async () => {
@@ -110,7 +111,7 @@ describe('createLiveFeed', () => {
 
       await vi.advanceTimersByTimeAsync(5000);
       expect(fetcher).toHaveBeenCalledTimes(1);
-      expect(feed.state.snapshot.error).toBeInstanceOf(UnauthorizedError);
+      expect(feed.state.snapshot.value.error).toBeInstanceOf(UnauthorizedError);
     });
   });
 
@@ -134,7 +135,7 @@ describe('createLiveFeed', () => {
       const { feed, socket } = feedWith(vi.fn(), fakeSocket('open'));
       feed.acquire();
       socket.push('dashboard', samples.stale);
-      expect(feed.state.snapshot).toMatchObject({ data: samples.stale, status: 'ready' });
+      expect(feed.state.snapshot.value).toMatchObject({ data: samples.stale, status: 'ready' });
     });
 
     it('stops polling when the socket opens and polls again when it closes', async () => {
@@ -160,9 +161,9 @@ describe('createLiveFeed', () => {
       socket.push('dashboard', samples.live);
 
       await vi.advanceTimersByTimeAsync(2999);
-      expect(feed.state.snapshot.status).toBe('ready');
+      expect(feed.state.snapshot.value.status).toBe('ready');
       await vi.advanceTimersByTimeAsync(1);
-      expect(feed.state.snapshot).toMatchObject({ status: 'error', data: samples.live });
+      expect(feed.state.snapshot.value).toMatchObject({ status: 'error', data: samples.live });
     });
 
     it('keeps the feed ready while pushes keep arriving', async () => {
@@ -172,7 +173,7 @@ describe('createLiveFeed', () => {
         socket.push('dashboard', samples.live);
         await vi.advanceTimersByTimeAsync(1000);
       }
-      expect(feed.state.snapshot.status).toBe('ready');
+      expect(feed.state.snapshot.value.status).toBe('ready');
     });
   });
 });
@@ -207,8 +208,8 @@ describe('createEventFeed', () => {
     socket.push('events', reply);
     socket.push('events', push);
 
-    expect(feed.log.snapshot.sessionId).toBe('s1');
-    expect(feed.log.snapshot.events.map((e) => e.type)).toEqual(['competitor:pit_entry', 'session:flag_yellow']);
+    expect(feed.log.snapshot.value.sessionId).toBe('s1');
+    expect(feed.log.snapshot.value.events.map((e) => e.type)).toEqual(['competitor:pit_entry', 'session:flag_yellow']);
   });
 
   it('ignores a message that is neither a reply nor an event', () => {
@@ -216,7 +217,7 @@ describe('createEventFeed', () => {
     const feed = createEventFeed({ socket });
     feed.acquire();
     socket.push('events', { nonsense: true });
-    expect(feed.log.snapshot.events).toEqual([]);
+    expect(feed.log.snapshot.value.events).toEqual([]);
   });
 
   it('leaves the channel when the last user releases', () => {
@@ -228,5 +229,17 @@ describe('createEventFeed', () => {
     expect(socket.isSubscribed('events')).toBe(true);
     releaseB();
     expect(socket.isSubscribed('events')).toBe(false);
+  });
+});
+
+describe('socketOpen', () => {
+  it('follows the socket status', () => {
+    const status = signal<SocketStatus>('connecting');
+    const open = socketOpen({ statusSignal: status });
+    expect(open.value).toBe(false);
+    status.value = 'open';
+    expect(open.value).toBe(true);
+    status.value = 'closed';
+    expect(open.value).toBe(false);
   });
 });

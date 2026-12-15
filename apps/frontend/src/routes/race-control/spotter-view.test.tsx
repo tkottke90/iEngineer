@@ -10,7 +10,10 @@ const feed = vi.hoisted(() => ({
   log: { sessionId: 's1' as string | null, events: [] as RaceEvent[] },
   connected: true,
 }));
-vi.mock('@/services/race-control.service', () => ({ useRaceEvents: () => feed }));
+vi.mock('@/services/race-control.service', async () => {
+  const { signal } = await import('@preact/signals');
+  return { useRaceEvents: () => ({ log: signal({ ...feed.log }), connected: signal(feed.connected) }) };
+});
 
 function raceEvent(type: string, payload: Record<string, unknown>, sessionTime: number): RaceEvent {
   return { type: type as RaceEvent['type'], sessionId: 's1', sessionTime, lapNumber: 21, lapDistPct: 0.5, payload };

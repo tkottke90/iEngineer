@@ -1,4 +1,5 @@
 import type { RaceState } from '@iracing-engineer/types';
+import { batch, signal, type ReadonlySignal } from '@preact/signals';
 
 export type RaceControlViewName = 'driver' | 'spotter';
 
@@ -20,21 +21,20 @@ export function isUserInCar(race: RaceState | null, iracingId: string | null): b
  * to Spotter. A view picked by hand sticks until the in-car state next changes.
  */
 export class RaceControlView {
-  #view: RaceControlViewName;
-  #auto: boolean;
+  readonly #view = signal<RaceControlViewName>('driver');
+  readonly #auto = signal(false);
   #inCar: boolean | null = null;
-  readonly #listeners = new Set<() => void>();
 
   constructor(view: RaceControlViewName = 'driver', auto = false) {
-    this.#view = view;
-    this.#auto = auto;
+    this.#view.value = view;
+    this.#auto.value = auto;
   }
 
-  get view(): RaceControlViewName {
+  get view(): ReadonlySignal<RaceControlViewName> {
     return this.#view;
   }
 
-  get auto(): boolean {
+  get auto(): ReadonlySignal<boolean> {
     return this.#auto;
   }
 
@@ -42,35 +42,19 @@ export class RaceControlView {
   observe(inCar: boolean): void {
     const changed = inCar !== this.#inCar;
     this.#inCar = inCar;
-    if (this.#auto && changed) this.#show(inCar ? 'driver' : 'spotter');
+    if (this.#auto.peek() && changed) this.#view.value = inCar ? 'driver' : 'spotter';
   }
 
   /** A view picked by hand. */
   choose(view: RaceControlViewName): void {
-    this.#show(view);
+    this.#view.value = view;
   }
 
-  /** Turning Auto on applies the current in-car state at once. */
+  /** Turning Auto on applies the current in-car state at once; readers see one change. */
   setAuto(on: boolean): void {
-    if (on === this.#auto) return;
-    this.#auto = on;
-    if (on && this.#inCar !== null) this.#show(this.#inCar ? 'driver' : 'spotter', true);
-    else this.#notify();
-  }
-
-  /** Calls `listener` after every change; returns the unsubscribe. */
-  subscribe(listener: () => void): () => void {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  }
-
-  #show(view: RaceControlViewName, force = false): void {
-    if (view === this.#view && !force) return;
-    this.#view = view;
-    this.#notify();
-  }
-
-  #notify(): void {
-    for (const listener of this.#listeners) listener();
+    batch(() => {
+      this.#auto.value = on;
+      if (on && this.#inCar !== null) this.#view.value = this.#inCar ? 'driver' : 'spotter';
+    });
   }
 }

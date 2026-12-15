@@ -382,7 +382,9 @@ const TONE_CLASS: Record<EventTone, string> = {
 
 /** What happened, newest first: the session's recent race events, filtered by chips and the standings' scope. */
 function EventFeed({ race, scope, class: className }: { race: RaceState; scope: StandingsScope; class?: string }) {
-  const { log, connected } = useRaceEvents();
+  const events = useRaceEvents();
+  const log = events.log.value;
+  const connected = events.connected.value;
   const [chips, setChips] = useState(readChips);
 
   const toggle = (id: EventChip) => {

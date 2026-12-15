@@ -222,6 +222,18 @@ describe('SocketClient', () => {
     expect(seen).toEqual(['connecting', 'open', 'closed']);
   });
 
+  it('keeps the status signal in step with the listeners', () => {
+    const client = new SocketClient(deps);
+    const seen: string[] = [];
+    client.onStatus(() => seen.push(client.statusSignal.value));
+    client.subscribe('race', () => {});
+    latest().open();
+    latest().drop();
+
+    expect(seen).toEqual(['connecting', 'open', 'closed']);
+    expect(client.statusSignal.value).toBe('closed');
+  });
+
   describe('request', () => {
     /** A client with an open socket (a subscription keeps it open). */
     const connected = () => {
