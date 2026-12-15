@@ -10,7 +10,9 @@ export default defineConfig(({ mode }) => {
 
   return {
     // preset-vite aliases react / react-dom to preact/compat for us
-    plugins: [preact(), tailwindcss(), authGate(apiTarget)],
+    // Prefresh (HMR) off: its lastSeen map keeps every rendered vnode, ~700 KB/s on a live Spotter until the tab
+    // crashes (Docs/Specs/frontend-dev-memory-leak.md). A code change reloads the page instead.
+    plugins: [preact({ prefreshEnabled: false }), tailwindcss(), authGate(apiTarget)],
     resolve: {
       alias: { '@': path.resolve(import.meta.dirname, 'src') },
       // The root has Preact 10 (the hub); hoisted packages such as lucide-preact must use this app's Preact 11.

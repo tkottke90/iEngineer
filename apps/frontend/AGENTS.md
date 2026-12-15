@@ -17,6 +17,12 @@ Preact 11 + Vite. State is held in `@preact/signals` so a socket push updates on
 
 The hub has Preact 10 at the repo root. Signals hook Preact's internals, so they must resolve this app's Preact 11: they are installed in this workspace and inlined in tests (`vite.config.ts`). `src/signals.test.tsx` fails if they pick up the wrong copy.
 
+## Dev server
+
+- Prefresh (hot module replacement for components) is off (`prefreshEnabled: false` in `vite.config.ts`): its `lastSeen` map keeps every rendered vnode, so a live Spotter leaked ~700 KB/s until the tab crashed (`Docs/Specs/frontend-dev-memory-leak.md`). A code change reloads the page.
+- Before turning it on again (say, after a Prefresh upgrade), watch the heap after GC on a live Spotter for a minute; it must stay flat.
+- A shell with `NODE_ENV=production` makes Vite treat the dev server as production, and Prefresh then skips itself: a heap check from such a shell proves nothing. Start the dev server with `NODE_ENV=development`.
+
 ## Render tests
 
 Count renders with `countRenders` (`src/testing/render-count.ts`). DOM identity proves nothing: Preact reuses elements when a component re-renders.
