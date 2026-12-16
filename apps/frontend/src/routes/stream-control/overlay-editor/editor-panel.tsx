@@ -3,13 +3,13 @@ import { useEffect, useRef } from 'preact/hooks';
 import { KEY } from '@/components/camera/camera-controls';
 import { CodeEditor, type EditorHandle } from '@/components/code-editor/code-editor';
 import type { OverlayEditor } from '@/models/overlay-editor.model';
+import type { DataSource } from '@/services/overlays.service';
 import { cn } from '@/utilities/cn';
 import { sizeText } from '../overlays.utils';
 import { fitScale, type Box } from './fit';
 import { usePreview } from './use-preview';
 
 export type PanelView = 'editor' | 'preview';
-export type DataSource = 'live' | 'sample';
 
 const VIEW_KEY = 'iengineer.overlayEditor.view';
 const SOURCE_KEY = 'iengineer.overlayEditor.source';
@@ -32,17 +32,21 @@ function remember(key: string, value: string): void {
 }
 
 export const readView = (): PanelView => read(VIEW_KEY, ['editor', 'preview'] as const, 'editor');
+/** Live or sample data, for the preview and the Fields and Metrics tabs alike. */
+export const readSource = (): DataSource => read(SOURCE_KEY, ['live', 'sample'] as const, 'live');
 
 interface EditorPanelProps {
   editor: OverlayEditor;
   view: Signal<PanelView>;
+  source: Signal<DataSource>;
+  /** A snippet from the Fields or Metrics tab, inserted at the cursor once the editor shows. */
+  pendingInsert: Signal<string | null>;
   handle: { current: EditorHandle | null };
   onSave: () => void;
 }
 
 /** Editor ⇄ Preview: the open file, or the overlay rendered as edited (Docs/Specs/stream-control-overlay-editor.md §3). */
-export function EditorPanel({ editor, view, handle, onSave }: EditorPanelProps) {
-  const source = useSignal<DataSource>(read(SOURCE_KEY, ['live', 'sample'] as const, 'live'));
+export function EditorPanel({ editor, view, source, pendingInsert, handle, onSave }: EditorPanelProps) {
   const previewShown = useComputed(() => view.value === 'preview');
   const preview = usePreview(editor, previewShown);
   const pendingJump = useRef<{ line: number; column: number | null } | null>(null);
@@ -50,6 +54,8 @@ export function EditorPanel({ editor, view, handle, onSave }: EditorPanelProps) 
   const file = editor.file(path);
   const renderError = preview.result.value?.error ?? null;
   const warn = renderError !== null || preview.failure.value !== null;
+  // Read here so a queued snippet renders this panel, which runs the effect below.
+  const queued = pendingInsert.value;
 
   const show = (next: PanelView) => {
     view.value = next;
@@ -63,12 +69,17 @@ export function EditorPanel({ editor, view, handle, onSave }: EditorPanelProps) 
     show('editor');
   };
 
-  // A jump waits for the editor: it may be switching files or coming back into view.
+  // A jump or an insert waits for the editor: it may be switching files, coming back into view, or still loading.
   useEffect(() => {
+    if (!handle.current || view.value !== 'editor') return;
     const target = pendingJump.current;
-    if (target && handle.current && view.value === 'editor') {
+    if (target) {
       pendingJump.current = null;
       handle.current.jump(target.line, target.column);
+    }
+    if (queued !== null) {
+      pendingInsert.value = null;
+      handle.current.insert(queued);
     }
   });
 
@@ -121,6 +132,11 @@ export function EditorPanel({ editor, view, handle, onSave }: EditorPanelProps) 
               if (h && target && view.peek() === 'editor') {
                 pendingJump.current = null;
                 h.jump(target.line, target.column);
+              }
+              const text = pendingInsert.peek();
+              if (h && text !== null && view.peek() === 'editor') {
+                pendingInsert.value = null;
+                h.insert(text);
               }
             }}
           />

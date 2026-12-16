@@ -22,6 +22,7 @@ vi.mock('@/services/overlays.service', () => ({
   uploadFiles: vi.fn(),
   updateSettings: vi.fn(),
   previewOverlay: vi.fn(),
+  readOverlayData: vi.fn(),
 }));
 const nav = vi.hoisted(() => ({ route: vi.fn(), params: { slug: 'board' } as Record<string, string> }));
 vi.mock('preact-iso', () => ({
@@ -93,6 +94,7 @@ describe('OverlayEditorPage', () => {
     api.getOverlay.mockResolvedValue(DATA);
     api.saveFile.mockImplementation(async (_slug, path, save) => ({ ...file(path, save.content), etag: 'e2' }));
     api.updateSettings.mockImplementation(async (_slug, patch) => meta(patch as Partial<OverlayMeta>));
+    api.readOverlayData.mockResolvedValue({ kind: 'unchanged' });
   });
 
   afterEach(() => {
@@ -102,8 +104,10 @@ describe('OverlayEditorPage', () => {
     localStorage.clear();
   });
 
+  // Two macrotasks: an effect that starts a request on a timer, then the request's own promises.
   const settle = () =>
     act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
   const mount = async () => {
@@ -398,7 +402,12 @@ describe('OverlayEditorPage', () => {
   describe('preview', () => {
     const RESULT = { id: 'p1', url: '/o/_preview/p1/', error: null };
     const frame = () => host.querySelector('iframe[title="Overlay preview"]') as HTMLIFrameElement | null;
-    const showPreview = async () => press(button(host.querySelector('[aria-label="View"]')!, 'Preview'));
+    // The first render starts a tick or two after the click: wait for the request, then for its answer.
+    const showPreview = async () => {
+      await press(button(host.querySelector('[aria-label="View"]')!, 'Preview'));
+      await vi.waitFor(() => expect(api.previewOverlay).toHaveBeenCalled());
+      await settle();
+    };
 
     it('renders nothing while the editor shows', async () => {
       await mount();
@@ -477,6 +486,70 @@ describe('OverlayEditorPage', () => {
       await press(fileRow('style.css').querySelector('button'));
       expect(button(host.querySelector('[aria-label="View"]')!, 'Editor')?.getAttribute('aria-pressed')).toBe('true');
       expect(code().dataset.path).toBe('style.css');
+    });
+  });
+
+  describe('side tabs', () => {
+    const tab = (name: string) => [...host.querySelectorAll('[role="tab"]')].find((t) => t.textContent === name) as HTMLButtonElement;
+    const insertDataVersion = async () => {
+      await press(host.querySelector('button[aria-label="Open meta"]') as HTMLButtonElement);
+      await press(host.querySelector('button[title="meta.dataVersion"]') as HTMLButtonElement);
+    };
+
+    it('shows Files first, with Fields and Metrics beside it', async () => {
+      await mount();
+      expect([...host.querySelectorAll('[role="tab"]')].map((t) => [t.textContent, t.getAttribute('aria-selected')])).toEqual([
+        ['Files', 'true'],
+        ['Fields', 'false'],
+        ['Metrics', 'false'],
+      ]);
+      expect(host.querySelector('[role="tabpanel"] ul[aria-label="Overlay files"]')).not.toBeNull();
+    });
+
+    it('moves between tabs with the arrow keys and remembers the choice', async () => {
+      await mount();
+      await act(async () => {
+        tab('Files').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      });
+      expect(tab('Fields').getAttribute('aria-selected')).toBe('true');
+      expect(localStorage.getItem('iengineer.overlayEditor.sideTab')).toBe('fields');
+      await act(async () => {
+        tab('Fields').dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+      });
+      expect(tab('Metrics').getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('reads the overlay data only while Fields or Metrics shows', async () => {
+      await mount();
+      expect(api.readOverlayData).not.toHaveBeenCalled();
+      await press(tab('Fields'));
+      await vi.waitFor(() => expect(api.readOverlayData).toHaveBeenCalledWith('live', null));
+    });
+
+    it('reads sample data when the preview uses it', async () => {
+      localStorage.setItem('iengineer.overlayEditor.source', 'sample');
+      await mount();
+      await press(tab('Fields'));
+      await vi.waitFor(() => expect(api.readOverlayData).toHaveBeenCalledWith('sample', null));
+    });
+
+    it('inserts a snippet at the cursor, switching from the preview to the editor', async () => {
+      api.previewOverlay.mockResolvedValue({ id: 'p1', url: '/o/_preview/p1/', error: null });
+      await mount();
+      await press(button(host.querySelector('[aria-label="View"]')!, 'Preview'));
+      await press(tab('Fields'));
+      await insertDataVersion();
+      expect(button(host.querySelector('[aria-label="View"]')!, 'Editor')?.getAttribute('aria-pressed')).toBe('true');
+      expect(cm.handle.insert).toHaveBeenCalledWith('{{ meta.dataVersion }}');
+    });
+
+    it('opens the entry first when an image is open', async () => {
+      await mount();
+      await press(fileRow('logo.png').querySelector('button'));
+      await press(tab('Fields'));
+      await insertDataVersion();
+      expect(code().dataset.path).toBe('index.njk');
+      expect(cm.handle.insert).toHaveBeenCalledWith('{{ meta.dataVersion }}');
     });
   });
 });

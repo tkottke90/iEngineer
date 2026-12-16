@@ -1,14 +1,20 @@
-import { useSignal } from '@preact/signals';
+import { useComputed, useSignal } from '@preact/signals';
 import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
 import { KEY } from '@/components/camera/camera-controls';
 import type { EditorHandle } from '@/components/code-editor/code-editor';
 import { ConfirmDialog, Modal } from '@/components/dialog';
 import { OverlayEditor } from '@/models/overlay-editor.model';
+import type { DataSource } from '@/services/overlays.service';
+import { ENTRY } from '../overlays.utils';
 import { StreamControlLayout } from '../stream-control';
-import { EditorPanel, readView, type PanelView } from './editor-panel';
+import { EditorPanel, readSource, readView, type PanelView } from './editor-panel';
+import { FieldsPanel } from './fields-panel';
+import { MetricsPanel } from './metrics-panel';
 import { FilesPanel } from './files-panel';
 import { SettingsPanel } from './settings-panel';
+import { readSideTab, SideTabs, type SideTab } from './side-tabs';
+import { useOverlayData } from './use-overlay-data';
 import { useLeaveGuard } from './use-leave-guard';
 import { useSave, type SaveAction } from './use-save';
 
@@ -22,6 +28,18 @@ export function OverlayEditorPage() {
   const editor = useMemo(() => new OverlayEditor(slug), [slug]);
   const handle = useRef<EditorHandle | null>(null);
   const view = useSignal<PanelView>(readView());
+  const source = useSignal<DataSource>(readSource());
+  const sideTab = useSignal<SideTab>(readSideTab());
+  const pendingInsert = useSignal<string | null>(null);
+  const referencesShown = useComputed(() => editor.status.value === 'ready' && sideTab.value !== 'files');
+  const overlayData = useOverlayData(source, referencesShown);
+
+  /** A snippet from Fields or Metrics: into the open text file (the entry when none), at the cursor, in the editor. */
+  const insert = (text: string) => {
+    if (!editor.file(editor.active.peek())?.text) editor.open(ENTRY);
+    view.value = 'editor';
+    pendingInsert.value = text;
+  };
 
   useEffect(() => {
     void editor.load();
@@ -60,8 +78,15 @@ export function OverlayEditorPage() {
       {status === 'ready' && (
         <div class="flex flex-col gap-4 lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-6">
           <div class="flex flex-col gap-4 lg:min-h-0">
-            <div class="ht-plate flex min-h-0 flex-col lg:flex-1 lg:overflow-y-auto">
-              <FilesPanel editor={editor} handle={handle} onOpen={() => (view.value = 'editor')} />
+            <div class="ht-plate flex min-h-0 flex-col lg:flex-1">
+              <SideTabs
+                tab={sideTab}
+                panels={{
+                  files: <FilesPanel editor={editor} handle={handle} onOpen={() => (view.value = 'editor')} />,
+                  fields: <FieldsPanel data={overlayData.data} state={overlayData.state} onInsert={insert} />,
+                  metrics: <MetricsPanel data={overlayData.data} onInsert={insert} />,
+                }}
+              />
             </div>
             <div class="ht-plate lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
               <SettingsPanel editor={editor} />
@@ -70,7 +95,14 @@ export function OverlayEditorPage() {
           {/* Below lg the editor comes first: it is what the page is for. min-w-0: a long line scrolls inside the
               editor instead of widening the panel past the window. */}
           <div class="ht-plate order-first flex h-[60dvh] min-h-0 min-w-0 flex-col lg:order-none lg:h-auto">
-            <EditorPanel editor={editor} view={view} handle={handle} onSave={() => void save.run()} />
+            <EditorPanel
+              editor={editor}
+              view={view}
+              source={source}
+              pendingInsert={pendingInsert}
+              handle={handle}
+              onSave={() => void save.run()}
+            />
           </div>
         </div>
       )}
