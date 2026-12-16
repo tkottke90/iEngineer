@@ -1,9 +1,10 @@
 import { batch, useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { Plus } from 'lucide-preact';
+import { useLocation } from 'preact-iso';
 import { INPUT, KEY } from '@/components/camera/camera-controls';
 import { Field, Modal } from '@/components/dialog';
-import type { Outcome } from '@/models/overlay-list.model';
+import { parseShow, type Outcome, type Show } from '@/models/overlay-list.model';
 import { MAX_HEIGHT, MAX_WIDTH, SLUG_RE, slugFromName } from './overlays.utils';
 
 // The list pages' shared parts, for Overlays and Styles (Docs/Specs/stream-control-styles.md §3).
@@ -34,6 +35,43 @@ export function CardGrid({ label, newLabel, onNew, children }: CardGridProps) {
       {children}
     </ul>
   );
+}
+
+const SHOWS: { show: Show; label: string }[] = [
+  { show: 'all', label: 'All' },
+  { show: 'mine', label: 'Mine' },
+  { show: 'shared', label: 'Shared with me' },
+];
+
+/** The list's filter, kept in the URL as `?show=` so a reload or a link keeps it (Docs/Specs/overlay-ownership.md §3). */
+export function useShow(): [Show, (next: Show) => void] {
+  const { path, query, route } = useLocation();
+  return [parseShow(query.show), (next) => route(next === 'all' ? path : `${path}?show=${next}`, true)];
+}
+
+/** All | Mine | Shared with me. */
+export function ShowFilter({ value, onChange }: { value: Show; onChange: (next: Show) => void }) {
+  return (
+    <div role="group" aria-label="Show" class="flex flex-wrap gap-2">
+      {SHOWS.map(({ show, label }) => (
+        <button key={show} type="button" class={KEY} aria-pressed={show === value} onClick={() => onChange(show)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** What an empty filtered list says. */
+export function emptyText(show: Show, noun: string, all: string): string {
+  if (show === 'mine') return `You own no ${noun}s.`;
+  if (show === 'shared') return `No ${noun}s are shared with you.`;
+  return all;
+}
+
+/** Who shares an item with the caller, under its slug on a viewer's card. */
+export function SharedBy({ owner }: { owner: { displayName: string } | null }) {
+  return <span class="block truncate text-xs text-text-muted">Shared by {owner?.displayName ?? 'someone'}</span>;
 }
 
 /** Why the list could not be read, with Retry. */
