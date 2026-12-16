@@ -3,7 +3,6 @@ import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
 import { KEY } from '@/components/camera/camera-controls';
 import type { EditorHandle } from '@/components/code-editor/code-editor';
-import { ConfirmDialog, Modal } from '@/components/dialog';
 import { OverlayEditor } from '@/models/overlay-editor.model';
 import type { DataSource } from '@/services/overlays.service';
 import { ENTRY } from '../overlays.utils';
@@ -12,13 +11,14 @@ import { EditorPanel, readSource, readView, type PanelView, type PendingInsert }
 import { FieldsPanel } from './fields-panel';
 import { MetricsPanel } from './metrics-panel';
 import { ObsUrl } from './obs-url';
-import { FilesPanel } from './files-panel';
 import { SettingsPanel } from './settings-panel';
 import { readSideTab, SideTabs, type SideTab } from './side-tabs';
 import { UtilityPanel } from './utility-panel';
 import { useOverlayData } from './use-overlay-data';
-import { useLeaveGuard } from './use-leave-guard';
-import { useSave, type SaveAction } from './use-save';
+import { FilesPanel } from '../bundle-editor/files-panel';
+import { ConflictDialog, LeaveDialog, SaveBar, SaveStatus } from '../bundle-editor/save-bar';
+import { useLeaveGuard } from '../bundle-editor/use-leave-guard';
+import { useSave } from '../bundle-editor/use-save';
 
 const LIST = '/stream-control/overlays';
 
@@ -94,7 +94,15 @@ export function OverlayEditorPage() {
               <SideTabs
                 tab={sideTab}
                 panels={{
-                  files: <FilesPanel editor={editor} handle={handle} onOpen={() => (view.value = 'editor')} />,
+                  files: (
+                    <FilesPanel
+                      editor={editor}
+                      label="Overlay files"
+                      placeholder="partials/header.njk"
+                      handle={handle}
+                      onOpen={() => (view.value = 'editor')}
+                    />
+                  ),
                   fields: <FieldsPanel data={overlayData.data} state={overlayData.state} onInsert={insert} />,
                   metrics: <MetricsPanel data={overlayData.data} onInsert={insert} />,
                   utility: <UtilityPanel onInsert={(entry) => queueInsert({ kind: 'template', entry })} />,
@@ -121,67 +129,8 @@ export function OverlayEditorPage() {
         </div>
       )}
 
-      {save.conflicts.value && (
-        <Modal title="Changed elsewhere" onClose={save.keepEditing}>
-          <p class="mt-0 text-sm">
-            <strong>{save.conflicts.value.join(', ')}</strong> {save.conflicts.value.length === 1 ? 'was' : 'were'} changed
-            elsewhere since you opened {save.conflicts.value.length === 1 ? 'it' : 'them'}.
-          </p>
-          <div class="flex justify-end gap-2">
-            <button type="button" class={KEY} autofocus onClick={save.keepEditing}>
-              Keep editing
-            </button>
-            <button type="button" class={KEY} onClick={() => void save.overwrite()}>
-              Overwrite
-            </button>
-          </div>
-        </Modal>
-      )}
-      {guard.pending.value && (
-        <ConfirmDialog
-          title="Unsaved changes"
-          confirmLabel="Leave"
-          pendingLabel="Leaving…"
-          cancelLabel="Stay"
-          onClose={guard.stay}
-          onConfirm={async () => {
-            guard.leave();
-            return { ok: true, value: undefined };
-          }}
-        >
-          Leave without saving {editor.unsavedCount.value} {editor.unsavedCount.value === 1 ? 'change' : 'changes'}?
-        </ConfirmDialog>
-      )}
+      <ConflictDialog save={save} />
+      <LeaveDialog editor={editor} guard={guard} />
     </StreamControlLayout>
-  );
-}
-
-function SaveBar({ editor, save }: { editor: OverlayEditor; save: SaveAction }) {
-  return (
-    <span class="flex min-w-0 items-center gap-3">
-      {save.problem.value && (
-        <span role="alert" class="max-w-[40ch] truncate text-xs text-danger-500" title={save.problem.value}>
-          {save.problem}
-        </span>
-      )}
-      <button
-        type="button"
-        class="ht-navkey cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
-        disabled={editor.unsavedCount.value === 0 || save.saving.value}
-        onClick={() => void save.run()}
-      >
-        {save.saving.value ? 'Saving…' : 'Save'}
-      </button>
-    </span>
-  );
-}
-
-/** `Saved` after a save, else the unsaved count: at the end of the editor panel's header row. */
-function SaveStatus({ editor, save }: { editor: OverlayEditor; save: SaveAction }) {
-  const count = editor.unsavedCount.value;
-  return (
-    <span class="ml-auto shrink-0 text-xs text-text-muted" aria-live="polite">
-      {save.saved.value ? 'Saved' : count > 0 ? `${count} unsaved ${count === 1 ? 'change' : 'changes'}` : ''}
-    </span>
   );
 }

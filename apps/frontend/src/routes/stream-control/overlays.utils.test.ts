@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   filePathProblem,
   freeCopySlug,
+  isPicture,
   isTextKind,
   overlayUrl,
   sizeLabel,
@@ -9,6 +10,7 @@ import {
   SLUG_RE,
   slugFromName,
   starterContent,
+  STYLE_KINDS,
   updatedLabel,
 } from './overlays.utils';
 
@@ -142,5 +144,36 @@ describe('sizeText', () => {
 describe('overlayUrl', () => {
   it("is the overlay's /o/ URL on this origin, with a trailing slash", () => {
     expect(overlayUrl('board')).toBe(`${location.origin}/o/board/`);
+  });
+});
+
+describe('style file kinds', () => {
+  it('takes CSS and SVG as new text files', () => {
+    expect(filePathProblem('fonts.css', true, STYLE_KINDS)).toBeNull();
+    expect(filePathProblem('logo.svg', true, STYLE_KINDS)).toBeNull();
+  });
+
+  it('refuses a template or script, listing the style types', () => {
+    expect(filePathProblem('row.njk', true, STYLE_KINDS)).toBe('The file type must be one of .css, .svg');
+    expect(filePathProblem('app.js', false, STYLE_KINDS)).toBe(
+      'The file type must be one of .css, .svg, .png, .jpg, .jpeg, .gif, .webp, .woff2',
+    );
+  });
+
+  it('takes images and fonts as uploads', () => {
+    expect(filePathProblem('bg.png', false, STYLE_KINDS)).toBeNull();
+    expect(filePathProblem('font.woff2', false, STYLE_KINDS)).toBeNull();
+  });
+});
+
+describe('isPicture', () => {
+  it.each([
+    ['logo.svg', true],
+    ['bg.PNG', true],
+    ['photo.jpeg', true],
+    ['style.css', false],
+    ['font.woff2', false],
+  ])('%s → %s', (path, picture) => {
+    expect(isPicture(path)).toBe(picture);
   });
 });

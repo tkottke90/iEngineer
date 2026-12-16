@@ -26,11 +26,11 @@ export interface OverlayApi {
 const SERVICE: OverlayApi = { listOverlays, createOverlay, duplicateOverlay, deleteOverlay, setOverlayLive };
 
 /** What a failed request means to the user: the server's own words when it gave some. */
-export function overlayError(error: unknown): string {
+export function overlayError(error: unknown, noun = 'overlay'): string {
   if (error instanceof ApiError) {
     if (error.code === 'exists') return 'That slug is already used';
     if (error.serverMessage) return error.serverMessage;
-    if (error.status === 404) return 'That overlay no longer exists';
+    if (error.status === 404) return `That ${noun} no longer exists`;
   }
   return "Couldn't reach the server";
 }

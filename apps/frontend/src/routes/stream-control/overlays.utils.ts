@@ -66,8 +66,26 @@ export const ENTRY = 'index.njk';
 
 // The server's file rules (apps/server/src/entities/overlays/files.ts: SEGMENT_RE, validatePath, KINDS).
 const SEGMENT_RE = /^[A-Za-z0-9-][A-Za-z0-9._-]*$/;
-const TEXT_KINDS = ['njk', 'html', 'css', 'js', 'mjs', 'json', 'svg', 'txt'];
-const BINARY_KINDS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'woff2'];
+export interface FileKinds {
+  /** Extensions the editor can open as text. */
+  text: readonly string[];
+  /** Extensions that can only be uploaded. */
+  binary: readonly string[];
+}
+
+export const OVERLAY_KINDS: FileKinds = {
+  text: ['njk', 'html', 'css', 'js', 'mjs', 'json', 'svg', 'txt'],
+  binary: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'woff2'],
+};
+
+/** A style holds CSS and assets only (apps/server/src/entities/overlays/files.ts STYLE_KINDS). */
+export const STYLE_KINDS: FileKinds = {
+  text: ['css', 'svg'],
+  binary: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'woff2'],
+};
+
+/** A style's entry stylesheet: the file injected into the overlays that attach it. */
+export const STYLE_ENTRY = 'style.css';
 
 export function extensionOf(path: string): string {
   return path.includes('.') ? (path.split('.').pop() ?? '').toLowerCase() : '';
@@ -75,18 +93,23 @@ export function extensionOf(path: string): string {
 
 /** Whether a file can be written in the editor (as opposed to uploaded). */
 export function isTextKind(path: string): boolean {
-  return TEXT_KINDS.includes(extensionOf(path));
+  return OVERLAY_KINDS.text.includes(extensionOf(path));
+}
+
+/** A file that is a picture: an image, or SVG. */
+export function isPicture(path: string): boolean {
+  return ['svg', 'png', 'jpg', 'jpeg', 'gif', 'webp'].includes(extensionOf(path));
 }
 
 /** Why a path would be refused, or null when the server would take it. `text` limits it to editable kinds. */
-export function filePathProblem(path: string, text = false): string | null {
+export function filePathProblem(path: string, text = false, kinds: FileKinds = OVERLAY_KINDS): string | null {
   if (!path) return 'Give the file a path';
   const segments = path.split('/');
   if (path.length > 200 || segments.some((s) => !SEGMENT_RE.test(s) || s === '..')) {
     return 'Use letters, digits, ".", "_" and "-"; a folder or file cannot start with "_" or "."';
   }
-  const kinds = text ? TEXT_KINDS : [...TEXT_KINDS, ...BINARY_KINDS];
-  if (!kinds.includes(extensionOf(path))) return `The file type must be one of ${kinds.map((k) => `.${k}`).join(', ')}`;
+  const allowed = text ? kinds.text : [...kinds.text, ...kinds.binary];
+  if (!allowed.includes(extensionOf(path))) return `The file type must be one of ${allowed.map((k) => `.${k}`).join(', ')}`;
   return null;
 }
 

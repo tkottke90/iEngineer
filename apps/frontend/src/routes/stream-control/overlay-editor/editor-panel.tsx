@@ -7,11 +7,11 @@ import type { OverlayEditor } from '@/models/overlay-editor.model';
 import type { DataSource } from '@/services/overlays.service';
 import { cn } from '@/utilities/cn';
 import type { OverlayUtility } from '@iracing-engineer/types';
-import { sizeText } from '../overlays.utils';
+import { BinaryFile, CHECKER, ViewButtons, type PanelView } from '../bundle-editor/file-view';
 import { fitScale, type Box } from './fit';
 import { usePreview } from './use-preview';
 
-export type PanelView = 'editor' | 'preview';
+export type { PanelView };
 
 const VIEW_KEY = 'iengineer.overlayEditor.view';
 const SOURCE_KEY = 'iengineer.overlayEditor.source';
@@ -97,14 +97,7 @@ export function EditorPanel({ editor, view, source, pendingInsert, handle, onSav
   return (
     <section aria-label="Editor" class="flex h-full min-h-0 flex-col gap-2">
       <div class="flex flex-wrap items-center gap-3">
-        <div role="group" aria-label="View" class="flex gap-1">
-          <button type="button" class={KEY} aria-pressed={view.value === 'editor'} onClick={() => show('editor')}>
-            Editor
-          </button>
-          <button type="button" class={KEY} aria-pressed={view.value === 'preview'} onClick={() => show('preview')}>
-            Preview{warn ? ' ⚠' : ''}
-          </button>
-        </div>
+        <ViewButtons view={view.value} onShow={show} previewLabel={`Preview${warn ? ' ⚠' : ''}`} />
         {view.value === 'editor' ? (
           <span class="min-w-0 truncate text-sm text-text-muted">{path}</span>
         ) : (
@@ -131,7 +124,7 @@ export function EditorPanel({ editor, view, source, pendingInsert, handle, onSav
       {/* The code editor stays mounted while the preview shows: each file's undo history lives in it. */}
       <div class={cn('min-h-0 flex-1 overflow-hidden rounded-theme-sm border border-border-lo', view.value !== 'editor' && 'hidden')}>
         {file && !file.text ? (
-          <BinaryFile slug={editor.slug} path={path} contentType={file.contentType} size={file.size} />
+          <BinaryFile src={editor.fileUrl(path)} path={path} contentType={file.contentType} size={file.size} />
         ) : (
           <CodeEditor
             path={path}
@@ -193,10 +186,6 @@ interface StageProps {
   height: number | null;
 }
 
-// A checkerboard, so transparent parts of the overlay show as OBS would composite them.
-const CHECKER =
-  'bg-[length:16px_16px] bg-[position:0_0,8px_8px] bg-[image:linear-gradient(45deg,var(--color-surface-alt)_25%,transparent_25%,transparent_75%,var(--color-surface-alt)_75%),linear-gradient(45deg,var(--color-surface-alt)_25%,transparent_25%,transparent_75%,var(--color-surface-alt)_75%)]';
-
 function Stage({ url, renders, sample, width, height }: StageProps) {
   const stage = useRef<HTMLDivElement>(null);
   const box = useSignal<Box>({ width: 0, height: 0 });
@@ -238,20 +227,5 @@ function Stage({ url, renders, sample, width, height }: StageProps) {
         />
       )}
     </div>
-  );
-}
-
-function BinaryFile({ slug, path, contentType, size }: { slug: string; path: string; contentType: string; size: number }) {
-  if (contentType.startsWith('image/')) {
-    return (
-      <div class="flex h-full items-center justify-center overflow-auto p-4">
-        <img src={`/o/${slug}/${path}`} alt={path} class="max-h-full max-w-full" />
-      </div>
-    );
-  }
-  return (
-    <p class="m-0 p-3 text-sm text-text-muted">
-      {contentType} · {sizeText(size)}. This file cannot be edited here; upload a new version to replace it.
-    </p>
   );
 }
