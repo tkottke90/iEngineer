@@ -24,6 +24,8 @@ export default defineConfig(({ mode }) => {
         '/api': { target: apiTarget, changeOrigin: true },
         // The session cookie rides the upgrade, so the socket knows who is signed in.
         '/ws': { target: apiTarget, changeOrigin: true, ws: true },
+        // Overlays for OBS (and the editor's previews): a copied URL uses the page's origin.
+        '/o': { target: apiTarget, changeOrigin: true },
       },
     },
     build: { outDir: 'dist', emptyOutDir: true },

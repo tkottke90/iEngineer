@@ -97,18 +97,9 @@ export function previewTargets(store: OverlayStore, styleSlug: string): PreviewT
     .sort((a, b) => Number(b.attached) - Number(a.attached));
 }
 
-export interface OverlayListItem {
-  slug: string;
-  name: string;
-  width: number | null;
-  height: number | null;
-  live: boolean;
-  pollMs: number;
-  updatedAt: number;
-  files: number;
-  styleSlug: string | null;
-  styleName: string | null;
-}
+// Shared with the frontend's overlay list.
+import type { OverlayListItem } from '@iracing-engineer/types';
+export type { OverlayListItem };
 
 export function overlayListItems(store: OverlayStore): OverlayListItem[] {
   return store.list().map((m) => ({

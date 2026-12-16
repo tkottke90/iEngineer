@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { apiFetch, ApiError, UnauthorizedError, type ApiDeps } from './api';
+import { apiFetch, ApiError, apiSend, UnauthorizedError, type ApiDeps } from './api';
 
 function deps(response: Response, search = '') {
   return {
@@ -58,5 +58,42 @@ describe('apiFetch', () => {
     const error = await apiFetch('/api/v1/x', {}, d).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).code).toBeNull();
+  });
+
+  it("carries the server's message from the error body", async () => {
+    const body = JSON.stringify({ message: 'Slug "board" is already used', details: { code: 'exists' } });
+    const d = deps(new Response(body, { status: 409 }));
+    const error = (await apiFetch('/api/v1/x', {}, d).catch((e: unknown) => e)) as ApiError;
+    expect(error.serverMessage).toBe('Slug "board" is already used');
+    expect(error.code).toBe('exists');
+  });
+
+  it('has no server message when the error body has none', async () => {
+    const d = deps(new Response('<html>Bad gateway</html>', { status: 502 }));
+    const error = (await apiFetch('/api/v1/x', {}, d).catch((e: unknown) => e)) as ApiError;
+    expect(error.serverMessage).toBeNull();
+  });
+
+  it('resolves undefined for a reply with no content', async () => {
+    const d = deps(new Response(null, { status: 204 }));
+    await expect(apiFetch('/api/v1/x', { method: 'DELETE' }, d)).resolves.toBeUndefined();
+  });
+});
+
+describe('apiSend', () => {
+  it('sends the body as JSON with the method', async () => {
+    const d = deps(new Response(JSON.stringify({ ok: 1 }), { status: 201 }));
+    await expect(apiSend('POST', '/api/v1/x', { slug: 'board' }, d)).resolves.toEqual({ ok: 1 });
+    const [path, init] = d.fetch.mock.calls[0];
+    expect(path).toBe('/api/v1/x');
+    expect(init?.method).toBe('POST');
+    expect(init?.body).toBe('{"slug":"board"}');
+    expect((init?.headers as Record<string, string>)['Content-Type']).toBe('application/json');
+  });
+
+  it('sends no body when there is none', async () => {
+    const d = deps(new Response(null, { status: 204 }));
+    await apiSend('DELETE', '/api/v1/x', undefined, d);
+    expect(d.fetch.mock.calls[0][1]?.body).toBeUndefined();
   });
 });
