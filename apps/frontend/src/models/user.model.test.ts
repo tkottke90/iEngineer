@@ -57,3 +57,28 @@ describe('User', () => {
     expect(() => User.from({ ...body, iracingId: 123456 })).toThrow();
   });
 });
+
+describe('User iRacing account', () => {
+  const body = { id: 1, sub: 's', displayName: 'Thomas Kottke', email: null };
+
+  it('reads the iRacing name and a pending account', () => {
+    const pending = { id: '2000', name: 'John Smith', reason: 'taken' as const };
+    const u = User.from({ ...body, iracingId: '1000', iracingName: 'Jane Doe', iracingPending: pending });
+    expect(u.iracingName).toBe('Jane Doe');
+    expect(u.iracingPending).toEqual(pending);
+  });
+
+  it('has no iRacing name or pending account when the server sends none', () => {
+    const u = User.from(body);
+    expect(u.iracingName).toBeNull();
+    expect(u.iracingPending).toBeNull();
+  });
+
+  it('refuses a pending account with an unknown reason', () => {
+    expect(() => User.from({ ...body, iracingPending: { id: '2000', name: null, reason: 'other' } })).toThrow();
+  });
+
+  it('refuses a pending account without an id', () => {
+    expect(() => User.from({ ...body, iracingPending: { name: null, reason: 'taken' } })).toThrow();
+  });
+});
