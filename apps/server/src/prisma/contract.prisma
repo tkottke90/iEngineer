@@ -91,8 +91,11 @@ model OverlayStyles {
   name              String
   createdAt         DateTime(precision: 6) @default(now()) @map("created_at")
   updatedAt         DateTime(precision: 6) @default(now()) @map("updated_at")
+  ownerId           Int?                   @map("owner_id")
   overlayStyleFiles OverlayStyleFiles[]
   overlays          Overlays[]
+  viewers           OverlayStyleViewers[]
+  owner             Users?                 @relation(fields: [ownerId], references: [id], onDelete: SetNull, map: "overlay_styles_owner_id_fkey")
 
   @@check(expression: sql`(slug ~ '^[a-z0-9][a-z0-9-]{0,62}$'::text)`, map: "overlay_styles_slug_check")
   @@map("overlay_styles")
@@ -109,8 +112,11 @@ model Overlays {
   createdAt    DateTime(precision: 6) @default(now()) @map("created_at")
   updatedAt    DateTime(precision: 6) @default(now()) @map("updated_at")
   styleId      BigInt?                @map("style_id")
+  ownerId      Int?                   @map("owner_id")
   overlayFiles OverlayFiles[]
+  viewers      OverlayViewers[]
   style        OverlayStyles?         @relation(fields: [styleId], references: [id], onDelete: Restrict, map: "overlays_style_id_fkey", index: false)
+  owner        Users?                 @relation(fields: [ownerId], references: [id], onDelete: SetNull, map: "overlays_owner_id_fkey")
 
   @@check(expression: sql`((height >= 1) AND (height <= 4320))`, map: "overlays_height_check")
   @@check(expression: sql`(poll_ms >= 250)`, map: "overlays_poll_ms_check")
@@ -132,6 +138,36 @@ model OverlayFiles {
   @@id([overlayId, path], map: "overlay_files_pkey")
   @@check(expression: sql`(path ~ '^[A-Za-z0-9-][A-Za-z0-9._-]*(/[A-Za-z0-9-][A-Za-z0-9._-]*)*$'::text)`, map: "overlay_files_path_check")
   @@map("overlay_files")
+}
+
+// One viewer of an overlay: a user or an OIDC group, never both (Docs/Specs/overlay-ownership.md).
+model OverlayViewers {
+  id        BigInt   @id(map: "overlay_viewers_pkey") @default(autoincrement())
+  overlayId BigInt   @map("overlay_id")
+  userId    Int?     @map("user_id")
+  groupName String?  @map("group_name")
+  overlay   Overlays @relation(fields: [overlayId], references: [id], onDelete: Cascade, map: "overlay_viewers_overlay_id_fkey")
+  user      Users?   @relation(fields: [userId], references: [id], onDelete: Cascade, map: "overlay_viewers_user_id_fkey")
+
+  @@index([overlayId, userId], map: "overlay_viewers_user_key", where: sql`(user_id IS NOT NULL)`, unique: true)
+  @@index([overlayId, groupName], map: "overlay_viewers_group_key", where: sql`(group_name IS NOT NULL)`, unique: true)
+  @@check(expression: sql`(num_nonnulls(user_id, group_name) = 1)`, map: "overlay_viewers_one_principal")
+  @@map("overlay_viewers")
+}
+
+// One viewer of a style: a user or an OIDC group, never both.
+model OverlayStyleViewers {
+  id        BigInt        @id(map: "overlay_style_viewers_pkey") @default(autoincrement())
+  styleId   BigInt        @map("style_id")
+  userId    Int?          @map("user_id")
+  groupName String?       @map("group_name")
+  style     OverlayStyles @relation(fields: [styleId], references: [id], onDelete: Cascade, map: "overlay_style_viewers_style_id_fkey")
+  user      Users?        @relation(fields: [userId], references: [id], onDelete: Cascade, map: "overlay_style_viewers_user_id_fkey")
+
+  @@index([styleId, userId], map: "overlay_style_viewers_user_key", where: sql`(user_id IS NOT NULL)`, unique: true)
+  @@index([styleId, groupName], map: "overlay_style_viewers_group_key", where: sql`(group_name IS NOT NULL)`, unique: true)
+  @@check(expression: sql`(num_nonnulls(user_id, group_name) = 1)`, map: "overlay_style_viewers_one_principal")
+  @@map("overlay_style_viewers")
 }
 
 model OverlayStyleFiles {
@@ -267,6 +303,11 @@ model Users {
   displayName String                 @default("")
   sub         String                 @unique
   iracing_id  String?                @unique
+
+  overlays            Overlays[]
+  overlayStyles       OverlayStyles[]
+  overlayViewers      OverlayViewers[]
+  overlayStyleViewers OverlayStyleViewers[]
 
   createdAt   DateTime(precision: 6) @default(now()) @map("created_at")
   updatedAt   DateTime(precision: 6) @default(now()) @map("updated_at") @onUpdate(now())

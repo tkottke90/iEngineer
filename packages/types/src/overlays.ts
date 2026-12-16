@@ -1,5 +1,5 @@
-/** An overlay's settings, as the overlay editor API returns them (`Docs/Specs/server-overlays-editor.md`). */
-export interface OverlayMeta {
+/** An overlay's stored settings (`Docs/Specs/server-overlays-editor.md`). */
+export interface OverlayRecord {
   id: number;
   slug: string;
   name: string;
@@ -12,6 +12,9 @@ export interface OverlayMeta {
   createdAt: number;
   updatedAt: number;
 }
+
+/** An overlay's settings, as the overlay editor API returns them. */
+export type OverlayMeta = OverlayRecord;
 
 /** One row of `GET /api/v1/overlays`. */
 export interface OverlayListItem {
@@ -68,14 +71,17 @@ export interface EditorData {
   styles: StyleOption[];
 }
 
-/** A shared style: CSS and assets injected into the overlays that attach it (Docs/Specs/overlay-styles.md). */
-export interface StyleMeta {
+/** A shared style as stored: CSS and assets injected into the overlays that attach it (Docs/Specs/overlay-styles.md). */
+export interface StyleRecord {
   id: number;
   slug: string;
   name: string;
   createdAt: number;
   updatedAt: number;
 }
+
+/** A style's settings, as the style editor API returns them. */
+export type StyleMeta = StyleRecord;
 
 /** `GET /api/v1/styles`. */
 export interface StyleListItem {

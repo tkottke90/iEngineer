@@ -1,5 +1,6 @@
 import { expect } from 'chai';
 import { TestTypes } from '../../../test/helpers/test-types.js';
+import { grants } from '../../../test/helpers/grants.js';
 import { ENTRY_TEMPLATE, kindOf } from './files.js';
 import type { OverlayBundle, OverlayFile, OverlayStore, StyleBundle } from './store.js';
 import {
@@ -36,11 +37,16 @@ function overlay(slug: string, name: string, styleSlug: string | null, files: Ov
       updatedAt: 7,
     },
     files: new Map(files.map((f) => [f.path, f])),
+    grants: grants(),
   };
 }
 
 function style(slug: string, name: string, files: OverlayFile[]): StyleBundle {
-  return { meta: { id: 9, slug, name, createdAt: 0, updatedAt: 8 }, files: new Map(files.map((f) => [f.path, f])) };
+  return {
+    meta: { id: 9, slug, name, createdAt: 0, updatedAt: 8 },
+    files: new Map(files.map((f) => [f.path, f])),
+    grants: grants(),
+  };
 }
 
 /** The read side of OverlayStore over in-memory bundles, as the helpers see it. */

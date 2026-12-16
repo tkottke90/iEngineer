@@ -2,6 +2,7 @@ import { expect } from 'chai';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { assert, match, restore, stub, type SinonStub } from 'sinon';
 import { TestTypes } from '../../test/helpers/test-types.js';
+import { grants } from '../../test/helpers/grants.js';
 import { callRouter, passUser, refuseUser } from '../../test/helpers/router-harness.js';
 import { OverlayError, kindOf } from '../entities/overlays/files.js';
 import { OverlayRenderer } from '../entities/overlays/render.js';
@@ -40,8 +41,13 @@ const TAG: OverlayBundle = {
     ['index.njk', file('index.njk', '<p>{{ player.name }}</p>')],
     ['style.css', file('style.css', 'b{}')],
   ]),
+  grants: grants(),
 };
-const TEAM: StyleBundle = { meta: STYLE_META, files: new Map([['style.css', file('style.css', 'i{}')]]) };
+const TEAM: StyleBundle = {
+  meta: STYLE_META,
+  files: new Map([['style.css', file('style.css', 'i{}')]]),
+  grants: grants(),
+};
 
 type StoreStub = Record<string, SinonStub>;
 

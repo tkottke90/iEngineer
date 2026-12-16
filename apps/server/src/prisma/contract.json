@@ -40,8 +40,16 @@
       "model": "OverlayStyleFiles",
       "namespace": "public"
     },
+    "overlay_style_viewers": {
+      "model": "OverlayStyleViewers",
+      "namespace": "public"
+    },
     "overlay_styles": {
       "model": "OverlayStyles",
+      "namespace": "public"
+    },
+    "overlay_viewers": {
+      "model": "OverlayViewers",
       "namespace": "public"
     },
     "overlays": {
@@ -930,6 +938,90 @@
               "table": "overlay_style_files"
             }
           },
+          "OverlayStyleViewers": {
+            "fields": {
+              "groupName": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int8@1",
+                  "kind": "scalar"
+                }
+              },
+              "styleId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int8@1",
+                  "kind": "scalar"
+                }
+              },
+              "userId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "style": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "styleId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "OverlayStyles",
+                  "namespace": "public"
+                }
+              },
+              "user": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Users",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "groupName": {
+                  "column": "group_name"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "styleId": {
+                  "column": "style_id"
+                },
+                "userId": {
+                  "column": "user_id"
+                }
+              },
+              "namespaceId": "public",
+              "table": "overlay_style_viewers"
+            }
+          },
           "OverlayStyles": {
             "fields": {
               "createdAt": {
@@ -953,6 +1045,13 @@
                 "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "ownerId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
                   "kind": "scalar"
                 }
               },
@@ -1004,6 +1103,37 @@
                   "model": "Overlays",
                   "namespace": "public"
                 }
+              },
+              "owner": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "ownerId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Users",
+                  "namespace": "public"
+                }
+              },
+              "viewers": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "styleId"
+                  ]
+                },
+                "to": {
+                  "model": "OverlayStyleViewers",
+                  "namespace": "public"
+                }
               }
             },
             "storage": {
@@ -1017,6 +1147,9 @@
                 "name": {
                   "column": "name"
                 },
+                "ownerId": {
+                  "column": "owner_id"
+                },
                 "slug": {
                   "column": "slug"
                 },
@@ -1026,6 +1159,90 @@
               },
               "namespaceId": "public",
               "table": "overlay_styles"
+            }
+          },
+          "OverlayViewers": {
+            "fields": {
+              "groupName": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int8@1",
+                  "kind": "scalar"
+                }
+              },
+              "overlayId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int8@1",
+                  "kind": "scalar"
+                }
+              },
+              "userId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "overlay": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "overlayId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Overlays",
+                  "namespace": "public"
+                }
+              },
+              "user": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Users",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "groupName": {
+                  "column": "group_name"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "overlayId": {
+                  "column": "overlay_id"
+                },
+                "userId": {
+                  "column": "user_id"
+                }
+              },
+              "namespaceId": "public",
+              "table": "overlay_viewers"
             }
           },
           "Overlays": {
@@ -1065,6 +1282,13 @@
                 "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "ownerId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
                   "kind": "scalar"
                 }
               },
@@ -1123,6 +1347,22 @@
                   "namespace": "public"
                 }
               },
+              "owner": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "ownerId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Users",
+                  "namespace": "public"
+                }
+              },
               "style": {
                 "cardinality": "N:1",
                 "nullable": true,
@@ -1136,6 +1376,21 @@
                 },
                 "to": {
                   "model": "OverlayStyles",
+                  "namespace": "public"
+                }
+              },
+              "viewers": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "overlayId"
+                  ]
+                },
+                "to": {
+                  "model": "OverlayViewers",
                   "namespace": "public"
                 }
               }
@@ -1156,6 +1411,9 @@
                 },
                 "name": {
                   "column": "name"
+                },
+                "ownerId": {
+                  "column": "owner_id"
                 },
                 "pollMs": {
                   "column": "poll_ms"
@@ -1928,7 +2186,68 @@
                 }
               }
             },
-            "relations": {},
+            "relations": {
+              "overlayStyleViewers": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
+                },
+                "to": {
+                  "model": "OverlayStyleViewers",
+                  "namespace": "public"
+                }
+              },
+              "overlayStyles": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "ownerId"
+                  ]
+                },
+                "to": {
+                  "model": "OverlayStyles",
+                  "namespace": "public"
+                }
+              },
+              "overlayViewers": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
+                },
+                "to": {
+                  "model": "OverlayViewers",
+                  "namespace": "public"
+                }
+              },
+              "overlays": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "ownerId"
+                  ]
+                },
+                "to": {
+                  "model": "Overlays",
+                  "namespace": "public"
+                }
+              }
+            },
             "storage": {
               "fields": {
                 "createdAt": {
@@ -2599,6 +2918,127 @@
               },
               "uniques": []
             },
+            "overlay_style_viewers": {
+              "checks": [
+                {
+                  "expression": "(num_nonnulls(user_id, group_name) = 1)",
+                  "name": "overlay_style_viewers_one_principal"
+                }
+              ],
+              "columns": {
+                "group_name": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "id": {
+                  "codecId": "pg/int8@1",
+                  "dataType": "pg/int8",
+                  "default": {
+                    "expression": "autoincrement()",
+                    "kind": "function"
+                  },
+                  "nullable": false
+                },
+                "style_id": {
+                  "codecId": "pg/int8@1",
+                  "dataType": "pg/int8",
+                  "nullable": false
+                },
+                "user_id": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "name": "overlay_style_viewers_style_id_idx_cc3dbe7b"
+                  },
+                  "name": "overlay_style_viewers_style_id_fkey",
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "style_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "overlay_style_viewers"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "overlay_styles"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "overlay_style_viewers_user_id_idx_6c952402"
+                  },
+                  "name": "overlay_style_viewers_user_id_fkey",
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "user_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "overlay_style_viewers"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "users"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "style_id",
+                    "group_name"
+                  ],
+                  "name": "overlay_style_viewers_group_key",
+                  "unique": true,
+                  "where": "(group_name IS NOT NULL)"
+                },
+                {
+                  "columns": [
+                    "style_id"
+                  ],
+                  "name": "overlay_style_viewers_style_id_idx_cc3dbe7b",
+                  "prefix": "overlay_style_viewers_style_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "user_id"
+                  ],
+                  "name": "overlay_style_viewers_user_id_idx_6c952402",
+                  "prefix": "overlay_style_viewers_user_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "style_id",
+                    "user_id"
+                  ],
+                  "name": "overlay_style_viewers_user_key",
+                  "unique": true,
+                  "where": "(user_id IS NOT NULL)"
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ],
+                "name": "overlay_style_viewers_pkey"
+              },
+              "uniques": []
+            },
             "overlay_styles": {
               "checks": [
                 {
@@ -2633,6 +3073,11 @@
                   "dataType": "pg/text",
                   "nullable": false
                 },
+                "owner_id": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
                 "slug": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -2651,8 +3096,39 @@
                   }
                 }
               },
-              "foreignKeys": [],
-              "indexes": [],
+              "foreignKeys": [
+                {
+                  "index": {
+                    "name": "overlay_styles_owner_id_idx_ade9f347"
+                  },
+                  "name": "overlay_styles_owner_id_fkey",
+                  "onDelete": "setNull",
+                  "source": {
+                    "columns": [
+                      "owner_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "overlay_styles"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "users"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "owner_id"
+                  ],
+                  "name": "overlay_styles_owner_id_idx_ade9f347",
+                  "prefix": "overlay_styles_owner_id_idx",
+                  "unique": false
+                }
+              ],
               "primaryKey": {
                 "columns": [
                   "id"
@@ -2667,6 +3143,127 @@
                   "name": "overlay_styles_slug_key"
                 }
               ]
+            },
+            "overlay_viewers": {
+              "checks": [
+                {
+                  "expression": "(num_nonnulls(user_id, group_name) = 1)",
+                  "name": "overlay_viewers_one_principal"
+                }
+              ],
+              "columns": {
+                "group_name": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "id": {
+                  "codecId": "pg/int8@1",
+                  "dataType": "pg/int8",
+                  "default": {
+                    "expression": "autoincrement()",
+                    "kind": "function"
+                  },
+                  "nullable": false
+                },
+                "overlay_id": {
+                  "codecId": "pg/int8@1",
+                  "dataType": "pg/int8",
+                  "nullable": false
+                },
+                "user_id": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "name": "overlay_viewers_overlay_id_idx_eaa8810d"
+                  },
+                  "name": "overlay_viewers_overlay_id_fkey",
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "overlay_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "overlay_viewers"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "overlays"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "overlay_viewers_user_id_idx_6c952402"
+                  },
+                  "name": "overlay_viewers_user_id_fkey",
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "user_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "overlay_viewers"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "users"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "overlay_id",
+                    "group_name"
+                  ],
+                  "name": "overlay_viewers_group_key",
+                  "unique": true,
+                  "where": "(group_name IS NOT NULL)"
+                },
+                {
+                  "columns": [
+                    "overlay_id"
+                  ],
+                  "name": "overlay_viewers_overlay_id_idx_eaa8810d",
+                  "prefix": "overlay_viewers_overlay_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "user_id"
+                  ],
+                  "name": "overlay_viewers_user_id_idx_6c952402",
+                  "prefix": "overlay_viewers_user_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "overlay_id",
+                    "user_id"
+                  ],
+                  "name": "overlay_viewers_user_key",
+                  "unique": true,
+                  "where": "(user_id IS NOT NULL)"
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ],
+                "name": "overlay_viewers_pkey"
+              },
+              "uniques": []
             },
             "overlays": {
               "checks": [
@@ -2728,6 +3325,11 @@
                   "dataType": "pg/text",
                   "nullable": false
                 },
+                "owner_id": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
                 "poll_ms": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
@@ -2767,6 +3369,27 @@
               },
               "foreignKeys": [
                 {
+                  "index": {
+                    "name": "overlays_owner_id_idx_ade9f347"
+                  },
+                  "name": "overlays_owner_id_fkey",
+                  "onDelete": "setNull",
+                  "source": {
+                    "columns": [
+                      "owner_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "overlays"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "users"
+                  }
+                },
+                {
                   "name": "overlays_style_id_fkey",
                   "onDelete": "restrict",
                   "source": {
@@ -2785,7 +3408,16 @@
                   }
                 }
               ],
-              "indexes": [],
+              "indexes": [
+                {
+                  "columns": [
+                    "owner_id"
+                  ],
+                  "name": "overlays_owner_id_idx_ade9f347",
+                  "prefix": "overlays_owner_id_idx",
+                  "unique": false
+                }
+              ],
               "primaryKey": {
                 "columns": [
                   "id"
@@ -3353,7 +3985,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "4358841f5dc30bc50da7567c8bb5c3d8dd5625c04f7760442446e476f307e37d"
+    "storageHash": "a2e6aa7ee17ef42641ea8e60a02b8b4eb3889da7bf101c52c89e260cc2e44971"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",
