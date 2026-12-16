@@ -2,6 +2,7 @@
 type Num = number | null | undefined;
 export function laptime(v: Num): string;
 export function duration(v: Num): string;
+export function hms(v: Num): string;
 export function gap(v: Num, digits?: number): string;
 export function fixed(v: Num, digits?: number): string;
 export function ordinal(v: Num): string;
