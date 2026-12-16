@@ -101,6 +101,7 @@ A port of the hub's overlays (`Docs/Specs/server-overlays-serving.md`, `server-o
 ## Auth
 
 - OIDC (Authentik) through `openid-client` + passport, all in `src/entities/auth-strategies.ts`. With `auth.open_id_config` unset, auth is disabled and logs a warning.
+- After sign-in, a failed sign-in (`?login=failed`) and logout, the browser goes to the app: `auth.redirectUrl`, else `api.publicUrl`, else the callback's host (`appUrlOf`, `src/config.ts`; `Docs/Specs/auth-redirects.md`). In dev, set `auth.redirectUrl` to the Vite address so the API at :3000 sends you back to it.
 - Protect a route with `passport.authenticate(COOKIE_STRATEGY_NAME, { session: false })`; `req.user` is then a `UserDTO`.
 - Tokens live in httpOnly cookies and refresh happens in middleware ahead of the cookie strategy, with one shared grant per refresh token. The comments in that file carry the provider quirks behind each choice; read them before changing the flow.
 

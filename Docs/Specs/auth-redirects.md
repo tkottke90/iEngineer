@@ -1,6 +1,6 @@
 # Design: redirects after sign-in, a failed sign-in and logout
 
-**Status:** Approved 2026-12-16, not implemented.
+**Status:** Implemented 2026-12-16 on `fix/dev-auth-redirects` (results and deviations at the end).
 **Scope:** `apps/server` (config, the auth routes, the logout target).
 **Builds on:** `Docs/Specs/overlay-public-url-origin.md` (`api.publicUrl`).
 
@@ -65,3 +65,27 @@ Branch `fix/dev-auth-redirects`, one commit per step, each green:
 2. Docs:
    - this spec's status and results;
    - the Auth section of `apps/server/AGENTS.md`.
+
+## Results
+
+**Route check.** The OIDC callback (`createSignInCallback`) ran over HTTP with a stubbed provider that passes or fails on demand:
+
+| Config | Signed in | Failed |
+| --- | --- | --- |
+| `auth.redirectUrl: http://localhost:5173` | `302 http://localhost:5173/` | `302 http://localhost:5173/?login=failed` |
+| unset | `302 /` (the API's own address) | `302 /?login=failed` |
+
+**Tests.** The server suite has 2400 tests, up from 2382 (18 new):
+- the `redirectUrl` rule;
+- `appUrlOf`, `loginFailedUrl` and `postLogoutUrlFor`;
+- the sign-in callback's failure target and its redirect with and without an app URL.
+
+The existing `endSessionFor` tests already cover passing the post-logout address to the provider.
+
+**Still to check:** a real sign-in with Authentik. Refresh `localhost:5173` while signed out; the browser should land back on `localhost:5173`.
+
+## Deviations
+
+- **No new `endSessionFor` tests.** It passes whatever address it is given, and its tests already cover that; the new logic is in `postLogoutUrlFor`.
+- **The callback became injectable.** `/code` is built by `createSignInCallback(deps)`, like `createLogoutHandler`, so the redirects can be tested without passport.
+
