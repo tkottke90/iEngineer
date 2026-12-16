@@ -15,6 +15,7 @@ import { setupRedis } from './redis.js';
 import { setupPersistence } from './persistence.js';
 import { setupMetrics } from './metrics.js';
 import { setupTelemetry } from './telemetry.js';
+import { setupClients } from './clients.js';
 import { setupCamera } from './camera.js';
 import { setupDashboard } from './dashboard.js';
 import { setupExplorer } from './explorer.js';
@@ -39,6 +40,7 @@ export async function createApp() {
   setupRedis(app);
   setupPersistence(app);
   setupMetrics(app);
+  setupClients(app);
   setupTelemetry(app);
   await setupAuth(app);
 
@@ -105,6 +107,9 @@ export async function createApp() {
         .start()
         .catch((err: unknown) => app.logger.error('Camera service failed to start', { error: String(err) }));
 
+      // Until the registry loads no client is known, so nothing links; it retries while PostgreSQL is down.
+      void app.clients.start();
+
       // Resume the session this server was in before the consumers replay into it. Both wait for Redis.
       await app.pipeline.recover();
       void app.streams.start();
@@ -113,6 +118,7 @@ export async function createApp() {
       app.logger.info('Shutting down');
 
       app.camera.stop();
+      app.clients.stop();
       app.dashboard.stop();
       app.raceFeed.stop();
       await app.streams.stop();

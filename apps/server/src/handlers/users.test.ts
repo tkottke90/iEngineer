@@ -10,6 +10,10 @@ const row = (id: number, displayName: string) => ({
   displayName,
   sub: `sub-${id}`,
   iracing_id: null,
+  iracingName: null,
+  iracingPendingId: null,
+  iracingPendingName: null,
+  iracingPendingReason: null,
   createdAt: new Date(0),
   updatedAt: new Date(0),
 });

@@ -1,0 +1,81 @@
+import { expect } from 'chai';
+import { SqlConnectionError } from '@prisma/orm-family-sql/errors';
+import { assert, restore, stub, useFakeTimers, type SinonStub } from 'sinon';
+import type { Db } from '../prisma/db.js';
+import { TestTypes } from '../../test/helpers/test-types.js';
+import { ClientDao, type ClientRow } from './clients.dao.js';
+
+const CLIENT = '6f1c2d4e-8a7b-4c3d-9e2f-1a2b3c4d5e6f';
+const ROW: ClientRow = {
+  clientId: CLIENT,
+  userId: 7,
+  registeredAt: new Date('2026-12-16T12:00:00.000Z'),
+};
+
+// Contract: @prisma/orm-postgres 8.0.0-rc.28 collection API (`all`, `upsert`, `where().delete()`) and the
+// driver-normalized errors from @prisma/orm-family-sql/errors.
+describe('ClientDao', () => {
+  let all: SinonStub;
+  let upsert: SinonStub;
+  let where: SinonStub;
+  let remove: SinonStub;
+  let dao: ClientDao;
+
+  beforeEach(() => {
+    all = stub();
+    upsert = stub();
+    remove = stub();
+    where = stub().returns({ delete: remove });
+    const db = { orm: { public: { Clients: { all, upsert, where } } } } as unknown as Db;
+    dao = ClientDao.createInstance(db);
+  });
+
+  afterEach(() => restore());
+
+  describe('#findAll', () => {
+    it(`should return every registered client ${TestTypes.EXTERNAL}`, async () => {
+      all.resolves([ROW]);
+      expect(await dao.findAll()).to.deep.equal([ROW]);
+    });
+  });
+
+  describe('#register', () => {
+    it(`should upsert on the client id, moving it to the user ${TestTypes.EXTERNAL}`, async () => {
+      const clock = useFakeTimers(new Date('2026-12-16T12:00:00.000Z'));
+      upsert.resolves(ROW);
+      expect(await dao.register(CLIENT, 7)).to.equal(ROW);
+      assert.calledOnceWithExactly(upsert, {
+        create: { clientId: CLIENT, userId: 7, registeredAt: new Date('2026-12-16T12:00:00.000Z') },
+        update: { userId: 7, registeredAt: new Date('2026-12-16T12:00:00.000Z') },
+        conflictOn: { clientId: CLIENT },
+      });
+      clock.restore();
+    });
+
+    it(`should pass a connection failure on ${TestTypes.EXTERNAL}`, async () => {
+      const failure = new SqlConnectionError('connect ECONNREFUSED 127.0.0.1:5432', {
+        transient: true,
+      });
+      upsert.rejects(failure);
+      expect(await dao.register(CLIENT, 7).catch((err: unknown) => err)).to.equal(failure);
+    });
+  });
+
+  describe('#removeOwned', () => {
+    it(`should delete only the row the user owns ${TestTypes.EXTERNAL}`, async () => {
+      remove.resolves(ROW);
+      await dao.removeOwned(CLIENT, 7);
+      assert.calledOnceWithExactly(where, { clientId: CLIENT, userId: 7 });
+    });
+
+    it(`should answer true when a row was removed ${TestTypes.EXTERNAL}`, async () => {
+      remove.resolves(ROW);
+      expect(await dao.removeOwned(CLIENT, 7)).to.equal(true);
+    });
+
+    it(`should answer false when the user owns no such client ${TestTypes.EXTERNAL}`, async () => {
+      remove.resolves(null);
+      expect(await dao.removeOwned(CLIENT, 9)).to.equal(false);
+    });
+  });
+});

@@ -36,13 +36,24 @@ export const AppUrlSchema = z.url().refine((v) => {
   return (u.protocol === 'http:' || u.protocol === 'https:') && !u.search && !u.hash;
 }, 'redirectUrl must be an http(s) URL with no query or fragment');
 
+/** The public OIDC provider the desktop client signs in with (Docs/Specs/iracing-account-link.md §2). */
+export const DesktopAuthSchema = z.object({
+  /** Its issuer URL: Authentik gives each application its own, so it is not open_id_config. */
+  issuer: z.url(),
+  clientId: z.string().min(1)
+});
+
+export type DesktopAuth = z.infer<typeof DesktopAuthSchema>;
+
 export const AuthConfigSchema = z.object({
   open_id_config: z.url().optional(),
   client: z.string().optional(),
   secret: z.string().optional(),
   callbackUrl: z.url(),
   /** The app's address, where the browser goes after signing in or out; else api.publicUrl. */
-  redirectUrl: AppUrlSchema.optional()
+  redirectUrl: AppUrlSchema.optional(),
+  /** Desktop sign-in; unset turns it off. */
+  desktop: DesktopAuthSchema.optional()
 }).default({
   client: '',
   secret: '',

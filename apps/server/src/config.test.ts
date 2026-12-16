@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { TestTypes } from '../test/helpers/test-types.js';
-import { appUrlOf, loginFailedUrl, postLogoutUrlFor } from './config.js';
+import { appUrlOf, desktopAuthOf, loginFailedUrl, postLogoutUrlFor } from './config.js';
 import { ApiConfig, AuthConfigSchema } from './types/config.js';
 
 const CALLBACK = 'http://localhost:3000/api/v1/auth/code';
@@ -56,5 +56,16 @@ describe('postLogoutUrlFor', () => {
 
   it(`should be the root of the callback's host without an app URL ${TestTypes.UNIT}`, () => {
     expect(postLogoutUrlFor(configWith())).to.equal('http://localhost:3000/');
+  });
+});
+
+describe('desktopAuthOf', () => {
+  it(`should be the desktop provider when configured ${TestTypes.UNIT}`, () => {
+    const desktop = { issuer: 'https://auth.example/application/o/iengineer-desktop/', clientId: 'desk' };
+    expect(desktopAuthOf(configWith({ desktop }))).to.deep.equal(desktop);
+  });
+
+  it(`should be null when desktop sign-in is off ${TestTypes.UNIT}`, () => {
+    expect(desktopAuthOf(configWith())).to.equal(null);
   });
 });

@@ -7,7 +7,7 @@ import {
   OIDC_STRATEGY_NAME
 } from "../entities/auth-strategies.js";
 import type { UserDTO } from "../dto/users.dto.js";
-import { appUrlOf, loginFailedUrl } from "../config.js";
+import { appUrlOf, desktopAuthOf, loginFailedUrl } from "../config.js";
 
 /** The request's user from the cookie strategy, or undefined; never fails the request. */
 function identifyUser(req: Request, res: Response, next: NextFunction): Promise<UserDTO | undefined> {
@@ -70,6 +70,16 @@ export function createSignInCallback(
 }
 
 AuthRouter.get('/code', ...createSignInCallback());
+
+// What the desktop client signs in with (Docs/Specs/iracing-account-link.md §2): public, since it is how sign-in starts.
+AuthRouter.get('/desktop', (req: Request, res: Response) => {
+  const desktop = desktopAuthOf(req.app.config);
+  if (!desktop) {
+    res.status(404).json({ message: 'Desktop sign-in is not configured' });
+    return;
+  }
+  res.json(desktop);
+});
 
 // passport responds 401 itself when there is no valid session.
 AuthRouter.get(

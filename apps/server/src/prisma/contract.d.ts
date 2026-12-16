@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'7dbcc5be9124f2a04f9d855c6c88bd37c40aa95c4e5819a977df896866ecadbd'>;
+  StorageHashBase<'5e1b99f1ab976225e3e21224413e59edbb6e631abd0c4a5707513fb42c37420f'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -338,6 +338,13 @@ export namespace Models {
     ts: FieldOutputTypes['public']['CarSamples']['ts'];
     readonly [RelationKeys]?: never;
   };
+  export type public_Clients = {
+    clientId: FieldOutputTypes['public']['Clients']['clientId'];
+    registeredAt: FieldOutputTypes['public']['Clients']['registeredAt'];
+    userId: FieldOutputTypes['public']['Clients']['userId'];
+    user: public_Users;
+    readonly [RelationKeys]?: 'user';
+  };
   export type public_FuelSettings = {
     carName: FieldOutputTypes['public']['FuelSettings']['carName'];
     fuelPerLap: FieldOutputTypes['public']['FuelSettings']['fuelPerLap'];
@@ -545,17 +552,27 @@ export namespace Models {
     displayName: FieldOutputTypes['public']['Users']['displayName'];
     groups: FieldOutputTypes['public']['Users']['groups'];
     id: FieldOutputTypes['public']['Users']['id'];
+    iracingName: FieldOutputTypes['public']['Users']['iracingName'];
+    iracingPendingId: FieldOutputTypes['public']['Users']['iracingPendingId'];
+    iracingPendingName: FieldOutputTypes['public']['Users']['iracingPendingName'];
+    iracingPendingReason: FieldOutputTypes['public']['Users']['iracingPendingReason'];
     iracing_id: FieldOutputTypes['public']['Users']['iracing_id'];
     publicId: FieldOutputTypes['public']['Users']['publicId'];
     sub: FieldOutputTypes['public']['Users']['sub'];
     updatedAt: FieldOutputTypes['public']['Users']['updatedAt'];
+    clients: public_Clients[];
     overlayKeys: public_OverlayKeys[];
     overlayStyleViewers: public_OverlayStyleViewers[];
     overlayStyles: public_OverlayStyles[];
     overlayViewers: public_OverlayViewers[];
     overlays: public_Overlays[];
     readonly [RelationKeys]?:
-      'overlayKeys' | 'overlayStyleViewers' | 'overlayStyles' | 'overlayViewers' | 'overlays';
+      | 'clients'
+      | 'overlayKeys'
+      | 'overlayStyleViewers'
+      | 'overlayStyles'
+      | 'overlayViewers'
+      | 'overlays';
   };
 }
 
@@ -564,6 +581,7 @@ export declare const models: {
     CarIncidents: Models.public_CarIncidents;
     CarOccupancy: Models.public_CarOccupancy;
     CarSamples: Models.public_CarSamples;
+    Clients: Models.public_Clients;
     FuelSettings: Models.public_FuelSettings;
     Laps: Models.public_Laps;
     Metrics: Models.public_Metrics;
@@ -825,6 +843,57 @@ type ContractBase = Omit<
                 },
               ];
               foreignKeys: readonly [];
+            };
+            readonly clients: {
+              columns: {
+                readonly client_id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly registered_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly user_id: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: {
+                readonly columns: readonly ['client_id'];
+                readonly name: 'clients_pkey';
+              };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'clients_user_id_idx';
+                  readonly columns: readonly ['user_id'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'clients';
+                    readonly columns: readonly ['user_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'users';
+                    readonly columns: readonly ['id'];
+                  };
+                  readonly name: 'clients_user_id_fkey';
+                },
+              ];
             };
             readonly fuel_settings: {
               columns: {
@@ -2193,6 +2262,30 @@ type ContractBase = Omit<
                   readonly nullable: true;
                   readonly many: false;
                 };
+                readonly iracing_name: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly iracing_pending_id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly iracing_pending_name: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly iracing_pending_reason: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly public_id: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -2250,6 +2343,7 @@ type ContractBase = Omit<
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'CarSamples';
     };
+    readonly clients: { readonly namespace: 'public' & NamespaceId; readonly model: 'Clients' };
     readonly fuel_settings: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'FuelSettings';
@@ -2473,6 +2567,49 @@ type ContractBase = Omit<
                 readonly sessionKey: { readonly column: 'session_key' };
                 readonly trackSurface: { readonly column: 'track_surface' };
                 readonly ts: { readonly column: 'ts' };
+              };
+            };
+          };
+          readonly Clients: {
+            readonly fields: {
+              readonly clientId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly registeredAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly userId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+            };
+            readonly relations: {
+              readonly user: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Users';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['userId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'clients';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly clientId: { readonly column: 'client_id' };
+                readonly registeredAt: { readonly column: 'registered_at' };
+                readonly userId: { readonly column: 'user_id' };
               };
             };
           };
@@ -3642,6 +3779,22 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
+              readonly iracingName: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly iracingPendingId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly iracingPendingName: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly iracingPendingReason: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly iracing_id: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -3664,6 +3817,17 @@ type ContractBase = Omit<
               };
             };
             readonly relations: {
+              readonly clients: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Clients';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['userId'];
+                };
+              };
               readonly overlayKeys: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -3728,6 +3892,10 @@ type ContractBase = Omit<
                 readonly displayName: { readonly column: 'displayName' };
                 readonly groups: { readonly column: 'groups' };
                 readonly id: { readonly column: 'id' };
+                readonly iracingName: { readonly column: 'iracing_name' };
+                readonly iracingPendingId: { readonly column: 'iracing_pending_id' };
+                readonly iracingPendingName: { readonly column: 'iracing_pending_name' };
+                readonly iracingPendingReason: { readonly column: 'iracing_pending_reason' };
                 readonly iracing_id: { readonly column: 'iracing_id' };
                 readonly publicId: { readonly column: 'public_id' };
                 readonly sub: { readonly column: 'sub' };

@@ -56,6 +56,7 @@ export function callRouterRaw(
     const res = {
       statusCode: 200,
       headersSent: false,
+      locals: {} as Record<string, unknown>,
       status(code: number) {
         this.statusCode = code;
         return this;

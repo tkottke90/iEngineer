@@ -51,6 +51,7 @@ declare module 'express-serve-static-core' {
     explorer: ExplorerService;
     overlays: OverlayService;
     fuelSettings: FuelSettingsStore;
+    clients: import('../entities/client-registry.js').ClientRegistry;
     start: () => void;
   }
 
