@@ -67,3 +67,16 @@ export interface EditorData {
   /** Styles that can be attached. */
   styles: StyleOption[];
 }
+
+/**
+ * Aliases say who a metric is about in an overlay (`metrics.<slug>.<alias>`; Docs/Specs/overlay-metrics.md). They are
+ * resolved by the server from live standings and each car's occupancy.
+ */
+export const CAR_ALIASES = ['player', 'camera', 'ahead', 'behind', 'leader', 'classLeader'] as const;
+export const DRIVER_ALIASES = ['current', 'cameraDriver'] as const;
+export type CarAlias = (typeof CAR_ALIASES)[number];
+export type DriverAlias = (typeof DRIVER_ALIASES)[number];
+export type Alias = CarAlias | DriverAlias;
+
+/** The plural alias: every driver of the player's car. */
+export const TEAMMATES = 'teammates';

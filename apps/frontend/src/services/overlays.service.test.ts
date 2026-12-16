@@ -7,6 +7,7 @@ import {
   getOverlay,
   listOverlays,
   previewOverlay,
+  readOverlayData,
   renameFile,
   saveFile,
   setOverlayLive,
@@ -126,5 +127,31 @@ describe('overlay editor requests', () => {
     const send = requester(META);
     await updateSettings('board', { name: 'Board 2', width: null }, send);
     expect(send).toHaveBeenCalledWith('PATCH', '/api/v1/overlays/board', { name: 'Board 2', width: null });
+  });
+});
+
+describe('readOverlayData', () => {
+  const stub = (response: Response) => vi.fn<typeof fetch>().mockResolvedValue(response);
+
+  it('reads new data with its version', async () => {
+    const f = stub(new Response(JSON.stringify({ dataVersion: 7, data: { race: { lap: 3 } } }), { status: 200 }));
+    await expect(readOverlayData('live', null, f)).resolves.toEqual({ kind: 'data', data: { race: { lap: 3 } }, version: 7 });
+    expect(f).toHaveBeenCalledWith('/o/_data', { cache: 'no-store' });
+  });
+
+  it('asks only for what changed since a version, from the sample data when chosen', async () => {
+    const f = stub(new Response(null, { status: 204 }));
+    await expect(readOverlayData('sample', 7, f)).resolves.toEqual({ kind: 'unchanged' });
+    expect(f).toHaveBeenCalledWith('/o/_data?since=7&source=sample', { cache: 'no-store' });
+  });
+
+  it('says there is no live data without a session', async () => {
+    const f = stub(new Response(JSON.stringify({ error: 'pipeline not started' }), { status: 503 }));
+    await expect(readOverlayData('live', null, f)).resolves.toEqual({ kind: 'no-live' });
+  });
+
+  it('fails on any other answer', async () => {
+    const f = stub(new Response('nope', { status: 500 }));
+    await expect(readOverlayData('live', null, f)).rejects.toThrow('/o/_data answered 500');
   });
 });

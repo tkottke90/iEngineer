@@ -117,3 +117,32 @@ export interface SettingsPatch {
 export function updateSettings(slug: string, patch: SettingsPatch, send: Requester = request): Promise<OverlayMeta> {
   return send<OverlayMeta>('PATCH', overlayPath(slug), patch);
 }
+
+export type DataSource = 'live' | 'sample';
+
+/** One read of the overlay data feed: new data, nothing new since `since`, or no live session. */
+export type OverlayDataRead =
+  | { kind: 'data'; data: unknown; version: number }
+  | { kind: 'unchanged' }
+  | { kind: 'no-live' };
+
+/**
+ * Reads `/o/_data`, the data overlays render from (Docs/Specs/contracts/overlays.md). A public route, read with plain
+ * fetch: no session to refresh. Throws when the server cannot be reached or answers anything else.
+ */
+export async function readOverlayData(
+  source: DataSource,
+  since: number | null,
+  fetcher: typeof fetch = (...args) => globalThis.fetch(...args),
+): Promise<OverlayDataRead> {
+  const params = new URLSearchParams();
+  if (since !== null) params.set('since', String(since));
+  if (source === 'sample') params.set('source', 'sample');
+  const query = params.toString();
+  const response = await fetcher(`/o/_data${query ? `?${query}` : ''}`, { cache: 'no-store' });
+  if (response.status === 204) return { kind: 'unchanged' };
+  if (response.status === 503) return { kind: 'no-live' };
+  if (!response.ok) throw new Error(`/o/_data answered ${response.status}`);
+  const body = (await response.json()) as { dataVersion?: unknown; data?: unknown };
+  return { kind: 'data', data: body.data ?? null, version: typeof body.dataVersion === 'number' ? body.dataVersion : 0 };
+}
