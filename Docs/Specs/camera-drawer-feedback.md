@@ -1,6 +1,6 @@
 # Design: Camera drawer group dropdown and switch feedback
 
-**Status:** Approved 2026-12-15; to be built on `fix/camera-drawer-groups`.
+**Status:** Implemented 2026-12-15 on `fix/camera-drawer-groups`, with the results at the end.
 **Scope:** `apps/frontend` only (`camera-drawer.tsx`, `camera.service.ts`, `index.css`). No server or contract change.
 **Builds on:** `Docs/Specs/race-control-camera-drawer.md` (its Camera groups, Now showing and Switching sections, which this changes), `Docs/Specs/frontend-signals.md` (`useStableComputed`).
 
@@ -72,3 +72,20 @@ Branch `fix/camera-drawer-groups`, one commit per step, each green:
 1. The dropdown: string values, stable groups, the no-write test.
 2. Now showing with the flash, the failure line under it, `result` cleared on a new request, the applied-but-unchanged check; tests.
 3. Docs: the drawer spec's Now showing, Camera groups and Switching sections; this spec's status and results.
+
+## Results
+
+Headless Chrome, Vite dev and the stand-in API:
+
+- Writes to the dropdown in 3 s of live pushes: select 14 → 0, options 70 → 0, attribute mutations 70 → 0.
+- A keyboard pick (ArrowDown on the focused dropdown, 375 px with mobile emulation) sent `camera:set` `{ targetClientId: 'rig-windows-0001', carNumber: '7', group: 14 }`; Now showing became `#7 Us · Chase` and the dropdown followed. On desktop macOS, ArrowDown opens the native menu instead, so the pick there was not scripted.
+- The flash, sampled every 150 ms from the change: `rgb(172, 209, 89)` (brand green) fading to `rgb(228, 228, 228)` (the text colour) by about 1.4 s.
+- A switch on the second client (driver in the car): `Driver is in the car` in red directly under Now showing, in view at 1440 and 375 px.
+- No page errors.
+
+Frontend: 552 tests. The new dropdown test fails on the old code (2 pushes wrote the select twice and the options four times) and passes on the new.
+
+## Deviations
+
+- `outcomeLine` takes the switch and the client name only and returns the text or null: with `applied` gone it no longer needs the cars or the groups, and every line is red.
+- Switching the drawer to another client also flashes Now showing, since its value changes; the spec's "whatever changed it" covers it.

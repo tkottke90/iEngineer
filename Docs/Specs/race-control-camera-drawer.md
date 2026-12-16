@@ -47,6 +47,8 @@ Changed 2026-12-15 (`feat/camera-drawer-hls`, design in `Docs/Specs/camera-drawe
 
 `#7 Us · TV1` (or `#12 Hansen · TV1`), from the target client's `current` (its own live `Cam*` values), with the driver name from the camera car list. Unknown parts are `—`.
 
+Changed 2026-12-15 (`fix/camera-drawer-groups`, design in `Docs/Specs/camera-drawer-feedback.md`): it confirms a switch. When the value changes, whatever changed it, it shows in brand green and fades to the text colour over 1.5 s (`animate-confirm`, `motion-safe:`); opening the drawer does not flash. Failures show in a red line directly under it (Switching and the outcome).
+
 ### Quick targets
 
 Buttons, each switching to its car with the selected group:
@@ -66,6 +68,7 @@ A button whose car is unknown, or not in the camera car list, is disabled.
 - Up to 4 recently used groups first, as chips, most recent first; then an "All" select with every group of the session. Recent groups are kept in this browser (`iengineer.camera.recent-groups`); a group the session no longer has is dropped.
 - The selected group: the one the target client shows now (`current.group`), else the most recent, else the first group.
 - Picking a group switches the car shown now (`current.carNumber`) to it; disabled while that car is unknown.
+- The select and its options carry the group numbers as strings, and the group list is kept while equal (`useStableComputed`): numbers never matched the DOM's strings, and a new array per push re-rendered the dropdown, so Preact rewrote it about five times a second and a pick made while it was open was lost (fixed 2026-12-15).
 - A successful switch (`applied`) moves its group to the front of the recent list.
 
 ### Cars
@@ -76,11 +79,11 @@ A search box (number or name, case-insensitive) above the camera car list (alrea
 
 - One switch at a time: while one is in flight every switching control is disabled and the one pressed reads `Switching…`.
 - The request is `{ targetClientId, carNumber, group }`.
-- The outcome line under the controls, lime for `applied`, red otherwise:
+- Changed 2026-12-15: a success shows no line (Now showing confirms it). A failure shows in a red line directly under Now showing, cleared when the next switch starts:
 
 | Outcome | Text |
 | --- | --- |
-| `applied` | `Applied · #12 Hansen · TV1` |
+| `applied`, but 3 s later the camera is not the requested car and group | `<client> applied it, but iRacing still shows <Now showing>` |
 | `rejected` | `Refused: <reason>` |
 | `disabled` | `Camera control is off on <client>` |
 | `driving` | `Driver is in the car` |
@@ -94,7 +97,7 @@ A search box (number or name, case-insensitive) above the camera car list (alrea
 | socket not open | `Not connected to the server` |
 
 - "Now showing" confirms the switch from live telemetry; the drawer never assumes it.
-- When `camera.available` is false, every switching control is disabled and the panel's `reason` shows in place of the outcome. With no dashboard data or no client: "No racing client connected".
+- When `camera.available` is false, every switching control is disabled and the panel's `reason` shows in the red line. With no dashboard data or no client: "No racing client connected".
 
 ## 2. Structure
 
@@ -117,8 +120,8 @@ apps/frontend/src/routes/race-control/race-control.tsx        the Camera button,
 Frontend (Vitest):
 
 - `SocketClient.request`: resolves on the reply; rejects on timeout, on close, when not open; a second request of the same type rejects; an unauthorized reply signs out.
-- Utils: `quickTargets` (each target; ahead/behind missing; leader with and without a player car; trouble hidden), `pickClient` (stored, gone, first available, none), `clientName` (one, several), `selectedGroup`, `pushRecent` (front, dedupe, cap 4, unknown groups dropped), `filterCars`, `outcomeLine` (every row), `isStreamUrl`, storage read/write with broken storage.
-- `CameraDrawer`: target and Now showing; quick targets disabled without a car; a car row sends the request; controls disabled while pending; the outcome after the reply; unavailable disables and shows the reason; stream set up through the form (the HLS hint), changed and removed through ⚙, a bad URL refused (the player is mocked; `hls-player.test.tsx` covers playback); Esc closes.
+- Utils: `quickTargets` (each target; ahead/behind missing; leader with and without a player car; trouble hidden), `pickClient` (stored, gone, first available, none), `clientName` (one, several), `selectedGroup`, `pushRecent` (front, dedupe, cap 4, unknown groups dropped), `filterCars`, `outcomeLine` (every failure; none for `applied`), `isStreamUrl`, storage read/write with broken storage.
+- `CameraDrawer`: target and Now showing; Now showing flashes on a change, not on opening; the dropdown not rewritten by pushes that change nothing; quick targets disabled without a car; a car row sends the request; controls disabled while pending; the failure line under Now showing, none after `applied`, the applied-but-unchanged line after 3 s; unavailable disables and shows the reason; stream set up through the form (the HLS hint), changed and removed through ⚙, a bad URL refused (the player is mocked; `hls-player.test.tsx` covers playback); Esc closes.
 - `RaceControl`: the Camera button only on the Spotter view; it toggles the drawer; switching to Driver closes it.
 
 By eye: the stand-in API answering `camera:set` (applied, and `driving` from a second client) with a camera panel of two clients, at 375, 1024 and 1440 px. Against the real server: `npm run sim` and `npm run sim:camera-client`.
