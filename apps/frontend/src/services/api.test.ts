@@ -39,4 +39,24 @@ describe('apiFetch', () => {
     expect((error as ApiError).status).toBe(503);
     expect(d.toLogin).not.toHaveBeenCalled();
   });
+
+  it("carries the server's error code from details.code", async () => {
+    const body = JSON.stringify({ message: 'x', details: { code: 'schema_outdated' } });
+    const d = deps(new Response(body, { status: 503, headers: { 'Content-Type': 'application/json' } }));
+    const error = await apiFetch('/api/v1/x', {}, d).catch((e: unknown) => e);
+    expect((error as ApiError).code).toBe('schema_outdated');
+  });
+
+  it('has no code when the error body has no details', async () => {
+    const d = deps(new Response(JSON.stringify({ message: 'Internal server error' }), { status: 500 }));
+    const error = await apiFetch('/api/v1/x', {}, d).catch((e: unknown) => e);
+    expect((error as ApiError).code).toBeNull();
+  });
+
+  it('has no code when the error body is not JSON', async () => {
+    const d = deps(new Response('<html>Bad gateway</html>', { status: 502 }));
+    const error = await apiFetch('/api/v1/x', {}, d).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).code).toBeNull();
+  });
 });

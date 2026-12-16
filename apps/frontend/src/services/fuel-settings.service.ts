@@ -26,6 +26,7 @@ export function settingsError(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 409) return 'No session: fuel settings are kept per car and track';
     if (error.status === 400) return 'A value is not valid: litres above 0, at most the tank';
+    if (error.status === 503 && error.code === 'schema_outdated') return 'The database needs a migration; restart the server';
     if (error.status === 503) return 'The database is unavailable; try again';
   }
   return "Couldn't reach the server";
