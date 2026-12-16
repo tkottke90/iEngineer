@@ -1,6 +1,6 @@
 # Design: public overlay URLs for OBS
 
-**Status:** Approved 2026-12-16, not implemented.
+**Status:** Implemented 2026-12-16 on `feat/overlay-public-urls` (results and deviations at the end).
 **Scope:** `apps/server` (a migration, users, the overlay store, `/o/*` serving, the editor API), `packages/types`, `apps/frontend` (routes, Copy URL, Reset URL, file and asset URLs).
 **Builds on:** `Docs/Specs/overlay-ownership.md` (owners, viewers, `accessOf`), `Docs/Specs/contracts/overlays.md`, `Docs/Specs/stream-control-style-assets.md`.
 
@@ -251,3 +251,59 @@ Branch `feat/overlay-public-urls`, one commit per step, each green:
    - this spec's status and results;
    - `contracts/overlays.md` (URLs, the feed, styles, the API);
    - `apps/server/AGENTS.md`.
+
+## Results
+
+The browser check ran on the overlay harness. It mounts the server's own overlay, style, users and metrics routes over a disposable database (migrated, then dropped), with sign-in replaced by a cookie naming user A (groups `crew`, `pit`) or B (group `crew`). Vite dev was proxied to it, with headless Chrome. A claimed the seeded `driver-tag` at startup. Through the API: A made the style `Team colours` (a 60 px `logo.svg` and `style.css` setting `--team-colour: rgb(255, 0, 0)`) and attached it.
+
+1. **A's editor:**
+   - The card link and the editor route were `/stream-control/overlays/863c310f2b12e9db/driver-tag`.
+   - The sub-header read `…/o/863c310f2b12e9db/driver-tag/••••••/`, and no `/url` request was made until Copy URL was pressed (0 before, 1 after; the button read Copied).
+   - The Style list offered `logo.svg` as `<img src="_style/logo.svg" alt="logo">`. A click inserted it and Save read Saved.
+   - Settings held the OBS URL block with Reset URL.
+2. **A cookie-less browser context** (no cookies at all) opened the copied URL with `?source=sample`:
+   - The page answered 200, and so did `_style/style.css`, `_template.js`, `_style/logo.svg` and the polled `_data`.
+   - The logo loaded (`complete`, 60 px wide) and `--team-colour` was `rgb(255, 0, 0)`.
+   - No page errors. The one 404 was the seed template's optional `wsu.style.css`, which the harness does not provide.
+3. **Sharing with B:**
+   - Shared with B, B got their own key (different from A's), and B's URL answered 200.
+   - Shared with group `crew` instead, it still answered 200, `_data` and `_style/` too.
+   - Unshared, B's URL, `_data` and `_style/` answered 404 with `Overlay not found`, while A's URL still answered 200. B's `PUT /url` answered 404.
+4. **Reset URL:** in A's Settings it asked `Reset the URL?` (`OBS sources using the current URL stop showing the overlay.`), then read `New URL ready. Copy it into OBS.` The old URL answered 404 and the new one 200.
+5. **Removed routes and bad URLs:**
+   - `/o/driver-tag/`, `/o/_data` and `/o/_styles/team-colours/logo.svg` answered 404.
+   - A wrong key, or A's key under another owner's id, answered 404.
+   - Pages carried `Referrer-Policy: no-referrer`.
+6. **Per-owner slugs:** B created their own `driver-tag` at `03f1002dd2e73c8b/driver-tag`. A second `driver-tag` for A answered 409.
+7. **Layout:** at 1440 and at 375 px the page was exactly the viewport's width. Screenshots: A's editor (1440), the cookie-less overlay, the Reset confirm (1440), Settings with Reset URL (375), the list (375).
+
+Without `?source=sample` the harness answered 500: it passes the overlay service no telemetry, so the live context cannot be built. The server builds it from its pipeline.
+
+The migration was also checked on a database that already had users before it ran. Each `public_id` matched `publicIdOf(sub)`, a non-ASCII `sub` included, and the same slug was allowed under two owners and refused twice for one.
+
+**Tests:**
+- Server: 2360, up from 2296, which is 64 new:
+  - `publicIdOf`;
+  - the groups snapshot;
+  - the store's paths, per-owner slugs, claim suffixes, keys, `serve` and `noteUser`;
+  - keyed `/o` routes;
+  - `/url`, `/raw/` and `/_data`;
+  - the cookie strategy's user hook.
+- Integration: 3 new (per-owner slugs; key cascade; a key across reloads and its reset), the rest moved to paths. The persistence test's `'77'` failure fails the same way on the commit before this work.
+- Frontend: 1057, up from 1045. Most suites were rewritten for paths, with new tests for:
+  - the masked Copy URL, with no request until pressed;
+  - Reset URL;
+  - raw file URLs;
+  - two-segment paths;
+  - relative style snippets.
+
+## Deviations
+
+- **Steps 2 to 6 landed in one commit.** The path change reaches the shared types, the store, both routers and the frontend at once, so no smaller commit would typecheck.
+- **The editor's data feed moved** to `GET /api/v1/overlays/_data` (signed in), because `/o/_data` is gone. `_` never starts a public id.
+- **Relative style URLs:** only a stylesheet gets `../` per folder. A template renders into the page, and a script resolves URLs against the page, so both use `_style/<asset>` from any folder.
+- **The migration** adds `public_id` nullable, fills it with one SQL operation, then requires it. The planner's `addRequiredColumnToEmptyTable` fails on a table with users.
+- **Unowned items** sit in the store under `_<id>/<slug>`, a path no route can reach, until they are claimed.
+- **The cookie strategy** passes each request's user to the overlay cache (`noteUser`), which keeps only a change. The database snapshot is written only when the groups differ.
+- **A failed Copy URL** in the sub-header puts the reason (or the URL to copy by hand) in the button's tooltip. On a card it shows under the card.
+

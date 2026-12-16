@@ -1,6 +1,7 @@
 # Design: a style's assets in the overlay editor
 
 **Status:** Implemented 2026-12-16 on `feat/stream-control-style-assets` (results and deviations at the end).
+**Changed by** `Docs/Specs/overlay-public-urls.md`: style files are served under each overlay's keyed URL, so inserted URLs are relative, `_style/<asset>` (`../_style/<asset>` from a stylesheet in a folder), not `/o/_styles/<style>/<asset>`.
 **Scope:** `apps/frontend` only: the overlay editor's Files tab and the shared files panel. No server or contract change.
 **Builds on:** `Docs/Specs/stream-control-styles.md` (styles, the style editor), `Docs/Specs/stream-control-overlay-editor.md` §2 (the Files tab), `Docs/Specs/stream-control-overlay-references.md` (inserting at the cursor), `Docs/Specs/overlay-styles.md` (`/o/_styles/<slug>/<path>`).
 
