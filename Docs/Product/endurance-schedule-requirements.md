@@ -136,8 +136,8 @@ Assumptions. These come from other work that happens before this feature. This d
 - AS1. One Tauri client feeds one race session at a time. Several clients can feed the hub at once, so the hub can hold several sessions together.
 - AS2. Telemetry sessions are scoped to a user. That scoping is specified and built separately, before this work. "Team" in this document always means the members of one schedule (section 2), not a group that owns sessions.
 - AS3. A schedule can be linked only to a session its owner is allowed to see under that scoping (L1, L5).
-- AS5. Linking a schedule to a session lets every member of the schedule see that session's live data for the schedule, even though the session belongs to the owner. The member sees it through the schedule only. This access ends when the schedule is unlinked or deleted. The session scoping work must allow this.
-- AS4. Because of AS1 and AS2, several schedules can be Live at once (L7), each linked to its own session and fed by its own client.
+- AS4. Linking a schedule to a session lets every member of the schedule see that session's live data for the schedule, even though the session belongs to the owner. The member sees it through the schedule only. This access ends when the schedule is unlinked or deleted. The session scoping work must allow this.
+- AS5. Because of AS1 and AS2, several schedules can be Live at once (L7), each linked to its own session and fed by its own client.
 
 - L1. A plan must be linkable to an iRacing session after the plan exists, and before the session exists.
 - L2. The system must identify the team's own car among the cars in the session.
