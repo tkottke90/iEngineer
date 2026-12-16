@@ -211,7 +211,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 ## 18. Access
 
 - Z1. Every person signs in with an account. The system is not limited to a LAN. Nobody can view or edit anything without signing in.
-- Z2. Each schedule has one **owner**, who creates it, cannot be handed over in v1, and is its first invited driver. Roles apply per schedule.
+- Z2. Each schedule has one **owner**, who creates it and is its first invited driver. Ownership cannot be handed over in v1. Roles apply per schedule.
   - The owner edits the schedule's details: name, event, start, duration, stint length, planned lap time, rules, status and removing drivers. The owner can also do everything an invited driver can.
   - An invited driver sets their own availability and preferences for the schedule, and can set or clear any slot's driver and spotter for any invited driver (section 7).
   - A driver cannot edit another driver's availability or preferences.
