@@ -4,6 +4,7 @@ import { Settings, X } from 'lucide-preact';
 import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { useCameraSwitch } from '@/services/camera.service';
 import { cn } from '@/utilities/cn';
+import { useStableComputed } from '@/utilities/signals';
 import {
   clientName,
   filterCars,
@@ -56,7 +57,9 @@ export function CameraDrawer({ open, onClose, race, camera }: CameraDrawerProps)
   }, [open, onClose]);
 
   const clients = useComputed(() => camera.value?.clients ?? []);
-  const groups = useComputed(() => camera.value?.groups ?? []);
+  // Each push brings a new array; keeping the old one while equal stops Groups re-rendering (and rewriting its open
+  // dropdown) five times a second.
+  const groups = useStableComputed(() => camera.value?.groups ?? []);
   const cars = useComputed(() => camera.value?.cars ?? []);
   const target = useComputed(() => pickClient(clients.value, prefs.value.clientId));
   const name = useComputed(() => (target.value ? clientName(target.value.clientId, clients.value.length) : 'Racing PC'));
@@ -249,13 +252,14 @@ function Groups({
       <select
         aria-label="All camera groups"
         class={cn(INPUT, 'w-auto')}
-        value={group.value ?? ''}
+        // Strings, as the DOM holds them: Preact compares with !==, so a number is written again on every render.
+        value={group.value === null ? '' : String(group.value)}
         disabled={disabled}
         onChange={(e) => car && onSwitch('group-all', car, Number(e.currentTarget.value))}
       >
         {groups.value.length === 0 && <option value="">No camera groups</option>}
         {groups.value.map((g) => (
-          <option key={g.group_num} value={g.group_num}>
+          <option key={g.group_num} value={String(g.group_num)}>
             {g.group_name}
           </option>
         ))}

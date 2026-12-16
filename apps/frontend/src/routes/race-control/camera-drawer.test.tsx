@@ -161,6 +161,61 @@ describe('CameraDrawer', () => {
     expect(JSON.parse(localStorage.getItem('iengineer.camera.recent-groups') ?? '[]')).toEqual([14]);
   });
 
+  describe('group dropdown', () => {
+    /** Counts writes to the value of the dropdown and its options, as Preact makes them. */
+    function countValueWrites(select: HTMLSelectElement) {
+      const writes = { select: 0, options: 0 };
+      const wrap = (el: HTMLElement, proto: object, key: 'select' | 'options') => {
+        const d = Object.getOwnPropertyDescriptor(proto, 'value')!;
+        Object.defineProperty(el, 'value', {
+          configurable: true,
+          get() {
+            return d.get!.call(this);
+          },
+          set(v: string) {
+            writes[key]++;
+            d.set!.call(this, v);
+          },
+        });
+      };
+      wrap(select, HTMLSelectElement.prototype, 'select');
+      for (const option of select.options) wrap(option, HTMLOptionElement.prototype, 'options');
+      return writes;
+    }
+
+    it('is not rewritten by pushes that change nothing', () => {
+      const camera = signal<CameraPanelState | null>(panel());
+      act(() => render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host));
+      const select = host.querySelector('select[aria-label="All camera groups"]') as HTMLSelectElement;
+      const writes = countValueWrites(select);
+
+      act(() => {
+        camera.value = panel();
+      });
+      act(() => {
+        camera.value = panel();
+      });
+
+      expect(writes).toEqual({ select: 0, options: 0 });
+      expect(select.value).toBe('9');
+    });
+
+    it('follows the camera when its group changes', () => {
+      const camera = signal<CameraPanelState | null>(panel());
+      act(() => render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host));
+      const select = host.querySelector('select[aria-label="All camera groups"]') as HTMLSelectElement;
+      const writes = countValueWrites(select);
+
+      const client = { ...panel().clients[0], current: { carIdx: 7, carNumber: '7', group: 14, groupName: 'Chase', camera: 1 } };
+      act(() => {
+        camera.value = panel({ clients: [client] });
+      });
+
+      expect(writes.select).toBe(1);
+      expect(select.value).toBe('14');
+    });
+  });
+
   it('disables switching and shows the reason when the client cannot take a command', () => {
     const client = { ...panel().clients[0], available: false, reason: 'Camera control is off on this PC' };
     mount(panel({ available: false, reason: 'No client can switch', clients: [client] }));
