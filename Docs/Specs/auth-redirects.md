@@ -82,7 +82,7 @@ Branch `fix/dev-auth-redirects`, one commit per step, each green:
 
 The existing `endSessionFor` tests already cover passing the post-logout address to the provider.
 
-**Still to check:** a real sign-in with Authentik. Refresh `localhost:5173` while signed out; the browser should land back on `localhost:5173`.
+**With Authentik.** Confirmed by the user on 2026-12-16: after a restart, refreshing `localhost:5173` while signed out went through Authentik and landed back on `localhost:5173`.
 
 ## Deviations
 
