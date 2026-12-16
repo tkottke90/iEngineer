@@ -6,6 +6,7 @@ import { StreamOverview } from '@/routes/stream-control/overview';
 import { OverlayEditorPage } from '@/routes/stream-control/overlay-editor/overlay-editor';
 import { StreamOverlays } from '@/routes/stream-control/overlays';
 import { StreamControlRedirect } from '@/routes/stream-control/stream-control';
+import { StreamStyles } from '@/routes/stream-control/styles/styles';
 import { sections } from '@/sections';
 
 // Links under /api (sign in, log out) are server pages: preact-iso must let the browser navigate to them.
@@ -22,6 +23,7 @@ export function App() {
         <Route path="/stream-control/overview" component={StreamOverview} />
         <Route path="/stream-control/overlays" component={StreamOverlays} />
         <Route path="/stream-control/overlays/:slug" component={OverlayEditorPage} />
+        <Route path="/stream-control/styles" component={StreamStyles} />
         {sections
           .filter((section) => section.path !== '/race-control' && section.path !== '/stream-control')
           .map((section) => (

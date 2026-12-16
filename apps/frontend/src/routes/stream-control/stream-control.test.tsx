@@ -42,11 +42,12 @@ describe('Stream Control', () => {
     expect(nav.route).toHaveBeenCalledWith('/stream-control/overview', true);
   });
 
-  it('links Overview and Overlays in the sub-header, marking the current page', () => {
-    act(() => render(<StreamControlLayout page="overview" />, host));
+  it('links Overview, Overlays and Styles in the sub-header, marking the current page', () => {
+    act(() => render(<StreamControlLayout page="styles" />, host));
     expect(links()).toEqual([
-      { text: 'Overview', href: '/stream-control/overview', current: 'page' },
+      { text: 'Overview', href: '/stream-control/overview', current: null },
       { text: 'Overlays', href: '/stream-control/overlays', current: null },
+      { text: 'Styles', href: '/stream-control/styles', current: 'page' },
     ]);
   });
 
@@ -60,9 +61,10 @@ describe('Stream Control', () => {
     expect(host.querySelector('h1')?.textContent).toBe('Stream Control · Overlays');
   });
 
-  it("marks the header's Stream entry current on both pages", () => {
+  it("marks the header's Stream entry current on every page", () => {
     const stream = sections.find((s) => s.path === '/stream-control')!;
     expect(isCurrent(stream, '/stream-control/overview')).toBe(true);
     expect(isCurrent(stream, '/stream-control/overlays')).toBe(true);
+    expect(isCurrent(stream, '/stream-control/styles/hex')).toBe(true);
   });
 });

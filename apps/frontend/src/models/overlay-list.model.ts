@@ -35,11 +35,12 @@ export function overlayError(error: unknown, noun = 'overlay'): string {
   return "Couldn't reach the server";
 }
 
-async function attempt<T>(run: () => Promise<T>): Promise<Outcome<T>> {
+/** A request as an outcome: its answer, or what went wrong in the user's words. */
+export async function attempt<T>(run: () => Promise<T>, noun = 'overlay'): Promise<Outcome<T>> {
   try {
     return { ok: true, value: await run() };
   } catch (error) {
-    return { ok: false, message: overlayError(error) };
+    return { ok: false, message: overlayError(error, noun) };
   }
 }
 
