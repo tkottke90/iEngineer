@@ -17,15 +17,18 @@ export function StyleSettingsPanel({ editor }: { editor: StyleEditor }) {
   return (
     <section aria-label="Settings" class="flex flex-col gap-3">
       <h2 class="ht-plate-title">Settings</h2>
-      <Setting label="Name" changed={changed('name')}>
-        <input name="name" class={INPUT} value={draft.name} onInput={set('name')} />
-      </Setting>
-      <Setting label="Slug" changed={changed('slug')}>
-        <input name="slug" class={INPUT} value={draft.slug} spellcheck={false} onInput={set('slug')} />
-        <span class="text-xs font-normal tracking-normal normal-case">
-          Changing it changes the style's file URLs; attached overlays follow it.
-        </span>
-      </Setting>
+      {/* Disabled as a whole for a viewer. */}
+      <fieldset disabled={editor.readOnly.value} class="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
+        <Setting label="Name" changed={changed('name')}>
+          <input name="name" class={INPUT} value={draft.name} onInput={set('name')} />
+        </Setting>
+        <Setting label="Slug" changed={changed('slug')}>
+          <input name="slug" class={INPUT} value={draft.slug} spellcheck={false} onInput={set('slug')} />
+          <span class="text-xs font-normal tracking-normal normal-case">
+            Changing it changes the style's file URLs; attached overlays follow it.
+          </span>
+        </Setting>
+      </fieldset>
       {problem.value && (
         <p role="alert" class="m-0 text-sm text-danger-500">
           {problem}

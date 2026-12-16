@@ -8,6 +8,7 @@ import {
   listStyles,
   renameStyleFile,
   saveStyleFile,
+  setStyleViewers,
   updateStyle,
   uploadStyleFiles,
 } from './styles.service';
@@ -22,6 +23,12 @@ function requester(value: unknown) {
 }
 
 describe('style requests', () => {
+  it("replaces a style's viewers", async () => {
+    const send = requester(META);
+    await setStyleViewers('hex', { userIds: [], groups: ['crew'] }, send);
+    expect(send).toHaveBeenCalledWith('PUT', '/api/v1/styles/hex/viewers', { userIds: [], groups: ['crew'] });
+  });
+
   it('lists the styles', async () => {
     const send = requester({ styles: [{ slug: 'hex' }] });
     await expect(listStyles(send)).resolves.toEqual([{ slug: 'hex' }]);

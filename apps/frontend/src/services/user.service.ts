@@ -1,3 +1,4 @@
+import type { Owner } from '@iracing-engineer/types';
 import { signal, type ReadonlySignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { User } from '@/models/user.model';
@@ -7,6 +8,11 @@ export const LOGOUT_URL = '/api/v1/auth/logout';
 
 export async function fetchCurrentUser(fetcher = apiFetch<unknown>): Promise<User> {
   return User.from(await fetcher('/api/v1/auth/me'));
+}
+
+/** Everyone who has signed in, by name: who an overlay or style can be shared with. */
+export async function listUsers(fetcher = apiFetch<{ users: Owner[] }>): Promise<Owner[]> {
+  return (await fetcher('/api/v1/users')).users;
 }
 
 export interface UserCache {

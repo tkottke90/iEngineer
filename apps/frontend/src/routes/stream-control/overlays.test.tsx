@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
 import * as service from '@/services/overlays.service';
 import { StreamOverlays } from './overlays';
+import { OWNED, THEM } from '@/testing/ownership';
 
 vi.mock('@/services/overlays.service', () => ({
   listOverlays: vi.fn(),
@@ -15,10 +16,22 @@ vi.mock('@/services/overlays.service', () => ({
   duplicateOverlay: vi.fn(),
   deleteOverlay: vi.fn(),
   setOverlayLive: vi.fn(),
+  setOverlayViewers: vi.fn(),
+  getOverlay: vi.fn(),
 }));
-const nav = vi.hoisted(() => ({ route: vi.fn(), params: {} as Record<string, string> }));
+vi.mock('@/services/user.service', async () => {
+  const { signal } = await import('@preact/signals');
+  const { User } = await import('@/models/user.model');
+  const me = new User({ id: 1, sub: 's', displayName: 'Me', email: null, groups: ['crew'] });
+  return { useCurrentUser: () => signal(me), listUsers: () => Promise.resolve([{ id: 2, displayName: 'Ana' }]) };
+});
+const nav = vi.hoisted(() => ({
+  route: vi.fn(),
+  params: {} as Record<string, string>,
+  query: {} as Record<string, string>,
+}));
 vi.mock('preact-iso', () => ({
-  useLocation: () => ({ route: nav.route, path: '/stream-control/overlays', query: {} }),
+  useLocation: () => ({ route: nav.route, path: '/stream-control/overlays', query: nav.query }),
   useRoute: () => ({ params: nav.params, path: '', query: {} }),
 }));
 vi.mock('@/components/layout/app-layout', () => ({
@@ -34,11 +47,11 @@ const api = vi.mocked(service);
 const HOUR = 60 * 60 * 1000;
 
 function item(slug: string, name: string, over: Partial<OverlayListItem> = {}): OverlayListItem {
-  return { slug, name, width: null, height: null, live: true, pollMs: 1000, updatedAt: Date.now() - 2 * HOUR, files: 2, styleSlug: null, styleName: null, ...over };
+  return { slug, name, width: null, height: null, live: true, pollMs: 1000, updatedAt: Date.now() - 2 * HOUR, files: 2, styleSlug: null, styleName: null, owner: OWNED.owner, access: 'owner', ...over };
 }
 
 function meta(slug: string, over: Partial<OverlayMeta> = {}): OverlayMeta {
-  return { id: 1, slug, name: slug, width: null, height: null, pollMs: 1000, live: true, styleSlug: null, createdAt: 1, updatedAt: Date.now(), ...over };
+  return { id: 1, slug, name: slug, width: null, height: null, pollMs: 1000, live: true, styleSlug: null, createdAt: 1, updatedAt: Date.now(), ...OWNED, ...over };
 }
 
 const BOARD = item('board', 'Standings tower', { width: 400, height: 900, styleSlug: 'hex', styleName: 'Hexagon', files: 6 });
@@ -53,6 +66,7 @@ describe('Stream Control overlays', () => {
     vi.resetAllMocks();
     api.listOverlays.mockResolvedValue([BOARD, LOWER]);
     nav.route.mockReset();
+    nav.query = {};
   });
 
   afterEach(() => {
@@ -307,6 +321,108 @@ describe('Stream Control overlays', () => {
       await settle();
       expect(toggle('Standings tower').checked).toBe(true);
       expect(card('Standings tower').querySelector('[role="alert"]')?.textContent).toBe("Couldn't reach the server");
+    });
+  });
+
+  describe('ownership', () => {
+    const THEIRS = item('their-tag', 'Their tag', { owner: THEM, access: 'viewer' });
+    const filter = (label: string) =>
+      [...host.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Show"] button')].find(
+        (b) => b.textContent === label,
+      )!;
+
+    beforeEach(() => {
+      api.listOverlays.mockResolvedValue([BOARD, THEIRS]);
+    });
+
+    it('shows every overlay with All pressed by default', async () => {
+      await mount();
+      expect(filter('All').getAttribute('aria-pressed')).toBe('true');
+      expect(cards().map((c) => c.getAttribute('aria-label'))).toEqual(['Standings tower', 'Their tag']);
+    });
+
+    it('keeps the filter in the URL', async () => {
+      await mount();
+      await act(async () => filter('Mine').click());
+      expect(nav.route).toHaveBeenCalledWith('/stream-control/overlays?show=mine', true);
+      await act(async () => filter('All').click());
+      expect(nav.route).toHaveBeenLastCalledWith('/stream-control/overlays', true);
+    });
+
+    it("shows only the caller's own overlays for ?show=mine", async () => {
+      nav.query = { show: 'mine' };
+      await mount();
+      expect(cards().map((c) => c.getAttribute('aria-label'))).toEqual(['Standings tower']);
+      expect(filter('Mine').getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('shows only overlays shared with the caller for ?show=shared', async () => {
+      nav.query = { show: 'shared' };
+      await mount();
+      expect(cards().map((c) => c.getAttribute('aria-label'))).toEqual(['Their tag']);
+    });
+
+    it('says when nothing is shared with the caller', async () => {
+      nav.query = { show: 'shared' };
+      api.listOverlays.mockResolvedValue([BOARD]);
+      await mount();
+      expect(host.textContent).toContain('No overlays are shared with you.');
+    });
+
+    it("shows who shares a viewer's overlay, with Make a copy and no owner actions", async () => {
+      await mount();
+      const theirs = card('Their tag');
+      expect(theirs.textContent).toContain('Shared by Ana');
+      expect(button(theirs, 'Make a copy')).toBeDefined();
+      expect(button(theirs, 'Copy URL')).toBeDefined();
+      expect([button(theirs, 'Delete'), button(theirs, 'Share'), button(theirs, 'Duplicate')]).toEqual([
+        undefined,
+        undefined,
+        undefined,
+      ]);
+      expect(theirs.querySelector('theme-input')).toBeNull();
+    });
+
+    it('gives the owner Share', async () => {
+      await mount();
+      expect(button(card('Standings tower'), 'Share')).toBeDefined();
+      expect(card('Standings tower').textContent).not.toContain('Shared by');
+    });
+
+    it("opens the viewer's copy in the editor", async () => {
+      api.duplicateOverlay.mockResolvedValue(meta('their-tag-copy'));
+      await mount();
+      await act(async () => button(card('Their tag'), 'Make a copy')!.click());
+      expect(dialog()!.getAttribute('aria-label')).toBe('Copy Their tag');
+      await submit();
+      expect(api.duplicateOverlay).toHaveBeenCalledWith('their-tag', { newSlug: 'their-tag-copy', newName: 'Their tag (copy)' });
+      expect(nav.route).toHaveBeenCalledWith('/stream-control/overlays/their-tag-copy');
+    });
+
+    it('opens the share dialog with the current viewers', async () => {
+      api.getOverlay.mockResolvedValue({
+        meta: meta('board', { viewers: { users: [THEM], groups: [] } }),
+        files: [],
+        styles: [],
+      });
+      await mount();
+      await act(async () => button(card('Standings tower'), 'Share')!.click());
+      await settle();
+      expect(dialog()!.getAttribute('aria-label')).toBe('Share Standings tower');
+      expect(api.getOverlay).toHaveBeenCalledWith('board');
+      expect(dialog()!.querySelector('ul[aria-label="Shared with"]')?.textContent).toContain('Ana');
+    });
+
+    it('saves the viewers through the overlay API', async () => {
+      api.getOverlay.mockResolvedValue({ meta: meta('board'), files: [], styles: [] });
+      api.setOverlayViewers.mockResolvedValue(meta('board'));
+      await mount();
+      await act(async () => button(card('Standings tower'), 'Share')!.click());
+      await settle();
+      await act(async () => dialog()!.querySelector<HTMLInputElement>('input[value="crew"]')!.click());
+      await submit();
+      expect(api.setOverlayViewers).toHaveBeenCalledWith('board', { userIds: [], groups: ['crew'] });
+      expect(dialog()).toBeNull();
     });
   });
 });

@@ -94,6 +94,11 @@ export class OverlayService {
     return this.store;
   }
 
+  /** Gives every unowned overlay and style to this user (at sign-in); nothing while the store has not loaded. */
+  claimFor(user: { id: number; displayName: string }): Promise<number> {
+    return this.store.claim({ id: user.id, displayName: user.displayName });
+  }
+
   /** A pipeline change; versions the data feed, coalesced, and may schedule a metrics rebuild. */
   notify(reason: ChangeReason): void {
     this.notifier.notify(reason);

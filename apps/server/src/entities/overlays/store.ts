@@ -4,6 +4,7 @@ import {
   ENTRY_TEMPLATE,
   LIMITS,
   OVERLAY_KINDS,
+  notFound,
   OverlayError,
   STARTER_CSS,
   STARTER_STYLE_CSS,
@@ -29,18 +30,46 @@ import {
 export type OverlayFile = StoredFile;
 
 // Shared with the frontend's overlay and style pages.
-import type { OverlayMeta, StyleMeta } from '@iracing-engineer/types';
-export type { OverlayMeta, StyleMeta };
+import type { OverlayRecord, StyleRecord } from '@iracing-engineer/types';
+export type { OverlayRecord, StyleRecord };
+
+/** A user as the store names them: an owner or a viewer. */
+export interface Principal {
+  id: number;
+  displayName: string;
+}
+
+/** Who owns an overlay or style and who may view it (Docs/Specs/overlay-ownership.md). Null owner: unowned. */
+export interface Grants {
+  ownerId: number | null;
+  ownerName: string | null;
+  viewers: { users: Principal[]; groups: string[] };
+}
+
+/** The viewers an owner shares with: users by id, OIDC groups by name. */
+export interface ViewerSet {
+  userIds: number[];
+  groups: string[];
+}
 
 export interface OverlayBundle {
-  meta: OverlayMeta;
+  meta: OverlayRecord;
   files: Map<string, OverlayFile>;
+  grants: Grants;
 }
 
 export interface StyleBundle {
-  meta: StyleMeta;
+  meta: StyleRecord;
   files: Map<string, OverlayFile>;
+  grants: Grants;
 }
+
+type Kind = 'overlay' | 'style';
+
+const VIEWER_TABLES = {
+  overlay: { table: 'overlay_viewers', item: 'overlay_id' },
+  style: { table: 'overlay_style_viewers', item: 'style_id' },
+} as const;
 
 export interface SettingsPatch {
   slug?: string;
@@ -59,7 +88,7 @@ export interface StylePatch {
 
 type Row = Record<string, unknown>;
 
-const toMeta = (r: Row, styleSlugOf: (id: number) => string | null): OverlayMeta => ({
+const toMeta = (r: Row, styleSlugOf: (id: number) => string | null): OverlayRecord => ({
   id: Number(r.id),
   slug: String(r.slug),
   name: String(r.name),
@@ -73,13 +102,35 @@ const toMeta = (r: Row, styleSlugOf: (id: number) => string | null): OverlayMeta
   updatedAt: new Date(r.updated_at as string).getTime(),
 });
 
-const toStyleMeta = (r: Row): StyleMeta => ({
+const toStyleMeta = (r: Row): StyleRecord => ({
   id: Number(r.id),
   slug: String(r.slug),
   name: String(r.name),
   createdAt: new Date(r.created_at as string).getTime(),
   updatedAt: new Date(r.updated_at as string).getTime(),
 });
+
+const ownerOf = (owner: Principal | null | undefined): Grants => ({
+  ownerId: owner?.id ?? null,
+  ownerName: owner?.displayName ?? null,
+  viewers: { users: [], groups: [] },
+});
+
+const grantsOf = (r: Row): Grants =>
+  ownerOf(
+    r.owner_id === null || r.owner_id === undefined
+      ? null
+      : { id: Number(r.owner_id), displayName: String(r.owner_name ?? '') },
+  );
+
+function addViewer(grants: Grants | undefined, r: Row): void {
+  if (!grants) return;
+  if (r.user_id !== null && r.user_id !== undefined) {
+    grants.viewers.users.push({ id: Number(r.user_id), displayName: String(r.user_name ?? '') });
+  } else if (r.group_name !== null && r.group_name !== undefined) {
+    grants.viewers.groups.push(String(r.group_name));
+  }
+}
 
 /** One bundle's files, as the shared file operations see them. */
 interface FileTarget {
@@ -121,39 +172,57 @@ export class OverlayStore {
   }
 
   async load(): Promise<void> {
-    const [styles, styleFiles, overlays, files] = await Promise.all([
-      this.pool.query('SELECT * FROM overlay_styles'),
+    const [styles, styleFiles, styleViewers, overlays, files, viewers] = await Promise.all([
+      this.pool.query(
+        'SELECT s.*, u."displayName" AS owner_name FROM overlay_styles s LEFT JOIN users u ON u.id = s.owner_id',
+      ),
       this.pool.query('SELECT * FROM overlay_style_files'),
-      this.pool.query('SELECT * FROM overlays'),
+      this.pool.query(
+        `SELECT v.style_id, v.user_id, v.group_name, u."displayName" AS user_name
+           FROM overlay_style_viewers v LEFT JOIN users u ON u.id = v.user_id ORDER BY v.id`,
+      ),
+      this.pool.query(
+        'SELECT o.*, u."displayName" AS owner_name FROM overlays o LEFT JOIN users u ON u.id = o.owner_id',
+      ),
       this.pool.query('SELECT * FROM overlay_files'),
+      this.pool.query(
+        `SELECT v.overlay_id, v.user_id, v.group_name, u."displayName" AS user_name
+           FROM overlay_viewers v LEFT JOIN users u ON u.id = v.user_id ORDER BY v.id`,
+      ),
     ]);
     const stylesById = new Map<number, StyleBundle>();
     const nextStyles = new Map<string, StyleBundle>();
     for (const r of styles.rows) {
-      const style = { meta: toStyleMeta(r), files: new Map<string, OverlayFile>() };
+      const style = { meta: toStyleMeta(r), files: new Map<string, OverlayFile>(), grants: grantsOf(r) };
       stylesById.set(style.meta.id, style);
       nextStyles.set(style.meta.slug, style);
     }
     for (const r of styleFiles.rows) {
       stylesById.get(Number(r.style_id))?.files.set(String(r.path), toFile(r));
     }
+    for (const r of styleViewers.rows) addViewer(stylesById.get(Number(r.style_id))?.grants, r);
     const styleSlugOf = (id: number) => stylesById.get(id)?.meta.slug ?? null;
     const byId = new Map<number, OverlayBundle>();
     const next = new Map<string, OverlayBundle>();
     for (const r of overlays.rows) {
-      const bundle = { meta: toMeta(r, styleSlugOf), files: new Map<string, OverlayFile>() };
+      const bundle = {
+        meta: toMeta(r, styleSlugOf),
+        files: new Map<string, OverlayFile>(),
+        grants: grantsOf(r),
+      };
       byId.set(bundle.meta.id, bundle);
       next.set(bundle.meta.slug, bundle);
     }
     for (const r of files.rows) {
       byId.get(Number(r.overlay_id))?.files.set(String(r.path), toFile(r));
     }
+    for (const r of viewers.rows) addViewer(byId.get(Number(r.overlay_id))?.grants, r);
     this.styles = nextStyles;
     this.bundles = next;
     this.loaded = true;
   }
 
-  list(): OverlayMeta[] {
+  list(): OverlayRecord[] {
     return [...this.bundles.values()]
       .map((b) => b.meta)
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -165,11 +234,11 @@ export class OverlayStore {
 
   require(slug: string): OverlayBundle {
     const b = this.bundles.get(slug);
-    if (!b) throw new OverlayError('not_found', `Overlay "${slug}" not found`);
+    if (!b) throw notFound('overlay', slug);
     return b;
   }
 
-  listStyles(): StyleMeta[] {
+  listStyles(): StyleRecord[] {
     return [...this.styles.values()]
       .map((s) => s.meta)
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -181,13 +250,76 @@ export class OverlayStore {
 
   requireStyle(slug: string): StyleBundle {
     const s = this.styles.get(slug);
-    if (!s) throw new OverlayError('not_found', `Style "${slug}" not found`);
+    if (!s) throw notFound('style', slug);
     return s;
   }
 
   /** Overlays with this style attached, by name. */
-  overlaysUsing(styleSlug: string): OverlayMeta[] {
+  overlaysUsing(styleSlug: string): OverlayRecord[] {
     return this.list().filter((m) => m.styleSlug === styleSlug);
+  }
+
+  /** Who owns and views an overlay. */
+  grantsOf(slug: string): Grants {
+    return this.require(slug).grants;
+  }
+
+  /** Who owns and views a style. */
+  styleGrantsOf(slug: string): Grants {
+    return this.requireStyle(slug).grants;
+  }
+
+  // ── Ownership ─────────────────────────────────────────────────────────────
+
+  /** Replace who may view an overlay or style. Every user id must exist. */
+  async setViewers(kind: Kind, slug: string, set: ViewerSet): Promise<Grants> {
+    this.assertReady();
+    const item = kind === 'overlay' ? this.require(slug) : this.requireStyle(slug);
+    const { table, item: column } = VIEWER_TABLES[kind];
+    const userIds = [...new Set(set.userIds)];
+    const groups = [...new Set(set.groups)];
+    const users = await tx(this.pool, async (c) => {
+      const found = userIds.length
+        ? (await c.query('SELECT id, "displayName" FROM users WHERE id = ANY($1::int[])', [userIds])).rows
+        : [];
+      const names = new Map(found.map((r) => [Number(r.id), String(r.displayName)]));
+      const missing = userIds.filter((id) => !names.has(id));
+      if (missing.length) throw new OverlayError('invalid', `No user with id ${missing.join(', ')}`);
+      await c.query(`DELETE FROM ${table} WHERE ${column} = $1`, [item.meta.id]);
+      for (const id of userIds) {
+        await c.query(`INSERT INTO ${table} (${column}, user_id) VALUES ($1, $2)`, [item.meta.id, id]);
+      }
+      for (const group of groups) {
+        await c.query(`INSERT INTO ${table} (${column}, group_name) VALUES ($1, $2)`, [item.meta.id, group]);
+      }
+      return userIds.map((id) => ({ id, displayName: names.get(id) ?? '' }));
+    });
+    item.grants.viewers = { users, groups };
+    return item.grants;
+  }
+
+  /**
+   * Give every unowned overlay and style to this user; the first sign-in after ownership landed claims what existed
+   * before it. Does nothing while the store has not loaded. Resolves to the number claimed.
+   */
+  async claim(user: Principal): Promise<number> {
+    if (!this.loaded) return 0;
+    const { overlays, styles } = await tx(this.pool, async (c) => ({
+      overlays: (await c.query('UPDATE overlays SET owner_id = $1 WHERE owner_id IS NULL RETURNING id', [user.id])).rows,
+      styles: (await c.query('UPDATE overlay_styles SET owner_id = $1 WHERE owner_id IS NULL RETURNING id', [user.id]))
+        .rows,
+    }));
+    const claim = (items: Iterable<OverlayBundle | StyleBundle>, rows: Row[]) => {
+      const ids = new Set(rows.map((r) => Number(r.id)));
+      for (const item of items) {
+        if (!ids.has(item.meta.id)) continue;
+        item.grants.ownerId = user.id;
+        item.grants.ownerName = user.displayName;
+      }
+    };
+    claim(this.bundles.values(), overlays);
+    claim(this.styles.values(), styles);
+    return overlays.length + styles.length;
   }
 
   // ── Overlay writes ────────────────────────────────────────────────────────
@@ -198,7 +330,8 @@ export class OverlayStore {
     width?: number | null;
     height?: number | null;
     files?: Array<{ path: string; content: Buffer }>;
-  }): Promise<OverlayMeta> {
+    owner?: Principal | null;
+  }): Promise<OverlayRecord> {
     this.assertReady();
     validateSlug(input.slug);
     if (this.bundles.has(input.slug)) {
@@ -221,8 +354,14 @@ export class OverlayStore {
 
     const { meta, rows } = await tx(this.pool, async (c) => {
       const o = await c.query(
-        `INSERT INTO overlays (slug, name, width, height) VALUES ($1, $2, $3, $4) RETURNING *`,
-        [input.slug, input.name.trim() || input.slug, input.width ?? null, input.height ?? null],
+        `INSERT INTO overlays (slug, name, width, height, owner_id) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+        [
+          input.slug,
+          input.name.trim() || input.slug,
+          input.width ?? null,
+          input.height ?? null,
+          input.owner?.id ?? null,
+        ],
       );
       const meta = toMeta(o.rows[0], () => null);
       const rows: OverlayFile[] = [];
@@ -233,16 +372,27 @@ export class OverlayStore {
       }
       return { meta, rows };
     });
-    this.bundles.set(meta.slug, { meta, files: new Map(rows.map((r) => [r.path, r])) });
+    this.bundles.set(meta.slug, {
+      meta,
+      files: new Map(rows.map((r) => [r.path, r])),
+      grants: ownerOf(input.owner),
+    });
     this.emit(meta.slug);
     return meta;
   }
 
-  async duplicate(slug: string, newSlug: string, newName: string): Promise<OverlayMeta> {
+  /** Copy an overlay; the copy belongs to `owner` and has no viewers. */
+  async duplicate(
+    slug: string,
+    newSlug: string,
+    newName: string,
+    owner: Principal | null = null,
+  ): Promise<OverlayRecord> {
     const src = this.require(slug);
     const meta = await this.create({
       slug: newSlug,
       name: newName,
+      owner,
       width: src.meta.width,
       height: src.meta.height,
       files: [...src.files.values()].map((f) => ({ path: f.path, content: f.content })),
@@ -254,7 +404,7 @@ export class OverlayStore {
     });
   }
 
-  async updateSettings(slug: string, patch: SettingsPatch): Promise<OverlayMeta> {
+  async updateSettings(slug: string, patch: SettingsPatch): Promise<OverlayRecord> {
     this.assertReady();
     const b = this.require(slug);
     const next = { ...b.meta, ...patch };
@@ -295,7 +445,7 @@ export class OverlayStore {
     );
     const meta = toMeta(r.rows[0], () => style?.meta.slug ?? null);
     this.bundles.delete(slug);
-    this.bundles.set(meta.slug, { meta, files: b.files });
+    this.bundles.set(meta.slug, { meta, files: b.files, grants: b.grants });
     this.emit(slug);
     if (meta.slug !== slug) this.emit(meta.slug);
     return meta;
@@ -337,7 +487,8 @@ export class OverlayStore {
     slug: string;
     name: string;
     files?: Array<{ path: string; content: Buffer }>;
-  }): Promise<StyleMeta> {
+    owner?: Principal | null;
+  }): Promise<StyleRecord> {
     this.assertReady();
     validateSlug(input.slug);
     if (this.styles.has(input.slug)) {
@@ -363,8 +514,8 @@ export class OverlayStore {
 
     const { meta, rows } = await tx(this.pool, async (c) => {
       const s = await c.query(
-        `INSERT INTO overlay_styles (slug, name) VALUES ($1, $2) RETURNING *`,
-        [input.slug, input.name.trim() || input.slug],
+        `INSERT INTO overlay_styles (slug, name, owner_id) VALUES ($1, $2, $3) RETURNING *`,
+        [input.slug, input.name.trim() || input.slug, input.owner?.id ?? null],
       );
       const meta = toStyleMeta(s.rows[0]);
       const rows: OverlayFile[] = [];
@@ -373,21 +524,32 @@ export class OverlayStore {
       }
       return { meta, rows };
     });
-    this.styles.set(meta.slug, { meta, files: new Map(rows.map((r) => [r.path, r])) });
+    this.styles.set(meta.slug, {
+      meta,
+      files: new Map(rows.map((r) => [r.path, r])),
+      grants: ownerOf(input.owner),
+    });
     return meta;
   }
 
-  duplicateStyle(slug: string, newSlug: string, newName: string): Promise<StyleMeta> {
+  /** Copy a style; the copy belongs to `owner` and has no viewers. */
+  duplicateStyle(
+    slug: string,
+    newSlug: string,
+    newName: string,
+    owner: Principal | null = null,
+  ): Promise<StyleRecord> {
     const src = this.requireStyle(slug);
     return this.createStyle({
       slug: newSlug,
       name: newName,
+      owner,
       files: [...src.files.values()].map((f) => ({ path: f.path, content: f.content })),
     });
   }
 
   /** Rename a style or change its slug; attached overlays follow (they link by id). */
-  async updateStyle(slug: string, patch: StylePatch): Promise<StyleMeta> {
+  async updateStyle(slug: string, patch: StylePatch): Promise<StyleRecord> {
     this.assertReady();
     const s = this.requireStyle(slug);
     const next = { ...s.meta, ...patch };
@@ -405,7 +567,7 @@ export class OverlayStore {
     const meta = toStyleMeta(r.rows[0]);
     const users = this.overlaysUsing(slug);
     this.styles.delete(slug);
-    this.styles.set(meta.slug, { meta, files: s.files });
+    this.styles.set(meta.slug, { meta, files: s.files, grants: s.grants });
     for (const m of users) {
       m.styleSlug = meta.slug;
       this.emit(m.slug);
@@ -413,14 +575,24 @@ export class OverlayStore {
     return meta;
   }
 
-  async deleteStyle(slug: string): Promise<void> {
+  /**
+   * Delete a style no overlay uses. A refusal names the overlays `canSee` allows and counts the rest, so it never
+   * reveals an overlay the caller has no access to.
+   */
+  async deleteStyle(slug: string, canSee: (overlay: OverlayBundle) => boolean = () => true): Promise<void> {
     this.assertReady();
     const s = this.requireStyle(slug);
-    const users = this.overlaysUsing(slug);
+    const users = [...this.bundles.values()]
+      .filter((b) => b.meta.styleSlug === slug)
+      .sort((a, b) => a.meta.name.localeCompare(b.meta.name));
     if (users.length) {
+      const named = users.filter(canSee).map((b) => b.meta.name);
+      const hidden = users.length - named.length;
+      const others = `${hidden} other overlay${hidden === 1 ? '' : 's'}`;
+      const list = hidden === 0 ? named.join(', ') : named.length ? `${named.join(', ')} and ${others}` : others;
       throw new OverlayError(
         'in_use',
-        `Style "${s.meta.name}" is used by ${users.map((m) => m.name).join(', ')}. Detach it from those overlays first.`,
+        `Style "${s.meta.name}" is used by ${list}. Detach it from those overlays first.`,
       );
     }
     await query(this.pool, 'DELETE FROM overlay_styles WHERE id = $1', [s.meta.id]);

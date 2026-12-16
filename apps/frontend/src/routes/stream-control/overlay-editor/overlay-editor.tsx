@@ -4,7 +4,8 @@ import { useLocation, useRoute } from 'preact-iso';
 import { KEY } from '@/components/camera/camera-controls';
 import type { EditorHandle } from '@/components/code-editor/code-editor';
 import { OverlayEditor } from '@/models/overlay-editor.model';
-import type { DataSource } from '@/services/overlays.service';
+import { attempt } from '@/models/overlay-list.model';
+import { duplicateOverlay, type DataSource } from '@/services/overlays.service';
 import { ENTRY } from '../overlays.utils';
 import { StreamControlLayout } from '../stream-control';
 import { EditorPanel, readSource, readView, type PanelView, type PendingInsert } from './editor-panel';
@@ -20,6 +21,8 @@ import { FilesPanel } from '../bundle-editor/files-panel';
 import { ConflictDialog, LeaveDialog, SaveBar, SaveStatus } from '../bundle-editor/save-bar';
 import { useLeaveGuard } from '../bundle-editor/use-leave-guard';
 import { useSave } from '../bundle-editor/use-save';
+import { ShareDialog } from '../bundle-editor/share-dialog';
+import { CopyDialog, SharedNote } from '../bundle-editor/shared-note';
 
 const LIST = '/stream-control/overlays';
 
@@ -34,6 +37,8 @@ export function OverlayEditorPage() {
   const source = useSignal<DataSource>(readSource());
   const sideTab = useSignal<SideTab>(readSideTab());
   const pendingInsert = useSignal<PendingInsert | null>(null);
+  const sharing = useSignal(false);
+  const copying = useSignal(false);
   const referencesShown = useComputed(
     () => editor.status.value === 'ready' && (sideTab.value === 'fields' || sideTab.value === 'metrics'),
   );
@@ -41,6 +46,8 @@ export function OverlayEditorPage() {
 
   /** A Fields or Metrics snippet, or a Utility entry: into the open text file (the entry when none), at the cursor, in the editor. */
   const queueInsert = (next: PendingInsert) => {
+    // A viewer's references are to read: nothing goes into a read-only file.
+    if (editor.readOnly.peek()) return;
     if (!editor.file(editor.active.peek())?.text) editor.open(ENTRY);
     view.value = 'editor';
     pendingInsert.value = next;
@@ -54,7 +61,9 @@ export function OverlayEditorPage() {
   const save = useSave(editor, (next) => route(`${LIST}/${next}`, true));
   const guard = useLeaveGuard(editor.unsavedCount, (href) => route(href));
   const status = editor.status.value;
-  const name = editor.meta.value?.name ?? slug;
+  const meta = editor.meta.value;
+  const name = meta?.name ?? slug;
+  const readOnly = editor.readOnly.value;
 
   const title = (
     <a href={LIST} class="truncate text-sm font-semibold text-text hover:text-brand-500">
@@ -66,8 +75,15 @@ export function OverlayEditorPage() {
     <StreamControlLayout page="overlays" fill title={title} actions={
         status === 'ready' ? (
           <>
-            {editor.meta.value && <ObsUrl slug={editor.meta.value.slug} />}
-            <SaveBar editor={editor} save={save} />
+            {meta && <ObsUrl slug={meta.slug} />}
+            {!readOnly && (
+              <>
+                <button type="button" class="ht-navkey cursor-pointer" onClick={() => (sharing.value = true)}>
+                  Share
+                </button>
+                <SaveBar editor={editor} save={save} />
+              </>
+            )}
           </>
         ) : null
       }>
@@ -91,6 +107,7 @@ export function OverlayEditorPage() {
       {status === 'ready' && (
         <div class="flex flex-col gap-4 lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-6">
           <div class="flex flex-col gap-4 lg:min-h-0">
+            {readOnly && <SharedNote owner={meta?.owner ?? null} onCopy={() => (copying.value = true)} />}
             <div class="ht-plate flex min-h-0 flex-col lg:flex-1">
               <SideTabs
                 tab={sideTab}
@@ -134,6 +151,24 @@ export function OverlayEditorPage() {
 
       <ConflictDialog save={save} />
       <LeaveDialog editor={editor} guard={guard} />
+      {sharing.value && meta && (
+        <ShareDialog
+          name={meta.name}
+          current={() => Promise.resolve(editor.meta.peek()?.viewers ?? { users: [], groups: [] })}
+          save={(viewers) => editor.share(viewers)}
+          onClose={() => (sharing.value = false)}
+        />
+      )}
+      {copying.value && meta && (
+        <CopyDialog
+          noun="overlay"
+          name={meta.name}
+          slug={meta.slug}
+          copy={(v) => attempt(() => duplicateOverlay(meta.slug, v))}
+          onCopied={(copy) => route(`${LIST}/${copy}`)}
+          onClose={() => (copying.value = false)}
+        />
+      )}
     </StreamControlLayout>
   );
 }

@@ -1,7 +1,7 @@
 /**
  * The overlay store against real PostgreSQL, ported from apps/hub-server/tests/integration/overlays.test.ts: starter
  * files, etag-guarded saves, renames and deletes, settings and duplicates, serving from memory with the database gone,
- * shared styles, and the first-run seed (through OverlayService).
+ * shared styles, ownership and sharing, and the first-run seed (through OverlayService).
  *
  * It drops every contract table and Prisma's migration record (the `prisma` schema) before and after, so it needs a DISPOSABLE database:
  * DATABASE_TEST_URL must name a database whose name ends in `_test`, and the test throws before connecting when it
@@ -265,6 +265,82 @@ describe('OverlayStore (PostgreSQL)', function () {
       await store.updateSettings('board', { styleSlug: null });
       await store.deleteStyle('team');
       expect(store.listStyles()).to.deep.equal([]);
+    });
+  });
+
+  describe('ownership', () => {
+    const user = async (sub: string, name: string) =>
+      (
+        await pool.query('INSERT INTO users (sub, "displayName") VALUES ($1, $2) RETURNING id', [sub, name])
+      ).rows[0] as { id: number };
+
+    beforeEach(async () => {
+      await pool.query('DELETE FROM users');
+    });
+
+    it(`stores owners and viewers and reads them back with names ${TestTypes.EXTERNAL}`, async () => {
+      const ana = await user('ana', 'Ana');
+      const ben = await user('ben', 'Ben');
+      await store.create({ slug: 'tag', name: 'Tag', owner: { id: ana.id, displayName: 'Ana' } });
+      await store.createStyle({ slug: 'team', name: 'Team', owner: { id: ana.id, displayName: 'Ana' } });
+      await store.setViewers('overlay', 'tag', { userIds: [ben.id], groups: ['crew'] });
+      await store.setViewers('style', 'team', { userIds: [], groups: ['crew'] });
+
+      const reloaded = new OverlayStore(pool);
+      await reloaded.load();
+      expect(reloaded.grantsOf('tag')).to.deep.equal({
+        ownerId: ana.id,
+        ownerName: 'Ana',
+        viewers: { users: [{ id: ben.id, displayName: 'Ben' }], groups: ['crew'] },
+      });
+      expect(reloaded.styleGrantsOf('team').viewers).to.deep.equal({ users: [], groups: ['crew'] });
+      await rejects(store.setViewers('overlay', 'tag', { userIds: [ben.id + 100], groups: [] }), 'invalid');
+    });
+
+    it(`refuses a viewer row naming both a user and a group, or neither ${TestTypes.EXTERNAL}`, async () => {
+      const ana = await user('ana', 'Ana');
+      const { id } = await store.create({ slug: 'tag', name: 'Tag' });
+
+      for (const [userId, group] of [
+        [ana.id, 'crew'],
+        [null, null],
+      ]) {
+        const err = await pool
+          .query('INSERT INTO overlay_viewers (overlay_id, user_id, group_name) VALUES ($1, $2, $3)', [id, userId, group])
+          .catch((e: { code?: string }) => e);
+        expect((err as { code?: string }).code).to.equal('23514');
+      }
+    });
+
+    it(`unowns an overlay and drops its viewer rows when the user is deleted ${TestTypes.EXTERNAL}`, async () => {
+      const ana = await user('ana', 'Ana');
+      const ben = await user('ben', 'Ben');
+      await store.create({ slug: 'tag', name: 'Tag', owner: { id: ana.id, displayName: 'Ana' } });
+      await store.create({ slug: 'board', name: 'Board', owner: { id: ben.id, displayName: 'Ben' } });
+      await store.setViewers('overlay', 'board', { userIds: [ana.id], groups: [] });
+
+      await pool.query('DELETE FROM users WHERE id = $1', [ana.id]);
+
+      const reloaded = new OverlayStore(pool);
+      await reloaded.load();
+      expect(reloaded.grantsOf('tag').ownerId).to.equal(null);
+      expect(reloaded.grantsOf('board').viewers.users).to.deep.equal([]);
+    });
+
+    it(`claims only unowned overlays and styles ${TestTypes.EXTERNAL}`, async () => {
+      const ana = await user('ana', 'Ana');
+      const ben = await user('ben', 'Ben');
+      await store.create({ slug: 'old', name: 'Old' });
+      await store.createStyle({ slug: 'team', name: 'Team' });
+      await store.create({ slug: 'mine', name: 'Mine', owner: { id: ben.id, displayName: 'Ben' } });
+
+      expect(await store.claim({ id: ana.id, displayName: 'Ana' })).to.equal(2);
+
+      const reloaded = new OverlayStore(pool);
+      await reloaded.load();
+      expect(reloaded.grantsOf('old').ownerId).to.equal(ana.id);
+      expect(reloaded.styleGrantsOf('team').ownerId).to.equal(ana.id);
+      expect(reloaded.grantsOf('mine').ownerId).to.equal(ben.id);
     });
   });
 

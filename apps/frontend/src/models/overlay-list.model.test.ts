@@ -1,14 +1,15 @@
 import type { OverlayListItem, OverlayMeta } from '@iracing-engineer/types';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
-import { OverlayList, overlayError, type OverlayApi } from './overlay-list.model';
+import { OverlayList, overlayError, parseShow, shown, type OverlayApi } from './overlay-list.model';
+import { OWNED } from '@/testing/ownership';
 
 function item(slug: string, over: Partial<OverlayListItem> = {}): OverlayListItem {
-  return { slug, name: slug, width: null, height: null, live: true, pollMs: 1000, updatedAt: 1, files: 2, styleSlug: null, styleName: null, ...over };
+  return { slug, name: slug, width: null, height: null, live: true, pollMs: 1000, updatedAt: 1, files: 2, styleSlug: null, styleName: null, owner: OWNED.owner, access: 'owner', ...over };
 }
 
 function meta(slug: string, over: Partial<OverlayMeta> = {}): OverlayMeta {
-  return { id: 1, slug, name: slug, width: null, height: null, pollMs: 1000, live: true, styleSlug: null, createdAt: 1, updatedAt: 1, ...over };
+  return { id: 1, slug, name: slug, width: null, height: null, pollMs: 1000, live: true, styleSlug: null, createdAt: 1, updatedAt: 1, ...OWNED, ...over };
 }
 
 function api(over: Partial<OverlayApi> = {}): OverlayApi {
@@ -137,5 +138,32 @@ describe('overlayError', () => {
 
   it('words a network failure', () => {
     expect(overlayError(new TypeError('Failed to fetch'))).toBe("Couldn't reach the server");
+  });
+});
+
+describe('shown', () => {
+  const MINE = item('mine');
+  const THEIRS = item('theirs', { access: 'viewer' });
+
+  it('keeps every item for all', () => {
+    expect(shown([MINE, THEIRS], 'all')).toEqual([MINE, THEIRS]);
+  });
+
+  it("keeps the caller's own items for mine", () => {
+    expect(shown([MINE, THEIRS], 'mine')).toEqual([MINE]);
+  });
+
+  it('keeps the items shared with the caller for shared', () => {
+    expect(shown([MINE, THEIRS], 'shared')).toEqual([THEIRS]);
+  });
+});
+
+describe('parseShow', () => {
+  it('reads mine and shared', () => {
+    expect([parseShow('mine'), parseShow('shared')]).toEqual(['mine', 'shared']);
+  });
+
+  it('reads anything else as all', () => {
+    expect([parseShow(undefined), parseShow('everything'), parseShow(['mine'])]).toEqual(['all', 'all', 'all']);
   });
 });

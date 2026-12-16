@@ -3,6 +3,7 @@ import type { RequestHandler } from 'express';
 import { restore, stub } from 'sinon';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import { TestTypes } from '../../test/helpers/test-types.js';
+import { grants } from '../../test/helpers/grants.js';
 import { callRouterRaw } from '../../test/helpers/router-harness.js';
 import { kindOf } from '../entities/overlays/files.js';
 import { OverlayRenderer } from '../entities/overlays/render.js';
@@ -66,6 +67,7 @@ function bundle(live = true, extra: Record<string, string> = {}): OverlayBundle 
         },
       ]),
     ),
+    grants: grants(),
   };
 }
 
@@ -86,6 +88,7 @@ function style(css = 'b{}'): StyleBundle {
         },
       ]),
     ),
+    grants: grants(),
   };
 }
 

@@ -8,6 +8,7 @@ import type { EditorHandle } from '@/components/code-editor/code-editor';
 import { ApiError } from '@/services/api';
 import * as service from '@/services/styles.service';
 import { StyleEditorPage } from './style-editor';
+import { OWNED, SHARED } from '@/testing/ownership';
 
 vi.mock('@/services/styles.service', () => ({
   listStyles: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock('@/services/styles.service', () => ({
   renameStyleFile: vi.fn(),
   deleteStyleFile: vi.fn(),
   uploadStyleFiles: vi.fn(),
+  setStyleViewers: vi.fn(),
 }));
 const nav = vi.hoisted(() => ({ route: vi.fn(), params: { slug: 'hex' } as Record<string, string> }));
 vi.mock('preact-iso', () => ({
@@ -41,16 +43,26 @@ vi.mock('@/components/code-editor/code-editor', () => ({
     doc,
     onChange,
     onReady,
+    readOnly,
   }: {
     path: string;
     doc: string;
     onChange: (p: string, d: string) => void;
     onReady?: (h: EditorHandle | null) => void;
+    readOnly?: boolean;
   }) => {
     useEffect(() => {
       onReady?.({ jump: vi.fn(), insert: vi.fn(), insertTemplate: vi.fn(), forget: vi.fn() });
     }, [onReady]);
-    return <textarea aria-label="Code" data-path={path} value={doc} onInput={(e) => onChange(path, e.currentTarget.value)} />;
+    return (
+      <textarea
+        aria-label="Code"
+        data-path={path}
+        value={doc}
+        readOnly={readOnly}
+        onInput={(e) => onChange(path, e.currentTarget.value)}
+      />
+    );
   },
 }));
 
@@ -61,7 +73,7 @@ function file(path: string, content: string | null = `/* ${path} */`): EditorFil
 }
 
 function meta(over: Partial<StyleMeta> = {}): StyleMeta {
-  return { id: 1, slug: 'hex', name: 'Hexagon', createdAt: 1, updatedAt: 1, ...over };
+  return { id: 1, slug: 'hex', name: 'Hexagon', createdAt: 1, updatedAt: 1, ...OWNED, ...over };
 }
 
 const DATA: StyleEditorData = {
@@ -247,6 +259,35 @@ describe('StyleEditorPage', () => {
       await open('style.css');
       expect(preview()).toBeNull();
       expect(button(view(), 'Editor')?.getAttribute('aria-pressed')).toBe('true');
+    });
+  });
+
+  describe('ownership', () => {
+    it('opens a shared style read-only, saying who shares it', async () => {
+      api.getStyle.mockResolvedValue({ ...DATA, meta: meta(SHARED) });
+      await mount();
+      expect(host.querySelector('section[aria-label="Shared with you"]')?.textContent).toContain('Shared by Ana.');
+      expect([button(header(), 'Save'), button(header(), 'Share')]).toEqual([undefined, undefined]);
+      expect(code().readOnly).toBe(true);
+      expect(host.querySelector('button[aria-label="New file"]')).toBeNull();
+      expect(host.querySelector('section[aria-label="Settings"] fieldset')?.hasAttribute('disabled')).toBe(true);
+    });
+
+    it("makes a viewer's copy and opens it", async () => {
+      api.getStyle.mockResolvedValue({ ...DATA, meta: meta(SHARED) });
+      api.duplicateStyle.mockResolvedValue(meta({ slug: 'hex-copy' }));
+      await mount();
+      await press(button(host.querySelector('section[aria-label="Shared with you"]')!, 'Make a copy'));
+      await act(async () => dialog()!.querySelector('form')!.requestSubmit());
+      await settle();
+      expect(api.duplicateStyle).toHaveBeenCalledWith('hex', { newSlug: 'hex-copy', newName: 'Hexagon (copy)' });
+      expect(nav.route).toHaveBeenCalledWith('/stream-control/styles/hex-copy');
+    });
+
+    it('gives the owner Share beside Save', async () => {
+      await mount();
+      await press(button(header(), 'Share'));
+      expect(dialog()?.getAttribute('aria-label')).toBe('Share Hexagon');
     });
   });
 });

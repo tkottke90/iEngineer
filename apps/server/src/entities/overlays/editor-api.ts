@@ -4,17 +4,27 @@
 import type {
   EditorData,
   EditorFile,
+  Ownership,
   PreviewResult,
   PreviewTarget,
   StyleEditorData,
   StyleListItem,
   StyleOption,
 } from '@iracing-engineer/types';
+import { accessOf, type Caller } from './access.js';
 import { ENTRY_TEMPLATE, STYLE_ENTRY, kindOf } from './files.js';
-import type { OverlayFile, OverlayStore } from './store.js';
+import type { Grants, OverlayFile, OverlayStore } from './store.js';
 
 // Shared with the frontend's overlay and style editors.
-export type { EditorData, EditorFile, PreviewResult, PreviewTarget, StyleEditorData, StyleListItem, StyleOption };
+export type {
+  EditorData,
+  EditorFile,
+  PreviewResult,
+  PreviewTarget,
+  StyleEditorData,
+  StyleListItem,
+  StyleOption,
+};
 
 /** Files as the editor sees them: text inline, the entry file first. */
 export function toEditorFiles(files: Iterable<OverlayFile>, entry: string): EditorFile[] {
@@ -42,13 +52,67 @@ export function styleFiles(store: OverlayStore, slug: string): EditorFile[] {
   return toEditorFiles(store.requireStyle(slug).files.values(), STYLE_ENTRY);
 }
 
-export function styleOptions(store: OverlayStore): StyleOption[] {
-  return store.listStyles().map((s) => ({ slug: s.slug, name: s.name }));
+const ownerOf = (grants: Grants) =>
+  grants.ownerId === null ? null : { id: grants.ownerId, displayName: grants.ownerName ?? '' };
+
+/**
+ * The caller's view of who owns an item: the owner, the caller's role, and the viewers for the owner only. Null when
+ * the caller has no access.
+ */
+export function ownershipOf(grants: Grants, caller: Caller): Ownership | null {
+  const access = accessOf(caller, grants);
+  if (!access) return null;
+  if (access === 'viewer') return { owner: ownerOf(grants), access };
+  return {
+    owner: ownerOf(grants),
+    access,
+    viewers: {
+      users: grants.viewers.users.map((u) => ({ ...u })),
+      groups: [...grants.viewers.groups],
+    },
+  };
 }
 
-export function previewTargets(store: OverlayStore, styleSlug: string): PreviewTarget[] {
+/** A stored record with the caller's ownership; only call it for an item the caller can access. */
+export function withOwnership<T extends object>(
+  record: T,
+  grants: Grants,
+  caller: Caller,
+): T & Ownership {
+  const ownership = ownershipOf(grants, caller);
+  if (!ownership) throw new Error('withOwnership called without access');
+  return { ...record, ...ownership };
+}
+
+/** True when the caller may see this overlay. */
+export const canSeeOverlay = (store: OverlayStore, slug: string, caller: Caller): boolean => {
+  const grants = store.get(slug)?.grants;
+  return grants !== undefined && accessOf(caller, grants) !== null;
+};
+
+/** The styles the caller can attach, plus the attached one even when the caller cannot view it. */
+export function styleOptions(
+  store: OverlayStore,
+  caller: Caller,
+  attachedSlug: string | null = null,
+): StyleOption[] {
+  return store.listStyles().flatMap((s) => {
+    const grants = store.getStyle(s.slug)!.grants;
+    const access = accessOf(caller, grants);
+    if (!access && s.slug !== attachedSlug) return [];
+    return [{ slug: s.slug, name: s.name, owner: ownerOf(grants), access }];
+  });
+}
+
+/** The overlays the caller can see, to preview a style with; those using the style first. */
+export function previewTargets(
+  store: OverlayStore,
+  styleSlug: string,
+  caller: Caller,
+): PreviewTarget[] {
   return store
     .list()
+    .filter((m) => canSeeOverlay(store, m.slug, caller))
     .map((m) => ({
       slug: m.slug,
       name: m.name,
@@ -63,31 +127,52 @@ export function previewTargets(store: OverlayStore, styleSlug: string): PreviewT
 import type { OverlayListItem } from '@iracing-engineer/types';
 export type { OverlayListItem };
 
-export function overlayListItems(store: OverlayStore): OverlayListItem[] {
-  return store.list().map((m) => ({
-    slug: m.slug,
-    name: m.name,
-    width: m.width,
-    height: m.height,
-    live: m.live,
-    pollMs: m.pollMs,
-    updatedAt: m.updatedAt,
-    files: store.get(m.slug)?.files.size ?? 0,
-    styleSlug: m.styleSlug,
-    styleName: store.getStyle(m.styleSlug)?.meta.name ?? null,
-  }));
+/** The overlays the caller owns or views. */
+export function overlayListItems(store: OverlayStore, caller: Caller): OverlayListItem[] {
+  return store.list().flatMap((m) => {
+    const grants = store.get(m.slug)!.grants;
+    const access = accessOf(caller, grants);
+    if (!access) return [];
+    return [
+      {
+        slug: m.slug,
+        name: m.name,
+        width: m.width,
+        height: m.height,
+        live: m.live,
+        pollMs: m.pollMs,
+        updatedAt: m.updatedAt,
+        files: store.get(m.slug)?.files.size ?? 0,
+        styleSlug: m.styleSlug,
+        styleName: store.getStyle(m.styleSlug)?.meta.name ?? null,
+        owner: ownerOf(grants),
+        access,
+      },
+    ];
+  });
 }
 
-export function styleListItems(store: OverlayStore): StyleListItem[] {
-  return store.listStyles().map((m) => {
-    const files = [...(store.getStyle(m.slug)?.files.values() ?? [])];
-    return {
-      slug: m.slug,
-      name: m.name,
-      files: files.length,
-      bytes: files.reduce((n, f) => n + f.size, 0),
-      updatedAt: m.updatedAt,
-      usedBy: store.overlaysUsing(m.slug).map((o) => ({ slug: o.slug, name: o.name })),
-    };
+/** The styles the caller owns or views; `usedBy` names only the overlays the caller can see. */
+export function styleListItems(store: OverlayStore, caller: Caller): StyleListItem[] {
+  return store.listStyles().flatMap((m) => {
+    const style = store.getStyle(m.slug)!;
+    const access = accessOf(caller, style.grants);
+    if (!access) return [];
+    const files = [...style.files.values()];
+    return [
+      {
+        slug: m.slug,
+        name: m.name,
+        files: files.length,
+        bytes: files.reduce((n, f) => n + f.size, 0),
+        updatedAt: m.updatedAt,
+        usedBy: store
+          .overlaysUsing(m.slug)
+          .filter((o) => canSeeOverlay(store, o.slug, caller))
+          .map((o) => ({ slug: o.slug, name: o.name })),
+        owner: ownerOf(style.grants),
+        access,
+      },
+    ];
   });
 }

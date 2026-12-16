@@ -9,6 +9,7 @@ import { ApiError } from '@/services/api';
 import * as service from '@/services/overlays.service';
 import * as styleService from '@/services/styles.service';
 import { OverlayEditorPage } from './overlay-editor';
+import { MY_STYLE, OWNED, SHARED, THEM } from '@/testing/ownership';
 
 vi.mock('@/services/overlays.service', () => ({
   listOverlays: vi.fn(),
@@ -24,6 +25,7 @@ vi.mock('@/services/overlays.service', () => ({
   updateSettings: vi.fn(),
   previewOverlay: vi.fn(),
   readOverlayData: vi.fn(),
+  setOverlayViewers: vi.fn(),
 }));
 vi.mock('@/services/styles.service', () => ({
   listStyles: vi.fn(),
@@ -36,6 +38,7 @@ vi.mock('@/services/styles.service', () => ({
   renameStyleFile: vi.fn(),
   deleteStyleFile: vi.fn(),
   uploadStyleFiles: vi.fn(),
+  setStyleViewers: vi.fn(),
 }));
 const nav = vi.hoisted(() => ({ route: vi.fn(), params: { slug: 'board' } as Record<string, string> }));
 vi.mock('preact-iso', () => ({
@@ -65,16 +68,26 @@ vi.mock('@/components/code-editor/code-editor', () => ({
     doc,
     onChange,
     onReady,
+    readOnly,
   }: {
     path: string;
     doc: string;
     onChange: (p: string, d: string) => void;
     onReady?: (h: EditorHandle | null) => void;
+    readOnly?: boolean;
   }) => {
     useEffect(() => {
       onReady?.(cm.handle as unknown as EditorHandle);
     }, [onReady]);
-    return <textarea aria-label="Code" data-path={path} value={doc} onInput={(e) => onChange(path, e.currentTarget.value)} />;
+    return (
+      <textarea
+        aria-label="Code"
+        data-path={path}
+        value={doc}
+        readOnly={readOnly}
+        onInput={(e) => onChange(path, e.currentTarget.value)}
+      />
+    );
   },
 }));
 
@@ -94,13 +107,13 @@ function file(path: string, content: string | null = `/* ${path} */`): EditorFil
 }
 
 function meta(over: Partial<OverlayMeta> = {}): OverlayMeta {
-  return { id: 1, slug: 'board', name: 'Standings tower', width: 400, height: 900, pollMs: 1000, live: true, styleSlug: null, createdAt: 1, updatedAt: 1, ...over };
+  return { id: 1, slug: 'board', name: 'Standings tower', width: 400, height: 900, pollMs: 1000, live: true, styleSlug: null, createdAt: 1, updatedAt: 1, ...OWNED, ...over };
 }
 
 const DATA: EditorData = {
   meta: meta(),
   files: [file('style.css', 'p {}'), file('index.njk', '<p>{{ race.lap }}</p>'), file('logo.png', null)],
-  styles: [{ slug: 'hex', name: 'Hexagon' }],
+  styles: [{ slug: 'hex', name: 'Hexagon', ...MY_STYLE }],
 };
 
 describe('OverlayEditorPage', () => {
@@ -441,7 +454,7 @@ describe('OverlayEditorPage', () => {
     beforeEach(() => {
       api.getOverlay.mockResolvedValue({ ...DATA, meta: meta({ styleSlug: 'hex' }) });
       styleApi.getStyle.mockResolvedValue({
-        meta: { id: 1, slug: 'hex', name: 'Hexagon', createdAt: 1, updatedAt: 1 },
+        meta: { id: 1, slug: 'hex', name: 'Hexagon', createdAt: 1, updatedAt: 1, ...OWNED },
         files: [file('style.css', 'body {}'), file('logo.svg', '<svg/>')],
         overlays: [],
       });
@@ -671,6 +684,92 @@ describe('OverlayEditorPage', () => {
       await insertDataVersion();
       expect(code().dataset.path).toBe('index.njk');
       expect(cm.handle.insert).toHaveBeenCalledWith('{{ meta.dataVersion }}');
+    });
+  });
+
+  describe('as a viewer', () => {
+    const styleRows = () => [...host.querySelectorAll('section[aria-label="Style files"] li button')] as HTMLButtonElement[];
+
+    beforeEach(() => {
+      api.getOverlay.mockResolvedValue({ ...DATA, meta: meta({ ...SHARED, styleSlug: 'hex' }) });
+      styleApi.getStyle.mockResolvedValue({
+        meta: { id: 1, slug: 'hex', name: 'Hexagon', createdAt: 1, updatedAt: 1, ...SHARED },
+        files: [file('style.css', 'body {}'), file('logo.svg', '<svg/>')],
+        overlays: [],
+      });
+    });
+
+    it('says who shares the overlay', async () => {
+      await mount();
+      expect(host.querySelector('section[aria-label="Shared with you"]')?.textContent).toContain(
+        'Shared by Ana. You can view it and make your own copy.',
+      );
+    });
+
+    it('has no Save or Share, but keeps the OBS URL', async () => {
+      await mount();
+      expect([button(header(), 'Save'), button(header(), 'Share')]).toEqual([undefined, undefined]);
+      expect(button(header(), 'Copy URL')).toBeDefined();
+    });
+
+    it('opens files read-only, with no file actions', async () => {
+      await mount();
+      expect(code().readOnly).toBe(true);
+      expect(host.querySelector('button[aria-label="New file"]')).toBeNull();
+      expect(host.querySelector('button[aria-label="Upload files"]')).toBeNull();
+      expect(host.querySelector('button[aria-label^="Actions for"]')).toBeNull();
+      await press(fileRow('style.css').querySelector('button'));
+      expect(code().dataset.path).toBe('style.css');
+    });
+
+    it('disables the settings', async () => {
+      await mount();
+      expect(host.querySelector('section[aria-label="Settings"] fieldset')?.hasAttribute('disabled')).toBe(true);
+    });
+
+    it('inserts nothing from the references', async () => {
+      await mount();
+      await press(styleRows()[0]);
+      expect(cm.handle.insert).not.toHaveBeenCalled();
+    });
+
+    it('still previews', async () => {
+      api.previewOverlay.mockResolvedValue({ id: 'p1', url: '/o/_preview/p1/', error: null });
+      await mount();
+      await press(button(host.querySelector('[aria-label="View"]')!, 'Preview'));
+      await vi.waitFor(() => expect(api.previewOverlay).toHaveBeenCalledWith('board', {}, undefined));
+    });
+
+    it('makes a copy and opens it', async () => {
+      api.duplicateOverlay.mockResolvedValue(meta({ slug: 'board-copy' }));
+      await mount();
+      await press(button(host.querySelector('section[aria-label="Shared with you"]')!, 'Make a copy'));
+      expect(dialog()?.getAttribute('aria-label')).toBe('Copy Standings tower');
+      await act(async () => dialog()!.querySelector('form')!.requestSubmit());
+      await settle();
+      expect(api.duplicateOverlay).toHaveBeenCalledWith('board', { newSlug: 'board-copy', newName: 'Standings tower (copy)' });
+      expect(nav.route).toHaveBeenCalledWith('/stream-control/overlays/board-copy');
+    });
+  });
+
+  describe('as the owner', () => {
+    it('opens the share dialog from the sub-header', async () => {
+      await mount();
+      await press(button(header(), 'Share'));
+      expect(dialog()?.getAttribute('aria-label')).toBe('Share Standings tower');
+    });
+
+    it("labels a style shared with the owner by who shares it", async () => {
+      api.getOverlay.mockResolvedValue({
+        ...DATA,
+        styles: [
+          { slug: 'hex', name: 'Hexagon', ...MY_STYLE },
+          { slug: 'team', name: 'Team colours', owner: THEM, access: 'viewer' },
+        ],
+      });
+      await mount();
+      const options = [...setting('styleSlug').querySelectorAll('option')].map((o) => o.textContent);
+      expect(options).toEqual(['No style', 'Hexagon', 'Team colours · shared by Ana']);
     });
   });
 });

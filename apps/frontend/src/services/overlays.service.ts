@@ -22,6 +22,12 @@ export function bundlePaths(base: string) {
 
 const { bundle: overlayPath, file: filePath } = bundlePaths(BASE);
 
+/** Who to share an overlay or style with: users by id, OIDC groups by name (Docs/Specs/overlay-ownership.md). */
+export interface ViewerSet {
+  userIds: number[];
+  groups: string[];
+}
+
 export interface NewOverlay {
   slug: string;
   name: string;
@@ -55,6 +61,11 @@ export async function deleteOverlay(slug: string, send: Requester = request): Pr
 /** Turns an overlay's live data on or off. */
 export function setOverlayLive(slug: string, live: boolean, send: Requester = request): Promise<OverlayMeta> {
   return send<OverlayMeta>('PATCH', overlayPath(slug), { live });
+}
+
+/** Replaces who an overlay is shared with (the owner only); answers the overlay. */
+export function setOverlayViewers(slug: string, viewers: ViewerSet, send: Requester = request): Promise<OverlayMeta> {
+  return send<OverlayMeta>('PUT', `${overlayPath(slug)}/viewers`, viewers);
 }
 
 /** An overlay with its files and the styles it can attach. */

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { User } from '@/models/user.model';
-import { createUserCache, createUserState, fetchCurrentUser } from './user.service';
+import { createUserCache, createUserState, fetchCurrentUser, listUsers } from './user.service';
 
 const thomas = new User({ sub: 's', displayName: 'Thomas Kottke', email: null });
 
@@ -10,6 +10,14 @@ describe('fetchCurrentUser', () => {
     const user = await fetchCurrentUser(fetcher);
     expect(fetcher).toHaveBeenCalledWith('/api/v1/auth/me');
     expect(user.shortName).toBe('T. Kottke');
+  });
+});
+
+describe('listUsers', () => {
+  it('reads /api/v1/users', async () => {
+    const fetcher = vi.fn().mockResolvedValue({ users: [{ id: 2, displayName: 'Ana' }] });
+    await expect(listUsers(fetcher)).resolves.toEqual([{ id: 2, displayName: 'Ana' }]);
+    expect(fetcher).toHaveBeenCalledWith('/api/v1/users');
   });
 });
 

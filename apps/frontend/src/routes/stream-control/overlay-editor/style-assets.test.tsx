@@ -4,26 +4,27 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OverlayEditor, type EditorApi } from '@/models/overlay-editor.model';
 import { StyleAssets } from './style-assets';
+import { MY_STYLE, OWNED } from '@/testing/ownership';
 
 function file(path: string, content: string | null = `/* ${path} */`): EditorFile {
   return { path, contentType: content === null ? 'image/png' : 'text/plain', size: 2048, etag: `e-${path}`, text: content !== null, content, updatedAt: 1 };
 }
 
 function meta(over: Partial<OverlayMeta> = {}): OverlayMeta {
-  return { id: 1, slug: 'board', name: 'Board', width: null, height: null, pollMs: 1000, live: true, styleSlug: 'team', createdAt: 1, updatedAt: 1, ...over };
+  return { id: 1, slug: 'board', name: 'Board', width: null, height: null, pollMs: 1000, live: true, styleSlug: 'team', createdAt: 1, updatedAt: 1, ...OWNED, ...over };
 }
 
 const DATA: EditorData = {
   meta: meta(),
   files: [file('index.njk', '<p></p>'), file('style.css', 'p {}'), file('logo.png', null)],
   styles: [
-    { slug: 'team', name: 'Team colours' },
-    { slug: 'plain', name: 'Plain' },
+    { slug: 'team', name: 'Team colours', ...MY_STYLE },
+    { slug: 'plain', name: 'Plain', ...MY_STYLE },
   ],
 };
 
 function style(slug: string, paths: string[]): StyleEditorData {
-  return { meta: { id: 1, slug, name: slug, createdAt: 1, updatedAt: 1 }, files: paths.map((p) => file(p)), overlays: [] };
+  return { meta: { id: 1, slug, name: slug, createdAt: 1, updatedAt: 1, ...OWNED }, files: paths.map((p) => file(p)), overlays: [] };
 }
 
 async function loadedEditor(over: Partial<OverlayMeta> = {}) {

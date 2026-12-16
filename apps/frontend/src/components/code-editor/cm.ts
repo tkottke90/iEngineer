@@ -99,11 +99,15 @@ export interface EditorHandlers {
   onSave: () => void;
 }
 
-/** A file's editor state: its language, the app's theme, Mod-S to save, and changes reported. */
-export function stateFor(doc: string, path: string, handlers: EditorHandlers): EditorState {
+/**
+ * A file's editor state: its language, the app's theme, Mod-S to save, and changes reported. Read-only refuses edits but
+ * keeps the cursor and selection, so a viewer can still find and copy text.
+ */
+export function stateFor(doc: string, path: string, handlers: EditorHandlers, readOnly = false): EditorState {
   return EditorState.create({
     doc,
     extensions: [
+      ...(readOnly ? [EditorState.readOnly.of(true), EditorView.contentAttributes.of({ 'aria-readonly': 'true' })] : []),
       basicSetup,
       languageFor(path),
       theme,

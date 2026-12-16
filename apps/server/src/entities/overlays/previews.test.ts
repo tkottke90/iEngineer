@@ -1,5 +1,6 @@
 import { expect } from 'chai';
 import { TestTypes } from '../../../test/helpers/test-types.js';
+import { grants } from '../../../test/helpers/grants.js';
 import { OverlayError, kindOf } from './files.js';
 import { OverlayRenderer } from './render.js';
 import type { OverlayBundle, StyleBundle } from './store.js';
@@ -35,6 +36,7 @@ function bundle(files: Record<string, string>, styleSlug: string | null = null):
         },
       ]),
     ),
+    grants: grants(),
   };
 }
 
@@ -42,6 +44,7 @@ function styleBundle(slug: string, files: Record<string, string>): StyleBundle {
   return {
     meta: { id: 9, slug, name: slug, createdAt: 0, updatedAt: 0 },
     files: bundle(files).files,
+    grants: grants(),
   };
 }
 

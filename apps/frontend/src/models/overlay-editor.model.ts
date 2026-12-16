@@ -6,6 +6,7 @@ import {
   getOverlay,
   renameFile,
   saveFile,
+  setOverlayViewers,
   updateSettings,
   uploadFiles,
   type SettingsPatch,
@@ -32,9 +33,18 @@ export interface EditorApi {
   deleteFile: typeof deleteFile;
   uploadFiles: typeof uploadFiles;
   updateSettings: typeof updateSettings;
+  setOverlayViewers: typeof setOverlayViewers;
 }
 
-const SERVICE: EditorApi = { getOverlay, saveFile, renameFile, deleteFile, uploadFiles, updateSettings };
+const SERVICE: EditorApi = {
+  getOverlay,
+  saveFile,
+  renameFile,
+  deleteFile,
+  uploadFiles,
+  updateSettings,
+  setOverlayViewers,
+};
 
 const MIN_POLL_MS = 250;
 
@@ -95,6 +105,7 @@ export function overlayKind(api: EditorApi): BundleKind<OverlayMeta, SettingsDra
     deleteFile: (slug, path) => api.deleteFile(slug, path),
     uploadFiles: (slug, files) => api.uploadFiles(slug, files),
     updateSettings: (slug, patch) => api.updateSettings(slug, patch),
+    setViewers: (slug, viewers) => api.setOverlayViewers(slug, viewers),
     draftOf,
     patchOf: settingsPatch,
     problemOf: settingsProblem,

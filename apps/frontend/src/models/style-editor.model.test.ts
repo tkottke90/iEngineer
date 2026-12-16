@@ -2,13 +2,14 @@ import type { EditorFile, StyleEditorData, StyleMeta } from '@iracing-engineer/t
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
 import { StyleEditor, styleProblem, stylePatch, type StyleEditorApi } from './style-editor.model';
+import { OWNED } from '@/testing/ownership';
 
 function file(path: string, content: string | null = `/* ${path} */`, etag = `e-${path}`): EditorFile {
   return { path, contentType: content === null ? 'image/png' : 'text/css', size: 10, etag, text: content !== null, content, updatedAt: 1 };
 }
 
 function meta(over: Partial<StyleMeta> = {}): StyleMeta {
-  return { id: 1, slug: 'hex', name: 'Hexagon', createdAt: 1, updatedAt: 1, ...over };
+  return { id: 1, slug: 'hex', name: 'Hexagon', createdAt: 1, updatedAt: 1, ...OWNED, ...over };
 }
 
 const DATA: StyleEditorData = {
@@ -30,6 +31,7 @@ function api(over: Partial<StyleEditorApi> = {}): StyleEditorApi {
     deleteStyleFile: vi.fn(),
     uploadStyleFiles: vi.fn().mockResolvedValue({ saved: [] }),
     updateStyle: vi.fn().mockImplementation(async (_slug: string, patch: Partial<StyleMeta>) => meta(patch)),
+    setStyleViewers: vi.fn().mockImplementation(async () => meta()),
     ...over,
   };
 }
@@ -101,6 +103,12 @@ describe('StyleEditor', () => {
     const result = await editor.save();
     expect(result.newSlug).toBe('hexagon');
     expect(editor.slug).toBe('hexagon');
+  });
+
+  it('shares through the style API', async () => {
+    const { editor, stub } = await loaded();
+    await editor.share({ userIds: [], groups: ['crew'] });
+    expect(stub.setStyleViewers).toHaveBeenCalledWith('hex', { userIds: [], groups: ['crew'] });
   });
 
   it('saves nothing with an invalid slug', async () => {

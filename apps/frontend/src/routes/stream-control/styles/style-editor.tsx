@@ -1,8 +1,13 @@
+import { useSignal } from '@preact/signals';
 import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
 import { KEY } from '@/components/camera/camera-controls';
 import type { EditorHandle } from '@/components/code-editor/code-editor';
+import { attempt } from '@/models/overlay-list.model';
 import { StyleEditor } from '@/models/style-editor.model';
+import { duplicateStyle } from '@/services/styles.service';
+import { ShareDialog } from '../bundle-editor/share-dialog';
+import { CopyDialog, SharedNote } from '../bundle-editor/shared-note';
 import { FilesPanel } from '../bundle-editor/files-panel';
 import { ConflictDialog, LeaveDialog, SaveBar, SaveStatus } from '../bundle-editor/save-bar';
 import { useLeaveGuard } from '../bundle-editor/use-leave-guard';
@@ -22,6 +27,8 @@ export function StyleEditorPage() {
   const slug = params.slug ?? '';
   const editor = useMemo(() => new StyleEditor(slug), [slug]);
   const handle = useRef<EditorHandle | null>(null);
+  const sharing = useSignal(false);
+  const copying = useSignal(false);
 
   useEffect(() => {
     void editor.load();
@@ -30,7 +37,9 @@ export function StyleEditorPage() {
   const save = useSave(editor, (next) => route(styleEditorPath(next), true));
   const guard = useLeaveGuard(editor.unsavedCount, (href) => route(href));
   const status = editor.status.value;
-  const name = editor.meta.value?.name ?? slug;
+  const meta = editor.meta.value;
+  const name = meta?.name ?? slug;
+  const readOnly = editor.readOnly.value;
 
   const title = (
     <a href={STYLES} class="truncate text-sm font-semibold text-text hover:text-brand-500">
@@ -39,7 +48,21 @@ export function StyleEditorPage() {
   );
 
   return (
-    <StreamControlLayout page="styles" fill title={title} actions={status === 'ready' ? <SaveBar editor={editor} save={save} /> : null}>
+    <StreamControlLayout
+      page="styles"
+      fill
+      title={title}
+      actions={
+        status === 'ready' && !readOnly ? (
+          <>
+            <button type="button" class="ht-navkey cursor-pointer" onClick={() => (sharing.value = true)}>
+              Share
+            </button>
+            <SaveBar editor={editor} save={save} />
+          </>
+        ) : null
+      }
+    >
       {status === 'loading' && <p class="m-0 text-sm text-text-muted">Loading {name}…</p>}
       {status === 'missing' && (
         <section class="ht-plate flex flex-col gap-2">
@@ -60,6 +83,7 @@ export function StyleEditorPage() {
       {status === 'ready' && (
         <div class="flex flex-col gap-4 lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-6">
           <div class="flex flex-col gap-4 lg:min-h-0">
+            {readOnly && <SharedNote owner={meta?.owner ?? null} onCopy={() => (copying.value = true)} />}
             <div class="ht-plate flex min-h-0 flex-col gap-2 lg:flex-1">
               <h2 class="ht-plate-title">Files</h2>
               <FilesPanel editor={editor} label="Style files" placeholder="fonts.css" accept={ACCEPT} handle={handle} onOpen={() => undefined} />
@@ -82,6 +106,24 @@ export function StyleEditorPage() {
 
       <ConflictDialog save={save} />
       <LeaveDialog editor={editor} guard={guard} />
+      {sharing.value && meta && (
+        <ShareDialog
+          name={meta.name}
+          current={() => Promise.resolve(editor.meta.peek()?.viewers ?? { users: [], groups: [] })}
+          save={(viewers) => editor.share(viewers)}
+          onClose={() => (sharing.value = false)}
+        />
+      )}
+      {copying.value && meta && (
+        <CopyDialog
+          noun="style"
+          name={meta.name}
+          slug={meta.slug}
+          copy={(v) => attempt(() => duplicateStyle(meta.slug, v), 'style')}
+          onCopied={(copy) => route(styleEditorPath(copy))}
+          onClose={() => (copying.value = false)}
+        />
+      )}
     </StreamControlLayout>
   );
 }

@@ -8,6 +8,7 @@ import { createSessionsRouter } from '../../handlers/sessions.js';
 import { createFuelSettingsRouter } from '../../handlers/fuel-settings.js';
 import { createOverlayEditorRouter, createStyleEditorRouter } from '../../handlers/overlay-editor.js';
 import { createUploadMiddleware } from '../../handlers/overlay-upload.js';
+import { createUsersRouter } from '../../handlers/users.js';
 import { requireUser } from '../../middleware/auth.js';
 
 export const v1_Router = Router();
@@ -25,7 +26,9 @@ v1_Router.use('/explorer', createExplorerRouter({ requireUser }));
 v1_Router.use('/sessions', createSessionsRouter({ requireUser }));
 // Fuel settings per car and track, for the estimate without in-car fuel: signed-in users only.
 v1_Router.use('/fuel-settings', createFuelSettingsRouter({ requireUser }));
-// The overlay and style editor: signed-in users only (Docs/Specs/server-overlays-editor.md).
+// The overlay and style editor: signed-in users, each item to its owner and viewers (Docs/Specs/overlay-ownership.md).
 const upload = createUploadMiddleware();
 v1_Router.use('/overlays', createOverlayEditorRouter({ requireUser, upload }));
 v1_Router.use('/styles', createStyleEditorRouter({ requireUser, upload }));
+// Everyone who has signed in, for sharing overlays and styles: signed-in users only.
+v1_Router.use('/users', createUsersRouter({ requireUser }));

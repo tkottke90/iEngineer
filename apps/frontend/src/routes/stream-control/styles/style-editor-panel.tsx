@@ -45,6 +45,8 @@ export function StyleEditorPanel({ editor, handle, onSave, status }: StyleEditor
           <BinaryFile src={editor.fileUrl(path)} path={path} contentType={file.contentType} size={file.size} />
         ) : (
           <CodeEditor
+            key={editor.readOnly.value ? 'read-only' : 'editable'}
+            readOnly={editor.readOnly.value}
             path={path}
             doc={editor.content(path)}
             onChange={(p, text) => editor.edit(p, text)}

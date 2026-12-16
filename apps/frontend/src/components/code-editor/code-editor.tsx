@@ -34,13 +34,15 @@ interface CodeEditorProps {
   onChange: (path: string, doc: string) => void;
   onSave: () => void;
   onReady?: (handle: EditorHandle | null) => void;
+  /** Refuse edits (a viewer's overlay or style). Fixed for the editor's life: key the editor on it. */
+  readOnly?: boolean;
 }
 
 /**
  * One CodeMirror view for every file. Each file keeps its own state (undo history, cursor, scroll) while the page is
  * open, so switching files and back loses nothing.
  */
-export function CodeEditor({ path, doc, onChange, onSave, onReady }: CodeEditorProps) {
+export function CodeEditor({ path, doc, onChange, onSave, onReady, readOnly = false }: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const loading = useSignal(true);
   const view = useRef<EditorView | null>(null);
@@ -53,10 +55,15 @@ export function CodeEditor({ path, doc, onChange, onSave, onReady }: CodeEditorP
 
   const stateFor = (lib: CM, file: string, text: string): EditorState =>
     states.current.get(file) ??
-    lib.stateFor(text, file, {
-      onChange: (next) => handlers.current.onChange(file, next),
-      onSave: () => handlers.current.onSave(),
-    });
+    lib.stateFor(
+      text,
+      file,
+      {
+        onChange: (next) => handlers.current.onChange(file, next),
+        onSave: () => handlers.current.onSave(),
+      },
+      readOnly,
+    );
 
   useEffect(() => {
     let cancelled = false;

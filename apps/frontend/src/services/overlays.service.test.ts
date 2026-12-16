@@ -11,6 +11,7 @@ import {
   renameFile,
   saveFile,
   setOverlayLive,
+  setOverlayViewers,
   updateSettings,
   uploadFiles,
   type Requester,
@@ -57,6 +58,12 @@ describe('overlay requests', () => {
     const send = requester(META);
     await setOverlayLive('board', false, send);
     expect(send).toHaveBeenCalledWith('PATCH', '/api/v1/overlays/board', { live: false });
+  });
+
+  it("replaces an overlay's viewers", async () => {
+    const send = requester(META);
+    await setOverlayViewers('board', { userIds: [2], groups: ['crew'] }, send);
+    expect(send).toHaveBeenCalledWith('PUT', '/api/v1/overlays/board/viewers', { userIds: [2], groups: ['crew'] });
   });
 
   it('encodes the slug in the path', async () => {

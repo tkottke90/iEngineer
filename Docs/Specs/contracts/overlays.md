@@ -103,6 +103,15 @@ The runtime keeps its own `<script>` tags across morphs.
 
 Unlike the hub's unauthenticated editor actions, these routes need a signed-in user: without one they answer `401 { "message": "Sign in required" }`, and with authentication unconfigured every request gets that answer.
 
+Each overlay and style has one owner and may be shared with users and OIDC groups as viewers (`Docs/Specs/overlay-ownership.md`). The caller's role comes from their user id and their token's current `groups`:
+
+- **Viewer** (the owner too): `GET /:slug`, `GET /:slug/files`, `POST /:slug/preview`, `POST /:slug/duplicate` (the copy belongs to the caller, with no viewers).
+- **Owner only**: `PATCH /:slug`, `DELETE /:slug`, the file `PUT`, `PATCH`, `DELETE` and upload, `PUT /:slug/viewers`. A viewer gets `403 forbidden`; an upload is refused before it is parsed.
+- **No access**: `404 not_found`, the same answer as an unknown slug. `GET /` lists only what the caller owns or views.
+- Every meta (`OverlayMeta`, `StyleMeta`) and list item carries `owner: { id, displayName } | null` and the caller's `access: 'owner' | 'viewer'`; the owner's meta also carries `viewers: { users: [{ id, displayName }], groups }`.
+- Attaching a style (`PATCH { styleSlug }`) needs viewer access to it (else `400 invalid`, as for a missing style); keeping the attached one does not. The overlay editor's `styles` are the styles the caller can view, plus the attached one (`access: null` when the caller cannot view it). A style's `overlays` (preview targets) and a list item's `usedBy` hold only overlays the caller can see; a refused style delete names those and counts the rest.
+- Unowned overlays and styles (those from before ownership, or whose owner was deleted) are claimed by the next user to sign in through OIDC.
+
 `/api/v1/overlays`:
 
 | Route | Body | Answer |
@@ -119,13 +128,15 @@ Unlike the hub's unauthenticated editor actions, these routes need a signed-in u
 | `DELETE /:slug/files/<path>` | | `200 EditorFile[]` |
 | `POST /:slug/files` | multipart: `file` (repeatable), optional `dir` | `200 { saved: [{ path, size, etag }] }` |
 | `POST /:slug/preview` | `{ buffers: { <path>: <text> }, previewId? }` | `200 { id, url, error }` |
+| `PUT /:slug/viewers` | `{ userIds: number[], groups: string[] }` | `200 OverlayMeta` with `viewers`; replaces the set. `400 invalid` for an unknown user, the owner's own id, or an added group the owner is not in (a group already shared may stay) |
 
 `/api/v1/styles` has the same routes for styles: `GET /` answers `{ styles: StyleListItem[] }`, `POST /` takes `{ slug, name }`, `GET /:slug` answers `{ meta, files, overlays: PreviewTarget[] }` (overlays using the style first), `PATCH /:slug` takes `{ slug?, name? }`, and `POST /:slug/preview` takes `{ overlay, buffers, previewId? }` and renders the style's unsaved buffers on that overlay. Style files are CSS and assets only, and a style in use cannot be deleted (`409 in_use`).
 
 - **Saves.** `expectedEtag` is the last etag the editor saw; a mismatch is `409 conflict`. `null` means the file must not exist yet. `force: true` skips the check. Uploads overwrite without a check.
 - **Uploads.** At most 5 MB a file (1 MB for text), 200 files, and 26 MB a request (refused before parsing). File names are UTF-8. A file's path is `<dir>/<name>`, with slashes trimmed from `dir`. When a save fails partway, the error's `details.saved` lists the files already saved.
 - **Previews.** A preview stores the unsaved buffers in memory (10 minutes after the last update, 50 sessions at most) and renders once with sample data. `url` is `/o/_preview/<id>/`, and `error` is `{ file, line, column, message }` or `null`: a template error still answers 200. Passing the last `previewId` back for the same overlay keeps the id.
-- **Errors.** `{ message, details: { code } }`, with the status from the code: `invalid` 400, `not_found` 404, `exists`, `conflict` and `in_use` 409, `limit` 413, `unavailable` 503 (storage not loaded yet). A body of the wrong type is `400 invalid` naming the field.
+- **Users.** `GET /api/v1/users` (signed in) answers `{ users: [{ id, displayName }] }`, everyone who has signed in, by name: who an item can be shared with.
+- **Errors.** `{ message, details: { code } }`, with the status from the code: `invalid` 400, `forbidden` 403, `not_found` 404, `exists`, `conflict` and `in_use` 409, `limit` 413, `unavailable` 503 (storage not loaded yet). A body of the wrong type is `400 invalid` naming the field.
 - **Body size.** JSON bodies on these routes may be up to 10 MB.
 
 ## Template filters

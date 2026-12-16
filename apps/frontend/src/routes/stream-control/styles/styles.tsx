@@ -4,8 +4,11 @@ import { useEffect, useMemo } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { KEY } from '@/components/camera/camera-controls';
 import { ConfirmDialog, DANGER_KEY } from '@/components/dialog';
+import { attempt, shown } from '@/models/overlay-list.model';
 import { StyleList } from '@/models/style-list.model';
-import { BundleDialog, CardGrid, ListError } from '../bundle-list';
+import { getStyle, setStyleViewers } from '@/services/styles.service';
+import { ShareDialog } from '../bundle-editor/share-dialog';
+import { BundleDialog, CardGrid, ListError, SharedBy, ShowFilter, emptyText, useShow } from '../bundle-list';
 import { freeCopySlug, sizeText, updatedLabel } from '../overlays.utils';
 import { StreamControlLayout } from '../stream-control';
 
@@ -17,8 +20,10 @@ export const overlayEditorPath = (slug: string) => `/stream-control/overlays/${s
 
 type DialogState =
   | { kind: 'create' }
-  | { kind: 'duplicate'; style: StyleListItem }
+  // A viewer's copy opens in the editor; an owner's duplicate stays on the list.
+  | { kind: 'duplicate'; style: StyleListItem; thenOpen: boolean }
   | { kind: 'delete'; style: StyleListItem }
+  | { kind: 'share'; style: StyleListItem }
   | null;
 
 /** `/stream-control/styles`. */
@@ -26,12 +31,14 @@ export function StreamStyles() {
   const list = useMemo(() => new StyleList(), []);
   const dialog = useSignal<DialogState>(null);
   const { route } = useLocation();
+  const [show, setShow] = useShow();
 
   useEffect(() => {
     void list.load();
   }, [list]);
 
   const sorted = useComputed(() => [...list.items.value].sort((a, b) => a.name.localeCompare(b.name)));
+  const visible = shown(sorted.value, show);
   const taken = useComputed(() => new Set(list.items.value.map((s) => s.slug)));
   const status = list.status.value;
   const open = dialog.value;
@@ -42,23 +49,27 @@ export function StreamStyles() {
   return (
     <StreamControlLayout page="styles">
       <div class="flex flex-col gap-4">
+        <ShowFilter value={show} onChange={setShow} />
         {status === 'error' && <ListError error={list.error.value} onRetry={() => void list.load()} />}
         {status === 'loading' && sorted.value.length === 0 ? (
           <p class="m-0 text-sm text-text-muted">Loading styles…</p>
         ) : (
           <CardGrid label="Styles" newLabel="New style" onNew={() => (dialog.value = { kind: 'create' })}>
-            {sorted.value.map((style) => (
+            {visible.map((style) => (
               <StyleCard
                 key={style.slug}
                 style={style}
-                onDuplicate={() => (dialog.value = { kind: 'duplicate', style })}
+                onDuplicate={() => (dialog.value = { kind: 'duplicate', style, thenOpen: style.access === 'viewer' })}
                 onDelete={() => (dialog.value = { kind: 'delete', style })}
+                onShare={() => (dialog.value = { kind: 'share', style })}
               />
             ))}
           </CardGrid>
         )}
-        {status === 'ready' && sorted.value.length === 0 && (
-          <p class="m-0 text-sm text-text-muted">No styles yet: create one, then attach it to an overlay in its Settings.</p>
+        {status === 'ready' && visible.length === 0 && (
+          <p class="m-0 text-sm text-text-muted">
+            {emptyText(show, 'style', 'No styles yet: create one, then attach it to an overlay in its Settings.')}
+          </p>
         )}
       </div>
 
@@ -79,16 +90,25 @@ export function StreamStyles() {
       {open?.kind === 'duplicate' && (
         <BundleDialog
           noun="style"
-          title={`Duplicate ${open.style.name}`}
-          submitLabel="Duplicate"
-          pendingLabel="Duplicating…"
+          title={open.thenOpen ? `Copy ${open.style.name}` : `Duplicate ${open.style.name}`}
+          submitLabel={open.thenOpen ? 'Make a copy' : 'Duplicate'}
+          pendingLabel="Copying…"
           initial={{ name: `${open.style.name} (copy)`, slug: freeCopySlug(open.style.slug, taken.peek()) }}
           onClose={close}
           onSubmit={async (v) => {
             const outcome = await list.duplicate(open.style.slug, { newSlug: v.slug, newName: v.name });
-            if (outcome.ok) close();
+            if (outcome.ok && open.thenOpen) route(styleEditorPath(outcome.value.slug));
+            else if (outcome.ok) close();
             return outcome;
           }}
+        />
+      )}
+      {open?.kind === 'share' && (
+        <ShareDialog
+          name={open.style.name}
+          current={async () => (await getStyle(open.style.slug)).meta.viewers ?? { users: [], groups: [] }}
+          save={(viewers) => attempt(() => setStyleViewers(open.style.slug, viewers), 'style')}
+          onClose={close}
         />
       )}
       {open?.kind === 'delete' && (
@@ -112,11 +132,14 @@ export function StreamStyles() {
 
 interface StyleCardProps {
   style: StyleListItem;
+  /** Duplicate for the owner; Make a copy for a viewer. */
   onDuplicate: () => void;
   onDelete: () => void;
+  onShare: () => void;
 }
 
-function StyleCard({ style, onDuplicate, onDelete }: StyleCardProps) {
+function StyleCard({ style, onDuplicate, onDelete, onShare }: StyleCardProps) {
+  const owner = style.access === 'owner';
   const files = `${style.files} ${style.files === 1 ? 'file' : 'files'}`;
   return (
     <li class="ht-plate flex flex-col gap-3" aria-label={style.name}>
@@ -125,6 +148,7 @@ function StyleCard({ style, onDuplicate, onDelete }: StyleCardProps) {
           {style.name}
         </a>
         <span class="block truncate text-xs text-text-muted">{style.slug}</span>
+        {!owner && <SharedBy owner={style.owner} />}
       </div>
       <UsedBy overlays={style.usedBy} />
       <p class="m-0 text-sm text-text-muted">
@@ -132,11 +156,18 @@ function StyleCard({ style, onDuplicate, onDelete }: StyleCardProps) {
       </p>
       <div class="mt-auto flex flex-wrap gap-2">
         <button type="button" class={KEY} onClick={onDuplicate}>
-          Duplicate
+          {owner ? 'Duplicate' : 'Make a copy'}
         </button>
-        <button type="button" class={DANGER_KEY} onClick={onDelete}>
-          Delete
-        </button>
+        {owner && (
+          <>
+            <button type="button" class={KEY} onClick={onShare}>
+              Share
+            </button>
+            <button type="button" class={DANGER_KEY} onClick={onDelete}>
+              Delete
+            </button>
+          </>
+        )}
       </div>
     </li>
   );

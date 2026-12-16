@@ -69,7 +69,7 @@ describe('OverlayService', () => {
       on: stub(),
       query: stub().callsFake((text: string) => {
         if (down) return Promise.reject(OUTAGE());
-        return Promise.resolve({ rows: text === 'SELECT * FROM overlays' ? stored : [] });
+        return Promise.resolve({ rows: /FROM overlays\b/.test(text) ? stored : [] });
       }),
       connect: stub().resolves(client),
       end: stub().resolves(),
@@ -173,7 +173,7 @@ describe('OverlayService', () => {
     it(`should seed driver-tag when the store is empty ${TestTypes.ORCHESTRATION}`, async () => {
       await create().start();
 
-      assert.calledWith(client.query, match(/INSERT INTO overlays /), ['driver-tag', 'Driver tag', null, null]);
+      assert.calledWith(client.query, match(/INSERT INTO overlays /), ['driver-tag', 'Driver tag', null, null, null]);
     });
 
     it(`should seed only the template when there is no stylesheet ${TestTypes.ORCHESTRATION}`, async () => {
@@ -226,6 +226,18 @@ describe('OverlayService', () => {
       await service.start();
 
       expect(service.requireStore()).to.equal(service.store);
+    });
+  });
+
+  describe('#claimFor', () => {
+    it(`should claim unowned items for the user by id and name ${TestTypes.ORCHESTRATION}`, async () => {
+      const service = create();
+      const claim = stub(service.store, 'claim').resolves(2);
+
+      const claimed = await service.claimFor({ id: 3, displayName: 'Ana' });
+
+      expect(claimed).to.equal(2);
+      assert.calledOnceWithExactly(claim, { id: 3, displayName: 'Ana' });
     });
   });
 

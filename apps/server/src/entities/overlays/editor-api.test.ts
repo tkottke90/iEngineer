@@ -1,9 +1,11 @@
 import { expect } from 'chai';
 import { TestTypes } from '../../../test/helpers/test-types.js';
+import { grants } from '../../../test/helpers/grants.js';
 import { ENTRY_TEMPLATE, kindOf } from './files.js';
-import type { OverlayBundle, OverlayFile, OverlayStore, StyleBundle } from './store.js';
+import type { Grants, OverlayBundle, OverlayFile, OverlayStore, StyleBundle } from './store.js';
 import {
   editorFiles,
+  ownershipOf,
   overlayListItems,
   previewTargets,
   styleFiles,
@@ -21,7 +23,18 @@ const file = (path: string, text: string): OverlayFile => ({
   updatedAt: 5,
 });
 
-function overlay(slug: string, name: string, styleSlug: string | null, files: OverlayFile[]): OverlayBundle {
+const ANA = { id: 3, displayName: 'Ana' };
+const BEN = { id: 4, displayName: 'Ben' };
+const AS_ANA = { id: 3, groups: [] };
+const AS_BEN = { id: 4, groups: ['crew'] };
+
+function overlay(
+  slug: string,
+  name: string,
+  styleSlug: string | null,
+  files: OverlayFile[],
+  owned: Grants = grants(ANA),
+): OverlayBundle {
   return {
     meta: {
       id: 1,
@@ -36,11 +49,16 @@ function overlay(slug: string, name: string, styleSlug: string | null, files: Ov
       updatedAt: 7,
     },
     files: new Map(files.map((f) => [f.path, f])),
+    grants: owned,
   };
 }
 
-function style(slug: string, name: string, files: OverlayFile[]): StyleBundle {
-  return { meta: { id: 9, slug, name, createdAt: 0, updatedAt: 8 }, files: new Map(files.map((f) => [f.path, f])) };
+function style(slug: string, name: string, files: OverlayFile[], owned: Grants = grants(ANA)): StyleBundle {
+  return {
+    meta: { id: 9, slug, name, createdAt: 0, updatedAt: 8 },
+    files: new Map(files.map((f) => [f.path, f])),
+    grants: owned,
+  };
 }
 
 /** The read side of OverlayStore over in-memory bundles, as the helpers see it. */
@@ -106,11 +124,50 @@ describe('styleFiles', () => {
   });
 });
 
+describe('ownershipOf', () => {
+  it(`should give the owner the viewers ${TestTypes.UNIT}`, () => {
+    expect(ownershipOf(grants(ANA, { users: [BEN], groups: ['crew'] }), AS_ANA)).to.deep.equal({
+      owner: ANA,
+      access: 'owner',
+      viewers: { users: [BEN], groups: ['crew'] },
+    });
+  });
+
+  it(`should give a viewer the owner without the viewers ${TestTypes.UNIT}`, () => {
+    expect(ownershipOf(grants(ANA, { users: [BEN], groups: ['crew'] }), AS_BEN)).to.deep.equal({
+      owner: ANA,
+      access: 'viewer',
+    });
+  });
+
+  it(`should return null for a caller with no access ${TestTypes.UNIT}`, () => {
+    expect(ownershipOf(grants(ANA), AS_BEN)).to.equal(null);
+  });
+});
+
 describe('styleOptions', () => {
-  it(`should offer every style by slug and name ${TestTypes.UNIT}`, () => {
+  it(`should offer the caller's styles with their owner and access ${TestTypes.UNIT}`, () => {
     const store = storeOf([], [style('team', 'Team', [])]);
 
-    expect(styleOptions(store)).to.deep.equal([{ slug: 'team', name: 'Team' }]);
+    expect(styleOptions(store, AS_ANA)).to.deep.equal([{ slug: 'team', name: 'Team', owner: ANA, access: 'owner' }]);
+  });
+
+  it(`should offer a style shared with the caller as a viewer ${TestTypes.UNIT}`, () => {
+    const store = storeOf([], [style('team', 'Team', [], grants(ANA, { groups: ['crew'] }))]);
+
+    expect(styleOptions(store, AS_BEN)).to.deep.equal([{ slug: 'team', name: 'Team', owner: ANA, access: 'viewer' }]);
+  });
+
+  it(`should leave out a style the caller cannot view ${TestTypes.UNIT}`, () => {
+    const store = storeOf([], [style('team', 'Team', [])]);
+
+    expect(styleOptions(store, AS_BEN)).to.deep.equal([]);
+  });
+
+  it(`should keep the attached style the caller cannot view, with null access ${TestTypes.UNIT}`, () => {
+    const store = storeOf([], [style('team', 'Team', [])]);
+
+    expect(styleOptions(store, AS_BEN, 'team')).to.deep.equal([{ slug: 'team', name: 'Team', owner: ANA, access: null }]);
   });
 });
 
@@ -118,26 +175,32 @@ describe('previewTargets', () => {
   it(`should list overlays using the style first ${TestTypes.UNIT}`, () => {
     const store = storeOf([overlay('board', 'Board', null, []), overlay('tag', 'Tag', 'team', [])], []);
 
-    expect(previewTargets(store, 'team').map((t) => t.slug)).to.deep.equal(['tag', 'board']);
+    expect(previewTargets(store, 'team', AS_ANA).map((t) => t.slug)).to.deep.equal(['tag', 'board']);
   });
 
   it(`should mark which overlays have the style attached ${TestTypes.UNIT}`, () => {
     const store = storeOf([overlay('tag', 'Tag', 'team', [])], []);
 
-    expect(previewTargets(store, 'team')).to.deep.equal([
+    expect(previewTargets(store, 'team', AS_ANA)).to.deep.equal([
       { slug: 'tag', name: 'Tag', width: 640, height: null, attached: true },
     ]);
+  });
+
+  it(`should leave out overlays the caller cannot see ${TestTypes.UNIT}`, () => {
+    const store = storeOf([overlay('tag', 'Tag', 'team', [])], []);
+
+    expect(previewTargets(store, 'team', AS_BEN)).to.deep.equal([]);
   });
 });
 
 describe('overlayListItems', () => {
-  it(`should describe each overlay with its file count and style name ${TestTypes.UNIT}`, () => {
+  it(`should describe each overlay with its file count, style name, owner and access ${TestTypes.UNIT}`, () => {
     const store = storeOf(
       [overlay('tag', 'Tag', 'team', [file('index.njk', ''), file('style.css', '')])],
       [style('team', 'Team', [])],
     );
 
-    expect(overlayListItems(store)).to.deep.equal([
+    expect(overlayListItems(store, AS_ANA)).to.deep.equal([
       {
         slug: 'tag',
         name: 'Tag',
@@ -149,6 +212,8 @@ describe('overlayListItems', () => {
         files: 2,
         styleSlug: 'team',
         styleName: 'Team',
+        owner: ANA,
+        access: 'owner',
       },
     ]);
   });
@@ -156,25 +221,66 @@ describe('overlayListItems', () => {
   it(`should give a null style name when the attached style is missing ${TestTypes.UNIT}`, () => {
     const store = storeOf([overlay('tag', 'Tag', 'gone', [])], []);
 
-    expect(overlayListItems(store)[0].styleName).to.equal(null);
+    expect(overlayListItems(store, AS_ANA)[0].styleName).to.equal(null);
+  });
+
+  it(`should list only the overlays the caller owns or views ${TestTypes.UNIT}`, () => {
+    const store = storeOf(
+      [
+        overlay('mine', 'Mine', null, [], grants(BEN)),
+        overlay('shared', 'Shared', null, [], grants(ANA, { users: [BEN] })),
+        overlay('hidden', 'Hidden', null, []),
+        overlay('unowned', 'Unowned', null, [], grants()),
+      ],
+      [],
+    );
+
+    expect(overlayListItems(store, AS_BEN).map((o) => [o.slug, o.access])).to.deep.equal([
+      ['mine', 'owner'],
+      ['shared', 'viewer'],
+    ]);
   });
 });
 
 describe('styleListItems', () => {
-  it(`should describe each style with its file count, bytes and users ${TestTypes.UNIT}`, () => {
+  it(`should describe each style with its file count, bytes, users, owner and access ${TestTypes.UNIT}`, () => {
     const store = storeOf(
       [overlay('tag', 'Tag', 'team', [])],
       [style('team', 'Team', [file('style.css', 'b{}'), file('a.svg', '<svg/>')])],
     );
 
-    expect(styleListItems(store)).to.deep.equal([
-      { slug: 'team', name: 'Team', files: 2, bytes: 9, updatedAt: 8, usedBy: [{ slug: 'tag', name: 'Tag' }] },
+    expect(styleListItems(store, AS_ANA)).to.deep.equal([
+      {
+        slug: 'team',
+        name: 'Team',
+        files: 2,
+        bytes: 9,
+        updatedAt: 8,
+        usedBy: [{ slug: 'tag', name: 'Tag' }],
+        owner: ANA,
+        access: 'owner',
+      },
     ]);
   });
 
   it(`should list no users for a style nobody uses ${TestTypes.UNIT}`, () => {
     const store = storeOf([overlay('tag', 'Tag', null, [])], [style('team', 'Team', [])]);
 
-    expect(styleListItems(store)[0].usedBy).to.deep.equal([]);
+    expect(styleListItems(store, AS_ANA)[0].usedBy).to.deep.equal([]);
+  });
+
+  it(`should name only the users the caller can see ${TestTypes.UNIT}`, () => {
+    const store = storeOf(
+      [overlay('tag', 'Tag', 'team', []), overlay('board', 'Board', 'team', [], grants(BEN))],
+      [style('team', 'Team', [], grants(ANA, { users: [BEN] }))],
+    );
+
+    expect(styleListItems(store, AS_BEN)[0].usedBy).to.deep.equal([{ slug: 'board', name: 'Board' }]);
+  });
+
+  it(`should leave out styles the caller cannot view ${TestTypes.UNIT}`, () => {
+    const store = storeOf([], [style('team', 'Team', [])]);
+
+    expect(styleListItems(store, AS_BEN)).to.deep.equal([]);
   });
 });

@@ -6,16 +6,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
 import * as service from '@/services/styles.service';
 import { StreamStyles } from './styles';
+import { OWNED, THEM } from '@/testing/ownership';
 
 vi.mock('@/services/styles.service', () => ({
   listStyles: vi.fn(),
   createStyle: vi.fn(),
   duplicateStyle: vi.fn(),
   deleteStyle: vi.fn(),
+  setStyleViewers: vi.fn(),
+  getStyle: vi.fn(),
 }));
-const nav = vi.hoisted(() => ({ route: vi.fn() }));
+vi.mock('@/services/user.service', async () => {
+  const { signal } = await import('@preact/signals');
+  const { User } = await import('@/models/user.model');
+  const me = new User({ id: 1, sub: 's', displayName: 'Me', email: null, groups: ['crew'] });
+  return { useCurrentUser: () => signal(me), listUsers: () => Promise.resolve([{ id: 2, displayName: 'Ana' }]) };
+});
+const nav = vi.hoisted(() => ({ route: vi.fn(), query: {} as Record<string, string> }));
 vi.mock('preact-iso', () => ({
-  useLocation: () => ({ route: nav.route, path: '/stream-control/styles', query: {} }),
+  useLocation: () => ({ route: nav.route, path: '/stream-control/styles', query: nav.query }),
   useRoute: () => ({ params: {}, path: '', query: {} }),
 }));
 vi.mock('@/components/layout/app-layout', () => ({
@@ -31,11 +40,11 @@ const api = vi.mocked(service);
 const HOUR = 60 * 60 * 1000;
 
 function item(slug: string, name: string, over: Partial<StyleListItem> = {}): StyleListItem {
-  return { slug, name, files: 1, bytes: 512, updatedAt: Date.now() - 2 * HOUR, usedBy: [], ...over };
+  return { slug, name, files: 1, bytes: 512, updatedAt: Date.now() - 2 * HOUR, usedBy: [], owner: OWNED.owner, access: 'owner', ...over };
 }
 
 function meta(slug: string): StyleMeta {
-  return { id: 1, slug, name: slug, createdAt: 1, updatedAt: Date.now() };
+  return { id: 1, slug, name: slug, createdAt: 1, updatedAt: Date.now(), ...OWNED };
 }
 
 const HEX = item('hex', 'Hexagon', {
@@ -56,6 +65,7 @@ describe('Stream Control styles', () => {
     document.body.append(host);
     vi.resetAllMocks();
     api.listStyles.mockResolvedValue([PLAIN, HEX]);
+    nav.query = {};
   });
 
   afterEach(() => {
@@ -207,6 +217,56 @@ describe('Stream Control styles', () => {
       await press(button(dialog()!, 'Delete'));
       expect(dialog()?.textContent).toContain(message);
       expect(cards()).toHaveLength(2);
+    });
+  });
+
+  describe('ownership', () => {
+    const THEIRS = item('team', 'Team colours', { owner: THEM, access: 'viewer' });
+
+    beforeEach(() => {
+      api.listStyles.mockResolvedValue([HEX, THEIRS]);
+    });
+
+    it('shows only styles shared with the caller for ?show=shared', async () => {
+      nav.query = { show: 'shared' };
+      await mount();
+      expect(cards().map((c) => c.getAttribute('aria-label'))).toEqual(['Team colours']);
+    });
+
+    it('says when the caller owns no styles', async () => {
+      nav.query = { show: 'mine' };
+      api.listStyles.mockResolvedValue([THEIRS]);
+      await mount();
+      expect(host.textContent).toContain('You own no styles.');
+    });
+
+    it("shows who shares a viewer's style, with Make a copy and no owner actions", async () => {
+      await mount();
+      const theirs = card('Team colours');
+      expect(theirs.textContent).toContain('Shared by Ana');
+      expect([button(theirs, 'Make a copy') !== undefined, button(theirs, 'Delete'), button(theirs, 'Share')]).toEqual([
+        true,
+        undefined,
+        undefined,
+      ]);
+    });
+
+    it("opens the viewer's copy in the style editor", async () => {
+      api.duplicateStyle.mockResolvedValue(meta('team-copy'));
+      await mount();
+      await press(button(card('Team colours'), 'Make a copy'));
+      await submit();
+      expect(nav.route).toHaveBeenCalledWith('/stream-control/styles/team-copy');
+    });
+
+    it('saves the viewers through the style API', async () => {
+      api.getStyle.mockResolvedValue({ meta: meta('hex'), files: [], overlays: [] });
+      api.setStyleViewers.mockResolvedValue(meta('hex'));
+      await mount();
+      await press(button(card('Hexagon'), 'Share'));
+      await act(async () => dialog()!.querySelector<HTMLInputElement>('input[value="crew"]')!.click());
+      await submit();
+      expect(api.setStyleViewers).toHaveBeenCalledWith('hex', { userIds: [], groups: ['crew'] });
     });
   });
 });
