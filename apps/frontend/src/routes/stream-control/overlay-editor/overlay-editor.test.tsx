@@ -491,6 +491,10 @@ describe('OverlayEditorPage', () => {
 
   describe('side tabs', () => {
     const tab = (name: string) => [...host.querySelectorAll('[role="tab"]')].find((t) => t.textContent === name) as HTMLButtonElement;
+    const insertDataVersion = async () => {
+      await press(host.querySelector('button[aria-label="Open meta"]') as HTMLButtonElement);
+      await press(host.querySelector('button[title="meta.dataVersion"]') as HTMLButtonElement);
+    };
 
     it('shows Files first, with Fields and Metrics beside it', async () => {
       await mount();
@@ -534,7 +538,7 @@ describe('OverlayEditorPage', () => {
       await mount();
       await press(button(host.querySelector('[aria-label="View"]')!, 'Preview'));
       await press(tab('Fields'));
-      await press(button(host.querySelector('[role="tabpanel"]')!, 'Insert a field'));
+      await insertDataVersion();
       expect(button(host.querySelector('[aria-label="View"]')!, 'Editor')?.getAttribute('aria-pressed')).toBe('true');
       expect(cm.handle.insert).toHaveBeenCalledWith('{{ meta.dataVersion }}');
     });
@@ -543,7 +547,7 @@ describe('OverlayEditorPage', () => {
       await mount();
       await press(fileRow('logo.png').querySelector('button'));
       await press(tab('Fields'));
-      await press(button(host.querySelector('[role="tabpanel"]')!, 'Insert a field'));
+      await insertDataVersion();
       expect(code().dataset.path).toBe('index.njk');
       expect(cm.handle.insert).toHaveBeenCalledWith('{{ meta.dataVersion }}');
     });

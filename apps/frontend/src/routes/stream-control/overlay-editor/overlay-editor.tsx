@@ -9,6 +9,7 @@ import type { DataSource } from '@/services/overlays.service';
 import { ENTRY } from '../overlays.utils';
 import { StreamControlLayout } from '../stream-control';
 import { EditorPanel, readSource, readView, type PanelView } from './editor-panel';
+import { FieldsPanel } from './fields-panel';
 import { FilesPanel } from './files-panel';
 import { SettingsPanel } from './settings-panel';
 import { readSideTab, SideTabs, type SideTab } from './side-tabs';
@@ -81,7 +82,7 @@ export function OverlayEditorPage() {
                 tab={sideTab}
                 panels={{
                   files: <FilesPanel editor={editor} handle={handle} onOpen={() => (view.value = 'editor')} />,
-                  fields: <ReferencePlaceholder data={overlayData.data.value} onInsert={insert} />,
+                  fields: <FieldsPanel data={overlayData.data} state={overlayData.state} onInsert={insert} />,
                   metrics: <ReferencePlaceholder data={overlayData.data.value} onInsert={insert} />,
                 }}
               />
