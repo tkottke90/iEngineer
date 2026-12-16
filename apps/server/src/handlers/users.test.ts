@@ -2,7 +2,7 @@ import { expect } from 'chai';
 import { assert, stub, type SinonStub } from 'sinon';
 import type { RequestHandler } from 'express';
 import { TestTypes } from '../../test/helpers/test-types.js';
-import { callRouter, passUser, refuseUser } from '../../test/helpers/router-harness.js';
+import { asUser, callRouter, passUser, refuseUser } from '../../test/helpers/router-harness.js';
 import { createUsersRouter } from './users.js';
 
 const row = (id: number, displayName: string) => ({
@@ -58,5 +58,66 @@ describe('users router', () => {
     const result = await callRouter(router(), app, 'GET', '/');
 
     expect(result.status).to.equal(500);
+  });
+
+  describe('the caller\'s iRacing account', () => {
+    const ME = { id: 7, displayName: 'Jane Doe', groups: [] };
+    let acceptIracing: SinonStub;
+    let unlinkIracing: SinonStub;
+    let dismissIracing: SinonStub;
+    let iracingApp: Record<string, unknown>;
+
+    const linked = { ...row(7, 'Jane Doe'), iracing_id: '2000', iracingName: 'John Smith' };
+
+    beforeEach(() => {
+      acceptIracing = stub().resolves(linked);
+      unlinkIracing = stub().resolves(row(7, 'Jane Doe'));
+      dismissIracing = stub().resolves({ ...row(7, 'Jane Doe'), iracing_id: '1000' });
+      iracingApp = { dao: { users: { acceptIracing, unlinkIracing, dismissIracing } } };
+    });
+
+    const mine = () => router(asUser(ME));
+
+    it(`should accept the pending account and answer the updated user ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(mine(), iracingApp, 'POST', '/me/iracing/accept');
+      expect(result).to.deep.equal({
+        status: 200,
+        body: { ...ME, iracingId: '2000', iracingName: 'John Smith', iracingPending: null },
+      });
+      assert.calledOnceWithExactly(acceptIracing, 7);
+    });
+
+    it(`should answer 409 when nothing is pending ${TestTypes.ORCHESTRATION}`, async () => {
+      acceptIracing.resolves(null);
+      const result = await callRouter(mine(), iracingApp, 'POST', '/me/iracing/accept');
+      expect(result.status).to.equal(409);
+      expect((result.body as { message: string }).message).to.equal('There is no iRacing account waiting to be linked');
+    });
+
+    it(`should unlink the account ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(mine(), iracingApp, 'DELETE', '/me/iracing');
+      expect(result.status).to.equal(200);
+      expect((result.body as { iracingId: unknown }).iracingId).to.equal(null);
+      assert.calledOnceWithExactly(unlinkIracing, 7);
+    });
+
+    it(`should dismiss the pending sighting ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(mine(), iracingApp, 'DELETE', '/me/iracing/pending');
+      expect(result.status).to.equal(200);
+      expect((result.body as { iracingId: unknown }).iracingId).to.equal('1000');
+      assert.calledOnceWithExactly(dismissIracing, 7);
+    });
+
+    it(`should answer 404 when the caller's record is gone ${TestTypes.ORCHESTRATION}`, async () => {
+      unlinkIracing.resolves(null);
+      const result = await callRouter(mine(), iracingApp, 'DELETE', '/me/iracing');
+      expect(result.status).to.equal(404);
+    });
+
+    it(`should change nothing without a signed-in user ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(router(refuseUser), iracingApp, 'POST', '/me/iracing/accept');
+      expect(result.status).to.equal(401);
+      assert.notCalled(acceptIracing);
+    });
   });
 });

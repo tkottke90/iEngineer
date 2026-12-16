@@ -183,3 +183,159 @@ describe('UserDao', () => {
     });
   });
 });
+
+// Contract: @prisma/orm-postgres 8.0.0-rc.28 interactive transactions (`db.transaction`, `where().forNoKeyUpdate()`)
+// and SQLSTATE 23505 on a unique violation (`SqlQueryError.sqlState`).
+describe('UserDao iRacing account', () => {
+  const ME = 7;
+  let locked: SinonStub;
+  let owner: SinonStub;
+  let txUpdate: SinonStub;
+  let txWhere: SinonStub;
+  let update: SinonStub;
+  let transaction: SinonStub;
+  let dao: UserDao;
+
+  const user = (over: Partial<User> = {}): User => ({ ...EXISTING_USER, id: ME, iracing_id: null, ...over });
+
+  beforeEach(() => {
+    locked = stub().resolves(user());
+    owner = stub().resolves(null);
+    txUpdate = stub().callsFake(async (data: Partial<User>) => user(data));
+    txWhere = stub().returns({ forNoKeyUpdate: () => ({ first: locked }), update: txUpdate });
+    const tx = { orm: { public: { Users: { where: txWhere, first: owner } } } };
+    transaction = stub().callsFake(async (fn: (t: typeof tx) => unknown) => fn(tx));
+    update = stub().callsFake(async (data: Partial<User>) => user(data));
+    const db = {
+      transaction,
+      orm: { public: { Users: { where: stub().returns({ update }) } } },
+    } as unknown as Db;
+    dao = UserDao.createInstance(db);
+  });
+
+  afterEach(() => restore());
+
+  describe('#noteIracing', () => {
+    it(`should link an unowned account to a user who has none ${TestTypes.EXTERNAL}`, async () => {
+      expect(await dao.noteIracing(ME, '1000', 'Jane Doe')).to.equal('linked');
+      assert.calledOnceWithExactly(txUpdate, {
+        iracing_id: '1000',
+        iracingName: 'Jane Doe',
+        iracingPendingId: null,
+        iracingPendingName: null,
+        iracingPendingReason: null,
+      });
+    });
+
+    it(`should lock the user's row before deciding ${TestTypes.EXTERNAL}`, async () => {
+      await dao.noteIracing(ME, '1000', 'Jane Doe');
+      assert.calledWithExactly(txWhere.firstCall, { id: ME });
+      assert.calledOnce(locked);
+    });
+
+    it(`should refresh the name of the account the user already has ${TestTypes.EXTERNAL}`, async () => {
+      locked.resolves(user({ iracing_id: '1000', iracingName: 'Jane D' }));
+      expect(await dao.noteIracing(ME, '1000', 'Jane Doe')).to.equal('same');
+      assert.calledOnceWithExactly(txUpdate, { iracingName: 'Jane Doe' });
+    });
+
+    it(`should write nothing when the account and name are unchanged ${TestTypes.EXTERNAL}`, async () => {
+      locked.resolves(user({ iracing_id: '1000', iracingName: 'Jane Doe' }));
+      expect(await dao.noteIracing(ME, '1000', 'Jane Doe')).to.equal('same');
+      assert.notCalled(txUpdate);
+    });
+
+    it(`should keep the known name when the sighting has none ${TestTypes.EXTERNAL}`, async () => {
+      locked.resolves(user({ iracing_id: '1000', iracingName: 'Jane Doe' }));
+      expect(await dao.noteIracing(ME, '1000', null)).to.equal('same');
+      assert.notCalled(txUpdate);
+    });
+
+    it(`should leave a different unowned account pending as different ${TestTypes.EXTERNAL}`, async () => {
+      locked.resolves(user({ iracing_id: '1000' }));
+      expect(await dao.noteIracing(ME, '2000', 'John Smith')).to.equal('different');
+      assert.calledOnceWithExactly(txUpdate, {
+        iracingPendingId: '2000',
+        iracingPendingName: 'John Smith',
+        iracingPendingReason: 'different',
+      });
+    });
+
+    it(`should leave an account another user owns pending as taken ${TestTypes.EXTERNAL}`, async () => {
+      owner.resolves(user({ id: 9, iracing_id: '2000' }));
+      expect(await dao.noteIracing(ME, '2000', 'John Smith')).to.equal('taken');
+      assert.calledOnceWithExactly(owner, { iracing_id: '2000' });
+      assert.calledOnceWithExactly(txUpdate, {
+        iracingPendingId: '2000',
+        iracingPendingName: 'John Smith',
+        iracingPendingReason: 'taken',
+      });
+    });
+
+    it(`should mark the sighting taken when another link wins the race ${TestTypes.EXTERNAL}`, async () => {
+      txUpdate.rejects(new SqlQueryError('duplicate key value', { sqlState: '23505' }));
+      expect(await dao.noteIracing(ME, '1000', 'Jane Doe')).to.equal('taken');
+      assert.calledOnceWithExactly(update, {
+        iracingPendingId: '1000',
+        iracingPendingName: 'Jane Doe',
+        iracingPendingReason: 'taken',
+      });
+    });
+
+    it(`should answer no_user when the user is gone ${TestTypes.EXTERNAL}`, async () => {
+      locked.resolves(null);
+      expect(await dao.noteIracing(ME, '1000', 'Jane Doe')).to.equal('no_user');
+      assert.notCalled(txUpdate);
+    });
+
+    it(`should pass any other failure on ${TestTypes.EXTERNAL}`, async () => {
+      const failure = new SqlConnectionError('connect ECONNREFUSED 127.0.0.1:5432', { transient: true });
+      transaction.rejects(failure);
+      expect(await dao.noteIracing(ME, '1000', 'Jane Doe').catch((err: unknown) => err)).to.equal(failure);
+      assert.notCalled(update);
+    });
+  });
+
+  describe('#acceptIracing', () => {
+    it(`should take the pending account from its owner, then link it ${TestTypes.EXTERNAL}`, async () => {
+      locked.resolves(
+        user({ iracing_id: '1000', iracingPendingId: '2000', iracingPendingName: 'John Smith', iracingPendingReason: 'taken' }),
+      );
+      const updated = await dao.acceptIracing(ME);
+      assert.calledWithExactly(txWhere.secondCall, { iracing_id: '2000' });
+      assert.calledWithExactly(txUpdate.firstCall, { iracing_id: null, iracingName: null });
+      assert.calledWithExactly(txWhere.thirdCall, { id: ME });
+      assert.calledWithExactly(txUpdate.secondCall, {
+        iracing_id: '2000',
+        iracingName: 'John Smith',
+        iracingPendingId: null,
+        iracingPendingName: null,
+        iracingPendingReason: null,
+      });
+      expect(updated?.iracing_id).to.equal('2000');
+    });
+
+    it(`should answer null when nothing is pending ${TestTypes.EXTERNAL}`, async () => {
+      expect(await dao.acceptIracing(ME)).to.equal(null);
+      assert.notCalled(txUpdate);
+    });
+  });
+
+  describe('#unlinkIracing', () => {
+    it(`should clear the account and its name ${TestTypes.EXTERNAL}`, async () => {
+      await dao.unlinkIracing(ME);
+      assert.calledOnceWithExactly(update, { iracing_id: null, iracingName: null });
+    });
+  });
+
+  describe('#dismissIracing', () => {
+    it(`should clear the pending sighting ${TestTypes.EXTERNAL}`, async () => {
+      await dao.dismissIracing(ME);
+      assert.calledOnceWithExactly(update, {
+        iracingPendingId: null,
+        iracingPendingName: null,
+        iracingPendingReason: null,
+      });
+    });
+  });
+});

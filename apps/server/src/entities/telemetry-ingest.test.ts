@@ -350,6 +350,36 @@ describe('TelemetryIngest', () => {
       assert.notCalled(store.setConnection);
     });
 
+    it(`should show the event to the iRacing linker when its client is accepted ${TestTypes.ORCHESTRATION}`, () => {
+      const seen = stub().resolves();
+      const linked = new TelemetryIngest(store, { warn: stub() } as unknown as NamespacedLogger, () => clock, { seen });
+      const event = activeSessionEvent('rig-1');
+
+      linked.sessionEvent(JSON.stringify(event));
+
+      assert.calledOnceWithExactly(seen, 'rig-1', event);
+    });
+
+    it(`should show the event to the iRacing linker when its client is only recorded ${TestTypes.ORCHESTRATION}`, () => {
+      const seen = stub().resolves();
+      const linked = new TelemetryIngest(store, { warn: stub() } as unknown as NamespacedLogger, () => clock, { seen });
+      linked.live(livePayload('rig-1'));
+      const event = activeSessionEvent('rig-2');
+
+      linked.sessionEvent(JSON.stringify(event));
+
+      assert.calledOnceWithExactly(seen, 'rig-2', event);
+    });
+
+    it(`should not show a malformed event to the iRacing linker ${TestTypes.ORCHESTRATION}`, () => {
+      const seen = stub().resolves();
+      const linked = new TelemetryIngest(store, { warn: stub() } as unknown as NamespacedLogger, () => clock, { seen });
+
+      linked.sessionEvent('not json');
+
+      assert.notCalled(seen);
+    });
+
     it(`should call the store not at all when the payload is not JSON ${TestTypes.ORCHESTRATION}`, () => {
       ingest.sessionEvent('not json');
 

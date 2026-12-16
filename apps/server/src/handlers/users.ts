@@ -1,8 +1,21 @@
-import { Router, type RequestHandler } from 'express';
+import { Router, type Request, type RequestHandler, type Response } from 'express';
 import type { Viewers } from '@iracing-engineer/types';
+import type { User } from '../dao/users.dao.js';
+import { iracingFieldsOf } from '../dto/users.dto.js';
+import { HTTPError } from '../errors/http.js';
 
 export interface UsersRouterDeps {
   requireUser: RequestHandler;
+}
+
+/** Nothing is pending to accept. */
+class NothingPendingError extends HTTPError {
+  override readonly expose = true;
+  constructor() {
+    super('There is no iRacing account waiting to be linked', 409);
+    this.name = 'NothingPendingError';
+    this.metadata = { code: 'nothing_pending' };
+  }
 }
 
 /**
@@ -18,6 +31,26 @@ export function createUsersRouter({ requireUser }: UsersRouterDeps): Router {
       .map((u) => ({ id: u.id, displayName: u.displayName }))
       .sort((a, b) => a.displayName.localeCompare(b.displayName) || a.id - b.id);
     res.json({ users });
+  });
+
+  // The caller's iRacing account (Docs/Specs/iracing-account-link.md §5). Each answers the caller's updated user.
+  const answer = (req: Request, res: Response, user: User | null) => {
+    if (!user) throw new HTTPError('No such user', 404);
+    res.json({ ...req.user, ...iracingFieldsOf(user) });
+  };
+
+  router.post('/me/iracing/accept', async (req, res) => {
+    const user = await req.app.dao.users.acceptIracing(req.user!.id);
+    if (!user) throw new NothingPendingError();
+    answer(req, res, user);
+  });
+
+  router.delete('/me/iracing', async (req, res) => {
+    answer(req, res, await req.app.dao.users.unlinkIracing(req.user!.id));
+  });
+
+  router.delete('/me/iracing/pending', async (req, res) => {
+    answer(req, res, await req.app.dao.users.dismissIracing(req.user!.id));
   });
 
   return router;

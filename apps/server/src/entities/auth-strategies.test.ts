@@ -1396,6 +1396,8 @@ describe('auth-strategies', () => {
         roles: [],
         groups: ['authentik Admins', 'iengineer-users'],
         iracingId: null,
+        iracingName: null,
+        iracingPending: null,
         createdAt: USER_ROW.createdAt,
         updatedAt: USER_ROW.updatedAt,
       });

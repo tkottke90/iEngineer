@@ -25,7 +25,7 @@ export function setupTelemetry(app: Application) {
     app.persistence.enqueue(record)
   );
   app.pipeline = new AnalysisPipeline({
-    ingest: new TelemetryIngest(app.telemetry, logger),
+    ingest: new TelemetryIngest(app.telemetry, logger, Date.now, app.iracingLinker),
     telemetry: app.telemetry,
     race: app.race,
     events: app.raceEvents,

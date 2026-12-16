@@ -26,6 +26,8 @@
  *   --sub-session ID    SubSessionID (0 = offline) [random]
  *   --client-id ID      the publishing client, stamped on every entry [sim-client].
  *                       Run two with the same --sub-session to simulate a team.
+ *   --player-id N       the player's iRacing customer id (DriverUserID); rivals
+ *                       follow at +100 each [1000]
  *   --end               send an inactive session event at the end [false]
  *   --driver-swap-lap N after lap N the player's car is taken over by a second
  *                       driver (new name, iRating, license) [0 = never]. Pair it
@@ -93,7 +95,7 @@ const cautionLap = Number(opt('caution-lap', 0));
 const cautionLaps = Number(opt('caution-laps', 2));
 const yellowLap = Number(opt('yellow-lap', 0));
 const blueLap = Number(opt('blue-lap', 0));
-const PLAYER_USER_ID = 1000;
+const PLAYER_USER_ID = Number(opt('player-id', 1000));
 
 // irsdk_Flags and irsdk_SessionState (irsdk_defines.h).
 const FLAG = {

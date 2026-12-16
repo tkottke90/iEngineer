@@ -14,3 +14,8 @@ export function isSchemaNotReady(error: unknown): boolean {
   const state = sqlStateOf(error);
   return state !== null && SCHEMA_NOT_READY.has(state);
 }
+
+/** A unique constraint refused the write (SQLSTATE 23505). */
+export function isUniqueViolation(error: unknown): boolean {
+  return sqlStateOf(error) === '23505';
+}
