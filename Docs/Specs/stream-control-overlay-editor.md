@@ -73,7 +73,7 @@ Then the unsaved count reaches zero (and `Saved` shows briefly), or what failed 
 
 Leaving with unsaved changes: closing or reloading the tab gets the browser's warning (`beforeunload`); an in-app link (the back link, Overview, the header nav) opens `Leave without saving 2 changes?`, **Stay** focused, **Leave** discards.
 
-The Settings panel: Name; Slug (a note: changing it changes the OBS URL); Width and Height (blank: any size); Poll interval in ms (`updates every 1.0 s`); Live; Style (`No style` and the server's styles); the OBS URL with Copy (the list's `copyText`). Edits are drafts until Save; a changed field shows `●`.
+The Settings panel: Name; Slug (a note: changing it changes the OBS URL); Width and Height (blank: any size); Poll interval in ms (`updates every 1.0 s`); Live; Style (`No style` and the server's styles). Edits are drafts until Save; a changed field shows `●`. The OBS URL and Copy URL are in the sub-header, beside Save (`Docs/Specs/stream-control-obs-url-header.md`).
 
 ## 5. Structure
 

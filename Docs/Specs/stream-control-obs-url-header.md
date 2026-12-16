@@ -1,6 +1,6 @@
 # Design: the overlay editor's OBS URL in the sub-header
 
-**Status:** Approved 2026-12-16; to be built on `feat/stream-control-obs-url-header`.
+**Status:** Implemented 2026-12-16 on `feat/stream-control-obs-url-header` (results and deviations at the end).
 **Scope:** `apps/frontend` only: the overlay editor's sub-header, its Settings panel, a shared labelled-value component.
 **Builds on:** `Docs/Specs/stream-control-overlay-editor.md` §4 (the Settings panel), `Docs/Specs/stream-control-overlay-list.md` (Copy URL, `copyText`), `Docs/Specs/stream-control-overview.md` (the sub-header).
 
@@ -50,3 +50,18 @@ Branch `feat/stream-control-obs-url-header`, one commit per step, each green:
 1. `LabelledValue` and `overlayUrl` shared.
 2. `ObsUrl` in the sub-header; the block removed from Settings.
 3. Docs: `stream-control-overlay-editor.md` (where the OBS URL lives); this spec's status and results.
+
+## Results
+
+The browser check ran on the overlay editor's harness (the server's own overlay routes over a disposable database, migrated, then dropped; sign-in bypassed), with Vite dev proxied to it and headless Chrome with focus emulation. An overlay was created with the slug `stint-comparison-with-a-very-long-slug-for-testing`:
+
+- 1440 px: the page was 1440 px wide (no horizontal overflow). Beside Save, `OBS URL` over `http://127.0.0.1:5317/o/stint-comparison-with-a-…`, truncated at 317 px, its `title` the whole URL; the Copy URL button's `title` the same. Settings no longer held the URL.
+- Copy URL read `Copied`, the clipboard held the whole URL, and the button read `Copy URL` again after 2 s.
+- The URL showed from 768 px (`md`) and was hidden at 767 px; at 375 px only Copy URL showed beside Save, and the page stayed 375 px wide.
+- No page errors. Screenshots at 1440 and 375.
+
+Tests: frontend 876 in all, 13 new (`LabelledValue` 4, `overlayUrl` 1, `ObsUrl` 7, the page 2, with the Settings test changed to check the URL is gone). Main bundle 87.2 kB gzip (87.1 before).
+
+## Deviations
+
+- None.
