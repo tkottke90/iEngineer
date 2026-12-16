@@ -1,6 +1,6 @@
 # Design: Stream Control overlay utilities
 
-**Status:** Approved 2026-12-16; to be built on `feat/stream-control-overlay-utilities`.
+**Status:** Implemented 2026-12-16 on `feat/stream-control-overlay-utilities` (results and deviations at the end).
 **Scope:** `packages/types` (a catalogue of template utilities), `apps/server` (a new `hms` filter and a drift test), `apps/frontend` (a Utility tab in the overlay editor, context-aware inserting, autocomplete from the catalogue).
 **Builds on:** `Docs/Specs/stream-control-overlay-references.md` (the Fields and Metrics tabs, inserting), `Docs/Specs/stream-control-overlay-editor.md` (the editor), `Docs/Specs/overlays.md` §5.3 (template filters).
 
@@ -92,3 +92,24 @@ Branch `feat/stream-control-overlay-utilities`, one commit per step, each green:
 2. `expandTemplate`, `insertTemplate`, autocomplete from the catalogue.
 3. The Utility tab and its wiring.
 4. Docs: `overlays.md` §5.3 (`hms`); this spec's status and results.
+
+## Results
+
+The browser check ran on the overlay editor's harness (the server's own overlay and metrics routes over a disposable database, migrated, then dropped; sign-in bypassed), with Vite dev proxied to it and headless Chrome with focus emulation, Sample chosen. On the seeded `driver-tag`:
+
+- The tabs read `Files | Fields | Metrics | Utility`. With Utility showing, no `/o/_data` request in 4 s.
+- The six groups start closed with their counts (App filters 8, Tags 19, Loop variables 7, Tests 26, Filters 41, Functions 3). Opening App filters stored `["app-filters"]`. The `hms` tooltip read `Seconds as HH:mm:ss, hours always shown; — when missing. 3725 | hms → 01:02:05`.
+- With the cursor after `<div class="wsu-header-title">Now driving</div>`, `hms` inserted `{{ value | hms }}` with `value` selected; typing gave `{{ player.lastLapTime | hms }}`. With the cursor still inside the tag, `round` gave `{{ player.lastLapTime | round(2) | hms }}` with `2` selected.
+- With that line selected, `if` wrapped it: `{% if condition %}…{% endif %}`, `condition` selected and typed over with `true`. Undo and redo restored each state.
+- The preview (Sample) showed `Now driving00:01:32`. No page errors. Screenshots at 1440 (the Utility tab beside the edited file) and 375 (the tabs and open groups, no horizontal scroll).
+
+Tests: shared types 7 (the catalogue's shape); server 19 (`hms` 7, the drift test 12: the app filters equal `FILTERS`, each `check` holds, every built-in filter, test and function exists in Nunjucks); frontend 862 in all, 25 new (`expandTemplate` 10, `insertTemplate` and autocomplete 5, the Utility tab 7, the page 3). Main bundle 87.1 kB gzip.
+
+## Deviations
+
+- Tests: the spec listed `none`, which Nunjucks does not have; the group uses `null`. It also adds `eq`, `ne`, `lt`, `lessthan`, `le`, `gt`, `greaterthan`, `ge` and `escaped`, so it lists every Nunjucks test (26).
+- Tags: `for … else` and `set (block)` are separate entries, beside `for` and `set`.
+- The drift test also checks the Nunjucks groups (filters, tests, functions) against a Nunjucks `Environment`, not only the app filters.
+- Expanding: with no selection, `[[selection]]` between two tags becomes an empty line; elsewhere (a `{# #}` comment) it becomes nothing. With no other placeholder, the cursor goes to that empty line rather than after the insert.
+- Undo: the insert is one change, but CodeMirror groups changes made in quick succession into one undo step, so an insert followed at once by typing may undo together.
+- The Utility tab does not start the overlay data poller; only Fields and Metrics do.
