@@ -38,7 +38,7 @@ export function ShareDialog({ name, current, save, onClose }: ShareDialogProps) 
   const status = share?.status.value ?? 'loading';
   return (
     <Modal title={`Share ${name}`} onClose={onClose}>
-      <p class="mt-0 text-sm text-text-muted">
+      <p class="mt-0 mb-4 text-sm text-text-muted">
         Viewers can open it, make their own copy and use it in OBS. Only you can edit, share or delete it.
       </p>
       {status === 'loading' && <p class="text-sm text-text-muted">Loading…</p>}
