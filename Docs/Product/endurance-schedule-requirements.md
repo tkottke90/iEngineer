@@ -152,7 +152,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - RT5. Detection must still work when the game's repair time is not available, for example when nobody is in the car. In that case the repair is probable.
 - RT6. The timeline must show every pit stop in place of the driver, and must distinguish an ordinary stop, a stop with a driver change, and a repair. It must show the stop's duration so far, and for a repair the remaining mandatory and optional repair time when known.
 - RT7. The forecast must include the repair time remaining when it is known. When it is not known, the forecast must move with the time elapsed in the pits.
-- RT8. Any member must be able to change the kind of a stop, or clear a repair, by hand. A manual change overrides detection and is shown as manual.
+- RT8. Any invited driver must be able to change the kind of a stop, or clear a repair, by hand. A manual change overrides detection and is shown as manual.
 - RT9. A pit stop ends the stint, whatever its kind.
 - RT10. A tow must be detected and recorded as part of an incident, with its duration. A tow is confirmed when the game data shows it. A tow, a repair and the track time between them are shown together as one incident (A6).
 
@@ -188,7 +188,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 
 - S1. The system must record a snapshot of the plan on every change, including changes to rules, preferences, claims and releases.
 - S2. Each snapshot must say who changed it and when. Identity is the signed-in account (Z3).
-- S3. Any member must be able to undo a change and restore an earlier snapshot.
+- S3. Any invited driver must be able to undo a change to positions, pins or plan edits, and restore an earlier snapshot of them. Only the owner can undo or restore changes to setup, rules, status or settings (Z4).
 - S4. Undo and restore apply to the plan and to manual corrections only. They never alter turns already completed.
 - S5. When two people edit at once, the later save wins. The earlier user must be able to see that it was overwritten and undo it.
 
@@ -228,11 +228,39 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 
 - Z1. Every person signs in with an account. The system is not limited to a LAN. Nobody can view or edit anything without signing in.
 - Z2. Each schedule has one **owner**, who creates it and is its first invited driver. Ownership cannot be handed over in v1. Roles apply per schedule.
-  - The owner edits the schedule's details: name, event, start, duration, stint length, planned lap time, rules, status and removing drivers. The owner can also do everything an invited driver can.
+  - The owner edits the schedule's setup, rules, status and settings and removes drivers (Z4). The owner can also do everything an invited driver can.
   - An invited driver sets their own availability and preferences for the schedule, and can set or clear any slot's driver and spotter for any invited driver (section 7).
   - A driver cannot edit another driver's availability or preferences.
   - Every change to a schedule is recorded with who made it, and when (S1, S2).
 - Z3. The signed-in account identifies the member. The system uses it to show a member's own preferences and duties, and which signup positions are theirs. A member cannot act as another member's account.
+- Z4. The table below is the complete list of who can do what in one schedule. Where another requirement names who can do something, it must agree with this table. The owner can do everything an invited driver can. A person who is neither cannot see the schedule (SU13).
+
+  | Action | Owner | Invited driver |
+  |---|---|---|
+  | View the plan, forecast, actuals, rules, progress list and alerts | Yes | Yes |
+  | See and copy the schedule link (SU12) | Yes | Yes |
+  | Change name, event, start, duration, stint length, planned lap time (P1) | Yes | No |
+  | Change a rule's value (RL8) | Yes | No |
+  | Change the schedule status (P9) | Yes | No |
+  | Change the off-plan threshold, repair threshold or repair alert switch (A16, RT2, N15) | Yes | No |
+  | Configure Discord for the schedule, and ask for spotters (N16, N7) | Yes | No |
+  | Link or unlink an iRacing session (L1, L3) | Yes | No |
+  | Remove an invited driver (SU16) | Yes | No |
+  | Copy or delete the schedule (P11, Z5) | Yes | No |
+  | Set or clear any position's driver or spotter, for any driver (SU1, SU3) | Yes | Yes |
+  | Set their own availability and preferences (R3, PF1) | Yes | Yes |
+  | Edit another member's availability or preferences | No | No |
+  | Generate candidates that fill only unnamed positions (G9) | Yes | Yes |
+  | Regenerate everything except pins, replacing named positions (G9) | Yes | No |
+  | Pin or unpin a slot (A2) | Yes | Yes |
+  | Preview and apply a suggestion (A13, A14) | Yes | Yes |
+  | Opt a driver out of the fair-share warning (F5) | Yes | Yes |
+  | Correct actuals: stint boundaries, driver, spotter (T5, T6) | Yes | Yes |
+  | Change a stop's kind, clear a repair, answer the repair confirmation (RT8, N12) | Yes | Yes |
+  | Undo or restore changes to positions, pins and plan edits (S3) | Yes | Yes |
+  | Undo or restore changes to setup, rules, status and settings (S3) | Yes | No |
+  | Acknowledge an alert addressed to them (N10) | Yes | Yes |
+- Z5. Only the owner can delete a schedule. Deleting removes it for everyone, and the system must ask the owner to confirm first.
 
 ## 19. Open items
 
