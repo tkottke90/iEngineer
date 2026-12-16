@@ -32,7 +32,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - **Preference**: how a member would like to drive, from a fixed set (section 6). Preferences are always soft.
 - **Rule**: a schedule limit chosen from a fixed catalogue, with one value (section 5). A rule set to its default value is off. An **enabled rule** is one set above its default.
 - **Assignment**: a member's name set on the driver position or the spotter position of one slot during signup (section 7). Any invited driver can set any driver's name there.
-- **Schedule status**: Draft, Signup open or Final. A label that says where the schedule stands. It never gates editing (P10).
+- **Schedule status**: Draft, Signup open, Final, Live or Completed. The owner sets the first three by hand, as a label for where the schedule stands. Live and Completed are set only by Go Live and End race (L5, L6). Completed makes the schedule read-only (P17).
 
 ## 3. Roster
 
@@ -52,10 +52,15 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - P5. The planned finish time must be derived from the race duration, not entered. The final slot is whatever remains.
 - P6. A spotter must never be the driver of the same slot. No other spotter rule is enforced.
 - P7. A slot's spotter position may be empty.
-- P9. Every schedule has a status: Draft, Signup open or Final. Only the owner can change it.
-- P10. Status never locks or gates editing. In every status, any invited driver can set names on positions (section 7) and edit slot assignments. Status is shown to the team, on the schedule page and in the schedule list.
+- P9. Every schedule has a status: Draft, Signup open, Final, Live or Completed. The owner sets Draft, Signup open and Final by hand. Live and Completed are set only by Go Live and End race (L5, L6). Only the owner can change the status.
+- P10. Draft, Signup open, Final and Live never lock or gate editing. In those statuses any invited driver can set names on positions (section 7) and edit slot assignments. Only Completed locks a schedule (P17). Status is shown to the team, on the schedule page and in the schedule list.
 - P11. The owner must be able to copy a schedule. The copy is a new Draft owned by the person who copied it. It keeps the schedule's settings, rules and slot structure. It does not keep invited drivers, names set on positions, availability, preferences, actuals or the change history, and it has its own link. The copy's roster starts with its owner only.
-- P12. A member's schedule list shows the schedules they own or have joined, with each one's status. It never shows a schedule the member has not joined.
+- P12. A member's schedule list shows the schedules they own or have joined. It never shows a schedule the member has not joined.
+- P13. Each row of the list shows: the schedule's name; its event and stint count and length; its status; the race date and duration; the roster as colour chips; where it stands; who last edited it and when; and its actions.
+- P14. Where it stands is: for a Live schedule, the current stint and the shift against plan (A6); for Signup open, Final and Draft, the number of positions still open and the number of warnings; for a Completed schedule, the laps completed and the final shift against plan.
+- P15. The list is ordered by status: Live, Signup open, Final, Draft, then Completed. Within a status, the most recently edited comes first. The member can filter by status, and each filter shows how many schedules it holds.
+- P16. Each row has one main action, chosen by status: open the live view for a Live schedule; manage the schedule for Draft, Signup open and Final; view it for Completed. Copy (P11) is shown only on schedules the member owns. The list also has a New schedule action. A new or copied schedule appears at the top as a Draft, and the list tells the member what to do next.
+- P17. A Completed schedule is fully read-only. Nothing in it can change, including the plan, rules, assignments and the record of actuals. It can still be viewed, copied by its owner (P11) and deleted by its owner (Z5).
 - P8. Fairness must be measured in laps. The system must convert planned time to laps using the planned lap time. For planning, the projected lap total is the race duration divided by the planned lap time.
 
 ## 5. Rules
@@ -130,6 +135,9 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - L2. The system must identify the team's own car among the cars in the session.
 - L3. A plan must be unlinkable and relinkable.
 - L4. Replacing a session with a different one while a plan is linked is not supported.
+- L5. The owner links the schedule to the iRacing session they have joined (L1) and then marks the schedule Live with a Go Live control. Go Live is available only when a session is linked. Live schedules appear in race control and the live Schedule view.
+- L6. The owner ends a live schedule with an End race control, which marks it Completed (P17). The system must ask the owner to confirm first, because it cannot be undone.
+- L7. Several schedules can be Live at once, each linked to its own session. Race control and the live Schedule view must let a member choose between the live schedules they have joined, and open directly when there is only one.
 
 ## 10. Tracking actuals
 
@@ -138,7 +146,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - T3. The system must record, per driver, laps driven.
 - T4. The system must compute the fair share itself, using the formula in section 2, the session's registered driver count and the projected lap total. The result must match how the game measures the team. The system must show, for each driver, how their laps driven stand against it, both now and as projected for the end of the race.
 - T5. Spotters must be recorded by manual confirmation. The confirmation must be quick enough to make during a race.
-- T6. Any stint boundary, driver or spotter must be correctable by hand. A correction must override telemetry and be marked as manual.
+- T6. While the schedule is not Completed, any stint boundary, driver or spotter must be correctable by hand. A correction must override telemetry and be marked as manual.
 - T7. Recorded actuals must be kept as facts. They must not be changed by undo or by restoring a snapshot.
 - T8. During the race the system must keep a working lap time, derived from observed laps. It must exclude laps that do not represent race pace, such as in-laps, out-laps and laps under caution. The planned lap time is the baseline and must not be overwritten.
 - T9. When telemetry for a linked session stops and then resumes, the system must continue from the last recorded state. It must show the interruption and mark any stint it affected, so the team can correct it by hand.
@@ -152,7 +160,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - RT5. Detection must still work when the game's repair time is not available, for example when nobody is in the car. In that case the repair is probable.
 - RT6. The timeline must show every pit stop in place of the driver, and must distinguish an ordinary stop, a stop with a driver change, and a repair. It must show the stop's duration so far, and for a repair the remaining mandatory and optional repair time when known.
 - RT7. The forecast must include the repair time remaining when it is known. When it is not known, the forecast must move with the time elapsed in the pits.
-- RT8. Any invited driver must be able to change the kind of a stop, or clear a repair, by hand. A manual change overrides detection and is shown as manual.
+- RT8. While the schedule is not Completed, any invited driver must be able to change the kind of a stop, or clear a repair, by hand. A manual change overrides detection and is shown as manual.
 - RT9. A pit stop ends the stint, whatever its kind.
 - RT10. A tow must be detected and recorded as part of an incident, with its duration. A tow is confirmed when the game data shows it. A tow, a repair and the track time between them are shown together as one incident (A6).
 
@@ -233,7 +241,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
   - A driver cannot edit another driver's availability or preferences.
   - Every change to a schedule is recorded with who made it, and when (S1, S2).
 - Z3. The signed-in account identifies the member. The system uses it to show a member's own preferences and duties, and which signup positions are theirs. A member cannot act as another member's account.
-- Z4. The table below is the complete list of who can do what in one schedule. Where another requirement names who can do something, it must agree with this table. The owner can do everything an invited driver can. A person who is neither cannot see the schedule (SU13).
+- Z4. The table below is the complete list of who can do what in one schedule. Where another requirement names who can do something, it must agree with this table. The owner can do everything an invited driver can. A person who is neither cannot see the schedule (SU13). In a Completed schedule nobody can change anything (P17).
 
   | Action | Owner | Invited driver |
   |---|---|---|
@@ -241,7 +249,8 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
   | See and copy the schedule link (SU12) | Yes | Yes |
   | Change name, event, start, duration, stint length, planned lap time (P1) | Yes | No |
   | Change a rule's value (RL8) | Yes | No |
-  | Change the schedule status (P9) | Yes | No |
+  | Change the status to Draft, Signup open or Final (P9) | Yes | No |
+  | Go Live and End race (L5, L6) | Yes | No |
   | Change the off-plan threshold, repair threshold or repair alert switch (A16, RT2, N15) | Yes | No |
   | Configure Discord for the schedule, and ask for spotters (N16, N7) | Yes | No |
   | Link or unlink an iRacing session (L1, L3) | Yes | No |
