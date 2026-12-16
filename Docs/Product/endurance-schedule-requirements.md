@@ -205,7 +205,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - N5. The system must alert every affected member when a change to the plan alters their assignment.
 - N6. The system must alert when a driver is not on course to reach the fair share.
 - N7. The system must alert when a slot has no spotter, if the team has asked for spotters on that slot.
-- N8. A forecast change smaller than a threshold must not generate a new alert. The threshold is a setting, and its default is 10 minutes.
+- N8. A forecast change smaller than the schedule's off-plan threshold (A16) must not generate a new alert. This is the same setting as A16: below it the schedule stays on plan and sends no new alerts, and above it the schedule goes off plan (A6).
 - N9. The system does not escalate an unanswered alert. The team handles that itself.
 - N10. An alert that asks someone to act must carry an acknowledge button. The system must record who pressed it and when, and show the acknowledgement to the team. Only the addressed member's press counts as an acknowledgement, except for the repair confirmation (N12).
 - N11. When a repair is detected, the system must send an alert that asks the channel to confirm it, with a button to confirm the repair and a button to say it is not a repair.
