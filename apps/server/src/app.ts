@@ -2,8 +2,8 @@ import path from 'node:path';
 import express, { type Application } from 'express';
 import { apiRouter } from './routes/index.js';
 import { configureFromSchema, LoggerConfigSchema } from '@tkottke90/logger';
-import { loadConfig } from '@tkottke90/config-manager';
-import ConfigSchema, { ApiConfig, OverlaysConfigSchema } from './types/config.js';
+import { ApiConfig, OverlaysConfigSchema } from './types/config.js';
+import { APP_NAME, loadServerConfig } from './config.js';
 import http from 'http';
 import { setupWebSockets } from './websockets.js';
 import { createEventsRouter } from './events/index.js';
@@ -23,10 +23,7 @@ import { setupRaceEventsFeed } from './race-events.js';
 import { setupOverlays } from './overlays.js';
 import { createOverlayRouter } from './handlers/overlays.js';
 import { ChannelHub } from './entities/channel-hub.js';
-import { config } from 'dotenv';
 import { error_middleware } from './middleware/error_handler.js';
-
-const APP_NAME = 'iEngineer-Server';
 
 // backend/public, resolved relative to src/ (tsx) or dist/ (compiled)
 const publicDir = path.resolve(import.meta.dirname, '..', 'public');
@@ -135,13 +132,7 @@ export async function createApp() {
  * @param app
  */
 function setupConfig(app: Application) {
-  config();
-
-  app.config = loadConfig({
-    appName: APP_NAME,
-    schema: ConfigSchema,
-    configDir: process.env.CONFIG_DIR ?? '../../.config-local',
-  })
+  app.config = loadServerConfig();
 }
 
 /**
