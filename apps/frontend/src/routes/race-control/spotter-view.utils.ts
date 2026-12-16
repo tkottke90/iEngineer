@@ -13,7 +13,7 @@ export const STATUS_LABEL: Record<CarStatus, string> = {
   out: 'OUT',
   off_track: 'OFF',
   stopped: 'STP',
-  slow: 'SLOW',
+  slow: 'SLW',
   towing: 'TOW',
 };
 
