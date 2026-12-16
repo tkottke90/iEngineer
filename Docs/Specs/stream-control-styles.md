@@ -1,6 +1,6 @@
 # Design: Stream Control styles
 
-**Status:** Approved 2026-12-16; to be built on `feat/stream-control-styles`.
+**Status:** Implemented 2026-12-16 on `feat/stream-control-styles` (results and deviations at the end).
 **Scope:** `packages/types` (the style payload types), `apps/server` (imports them; no behaviour change), `apps/frontend` (a Styles list and style editor under Stream Control; the overlay editor and list refactored onto shared pieces).
 **Builds on:** `Docs/Specs/overlay-styles.md` (what a style is, its rules and routes), `Docs/Specs/stream-control-overlay-list.md`, `Docs/Specs/stream-control-overlay-editor.md`, `Docs/Specs/stream-control-obs-url-header.md` (the unsaved count in the editor panel).
 
@@ -75,3 +75,26 @@ Branch `feat/stream-control-styles`, one commit per step, each green:
 4. `StyleList` and the Styles list page; the sub-header link and routes.
 5. `StyleEditor` and the style editor page (files, settings, picture preview).
 6. Docs: this spec's status and results; `overlay-styles.md` §7 points to these pages.
+
+## Results
+
+The browser check ran on the overlay editor's harness (the server's own overlay, style and metrics routes over a disposable database, migrated, then dropped; sign-in bypassed), with Vite dev proxied to it and headless Chrome with focus emulation, at 1440 px:
+
+- The sub-header read `Overview | Overlays | Styles`, Styles current. With no styles, the empty text showed after the New style card.
+- New style: `Team colours` filled the slug `team-colours`; Create opened `/stream-control/styles/team-colours` with `style.css` (316 B, the server's starter) and no actions on it; Preview disabled, titled `Preview shows images and SVG files`.
+- New file `logo.svg`, typed an 80 px circle: `1 unsaved change`; Preview showed it from the unsaved text (an 80 px wide image).
+- Opening `style.css` from Preview went back to Editor, Preview disabled. The upload picker took `.css,.svg,.png,.jpg,.jpeg,.gif,.webp,.woff2`; a 64×32 PNG uploaded, and its preview loaded from `/o/_styles/team-colours/badge-test.png` at 64×32.
+- `style.css` set to `html { --team-colour: rgb(255, 0, 0); }`; Save read `Saved`.
+- On `driver-tag`, Settings → Style `Team colours`, Save: the preview (Sample) held the injected `<link data-iengineer-style>` and `--team-colour` was `rgb(255, 0, 0)`.
+- The list card read `Team colours · team-colours · Used by Driver tag · 3 files · 287 B · updated just now`. Delete was refused in the dialog: `Style "Team colours" is used by Driver tag. Detach it from those overlays first.`; the card stayed.
+- The list and the editor were 1440 px wide at 1440 and 375 px wide at 375. No page errors. Screenshots: the list (1440, 375), the editor with the SVG preview (1440), the editor (375).
+
+Tests: frontend 946 in all (877 before), 69 new: styles service 11, file kinds and `isPicture` 8, `StyleList` 9, the Styles page 13, the style editor model 12, the style editor page 16; the sub-header test now expects three links. The overlay editor's and list's tests passed unchanged through both refactors. Server 2164 and the types build unchanged. Main bundle 89.8 kB gzip (87.2 before).
+
+## Deviations
+
+- The overlay editor's side tabs stayed overlay-only: the style editor has no tabs, so its Files panel has its own `Files` heading.
+- `ListStatus` became `ListError` (the error line with Retry); each page keeps its own loading text.
+- `attempt` (a request as an outcome) is now exported from the overlay list model and takes the noun, so `StyleList` shares it.
+- `Setting` and `Dot` moved to `bundle-editor/setting.tsx` for both settings panels.
+- Formatting: the touched files follow the code around them; Prettier is not run on `apps/frontend` (106 files already differ from it).

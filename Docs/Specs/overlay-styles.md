@@ -167,6 +167,8 @@ The page supplies:
 
 The overlay editor keeps its Preview, Fields and Settings tabs.
 
+> In the replacement app (`apps/frontend`), these pages are Stream Control's Styles list and style editor (`/stream-control/styles`, `/stream-control/styles/<slug>`): see `Docs/Specs/stream-control-styles.md`. Their preview shows a style's images and SVG files, not the style on an overlay.
+
 ### `/styles` (list)
 
 A top-level route. `/overlays/styles` would clash with an overlay slugged `styles`.
