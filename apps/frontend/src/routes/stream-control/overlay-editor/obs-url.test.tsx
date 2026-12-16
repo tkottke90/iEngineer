@@ -1,3 +1,5 @@
+import type { OverlayUrl } from '@iracing-engineer/types';
+import type { Signal } from '@preact/signals';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,15 +8,22 @@ import { ApiError } from '@/services/api';
 const clipboard = vi.hoisted(() => ({ copyText: vi.fn<(text: string) => Promise<boolean>>() }));
 vi.mock('@/utilities/clipboard', () => clipboard);
 const api = vi.hoisted(() => ({
-  getOverlayUrl: vi.fn<(path: string) => Promise<string>>(),
-  resetOverlayUrl: vi.fn<(path: string) => Promise<string>>(),
+  getOverlayUrl: vi.fn<(path: string) => Promise<OverlayUrl>>(),
+  resetOverlayUrl: vi.fn<(path: string) => Promise<OverlayUrl>>(),
 }));
 vi.mock('@/services/overlays.service', async (original) => ({ ...(await original<object>()), ...api }));
+const app = vi.hoisted(() => ({ publicUrl: null as unknown as Signal<string | null> }));
+vi.mock('@/services/app.service', async () => {
+  const { signal } = await import('@preact/signals');
+  app.publicUrl = signal<string | null>(null);
+  return { usePublicUrl: () => app.publicUrl };
+});
 
 const { ObsUrl } = await import('./obs-url');
 
 const PATH = '0123456789abcdef/board';
 const KEYED = `/o/${PATH}/${'K'.repeat(22)}/`;
+const ANSWER: OverlayUrl = { path: KEYED, url: null };
 
 describe('ObsUrl', () => {
   const host = document.createElement('div');
@@ -23,7 +32,8 @@ describe('ObsUrl', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     clipboard.copyText.mockReset().mockResolvedValue(true);
-    api.getOverlayUrl.mockReset().mockResolvedValue(KEYED);
+    app.publicUrl.value = null;
+    api.getOverlayUrl.mockReset().mockResolvedValue(ANSWER);
     act(() => render(<ObsUrl path={PATH} />, host));
   });
 
@@ -45,6 +55,19 @@ describe('ObsUrl', () => {
     expect(host.textContent).toContain('OBS URL');
     expect(value().textContent).toBe(MASKED);
     expect(value().title).toBe(MASKED);
+  });
+
+  it('shows the configured public address in the masked URL', async () => {
+    await act(() => {
+      app.publicUrl.value = 'https://iengineer.example.com';
+    });
+    expect(value().textContent).toBe(`https://iengineer.example.com/o/${PATH}/••••••/`);
+  });
+
+  it('copies the full URL the server gives at the public address', async () => {
+    api.getOverlayUrl.mockResolvedValue({ path: KEYED, url: `https://iengineer.example.com${KEYED}` });
+    await click();
+    expect(clipboard.copyText).toHaveBeenCalledWith(`https://iengineer.example.com${KEYED}`);
   });
 
   it('asks for no URL until Copy URL is pressed', () => {
@@ -104,7 +127,7 @@ describe('Reset URL', () => {
   beforeEach(() => {
     host = document.createElement('div');
     document.body.append(host);
-    api.resetOverlayUrl.mockReset().mockResolvedValue(KEYED);
+    api.resetOverlayUrl.mockReset().mockResolvedValue(ANSWER);
     act(() => render(<ObsUrl path={PATH} />, host));
   });
 

@@ -22,6 +22,8 @@ import { isRenderError, type RenderErrorInfo } from '../entities/overlays/render
 import { sampleContext } from '../entities/overlays/sample.js';
 import { pathFrom, serveData, serveFile } from './overlays.js';
 import { itemPath, uploadHandlers } from './overlay-upload.js';
+import { publicUrlOf } from '../config.js';
+import type { OverlayUrl } from '@iracing-engineer/types';
 
 // The hub's overlay and style editor actions and loaders (apps/hub-server/src/pages/{overlays,styles}/*.server.ts) and
 // upload endpoints as REST routes (Docs/Specs/server-overlays-editor.md). Signed-in users only, each item to its owner
@@ -195,7 +197,12 @@ export function createOverlayEditorRouter({ requireUser, upload }: EditorRouterD
 
   const owned = (store: OverlayStore, path: string, req: Request) =>
     withOwnership(store.require(path).meta, store.grantsOf(path), callerOf(req));
-  const url = (path: string, key: string) => ({ path: `/o/${path}/${key}/` });
+  // The OBS URL: the path always, the full URL when the server knows its public address (api.publicUrl).
+  const url = (req: Request, path: string, key: string): OverlayUrl => {
+    const keyed = `/o/${path}/${key}/`;
+    const origin = publicUrlOf(req.app.config);
+    return { path: keyed, url: origin ? `${origin}${keyed}` : null };
+  };
 
   router.get('/', (req, res) => {
     res.json({ overlays: overlayListItems(storeOf(req), callerOf(req)) });
@@ -271,13 +278,13 @@ export function createOverlayEditorRouter({ requireUser, upload }: EditorRouterD
   // The caller's own OBS URL (Docs/Specs/overlay-public-urls.md): made on first use, the same after.
   router.put('/:owner/:slug/url', can('overlay', 'viewer'), async (req, res) => {
     const path = itemPath(req);
-    res.json(url(path, await storeOf(req).ensureKey(path, req.user!.id)));
+    res.json(url(req, path, await storeOf(req).ensureKey(path, req.user!.id)));
   });
 
   // A new key: the caller's old OBS URL stops working.
   router.post('/:owner/:slug/url/reset', can('overlay', 'viewer'), async (req, res) => {
     const path = itemPath(req);
-    res.json(url(path, await storeOf(req).resetKey(path, req.user!.id)));
+    res.json(url(req, path, await storeOf(req).resetKey(path, req.user!.id)));
   });
 
   fileRoutes(

@@ -1,4 +1,4 @@
-import type { EditorData, EditorFile, OverlayListItem, OverlayMeta, PreviewResult } from '@iracing-engineer/types';
+import type { EditorData, EditorFile, OverlayListItem, OverlayMeta, OverlayUrl, PreviewResult } from '@iracing-engineer/types';
 import { apiFetch, apiSend, apiUpload } from './api';
 
 // The overlay editor API (Docs/Specs/server-overlays-editor.md); the overlay list uses these
@@ -31,14 +31,17 @@ const { bundle: overlayPath, file: filePath, raw: rawPath } = bundlePaths(BASE);
 /** Where the editor loads an overlay's saved file (an image, a font). */
 export const overlayFileUrl = rawPath;
 
-/** The caller's own OBS URL for an overlay, as a path under the page's origin (`/o/<path>/<key>/`). */
-export async function getOverlayUrl(path: string, send: Requester = request): Promise<string> {
-  return (await send<{ path: string }>('PUT', `${overlayPath(path)}/url`)).path;
+/**
+ * The caller's own OBS URL for an overlay: its path (`/o/<path>/<key>/`), and the full URL when the server knows its
+ * public address (Docs/Specs/overlay-public-url-origin.md).
+ */
+export function getOverlayUrl(path: string, send: Requester = request): Promise<OverlayUrl> {
+  return send<OverlayUrl>('PUT', `${overlayPath(path)}/url`);
 }
 
 /** Replaces the caller's OBS URL for an overlay: the old one stops working. */
-export async function resetOverlayUrl(path: string, send: Requester = request): Promise<string> {
-  return (await send<{ path: string }>('POST', `${overlayPath(path)}/url/reset`)).path;
+export function resetOverlayUrl(path: string, send: Requester = request): Promise<OverlayUrl> {
+  return send<OverlayUrl>('POST', `${overlayPath(path)}/url/reset`);
 }
 
 /** Who to share an overlay or style with: users by id, OIDC groups by name (Docs/Specs/overlay-ownership.md). */

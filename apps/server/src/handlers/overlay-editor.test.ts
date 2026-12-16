@@ -11,6 +11,7 @@ import type { ExposedMetric } from '../entities/overlays/metrics/types.js';
 import type { OverlayBundle, OverlayFile, OverlayRecord, StyleBundle } from '../entities/overlays/store.js';
 import { MAX_UPLOAD_BYTES } from './overlay-upload.js';
 import { createOverlayEditorRouter, createStyleEditorRouter } from './overlay-editor.js';
+import { ApiConfig } from '../types/config.js';
 
 const file = (path: string, text: string): OverlayFile => ({
   path,
@@ -67,6 +68,11 @@ const TEAM: StyleBundle = {
 };
 
 type StoreStub = Record<string, SinonStub>;
+
+/** A config whose `api` section is the default plus `api`. */
+const configWith = (api: Record<string, unknown>) => ({
+  getSection: (_name: string, schema: typeof ApiConfig) => schema.parse({ port: 3000, host: '0.0.0.0', ...api }),
+});
 
 function storeStub(): StoreStub {
   const notFound = () => new OverlayError('not_found', 'nope');
@@ -137,6 +143,7 @@ describe('overlay editor routers', () => {
         metrics: { exposed: () => exposed },
         feed: { read: () => ({ body: '{"dataVersion":1}', dataVersion: 1 }) },
       },
+      config: configWith({}),
     };
     uploaded = { files: [{ originalname: 'logo.svg', buffer: Buffer.from('<svg/>') }] };
     upload = stub().callsFake((req: Request, _res: Response, next: NextFunction) => {
@@ -747,7 +754,7 @@ describe('overlay editor routers', () => {
     it(`should give the caller their URL, making their key on first use ${TestTypes.ORCHESTRATION}`, async () => {
       const result = await callRouter(overlays(), app, 'PUT', `/${TAG_PATH}/url`);
 
-      expect(result).to.deep.equal({ status: 200, body: { path: `/o/${TAG_PATH}/${'K'.repeat(22)}/` } });
+      expect(result).to.deep.equal({ status: 200, body: { path: `/o/${TAG_PATH}/${'K'.repeat(22)}/`, url: null } });
       assert.calledOnceWithExactly(store.ensureKey, TAG_PATH, ANA.id);
     });
 
@@ -767,8 +774,29 @@ describe('overlay editor routers', () => {
     it(`should reset the caller's key ${TestTypes.ORCHESTRATION}`, async () => {
       const result = await callRouter(overlays(), app, 'POST', `/${TAG_PATH}/url/reset`);
 
-      expect(result.body).to.deep.equal({ path: `/o/${TAG_PATH}/${'N'.repeat(22)}/` });
+      expect(result.body).to.deep.equal({ path: `/o/${TAG_PATH}/${'N'.repeat(22)}/`, url: null });
       assert.calledOnceWithExactly(store.resetKey, TAG_PATH, ANA.id);
+    });
+
+    it(`should give the full URL at the configured public address ${TestTypes.ORCHESTRATION}`, async () => {
+      app.config = configWith({ publicUrl: 'https://iengineer.example.com' });
+
+      const result = await callRouter(overlays(), app, 'PUT', `/${TAG_PATH}/url`);
+
+      expect(result.body).to.deep.equal({
+        path: `/o/${TAG_PATH}/${'K'.repeat(22)}/`,
+        url: `https://iengineer.example.com/o/${TAG_PATH}/${'K'.repeat(22)}/`,
+      });
+    });
+
+    it(`should give the full new URL at the public address after a reset ${TestTypes.ORCHESTRATION}`, async () => {
+      app.config = configWith({ publicUrl: 'https://iengineer.example.com' });
+
+      const result = await callRouter(overlays(), app, 'POST', `/${TAG_PATH}/url/reset`);
+
+      expect((result.body as { url: string }).url).to.equal(
+        `https://iengineer.example.com/o/${TAG_PATH}/${'N'.repeat(22)}/`,
+      );
     });
   });
 

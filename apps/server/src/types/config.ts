@@ -1,9 +1,25 @@
 import { z } from 'zod';
 import { LoggerConfigSchema } from '@tkottke90/logger';
 
+/**
+ * The public origin overlay URLs are given (Docs/Specs/overlay-public-url-origin.md): an http(s) URL with no path,
+ * query or fragment, kept as its origin.
+ */
+export const PublicUrlSchema = z
+  .url()
+  .refine((v) => {
+    // zod runs a refine even after the url check failed, so the value may not parse.
+    if (!URL.canParse(v)) return false;
+    const u = new URL(v);
+    return (u.protocol === 'http:' || u.protocol === 'https:') && u.pathname === '/' && !u.search && !u.hash;
+  }, 'publicUrl must be an http(s) origin, with no path, query or fragment')
+  .transform((v) => new URL(v).origin);
+
 export const ApiConfig = z.object({
   port: z.number().positive(),
-  host: z.string()
+  host: z.string(),
+  /** Where users reach the app, e.g. https://iengineer.example.com. Unset: overlay URLs use the browser's address. */
+  publicUrl: PublicUrlSchema.optional()
 }).default({
   port: 3000,
   host: '127.0.0.1'

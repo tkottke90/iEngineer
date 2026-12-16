@@ -164,3 +164,15 @@ export type Alias = CarAlias | DriverAlias;
 
 /** The plural alias: every driver of the player's car. */
 export const TEAMMATES = 'teammates';
+
+/** `GET /api/v1/app`: app-wide settings the browser needs (Docs/Specs/overlay-public-url-origin.md). */
+export interface AppConfig {
+  /** The public origin overlay URLs use (`api.publicUrl`), or null to use the browser's. */
+  publicUrl: string | null;
+}
+
+/** A caller's OBS URL for an overlay: `path` is `/o/<public id>/<slug>/<key>/`, `url` the full URL when configured. */
+export interface OverlayUrl {
+  path: string;
+  url: string | null;
+}

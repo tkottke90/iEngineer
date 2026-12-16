@@ -275,7 +275,7 @@ describe('Stream Control overlays', () => {
     it("copies the overlay's OBS URL and says so", async () => {
       const writeText = vi.fn().mockResolvedValue(undefined);
       vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
-      api.getOverlayUrl.mockResolvedValue(`/o/${mine('board')}/${'K'.repeat(22)}/`);
+      api.getOverlayUrl.mockResolvedValue({ path: `/o/${mine('board')}/${'K'.repeat(22)}/`, url: null });
       await mount();
       await act(async () => button(card('Standings tower'), 'Copy URL')!.click());
       await settle();
@@ -287,13 +287,24 @@ describe('Stream Control overlays', () => {
     it('shows the URL when it cannot be copied', async () => {
       vi.stubGlobal('navigator', { ...navigator, clipboard: undefined });
       document.execCommand = vi.fn().mockReturnValue(false);
-      api.getOverlayUrl.mockResolvedValue(`/o/${mine('board')}/${'K'.repeat(22)}/`);
+      api.getOverlayUrl.mockResolvedValue({ path: `/o/${mine('board')}/${'K'.repeat(22)}/`, url: null });
       await mount();
       await act(async () => button(card('Standings tower'), 'Copy URL')!.click());
       await settle();
       expect(card('Standings tower').querySelector('[role="alert"]')?.textContent).toBe(
         `Copy failed. The URL is ${location.origin}/o/${mine('board')}/${'K'.repeat(22)}/`,
       );
+    });
+
+    it('copies the full URL at the public address when the server gives one', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+      const full = `https://iengineer.example.com/o/${mine('board')}/${'K'.repeat(22)}/`;
+      api.getOverlayUrl.mockResolvedValue({ path: `/o/${mine('board')}/${'K'.repeat(22)}/`, url: full });
+      await mount();
+      await act(async () => button(card('Standings tower'), 'Copy URL')!.click());
+      await settle();
+      expect(writeText).toHaveBeenCalledWith(full);
     });
 
     it('asks the server for no URL until Copy URL is pressed', async () => {

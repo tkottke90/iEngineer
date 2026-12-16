@@ -145,6 +145,12 @@ describe('maskedOverlayUrl', () => {
   it("is the overlay's OBS URL on this origin with the key masked", () => {
     expect(maskedOverlayUrl('0123456789abcdef/board')).toBe(`${location.origin}/o/0123456789abcdef/board/••••••/`);
   });
+
+  it('uses the given origin, such as the configured public address', () => {
+    expect(maskedOverlayUrl('0123456789abcdef/board', 'https://x.example')).toBe(
+      'https://x.example/o/0123456789abcdef/board/••••••/',
+    );
+  });
 });
 
 describe('style file kinds', () => {

@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { PipelineConfigSchema } from './config.js';
+import { ApiConfig, PipelineConfigSchema, PublicUrlSchema } from './config.js';
 import { TestTypes } from '../../test/helpers/test-types.js';
 
 describe('PipelineConfigSchema', () => {
@@ -39,5 +39,47 @@ describe('PipelineConfigSchema', () => {
     });
 
     expect(config.persistence.shutdownDrainMs).to.equal(12_000);
+  });
+});
+
+describe('PublicUrlSchema', () => {
+  it(`should accept an https origin ${TestTypes.UNIT}`, () => {
+    expect(PublicUrlSchema.parse('https://iengineer.example.com')).to.equal('https://iengineer.example.com');
+  });
+
+  it(`should keep only the origin of a URL ending in a slash ${TestTypes.UNIT}`, () => {
+    expect(PublicUrlSchema.parse('https://iengineer.example.com/')).to.equal('https://iengineer.example.com');
+  });
+
+  it(`should keep a port ${TestTypes.UNIT}`, () => {
+    expect(PublicUrlSchema.parse('http://192.168.1.20:3000')).to.equal('http://192.168.1.20:3000');
+  });
+
+  for (const bad of [
+    'https://iengineer.example.com/app',
+    'https://iengineer.example.com/?x=1',
+    'https://iengineer.example.com/#top',
+    'ftp://iengineer.example.com',
+    'iengineer.example.com',
+  ]) {
+    it(`should refuse ${bad} ${TestTypes.UNIT}`, () => {
+      expect(PublicUrlSchema.safeParse(bad).success).to.equal(false);
+    });
+  }
+});
+
+describe('ApiConfig', () => {
+  it(`should have no public URL by default ${TestTypes.UNIT}`, () => {
+    expect(ApiConfig.parse(undefined).publicUrl).to.equal(undefined);
+  });
+
+  it(`should allow a section without a public URL ${TestTypes.UNIT}`, () => {
+    expect(ApiConfig.parse({ port: 3000, host: '0.0.0.0' }).publicUrl).to.equal(undefined);
+  });
+
+  it(`should read a section's public URL as its origin ${TestTypes.UNIT}`, () => {
+    expect(ApiConfig.parse({ port: 3000, host: '0.0.0.0', publicUrl: 'https://x.example/' }).publicUrl).to.equal(
+      'https://x.example',
+    );
   });
 });

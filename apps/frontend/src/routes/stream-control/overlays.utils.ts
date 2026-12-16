@@ -7,9 +7,10 @@ const SLUG_MAX = 63;
 
 /**
  * An overlay's OBS URL with its key masked, for showing: the app may be on screen during a stream, and the key is the
- * URL's secret (Docs/Specs/overlay-public-urls.md). Copy URL fetches the real one.
+ * URL's secret (Docs/Specs/overlay-public-urls.md). Copy URL fetches the real one. `origin` is the configured public
+ * address when there is one (Docs/Specs/overlay-public-url-origin.md).
  */
-export const maskedOverlayUrl = (path: string) => `${location.origin}/o/${path}/••••••/`;
+export const maskedOverlayUrl = (path: string, origin: string = location.origin) => `${origin}/o/${path}/••••••/`;
 
 /** The server's size limits for an overlay. */
 export const MAX_WIDTH = 7680;
