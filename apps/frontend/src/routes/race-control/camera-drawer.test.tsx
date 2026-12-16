@@ -181,6 +181,19 @@ describe('CameraDrawer', () => {
       expect(value().hasAttribute('data-flash')).toBe(false);
     });
 
+    it('does not flash Now showing when the first camera arrives', () => {
+      const camera = signal<CameraPanelState | null>(panel({ clients: [{ ...panel().clients[0], current: null }] }));
+      act(() => render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host));
+      expect(value().textContent).toBe('—');
+
+      act(() => {
+        camera.value = panel();
+      });
+
+      expect(value().textContent).toBe('#7 Us · TV1');
+      expect(value().hasAttribute('data-flash')).toBe(false);
+    });
+
     it('flashes Now showing with a new element when the camera changes', () => {
       const camera = signal<CameraPanelState | null>(panel());
       act(() => render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host));

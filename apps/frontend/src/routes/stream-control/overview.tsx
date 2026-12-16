@@ -1,6 +1,66 @@
+import { useComputed } from '@preact/signals';
+import {
+  AllGroups,
+  Cars,
+  ClientPicker,
+  FailureLine,
+  NowShowing,
+  QuickTargets,
+  Stream,
+} from '@/components/camera/camera-controls';
+import { useCameraControl } from '@/components/camera/use-camera-control';
+import { LiveTag } from '@/components/layout/status-tags';
+import { useDashboard, useRaceState } from '@/services/race-control.service';
 import { StreamControlLayout } from './stream-control';
 
-/** Stream Overview: the camera control on a full page (Docs/Specs/stream-control-overview.md). */
+/** Stream Overview: the camera control on a full page (Docs/Specs/stream-control-overview.md, layout B). */
 export function StreamOverview() {
-  return <StreamControlLayout page="overview" />;
+  const raceState = useRaceState();
+  const dashboard = useDashboard();
+  const race = useComputed(() => raceState.value.data);
+  const camera = useComputed(() => dashboard.value.data?.camera ?? null);
+  const cam = useCameraControl({ camera, active: true });
+
+  return (
+    <StreamControlLayout page="overview" fill actions={<LiveTag dashboard={dashboard} />}>
+      <div class="flex flex-col gap-4 lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[2fr_1fr] lg:gap-6">
+        <section aria-label="Camera" class="ht-plate flex flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
+          {/* Capped by the window's height, so the controls under it stay in view. */}
+          <div class="w-full lg:max-w-[calc((100dvh-30rem)*16/9)]">
+            <Stream prefs={cam.prefs} onSave={cam.saveStream} />
+          </div>
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <p class="m-0 text-sm">
+              {cam.name} · <span class={cam.stateClass}>{cam.state}</span>
+              <span class="text-text-muted">{cam.inCar}</span>
+            </p>
+            <ClientPicker clients={cam.clients} target={cam.target} onPick={cam.pickClient} />
+          </div>
+          <NowShowing value={cam.showing} />
+          <FailureLine text={cam.failure} />
+          <QuickTargets race={race} cars={cam.cars} canSwitch={cam.canSwitch} pressed={cam.pressed} onSwitch={cam.switchCar} />
+          <AllGroups
+            groups={cam.groups}
+            group={cam.group}
+            carNow={cam.carNow}
+            canSwitch={cam.canSwitch}
+            pressed={cam.pressed}
+            onSwitch={cam.switchCar}
+          />
+        </section>
+        <section aria-label="Cars" class="ht-plate flex flex-col lg:min-h-0">
+          <Cars
+            cars={cam.cars}
+            query={cam.query}
+            canSwitch={cam.canSwitch}
+            pressed={cam.pressed}
+            onSwitch={cam.switchCar}
+            detail={race}
+            current={cam.carNow}
+            fill
+          />
+        </section>
+      </div>
+    </StreamControlLayout>
+  );
 }
