@@ -8,6 +8,7 @@ import { createSessionsRouter } from '../../handlers/sessions.js';
 import { createFuelSettingsRouter } from '../../handlers/fuel-settings.js';
 import { createOverlayEditorRouter, createStyleEditorRouter } from '../../handlers/overlay-editor.js';
 import { createUploadMiddleware } from '../../handlers/overlay-upload.js';
+import { createAppRouter } from '../../handlers/app.js';
 import { createUsersRouter } from '../../handlers/users.js';
 import { requireUser } from '../../middleware/auth.js';
 
@@ -32,3 +33,5 @@ v1_Router.use('/overlays', createOverlayEditorRouter({ requireUser, upload }));
 v1_Router.use('/styles', createStyleEditorRouter({ requireUser, upload }));
 // Everyone who has signed in, for sharing overlays and styles: signed-in users only.
 v1_Router.use('/users', createUsersRouter({ requireUser }));
+// App-wide settings the browser needs, such as the public address for overlay URLs: signed-in users only.
+v1_Router.use('/app', createAppRouter({ requireUser }));
