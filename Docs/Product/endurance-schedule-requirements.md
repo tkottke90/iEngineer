@@ -30,7 +30,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - **Availability**: when a member can drive or spot. It is **hard** (cannot) or **soft** (prefers not).
 - **Preference**: how a member would like to drive, from a fixed set (section 6). Preferences are always soft.
 - **Rule**: a team limit chosen from a fixed catalogue, with an on/off switch and a value (section 5).
-- **Claim**: a member's name set on the driver position or the spotter position of one slot during signup (section 7). Any member can set any member's name there.
+- **Claim**: a member's name set on the driver position or the spotter position of one slot during signup (section 7). Any invited driver can set any driver's name there.
 - **Schedule status**: Draft, Signup open or Final.
 
 ## 3. Roster
@@ -40,19 +40,19 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - R3. A member's hard and soft availability windows must be recordable and editable at any time, including during the race.
 - R4. Availability must apply to both driving and spotting.
 - R5. Each member must be able to set their own alert lead time, in the same place they set their availability. The default is 10 minutes.
-- R6. Each member signs in with their own account (section 18). An account belongs to exactly one roster member.
+- R6. Each member signs in with their own account (section 18). An account belongs to exactly one roster member. Accounts and sign-in are provided by the hub's authentication, which is specified separately.
 
 ## 4. Planning
 
-- P1. The user must be able to create a schedule from: the roster, an estimated stint length, a planned lap time, a race duration, an estimated start time and the rules to apply.
+- P1. The owner must be able to create a schedule from: the roster, an estimated stint length, a planned lap time, a race duration, an estimated start time and the rules to apply.
 - P2. The system must preview the resulting plan as a list of slots, grouped into turns, with planned start and end times, and must show the number of slots before the schedule is saved.
 - P3. The user must be able to create and keep more than one plan variant for the same event (for example, different start times or driver counts).
-- P4. The user must be able to edit any slot's driver and spotter by hand.
+- P4. Any invited driver must be able to edit any slot's driver and spotter by hand (section 7). The owner can too.
 - P5. The planned finish time must be derived from the race duration, not entered. The final slot is whatever remains.
 - P6. A spotter must never be the driver of the same slot. No other spotter rule is enforced.
 - P7. A slot's spotter position may be empty.
-- P9. Every schedule has a status: Draft, Signup open or Final. Any member can change it.
-- P10. Status controls signup only (section 7). It never locks editing. In every status, any member can edit the plan.
+- P9. Every schedule has a status: Draft, Signup open or Final. Only the owner can change it.
+- P10. Status controls signup only (section 7). It never locks editing. In every status, any invited driver can edit slot assignments.
 - P8. Fairness must be measured in laps. The system must convert planned time to laps using the planned lap time. For planning, the projected lap total is the race duration divided by the planned lap time.
 
 ## 5. Rules
@@ -66,9 +66,9 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - RL3. A rule applies to the whole team. The team can set a different value for one driver.
 - RL4. Every rule must have a plain-language description of what it does and how the system checks it. The description appears wherever the rule appears.
 - RL5. A broken rule only warns (G5). The warning must name the rule and link to it. Generation respects enabled rules where it can (G3).
-- RL6. Any member must be able to view the rules, their values and which ones are on.
+- RL6. Any invited driver must be able to view the rules, their values and which ones are on.
 - RL7. When a member views a rule, the system must show which slots currently break it, with the member's own slots highlighted.
-- RL8. Any member must be able to change a rule's switch or value. Each change is recorded with who made it and when (S1, S2).
+- RL8. Only the owner can change a rule's switch or value. Each change is recorded with who made it and when (S1, S2).
 
 ## 6. Preferences
 
@@ -80,14 +80,14 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
   - preferred times of day, in the member's local time.
 - PF3. Preferences are soft. They never block anything and never produce a warning.
 - PF4. The system must show each member which of their preferences the current plan does not meet. This is information only.
-- PF5. Because there are no roles (Z2), any signed-in member can edit another member's preferences. Each change is recorded with who made it and when (S1, S2).
+- PF5. A member can edit only their own preferences. Each change is recorded with who made it and when (S1, S2).
 
 ## 7. Signup
 
 - SU0. The spotter position is a planning aid. It lets the team see ahead of time who is committed and when they are expected to be available. It is not official, and a slot has at most one spotter.
-- SU1. While a schedule's status is Signup open, any member can set a name on the driver position and the spotter position of any slot, with one tap per position. The two positions are set separately. A member can set their own name or another member's.
+- SU1. While a schedule's status is Signup open, any invited driver can set a name on the driver position and the spotter position of any slot, with one tap per position. The two positions are set separately. A driver can set their own name or another driver's.
 - SU2. A position holds one name. Setting a different name replaces the earlier one, and the last change wins. The system must show the member that they are replacing someone, and the replaced name stays in the record (SU9).
-- SU3. A member must be able to clear a position by tapping the name that is set. Because there are no roles (Z2), any signed-in member can clear any position. The change is recorded with who made it and when.
+- SU3. A member must be able to clear a position by tapping the name that is set. Any invited driver can clear any position (Z2). The change is recorded with who made it and when.
 - SU4. A claim that breaks a member's hard availability or an enabled rule is accepted, and shows a warning (G5).
 - SU5. While claiming, the system must show the member their running totals: slots claimed, and projected laps against the fair share.
 - SU6. The system must show which positions are still open.
@@ -95,11 +95,12 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - SU8. Moving the status to Final ends signup. Existing claims stay in the plan, and the plan can still be edited.
 - SU9. Every change to a position, whether set, replaced or cleared, is recorded as a snapshot entry with who made it and when (S1, S2).
 - SU10. Each member sets their own availability for the schedule, hour by hour from the race start, as open, soft or hard. The signup list must mark every position whose name conflicts with that member's availability.
-- SU11. A member acts as the signed-in account, and the signup page offers no way to switch to another member. Their own availability and preferences are always the signed-in member's. Editing another member's signup position is still allowed (Z2).
+- SU11. A member acts as the signed-in account, and the signup page offers no way to switch to another member. Their own availability and preferences are always the signed-in member's. Setting another driver's signup position is still allowed (Z2).
 - SU12. Each schedule has a stable link that opens it directly, in any status. The schedule page must show the link with a control that copies it.
-- SU13. The link grants no access by itself. A person who opens it must sign in (Z1), and then sees and can do what Z2 allows.
+- SU13. The link grants no access by itself. A person who opens it must sign in (Z1) and must be invited to the schedule (Z2). Anyone else sees that the schedule is not available to them.
 - SU14. The schedule page must show a progress list with one row per roster member, giving the member's name and colour chip and whether they have set their availability and their preferences for this schedule. It shows no counts of positions. Each row reads Done, Partly or Not started. A member is Done when they hold at least one position and have set both.
 - SU15. The progress list is information only. It never blocks or changes anything.
+- SU16. Only the owner can invite drivers to a schedule and remove them from it. The invited drivers are the schedule's roster.
 
 ## 8. Generating and checking plans
 
@@ -210,11 +211,15 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 ## 18. Access
 
 - Z1. Every person signs in with an account. The system is not limited to a LAN. Nobody can view or edit anything without signing in.
-- Z2. There are no roles yet. Any signed-in member can view and edit everything, including another member's availability, preferences and signup positions. Each change is recorded with who made it and when.
+- Z2. Each schedule has one **owner**, who creates it and is its first invited driver. Roles apply per schedule.
+  - The owner edits the schedule's details: name, event, start, duration, stint length, planned lap time, rules, status and invitations. The owner can also do everything an invited driver can.
+  - An invited driver sets their own availability and preferences for the schedule, and can set or clear any slot's driver and spotter for any invited driver (section 7).
+  - A driver cannot edit another driver's availability or preferences.
+  - Every change to a schedule is recorded with who made it, and when (S1, S2).
 - Z3. The signed-in account identifies the member. The system uses it to show a member's own preferences and duties, and which signup positions are theirs. A member cannot act as another member's account.
 
 ## 19. Open items
 
-- O1. Roles. Z2 gives every signed-in member full editing. The team has not yet decided whether some actions, such as editing a schedule's setup or rules, should be limited to certain members.
+- O1. Ownership. Whether an owner can hand a schedule to another driver, or a schedule can have more than one owner, is not decided.
 
 The fair-share formula is taken as given. If it proves wrong against the game, it will be revisited in a later iteration.
