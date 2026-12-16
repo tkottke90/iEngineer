@@ -260,12 +260,29 @@ describe('OverlayEditorPage', () => {
   });
 
   describe('settings', () => {
-    it('shows the saved settings, the style and the OBS URL', async () => {
+    it('shows the saved settings and the style, without the OBS URL', async () => {
       await mount();
       expect(setting('name').value).toBe('Standings tower');
       expect(setting('width').value).toBe('400');
       expect((setting('styleSlug') as unknown as HTMLSelectElement).value).toBe('');
-      expect(host.querySelector('section[aria-label="Settings"]')?.textContent).toContain(`${location.origin}/o/board/`);
+      const settings = host.querySelector('section[aria-label="Settings"]')!;
+      expect(settings.textContent).not.toContain(`${location.origin}/o/board/`);
+      expect([...settings.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Copy URL');
+    });
+
+    it('shows the OBS URL and Copy URL in the sub-header, before Save', async () => {
+      await mount();
+      const buttons = [...header().querySelectorAll('button')].map((b) => b.textContent);
+      expect(header().textContent).toContain('OBS URL');
+      expect(header().querySelector(`span[title="${location.origin}/o/board/"]`)?.textContent).toBe(`${location.origin}/o/board/`);
+      expect(buttons.indexOf('Copy URL')).toBeGreaterThan(-1);
+      expect(buttons.indexOf('Copy URL')).toBeLessThan(buttons.indexOf('Save'));
+    });
+
+    it('keeps the saved slug in the OBS URL while a new slug is unsaved', async () => {
+      await mount();
+      await type(setting('slug'), 'tower');
+      expect(header().querySelector('span[title]')?.textContent).toBe(`${location.origin}/o/board/`);
     });
 
     it('marks a changed field and counts the settings once', async () => {

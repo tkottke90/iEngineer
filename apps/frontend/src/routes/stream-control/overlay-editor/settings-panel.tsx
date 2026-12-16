@@ -1,10 +1,8 @@
-import { useComputed, useSignal } from '@preact/signals';
+import { useComputed } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
-import { INPUT, KEY } from '@/components/camera/camera-controls';
+import { INPUT } from '@/components/camera/camera-controls';
 import { Field } from '@/components/dialog';
 import { draftOf, settingsProblem, type OverlayEditor, type SettingsDraft } from '@/models/overlay-editor.model';
-import { copyText } from '@/utilities/clipboard';
 
 /** An overlay's settings, drafts until Save (Docs/Specs/stream-control-overlay-editor.md §4). */
 export function SettingsPanel({ editor }: { editor: OverlayEditor }) {
@@ -12,9 +10,6 @@ export function SettingsPanel({ editor }: { editor: OverlayEditor }) {
   const meta = editor.meta.value;
   const saved = useComputed(() => (editor.meta.value ? draftOf(editor.meta.value) : null));
   const problem = useComputed(() => (editor.settings.value ? settingsProblem(editor.settings.value) : null));
-  const copied = useSignal(false);
-  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(copyTimer.current), []);
   if (!draft || !meta) return null;
 
   const changed = (key: keyof SettingsDraft) => saved.value !== null && saved.value[key] !== draft[key];
@@ -23,7 +18,6 @@ export function SettingsPanel({ editor }: { editor: OverlayEditor }) {
     (e: Event) =>
       editor.setSetting(key, (e.currentTarget as HTMLInputElement).value);
   const poll = Number(draft.pollMs);
-  const url = `${location.origin}/o/${meta.slug}/`;
 
   return (
     <section aria-label="Settings" class="flex flex-col gap-3">
@@ -78,23 +72,6 @@ export function SettingsPanel({ editor }: { editor: OverlayEditor }) {
           {problem}
         </p>
       )}
-      <div class="flex flex-col gap-1">
-        <span class="text-xs font-semibold tracking-widest text-text-muted uppercase">OBS URL</span>
-        <span class="text-xs break-all">{url}</span>
-        <button
-          type="button"
-          class={`${KEY} self-start`}
-          onClick={async () => {
-            clearTimeout(copyTimer.current);
-            copied.value = await copyText(url);
-            copyTimer.current = setTimeout(() => {
-              copied.value = false;
-            }, 2_000);
-          }}
-        >
-          {copied.value ? 'Copied' : 'Copy URL'}
-        </button>
-      </div>
     </section>
   );
 }

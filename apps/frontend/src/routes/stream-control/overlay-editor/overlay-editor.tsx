@@ -11,6 +11,7 @@ import { StreamControlLayout } from '../stream-control';
 import { EditorPanel, readSource, readView, type PanelView, type PendingInsert } from './editor-panel';
 import { FieldsPanel } from './fields-panel';
 import { MetricsPanel } from './metrics-panel';
+import { ObsUrl } from './obs-url';
 import { FilesPanel } from './files-panel';
 import { SettingsPanel } from './settings-panel';
 import { readSideTab, SideTabs, type SideTab } from './side-tabs';
@@ -61,7 +62,14 @@ export function OverlayEditorPage() {
   );
 
   return (
-    <StreamControlLayout page="overlays" fill title={title} actions={status === 'ready' ? <SaveBar editor={editor} save={save} /> : null}>
+    <StreamControlLayout page="overlays" fill title={title} actions={
+        status === 'ready' ? (
+          <>
+            {editor.meta.value && <ObsUrl slug={editor.meta.value.slug} />}
+            <SaveBar editor={editor} save={save} />
+          </>
+        ) : null
+      }>
       {status === 'loading' && <p class="m-0 text-sm text-text-muted">Loading {name}…</p>}
       {status === 'missing' && (
         <section class="ht-plate flex flex-col gap-2">
