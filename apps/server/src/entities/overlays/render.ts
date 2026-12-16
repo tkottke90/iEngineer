@@ -1,22 +1,18 @@
 // Ported from apps/hub-server/src/overlays/render.ts (Docs/Specs/server-overlays-serving.md).
 import nunjucks from 'nunjucks';
 import { createHash } from 'node:crypto';
-import type { OverlayContext } from '@iracing-engineer/types';
+import type { OverlayContext, RenderErrorInfo } from '@iracing-engineer/types';
 import { registerFilters } from './browser/filters.js';
 import { ENTRY_TEMPLATE, isTemplate } from './files.js';
+
+// Shared with the frontend's overlay editor.
+export type { RenderErrorInfo };
 
 /** The files a render reads: a stored overlay, or a preview layered on one. */
 export interface RenderSource {
   /** Cache key; changes whenever any template changes. */
   key: string;
   templates: Map<string, string>;
-}
-
-export interface RenderErrorInfo {
-  message: string;
-  file: string | null;
-  line: number | null;
-  column: number | null;
 }
 
 export class OverlayRenderError extends Error {

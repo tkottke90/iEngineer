@@ -1,5 +1,5 @@
-import type { OverlayListItem, OverlayMeta } from '@iracing-engineer/types';
-import { apiFetch, apiSend } from './api';
+import type { EditorData, EditorFile, OverlayListItem, OverlayMeta, PreviewResult } from '@iracing-engineer/types';
+import { apiFetch, apiSend, apiUpload } from './api';
 
 // The overlay editor API (Docs/Specs/server-overlays-editor.md); the overlay list uses these
 // (Docs/Specs/stream-control-overlay-list.md).
@@ -13,6 +13,9 @@ const request: Requester = <T>(method: string, path: string, body?: unknown) =>
   method === 'GET' ? apiFetch<T>(path) : apiSend<T>(method, path, body);
 
 const overlayPath = (slug: string) => `${BASE}/${encodeURIComponent(slug)}`;
+// A file path keeps its slashes: the route is `/files/*path`.
+const filePath = (slug: string, path: string) =>
+  `${overlayPath(slug)}/files/${path.split('/').map(encodeURIComponent).join('/')}`;
 
 export interface NewOverlay {
   slug: string;
@@ -47,4 +50,70 @@ export async function deleteOverlay(slug: string, send: Requester = request): Pr
 /** Turns an overlay's live data on or off. */
 export function setOverlayLive(slug: string, live: boolean, send: Requester = request): Promise<OverlayMeta> {
   return send<OverlayMeta>('PATCH', overlayPath(slug), { live });
+}
+
+/** An overlay with its files and the styles it can attach. */
+export function getOverlay(slug: string, send: Requester = request): Promise<EditorData> {
+  return send<EditorData>('GET', overlayPath(slug));
+}
+
+export interface FileSave {
+  content: string;
+  /** The etag the edit started from; null for a new file. */
+  expectedEtag: string | null;
+  /** Save over a newer version (after a conflict). */
+  force?: boolean;
+}
+
+export function saveFile(slug: string, path: string, save: FileSave, send: Requester = request): Promise<EditorFile> {
+  return send<EditorFile>('PUT', filePath(slug, path), save);
+}
+
+/** Renames a file; answers the overlay's files. */
+export function renameFile(slug: string, from: string, to: string, send: Requester = request): Promise<EditorFile[]> {
+  return send<EditorFile[]>('PATCH', filePath(slug, from), { to });
+}
+
+/** Deletes a file; answers the overlay's files. */
+export function deleteFile(slug: string, path: string, send: Requester = request): Promise<EditorFile[]> {
+  return send<EditorFile[]>('DELETE', filePath(slug, path));
+}
+
+export type Uploader = <T>(path: string, form: FormData) => Promise<T>;
+
+/** Uploads files (same-named files are replaced), optionally into a folder. */
+export function uploadFiles(
+  slug: string,
+  files: File[],
+  dir?: string,
+  upload: Uploader = apiUpload,
+): Promise<{ saved: { path: string; size: number; etag: string }[] }> {
+  const form = new FormData();
+  for (const file of files) form.append('file', file, file.name);
+  if (dir) form.append('dir', dir);
+  return upload(`${overlayPath(slug)}/files`, form);
+}
+
+/** Renders the overlay with unsaved file buffers layered over its saved files. */
+export function previewOverlay(
+  slug: string,
+  buffers: Record<string, string>,
+  previewId?: string,
+  send: Requester = request,
+): Promise<PreviewResult> {
+  return send<PreviewResult>('POST', `${overlayPath(slug)}/preview`, previewId ? { buffers, previewId } : { buffers });
+}
+
+export interface SettingsPatch {
+  slug?: string;
+  name?: string;
+  width?: number | null;
+  height?: number | null;
+  pollMs?: number;
+  live?: boolean;
+  styleSlug?: string | null;
+}
+
+export function updateSettings(slug: string, patch: SettingsPatch, send: Requester = request): Promise<OverlayMeta> {
+  return send<OverlayMeta>('PATCH', overlayPath(slug), patch);
 }

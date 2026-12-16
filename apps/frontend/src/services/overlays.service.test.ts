@@ -1,10 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   createOverlay,
+  deleteFile,
   deleteOverlay,
   duplicateOverlay,
+  getOverlay,
   listOverlays,
+  previewOverlay,
+  renameFile,
+  saveFile,
   setOverlayLive,
+  updateSettings,
+  uploadFiles,
   type Requester,
 } from './overlays.service';
 
@@ -55,5 +62,69 @@ describe('overlay requests', () => {
     const send = requester(undefined);
     await deleteOverlay('a/b', send);
     expect(send).toHaveBeenCalledWith('DELETE', '/api/v1/overlays/a%2Fb');
+  });
+});
+
+describe('overlay editor requests', () => {
+  it('reads an overlay with its files and styles', async () => {
+    const send = requester({ meta: META, files: [], styles: [] });
+    await getOverlay('board', send);
+    expect(send).toHaveBeenCalledWith('GET', '/api/v1/overlays/board');
+  });
+
+  it('saves a file with its etag, keeping the slashes in its path', async () => {
+    const send = requester({});
+    await saveFile('board', 'partials/head er.njk', { content: 'x', expectedEtag: 'e1' }, send);
+    expect(send).toHaveBeenCalledWith('PUT', '/api/v1/overlays/board/files/partials/head%20er.njk', {
+      content: 'x',
+      expectedEtag: 'e1',
+    });
+  });
+
+  it('saves over a newer version when forced', async () => {
+    const send = requester({});
+    await saveFile('board', 'style.css', { content: 'x', expectedEtag: 'e1', force: true }, send);
+    expect(send).toHaveBeenCalledWith('PUT', '/api/v1/overlays/board/files/style.css', {
+      content: 'x',
+      expectedEtag: 'e1',
+      force: true,
+    });
+  });
+
+  it('renames a file', async () => {
+    const send = requester([]);
+    await renameFile('board', 'a.css', 'b.css', send);
+    expect(send).toHaveBeenCalledWith('PATCH', '/api/v1/overlays/board/files/a.css', { to: 'b.css' });
+  });
+
+  it('deletes a file', async () => {
+    const send = requester([]);
+    await deleteFile('board', 'a.css', send);
+    expect(send).toHaveBeenCalledWith('DELETE', '/api/v1/overlays/board/files/a.css');
+  });
+
+  it('uploads files as repeated file fields, with an optional folder', async () => {
+    const upload = vi.fn().mockResolvedValue({ saved: [] });
+    const logo = new File(['png'], 'logo.png');
+    const font = new File(['woff'], 'font.woff2');
+    await uploadFiles('board', [logo, font], 'assets', upload as never);
+    const [path, form] = upload.mock.calls[0] as [string, FormData];
+    expect(path).toBe('/api/v1/overlays/board/files');
+    expect(form.getAll('file').map((f) => (f as File).name)).toEqual(['logo.png', 'font.woff2']);
+    expect(form.get('dir')).toBe('assets');
+  });
+
+  it('previews unsaved buffers, reusing the session when it has one', async () => {
+    const send = requester({ id: 'p1', url: '/o/_preview/p1/', error: null });
+    await previewOverlay('board', { 'index.njk': 'x' }, undefined, send);
+    expect(send).toHaveBeenLastCalledWith('POST', '/api/v1/overlays/board/preview', { buffers: { 'index.njk': 'x' } });
+    await previewOverlay('board', {}, 'p1', send);
+    expect(send).toHaveBeenLastCalledWith('POST', '/api/v1/overlays/board/preview', { buffers: {}, previewId: 'p1' });
+  });
+
+  it('changes settings', async () => {
+    const send = requester(META);
+    await updateSettings('board', { name: 'Board 2', width: null }, send);
+    expect(send).toHaveBeenCalledWith('PATCH', '/api/v1/overlays/board', { name: 'Board 2', width: null });
   });
 });

@@ -65,6 +65,11 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}, deps: Ap
   return (await response.json()) as T;
 }
 
+/** POSTs a multipart form (file uploads). The browser sets the multipart Content-Type with its boundary. */
+export function apiUpload<T>(path: string, form: FormData, deps: ApiDeps = browser): Promise<T> {
+  return apiFetch<T>(path, { method: 'POST', body: form }, deps);
+}
+
 /** Sends `body` as JSON with `method` (POST, PUT, PATCH, DELETE), as `apiFetch` does for a GET. */
 export function apiSend<T>(method: string, path: string, body?: unknown, deps: ApiDeps = browser): Promise<T> {
   return apiFetch<T>(

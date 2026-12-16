@@ -3,7 +3,8 @@ import { Home } from '@/routes/home/home';
 import { NotFound } from '@/routes/not-found';
 import { RaceControl } from '@/routes/race-control/race-control';
 import { StreamOverview } from '@/routes/stream-control/overview';
-import { OverlayHolding, StreamOverlays } from '@/routes/stream-control/overlays';
+import { OverlayEditorPage } from '@/routes/stream-control/overlay-editor/overlay-editor';
+import { StreamOverlays } from '@/routes/stream-control/overlays';
 import { StreamControlRedirect } from '@/routes/stream-control/stream-control';
 import { sections } from '@/sections';
 
@@ -20,7 +21,7 @@ export function App() {
         <Route path="/stream-control" component={StreamControlRedirect} />
         <Route path="/stream-control/overview" component={StreamOverview} />
         <Route path="/stream-control/overlays" component={StreamOverlays} />
-        <Route path="/stream-control/overlays/:slug" component={OverlayHolding} />
+        <Route path="/stream-control/overlays/:slug" component={OverlayEditorPage} />
         {sections
           .filter((section) => section.path !== '/race-control' && section.path !== '/stream-control')
           .map((section) => (
