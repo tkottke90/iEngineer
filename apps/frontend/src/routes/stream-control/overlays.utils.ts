@@ -5,6 +5,9 @@ export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
 const SLUG_MAX = 63;
 
+/** Where OBS loads an overlay: `<origin>/o/<slug>/`. */
+export const overlayUrl = (slug: string) => `${location.origin}/o/${slug}/`;
+
 /** The server's size limits for an overlay. */
 export const MAX_WIDTH = 7680;
 export const MAX_HEIGHT = 4320;

@@ -11,6 +11,7 @@ import { StreamControlLayout } from '../stream-control';
 import { EditorPanel, readSource, readView, type PanelView, type PendingInsert } from './editor-panel';
 import { FieldsPanel } from './fields-panel';
 import { MetricsPanel } from './metrics-panel';
+import { ObsUrl } from './obs-url';
 import { FilesPanel } from './files-panel';
 import { SettingsPanel } from './settings-panel';
 import { readSideTab, SideTabs, type SideTab } from './side-tabs';
@@ -61,7 +62,14 @@ export function OverlayEditorPage() {
   );
 
   return (
-    <StreamControlLayout page="overlays" fill title={title} actions={status === 'ready' ? <SaveBar editor={editor} save={save} /> : null}>
+    <StreamControlLayout page="overlays" fill title={title} actions={
+        status === 'ready' ? (
+          <>
+            {editor.meta.value && <ObsUrl slug={editor.meta.value.slug} />}
+            <SaveBar editor={editor} save={save} />
+          </>
+        ) : null
+      }>
       {status === 'loading' && <p class="m-0 text-sm text-text-muted">Loading {name}…</p>}
       {status === 'missing' && (
         <section class="ht-plate flex flex-col gap-2">
@@ -107,6 +115,7 @@ export function OverlayEditorPage() {
               pendingInsert={pendingInsert}
               handle={handle}
               onSave={() => void save.run()}
+              status={<SaveStatus editor={editor} save={save} />}
             />
           </div>
         </div>
@@ -148,7 +157,6 @@ export function OverlayEditorPage() {
 }
 
 function SaveBar({ editor, save }: { editor: OverlayEditor; save: SaveAction }) {
-  const count = editor.unsavedCount.value;
   return (
     <span class="flex min-w-0 items-center gap-3">
       {save.problem.value && (
@@ -156,12 +164,24 @@ function SaveBar({ editor, save }: { editor: OverlayEditor; save: SaveAction }) 
           {save.problem}
         </span>
       )}
-      <span class="text-xs text-text-muted" aria-live="polite">
-        {save.saved.value ? 'Saved' : count > 0 ? `${count} unsaved ${count === 1 ? 'change' : 'changes'}` : ''}
-      </span>
-      <button type="button" class="ht-navkey cursor-pointer disabled:cursor-not-allowed disabled:opacity-50" disabled={count === 0 || save.saving.value} onClick={() => void save.run()}>
+      <button
+        type="button"
+        class="ht-navkey cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+        disabled={editor.unsavedCount.value === 0 || save.saving.value}
+        onClick={() => void save.run()}
+      >
         {save.saving.value ? 'Saving…' : 'Save'}
       </button>
+    </span>
+  );
+}
+
+/** `Saved` after a save, else the unsaved count: at the end of the editor panel's header row. */
+function SaveStatus({ editor, save }: { editor: OverlayEditor; save: SaveAction }) {
+  const count = editor.unsavedCount.value;
+  return (
+    <span class="ml-auto shrink-0 text-xs text-text-muted" aria-live="polite">
+      {save.saved.value ? 'Saved' : count > 0 ? `${count} unsaved ${count === 1 ? 'change' : 'changes'}` : ''}
     </span>
   );
 }
