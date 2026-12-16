@@ -9,13 +9,18 @@ const BASE = '/api/v1/overlays';
 /** Sends one request: GET without a body, the rest with a JSON body. */
 export type Requester = <T>(method: string, path: string, body?: unknown) => Promise<T>;
 
-const request: Requester = <T>(method: string, path: string, body?: unknown) =>
+export const request: Requester = <T>(method: string, path: string, body?: unknown) =>
   method === 'GET' ? apiFetch<T>(path) : apiSend<T>(method, path, body);
 
-const overlayPath = (slug: string) => `${BASE}/${encodeURIComponent(slug)}`;
-// A file path keeps its slashes: the route is `/files/*path`.
-const filePath = (slug: string, path: string) =>
-  `${overlayPath(slug)}/files/${path.split('/').map(encodeURIComponent).join('/')}`;
+/** A bundle's URL and its files' URLs under an API base (overlays and styles share the shape). */
+export function bundlePaths(base: string) {
+  const bundle = (slug: string) => `${base}/${encodeURIComponent(slug)}`;
+  // A file path keeps its slashes: the route is `/files/*path`.
+  const file = (slug: string, path: string) => `${bundle(slug)}/files/${path.split('/').map(encodeURIComponent).join('/')}`;
+  return { bundle, file };
+}
+
+const { bundle: overlayPath, file: filePath } = bundlePaths(BASE);
 
 export interface NewOverlay {
   slug: string;
