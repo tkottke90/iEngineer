@@ -57,8 +57,7 @@ export function FilesPanel({ editor, handle, onOpen }: FilesPanelProps) {
 
   return (
     <section aria-label="Files" class="flex min-h-0 flex-col gap-2">
-      <div class="flex items-center justify-between gap-2">
-        <h2 class="ht-plate-title">Files</h2>
+      <div class="flex items-center justify-end gap-2">
         <span class="flex gap-1">
           <button type="button" aria-label="New file" title="New file" class={ICON_BUTTON} onClick={() => (dialog.value = { kind: 'new' })}>
             <Plus size={16} aria-hidden="true" />
