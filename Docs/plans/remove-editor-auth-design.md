@@ -1,6 +1,6 @@
 # Remove editor auth (HUB_SECRET gate)
 
-Status: approved 2026-12-06.
+Status: approved 2026-12-06. **Superseded** for `apps/server` by `Docs/Specs/overlay-ownership.md`: the editor API there needs a signed-in user, and each overlay and style belongs to its owner and viewers.
 
 ## Intent
 

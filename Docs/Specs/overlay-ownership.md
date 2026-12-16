@@ -1,6 +1,6 @@
 # Design: overlay and style ownership
 
-**Status:** Approved 2026-12-16, not implemented.
+**Status:** Implemented 2026-12-16 on `feat/overlay-ownership` (results and deviations at the end).
 **Scope:** `apps/server` (a migration, the overlay store, the editor API, sign-in), `packages/types` (the meta types), `apps/frontend` (the Overlays and Styles lists and editors, a share dialog).
 **Builds on:** `Docs/Specs/server-overlays-editor.md` (the editor API), `Docs/Specs/stream-control-styles.md` (the style pages, `BundleEditor`), `Docs/Specs/contracts/overlays.md`.
 **Followed by:** project 2, public overlay URLs for OBS (a separate spec).
@@ -239,3 +239,56 @@ Branch `feat/overlay-ownership`, one commit per step, each green:
    - the editor API in `contracts/overlays.md`;
    - `Docs/plans/remove-editor-auth-design.md` marked superseded;
    - the overlays section of `AGENTS.md`, which still calls the editor unauthenticated.
+
+## Results
+
+The browser check ran on the overlay editor's harness: the server's own overlay, style, users and metrics routes over a disposable database (migrated, then dropped), with sign-in replaced by a cookie naming user A (Ana Harness, groups `crew`, `pit`) or B (Ben Harness, group `crew`), Vite dev proxied to it, and headless Chrome at 1440 px. At startup A claimed the seeded `driver-tag`, the first sign-in after the migration. A style `Team colours` was created for A through the API.
+
+1. As A, Overlays showed `All | Mine | Shared with me` (All pressed) and Driver tag with `Copy URL, Duplicate, Share, Delete`. Share opened `Share Driver tag` with the groups `crew` and `pit`, both unticked. Typing `be` offered Ben Harness, who became a chip. Save closed the dialog.
+2. As B, Overlays showed Driver tag with only `Copy URL, Make a copy` and `Shared by Ana Harness`. Shared with me set `?show=shared` and kept it.
+3. As B, the editor showed `Shared by Ana Harness. You can view it and make your own copy.` with Make a copy, and no Share or Save. CodeMirror was `aria-readonly`, and typing changed nothing (no unsaved count). There was no New file, Upload or file action, the settings fieldset was disabled, and Preview rendered (Sample).
+4. As B, Make a copy offered `driver-tag-copy` and opened it editable, with Copy URL, Share and Save. Mine listed it as B's.
+5. As A, the dialog showed Ben Harness as a chip. A removed him and ticked `crew`: B still saw Driver tag, through the group. A unticked `crew`: B's list dropped it, and its editor read `No overlay called driver-tag.`
+6. As A, Styles: shared Team colours with B. B's Styles card read `Shared by Ana Harness` with only Make a copy. In B's copy's Settings the Style dropdown read `No style | Team colours · shared by Ana Harness`. The style editor showed the note, with no Save or Share.
+7. Every page was 1440 px wide at 1440 and 375 px wide at 375 (the viewer's style editor, the Shared with me list, the share dialog). There were no page errors. Screenshots: the share dialog (1440, 375), the viewer's list (1440, 375), the viewer's editor and style editor (1440).
+
+The check found one layout fix: the dialog's explanation sat on the People label, and it now has space below it.
+
+Tests:
+
+- **Server:** 2296 (2165 before), 131 new:
+  - `accessOf` 7;
+  - the store's owners, viewers, claim and refused-delete message;
+  - the payload builders;
+  - every editor route as owner, viewer and no access;
+  - `PUT /viewers`;
+  - `/users`;
+  - the sign-in hook;
+  - `claimFor`.
+- **Integration** (`test/integration/overlays.test.ts`): 4 new, on a disposable database:
+  - owners and viewers round-trip;
+  - the one-principal check;
+  - deleting a user unowns its overlays and drops its viewer rows;
+  - claim takes only unowned items.
+
+  The persistence integration test's `'77' to equal 77` failure is unrelated: it fails the same way on the commit before this work.
+- **Frontend:** 1045 (971 before), 74 new:
+  - services and the user model;
+  - `readOnly` and `share` on the editor model;
+  - `ShareModel` 15;
+  - `shown` / `parseShow`;
+  - the share dialog 12;
+  - the list pages' filter and cards;
+  - the read-only editors;
+  - CodeMirror read-only 3.
+
+## Deviations
+
+- **CodeMirror read-only.** It uses `EditorState.readOnly` and `aria-readonly`, without `EditorView.editable(false)`, so a viewer keeps the cursor and can select and copy text.
+- **Attaching a style.** Attaching one the caller cannot view answers `400 invalid` ("does not exist"), the store's answer for a missing style, rather than a `404`.
+- **Overlay router access check.** It runs as `can(kind, level)` middleware on each `:slug` route.
+- **Server-side types.** The server caches `OverlayRecord` / `StyleRecord` (the stored settings). `OverlayMeta` / `StyleMeta` are the record plus the caller's ownership.
+- **Share dialog.** It offers no matches until something is typed, and at most 8.
+- **Make a copy.** On a list card it reuses the duplicate dialog, titled `Copy <name>`. In an editor it is a `CopyDialog` built on the same `BundleDialog`.
+- **AGENTS.md.** `apps/server/AGENTS.md` (Overlays) gained the ownership rules. The root `AGENTS.md` line that calls the editor unauthenticated describes the old hub (`apps/hub-server`), which is unchanged, so it stays.
+
