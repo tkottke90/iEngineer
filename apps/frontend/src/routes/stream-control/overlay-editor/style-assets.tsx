@@ -52,7 +52,7 @@ export function StyleAssets({ editor, onInsert, read = getStyle }: StyleAssetsPr
 
   if (!slug) {
     return (
-      <section aria-label="Style files" class="mt-8 border-t border-border-lo pt-2">
+      <section aria-label="Style files" class="mt-8">
         <p class={NOTE}>No style. Choose one in Settings to use its files here.</p>
       </section>
     );
@@ -64,7 +64,7 @@ export function StyleAssets({ editor, onInsert, read = getStyle }: StyleAssetsPr
   const target = editor.file(open)?.text ? open : ENTRY;
 
   return (
-    <section aria-label="Style files" class="mt-8 border-t border-border-lo pt-2">
+    <section aria-label="Style files" class="mt-8">
       <h3 class="m-0 px-2 pb-1 text-xs font-semibold tracking-widest text-text-muted uppercase">
         Style ·{' '}
         <a href={styleEditorPath(slug)} class="text-brand-500 hover:underline">
