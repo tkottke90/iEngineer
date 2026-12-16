@@ -149,6 +149,13 @@ describe('StyleAssets', () => {
     expect(onInsert).toHaveBeenCalledWith('url("/o/_styles/team/logo.svg")');
   });
 
+  it('updates the tooltips when another file is opened', async () => {
+    const editor = await loadedEditor();
+    await mount(editor);
+    await act(async () => editor.open('style.css'));
+    expect(rows().find((b) => b.textContent?.startsWith('logo.svg'))!.title).toBe('url("/o/_styles/team/logo.svg")');
+  });
+
   it('inserts for index.njk when an image is open, since the page opens it first', async () => {
     const editor = await loadedEditor();
     editor.open('logo.png');

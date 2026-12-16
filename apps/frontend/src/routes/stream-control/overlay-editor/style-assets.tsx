@@ -58,11 +58,10 @@ export function StyleAssets({ editor, onInsert, read = getStyle }: StyleAssetsPr
     );
   }
 
-  /** Where the insert goes: the open file when it is text, else the entry the page opens first. */
-  const target = () => {
-    const open = editor.active.peek();
-    return editor.file(open)?.text ? open : ENTRY;
-  };
+  // Where the insert goes: the open file when it is text, else the entry the page opens first. Read here, so the rows'
+  // tooltips follow the open file.
+  const open = editor.active.value;
+  const target = editor.file(open)?.text ? open : ENTRY;
 
   return (
     <section aria-label="Style files" class="border-t border-border-lo pt-2">
@@ -86,14 +85,14 @@ export function StyleAssets({ editor, onInsert, read = getStyle }: StyleAssetsPr
       ) : (
         <ul class="m-0 list-none p-0">
           {files.value.map((f) => {
-            const snippet = styleAssetSnippet(slug, f.path, target());
+            const snippet = styleAssetSnippet(slug, f.path, target);
             return (
               <li key={f.path} class="border-b border-border-lo">
                 <button
                   type="button"
                   title={snippet}
                   class="flex w-full min-w-0 cursor-pointer items-baseline gap-2 px-2 py-1.5 text-left text-sm hover:bg-surface-alt"
-                  onClick={() => onInsert(styleAssetSnippet(slug, f.path, target()))}
+                  onClick={() => onInsert(snippet)}
                 >
                   <span class="min-w-0 flex-1 truncate">{f.path}</span>
                   <span class="shrink-0 text-xs text-text-muted">{sizeText(f.size)}</span>
