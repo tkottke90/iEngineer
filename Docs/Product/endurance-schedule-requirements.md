@@ -31,7 +31,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - **Availability**: when a member can drive or spot in one schedule. It is **hard** (cannot) or **soft** (prefers not). It belongs to that schedule (R3, SU10).
 - **Preference**: how a member would like to drive, from a fixed set (section 6). Preferences are always soft.
 - **Rule**: a schedule limit chosen from a fixed catalogue, with one value (section 5). A rule set to its default value is off. An **enabled rule** is one set above its default.
-- **Claim**: a member's name set on the driver position or the spotter position of one slot during signup (section 7). Any invited driver can set any driver's name there.
+- **Assignment**: a member's name set on the driver position or the spotter position of one slot during signup (section 7). Any invited driver can set any driver's name there.
 - **Schedule status**: Draft, Signup open or Final. A label that says where the schedule stands. It never gates editing (P10).
 
 ## 3. Roster
@@ -91,8 +91,8 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - SU1. In every status, any invited driver can set a name on the driver position and the spotter position of any slot, with one tap per position. The two positions are set separately. A driver can set their own name or another driver's.
 - SU2. A position holds one name. Setting a different name replaces the earlier one, and the last change wins. The system must show the member that they are replacing someone, and the replaced name stays in the record (SU9).
 - SU3. A member must be able to clear a position by tapping the name that is set. Any invited driver can clear any position (Z2). The change is recorded with who made it and when.
-- SU4. A claim that breaks a member's hard availability or an enabled rule is accepted, and shows a warning (G5).
-- SU5. While claiming, the system must show the member their running totals: slots claimed, and projected laps against the fair share.
+- SU4. An assignment that breaks a member's hard availability or an enabled rule is accepted, and shows a warning (G5).
+- SU5. While assigning positions, the system must show the member their running totals: the positions they hold, and their projected laps against the fair share.
 - SU6. The system must show which positions are still open.
 - SU7. A name set during signup is a commitment, not a pin. Generation never changes it (G9, G10). During the race, a suggestion may propose changing a named position only when that resolves a conflict (A12). It must list each such position, and it never changes a pinned slot (A2).
 - SU8. Moving the status to Final tells the team that signup is finished. It changes nothing else: names already set stay, and the plan can still be edited.
@@ -107,7 +107,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 
 ## 8. Generating and checking plans
 
-- G1. The system must generate candidate plans from the roster, availability, preferences, claims, the enabled rules, the estimated stint length and the planned lap time.
+- G1. The system must generate candidate plans from the roster, availability, preferences, assignments, the enabled rules, the estimated stint length and the planned lap time.
 - G2. The system must present several candidates ranked, each with its trade-offs stated, not a single answer.
 - G3. The rules are:
   - hard availability is never assigned;
@@ -120,9 +120,9 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - G5. The system must warn, and never block, when a plan or an edit breaks any rule. The user can always proceed.
 - G6. When no plan can satisfy the hard rules, the system must say so and name the availability window or rule that prevents it.
 - G7. Generation and re-planning must return within a few seconds.
-- G8. Where inputs conflict, they take precedence in this order: hard availability, enabled rules, claims, preferences, then fairness and the fair share.
-- G9. Generation must fill only positions that are not claimed or pinned. The user can also ask it to regenerate everything except pins.
-- G10. A claim is never changed by generation. When a claim breaks hard availability or an enabled rule, generation keeps it and reports the conflict.
+- G8. Where inputs conflict, they take precedence in this order: hard availability, enabled rules, assignments, preferences, then fairness and the fair share.
+- G9. Generation must fill only positions that have no assignment and are not pinned. The user can also ask it to regenerate everything except pins.
+- G10. An assignment is never changed by generation. When an assignment breaks hard availability or an enabled rule, generation keeps it and reports the conflict.
 
 ## 9. Linking to a session
 
@@ -186,7 +186,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 
 ## 14. Snapshots and undo
 
-- S1. The system must record a snapshot of the plan on every change, including changes to rules, preferences, claims and releases.
+- S1. The system must record a snapshot of the plan on every change, including changes to rules, preferences and assignments (set, replaced or cleared).
 - S2. Each snapshot must say who changed it and when. Identity is the signed-in account (Z3).
 - S3. Any invited driver must be able to undo a change to positions, pins or plan edits, and restore an earlier snapshot of them. Only the owner can undo or restore changes to setup, rules, status or settings (Z4).
 - S4. Undo and restore apply to the plan and to manual corrections only. They never alter turns already completed.
