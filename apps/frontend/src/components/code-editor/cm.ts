@@ -6,24 +6,19 @@ import { html } from '@codemirror/lang-html';
 import { javascript } from '@codemirror/lang-javascript';
 import { EditorState, type Extension } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
-import { OVERLAY_FIELDS } from '@iracing-engineer/types';
+import { OVERLAY_FIELDS, OVERLAY_UTILITIES } from '@iracing-engineer/types';
 import { basicSetup } from 'codemirror';
+import { expandTemplate } from './template';
 
 export { EditorState, EditorView };
 
-/** The overlay template filters (apps/server/src/entities/overlays/browser/filters.js), for completion. */
-const FILTERS = [
-  ['laptime', '92.345 → "1:32.345"'],
-  ['duration', '3725 → "1:02:05"'],
-  ['gap', '1.234 → "+1.2"'],
-  ['fixed', '3.4123 → "3.41"'],
-  ['ordinal', '1 → "1st"'],
-  ['pos', '1 → "P1"'],
-  ['initials', '"Jane Driver" → "J. Driver"'],
-  ['default', 'fallback for null, e.g. default("—")'],
-  ['upper', 'UPPERCASE'],
-  ['round', 'round(1)'],
-] as const;
+/** Every filter, the app's and Nunjucks', for completion after `|`. */
+const FILTER_OPTIONS = OVERLAY_UTILITIES.filter((u) => u.group === 'app-filters' || u.group === 'filters').map((u) => ({
+  label: u.name,
+  type: 'function',
+  detail: u.signature === u.name ? undefined : u.signature,
+  info: `${u.description} ${u.example}`,
+}));
 
 /** Catalogue paths usable directly in an expression (array items are reached through loops). */
 const FIELD_OPTIONS = OVERLAY_FIELDS.filter((f) => !f.path.includes('[]')).map((f) => ({
@@ -48,7 +43,7 @@ export function nunjucksCompletions(ctx: CompletionContext): CompletionResult | 
   if (filter) {
     return {
       from: filter.from + filter.text.indexOf(filter.text.replace(/^\|\s*/, '')),
-      options: FILTERS.map(([label, info]) => ({ label, type: 'function', info })),
+      options: FILTER_OPTIONS,
     };
   }
   const word = ctx.matchBefore(/[\w.]*/);
@@ -141,5 +136,21 @@ export function jumpTo(view: EditorView, line: number, column: number | null): v
 export function insertAtCursor(view: EditorView, text: string): void {
   const { from, to } = view.state.selection.main;
   view.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + text.length } });
+  view.focus();
+}
+
+/**
+ * Inserts a Utility entry at the cursor in one change (one undo): `choose` gets whether the cursor is inside a
+ * Nunjucks tag and returns the template; its first placeholder ends up selected.
+ */
+export function insertTemplate(view: EditorView, choose: (inTag: boolean) => string): void {
+  const { from, to } = view.state.selection.main;
+  const before = view.state.sliceDoc(Math.max(0, from - 400), from);
+  const { text, select } = expandTemplate(choose(inNunjucksTag(before)), view.state.sliceDoc(from, to), before);
+  view.dispatch({
+    changes: { from, to, insert: text },
+    selection: { anchor: from + select[0], head: from + select[1] },
+    scrollIntoView: true,
+  });
   view.focus();
 }
