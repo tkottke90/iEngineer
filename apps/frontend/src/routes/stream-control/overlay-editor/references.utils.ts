@@ -2,6 +2,7 @@
 // metrics-panel.tsx (Docs/Specs/stream-control-overlay-references.md).
 import { CAR_ALIASES, DRIVER_ALIASES, TEAMMATES, type OverlayField } from '@iracing-engineer/types';
 import type { ExposedMetric } from '@/services/metrics.service';
+import { extensionOf, isPicture } from '../overlays.utils';
 
 /** The value at a catalogue path; a `[]` segment reads the list's first item. */
 export function valueAt(data: unknown, path: string): unknown {
@@ -112,4 +113,25 @@ export function formatMetric(entry: unknown, series: boolean): string {
   if (!e) return '—';
   if (series) return `${e.points?.length ?? 0} pts`;
   return typeof e.value === 'number' ? String(Math.round(e.value * 1000) / 1000) : (e.status ?? '—');
+}
+
+/**
+ * What clicking a style's asset inserts into the target file (Docs/Specs/stream-control-style-assets.md §2): an image,
+ * stylesheet or font in markup, `url()`, `@import` or `@font-face` in CSS, the quoted URL in a script or JSON.
+ */
+export function styleAssetSnippet(styleSlug: string, assetPath: string, targetPath: string): string {
+  const url = `/o/_styles/${styleSlug}/${assetPath}`;
+  const target = extensionOf(targetPath);
+  if (target === 'js' || target === 'mjs' || target === 'json') return `"${url}"`;
+  const css = target === 'css';
+  const file = assetPath.slice(assetPath.lastIndexOf('/') + 1);
+  const stem = file.includes('.') ? file.slice(0, file.lastIndexOf('.')) : file;
+  const asset = extensionOf(assetPath);
+  if (isPicture(assetPath)) return css ? `url("${url}")` : `<img src="${url}" alt="${stem}">`;
+  if (asset === 'css') return css ? `@import url("${url}");` : `<link rel="stylesheet" href="${url}">`;
+  if (asset === 'woff2') {
+    const face = `@font-face { font-family: "${stem}"; src: url("${url}") format("woff2"); }`;
+    return css ? face : `<style>${face}</style>`;
+  }
+  return `"${url}"`;
 }

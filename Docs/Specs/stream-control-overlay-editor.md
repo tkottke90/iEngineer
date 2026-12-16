@@ -39,6 +39,8 @@ Panel actions:
 
 Row actions (a `⋯` menu): **Rename** (a dialog for the new path; at once on the server; unsaved edits follow the file) and **Delete** (a confirm dialog; at once; a file with unsaved edits says they will be lost). The entry file has neither.
 
+Below the overlay's files, in the same scroll, the style chosen in Settings lists its files (without `style.css`); a click inserts one at the cursor as an `<img>`, `<link>`, `url()` or `@font-face` (`Docs/Specs/stream-control-style-assets.md`).
+
 Rename, delete and upload change the set of files, so they go to the server at once, as on the hub; content edits and settings wait for Save. Server errors (bad path, type not allowed, size limit) show in the dialog.
 
 ## 3. Editor and preview

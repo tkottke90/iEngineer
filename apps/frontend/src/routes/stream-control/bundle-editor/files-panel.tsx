@@ -1,5 +1,6 @@
 import { uploadName, type EditorFile } from '@iracing-engineer/types';
 import { batch, useComputed, useSignal } from '@preact/signals';
+import type { ComponentChildren } from 'preact';
 import { MoreHorizontal, Plus, Upload } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
 import { INPUT, KEY } from '@/components/camera/camera-controls';
@@ -32,6 +33,8 @@ interface FilesPanelProps {
   placeholder: string;
   /** The upload picker's file types, when the bundle takes only some. */
   accept?: string;
+  /** Shown below the files, in the same scroll. */
+  children?: ComponentChildren;
   /** The code editor, to forget a file's state when it changes underneath. */
   handle: { current: EditorHandle | null };
   /** A file was chosen: the page shows the editor. */
@@ -39,7 +42,7 @@ interface FilesPanelProps {
 }
 
 /** A bundle's files: open, new, upload, rename, delete (Docs/Specs/stream-control-overlay-editor.md §2). */
-export function FilesPanel({ editor, label, placeholder, accept, handle, onOpen }: FilesPanelProps) {
+export function FilesPanel({ editor, label, placeholder, accept, handle, onOpen, children }: FilesPanelProps) {
   const dialog = useSignal<FileDialog>(null);
   const menu = useSignal<string | null>(null);
   const problem = useSignal<string | null>(null);
@@ -99,9 +102,11 @@ export function FilesPanel({ editor, label, placeholder, accept, handle, onOpen 
           {problem}
         </p>
       )}
-      <ul aria-label={label} class="m-0 min-h-0 list-none overflow-y-auto p-0">
+      {/* One scroll for the files and whatever the page adds below them (the overlay editor's style assets). */}
+      <div class="min-h-0 overflow-y-auto">
+      <ul aria-label={label} class="m-0 list-none p-0">
         {files.value.map((f) => (
-          <li key={f.path} class="border-b border-border-lo">
+          <li key={f.path}>
             <div class={cn('flex items-center', editor.active.value === f.path && 'bg-brand-900')}>
               <button
                 type="button"
@@ -163,6 +168,8 @@ export function FilesPanel({ editor, label, placeholder, accept, handle, onOpen 
           </li>
         ))}
       </ul>
+      {children}
+      </div>
 
       {open?.kind === 'new' && (
         <PathDialog

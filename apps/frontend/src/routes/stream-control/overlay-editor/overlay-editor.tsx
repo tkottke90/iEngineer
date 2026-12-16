@@ -12,6 +12,7 @@ import { FieldsPanel } from './fields-panel';
 import { MetricsPanel } from './metrics-panel';
 import { ObsUrl } from './obs-url';
 import { SettingsPanel } from './settings-panel';
+import { StyleAssets } from './style-assets';
 import { readSideTab, SideTabs, type SideTab } from './side-tabs';
 import { UtilityPanel } from './utility-panel';
 import { useOverlayData } from './use-overlay-data';
@@ -101,7 +102,9 @@ export function OverlayEditorPage() {
                       placeholder="partials/header.njk"
                       handle={handle}
                       onOpen={() => (view.value = 'editor')}
-                    />
+                    >
+                      <StyleAssets editor={editor} onInsert={insert} />
+                    </FilesPanel>
                   ),
                   fields: <FieldsPanel data={overlayData.data} state={overlayData.state} onInsert={insert} />,
                   metrics: <MetricsPanel data={overlayData.data} onInsert={insert} />,

@@ -10,6 +10,7 @@ import {
   formatValue,
   loopSnippet,
   metricSnippet,
+  styleAssetSnippet,
   teammatesSnippet,
   valueAt,
 } from './references.utils';
@@ -147,5 +148,32 @@ describe('metrics', () => {
     [{ status: 'ok', points: [1, 2, 3] }, true, '3 pts'],
   ])('shows %j as %j', (entry, series, text) => {
     expect(formatMetric(entry, series)).toBe(text);
+  });
+});
+
+describe('styleAssetSnippet', () => {
+  const URL = '/o/_styles/team/';
+  it.each([
+    ['an image into a template', 'logo.svg', 'index.njk', `<img src="${URL}logo.svg" alt="logo">`],
+    ['a PNG into a partial', 'img/bg.png', 'partials/row.html', `<img src="${URL}img/bg.png" alt="bg">`],
+    ['a stylesheet into a template', 'fonts.css', 'index.njk', `<link rel="stylesheet" href="${URL}fonts.css">`],
+    [
+      'a font into a template',
+      'fonts/orbitron.woff2',
+      'index.njk',
+      `<style>@font-face { font-family: "orbitron"; src: url("${URL}fonts/orbitron.woff2") format("woff2"); }</style>`,
+    ],
+    ['an image into CSS', 'logo.svg', 'style.css', `url("${URL}logo.svg")`],
+    ['a stylesheet into CSS', 'fonts.css', 'style.css', `@import url("${URL}fonts.css");`],
+    [
+      'a font into CSS',
+      'fonts/orbitron.woff2',
+      'style.css',
+      `@font-face { font-family: "orbitron"; src: url("${URL}fonts/orbitron.woff2") format("woff2"); }`,
+    ],
+    ['an image into a script', 'logo.svg', 'script.js', `"${URL}logo.svg"`],
+    ['a font into JSON', 'fonts/orbitron.woff2', 'data.json', `"${URL}fonts/orbitron.woff2"`],
+  ])('%s', (_what, asset, target, snippet) => {
+    expect(styleAssetSnippet('team', asset, target)).toBe(snippet);
   });
 });
