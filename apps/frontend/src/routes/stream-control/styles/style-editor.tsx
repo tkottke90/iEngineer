@@ -20,12 +20,13 @@ import { STYLES, styleEditorPath } from './styles';
 
 const ACCEPT = [...STYLE_KINDS.text, ...STYLE_KINDS.binary].map((k) => `.${k}`).join(',');
 
-/** `/stream-control/styles/:slug`: one style's files and settings (Docs/Specs/stream-control-styles.md §2). */
+/** `/stream-control/styles/:owner/:slug`: one style's files and settings (Docs/Specs/stream-control-styles.md §2). */
 export function StyleEditorPage() {
   const { params } = useRoute();
   const { route } = useLocation();
   const slug = params.slug ?? '';
-  const editor = useMemo(() => new StyleEditor(slug), [slug]);
+  const path = `${params.owner ?? ''}/${slug}`;
+  const editor = useMemo(() => new StyleEditor(path), [path]);
   const handle = useRef<EditorHandle | null>(null);
   const sharing = useSignal(false);
   const copying = useSignal(false);
@@ -119,7 +120,7 @@ export function StyleEditorPage() {
           noun="style"
           name={meta.name}
           slug={meta.slug}
-          copy={(v) => attempt(() => duplicateStyle(meta.slug, v), 'style')}
+          copy={(v) => attempt(() => duplicateStyle(meta.path, v), 'style')}
           onCopied={(copy) => route(styleEditorPath(copy))}
           onClose={() => (copying.value = false)}
         />

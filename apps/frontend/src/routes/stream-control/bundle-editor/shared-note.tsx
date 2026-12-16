@@ -25,9 +25,9 @@ interface CopyDialogProps {
   noun: string;
   name: string;
   slug: string;
-  copy: (values: { newSlug: string; newName: string }) => Promise<Outcome<{ slug: string }>>;
-  /** The copy is made: open it. */
-  onCopied: (slug: string) => void;
+  copy: (values: { newSlug: string; newName: string }) => Promise<Outcome<{ path: string }>>;
+  /** The copy is made: open it, by its path. */
+  onCopied: (path: string) => void;
   onClose: () => void;
 }
 
@@ -43,7 +43,7 @@ export function CopyDialog({ noun, name, slug, copy, onCopied, onClose }: CopyDi
       onClose={onClose}
       onSubmit={async (v) => {
         const outcome = await copy({ newSlug: v.slug, newName: v.name });
-        if (outcome.ok) onCopied(outcome.value.slug);
+        if (outcome.ok) onCopied(outcome.value.path);
         return outcome;
       }}
     />

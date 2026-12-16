@@ -23,6 +23,7 @@ import { OverlayError } from '../../src/entities/overlays/files.js';
 import { OverlayService } from '../../src/entities/overlays/overlay-service.js';
 import { loadDriverTagSeed } from '../../src/entities/overlays/static-assets.js';
 import { TestTypes } from '../helpers/test-types.js';
+import { publicIdOf } from '../../src/entities/public-id.js';
 
 const DATABASE_URL = process.env.DATABASE_TEST_URL;
 const SERVER_ROOT = path.resolve(import.meta.dirname, '..', '..');
@@ -82,15 +83,29 @@ describe('OverlayStore (PostgreSQL)', function () {
     await pool?.end();
   });
 
+  /** The owner of the items the tests make, and the path of one of theirs. */
+  let ME: { id: number; displayName: string; publicId: string };
+  const P = (slug: string) => `${ME.publicId}/${slug}`;
+
   beforeEach(async () => {
     await pool.query('DELETE FROM overlays');
     await pool.query('DELETE FROM overlay_styles');
+    await pool.query('DELETE FROM users');
+    const publicId = publicIdOf('me');
+    const { id } = (
+      await pool.query('INSERT INTO users (sub, "displayName", public_id) VALUES ($1, $2, $3) RETURNING id', [
+        'me',
+        'Me',
+        publicId,
+      ])
+    ).rows[0] as { id: number };
+    ME = { id, displayName: 'Me', publicId };
     store = new OverlayStore(pool);
     await store.load();
   });
 
   it(`creates an overlay with starter files and lists it ${TestTypes.EXTERNAL}`, async () => {
-    const meta = await store.create({ slug: 'tag', name: 'Tag', width: 640, height: 120 });
+    const meta = await store.create({ owner: ME, slug: 'tag', name: 'Tag', width: 640, height: 120 });
     expect(meta).to.include({
       slug: 'tag',
       name: 'Tag',
@@ -99,66 +114,66 @@ describe('OverlayStore (PostgreSQL)', function () {
       pollMs: 1000,
       live: true,
     });
-    expect([...store.require('tag').files.keys()].sort()).to.deep.equal(['index.njk', 'style.css']);
+    expect([...store.require(P('tag')).files.keys()].sort()).to.deep.equal(['index.njk', 'style.css']);
     expect(store.list().map((m) => m.slug)).to.deep.equal(['tag']);
-    await rejects(store.create({ slug: 'tag', name: 'Again' }), 'exists');
-    await rejects(store.create({ slug: '_bad', name: 'x' }), 'invalid');
+    await rejects(store.create({ owner: ME, slug: 'tag', name: 'Again' }), 'exists');
+    await rejects(store.create({ owner: ME, slug: '_bad', name: 'x' }), 'invalid');
   });
 
   it(`saves files with an etag guard against lost updates ${TestTypes.EXTERNAL}`, async () => {
-    await store.create({ slug: 'tag', name: 'Tag' });
-    const css = store.require('tag').files.get('style.css')!;
-    const saved = await store.saveFile('tag', 'style.css', Buffer.from('b{color:red}'), css.etag);
+    await store.create({ owner: ME, slug: 'tag', name: 'Tag' });
+    const css = store.require(P('tag')).files.get('style.css')!;
+    const saved = await store.saveFile(P('tag'), 'style.css', Buffer.from('b{color:red}'), css.etag);
     expect(saved.etag).to.not.equal(css.etag);
     // A second editor still holding the old etag is refused.
-    await rejects(store.saveFile('tag', 'style.css', Buffer.from('b{}'), css.etag), 'conflict');
+    await rejects(store.saveFile(P('tag'), 'style.css', Buffer.from('b{}'), css.etag), 'conflict');
     // New file: expectedEtag null means "must not exist yet".
-    await store.saveFile('tag', 'img/logo.svg', Buffer.from('<svg/>'), null);
-    await rejects(store.saveFile('tag', 'img/logo.svg', Buffer.from('<svg/>'), null), 'conflict');
+    await store.saveFile(P('tag'), 'img/logo.svg', Buffer.from('<svg/>'), null);
+    await rejects(store.saveFile(P('tag'), 'img/logo.svg', Buffer.from('<svg/>'), null), 'conflict');
     // Binary content is stored byte-for-byte.
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0x10]);
-    await store.saveFile('tag', 'a.png', png);
+    await store.saveFile(P('tag'), 'a.png', png);
     const reloaded = new OverlayStore(pool);
     await reloaded.load();
-    expect(reloaded.require('tag').files.get('a.png')!.content.equals(png)).to.equal(true);
-    expect(reloaded.require('tag').files.get('style.css')!.content.toString()).to.equal(
+    expect(reloaded.require(P('tag')).files.get('a.png')!.content.equals(png)).to.equal(true);
+    expect(reloaded.require(P('tag')).files.get('style.css')!.content.toString()).to.equal(
       'b{color:red}',
     );
   });
 
   it(`renames and deletes files but protects the entry template ${TestTypes.EXTERNAL}`, async () => {
-    await store.create({ slug: 'tag', name: 'Tag' });
-    await store.renameFile('tag', 'style.css', 'css/main.css');
-    expect(store.require('tag').files.has('css/main.css')).to.equal(true);
-    await rejects(store.renameFile('tag', 'index.njk', 'other.njk'), 'invalid');
-    await rejects(store.deleteFile('tag', 'index.njk'), 'invalid');
-    await store.deleteFile('tag', 'css/main.css');
-    expect([...store.require('tag').files.keys()]).to.deep.equal(['index.njk']);
+    await store.create({ owner: ME, slug: 'tag', name: 'Tag' });
+    await store.renameFile(P('tag'), 'style.css', 'css/main.css');
+    expect(store.require(P('tag')).files.has('css/main.css')).to.equal(true);
+    await rejects(store.renameFile(P('tag'), 'index.njk', 'other.njk'), 'invalid');
+    await rejects(store.deleteFile(P('tag'), 'index.njk'), 'invalid');
+    await store.deleteFile(P('tag'), 'css/main.css');
+    expect([...store.require(P('tag')).files.keys()]).to.deep.equal(['index.njk']);
   });
 
   it(`updates settings (including slug), duplicates and deletes overlays ${TestTypes.EXTERNAL}`, async () => {
-    await store.create({ slug: 'tag', name: 'Tag' });
+    await store.create({ owner: ME, slug: 'tag', name: 'Tag' });
     const changed: string[] = [];
     store.onChange((s) => changed.push(s));
-    const meta = await store.updateSettings('tag', {
+    const meta = await store.updateSettings(P('tag'), {
       slug: 'driver',
       name: 'Driver',
       pollMs: 500,
       live: false,
     });
     expect(meta).to.include({ slug: 'driver', name: 'Driver', pollMs: 500, live: false });
-    expect(store.get('tag')).to.equal(undefined);
-    expect(changed).to.include.members(['tag', 'driver']);
-    await rejects(store.updateSettings('driver', { pollMs: 100 }), 'invalid');
+    expect(store.get(P('tag'))).to.equal(undefined);
+    expect(changed).to.include.members([P('tag'), P('driver')]);
+    await rejects(store.updateSettings(P('driver'), { pollMs: 100 }), 'invalid');
 
-    const copy = await store.duplicate('driver', 'driver-2', 'Driver copy');
+    const copy = await store.duplicate(P('driver'), 'driver-2', 'Driver copy', ME);
     expect(copy).to.include({ pollMs: 500, live: false });
-    expect([...store.require('driver-2').files.keys()].sort()).to.deep.equal([
+    expect([...store.require(P('driver-2')).files.keys()].sort()).to.deep.equal([
       'index.njk',
       'style.css',
     ]);
 
-    await store.delete('driver');
+    await store.delete(P('driver'));
     const reloaded = new OverlayStore(pool);
     await reloaded.load();
     expect(reloaded.list().map((m) => m.slug)).to.deep.equal(['driver-2']);
@@ -169,86 +184,86 @@ describe('OverlayStore (PostgreSQL)', function () {
     own.on('error', () => {});
     const s = new OverlayStore(own);
     await s.load();
-    await s.createStyle({ slug: 'theme', name: 'Theme' });
-    await s.create({ slug: 'cached', name: 'Cached' });
-    await s.updateSettings('cached', { styleSlug: 'theme' });
+    await s.createStyle({ owner: ME, slug: 'theme', name: 'Theme' });
+    await s.create({ owner: ME, slug: 'cached', name: 'Cached' });
+    await s.updateSettings(P('cached'), { stylePath: P('theme') });
     await own.end();
-    expect(s.require('cached').files.get('index.njk')).to.not.equal(undefined);
-    expect(s.getStyle(s.require('cached').meta.styleSlug)?.files.has('style.css')).to.equal(true);
-    await rejects(s.saveFile('cached', 'style.css', Buffer.from('x{}')), 'unavailable');
-    await rejects(s.saveStyleFile('theme', 'style.css', Buffer.from('x{}')), 'unavailable');
+    expect(s.require(P('cached')).files.get('index.njk')).to.not.equal(undefined);
+    expect(s.getStyle(s.require(P('cached')).meta.stylePath)?.files.has('style.css')).to.equal(true);
+    await rejects(s.saveFile(P('cached'), 'style.css', Buffer.from('x{}')), 'unavailable');
+    await rejects(s.saveStyleFile(P('theme'), 'style.css', Buffer.from('x{}')), 'unavailable');
   });
 
   describe('styles', () => {
     it(`creates a style with style.css, guards saves and limits file types ${TestTypes.EXTERNAL}`, async () => {
-      const meta = await store.createStyle({ slug: 'team', name: 'Team' });
+      const meta = await store.createStyle({ owner: ME, slug: 'team', name: 'Team' });
       expect(meta).to.include({ slug: 'team', name: 'Team' });
       expect(store.listStyles().map((s) => s.slug)).to.deep.equal(['team']);
-      await rejects(store.createStyle({ slug: 'team', name: 'Again' }), 'exists');
+      await rejects(store.createStyle({ owner: ME, slug: 'team', name: 'Again' }), 'exists');
 
-      const css = store.requireStyle('team').files.get('style.css')!;
-      await store.saveStyleFile('team', 'style.css', Buffer.from('b{}'), css.etag);
+      const css = store.requireStyle(P('team')).files.get('style.css')!;
+      await store.saveStyleFile(P('team'), 'style.css', Buffer.from('b{}'), css.etag);
       await rejects(
-        store.saveStyleFile('team', 'style.css', Buffer.from('i{}'), css.etag),
+        store.saveStyleFile(P('team'), 'style.css', Buffer.from('i{}'), css.etag),
         'conflict',
       );
-      await store.saveStyleFile('team', 'fonts/brand.woff2', Buffer.from('wOF2rest'), null);
+      await store.saveStyleFile(P('team'), 'fonts/brand.woff2', Buffer.from('wOF2rest'), null);
       for (const bad of ['app.js', 'part.njk']) {
-        await rejects(store.saveStyleFile('team', bad, Buffer.from('x')), 'invalid');
+        await rejects(store.saveStyleFile(P('team'), bad, Buffer.from('x')), 'invalid');
       }
 
-      await rejects(store.renameStyleFile('team', 'style.css', 'main.css'), 'invalid');
-      await rejects(store.deleteStyleFile('team', 'style.css'), 'invalid');
-      await store.renameStyleFile('team', 'fonts/brand.woff2', 'brand.woff2');
-      await store.deleteStyleFile('team', 'brand.woff2');
-      expect([...store.requireStyle('team').files.keys()]).to.deep.equal(['style.css']);
+      await rejects(store.renameStyleFile(P('team'), 'style.css', 'main.css'), 'invalid');
+      await rejects(store.deleteStyleFile(P('team'), 'style.css'), 'invalid');
+      await store.renameStyleFile(P('team'), 'fonts/brand.woff2', 'brand.woff2');
+      await store.deleteStyleFile(P('team'), 'brand.woff2');
+      expect([...store.requireStyle(P('team')).files.keys()]).to.deep.equal(['style.css']);
 
-      const copy = await store.duplicateStyle('team', 'team-2', 'Team copy');
+      const copy = await store.duplicateStyle(P('team'), 'team-2', 'Team copy', ME);
       expect(copy.slug).to.equal('team-2');
-      expect(store.requireStyle('team-2').files.get('style.css')!.content.toString()).to.equal(
+      expect(store.requireStyle(P('team-2')).files.get('style.css')!.content.toString()).to.equal(
         'b{}',
       );
     });
 
     it(`attaches and detaches, follows renames and survives a reload ${TestTypes.EXTERNAL}`, async () => {
-      await store.createStyle({ slug: 'team', name: 'Team' });
-      await store.create({ slug: 'tag', name: 'Tag' });
+      await store.createStyle({ owner: ME, slug: 'team', name: 'Team' });
+      await store.create({ owner: ME, slug: 'tag', name: 'Tag' });
       const changed: string[] = [];
       store.onChange((s) => changed.push(s));
 
-      await rejects(store.updateSettings('tag', { styleSlug: 'nope' }), 'invalid');
-      expect((await store.updateSettings('tag', { styleSlug: 'team' })).styleSlug).to.equal('team');
-      expect(store.overlaysUsing('team').map((m) => m.slug)).to.deep.equal(['tag']);
+      await rejects(store.updateSettings(P('tag'), { stylePath: P('nope') }), 'invalid');
+      expect((await store.updateSettings(P('tag'), { stylePath: P('team') })).stylePath).to.equal(P('team'));
+      expect(store.overlaysUsing(P('team')).map((m) => m.slug)).to.deep.equal(['tag']);
 
       // Saving a style file notifies the overlays that use it.
       changed.length = 0;
-      await store.saveStyleFile('team', 'style.css', Buffer.from('i{}'));
-      expect(changed).to.deep.equal(['tag']);
+      await store.saveStyleFile(P('team'), 'style.css', Buffer.from('i{}'));
+      expect(changed).to.deep.equal([P('tag')]);
 
-      await store.updateStyle('team', { slug: 'crew', name: 'Crew' });
-      expect(store.require('tag').meta.styleSlug).to.equal('crew');
+      await store.updateStyle(P('team'), { slug: 'crew', name: 'Crew' });
+      expect(store.require(P('tag')).meta.stylePath).to.equal(P('crew'));
 
-      const copy = await store.duplicate('tag', 'tag-2', 'Tag copy');
-      expect(copy.styleSlug).to.equal('crew');
+      const copy = await store.duplicate(P('tag'), 'tag-2', 'Tag copy', ME);
+      expect(copy.stylePath).to.equal(P('crew'));
 
       const reloaded = new OverlayStore(pool);
       await reloaded.load();
-      expect(reloaded.require('tag').meta.styleSlug).to.equal('crew');
-      expect(reloaded.requireStyle('crew').files.get('style.css')!.content.toString()).to.equal(
+      expect(reloaded.require(P('tag')).meta.stylePath).to.equal(P('crew'));
+      expect(reloaded.requireStyle(P('crew')).files.get('style.css')!.content.toString()).to.equal(
         'i{}',
       );
 
-      expect((await store.updateSettings('tag', { styleSlug: null })).styleSlug).to.equal(null);
+      expect((await store.updateSettings(P('tag'), { stylePath: null })).stylePath).to.equal(null);
     });
 
     it(`refuses to delete a style in use, naming the overlays ${TestTypes.EXTERNAL}`, async () => {
-      await store.createStyle({ slug: 'team', name: 'Team' });
-      await store.create({ slug: 'tag', name: 'Driver tag' });
-      await store.create({ slug: 'board', name: 'Leaderboard' });
-      await store.updateSettings('tag', { styleSlug: 'team' });
-      await store.updateSettings('board', { styleSlug: 'team' });
+      await store.createStyle({ owner: ME, slug: 'team', name: 'Team' });
+      await store.create({ owner: ME, slug: 'tag', name: 'Driver tag' });
+      await store.create({ owner: ME, slug: 'board', name: 'Leaderboard' });
+      await store.updateSettings(P('tag'), { stylePath: P('team') });
+      await store.updateSettings(P('board'), { stylePath: P('team') });
 
-      const err = await rejects(store.deleteStyle('team'), 'in_use');
+      const err = await rejects(store.deleteStyle(P('team')), 'in_use');
       expect(err.message).to.contain('Driver tag').and.contain('Leaderboard');
 
       // A stale cache that misses the attachment still hits the foreign key.
@@ -259,11 +274,11 @@ describe('OverlayStore (PostgreSQL)', function () {
       await pool.query(
         `UPDATE overlays SET style_id = (SELECT id FROM overlay_styles WHERE slug = 'team')`,
       );
-      await rejects(stale.deleteStyle('team'), 'in_use');
+      await rejects(stale.deleteStyle(P('team')), 'in_use');
 
-      await store.updateSettings('tag', { styleSlug: null });
-      await store.updateSettings('board', { styleSlug: null });
-      await store.deleteStyle('team');
+      await store.updateSettings(P('tag'), { stylePath: null });
+      await store.updateSettings(P('board'), { stylePath: null });
+      await store.deleteStyle(P('team'));
       expect(store.listStyles()).to.deep.equal([]);
     });
   });
@@ -271,30 +286,34 @@ describe('OverlayStore (PostgreSQL)', function () {
   describe('ownership', () => {
     const user = async (sub: string, name: string) =>
       (
-        await pool.query('INSERT INTO users (sub, "displayName") VALUES ($1, $2) RETURNING id', [sub, name])
+        await pool.query('INSERT INTO users (sub, "displayName", public_id) VALUES ($1, $2, $3) RETURNING id', [
+          sub,
+          name,
+          publicIdOf(sub),
+        ])
       ).rows[0] as { id: number };
 
-    beforeEach(async () => {
-      await pool.query('DELETE FROM users');
-    });
+    const owner = (u: { id: number }, sub: string, name: string) => ({ id: u.id, displayName: name, publicId: publicIdOf(sub) });
+    const at = (sub: string, slug: string) => `${publicIdOf(sub)}/${slug}`;
 
     it(`stores owners and viewers and reads them back with names ${TestTypes.EXTERNAL}`, async () => {
       const ana = await user('ana', 'Ana');
       const ben = await user('ben', 'Ben');
-      await store.create({ slug: 'tag', name: 'Tag', owner: { id: ana.id, displayName: 'Ana' } });
-      await store.createStyle({ slug: 'team', name: 'Team', owner: { id: ana.id, displayName: 'Ana' } });
-      await store.setViewers('overlay', 'tag', { userIds: [ben.id], groups: ['crew'] });
-      await store.setViewers('style', 'team', { userIds: [], groups: ['crew'] });
+      await store.create({ slug: 'tag', name: 'Tag', owner: owner(ana, 'ana', 'Ana') });
+      await store.createStyle({ slug: 'team', name: 'Team', owner: owner(ana, 'ana', 'Ana') });
+      await store.setViewers('overlay', at('ana', 'tag'), { userIds: [ben.id], groups: ['crew'] });
+      await store.setViewers('style', at('ana', 'team'), { userIds: [], groups: ['crew'] });
 
       const reloaded = new OverlayStore(pool);
       await reloaded.load();
-      expect(reloaded.grantsOf('tag')).to.deep.equal({
+      expect(reloaded.grantsOf(at('ana', 'tag'))).to.deep.equal({
         ownerId: ana.id,
         ownerName: 'Ana',
+        ownerPublicId: publicIdOf('ana'),
         viewers: { users: [{ id: ben.id, displayName: 'Ben' }], groups: ['crew'] },
       });
-      expect(reloaded.styleGrantsOf('team').viewers).to.deep.equal({ users: [], groups: ['crew'] });
-      await rejects(store.setViewers('overlay', 'tag', { userIds: [ben.id + 100], groups: [] }), 'invalid');
+      expect(reloaded.styleGrantsOf(at('ana', 'team')).viewers).to.deep.equal({ users: [], groups: ['crew'] });
+      await rejects(store.setViewers('overlay', at('ana', 'tag'), { userIds: [ben.id + 100], groups: [] }), 'invalid');
     });
 
     it(`refuses a viewer row naming both a user and a group, or neither ${TestTypes.EXTERNAL}`, async () => {
@@ -315,32 +334,81 @@ describe('OverlayStore (PostgreSQL)', function () {
     it(`unowns an overlay and drops its viewer rows when the user is deleted ${TestTypes.EXTERNAL}`, async () => {
       const ana = await user('ana', 'Ana');
       const ben = await user('ben', 'Ben');
-      await store.create({ slug: 'tag', name: 'Tag', owner: { id: ana.id, displayName: 'Ana' } });
-      await store.create({ slug: 'board', name: 'Board', owner: { id: ben.id, displayName: 'Ben' } });
-      await store.setViewers('overlay', 'board', { userIds: [ana.id], groups: [] });
+      await store.create({ slug: 'tag', name: 'Tag', owner: owner(ana, 'ana', 'Ana') });
+      await store.create({ slug: 'board', name: 'Board', owner: owner(ben, 'ben', 'Ben') });
+      await store.setViewers('overlay', at('ben', 'board'), { userIds: [ana.id], groups: [] });
 
       await pool.query('DELETE FROM users WHERE id = $1', [ana.id]);
 
       const reloaded = new OverlayStore(pool);
       await reloaded.load();
-      expect(reloaded.grantsOf('tag').ownerId).to.equal(null);
-      expect(reloaded.grantsOf('board').viewers.users).to.deep.equal([]);
+      expect(reloaded.list().find((m) => m.slug === 'tag')?.path).to.match(/^_\d+\/tag$/);
+      expect(reloaded.grantsOf(at('ben', 'board')).viewers.users).to.deep.equal([]);
     });
 
-    it(`claims only unowned overlays and styles ${TestTypes.EXTERNAL}`, async () => {
+    it(`allows a slug once per owner ${TestTypes.EXTERNAL}`, async () => {
+      const ana = await user('ana', 'Ana');
+      const ben = await user('ben', 'Ben');
+      const insert = (owner: number) =>
+        pool.query("INSERT INTO overlays (slug, name, owner_id) VALUES ('tag', 'Tag', $1)", [owner]);
+
+      await insert(ana.id);
+      await insert(ben.id);
+      const err = await insert(ana.id).catch((e: { code?: string }) => e);
+
+      expect((err as { code?: string }).code).to.equal('23505');
+    });
+
+    it(`keeps one key per user and overlay, dropped with either ${TestTypes.EXTERNAL}`, async () => {
+      const ana = await user('ana', 'Ana');
+      const ben = await user('ben', 'Ben');
+      const { id } = await store.create({ slug: 'tag', name: 'Tag', owner: owner(ana, 'ana', 'Ana') });
+      const key = (userId: number, value: string) =>
+        pool.query('INSERT INTO overlay_keys (overlay_id, user_id, key) VALUES ($1, $2, $3)', [id, userId, value]);
+
+      await key(ana.id, 'a'.repeat(22));
+      await key(ben.id, 'b'.repeat(22));
+      const twice = await key(ana.id, 'c'.repeat(22)).catch((e: { code?: string }) => e);
+      await pool.query('DELETE FROM users WHERE id = $1', [ben.id]);
+      const afterUser = (await pool.query('SELECT user_id FROM overlay_keys')).rows.map((r) => r.user_id);
+      await pool.query('DELETE FROM overlays WHERE id = $1', [id]);
+      const afterOverlay = (await pool.query('SELECT count(*)::int AS n FROM overlay_keys')).rows[0].n;
+
+      expect((twice as { code?: string }).code).to.equal('23505');
+      expect(afterUser).to.deep.equal([ana.id]);
+      expect(afterOverlay).to.equal(0);
+    });
+
+    it(`claims only unowned overlays and styles, suffixing a slug the user has ${TestTypes.EXTERNAL}`, async () => {
       const ana = await user('ana', 'Ana');
       const ben = await user('ben', 'Ben');
       await store.create({ slug: 'old', name: 'Old' });
+      await store.create({ slug: 'old', name: 'Old', owner: owner(ana, 'ana', 'Ana') });
       await store.createStyle({ slug: 'team', name: 'Team' });
-      await store.create({ slug: 'mine', name: 'Mine', owner: { id: ben.id, displayName: 'Ben' } });
+      await store.create({ slug: 'mine', name: 'Mine', owner: owner(ben, 'ben', 'Ben') });
 
-      expect(await store.claim({ id: ana.id, displayName: 'Ana' })).to.equal(2);
+      expect(await store.claim(owner(ana, 'ana', 'Ana'))).to.equal(2);
 
       const reloaded = new OverlayStore(pool);
       await reloaded.load();
-      expect(reloaded.grantsOf('old').ownerId).to.equal(ana.id);
-      expect(reloaded.styleGrantsOf('team').ownerId).to.equal(ana.id);
-      expect(reloaded.grantsOf('mine').ownerId).to.equal(ben.id);
+      expect(reloaded.grantsOf(at('ana', 'old-2')).ownerId).to.equal(ana.id);
+      expect(reloaded.styleGrantsOf(at('ana', 'team')).ownerId).to.equal(ana.id);
+      expect(reloaded.grantsOf(at('ben', 'mine')).ownerId).to.equal(ben.id);
+    });
+
+    it(`keeps a user's OBS key across reloads and serves it while they have access ${TestTypes.EXTERNAL}`, async () => {
+      const ana = await user('ana', 'Ana');
+      await store.create({ slug: 'tag', name: 'Tag', owner: owner(ana, 'ana', 'Ana') });
+      const key = await store.ensureKey(at('ana', 'tag'), ana.id);
+
+      const reloaded = new OverlayStore(pool);
+      await reloaded.load();
+      expect(await reloaded.ensureKey(at('ana', 'tag'), ana.id)).to.equal(key);
+      expect(reloaded.serve(at('ana', 'tag'), key)?.meta.slug).to.equal('tag');
+
+      const fresh = await reloaded.resetKey(at('ana', 'tag'), ana.id);
+      expect(reloaded.serve(at('ana', 'tag'), key)).to.equal(null);
+      expect(reloaded.serve(at('ana', 'tag'), fresh)?.meta.slug).to.equal('tag');
     });
   });
 
@@ -371,7 +439,7 @@ describe('OverlayStore (PostgreSQL)', function () {
       const reloaded = new OverlayStore(pool);
       await reloaded.load();
       expect(reloaded.list().map((m) => m.slug)).to.deep.equal(['driver-tag']);
-      expect(reloaded.require('driver-tag').files.get('index.njk')!.content.toString()).to.equal(
+      expect(reloaded.require(reloaded.list()[0].path).files.get('index.njk')!.content.toString()).to.equal(
         loadDriverTagSeed(),
       );
     });

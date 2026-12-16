@@ -9,7 +9,7 @@ import { ApiError } from '@/services/api';
 import * as service from '@/services/overlays.service';
 import * as styleService from '@/services/styles.service';
 import { OverlayEditorPage } from './overlay-editor';
-import { MY_STYLE, OWNED, SHARED, THEM } from '@/testing/ownership';
+import { MY_STYLE, OWNED, SHARED, THEM, mine, theirs } from '@/testing/ownership';
 
 vi.mock('@/services/overlays.service', () => ({
   listOverlays: vi.fn(),
@@ -26,6 +26,9 @@ vi.mock('@/services/overlays.service', () => ({
   previewOverlay: vi.fn(),
   readOverlayData: vi.fn(),
   setOverlayViewers: vi.fn(),
+  getOverlayUrl: vi.fn(),
+  resetOverlayUrl: vi.fn(),
+  overlayFileUrl: (path: string, file: string) => `/api/v1/overlays/${path}/raw/${file}`,
 }));
 vi.mock('@/services/styles.service', () => ({
   listStyles: vi.fn(),
@@ -39,10 +42,11 @@ vi.mock('@/services/styles.service', () => ({
   deleteStyleFile: vi.fn(),
   uploadStyleFiles: vi.fn(),
   setStyleViewers: vi.fn(),
+  styleFileUrl: (path: string, file: string) => `/api/v1/styles/${path}/raw/${file}`,
 }));
-const nav = vi.hoisted(() => ({ route: vi.fn(), params: { slug: 'board' } as Record<string, string> }));
+const nav = vi.hoisted(() => ({ route: vi.fn(), params: { owner: '0000000000000001', slug: 'board' } as Record<string, string> }));
 vi.mock('preact-iso', () => ({
-  useLocation: () => ({ route: nav.route, path: '/stream-control/overlays/board', query: {} }),
+  useLocation: () => ({ route: nav.route, path: '/stream-control/overlays/0000000000000001/board', query: {} }),
   useRoute: () => ({ params: nav.params, path: '', query: {} }),
 }));
 vi.mock('@/components/layout/app-layout', () => ({
@@ -107,13 +111,14 @@ function file(path: string, content: string | null = `/* ${path} */`): EditorFil
 }
 
 function meta(over: Partial<OverlayMeta> = {}): OverlayMeta {
-  return { id: 1, slug: 'board', name: 'Standings tower', width: 400, height: 900, pollMs: 1000, live: true, styleSlug: null, createdAt: 1, updatedAt: 1, ...OWNED, ...over };
+  const m = { id: 1, slug: 'board', name: 'Standings tower', width: 400, height: 900, pollMs: 1000, live: true, stylePath: null, createdAt: 1, updatedAt: 1, ...OWNED, ...over };
+  return { ...m, path: over.path ?? mine(m.slug) };
 }
 
 const DATA: EditorData = {
   meta: meta(),
   files: [file('style.css', 'p {}'), file('index.njk', '<p>{{ race.lap }}</p>'), file('logo.png', null)],
-  styles: [{ slug: 'hex', name: 'Hexagon', ...MY_STYLE }],
+  styles: [{ path: mine('hex'), name: 'Hexagon', ...MY_STYLE }],
 };
 
 describe('OverlayEditorPage', () => {
@@ -123,7 +128,7 @@ describe('OverlayEditorPage', () => {
     host = document.createElement('div');
     document.body.append(host);
     vi.resetAllMocks();
-    nav.params = { slug: 'board' };
+    nav.params = { owner: '0000000000000001', slug: 'board' };
     cm.handle = { jump: vi.fn(), insert: vi.fn(), insertTemplate: vi.fn(), forget: vi.fn() };
     api.getOverlay.mockResolvedValue(DATA);
     api.saveFile.mockImplementation(async (_slug, path, save) => ({ ...file(path, save.content), etag: 'e2' }));
@@ -215,7 +220,7 @@ describe('OverlayEditorPage', () => {
       await mount();
       await press(fileRow('logo.png').querySelector('button'));
       expect(code()).toBeNull();
-      expect(host.querySelector('img')?.getAttribute('src')).toBe('/o/board/logo.png');
+      expect(host.querySelector('img')?.getAttribute('src')).toBe(`/api/v1/overlays/${mine('board')}/raw/logo.png`);
     });
 
     it('counts and marks an unsaved file', async () => {
@@ -241,7 +246,7 @@ describe('OverlayEditorPage', () => {
       await mount();
       await type(code(), '<p>new</p>');
       await press(button(header(), 'Save'));
-      expect(api.saveFile).toHaveBeenCalledWith('board', 'index.njk', { content: '<p>new</p>', expectedEtag: 'e-index.njk' });
+      expect(api.saveFile).toHaveBeenCalledWith(mine('board'), 'index.njk', { content: '<p>new</p>', expectedEtag: 'e-index.njk' });
       expect(saveStatus()).toBe('Saved');
     });
 
@@ -271,7 +276,7 @@ describe('OverlayEditorPage', () => {
       await press(button(header(), 'Save'));
       expect(dialog()?.textContent).toContain('index.njk was changed elsewhere since you opened it.');
       await press(button(dialog()!, 'Overwrite'));
-      expect(api.saveFile).toHaveBeenLastCalledWith('board', 'index.njk', { content: 'x', expectedEtag: 'e-index.njk', force: true });
+      expect(api.saveFile).toHaveBeenLastCalledWith(mine('board'), 'index.njk', { content: 'x', expectedEtag: 'e-index.njk', force: true });
       expect(dialog()).toBeNull();
       expect(saveStatus()).not.toContain('unsaved');
     });
@@ -290,8 +295,8 @@ describe('OverlayEditorPage', () => {
       await mount();
       await type(setting('slug'), 'tower');
       await press(button(header(), 'Save'));
-      expect(api.updateSettings).toHaveBeenCalledWith('board', { slug: 'tower' });
-      expect(nav.route).toHaveBeenCalledWith('/stream-control/overlays/tower', true);
+      expect(api.updateSettings).toHaveBeenCalledWith(mine('board'), { slug: 'tower' });
+      expect(nav.route).toHaveBeenCalledWith(`/stream-control/overlays/${mine('tower')}`, true);
     });
   });
 
@@ -300,9 +305,9 @@ describe('OverlayEditorPage', () => {
       await mount();
       expect(setting('name').value).toBe('Standings tower');
       expect(setting('width').value).toBe('400');
-      expect((setting('styleSlug') as unknown as HTMLSelectElement).value).toBe('');
+      expect((setting('stylePath') as unknown as HTMLSelectElement).value).toBe('');
       const settings = host.querySelector('section[aria-label="Settings"]')!;
-      expect(settings.textContent).not.toContain(`${location.origin}/o/board/`);
+      expect(settings.textContent).not.toContain(`${location.origin}/o/`);
       expect([...settings.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Copy URL');
     });
 
@@ -310,7 +315,7 @@ describe('OverlayEditorPage', () => {
       await mount();
       const buttons = [...header().querySelectorAll('button')].map((b) => b.textContent);
       expect(header().textContent).toContain('OBS URL');
-      expect(header().querySelector(`span[title="${location.origin}/o/board/"]`)?.textContent).toBe(`${location.origin}/o/board/`);
+      expect(header().querySelector('span[title]')?.textContent).toBe(`${location.origin}/o/${mine('board')}/••••••/`);
       expect(buttons.indexOf('Copy URL')).toBeGreaterThan(-1);
       expect(buttons.indexOf('Copy URL')).toBeLessThan(buttons.indexOf('Save'));
     });
@@ -318,7 +323,7 @@ describe('OverlayEditorPage', () => {
     it('keeps the saved slug in the OBS URL while a new slug is unsaved', async () => {
       await mount();
       await type(setting('slug'), 'tower');
-      expect(header().querySelector('span[title]')?.textContent).toBe(`${location.origin}/o/board/`);
+      expect(header().querySelector('span[title]')?.textContent).toBe(`${location.origin}/o/${mine('board')}/••••••/`);
     });
 
     it('marks a changed field and counts the settings once', async () => {
@@ -341,12 +346,12 @@ describe('OverlayEditorPage', () => {
     it('sends only the changed settings', async () => {
       await mount();
       await act(async () => {
-        const style = setting('styleSlug') as unknown as HTMLSelectElement;
-        style.value = 'hex';
+        const style = setting('stylePath') as unknown as HTMLSelectElement;
+        style.value = mine('hex');
         style.dispatchEvent(new Event('change', { bubbles: true }));
       });
       await press(button(header(), 'Save'));
-      expect(api.updateSettings).toHaveBeenCalledWith('board', { styleSlug: 'hex' });
+      expect(api.updateSettings).toHaveBeenCalledWith(mine('board'), { stylePath: mine('hex') });
     });
   });
 
@@ -380,7 +385,7 @@ describe('OverlayEditorPage', () => {
       await type(dialog()!.querySelector('input[name="path"]') as HTMLInputElement, 'main.css');
       await act(async () => dialog()!.querySelector('form')!.requestSubmit());
       await settle();
-      expect(api.renameFile).toHaveBeenCalledWith('board', 'style.css', 'main.css');
+      expect(api.renameFile).toHaveBeenCalledWith(mine('board'), 'style.css', 'main.css');
       expect(cm.handle.forget).toHaveBeenCalledWith('style.css');
       expect(fileRow('main.css')).toBeDefined();
     });
@@ -394,7 +399,7 @@ describe('OverlayEditorPage', () => {
       await press(button(fileRow('style.css'), 'Delete'));
       expect(dialog()?.textContent).toContain('Its unsaved changes will be lost too.');
       await press(button(dialog()!, 'Delete'));
-      expect(api.deleteFile).toHaveBeenCalledWith('board', 'style.css');
+      expect(api.deleteFile).toHaveBeenCalledWith(mine('board'), 'style.css');
       expect(fileRow('style.css')).toBeUndefined();
     });
 
@@ -418,7 +423,7 @@ describe('OverlayEditorPage', () => {
       const font = new File(['w'], 'font.woff2');
       await choose([font]);
       expect(dialog()).toBeNull();
-      expect(api.uploadFiles).toHaveBeenCalledWith('board', [font]);
+      expect(api.uploadFiles).toHaveBeenCalledWith(mine('board'), [font]);
     });
 
     it('uploads a file under a name the server takes', async () => {
@@ -444,7 +449,7 @@ describe('OverlayEditorPage', () => {
       expect(dialog()?.textContent).toContain('Uploading replaces style.css.');
       expect(api.uploadFiles).not.toHaveBeenCalled();
       await press(button(dialog()!, 'Upload'));
-      expect(api.uploadFiles).toHaveBeenCalledWith('board', [css]);
+      expect(api.uploadFiles).toHaveBeenCalledWith(mine('board'), [css]);
     });
   });
 
@@ -452,9 +457,9 @@ describe('OverlayEditorPage', () => {
     const styleRows = () => [...host.querySelectorAll('section[aria-label="Style files"] li button')] as HTMLButtonElement[];
 
     beforeEach(() => {
-      api.getOverlay.mockResolvedValue({ ...DATA, meta: meta({ styleSlug: 'hex' }) });
+      api.getOverlay.mockResolvedValue({ ...DATA, meta: meta({ stylePath: mine('hex') }) });
       styleApi.getStyle.mockResolvedValue({
-        meta: { id: 1, slug: 'hex', name: 'Hexagon', createdAt: 1, updatedAt: 1, ...OWNED },
+        meta: { id: 1, slug: 'hex', path: mine('hex'), name: 'Hexagon', createdAt: 1, updatedAt: 1, ...OWNED },
         files: [file('style.css', 'body {}'), file('logo.svg', '<svg/>')],
         overlays: [],
       });
@@ -474,7 +479,7 @@ describe('OverlayEditorPage', () => {
       await press(button(host.querySelector('[aria-label="View"]')!, 'Preview'));
       await press(styleRows()[0]);
       expect(button(host.querySelector('[aria-label="View"]')!, 'Editor')?.getAttribute('aria-pressed')).toBe('true');
-      expect(cm.handle.insert).toHaveBeenCalledWith('<img src="/o/_styles/hex/logo.svg" alt="logo">');
+      expect(cm.handle.insert).toHaveBeenCalledWith('<img src="_style/logo.svg" alt="logo">');
     });
   });
 
@@ -524,7 +529,7 @@ describe('OverlayEditorPage', () => {
       api.previewOverlay.mockResolvedValue(RESULT);
       await mount();
       await showPreview();
-      expect(api.previewOverlay).toHaveBeenCalledWith('board', {}, undefined);
+      expect(api.previewOverlay).toHaveBeenCalledWith(mine('board'), {}, undefined);
       expect(frame()?.getAttribute('src')).toBe('/o/_preview/p1/');
       expect(localStorage.getItem('iengineer.overlayEditor.view')).toBe('preview');
     });
@@ -559,7 +564,7 @@ describe('OverlayEditorPage', () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1);
       });
-      expect(api.previewOverlay).toHaveBeenLastCalledWith('board', { 'index.njk': '<p>edited</p>' }, 'p1');
+      expect(api.previewOverlay).toHaveBeenLastCalledWith(mine('board'), { 'index.njk': '<p>edited</p>' }, 'p1');
     });
 
     it('shows a render error with its place, and jumps to it in the editor', async () => {
@@ -691,9 +696,9 @@ describe('OverlayEditorPage', () => {
     const styleRows = () => [...host.querySelectorAll('section[aria-label="Style files"] li button')] as HTMLButtonElement[];
 
     beforeEach(() => {
-      api.getOverlay.mockResolvedValue({ ...DATA, meta: meta({ ...SHARED, styleSlug: 'hex' }) });
+      api.getOverlay.mockResolvedValue({ ...DATA, meta: meta({ ...SHARED, stylePath: mine('hex') }) });
       styleApi.getStyle.mockResolvedValue({
-        meta: { id: 1, slug: 'hex', name: 'Hexagon', createdAt: 1, updatedAt: 1, ...SHARED },
+        meta: { id: 1, slug: 'hex', path: mine('hex'), name: 'Hexagon', createdAt: 1, updatedAt: 1, ...SHARED },
         files: [file('style.css', 'body {}'), file('logo.svg', '<svg/>')],
         overlays: [],
       });
@@ -737,7 +742,7 @@ describe('OverlayEditorPage', () => {
       api.previewOverlay.mockResolvedValue({ id: 'p1', url: '/o/_preview/p1/', error: null });
       await mount();
       await press(button(host.querySelector('[aria-label="View"]')!, 'Preview'));
-      await vi.waitFor(() => expect(api.previewOverlay).toHaveBeenCalledWith('board', {}, undefined));
+      await vi.waitFor(() => expect(api.previewOverlay).toHaveBeenCalledWith(mine('board'), {}, undefined));
     });
 
     it('makes a copy and opens it', async () => {
@@ -747,8 +752,8 @@ describe('OverlayEditorPage', () => {
       expect(dialog()?.getAttribute('aria-label')).toBe('Copy Standings tower');
       await act(async () => dialog()!.querySelector('form')!.requestSubmit());
       await settle();
-      expect(api.duplicateOverlay).toHaveBeenCalledWith('board', { newSlug: 'board-copy', newName: 'Standings tower (copy)' });
-      expect(nav.route).toHaveBeenCalledWith('/stream-control/overlays/board-copy');
+      expect(api.duplicateOverlay).toHaveBeenCalledWith(mine('board'), { newSlug: 'board-copy', newName: 'Standings tower (copy)' });
+      expect(nav.route).toHaveBeenCalledWith(`/stream-control/overlays/${mine('board-copy')}`);
     });
   });
 
@@ -763,12 +768,12 @@ describe('OverlayEditorPage', () => {
       api.getOverlay.mockResolvedValue({
         ...DATA,
         styles: [
-          { slug: 'hex', name: 'Hexagon', ...MY_STYLE },
-          { slug: 'team', name: 'Team colours', owner: THEM, access: 'viewer' },
+          { path: mine('hex'), name: 'Hexagon', ...MY_STYLE },
+          { path: theirs('team'), name: 'Team colours', owner: THEM, access: 'viewer' },
         ],
       });
       await mount();
-      const options = [...setting('styleSlug').querySelectorAll('option')].map((o) => o.textContent);
+      const options = [...setting('stylePath').querySelectorAll('option')].map((o) => o.textContent);
       expect(options).toEqual(['No style', 'Hexagon', 'Team colours · shared by Ana']);
     });
   });

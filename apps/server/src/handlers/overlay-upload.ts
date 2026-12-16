@@ -12,7 +12,7 @@ export const MAX_UPLOAD_BYTES = LIMITS.overlayBytes + 1024 * 1024;
 
 export type SaveUpload = (
   store: OverlayStore,
-  slug: string,
+  item: string,
   path: string,
   content: Buffer
 ) => Promise<{ path: string; size: number; etag: string }>;
@@ -58,7 +58,7 @@ export function uploadHandlers(upload: RequestHandler, save: SaveUpload): Reques
 
   const saveAll = async (req: Request, res: Response) => {
     const store = req.app.overlays.requireStore();
-    const slug = String(req.params.slug);
+    const item = itemPath(req);
     const body = (req.body ?? {}) as Record<string, unknown>;
     const dir = typeof body.dir === 'string' ? body.dir.replace(/^\/+|\/+$/g, '') : '';
     const files = Array.isArray(req.files) ? req.files : [];
@@ -70,7 +70,7 @@ export function uploadHandlers(upload: RequestHandler, save: SaveUpload): Reques
       const name = uploadName(f.originalname);
       const path = dir ? `${dir}/${name}` : name;
       try {
-        const file = await save(store, slug, path, f.buffer);
+        const file = await save(store, item, path, f.buffer);
         saved.push({ path: file.path, size: file.size, etag: file.etag });
       } catch (err) {
         if (isOverlayError(err)) throw new OverlayError(err.code, err.message, { saved });
@@ -81,4 +81,9 @@ export function uploadHandlers(upload: RequestHandler, save: SaveUpload): Reques
   };
 
   return [guard, upload, saveAll];
+}
+
+/** The overlay's or style's path from an editor route's `:owner/:slug` (Docs/Specs/overlay-public-urls.md). */
+export function itemPath(req: Request): string {
+  return `${String(req.params.owner)}/${String(req.params.slug)}`;
 }

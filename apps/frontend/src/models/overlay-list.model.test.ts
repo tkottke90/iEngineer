@@ -2,14 +2,14 @@ import type { OverlayListItem, OverlayMeta } from '@iracing-engineer/types';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
 import { OverlayList, overlayError, parseShow, shown, type OverlayApi } from './overlay-list.model';
-import { OWNED } from '@/testing/ownership';
+import { OWNED, mine } from '@/testing/ownership';
 
 function item(slug: string, over: Partial<OverlayListItem> = {}): OverlayListItem {
-  return { slug, name: slug, width: null, height: null, live: true, pollMs: 1000, updatedAt: 1, files: 2, styleSlug: null, styleName: null, owner: OWNED.owner, access: 'owner', ...over };
+  return { slug, name: slug, width: null, height: null, live: true, pollMs: 1000, updatedAt: 1, files: 2, stylePath: null, styleName: null, owner: OWNED.owner, access: 'owner', path: mine(slug), ...over };
 }
 
 function meta(slug: string, over: Partial<OverlayMeta> = {}): OverlayMeta {
-  return { id: 1, slug, name: slug, width: null, height: null, pollMs: 1000, live: true, styleSlug: null, createdAt: 1, updatedAt: 1, ...OWNED, ...over };
+  return { id: 1, slug, path: mine(slug), name: slug, width: null, height: null, pollMs: 1000, live: true, stylePath: null, createdAt: 1, updatedAt: 1, ...OWNED, ...over };
 }
 
 function api(over: Partial<OverlayApi> = {}): OverlayApi {
@@ -81,7 +81,7 @@ describe('OverlayList', () => {
     const listOverlays = vi.fn().mockResolvedValueOnce([item('board')]).mockResolvedValue([item('board'), item('board-copy')]);
     const list = new OverlayList(api({ listOverlays }));
     await list.load();
-    await list.duplicate('board', { newSlug: 'board-copy', newName: 'Board (copy)' });
+    await list.duplicate(mine('board'), { newSlug: 'board-copy', newName: 'Board (copy)' });
     expect(list.items.value.map((o) => o.slug)).toEqual(['board', 'board-copy']);
   });
 
@@ -89,7 +89,7 @@ describe('OverlayList', () => {
     const listOverlays = vi.fn().mockResolvedValueOnce([item('board')]).mockResolvedValue([]);
     const list = new OverlayList(api({ listOverlays }));
     await list.load();
-    await expect(list.remove('board')).resolves.toEqual({ ok: true, value: undefined });
+    await expect(list.remove(mine('board'))).resolves.toEqual({ ok: true, value: undefined });
     expect(list.items.value).toEqual([]);
   });
 
@@ -98,14 +98,14 @@ describe('OverlayList', () => {
     const deleteOverlay = vi.fn().mockRejectedValue(new ApiError(503, 'x', 'unavailable', 'The database is unavailable'));
     const list = new OverlayList(api({ listOverlays, deleteOverlay }));
     await list.load();
-    await expect(list.remove('board')).resolves.toEqual({ ok: false, message: 'The database is unavailable' });
+    await expect(list.remove(mine('board'))).resolves.toEqual({ ok: false, message: 'The database is unavailable' });
     expect(listOverlays).toHaveBeenCalledOnce();
   });
 
   it("updates one overlay's live flag in place from the answer", async () => {
     const list = new OverlayList(api({ listOverlays: vi.fn().mockResolvedValue([item('board'), item('lower')]) }));
     await list.load();
-    await list.setLive('board', false);
+    await list.setLive(mine('board'), false);
     expect(list.items.value.map((o) => [o.slug, o.live, o.updatedAt])).toEqual([
       ['board', false, 9],
       ['lower', true, 1],
@@ -116,7 +116,7 @@ describe('OverlayList', () => {
     const setOverlayLive = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
     const list = new OverlayList(api({ setOverlayLive }));
     await list.load();
-    await expect(list.setLive('board', false)).resolves.toEqual({ ok: false, message: "Couldn't reach the server" });
+    await expect(list.setLive(mine('board'), false)).resolves.toEqual({ ok: false, message: "Couldn't reach the server" });
     expect(list.items.value[0].live).toBe(true);
   });
 });

@@ -55,15 +55,15 @@ export class StyleList {
   }
 
   /** Copies a style, then reloads: the server answers with the copy, not its list entry. */
-  async duplicate(slug: string, copy: { newSlug: string; newName: string }): Promise<Outcome<StyleMeta>> {
-    const outcome = await attempt(() => this.api.duplicateStyle(slug, copy), NOUN);
+  async duplicate(path: string, copy: { newSlug: string; newName: string }): Promise<Outcome<StyleMeta>> {
+    const outcome = await attempt(() => this.api.duplicateStyle(path, copy), NOUN);
     if (outcome.ok) await this.load();
     return outcome;
   }
 
   /** Deletes a style; one an overlay uses is refused, and the server's message names the overlays. */
-  async remove(slug: string): Promise<Outcome<void>> {
-    const outcome = await attempt(() => this.api.deleteStyle(slug), NOUN);
+  async remove(path: string): Promise<Outcome<void>> {
+    const outcome = await attempt(() => this.api.deleteStyle(path), NOUN);
     if (outcome.ok) await this.load();
     return outcome;
   }

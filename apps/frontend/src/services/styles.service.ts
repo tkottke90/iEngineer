@@ -13,7 +13,10 @@ import {
 // for Stream Control's Styles pages (Docs/Specs/stream-control-styles.md).
 
 const BASE = '/api/v1/styles';
-const { bundle: stylePath, file: filePath } = bundlePaths(BASE);
+const { bundle: stylePath, file: filePath, raw: rawPath } = bundlePaths(BASE);
+
+/** Where the editor loads a style's saved file (an image, a font). */
+export const styleFileUrl = rawPath;
 
 export interface NewStyle {
   slug: string;

@@ -22,6 +22,8 @@ export type UserClaims = z.infer<typeof UserClaimsSchema>;
 export const UserDTOSchema = z.object({
   id: z.number(),
   sub: z.string(),
+  /** Names the user in overlay URLs (SHA-256 of the sub, 16 hex characters). */
+  publicId: z.string(),
   displayName: z.string(),
   username: z.string().nullable(),
   email: z.email().nullable(),
@@ -45,6 +47,7 @@ export function toUserDTO(user: User, claims: UserClaims): UserDTO {
   return {
     id: user.id,
     sub: claims.sub,
+    publicId: user.publicId,
     // The stored name only covers a token that carries neither name claim.
     displayName: displayNameOf(claims) ?? user.displayName,
     username: claims.preferred_username ?? null,

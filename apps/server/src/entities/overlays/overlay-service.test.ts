@@ -233,11 +233,23 @@ describe('OverlayService', () => {
     it(`should claim unowned items for the user by id and name ${TestTypes.ORCHESTRATION}`, async () => {
       const service = create();
       const claim = stub(service.store, 'claim').resolves(2);
+      const user = { id: 3, displayName: 'Ana', publicId: 'a000000000000003', groups: ['crew'] };
 
-      const claimed = await service.claimFor({ id: 3, displayName: 'Ana' });
+      const claimed = await service.claimFor(user);
 
       expect(claimed).to.equal(2);
-      assert.calledOnceWithExactly(claim, { id: 3, displayName: 'Ana' });
+      assert.calledOnceWithExactly(claim, user);
+    });
+
+    it(`should remember the user's groups snapshot before claiming ${TestTypes.ORCHESTRATION}`, async () => {
+      const service = create();
+      const note = stub(service.store, 'noteUser');
+      const claim = stub(service.store, 'claim').resolves(0);
+
+      await service.claimFor({ id: 3, displayName: 'Ana', publicId: 'a000000000000003', groups: ['crew'] });
+
+      assert.calledOnceWithExactly(note, { id: 3, displayName: 'Ana', publicId: 'a000000000000003', groups: ['crew'] });
+      assert.callOrder(note, claim);
     });
   });
 

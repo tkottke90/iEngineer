@@ -5,8 +5,11 @@ export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
 const SLUG_MAX = 63;
 
-/** Where OBS loads an overlay: `<origin>/o/<slug>/`. */
-export const overlayUrl = (slug: string) => `${location.origin}/o/${slug}/`;
+/**
+ * An overlay's OBS URL with its key masked, for showing: the app may be on screen during a stream, and the key is the
+ * URL's secret (Docs/Specs/overlay-public-urls.md). Copy URL fetches the real one.
+ */
+export const maskedOverlayUrl = (path: string) => `${location.origin}/o/${path}/••••••/`;
 
 /** The server's size limits for an overlay. */
 export const MAX_WIDTH = 7680;

@@ -152,10 +152,10 @@ describe('metrics', () => {
 });
 
 describe('styleAssetSnippet', () => {
-  const URL = '/o/_styles/team/';
+  const URL = '_style/';
   it.each([
     ['an image into a template', 'logo.svg', 'index.njk', `<img src="${URL}logo.svg" alt="logo">`],
-    ['a PNG into a partial', 'img/bg.png', 'partials/row.html', `<img src="${URL}img/bg.png" alt="bg">`],
+    ['a PNG into a partial in a folder', 'img/bg.png', 'partials/row.html', `<img src="${URL}img/bg.png" alt="bg">`],
     ['a stylesheet into a template', 'fonts.css', 'index.njk', `<link rel="stylesheet" href="${URL}fonts.css">`],
     [
       'a font into a template',
@@ -164,6 +164,8 @@ describe('styleAssetSnippet', () => {
       `<style>@font-face { font-family: "orbitron"; src: url("${URL}fonts/orbitron.woff2") format("woff2"); }</style>`,
     ],
     ['an image into CSS', 'logo.svg', 'style.css', `url("${URL}logo.svg")`],
+    ['an image into CSS one folder down', 'logo.svg', 'css/extra.css', `url("../${URL}logo.svg")`],
+    ['an image into CSS two folders down', 'logo.svg', 'a/b/c.css', `url("../../${URL}logo.svg")`],
     ['a stylesheet into CSS', 'fonts.css', 'style.css', `@import url("${URL}fonts.css");`],
     [
       'a font into CSS',
@@ -172,8 +174,9 @@ describe('styleAssetSnippet', () => {
       `@font-face { font-family: "orbitron"; src: url("${URL}fonts/orbitron.woff2") format("woff2"); }`,
     ],
     ['an image into a script', 'logo.svg', 'script.js', `"${URL}logo.svg"`],
+    ['an image into a script in a folder, which resolves against the page', 'logo.svg', 'js/app.js', `"${URL}logo.svg"`],
     ['a font into JSON', 'fonts/orbitron.woff2', 'data.json', `"${URL}fonts/orbitron.woff2"`],
   ])('%s', (_what, asset, target, snippet) => {
-    expect(styleAssetSnippet('team', asset, target)).toBe(snippet);
+    expect(styleAssetSnippet(asset, target)).toBe(snippet);
   });
 });

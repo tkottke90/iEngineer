@@ -22,11 +22,11 @@ interface StyleAssetsProps {
  * (Docs/Specs/stream-control-style-assets.md). `style.css` is left out: the style injects it already.
  */
 export function StyleAssets({ editor, onInsert, read = getStyle }: StyleAssetsProps) {
-  const slug = editor.settings.value?.styleSlug ?? null;
-  const name = editor.styles.value.find((s) => s.slug === slug)?.name ?? slug;
+  const stylePath = editor.settings.value?.stylePath ?? null;
+  const name = editor.styles.value.find((s) => s.path === stylePath)?.name ?? stylePath;
   const files = useSignal<EditorFile[] | null>(null);
   const error = useSignal<string | null>(null);
-  // The slug a request is for: an answer for a style no longer chosen is dropped.
+  // The style a request is for: an answer for a style no longer chosen is dropped.
   const current = useRef<string | null>(null);
 
   const load = async (from: string) => {
@@ -44,13 +44,13 @@ export function StyleAssets({ editor, onInsert, read = getStyle }: StyleAssetsPr
   };
 
   useEffect(() => {
-    if (slug) void load(slug);
+    if (stylePath) void load(stylePath);
     else current.current = null;
-    // load reads nothing that changes but the slug it is given.
+    // load reads nothing that changes but the path it is given.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug]);
+  }, [stylePath]);
 
-  if (!slug) {
+  if (!stylePath) {
     return (
       <section aria-label="Style files" class="mt-8">
         <p class={NOTE}>No style. Choose one in Settings to use its files here.</p>
@@ -67,14 +67,14 @@ export function StyleAssets({ editor, onInsert, read = getStyle }: StyleAssetsPr
     <section aria-label="Style files" class="mt-8">
       <h3 class="m-0 px-2 pb-1 text-xs font-semibold tracking-widest text-text-muted uppercase">
         Style ·{' '}
-        <a href={styleEditorPath(slug)} class="text-brand-500 hover:underline">
+        <a href={styleEditorPath(stylePath)} class="text-brand-500 hover:underline">
           {name}
         </a>
       </h3>
       {error.value ? (
         <p role="alert" class="m-0 flex items-center gap-3 px-2 py-1.5 text-xs text-danger-500">
           Couldn't read {name}
-          <button type="button" class={KEY} onClick={() => void load(slug)}>
+          <button type="button" class={KEY} onClick={() => void load(stylePath)}>
             Retry
           </button>
         </p>
@@ -85,7 +85,7 @@ export function StyleAssets({ editor, onInsert, read = getStyle }: StyleAssetsPr
       ) : (
         <ul class="m-0 list-none p-0">
           {files.value.map((f) => {
-            const snippet = styleAssetSnippet(slug, f.path, target);
+            const snippet = styleAssetSnippet(f.path, target);
             return (
               <li key={f.path}>
                 <button

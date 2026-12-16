@@ -1,0 +1,855 @@
+[
+  {
+    "id": "dropConstraint.overlay_styles.overlay_styles_slug_key",
+    "label": "Drop constraint \"overlay_styles_slug_key\" on \"overlay_styles\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "overlay_styles_slug_key",
+        "table": "overlay_styles"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"overlay_styles_slug_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "overlay_styles_slug_key",
+          "public",
+          "\"public\".\"overlay_styles\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"overlay_styles_slug_key\" on \"overlay_styles\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop constraint \"overlay_styles_slug_key\"",
+        "sql": "ALTER TABLE \"public\".\"overlay_styles\" DROP CONSTRAINT \"overlay_styles_slug_key\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"overlay_styles_slug_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "overlay_styles_slug_key",
+          "public",
+          "\"public\".\"overlay_styles\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"overlay_styles_slug_key\" on \"overlay_styles\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropConstraint.overlays.overlays_slug_key",
+    "label": "Drop constraint \"overlays_slug_key\" on \"overlays\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "overlays_slug_key",
+        "table": "overlays"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"overlays_slug_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "overlays_slug_key",
+          "public",
+          "\"public\".\"overlays\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"overlays_slug_key\" on \"overlays\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop constraint \"overlays_slug_key\"",
+        "sql": "ALTER TABLE \"public\".\"overlays\" DROP CONSTRAINT \"overlays_slug_key\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"overlays_slug_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "overlays_slug_key",
+          "public",
+          "\"public\".\"overlays\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"overlays_slug_key\" on \"overlays\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.overlay_keys",
+    "label": "Create table \"overlay_keys\"",
+    "summary": "Creates table \"overlay_keys\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "overlay_keys"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"overlay_keys\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_keys\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"overlay_keys\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"overlay_keys\"",
+        "sql": "CREATE TABLE \"public\".\"overlay_keys\" (\n  \"created_at\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  \"id\" BIGSERIAL NOT NULL,\n  \"key\" text NOT NULL,\n  \"overlay_id\" int8 NOT NULL,\n  \"user_id\" int4 NOT NULL,\n  CONSTRAINT \"overlay_keys_pkey\" PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"overlay_keys\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_keys\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"overlay_keys\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.users.groups",
+    "label": "Add column \"groups\" to \"users\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "groups",
+        "table": "users"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"groups\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "groups"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"groups\" on \"users\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"groups\"",
+        "sql": "ALTER TABLE \"public\".\"users\" ADD COLUMN \"groups\" text[] DEFAULT '{}' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"groups\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "groups"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"groups\" on \"users\""
+        }
+      },
+      {
+        "description": "verify column \"groups\" has type \"text[]\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "groups",
+          "text[]"
+        ]
+      },
+      {
+        "description": "verify column \"groups\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "groups",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.users.public_id",
+    "label": "Add column \"public_id\" to \"users\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "public_id",
+        "table": "users"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"public_id\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "public_id"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"public_id\" on \"users\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"public_id\"",
+        "sql": "ALTER TABLE \"public\".\"users\" ADD COLUMN \"public_id\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"public_id\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "public_id"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"public_id\" on \"users\""
+        }
+      },
+      {
+        "description": "verify column \"public_id\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "public_id",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data.users.public_id",
+    "label": "Fill users.public_id from sub",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "public_id",
+        "table": "users"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "set public_id to the first 16 hex characters of SHA-256(sub)",
+        "sql": "UPDATE \"public\".\"users\" SET \"public_id\" = substr(encode(sha256(convert_to(\"sub\", 'UTF8')), 'hex'), 1, 16) WHERE \"public_id\" IS NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify every user has a public_id",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"users\" WHERE \"public_id\" IS NULL) AS \"result\"",
+        "params": []
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.setNotNull.users.public_id",
+    "label": "Set NOT NULL on \"users\".\"public_id\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "public_id",
+        "table": "users"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"public_id\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "public_id"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"public_id\" on \"users\""
+        }
+      },
+      {
+        "description": "ensure no NULL values in \"public_id\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"users\" WHERE \"public_id\" IS NULL) AS \"result\"",
+        "params": [],
+        "meta": {
+          "requiredColumn": {
+            "table": "users",
+            "column": "public_id",
+            "reason": "nullValues"
+          }
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "set NOT NULL on \"public_id\"",
+        "sql": "ALTER TABLE \"public\".\"users\" ALTER COLUMN \"public_id\" SET NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"public_id\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "public_id",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.overlay_keys.overlay_keys_key_key",
+    "label": "Add unique constraint on \"overlay_keys\" (key)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "overlay_keys_key_key",
+        "table": "overlay_keys"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"overlay_keys_key_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "overlay_keys_key_key",
+          "public",
+          "\"public\".\"overlay_keys\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"overlay_keys_key_key\" on \"overlay_keys\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"overlay_keys_key_key\"",
+        "sql": "ALTER TABLE \"public\".\"overlay_keys\" ADD CONSTRAINT \"overlay_keys_key_key\" UNIQUE (\"key\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"overlay_keys_key_key\" exists on (key)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "overlay_keys_key_key",
+          "public",
+          "\"public\".\"overlay_keys\"",
+          "u",
+          "[\"key\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.overlay_keys.overlay_keys_overlay_user_key",
+    "label": "Add unique constraint on \"overlay_keys\" (overlay_id, user_id)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "overlay_keys_overlay_user_key",
+        "table": "overlay_keys"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"overlay_keys_overlay_user_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "overlay_keys_overlay_user_key",
+          "public",
+          "\"public\".\"overlay_keys\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"overlay_keys_overlay_user_key\" on \"overlay_keys\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"overlay_keys_overlay_user_key\"",
+        "sql": "ALTER TABLE \"public\".\"overlay_keys\" ADD CONSTRAINT \"overlay_keys_overlay_user_key\" UNIQUE (\"overlay_id\", \"user_id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"overlay_keys_overlay_user_key\" exists on (overlay_id, user_id)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "overlay_keys_overlay_user_key",
+          "public",
+          "\"public\".\"overlay_keys\"",
+          "u",
+          "[\"overlay_id\",\"user_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.overlay_styles.overlay_styles_owner_slug_key",
+    "label": "Add unique constraint on \"overlay_styles\" (owner_id, slug)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "overlay_styles_owner_slug_key",
+        "table": "overlay_styles"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"overlay_styles_owner_slug_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "overlay_styles_owner_slug_key",
+          "public",
+          "\"public\".\"overlay_styles\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"overlay_styles_owner_slug_key\" on \"overlay_styles\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"overlay_styles_owner_slug_key\"",
+        "sql": "ALTER TABLE \"public\".\"overlay_styles\" ADD CONSTRAINT \"overlay_styles_owner_slug_key\" UNIQUE (\"owner_id\", \"slug\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"overlay_styles_owner_slug_key\" exists on (owner_id, slug)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "overlay_styles_owner_slug_key",
+          "public",
+          "\"public\".\"overlay_styles\"",
+          "u",
+          "[\"owner_id\",\"slug\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.overlays.overlays_owner_slug_key",
+    "label": "Add unique constraint on \"overlays\" (owner_id, slug)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "overlays_owner_slug_key",
+        "table": "overlays"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"overlays_owner_slug_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "overlays_owner_slug_key",
+          "public",
+          "\"public\".\"overlays\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"overlays_owner_slug_key\" on \"overlays\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"overlays_owner_slug_key\"",
+        "sql": "ALTER TABLE \"public\".\"overlays\" ADD CONSTRAINT \"overlays_owner_slug_key\" UNIQUE (\"owner_id\", \"slug\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"overlays_owner_slug_key\" exists on (owner_id, slug)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "overlays_owner_slug_key",
+          "public",
+          "\"public\".\"overlays\"",
+          "u",
+          "[\"owner_id\",\"slug\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.users.users_groups_elem_not_null_ca5ac2e6",
+    "label": "Add check constraint \"users_groups_elem_not_null_ca5ac2e6\" on \"users\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "users_groups_elem_not_null_ca5ac2e6",
+        "table": "users"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"users_groups_elem_not_null_ca5ac2e6\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "users_groups_elem_not_null_ca5ac2e6",
+          "public",
+          "\"public\".\"users\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"users_groups_elem_not_null_ca5ac2e6\" on \"users\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"users_groups_elem_not_null_ca5ac2e6\"",
+        "sql": "ALTER TABLE \"public\".\"users\" ADD CONSTRAINT \"users_groups_elem_not_null_ca5ac2e6\" CHECK (array_position(\"groups\", NULL) IS NULL)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"users_groups_elem_not_null_ca5ac2e6\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "users_groups_elem_not_null_ca5ac2e6",
+          "public",
+          "\"public\".\"users\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.users.users_public_id_key",
+    "label": "Add unique constraint on \"users\" (public_id)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "users_public_id_key",
+        "table": "users"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"users_public_id_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "users_public_id_key",
+          "public",
+          "\"public\".\"users\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"users_public_id_key\" on \"users\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"users_public_id_key\"",
+        "sql": "ALTER TABLE \"public\".\"users\" ADD CONSTRAINT \"users_public_id_key\" UNIQUE (\"public_id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"users_public_id_key\" exists on (public_id)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "users_public_id_key",
+          "public",
+          "\"public\".\"users\"",
+          "u",
+          "[\"public_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.overlay_keys.overlay_keys_overlay_id_idx_eaa8810d",
+    "label": "Create index \"overlay_keys_overlay_id_idx_eaa8810d\" on \"overlay_keys\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "overlay_keys_overlay_id_idx_eaa8810d",
+        "table": "overlay_keys"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"overlay_keys_overlay_id_idx_eaa8810d\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_keys_overlay_id_idx_eaa8810d\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"overlay_keys_overlay_id_idx_eaa8810d\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"overlay_keys_overlay_id_idx_eaa8810d\"",
+        "sql": "CREATE INDEX \"overlay_keys_overlay_id_idx_eaa8810d\" ON \"public\".\"overlay_keys\" (\"overlay_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"overlay_keys_overlay_id_idx_eaa8810d\" exists on \"overlay_keys\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_keys_overlay_id_idx_eaa8810d\"",
+          "i",
+          "I",
+          "\"public\".\"overlay_keys\"",
+          "btree",
+          "[\"overlay_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.overlay_keys.overlay_keys_user_id_idx_6c952402",
+    "label": "Create index \"overlay_keys_user_id_idx_6c952402\" on \"overlay_keys\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "overlay_keys_user_id_idx_6c952402",
+        "table": "overlay_keys"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"overlay_keys_user_id_idx_6c952402\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_keys_user_id_idx_6c952402\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"overlay_keys_user_id_idx_6c952402\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"overlay_keys_user_id_idx_6c952402\"",
+        "sql": "CREATE INDEX \"overlay_keys_user_id_idx_6c952402\" ON \"public\".\"overlay_keys\" (\"user_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"overlay_keys_user_id_idx_6c952402\" exists on \"overlay_keys\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_keys_user_id_idx_6c952402\"",
+          "i",
+          "I",
+          "\"public\".\"overlay_keys\"",
+          "btree",
+          "[\"user_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.overlay_keys.overlay_keys_overlay_id_fkey",
+    "label": "Add foreign key \"overlay_keys_overlay_id_fkey\" on \"overlay_keys\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "overlay_keys_overlay_id_fkey",
+        "table": "overlay_keys"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"overlay_keys_overlay_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "overlay_keys_overlay_id_fkey",
+          "public",
+          "\"public\".\"overlay_keys\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"overlay_keys_overlay_id_fkey\" on \"overlay_keys\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"overlay_keys_overlay_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"overlay_keys\"\nADD CONSTRAINT \"overlay_keys_overlay_id_fkey\"\nFOREIGN KEY (\"overlay_id\")\nREFERENCES \"public\".\"overlays\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"overlay_keys_overlay_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "overlay_keys_overlay_id_fkey",
+          "public",
+          "\"public\".\"overlay_keys\"",
+          "f",
+          "[\"overlay_id\"]",
+          "\"public\".\"overlays\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.overlay_keys.overlay_keys_user_id_fkey",
+    "label": "Add foreign key \"overlay_keys_user_id_fkey\" on \"overlay_keys\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "overlay_keys_user_id_fkey",
+        "table": "overlay_keys"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"overlay_keys_user_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "overlay_keys_user_id_fkey",
+          "public",
+          "\"public\".\"overlay_keys\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"overlay_keys_user_id_fkey\" on \"overlay_keys\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"overlay_keys_user_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"overlay_keys\"\nADD CONSTRAINT \"overlay_keys_user_id_fkey\"\nFOREIGN KEY (\"user_id\")\nREFERENCES \"public\".\"users\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"overlay_keys_user_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "overlay_keys_user_id_fkey",
+          "public",
+          "\"public\".\"overlay_keys\"",
+          "f",
+          "[\"user_id\"]",
+          "\"public\".\"users\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  }
+]

@@ -18,6 +18,15 @@ describe('isPageRequest', () => {
     expect(isPageRequest(request('/favicon.ico'))).toBe(false);
   });
 
+  it('leaves overlays alone: OBS loads them without a session', () => {
+    expect(isPageRequest(request('/o/c42420ccd3e822c6/wsu-driver-tag/xWM2m8EJunUxNd-pZ4MLuA/'))).toBe(false);
+    expect(isPageRequest(request('/o/_preview/0123456789abcdef/'))).toBe(false);
+  });
+
+  it('still gates an app page whose name starts with o', () => {
+    expect(isPageRequest(request('/overview'))).toBe(true);
+  });
+
   it('leaves requests that do not want HTML alone', () => {
     expect(isPageRequest(request('/', 'application/json'))).toBe(false);
     expect(isPageRequest(request('/', 'text/html', 'POST'))).toBe(false);

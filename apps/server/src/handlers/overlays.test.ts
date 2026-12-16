@@ -32,6 +32,13 @@ const ASSETS = {
   idiomorphEsm: '/*morph*/',
 };
 
+// An overlay's keyed URL (Docs/Specs/overlay-public-urls.md), under the /o mount.
+const OWNER = '0123456789abcdef';
+const KEY = 'K'.repeat(22);
+const PATH = `${OWNER}/demo`;
+const BASE = `/${PATH}/${KEY}`;
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+
 const files = (o: Record<string, string>) =>
   Object.entries(o).map(([path, content]) => ({ path, content: Buffer.from(content) }));
 
@@ -45,12 +52,13 @@ function bundle(live = true, extra: Record<string, string> = {}): OverlayBundle 
     meta: {
       id: 1,
       slug: 'demo',
+      path: PATH,
       name: 'Demo',
       width: null,
       height: null,
       pollMs: 750,
       live,
-      styleSlug: null,
+      stylePath: null,
       createdAt: 0,
       updatedAt: 0,
     },
@@ -68,13 +76,14 @@ function bundle(live = true, extra: Record<string, string> = {}): OverlayBundle 
       ]),
     ),
     grants: grants(),
+    styleId: null,
   };
 }
 
 function style(css = 'b{}'): StyleBundle {
   const fileList = files({ 'style.css': css, 'fonts/brand.woff2': 'wOF2' });
   return {
-    meta: { id: 7, slug: 'team', name: 'Team', createdAt: 0, updatedAt: 0 },
+    meta: { id: 7, slug: 'team', path: `${OWNER}/team`, name: 'Team', createdAt: 0, updatedAt: 0 },
     files: new Map(
       fileList.map((f) => [
         f.path,
@@ -96,7 +105,7 @@ function styled(live = true): OverlayBundle {
   const b = bundle(live, {
     'index.njk': '<!doctype html><html><head><link href="./style.css"></head><body>x</body></html>',
   });
-  b.meta.styleSlug = 'team';
+  b.meta.stylePath = `${OWNER}/team`;
   return b;
 }
 
@@ -130,8 +139,9 @@ function router(
     store: () =>
       ({
         ready: opts.ready ?? true,
-        get: (s: string) => (s === 'demo' ? b : undefined),
-        getStyle: (s: string | null) => (s === 'team' ? st : undefined),
+        get: (p: string) => (p === PATH ? b : undefined),
+        serve: (p: string, k: string) => (p === PATH && k === KEY ? b : null),
+        getStyle: (p: string | null) => (p === `${OWNER}/team` ? st : undefined),
       }) as never,
     renderer: new OverlayRenderer(),
     feed: () => (feed ?? undefined) as unknown as OverlayDataFeed | undefined,
@@ -152,20 +162,20 @@ describe('createOverlayRouter', () => {
 
   describe('redirects', () => {
     it(`should redirect to the trailing-slash URL when the slash is missing ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/demo');
+      const res = await get(router(), `${BASE}`);
 
       expect(res.status).to.equal(301);
-      expect(res.headers.location).to.equal('/o/demo/');
+      expect(res.headers.location).to.equal(`/o${BASE}/`);
     });
 
     it(`should keep the query string when redirecting ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/demo?source=sample');
+      const res = await get(router(), `${BASE}?source=sample`);
 
-      expect(res.headers.location).to.equal('/o/demo/?source=sample');
+      expect(res.headers.location).to.equal(`/o${BASE}/?source=sample`);
     });
 
     it(`should answer 404 for an invalid slug without the slash ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/Bad_Slug');
+      const res = await get(router(), `/${OWNER}/Bad_Slug/${KEY}`);
 
       expect(res.status).to.equal(404);
     });
@@ -173,109 +183,113 @@ describe('createOverlayRouter', () => {
 
   describe('pages', () => {
     it(`should render a live overlay with the context ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/demo/');
+      const res = await get(router(), `${BASE}/`);
 
       expect(res.status).to.equal(200);
       expect(res.body).to.contain('Alex Rivera');
     });
 
     it(`should inject the runtime into a live overlay ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/demo/');
+      const res = await get(router(), `${BASE}/`);
 
-      expect(res.body).to.contain('/o/_runtime.js?base=%2Fo%2Fdemo%2F&amp;poll=750');
+      expect(res.body).to.contain(`/o/_runtime.js?base=${encodeURIComponent(`/o${BASE}/`)}&amp;poll=750`);
     });
 
     it(`should send the CSP with a page ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/demo/');
+      const res = await get(router(), `${BASE}/`);
 
       expect(res.headers['content-security-policy']).to.contain("default-src 'self'");
     });
 
     it(`should send CORS with a page ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/demo/');
+      const res = await get(router(), `${BASE}/`);
 
       expect(res.headers['access-control-allow-origin']).to.equal('*');
     });
 
     it(`should render a non-live overlay without the runtime ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router({ b: bundle(false) }), '/demo/');
+      const res = await get(router({ b: bundle(false) }), `${BASE}/`);
 
       expect(res.body).to.not.contain('_runtime.js');
     });
 
     it(`should point the runtime at the sample feed when rendering ?source=sample ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/demo/?source=sample');
+      const res = await get(router(), `${BASE}/?source=sample`);
 
-      expect(res.body).to.contain('data=%2Fo%2F_data%3Fsource%3Dsample');
+      expect(res.body).to.contain(`data=${encodeURIComponent(`/o${BASE}/_data?source=sample`)}`);
     });
 
     it(`should render ?source=sample with the exposed metrics ${TestTypes.ORCHESTRATION}`, async () => {
       const b = bundle(false, { 'index.njk': '{% if metrics.avg_lap %}has-avg-lap{% endif %}' });
 
-      const res = await get(router({ b, exposed: [AVG_LAP] }), '/demo/?source=sample');
+      const res = await get(router({ b, exposed: [AVG_LAP] }), `${BASE}/?source=sample`);
 
       expect(res.body).to.contain('has-avg-lap');
     });
 
     it(`should render ?source=sample when the pipeline has not started ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router({ feed: null }), '/demo/?source=sample');
+      const res = await get(router({ feed: null }), `${BASE}/?source=sample`);
 
       expect(res.status).to.equal(200);
     });
 
     it(`should answer 404 for an unknown overlay ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/other/');
+      const res = await get(router(), `/${OWNER}/other/${KEY}/`);
 
       expect(res.status).to.equal(404);
     });
 
     it(`should answer 503 while storage is loading ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router({ ready: false }), '/demo/');
+      const res = await get(router({ ready: false }), `${BASE}/`);
 
       expect(res.status).to.equal(503);
       expect(res.body).to.contain('Overlays are loading');
     });
 
     it(`should answer 503 "Server is starting" when there is no feed ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router({ feed: null }), '/demo/');
+      const res = await get(router({ feed: null }), `${BASE}/`);
 
       expect(res.status).to.equal(503);
       expect(res.body).to.contain('Server is starting');
     });
 
     it(`should answer 500 naming the file when the template fails ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router({ b: bundle(true, { 'index.njk': '{{ x | nope }}' }) }), '/demo/');
+      const res = await get(router({ b: bundle(true, { 'index.njk': '{{ x | nope }}' }) }), `${BASE}/`);
 
       expect(res.status).to.equal(500);
       expect(JSON.parse(decodeURIComponent(res.headers['x-overlay-error']))).to.include({ file: 'index.njk' });
     });
 
     it(`should inject the attached style ahead of a live overlay's CSS ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router({ b: styled(true) }), '/demo/');
+      const res = await get(router({ b: styled(true) }), `${BASE}/`);
 
       expect(res.body).to.match(
-        /<head><link rel="stylesheet" href="\/o\/_styles\/team\/style\.css\?v=[0-9a-f]{16}" data-iengineer-style><link href=".\/style.css">/,
+        new RegExp(
+          `<head><link rel="stylesheet" href="${escape(`/o${BASE}/_style/style.css`)}\\?v=[0-9a-f]{16}" data-iengineer-style><link href="./style.css">`,
+        ),
       );
     });
 
     it(`should inject the attached style ahead of a non-live overlay's CSS ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router({ b: styled(false) }), '/demo/');
+      const res = await get(router({ b: styled(false) }), `${BASE}/`);
 
       expect(res.body).to.match(
-        /<head><link rel="stylesheet" href="\/o\/_styles\/team\/style\.css\?v=[0-9a-f]{16}" data-iengineer-style><link href=".\/style.css">/,
+        new RegExp(
+          `<head><link rel="stylesheet" href="${escape(`/o${BASE}/_style/style.css`)}\\?v=[0-9a-f]{16}" data-iengineer-style><link href="./style.css">`,
+        ),
       );
     });
 
     it(`should inject no style when none is attached ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/demo/');
+      const res = await get(router(), `${BASE}/`);
 
       expect(res.body).to.not.contain('data-iengineer-style');
     });
 
     it(`should serve without the style when the attached style is missing ${TestTypes.ORCHESTRATION}`, async () => {
       const b = styled();
-      b.meta.styleSlug = 'gone';
-      const res = await get(router({ b }), '/demo/');
+      b.meta.stylePath = `${OWNER}/gone`;
+      const res = await get(router({ b }), `${BASE}/`);
 
       expect(res.status).to.equal(200);
       expect(res.body).to.not.contain('data-iengineer-style');
@@ -284,7 +298,7 @@ describe('createOverlayRouter', () => {
 
   describe('overlay files', () => {
     it(`should serve a file with its content type ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/demo/style.css');
+      const res = await get(router(), `${BASE}/style.css`);
 
       expect(res.status).to.equal(200);
       expect(res.headers['content-type']).to.equal('text/css; charset=utf-8');
@@ -292,37 +306,37 @@ describe('createOverlayRouter', () => {
     });
 
     it(`should serve a file with its ETag ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/demo/style.css');
+      const res = await get(router(), `${BASE}/style.css`);
 
       expect(res.headers.etag).to.equal('"e-style.css"');
     });
 
     it(`should answer 304 when If-None-Match matches ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/demo/style.css', { 'If-None-Match': '"e-style.css"' });
+      const res = await get(router(), `${BASE}/style.css`, { 'If-None-Match': '"e-style.css"' });
 
       expect(res.status).to.equal(304);
     });
 
     it(`should never serve a raw template ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/demo/index.njk');
+      const res = await get(router(), `${BASE}/index.njk`);
 
       expect(res.status).to.equal(404);
     });
 
     it(`should answer 404 for a missing file ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/demo/missing.css');
+      const res = await get(router(), `${BASE}/missing.css`);
 
       expect(res.status).to.equal(404);
     });
 
     it(`should answer 404 for a path that climbs out of the overlay ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/demo/a/%2E%2E/style.css');
+      const res = await get(router(), `${BASE}/a/%2E%2E/style.css`);
 
       expect(res.status).to.equal(404);
     });
 
     it(`should send CORS with a file ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/demo/style.css');
+      const res = await get(router(), `${BASE}/style.css`);
 
       expect(res.headers['access-control-allow-origin']).to.equal('*');
     });
@@ -355,13 +369,13 @@ describe('createOverlayRouter', () => {
     });
 
     it(`should serve the precompiled templates ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/demo/_template.js');
+      const res = await get(router(), `${BASE}/_template.js`);
 
       expect(res.body).to.contain('nunjucksPrecompiled');
     });
 
     it(`should serve the overlay's version ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/demo/_version');
+      const res = await get(router(), `${BASE}/_version`);
 
       expect((res.body as { rev: string }).rev).to.be.a('string').with.length(16);
     });
@@ -375,7 +389,7 @@ describe('createOverlayRouter', () => {
     });
 
     it(`should render unsaved buffers over the saved overlay ${TestTypes.ORCHESTRATION}`, async () => {
-      const s = previews.put({ slug: 'demo', buffers: { 'index.njk': '<html><body>draft {{ player.name }}</body></html>' } });
+      const s = previews.put({ path: PATH, buffers: { 'index.njk': '<html><body>draft {{ player.name }}</body></html>' } });
 
       const res = await get(router({ previews }), `/_preview/${s.id}/`);
 
@@ -384,7 +398,7 @@ describe('createOverlayRouter', () => {
     });
 
     it(`should point the runtime at the preview's base ${TestTypes.ORCHESTRATION}`, async () => {
-      const s = previews.put({ slug: 'demo', buffers: {} });
+      const s = previews.put({ path: PATH, buffers: {} });
 
       const res = await get(router({ previews }), `/_preview/${s.id}/`);
 
@@ -392,7 +406,7 @@ describe('createOverlayRouter', () => {
     });
 
     it(`should send the CSP with a preview page ${TestTypes.ORCHESTRATION}`, async () => {
-      const s = previews.put({ slug: 'demo', buffers: {} });
+      const s = previews.put({ path: PATH, buffers: {} });
 
       const res = await get(router({ previews }), `/_preview/${s.id}/`);
 
@@ -400,7 +414,7 @@ describe('createOverlayRouter', () => {
     });
 
     it(`should serve the preview's templates precompiled ${TestTypes.ORCHESTRATION}`, async () => {
-      const s = previews.put({ slug: 'demo', buffers: {} });
+      const s = previews.put({ path: PATH, buffers: {} });
 
       const res = await get(router({ previews }), `/_preview/${s.id}/_template.js`);
 
@@ -408,7 +422,7 @@ describe('createOverlayRouter', () => {
     });
 
     it(`should serve a file buffer with a per-revision etag ${TestTypes.ORCHESTRATION}`, async () => {
-      const s = previews.put({ slug: 'demo', buffers: { 'style.css': 'i{}' } });
+      const s = previews.put({ path: PATH, buffers: { 'style.css': 'i{}' } });
 
       const res = await get(router({ previews }), `/_preview/${s.id}/style.css`);
 
@@ -417,7 +431,7 @@ describe('createOverlayRouter', () => {
     });
 
     it(`should serve a saved file that has no buffer ${TestTypes.ORCHESTRATION}`, async () => {
-      const s = previews.put({ slug: 'demo', buffers: {} });
+      const s = previews.put({ path: PATH, buffers: {} });
 
       const res = await get(router({ previews }), `/_preview/${s.id}/style.css`);
 
@@ -425,7 +439,7 @@ describe('createOverlayRouter', () => {
     });
 
     it(`should serve style buffers over the saved style ${TestTypes.ORCHESTRATION}`, async () => {
-      const s = previews.put({ slug: 'demo', buffers: {}, style: { slug: 'team', buffers: { 'style.css': 'draft{}' } } });
+      const s = previews.put({ path: PATH, buffers: {}, style: { path: `${OWNER}/team`, buffers: { 'style.css': 'draft{}' } } });
 
       const res = await get(router({ previews }), `/_preview/${s.id}/_style/style.css`);
 
@@ -433,7 +447,7 @@ describe('createOverlayRouter', () => {
     });
 
     it(`should inject the effective style into a preview page ${TestTypes.ORCHESTRATION}`, async () => {
-      const s = previews.put({ slug: 'demo', buffers: {}, style: { slug: 'team', buffers: {} } });
+      const s = previews.put({ path: PATH, buffers: {}, style: { path: `${OWNER}/team`, buffers: {} } });
 
       const res = await get(router({ previews, b: styled() }), `/_preview/${s.id}/`);
 
@@ -453,7 +467,7 @@ describe('createOverlayRouter', () => {
     });
 
     it(`should answer 404 when the preview's overlay is gone ${TestTypes.ORCHESTRATION}`, async () => {
-      const s = previews.put({ slug: 'deleted', buffers: {} });
+      const s = previews.put({ path: `${OWNER}/deleted`, buffers: {} });
 
       const res = await get(router({ previews }), `/_preview/${s.id}/`);
 
@@ -461,7 +475,7 @@ describe('createOverlayRouter', () => {
     });
 
     it(`should send CORS with a preview file ${TestTypes.ORCHESTRATION}`, async () => {
-      const s = previews.put({ slug: 'demo', buffers: {} });
+      const s = previews.put({ path: PATH, buffers: {} });
 
       const res = await get(router({ previews }), `/_preview/${s.id}/style.css`);
 
@@ -471,57 +485,57 @@ describe('createOverlayRouter', () => {
 
   describe('data feed', () => {
     it(`should answer 200 with the feed body when there is no cursor ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/_data');
+      const res = await get(router(), `${BASE}/_data`);
 
       expect(res.status).to.equal(200);
       expect(res.body).to.equal('{"dataVersion":5}');
     });
 
     it(`should answer 204 when the cursor is current ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/_data?since=5');
+      const res = await get(router(), `${BASE}/_data?since=5`);
 
       expect(res.status).to.equal(204);
     });
 
     it(`should ignore a cursor that is not a number ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/_data?since=abc');
+      const res = await get(router(), `${BASE}/_data?since=abc`);
 
       expect(res.status).to.equal(200);
     });
 
     it(`should send no-store with the feed ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/_data');
+      const res = await get(router(), `${BASE}/_data`);
 
       expect(res.headers['cache-control']).to.equal('no-store');
     });
 
     it(`should send CORS with the feed ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/_data');
+      const res = await get(router(), `${BASE}/_data`);
 
       expect(res.headers['access-control-allow-origin']).to.equal('*');
     });
 
     it(`should answer sample data for ?source=sample ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router({ feed: null }), '/_data?source=sample');
+      const res = await get(router({ feed: null }), `${BASE}/_data?source=sample`);
 
       expect(res.status).to.equal(200);
       expect(JSON.parse(res.body as string)).to.have.keys('dataVersion', 'data');
     });
 
     it(`should give the sample feed a value for each exposed metric ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router({ exposed: [AVG_LAP] }), '/_data?source=sample');
+      const res = await get(router({ exposed: [AVG_LAP] }), `${BASE}/_data?source=sample`);
 
       expect(JSON.parse(res.body as string).data.metrics).to.have.property('avg_lap');
     });
 
     it(`should give the sample feed no metrics when none is exposed ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/_data?source=sample');
+      const res = await get(router(), `${BASE}/_data?source=sample`);
 
       expect(JSON.parse(res.body as string).data.metrics).to.deep.equal({});
     });
 
     it(`should answer 503 when the pipeline has not started ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router({ feed: null }), '/_data');
+      const res = await get(router({ feed: null }), `${BASE}/_data`);
 
       expect(res.status).to.equal(503);
     });
@@ -529,47 +543,124 @@ describe('createOverlayRouter', () => {
 
   describe('style files', () => {
     it(`should serve a style file with its content type ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/_styles/team/style.css');
+      const res = await get(router({ b: styled() }), `${BASE}/_style/style.css`);
 
       expect(res.status).to.equal(200);
       expect(res.headers['content-type']).to.equal('text/css; charset=utf-8');
     });
 
     it(`should send CORS with a style file ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/_styles/team/style.css');
+      const res = await get(router({ b: styled() }), `${BASE}/_style/style.css`);
 
       expect(res.headers['access-control-allow-origin']).to.equal('*');
     });
 
     it(`should answer 304 when a style file's ETag matches ${TestTypes.ORCHESTRATION}`, async () => {
-      const first = await get(router(), '/_styles/team/style.css');
-      const res = await get(router(), '/_styles/team/style.css', { 'If-None-Match': first.headers.etag });
+      const first = await get(router({ b: styled() }), `${BASE}/_style/style.css`);
+      const res = await get(router({ b: styled() }), `${BASE}/_style/style.css`, { 'If-None-Match': first.headers.etag });
 
       expect(res.status).to.equal(304);
     });
 
     it(`should serve a nested style file with its content type ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/_styles/team/fonts/brand.woff2');
+      const res = await get(router({ b: styled() }), `${BASE}/_style/fonts/brand.woff2`);
 
       expect(res.headers['content-type']).to.equal('font/woff2');
     });
 
     it(`should answer 404 for a missing style file ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/_styles/team/missing.css');
+      const res = await get(router({ b: styled() }), `${BASE}/_style/missing.css`);
 
       expect(res.status).to.equal(404);
     });
 
     it(`should answer 404 for an unknown style ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router(), '/_styles/nope/style.css');
+      const res = await get(router(), `${BASE}/_style/style.css`);
 
       expect(res.status).to.equal(404);
     });
 
     it(`should answer 503 for a style file while storage is loading ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router({ ready: false }), '/_styles/team/style.css');
+      const res = await get(router({ ready: false, b: styled() }), `${BASE}/_style/style.css`);
 
       expect(res.status).to.equal(503);
+    });
+  });
+
+  describe('keyed URLs', () => {
+    const notFoundBody = async (url: string) => (await get(router(), url)).body;
+    const OTHER_KEY = 'X'.repeat(22);
+
+    it(`should answer the same 404 page for a wrong key, owner, slug or malformed key ${TestTypes.ORCHESTRATION}`, async () => {
+      const bodies = await Promise.all(
+        [
+          `/${OWNER}/demo/${OTHER_KEY}/`,
+          `/fedcba9876543210/demo/${KEY}/`,
+          `/${OWNER}/other/${KEY}/`,
+          `/${OWNER}/demo/short/`,
+          `/NOTHEX0000000000/demo/${KEY}/`,
+        ].map(notFoundBody),
+      );
+
+      expect(new Set(bodies).size).to.equal(1);
+      expect(bodies[0]).to.contain('Overlay not found');
+    });
+
+    it(`should answer 404 to a wrong key on every sub-route ${TestTypes.ORCHESTRATION}`, async () => {
+      const statuses = await Promise.all(
+        ['_template.js', '_version', '_data', '_style/style.css', 'style.css'].map(
+          async (sub) => (await get(router({ b: styled() }), `/${OWNER}/demo/${OTHER_KEY}/${sub}`)).status,
+        ),
+      );
+
+      expect(statuses).to.deep.equal([404, 404, 404, 404, 404]);
+    });
+
+    it(`should keep the key out of the 404 page ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await notFoundBody(`/${OWNER}/demo/${OTHER_KEY}/`)).to.not.contain(OTHER_KEY);
+    });
+
+    it(`should send no Referer from an overlay page ${TestTypes.ORCHESTRATION}`, async () => {
+      const res = await get(router(), `${BASE}/`);
+
+      expect(res.headers['referrer-policy']).to.equal('no-referrer');
+    });
+
+    it(`should serve the attached style's files under the key ${TestTypes.ORCHESTRATION}`, async () => {
+      const res = await get(router({ b: styled() }), `${BASE}/_style/fonts/brand.woff2`);
+
+      expect(res.status).to.equal(200);
+    });
+
+    it(`should serve the data feed under the key ${TestTypes.ORCHESTRATION}`, async () => {
+      const res = await get(router(), `${BASE}/_data`);
+
+      expect(res.body).to.equal('{"dataVersion":5}');
+    });
+
+    for (const old of ['/demo/', '/_data', '/_styles/team/style.css']) {
+      it(`should no longer serve ${old} ${TestTypes.ORCHESTRATION}`, async () => {
+        const result = await get(router(), old).catch((e: Error) => e);
+
+        expect(result instanceof Error ? result.message : (result as { status: number }).status).to.match(
+          /no route|404/,
+        );
+      });
+    }
+
+    it(`should serve a preview's data feed ${TestTypes.ORCHESTRATION}`, async () => {
+      const previews = new PreviewStore();
+      const s = previews.put({ path: PATH, buffers: {} });
+
+      const res = await get(router({ previews }), `/_preview/${s.id}/_data?source=sample`);
+
+      expect(res.status).to.equal(200);
+    });
+
+    it(`should answer 404 for an unknown preview's data feed ${TestTypes.ORCHESTRATION}`, async () => {
+      const res = await get(router(), '/_preview/0123456789abcdef/_data');
+
+      expect(res.status).to.equal(404);
     });
   });
 });

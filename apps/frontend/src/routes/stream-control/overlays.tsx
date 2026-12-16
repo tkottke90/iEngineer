@@ -6,8 +6,8 @@ import { useLocation } from 'preact-iso';
 import { KEY } from '@/components/camera/camera-controls';
 import { attempt, OverlayList, shown } from '@/models/overlay-list.model';
 import { getOverlay, setOverlayViewers } from '@/services/overlays.service';
-import { copyText } from '@/utilities/clipboard';
-import { freeCopySlug, overlayUrl, sizeLabel, updatedLabel } from './overlays.utils';
+import { freeCopySlug, sizeLabel, updatedLabel } from './overlays.utils';
+import { CopyUrlButton, useCopyOverlayUrl } from './overlay-editor/obs-url';
 import { ConfirmDialog, DANGER_KEY } from '@/components/dialog';
 import { BundleDialog, CardGrid, ListError, SharedBy, ShowFilter, emptyText, useShow } from './bundle-list';
 import { ShareDialog } from './bundle-editor/share-dialog';
@@ -15,7 +15,8 @@ import { StreamControlLayout } from './stream-control';
 
 // Stream Control → Overlays: the overlay cards and their dialogs (Docs/Specs/stream-control-overlay-list.md).
 
-const editorPath = (slug: string) => `/stream-control/overlays/${slug}`;
+// An overlay's editor, by path (`<owner public id>/<slug>`).
+const editorPath = (path: string) => `/stream-control/overlays/${path}`;
 
 type DialogState =
   | { kind: 'create' }
@@ -37,7 +38,8 @@ export function StreamOverlays() {
 
   const sorted = useComputed(() => [...list.items.value].sort((a, b) => a.name.localeCompare(b.name)));
   const visible = shown(sorted.value, show);
-  const taken = useComputed(() => new Set(list.items.value.map((o) => o.slug)));
+  // Slugs are unique per owner: a copy is the caller's, so only their own slugs are taken.
+  const taken = useComputed(() => new Set(list.items.value.filter((o) => o.access === 'owner').map((o) => o.slug)));
   const status = list.status.value;
   const open = dialog.value;
   const close = () => {
@@ -55,7 +57,7 @@ export function StreamOverlays() {
           <CardGrid label="Overlays" newLabel="New overlay" onNew={() => (dialog.value = { kind: 'create' })}>
             {visible.map((overlay) => (
               <OverlayCard
-                key={overlay.slug}
+                key={overlay.path}
                 overlay={overlay}
                 list={list}
                 onDuplicate={() =>
@@ -84,7 +86,7 @@ export function StreamOverlays() {
           onClose={close}
           onSubmit={async (v) => {
             const outcome = await list.create({ slug: v.slug, name: v.name, width: v.width, height: v.height });
-            if (outcome.ok) route(editorPath(outcome.value.slug));
+            if (outcome.ok) route(editorPath(outcome.value.path));
             return outcome;
           }}
         />
@@ -98,8 +100,8 @@ export function StreamOverlays() {
           initial={{ name: `${open.overlay.name} (copy)`, slug: freeCopySlug(open.overlay.slug, taken.peek()) }}
           onClose={close}
           onSubmit={async (v) => {
-            const outcome = await list.duplicate(open.overlay.slug, { newSlug: v.slug, newName: v.name });
-            if (outcome.ok && open.thenOpen) route(editorPath(outcome.value.slug));
+            const outcome = await list.duplicate(open.overlay.path, { newSlug: v.slug, newName: v.name });
+            if (outcome.ok && open.thenOpen) route(editorPath(outcome.value.path));
             else if (outcome.ok) close();
             return outcome;
           }}
@@ -108,8 +110,8 @@ export function StreamOverlays() {
       {open?.kind === 'share' && (
         <ShareDialog
           name={open.overlay.name}
-          current={async () => (await getOverlay(open.overlay.slug)).meta.viewers ?? { users: [], groups: [] }}
-          save={(viewers) => attempt(() => setOverlayViewers(open.overlay.slug, viewers))}
+          current={async () => (await getOverlay(open.overlay.path)).meta.viewers ?? { users: [], groups: [] }}
+          save={(viewers) => attempt(() => setOverlayViewers(open.overlay.path, viewers))}
           onClose={close}
         />
       )}
@@ -120,7 +122,7 @@ export function StreamOverlays() {
           pendingLabel="Deleting…"
           onClose={close}
           onConfirm={async () => {
-            const outcome = await list.remove(open.overlay.slug);
+            const outcome = await list.remove(open.overlay.path);
             if (outcome.ok) close();
             return outcome;
           }}
@@ -145,19 +147,15 @@ function OverlayCard({ overlay, list, onDuplicate, onDelete, onShare }: OverlayC
   const owner = overlay.access === 'owner';
   const livePending = useSignal(false);
   const problem = useSignal<string | null>(null);
-  const copied = useSignal(false);
   const liveInput = useRef<ThemeInput>(null);
-  const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(copiedTimer.current), []);
-
-  const url = overlayUrl(overlay.slug);
+  const copy = useCopyOverlayUrl(overlay.path);
   const details = [sizeLabel(overlay.width, overlay.height), overlay.styleName ?? 'No style'];
   const files = `${overlay.files} ${overlay.files === 1 ? 'file' : 'files'}`;
 
   return (
     <li class="ht-plate flex flex-col gap-3" aria-label={overlay.name}>
       <div class="min-w-0">
-        <a href={editorPath(overlay.slug)} class="block truncate font-semibold text-text hover:text-brand-500">
+        <a href={editorPath(overlay.path)} class="block truncate font-semibold text-text hover:text-brand-500">
           {overlay.name}
         </a>
         <span class="block truncate text-xs text-text-muted">{overlay.slug}</span>
@@ -181,7 +179,7 @@ function OverlayCard({ overlay, list, onDuplicate, onDelete, onShare }: OverlayC
                 livePending.value = true;
                 problem.value = null;
               });
-              const outcome = await list.setLive(overlay.slug, on);
+              const outcome = await list.setLive(overlay.path, on);
               batch(() => {
                 livePending.value = false;
                 if (!outcome.ok) problem.value = outcome.message;
@@ -193,31 +191,13 @@ function OverlayCard({ overlay, list, onDuplicate, onDelete, onShare }: OverlayC
           Live
         </label>
       )}
-      {problem.value && (
+      {(problem.value ?? copy.problem.value) && (
         <p role="alert" class="m-0 text-xs break-all text-danger-500">
-          {problem}
+          {problem.value ?? copy.problem.value}
         </p>
       )}
       <div class="mt-auto flex flex-wrap gap-2">
-        <button
-          type="button"
-          class={KEY}
-          onClick={async () => {
-            const ok = await copyText(url);
-            clearTimeout(copiedTimer.current);
-            batch(() => {
-              copied.value = ok;
-              problem.value = ok ? null : `Copy failed. The URL is ${url}`;
-            });
-            if (ok) {
-              copiedTimer.current = setTimeout(() => {
-                copied.value = false;
-              }, 2_000);
-            }
-          }}
-        >
-          {copied.value ? 'Copied' : 'Copy URL'}
-        </button>
+        <CopyUrlButton copy={copy} />
         <button type="button" class={KEY} onClick={onDuplicate}>
           {owner ? 'Duplicate' : 'Make a copy'}
         </button>

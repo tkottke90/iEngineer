@@ -20,8 +20,8 @@ import {
 import { servedFromPreview, type PreviewInput } from '../entities/overlays/previews.js';
 import { isRenderError, type RenderErrorInfo } from '../entities/overlays/render.js';
 import { sampleContext } from '../entities/overlays/sample.js';
-import { pathFrom } from './overlays.js';
-import { uploadHandlers } from './overlay-upload.js';
+import { pathFrom, serveData, serveFile } from './overlays.js';
+import { itemPath, uploadHandlers } from './overlay-upload.js';
 
 // The hub's overlay and style editor actions and loaders (apps/hub-server/src/pages/{overlays,styles}/*.server.ts) and
 // upload endpoints as REST routes (Docs/Specs/server-overlays-editor.md). Signed-in users only, each item to its owner
@@ -49,7 +49,7 @@ const SettingsBody = z.object({
   height: nullableInt.optional(),
   pollMs: z.number().int().optional(),
   live: z.boolean().optional(),
-  styleSlug: z.string().nullable().optional()
+  stylePath: z.string().nullable().optional()
 });
 const CreateStyleBody = z.object({ slug: z.string(), name: z.string() });
 const StylePatchBody = z.object({ slug: z.string().optional(), name: z.string().optional() });
@@ -77,25 +77,24 @@ export function parseBody<T extends z.ZodType>(schema: T, req: Request): z.outpu
 }
 
 const storeOf = (req: Request): OverlayStore => req.app.overlays.requireStore();
-const slugOf = (req: Request): string => String(req.params.slug);
 
 type Kind = 'overlay' | 'style';
 
 // requireUser runs first, so a request without a user only reaches here in a misconfigured router; it sees nothing.
 const callerOf = (req: Request): Caller => ({ id: req.user?.id ?? Number.NaN, groups: req.user?.groups ?? [] });
-const ownerOf = (req: Request) => ({ id: req.user!.id, displayName: req.user!.displayName });
-const grantsFor = (store: OverlayStore, kind: Kind, slug: string): Grants =>
-  kind === 'overlay' ? store.grantsOf(slug) : store.styleGrantsOf(slug);
+const ownerOf = (req: Request) => ({ id: req.user!.id, displayName: req.user!.displayName, publicId: req.user!.publicId });
+const grantsFor = (store: OverlayStore, kind: Kind, path: string): Grants =>
+  kind === 'overlay' ? store.grantsOf(path) : store.styleGrantsOf(path);
 
 /**
- * Lets the request through with at least `level` on the `:slug` overlay or style. No access is a 404, as for a slug
- * that does not exist, so a route never tells a caller what exists; a viewer on an owner's route is a 403.
+ * Lets the request through with at least `level` on the `:owner/:slug` overlay or style. No access is a 404, as for
+ * a path that does not exist, so a route never tells a caller what exists; a viewer on an owner's route is a 403.
  */
 function can(kind: Kind, level: 'viewer' | 'owner'): RequestHandler {
   return (req, _res, next) => {
-    const slug = slugOf(req);
-    const access = accessOf(callerOf(req), grantsFor(storeOf(req), kind, slug));
-    if (!access) throw notFound(kind, slug);
+    const path = itemPath(req);
+    const access = accessOf(callerOf(req), grantsFor(storeOf(req), kind, path));
+    if (!access) throw notFound(kind, path);
     if (level === 'owner' && access !== 'owner') {
       throw new OverlayError('forbidden', `Only the ${kind}'s owner can change it`);
     }
@@ -118,42 +117,52 @@ function checkViewers(req: Request, grants: Grants, body: z.output<typeof Viewer
 
 /** The file operations an editor router serves, for overlays or for styles. */
 interface FileOps {
-  list(store: OverlayStore, slug: string): EditorFile[];
+  list(store: OverlayStore, item: string): EditorFile[];
   /** `expectedEtag`: null = must not exist yet, undefined = no guard (uploads, `force`). */
-  save(store: OverlayStore, slug: string, path: string, content: Buffer, expectedEtag?: string | null): Promise<OverlayFile>;
-  rename(store: OverlayStore, slug: string, from: string, to: string): Promise<void>;
-  remove(store: OverlayStore, slug: string, path: string): Promise<void>;
+  save(store: OverlayStore, item: string, path: string, content: Buffer, expectedEtag?: string | null): Promise<OverlayFile>;
+  rename(store: OverlayStore, item: string, from: string, to: string): Promise<void>;
+  remove(store: OverlayStore, item: string, path: string): Promise<void>;
+  /** A saved file, for the editor's own views (images, fonts). */
+  file(store: OverlayStore, item: string, path: string): OverlayFile | undefined;
 }
 
-/** `/:slug/files…`: list (viewers), save (etag-guarded), rename, delete and upload (the owner). */
+/**
+ * `/:owner/:slug/files…`: list (viewers), save (etag-guarded), rename, delete and upload (the owner); `raw/<path>`, a
+ * saved file's bytes for the editor (viewers), so the editor never needs an OBS URL.
+ */
 function fileRoutes(router: Router, kind: Kind, ops: FileOps, upload: RequestHandler): void {
-  router.get('/:slug/files', can(kind, 'viewer'), (req, res) => {
-    res.json(ops.list(storeOf(req), slugOf(req)));
+  router.get('/:owner/:slug/files', can(kind, 'viewer'), (req, res) => {
+    res.json(ops.list(storeOf(req), itemPath(req)));
+  });
+
+  router.get('/:owner/:slug/raw/*path', can(kind, 'viewer'), (req, res) => {
+    const store = storeOf(req);
+    serveFile(req, res, (p) => ops.file(store, itemPath(req), p), pathFrom(req.params.path));
   });
 
   // Checked before the upload is parsed, so a refused upload is never read.
-  router.post('/:slug/files', can(kind, 'owner'), ...uploadHandlers(upload, ops.save));
+  router.post('/:owner/:slug/files', can(kind, 'owner'), ...uploadHandlers(upload, ops.save));
 
-  router.put('/:slug/files/*path', can(kind, 'owner'), async (req, res) => {
+  router.put('/:owner/:slug/files/*path', can(kind, 'owner'), async (req, res) => {
     const store = storeOf(req);
     const body = parseBody(SaveBody, req);
-    const slug = slugOf(req);
+    const item = itemPath(req);
     const path = pathFrom(req.params.path);
-    await ops.save(store, slug, path, Buffer.from(body.content), body.force ? undefined : body.expectedEtag);
-    res.json(ops.list(store, slug).find((f) => f.path === path));
+    await ops.save(store, item, path, Buffer.from(body.content), body.force ? undefined : body.expectedEtag);
+    res.json(ops.list(store, item).find((f) => f.path === path));
   });
 
-  router.patch('/:slug/files/*path', can(kind, 'owner'), async (req, res) => {
+  router.patch('/:owner/:slug/files/*path', can(kind, 'owner'), async (req, res) => {
     const store = storeOf(req);
     const { to } = parseBody(RenameBody, req);
-    await ops.rename(store, slugOf(req), pathFrom(req.params.path), to);
-    res.json(ops.list(store, slugOf(req)));
+    await ops.rename(store, itemPath(req), pathFrom(req.params.path), to);
+    res.json(ops.list(store, itemPath(req)));
   });
 
-  router.delete('/:slug/files/*path', can(kind, 'owner'), async (req, res) => {
+  router.delete('/:owner/:slug/files/*path', can(kind, 'owner'), async (req, res) => {
     const store = storeOf(req);
-    await ops.remove(store, slugOf(req), pathFrom(req.params.path));
-    res.json(ops.list(store, slugOf(req)));
+    await ops.remove(store, itemPath(req), pathFrom(req.params.path));
+    res.json(ops.list(store, itemPath(req)));
   });
 }
 
@@ -163,8 +172,8 @@ function fileRoutes(router: Router, kind: Kind, ops: FileOps, upload: RequestHan
  */
 async function preview(req: Request, input: PreviewInput, previewId?: string): Promise<PreviewResult> {
   const store = storeOf(req);
-  const bundle = store.require(input.slug);
-  const style = input.style ? store.requireStyle(input.style.slug) : undefined;
+  const bundle = store.require(input.path);
+  const style = input.style ? store.requireStyle(input.style.path) : undefined;
   const session = req.app.overlays.previews.put(input, previewId);
   let error: RenderErrorInfo | null = null;
   try {
@@ -184,11 +193,17 @@ export function createOverlayEditorRouter({ requireUser, upload }: EditorRouterD
   const router = Router();
   router.use(requireUser);
 
-  const owned = (store: OverlayStore, slug: string, req: Request) =>
-    withOwnership(store.require(slug).meta, store.grantsOf(slug), callerOf(req));
+  const owned = (store: OverlayStore, path: string, req: Request) =>
+    withOwnership(store.require(path).meta, store.grantsOf(path), callerOf(req));
+  const url = (path: string, key: string) => ({ path: `/o/${path}/${key}/` });
 
   router.get('/', (req, res) => {
     res.json({ overlays: overlayListItems(storeOf(req), callerOf(req)) });
+  });
+
+  // The data overlays render from, for the editor's Fields and Metrics panels. `_` never starts a public id.
+  router.get('/_data', (req, res) => {
+    serveData(req, res, req.app.overlays.feed, () => req.app.overlays.metrics.exposed());
   });
 
   router.post('/', async (req, res) => {
@@ -201,56 +216,68 @@ export function createOverlayEditorRouter({ requireUser, upload }: EditorRouterD
       height: body.height ?? null,
       owner: ownerOf(req)
     });
-    res.status(201).json(owned(store, meta.slug, req));
+    res.status(201).json(owned(store, meta.path, req));
   });
 
-  router.get('/:slug', can('overlay', 'viewer'), (req, res) => {
+  router.get('/:owner/:slug', can('overlay', 'viewer'), (req, res) => {
     const store = storeOf(req);
-    const slug = slugOf(req);
-    const meta = owned(store, slug, req);
+    const path = itemPath(req);
+    const meta = owned(store, path, req);
     const data: EditorData = {
       meta,
-      files: editorFiles(store, slug),
-      styles: styleOptions(store, callerOf(req), meta.styleSlug)
+      files: editorFiles(store, path),
+      styles: styleOptions(store, callerOf(req), meta.stylePath)
     };
     res.json(data);
   });
 
-  router.patch('/:slug', can('overlay', 'owner'), async (req, res) => {
+  router.patch('/:owner/:slug', can('overlay', 'owner'), async (req, res) => {
     const store = storeOf(req);
-    const slug = slugOf(req);
+    const path = itemPath(req);
     const patch = parseBody(SettingsBody, req);
     // Attaching a style needs access to it; keeping the attached one does not.
-    const style = patch.styleSlug;
-    if (style && style !== store.require(slug).meta.styleSlug) {
+    const style = patch.stylePath;
+    if (style && style !== store.require(path).meta.stylePath) {
       const grants = store.getStyle(style)?.grants;
       if (!grants || !accessOf(callerOf(req), grants)) {
         throw new OverlayError('invalid', `Style "${style}" does not exist`);
       }
     }
-    const meta = await store.updateSettings(slug, patch);
-    res.json(owned(store, meta.slug, req));
+    const meta = await store.updateSettings(path, patch);
+    res.json(owned(store, meta.path, req));
   });
 
-  router.delete('/:slug', can('overlay', 'owner'), async (req, res) => {
-    await storeOf(req).delete(slugOf(req));
+  router.delete('/:owner/:slug', can('overlay', 'owner'), async (req, res) => {
+    await storeOf(req).delete(itemPath(req));
     res.status(204).end();
   });
 
-  router.post('/:slug/duplicate', can('overlay', 'viewer'), async (req, res) => {
+  router.post('/:owner/:slug/duplicate', can('overlay', 'viewer'), async (req, res) => {
     const store = storeOf(req);
     const { newSlug, newName } = parseBody(DuplicateBody, req);
-    const meta = await store.duplicate(slugOf(req), newSlug, newName, ownerOf(req));
-    res.status(201).json(owned(store, meta.slug, req));
+    const meta = await store.duplicate(itemPath(req), newSlug, newName, ownerOf(req));
+    res.status(201).json(owned(store, meta.path, req));
   });
 
-  router.put('/:slug/viewers', can('overlay', 'owner'), async (req, res) => {
+  router.put('/:owner/:slug/viewers', can('overlay', 'owner'), async (req, res) => {
     const store = storeOf(req);
-    const slug = slugOf(req);
+    const path = itemPath(req);
     const body = parseBody(ViewersBody, req);
-    checkViewers(req, store.grantsOf(slug), body);
-    await store.setViewers('overlay', slug, body);
-    res.json(owned(store, slug, req));
+    checkViewers(req, store.grantsOf(path), body);
+    await store.setViewers('overlay', path, body);
+    res.json(owned(store, path, req));
+  });
+
+  // The caller's own OBS URL (Docs/Specs/overlay-public-urls.md): made on first use, the same after.
+  router.put('/:owner/:slug/url', can('overlay', 'viewer'), async (req, res) => {
+    const path = itemPath(req);
+    res.json(url(path, await storeOf(req).ensureKey(path, req.user!.id)));
+  });
+
+  // A new key: the caller's old OBS URL stops working.
+  router.post('/:owner/:slug/url/reset', can('overlay', 'viewer'), async (req, res) => {
+    const path = itemPath(req);
+    res.json(url(path, await storeOf(req).resetKey(path, req.user!.id)));
   });
 
   fileRoutes(
@@ -258,16 +285,17 @@ export function createOverlayEditorRouter({ requireUser, upload }: EditorRouterD
     'overlay',
     {
       list: editorFiles,
-      save: (store, slug, path, content, expectedEtag) => store.saveFile(slug, path, content, expectedEtag),
-      rename: (store, slug, from, to) => store.renameFile(slug, from, to),
-      remove: (store, slug, path) => store.deleteFile(slug, path)
+      save: (store, item, path, content, expectedEtag) => store.saveFile(item, path, content, expectedEtag),
+      rename: (store, item, from, to) => store.renameFile(item, from, to),
+      remove: (store, item, path) => store.deleteFile(item, path),
+      file: (store, item, path) => store.require(item).files.get(path)
     },
     upload
   );
 
-  router.post('/:slug/preview', can('overlay', 'viewer'), async (req, res) => {
+  router.post('/:owner/:slug/preview', can('overlay', 'viewer'), async (req, res) => {
     const body = parseBody(PreviewBody, req);
-    res.json(await preview(req, { slug: slugOf(req), buffers: body.buffers }, body.previewId));
+    res.json(await preview(req, { path: itemPath(req), buffers: body.buffers }, body.previewId));
   });
 
   return router;
@@ -278,8 +306,8 @@ export function createStyleEditorRouter({ requireUser, upload }: EditorRouterDep
   const router = Router();
   router.use(requireUser);
 
-  const owned = (store: OverlayStore, slug: string, req: Request) =>
-    withOwnership(store.requireStyle(slug).meta, store.styleGrantsOf(slug), callerOf(req));
+  const owned = (store: OverlayStore, path: string, req: Request) =>
+    withOwnership(store.requireStyle(path).meta, store.styleGrantsOf(path), callerOf(req));
 
   router.get('/', (req, res) => {
     res.json({ styles: styleListItems(storeOf(req), callerOf(req)) });
@@ -289,47 +317,47 @@ export function createStyleEditorRouter({ requireUser, upload }: EditorRouterDep
     const store = storeOf(req);
     const body = parseBody(CreateStyleBody, req);
     const meta = await store.createStyle({ slug: body.slug, name: body.name, owner: ownerOf(req) });
-    res.status(201).json(owned(store, meta.slug, req));
+    res.status(201).json(owned(store, meta.path, req));
   });
 
-  router.get('/:slug', can('style', 'viewer'), (req, res) => {
+  router.get('/:owner/:slug', can('style', 'viewer'), (req, res) => {
     const store = storeOf(req);
-    const slug = slugOf(req);
+    const path = itemPath(req);
     const data: StyleEditorData = {
-      meta: owned(store, slug, req),
-      files: styleFiles(store, slug),
-      overlays: previewTargets(store, slug, callerOf(req))
+      meta: owned(store, path, req),
+      files: styleFiles(store, path),
+      overlays: previewTargets(store, path, callerOf(req))
     };
     res.json(data);
   });
 
-  router.patch('/:slug', can('style', 'owner'), async (req, res) => {
+  router.patch('/:owner/:slug', can('style', 'owner'), async (req, res) => {
     const store = storeOf(req);
-    const meta = await store.updateStyle(slugOf(req), parseBody(StylePatchBody, req));
-    res.json(owned(store, meta.slug, req));
+    const meta = await store.updateStyle(itemPath(req), parseBody(StylePatchBody, req));
+    res.json(owned(store, meta.path, req));
   });
 
-  router.delete('/:slug', can('style', 'owner'), async (req, res) => {
+  router.delete('/:owner/:slug', can('style', 'owner'), async (req, res) => {
     const store = storeOf(req);
     const caller = callerOf(req);
-    await store.deleteStyle(slugOf(req), (overlay) => accessOf(caller, overlay.grants) !== null);
+    await store.deleteStyle(itemPath(req), (overlay) => accessOf(caller, overlay.grants) !== null);
     res.status(204).end();
   });
 
-  router.post('/:slug/duplicate', can('style', 'viewer'), async (req, res) => {
+  router.post('/:owner/:slug/duplicate', can('style', 'viewer'), async (req, res) => {
     const store = storeOf(req);
     const { newSlug, newName } = parseBody(DuplicateBody, req);
-    const meta = await store.duplicateStyle(slugOf(req), newSlug, newName, ownerOf(req));
-    res.status(201).json(owned(store, meta.slug, req));
+    const meta = await store.duplicateStyle(itemPath(req), newSlug, newName, ownerOf(req));
+    res.status(201).json(owned(store, meta.path, req));
   });
 
-  router.put('/:slug/viewers', can('style', 'owner'), async (req, res) => {
+  router.put('/:owner/:slug/viewers', can('style', 'owner'), async (req, res) => {
     const store = storeOf(req);
-    const slug = slugOf(req);
+    const path = itemPath(req);
     const body = parseBody(ViewersBody, req);
-    checkViewers(req, store.styleGrantsOf(slug), body);
-    await store.setViewers('style', slug, body);
-    res.json(owned(store, slug, req));
+    checkViewers(req, store.styleGrantsOf(path), body);
+    await store.setViewers('style', path, body);
+    res.json(owned(store, path, req));
   });
 
   fileRoutes(
@@ -337,21 +365,22 @@ export function createStyleEditorRouter({ requireUser, upload }: EditorRouterDep
     'style',
     {
       list: styleFiles,
-      save: (store, slug, path, content, expectedEtag) => store.saveStyleFile(slug, path, content, expectedEtag),
-      rename: (store, slug, from, to) => store.renameStyleFile(slug, from, to),
-      remove: (store, slug, path) => store.deleteStyleFile(slug, path)
+      save: (store, item, path, content, expectedEtag) => store.saveStyleFile(item, path, content, expectedEtag),
+      rename: (store, item, from, to) => store.renameStyleFile(item, from, to),
+      remove: (store, item, path) => store.deleteStyleFile(item, path),
+      file: (store, item, path) => store.requireStyle(item).files.get(path)
     },
     upload
   );
 
   // The style's unsaved buffers on an overlay, in place of that overlay's own style.
-  router.post('/:slug/preview', can('style', 'viewer'), async (req, res) => {
+  router.post('/:owner/:slug/preview', can('style', 'viewer'), async (req, res) => {
     const body = parseBody(StylePreviewBody, req);
     if (!canSeeOverlay(storeOf(req), body.overlay, callerOf(req))) throw notFound('overlay', body.overlay);
     res.json(
       await preview(
         req,
-        { slug: body.overlay, buffers: {}, style: { slug: slugOf(req), buffers: body.buffers } },
+        { path: body.overlay, buffers: {}, style: { path: itemPath(req), buffers: body.buffers } },
         body.previewId
       )
     );

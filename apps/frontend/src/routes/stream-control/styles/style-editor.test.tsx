@@ -8,7 +8,7 @@ import type { EditorHandle } from '@/components/code-editor/code-editor';
 import { ApiError } from '@/services/api';
 import * as service from '@/services/styles.service';
 import { StyleEditorPage } from './style-editor';
-import { OWNED, SHARED } from '@/testing/ownership';
+import { OWNED, SHARED, mine } from '@/testing/ownership';
 
 vi.mock('@/services/styles.service', () => ({
   listStyles: vi.fn(),
@@ -22,10 +22,11 @@ vi.mock('@/services/styles.service', () => ({
   deleteStyleFile: vi.fn(),
   uploadStyleFiles: vi.fn(),
   setStyleViewers: vi.fn(),
+  styleFileUrl: (path: string, file: string) => `/api/v1/styles/${path}/raw/${file}`,
 }));
-const nav = vi.hoisted(() => ({ route: vi.fn(), params: { slug: 'hex' } as Record<string, string> }));
+const nav = vi.hoisted(() => ({ route: vi.fn(), params: { owner: '0000000000000001', slug: 'hex' } as Record<string, string> }));
 vi.mock('preact-iso', () => ({
-  useLocation: () => ({ route: nav.route, path: '/stream-control/styles/hex', query: {} }),
+  useLocation: () => ({ route: nav.route, path: '/stream-control/styles/0000000000000001/hex', query: {} }),
   useRoute: () => ({ params: nav.params, path: '', query: {} }),
 }));
 vi.mock('@/components/layout/app-layout', () => ({
@@ -73,15 +74,16 @@ function file(path: string, content: string | null = `/* ${path} */`): EditorFil
 }
 
 function meta(over: Partial<StyleMeta> = {}): StyleMeta {
-  return { id: 1, slug: 'hex', name: 'Hexagon', createdAt: 1, updatedAt: 1, ...OWNED, ...over };
+  const m = { id: 1, slug: 'hex', name: 'Hexagon', createdAt: 1, updatedAt: 1, ...OWNED, ...over };
+  return { ...m, path: over.path ?? mine(m.slug) };
 }
 
 const DATA: StyleEditorData = {
   meta: meta(),
   files: [file('logo.svg', '<svg xmlns="http://www.w3.org/2000/svg"></svg>'), file('style.css', 'body {}'), file('bg.png', null)],
   overlays: [
-    { slug: 'board', name: 'Standings tower', width: 400, height: 900, attached: true },
-    { slug: 'lower', name: 'Lower third', width: null, height: null, attached: false },
+    { path: mine('board'), name: 'Standings tower', width: 400, height: 900, attached: true },
+    { path: mine('lower'), name: 'Lower third', width: null, height: null, attached: false },
   ],
 };
 
@@ -92,7 +94,7 @@ describe('StyleEditorPage', () => {
     host = document.createElement('div');
     document.body.append(host);
     vi.resetAllMocks();
-    nav.params = { slug: 'hex' };
+    nav.params = { owner: '0000000000000001', slug: 'hex' };
     api.getStyle.mockResolvedValue(DATA);
     api.saveStyleFile.mockImplementation(async (_slug, path, save) => ({ ...file(path, save.content), etag: 'e2' }));
     api.updateStyle.mockImplementation(async (_slug, patch) => meta(patch as Partial<StyleMeta>));
@@ -177,7 +179,7 @@ describe('StyleEditorPage', () => {
       expect(setting('name').value).toBe('Hexagon');
       expect(setting('slug').value).toBe('hex');
       const used = [...host.querySelectorAll('section[aria-label="Settings"] a')].map((a) => [a.textContent, a.getAttribute('href')]);
-      expect(used).toEqual([['Standings tower', '/stream-control/overlays/board']]);
+      expect(used).toEqual([['Standings tower', `/stream-control/overlays/${mine('board')}`]]);
     });
 
     it('saves a new slug and moves to its address', async () => {
@@ -185,8 +187,8 @@ describe('StyleEditorPage', () => {
       await type(setting('slug'), 'hexagon');
       expect(saveStatus()).toBe('1 unsaved change');
       await press(button(header(), 'Save'));
-      expect(api.updateStyle).toHaveBeenCalledWith('hex', { slug: 'hexagon' });
-      expect(nav.route).toHaveBeenCalledWith('/stream-control/styles/hexagon', true);
+      expect(api.updateStyle).toHaveBeenCalledWith(mine('hex'), { slug: 'hexagon' });
+      expect(nav.route).toHaveBeenCalledWith(`/stream-control/styles/${mine('hexagon')}`, true);
     });
 
     it('says why the settings cannot be saved', async () => {
@@ -202,7 +204,7 @@ describe('StyleEditorPage', () => {
       await type(code(), 'body { color: red }');
       expect(saveStatus()).toBe('1 unsaved change');
       await press(button(header(), 'Save'));
-      expect(api.saveStyleFile).toHaveBeenCalledWith('hex', 'style.css', { content: 'body { color: red }', expectedEtag: 'e-style.css' });
+      expect(api.saveStyleFile).toHaveBeenCalledWith(mine('hex'), 'style.css', { content: 'body { color: red }', expectedEtag: 'e-style.css' });
       expect(saveStatus()).toBe('Saved');
     });
 
@@ -225,7 +227,7 @@ describe('StyleEditorPage', () => {
     it('shows an image from the style URL', async () => {
       await mount();
       await open('bg.png');
-      expect(host.querySelector('img[alt="bg.png"]')?.getAttribute('src')).toBe('/o/_styles/hex/bg.png');
+      expect(host.querySelector('img[alt="bg.png"]')?.getAttribute('src')).toBe(`/api/v1/styles/${mine('hex')}/raw/bg.png`);
     });
   });
 
@@ -249,7 +251,7 @@ describe('StyleEditorPage', () => {
       await mount();
       await open('bg.png');
       await press(button(view(), 'Preview'));
-      expect(preview()?.getAttribute('src')).toBe('/o/_styles/hex/bg.png');
+      expect(preview()?.getAttribute('src')).toBe(`/api/v1/styles/${mine('hex')}/raw/bg.png`);
     });
 
     it('returns to the editor when a CSS file is opened', async () => {
@@ -280,8 +282,8 @@ describe('StyleEditorPage', () => {
       await press(button(host.querySelector('section[aria-label="Shared with you"]')!, 'Make a copy'));
       await act(async () => dialog()!.querySelector('form')!.requestSubmit());
       await settle();
-      expect(api.duplicateStyle).toHaveBeenCalledWith('hex', { newSlug: 'hex-copy', newName: 'Hexagon (copy)' });
-      expect(nav.route).toHaveBeenCalledWith('/stream-control/styles/hex-copy');
+      expect(api.duplicateStyle).toHaveBeenCalledWith(mine('hex'), { newSlug: 'hex-copy', newName: 'Hexagon (copy)' });
+      expect(nav.route).toHaveBeenCalledWith(`/stream-control/styles/${mine('hex-copy')}`);
     });
 
     it('gives the owner Share beside Save', async () => {

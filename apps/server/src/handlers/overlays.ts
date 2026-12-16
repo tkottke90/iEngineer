@@ -12,13 +12,14 @@ import { sampleContext } from '../entities/overlays/sample.js';
 import type { ExposedMetric } from '../entities/overlays/metrics/types.js';
 import {
   PREVIEW_ID_RE,
-  effectiveStyleSlug,
+  effectiveStylePath,
   servedFromPreview,
   type PreviewStore
 } from '../entities/overlays/previews.js';
 
 // The hub's overlay routes (apps/hub-server/src/overlays/routes.ts, and /o/_data from its api.ts) on an Express router
-// (Docs/Specs/server-overlays-serving.md), plus the editor's previews (Docs/Specs/server-overlays-editor.md).
+// (Docs/Specs/server-overlays-serving.md), plus the editor's previews (Docs/Specs/server-overlays-editor.md). An
+// overlay is served only at its keyed URL, /o/<owner public id>/<slug>/<key>/ (Docs/Specs/overlay-public-urls.md).
 
 export interface ServedFile {
   content: Buffer;
@@ -83,7 +84,7 @@ const hashFiles = (h: ReturnType<typeof createHash>, files: Map<string, { path: 
 
 /** Content version of a style: changes whenever any of its files changes. */
 export function styleRev(style: StyleBundle): string {
-  const h = createHash('sha256').update(style.meta.slug);
+  const h = createHash('sha256').update(style.meta.path);
   hashFiles(h, style.files);
   return h.digest('hex').slice(0, 16);
 }
@@ -96,14 +97,16 @@ export function bundleRev(b: OverlayBundle, style?: StyleBundle): string {
   return h.digest('hex').slice(0, 16);
 }
 
-export function servedFromBundle(b: OverlayBundle, style?: StyleBundle): ServedOverlay {
+/** An overlay at its keyed URL: everything it loads, its style's files included, sits under that URL. */
+export function servedFromBundle(b: OverlayBundle, key: string, style?: StyleBundle): ServedOverlay {
+  const base = `/o/${b.meta.path}/${key}/`;
   return {
-    base: `/o/${b.meta.slug}/`,
+    base,
     pollMs: b.meta.pollMs,
     live: b.meta.live,
     rev: bundleRev(b, style),
     source: sourceFrom(b.files.values()),
-    styleHref: style ? `/o/_styles/${style.meta.slug}/style.css?v=${styleRev(style)}` : null,
+    styleHref: style ? `${base}_style/style.css?v=${styleRev(style)}` : null,
     file: (path) => b.files.get(path),
     styleFile: (path) => style?.files.get(path)
   };
@@ -119,6 +122,35 @@ function errorPage(title: string, detail: string): string {
 }
 
 const notFound = (res: Response) => void res.status(404).type('text/plain').send('Not found');
+
+/** A user's public id, as overlay URLs carry it. */
+export const PUBLIC_ID_RE = /^[0-9a-f]{16}$/;
+/** An OBS URL key: 22 base64url characters. */
+export const KEY_RE = /^[A-Za-z0-9_-]{22}$/;
+
+/**
+ * The data feed for the polling runtime (and the editor's reference panels). 204 = unchanged since `since`;
+ * `?source=sample` reads sample data.
+ */
+export function serveData(
+  req: Request,
+  res: Response,
+  feed: OverlayDataFeed | undefined,
+  exposedMetrics: () => readonly ExposedMetric[]
+): void {
+  res.set('Cache-Control', 'no-store');
+  const sinceRaw = req.query.since;
+  const since = typeof sinceRaw === 'string' && /^\d+$/.test(sinceRaw) ? Number(sinceRaw) : null;
+  let out;
+  if (req.query.source === 'sample') {
+    out = readSample(since, Date.now(), exposedMetrics());
+  } else {
+    if (!feed) return void res.status(503).json({ error: 'pipeline not started' });
+    out = feed.read(since);
+  }
+  if (out.body === null) return void res.status(204).end();
+  res.status(200).type('application/json; charset=utf-8').send(out.body);
+}
 
 /** Joins and decodes an Express 5 wildcard (an array of segments); '' when it does not decode. */
 export function pathFrom(segments: unknown): string {
@@ -149,8 +181,9 @@ export function serveFile(req: Request, res: Response, lookup: (path: string) =>
 }
 
 /**
- * Overlay routes under the fixed `/o/` prefix, public (OBS loads them without credentials) and CORS-open. System routes
- * start with `_`; slugs and file paths cannot, so they never collide. Serving reads only memory.
+ * Overlay routes under the fixed `/o/` prefix, public (OBS loads them without credentials) and CORS-open. An overlay
+ * and everything it loads live under its keyed URL; only the generic runtime code is outside it. System routes start
+ * with `_`, which never starts a public id. Serving reads only memory.
  */
 export function createOverlayRouter(deps: OverlayRouterDeps): Router {
   // Strict: `/o/x` and `/o/x/` differ, and relative URLs inside an overlay depend on the trailing slash.
@@ -158,30 +191,22 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
   const csp = overlayCsp(deps.cspExtra);
   const js = (res: Response, body: string) =>
     void res.status(200).set('Cache-Control', 'no-cache').type('text/javascript; charset=utf-8').send(body);
+  // No Referer: a template may load external resources, and the page's URL holds its key.
   const html = (res: Response, status: number, body: string) =>
-    void res.status(status).set('Content-Security-Policy', csp).type('text/html; charset=utf-8').send(body);
+    void res
+      .status(status)
+      .set('Content-Security-Policy', csp)
+      .set('Referrer-Policy', 'no-referrer')
+      .type('text/html; charset=utf-8')
+      .send(body);
   const loading = (res: Response) => html(res, 503, errorPage('Overlays are loading', 'Overlay storage is not available yet.'));
+  // The same answer whatever failed (owner, slug, key, access), so a URL never tells what exists.
+  const overlayNotFound = (res: Response) =>
+    html(res, 404, errorPage('Overlay not found', 'Copy the overlay\'s URL again from iEngineer.'));
 
   router.use((_req, res, next) => {
     res.set('Access-Control-Allow-Origin', '*');
     next();
-  });
-
-  // Overlay data for the polling runtime. 204 = unchanged since `since`.
-  router.get('/_data', (req, res) => {
-    res.set('Cache-Control', 'no-store');
-    const sinceRaw = req.query.since;
-    const since = typeof sinceRaw === 'string' && /^\d+$/.test(sinceRaw) ? Number(sinceRaw) : null;
-    let out;
-    if (req.query.source === 'sample') {
-      out = readSample(since, Date.now(), deps.exposedMetrics());
-    } else {
-      const feed = deps.feed();
-      if (!feed) return void res.status(503).json({ error: 'pipeline not started' });
-      out = feed.read(since);
-    }
-    if (out.body === null) return void res.status(204).end();
-    res.status(200).type('application/json; charset=utf-8').send(out.body);
   });
 
   router.get('/_runtime.js', (_req, res) => js(res, deps.assets.runtimeJs));
@@ -189,17 +214,17 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
   router.get('/_vendor/nunjucks-slim.min.js', (_req, res) => js(res, deps.assets.nunjucksSlim));
   router.get('/_vendor/idiomorph.js', (_req, res) => js(res, deps.assets.idiomorphEsm));
 
-  // Editor previews: unsaved buffers layered over the saved overlay and style. Before /:slug; `_preview` is never a slug.
+  // Editor previews: unsaved buffers layered over the saved overlay and style. The random id is the capability.
   const resolvePreview = (req: Request, res: Response): ServedOverlay | null => {
     const id = String(req.params.id);
     const session = PREVIEW_ID_RE.test(id) ? deps.previews.get(id) : undefined;
     const store = deps.store();
-    const bundle = session ? store?.get(session.slug) : undefined;
+    const bundle = session ? store?.get(session.path) : undefined;
     if (!session || !bundle) {
       notFound(res);
       return null;
     }
-    return servedFromPreview(session, bundle, store?.getStyle(effectiveStyleSlug(session, bundle)));
+    return servedFromPreview(session, bundle, store?.getStyle(effectiveStylePath(session, bundle)));
   };
 
   router.get('/_preview/:id/', async (req, res) => {
@@ -209,6 +234,9 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
   router.get('/_preview/:id/_template.js', (req, res) => {
     const served = resolvePreview(req, res);
     if (served) precompiled(res, served);
+  });
+  router.get('/_preview/:id/_data', (req, res) => {
+    if (resolvePreview(req, res)) serveData(req, res, deps.feed(), deps.exposedMetrics);
   });
   // Before the catch-all below; overlay paths never start with `_`.
   router.get('/_preview/:id/_style/*path', (req, res) => {
@@ -220,21 +248,13 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
     if (served) serveFile(req, res, served.file, pathFrom(req.params.path));
   });
 
-  // Shared style files. Before /:slug/*; `_styles` is never a slug.
-  router.get('/_styles/:slug/*path', (req, res) => {
-    const slug = String(req.params.slug);
-    if (!SLUG_RE.test(slug)) return notFound(res);
-    const store = deps.store();
-    if (!store?.ready) return loading(res);
-    const style = store.getStyle(slug);
-    if (!style) return notFound(res);
-    serveFile(req, res, (p) => style.files.get(p), pathFrom(req.params.path));
-  });
-
+  /** The overlay a keyed URL may serve: in memory, by `store.serve`. */
   const resolve = (req: Request, res: Response): ServedOverlay | null => {
+    const owner = String(req.params.owner ?? '');
     const slug = String(req.params.slug ?? '');
-    if (!SLUG_RE.test(slug)) {
-      notFound(res);
+    const key = String(req.params.key ?? '');
+    if (!PUBLIC_ID_RE.test(owner) || !SLUG_RE.test(slug) || !KEY_RE.test(key)) {
+      overlayNotFound(res);
       return null;
     }
     const store = deps.store();
@@ -242,27 +262,20 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
       loading(res);
       return null;
     }
-    const bundle = store.get(slug);
+    const bundle = store.serve(`${owner}/${slug}`, key);
     if (!bundle) {
-      notFound(res);
+      overlayNotFound(res);
       return null;
     }
-    const style = store.getStyle(bundle.meta.styleSlug);
-    if (bundle.meta.styleSlug && !style) {
+    const style = store.getStyle(bundle.meta.stylePath);
+    if (bundle.meta.stylePath && !style) {
       deps.logger.warn('Attached overlay style missing; serving without it', {
-        overlay: slug,
-        style: bundle.meta.styleSlug
+        overlay: bundle.meta.path,
+        style: bundle.meta.stylePath
       });
     }
-    return servedFromBundle(bundle, style);
+    return servedFromBundle(bundle, key, style);
   };
-
-  router.get('/:slug', (req, res) => {
-    const slug = String(req.params.slug);
-    if (!SLUG_RE.test(slug)) return notFound(res);
-    const q = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
-    res.redirect(301, `/o/${slug}/${q}`);
-  });
 
   // `?source=sample` renders and polls sample data (previews, and checking an overlay in OBS without a session).
   const renderOverlayPage = async (req: Request, res: Response, served: ServedOverlay) => {
@@ -279,7 +292,7 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
           ? {
               base: served.base,
               pollMs: served.pollMs,
-              dataUrl: sample ? '/o/_data?source=sample' : '/o/_data',
+              dataUrl: `${served.base}_data${sample ? '?source=sample' : ''}`,
               rev: served.rev
             }
           : undefined
@@ -306,28 +319,41 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
     }
   };
 
-  router.get('/:slug/', async (req, res) => {
-    const served = resolve(req, res);
-    if (!served) return;
-    await renderOverlayPage(req, res, served);
+  router.get('/:owner/:slug/:key', (req, res) => {
+    const { owner, slug, key } = req.params;
+    if (!PUBLIC_ID_RE.test(owner) || !SLUG_RE.test(slug) || !KEY_RE.test(key)) return overlayNotFound(res);
+    const q = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
+    res.redirect(301, `/o/${owner}/${slug}/${key}/${q}`);
   });
 
-  router.get('/:slug/_template.js', (req, res) => {
+  router.get('/:owner/:slug/:key/', async (req, res) => {
     const served = resolve(req, res);
-    if (!served) return;
-    precompiled(res, served);
+    if (served) await renderOverlayPage(req, res, served);
   });
 
-  router.get('/:slug/_version', (req, res) => {
+  router.get('/:owner/:slug/:key/_template.js', (req, res) => {
     const served = resolve(req, res);
-    if (!served) return;
-    res.set('Cache-Control', 'no-store').json({ rev: served.rev });
+    if (served) precompiled(res, served);
   });
 
-  router.get('/:slug/*path', (req, res) => {
+  router.get('/:owner/:slug/:key/_version', (req, res) => {
     const served = resolve(req, res);
-    if (!served) return;
-    serveFile(req, res, served.file, pathFrom(req.params.path));
+    if (served) res.set('Cache-Control', 'no-store').json({ rev: served.rev });
+  });
+
+  router.get('/:owner/:slug/:key/_data', (req, res) => {
+    if (resolve(req, res)) serveData(req, res, deps.feed(), deps.exposedMetrics);
+  });
+
+  // The attached style's files. Before the catch-all; overlay paths never start with `_`.
+  router.get('/:owner/:slug/:key/_style/*path', (req, res) => {
+    const served = resolve(req, res);
+    if (served) serveFile(req, res, served.styleFile, pathFrom(req.params.path));
+  });
+
+  router.get('/:owner/:slug/:key/*path', (req, res) => {
+    const served = resolve(req, res);
+    if (served) serveFile(req, res, served.file, pathFrom(req.params.path));
   });
 
   return router;

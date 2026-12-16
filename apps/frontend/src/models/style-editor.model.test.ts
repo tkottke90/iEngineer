@@ -2,22 +2,23 @@ import type { EditorFile, StyleEditorData, StyleMeta } from '@iracing-engineer/t
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
 import { StyleEditor, styleProblem, stylePatch, type StyleEditorApi } from './style-editor.model';
-import { OWNED } from '@/testing/ownership';
+import { OWNED, mine } from '@/testing/ownership';
 
 function file(path: string, content: string | null = `/* ${path} */`, etag = `e-${path}`): EditorFile {
   return { path, contentType: content === null ? 'image/png' : 'text/css', size: 10, etag, text: content !== null, content, updatedAt: 1 };
 }
 
 function meta(over: Partial<StyleMeta> = {}): StyleMeta {
-  return { id: 1, slug: 'hex', name: 'Hexagon', createdAt: 1, updatedAt: 1, ...OWNED, ...over };
+  const m = { id: 1, slug: 'hex', name: 'Hexagon', createdAt: 1, updatedAt: 1, ...OWNED, ...over };
+  return { ...m, path: over.path ?? mine(m.slug) };
 }
 
 const DATA: StyleEditorData = {
   meta: meta(),
   files: [file('style.css', 'body {}'), file('bg.png', null)],
   overlays: [
-    { slug: 'board', name: 'Standings tower', width: 400, height: 900, attached: true },
-    { slug: 'lower', name: 'Lower third', width: null, height: null, attached: false },
+    { path: mine('board'), name: 'Standings tower', width: 400, height: 900, attached: true },
+    { path: mine('lower'), name: 'Lower third', width: null, height: null, attached: false },
   ],
 };
 
@@ -38,7 +39,7 @@ function api(over: Partial<StyleEditorApi> = {}): StyleEditorApi {
 
 async function loaded(over: Partial<StyleEditorApi> = {}) {
   const stub = api(over);
-  const editor = new StyleEditor('hex', stub);
+  const editor = new StyleEditor(mine('hex'), stub);
   await editor.load();
   return { editor, stub };
 }
@@ -52,17 +53,17 @@ describe('StyleEditor', () => {
 
   it('knows the overlays that use the style', async () => {
     const { editor } = await loaded();
-    expect(editor.usedBy.value).toEqual([{ slug: 'board', name: 'Standings tower' }]);
+    expect(editor.usedBy.value).toEqual([{ path: mine('board'), name: 'Standings tower' }]);
   });
 
   it('serves its files from the style URL', async () => {
     const { editor } = await loaded();
-    expect(editor.fileUrl('bg.png')).toBe('/o/_styles/hex/bg.png');
+    expect(editor.fileUrl('bg.png')).toBe(`/api/v1/styles/${mine('hex')}/raw/bg.png`);
   });
 
   it('says a missing style is missing', async () => {
     const stub = api({ getStyle: vi.fn().mockRejectedValue(new ApiError(404, 'x')) });
-    const editor = new StyleEditor('gone', stub);
+    const editor = new StyleEditor(mine('gone'), stub);
     await editor.load();
     expect(editor.status.value).toBe('missing');
     expect(editor.error.value).toBe('That style no longer exists');
@@ -85,7 +86,7 @@ describe('StyleEditor', () => {
     const { editor, stub } = await loaded();
     editor.edit('style.css', 'body { color: red }');
     await editor.save();
-    expect(stub.saveStyleFile).toHaveBeenCalledWith('hex', 'style.css', { content: 'body { color: red }', expectedEtag: 'e-style.css' });
+    expect(stub.saveStyleFile).toHaveBeenCalledWith(mine('hex'), 'style.css', { content: 'body { color: red }', expectedEtag: 'e-style.css' });
     expect(editor.unsavedCount.value).toBe(0);
   });
 
@@ -93,22 +94,22 @@ describe('StyleEditor', () => {
     const { editor, stub } = await loaded();
     editor.setSetting('name', 'Hex ');
     const result = await editor.save();
-    expect(stub.updateStyle).toHaveBeenCalledWith('hex', { name: 'Hex' });
-    expect(result.newSlug).toBeNull();
+    expect(stub.updateStyle).toHaveBeenCalledWith(mine('hex'), { name: 'Hex' });
+    expect(result.newPath).toBeNull();
   });
 
   it('answers the new slug when Save changed it', async () => {
     const { editor } = await loaded();
     editor.setSetting('slug', 'hexagon');
     const result = await editor.save();
-    expect(result.newSlug).toBe('hexagon');
-    expect(editor.slug).toBe('hexagon');
+    expect(result.newPath).toBe(mine('hexagon'));
+    expect(editor.path).toBe(mine('hexagon'));
   });
 
   it('shares through the style API', async () => {
     const { editor, stub } = await loaded();
     await editor.share({ userIds: [], groups: ['crew'] });
-    expect(stub.setStyleViewers).toHaveBeenCalledWith('hex', { userIds: [], groups: ['crew'] });
+    expect(stub.setStyleViewers).toHaveBeenCalledWith(mine('hex'), { userIds: [], groups: ['crew'] });
   });
 
   it('saves nothing with an invalid slug', async () => {

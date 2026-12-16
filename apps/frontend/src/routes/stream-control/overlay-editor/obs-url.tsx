@@ -1,37 +1,129 @@
-import { useSignal } from '@preact/signals';
+import { batch, useSignal, type Signal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
+import { KEY } from '@/components/camera/camera-controls';
+import { ConfirmDialog } from '@/components/dialog';
 import { LabelledValue } from '@/components/layout/labelled-value';
+import { attempt, overlayError } from '@/models/overlay-list.model';
+import { getOverlayUrl, resetOverlayUrl } from '@/services/overlays.service';
 import { copyText } from '@/utilities/clipboard';
-import { overlayUrl } from '../overlays.utils';
+import { maskedOverlayUrl } from '../overlays.utils';
 
-const LABEL = { idle: 'Copy URL', copied: 'Copied', failed: 'Copy failed' } as const;
+// The caller's own OBS URL for an overlay (Docs/Specs/overlay-public-urls.md): shown masked, fetched only when copied.
 
-/** The overlay's OBS URL and Copy URL in the sub-header; the URL hides below md (Docs/Specs/stream-control-obs-url-header.md). */
-export function ObsUrl({ slug }: { slug: string }) {
-  const copy = useSignal<keyof typeof LABEL>('idle');
+export type CopyState = 'idle' | 'copying' | 'copied' | 'failed';
+
+const LABEL: Record<CopyState, string> = { idle: 'Copy URL', copying: 'Copy URL', copied: 'Copied', failed: 'Copy failed' };
+
+export interface CopyOverlayUrl {
+  state: Signal<CopyState>;
+  /** Why the copy failed: the server's words, or the URL to copy by hand. */
+  problem: Signal<string | null>;
+  copy(): Promise<void>;
+}
+
+/** Copy URL: asks the server for the caller's URL (making their key on first use), then copies it. */
+export function useCopyOverlayUrl(path: string, fetchUrl: (path: string) => Promise<string> = getOverlayUrl): CopyOverlayUrl {
+  const state = useSignal<CopyState>('idle');
+  const problem = useSignal<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const url = overlayUrl(slug);
+
+  const copy = async () => {
+    clearTimeout(timer.current);
+    batch(() => {
+      state.value = 'copying';
+      problem.value = null;
+    });
+    let url: string;
+    try {
+      url = `${location.origin}${await fetchUrl(path)}`;
+    } catch (error) {
+      batch(() => {
+        state.value = 'failed';
+        problem.value = overlayError(error);
+      });
+      return;
+    }
+    const ok = await copyText(url);
+    batch(() => {
+      state.value = ok ? 'copied' : 'failed';
+      problem.value = ok ? null : `Copy failed. The URL is ${url}`;
+    });
+    timer.current = setTimeout(() => {
+      state.value = 'idle';
+    }, 2_000);
+  };
+
+  return { state, problem, copy };
+}
+
+/** The Copy URL button for a hook's state. */
+export function CopyUrlButton({ copy, class: className = KEY }: { copy: CopyOverlayUrl; class?: string }) {
+  return (
+    <button
+      type="button"
+      class={className}
+      disabled={copy.state.value === 'copying'}
+      title={copy.problem.value ?? undefined}
+      onClick={() => void copy.copy()}
+    >
+      {LABEL[copy.state.value]}
+    </button>
+  );
+}
+
+/** The overlay's OBS URL (masked) and Copy URL in the sub-header; the URL hides below md. */
+export function ObsUrl({ path }: { path: string }) {
+  const copy = useCopyOverlayUrl(path);
+  const masked = maskedOverlayUrl(path);
 
   return (
     <span class="flex min-w-0 items-center gap-3">
-      <LabelledValue label="OBS URL" title={url} class="hidden max-w-[36ch] md:flex">
-        {url}
+      <LabelledValue label="OBS URL" title={masked} class="hidden max-w-[36ch] md:flex">
+        {masked}
       </LabelledValue>
-      <button
-        type="button"
-        class="ht-navkey shrink-0 cursor-pointer"
-        title={url}
-        onClick={async () => {
-          clearTimeout(timer.current);
-          copy.value = (await copyText(url)) ? 'copied' : 'failed';
-          timer.current = setTimeout(() => {
-            copy.value = 'idle';
-          }, 2_000);
-        }}
-      >
-        {LABEL[copy.value]}
-      </button>
+      <CopyUrlButton copy={copy} class="ht-navkey shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50" />
     </span>
+  );
+}
+
+/** Settings' OBS URL block: Reset URL, for the owner and viewers alike (each resets only their own URL). */
+export function ObsUrlSettings({ path, reset = resetOverlayUrl }: { path: string; reset?: (path: string) => Promise<string> }) {
+  const confirming = useSignal(false);
+  const done = useSignal(false);
+
+  return (
+    <section aria-label="OBS URL" class="flex flex-col gap-2">
+      <h3 class="m-0 text-xs font-semibold tracking-widest text-text-muted uppercase">OBS URL</h3>
+      <p class="m-0 text-xs text-text-muted">Your URL for OBS. Resetting it stops the OBS sources that use it.</p>
+      <button type="button" class={`${KEY} self-start`} onClick={() => (confirming.value = true)}>
+        Reset URL
+      </button>
+      {done.value && (
+        <p role="status" class="m-0 text-xs text-text">
+          New URL ready. Copy it into OBS.
+        </p>
+      )}
+      {confirming.value && (
+        <ConfirmDialog
+          title="Reset the URL?"
+          confirmLabel="Reset"
+          pendingLabel="Resetting…"
+          onClose={() => (confirming.value = false)}
+          onConfirm={async () => {
+            const outcome = await attempt(() => reset(path));
+            if (outcome.ok) {
+              batch(() => {
+                done.value = true;
+                confirming.value = false;
+              });
+            }
+            return outcome;
+          }}
+        >
+          OBS sources using the current URL stop showing the overlay.
+        </ConfirmDialog>
+      )}
+    </section>
   );
 }

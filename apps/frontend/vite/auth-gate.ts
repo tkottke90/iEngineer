@@ -4,12 +4,16 @@ import type { Plugin } from 'vite';
 const LOGIN_PATH = '/api/v1/auth/login';
 const ME_PATH = '/api/v1/auth/me';
 
-/** A page load, as opposed to an API call, a module or an asset Vite serves itself. Only page loads are gated. */
+/**
+ * A page load, as opposed to an API call, a module or an asset Vite serves itself. Only page loads are gated. Overlays
+ * (`/o/…`) are not app pages: the server serves them to OBS without a session, behind the key in their URL
+ * (Docs/Specs/overlay-public-urls.md).
+ */
 export function isPageRequest(req: Pick<IncomingMessage, 'method' | 'url' | 'headers'>): boolean {
   if (req.method !== 'GET' && req.method !== 'HEAD') return false;
   if (!req.headers.accept?.includes('text/html')) return false;
   const { pathname } = new URL(req.url ?? '/', 'http://dev');
-  if (/^\/(api|src|node_modules)(\/|$)/.test(pathname) || pathname.startsWith('/@')) return false;
+  if (/^\/(api|src|node_modules|o)(\/|$)/.test(pathname) || pathname.startsWith('/@')) return false;
   return !/\.[a-z0-9]+$/i.test(pathname);
 }
 

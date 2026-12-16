@@ -87,7 +87,7 @@ model Migrations {
 
 model OverlayStyles {
   id                BigInt                 @id(map: "overlay_styles_pkey") @default(autoincrement())
-  slug              String                 @unique(map: "overlay_styles_slug_key")
+  slug              String
   name              String
   createdAt         DateTime(precision: 6) @default(now()) @map("created_at")
   updatedAt         DateTime(precision: 6) @default(now()) @map("updated_at")
@@ -97,13 +97,15 @@ model OverlayStyles {
   viewers           OverlayStyleViewers[]
   owner             Users?                 @relation(fields: [ownerId], references: [id], onDelete: SetNull, map: "overlay_styles_owner_id_fkey")
 
+  // Slugs are unique per owner (Docs/Specs/overlay-public-urls.md): two users may each have a "team".
+  @@unique([ownerId, slug], map: "overlay_styles_owner_slug_key")
   @@check(expression: sql`(slug ~ '^[a-z0-9][a-z0-9-]{0,62}$'::text)`, map: "overlay_styles_slug_check")
   @@map("overlay_styles")
 }
 
 model Overlays {
   id           BigInt                 @id(map: "overlays_pkey") @default(autoincrement())
-  slug         String                 @unique(map: "overlays_slug_key")
+  slug         String
   name         String
   width        Int?
   height       Int?
@@ -115,11 +117,13 @@ model Overlays {
   ownerId      Int?                   @map("owner_id")
   overlayFiles OverlayFiles[]
   viewers      OverlayViewers[]
+  keys         OverlayKeys[]
   style        OverlayStyles?         @relation(fields: [styleId], references: [id], onDelete: Restrict, map: "overlays_style_id_fkey", index: false)
   owner        Users?                 @relation(fields: [ownerId], references: [id], onDelete: SetNull, map: "overlays_owner_id_fkey")
 
   @@check(expression: sql`((height >= 1) AND (height <= 4320))`, map: "overlays_height_check")
   @@check(expression: sql`(poll_ms >= 250)`, map: "overlays_poll_ms_check")
+  @@unique([ownerId, slug], map: "overlays_owner_slug_key")
   @@check(expression: sql`(slug ~ '^[a-z0-9][a-z0-9-]{0,62}$'::text)`, map: "overlays_slug_check")
   @@check(expression: sql`((width >= 1) AND (width <= 7680))`, map: "overlays_width_check")
   @@map("overlays")
@@ -138,6 +142,20 @@ model OverlayFiles {
   @@id([overlayId, path], map: "overlay_files_pkey")
   @@check(expression: sql`(path ~ '^[A-Za-z0-9-][A-Za-z0-9._-]*(/[A-Za-z0-9-][A-Za-z0-9._-]*)*$'::text)`, map: "overlay_files_path_check")
   @@map("overlay_files")
+}
+
+// One user's key to an overlay's OBS URL (Docs/Specs/overlay-public-urls.md): stored, so Copy URL can show it again.
+model OverlayKeys {
+  id        BigInt                 @id(map: "overlay_keys_pkey") @default(autoincrement())
+  overlayId BigInt                 @map("overlay_id")
+  userId    Int                    @map("user_id")
+  key       String                 @unique(map: "overlay_keys_key_key")
+  createdAt DateTime(precision: 6) @default(now()) @map("created_at")
+  overlay   Overlays               @relation(fields: [overlayId], references: [id], onDelete: Cascade, map: "overlay_keys_overlay_id_fkey")
+  user      Users                  @relation(fields: [userId], references: [id], onDelete: Cascade, map: "overlay_keys_user_id_fkey")
+
+  @@unique([overlayId, userId], map: "overlay_keys_overlay_user_key")
+  @@map("overlay_keys")
 }
 
 // One viewer of an overlay: a user or an OIDC group, never both (Docs/Specs/overlay-ownership.md).
@@ -303,11 +321,16 @@ model Users {
   displayName String                 @default("")
   sub         String                 @unique
   iracing_id  String?                @unique
+  // SHA-256(sub), 16 hex characters: names the user in overlay URLs without publishing the sub. Never changes.
+  publicId    String                 @unique @map("public_id")
+  // The OIDC groups at the last sign-in, for checking OBS URLs, which carry no token.
+  groups      String[]               @default([])
 
   overlays            Overlays[]
   overlayStyles       OverlayStyles[]
   overlayViewers      OverlayViewers[]
   overlayStyleViewers OverlayStyleViewers[]
+  overlayKeys         OverlayKeys[]
 
   createdAt   DateTime(precision: 6) @default(now()) @map("created_at")
   updatedAt   DateTime(precision: 6) @default(now()) @map("updated_at") @onUpdate(now())

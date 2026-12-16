@@ -15,8 +15,9 @@ import { StreamControlLayout } from '../stream-control';
 // Stream Control → Styles: the style cards and their dialogs (Docs/Specs/stream-control-styles.md §1).
 
 export const STYLES = '/stream-control/styles';
-export const styleEditorPath = (slug: string) => `${STYLES}/${slug}`;
-export const overlayEditorPath = (slug: string) => `/stream-control/overlays/${slug}`;
+// Editors by path (`<owner public id>/<slug>`).
+export const styleEditorPath = (path: string) => `${STYLES}/${path}`;
+export const overlayEditorPath = (path: string) => `/stream-control/overlays/${path}`;
 
 type DialogState =
   | { kind: 'create' }
@@ -39,7 +40,8 @@ export function StreamStyles() {
 
   const sorted = useComputed(() => [...list.items.value].sort((a, b) => a.name.localeCompare(b.name)));
   const visible = shown(sorted.value, show);
-  const taken = useComputed(() => new Set(list.items.value.map((s) => s.slug)));
+  // Slugs are unique per owner: a copy is the caller's, so only their own slugs are taken.
+  const taken = useComputed(() => new Set(list.items.value.filter((s) => s.access === 'owner').map((s) => s.slug)));
   const status = list.status.value;
   const open = dialog.value;
   const close = () => {
@@ -57,7 +59,7 @@ export function StreamStyles() {
           <CardGrid label="Styles" newLabel="New style" onNew={() => (dialog.value = { kind: 'create' })}>
             {visible.map((style) => (
               <StyleCard
-                key={style.slug}
+                key={style.path}
                 style={style}
                 onDuplicate={() => (dialog.value = { kind: 'duplicate', style, thenOpen: style.access === 'viewer' })}
                 onDelete={() => (dialog.value = { kind: 'delete', style })}
@@ -82,7 +84,7 @@ export function StreamStyles() {
           onClose={close}
           onSubmit={async (v) => {
             const outcome = await list.create({ slug: v.slug, name: v.name });
-            if (outcome.ok) route(styleEditorPath(outcome.value.slug));
+            if (outcome.ok) route(styleEditorPath(outcome.value.path));
             return outcome;
           }}
         />
@@ -96,8 +98,8 @@ export function StreamStyles() {
           initial={{ name: `${open.style.name} (copy)`, slug: freeCopySlug(open.style.slug, taken.peek()) }}
           onClose={close}
           onSubmit={async (v) => {
-            const outcome = await list.duplicate(open.style.slug, { newSlug: v.slug, newName: v.name });
-            if (outcome.ok && open.thenOpen) route(styleEditorPath(outcome.value.slug));
+            const outcome = await list.duplicate(open.style.path, { newSlug: v.slug, newName: v.name });
+            if (outcome.ok && open.thenOpen) route(styleEditorPath(outcome.value.path));
             else if (outcome.ok) close();
             return outcome;
           }}
@@ -106,8 +108,8 @@ export function StreamStyles() {
       {open?.kind === 'share' && (
         <ShareDialog
           name={open.style.name}
-          current={async () => (await getStyle(open.style.slug)).meta.viewers ?? { users: [], groups: [] }}
-          save={(viewers) => attempt(() => setStyleViewers(open.style.slug, viewers), 'style')}
+          current={async () => (await getStyle(open.style.path)).meta.viewers ?? { users: [], groups: [] }}
+          save={(viewers) => attempt(() => setStyleViewers(open.style.path, viewers), 'style')}
           onClose={close}
         />
       )}
@@ -118,7 +120,7 @@ export function StreamStyles() {
           pendingLabel="Deleting…"
           onClose={close}
           onConfirm={async () => {
-            const outcome = await list.remove(open.style.slug);
+            const outcome = await list.remove(open.style.path);
             if (outcome.ok) close();
             return outcome;
           }}
@@ -144,7 +146,7 @@ function StyleCard({ style, onDuplicate, onDelete, onShare }: StyleCardProps) {
   return (
     <li class="ht-plate flex flex-col gap-3" aria-label={style.name}>
       <div class="min-w-0">
-        <a href={styleEditorPath(style.slug)} class="block truncate font-semibold text-text hover:text-brand-500">
+        <a href={styleEditorPath(style.path)} class="block truncate font-semibold text-text hover:text-brand-500">
           {style.name}
         </a>
         <span class="block truncate text-xs text-text-muted">{style.slug}</span>
@@ -174,7 +176,7 @@ function StyleCard({ style, onDuplicate, onDelete, onShare }: StyleCardProps) {
 }
 
 /** The overlays a style is attached to, each linking to its editor. */
-export function UsedBy({ overlays }: { overlays: readonly { slug: string; name: string }[] }) {
+export function UsedBy({ overlays }: { overlays: readonly { path: string; name: string }[] }) {
   return (
     <p class="m-0 text-sm">
       <span class="text-xs font-semibold tracking-widest text-text-muted uppercase">Used by </span>
@@ -182,9 +184,9 @@ export function UsedBy({ overlays }: { overlays: readonly { slug: string; name: 
         <span class="text-text-muted">Not used</span>
       ) : (
         overlays.map((o, i) => (
-          <span key={o.slug}>
+          <span key={o.path}>
             {i > 0 && ', '}
-            <a href={overlayEditorPath(o.slug)} class="text-brand-500 hover:underline">
+            <a href={overlayEditorPath(o.path)} class="text-brand-500 hover:underline">
               {o.name}
             </a>
           </span>

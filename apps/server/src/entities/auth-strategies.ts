@@ -122,7 +122,10 @@ export async function setupAuth(app: Application) {
     await app.overlays?.claimFor(user);
   };
   setupOidcStrategy(oidcConfig, config.callbackUrl, cookieOptions, app.dao.users, app.logger, onSignIn);
-  setupCookieStrategy(oidcConfig, cookieOptions, refreshSession, app.dao.users, app.logger);
+  // Each request's user refreshes the overlay cache's groups snapshot, which OBS URL checks read.
+  setupCookieStrategy(oidcConfig, cookieOptions, refreshSession, app.dao.users, app.logger, (user) =>
+    app.overlays?.noteUser(user)
+  );
 
   activeAuth = {
     oidcConfig,
@@ -208,13 +211,14 @@ function setupCookieStrategy(
   cookieOptions: CookieOptions,
   refreshSession: SessionRefresher,
   users: UserDao,
-  logger: Logger
+  logger: Logger,
+  onUser: (user: UserDTO) => void
 ) {
   passport.use(
     COOKIE_STRATEGY_NAME,
     new CookieStrategy(
       { cookieName: ACCESS_TOKEN_COOKIE, passReqToCallback: true },
-      createCookieVerify(oidcConfig, cookieOptions, refreshSession, users, logger)
+      createCookieVerify(oidcConfig, cookieOptions, refreshSession, users, logger, onUser)
     )
   );
 }
@@ -299,7 +303,8 @@ export function createCookieVerify(
   cookieOptions: CookieOptions,
   refreshSession: SessionRefresher,
   users: UserDao,
-  logger: Logger
+  logger: Logger,
+  onUser: (user: UserDTO) => void = () => {}
 ) {
   async function resolveUser(req: Request, accessToken: string): Promise<client.UserInfoResponse | false> {
     try {
@@ -326,7 +331,9 @@ export function createCookieVerify(
       }
 
       // Also creates the user here, not only at login: a session that predates the user's record is still valid.
-      done(null, await loadUser(users, userInfo));
+      const user = await loadUser(users, userInfo);
+      onUser(user);
+      done(null, user);
     } catch (err) {
       logger.error('Failed to resolve the session', { error: err });
       done(err);
@@ -408,14 +415,24 @@ export function clearTokenCookies(res: Response, cookieOptions: CookieOptions) {
 }
 
 /**
- * Validates the provider's claims and joins them with the user's record, creating the record on first sight. Only the
- * subject and an initial display name are stored; every other claim is read fresh from the provider each time.
+ * Validates the provider's claims and joins them with the user's record, creating the record on first sight. The
+ * record keeps the subject, an initial display name, and a snapshot of the groups: OBS loads overlay URLs without a
+ * token, so the server checks a viewer group against the groups seen last (Docs/Specs/overlay-public-urls.md). The
+ * snapshot is written only when the groups changed. Every other claim is read fresh from the provider each time.
  */
 export async function loadUser(users: UserDao, rawClaims: unknown): Promise<UserDTO> {
   const claims = UserClaimsSchema.parse(rawClaims);
-  const user = await users.findOrCreateBySub(claims.sub, displayNameOf(claims) ?? '');
+  let user = await users.findOrCreateBySub(claims.sub, displayNameOf(claims) ?? '');
+
+  if (!sameGroups(user.groups, claims.groups)) user = (await users.setGroups(user.id, claims.groups)) ?? user;
 
   return toUserDTO(user, claims);
+}
+
+/** The same groups, in any order. */
+export function sameGroups(a: readonly string[], b: readonly string[]): boolean {
+  const set = new Set(a);
+  return set.size === new Set(b).size && b.every((g) => set.has(g));
 }
 
 /**

@@ -2,6 +2,8 @@
 export interface Owner {
   id: number;
   displayName: string;
+  /** Names the owner in paths and OBS URLs (Docs/Specs/overlay-public-urls.md). */
+  publicId: string;
 }
 
 /** The caller's role on an overlay or style. */
@@ -9,7 +11,7 @@ export type Access = 'owner' | 'viewer';
 
 /** Who an overlay or style is shared with: users, and OIDC groups by name. */
 export interface Viewers {
-  users: Owner[];
+  users: Array<{ id: number; displayName: string }>;
   groups: string[];
 }
 
@@ -24,14 +26,17 @@ export interface Ownership {
 /** An overlay's stored settings (`Docs/Specs/server-overlays-editor.md`). */
 export interface OverlayRecord {
   id: number;
+  /** Unique per owner. */
   slug: string;
+  /** `<owner public id>/<slug>`: how the API, the editor routes and OBS URLs name the overlay. */
+  path: string;
   name: string;
   width: number | null;
   height: number | null;
   pollMs: number;
   live: boolean;
-  /** The attached shared style, or null. */
-  styleSlug: string | null;
+  /** The attached shared style's path, or null. */
+  stylePath: string | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -49,7 +54,8 @@ export interface OverlayListItem {
   pollMs: number;
   updatedAt: number;
   files: number;
-  styleSlug: string | null;
+  path: string;
+  stylePath: string | null;
   styleName: string | null;
   owner: Owner | null;
   access: Access;
@@ -84,7 +90,7 @@ export interface PreviewResult {
 
 /** A shared style an overlay can attach. */
 export interface StyleOption {
-  slug: string;
+  path: string;
   name: string;
   owner: Owner | null;
   /** The caller's role; null for the attached style when the caller cannot view it. */
@@ -102,7 +108,10 @@ export interface EditorData {
 /** A shared style as stored: CSS and assets injected into the overlays that attach it (Docs/Specs/overlay-styles.md). */
 export interface StyleRecord {
   id: number;
+  /** Unique per owner. */
   slug: string;
+  /** `<owner public id>/<slug>`. */
+  path: string;
   name: string;
   createdAt: number;
   updatedAt: number;
@@ -118,15 +127,16 @@ export interface StyleListItem {
   files: number;
   bytes: number;
   updatedAt: number;
+  path: string;
   /** Overlays with this style attached that the caller can see. */
-  usedBy: Array<{ slug: string; name: string }>;
+  usedBy: Array<{ path: string; name: string }>;
   owner: Owner | null;
   access: Access;
 }
 
 /** An overlay the style editor can preview a style with: one the caller can see. */
 export interface PreviewTarget {
-  slug: string;
+  path: string;
   name: string;
   width: number | null;
   height: number | null;

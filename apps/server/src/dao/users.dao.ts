@@ -1,4 +1,5 @@
 import { BaseDao, type RowOf } from '../entities/base-dao.js';
+import { publicIdOf } from '../entities/public-id.js';
 import type { Db } from '../prisma/db.js';
 
 type UsersCollection = Db['orm']['public']['Users'];
@@ -22,9 +23,14 @@ export class UserDao extends BaseDao<UsersCollection> {
     // An upsert rather than a create: a page load sends several requests at once, and another one may insert this
     // user between the lookup above and here.
     return this.collection.upsert({
-      create: { sub, displayName },
+      create: { sub, displayName, publicId: publicIdOf(sub) },
       update: {},
       conflictOn: { sub },
     });
+  }
+
+  /** Replaces the user's groups snapshot; resolves to the updated user, or null when there is no such user. */
+  setGroups(id: number, groups: readonly string[]): Promise<User | null> {
+    return this.update(id, { groups: [...groups] });
   }
 }

@@ -2,6 +2,7 @@ import { useComputed } from '@preact/signals';
 import { INPUT } from '@/components/camera/camera-controls';
 import { draftOf, settingsProblem, type OverlayEditor, type SettingsDraft } from '@/models/overlay-editor.model';
 import { Dot, Setting } from '../bundle-editor/setting';
+import { ObsUrlSettings } from './obs-url';
 
 /** An overlay's settings, drafts until Save (Docs/Specs/stream-control-overlay-editor.md §4). */
 export function SettingsPanel({ editor }: { editor: OverlayEditor }) {
@@ -53,16 +54,16 @@ export function SettingsPanel({ editor }: { editor: OverlayEditor }) {
           />
           Live data {changed('live') && <Dot />}
         </label>
-        <Setting label="Style" changed={changed('styleSlug')}>
+        <Setting label="Style" changed={changed('stylePath')}>
           <select
-            name="styleSlug"
+            name="stylePath"
             class={INPUT}
-            value={draft.styleSlug ?? ''}
-            onChange={(e) => editor.setSetting('styleSlug', e.currentTarget.value || null)}
+            value={draft.stylePath ?? ''}
+            onChange={(e) => editor.setSetting('stylePath', e.currentTarget.value || null)}
           >
             <option value="">No style</option>
             {editor.styles.value.map((s) => (
-              <option key={s.slug} value={s.slug}>
+              <option key={s.path} value={s.path}>
                 {s.access === 'viewer' ? `${s.name} · shared by ${s.owner?.displayName ?? 'someone'}` : s.name}
               </option>
             ))}
@@ -74,6 +75,8 @@ export function SettingsPanel({ editor }: { editor: OverlayEditor }) {
           {problem}
         </p>
       )}
+      {/* Outside the fieldset: a viewer resets their own URL too. */}
+      <ObsUrlSettings path={meta.path} />
     </section>
   );
 }
