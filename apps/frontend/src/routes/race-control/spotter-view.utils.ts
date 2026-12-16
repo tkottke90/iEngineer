@@ -19,6 +19,12 @@ export const STATUS_LABEL: Record<CarStatus, string> = {
 
 export type StatusTone = 'trouble' | 'pit' | 'muted';
 
+export const STATUS_TONE_CLASS: Record<StatusTone, string> = {
+  trouble: 'text-danger-500',
+  pit: 'text-warning-500',
+  muted: 'text-text-muted',
+};
+
 /** How a status reads in a list: trouble in red, the pits in amber, the rest muted. */
 export function statusTone(status: CarStatus): StatusTone {
   if (isTrouble(status)) return 'trouble';

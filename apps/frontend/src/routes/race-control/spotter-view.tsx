@@ -28,6 +28,7 @@ import {
   type EventTone,
   type StandingsScope,
   type StandingView,
+  STATUS_TONE_CLASS,
   type StatusTone,
 } from './spotter-view.utils';
 
@@ -205,12 +206,6 @@ function BattleSide({ race, side }: { race: Race; side: Side }) {
     </div>
   );
 }
-
-const STATUS_TONE_CLASS: Record<StatusTone, string> = {
-  trouble: 'text-danger-500',
-  pit: 'text-warning-500',
-  muted: 'text-text-muted',
-};
 
 function StatusText({ status, tone }: { status: string; tone: StatusTone }) {
   if (!status) return null;

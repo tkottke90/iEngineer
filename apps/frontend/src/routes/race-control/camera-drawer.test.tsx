@@ -11,7 +11,7 @@ const cam = vi.hoisted(() => ({
 }));
 vi.mock('@/services/camera.service', () => ({ useCameraSwitch: () => cam.state }));
 // The player's own tests cover playback; here it only has to show the saved URL.
-vi.mock('./hls-player', () => ({
+vi.mock('@/components/camera/hls-player', () => ({
   HlsPlayer: ({ url, actions }: { url: string; actions?: ComponentChildren }) => (
     <div>
       <video data-url={url} />
@@ -177,6 +177,19 @@ describe('CameraDrawer', () => {
 
     it('does not flash Now showing when the drawer opens', () => {
       mount();
+      expect(value().textContent).toBe('#7 Us · TV1');
+      expect(value().hasAttribute('data-flash')).toBe(false);
+    });
+
+    it('does not flash Now showing when the first camera arrives', () => {
+      const camera = signal<CameraPanelState | null>(panel({ clients: [{ ...panel().clients[0], current: null }] }));
+      act(() => render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host));
+      expect(value().textContent).toBe('—');
+
+      act(() => {
+        camera.value = panel();
+      });
+
       expect(value().textContent).toBe('#7 Us · TV1');
       expect(value().hasAttribute('data-flash')).toBe(false);
     });

@@ -1,0 +1,195 @@
+import type { CameraPanelState, CameraSwitchRequest, CarState, DashboardDTO, HeroState, RaceState } from '@iracing-engineer/types';
+import { signal, type Signal } from '@preact/signals';
+import type { ComponentChildren } from 'preact';
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AllGroups } from '@/components/camera/camera-controls';
+import type { LiveSnapshot } from '@/models/live-state.model';
+import type { CameraSwitch, CameraSwitchResult } from '@/services/camera.service';
+import { countRenders } from '@/testing/render-count';
+import { StreamOverview } from './overview';
+
+const feeds = vi.hoisted(() => ({
+  race: null as unknown as Signal<LiveSnapshot<RaceState>>,
+  dashboard: null as unknown as Signal<LiveSnapshot<DashboardDTO>>,
+  cam: null as unknown as CameraSwitch,
+}));
+vi.mock('@/services/race-control.service', () => ({
+  useRaceState: () => feeds.race,
+  useDashboard: () => feeds.dashboard,
+}));
+vi.mock('@/services/camera.service', () => ({ useCameraSwitch: () => feeds.cam }));
+vi.mock('@/components/layout/app-layout', () => ({
+  AppLayout: ({ subHeader, children }: { subHeader?: ComponentChildren; children?: ComponentChildren }) => (
+    <div>
+      <header>{subHeader}</header>
+      <main>{children}</main>
+    </div>
+  ),
+}));
+
+function car(over: Partial<CarState>): CarState {
+  return { carClassId: 1, status: 'racing', classPosition: 1, gapToLeader: 0, ...over } as CarState;
+}
+
+const FIELD = [
+  car({ carIdx: 12, carNumber: '12', driverName: 'Hansen', position: 1, classPosition: 1, gapToLeader: 0 }),
+  car({ carIdx: 7, carNumber: '7', driverName: 'Kottke', position: 2, classPosition: 2, gapToLeader: 2.4 }),
+  car({ carIdx: 22, carNumber: '22', driverName: 'Stone', position: 3, classPosition: 3, gapToLeader: 9.1, status: 'stopped' }),
+];
+const RACE = {
+  session: {},
+  field: Object.fromEntries(FIELD.map((c) => [c.carIdx, c])),
+  hero: { ...FIELD[1] } as HeroState,
+  signals: { activeBattles: [], gaps: [], pitWindowOpen: false },
+} as unknown as RaceState;
+
+function panel(over: Partial<CameraPanelState> = {}): CameraPanelState {
+  return {
+    available: true,
+    reason: null,
+    groups: [
+      { group_num: 9, group_name: 'TV1' },
+      { group_num: 14, group_name: 'Chase' },
+      { group_num: 3, group_name: 'Gyro' },
+    ],
+    cars: [
+      { carIdx: 12, carNumber: '12', driverName: 'Hansen', position: 1, isPlayer: false },
+      { carIdx: 7, carNumber: '7', driverName: 'Kottke', position: 2, isPlayer: true },
+      { carIdx: 22, carNumber: '22', driverName: 'Stone', position: 3, isPlayer: false },
+    ],
+    clients: [
+      {
+        clientId: 'rig-windows',
+        platform: 'windows',
+        available: true,
+        reason: null,
+        inCar: false,
+        current: { carIdx: 7, carNumber: '7', group: 9, groupName: 'TV1', camera: 1 },
+      },
+    ],
+    lastCommand: null,
+    ...over,
+  };
+}
+
+const ready = <T,>(data: T): LiveSnapshot<T> => ({ data, status: 'ready', error: null, receivedAt: 1 }) as LiveSnapshot<T>;
+const dashboardWith = (camera: CameraPanelState | null) =>
+  ready({ camera, telemetry: { stale: false, liveAgeMs: 100 } } as unknown as DashboardDTO);
+
+describe('StreamOverview', () => {
+  let host: HTMLDivElement;
+  let switchTo: ReturnType<typeof vi.fn<(r: CameraSwitchRequest) => Promise<CameraSwitchResult>>>;
+
+  beforeEach(() => {
+    host = document.createElement('div');
+    document.body.append(host);
+    switchTo = vi.fn<(r: CameraSwitchRequest) => Promise<CameraSwitchResult>>().mockResolvedValue({ kind: 'no_reply' });
+    feeds.cam = { pending: signal(null), result: signal(null), switchTo };
+    feeds.race = signal(ready(RACE));
+    feeds.dashboard = signal(dashboardWith(panel()));
+  });
+
+  afterEach(() => {
+    render(null, host);
+    host.remove();
+    localStorage.clear();
+  });
+
+  const mount = () => act(() => render(<StreamOverview />, host));
+  const groupButtons = () => [...host.querySelectorAll('[aria-label="Camera groups"] button')] as HTMLButtonElement[];
+  const rows = () => [...host.querySelectorAll('ul[aria-label="Cars"] li')] as HTMLLIElement[];
+  const button = (name: string) =>
+    [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === name) as HTMLButtonElement | undefined;
+
+  it('is the Overview page of Stream Control, with the live tag in the sub-header', () => {
+    mount();
+    expect(host.querySelector('nav a[aria-current="page"]')?.textContent).toBe('Overview');
+    expect(host.querySelector('header [data-state]')).not.toBeNull();
+  });
+
+  it('shows every camera group as a button, the current one pressed', () => {
+    mount();
+    expect(groupButtons().map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([
+      ['TV1', 'true'],
+      ['Chase', 'false'],
+      ['Gyro', 'false'],
+    ]);
+    expect(host.querySelector('select[aria-label="All camera groups"]')).toBeNull();
+  });
+
+  it('switches the car shown now to a group', async () => {
+    mount();
+    await act(async () => button('Gyro')!.click());
+    expect(switchTo).toHaveBeenCalledWith({ targetClientId: 'rig-windows', carNumber: '7', group: 3 });
+  });
+
+  it("lists each car with its position, gap to the leader and status", () => {
+    mount();
+    expect(rows().map((li) => li.textContent)).toEqual(['P1#12Hansen', 'P2#7Us+2.4', 'P3#22Stone+9.1STP']);
+  });
+
+  it('highlights the car the camera shows now', () => {
+    mount();
+    expect(rows().map((li) => li.hasAttribute('data-current'))).toEqual([false, true, false]);
+  });
+
+  it('switches to a car in the current group from its row', async () => {
+    mount();
+    await act(async () => rows()[2].querySelector('button')!.click());
+    expect(switchTo).toHaveBeenCalledWith({ targetClientId: 'rig-windows', carNumber: '22', group: 9 });
+  });
+
+  it('filters the cars by the search', async () => {
+    mount();
+    const search = host.querySelector('input[aria-label="Find a car"]') as HTMLInputElement;
+    await act(async () => {
+      search.value = 'sto';
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(rows().map((li) => li.textContent)).toEqual(['P3#22Stone+9.1STP']);
+  });
+
+  it('switches to a quick target', async () => {
+    mount();
+    await act(async () => button('Leader')!.click());
+    expect(switchTo).toHaveBeenCalledWith({ targetClientId: 'rig-windows', carNumber: '12', group: 9 });
+  });
+
+  it('names what the camera shows now', () => {
+    mount();
+    expect(host.textContent).toContain('Now showing #7 Us · TV1');
+  });
+
+  it('shows why a switch failed under Now showing', () => {
+    feeds.cam = {
+      pending: signal(null),
+      result: signal({
+        kind: 'result',
+        result: { id: 'c', targetClientId: 'rig-windows', outcome: 'driving', reason: null, carNumber: '7', group: 9, camera: 0, at: 1 },
+      }),
+      switchTo,
+    };
+    mount();
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Driver is in the car');
+  });
+
+  it('disables the controls and gives the reason when no client is connected', () => {
+    feeds.dashboard = signal(dashboardWith(null));
+    mount();
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('No racing client connected');
+    expect(button('Us')?.disabled).toBe(true);
+  });
+
+  it('does not re-render the group buttons for a push that changes nothing', () => {
+    mount();
+    const renders = countRenders();
+    act(() => {
+      feeds.dashboard.value = dashboardWith(panel());
+      feeds.race.value = ready({ ...RACE });
+    });
+    renders.restore();
+    expect(renders.of(AllGroups)).toBe(0);
+  });
+});
