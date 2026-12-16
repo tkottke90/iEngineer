@@ -42,7 +42,7 @@ export function usePreview(editor: OverlayEditor, shown: ReadonlySignal<boolean>
     timer.current = setTimeout(async () => {
       const ask = ++latest.current;
       try {
-        const answer = await render(editor.slug, editor.buffers(), result.peek()?.id);
+        const answer = await render(editor.path, editor.buffers(), result.peek()?.id);
         // A slower answer to an older request must not replace a newer one.
         if (ask !== latest.current) return;
         batch(() => {

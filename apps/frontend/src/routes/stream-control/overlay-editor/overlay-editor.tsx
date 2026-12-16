@@ -26,12 +26,16 @@ import { CopyDialog, SharedNote } from '../bundle-editor/shared-note';
 
 const LIST = '/stream-control/overlays';
 
-/** `/stream-control/overlays/:slug`: one overlay's files, preview and settings (Docs/Specs/stream-control-overlay-editor.md). */
+/**
+ * `/stream-control/overlays/:owner/:slug`: one overlay's files, preview and settings
+ * (Docs/Specs/stream-control-overlay-editor.md, Docs/Specs/overlay-public-urls.md).
+ */
 export function OverlayEditorPage() {
   const { params } = useRoute();
   const { route } = useLocation();
   const slug = params.slug ?? '';
-  const editor = useMemo(() => new OverlayEditor(slug), [slug]);
+  const path = `${params.owner ?? ''}/${slug}`;
+  const editor = useMemo(() => new OverlayEditor(path), [path]);
   const handle = useRef<EditorHandle | null>(null);
   const view = useSignal<PanelView>(readView());
   const source = useSignal<DataSource>(readSource());
@@ -75,7 +79,7 @@ export function OverlayEditorPage() {
     <StreamControlLayout page="overlays" fill title={title} actions={
         status === 'ready' ? (
           <>
-            {meta && <ObsUrl slug={meta.slug} />}
+            {meta && <ObsUrl path={meta.path} />}
             {!readOnly && (
               <>
                 <button type="button" class="ht-navkey cursor-pointer" onClick={() => (sharing.value = true)}>
@@ -164,7 +168,7 @@ export function OverlayEditorPage() {
           noun="overlay"
           name={meta.name}
           slug={meta.slug}
-          copy={(v) => attempt(() => duplicateOverlay(meta.slug, v))}
+          copy={(v) => attempt(() => duplicateOverlay(meta.path, v))}
           onCopied={(copy) => route(`${LIST}/${copy}`)}
           onClose={() => (copying.value = false)}
         />

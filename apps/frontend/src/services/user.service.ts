@@ -1,4 +1,4 @@
-import type { Owner } from '@iracing-engineer/types';
+import type { Viewers } from '@iracing-engineer/types';
 import { signal, type ReadonlySignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { User } from '@/models/user.model';
@@ -11,7 +11,7 @@ export async function fetchCurrentUser(fetcher = apiFetch<unknown>): Promise<Use
 }
 
 /** Everyone who has signed in, by name: who an overlay or style can be shared with. */
-export async function listUsers(fetcher = apiFetch<{ users: Owner[] }>): Promise<Owner[]> {
+export async function listUsers(fetcher = apiFetch<{ users: Viewers['users'] }>): Promise<Viewers['users']> {
   return (await fetcher('/api/v1/users')).users;
 }
 

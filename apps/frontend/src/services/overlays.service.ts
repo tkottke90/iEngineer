@@ -12,15 +12,34 @@ export type Requester = <T>(method: string, path: string, body?: unknown) => Pro
 export const request: Requester = <T>(method: string, path: string, body?: unknown) =>
   method === 'GET' ? apiFetch<T>(path) : apiSend<T>(method, path, body);
 
-/** A bundle's URL and its files' URLs under an API base (overlays and styles share the shape). */
+const segments = (path: string) => path.split('/').map(encodeURIComponent).join('/');
+
+/**
+ * A bundle's URL and its files' URLs under an API base (overlays and styles share the shape). A bundle is named by its
+ * path, `<owner public id>/<slug>` (Docs/Specs/overlay-public-urls.md); each segment is encoded, the slashes kept.
+ */
 export function bundlePaths(base: string) {
-  const bundle = (slug: string) => `${base}/${encodeURIComponent(slug)}`;
-  // A file path keeps its slashes: the route is `/files/*path`.
-  const file = (slug: string, path: string) => `${bundle(slug)}/files/${path.split('/').map(encodeURIComponent).join('/')}`;
-  return { bundle, file };
+  const bundle = (path: string) => `${base}/${segments(path)}`;
+  // A file path keeps its slashes: the routes are `/files/*path` and `/raw/*path`.
+  const file = (path: string, file: string) => `${bundle(path)}/files/${segments(file)}`;
+  const raw = (path: string, file: string) => `${bundle(path)}/raw/${segments(file)}`;
+  return { bundle, file, raw };
 }
 
-const { bundle: overlayPath, file: filePath } = bundlePaths(BASE);
+const { bundle: overlayPath, file: filePath, raw: rawPath } = bundlePaths(BASE);
+
+/** Where the editor loads an overlay's saved file (an image, a font). */
+export const overlayFileUrl = rawPath;
+
+/** The caller's own OBS URL for an overlay, as a path under the page's origin (`/o/<path>/<key>/`). */
+export async function getOverlayUrl(path: string, send: Requester = request): Promise<string> {
+  return (await send<{ path: string }>('PUT', `${overlayPath(path)}/url`)).path;
+}
+
+/** Replaces the caller's OBS URL for an overlay: the old one stops working. */
+export async function resetOverlayUrl(path: string, send: Requester = request): Promise<string> {
+  return (await send<{ path: string }>('POST', `${overlayPath(path)}/url/reset`)).path;
+}
 
 /** Who to share an overlay or style with: users by id, OIDC groups by name (Docs/Specs/overlay-ownership.md). */
 export interface ViewerSet {
@@ -127,7 +146,8 @@ export interface SettingsPatch {
   height?: number | null;
   pollMs?: number;
   live?: boolean;
-  styleSlug?: string | null;
+  /** The style to attach, by path; null detaches. */
+  stylePath?: string | null;
 }
 
 export function updateSettings(slug: string, patch: SettingsPatch, send: Requester = request): Promise<OverlayMeta> {
@@ -143,8 +163,8 @@ export type OverlayDataRead =
   | { kind: 'no-live' };
 
 /**
- * Reads `/o/_data`, the data overlays render from (Docs/Specs/contracts/overlays.md). A public route, read with plain
- * fetch: no session to refresh. Throws when the server cannot be reached or answers anything else.
+ * Reads the data overlays render from (Docs/Specs/contracts/overlays.md), through the editor API: the public feed sits
+ * behind each overlay's OBS key. Throws when the server cannot be reached or answers anything else.
  */
 export async function readOverlayData(
   source: DataSource,
@@ -155,10 +175,10 @@ export async function readOverlayData(
   if (since !== null) params.set('since', String(since));
   if (source === 'sample') params.set('source', 'sample');
   const query = params.toString();
-  const response = await fetcher(`/o/_data${query ? `?${query}` : ''}`, { cache: 'no-store' });
+  const response = await fetcher(`${BASE}/_data${query ? `?${query}` : ''}`, { cache: 'no-store' });
   if (response.status === 204) return { kind: 'unchanged' };
   if (response.status === 503) return { kind: 'no-live' };
-  if (!response.ok) throw new Error(`/o/_data answered ${response.status}`);
+  if (!response.ok) throw new Error(`${BASE}/_data answered ${response.status}`);
   const body = (await response.json()) as { dataVersion?: unknown; data?: unknown };
   return { kind: 'data', data: body.data ?? null, version: typeof body.dataVersion === 'number' ? body.dataVersion : 0 };
 }

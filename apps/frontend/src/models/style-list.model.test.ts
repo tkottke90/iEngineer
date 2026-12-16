@@ -2,14 +2,14 @@ import type { StyleListItem, StyleMeta } from '@iracing-engineer/types';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
 import { StyleList, type StyleApi } from './style-list.model';
-import { OWNED } from '@/testing/ownership';
+import { OWNED, mine } from '@/testing/ownership';
 
 function item(slug: string, over: Partial<StyleListItem> = {}): StyleListItem {
-  return { slug, name: slug, files: 1, bytes: 120, updatedAt: 1, usedBy: [], owner: OWNED.owner, access: 'owner', ...over };
+  return { slug, path: mine(slug), name: slug, files: 1, bytes: 120, updatedAt: 1, usedBy: [], owner: OWNED.owner, access: 'owner', ...over };
 }
 
 function meta(slug: string): StyleMeta {
-  return { id: 1, slug, name: slug, createdAt: 1, updatedAt: 1, ...OWNED };
+  return { id: 1, slug, path: mine(slug), name: slug, createdAt: 1, updatedAt: 1, ...OWNED };
 }
 
 function api(over: Partial<StyleApi> = {}): StyleApi {
@@ -66,8 +66,8 @@ describe('StyleList', () => {
     const stub = api({ listStyles });
     const list = new StyleList(stub);
     await list.load();
-    await list.duplicate('hex', { newSlug: 'hex-copy', newName: 'hex (copy)' });
-    expect(stub.duplicateStyle).toHaveBeenCalledWith('hex', { newSlug: 'hex-copy', newName: 'hex (copy)' });
+    await list.duplicate(mine('hex'), { newSlug: 'hex-copy', newName: 'hex (copy)' });
+    expect(stub.duplicateStyle).toHaveBeenCalledWith(mine('hex'), { newSlug: 'hex-copy', newName: 'hex (copy)' });
     expect(list.items.value.map((s) => s.slug)).toEqual(['hex', 'hex-copy']);
   });
 
@@ -76,7 +76,7 @@ describe('StyleList', () => {
     const stub = api({ listStyles });
     const list = new StyleList(stub);
     await list.load();
-    expect(await list.remove('hex')).toEqual({ ok: true, value: undefined });
+    expect(await list.remove(mine('hex'))).toEqual({ ok: true, value: undefined });
     expect(list.items.value).toEqual([]);
   });
 
@@ -85,7 +85,7 @@ describe('StyleList', () => {
     const stub = api({ deleteStyle: vi.fn().mockRejectedValue(refusal) });
     const list = new StyleList(stub);
     await list.load();
-    expect(await list.remove('hex')).toEqual({
+    expect(await list.remove(mine('hex'))).toEqual({
       ok: false,
       message: 'Style "hex" is used by Driver tag. Detach it from those overlays first.',
     });

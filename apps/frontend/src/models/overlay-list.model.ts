@@ -99,24 +99,24 @@ export class OverlayList {
   }
 
   /** Copies an overlay, then reloads: the server answers with the copy, not its list entry. */
-  async duplicate(slug: string, copy: { newSlug: string; newName: string }): Promise<Outcome<OverlayMeta>> {
-    const outcome = await attempt(() => this.api.duplicateOverlay(slug, copy));
+  async duplicate(path: string, copy: { newSlug: string; newName: string }): Promise<Outcome<OverlayMeta>> {
+    const outcome = await attempt(() => this.api.duplicateOverlay(path, copy));
     if (outcome.ok) await this.load();
     return outcome;
   }
 
-  async remove(slug: string): Promise<Outcome<void>> {
-    const outcome = await attempt(() => this.api.deleteOverlay(slug));
+  async remove(path: string): Promise<Outcome<void>> {
+    const outcome = await attempt(() => this.api.deleteOverlay(path));
     if (outcome.ok) await this.load();
     return outcome;
   }
 
   /** Turns live data on or off; the entry takes the server's answer. */
-  async setLive(slug: string, live: boolean): Promise<Outcome<OverlayMeta>> {
-    const outcome = await attempt(() => this.api.setOverlayLive(slug, live));
+  async setLive(path: string, live: boolean): Promise<Outcome<OverlayMeta>> {
+    const outcome = await attempt(() => this.api.setOverlayLive(path, live));
     if (outcome.ok) {
       const { live: saved, updatedAt } = outcome.value;
-      this.#items.value = this.#items.peek().map((o) => (o.slug === slug ? { ...o, live: saved, updatedAt } : o));
+      this.#items.value = this.#items.peek().map((o) => (o.path === path ? { ...o, live: saved, updatedAt } : o));
     }
     return outcome;
   }

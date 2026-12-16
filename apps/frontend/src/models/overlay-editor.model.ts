@@ -4,6 +4,7 @@ import { MAX_HEIGHT, MAX_WIDTH, SLUG_RE, ENTRY, filePathProblem, starterContent 
 import {
   deleteFile,
   getOverlay,
+  overlayFileUrl,
   renameFile,
   saveFile,
   setOverlayViewers,
@@ -23,7 +24,7 @@ export interface SettingsDraft {
   height: string;
   pollMs: string;
   live: boolean;
-  styleSlug: string | null;
+  stylePath: string | null;
 }
 
 export interface EditorApi {
@@ -56,7 +57,7 @@ export function draftOf(meta: OverlayMeta): SettingsDraft {
     height: meta.height === null ? '' : String(meta.height),
     pollMs: String(meta.pollMs),
     live: meta.live,
-    styleSlug: meta.styleSlug,
+    stylePath: meta.stylePath,
   };
 }
 
@@ -71,7 +72,7 @@ export function settingsPatch(meta: OverlayMeta, draft: SettingsDraft): Settings
   if (sizeOf(draft.height) !== meta.height) patch.height = sizeOf(draft.height);
   if (Number(draft.pollMs) !== meta.pollMs) patch.pollMs = Number(draft.pollMs);
   if (draft.live !== meta.live) patch.live = draft.live;
-  if (draft.styleSlug !== meta.styleSlug) patch.styleSlug = draft.styleSlug;
+  if (draft.stylePath !== meta.stylePath) patch.stylePath = draft.stylePath;
   return patch;
 }
 
@@ -91,25 +92,25 @@ export function settingsProblem(draft: SettingsDraft): string | null {
   return null;
 }
 
-/** An overlay as a bundle: `index.njk` first, the overlay file types, its settings, served from `/o/<slug>/`. */
+/** An overlay as a bundle: `index.njk` first, the overlay file types, its settings; files shown through the API. */
 export function overlayKind(api: EditorApi): BundleKind<OverlayMeta, SettingsDraft, SettingsPatch, EditorData> {
   return {
     noun: 'overlay',
     entry: ENTRY,
     fileProblem: (path, text) => filePathProblem(path, text),
     starter: starterContent,
-    fileUrl: (slug, path) => `/o/${slug}/${path}`,
-    load: (slug) => api.getOverlay(slug),
-    saveFile: (slug, path, save) => api.saveFile(slug, path, save),
-    renameFile: (slug, from, to) => api.renameFile(slug, from, to),
-    deleteFile: (slug, path) => api.deleteFile(slug, path),
-    uploadFiles: (slug, files) => api.uploadFiles(slug, files),
-    updateSettings: (slug, patch) => api.updateSettings(slug, patch),
-    setViewers: (slug, viewers) => api.setOverlayViewers(slug, viewers),
+    fileUrl: overlayFileUrl,
+    load: (path) => api.getOverlay(path),
+    saveFile: (path, file, save) => api.saveFile(path, file, save),
+    renameFile: (path, from, to) => api.renameFile(path, from, to),
+    deleteFile: (path, file) => api.deleteFile(path, file),
+    uploadFiles: (path, files) => api.uploadFiles(path, files),
+    updateSettings: (path, patch) => api.updateSettings(path, patch),
+    setViewers: (path, viewers) => api.setOverlayViewers(path, viewers),
     draftOf,
     patchOf: settingsPatch,
     problemOf: settingsProblem,
-    slugOf: (meta) => meta.slug,
+    pathOf: (meta) => meta.path,
   };
 }
 
@@ -118,7 +119,7 @@ export class OverlayEditor extends BundleEditor<OverlayMeta, SettingsDraft, Sett
   /** The styles the overlay can attach. */
   readonly styles: ReadonlySignal<StyleOption[]> = computed(() => this.loaded.value?.styles ?? []);
 
-  constructor(slug: string, api: EditorApi = SERVICE) {
-    super(slug, overlayKind(api));
+  constructor(path: string, api: EditorApi = SERVICE) {
+    super(path, overlayKind(api));
   }
 }

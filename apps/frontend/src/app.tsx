@@ -23,9 +23,9 @@ export function App() {
         <Route path="/stream-control" component={StreamControlRedirect} />
         <Route path="/stream-control/overview" component={StreamOverview} />
         <Route path="/stream-control/overlays" component={StreamOverlays} />
-        <Route path="/stream-control/overlays/:slug" component={OverlayEditorPage} />
+        <Route path="/stream-control/overlays/:owner/:slug" component={OverlayEditorPage} />
         <Route path="/stream-control/styles" component={StreamStyles} />
-        <Route path="/stream-control/styles/:slug" component={StyleEditorPage} />
+        <Route path="/stream-control/styles/:owner/:slug" component={StyleEditorPage} />
         {sections
           .filter((section) => section.path !== '/race-control' && section.path !== '/stream-control')
           .map((section) => (

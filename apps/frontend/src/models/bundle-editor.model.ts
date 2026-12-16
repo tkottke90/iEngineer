@@ -11,8 +11,8 @@ export interface SaveResult {
   conflicts: string[];
   /** What else failed; `path` null for the settings. */
   errors: { path: string | null; message: string }[];
-  /** The bundle's new slug, when Save changed it. */
-  newSlug: string | null;
+  /** The bundle's new path, when Save changed its slug. */
+  newPath: string | null;
 }
 
 /** What a load answers: the bundle's settings and files (and whatever else the kind reads). */
@@ -30,25 +30,26 @@ export interface BundleKind<Meta, Draft, Patch, Data extends BundleData<Meta>> {
   fileProblem(path: string, text: boolean): string | null;
   /** What a new file starts with. */
   starter(path: string): string;
-  fileUrl(slug: string, path: string): string;
-  load(slug: string): Promise<Data>;
-  saveFile(slug: string, path: string, save: FileSave): Promise<EditorFile>;
-  renameFile(slug: string, from: string, to: string): Promise<EditorFile[]>;
-  deleteFile(slug: string, path: string): Promise<EditorFile[]>;
-  uploadFiles(slug: string, files: File[]): Promise<unknown>;
-  updateSettings(slug: string, patch: Patch): Promise<Meta>;
-  setViewers(slug: string, viewers: ViewerSet): Promise<Meta>;
+  fileUrl(path: string, file: string): string;
+  load(path: string): Promise<Data>;
+  saveFile(path: string, file: string, save: FileSave): Promise<EditorFile>;
+  renameFile(path: string, from: string, to: string): Promise<EditorFile[]>;
+  deleteFile(path: string, file: string): Promise<EditorFile[]>;
+  uploadFiles(path: string, files: File[]): Promise<unknown>;
+  updateSettings(path: string, patch: Patch): Promise<Meta>;
+  setViewers(path: string, viewers: ViewerSet): Promise<Meta>;
   draftOf(meta: Meta): Draft;
   /** The draft's fields that differ from the saved settings. */
   patchOf(meta: Meta, draft: Draft): Patch;
   /** Why the settings cannot be saved, or null. */
   problemOf(draft: Draft): string | null;
-  slugOf(meta: Meta): string;
+  /** `<owner public id>/<slug>`: how the API and the editor routes name the bundle. */
+  pathOf(meta: Meta): string;
 }
 
 /** What the file panel, Save and the editor host need of a bundle editor, whatever its kind. */
 export interface FileBundle {
-  readonly slug: string;
+  readonly path: string;
   readonly entry: string;
   readonly status: ReadonlySignal<EditorStatus>;
   readonly error: ReadonlySignal<string | null>;
@@ -89,7 +90,7 @@ const unsavedFile = (path: string): EditorFile => ({
  * (Docs/Specs/stream-control-overlay-editor.md, Docs/Specs/stream-control-styles.md §3). The kind supplies what differs.
  */
 export class BundleEditor<Meta extends Ownership, Draft, Patch, Data extends BundleData<Meta>> implements FileBundle {
-  #slug: string;
+  #path: string;
   readonly #status = signal<EditorStatus>('loading');
   readonly #error = signal<string | null>(null);
   readonly #meta = signal<Meta | null>(null);
@@ -122,10 +123,10 @@ export class BundleEditor<Meta extends Ownership, Draft, Patch, Data extends Bun
   );
 
   constructor(
-    slug: string,
+    path: string,
     protected readonly kind: BundleKind<Meta, Draft, Patch, Data>,
   ) {
-    this.#slug = slug;
+    this.#path = path;
     this.#active = signal(kind.entry);
   }
 
@@ -134,8 +135,8 @@ export class BundleEditor<Meta extends Ownership, Draft, Patch, Data extends Bun
     return this.kind.entry;
   }
 
-  get slug(): string {
-    return this.#slug;
+  get path(): string {
+    return this.#path;
   }
   get status(): ReadonlySignal<EditorStatus> {
     return this.#status;
@@ -167,7 +168,7 @@ export class BundleEditor<Meta extends Ownership, Draft, Patch, Data extends Bun
   async load(): Promise<void> {
     this.#status.value = 'loading';
     try {
-      this.#accept(await this.kind.load(this.#slug));
+      this.#accept(await this.kind.load(this.#path));
     } catch (error) {
       batch(() => {
         this.#status.value = error instanceof ApiError && error.status === 404 ? 'missing' : 'error';
@@ -191,7 +192,7 @@ export class BundleEditor<Meta extends Ownership, Draft, Patch, Data extends Bun
   /** Replaces who the bundle is shared with; the meta takes the server's answer. Separate from Save. */
   async share(viewers: ViewerSet): Promise<Outcome<Meta>> {
     try {
-      const meta = await this.kind.setViewers(this.#slug, viewers);
+      const meta = await this.kind.setViewers(this.#path, viewers);
       this.#meta.value = meta;
       return { ok: true, value: meta };
     } catch (error) {
@@ -210,7 +211,7 @@ export class BundleEditor<Meta extends Ownership, Draft, Patch, Data extends Bun
 
   /** Where the browser loads a saved file (an image, a font). */
   fileUrl(path: string): string {
-    return this.kind.fileUrl(this.#slug, path);
+    return this.kind.fileUrl(this.#path, path);
   }
 
   /** The unsaved text, file by file, for a preview as edited. */
@@ -252,23 +253,23 @@ export class BundleEditor<Meta extends Ownership, Draft, Patch, Data extends Bun
   /** Saves every unsaved file, then the settings; conflicts are left for Overwrite. */
   async save(): Promise<SaveResult> {
     const problem = this.validateSettings();
-    if (problem) return { conflicts: [], errors: [{ path: null, message: problem }], newSlug: null };
+    if (problem) return { conflicts: [], errors: [{ path: null, message: problem }], newPath: null };
 
     const result = await this.#saveFiles(this.unsavedFiles.peek(), false);
     const meta = this.#meta.peek();
     const draft = this.#settings.peek();
     if (!meta || !draft || !this.settingsChanged.peek()) return result;
-    // After the files: a new slug would leave their saves pointing at an address that no longer exists.
+    // After the files: a new slug (so a new path) would leave their saves pointing at an address that no longer exists.
     try {
-      const saved = await this.kind.updateSettings(this.#slug, this.kind.patchOf(meta, draft));
-      const savedSlug = this.kind.slugOf(saved);
-      const moved = savedSlug !== this.#slug ? savedSlug : null;
+      const saved = await this.kind.updateSettings(this.#path, this.kind.patchOf(meta, draft));
+      const savedPath = this.kind.pathOf(saved);
+      const moved = savedPath !== this.#path ? savedPath : null;
       batch(() => {
         this.#meta.value = saved;
         this.#settings.value = this.kind.draftOf(saved);
       });
-      this.#slug = savedSlug;
-      return { ...result, newSlug: moved };
+      this.#path = savedPath;
+      return { ...result, newPath: moved };
     } catch (error) {
       return { ...result, errors: [...result.errors, { path: null, message: overlayError(error, this.kind.noun) }] };
     }
@@ -280,12 +281,12 @@ export class BundleEditor<Meta extends Ownership, Draft, Patch, Data extends Bun
   }
 
   async #saveFiles(paths: string[], force: boolean): Promise<SaveResult> {
-    const result: SaveResult = { conflicts: [], errors: [], newSlug: null };
+    const result: SaveResult = { conflicts: [], errors: [], newPath: null };
     for (const path of paths) {
       const fresh = this.#newPaths.peek().has(path);
       const expectedEtag = fresh ? null : (this.file(path)?.etag ?? null);
       try {
-        const saved = await this.kind.saveFile(this.#slug, path, {
+        const saved = await this.kind.saveFile(this.#path, path, {
           content: this.content(path),
           expectedEtag,
           ...(force ? { force: true } : {}),
@@ -323,7 +324,7 @@ export class BundleEditor<Meta extends Ownership, Draft, Patch, Data extends Bun
       files = this.#files.peek().map((f) => (f.path === from ? { ...f, path: to } : f));
     } else {
       try {
-        files = this.#withNewFiles(await this.kind.renameFile(this.#slug, from, to));
+        files = this.#withNewFiles(await this.kind.renameFile(this.#path, from, to));
       } catch (error) {
         return { ok: false, message: overlayError(error, this.kind.noun) };
       }
@@ -349,7 +350,7 @@ export class BundleEditor<Meta extends Ownership, Draft, Patch, Data extends Bun
       files = this.#files.peek().filter((f) => f.path !== path);
     } else {
       try {
-        files = this.#withNewFiles(await this.kind.deleteFile(this.#slug, path));
+        files = this.#withNewFiles(await this.kind.deleteFile(this.#path, path));
       } catch (error) {
         return { ok: false, message: overlayError(error, this.kind.noun) };
       }
@@ -370,9 +371,9 @@ export class BundleEditor<Meta extends Ownership, Draft, Patch, Data extends Bun
   /** Uploads files at once; same-named files are replaced and their unsaved drafts dropped (the page asked first). */
   async upload(files: File[]): Promise<Outcome<void>> {
     try {
-      await this.kind.uploadFiles(this.#slug, files);
+      await this.kind.uploadFiles(this.#path, files);
       // The upload answers paths and etags only: read the files again for their content.
-      const data = await this.kind.load(this.#slug);
+      const data = await this.kind.load(this.#path);
       const uploaded = new Set(files.map((f) => f.name));
       batch(() => {
         const fresh = new Set([...this.#newPaths.peek()].filter((p) => !uploaded.has(p)));

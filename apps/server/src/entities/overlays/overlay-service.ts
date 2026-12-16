@@ -12,7 +12,7 @@ import { PreviewStore } from './previews.js';
 import type { OverlayInputs } from './context-builder.js';
 import { OverlayRenderer } from './render.js';
 import { loadDriverTagSeed, loadOverlayAssets, type OverlayStaticAssets } from './static-assets.js';
-import { OverlayStore } from './store.js';
+import { OverlayStore, type StoreUser } from './store.js';
 
 export type PoolFactory = (config: PoolConfig) => Pool;
 
@@ -94,9 +94,18 @@ export class OverlayService {
     return this.store;
   }
 
-  /** Gives every unowned overlay and style to this user (at sign-in); nothing while the store has not loaded. */
-  claimFor(user: { id: number; displayName: string }): Promise<number> {
-    return this.store.claim({ id: user.id, displayName: user.displayName });
+  /**
+   * At sign-in: remembers the user's public id and groups snapshot for OBS URL checks, then gives every unowned overlay
+   * and style to them. Nothing is claimed while the store has not loaded.
+   */
+  claimFor(user: StoreUser): Promise<number> {
+    this.noteUser(user);
+    return this.store.claim(user);
+  }
+
+  /** Remembers a signed-in user's groups snapshot, so OBS URLs follow a change without waiting for a reload. */
+  noteUser(user: StoreUser): void {
+    this.store.noteUser({ id: user.id, displayName: user.displayName, publicId: user.publicId, groups: user.groups });
   }
 
   /** A pipeline change; versions the data feed, coalesced, and may schedule a metrics rebuild. */

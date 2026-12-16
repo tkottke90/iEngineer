@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
 import * as service from '@/services/styles.service';
 import { StreamStyles } from './styles';
-import { OWNED, THEM } from '@/testing/ownership';
+import { OWNED, THEM, mine, theirs } from '@/testing/ownership';
 
 vi.mock('@/services/styles.service', () => ({
   listStyles: vi.fn(),
@@ -15,6 +15,7 @@ vi.mock('@/services/styles.service', () => ({
   deleteStyle: vi.fn(),
   setStyleViewers: vi.fn(),
   getStyle: vi.fn(),
+  styleFileUrl: (path: string, file: string) => `/api/v1/styles/${path}/raw/${file}`,
 }));
 vi.mock('@/services/user.service', async () => {
   const { signal } = await import('@preact/signals');
@@ -40,19 +41,19 @@ const api = vi.mocked(service);
 const HOUR = 60 * 60 * 1000;
 
 function item(slug: string, name: string, over: Partial<StyleListItem> = {}): StyleListItem {
-  return { slug, name, files: 1, bytes: 512, updatedAt: Date.now() - 2 * HOUR, usedBy: [], owner: OWNED.owner, access: 'owner', ...over };
+  return { slug, name, files: 1, bytes: 512, updatedAt: Date.now() - 2 * HOUR, usedBy: [], owner: OWNED.owner, access: 'owner', path: mine(slug), ...over };
 }
 
 function meta(slug: string): StyleMeta {
-  return { id: 1, slug, name: slug, createdAt: 1, updatedAt: Date.now(), ...OWNED };
+  return { id: 1, slug, path: mine(slug), name: slug, createdAt: 1, updatedAt: Date.now(), ...OWNED };
 }
 
 const HEX = item('hex', 'Hexagon', {
   files: 3,
   bytes: 41_000,
   usedBy: [
-    { slug: 'board', name: 'Standings tower' },
-    { slug: 'lower-third', name: 'Lower third' },
+    { path: mine('board'), name: 'Standings tower' },
+    { path: mine('lower-third'), name: 'Lower third' },
   ],
 });
 const PLAIN = item('plain', 'Plain');
@@ -113,7 +114,7 @@ describe('Stream Control styles', () => {
       await mount();
       const link = card('Hexagon').querySelector('a') as HTMLAnchorElement;
       expect(link.textContent).toBe('Hexagon');
-      expect(link.getAttribute('href')).toBe('/stream-control/styles/hex');
+      expect(link.getAttribute('href')).toBe(`/stream-control/styles/${mine('hex')}`);
       expect(card('Hexagon').textContent).toContain('hex');
     });
 
@@ -121,8 +122,8 @@ describe('Stream Control styles', () => {
       await mount();
       const used = [...card('Hexagon').querySelectorAll('a')].slice(1).map((a) => [a.textContent, a.getAttribute('href')]);
       expect(used).toEqual([
-        ['Standings tower', '/stream-control/overlays/board'],
-        ['Lower third', '/stream-control/overlays/lower-third'],
+        ['Standings tower', `/stream-control/overlays/${mine('board')}`],
+        ['Lower third', `/stream-control/overlays/${mine('lower-third')}`],
       ]);
     });
 
@@ -161,7 +162,7 @@ describe('Stream Control styles', () => {
       await type('name', 'Team colours');
       await submit();
       expect(api.createStyle).toHaveBeenCalledWith({ slug: 'team-colours', name: 'Team colours' });
-      expect(nav.route).toHaveBeenCalledWith('/stream-control/styles/team-colours');
+      expect(nav.route).toHaveBeenCalledWith(`/stream-control/styles/${mine('team-colours')}`);
     });
 
     it('asks for a name', async () => {
@@ -183,7 +184,7 @@ describe('Stream Control styles', () => {
       expect((dialog()!.querySelector('input[name="slug"]') as HTMLInputElement).value).toBe('hex-copy');
       api.listStyles.mockResolvedValue([PLAIN, HEX, item('hex-copy', 'Hexagon (copy)')]);
       await submit();
-      expect(api.duplicateStyle).toHaveBeenCalledWith('hex', { newSlug: 'hex-copy', newName: 'Hexagon (copy)' });
+      expect(api.duplicateStyle).toHaveBeenCalledWith(mine('hex'), { newSlug: 'hex-copy', newName: 'Hexagon (copy)' });
       expect(dialog()).toBeNull();
       expect(cards()).toHaveLength(3);
     });
@@ -205,7 +206,7 @@ describe('Stream Control styles', () => {
       await press(button(card('Plain'), 'Delete'));
       api.listStyles.mockResolvedValue([HEX]);
       await press(button(dialog()!, 'Delete'));
-      expect(api.deleteStyle).toHaveBeenCalledWith('plain');
+      expect(api.deleteStyle).toHaveBeenCalledWith(mine('plain'));
       expect(cards().map((c) => c.getAttribute('aria-label'))).toEqual(['Hexagon']);
     });
 
@@ -221,7 +222,7 @@ describe('Stream Control styles', () => {
   });
 
   describe('ownership', () => {
-    const THEIRS = item('team', 'Team colours', { owner: THEM, access: 'viewer' });
+    const THEIRS = item('team', 'Team colours', { owner: THEM, access: 'viewer', path: theirs('team') });
 
     beforeEach(() => {
       api.listStyles.mockResolvedValue([HEX, THEIRS]);
@@ -256,7 +257,7 @@ describe('Stream Control styles', () => {
       await mount();
       await press(button(card('Team colours'), 'Make a copy'));
       await submit();
-      expect(nav.route).toHaveBeenCalledWith('/stream-control/styles/team-copy');
+      expect(nav.route).toHaveBeenCalledWith(`/stream-control/styles/${mine('team-copy')}`);
     });
 
     it('saves the viewers through the style API', async () => {
@@ -266,7 +267,7 @@ describe('Stream Control styles', () => {
       await press(button(card('Hexagon'), 'Share'));
       await act(async () => dialog()!.querySelector<HTMLInputElement>('input[value="crew"]')!.click());
       await submit();
-      expect(api.setStyleViewers).toHaveBeenCalledWith('hex', { userIds: [], groups: ['crew'] });
+      expect(api.setStyleViewers).toHaveBeenCalledWith(mine('hex'), { userIds: [], groups: ['crew'] });
     });
   });
 });

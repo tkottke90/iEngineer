@@ -1,4 +1,7 @@
-import type { Owner, Viewers } from '@iracing-engineer/types';
+import type { Viewers } from '@iracing-engineer/types';
+
+/** Someone an item can be shared with. */
+export type Person = Viewers['users'][number];
 import { batch, computed, signal, type ReadonlySignal } from '@preact/signals';
 import type { ViewerSet } from '@/services/overlays.service';
 import { listUsers } from '@/services/user.service';
@@ -26,8 +29,8 @@ export const MAX_MATCHES = 8;
  * and Save. `current` reads the item's viewers (from the editor's meta, or a fresh load from a list card).
  */
 export class ShareModel {
-  readonly #users = signal<Owner[]>([]);
-  readonly #picked = signal<Owner[]>([]);
+  readonly #users = signal<Person[]>([]);
+  readonly #picked = signal<Person[]>([]);
   readonly #groups = signal<string[]>([]);
   readonly #initial = signal<Viewers>({ users: [], groups: [] });
   readonly #status = signal<ShareStatus>('loading');
@@ -35,7 +38,7 @@ export class ShareModel {
   readonly query = signal('');
 
   /** Users not yet picked whose name contains the search text; none until something is typed. */
-  readonly matches: ReadonlySignal<Owner[]> = computed(() => {
+  readonly matches: ReadonlySignal<Person[]> = computed(() => {
     const text = this.query.value.trim().toLowerCase();
     if (!text) return [];
     const picked = new Set(this.#picked.value.map((u) => u.id));
@@ -67,7 +70,7 @@ export class ShareModel {
     private readonly current: () => Promise<Viewers>,
     private readonly save: (viewers: ViewerSet) => Promise<Outcome<unknown>>,
     private readonly sharer: Sharer,
-    private readonly users: () => Promise<Owner[]> = listUsers,
+    private readonly users: () => Promise<Person[]> = listUsers,
   ) {}
 
   get status(): ReadonlySignal<ShareStatus> {
@@ -76,7 +79,7 @@ export class ShareModel {
   get error(): ReadonlySignal<string | null> {
     return this.#error;
   }
-  get picked(): ReadonlySignal<Owner[]> {
+  get picked(): ReadonlySignal<Person[]> {
     return this.#picked;
   }
   get groups(): ReadonlySignal<string[]> {
@@ -103,7 +106,7 @@ export class ShareModel {
     });
   }
 
-  add(user: Owner): void {
+  add(user: Person): void {
     if (this.#picked.peek().some((u) => u.id === user.id)) return;
     batch(() => {
       this.#picked.value = [...this.#picked.peek(), user];

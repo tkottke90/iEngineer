@@ -842,6 +842,7 @@ describe('auth-strategies', () => {
     let refreshSession: SinonStub;
     let users: ReturnType<typeof createUsers>;
     let done: SinonStub;
+    let onUser: SinonStub;
 
     async function authenticate(res = createResponse()) {
       const req = createRequest({ [ACCESS_COOKIE]: 'eyJhbGciOiJSUzI1NiJ9.access.current' }, res);
@@ -851,6 +852,7 @@ describe('auth-strategies', () => {
         refreshSession,
         asUserDao(users),
         createLogger(),
+        onUser,
       );
       await verify(req, 'eyJhbGciOiJSUzI1NiJ9.access.current', done);
       return { req, res };
@@ -863,6 +865,22 @@ describe('auth-strategies', () => {
       refreshSession = stub().resolves(TOKEN_RESPONSE.access_token);
       users = createUsers();
       done = stub();
+      onUser = stub();
+    });
+
+    it(`should pass the loaded user on, for the overlay URL checks ${TestTypes.ORCHESTRATION}`, async () => {
+      await authenticate();
+
+      assert.calledOnceWithExactly(onUser, match({ id: 7, publicId: '0123456789abcdef', groups: USER_INFO.groups }));
+    });
+
+    it(`should pass on no user when the session has ended ${TestTypes.ORCHESTRATION}`, async () => {
+      fetchUserInfo.rejects(invalidToken());
+      refreshSession.resolves(false);
+
+      await authenticate();
+
+      assert.notCalled(onUser);
     });
 
     it(`should ask the provider who the access token belongs to ${TestTypes.EXTERNAL}`, async () => {

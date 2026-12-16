@@ -5,10 +5,13 @@ import {
   deleteOverlay,
   duplicateOverlay,
   getOverlay,
+  getOverlayUrl,
+  overlayFileUrl,
   listOverlays,
   previewOverlay,
   readOverlayData,
   renameFile,
+  resetOverlayUrl,
   saveFile,
   setOverlayLive,
   setOverlayViewers,
@@ -66,10 +69,28 @@ describe('overlay requests', () => {
     expect(send).toHaveBeenCalledWith('PUT', '/api/v1/overlays/board/viewers', { userIds: [2], groups: ['crew'] });
   });
 
-  it('encodes the slug in the path', async () => {
+  it("keeps the path's owner and slug as two segments, encoding each", async () => {
     const send = requester(undefined);
-    await deleteOverlay('a/b', send);
-    expect(send).toHaveBeenCalledWith('DELETE', '/api/v1/overlays/a%2Fb');
+    await deleteOverlay('0123456789abcdef/a b', send);
+    expect(send).toHaveBeenCalledWith('DELETE', '/api/v1/overlays/0123456789abcdef/a%20b');
+  });
+
+  it("asks for the caller's OBS URL", async () => {
+    const send = requester({ path: '/o/0123456789abcdef/board/KKKK/' });
+    await expect(getOverlayUrl('0123456789abcdef/board', send)).resolves.toBe('/o/0123456789abcdef/board/KKKK/');
+    expect(send).toHaveBeenCalledWith('PUT', '/api/v1/overlays/0123456789abcdef/board/url');
+  });
+
+  it("resets the caller's OBS URL", async () => {
+    const send = requester({ path: '/o/0123456789abcdef/board/NNNN/' });
+    await expect(resetOverlayUrl('0123456789abcdef/board', send)).resolves.toBe('/o/0123456789abcdef/board/NNNN/');
+    expect(send).toHaveBeenCalledWith('POST', '/api/v1/overlays/0123456789abcdef/board/url/reset');
+  });
+
+  it("names a saved file's raw URL for the editor", () => {
+    expect(overlayFileUrl('0123456789abcdef/board', 'img/a b.png')).toBe(
+      '/api/v1/overlays/0123456789abcdef/board/raw/img/a%20b.png',
+    );
   });
 });
 
@@ -143,13 +164,13 @@ describe('readOverlayData', () => {
   it('reads new data with its version', async () => {
     const f = stub(new Response(JSON.stringify({ dataVersion: 7, data: { race: { lap: 3 } } }), { status: 200 }));
     await expect(readOverlayData('live', null, f)).resolves.toEqual({ kind: 'data', data: { race: { lap: 3 } }, version: 7 });
-    expect(f).toHaveBeenCalledWith('/o/_data', { cache: 'no-store' });
+    expect(f).toHaveBeenCalledWith('/api/v1/overlays/_data', { cache: 'no-store' });
   });
 
   it('asks only for what changed since a version, from the sample data when chosen', async () => {
     const f = stub(new Response(null, { status: 204 }));
     await expect(readOverlayData('sample', 7, f)).resolves.toEqual({ kind: 'unchanged' });
-    expect(f).toHaveBeenCalledWith('/o/_data?since=7&source=sample', { cache: 'no-store' });
+    expect(f).toHaveBeenCalledWith('/api/v1/overlays/_data?since=7&source=sample', { cache: 'no-store' });
   });
 
   it('says there is no live data without a session', async () => {
@@ -159,6 +180,6 @@ describe('readOverlayData', () => {
 
   it('fails on any other answer', async () => {
     const f = stub(new Response('nope', { status: 500 }));
-    await expect(readOverlayData('live', null, f)).rejects.toThrow('/o/_data answered 500');
+    await expect(readOverlayData('live', null, f)).rejects.toThrow('/api/v1/overlays/_data answered 500');
   });
 });

@@ -4,7 +4,7 @@ import {
   freeCopySlug,
   isPicture,
   isTextKind,
-  overlayUrl,
+  maskedOverlayUrl,
   sizeLabel,
   sizeText,
   SLUG_RE,
@@ -141,9 +141,9 @@ describe('sizeText', () => {
   });
 });
 
-describe('overlayUrl', () => {
-  it("is the overlay's /o/ URL on this origin, with a trailing slash", () => {
-    expect(overlayUrl('board')).toBe(`${location.origin}/o/board/`);
+describe('maskedOverlayUrl', () => {
+  it("is the overlay's OBS URL on this origin with the key masked", () => {
+    expect(maskedOverlayUrl('0123456789abcdef/board')).toBe(`${location.origin}/o/0123456789abcdef/board/••••••/`);
   });
 });
 

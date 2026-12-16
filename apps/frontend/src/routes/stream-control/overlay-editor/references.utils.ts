@@ -118,10 +118,15 @@ export function formatMetric(entry: unknown, series: boolean): string {
 /**
  * What clicking a style's asset inserts into the target file (Docs/Specs/stream-control-style-assets.md §2): an image,
  * stylesheet or font in markup, `url()`, `@import` or `@font-face` in CSS, the quoted URL in a script or JSON.
+ *
+ * The URL is relative, `_style/<asset>`: an overlay's style files sit under its own keyed URL
+ * (Docs/Specs/overlay-public-urls.md). A template renders into the page and a script resolves against the page, so both
+ * use it as it is; a stylesheet resolves against its own folder, so one in `css/` gets `../_style/<asset>`.
  */
-export function styleAssetSnippet(styleSlug: string, assetPath: string, targetPath: string): string {
-  const url = `/o/_styles/${styleSlug}/${assetPath}`;
+export function styleAssetSnippet(assetPath: string, targetPath: string): string {
   const target = extensionOf(targetPath);
+  const depth = target === 'css' ? targetPath.split('/').length - 1 : 0;
+  const url = `${'../'.repeat(depth)}_style/${assetPath}`;
   if (target === 'js' || target === 'mjs' || target === 'json') return `"${url}"`;
   const css = target === 'css';
   const file = assetPath.slice(assetPath.lastIndexOf('/') + 1);

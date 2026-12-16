@@ -2,20 +2,21 @@ import type { EditorData, EditorFile, OverlayMeta } from '@iracing-engineer/type
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
 import { OverlayEditor, settingsPatch, settingsProblem, draftOf, type EditorApi } from './overlay-editor.model';
-import { MY_STYLE, OWNED, SHARED } from '@/testing/ownership';
+import { MY_STYLE, OWNED, SHARED, mine } from '@/testing/ownership';
 
 function file(path: string, content: string | null = `/* ${path} */`, etag = `e-${path}`): EditorFile {
   return { path, contentType: 'text/plain', size: content?.length ?? 10, etag, text: content !== null, content, updatedAt: 1 };
 }
 
 function meta(over: Partial<OverlayMeta> = {}): OverlayMeta {
-  return { id: 1, slug: 'board', name: 'Board', width: 400, height: 900, pollMs: 1000, live: true, styleSlug: null, createdAt: 1, updatedAt: 1, ...OWNED, ...over };
+  const m = { id: 1, slug: 'board', name: 'Board', width: 400, height: 900, pollMs: 1000, live: true, stylePath: null, createdAt: 1, updatedAt: 1, ...OWNED, ...over };
+  return { ...m, path: over.path ?? mine(m.slug) };
 }
 
 const DATA: EditorData = {
   meta: meta(),
   files: [file('index.njk', '<p>{{ race.lap }}</p>'), file('style.css', 'p {}'), file('logo.png', null)],
-  styles: [{ slug: 'hex', name: 'Hexagon', ...MY_STYLE }],
+  styles: [{ path: mine('hex'), name: 'Hexagon', ...MY_STYLE }],
 };
 
 function api(over: Partial<EditorApi> = {}): EditorApi {
@@ -37,7 +38,7 @@ function api(over: Partial<EditorApi> = {}): EditorApi {
 
 async function loaded(over: Partial<EditorApi> = {}) {
   const stub = api(over);
-  const editor = new OverlayEditor('board', stub);
+  const editor = new OverlayEditor(mine('board'), stub);
   await editor.load();
   return { editor, stub };
 }
@@ -79,7 +80,7 @@ describe('OverlayEditor', () => {
     it('shares through the API and takes the answer as its meta', async () => {
       const { editor, stub } = await loaded();
       const outcome = await editor.share({ userIds: [2], groups: ['crew'] });
-      expect(stub.setOverlayViewers).toHaveBeenCalledWith('board', { userIds: [2], groups: ['crew'] });
+      expect(stub.setOverlayViewers).toHaveBeenCalledWith(mine('board'), { userIds: [2], groups: ['crew'] });
       expect(outcome.ok).toBe(true);
       expect(editor.meta.value?.viewers?.groups).toEqual(['crew']);
     });
@@ -155,8 +156,8 @@ describe('OverlayEditor', () => {
       const { editor, stub } = await loaded();
       editor.edit('style.css', 'x');
       const result = await editor.save();
-      expect(stub.saveFile).toHaveBeenCalledWith('board', 'style.css', { content: 'x', expectedEtag: 'e-style.css' });
-      expect(result).toEqual({ conflicts: [], errors: [], newSlug: null });
+      expect(stub.saveFile).toHaveBeenCalledWith(mine('board'), 'style.css', { content: 'x', expectedEtag: 'e-style.css' });
+      expect(result).toEqual({ conflicts: [], errors: [], newPath: null });
       expect(editor.unsavedCount.value).toBe(0);
       expect(editor.file('style.css')?.etag).toBe('e2-style.css');
     });
@@ -165,7 +166,7 @@ describe('OverlayEditor', () => {
       const { editor, stub } = await loaded();
       editor.newFile('head.njk');
       await editor.save();
-      expect(stub.saveFile).toHaveBeenCalledWith('board', 'head.njk', { content: '', expectedEtag: null });
+      expect(stub.saveFile).toHaveBeenCalledWith(mine('board'), 'head.njk', { content: '', expectedEtag: null });
       expect(editor.unsavedCount.value).toBe(0);
     });
 
@@ -199,7 +200,7 @@ describe('OverlayEditor', () => {
       const { editor, stub } = await loaded();
       editor.edit('style.css', 'x');
       await editor.overwrite(['style.css']);
-      expect(stub.saveFile).toHaveBeenCalledWith('board', 'style.css', { content: 'x', expectedEtag: 'e-style.css', force: true });
+      expect(stub.saveFile).toHaveBeenCalledWith(mine('board'), 'style.css', { content: 'x', expectedEtag: 'e-style.css', force: true });
       expect(editor.unsavedCount.value).toBe(0);
     });
 
@@ -220,7 +221,7 @@ describe('OverlayEditor', () => {
       editor.setSetting('width', '');
       await editor.save();
       expect(order).toEqual(['file style.css', 'settings']);
-      expect(stub.updateSettings).toHaveBeenCalledWith('board', { width: null, live: false });
+      expect(stub.updateSettings).toHaveBeenCalledWith(mine('board'), { width: null, live: false });
       expect(editor.settingsChanged.value).toBe(false);
     });
 
@@ -228,11 +229,11 @@ describe('OverlayEditor', () => {
       const { editor, stub } = await loaded();
       editor.setSetting('slug', 'tower');
       const result = await editor.save();
-      expect(result.newSlug).toBe('tower');
-      expect(editor.slug).toBe('tower');
+      expect(result.newPath).toBe(mine('tower'));
+      expect(editor.path).toBe(mine('tower'));
       editor.edit('style.css', 'x');
       await editor.save();
-      expect(stub.saveFile).toHaveBeenLastCalledWith('tower', 'style.css', expect.anything());
+      expect(stub.saveFile).toHaveBeenLastCalledWith(mine('tower'), 'style.css', expect.anything());
     });
 
     it('saves nothing while a setting is not valid', async () => {
@@ -252,7 +253,7 @@ describe('OverlayEditor', () => {
       editor.open('style.css');
       editor.edit('style.css', 'x');
       expect(await editor.rename('style.css', 'main.css')).toEqual({ ok: true, value: undefined });
-      expect(renameFile).toHaveBeenCalledWith('board', 'style.css', 'main.css');
+      expect(renameFile).toHaveBeenCalledWith(mine('board'), 'style.css', 'main.css');
       expect(editor.active.value).toBe('main.css');
       expect(editor.content('main.css')).toBe('x');
     });
@@ -290,7 +291,7 @@ describe('OverlayEditor', () => {
       editor.edit('style.css', 'x');
       const css = new File(['uploaded'], 'style.css');
       await editor.upload([css]);
-      expect(stub.uploadFiles).toHaveBeenCalledWith('board', [css]);
+      expect(stub.uploadFiles).toHaveBeenCalledWith(mine('board'), [css]);
       expect(editor.content('style.css')).toBe('uploaded');
       expect(editor.unsavedCount.value).toBe(0);
     });
@@ -306,12 +307,12 @@ describe('settings helpers', () => {
       height: '900',
       pollMs: '1000',
       live: true,
-      styleSlug: null,
+      stylePath: null,
     });
   });
 
   it('patches only what changed', () => {
-    expect(settingsPatch(meta(), { ...draftOf(meta()), height: '', styleSlug: 'hex' })).toEqual({ height: null, styleSlug: 'hex' });
+    expect(settingsPatch(meta(), { ...draftOf(meta()), height: '', stylePath: mine('hex') })).toEqual({ height: null, stylePath: mine('hex') });
     expect(settingsPatch(meta(), draftOf(meta()))).toEqual({});
   });
 

@@ -8,6 +8,7 @@ import {
   saveStyleFile,
   updateStyle,
   setStyleViewers,
+  styleFileUrl,
   uploadStyleFiles,
   type StylePatch,
 } from '@/services/styles.service';
@@ -56,36 +57,36 @@ export function styleProblem(draft: StyleDraft): string | null {
   return null;
 }
 
-/** A style as a bundle: `style.css` first, CSS and assets only, served from `/o/_styles/<slug>/`. */
+/** A style as a bundle: `style.css` first, CSS and assets only; files shown through the API. */
 export function styleKind(api: StyleEditorApi): BundleKind<StyleMeta, StyleDraft, StylePatch, StyleEditorData> {
   return {
     noun: 'style',
     entry: STYLE_ENTRY,
     fileProblem: (path, text) => filePathProblem(path, text, STYLE_KINDS),
     starter: () => '',
-    fileUrl: (slug, path) => `/o/_styles/${slug}/${path}`,
-    load: (slug) => api.getStyle(slug),
-    saveFile: (slug, path, save) => api.saveStyleFile(slug, path, save),
-    renameFile: (slug, from, to) => api.renameStyleFile(slug, from, to),
-    deleteFile: (slug, path) => api.deleteStyleFile(slug, path),
-    uploadFiles: (slug, files) => api.uploadStyleFiles(slug, files),
-    updateSettings: (slug, patch) => api.updateStyle(slug, patch),
-    setViewers: (slug, viewers) => api.setStyleViewers(slug, viewers),
+    fileUrl: styleFileUrl,
+    load: (path) => api.getStyle(path),
+    saveFile: (path, file, save) => api.saveStyleFile(path, file, save),
+    renameFile: (path, from, to) => api.renameStyleFile(path, from, to),
+    deleteFile: (path, file) => api.deleteStyleFile(path, file),
+    uploadFiles: (path, files) => api.uploadStyleFiles(path, files),
+    updateSettings: (path, patch) => api.updateStyle(path, patch),
+    setViewers: (path, viewers) => api.setStyleViewers(path, viewers),
     draftOf: styleDraftOf,
     patchOf: stylePatch,
     problemOf: styleProblem,
-    slugOf: (meta) => meta.slug,
+    pathOf: (meta) => meta.path,
   };
 }
 
 /** One style in the editor: its files, unsaved edits, name and slug, and Save (Docs/Specs/stream-control-styles.md §2). */
 export class StyleEditor extends BundleEditor<StyleMeta, StyleDraft, StylePatch, StyleEditorData> {
   /** The overlays with this style attached. */
-  readonly usedBy: ReadonlySignal<{ slug: string; name: string }[]> = computed(() =>
-    (this.loaded.value?.overlays ?? []).filter((o) => o.attached).map(({ slug, name }) => ({ slug, name })),
+  readonly usedBy: ReadonlySignal<{ path: string; name: string }[]> = computed(() =>
+    (this.loaded.value?.overlays ?? []).filter((o) => o.attached).map(({ path, name }) => ({ path, name })),
   );
 
-  constructor(slug: string, api: StyleEditorApi = SERVICE) {
-    super(slug, styleKind(api));
+  constructor(path: string, api: StyleEditorApi = SERVICE) {
+    super(path, styleKind(api));
   }
 }

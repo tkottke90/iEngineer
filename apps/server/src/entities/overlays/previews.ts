@@ -16,20 +16,22 @@ import type { ServedFile, ServedOverlay } from '../../handlers/overlays.js';
  */
 export interface PreviewSession {
   id: string;
-  slug: string;
+  /** The overlay's path. */
+  path: string;
   buffers: Map<string, Buffer>;
-  style?: { slug: string; buffers: Map<string, Buffer> };
+  style?: { path: string; buffers: Map<string, Buffer> };
   expiresAt: number;
   seq: number;
 }
 
 export interface PreviewInput {
   /** The overlay to render. */
-  slug: string;
+  /** The overlay's path. */
+  path: string;
   /** Unsaved overlay files. */
   buffers: Record<string, string>;
   /** Render with this style and its unsaved files instead of the overlay's own style. */
-  style?: { slug: string; buffers: Record<string, string> };
+  style?: { path: string; buffers: Record<string, string> };
 }
 
 export const PREVIEW_ID_RE = /^[a-f0-9]{16}$/;
@@ -58,15 +60,15 @@ export class PreviewStore {
     this.sweep(now);
     const buffers = textBuffers(input.buffers);
     const style = input.style
-      ? { slug: input.style.slug, buffers: textBuffers(input.style.buffers) }
+      ? { path: input.style.path, buffers: textBuffers(input.style.buffers) }
       : undefined;
     const existing = id && PREVIEW_ID_RE.test(id) ? this.sessions.get(id) : undefined;
     const session: PreviewSession =
-      existing && existing.slug === input.slug
+      existing && existing.path === input.path
         ? { ...existing, buffers, style, expiresAt: now + this.ttlMs, seq: existing.seq + 1 }
         : {
             id: randomBytes(8).toString('hex'),
-            slug: input.slug,
+            path: input.path,
             buffers,
             style,
             expiresAt: now + this.ttlMs,
@@ -97,9 +99,9 @@ export class PreviewStore {
   }
 }
 
-/** The style a preview renders with: the override, else the overlay's own. */
-export function effectiveStyleSlug(session: PreviewSession, bundle: OverlayBundle): string | null {
-  return session.style?.slug ?? bundle.meta.styleSlug;
+/** The style a preview renders with, by path: the override, else the overlay's own. */
+export function effectiveStylePath(session: PreviewSession, bundle: OverlayBundle): string | null {
+  return session.style?.path ?? bundle.meta.stylePath;
 }
 
 /** Saved files with unsaved buffers on top; buffers get a per-revision etag. */
@@ -123,7 +125,7 @@ function layered(
 
 /**
  * The preview's view of an overlay: buffers win over saved files. `style` is
- * the effective style's saved bundle (see effectiveStyleSlug).
+ * the effective style's saved bundle (see effectiveStylePath).
  */
 export function servedFromPreview(
   session: PreviewSession,

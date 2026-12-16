@@ -44,16 +44,18 @@ export function toEditorFiles(files: Iterable<OverlayFile>, entry: string): Edit
     .sort((a, b) => (a.path === entry ? -1 : b.path === entry ? 1 : a.path.localeCompare(b.path)));
 }
 
-export function editorFiles(store: OverlayStore, slug: string): EditorFile[] {
-  return toEditorFiles(store.require(slug).files.values(), ENTRY_TEMPLATE);
+export function editorFiles(store: OverlayStore, path: string): EditorFile[] {
+  return toEditorFiles(store.require(path).files.values(), ENTRY_TEMPLATE);
 }
 
-export function styleFiles(store: OverlayStore, slug: string): EditorFile[] {
-  return toEditorFiles(store.requireStyle(slug).files.values(), STYLE_ENTRY);
+export function styleFiles(store: OverlayStore, path: string): EditorFile[] {
+  return toEditorFiles(store.requireStyle(path).files.values(), STYLE_ENTRY);
 }
 
 const ownerOf = (grants: Grants) =>
-  grants.ownerId === null ? null : { id: grants.ownerId, displayName: grants.ownerName ?? '' };
+  grants.ownerId === null
+    ? null
+    : { id: grants.ownerId, displayName: grants.ownerName ?? '', publicId: grants.ownerPublicId ?? '' };
 
 /**
  * The caller's view of who owns an item: the owner, the caller's role, and the viewers for the owner only. Null when
@@ -85,8 +87,8 @@ export function withOwnership<T extends object>(
 }
 
 /** True when the caller may see this overlay. */
-export const canSeeOverlay = (store: OverlayStore, slug: string, caller: Caller): boolean => {
-  const grants = store.get(slug)?.grants;
+export const canSeeOverlay = (store: OverlayStore, path: string, caller: Caller): boolean => {
+  const grants = store.get(path)?.grants;
   return grants !== undefined && accessOf(caller, grants) !== null;
 };
 
@@ -94,31 +96,31 @@ export const canSeeOverlay = (store: OverlayStore, slug: string, caller: Caller)
 export function styleOptions(
   store: OverlayStore,
   caller: Caller,
-  attachedSlug: string | null = null,
+  attachedPath: string | null = null,
 ): StyleOption[] {
   return store.listStyles().flatMap((s) => {
-    const grants = store.getStyle(s.slug)!.grants;
+    const grants = store.getStyle(s.path)!.grants;
     const access = accessOf(caller, grants);
-    if (!access && s.slug !== attachedSlug) return [];
-    return [{ slug: s.slug, name: s.name, owner: ownerOf(grants), access }];
+    if (!access && s.path !== attachedPath) return [];
+    return [{ path: s.path, name: s.name, owner: ownerOf(grants), access }];
   });
 }
 
 /** The overlays the caller can see, to preview a style with; those using the style first. */
 export function previewTargets(
   store: OverlayStore,
-  styleSlug: string,
+  stylePath: string,
   caller: Caller,
 ): PreviewTarget[] {
   return store
     .list()
-    .filter((m) => canSeeOverlay(store, m.slug, caller))
+    .filter((m) => canSeeOverlay(store, m.path, caller))
     .map((m) => ({
-      slug: m.slug,
+      path: m.path,
       name: m.name,
       width: m.width,
       height: m.height,
-      attached: m.styleSlug === styleSlug,
+      attached: m.stylePath === stylePath,
     }))
     .sort((a, b) => Number(b.attached) - Number(a.attached));
 }
@@ -130,21 +132,22 @@ export type { OverlayListItem };
 /** The overlays the caller owns or views. */
 export function overlayListItems(store: OverlayStore, caller: Caller): OverlayListItem[] {
   return store.list().flatMap((m) => {
-    const grants = store.get(m.slug)!.grants;
+    const grants = store.get(m.path)!.grants;
     const access = accessOf(caller, grants);
     if (!access) return [];
     return [
       {
         slug: m.slug,
+        path: m.path,
         name: m.name,
         width: m.width,
         height: m.height,
         live: m.live,
         pollMs: m.pollMs,
         updatedAt: m.updatedAt,
-        files: store.get(m.slug)?.files.size ?? 0,
-        styleSlug: m.styleSlug,
-        styleName: store.getStyle(m.styleSlug)?.meta.name ?? null,
+        files: store.get(m.path)?.files.size ?? 0,
+        stylePath: m.stylePath,
+        styleName: store.getStyle(m.stylePath)?.meta.name ?? null,
         owner: ownerOf(grants),
         access,
       },
@@ -155,21 +158,22 @@ export function overlayListItems(store: OverlayStore, caller: Caller): OverlayLi
 /** The styles the caller owns or views; `usedBy` names only the overlays the caller can see. */
 export function styleListItems(store: OverlayStore, caller: Caller): StyleListItem[] {
   return store.listStyles().flatMap((m) => {
-    const style = store.getStyle(m.slug)!;
+    const style = store.getStyle(m.path)!;
     const access = accessOf(caller, style.grants);
     if (!access) return [];
     const files = [...style.files.values()];
     return [
       {
         slug: m.slug,
+        path: m.path,
         name: m.name,
         files: files.length,
         bytes: files.reduce((n, f) => n + f.size, 0),
         updatedAt: m.updatedAt,
         usedBy: store
-          .overlaysUsing(m.slug)
-          .filter((o) => canSeeOverlay(store, o.slug, caller))
-          .map((o) => ({ slug: o.slug, name: o.name })),
+          .overlaysUsing(m.path)
+          .filter((o) => canSeeOverlay(store, o.path, caller))
+          .map((o) => ({ path: o.path, name: o.name })),
         owner: ownerOf(style.grants),
         access,
       },

@@ -23,7 +23,7 @@ const describe = (result: SaveResult): string | null =>
     : result.errors.map((e) => (e.path ? `${e.path} not saved: ${e.message}` : e.message)).join(' · ');
 
 /** Save for the editor page: the sub-header's button, Cmd/Ctrl-S and CodeMirror's Mod-S all run it. */
-export function useSave(editor: FileBundle, onMoved: (slug: string) => void): SaveAction {
+export function useSave(editor: FileBundle, onMoved: (path: string) => void): SaveAction {
   const saving = useSignal(false);
   const problem = useSignal<string | null>(null);
   const saved = useSignal(false);
@@ -48,7 +48,7 @@ export function useSave(editor: FileBundle, onMoved: (slug: string) => void): Sa
           saved.value = false;
         }, SAVED_MS);
       }
-      if (result.newSlug) moved.current(result.newSlug);
+      if (result.newPath) moved.current(result.newPath);
     };
 
     return {
