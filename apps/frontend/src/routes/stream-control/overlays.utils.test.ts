@@ -3,6 +3,7 @@ import {
   filePathProblem,
   freeCopySlug,
   isTextKind,
+  overlayUrl,
   sizeLabel,
   sizeText,
   SLUG_RE,
@@ -135,5 +136,11 @@ describe('sizeText', () => {
     [3 * 1024 * 1024, '3.0 MB'],
   ])('%i → %s', (bytes, text) => {
     expect(sizeText(bytes)).toBe(text);
+  });
+});
+
+describe('overlayUrl', () => {
+  it("is the overlay's /o/ URL on this origin, with a trailing slash", () => {
+    expect(overlayUrl('board')).toBe(`${location.origin}/o/board/`);
   });
 });

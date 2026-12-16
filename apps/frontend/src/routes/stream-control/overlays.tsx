@@ -11,6 +11,7 @@ import {
   freeCopySlug,
   MAX_HEIGHT,
   MAX_WIDTH,
+  overlayUrl,
   sizeLabel,
   SLUG_RE,
   slugFromName,
@@ -22,7 +23,6 @@ import { StreamControlLayout } from './stream-control';
 // Stream Control → Overlays: the overlay cards and their dialogs (Docs/Specs/stream-control-overlay-list.md).
 
 const editorPath = (slug: string) => `/stream-control/overlays/${slug}`;
-const overlayUrl = (slug: string) => `${location.origin}/o/${slug}/`;
 
 type DialogState =
   | { kind: 'create' }
