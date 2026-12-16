@@ -75,6 +75,22 @@ describe('stateFor', () => {
   });
 });
 
+describe('stateFor read-only', () => {
+  it('is editable by default', () => {
+    expect(stateFor('a', 'style.css', { onChange: vi.fn(), onSave: vi.fn() }).readOnly).toBe(false);
+  });
+
+  it('refuses edits when read-only', () => {
+    expect(stateFor('a', 'style.css', { onChange: vi.fn(), onSave: vi.fn() }, true).readOnly).toBe(true);
+  });
+
+  it('marks the content read-only for assistive technology', () => {
+    const view = new EditorView({ state: stateFor('a', 'style.css', { onChange: vi.fn(), onSave: vi.fn() }, true) });
+    expect(view.contentDOM.getAttribute('aria-readonly')).toBe('true');
+    view.destroy();
+  });
+});
+
 describe('jumpTo', () => {
   it('puts the cursor at the start of the line, selecting the rest of it', () => {
     const view = new EditorView({ state: stateFor('one\ntwo\nthree', 'a.css', { onChange: vi.fn(), onSave: vi.fn() }) });

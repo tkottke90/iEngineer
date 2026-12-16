@@ -67,36 +67,39 @@ export function FilesPanel({ editor, label, placeholder, accept, handle, onOpen,
 
   return (
     <section aria-label="Files" class="flex min-h-0 flex-col gap-2">
-      <div class="flex items-center justify-end gap-2">
-        <span class="flex gap-1">
-          <button type="button" aria-label="New file" title="New file" class={ICON_BUTTON} onClick={() => (dialog.value = { kind: 'new' })}>
-            <Plus size={16} aria-hidden="true" />
-          </button>
-          <button type="button" aria-label="Upload files" title="Upload files" class={ICON_BUTTON} onClick={() => picker.current?.click()}>
-            <Upload size={16} aria-hidden="true" />
-          </button>
-        </span>
-        <input
-          ref={picker}
-          type="file"
-          multiple
-          accept={accept}
-          class="hidden"
-          aria-hidden="true"
-          tabIndex={-1}
-          onChange={(e) => {
-            // Renamed to what the server accepts, so the replace check and the list use the saved name.
-            const chosen = [...(e.currentTarget.files ?? [])].map((f) =>
-              f.name === uploadName(f.name) ? f : new File([f], uploadName(f.name), { type: f.type, lastModified: f.lastModified }),
-            );
-            e.currentTarget.value = '';
-            if (chosen.length === 0) return;
-            const replaced = chosen.map((f) => f.name).filter((name) => editor.file(name));
-            if (replaced.length > 0) dialog.value = { kind: 'upload', files: chosen, replaced };
-            else void upload(chosen);
-          }}
-        />
-      </div>
+      {/* A viewer opens files but adds, uploads, renames and deletes none. */}
+      {!editor.readOnly.value && (
+        <div class="flex items-center justify-end gap-2">
+          <span class="flex gap-1">
+            <button type="button" aria-label="New file" title="New file" class={ICON_BUTTON} onClick={() => (dialog.value = { kind: 'new' })}>
+              <Plus size={16} aria-hidden="true" />
+            </button>
+            <button type="button" aria-label="Upload files" title="Upload files" class={ICON_BUTTON} onClick={() => picker.current?.click()}>
+              <Upload size={16} aria-hidden="true" />
+            </button>
+          </span>
+          <input
+            ref={picker}
+            type="file"
+            multiple
+            accept={accept}
+            class="hidden"
+            aria-hidden="true"
+            tabIndex={-1}
+            onChange={(e) => {
+              // Renamed to what the server accepts, so the replace check and the list use the saved name.
+              const chosen = [...(e.currentTarget.files ?? [])].map((f) =>
+                f.name === uploadName(f.name) ? f : new File([f], uploadName(f.name), { type: f.type, lastModified: f.lastModified }),
+              );
+              e.currentTarget.value = '';
+              if (chosen.length === 0) return;
+              const replaced = chosen.map((f) => f.name).filter((name) => editor.file(name));
+              if (replaced.length > 0) dialog.value = { kind: 'upload', files: chosen, replaced };
+              else void upload(chosen);
+            }}
+          />
+        </div>
+      )}
       {problem.value && (
         <p role="alert" class="m-0 text-xs text-danger-500">
           {problem}
@@ -125,7 +128,7 @@ export function FilesPanel({ editor, label, placeholder, accept, handle, onOpen,
                 )}
                 <span class="shrink-0 text-xs text-text-muted">{f.etag ? sizeText(f.size) : 'new'}</span>
               </button>
-              {f.path !== editor.entry && (
+              {f.path !== editor.entry && !editor.readOnly.value && (
                 <button
                   type="button"
                   aria-label={`Actions for ${f.path}`}
