@@ -1,8 +1,8 @@
 import type { CameraCar, CameraClientState, CameraCurrent, CameraGroup, CarState, RaceState } from '@iracing-engineer/types';
 import type { CameraSwitchResult } from '@/services/camera.service';
-import { classNeighbours, UNKNOWN } from './driver-view.utils';
-import { browserStorage } from './pit-plan.utils';
-import { troubleCars } from './spotter-view.utils';
+import { classNeighbours, UNKNOWN } from '@/routes/race-control/driver-view.utils';
+import { browserStorage } from '@/routes/race-control/pit-plan.utils';
+import { troubleCars } from '@/routes/race-control/spotter-view.utils';
 
 // The Camera drawer: Docs/Specs/race-control-camera-drawer.md.
 

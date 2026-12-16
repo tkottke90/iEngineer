@@ -11,7 +11,7 @@ const cam = vi.hoisted(() => ({
 }));
 vi.mock('@/services/camera.service', () => ({ useCameraSwitch: () => cam.state }));
 // The player's own tests cover playback; here it only has to show the saved URL.
-vi.mock('./hls-player', () => ({
+vi.mock('@/components/camera/hls-player', () => ({
   HlsPlayer: ({ url, actions }: { url: string; actions?: ComponentChildren }) => (
     <div>
       <video data-url={url} />
