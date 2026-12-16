@@ -104,11 +104,17 @@ A search box (number or name, case-insensitive) above the camera car list (alrea
 ```
 apps/frontend/src/services/socket.ts                          SocketClient.request
 apps/frontend/src/services/camera.service.ts                  useCameraSwitch
-apps/frontend/src/routes/race-control/camera-drawer.utils.ts  quickTargets, pickClient, clientName, selectedGroup,
+apps/frontend/src/components/camera/camera.utils.ts           quickTargets, pickClient, clientName, selectedGroup,
                                                               pushRecent, filterCars, outcomeLine, isStreamUrl, storage
-apps/frontend/src/routes/race-control/camera-drawer.tsx       CameraDrawer
+apps/frontend/src/components/camera/use-camera-control.ts     useCameraControl: the behaviour
+apps/frontend/src/components/camera/camera-controls.tsx       the pieces (ClientPicker, NowShowing, FailureLine,
+                                                              QuickTargets, RecentGroups, AllGroups, Cars, Stream)
+apps/frontend/src/components/camera/hls-player.tsx            HlsPlayer
+apps/frontend/src/routes/race-control/camera-drawer.tsx       CameraDrawer: the dialog and its layout
 apps/frontend/src/routes/race-control/race-control.tsx        the Camera button, open state
 ```
+
+Changed 2026-12-15 (`feat/stream-control-overview`, design in `Docs/Specs/stream-control-overview.md`): the behaviour and the pieces moved to `components/camera/` so Stream Overview shares them; the drawer keeps its dialog and layout.
 
 - `SocketClient.request<T>(type, details, timeoutMs = 5000)` sends `{ type, details }` and resolves with the `details` of `<type>:reply`. It rejects on timeout, when the socket closes, and at once when the socket is not open (never queued). One request per type at a time: a second rejects at once. A `system:error:unauthorized` reply still signs out.
 - `useCameraSwitch()` → `{ pending, result, switchTo(request) }`; a rejected request becomes a result the drawer shows (`No reply from the server`, `Not connected to the server`).

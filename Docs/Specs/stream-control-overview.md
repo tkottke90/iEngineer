@@ -1,6 +1,6 @@
 # Design: Stream Control shell and Stream Overview
 
-**Status:** Approved 2026-12-15; to be built on `feat/stream-control-overview`.
+**Status:** Implemented 2026-12-15 on `feat/stream-control-overview`, with the results and deviations at the end.
 **Scope:** `apps/frontend` only. No server or contract change.
 **Builds on:** `Docs/Specs/race-control-camera-drawer.md` (the camera controls this page reuses), `Docs/Specs/camera-drawer-feedback.md` (Now showing and the failure line), `Docs/Specs/camera-drawer-hls.md` (the stream).
 **Part of:** Stream Control, split in three projects, each with its own spec: (1) this shell and Stream Overview; (2) the overlay list (select, create, delete); (3) the overlay editor (editor/preview toggle, files panel, settings/metrics panel, Save in the sub-header).
@@ -88,3 +88,27 @@ Branch `feat/stream-control-overview`, one commit per step, each green:
 2. The Stream Control shell: routes, sub-header, the Overlays placeholder.
 3. Stream Overview: `AllGroups`, `Cars` with `detail`, the page.
 4. Docs: the drawer spec's Structure section (new paths); this spec's status and results.
+
+## Results
+
+Headless Chrome, Vite dev and the stand-in API (8 cars, 5 camera groups):
+
+| Window | Stream | Groups end at | Page scrolls |
+| --- | --- | --- | --- |
+| 1440×900 | 747×420 | y 757 | no |
+| 1024×768 | 512×288 | y 626 | no |
+| 375×812 | 299×168 | y 602 | yes (one column) |
+
+- `/stream-control` opened `/stream-control/overview`.
+- A group button (`Chase`) and a car row (`#12`) sent `camera:set`; Now showing followed and flashed; the highlighted row followed the camera.
+- The Spotter's drawer still switches (`Us`).
+- No page errors.
+
+Frontend: 571 tests (6 for the shell, 12 for Overview, 1 more for Now showing). The drawer's tests passed unchanged after the move (only the player mock's path changed).
+
+## Deviations
+
+- `useCameraControl` takes `{ camera, active }`: only the quick targets read the race, and they take it directly.
+- The render-count test covers the group buttons only. The car list re-renders with each race push, since its gaps and statuses are live; its rows stay unwrapped (`apps/frontend/AGENTS.md`).
+- Now showing does not flash when the first camera arrives after the data loads (a change from `—`): Overview showed a flash on every page load. The drawer gets the same rule.
+- `STATUS_TONE_CLASS` moved to `spotter-view.utils.ts` so Standings and the car list share the status colours.
