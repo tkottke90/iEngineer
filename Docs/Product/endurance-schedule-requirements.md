@@ -30,7 +30,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - **Availability**: when a member can drive or spot. It is **hard** (cannot) or **soft** (prefers not).
 - **Preference**: how a member would like to drive, from a fixed set (section 6). Preferences are always soft.
 - **Rule**: a team limit chosen from a fixed catalogue, with an on/off switch and a value (section 5).
-- **Claim**: a member's signup for the driver position or the spotter position of one slot (section 7).
+- **Claim**: a member's name set on the driver position or the spotter position of one slot during signup (section 7). Any member can set any member's name there.
 - **Schedule status**: Draft, Signup open or Final.
 
 ## 3. Roster
@@ -61,7 +61,6 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
   - maximum consecutive time in the car (default: unlimited);
   - minimum rest between a driver's turns (default: zero);
   - minimum stints per driver (default: none);
-  - maximum stints per driver (default: unlimited);
   - a spotter is never the driver of the same slot (always on, cannot be switched off).
 - RL3. A rule applies to the whole team. The team can set a different value for one driver.
 - RL4. Every rule must have a plain-language description of what it does and how the system checks it. The description appears wherever the rule appears.
@@ -75,11 +74,9 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - PF1. Each member must be able to set and edit their own preferences at any time, including during the race.
 - PF6. Each member has one saved set of preferences, which they can set before any schedule exists.
 - PF7. When a member signs up to a schedule, the system copies their saved preferences into that schedule. Later edits to the saved set do not change the copy. A member can edit the copy for that schedule alone.
-- PF2. The preferences are a fixed set:
-  - preferred turn length, in stints;
+- PF2. The preferences are a fixed set of two. Turn length is not a preference, because a turn is one stint, from pit stop to pit stop. Spotting is not a preference, because everyone takes turns spotting:
   - target number of stints across the race;
-  - preferred times of day, in the member's local time;
-  - spotting: prefer to spot, no preference, or prefer not to.
+  - preferred times of day, in the member's local time.
 - PF3. Preferences are soft. They never block anything and never produce a warning.
 - PF4. The system must show each member which of their preferences the current plan does not meet. This is information only.
 - PF5. Because there are no permissions (Z2), any member can edit another member's preferences. Each change is recorded with who made it and when (S1, S2).
@@ -87,15 +84,17 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 ## 7. Signup
 
 - SU0. The spotter position is a planning aid. It lets the team see ahead of time who is committed and when they are expected to be available. It is not official, and a slot has at most one spotter.
-- SU1. While a schedule's status is Signup open, any member can claim the driver position and the spotter position of any slot. The two positions are claimed separately.
-- SU2. Claims are first come, first served. A claimed position cannot be claimed by someone else until it is released.
-- SU3. A member must be able to release a claim they hold. Because there are no permissions, any member can also release another member's claim. The release is recorded with who made it and when.
+- SU1. While a schedule's status is Signup open, any member can set a name on the driver position and the spotter position of any slot, with one tap per position. The two positions are set separately. A member can set their own name or another member's.
+- SU2. A position holds one name. Setting a different name replaces the earlier one, and the last change wins. The system must show the member that they are replacing someone, and the replaced name stays in the record (SU9).
+- SU3. A member must be able to clear a position by tapping the name that is set. Because there are no permissions, any member can clear any position. The change is recorded with who made it and when.
 - SU4. A claim that breaks a member's hard availability or an enabled rule is accepted, and shows a warning (G5).
 - SU5. While claiming, the system must show the member their running totals: slots claimed, and projected laps against the fair share.
 - SU6. The system must show which positions are still open.
-- SU7. A claimed position is pinned (A2). Generation and suggestions never change it.
+- SU7. A position with a name set during signup is pinned (A2). Generation and suggestions never change it.
 - SU8. Moving the status to Final ends signup. Existing claims stay in the plan, and the plan can still be edited.
-- SU9. Every claim and release is recorded as a snapshot entry with who made it and when (S1, S2).
+- SU9. Every change to a position, whether set, replaced or cleared, is recorded as a snapshot entry with who made it and when (S1, S2).
+- SU10. Each member sets their own availability for the schedule, hour by hour from the race start, as open, soft or hard. The signup list must mark every position whose name conflicts with that member's availability.
+- SU11. A member acts as themselves. The signup page offers no way to act as another member's account, beyond the open editing allowed by Z2.
 
 ## 8. Generating and checking plans
 
@@ -207,7 +206,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 
 - Z1. The system is for a trusted LAN. There are no accounts, roles or permissions.
 - Z2. Any person who can reach it can view and edit everything.
-- Z3. Members choose who they are on each device. The system does not verify it, and uses it to show a member's own claims, preferences and duties.
+- Z3. Members choose who they are on each device. The system does not verify it, and uses it to show a member's own preferences and duties, and which signup positions are theirs.
 
 ## 19. Open items
 
