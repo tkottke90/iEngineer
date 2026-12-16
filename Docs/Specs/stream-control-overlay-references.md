@@ -1,6 +1,6 @@
 # Design: Stream Control overlay references
 
-**Status:** Approved 2026-12-16; to be built on `feat/stream-control-overlay-references`.
+**Status:** Implemented 2026-12-16 on `feat/stream-control-overlay-references`, with the results and deviations at the end.
 **Scope:** `apps/frontend` (two reference tabs in the overlay editor, their data, inserting at the cursor) and `packages/types` (the metric alias names, moved from `apps/server`). No server behaviour change.
 **Builds on:** `Docs/Specs/stream-control-overlay-editor.md` (3a: the editor, its `insert` handle, Live | Sample), `Docs/Specs/overlay-metrics.md` (metrics in overlays, aliases), `Docs/Specs/contracts/overlays.md` (`/o/_data`), `Docs/Specs/contracts/metrics-api.md` (`GET /api/v1/metrics`); the hub's `field-reference.tsx` and `metrics-panel.tsx` (`apps/hub-server/src/overlays/ui/`), ported.
 **Part of:** Stream Control, project 3b, the last part of the overlay editor.
@@ -77,3 +77,21 @@ Branch `feat/stream-control-overlay-references`, one commit per step, each green
 3. The Fields tab.
 4. The Metrics tab.
 5. Docs: this spec's status and results.
+
+## Results
+
+The browser check ran on the overlay editor's harness (the server's own overlay routes over a disposable database, migrated, then dropped; sign-in bypassed), now also serving the server's metrics routes over a `MetricsService` with its built-ins seeded. Vite dev proxied to it; headless Chrome with focus emulation, Sample chosen. On the seeded `driver-tag`:
+
+- Files showing: no `/o/_data` request in 5 s. Fields showing: three in 4.5 s (`source=sample`, then `since=<version>&source=sample`). Back to Files: none in 5 s.
+- Fields: `meta.dataVersion` with its sample value and description; searching `track` left `session`, `session.trackName` (`"Sebring International Raceway"`), `session.trackConfig`. With the cursor at the top, a click inserted `{{ meta.dataVersion }}` there: `1 unsaved change`; the preview (Sample) showed the number.
+- Metrics: `Average lap time avg_lap`, `Best lap best_lap`, `Pit time pit_time`, `Stint average stint_avg`, each alias with a sample value (`best_lap` `player` 93.261). From the preview, the `ahead` alias switched to the editor and inserted `{{ metrics.best_lap.ahead.value }}` after the previous snippet.
+- No page errors. Screenshots at 1440 (Fields with a search, Metrics) and 375 (the tabs and the closed tree).
+
+Tests: frontend 837 (33 for the helpers, 6 for the data hook, 8 for Fields, 8 for Metrics, 6 for the tabs and inserting, 4 for `readOverlayData`, 4 for `listExposedMetrics`); server unit and overlay integration tests pass (the known failure "fill in a session's identity from a later session_start" stays). Main bundle 78.7 → 81.8 kB gzip.
+
+## Deviations
+
+- The Fields and Metrics tabs mount only while shown (each tab panel renders its own content), so the metrics list is read each time the Metrics tab opens; the data poller lives in the page and serves both.
+- `readOverlayData` uses plain `fetch` (`/o/_data` is public: no session to refresh), not `apiFetch`.
+- The editor panel reads the pending insert in its body, so a queued snippet renders it even when nothing else changed; the insert waits for the editor, as the error jump does.
+- Tests: the data hook's tests make fresh signals per test (module-level signals shared across tests let a disposed effect's state leak); the page tests wait for the preview and data requests with `vi.waitFor` (their first request starts a tick or two after the click).
