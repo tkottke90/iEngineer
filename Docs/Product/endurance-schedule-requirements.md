@@ -16,6 +16,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - **Plan**: the baseline schedule, a sequence of slots, each with a driver, an optional spotter and a planned time window. Slots are grouped into turns for display.
 - **Actual**: what telemetry or a manual correction records as having happened.
 - **Forecast**: the plan re-projected forward from the latest actual.
+- **Team**: the owner and the invited drivers of one schedule. There is no team entity above a schedule. Every setting in this document belongs to a schedule, and "team-wide" means across that schedule.
 - **Spotter**: a team member assisting the current driver. A slot's spotter position can be empty.
 - **Fair share**: the minimum laps a driver must drive to meet the iRacing driver-change requirement:
   `Fair Share = CEILING((Total Team Laps / Driver Count) * 0.25)`.
@@ -35,8 +36,8 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 
 ## 3. Roster
 
-- R1. The system must hold a roster of team members, each identified by iRacing ID.
-- R2. Each member must be able to be linked to a Discord identity.
+- R1. Each member has an iRacing ID, held with their account. A schedule's roster is its owner and invited drivers (SU16). There is no roster outside a schedule.
+- R2. Each member must be able to be linked to a Discord identity, so alerts can address them in the schedule's Discord server (N16).
 - R3. A member's hard and soft availability must be recordable and editable at any time, including during the race, separately for each schedule they have joined. Availability is not saved across schedules, and is not carried over when a schedule is copied.
 - R4. Availability must apply to both driving and spotting.
 - R5. Each member must be able to set their own alert lead time, in the same place they set their availability. The default is 10 minutes.
@@ -44,7 +45,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 
 ## 4. Planning
 
-- P1. The owner must be able to create a schedule from: the roster, an estimated stint length, a planned lap time, a race duration, an estimated start time and the rules to apply.
+- P1. The owner must be able to create a schedule from: an estimated stint length, a planned lap time, a race duration, an estimated start time and the rules to apply. The roster is built afterwards by inviting drivers (SU12, SU16).
 - P2. The system must preview the resulting plan as a list of slots, grouped into turns, with planned start and end times, and must show the number of slots before the schedule is saved.
 - P3. The user must be able to create and keep more than one plan variant for the same event (for example, different start times or driver counts).
 - P4. Any invited driver must be able to edit any slot's driver and spotter by hand (section 7). The owner can too.
@@ -53,6 +54,8 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - P7. A slot's spotter position may be empty.
 - P9. Every schedule has a status: Draft, Signup open or Final. Only the owner can change it.
 - P10. Status never locks or gates editing. In every status, any invited driver can set names on positions (section 7) and edit slot assignments. Status is shown to the team, on the schedule page and in the schedule list.
+- P11. The owner must be able to copy a schedule. The copy is a new Draft owned by the person who copied it. It keeps the schedule's settings, rules and slot structure. It does not keep invited drivers, names set on positions, availability, preferences, actuals or the change history, and it has its own link. The copy's roster starts with its owner only.
+- P12. A member's schedule list shows the schedules they own or have joined, with each one's status. It never shows a schedule the member has not joined.
 - P8. Fairness must be measured in laps. The system must convert planned time to laps using the planned lap time. For planning, the projected lap total is the race duration divided by the planned lap time.
 
 ## 5. Rules
@@ -143,7 +146,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 ## 11. Pit stop and repair tracking
 
 - RT1. While a session is ongoing, the system must detect every pit stop and record it as an actual: entry, exit, duration, whether the driver changed (and from whom to whom), and its kind (ordinary, driver change or repair). Pit stops must stay available for review after the race.
-- RT2. A stop shorter than the repair threshold is a pit stop. A stop longer than the repair threshold is a repair. The threshold is a setting, and its default is 3 minutes.
+- RT2. A stop shorter than the repair threshold is a pit stop. A stop longer than the repair threshold is a repair. The threshold is a setting of the schedule, set in the schedule setup, and its default is 3 minutes.
 - RT3. A stop must also be classed as a repair as soon as the game reports repair time remaining that exceeds the repair threshold, without waiting for the threshold to pass.
 - RT4. A repair must be marked confirmed when the game reports repair time remaining, or when a person has confirmed it. It must be marked probable when the duration is the only evidence.
 - RT5. Detection must still work when the game's repair time is not available, for example when nobody is in the car. In that case the repair is probable.
@@ -204,7 +207,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - N4. The system must alert the next driver when the car is about to enter the pits for a handover.
 - N5. The system must alert every affected member when a change to the plan alters their assignment.
 - N6. The system must alert when a driver is not on course to reach the fair share.
-- N7. The system must alert when a slot has no spotter, if the team has asked for spotters on that slot.
+- N7. The system must alert when a slot has no spotter, if the owner has asked for spotters on that slot.
 - N8. A forecast change smaller than the schedule's off-plan threshold (A16) must not generate a new alert. This is the same setting as A16: below it the schedule stays on plan and sends no new alerts, and above it the schedule goes off plan (A6).
 - N9. The system does not escalate an unanswered alert. The team handles that itself.
 - N10. An alert that asks someone to act must carry an acknowledge button. The system must record who pressed it and when, and show the acknowledgement to the team. Only the addressed member's press counts as an acknowledgement, except for the repair confirmation (N12).
@@ -212,7 +215,8 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - N12. Any team member can answer the repair confirmation. The system must record who answered and when. If answers differ, the latest answer decides the repair's state, and earlier answers stay in the record.
 - N13. Confirming marks the repair as confirmed. Saying it is not a repair changes the stop to an ordinary stop or a driver change, and marks it as manual. A confirmation left unanswered does not change the repair's state and is not escalated (N9).
 - N14. The system must send an alert when a repair ends.
-- N15. The repair alerts (N11 and N14) must be switchable off with one team-wide setting. The default is on.
+- N15. The repair alerts (N11 and N14) must be switchable off with one setting on the schedule. The default is on.
+- N16. The owner can configure Discord for a schedule by choosing the Discord server, and the channel in it, that the schedule's alerts post to. A schedule with no Discord configuration sends no Discord alerts, and the system must say so on the schedule page. Different schedules can use different servers.
 
 ## 17. Time
 
