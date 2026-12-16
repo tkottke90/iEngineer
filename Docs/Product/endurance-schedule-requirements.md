@@ -133,10 +133,10 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 
 Assumptions. These come from other work that happens before this feature. This document relies on them and does not define them.
 
-- AS1. One Tauri client feeds one race session at a time. Several clients can feed the hub at once, so the hub can hold several sessions together.
+- AS1. One Tauri client feeds one race session at a time. Several clients can feed the hub at once, so the hub can hold several sessions together, and several clients can feed the same session.
 - AS2. Telemetry sessions are scoped to a user. That scoping is specified and built separately, before this work. "Team" in this document always means the members of one schedule (section 2), not a group that owns sessions.
 - AS3. A schedule can be linked only to a session its owner is allowed to see under that scoping (L1, L5).
-- AS4. Linking a schedule to a session lets every member of the schedule see that session's live data for the schedule, even though the session belongs to the owner. The member sees it through the schedule only. This access ends when the schedule is unlinked or deleted. The session scoping work must allow this.
+- AS4. Linking a schedule to a session lets every member of the schedule see that session's live data for the schedule, even though the session belongs to the owner, and lets each member's client contribute to that session (T10). The member sees and contributes through the schedule only. This access ends when the schedule is unlinked or deleted. The session scoping work must allow this.
 - AS5. Because of AS1 and AS2, several schedules can be Live at once (L7), each linked to its own session and fed by its own client.
 
 - L1. A plan must be linkable to an iRacing session after the plan exists, and before the session exists.
@@ -158,6 +158,8 @@ Assumptions. These come from other work that happens before this feature. This d
 - T7. Recorded actuals must be kept as facts. They must not be changed by undo or by restoring a snapshot.
 - T8. During the race the system must keep a working lap time, derived from observed laps. It must exclude laps that do not represent race pace, such as in-laps, out-laps and laps under caution. The planned lap time is the baseline and must not be overwritten.
 - T9. When telemetry for a linked session stops and then resumes, the system must continue from the last recorded state. It must show the interruption and mark any stint it affected, so the team can correct it by hand.
+- T10. The clients of several members of a schedule can feed the schedule's linked session, together or in turn. For example, each driver's client contributes while that driver is in the car. The system must treat everything fed to the session as one session: it must not double-count laps or stints (T1, T3), and it must keep the record continuous when the feeding client changes at a driver change.
+- T11. A member's client can contribute only while the member belongs to the schedule, the schedule is linked to the session, and the schedule is not Completed (P17). Removing a member or unlinking the schedule stops their client's contribution to that session.
 
 ## 11. Pit stop and repair tracking
 
@@ -264,6 +266,7 @@ Assumptions. These come from other work that happens before this feature. This d
   | Link or unlink an iRacing session (L1, L3) | Yes | No |
   | Remove an invited driver (SU16) | Yes | No |
   | Copy or delete the schedule (P11, Z5) | Yes | No |
+  | Contribute telemetry to the linked session from their own client (T10) | Yes | Yes |
   | Set or clear any position's driver or spotter, for any driver (SU1, SU3) | Yes | Yes |
   | Set their own availability and preferences (R3, PF1) | Yes | Yes |
   | Edit another member's availability or preferences | No | No |
