@@ -1,14 +1,14 @@
-import type { EditorFile } from '@iracing-engineer/types';
+import { uploadName, type EditorFile } from '@iracing-engineer/types';
 import { batch, useComputed, useSignal } from '@preact/signals';
 import { MoreHorizontal, Plus, Upload } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
 import { INPUT, KEY } from '@/components/camera/camera-controls';
 import type { EditorHandle } from '@/components/code-editor/code-editor';
 import { ConfirmDialog, DANGER_KEY, Field, Modal } from '@/components/dialog';
-import type { OverlayEditor } from '@/models/overlay-editor.model';
+import type { FileBundle } from '@/models/bundle-editor.model';
 import type { Outcome } from '@/models/overlay-list.model';
 import { cn } from '@/utilities/cn';
-import { ENTRY, sizeText } from '../overlays.utils';
+import { sizeText } from '../overlays.utils';
 
 type FileDialog =
   | { kind: 'new' }
@@ -20,24 +20,31 @@ type FileDialog =
 const ICON_BUTTON =
   'cursor-pointer rounded-theme-sm p-1 text-text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-brand-500';
 
-const byPath = (a: EditorFile, b: EditorFile) =>
-  a.path === ENTRY ? -1 : b.path === ENTRY ? 1 : a.path.localeCompare(b.path);
+/** The entry first, the rest by path. */
+const byPath = (entry: string) => (a: EditorFile, b: EditorFile) =>
+  a.path === entry ? -1 : b.path === entry ? 1 : a.path.localeCompare(b.path);
 
 interface FilesPanelProps {
-  editor: OverlayEditor;
+  editor: FileBundle;
+  /** The list's accessible name: `Overlay files`, `Style files`. */
+  label: string;
+  /** An example path in the New file dialog. */
+  placeholder: string;
+  /** The upload picker's file types, when the bundle takes only some. */
+  accept?: string;
   /** The code editor, to forget a file's state when it changes underneath. */
   handle: { current: EditorHandle | null };
   /** A file was chosen: the page shows the editor. */
   onOpen: () => void;
 }
 
-/** The overlay's files: open, new, upload, rename, delete (Docs/Specs/stream-control-overlay-editor.md §2). */
-export function FilesPanel({ editor, handle, onOpen }: FilesPanelProps) {
+/** A bundle's files: open, new, upload, rename, delete (Docs/Specs/stream-control-overlay-editor.md §2). */
+export function FilesPanel({ editor, label, placeholder, accept, handle, onOpen }: FilesPanelProps) {
   const dialog = useSignal<FileDialog>(null);
   const menu = useSignal<string | null>(null);
   const problem = useSignal<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const files = useComputed(() => [...editor.files.value].sort(byPath));
+  const files = useComputed(() => [...editor.files.value].sort(byPath(editor.entry)));
   const unsaved = useComputed(() => new Set(editor.unsavedFiles.value));
   const open = dialog.value;
   const close = () => {
@@ -70,11 +77,15 @@ export function FilesPanel({ editor, handle, onOpen }: FilesPanelProps) {
           ref={picker}
           type="file"
           multiple
+          accept={accept}
           class="hidden"
           aria-hidden="true"
           tabIndex={-1}
           onChange={(e) => {
-            const chosen = [...(e.currentTarget.files ?? [])];
+            // Renamed to what the server accepts, so the replace check and the list use the saved name.
+            const chosen = [...(e.currentTarget.files ?? [])].map((f) =>
+              f.name === uploadName(f.name) ? f : new File([f], uploadName(f.name), { type: f.type, lastModified: f.lastModified }),
+            );
             e.currentTarget.value = '';
             if (chosen.length === 0) return;
             const replaced = chosen.map((f) => f.name).filter((name) => editor.file(name));
@@ -88,7 +99,7 @@ export function FilesPanel({ editor, handle, onOpen }: FilesPanelProps) {
           {problem}
         </p>
       )}
-      <ul aria-label="Overlay files" class="m-0 min-h-0 list-none overflow-y-auto p-0">
+      <ul aria-label={label} class="m-0 min-h-0 list-none overflow-y-auto p-0">
         {files.value.map((f) => (
           <li key={f.path} class="border-b border-border-lo">
             <div class={cn('flex items-center', editor.active.value === f.path && 'bg-brand-900')}>
@@ -109,7 +120,7 @@ export function FilesPanel({ editor, handle, onOpen }: FilesPanelProps) {
                 )}
                 <span class="shrink-0 text-xs text-text-muted">{f.etag ? sizeText(f.size) : 'new'}</span>
               </button>
-              {f.path !== ENTRY && (
+              {f.path !== editor.entry && (
                 <button
                   type="button"
                   aria-label={`Actions for ${f.path}`}
@@ -157,6 +168,7 @@ export function FilesPanel({ editor, handle, onOpen }: FilesPanelProps) {
         <PathDialog
           title="New file"
           submitLabel="Add"
+          placeholder={placeholder}
           hint="An unsaved file until you press Save."
           onClose={close}
           onSubmit={async (path) => {
@@ -231,12 +243,13 @@ interface PathDialogProps {
   submitLabel: string;
   initial?: string;
   hint?: string;
+  placeholder?: string;
   onSubmit: (path: string) => Promise<Outcome<void>>;
   onClose: () => void;
 }
 
 /** One field, a file path, checked by the editor (which knows the server's rules). */
-function PathDialog({ title, submitLabel, initial, hint, onSubmit, onClose }: PathDialogProps) {
+function PathDialog({ title, submitLabel, initial, hint, placeholder, onSubmit, onClose }: PathDialogProps) {
   const path = useSignal(initial ?? '');
   const pending = useSignal(false);
   const error = useSignal<string | null>(null);
@@ -263,7 +276,7 @@ function PathDialog({ title, submitLabel, initial, hint, onSubmit, onClose }: Pa
             class={INPUT}
             value={path}
             spellcheck={false}
-            placeholder="partials/header.njk"
+            placeholder={placeholder}
             onInput={(e) => (path.value = e.currentTarget.value)}
           />
         </Field>

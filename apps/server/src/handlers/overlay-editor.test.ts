@@ -451,6 +451,14 @@ describe('overlay editor routers', () => {
       assert.calledWith(store.saveFile, 'tag', 'img/icons/logo.svg');
     });
 
+    it(`should save a file under a safe name when its name has spaces or symbols ${TestTypes.ORCHESTRATION}`, async () => {
+      uploaded.files = [{ originalname: 'Schedule view@1x.png', buffer: Buffer.from('png') }];
+
+      await callRouter(overlays(), app, 'POST', '/tag/files');
+
+      assert.calledWith(store.saveFile, 'tag', 'Schedule-view-1x.png');
+    });
+
     it(`should save style uploads through the style store method ${TestTypes.ORCHESTRATION}`, async () => {
       await callRouter(styles(), app, 'POST', '/team/files');
 

@@ -1,30 +1,20 @@
 // Ported from apps/hub-server/src/overlays/editor-api.ts and the list loaders of src/pages/{overlays,styles}/list.server.ts
 // (Docs/Specs/server-overlays-editor.md). The action envelope (run, str) and the runtime lookup (requireStore) are gone:
 // errors are HTTPErrors, and the store comes from OverlayService.requireStore.
-import type { EditorData, EditorFile, PreviewResult, StyleOption } from '@iracing-engineer/types';
+import type {
+  EditorData,
+  EditorFile,
+  PreviewResult,
+  PreviewTarget,
+  StyleEditorData,
+  StyleListItem,
+  StyleOption,
+} from '@iracing-engineer/types';
 import { ENTRY_TEMPLATE, STYLE_ENTRY, kindOf } from './files.js';
-import type { OverlayFile, OverlayStore, StyleMeta } from './store.js';
+import type { OverlayFile, OverlayStore } from './store.js';
 
-// Shared with the frontend's overlay editor.
-export type { EditorData, EditorFile, PreviewResult, StyleOption };
-
-/** An overlay the style editor can preview a style with. */
-export interface PreviewTarget {
-  slug: string;
-  name: string;
-  width: number | null;
-  height: number | null;
-  /** This overlay has the style attached. */
-  attached: boolean;
-}
-
-/** `GET /api/v1/styles/:slug`. */
-export interface StyleEditorData {
-  meta: StyleMeta;
-  files: EditorFile[];
-  /** Overlays using the style first, then the rest. */
-  overlays: PreviewTarget[];
-}
+// Shared with the frontend's overlay and style editors.
+export type { EditorData, EditorFile, PreviewResult, PreviewTarget, StyleEditorData, StyleListItem, StyleOption };
 
 /** Files as the editor sees them: text inline, the entry file first. */
 export function toEditorFiles(files: Iterable<OverlayFile>, entry: string): EditorFile[] {
@@ -86,16 +76,6 @@ export function overlayListItems(store: OverlayStore): OverlayListItem[] {
     styleSlug: m.styleSlug,
     styleName: store.getStyle(m.styleSlug)?.meta.name ?? null,
   }));
-}
-
-export interface StyleListItem {
-  slug: string;
-  name: string;
-  files: number;
-  bytes: number;
-  updatedAt: number;
-  /** Overlays with this style attached. */
-  usedBy: Array<{ slug: string; name: string }>;
 }
 
 export function styleListItems(store: OverlayStore): StyleListItem[] {

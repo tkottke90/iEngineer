@@ -68,6 +68,44 @@ export interface EditorData {
   styles: StyleOption[];
 }
 
+/** A shared style: CSS and assets injected into the overlays that attach it (Docs/Specs/overlay-styles.md). */
+export interface StyleMeta {
+  id: number;
+  slug: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** `GET /api/v1/styles`. */
+export interface StyleListItem {
+  slug: string;
+  name: string;
+  files: number;
+  bytes: number;
+  updatedAt: number;
+  /** Overlays with this style attached. */
+  usedBy: Array<{ slug: string; name: string }>;
+}
+
+/** An overlay the style editor can preview a style with. */
+export interface PreviewTarget {
+  slug: string;
+  name: string;
+  width: number | null;
+  height: number | null;
+  /** This overlay has the style attached. */
+  attached: boolean;
+}
+
+/** `GET /api/v1/styles/:slug`. */
+export interface StyleEditorData {
+  meta: StyleMeta;
+  files: EditorFile[];
+  /** Overlays using the style first, then the rest. */
+  overlays: PreviewTarget[];
+}
+
 /**
  * Aliases say who a metric is about in an overlay (`metrics.<slug>.<alias>`; Docs/Specs/overlay-metrics.md). They are
  * resolved by the server from live standings and each car's occupancy.

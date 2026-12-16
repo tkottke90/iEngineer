@@ -394,6 +394,21 @@ describe('OverlayEditorPage', () => {
       expect(api.uploadFiles).toHaveBeenCalledWith('board', [font]);
     });
 
+    it('uploads a file under a name the server takes', async () => {
+      api.uploadFiles.mockResolvedValue({ saved: [] });
+      await mount();
+      await choose([new File(['png'], 'Schedule view@1x.png', { type: 'image/png' })]);
+      const sent = api.uploadFiles.mock.calls[0][1] as File[];
+      expect(sent.map((f) => [f.name, f.type])).toEqual([['Schedule-view-1x.png', 'image/png']]);
+    });
+
+    it('asks before a renamed upload replaces the file it would become', async () => {
+      api.uploadFiles.mockResolvedValue({ saved: [] });
+      await mount();
+      await choose([new File(['p {}'], '_style.css')]);
+      expect(dialog()?.textContent).toContain('Uploading replaces style.css.');
+    });
+
     it('asks before an upload replaces a file', async () => {
       api.uploadFiles.mockResolvedValue({ saved: [] });
       await mount();

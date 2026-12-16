@@ -28,21 +28,13 @@ import {
 
 export type OverlayFile = StoredFile;
 
-// Shared with the frontend's overlay list.
-import type { OverlayMeta } from '@iracing-engineer/types';
-export type { OverlayMeta };
+// Shared with the frontend's overlay and style pages.
+import type { OverlayMeta, StyleMeta } from '@iracing-engineer/types';
+export type { OverlayMeta, StyleMeta };
 
 export interface OverlayBundle {
   meta: OverlayMeta;
   files: Map<string, OverlayFile>;
-}
-
-export interface StyleMeta {
-  id: number;
-  slug: string;
-  name: string;
-  createdAt: number;
-  updatedAt: number;
 }
 
 export interface StyleBundle {
