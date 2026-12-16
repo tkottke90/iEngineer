@@ -108,7 +108,7 @@ Every race event is kept in PostgreSQL, not only Redis's last 100 per session.
 
 ## 2. The Spotter view
 
-`src/routes/race-control/spotter-view.tsx` replaces the Spotter placeholder; the derivations are pure functions in `spotter-view.utils.ts`. Data comes from `useRaceState()`. Layout: the track strip and trouble line across the top, then "Around us" and the standings side by side (`md` and up), stacked below `md` in that order.
+`src/routes/race-control/spotter-view.tsx` replaces the Spotter placeholder; the derivations are pure functions in `spotter-view.utils.ts`. Data comes from `useRaceState()`. Layout: the track strip across the top, then "Around us" and the standings side by side (`md` and up), stacked below `md` in that order.
 
 ### Track strip
 
@@ -116,9 +116,9 @@ Every race event is kept in PostgreSQL, not only Redis's last 100 per session.
 - Our car lime and larger; our class `--color-chip-ring`; other classes `--color-chip-ring-blue`; cars on pit road `--color-warning-500`; trouble `--color-danger-500`.
 - Spans, not a canvas. The strip's accessible label summarises it ("31 cars on track, 2 in trouble"); the lists carry the detail.
 
-### Trouble line
+### Trouble line (removed)
 
-Shown only when a car in the whole field is in trouble: one tag per car, e.g. `#22 Stone · STOPPED`, `#31 Kato · OFF TRACK` (`.ht-tag data-state="alert"`). The tower shows only our class and "Around us" only nearby cars; this line catches the rest.
+Removed 2026-12-15 at the user's request: it appeared and disappeared as cars got into and out of trouble, moving the layout under it. A car in trouble still shows as a red dot on the track strip, a marked row in the standings, the camera drawer's quick target and an event.
 
 ### Around us
 
@@ -186,7 +186,7 @@ Server (Mocha, `TestTypes` tags):
 Frontend (Vitest):
 
 - `spotter-view.utils`: "Around us" order with wrap-around; gap seconds and lap-time fallback; `+1L` / `−1L`; tower order (class, all, unclassified last); gap, interval and lapped; fastest best; when the class toggle shows; the trouble list.
-- `SpotterView`: dots and their colours by state; the trouble line only when needed; our row highlighted; no toggle in a single-class field; no player car; `—` for unknown; stale dimming.
+- `SpotterView`: dots and their colours by state; our row highlighted; no toggle in a single-class field; no player car; `—` for unknown; stale dimming.
 
 By eye: the stand-in race API extended with a multiclass field and a car going through stopped, slow, off track and towed, at 375, 1024 and 1440 px; then against the real server with `npm run sim`.
 

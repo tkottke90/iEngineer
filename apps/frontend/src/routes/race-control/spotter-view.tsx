@@ -1,4 +1,4 @@
-import type { CarState, DashboardDTO, RaceState } from '@iracing-engineer/types';
+import type { DashboardDTO, RaceState } from '@iracing-engineer/types';
 import { signal, useComputed, useSignal, type ReadonlySignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useCallback, useEffect, useMemo, useRef } from 'preact/hooks';
@@ -18,11 +18,9 @@ import {
   formatEventTime,
   hasMultipleClasses,
   rowScrollTop,
-  STATUS_LABEL,
   standings,
   standingView,
   stripDots,
-  troubleCars,
   visibleEvents,
   type AroundView,
   type DotKind,
@@ -105,7 +103,6 @@ function SpotterPanels({ race: snapshot, dashboard }: SpotterViewProps) {
       <SessionBar session={session} hasHero={hasHero} strategy={strategy} class="lg:col-span-3 lg:row-start-1" />
       <div class="flex flex-col gap-4 lg:col-span-2 lg:row-start-2">
         <TrackStrip race={race} />
-        <TroubleLine race={race} />
       </div>
       <AheadBehind race={race} class="lg:col-span-2 lg:row-start-3" />
       <PitPlan race={race} strategy={strategy} class="lg:col-start-3 lg:row-span-4 lg:row-start-2" />
@@ -153,20 +150,6 @@ function Dot({ kind, left }: { kind: DotKind; left: string }) {
       class={cn('absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-void', DOT_CLASS[kind])}
       style={{ left }}
     />
-  );
-}
-
-function TroubleLine({ race }: { race: Race }) {
-  const cars: CarState[] = race.value ? troubleCars(race.value) : [];
-  if (cars.length === 0) return null;
-  return (
-    <section aria-label="Trouble" class="flex flex-wrap gap-x-6 gap-y-2">
-      {cars.map((car) => (
-        <span key={car.carIdx} class="ht-tag" data-state="alert">
-          #{car.carNumber} {car.driverName} · {STATUS_LABEL[car.status]}
-        </span>
-      ))}
-    </section>
   );
 }
 

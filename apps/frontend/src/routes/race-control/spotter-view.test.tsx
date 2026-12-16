@@ -120,14 +120,6 @@ describe('SpotterView', () => {
     expect(host.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('4 cars on track, 1 in trouble');
   });
 
-  it('lists the cars in trouble only when there are some', () => {
-    mount(ready(race(FIELD, 7)));
-    expect(section('Trouble')?.textContent).toBe('#22 Stone · STOPPED');
-
-    mount(ready(race([US], 7)));
-    expect(section('Trouble')).toBeNull();
-  });
-
   it('highlights our row around us and in the standings', () => {
     mount(ready(race(FIELD, 7)));
     expect(section('Around us')?.querySelector('[data-us]')?.textContent).toContain('#7');
@@ -214,10 +206,10 @@ describe('SpotterView', () => {
   describe('event feed', () => {
     const lines = () => [...(section('Events')?.querySelectorAll('li') ?? [])].map((li) => li.textContent);
 
-    it('sits under the lists, with the Pit plan after the trouble line', () => {
+    it('sits under the lists, with the Pit plan after the track', () => {
       mount(ready(race(FIELD, 7)));
       const order = [...host.querySelectorAll('section[aria-label]')].map((el) => el.getAttribute('aria-label'));
-      expect(order).toEqual(['Session', 'Track', 'Trouble', 'Ahead / Behind', 'Pit plan', 'Around us', 'Standings', 'Events']);
+      expect(order).toEqual(['Session', 'Track', 'Ahead / Behind', 'Pit plan', 'Around us', 'Standings', 'Events']);
     });
 
     it('spans the session bar across all three columns from lg', () => {
