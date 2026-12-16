@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { apiFetch, ApiError, apiSend, UnauthorizedError, type ApiDeps } from './api';
+import { apiFetch, ApiError, apiSend, apiUpload, UnauthorizedError, type ApiDeps } from './api';
 
 function deps(response: Response, search = '') {
   return {
@@ -95,5 +95,18 @@ describe('apiSend', () => {
     const d = deps(new Response(null, { status: 204 }));
     await apiSend('DELETE', '/api/v1/x', undefined, d);
     expect(d.fetch.mock.calls[0][1]?.body).toBeUndefined();
+  });
+});
+
+describe('apiUpload', () => {
+  it('posts the form as it is, leaving the Content-Type to the browser', async () => {
+    const d = deps(new Response(JSON.stringify({ saved: [] }), { status: 200 }));
+    const form = new FormData();
+    form.append('file', new Blob(['x']), 'logo.png');
+    await expect(apiUpload('/api/v1/x', form, d)).resolves.toEqual({ saved: [] });
+    const init = d.fetch.mock.calls[0][1];
+    expect(init?.method).toBe('POST');
+    expect(init?.body).toBe(form);
+    expect((init?.headers as Record<string, string>)['Content-Type']).toBeUndefined();
   });
 });

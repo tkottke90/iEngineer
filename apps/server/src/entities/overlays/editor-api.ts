@@ -1,40 +1,12 @@
 // Ported from apps/hub-server/src/overlays/editor-api.ts and the list loaders of src/pages/{overlays,styles}/list.server.ts
 // (Docs/Specs/server-overlays-editor.md). The action envelope (run, str) and the runtime lookup (requireStore) are gone:
 // errors are HTTPErrors, and the store comes from OverlayService.requireStore.
+import type { EditorData, EditorFile, PreviewResult, StyleOption } from '@iracing-engineer/types';
 import { ENTRY_TEMPLATE, STYLE_ENTRY, kindOf } from './files.js';
-import type { OverlayFile, OverlayMeta, OverlayStore, StyleMeta } from './store.js';
-import type { RenderErrorInfo } from './render.js';
+import type { OverlayFile, OverlayStore, StyleMeta } from './store.js';
 
-export interface EditorFile {
-  path: string;
-  contentType: string;
-  size: number;
-  etag: string;
-  text: boolean;
-  /** UTF-8 content for text files; null for binary files. */
-  content: string | null;
-  updatedAt: number;
-}
-
-/** A preview session the editor's frame loads; `error` points at a template file/line. */
-export interface PreviewResult {
-  id: string;
-  url: string;
-  error: RenderErrorInfo | null;
-}
-
-export interface StyleOption {
-  slug: string;
-  name: string;
-}
-
-/** `GET /api/v1/overlays/:slug`. The hub's `ready` flag became a 503 from requireStore. */
-export interface EditorData {
-  meta: OverlayMeta;
-  files: EditorFile[];
-  /** Styles that can be attached. */
-  styles: StyleOption[];
-}
+// Shared with the frontend's overlay editor.
+export type { EditorData, EditorFile, PreviewResult, StyleOption };
 
 /** An overlay the style editor can preview a style with. */
 export interface PreviewTarget {

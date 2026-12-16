@@ -26,3 +26,44 @@ export interface OverlayListItem {
   styleSlug: string | null;
   styleName: string | null;
 }
+
+/** One overlay file as the editor sees it. */
+export interface EditorFile {
+  path: string;
+  contentType: string;
+  size: number;
+  etag: string;
+  text: boolean;
+  /** UTF-8 content for text files; null for binary files. */
+  content: string | null;
+  updatedAt: number;
+}
+
+/** Where a template failed to render. */
+export interface RenderErrorInfo {
+  message: string;
+  file: string | null;
+  line: number | null;
+  column: number | null;
+}
+
+/** A preview session the editor's frame loads; `error` points at a template file/line. */
+export interface PreviewResult {
+  id: string;
+  url: string;
+  error: RenderErrorInfo | null;
+}
+
+/** A shared style an overlay can attach. */
+export interface StyleOption {
+  slug: string;
+  name: string;
+}
+
+/** `GET /api/v1/overlays/:slug`. */
+export interface EditorData {
+  meta: OverlayMeta;
+  files: EditorFile[];
+  /** Styles that can be attached. */
+  styles: StyleOption[];
+}
