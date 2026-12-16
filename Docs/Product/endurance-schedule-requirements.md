@@ -95,6 +95,11 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - SU9. Every change to a position, whether set, replaced or cleared, is recorded as a snapshot entry with who made it and when (S1, S2).
 - SU10. Each member sets their own availability for the schedule, hour by hour from the race start, as open, soft or hard. The signup list must mark every position whose name conflicts with that member's availability.
 - SU11. A member acts as themselves. The signup page offers no way to act as another member's account, beyond the open editing allowed by Z2.
+- SU12. Each schedule has a stable link that opens it directly, in any status. The schedule page must show the link with a control that copies it.
+- SU13. The link grants nothing beyond what Z1 and Z2 already allow. Anyone on the LAN who opens it can view and edit the schedule, as themselves (SU11).
+- SU14. The page must tell the team when to share the link: while the status is Draft, that signup is not open yet; while Signup open, how members use it; once Final, that signup is closed and the link still opens the plan.
+- SU15. The schedule page must show a progress list with one row per roster member: how many driver and spotter positions they hold, and whether they have set their availability and their preferences for this schedule. Each row reads Done, Partly or Not started. A member is Done when they hold at least one position and have set both.
+- SU16. The progress list is information only. It never blocks or changes anything.
 
 ## 8. Generating and checking plans
 
