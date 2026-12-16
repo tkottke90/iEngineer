@@ -117,6 +117,7 @@ Display helpers. They are not enum translators. The same implementation is regis
 | --- | --- |
 | `laptime` | `92.345 → "1:32.345"` |
 | `duration` | `3725 → "1:02:05"`, `125 → "2:05"` |
+| `hms` | `3725 → "01:02:05"`, `59.9 → "00:00:59"`; hours always shown, past 99 rather than wrapping; negative or missing → `"—"` |
 | `gap(digits=1)` | `1.234 → "+1.2"`, `null → "—"` |
 | `fixed(digits)` | `3.4123 → "3.41"` |
 | `ordinal` | `1 → "1st"` |

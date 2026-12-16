@@ -17,6 +17,8 @@ export interface EditorHandle {
   jump(line: number, column: number | null): void;
   /** Inserts text at the cursor. */
   insert(text: string): void;
+  /** Inserts a Utility template, chosen by whether the cursor is inside a Nunjucks tag, its placeholder selected. */
+  insertTemplate(choose: (inTag: boolean) => string): void;
   /**
    * Forgets a file's state (after a rename, a delete or an upload over it). When it is the open file, the editor
    * reloads it from `text`.
@@ -67,6 +69,7 @@ export function CodeEditor({ path, doc, onChange, onSave, onReady }: CodeEditorP
       onReady?.({
         jump: (line, column) => view.current && lib.jumpTo(view.current, line, column),
         insert: (text) => view.current && lib.insertAtCursor(view.current, text),
+        insertTemplate: (choose) => view.current && lib.insertTemplate(view.current, choose),
         forget: (file, text) => {
           states.current.delete(file);
           if (view.current && shown.current === file && text !== undefined) {

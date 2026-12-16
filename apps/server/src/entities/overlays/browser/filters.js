@@ -24,6 +24,14 @@ export function duration(v) {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 }
 
+/** Seconds → "01:02:05"; hours always shown, at least two digits ("100:00:00" past 99). */
+export function hms(v) {
+  if (!isNum(v) || v < 0) return DASH;
+  const t = Math.floor(v);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(Math.floor(t / 3600))}:${pad(Math.floor((t % 3600) / 60))}:${pad(t % 60)}`;
+}
+
 /** 1.234 → "+1.2"; 0 → "+0.0". */
 export function gap(v, digits = 1) {
   return isNum(v) ? `+${Math.abs(v).toFixed(digits)}` : DASH;
@@ -58,7 +66,7 @@ export function initials(v) {
   return `${parts.map((p) => `${p[0]}.`).join(' ')} ${last}`;
 }
 
-export const FILTERS = { laptime, duration, gap, fixed, ordinal, pos, initials };
+export const FILTERS = { laptime, duration, hms, gap, fixed, ordinal, pos, initials };
 
 /** Register every filter on a Nunjucks environment (server or browser). */
 export function registerFilters(env) {

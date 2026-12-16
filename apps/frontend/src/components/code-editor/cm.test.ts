@@ -1,7 +1,7 @@
 import { CompletionContext } from '@codemirror/autocomplete';
 import { EditorState } from '@codemirror/state';
 import { describe, expect, it, vi } from 'vitest';
-import { EditorView, inNunjucksTag, jumpTo, languageKind, nunjucksCompletions, stateFor } from './cm';
+import { EditorView, inNunjucksTag, insertTemplate, jumpTo, languageKind, nunjucksCompletions, stateFor } from './cm';
 
 /** Completions at the end of `text`, as if typed there. */
 function complete(text: string, explicit = false) {
@@ -49,6 +49,12 @@ describe('nunjucksCompletions', () => {
     expect(result?.from).toBe('{{ race.lap | '.length);
   });
 
+  it("offers the app's and Nunjucks' filters from the catalogue, described", () => {
+    const options = complete('{{ race.lap | ')?.options ?? [];
+    expect(options.map((o) => o.label)).toEqual(expect.arrayContaining(['hms', 'round', 'default']));
+    expect(options.find((o) => o.label === 'hms')?.info).toContain('01:02:05');
+  });
+
   it('offers nothing outside a tag', () => {
     expect(complete('<p>race')).toBeNull();
   });
@@ -82,6 +88,51 @@ describe('jumpTo', () => {
     const view = new EditorView({ state: stateFor('one\ntwo', 'a.css', { onChange: vi.fn(), onSave: vi.fn() }) });
     jumpTo(view, 99, null);
     expect(view.state.doc.lineAt(view.state.selection.main.from).number).toBe(2);
+    view.destroy();
+  });
+});
+
+describe('insertTemplate', () => {
+  const ROUND = (inTag: boolean) => (inTag ? ' | round([[2]])' : '{{ [[value]] | round(2) }}');
+  const IF = () => '{% if [[condition]] %}[[selection]]{% endif %}';
+
+  function editor(doc: string, anchor: number, head = anchor) {
+    const view = new EditorView({ state: stateFor(doc, 'index.njk', { onChange: vi.fn(), onSave: vi.fn() }) });
+    view.dispatch({ selection: { anchor, head } });
+    return view;
+  }
+  const selected = (view: EditorView) => view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to);
+
+  it('uses the in-tag template inside {{ }}', () => {
+    const view = editor('{{ x }}', 4);
+    insertTemplate(view, ROUND);
+    expect(view.state.doc.toString()).toBe('{{ x | round(2) }}');
+    expect(selected(view)).toBe('2');
+    view.destroy();
+  });
+
+  it('uses the outside template elsewhere, the placeholder selected', () => {
+    const view = editor('<p></p>', 3);
+    insertTemplate(view, ROUND);
+    expect(view.state.doc.toString()).toBe('<p>{{ value | round(2) }}</p>');
+    expect(selected(view)).toBe('value');
+    view.destroy();
+  });
+
+  it('wraps the selected text', () => {
+    const view = editor('<p>hi</p>', 0, 9);
+    insertTemplate(view, IF);
+    expect(view.state.doc.toString()).toBe('{% if condition %}<p>hi</p>{% endif %}');
+    expect(selected(view)).toBe('condition');
+    view.destroy();
+  });
+
+  it('makes one change, so one undo reverts it', () => {
+    const onChange = vi.fn();
+    const view = new EditorView({ state: stateFor('<p>hi</p>', 'index.njk', { onChange, onSave: vi.fn() }) });
+    view.dispatch({ selection: { anchor: 0, head: 9 } });
+    insertTemplate(view, IF);
+    expect(onChange).toHaveBeenCalledTimes(1);
     view.destroy();
   });
 });

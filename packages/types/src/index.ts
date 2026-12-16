@@ -11,3 +11,4 @@ export * from './overlay-context.js';
 export * from './overlay-fields.js';
 export * from './explorer.js';
 export * from './overlays.js';
+export * from './overlay-utilities.js';

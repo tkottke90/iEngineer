@@ -38,7 +38,14 @@ vi.mock('@/components/layout/app-layout', () => ({
   ),
 }));
 // CodeMirror does not run in jsdom: a textarea stands in, with a handle of spies.
-const cm = vi.hoisted(() => ({ handle: null as unknown as { jump: ReturnType<typeof vi.fn>; insert: ReturnType<typeof vi.fn>; forget: ReturnType<typeof vi.fn> } }));
+const cm = vi.hoisted(() => ({
+  handle: null as unknown as {
+    jump: ReturnType<typeof vi.fn>;
+    insert: ReturnType<typeof vi.fn>;
+    insertTemplate: ReturnType<typeof vi.fn>;
+    forget: ReturnType<typeof vi.fn>;
+  },
+}));
 vi.mock('@/components/code-editor/code-editor', () => ({
   CodeEditor: ({
     path,
@@ -90,7 +97,7 @@ describe('OverlayEditorPage', () => {
     document.body.append(host);
     vi.resetAllMocks();
     nav.params = { slug: 'board' };
-    cm.handle = { jump: vi.fn(), insert: vi.fn(), forget: vi.fn() };
+    cm.handle = { jump: vi.fn(), insert: vi.fn(), insertTemplate: vi.fn(), forget: vi.fn() };
     api.getOverlay.mockResolvedValue(DATA);
     api.saveFile.mockImplementation(async (_slug, path, save) => ({ ...file(path, save.content), etag: 'e2' }));
     api.updateSettings.mockImplementation(async (_slug, patch) => meta(patch as Partial<OverlayMeta>));
@@ -496,12 +503,13 @@ describe('OverlayEditorPage', () => {
       await press(host.querySelector('button[title="meta.dataVersion"]') as HTMLButtonElement);
     };
 
-    it('shows Files first, with Fields and Metrics beside it', async () => {
+    it('shows Files first, with Fields, Metrics and Utility beside it', async () => {
       await mount();
       expect([...host.querySelectorAll('[role="tab"]')].map((t) => [t.textContent, t.getAttribute('aria-selected')])).toEqual([
         ['Files', 'true'],
         ['Fields', 'false'],
         ['Metrics', 'false'],
+        ['Utility', 'false'],
       ]);
       expect(host.querySelector('[role="tabpanel"] ul[aria-label="Overlay files"]')).not.toBeNull();
     });
@@ -516,7 +524,35 @@ describe('OverlayEditorPage', () => {
       await act(async () => {
         tab('Fields').dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
       });
-      expect(tab('Metrics').getAttribute('aria-selected')).toBe('true');
+      expect(tab('Utility').getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('reads no overlay data for the Utility tab', async () => {
+      await mount();
+      await press(tab('Utility'));
+      expect(api.readOverlayData).not.toHaveBeenCalled();
+    });
+
+    it('inserts a Utility entry by the cursor context, switching from the preview to the editor', async () => {
+      api.previewOverlay.mockResolvedValue({ id: 'p1', url: '/o/_preview/p1/', error: null });
+      await mount();
+      await press(button(host.querySelector('[aria-label="View"]')!, 'Preview'));
+      await press(tab('Utility'));
+      await press(host.querySelector('section[aria-label="App filters"] button[aria-expanded]') as HTMLButtonElement);
+      await press(host.querySelector('section[aria-label="App filters"] button[title^="Seconds as HH:mm:ss"]') as HTMLButtonElement);
+      expect(button(host.querySelector('[aria-label="View"]')!, 'Editor')?.getAttribute('aria-pressed')).toBe('true');
+      const choose = cm.handle.insertTemplate.mock.calls[0]?.[0] as (inTag: boolean) => string;
+      expect(choose(false)).toBe('{{ [[value]] | hms }}');
+      expect(choose(true)).toBe(' | hms');
+    });
+
+    it('inserts a tag outside a tag even when the cursor is inside one', async () => {
+      await mount();
+      await press(tab('Utility'));
+      await press(host.querySelector('section[aria-label="Tags"] button[aria-expanded]') as HTMLButtonElement);
+      await press(host.querySelector('section[aria-label="Tags"] button[title^="Shows its content only"]') as HTMLButtonElement);
+      const choose = cm.handle.insertTemplate.mock.calls[0]?.[0] as (inTag: boolean) => string;
+      expect(choose(true)).toBe('{% if [[condition]] %}[[selection]]{% endif %}');
     });
 
     it('reads the overlay data only while Fields or Metrics shows', async () => {
