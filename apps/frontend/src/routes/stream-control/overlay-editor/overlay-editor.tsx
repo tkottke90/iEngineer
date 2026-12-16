@@ -1,11 +1,12 @@
-import { useMemo, useEffect, useRef } from 'preact/hooks';
+import { useSignal } from '@preact/signals';
+import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
 import { KEY } from '@/components/camera/camera-controls';
 import type { EditorHandle } from '@/components/code-editor/code-editor';
 import { ConfirmDialog, Modal } from '@/components/dialog';
 import { OverlayEditor } from '@/models/overlay-editor.model';
 import { StreamControlLayout } from '../stream-control';
-import { EditorPanel } from './editor-panel';
+import { EditorPanel, readView, type PanelView } from './editor-panel';
 import { FilesPanel } from './files-panel';
 import { SettingsPanel } from './settings-panel';
 import { useLeaveGuard } from './use-leave-guard';
@@ -20,6 +21,7 @@ export function OverlayEditorPage() {
   const slug = params.slug ?? '';
   const editor = useMemo(() => new OverlayEditor(slug), [slug]);
   const handle = useRef<EditorHandle | null>(null);
+  const view = useSignal<PanelView>(readView());
 
   useEffect(() => {
     void editor.load();
@@ -59,7 +61,7 @@ export function OverlayEditorPage() {
         <div class="flex flex-col gap-4 lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[18rem_1fr] lg:gap-6">
           <div class="flex flex-col gap-4 lg:min-h-0">
             <div class="ht-plate flex min-h-0 flex-col lg:flex-1 lg:overflow-y-auto">
-              <FilesPanel editor={editor} handle={handle} onOpen={() => {}} />
+              <FilesPanel editor={editor} handle={handle} onOpen={() => (view.value = 'editor')} />
             </div>
             <div class="ht-plate lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
               <SettingsPanel editor={editor} />
@@ -67,7 +69,7 @@ export function OverlayEditorPage() {
           </div>
           {/* Below lg the editor comes first: it is what the page is for. */}
           <div class="ht-plate order-first flex h-[60dvh] min-h-0 flex-col lg:order-none lg:h-auto">
-            <EditorPanel editor={editor} handle={handle} onSave={() => void save.run()} />
+            <EditorPanel editor={editor} view={view} handle={handle} onSave={() => void save.run()} />
           </div>
         </div>
       )}

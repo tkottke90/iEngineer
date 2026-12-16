@@ -165,6 +165,10 @@ export class OverlayEditor {
   get styles(): ReadonlySignal<StyleOption[]> {
     return this.#styles;
   }
+  /** Unsaved text by path: the preview renders again when it changes. */
+  get drafts(): ReadonlySignal<Record<string, string>> {
+    return this.#drafts;
+  }
 
   async load(): Promise<void> {
     this.#status.value = 'loading';

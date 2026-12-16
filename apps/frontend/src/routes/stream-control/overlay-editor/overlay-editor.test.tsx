@@ -98,6 +98,8 @@ describe('OverlayEditorPage', () => {
   afterEach(() => {
     render(null, host);
     host.remove();
+    vi.useRealTimers();
+    localStorage.clear();
   });
 
   const settle = () =>
@@ -390,6 +392,91 @@ describe('OverlayEditorPage', () => {
       await mount();
       await press(header().querySelector('a[href="/stream-control/overlays"]') as HTMLAnchorElement);
       expect(dialog()).toBeNull();
+    });
+  });
+
+  describe('preview', () => {
+    const RESULT = { id: 'p1', url: '/o/_preview/p1/', error: null };
+    const frame = () => host.querySelector('iframe[title="Overlay preview"]') as HTMLIFrameElement | null;
+    const showPreview = async () => press(button(host.querySelector('[aria-label="View"]')!, 'Preview'));
+
+    it('renders nothing while the editor shows', async () => {
+      await mount();
+      expect(api.previewOverlay).not.toHaveBeenCalled();
+      expect(frame()).toBeNull();
+    });
+
+    it('renders the overlay at once when the preview is shown, and remembers the choice', async () => {
+      api.previewOverlay.mockResolvedValue(RESULT);
+      await mount();
+      await showPreview();
+      expect(api.previewOverlay).toHaveBeenCalledWith('board', {}, undefined);
+      expect(frame()?.getAttribute('src')).toBe('/o/_preview/p1/');
+      expect(localStorage.getItem('iengineer.overlayEditor.view')).toBe('preview');
+    });
+
+    it('draws a sized overlay at its size', async () => {
+      api.previewOverlay.mockResolvedValue(RESULT);
+      await mount();
+      await showPreview();
+      expect(frame()?.style.width).toBe('400px');
+      expect(frame()?.style.height).toBe('900px');
+    });
+
+    it('uses sample data when asked, and remembers it', async () => {
+      api.previewOverlay.mockResolvedValue(RESULT);
+      await mount();
+      await showPreview();
+      await press(button(host.querySelector('[aria-label="Data"]')!, 'Sample'));
+      expect(frame()?.getAttribute('src')).toBe('/o/_preview/p1/?source=sample');
+      expect(localStorage.getItem('iengineer.overlayEditor.source')).toBe('sample');
+    });
+
+    it('renders the unsaved edits again 500 ms after they stop, in the same session', async () => {
+      api.previewOverlay.mockResolvedValue(RESULT);
+      await mount();
+      await showPreview();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      await type(code(), '<p>edited</p>');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(499);
+      });
+      expect(api.previewOverlay).toHaveBeenCalledOnce();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(api.previewOverlay).toHaveBeenLastCalledWith('board', { 'index.njk': '<p>edited</p>' }, 'p1');
+    });
+
+    it('shows a render error with its place, and jumps to it in the editor', async () => {
+      api.previewOverlay.mockResolvedValue({
+        ...RESULT,
+        error: { message: 'unexpected token', file: 'style.css', line: 12, column: 3 },
+      });
+      await mount();
+      await showPreview();
+      const bar = button(host, 'style.css:12  unexpected token');
+      expect(bar).toBeDefined();
+      expect(button(host.querySelector('[aria-label="View"]')!, 'Preview ⚠')).toBeDefined();
+      await press(bar);
+      expect(code().dataset.path).toBe('style.css');
+      expect(cm.handle.jump).toHaveBeenCalledWith(12, 3);
+    });
+
+    it('says why the preview could not be rendered', async () => {
+      api.previewOverlay.mockRejectedValue(new TypeError('Failed to fetch'));
+      await mount();
+      await showPreview();
+      expect(host.querySelector('section[aria-label="Editor"] [role="alert"]')?.textContent).toBe("Couldn't reach the server");
+    });
+
+    it('opens a file in the editor when it is chosen from the list', async () => {
+      api.previewOverlay.mockResolvedValue(RESULT);
+      await mount();
+      await showPreview();
+      await press(fileRow('style.css').querySelector('button'));
+      expect(button(host.querySelector('[aria-label="View"]')!, 'Editor')?.getAttribute('aria-pressed')).toBe('true');
+      expect(code().dataset.path).toBe('style.css');
     });
   });
 });
