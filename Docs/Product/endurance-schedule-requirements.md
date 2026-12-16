@@ -96,11 +96,11 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - SU9. Every change to a position, whether set, replaced or cleared, is recorded as a snapshot entry with who made it and when (S1, S2).
 - SU10. Each member sets their own availability for the schedule, hour by hour from the race start, as open, soft or hard. The signup list must mark every position whose name conflicts with that member's availability.
 - SU11. A member acts as the signed-in account, and the signup page offers no way to switch to another member. Their own availability and preferences are always the signed-in member's. Setting another driver's signup position is still allowed (Z2).
-- SU12. Each schedule has a stable link that opens it directly, in any status. The schedule page must show the link with a control that copies it.
-- SU13. The link grants no access by itself. A person who opens it must sign in (Z1) and must be invited to the schedule (Z2). Anyone else sees that the schedule is not available to them.
+- SU12. Each schedule has a stable link that opens it directly, in any status. The schedule page must show the link with a control that copies it. The link is how the owner invites drivers (SU16).
+- SU13. A person who opens the link must sign in (Z1). Once signed in, they join the schedule as an invited driver. A signed-in person who has not opened the link is not invited and cannot see the schedule.
 - SU14. The schedule page must show a progress list with one row per roster member, giving the member's name and colour chip and whether they have set their availability and their preferences for this schedule. It shows no counts of positions. Each row reads Done, Partly or Not started. A member is Done when they hold at least one position and have set both.
 - SU15. The progress list is information only. It never blocks or changes anything.
-- SU16. Only the owner can invite drivers to a schedule and remove them from it. The invited drivers are the schedule's roster.
+- SU16. Sharing the link is the only way to invite a driver. The owner can remove an invited driver from the schedule. A removed driver can rejoin by opening the link again.
 
 ## 8. Generating and checking plans
 
@@ -211,8 +211,8 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 ## 18. Access
 
 - Z1. Every person signs in with an account. The system is not limited to a LAN. Nobody can view or edit anything without signing in.
-- Z2. Each schedule has one **owner**, who creates it and is its first invited driver. Roles apply per schedule.
-  - The owner edits the schedule's details: name, event, start, duration, stint length, planned lap time, rules, status and invitations. The owner can also do everything an invited driver can.
+- Z2. Each schedule has one **owner**, who creates it, cannot be handed over in v1, and is its first invited driver. Roles apply per schedule.
+  - The owner edits the schedule's details: name, event, start, duration, stint length, planned lap time, rules, status and removing drivers. The owner can also do everything an invited driver can.
   - An invited driver sets their own availability and preferences for the schedule, and can set or clear any slot's driver and spotter for any invited driver (section 7).
   - A driver cannot edit another driver's availability or preferences.
   - Every change to a schedule is recorded with who made it, and when (S1, S2).
@@ -220,6 +220,4 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 
 ## 19. Open items
 
-- O1. Ownership. Whether an owner can hand a schedule to another driver, or a schedule can have more than one owner, is not decided.
-
-The fair-share formula is taken as given. If it proves wrong against the game, it will be revisited in a later iteration.
+None. A schedule has exactly one owner, and the owner cannot be handed over in the first version. The fair-share formula is taken as given. If it proves wrong against the game, it will be revisited in a later iteration.
