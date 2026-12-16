@@ -1,3 +1,4 @@
+import { uploadName } from '@iracing-engineer/types';
 import multer from 'multer';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { LIMITS, OverlayError, isOverlayError } from '../entities/overlays/files.js';
@@ -65,7 +66,9 @@ export function uploadHandlers(upload: RequestHandler, save: SaveUpload): Reques
 
     const saved: Array<{ path: string; size: number; etag: string }> = [];
     for (const f of files) {
-      const path = dir ? `${dir}/${f.originalname}` : f.originalname;
+      // The browser renames before uploading; another client's file name is made safe the same way.
+      const name = uploadName(f.originalname);
+      const path = dir ? `${dir}/${name}` : name;
       try {
         const file = await save(store, slug, path, f.buffer);
         saved.push({ path: file.path, size: file.size, etag: file.etag });

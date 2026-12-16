@@ -35,7 +35,7 @@ The list: `index.njk` (the entry) first, the rest by path; each row the path and
 Panel actions:
 
 - **New file** (+): a dialog for the path (`partials/header.njk`, `script.js`), checked against the server's path and type rules. It opens with starter content for its type (JS: a comment on reacting to data, as the hub's `NEW_FILE_CONTENT`; others empty) and is unsaved (`●`) until Save.
-- **Upload** (⇪): a file picker (several at once), uploaded at once; same-named files are replaced, and the dialog names them first, asking when one has unsaved edits.
+- **Upload** (⇪): a file picker (several at once), uploaded at once; same-named files are replaced, and the dialog names them first, asking when one has unsaved edits. A name the server would refuse is made safe first, the same way in the browser and the server (`uploadName` in `packages/types`): `Schedule view@1x.png` is saved as `Schedule-view-1x.png`.
 
 Row actions (a `⋯` menu): **Rename** (a dialog for the new path; at once on the server; unsaved edits follow the file) and **Delete** (a confirm dialog; at once; a file with unsaved edits says they will be lost). The entry file has neither.
 

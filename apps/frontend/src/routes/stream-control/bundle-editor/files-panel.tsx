@@ -1,4 +1,4 @@
-import type { EditorFile } from '@iracing-engineer/types';
+import { uploadName, type EditorFile } from '@iracing-engineer/types';
 import { batch, useComputed, useSignal } from '@preact/signals';
 import { MoreHorizontal, Plus, Upload } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
@@ -82,7 +82,10 @@ export function FilesPanel({ editor, label, placeholder, accept, handle, onOpen 
           aria-hidden="true"
           tabIndex={-1}
           onChange={(e) => {
-            const chosen = [...(e.currentTarget.files ?? [])];
+            // Renamed to what the server accepts, so the replace check and the list use the saved name.
+            const chosen = [...(e.currentTarget.files ?? [])].map((f) =>
+              f.name === uploadName(f.name) ? f : new File([f], uploadName(f.name), { type: f.type, lastModified: f.lastModified }),
+            );
             e.currentTarget.value = '';
             if (chosen.length === 0) return;
             const replaced = chosen.map((f) => f.name).filter((name) => editor.file(name));
