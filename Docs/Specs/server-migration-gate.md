@@ -1,6 +1,6 @@
 # Design: Migration gate for the server
 
-**Status:** Approved 2026-12-15; to be built on `feat/server-migration-gate`.
+**Status:** Implemented 2026-12-15 on `feat/server-migration-gate`, with the results and deviations at the end.
 **Scope:** `apps/server` (a gate script before the server starts, its npm scripts, an SQL error helper, the fuel settings store's errors) and `apps/frontend` (the fuel settings error message). No schema change.
 **Builds on:** `Docs/Specs/pit-plan-fuel-estimate.md` (the `fuel_settings` table), `apps/server/AGENTS.md` (Database), `Docs/plans/server-redis-parity.md` (no production deployment exists yet).
 
@@ -103,3 +103,28 @@ One commit per step, each green:
 2. The frontend's `ApiError` code and migration message; tests.
 3. The gate and its tests; the `dev`, `start` and `db:migrate` scripts; `prisma` to `dependencies`.
 4. Docs: `apps/server/AGENTS.md` Database, this spec's status and results.
+
+## Results
+
+Real runs on disposable databases (`iracing_engineer_gate_test`, created and dropped), never the user's:
+
+| Case | Gate | Exit |
+| --- | --- | --- |
+| Empty database | `Applied migration …` for all four, `Database at 4358841` (about 2 s) | 0 |
+| Run again | `Database up to date at 4358841` | 0 |
+| PostgreSQL unreachable | `Database unreachable, starting without migrating: Database connection failed`; the chained command runs | 0 |
+| At `race_events` with a conflicting `fuel_settings` table | `Migrations failed (MIGRATION.SCHEMA_VERIFY_FAILED)` with Prisma's reasons and next actions; the chained command does not run | 1 |
+| The built gate (`node dist/scripts/db-gate.js`) | the same as the first three | 0 |
+| Dev mode (`--advance-ref`) | `migrations/app/refs/db.json` moves to `4358841`; no other file is written | 0 |
+
+No database URL appears in the gate's output: Prisma's next actions can repeat the `--db` URL with its password, so the gate redacts every `postgres://` URL.
+
+Server: 2,145 unit tests (25 for the gate, 11 for the SQL error helper, 3 more for the fuel store); integration tests pass apart from the known failure "fill in a session's identity from a later session_start". Frontend: 542 tests.
+
+## Deviations
+
+- The built server could not start before this change: `src/database.ts` imported `./types/config` without `.js`, which `tsx` resolves and Node does not. Fixed, since the built gate imports it; `apps/server/AGENTS.md` (ESM conventions) says why.
+- `src/config.ts` (`APP_NAME`, `loadServerConfig`) is new: the server and the gate load config through it.
+- Prisma prints JSON lines, progress first; the gate reads the `result` line. An unreachable `localhost` gives an empty `why` (both addresses fail), so the warning falls back to the summary.
+- `migrations/app/refs/db.json` moves to `4358841` in this change: the `fuel_settings` package was committed without it. After the user's first `npm run dev` the file matches.
+- Every relative import in `src` already had `.js` apart from `database.ts`, so the built server now loads all its modules (checked with `import('./dist/app.js')`; the server itself was not started, so the user's Redis was not touched).
