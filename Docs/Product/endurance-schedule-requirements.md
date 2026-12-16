@@ -131,6 +131,13 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 
 ## 9. Linking to a session
 
+Assumptions. These come from other work that happens before this feature. This document relies on them and does not define them.
+
+- AS1. One Tauri client feeds one race session at a time. Several clients can feed the hub at once, so the hub can hold several sessions together.
+- AS2. Telemetry sessions are scoped to a user or team. That scoping is specified and built separately, before this work. If it introduces a team entity, the Team definition in section 2 and the per-schedule settings must be revisited.
+- AS3. A schedule can be linked only to a session its owner is allowed to see under that scoping (L1, L5).
+- AS4. Because of AS1 and AS2, several schedules can be Live at once (L7), each linked to its own session and fed by its own client.
+
 - L1. A plan must be linkable to an iRacing session after the plan exists, and before the session exists.
 - L2. The system must identify the team's own car among the cars in the session.
 - L3. A plan must be unlinkable and relinkable.
