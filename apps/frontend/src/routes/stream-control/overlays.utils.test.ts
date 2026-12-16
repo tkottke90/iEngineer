@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { freeCopySlug, sizeLabel, SLUG_RE, slugFromName, updatedLabel } from './overlays.utils';
+import {
+  filePathProblem,
+  freeCopySlug,
+  isTextKind,
+  sizeLabel,
+  sizeText,
+  SLUG_RE,
+  slugFromName,
+  starterContent,
+  updatedLabel,
+} from './overlays.utils';
 
 describe('slugFromName', () => {
   it.each([
@@ -70,5 +80,60 @@ describe('updatedLabel', () => {
     [400 * 24 * 60 * 60 * 1000, 'last year'],
   ])('words %i ms ago as %j', (ago, text) => {
     expect(updatedLabel(now - ago, now)).toBe(text);
+  });
+});
+
+describe('filePathProblem', () => {
+  it.each(['index.njk', 'partials/header.njk', 'img/logo-2.png', 'a.b.css'])('accepts %s', (path) => {
+    expect(filePathProblem(path)).toBeNull();
+  });
+
+  it.each([
+    ['', 'Give the file a path'],
+    ['_hidden.css', 'Use letters, digits, ".", "_" and "-"; a folder or file cannot start with "_" or "."'],
+    ['.env', 'Use letters, digits, ".", "_" and "-"; a folder or file cannot start with "_" or "."'],
+    ['a/../b.css', 'Use letters, digits, ".", "_" and "-"; a folder or file cannot start with "_" or "."'],
+    ['a b.css', 'Use letters, digits, ".", "_" and "-"; a folder or file cannot start with "_" or "."'],
+  ])('refuses %j', (path, problem) => {
+    expect(filePathProblem(path)).toBe(problem);
+  });
+
+  it('refuses a type the server does not take', () => {
+    expect(filePathProblem('notes.md')).toMatch(/^The file type must be one of \.njk/);
+  });
+
+  it('refuses a binary type for a file written in the editor', () => {
+    expect(filePathProblem('logo.png', true)).toMatch(/^The file type must be one of \.njk.*\.txt$/);
+  });
+});
+
+describe('isTextKind', () => {
+  it.each([
+    ['style.css', true],
+    ['index.njk', true],
+    ['logo.png', false],
+    ['font.woff2', false],
+  ])('%s → %s', (path, text) => {
+    expect(isTextKind(path)).toBe(text);
+  });
+});
+
+describe('starterContent', () => {
+  it('starts a script with how to react to data', () => {
+    expect(starterContent('script.js')).toContain('iengineer:update');
+  });
+
+  it('starts anything else empty', () => {
+    expect(starterContent('header.njk')).toBe('');
+  });
+});
+
+describe('sizeText', () => {
+  it.each([
+    [512, '512 B'],
+    [2048, '2.0 KB'],
+    [3 * 1024 * 1024, '3.0 MB'],
+  ])('%i → %s', (bytes, text) => {
+    expect(sizeText(bytes)).toBe(text);
   });
 });
