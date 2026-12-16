@@ -638,15 +638,35 @@ describe('createOverlayRouter', () => {
       expect(res.body).to.equal('{"dataVersion":5}');
     });
 
-    for (const old of ['/demo/', '/_data', '/_styles/team/style.css']) {
-      it(`should no longer serve ${old} ${TestTypes.ORCHESTRATION}`, async () => {
-        const result = await get(router(), old).catch((e: Error) => e);
+    for (const old of ['/demo/', '/demo', '/_data', '/_styles/team/style.css', '/', '/a/b/c/d/e']) {
+      it(`should answer an old or unknown URL (${old}) with the Overlay not found page ${TestTypes.ORCHESTRATION}`, async () => {
+        const res = await get(router(), old);
 
-        expect(result instanceof Error ? result.message : (result as { status: number }).status).to.match(
-          /no route|404/,
-        );
+        expect(res.status).to.equal(404);
+        expect(res.body).to.equal(await notFoundBody(`/${OWNER}/demo/${OTHER_KEY}/`));
       });
     }
+
+    it(`should show Overlay not found as a card on a transparent page ${TestTypes.ORCHESTRATION}`, async () => {
+      const res = await get(router(), '/demo/');
+
+      expect(res.headers['content-type']).to.contain('text/html');
+      expect(res.body).to.contain('html,body{margin:0;background:transparent}');
+      expect(res.body).to.match(/<div class="plate" data-tone="normal"><h1>Overlay not found<\/h1><p>/);
+    });
+
+    it(`should send the CSP and no Referer with the Overlay not found page ${TestTypes.ORCHESTRATION}`, async () => {
+      const res = await get(router(), '/demo/');
+
+      expect(res.headers['content-security-policy']).to.contain("default-src 'self'");
+      expect(res.headers['referrer-policy']).to.equal('no-referrer');
+    });
+
+    it(`should mark a template error card as danger ${TestTypes.ORCHESTRATION}`, async () => {
+      const res = await get(router({ b: bundle(true, { 'index.njk': '{{ x | nope }}' }) }), `${BASE}/`);
+
+      expect(res.body).to.contain('<div class="plate" data-tone="danger"><h1>Overlay template error</h1>');
+    });
 
     it(`should serve a preview's data feed ${TestTypes.ORCHESTRATION}`, async () => {
       const previews = new PreviewStore();

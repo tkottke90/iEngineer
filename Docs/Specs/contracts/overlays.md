@@ -121,7 +121,7 @@ The owner and each viewer have their own key.
 - `/o/_runtime.js`, `/o/_filters.js` and `/o/_vendor/*`: code, no data.
 - `/o/_preview/<id>/…`, plus `/o/_preview/<id>/_data`. A preview's random id, made by a signed-in editor and valid for 10 minutes, is its capability.
 
-**Removed:** `/o/<slug>/…`, `/o/_data` and `/o/_styles/<slug>/…`.
+**Removed:** `/o/<slug>/…`, `/o/_data` and `/o/_styles/<slug>/…`. Those, and any other URL under `/o/` no route matches, answer the same `404` "Overlay not found" page as a bad key.
 
 **The check.** Every keyed request is checked in memory:
 1. Find the overlay at the path.
@@ -130,6 +130,8 @@ The owner and each viewer have their own key.
 4. Confirm the key's user still has access: the owner, a viewer by user, or a viewer through their groups.
 
 Groups come from a snapshot written when the user signs in and refreshed by each request they make, because OBS carries no token. Every failure is the same `404` page, "Overlay not found", whichever step failed, and it never echoes the key.
+
+**Error pages.** "Overlay not found", "Overlays are loading", "Server is starting" and a template error are each a small card in the app's panel style, on a transparent page, so in OBS only the card shows over the stream. A template error's card has a red edge.
 
 **What revokes a URL:**
 - Unsharing: the viewer's URL stops at once.
