@@ -2,13 +2,14 @@ import type { EditorFile, StyleEditorData, StyleMeta } from '@iracing-engineer/t
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
 import { StyleEditor, styleProblem, stylePatch, type StyleEditorApi } from './style-editor.model';
+import { OWNED } from '@/testing/ownership';
 
 function file(path: string, content: string | null = `/* ${path} */`, etag = `e-${path}`): EditorFile {
   return { path, contentType: content === null ? 'image/png' : 'text/css', size: 10, etag, text: content !== null, content, updatedAt: 1 };
 }
 
 function meta(over: Partial<StyleMeta> = {}): StyleMeta {
-  return { id: 1, slug: 'hex', name: 'Hexagon', createdAt: 1, updatedAt: 1, ...over };
+  return { id: 1, slug: 'hex', name: 'Hexagon', createdAt: 1, updatedAt: 1, ...OWNED, ...over };
 }
 
 const DATA: StyleEditorData = {

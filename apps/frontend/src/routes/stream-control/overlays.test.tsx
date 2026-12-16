@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
 import * as service from '@/services/overlays.service';
 import { StreamOverlays } from './overlays';
+import { OWNED } from '@/testing/ownership';
 
 vi.mock('@/services/overlays.service', () => ({
   listOverlays: vi.fn(),
@@ -34,11 +35,11 @@ const api = vi.mocked(service);
 const HOUR = 60 * 60 * 1000;
 
 function item(slug: string, name: string, over: Partial<OverlayListItem> = {}): OverlayListItem {
-  return { slug, name, width: null, height: null, live: true, pollMs: 1000, updatedAt: Date.now() - 2 * HOUR, files: 2, styleSlug: null, styleName: null, ...over };
+  return { slug, name, width: null, height: null, live: true, pollMs: 1000, updatedAt: Date.now() - 2 * HOUR, files: 2, styleSlug: null, styleName: null, owner: OWNED.owner, access: 'owner', ...over };
 }
 
 function meta(slug: string, over: Partial<OverlayMeta> = {}): OverlayMeta {
-  return { id: 1, slug, name: slug, width: null, height: null, pollMs: 1000, live: true, styleSlug: null, createdAt: 1, updatedAt: Date.now(), ...over };
+  return { id: 1, slug, name: slug, width: null, height: null, pollMs: 1000, live: true, styleSlug: null, createdAt: 1, updatedAt: Date.now(), ...OWNED, ...over };
 }
 
 const BOARD = item('board', 'Standings tower', { width: 400, height: 900, styleSlug: 'hex', styleName: 'Hexagon', files: 6 });

@@ -2,13 +2,14 @@ import type { OverlayListItem, OverlayMeta } from '@iracing-engineer/types';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
 import { OverlayList, overlayError, type OverlayApi } from './overlay-list.model';
+import { OWNED } from '@/testing/ownership';
 
 function item(slug: string, over: Partial<OverlayListItem> = {}): OverlayListItem {
-  return { slug, name: slug, width: null, height: null, live: true, pollMs: 1000, updatedAt: 1, files: 2, styleSlug: null, styleName: null, ...over };
+  return { slug, name: slug, width: null, height: null, live: true, pollMs: 1000, updatedAt: 1, files: 2, styleSlug: null, styleName: null, owner: OWNED.owner, access: 'owner', ...over };
 }
 
 function meta(slug: string, over: Partial<OverlayMeta> = {}): OverlayMeta {
-  return { id: 1, slug, name: slug, width: null, height: null, pollMs: 1000, live: true, styleSlug: null, createdAt: 1, updatedAt: 1, ...over };
+  return { id: 1, slug, name: slug, width: null, height: null, pollMs: 1000, live: true, styleSlug: null, createdAt: 1, updatedAt: 1, ...OWNED, ...over };
 }
 
 function api(over: Partial<OverlayApi> = {}): OverlayApi {

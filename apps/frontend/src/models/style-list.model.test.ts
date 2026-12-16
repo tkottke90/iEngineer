@@ -2,13 +2,14 @@ import type { StyleListItem, StyleMeta } from '@iracing-engineer/types';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
 import { StyleList, type StyleApi } from './style-list.model';
+import { OWNED } from '@/testing/ownership';
 
 function item(slug: string, over: Partial<StyleListItem> = {}): StyleListItem {
-  return { slug, name: slug, files: 1, bytes: 120, updatedAt: 1, usedBy: [], ...over };
+  return { slug, name: slug, files: 1, bytes: 120, updatedAt: 1, usedBy: [], owner: OWNED.owner, access: 'owner', ...over };
 }
 
 function meta(slug: string): StyleMeta {
-  return { id: 1, slug, name: slug, createdAt: 1, updatedAt: 1 };
+  return { id: 1, slug, name: slug, createdAt: 1, updatedAt: 1, ...OWNED };
 }
 
 function api(over: Partial<StyleApi> = {}): StyleApi {

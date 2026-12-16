@@ -4,6 +4,7 @@ import {
   ENTRY_TEMPLATE,
   LIMITS,
   OVERLAY_KINDS,
+  notFound,
   OverlayError,
   STARTER_CSS,
   STARTER_STYLE_CSS,
@@ -233,7 +234,7 @@ export class OverlayStore {
 
   require(slug: string): OverlayBundle {
     const b = this.bundles.get(slug);
-    if (!b) throw new OverlayError('not_found', `Overlay "${slug}" not found`);
+    if (!b) throw notFound('overlay', slug);
     return b;
   }
 
@@ -249,7 +250,7 @@ export class OverlayStore {
 
   requireStyle(slug: string): StyleBundle {
     const s = this.styles.get(slug);
-    if (!s) throw new OverlayError('not_found', `Style "${slug}" not found`);
+    if (!s) throw notFound('style', slug);
     return s;
   }
 

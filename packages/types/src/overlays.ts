@@ -1,3 +1,26 @@
+/** A user as overlays and styles name them: an owner or a viewer (Docs/Specs/overlay-ownership.md). */
+export interface Owner {
+  id: number;
+  displayName: string;
+}
+
+/** The caller's role on an overlay or style. */
+export type Access = 'owner' | 'viewer';
+
+/** Who an overlay or style is shared with: users, and OIDC groups by name. */
+export interface Viewers {
+  users: Owner[];
+  groups: string[];
+}
+
+/** Who owns an item and the caller's role on it; `viewers` reaches the owner only. */
+export interface Ownership {
+  /** Null while unowned (never shown: the next sign-in claims it). */
+  owner: Owner | null;
+  access: Access;
+  viewers?: Viewers;
+}
+
 /** An overlay's stored settings (`Docs/Specs/server-overlays-editor.md`). */
 export interface OverlayRecord {
   id: number;
@@ -14,7 +37,7 @@ export interface OverlayRecord {
 }
 
 /** An overlay's settings, as the overlay editor API returns them. */
-export type OverlayMeta = OverlayRecord;
+export type OverlayMeta = OverlayRecord & Ownership;
 
 /** One row of `GET /api/v1/overlays`. */
 export interface OverlayListItem {
@@ -28,6 +51,8 @@ export interface OverlayListItem {
   files: number;
   styleSlug: string | null;
   styleName: string | null;
+  owner: Owner | null;
+  access: Access;
 }
 
 /** One overlay file as the editor sees it. */
@@ -61,6 +86,9 @@ export interface PreviewResult {
 export interface StyleOption {
   slug: string;
   name: string;
+  owner: Owner | null;
+  /** The caller's role; null for the attached style when the caller cannot view it. */
+  access: Access | null;
 }
 
 /** `GET /api/v1/overlays/:slug`. */
@@ -81,7 +109,7 @@ export interface StyleRecord {
 }
 
 /** A style's settings, as the style editor API returns them. */
-export type StyleMeta = StyleRecord;
+export type StyleMeta = StyleRecord & Ownership;
 
 /** `GET /api/v1/styles`. */
 export interface StyleListItem {
@@ -90,11 +118,13 @@ export interface StyleListItem {
   files: number;
   bytes: number;
   updatedAt: number;
-  /** Overlays with this style attached. */
+  /** Overlays with this style attached that the caller can see. */
   usedBy: Array<{ slug: string; name: string }>;
+  owner: Owner | null;
+  access: Access;
 }
 
-/** An overlay the style editor can preview a style with. */
+/** An overlay the style editor can preview a style with: one the caller can see. */
 export interface PreviewTarget {
   slug: string;
   name: string;

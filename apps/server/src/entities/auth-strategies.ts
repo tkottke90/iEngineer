@@ -35,6 +35,8 @@ const BASE_SCOPE = 'openid profile email';
 
 type Logger = Application['logger'];
 type VerifiedCallback = (error: unknown, user?: UserDTO | false) => void;
+/** Runs once a login has loaded its user (Docs/Specs/overlay-ownership.md: claiming unowned overlays). */
+export type SignInHook = (user: UserDTO) => Promise<void>;
 /** Exchanges the request's refresh token cookie for new tokens; resolves to the new access token, or false if there is no session. */
 export type SessionRefresher = (req: Request) => Promise<string | false>;
 
@@ -115,7 +117,11 @@ export async function setupAuth(app: Application) {
   app.use(createRefreshMiddleware(refreshSession, app.logger));
   app.use(passport.initialize());
 
-  setupOidcStrategy(oidcConfig, config.callbackUrl, cookieOptions, app.dao.users, app.logger);
+  // Overlays attach after auth; the closure reads them at sign-in. Claiming gives what nobody owns to this user.
+  const onSignIn: SignInHook = async (user) => {
+    await app.overlays?.claimFor(user);
+  };
+  setupOidcStrategy(oidcConfig, config.callbackUrl, cookieOptions, app.dao.users, app.logger, onSignIn);
   setupCookieStrategy(oidcConfig, cookieOptions, refreshSession, app.dao.users, app.logger);
 
   activeAuth = {
@@ -180,7 +186,8 @@ function setupOidcStrategy(
   callbackUrl: string,
   cookieOptions: CookieOptions,
   users: UserDao,
-  logger: Logger
+  logger: Logger,
+  onSignIn: SignInHook
 ) {
   passport.use(
     new StatefulOidcStrategy(
@@ -191,7 +198,7 @@ function setupOidcStrategy(
         scope: scopeFor(oidcConfig),
         passReqToCallback: true
       },
-      createOidcVerify(cookieOptions, users, logger)
+      createOidcVerify(cookieOptions, users, logger, onSignIn)
     )
   );
 }
@@ -248,7 +255,12 @@ export function createRefreshMiddleware(refreshSession: SessionRefresher, logger
 }
 
 /** The OIDC strategy's verify: runs on the login callback, once the provider has returned tokens. */
-export function createOidcVerify(cookieOptions: CookieOptions, users: UserDao, logger: Logger): VerifyFunctionWithRequest {
+export function createOidcVerify(
+  cookieOptions: CookieOptions,
+  users: UserDao,
+  logger: Logger,
+  onSignIn: SignInHook = async () => {}
+): VerifyFunctionWithRequest {
   return async (req, tokens, verified) => {
     // claims() is undefined only when the token response carried no ID token, which the `openid` scope prevents.
     const idToken = tokens.claims();
@@ -265,6 +277,11 @@ export function createOidcVerify(cookieOptions: CookieOptions, users: UserDao, l
 
     try {
       const user = await loadUser(users, idToken);
+
+      // A failed hook never fails the login: claiming can happen at the next sign-in.
+      await onSignIn(user).catch((err: unknown) =>
+        logger.warn('Sign-in hook failed', { error: String(err), sub: idToken.sub })
+      );
 
       // Written only once the user is loaded, so a failed login leaves no session behind.
       writeTokenCookies(req.res!, tokens, cookieOptions);

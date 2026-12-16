@@ -10,6 +10,14 @@ export interface RouterResult {
 /** A requireUser that lets every request through. */
 export const passUser: RequestHandler = (_req, _res, next) => next();
 
+/** A requireUser that signs every request in as `user`, as the real one does with a session. */
+export function asUser(user: { id: number; displayName: string; groups: string[] }): RequestHandler {
+  return (req, _res, next) => {
+    req.user = user as Express.User;
+    next();
+  };
+}
+
 /** A requireUser that refuses every request, as the real one does without a session. */
 export const refuseUser: RequestHandler = (_req, res) => void res.status(401).json({ message: 'Sign in required' });
 

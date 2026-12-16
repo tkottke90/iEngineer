@@ -2,19 +2,20 @@ import type { EditorData, EditorFile, OverlayMeta } from '@iracing-engineer/type
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
 import { OverlayEditor, settingsPatch, settingsProblem, draftOf, type EditorApi } from './overlay-editor.model';
+import { MY_STYLE, OWNED } from '@/testing/ownership';
 
 function file(path: string, content: string | null = `/* ${path} */`, etag = `e-${path}`): EditorFile {
   return { path, contentType: 'text/plain', size: content?.length ?? 10, etag, text: content !== null, content, updatedAt: 1 };
 }
 
 function meta(over: Partial<OverlayMeta> = {}): OverlayMeta {
-  return { id: 1, slug: 'board', name: 'Board', width: 400, height: 900, pollMs: 1000, live: true, styleSlug: null, createdAt: 1, updatedAt: 1, ...over };
+  return { id: 1, slug: 'board', name: 'Board', width: 400, height: 900, pollMs: 1000, live: true, styleSlug: null, createdAt: 1, updatedAt: 1, ...OWNED, ...over };
 }
 
 const DATA: EditorData = {
   meta: meta(),
   files: [file('index.njk', '<p>{{ race.lap }}</p>'), file('style.css', 'p {}'), file('logo.png', null)],
-  styles: [{ slug: 'hex', name: 'Hexagon' }],
+  styles: [{ slug: 'hex', name: 'Hexagon', ...MY_STYLE }],
 };
 
 function api(over: Partial<EditorApi> = {}): EditorApi {

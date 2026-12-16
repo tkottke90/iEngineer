@@ -9,6 +9,7 @@ import { ApiError } from '@/services/api';
 import * as service from '@/services/overlays.service';
 import * as styleService from '@/services/styles.service';
 import { OverlayEditorPage } from './overlay-editor';
+import { MY_STYLE, OWNED } from '@/testing/ownership';
 
 vi.mock('@/services/overlays.service', () => ({
   listOverlays: vi.fn(),
@@ -94,13 +95,13 @@ function file(path: string, content: string | null = `/* ${path} */`): EditorFil
 }
 
 function meta(over: Partial<OverlayMeta> = {}): OverlayMeta {
-  return { id: 1, slug: 'board', name: 'Standings tower', width: 400, height: 900, pollMs: 1000, live: true, styleSlug: null, createdAt: 1, updatedAt: 1, ...over };
+  return { id: 1, slug: 'board', name: 'Standings tower', width: 400, height: 900, pollMs: 1000, live: true, styleSlug: null, createdAt: 1, updatedAt: 1, ...OWNED, ...over };
 }
 
 const DATA: EditorData = {
   meta: meta(),
   files: [file('style.css', 'p {}'), file('index.njk', '<p>{{ race.lap }}</p>'), file('logo.png', null)],
-  styles: [{ slug: 'hex', name: 'Hexagon' }],
+  styles: [{ slug: 'hex', name: 'Hexagon', ...MY_STYLE }],
 };
 
 describe('OverlayEditorPage', () => {
@@ -441,7 +442,7 @@ describe('OverlayEditorPage', () => {
     beforeEach(() => {
       api.getOverlay.mockResolvedValue({ ...DATA, meta: meta({ styleSlug: 'hex' }) });
       styleApi.getStyle.mockResolvedValue({
-        meta: { id: 1, slug: 'hex', name: 'Hexagon', createdAt: 1, updatedAt: 1 },
+        meta: { id: 1, slug: 'hex', name: 'Hexagon', createdAt: 1, updatedAt: 1, ...OWNED },
         files: [file('style.css', 'body {}'), file('logo.svg', '<svg/>')],
         overlays: [],
       });

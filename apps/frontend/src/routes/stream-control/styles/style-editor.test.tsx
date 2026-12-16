@@ -8,6 +8,7 @@ import type { EditorHandle } from '@/components/code-editor/code-editor';
 import { ApiError } from '@/services/api';
 import * as service from '@/services/styles.service';
 import { StyleEditorPage } from './style-editor';
+import { OWNED } from '@/testing/ownership';
 
 vi.mock('@/services/styles.service', () => ({
   listStyles: vi.fn(),
@@ -61,7 +62,7 @@ function file(path: string, content: string | null = `/* ${path} */`): EditorFil
 }
 
 function meta(over: Partial<StyleMeta> = {}): StyleMeta {
-  return { id: 1, slug: 'hex', name: 'Hexagon', createdAt: 1, updatedAt: 1, ...over };
+  return { id: 1, slug: 'hex', name: 'Hexagon', createdAt: 1, updatedAt: 1, ...OWNED, ...over };
 }
 
 const DATA: StyleEditorData = {

@@ -229,6 +229,18 @@ describe('OverlayService', () => {
     });
   });
 
+  describe('#claimFor', () => {
+    it(`should claim unowned items for the user by id and name ${TestTypes.ORCHESTRATION}`, async () => {
+      const service = create();
+      const claim = stub(service.store, 'claim').resolves(2);
+
+      const claimed = await service.claimFor({ id: 3, displayName: 'Ana' });
+
+      expect(claimed).to.equal(2);
+      assert.calledOnceWithExactly(claim, { id: 3, displayName: 'Ana' });
+    });
+  });
+
   describe('#previews', () => {
     it(`should start with no preview sessions ${TestTypes.ORCHESTRATION}`, () => {
       expect(create().previews.size).to.equal(0);

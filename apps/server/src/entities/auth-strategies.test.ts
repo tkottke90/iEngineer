@@ -692,11 +692,37 @@ describe('auth-strategies', () => {
       >[1];
     }
 
-    async function login(tokens: ReturnType<typeof tokensWith>, res = createResponse()) {
-      const verify = createOidcVerify(COOKIE_OPTIONS, asUserDao(users), createLogger());
+    async function login(
+      tokens: ReturnType<typeof tokensWith>,
+      res = createResponse(),
+      onSignIn: SinonStub = stub().resolves(),
+    ) {
+      const verify = createOidcVerify(COOKIE_OPTIONS, asUserDao(users), createLogger(), onSignIn);
       await verify(createRequest({}, res), tokens, verified);
       return res;
     }
+
+    it(`should run the sign-in hook with the loaded user ${TestTypes.ORCHESTRATION}`, async () => {
+      const onSignIn = stub().resolves();
+
+      await login(tokensWith(ID_TOKEN_CLAIMS), createResponse(), onSignIn);
+
+      assert.calledOnceWithExactly(onSignIn, match({ id: 7, sub: SUB }));
+    });
+
+    it(`should still sign in when the sign-in hook fails ${TestTypes.ORCHESTRATION}`, async () => {
+      await login(tokensWith(ID_TOKEN_CLAIMS), createResponse(), stub().rejects(new Error('db down')));
+
+      assert.calledOnceWithExactly(verified, null, match({ id: 7, sub: SUB }));
+    });
+
+    it(`should run the sign-in hook before verifying ${TestTypes.ORCHESTRATION}`, async () => {
+      const onSignIn = stub().resolves();
+
+      await login(tokensWith(ID_TOKEN_CLAIMS), createResponse(), onSignIn);
+
+      assert.callOrder(onSignIn, verified);
+    });
 
     beforeEach(() => {
       users = createUsers();

@@ -67,6 +67,7 @@ export type OverlayErrorCode =
   | 'conflict'
   | 'limit'
   | 'in_use'
+  | 'forbidden'
   | 'unavailable';
 
 const STATUS: Record<OverlayErrorCode, number> = {
@@ -75,6 +76,7 @@ const STATUS: Record<OverlayErrorCode, number> = {
   exists: 409,
   conflict: 409,
   in_use: 409,
+  forbidden: 403,
   limit: 413,
   unavailable: 503,
 };
@@ -94,6 +96,11 @@ export class OverlayError extends HTTPError {
     this.name = 'OverlayError';
     this.metadata = { code, ...details };
   }
+}
+
+/** The answer for an overlay or style that does not exist, or that the caller has no access to: the same either way. */
+export function notFound(kind: 'overlay' | 'style', slug: string): OverlayError {
+  return new OverlayError('not_found', `${kind === 'overlay' ? 'Overlay' : 'Style'} "${slug}" not found`);
 }
 
 /**

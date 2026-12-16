@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
 import * as service from '@/services/styles.service';
 import { StreamStyles } from './styles';
+import { OWNED } from '@/testing/ownership';
 
 vi.mock('@/services/styles.service', () => ({
   listStyles: vi.fn(),
@@ -31,11 +32,11 @@ const api = vi.mocked(service);
 const HOUR = 60 * 60 * 1000;
 
 function item(slug: string, name: string, over: Partial<StyleListItem> = {}): StyleListItem {
-  return { slug, name, files: 1, bytes: 512, updatedAt: Date.now() - 2 * HOUR, usedBy: [], ...over };
+  return { slug, name, files: 1, bytes: 512, updatedAt: Date.now() - 2 * HOUR, usedBy: [], owner: OWNED.owner, access: 'owner', ...over };
 }
 
 function meta(slug: string): StyleMeta {
-  return { id: 1, slug, name: slug, createdAt: 1, updatedAt: Date.now() };
+  return { id: 1, slug, name: slug, createdAt: 1, updatedAt: Date.now(), ...OWNED };
 }
 
 const HEX = item('hex', 'Hexagon', {
