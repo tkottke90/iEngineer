@@ -1,6 +1,6 @@
 # Design: Stream Control overlay editor
 
-**Status:** Approved 2026-12-15; to be built on `feat/stream-control-overlay-editor`.
+**Status:** Implemented 2026-12-15 on `feat/stream-control-overlay-editor`, with the results and deviations at the end.
 **Scope:** `apps/frontend` (the editor page, its model, a code editor component, service calls, shared dialogs) and `packages/types` (the editor's data types, moved from `apps/server`). No server behaviour change.
 **Builds on:** `Docs/Specs/stream-control-overlay-list.md` (project 2), `Docs/Specs/server-overlays-editor.md` (the routes), `Docs/Specs/overlays.md` (§9 previews), the hub's editor UI (`apps/hub-server/src/overlays/ui/`, ported).
 **Part of:** Stream Control, project 3a. Project 3b adds the Field reference and Metrics panels (they insert at the cursor) as tabs beside Settings.
@@ -112,3 +112,34 @@ Branch `feat/stream-control-overlay-editor`, one commit per step, each green:
 4. The page: layout, files, settings, Save, conflicts, the leave guard.
 5. The preview: toggle, render, Live | Sample, scaling, errors.
 6. Docs: this spec's status and results.
+
+## Results
+
+Build: CodeMirror is its own chunk, `cm-*.js` 568 kB (195 kB gzip), downloaded only by the editor. The main bundle grew from 70.7 to 78.7 kB gzip for the editor page.
+
+The browser check ran as the overlay list's did: the server's own overlay routes in a temporary harness over a disposable database (`iracing_engineer_overlays_test`, migrated, then dropped), sign-in bypassed (`requireUser` passes; `/api/v1/auth/me` answers a stand-in), Vite dev proxying to it, headless Chrome with focus emulation typing with `Input.insertText` and keys. On the seeded `driver-tag`:
+
+- Loaded with the entry open in CodeMirror, `‹ Driver tag` in the sub-header.
+- Typed a line: `1 unsaved change`; Preview with Sample showed the unsaved text inside the frame.
+- A broken tag on line 20: the error bar read `index.njk:20  unexpected token: %}`, the toggle `Preview ⚠`; clicking the bar put the cursor on line 20 with the bad token selected. Cmd-Z undid it.
+- Save: `Saved`; the server held the edit.
+- A second tab saved the entry; this tab's next Save asked `index.njk was changed elsewhere since you opened it`; Overwrite saved over it (the server held this tab's text).
+- New file `script.js`: `● new`, opened, `1 unsaved change`; saved.
+- Uploaded a PNG: listed and shown as a 4×4 image from `/o/<slug>/badge.png`.
+- Renamed `script.js` to `app.js`, then deleted it after `Delete app.js? This cannot be undone.`
+- An unsaved name, then the header's Home link: `Leave without saving 1 change?`; Stay kept the page.
+- Slug `driver-tag-2` with Save moved the page to `/stream-control/overlays/driver-tag-2`.
+- No page errors. Screenshots at 1440 (editor, preview, error jump) and 375 (editor first).
+
+The check found one bug, fixed (`0f9ef86`): the editor's grid column (`1fr`) grew to CodeMirror's longest line, so at 1440 px the panel was 1,743 px wide; `minmax(0, 1fr)` and `min-w-0` keep it in the window.
+
+Tests: frontend 768 (40 for the page, 30 for the model, 20 for CodeMirror's helpers, 4 for `fitScale`, 8 more for the service, 20 more for the path helpers); server unit and overlay integration tests pass (the known failure "fill in a session's identity from a later session_start" stays). CodeMirror's view runs in jsdom, so `cm.test.ts` checks change reports and the line jump on a real view; the page tests replace the editor with a textarea.
+
+## Deviations
+
+- The code editor keeps one view and a state per file (the hub remounted the editor per file, losing undo history); its handle gains `forget(path, text?)` so a file renamed, deleted or uploaded over reopens from its new text.
+- The code editor stays mounted, hidden, while the preview shows, so each file keeps its history.
+- The frame reloads by its `key` (a render counter): a preview session keeps its URL while its files change.
+- `ConfirmDialog` gains `cancelLabel` (the leave question's `Stay`); `Field` takes any label (a changed setting shows `●` in it); `StreamControlLayout` gains a `title` slot (the back link).
+- The model takes the file rules from `overlays.utils.ts` (`filePathProblem`, `isTextKind`, `starterContent`, `ENTRY`), mirroring the server's.
+- Settings drafts hold numbers as typed strings, so a half-typed value is not lost; Save converts them.
