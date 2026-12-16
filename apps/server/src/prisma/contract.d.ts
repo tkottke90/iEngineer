@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'a2e6aa7ee17ef42641ea8e60a02b8b4eb3889da7bf101c52c89e260cc2e44971'>;
+  StorageHashBase<'7dbcc5be9124f2a04f9d855c6c88bd37c40aa95c4e5819a977df896866ecadbd'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -390,6 +390,16 @@ export namespace Models {
     overlay: public_Overlays;
     readonly [RelationKeys]?: 'overlay';
   };
+  export type public_OverlayKeys = {
+    createdAt: FieldOutputTypes['public']['OverlayKeys']['createdAt'];
+    id: FieldOutputTypes['public']['OverlayKeys']['id'];
+    key: FieldOutputTypes['public']['OverlayKeys']['key'];
+    overlayId: FieldOutputTypes['public']['OverlayKeys']['overlayId'];
+    userId: FieldOutputTypes['public']['OverlayKeys']['userId'];
+    overlay: public_Overlays;
+    user: public_Users;
+    readonly [RelationKeys]?: 'overlay' | 'user';
+  };
   export type public_OverlayStyleFiles = {
     content: FieldOutputTypes['public']['OverlayStyleFiles']['content'];
     contentType: FieldOutputTypes['public']['OverlayStyleFiles']['contentType'];
@@ -444,11 +454,12 @@ export namespace Models {
     styleId: FieldOutputTypes['public']['Overlays']['styleId'];
     updatedAt: FieldOutputTypes['public']['Overlays']['updatedAt'];
     width: FieldOutputTypes['public']['Overlays']['width'];
+    keys: public_OverlayKeys[];
     overlayFiles: public_OverlayFiles[];
     owner: public_Users | null;
     style: public_OverlayStyles | null;
     viewers: public_OverlayViewers[];
-    readonly [RelationKeys]?: 'overlayFiles' | 'owner' | 'style' | 'viewers';
+    readonly [RelationKeys]?: 'keys' | 'overlayFiles' | 'owner' | 'style' | 'viewers';
   };
   export type public_PitStops = {
     carIdx: FieldOutputTypes['public']['PitStops']['carIdx'];
@@ -532,16 +543,19 @@ export namespace Models {
   export type public_Users = {
     createdAt: FieldOutputTypes['public']['Users']['createdAt'];
     displayName: FieldOutputTypes['public']['Users']['displayName'];
+    groups: FieldOutputTypes['public']['Users']['groups'];
     id: FieldOutputTypes['public']['Users']['id'];
     iracing_id: FieldOutputTypes['public']['Users']['iracing_id'];
+    publicId: FieldOutputTypes['public']['Users']['publicId'];
     sub: FieldOutputTypes['public']['Users']['sub'];
     updatedAt: FieldOutputTypes['public']['Users']['updatedAt'];
+    overlayKeys: public_OverlayKeys[];
     overlayStyleViewers: public_OverlayStyleViewers[];
     overlayStyles: public_OverlayStyles[];
     overlayViewers: public_OverlayViewers[];
     overlays: public_Overlays[];
     readonly [RelationKeys]?:
-      'overlayStyleViewers' | 'overlayStyles' | 'overlayViewers' | 'overlays';
+      'overlayKeys' | 'overlayStyleViewers' | 'overlayStyles' | 'overlayViewers' | 'overlays';
   };
 }
 
@@ -555,6 +569,7 @@ export declare const models: {
     Metrics: Models.public_Metrics;
     Migrations: Models.public_Migrations;
     OverlayFiles: Models.public_OverlayFiles;
+    OverlayKeys: Models.public_OverlayKeys;
     OverlayStyleFiles: Models.public_OverlayStyleFiles;
     OverlayStyleViewers: Models.public_OverlayStyleViewers;
     OverlayStyles: Models.public_OverlayStyles;
@@ -1104,6 +1119,96 @@ type ContractBase = Omit<
                 },
               ];
             };
+            readonly overlay_keys: {
+              columns: {
+                readonly created_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'function';
+                    readonly expression: 'autoincrement()';
+                  };
+                  readonly many: false;
+                };
+                readonly key: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly overlay_id: {
+                  readonly dataType: 'pg/int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly user_id: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id']; readonly name: 'overlay_keys_pkey' };
+              uniques: readonly [
+                { readonly columns: readonly ['key']; readonly name: 'overlay_keys_key_key' },
+                {
+                  readonly columns: readonly ['overlay_id', 'user_id'];
+                  readonly name: 'overlay_keys_overlay_user_key';
+                },
+              ];
+              indexes: readonly [
+                {
+                  readonly name: 'overlay_keys_overlay_id_idx_eaa8810d';
+                  readonly prefix: 'overlay_keys_overlay_id_idx';
+                  readonly columns: readonly ['overlay_id'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'overlay_keys_user_id_idx_6c952402';
+                  readonly prefix: 'overlay_keys_user_id_idx';
+                  readonly columns: readonly ['user_id'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'overlay_keys';
+                    readonly columns: readonly ['overlay_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'overlays';
+                    readonly columns: readonly ['id'];
+                  };
+                  readonly name: 'overlay_keys_overlay_id_fkey';
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'overlay_keys';
+                    readonly columns: readonly ['user_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'users';
+                    readonly columns: readonly ['id'];
+                  };
+                  readonly name: 'overlay_keys_user_id_fkey';
+                },
+              ];
+            };
             readonly overlay_style_files: {
               columns: {
                 readonly content: {
@@ -1316,7 +1421,10 @@ type ContractBase = Omit<
                 readonly name: 'overlay_styles_pkey';
               };
               uniques: readonly [
-                { readonly columns: readonly ['slug']; readonly name: 'overlay_styles_slug_key' },
+                {
+                  readonly columns: readonly ['owner_id', 'slug'];
+                  readonly name: 'overlay_styles_owner_slug_key';
+                },
               ];
               indexes: readonly [
                 {
@@ -1520,7 +1628,10 @@ type ContractBase = Omit<
               };
               primaryKey: { readonly columns: readonly ['id']; readonly name: 'overlays_pkey' };
               uniques: readonly [
-                { readonly columns: readonly ['slug']; readonly name: 'overlays_slug_key' },
+                {
+                  readonly columns: readonly ['owner_id', 'slug'];
+                  readonly name: 'overlays_owner_slug_key';
+                },
               ];
               indexes: readonly [
                 {
@@ -2056,6 +2167,16 @@ type ContractBase = Omit<
                   };
                   readonly many: false;
                 };
+                readonly groups: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', readonly []>;
+                  };
+                  readonly many: { readonly elementNullable: false };
+                };
                 readonly id: {
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
@@ -2070,6 +2191,12 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly public_id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
                   readonly many: false;
                 };
                 readonly sub: {
@@ -2090,6 +2217,7 @@ type ContractBase = Omit<
               primaryKey: { readonly columns: readonly ['id'] };
               uniques: readonly [
                 { readonly columns: readonly ['iracing_id'] },
+                { readonly columns: readonly ['public_id'] },
                 { readonly columns: readonly ['sub'] },
               ];
               indexes: readonly [];
@@ -2131,6 +2259,10 @@ type ContractBase = Omit<
     readonly overlay_files: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'OverlayFiles';
+    };
+    readonly overlay_keys: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'OverlayKeys';
     };
     readonly overlay_style_files: {
       readonly namespace: 'public' & NamespaceId;
@@ -2617,6 +2749,71 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly OverlayKeys: {
+            readonly fields: {
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
+              readonly key: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly overlayId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
+              readonly userId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+            };
+            readonly relations: {
+              readonly overlay: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Overlays';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['overlayId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly user: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Users';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['userId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'overlay_keys';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly createdAt: { readonly column: 'created_at' };
+                readonly id: { readonly column: 'id' };
+                readonly key: { readonly column: 'key' };
+                readonly overlayId: { readonly column: 'overlay_id' };
+                readonly userId: { readonly column: 'user_id' };
+              };
+            };
+          };
           readonly OverlayStyleFiles: {
             readonly fields: {
               readonly content: {
@@ -2943,6 +3140,17 @@ type ContractBase = Omit<
               };
             };
             readonly relations: {
+              readonly keys: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'OverlayKeys';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['overlayId'];
+                };
+              };
               readonly overlayFiles: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -3425,12 +3633,21 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly groups: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+                readonly many: { readonly elementNullable: false };
+              };
               readonly id: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
               readonly iracing_id: {
                 readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly publicId: {
+                readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly sub: {
@@ -3447,6 +3664,17 @@ type ContractBase = Omit<
               };
             };
             readonly relations: {
+              readonly overlayKeys: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'OverlayKeys';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['userId'];
+                };
+              };
               readonly overlayStyleViewers: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -3498,8 +3726,10 @@ type ContractBase = Omit<
               readonly fields: {
                 readonly createdAt: { readonly column: 'created_at' };
                 readonly displayName: { readonly column: 'displayName' };
+                readonly groups: { readonly column: 'groups' };
                 readonly id: { readonly column: 'id' };
                 readonly iracing_id: { readonly column: 'iracing_id' };
+                readonly publicId: { readonly column: 'public_id' };
                 readonly sub: { readonly column: 'sub' };
                 readonly updatedAt: { readonly column: 'updated_at' };
               };

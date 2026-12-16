@@ -20,6 +20,8 @@ const ROW: UserRow = {
   sub: 'a1b2c3d4-authentik-subject',
   displayName: 'Jane Racer',
   iracing_id: '123456',
+  publicId: '0123456789abcdef',
+  groups: [],
   createdAt: new Date('2026-11-01T10:00:00.000Z'),
   updatedAt: new Date('2026-11-01T10:00:00.000Z'),
 };
@@ -127,7 +129,7 @@ describe('BaseDao', () => {
   });
 
   describe('#create', () => {
-    const data = { sub: ROW.sub, displayName: ROW.displayName };
+    const data = { sub: ROW.sub, displayName: ROW.displayName, publicId: ROW.publicId };
 
     it(`should pass the data to the collection unchanged ${TestTypes.EXTERNAL}`, async () => {
       create.resolves(ROW);

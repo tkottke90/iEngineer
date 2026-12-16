@@ -23,6 +23,7 @@ import { OverlayError } from '../../src/entities/overlays/files.js';
 import { OverlayService } from '../../src/entities/overlays/overlay-service.js';
 import { loadDriverTagSeed } from '../../src/entities/overlays/static-assets.js';
 import { TestTypes } from '../helpers/test-types.js';
+import { publicIdOf } from '../../src/entities/public-id.js';
 
 const DATABASE_URL = process.env.DATABASE_TEST_URL;
 const SERVER_ROOT = path.resolve(import.meta.dirname, '..', '..');
@@ -271,7 +272,11 @@ describe('OverlayStore (PostgreSQL)', function () {
   describe('ownership', () => {
     const user = async (sub: string, name: string) =>
       (
-        await pool.query('INSERT INTO users (sub, "displayName") VALUES ($1, $2) RETURNING id', [sub, name])
+        await pool.query('INSERT INTO users (sub, "displayName", public_id) VALUES ($1, $2, $3) RETURNING id', [
+          sub,
+          name,
+          publicIdOf(sub),
+        ])
       ).rows[0] as { id: number };
 
     beforeEach(async () => {
@@ -325,6 +330,39 @@ describe('OverlayStore (PostgreSQL)', function () {
       await reloaded.load();
       expect(reloaded.grantsOf('tag').ownerId).to.equal(null);
       expect(reloaded.grantsOf('board').viewers.users).to.deep.equal([]);
+    });
+
+    it(`allows a slug once per owner ${TestTypes.EXTERNAL}`, async () => {
+      const ana = await user('ana', 'Ana');
+      const ben = await user('ben', 'Ben');
+      const insert = (owner: number) =>
+        pool.query("INSERT INTO overlays (slug, name, owner_id) VALUES ('tag', 'Tag', $1)", [owner]);
+
+      await insert(ana.id);
+      await insert(ben.id);
+      const err = await insert(ana.id).catch((e: { code?: string }) => e);
+
+      expect((err as { code?: string }).code).to.equal('23505');
+    });
+
+    it(`keeps one key per user and overlay, dropped with either ${TestTypes.EXTERNAL}`, async () => {
+      const ana = await user('ana', 'Ana');
+      const ben = await user('ben', 'Ben');
+      const { id } = await store.create({ slug: 'tag', name: 'Tag', owner: { id: ana.id, displayName: 'Ana' } });
+      const key = (userId: number, value: string) =>
+        pool.query('INSERT INTO overlay_keys (overlay_id, user_id, key) VALUES ($1, $2, $3)', [id, userId, value]);
+
+      await key(ana.id, 'a'.repeat(22));
+      await key(ben.id, 'b'.repeat(22));
+      const twice = await key(ana.id, 'c'.repeat(22)).catch((e: { code?: string }) => e);
+      await pool.query('DELETE FROM users WHERE id = $1', [ben.id]);
+      const afterUser = (await pool.query('SELECT user_id FROM overlay_keys')).rows.map((r) => r.user_id);
+      await pool.query('DELETE FROM overlays WHERE id = $1', [id]);
+      const afterOverlay = (await pool.query('SELECT count(*)::int AS n FROM overlay_keys')).rows[0].n;
+
+      expect((twice as { code?: string }).code).to.equal('23505');
+      expect(afterUser).to.deep.equal([ana.id]);
+      expect(afterOverlay).to.equal(0);
     });
 
     it(`claims only unowned overlays and styles ${TestTypes.EXTERNAL}`, async () => {

@@ -10,6 +10,8 @@ const EXISTING_USER: User = {
   sub: 'a1b2c3d4-authentik-subject',
   displayName: 'Jane Racer',
   iracing_id: '123456',
+  publicId: '0123456789abcdef',
+  groups: [],
   createdAt: new Date('2026-11-01T10:00:00.000Z'),
   updatedAt: new Date('2026-11-01T10:00:00.000Z'),
 };
@@ -19,6 +21,8 @@ const CREATED_USER: User = {
   sub: 'e5f6a7b8-authentik-subject',
   displayName: 'New Driver',
   iracing_id: null,
+  publicId: '0123456789abcdef',
+  groups: [],
   createdAt: new Date('2026-12-12T09:30:00.000Z'),
   updatedAt: new Date('2026-12-12T09:30:00.000Z'),
 };
@@ -28,12 +32,16 @@ const CREATED_USER: User = {
 describe('UserDao', () => {
   let first: SinonStub;
   let upsert: SinonStub;
+  let where: SinonStub;
+  let update: SinonStub;
   let dao: UserDao;
 
   beforeEach(() => {
     first = stub();
     upsert = stub();
-    const db = { orm: { public: { Users: { first, upsert } } } } as unknown as Db;
+    update = stub();
+    where = stub().returns({ update });
+    const db = { orm: { public: { Users: { first, upsert, where } } } } as unknown as Db;
     dao = UserDao.createInstance(db);
   });
 
@@ -104,7 +112,7 @@ describe('UserDao', () => {
       await dao.findOrCreateBySub(CREATED_USER.sub, CREATED_USER.displayName);
 
       assert.calledOnceWithExactly(upsert, {
-        create: { sub: CREATED_USER.sub, displayName: CREATED_USER.displayName },
+        create: { sub: CREATED_USER.sub, displayName: CREATED_USER.displayName, publicId: '9cb82bfb60f4311a' },
         update: {},
         conflictOn: { sub: CREATED_USER.sub },
       });
@@ -141,6 +149,29 @@ describe('UserDao', () => {
         .catch((err) => err);
 
       expect(result).to.equal(failure);
+    });
+  });
+
+  describe('#setGroups', () => {
+    it(`should update the user's groups by id ${TestTypes.EXTERNAL}`, async () => {
+      update.resolves({ ...EXISTING_USER, groups: ['crew'] });
+
+      await dao.setGroups(EXISTING_USER.id, ['crew']);
+
+      assert.calledOnceWithExactly(where, { id: EXISTING_USER.id });
+      assert.calledOnceWithExactly(update, { groups: ['crew'] });
+    });
+
+    it(`should return the updated user ${TestTypes.EXTERNAL}`, async () => {
+      update.resolves({ ...EXISTING_USER, groups: ['crew'] });
+
+      expect((await dao.setGroups(EXISTING_USER.id, ['crew']))?.groups).to.deep.equal(['crew']);
+    });
+
+    it(`should return null when no user has the id ${TestTypes.EXTERNAL}`, async () => {
+      update.resolves(null);
+
+      expect(await dao.setGroups(99, [])).to.equal(null);
     });
   });
 });

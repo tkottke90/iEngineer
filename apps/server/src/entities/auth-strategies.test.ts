@@ -102,6 +102,8 @@ const USER_ROW: User = {
   sub: SUB,
   displayName: 'Jane Racer',
   iracing_id: null,
+  publicId: '0123456789abcdef',
+  groups: [],
   createdAt: new Date('2026-11-01T10:00:00.000Z'),
   updatedAt: new Date('2026-11-01T10:00:00.000Z'),
 };
@@ -152,7 +154,10 @@ function createLogger() {
 }
 
 function createUsers() {
-  return { findOrCreateBySub: stub().resolves(USER_ROW) };
+  return {
+    findOrCreateBySub: stub().resolves(USER_ROW),
+    setGroups: stub().callsFake(async (_id: number, groups: string[]) => ({ ...USER_ROW, groups })),
+  };
 }
 
 function asUserDao(users: ReturnType<typeof createUsers>) {
@@ -381,6 +386,38 @@ describe('auth-strategies', () => {
       await loadUser(asUserDao(users), { sub: SUB });
 
       assert.calledOnceWithExactly(users.findOrCreateBySub, SUB, '');
+    });
+
+    it(`should store the groups snapshot when the claims' groups differ from it ${TestTypes.EXTERNAL}`, async () => {
+      const users = createUsers();
+
+      await loadUser(asUserDao(users), USER_INFO);
+
+      assert.calledOnceWithExactly(users.setGroups, 7, ['authentik Admins', 'iengineer-users']);
+    });
+
+    it(`should not write the groups when the snapshot already holds them, in any order ${TestTypes.EXTERNAL}`, async () => {
+      const users = createUsers();
+      users.findOrCreateBySub.resolves({ ...USER_ROW, groups: ['iengineer-users', 'authentik Admins'] });
+
+      await loadUser(asUserDao(users), USER_INFO);
+
+      assert.notCalled(users.setGroups);
+    });
+
+    it(`should clear the snapshot when the claims carry no groups ${TestTypes.EXTERNAL}`, async () => {
+      const users = createUsers();
+      users.findOrCreateBySub.resolves({ ...USER_ROW, groups: ['crew'] });
+
+      await loadUser(asUserDao(users), { sub: SUB });
+
+      assert.calledOnceWithExactly(users.setGroups, 7, []);
+    });
+
+    it(`should return the user with its public id ${TestTypes.EXTERNAL}`, async () => {
+      const user = await loadUser(asUserDao(createUsers()), USER_INFO);
+
+      expect(user.publicId).to.equal('0123456789abcdef');
     });
 
     it(`should return the user for the stored record ${TestTypes.EXTERNAL}`, async () => {
@@ -1329,6 +1366,7 @@ describe('auth-strategies', () => {
       expect(user).to.deep.equal({
         id: 7,
         sub: SUB,
+        publicId: '0123456789abcdef',
         displayName: 'Jane Racer',
         username: 'jracer',
         email: 'jane@example.com',

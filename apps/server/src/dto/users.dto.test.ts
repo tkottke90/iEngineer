@@ -10,6 +10,8 @@ const RECORD: User = {
   sub: SUB,
   displayName: 'Name At Signup',
   iracing_id: '123456',
+  publicId: '0123456789abcdef',
+  groups: [],
   createdAt: new Date('2026-11-01T10:00:00.000Z'),
   updatedAt: new Date('2026-11-02T10:00:00.000Z'),
 };
@@ -53,6 +55,7 @@ describe('toUserDTO', () => {
     expect(toUserDTO(RECORD, CLAIMS)).to.deep.equal({
       id: 7,
       sub: SUB,
+      publicId: '0123456789abcdef',
       displayName: 'Jane Racer',
       username: 'jracer',
       email: 'jane@example.com',
