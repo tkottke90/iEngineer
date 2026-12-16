@@ -19,7 +19,7 @@ Opening an overlay from the list edits it: its files in a code editor, the rende
 
 Route `/stream-control/overlays/:slug` (replaces the holding page), loading `GET /api/v1/overlays/:slug` (`EditorData`: settings, files, attachable styles). Loading: `Loading <name or slug>…`. Unknown slug (404): `No overlay called <slug>` and a link to the list. Server down: the reason and **Retry**.
 
-Sub-header (`StreamControlLayout page="overlays"`): Overview and Overlays; a back link `‹ <name>` to `/stream-control/overlays`; on the right the unsaved count (`2 unsaved changes`, empty when none) and **Save** (disabled with nothing unsaved; `Saving…` while working).
+Sub-header (`StreamControlLayout page="overlays"`): Overview and Overlays; a back link `‹ <name>` to `/stream-control/overlays`; on the right the OBS URL with Copy URL and **Save** (disabled with nothing unsaved; `Saving…` while working). The unsaved count (`2 unsaved changes`, empty when none) is at the right end of the editor panel's header row, across from Editor | Preview and the file name (`Docs/Specs/stream-control-obs-url-header.md`).
 
 From `lg`: two columns, a side column (about 18rem) and the editor/preview panel filling the rest, at the window's height (`AppLayout fill`); each panel scrolls inside itself.
 

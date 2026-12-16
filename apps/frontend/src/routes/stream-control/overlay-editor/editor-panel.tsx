@@ -1,4 +1,5 @@
 import { useComputed, useSignal, type Signal } from '@preact/signals';
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { KEY } from '@/components/camera/camera-controls';
 import { CodeEditor, type EditorHandle } from '@/components/code-editor/code-editor';
@@ -51,10 +52,12 @@ interface EditorPanelProps {
   pendingInsert: Signal<PendingInsert | null>;
   handle: { current: EditorHandle | null };
   onSave: () => void;
+  /** The save status, at the end of the header row. */
+  status?: ComponentChildren;
 }
 
 /** Editor ⇄ Preview: the open file, or the overlay rendered as edited (Docs/Specs/stream-control-overlay-editor.md §3). */
-export function EditorPanel({ editor, view, source, pendingInsert, handle, onSave }: EditorPanelProps) {
+export function EditorPanel({ editor, view, source, pendingInsert, handle, onSave, status }: EditorPanelProps) {
   const previewShown = useComputed(() => view.value === 'preview');
   const preview = usePreview(editor, previewShown);
   const pendingJump = useRef<{ line: number; column: number | null } | null>(null);
@@ -122,6 +125,7 @@ export function EditorPanel({ editor, view, source, pendingInsert, handle, onSav
             ))}
           </div>
         )}
+        {status}
       </div>
 
       {/* The code editor stays mounted while the preview shows: each file's undo history lives in it. */}

@@ -1,7 +1,7 @@
 # Design: the overlay editor's OBS URL in the sub-header
 
 **Status:** Implemented 2026-12-16 on `feat/stream-control-obs-url-header` (results and deviations at the end).
-**Scope:** `apps/frontend` only: the overlay editor's sub-header, its Settings panel, a shared labelled-value component.
+**Scope:** `apps/frontend` only: the overlay editor's sub-header, its Settings panel, the editor panel's header row, a shared labelled-value component.
 **Builds on:** `Docs/Specs/stream-control-overlay-editor.md` §4 (the Settings panel), `Docs/Specs/stream-control-overlay-list.md` (Copy URL, `copyText`), `Docs/Specs/stream-control-overview.md` (the sub-header).
 
 ## Intent
@@ -27,6 +27,19 @@ The OBS URL at the bottom of the Settings panel overflows its container. It move
 - The URL is built from the saved slug, the one OBS loads now: while a slug edit is unsaved, it stays on the old URL, and follows after Save. Settings keeps its note on the slug (changing it changes the OBS URL).
 - Shown only when the editor is ready, as the save bar is.
 - The Settings panel's OBS URL block (label, URL, Copy URL, its timer) is removed.
+
+## 1b. The unsaved count (added before merging)
+
+The unsaved count leaves the sub-header for the editor panel's header row, at its right end, across from the view buttons and the file name:
+
+```
+[Editor] [Preview] index.njk                                   1 unsaved change
+```
+
+- The same text as before: `Saved` briefly after a save, else `n unsaved change(s)`, empty when none; `aria-live="polite"`.
+- Shown in both views (in Preview it sits after Live | Sample), so it stays in sight while previewing.
+- The sub-header keeps Save and a save's error message (`role="alert"`).
+- Built as `SaveStatus` in `overlay-editor.tsx`, passed to `EditorPanel` as a `status` slot (`ml-auto` in the row), so the panel stays unaware of saving.
 
 ## 2. Components
 
@@ -59,9 +72,10 @@ The browser check ran on the overlay editor's harness (the server's own overlay 
 - Copy URL read `Copied`, the clipboard held the whole URL, and the button read `Copy URL` again after 2 s.
 - The URL showed from 768 px (`md`) and was hidden at 767 px; at 375 px only Copy URL showed beside Save, and the page stayed 375 px wide.
 - No page errors. Screenshots at 1440 and 375.
+- The unsaved count (§1b): empty on opening; `1 unsaved change` after an edit, flush with the right end of the panel's header row, and nothing but Save in the sub-header's save bar; still there in Preview; `Saved` after Save. At 375 px it wraps under the view buttons, at the right, and the page stayed 375 px wide.
 
-Tests: frontend 876 in all, 13 new (`LabelledValue` 4, `overlayUrl` 1, `ObsUrl` 7, the page 2, with the Settings test changed to check the URL is gone). Main bundle 87.2 kB gzip (87.1 before).
+Tests: frontend 877 in all, 14 new (`LabelledValue` 4, `overlayUrl` 1, `ObsUrl` 7, the page 3), with the Settings test changed to check the URL is gone and the page's save tests reading the count from the editor panel. Main bundle 87.2 kB gzip (87.1 before).
 
 ## Deviations
 
-- None.
+- §1b, moving the unsaved count, was asked for after the first three steps and added before merging.

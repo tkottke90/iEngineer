@@ -132,6 +132,7 @@ describe('OverlayEditorPage', () => {
   const code = () => host.querySelector('textarea[aria-label="Code"]') as HTMLTextAreaElement;
   const dialog = () => host.querySelector('dialog[open]') as HTMLDialogElement | null;
   const header = () => host.querySelector('header')!;
+  const saveStatus = () => host.querySelector('section[aria-label="Editor"] [aria-live]')?.textContent;
   const type = async (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
     await act(async () => {
       el.value = value;
@@ -193,9 +194,18 @@ describe('OverlayEditorPage', () => {
     it('counts and marks an unsaved file', async () => {
       await mount();
       await type(code(), '<p>new</p>');
-      expect(header().textContent).toContain('1 unsaved change');
+      expect(saveStatus()).toBe('1 unsaved change');
+      expect(header().textContent).not.toContain('unsaved');
       expect(fileRow('index.njk').querySelector('[aria-label="unsaved"]')).not.toBeNull();
       expect(button(header(), 'Save')?.disabled).toBe(false);
+    });
+
+    it('keeps the unsaved count in the panel header while the preview shows', async () => {
+      api.previewOverlay.mockResolvedValue({ id: 'p1', url: '/o/_preview/p1/', error: null });
+      await mount();
+      await type(code(), '<p>new</p>');
+      await press(button(host.querySelector('[aria-label="View"]')!, 'Preview'));
+      expect(saveStatus()).toBe('1 unsaved change');
     });
   });
 
@@ -205,8 +215,7 @@ describe('OverlayEditorPage', () => {
       await type(code(), '<p>new</p>');
       await press(button(header(), 'Save'));
       expect(api.saveFile).toHaveBeenCalledWith('board', 'index.njk', { content: '<p>new</p>', expectedEtag: 'e-index.njk' });
-      expect(header().textContent).toContain('Saved');
-      expect(header().textContent).not.toContain('unsaved');
+      expect(saveStatus()).toBe('Saved');
     });
 
     it('saves on Cmd/Ctrl-S', async () => {
@@ -225,7 +234,7 @@ describe('OverlayEditorPage', () => {
       await type(code(), 'x');
       await press(button(header(), 'Save'));
       expect(header().querySelector('[role="alert"]')?.textContent).toBe('index.njk not saved: The file is too large');
-      expect(header().textContent).toContain('1 unsaved change');
+      expect(saveStatus()).toBe('1 unsaved change');
     });
 
     it('asks about a conflict, and overwrites when told to', async () => {
@@ -237,7 +246,7 @@ describe('OverlayEditorPage', () => {
       await press(button(dialog()!, 'Overwrite'));
       expect(api.saveFile).toHaveBeenLastCalledWith('board', 'index.njk', { content: 'x', expectedEtag: 'e-index.njk', force: true });
       expect(dialog()).toBeNull();
-      expect(header().textContent).not.toContain('unsaved');
+      expect(saveStatus()).not.toContain('unsaved');
     });
 
     it('keeps a conflicting file unsaved on Keep editing', async () => {
@@ -247,7 +256,7 @@ describe('OverlayEditorPage', () => {
       await press(button(header(), 'Save'));
       await press(button(dialog()!, 'Keep editing'));
       expect(dialog()).toBeNull();
-      expect(header().textContent).toContain('1 unsaved change');
+      expect(saveStatus()).toBe('1 unsaved change');
     });
 
     it('moves to the new address when the slug changes', async () => {
@@ -289,7 +298,7 @@ describe('OverlayEditorPage', () => {
       await mount();
       await type(setting('name'), 'Tower');
       await type(setting('height'), '');
-      expect(header().textContent).toContain('1 unsaved change');
+      expect(saveStatus()).toBe('1 unsaved change');
       expect(setting('name').closest('label')?.querySelector('[aria-label="unsaved"]')).not.toBeNull();
     });
 
@@ -324,7 +333,7 @@ describe('OverlayEditorPage', () => {
       expect(dialog()).toBeNull();
       expect(code().dataset.path).toBe('script.js');
       expect(fileRow('script.js').textContent).toContain('new');
-      expect(header().textContent).toContain('1 unsaved change');
+      expect(saveStatus()).toBe('1 unsaved change');
     });
 
     it('refuses a path the server would refuse', async () => {
