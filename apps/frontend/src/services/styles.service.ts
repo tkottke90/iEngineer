@@ -1,6 +1,13 @@
 import type { EditorFile, StyleEditorData, StyleListItem, StyleMeta } from '@iracing-engineer/types';
 import { apiUpload } from './api';
-import { bundlePaths, request, type FileSave, type Requester, type Uploader } from './overlays.service';
+import {
+  bundlePaths,
+  request,
+  type FileSave,
+  type Requester,
+  type Uploader,
+  type ViewerSet,
+} from './overlays.service';
 
 // The style editor API (Docs/Specs/overlay-styles.md; apps/server/src/handlers/overlay-editor.ts createStyleEditorRouter),
 // for Stream Control's Styles pages (Docs/Specs/stream-control-styles.md).
@@ -39,6 +46,11 @@ export function duplicateStyle(
 /** Deletes a style and its files; refused (`in_use`) while an overlay has it attached. */
 export async function deleteStyle(slug: string, send: Requester = request): Promise<void> {
   await send<void>('DELETE', stylePath(slug));
+}
+
+/** Replaces who a style is shared with (the owner only); answers the style. */
+export function setStyleViewers(slug: string, viewers: ViewerSet, send: Requester = request): Promise<StyleMeta> {
+  return send<StyleMeta>('PUT', `${stylePath(slug)}/viewers`, viewers);
 }
 
 /** A style with its files and the overlays (those using it first). */

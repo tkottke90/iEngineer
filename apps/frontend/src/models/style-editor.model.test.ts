@@ -31,6 +31,7 @@ function api(over: Partial<StyleEditorApi> = {}): StyleEditorApi {
     deleteStyleFile: vi.fn(),
     uploadStyleFiles: vi.fn().mockResolvedValue({ saved: [] }),
     updateStyle: vi.fn().mockImplementation(async (_slug: string, patch: Partial<StyleMeta>) => meta(patch)),
+    setStyleViewers: vi.fn().mockImplementation(async () => meta()),
     ...over,
   };
 }
@@ -102,6 +103,12 @@ describe('StyleEditor', () => {
     const result = await editor.save();
     expect(result.newSlug).toBe('hexagon');
     expect(editor.slug).toBe('hexagon');
+  });
+
+  it('shares through the style API', async () => {
+    const { editor, stub } = await loaded();
+    await editor.share({ userIds: [], groups: ['crew'] });
+    expect(stub.setStyleViewers).toHaveBeenCalledWith('hex', { userIds: [], groups: ['crew'] });
   });
 
   it('saves nothing with an invalid slug', async () => {

@@ -7,6 +7,7 @@ import {
   renameStyleFile,
   saveStyleFile,
   updateStyle,
+  setStyleViewers,
   uploadStyleFiles,
   type StylePatch,
 } from '@/services/styles.service';
@@ -25,9 +26,18 @@ export interface StyleEditorApi {
   deleteStyleFile: typeof deleteStyleFile;
   uploadStyleFiles: typeof uploadStyleFiles;
   updateStyle: typeof updateStyle;
+  setStyleViewers: typeof setStyleViewers;
 }
 
-const SERVICE: StyleEditorApi = { getStyle, saveStyleFile, renameStyleFile, deleteStyleFile, uploadStyleFiles, updateStyle };
+const SERVICE: StyleEditorApi = {
+  getStyle,
+  saveStyleFile,
+  renameStyleFile,
+  deleteStyleFile,
+  uploadStyleFiles,
+  updateStyle,
+  setStyleViewers,
+};
 
 export const styleDraftOf = (meta: StyleMeta): StyleDraft => ({ name: meta.name, slug: meta.slug });
 
@@ -60,6 +70,7 @@ export function styleKind(api: StyleEditorApi): BundleKind<StyleMeta, StyleDraft
     deleteFile: (slug, path) => api.deleteStyleFile(slug, path),
     uploadFiles: (slug, files) => api.uploadStyleFiles(slug, files),
     updateSettings: (slug, patch) => api.updateStyle(slug, patch),
+    setViewers: (slug, viewers) => api.setStyleViewers(slug, viewers),
     draftOf: styleDraftOf,
     patchOf: stylePatch,
     problemOf: styleProblem,

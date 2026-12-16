@@ -13,6 +13,7 @@ vi.mock('@/services/styles.service', () => ({
   createStyle: vi.fn(),
   duplicateStyle: vi.fn(),
   deleteStyle: vi.fn(),
+  setStyleViewers: vi.fn(),
 }));
 const nav = vi.hoisted(() => ({ route: vi.fn() }));
 vi.mock('preact-iso', () => ({

@@ -2,7 +2,7 @@ import type { EditorData, EditorFile, OverlayMeta } from '@iracing-engineer/type
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
 import { OverlayEditor, settingsPatch, settingsProblem, draftOf, type EditorApi } from './overlay-editor.model';
-import { MY_STYLE, OWNED } from '@/testing/ownership';
+import { MY_STYLE, OWNED, SHARED } from '@/testing/ownership';
 
 function file(path: string, content: string | null = `/* ${path} */`, etag = `e-${path}`): EditorFile {
   return { path, contentType: 'text/plain', size: content?.length ?? 10, etag, text: content !== null, content, updatedAt: 1 };
@@ -28,6 +28,9 @@ function api(over: Partial<EditorApi> = {}): EditorApi {
     deleteFile: vi.fn(),
     uploadFiles: vi.fn().mockResolvedValue({ saved: [] }),
     updateSettings: vi.fn().mockImplementation(async (_slug: string, patch: Partial<OverlayMeta>) => meta(patch)),
+    setOverlayViewers: vi.fn().mockImplementation(async (_slug: string, viewers: { groups: string[] }) =>
+      meta({ viewers: { users: [], groups: viewers.groups } }),
+    ),
     ...over,
   };
 }
@@ -59,6 +62,41 @@ describe('OverlayEditor', () => {
       const { editor } = await loaded({ getOverlay: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')) });
       expect(editor.status.value).toBe('error');
       expect(editor.error.value).toBe("Couldn't reach the server");
+    });
+  });
+
+  describe('ownership', () => {
+    it('is editable for the owner', async () => {
+      const { editor } = await loaded();
+      expect(editor.readOnly.value).toBe(false);
+    });
+
+    it('is read-only for a viewer', async () => {
+      const { editor } = await loaded({ getOverlay: vi.fn().mockResolvedValue({ ...DATA, meta: meta(SHARED) }) });
+      expect(editor.readOnly.value).toBe(true);
+    });
+
+    it('shares through the API and takes the answer as its meta', async () => {
+      const { editor, stub } = await loaded();
+      const outcome = await editor.share({ userIds: [2], groups: ['crew'] });
+      expect(stub.setOverlayViewers).toHaveBeenCalledWith('board', { userIds: [2], groups: ['crew'] });
+      expect(outcome.ok).toBe(true);
+      expect(editor.meta.value?.viewers?.groups).toEqual(['crew']);
+    });
+
+    it('keeps the meta and says why when sharing fails', async () => {
+      const { editor } = await loaded({
+        setOverlayViewers: vi.fn().mockRejectedValue(new ApiError(400, 'x', 'invalid', 'You are not in group "pit"')),
+      });
+      const outcome = await editor.share({ userIds: [], groups: ['pit'] });
+      expect(outcome).toEqual({ ok: false, message: 'You are not in group "pit"' });
+      expect(editor.meta.value?.viewers?.groups).toEqual([]);
+    });
+
+    it('does not count sharing as an unsaved change', async () => {
+      const { editor } = await loaded();
+      await editor.share({ userIds: [2], groups: [] });
+      expect(editor.unsavedCount.value).toBe(0);
     });
   });
 

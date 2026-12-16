@@ -21,6 +21,7 @@ vi.mock('@/services/styles.service', () => ({
   renameStyleFile: vi.fn(),
   deleteStyleFile: vi.fn(),
   uploadStyleFiles: vi.fn(),
+  setStyleViewers: vi.fn(),
 }));
 const nav = vi.hoisted(() => ({ route: vi.fn(), params: { slug: 'hex' } as Record<string, string> }));
 vi.mock('preact-iso', () => ({

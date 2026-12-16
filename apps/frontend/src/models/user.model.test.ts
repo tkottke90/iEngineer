@@ -36,6 +36,19 @@ describe('User', () => {
     expect(user('T').iracingId).toBeNull();
   });
 
+  it('reads the id and the groups', () => {
+    const read = User.from({ id: 7, sub: 's', displayName: 'T', email: null, groups: ['crew'] });
+    expect([read.id, read.groups]).toEqual([7, ['crew']]);
+  });
+
+  it('has no id and no groups when the server sends none', () => {
+    expect([user('T').id, user('T').groups]).toEqual([null, []]);
+  });
+
+  it('refuses groups that are not strings', () => {
+    expect(() => User.from({ sub: 's', displayName: 'T', email: null, groups: [1] })).toThrow();
+  });
+
   it('validates the /auth/me body', () => {
     const body = { id: 1, sub: 's', displayName: 'Thomas Kottke', email: 't@example.com', roles: [] };
     expect(User.from(body).shortName).toBe('T. Kottke');

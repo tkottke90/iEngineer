@@ -16,6 +16,7 @@ vi.mock('@/services/overlays.service', () => ({
   duplicateOverlay: vi.fn(),
   deleteOverlay: vi.fn(),
   setOverlayLive: vi.fn(),
+  setOverlayViewers: vi.fn(),
 }));
 const nav = vi.hoisted(() => ({ route: vi.fn(), params: {} as Record<string, string> }));
 vi.mock('preact-iso', () => ({

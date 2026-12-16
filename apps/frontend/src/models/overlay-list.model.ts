@@ -1,4 +1,4 @@
-import type { OverlayListItem, OverlayMeta } from '@iracing-engineer/types';
+import type { Access, OverlayListItem, OverlayMeta } from '@iracing-engineer/types';
 import { batch, signal, type ReadonlySignal } from '@preact/signals';
 import { ApiError } from '@/services/api';
 import {
@@ -24,6 +24,20 @@ export interface OverlayApi {
 }
 
 const SERVICE: OverlayApi = { listOverlays, createOverlay, duplicateOverlay, deleteOverlay, setOverlayLive };
+
+/** Which items a list shows (Docs/Specs/overlay-ownership.md §3): kept in the URL as `?show=`. */
+export type Show = 'all' | 'mine' | 'shared';
+
+/** `?show=` as a Show; anything else is all. */
+export function parseShow(value: unknown): Show {
+  return value === 'mine' || value === 'shared' ? value : 'all';
+}
+
+/** The items a Show keeps: the caller's own (`mine`), those shared with them (`shared`), or every one. */
+export function shown<T extends { access: Access }>(items: readonly T[], show: Show): T[] {
+  if (show === 'all') return [...items];
+  return items.filter((item) => item.access === (show === 'mine' ? 'owner' : 'viewer'));
+}
 
 /** What a failed request means to the user: the server's own words when it gave some. */
 export function overlayError(error: unknown, noun = 'overlay'): string {

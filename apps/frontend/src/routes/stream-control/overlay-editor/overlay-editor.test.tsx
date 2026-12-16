@@ -25,6 +25,7 @@ vi.mock('@/services/overlays.service', () => ({
   updateSettings: vi.fn(),
   previewOverlay: vi.fn(),
   readOverlayData: vi.fn(),
+  setOverlayViewers: vi.fn(),
 }));
 vi.mock('@/services/styles.service', () => ({
   listStyles: vi.fn(),
@@ -37,6 +38,7 @@ vi.mock('@/services/styles.service', () => ({
   renameStyleFile: vi.fn(),
   deleteStyleFile: vi.fn(),
   uploadStyleFiles: vi.fn(),
+  setStyleViewers: vi.fn(),
 }));
 const nav = vi.hoisted(() => ({ route: vi.fn(), params: { slug: 'board' } as Record<string, string> }));
 vi.mock('preact-iso', () => ({

@@ -1,7 +1,7 @@
-import type { EditorFile } from '@iracing-engineer/types';
+import type { EditorFile, Ownership } from '@iracing-engineer/types';
 import { batch, computed, signal, type ReadonlySignal, type Signal } from '@preact/signals';
 import { ApiError } from '@/services/api';
-import type { FileSave } from '@/services/overlays.service';
+import type { FileSave, ViewerSet } from '@/services/overlays.service';
 import { overlayError, type Outcome } from './overlay-list.model';
 
 export type EditorStatus = 'loading' | 'ready' | 'missing' | 'error';
@@ -37,6 +37,7 @@ export interface BundleKind<Meta, Draft, Patch, Data extends BundleData<Meta>> {
   deleteFile(slug: string, path: string): Promise<EditorFile[]>;
   uploadFiles(slug: string, files: File[]): Promise<unknown>;
   updateSettings(slug: string, patch: Patch): Promise<Meta>;
+  setViewers(slug: string, viewers: ViewerSet): Promise<Meta>;
   draftOf(meta: Meta): Draft;
   /** The draft's fields that differ from the saved settings. */
   patchOf(meta: Meta, draft: Draft): Patch;
@@ -56,6 +57,8 @@ export interface FileBundle {
   readonly unsavedCount: ReadonlySignal<number>;
   readonly active: ReadonlySignal<string>;
   readonly drafts: ReadonlySignal<Record<string, string>>;
+  /** Shared with the caller as a viewer: files open, nothing changes (Docs/Specs/overlay-ownership.md §3). */
+  readonly readOnly: ReadonlySignal<boolean>;
   file(path: string): EditorFile | undefined;
   content(path: string): string;
   buffers(): Record<string, string>;
@@ -85,7 +88,7 @@ const unsavedFile = (path: string): EditorFile => ({
  * One bundle of files in an editor (an overlay or a style): its files, unsaved edits, settings, and Save
  * (Docs/Specs/stream-control-overlay-editor.md, Docs/Specs/stream-control-styles.md §3). The kind supplies what differs.
  */
-export class BundleEditor<Meta, Draft, Patch, Data extends BundleData<Meta>> implements FileBundle {
+export class BundleEditor<Meta extends Ownership, Draft, Patch, Data extends BundleData<Meta>> implements FileBundle {
   #slug: string;
   readonly #status = signal<EditorStatus>('loading');
   readonly #error = signal<string | null>(null);
@@ -111,6 +114,8 @@ export class BundleEditor<Meta, Draft, Patch, Data extends BundleData<Meta>> imp
     const draft = this.#settings.value;
     return meta !== null && draft !== null && Object.keys(this.kind.patchOf(meta, draft) as object).length > 0;
   });
+
+  readonly readOnly: ReadonlySignal<boolean> = computed(() => this.#meta.value?.access === 'viewer');
 
   readonly unsavedCount: ReadonlySignal<number> = computed(
     () => this.unsavedFiles.value.length + (this.settingsChanged.value ? 1 : 0),
@@ -181,6 +186,17 @@ export class BundleEditor<Meta, Draft, Patch, Data extends BundleData<Meta>> imp
       this.#status.value = 'ready';
       this.#error.value = null;
     });
+  }
+
+  /** Replaces who the bundle is shared with; the meta takes the server's answer. Separate from Save. */
+  async share(viewers: ViewerSet): Promise<Outcome<Meta>> {
+    try {
+      const meta = await this.kind.setViewers(this.#slug, viewers);
+      this.#meta.value = meta;
+      return { ok: true, value: meta };
+    } catch (error) {
+      return { ok: false, message: overlayError(error, this.kind.noun) };
+    }
   }
 
   file(path: string): EditorFile | undefined {
