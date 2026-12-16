@@ -4,6 +4,8 @@ import { KEY } from '@/components/camera/camera-controls';
 import { ConfirmDialog } from '@/components/dialog';
 import { LabelledValue } from '@/components/layout/labelled-value';
 import { attempt, overlayError } from '@/models/overlay-list.model';
+import type { OverlayUrl } from '@iracing-engineer/types';
+import { usePublicUrl } from '@/services/app.service';
 import { getOverlayUrl, resetOverlayUrl } from '@/services/overlays.service';
 import { copyText } from '@/utilities/clipboard';
 import { maskedOverlayUrl } from '../overlays.utils';
@@ -21,8 +23,14 @@ export interface CopyOverlayUrl {
   copy(): Promise<void>;
 }
 
-/** Copy URL: asks the server for the caller's URL (making their key on first use), then copies it. */
-export function useCopyOverlayUrl(path: string, fetchUrl: (path: string) => Promise<string> = getOverlayUrl): CopyOverlayUrl {
+/**
+ * Copy URL: asks the server for the caller's URL (making their key on first use), then copies it: the full URL at the
+ * configured public address, else the path at the browser's address.
+ */
+export function useCopyOverlayUrl(
+  path: string,
+  fetchUrl: (path: string) => Promise<OverlayUrl> = getOverlayUrl,
+): CopyOverlayUrl {
   const state = useSignal<CopyState>('idle');
   const problem = useSignal<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -36,7 +44,8 @@ export function useCopyOverlayUrl(path: string, fetchUrl: (path: string) => Prom
     });
     let url: string;
     try {
-      url = `${location.origin}${await fetchUrl(path)}`;
+      const answer = await fetchUrl(path);
+      url = answer.url ?? `${location.origin}${answer.path}`;
     } catch (error) {
       batch(() => {
         state.value = 'failed';
@@ -75,9 +84,9 @@ export function CopyUrlButton({ copy, class: className = KEY }: { copy: CopyOver
 const SUB_HEADER_KEY = 'ht-navkey shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50';
 
 /** The overlay's OBS URL (masked), Copy URL and Reset URL in the sub-header; the URL hides below md. */
-export function ObsUrl({ path, reset }: { path: string; reset?: (path: string) => Promise<string> }) {
+export function ObsUrl({ path, reset }: { path: string; reset?: (path: string) => Promise<OverlayUrl> }) {
   const copy = useCopyOverlayUrl(path);
-  const masked = maskedOverlayUrl(path);
+  const masked = maskedOverlayUrl(path, usePublicUrl().value ?? location.origin);
 
   return (
     <span class="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
@@ -94,7 +103,13 @@ export function ObsUrl({ path, reset }: { path: string; reset?: (path: string) =
  * Reset URL, for the owner and viewers alike (each resets only their own URL): asks first, then replaces the caller's
  * key, and reads `URL reset` for 2 s.
  */
-export function ResetUrlButton({ path, reset = resetOverlayUrl }: { path: string; reset?: (path: string) => Promise<string> }) {
+export function ResetUrlButton({
+  path,
+  reset = resetOverlayUrl,
+}: {
+  path: string;
+  reset?: (path: string) => Promise<OverlayUrl>;
+}) {
   const confirming = useSignal(false);
   const done = useSignal(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

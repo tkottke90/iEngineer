@@ -76,14 +76,16 @@ describe('overlay requests', () => {
   });
 
   it("asks for the caller's OBS URL", async () => {
-    const send = requester({ path: '/o/0123456789abcdef/board/KKKK/' });
-    await expect(getOverlayUrl('0123456789abcdef/board', send)).resolves.toBe('/o/0123456789abcdef/board/KKKK/');
+    const answer = { path: '/o/0123456789abcdef/board/KKKK/', url: 'https://x.example/o/0123456789abcdef/board/KKKK/' };
+    const send = requester(answer);
+    await expect(getOverlayUrl('0123456789abcdef/board', send)).resolves.toEqual(answer);
     expect(send).toHaveBeenCalledWith('PUT', '/api/v1/overlays/0123456789abcdef/board/url');
   });
 
   it("resets the caller's OBS URL", async () => {
-    const send = requester({ path: '/o/0123456789abcdef/board/NNNN/' });
-    await expect(resetOverlayUrl('0123456789abcdef/board', send)).resolves.toBe('/o/0123456789abcdef/board/NNNN/');
+    const answer = { path: '/o/0123456789abcdef/board/NNNN/', url: null };
+    const send = requester(answer);
+    await expect(resetOverlayUrl('0123456789abcdef/board', send)).resolves.toEqual(answer);
     expect(send).toHaveBeenCalledWith('POST', '/api/v1/overlays/0123456789abcdef/board/url/reset');
   });
 
