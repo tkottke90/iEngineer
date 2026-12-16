@@ -10,6 +10,7 @@ import { ENTRY } from '../overlays.utils';
 import { StreamControlLayout } from '../stream-control';
 import { EditorPanel, readSource, readView, type PanelView } from './editor-panel';
 import { FieldsPanel } from './fields-panel';
+import { MetricsPanel } from './metrics-panel';
 import { FilesPanel } from './files-panel';
 import { SettingsPanel } from './settings-panel';
 import { readSideTab, SideTabs, type SideTab } from './side-tabs';
@@ -83,7 +84,7 @@ export function OverlayEditorPage() {
                 panels={{
                   files: <FilesPanel editor={editor} handle={handle} onOpen={() => (view.value = 'editor')} />,
                   fields: <FieldsPanel data={overlayData.data} state={overlayData.state} onInsert={insert} />,
-                  metrics: <ReferencePlaceholder data={overlayData.data.value} onInsert={insert} />,
+                  metrics: <MetricsPanel data={overlayData.data} onInsert={insert} />,
                 }}
               />
             </div>
@@ -157,14 +158,5 @@ function SaveBar({ editor, save }: { editor: OverlayEditor; save: SaveAction }) 
         {save.saving.value ? 'Saving…' : 'Save'}
       </button>
     </span>
-  );
-}
-
-/** Until the Fields and Metrics tabs are built. */
-function ReferencePlaceholder({ onInsert }: { data: unknown; onInsert: (text: string) => void }) {
-  return (
-    <button type="button" class={KEY} onClick={() => onInsert('{{ meta.dataVersion }}')}>
-      Insert a field
-    </button>
   );
 }
