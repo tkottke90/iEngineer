@@ -1,6 +1,6 @@
 # Design: a style's assets in the overlay editor
 
-**Status:** Approved 2026-12-16; to be built on `feat/stream-control-style-assets`.
+**Status:** Implemented 2026-12-16 on `feat/stream-control-style-assets` (results and deviations at the end).
 **Scope:** `apps/frontend` only: the overlay editor's Files tab and the shared files panel. No server or contract change.
 **Builds on:** `Docs/Specs/stream-control-styles.md` (styles, the style editor), `Docs/Specs/stream-control-overlay-editor.md` §2 (the Files tab), `Docs/Specs/stream-control-overlay-references.md` (inserting at the cursor), `Docs/Specs/overlay-styles.md` (`/o/_styles/<slug>/<path>`).
 
@@ -71,3 +71,19 @@ Branch `feat/stream-control-style-assets`, one commit per step, each green:
 1. `styleAssetSnippet` and its tests.
 2. The files panel's slot, `StyleAssets`, and the wiring, with tests.
 3. Docs: this spec's status and results; the overlay editor spec's Files section.
+
+## Results
+
+The browser check ran on the overlay editor's harness (the server's own overlay and style routes over a disposable database, migrated, then dropped; sign-in bypassed), with Vite dev proxied to it and headless Chrome with focus emulation, Sample chosen. Through the API: a style `Team colours` with a 60 px red `logo.svg`, attached to `driver-tag`.
+
+- The Files tab read `index.njk`, then `Style · Team colours` (linking to `/stream-control/styles/team-colours`) and `logo.svg 111 B`; no `style.css`. Both lists sat in one scrolling box (`overflow-y: auto`; the overlay list itself does not scroll).
+- The row's `title` was `<img src="/o/_styles/team-colours/logo.svg" alt="logo">`. With the cursor after `Now driving</div>`, a click inserted exactly that; the preview (Sample) loaded the image (`complete`, 60 px wide).
+- With the overlay's `extra.css` open, a click inserted `url("/o/_styles/team-colours/logo.svg")`. The first run showed the row's tooltip still offering the `<img>`: the list did not re-render when another file opened. It now reads the open file, and the tooltip read `url(...)`.
+- Style set to No style: `No style. Choose one in Settings to use its files here.`
+- 1440 and 375 px wide at those widths; no page errors. Screenshots at 1440 (the list beside the inserted line) and 375 (the Files tab under the preview showing the logo).
+
+Tests: frontend 971 (948 before), 23 new: `styleAssetSnippet` 9, `StyleAssets` 12 (one for the tooltip fix), the page 2.
+
+## Deviations
+
+- None in behaviour. The tooltip fix above came from the browser check.
