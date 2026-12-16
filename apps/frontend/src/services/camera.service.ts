@@ -37,7 +37,11 @@ export function createCameraSwitch(client: Requester = socket): CameraSwitch {
     pending,
     result,
     async switchTo(request) {
-      pending.value = request;
+      // The previous outcome goes as the new request starts: a stale failure must not stand for this one.
+      batch(() => {
+        pending.value = request;
+        result.value = null;
+      });
       const outcome = await requestSwitch(request, client);
       batch(() => {
         pending.value = null;

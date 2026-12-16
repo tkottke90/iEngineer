@@ -32,6 +32,14 @@ describe('createCameraSwitch', () => {
     expect(cam.result.value).toBeNull();
   });
 
+  it('drops the previous outcome when a new request starts', async () => {
+    const request = vi.fn().mockResolvedValueOnce(RESULT).mockReturnValueOnce(new Promise(() => {}));
+    const cam = createCameraSwitch({ request });
+    await cam.switchTo(REQUEST);
+    void cam.switchTo(REQUEST);
+    expect(cam.result.value).toBeNull();
+  });
+
   it('clears the request and sets the outcome together', async () => {
     const cam = createCameraSwitch({ request: vi.fn().mockResolvedValue(RESULT) });
     const switching = cam.switchTo(REQUEST);

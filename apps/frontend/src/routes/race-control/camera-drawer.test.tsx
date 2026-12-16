@@ -161,6 +161,118 @@ describe('CameraDrawer', () => {
     expect(JSON.parse(localStorage.getItem('iengineer.camera.recent-groups') ?? '[]')).toEqual([14]);
   });
 
+  describe('switch feedback', () => {
+    const nowShowing = () => [...host.querySelectorAll('p')].find((p) => p.textContent?.startsWith('Now showing'));
+    const value = () => nowShowing()?.querySelector('.font-semibold') as HTMLElement;
+    const applied = (carNumber: string, group: number): CameraSwitchResult => ({
+      kind: 'result',
+      result: { id: 'c', targetClientId: 'rig-windows', outcome: 'applied', reason: null, carNumber, group, camera: 0, at: 1 },
+    });
+    const withCurrent = (carNumber: string, carIdx: number, group: number, groupName: string) =>
+      panel({ clients: [{ ...panel().clients[0], current: { carIdx, carNumber, group, groupName, camera: 1 } }] });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('does not flash Now showing when the drawer opens', () => {
+      mount();
+      expect(value().textContent).toBe('#7 Us · TV1');
+      expect(value().hasAttribute('data-flash')).toBe(false);
+    });
+
+    it('flashes Now showing with a new element when the camera changes', () => {
+      const camera = signal<CameraPanelState | null>(panel());
+      act(() => render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host));
+      const before = value();
+
+      act(() => {
+        camera.value = withCurrent('12', 12, 14, 'Chase');
+      });
+
+      expect(value().textContent).toBe('#12 Hansen · Chase');
+      expect(value().hasAttribute('data-flash')).toBe(true);
+      expect(value()).not.toBe(before);
+    });
+
+    it('does not flash again when a push leaves the camera as it was', () => {
+      const camera = signal<CameraPanelState | null>(panel());
+      act(() => render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host));
+      act(() => {
+        camera.value = withCurrent('12', 12, 14, 'Chase');
+      });
+      const flashed = value();
+
+      act(() => {
+        camera.value = withCurrent('12', 12, 14, 'Chase');
+      });
+
+      expect(value()).toBe(flashed);
+    });
+
+    it('puts the failure line directly under Now showing', () => {
+      mount(null);
+      expect(nowShowing()?.nextElementSibling?.getAttribute('role')).toBe('status');
+      expect(nowShowing()?.nextElementSibling?.textContent).toBe('No racing client connected');
+    });
+
+    it('shows no line after an applied switch', () => {
+      cam.state = { pending: signal(null), result: signal(applied('7', 9)), switchTo };
+      mount();
+      expect(host.querySelector('[role="status"]')).toBeNull();
+    });
+
+    it('says iRacing did not follow when the camera has not moved 3 s after an applied switch', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      switchTo.mockResolvedValue(applied('12', 9));
+      mount();
+      await act(async () => button('Leader')!.click());
+
+      act(() => {
+        vi.advanceTimersByTime(2_999);
+      });
+      expect(host.querySelector('[role="status"]')).toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(host.querySelector('[role="status"]')?.textContent).toBe(
+        'Racing PC applied it, but iRacing still shows #7 Us · TV1',
+      );
+    });
+
+    it('says nothing when the camera follows an applied switch in time', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      switchTo.mockResolvedValue(applied('12', 9));
+      const camera = signal<CameraPanelState | null>(panel());
+      act(() => render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host));
+      await act(async () => button('Leader')!.click());
+
+      act(() => {
+        camera.value = withCurrent('12', 12, 9, 'TV1');
+      });
+      act(() => {
+        vi.advanceTimersByTime(3_000);
+      });
+
+      expect(host.querySelector('[role="status"]')).toBeNull();
+      expect(value().textContent).toBe('#12 Hansen · TV1');
+    });
+
+    it('stops the check when the drawer closes', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      switchTo.mockResolvedValue(applied('12', 9));
+      mount();
+      await act(async () => button('Leader')!.click());
+      act(() => mount(panel(), false));
+      act(() => mount(panel(), true));
+      act(() => {
+        vi.advanceTimersByTime(3_000);
+      });
+
+      expect(host.querySelector('[role="status"]')).toBeNull();
+    });
+  });
+
   describe('group dropdown', () => {
     /** Counts writes to the value of the dropdown and its options, as Preact makes them. */
     function countValueWrites(select: HTMLSelectElement) {
