@@ -12,6 +12,8 @@ const PAGES: { page: StreamControlPage; label: string; path: string }[] = [
 
 interface StreamControlLayoutProps {
   page: StreamControlPage;
+  /** After the page links: what the page is about (the editor's back link and overlay name). */
+  title?: ComponentChildren;
   /** The sub-header's right side: the page's own actions (Overview's live tag, the editor's Save). */
   actions?: ComponentChildren;
   fill?: boolean;
@@ -19,7 +21,7 @@ interface StreamControlLayoutProps {
 }
 
 /** Stream Control's pages under one sub-header (Docs/Specs/stream-control-overview.md). */
-export function StreamControlLayout({ page, actions, fill, children }: StreamControlLayoutProps) {
+export function StreamControlLayout({ page, title, actions, fill, children }: StreamControlLayoutProps) {
   const label = PAGES.find((p) => p.page === page)?.label;
   const subHeader = (
     <div class="flex w-full flex-wrap items-center gap-x-6 gap-y-2">
@@ -30,6 +32,7 @@ export function StreamControlLayout({ page, actions, fill, children }: StreamCon
           </a>
         ))}
       </nav>
+      {title}
       <span class="ml-auto flex items-center gap-4">{actions}</span>
     </div>
   );

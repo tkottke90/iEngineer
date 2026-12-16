@@ -3,10 +3,9 @@ import type { ThemeInput } from '@tkottke90/theme-hexagon-tactical';
 import { batch, useComputed, useSignal } from '@preact/signals';
 import { Plus } from 'lucide-preact';
 import { useEffect, useMemo, useRef } from 'preact/hooks';
-import { useLocation, useRoute } from 'preact-iso';
+import { useLocation } from 'preact-iso';
 import { KEY, INPUT } from '@/components/camera/camera-controls';
 import { OverlayList, type Outcome } from '@/models/overlay-list.model';
-import { listOverlays } from '@/services/overlays.service';
 import { copyText } from '@/utilities/clipboard';
 import {
   freeCopySlug,
@@ -347,35 +346,5 @@ function OverlayDialog({ title, submitLabel, pendingLabel, initial, withSize, on
         </div>
       </form>
     </Modal>
-  );
-}
-
-/** `/stream-control/overlays/:slug` until the editor is built (the third Stream Control project). */
-export function OverlayHolding() {
-  const { params } = useRoute();
-  const slug = params.slug ?? '';
-  const name = useSignal<string | null>(null);
-  useEffect(() => {
-    let current = true;
-    listOverlays()
-      .then((overlays) => {
-        if (current) name.value = overlays.find((o) => o.slug === slug)?.name ?? null;
-      })
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
-  }, [slug, name]);
-
-  return (
-    <StreamControlLayout page="overlays">
-      <section class="ht-plate flex flex-col gap-2">
-        <h2 class="ht-plate-title">{name.value ?? slug}</h2>
-        <p class="m-0 text-sm text-text-muted">The editor is coming next.</p>
-        <a href="/stream-control/overlays" class="text-sm text-brand-500 hover:underline">
-          Back to the overlays
-        </a>
-      </section>
-    </StreamControlLayout>
   );
 }

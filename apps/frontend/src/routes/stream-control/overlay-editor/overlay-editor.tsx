@@ -1,0 +1,127 @@
+import { useMemo, useEffect, useRef } from 'preact/hooks';
+import { useLocation, useRoute } from 'preact-iso';
+import { KEY } from '@/components/camera/camera-controls';
+import type { EditorHandle } from '@/components/code-editor/code-editor';
+import { ConfirmDialog, Modal } from '@/components/dialog';
+import { OverlayEditor } from '@/models/overlay-editor.model';
+import { StreamControlLayout } from '../stream-control';
+import { EditorPanel } from './editor-panel';
+import { FilesPanel } from './files-panel';
+import { SettingsPanel } from './settings-panel';
+import { useLeaveGuard } from './use-leave-guard';
+import { useSave, type SaveAction } from './use-save';
+
+const LIST = '/stream-control/overlays';
+
+/** `/stream-control/overlays/:slug`: one overlay's files, preview and settings (Docs/Specs/stream-control-overlay-editor.md). */
+export function OverlayEditorPage() {
+  const { params } = useRoute();
+  const { route } = useLocation();
+  const slug = params.slug ?? '';
+  const editor = useMemo(() => new OverlayEditor(slug), [slug]);
+  const handle = useRef<EditorHandle | null>(null);
+
+  useEffect(() => {
+    void editor.load();
+  }, [editor]);
+
+  const save = useSave(editor, (next) => route(`${LIST}/${next}`, true));
+  const guard = useLeaveGuard(editor.unsavedCount, (href) => route(href));
+  const status = editor.status.value;
+  const name = editor.meta.value?.name ?? slug;
+
+  const title = (
+    <a href={LIST} class="truncate text-sm font-semibold text-text hover:text-brand-500">
+      ‹ {name}
+    </a>
+  );
+
+  return (
+    <StreamControlLayout page="overlays" fill title={title} actions={status === 'ready' ? <SaveBar editor={editor} save={save} /> : null}>
+      {status === 'loading' && <p class="m-0 text-sm text-text-muted">Loading {name}…</p>}
+      {status === 'missing' && (
+        <section class="ht-plate flex flex-col gap-2">
+          <p class="m-0 text-sm">No overlay called {slug}.</p>
+          <a href={LIST} class="text-sm text-brand-500 hover:underline">
+            Back to the overlays
+          </a>
+        </section>
+      )}
+      {status === 'error' && (
+        <p role="alert" class="m-0 flex items-center gap-3 text-sm text-danger-500">
+          {editor.error}
+          <button type="button" class={KEY} onClick={() => void editor.load()}>
+            Retry
+          </button>
+        </p>
+      )}
+      {status === 'ready' && (
+        <div class="flex flex-col gap-4 lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[18rem_1fr] lg:gap-6">
+          <div class="flex flex-col gap-4 lg:min-h-0">
+            <div class="ht-plate flex min-h-0 flex-col lg:flex-1 lg:overflow-y-auto">
+              <FilesPanel editor={editor} handle={handle} onOpen={() => {}} />
+            </div>
+            <div class="ht-plate lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+              <SettingsPanel editor={editor} />
+            </div>
+          </div>
+          {/* Below lg the editor comes first: it is what the page is for. */}
+          <div class="ht-plate order-first flex h-[60dvh] min-h-0 flex-col lg:order-none lg:h-auto">
+            <EditorPanel editor={editor} handle={handle} onSave={() => void save.run()} />
+          </div>
+        </div>
+      )}
+
+      {save.conflicts.value && (
+        <Modal title="Changed elsewhere" onClose={save.keepEditing}>
+          <p class="mt-0 text-sm">
+            <strong>{save.conflicts.value.join(', ')}</strong> {save.conflicts.value.length === 1 ? 'was' : 'were'} changed
+            elsewhere since you opened {save.conflicts.value.length === 1 ? 'it' : 'them'}.
+          </p>
+          <div class="flex justify-end gap-2">
+            <button type="button" class={KEY} autofocus onClick={save.keepEditing}>
+              Keep editing
+            </button>
+            <button type="button" class={KEY} onClick={() => void save.overwrite()}>
+              Overwrite
+            </button>
+          </div>
+        </Modal>
+      )}
+      {guard.pending.value && (
+        <ConfirmDialog
+          title="Unsaved changes"
+          confirmLabel="Leave"
+          pendingLabel="Leaving…"
+          cancelLabel="Stay"
+          onClose={guard.stay}
+          onConfirm={async () => {
+            guard.leave();
+            return { ok: true, value: undefined };
+          }}
+        >
+          Leave without saving {editor.unsavedCount.value} {editor.unsavedCount.value === 1 ? 'change' : 'changes'}?
+        </ConfirmDialog>
+      )}
+    </StreamControlLayout>
+  );
+}
+
+function SaveBar({ editor, save }: { editor: OverlayEditor; save: SaveAction }) {
+  const count = editor.unsavedCount.value;
+  return (
+    <span class="flex min-w-0 items-center gap-3">
+      {save.problem.value && (
+        <span role="alert" class="max-w-[40ch] truncate text-xs text-danger-500" title={save.problem.value}>
+          {save.problem}
+        </span>
+      )}
+      <span class="text-xs text-text-muted" aria-live="polite">
+        {save.saved.value ? 'Saved' : count > 0 ? `${count} unsaved ${count === 1 ? 'change' : 'changes'}` : ''}
+      </span>
+      <button type="button" class="ht-navkey cursor-pointer disabled:cursor-not-allowed disabled:opacity-50" disabled={count === 0 || save.saving.value} onClick={() => void save.run()}>
+        {save.saving.value ? 'Saving…' : 'Save'}
+      </button>
+    </span>
+  );
+}

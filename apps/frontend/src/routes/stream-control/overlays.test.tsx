@@ -7,7 +7,7 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
 import * as service from '@/services/overlays.service';
-import { OverlayHolding, StreamOverlays } from './overlays';
+import { StreamOverlays } from './overlays';
 
 vi.mock('@/services/overlays.service', () => ({
   listOverlays: vi.fn(),
@@ -307,17 +307,6 @@ describe('Stream Control overlays', () => {
       await settle();
       expect(toggle('Standings tower').checked).toBe(true);
       expect(card('Standings tower').querySelector('[role="alert"]')?.textContent).toBe("Couldn't reach the server");
-    });
-  });
-
-  describe('the holding page', () => {
-    it("names the overlay and links back until the editor is built", async () => {
-      nav.params = { slug: 'board' };
-      await act(async () => render(<OverlayHolding />, host));
-      await settle();
-      expect(host.querySelector('h2')?.textContent).toBe('Standings tower');
-      expect(host.textContent).toContain('The editor is coming next.');
-      expect(host.querySelector('a[href="/stream-control/overlays"]')).not.toBeNull();
     });
   });
 });

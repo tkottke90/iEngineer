@@ -1,0 +1,395 @@
+import type { EditorData, EditorFile, OverlayMeta } from '@iracing-engineer/types';
+import type { ComponentChildren } from 'preact';
+import { render } from 'preact';
+import { useEffect } from 'preact/hooks';
+import { act } from 'preact/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EditorHandle } from '@/components/code-editor/code-editor';
+import { ApiError } from '@/services/api';
+import * as service from '@/services/overlays.service';
+import { OverlayEditorPage } from './overlay-editor';
+
+vi.mock('@/services/overlays.service', () => ({
+  listOverlays: vi.fn(),
+  createOverlay: vi.fn(),
+  duplicateOverlay: vi.fn(),
+  deleteOverlay: vi.fn(),
+  setOverlayLive: vi.fn(),
+  getOverlay: vi.fn(),
+  saveFile: vi.fn(),
+  renameFile: vi.fn(),
+  deleteFile: vi.fn(),
+  uploadFiles: vi.fn(),
+  updateSettings: vi.fn(),
+  previewOverlay: vi.fn(),
+}));
+const nav = vi.hoisted(() => ({ route: vi.fn(), params: { slug: 'board' } as Record<string, string> }));
+vi.mock('preact-iso', () => ({
+  useLocation: () => ({ route: nav.route, path: '/stream-control/overlays/board', query: {} }),
+  useRoute: () => ({ params: nav.params, path: '', query: {} }),
+}));
+vi.mock('@/components/layout/app-layout', () => ({
+  AppLayout: ({ subHeader, children }: { subHeader?: ComponentChildren; children?: ComponentChildren }) => (
+    <div>
+      <header>{subHeader}</header>
+      <main>{children}</main>
+    </div>
+  ),
+}));
+// CodeMirror does not run in jsdom: a textarea stands in, with a handle of spies.
+const cm = vi.hoisted(() => ({ handle: null as unknown as { jump: ReturnType<typeof vi.fn>; insert: ReturnType<typeof vi.fn>; forget: ReturnType<typeof vi.fn> } }));
+vi.mock('@/components/code-editor/code-editor', () => ({
+  CodeEditor: ({
+    path,
+    doc,
+    onChange,
+    onReady,
+  }: {
+    path: string;
+    doc: string;
+    onChange: (p: string, d: string) => void;
+    onReady?: (h: EditorHandle | null) => void;
+  }) => {
+    useEffect(() => {
+      onReady?.(cm.handle as unknown as EditorHandle);
+    }, [onReady]);
+    return <textarea aria-label="Code" data-path={path} value={doc} onInput={(e) => onChange(path, e.currentTarget.value)} />;
+  },
+}));
+
+const api = vi.mocked(service);
+
+function file(path: string, content: string | null = `/* ${path} */`): EditorFile {
+  return {
+    path,
+    contentType: content === null ? 'image/png' : 'text/plain',
+    size: 1536,
+    etag: `e-${path}`,
+    text: content !== null,
+    content,
+    updatedAt: 1,
+  };
+}
+
+function meta(over: Partial<OverlayMeta> = {}): OverlayMeta {
+  return { id: 1, slug: 'board', name: 'Standings tower', width: 400, height: 900, pollMs: 1000, live: true, styleSlug: null, createdAt: 1, updatedAt: 1, ...over };
+}
+
+const DATA: EditorData = {
+  meta: meta(),
+  files: [file('style.css', 'p {}'), file('index.njk', '<p>{{ race.lap }}</p>'), file('logo.png', null)],
+  styles: [{ slug: 'hex', name: 'Hexagon' }],
+};
+
+describe('OverlayEditorPage', () => {
+  let host: HTMLDivElement;
+
+  beforeEach(() => {
+    host = document.createElement('div');
+    document.body.append(host);
+    vi.resetAllMocks();
+    nav.params = { slug: 'board' };
+    cm.handle = { jump: vi.fn(), insert: vi.fn(), forget: vi.fn() };
+    api.getOverlay.mockResolvedValue(DATA);
+    api.saveFile.mockImplementation(async (_slug, path, save) => ({ ...file(path, save.content), etag: 'e2' }));
+    api.updateSettings.mockImplementation(async (_slug, patch) => meta(patch as Partial<OverlayMeta>));
+  });
+
+  afterEach(() => {
+    render(null, host);
+    host.remove();
+  });
+
+  const settle = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  const mount = async () => {
+    await act(async () => render(<OverlayEditorPage />, host));
+    await settle();
+  };
+  const press = async (el: HTMLElement | null | undefined) => {
+    await act(async () => el!.click());
+    await settle();
+  };
+  const button = (scope: ParentNode, text: string) =>
+    [...scope.querySelectorAll('button')].find((b) => b.textContent?.trim() === text) as HTMLButtonElement | undefined;
+  const fileRow = (path: string) =>
+    [...host.querySelectorAll('ul[aria-label="Overlay files"] li')].find((li) => li.querySelector('button')?.textContent?.startsWith(path)) as HTMLLIElement;
+  const code = () => host.querySelector('textarea[aria-label="Code"]') as HTMLTextAreaElement;
+  const dialog = () => host.querySelector('dialog[open]') as HTMLDialogElement | null;
+  const header = () => host.querySelector('header')!;
+  const type = async (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+    await act(async () => {
+      el.value = value;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  };
+  const setting = (name: string) => host.querySelector(`section[aria-label="Settings"] [name="${name}"]`) as HTMLInputElement;
+
+  describe('loading', () => {
+    it('names the overlay in the sub-header with a link back', async () => {
+      await mount();
+      const back = [...header().querySelectorAll('a[href="/stream-control/overlays"]')].map((a) => a.textContent);
+      expect(back).toContain('‹ Standings tower');
+    });
+
+    it('lists the entry first, then the files by path, with their sizes', async () => {
+      await mount();
+      const rows = [...host.querySelectorAll('ul[aria-label="Overlay files"] li > div > button:first-child')].map((b) => b.textContent);
+      expect(rows).toEqual(['index.njk1.5 KB', 'logo.png1.5 KB', 'style.css1.5 KB']);
+    });
+
+    it('opens the entry in the editor, with nothing unsaved', async () => {
+      await mount();
+      expect(code().dataset.path).toBe('index.njk');
+      expect(code().value).toBe('<p>{{ race.lap }}</p>');
+      expect(button(header(), 'Save')?.disabled).toBe(true);
+    });
+
+    it('says when there is no such overlay', async () => {
+      api.getOverlay.mockRejectedValue(new ApiError(404, 'x', 'not_found'));
+      await mount();
+      expect(host.textContent).toContain('No overlay called board.');
+    });
+
+    it('says why the overlay could not be read, and retries', async () => {
+      api.getOverlay.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      await mount();
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain("Couldn't reach the server");
+      await press(button(host, 'Retry'));
+      expect(code()).not.toBeNull();
+    });
+  });
+
+  describe('editing', () => {
+    it('opens a file from the list', async () => {
+      await mount();
+      await press(fileRow('style.css').querySelector('button'));
+      expect(code().dataset.path).toBe('style.css');
+      expect(code().value).toBe('p {}');
+    });
+
+    it('shows an image instead of the editor', async () => {
+      await mount();
+      await press(fileRow('logo.png').querySelector('button'));
+      expect(code()).toBeNull();
+      expect(host.querySelector('img')?.getAttribute('src')).toBe('/o/board/logo.png');
+    });
+
+    it('counts and marks an unsaved file', async () => {
+      await mount();
+      await type(code(), '<p>new</p>');
+      expect(header().textContent).toContain('1 unsaved change');
+      expect(fileRow('index.njk').querySelector('[aria-label="unsaved"]')).not.toBeNull();
+      expect(button(header(), 'Save')?.disabled).toBe(false);
+    });
+  });
+
+  describe('Save', () => {
+    it('saves the unsaved files and says so', async () => {
+      await mount();
+      await type(code(), '<p>new</p>');
+      await press(button(header(), 'Save'));
+      expect(api.saveFile).toHaveBeenCalledWith('board', 'index.njk', { content: '<p>new</p>', expectedEtag: 'e-index.njk' });
+      expect(header().textContent).toContain('Saved');
+      expect(header().textContent).not.toContain('unsaved');
+    });
+
+    it('saves on Cmd/Ctrl-S', async () => {
+      await mount();
+      await type(code(), 'x');
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', metaKey: true, cancelable: true }));
+      });
+      await settle();
+      expect(api.saveFile).toHaveBeenCalledOnce();
+    });
+
+    it('says which file was not saved and why', async () => {
+      api.saveFile.mockRejectedValue(new ApiError(413, 'x', 'limit', 'The file is too large'));
+      await mount();
+      await type(code(), 'x');
+      await press(button(header(), 'Save'));
+      expect(header().querySelector('[role="alert"]')?.textContent).toBe('index.njk not saved: The file is too large');
+      expect(header().textContent).toContain('1 unsaved change');
+    });
+
+    it('asks about a conflict, and overwrites when told to', async () => {
+      api.saveFile.mockRejectedValueOnce(new ApiError(409, 'x', 'conflict', 'changed'));
+      await mount();
+      await type(code(), 'x');
+      await press(button(header(), 'Save'));
+      expect(dialog()?.textContent).toContain('index.njk was changed elsewhere since you opened it.');
+      await press(button(dialog()!, 'Overwrite'));
+      expect(api.saveFile).toHaveBeenLastCalledWith('board', 'index.njk', { content: 'x', expectedEtag: 'e-index.njk', force: true });
+      expect(dialog()).toBeNull();
+      expect(header().textContent).not.toContain('unsaved');
+    });
+
+    it('keeps a conflicting file unsaved on Keep editing', async () => {
+      api.saveFile.mockRejectedValueOnce(new ApiError(409, 'x', 'conflict', 'changed'));
+      await mount();
+      await type(code(), 'x');
+      await press(button(header(), 'Save'));
+      await press(button(dialog()!, 'Keep editing'));
+      expect(dialog()).toBeNull();
+      expect(header().textContent).toContain('1 unsaved change');
+    });
+
+    it('moves to the new address when the slug changes', async () => {
+      await mount();
+      await type(setting('slug'), 'tower');
+      await press(button(header(), 'Save'));
+      expect(api.updateSettings).toHaveBeenCalledWith('board', { slug: 'tower' });
+      expect(nav.route).toHaveBeenCalledWith('/stream-control/overlays/tower', true);
+    });
+  });
+
+  describe('settings', () => {
+    it('shows the saved settings, the style and the OBS URL', async () => {
+      await mount();
+      expect(setting('name').value).toBe('Standings tower');
+      expect(setting('width').value).toBe('400');
+      expect((setting('styleSlug') as unknown as HTMLSelectElement).value).toBe('');
+      expect(host.querySelector('section[aria-label="Settings"]')?.textContent).toContain(`${location.origin}/o/board/`);
+    });
+
+    it('marks a changed field and counts the settings once', async () => {
+      await mount();
+      await type(setting('name'), 'Tower');
+      await type(setting('height'), '');
+      expect(header().textContent).toContain('1 unsaved change');
+      expect(setting('name').closest('label')?.querySelector('[aria-label="unsaved"]')).not.toBeNull();
+    });
+
+    it('says why the settings cannot be saved, and saves nothing', async () => {
+      await mount();
+      await type(setting('width'), '9000');
+      expect(host.querySelector('section[aria-label="Settings"] [role="alert"]')?.textContent).toBe('Width: a whole number from 1 to 7680');
+      await press(button(header(), 'Save'));
+      expect(api.updateSettings).not.toHaveBeenCalled();
+      expect(header().querySelector('[role="alert"]')?.textContent).toBe('Width: a whole number from 1 to 7680');
+    });
+
+    it('sends only the changed settings', async () => {
+      await mount();
+      await act(async () => {
+        const style = setting('styleSlug') as unknown as HTMLSelectElement;
+        style.value = 'hex';
+        style.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await press(button(header(), 'Save'));
+      expect(api.updateSettings).toHaveBeenCalledWith('board', { styleSlug: 'hex' });
+    });
+  });
+
+  describe('files', () => {
+    it('adds a new, unsaved file and opens it', async () => {
+      await mount();
+      await press(host.querySelector('button[aria-label="New file"]') as HTMLButtonElement);
+      await type(dialog()!.querySelector('input[name="path"]') as HTMLInputElement, 'script.js');
+      await act(async () => dialog()!.querySelector('form')!.requestSubmit());
+      await settle();
+      expect(dialog()).toBeNull();
+      expect(code().dataset.path).toBe('script.js');
+      expect(fileRow('script.js').textContent).toContain('new');
+      expect(header().textContent).toContain('1 unsaved change');
+    });
+
+    it('refuses a path the server would refuse', async () => {
+      await mount();
+      await press(host.querySelector('button[aria-label="New file"]') as HTMLButtonElement);
+      await type(dialog()!.querySelector('input[name="path"]') as HTMLInputElement, '_secret.css');
+      await act(async () => dialog()!.querySelector('form')!.requestSubmit());
+      await settle();
+      expect(dialog()?.querySelector('[role="alert"]')?.textContent).toMatch(/cannot start with "_"/);
+    });
+
+    it('renames a file and forgets its editor state', async () => {
+      api.renameFile.mockResolvedValue([file('index.njk'), file('main.css', 'p {}'), file('logo.png', null)]);
+      await mount();
+      await press(fileRow('style.css').querySelector('button[aria-label="Actions for style.css"]') as HTMLButtonElement);
+      await press(button(fileRow('style.css'), 'Rename'));
+      await type(dialog()!.querySelector('input[name="path"]') as HTMLInputElement, 'main.css');
+      await act(async () => dialog()!.querySelector('form')!.requestSubmit());
+      await settle();
+      expect(api.renameFile).toHaveBeenCalledWith('board', 'style.css', 'main.css');
+      expect(cm.handle.forget).toHaveBeenCalledWith('style.css');
+      expect(fileRow('main.css')).toBeDefined();
+    });
+
+    it('asks before deleting a file, warning about unsaved changes', async () => {
+      api.deleteFile.mockResolvedValue([file('index.njk'), file('logo.png', null)]);
+      await mount();
+      await press(fileRow('style.css').querySelector('button') as HTMLButtonElement);
+      await type(code(), 'changed');
+      await press(fileRow('style.css').querySelector('button[aria-label="Actions for style.css"]') as HTMLButtonElement);
+      await press(button(fileRow('style.css'), 'Delete'));
+      expect(dialog()?.textContent).toContain('Its unsaved changes will be lost too.');
+      await press(button(dialog()!, 'Delete'));
+      expect(api.deleteFile).toHaveBeenCalledWith('board', 'style.css');
+      expect(fileRow('style.css')).toBeUndefined();
+    });
+
+    it('offers no rename or delete for the entry', async () => {
+      await mount();
+      expect(fileRow('index.njk').querySelector('button[aria-label^="Actions"]')).toBeNull();
+    });
+
+    const choose = async (files: File[]) => {
+      const input = host.querySelector('input[type="file"]') as HTMLInputElement;
+      Object.defineProperty(input, 'files', { configurable: true, value: files });
+      await act(async () => {
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await settle();
+    };
+
+    it('uploads new files at once', async () => {
+      api.uploadFiles.mockResolvedValue({ saved: [] });
+      await mount();
+      const font = new File(['w'], 'font.woff2');
+      await choose([font]);
+      expect(dialog()).toBeNull();
+      expect(api.uploadFiles).toHaveBeenCalledWith('board', [font]);
+    });
+
+    it('asks before an upload replaces a file', async () => {
+      api.uploadFiles.mockResolvedValue({ saved: [] });
+      await mount();
+      const css = new File(['p { color: red }'], 'style.css');
+      await choose([css]);
+      expect(dialog()?.textContent).toContain('Uploading replaces style.css.');
+      expect(api.uploadFiles).not.toHaveBeenCalled();
+      await press(button(dialog()!, 'Upload'));
+      expect(api.uploadFiles).toHaveBeenCalledWith('board', [css]);
+    });
+  });
+
+  describe('leaving', () => {
+    it('asks before following a link with unsaved changes, and stays when told to', async () => {
+      await mount();
+      await type(code(), 'x');
+      await press(header().querySelector('a[href="/stream-control/overlays"]') as HTMLAnchorElement);
+      expect(dialog()?.textContent).toContain('Leave without saving 1 change?');
+      await press(button(dialog()!, 'Stay'));
+      expect(dialog()).toBeNull();
+      expect(nav.route).not.toHaveBeenCalled();
+    });
+
+    it('follows the link when told to leave', async () => {
+      await mount();
+      await type(code(), 'x');
+      await press(header().querySelector('a[href="/stream-control/overlays"]') as HTMLAnchorElement);
+      await press(button(dialog()!, 'Leave'));
+      expect(nav.route).toHaveBeenCalledWith('/stream-control/overlays');
+    });
+
+    it('does not ask when nothing is unsaved', async () => {
+      await mount();
+      await press(header().querySelector('a[href="/stream-control/overlays"]') as HTMLAnchorElement);
+      expect(dialog()).toBeNull();
+    });
+  });
+});

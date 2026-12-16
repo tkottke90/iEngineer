@@ -37,7 +37,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
-export function Field({ label, children }: { label: string; children: ComponentChildren }) {
+export function Field({ label, children }: { label: ComponentChildren; children: ComponentChildren }) {
   return (
     <label class="flex flex-col gap-1 text-xs font-semibold tracking-widest text-text-muted uppercase">
       {label}
@@ -50,13 +50,23 @@ export interface ConfirmDialogProps {
   title: string;
   confirmLabel: string;
   pendingLabel: string;
+  /** The safe choice, focused (default `Cancel`). */
+  cancelLabel?: string;
   onConfirm: () => Promise<Outcome<unknown>>;
   onClose: () => void;
   children: ComponentChildren;
 }
 
 /** A yes/no question with Cancel focused: the action cannot be undone. */
-export function ConfirmDialog({ title, confirmLabel, pendingLabel, onConfirm, onClose, children }: ConfirmDialogProps) {
+export function ConfirmDialog({
+  title,
+  confirmLabel,
+  pendingLabel,
+  cancelLabel = 'Cancel',
+  onConfirm,
+  onClose,
+  children,
+}: ConfirmDialogProps) {
   const pending = useSignal(false);
   const error = useSignal<string | null>(null);
   return (
@@ -69,7 +79,7 @@ export function ConfirmDialog({ title, confirmLabel, pendingLabel, onConfirm, on
       )}
       <div class="flex justify-end gap-2">
         <button type="button" class={KEY} autofocus onClick={onClose}>
-          Cancel
+          {cancelLabel}
         </button>
         <button
           type="button"
