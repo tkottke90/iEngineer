@@ -175,7 +175,7 @@ Each overlay and style has one owner and may be shared with users and OIDC group
 | `DELETE /:owner/:slug/files/<path>` | | `200 EditorFile[]` |
 | `POST /:owner/:slug/files` | multipart: `file` (repeatable), optional `dir` | `200 { saved: [{ path, size, etag }] }` |
 | `POST /:owner/:slug/preview` | `{ buffers: { <path>: <text> }, previewId? }` | `200 { id, url, error }` |
-| `PUT /:owner/:slug/url` | | `200 { path: "/o/<public id>/<slug>/<key>/" }`, the caller's own URL; makes their key on the first call |
+| `PUT /:owner/:slug/url` | | `200 { path: "/o/<public id>/<slug>/<key>/", url }`, the caller's own URL; makes their key on the first call. `url` is the full URL at `api.publicUrl`, or `null` when that is unset (the browser then uses its own address) |
 | `POST /:owner/:slug/url/reset` | | the same, with a new key: the caller's old URL stops working |
 | `GET /:owner/:slug/raw/<path>` | | the saved file's bytes and content type (never a template), for the editor's own views |
 | `PUT /:owner/:slug/viewers` | `{ userIds: number[], groups: string[] }` | `200 OverlayMeta` with `viewers`; replaces the set. `400 invalid` for an unknown user, the owner's own id, or an added group the owner is not in (a group already shared may stay) |
@@ -185,6 +185,7 @@ Each overlay and style has one owner and may be shared with users and OIDC group
 - **Saves.** `expectedEtag` is the last etag the editor saw; a mismatch is `409 conflict`. `null` means the file must not exist yet. `force: true` skips the check. Uploads overwrite without a check.
 - **Uploads.** At most 5 MB a file (1 MB for text), 200 files, and 26 MB a request (refused before parsing). File names are UTF-8. A file's path is `<dir>/<name>`, with slashes trimmed from `dir`. When a save fails partway, the error's `details.saved` lists the files already saved.
 - **Previews.** A preview stores the unsaved buffers in memory (10 minutes after the last update, 50 sessions at most) and renders once with sample data. `url` is `/o/_preview/<id>/`, and `error` is `{ file, line, column, message }` or `null`: a template error still answers 200. Passing the last `previewId` back for the same overlay keeps the id.
+- **App settings.** `GET /api/v1/app` (signed in) answers `{ publicUrl: string | null }`: the configured `api.publicUrl` (an http(s) origin), which the app shows in the masked OBS URL (`Docs/Specs/overlay-public-url-origin.md`).
 - **Users.** `GET /api/v1/users` (signed in) answers `{ users: [{ id, displayName }] }`, everyone who has signed in, by name: who an item can be shared with.
 - **Errors.** `{ message, details: { code } }`, with the status from the code: `invalid` 400, `forbidden` 403, `not_found` 404, `exists`, `conflict` and `in_use` 409, `limit` 413, `unavailable` 503 (storage not loaded yet). A body of the wrong type is `400 invalid` naming the field.
 - **Body size.** JSON bodies on these routes may be up to 10 MB.

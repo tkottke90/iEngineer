@@ -1,6 +1,6 @@
 # Design: the public address in overlay URLs
 
-**Status:** Approved 2026-12-16, not implemented.
+**Status:** Implemented 2026-12-16 on `feat/overlay-public-url-origin` (results and deviations at the end).
 **Scope:** `apps/server` (config, one route, the URL routes' answer), `packages/types`, `apps/frontend` (the masked URL and Copy URL).
 **Builds on:** `Docs/Specs/overlay-public-urls.md` (keyed OBS URLs, Copy URL).
 
@@ -100,3 +100,32 @@ Branch `feat/overlay-public-url-origin`, one commit per step, each green:
    - this spec's status and results;
    - the contract's `/url` answer and `GET /app`;
    - `apps/server/AGENTS.md`.
+
+## Results
+
+The browser check ran on the overlay harness: the server's overlay, style, users, metrics and app routes over a disposable database (migrated, then dropped), signed in as one user, with Vite dev proxied to it and headless Chrome (clipboard permission granted) at 1440 px.
+
+- **With `api.publicUrl` set to `https://iengineer.example.test/`:**
+  - `GET /api/v1/app` answered `{"publicUrl":"https://iengineer.example.test"}`. The trailing slash was dropped.
+  - The sub-header's OBS URL read `https://iengineer.example.test/o/863c310f2b12e9db/driver-tag/••••••/`.
+  - Copy URL copied `https://iengineer.example.test/o/863c310f2b12e9db/driver-tag/<key>/`.
+- **With it unset:**
+  - `GET /api/v1/app` answered `{"publicUrl":null}`.
+  - The masked and the copied URL both used `http://127.0.0.1:5317`, the browser's address.
+- No page errors. Screenshot: the sub-header with the public address.
+
+Tests:
+- Server: 2382, up from 2366, 16 new:
+  - the `publicUrl` schema and `ApiConfig`;
+  - `GET /app`;
+  - `/url` and `/url/reset` with a public address.
+- Frontend: 1070, up from 1061, 9 new:
+  - the app service;
+  - the masked URL with an origin;
+  - Copy URL with the server's full URL, in the sub-header and on the card.
+
+## Deviations
+
+- **The URL calls changed in step 2, not step 1.** `getOverlayUrl` and `resetOverlayUrl` started returning `{ path, url }` in step 2. Step 1 stayed green because the frontend still read `path` from the new answer.
+- **The `publicUrl` check guards its own parse.** It tests whether the value parses before reading its parts, because zod runs a refine even after the `url` check has failed.
+
