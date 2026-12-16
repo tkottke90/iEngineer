@@ -169,7 +169,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - A3. The system must suggest several ways to adjust the remaining plan after a departure from it, such as a crash or an extended stop. Each suggestion states its effect on availability and on the fair share.
 - A4. Availability must win over the clock when suggesting changes. The clock times are for planning, and are not a thing to be protected.
 - A5. The system must show the effect of any manual change on every later slot before it is applied.
-- A6. The system must mark the schedule **off plan** when an incident is detected (an accident, a tow or a repair), or when the forecast drifts from the plan by more than a threshold. The threshold is a setting. While off plan, the schedule view must show the forecast's shift against the plan.
+- A6. The system must mark the schedule **off plan** when an incident is detected (an accident, a tow or a repair), or when the forecast drifts from the plan by more than the schedule's off-plan threshold (A16). While off plan, the schedule view must show the forecast's shift against the plan.
 - A7. For an incident, the system must show: when it happened and how far into which stint; the tow duration; the repair duration and the repair time still left (confirmed from the game's repair time where available, RT4); when the car is expected back on track; the total time off track; and the laps of running lost.
 - A8. The system must show the plan and the forecast on one time-proportional view across the whole race, with the incident period marked, each position's driver, conflicts with availability, and positions that are open.
 - A9. The race end is fixed. When the forecast shifts later, the final slot is shortened or dropped. When it shifts earlier, an extra slot is added at the end with no driver. Any end-of-race slack in the plan is used up before laps are lost, and the system must say so when it states the laps lost.
@@ -179,6 +179,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - A13. The user must be able to preview any suggestion before applying it. The preview must update the plan-and-forecast view, the projected laps per driver and the warnings (A5). Nothing changes until a suggestion is applied.
 - A14. Applying a suggestion is recorded as a snapshot with who applied it and when, and can be undone (S1 to S3).
 - A15. When the system marks the schedule off plan, it must alert the team that suggestions are ready, and must alert any driver whose start time moves (N5).
+- A16. The off-plan threshold is a single value in minutes, set per schedule in the schedule setup. The default is 10 minutes. The setup must show, next to the value, what percentage of the stint length it is, and must update that as either value changes, so a team with long stints can see when the threshold is too small for them. Only the owner can change it (Z2).
 
 ## 14. Snapshots and undo
 
@@ -231,6 +232,4 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 
 ## 19. Open items
 
-- O1. The default for the drift threshold in A6 is not decided.
-
-A schedule has exactly one owner, and the owner cannot be handed over in the first version. The fair-share formula is taken as given. If it proves wrong against the game, it will be revisited in a later iteration.
+None. A schedule has exactly one owner, and the owner cannot be handed over in the first version. The fair-share formula is taken as given. If it proves wrong against the game, it will be revisited in a later iteration.
