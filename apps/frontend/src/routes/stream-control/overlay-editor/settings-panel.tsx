@@ -1,8 +1,7 @@
 import { useComputed } from '@preact/signals';
-import type { ComponentChildren } from 'preact';
 import { INPUT } from '@/components/camera/camera-controls';
-import { Field } from '@/components/dialog';
 import { draftOf, settingsProblem, type OverlayEditor, type SettingsDraft } from '@/models/overlay-editor.model';
+import { Dot, Setting } from '../bundle-editor/setting';
 
 /** An overlay's settings, drafts until Save (Docs/Specs/stream-control-overlay-editor.md §4). */
 export function SettingsPanel({ editor }: { editor: OverlayEditor }) {
@@ -73,27 +72,5 @@ export function SettingsPanel({ editor }: { editor: OverlayEditor }) {
         </p>
       )}
     </section>
-  );
-}
-
-function Dot() {
-  return (
-    <span class="text-brand-500" aria-label="unsaved">
-      ●
-    </span>
-  );
-}
-
-function Setting({ label, changed, children }: { label: string; changed: boolean; children: ComponentChildren }) {
-  return (
-    <Field
-      label={
-        <>
-          {label} {changed && <Dot />}
-        </>
-      }
-    >
-      {children}
-    </Field>
   );
 }

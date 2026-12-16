@@ -6,6 +6,7 @@ import { StreamOverview } from '@/routes/stream-control/overview';
 import { OverlayEditorPage } from '@/routes/stream-control/overlay-editor/overlay-editor';
 import { StreamOverlays } from '@/routes/stream-control/overlays';
 import { StreamControlRedirect } from '@/routes/stream-control/stream-control';
+import { StyleEditorPage } from '@/routes/stream-control/styles/style-editor';
 import { StreamStyles } from '@/routes/stream-control/styles/styles';
 import { sections } from '@/sections';
 
@@ -24,6 +25,7 @@ export function App() {
         <Route path="/stream-control/overlays" component={StreamOverlays} />
         <Route path="/stream-control/overlays/:slug" component={OverlayEditorPage} />
         <Route path="/stream-control/styles" component={StreamStyles} />
+        <Route path="/stream-control/styles/:slug" component={StyleEditorPage} />
         {sections
           .filter((section) => section.path !== '/race-control' && section.path !== '/stream-control')
           .map((section) => (
