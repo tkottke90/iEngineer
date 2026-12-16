@@ -1,9 +1,10 @@
 import type { CameraCar, CameraClientState, CameraGroup, CameraPanelState, RaceState } from '@iracing-engineer/types';
 import { batch, signal, useComputed, useSignal, type ReadonlySignal, type Signal } from '@preact/signals';
 import { Settings, X } from 'lucide-preact';
-import { useEffect, useMemo, useRef } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef } from 'preact/hooks';
 import { useCameraSwitch } from '@/services/camera.service';
 import { cn } from '@/utilities/cn';
+import { useStableComputed } from '@/utilities/signals';
 import {
   clientName,
   filterCars,
@@ -34,6 +35,9 @@ const INPUT =
 const KEY = 'ht-navkey cursor-pointer px-2.5 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-50';
 
 /** Switches `carNumber` to `group` (the selected group when omitted); `control` names the button pressed. */
+/** How long iRacing gets to follow an applied switch before the drawer says it did not. */
+const APPLY_CHECK_MS = 3_000;
+
 type SwitchCar = (control: string, carNumber: string, group?: number) => void;
 
 /** Switches the game camera and shows the stream, beside the Spotter view (Docs/Specs/race-control-camera-drawer.md). */
@@ -56,7 +60,9 @@ export function CameraDrawer({ open, onClose, race, camera }: CameraDrawerProps)
   }, [open, onClose]);
 
   const clients = useComputed(() => camera.value?.clients ?? []);
-  const groups = useComputed(() => camera.value?.groups ?? []);
+  // Each push brings a new array; keeping the old one while equal stops Groups re-rendering (and rewriting its open
+  // dropdown) five times a second.
+  const groups = useStableComputed(() => camera.value?.groups ?? []);
   const cars = useComputed(() => camera.value?.cars ?? []);
   const target = useComputed(() => pickClient(clients.value, prefs.value.clientId));
   const name = useComputed(() => (target.value ? clientName(target.value.clientId, clients.value.length) : 'Racing PC'));
@@ -73,12 +79,30 @@ export function CameraDrawer({ open, onClose, race, camera }: CameraDrawerProps)
   const stateClass = useComputed(() => (target.value?.available ? 'text-brand-500' : 'text-danger-500'));
   const inCar = useComputed(() => (target.value?.inCar ? ' · driver in the car' : ''));
   const showing = useComputed(() => nowShowing(current.value, cars.value));
-  const status = useComputed(() => {
+  // An applied switch the camera has not followed after APPLY_CHECK_MS: the request, and whether the time is up.
+  const awaited = useSignal<{ carNumber: string; group: number } | null>(null);
+  const overdue = useSignal(false);
+  const checkTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const stopCheck = useCallback(() => {
+    clearTimeout(checkTimer.current);
+    batch(() => {
+      awaited.value = null;
+      overdue.value = false;
+    });
+  }, [awaited, overdue]);
+  useEffect(() => stopCheck, [open, stopCheck]);
+
+  const failure = useComputed((): string | null => {
     const t = target.value;
-    if (!t) return { text: 'No racing client connected', tone: 'bad' as const };
-    if (!t.available) return { text: t.reason ?? `${name.value} can't take a command`, tone: 'bad' as const };
-    if (!camera.value?.available) return { text: camera.value?.reason ?? 'Camera unavailable', tone: 'bad' as const };
-    return result.value ? outcomeLine(result.value, name.value, cars.value, groups.value) : null;
+    if (!t) return 'No racing client connected';
+    if (!t.available) return t.reason ?? `${name.value} can't take a command`;
+    if (!camera.value?.available) return camera.value?.reason ?? 'Camera unavailable';
+    const asked = awaited.value;
+    const now = current.value;
+    if (asked && overdue.value && (now?.carNumber !== asked.carNumber || now.group !== asked.group)) {
+      return `${name.value} applied it, but iRacing still shows ${showing.value}`;
+    }
+    return result.value ? outcomeLine(result.value, name.value) : null;
   });
 
   const save = <K extends keyof CameraPrefs>(key: K, value: CameraPrefs[K]) => {
@@ -89,6 +113,7 @@ export function CameraDrawer({ open, onClose, race, camera }: CameraDrawerProps)
   const switchCar: SwitchCar = async (control, carNumber, toGroup = group.peek() ?? undefined) => {
     const t = target.peek();
     if (!t || toGroup === undefined) return;
+    stopCheck();
     pressed.value = control;
     const outcome = await switchTo({ targetClientId: t.clientId, carNumber, group: toGroup });
     const applied = outcome.kind === 'result' && outcome.result.outcome === 'applied';
@@ -96,8 +121,14 @@ export function CameraDrawer({ open, onClose, race, camera }: CameraDrawerProps)
     batch(() => {
       pressed.value = null;
       if (recentGroups) prefs.value = { ...prefs.peek(), recentGroups };
+      if (applied) awaited.value = { carNumber, group: toGroup };
     });
     if (recentGroups) writeCameraPref('recentGroups', recentGroups);
+    if (applied) {
+      checkTimer.current = setTimeout(() => {
+        overdue.value = true;
+      }, APPLY_CHECK_MS);
+    }
   };
 
   if (!open) return null;
@@ -135,10 +166,8 @@ export function CameraDrawer({ open, onClose, race, camera }: CameraDrawerProps)
 
       <Stream prefs={prefs} onSave={(url) => save('streamUrl', url)} />
 
-      <p class="m-0 text-sm">
-        <span class="text-text-muted">Now showing </span>
-        <span class="font-semibold">{showing}</span>
-      </p>
+      <NowShowing value={showing} />
+      <FailureLine text={failure} />
 
       <QuickTargets race={race} cars={cars} canSwitch={canSwitch} pressed={pressed} onSwitch={switchCar} />
       <Groups
@@ -151,7 +180,6 @@ export function CameraDrawer({ open, onClose, race, camera }: CameraDrawerProps)
         onSwitch={switchCar}
       />
       <Cars cars={cars} query={query} canSwitch={canSwitch} pressed={pressed} onSwitch={switchCar} />
-      <StatusLine status={status} />
     </dialog>
   );
 }
@@ -249,13 +277,14 @@ function Groups({
       <select
         aria-label="All camera groups"
         class={cn(INPUT, 'w-auto')}
-        value={group.value ?? ''}
+        // Strings, as the DOM holds them: Preact compares with !==, so a number is written again on every render.
+        value={group.value === null ? '' : String(group.value)}
         disabled={disabled}
         onChange={(e) => car && onSwitch('group-all', car, Number(e.currentTarget.value))}
       >
         {groups.value.length === 0 && <option value="">No camera groups</option>}
         {groups.value.map((g) => (
-          <option key={g.group_num} value={g.group_num}>
+          <option key={g.group_num} value={String(g.group_num)}>
             {g.group_name}
           </option>
         ))}
@@ -330,14 +359,34 @@ function CarRow({ carIdx, carNumber, position, label, isUs, disabled, onSwitch }
   );
 }
 
-function StatusLine({ status }: { status: ReadonlySignal<{ text: string; tone: 'good' | 'bad' } | null> }) {
-  const shown = useComputed(() => status.value !== null);
-  const text = useComputed(() => status.value?.text ?? '');
-  const tone = useComputed(() => status.value?.tone);
-  const toneClass = useComputed(() => cn('m-0 text-sm', tone.value === 'good' ? 'text-brand-500' : 'text-danger-500'));
+/** What the camera shows, from the client's telemetry: a change flashes green, which is how a switch is confirmed. */
+function NowShowing({ value }: { value: ReadonlySignal<string> }) {
+  const previous = useRef<string | null>(null);
+  const flashes = useRef(0);
+  const now = value.value;
+  if (previous.current !== null && previous.current !== now) flashes.current++;
+  previous.current = now;
+  return (
+    <p class="m-0 text-sm">
+      <span class="text-text-muted">Now showing </span>
+      {/* A new key is a new element, which restarts the animation. */}
+      <span
+        key={flashes.current}
+        data-flash={flashes.current > 0 || undefined}
+        class={cn('font-semibold', flashes.current > 0 && 'motion-safe:animate-confirm')}
+      >
+        {now}
+      </span>
+    </p>
+  );
+}
+
+/** Why the last switch failed, or why none can be made; nothing when all is well. */
+function FailureLine({ text }: { text: ReadonlySignal<string | null> }) {
+  const shown = useComputed(() => text.value !== null);
   if (!shown.value) return null;
   return (
-    <p role="status" data-tone={tone} class={toneClass}>
+    <p role="status" class="m-0 text-sm text-danger-500">
       {text}
     </p>
   );

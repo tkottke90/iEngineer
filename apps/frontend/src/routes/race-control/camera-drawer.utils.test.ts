@@ -216,10 +216,10 @@ describe('outcomeLine', () => {
     kind: 'result' as const,
     result: { id: 'x', targetClientId: 'rig', outcome, reason, carNumber: '12', group: 9, camera: 0, at: 1 },
   });
-  const line = (r: Parameters<typeof outcomeLine>[0]) => outcomeLine(r, 'Racing PC', CAM_CARS, GROUPS);
+  const line = (r: Parameters<typeof outcomeLine>[0]) => outcomeLine(r, 'Racing PC');
 
-  it('confirms an applied switch in lime', () => {
-    expect(line(result('applied'))).toEqual({ text: 'Applied · #12 Hansen · TV1', tone: 'good' });
+  it('has no line for an applied switch: Now showing confirms it', () => {
+    expect(line(result('applied'))).toBeNull();
   });
 
   it.each([
@@ -235,8 +235,8 @@ describe('outcomeLine', () => {
     [result('error', 'access denied'), 'Error: access denied'],
     [{ kind: 'no_reply' as const }, 'No reply from the server'],
     [{ kind: 'not_connected' as const }, 'Not connected to the server'],
-  ])('words a failure in red: %#', (r, text) => {
-    expect(line(r)).toEqual({ text, tone: 'bad' });
+  ])('words a failure: %#', (r, text) => {
+    expect(line(r)).toBe(text);
   });
 });
 

@@ -5,6 +5,17 @@
   --color-*: initial;
   /* The header fits all five status tags from here. */
   --breakpoint-wide: 100rem;
+
+  /* Now showing confirms a camera switch: brand green, fading to the text colour. */
+  --animate-confirm: confirm 1.5s ease-out;
+  @keyframes confirm {
+    from {
+      color: var(--color-brand-500);
+    }
+    to {
+      color: var(--color-text);
+    }
+  }
 }
 
 /*

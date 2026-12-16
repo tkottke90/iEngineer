@@ -92,41 +92,33 @@ export function nowShowing(current: CameraCurrent | null, cars: CameraCar[]): st
 
 const withReason = (text: string, reason: string | null) => (reason ? `${text}: ${reason}` : text);
 
-/** The last switch's outcome, worded for the spotter. */
-export function outcomeLine(
-  switched: CameraSwitchResult,
-  client: string,
-  cars: CameraCar[],
-  groups: CameraGroup[],
-): { text: string; tone: 'good' | 'bad' } {
-  if (switched.kind === 'no_reply') return { text: 'No reply from the server', tone: 'bad' };
-  if (switched.kind === 'not_connected') return { text: 'Not connected to the server', tone: 'bad' };
+/** Why the last switch failed, worded for the spotter; null when it was applied (Now showing confirms it). */
+export function outcomeLine(switched: CameraSwitchResult, client: string): string | null {
+  if (switched.kind === 'no_reply') return 'No reply from the server';
+  if (switched.kind === 'not_connected') return 'Not connected to the server';
 
-  const { outcome, reason, carNumber, group } = switched.result;
-  const bad = (text: string) => ({ text, tone: 'bad' as const });
+  const { outcome, reason } = switched.result;
   switch (outcome) {
-    case 'applied': {
-      const groupName = groups.find((g) => g.group_num === group)?.group_name ?? `group ${group}`;
-      return { text: `Applied · ${carLabel(carNumber, cars)} · ${groupName}`, tone: 'good' };
-    }
+    case 'applied':
+      return null;
     case 'rejected':
-      return bad(withReason('Refused', reason));
+      return withReason('Refused', reason);
     case 'disabled':
-      return bad(`Camera control is off on ${client}`);
+      return `Camera control is off on ${client}`;
     case 'driving':
-      return bad('Driver is in the car');
+      return 'Driver is in the car';
     case 'unsupported':
-      return bad(`${client} can't switch cameras`);
+      return `${client} can't switch cameras`;
     case 'not_connected':
-      return bad(`${client} is not connected`);
+      return `${client} is not connected`;
     case 'not_delivered':
-      return bad(`${client} didn't receive it`);
+      return `${client} didn't receive it`;
     case 'timeout':
-      return bad(`No answer from ${client}`);
+      return `No answer from ${client}`;
     case 'invalid':
-      return bad(withReason('Invalid request', reason));
+      return withReason('Invalid request', reason);
     case 'error':
-      return bad(withReason('Error', reason));
+      return withReason('Error', reason);
   }
 }
 
