@@ -52,7 +52,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - P5. The planned finish time must be derived from the race duration, not entered. The final slot is whatever remains.
 - P6. A spotter must never be the driver of the same slot. No other spotter rule is enforced.
 - P7. A slot's spotter position may be empty.
-- P9. Every schedule has a status: Draft, Signup open, Final, Live or Completed. The owner sets Draft, Signup open and Final by hand. Live and Completed are set only by Go Live and End race (L5, L6). Only the owner can change the status.
+- P9. Every schedule has a status: Draft, Signup open, Final, Live or Completed. The owner sets Draft, Signup open and Final by hand, and only while the schedule is neither Live nor Completed. Live and Completed are set only by Go Live and End race (L5, L6). Once a schedule is Live, it does not go back to Draft, Signup open or Final. Only the owner can change the status.
 - P10. Draft, Signup open, Final and Live never lock or gate editing. In those statuses any invited driver can set names on positions (section 7) and edit slot assignments. Only Completed locks a schedule (P17). Status is shown to the team, on the schedule page and in the schedule list.
 - P11. The owner must be able to copy a schedule. The copy is a new Draft owned by the person who copied it. It keeps the schedule's settings, rules and slot structure. It does not keep invited drivers, names set on positions, availability, preferences, actuals or the change history, and it has its own link. The copy's roster starts with its owner only.
 - P12. A member's schedule list shows the schedules they own or have joined. It never shows a schedule the member has not joined.
@@ -141,9 +141,9 @@ Assumptions. These come from other work that happens before this feature. This d
 
 - L1. A plan must be linkable to an iRacing session after the plan exists, and before the session exists.
 - L2. The system must identify the team's own car among the cars in the session.
-- L3. A plan must be unlinkable and relinkable.
+- L3. A plan must be unlinkable and relinkable, but not while it is Live (L5) or Completed (P17).
 - L4. Replacing a session with a different one while a plan is linked is not supported.
-- L5. The owner links the schedule to the iRacing session they have joined (L1) and then marks the schedule Live with a Go Live control. Go Live is available only when a session is linked. Live schedules appear in race control and the live Schedule view.
+- L5. The owner links the schedule to the iRacing session they have joined (L1) and then marks the schedule Live with a Go Live control. Go Live is available from Draft, Signup open or Final, and only when a session is linked. Live schedules appear in race control and the live Schedule view.
 - L6. The owner ends a live schedule with an End race control, which marks it Completed (P17). The system must ask the owner to confirm first, because it cannot be undone.
 - L7. Several schedules can be Live at once, each linked to its own session. Race control and the live Schedule view must let a member choose between the live schedules they have joined, and open directly when there is only one.
 
@@ -259,7 +259,7 @@ Assumptions. These come from other work that happens before this feature. This d
   | See and copy the schedule link (SU12) | Yes | Yes |
   | Change name, event, start, duration, stint length, planned lap time (P1) | Yes | No |
   | Change a rule's value (RL8) | Yes | No |
-  | Change the status to Draft, Signup open or Final (P9) | Yes | No |
+  | Change the status to Draft, Signup open or Final, before it is Live (P9) | Yes | No |
   | Go Live and End race (L5, L6) | Yes | No |
   | Change the off-plan threshold, repair threshold or repair alert switch (A16, RT2, N15) | Yes | No |
   | Configure Discord for the schedule, and ask for spotters (N16, N7) | Yes | No |
