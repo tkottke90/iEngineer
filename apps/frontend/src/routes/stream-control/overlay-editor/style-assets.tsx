@@ -87,7 +87,7 @@ export function StyleAssets({ editor, onInsert, read = getStyle }: StyleAssetsPr
           {files.value.map((f) => {
             const snippet = styleAssetSnippet(slug, f.path, target);
             return (
-              <li key={f.path} class="border-b border-border-lo">
+              <li key={f.path}>
                 <button
                   type="button"
                   title={snippet}

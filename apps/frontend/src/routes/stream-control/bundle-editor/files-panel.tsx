@@ -106,7 +106,7 @@ export function FilesPanel({ editor, label, placeholder, accept, handle, onOpen,
       <div class="min-h-0 overflow-y-auto">
       <ul aria-label={label} class="m-0 list-none p-0">
         {files.value.map((f) => (
-          <li key={f.path} class="border-b border-border-lo">
+          <li key={f.path}>
             <div class={cn('flex items-center', editor.active.value === f.path && 'bg-brand-900')}>
               <button
                 type="button"
