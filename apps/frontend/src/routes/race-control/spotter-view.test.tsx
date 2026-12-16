@@ -128,7 +128,7 @@ describe('SpotterView', () => {
 
   it('marks trouble rows in the standings', () => {
     mount(ready(race(FIELD, 7)));
-    expect(section('Standings')?.querySelector('[data-trouble]')?.textContent).toContain('STOPPED');
+    expect(section('Standings')?.querySelector('[data-trouble]')?.textContent).toContain('STP');
   });
 
   it('offers the class toggle in a multiclass field and lists our class by default', () => {

@@ -320,7 +320,7 @@ describe('standingView', () => {
   });
 
   it('marks a car in trouble, with its status in red', () => {
-    expect(row({ status: 'off_track' })).toMatchObject({ trouble: true, status: 'OFF TRACK', statusTone: 'trouble' });
+    expect(row({ status: 'off_track' })).toMatchObject({ trouble: true, status: 'OFF', statusTone: 'trouble' });
   });
 
   it('shows the pits in amber and no status while racing', () => {

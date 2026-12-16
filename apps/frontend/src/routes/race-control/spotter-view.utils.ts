@@ -11,10 +11,10 @@ export const STATUS_LABEL: Record<CarStatus, string> = {
   racing: '',
   pit: 'PIT',
   out: 'OUT',
-  off_track: 'OFF TRACK',
-  stopped: 'STOPPED',
+  off_track: 'OFF',
+  stopped: 'STP',
   slow: 'SLOW',
-  towing: 'TOWING',
+  towing: 'TOW',
 };
 
 export type StatusTone = 'trouble' | 'pit' | 'muted';
