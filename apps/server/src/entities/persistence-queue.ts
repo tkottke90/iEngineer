@@ -1,4 +1,5 @@
 import { isBoundary, type PersistRecord } from '../types/persist-records.js';
+import { SCHEMA_NOT_READY, sqlStateOf } from '../utils/sql-errors.utils.js';
 
 /**
  * Bounded, in-memory persistence queue. Keeps database writes off the
@@ -47,12 +48,10 @@ export interface QueueOptions {
   flushMs?: number;
 }
 
-/** A missing table or column: the schema is not migrated yet, and the records are fine, so the batch is retried. */
-const SCHEMA_NOT_READY = new Set(['42P01', '42703']);
-
+/** A data error drops the batch; a schema that is not migrated yet leaves the records fine, so the batch is retried. */
 export function isDataError(err: unknown): boolean {
-  const code = (err as { code?: unknown } | null)?.code;
-  return typeof code === 'string' && /^(22|23|42)/.test(code) && !SCHEMA_NOT_READY.has(code);
+  const state = sqlStateOf(err);
+  return state !== null && /^(22|23|42)/.test(state) && !SCHEMA_NOT_READY.has(state);
 }
 
 export class PersistenceQueue {

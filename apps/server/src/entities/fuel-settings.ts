@@ -2,10 +2,16 @@ import type { FuelSettings } from '@iracing-engineer/types';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import type { FuelSettingsDao } from '../dao/fuel-settings.dao.js';
 import { HTTPError } from '../errors/http.js';
+import { isSchemaNotReady } from '../utils/sql-errors.utils.js';
 
-export type FuelSettingsErrorCode = 'invalid' | 'no_session' | 'unavailable';
+export type FuelSettingsErrorCode = 'invalid' | 'no_session' | 'unavailable' | 'schema_outdated';
 
-const STATUS: Record<FuelSettingsErrorCode, number> = { invalid: 400, no_session: 409, unavailable: 503 };
+const STATUS: Record<FuelSettingsErrorCode, number> = {
+  invalid: 400,
+  no_session: 409,
+  unavailable: 503,
+  schema_outdated: 503,
+};
 
 /** An HTTPError whose status follows its code; its message reaches the client even on a 503. */
 export class FuelSettingsError extends HTTPError {
@@ -55,7 +61,8 @@ export class FuelSettingsStore {
       this.#cache.set(keyOf(carName, trackName), settings);
       return settings;
     } catch (error) {
-      this.logger.warn('Fuel settings could not be read', { carName, trackName, error: String(error) });
+      const reason = isSchemaNotReady(error) ? 'the database schema is behind' : 'the database failed';
+      this.logger.warn(`Fuel settings could not be read: ${reason}`, { carName, trackName, error: String(error) });
       return this.get(carName, trackName);
     }
   }
@@ -67,6 +74,18 @@ export class FuelSettingsStore {
       const row = await this.dao.upsert(carName, trackName, values, updatedBy);
       saved = { fuelPerLap: row.fuelPerLap, stopFill: row.stopFill };
     } catch (error) {
+      // A missing table or column: the server started while PostgreSQL was down, so the migration gate could not run.
+      if (isSchemaNotReady(error)) {
+        this.logger.warn('Fuel settings could not be saved: the database schema is behind', {
+          carName,
+          trackName,
+          error: String(error),
+        });
+        throw new FuelSettingsError(
+          'schema_outdated',
+          'Fuel settings could not be saved: the database needs a migration; restart the server to apply it',
+        );
+      }
       this.logger.warn('Fuel settings could not be saved', { carName, trackName, error: String(error) });
       throw new FuelSettingsError('unavailable', 'Fuel settings could not be saved: the database is unavailable');
     }

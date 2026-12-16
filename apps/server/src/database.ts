@@ -4,7 +4,7 @@ import { contractFromJson } from '@prisma/orm-postgres/static';
 import contractJson from './prisma/contract.json' with { type: 'json' };
 import { Application } from 'express';
 import type { z } from 'zod';
-import { DatabaseConfigSchema } from './types/config';
+import { DatabaseConfigSchema } from './types/config.js';
 
 export const contract = contractFromJson<Contract>(contractJson);
 

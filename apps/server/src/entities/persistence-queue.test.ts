@@ -138,6 +138,10 @@ describe('PersistenceQueue', () => {
     expect(isDataError({ code: '42703' })).to.equal(false);
   });
 
+  it(`should not treat a missing table reported as sqlState as a data error ${TestTypes.UNIT}`, () => {
+    expect(isDataError({ sqlState: '42P01' })).to.equal(false);
+  });
+
   it(`should requeue a batch when its table is missing ${TestTypes.EXTERNAL}`, async () => {
     const q = new PersistenceQueue(async () => {
       throw Object.assign(new Error('relation "laps" does not exist'), { code: '42P01' });

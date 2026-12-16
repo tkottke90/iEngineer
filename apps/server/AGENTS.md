@@ -10,12 +10,14 @@ Express 5 + `ws` API server (ESM, Node 24) with Prisma 8 on PostgreSQL and OIDC 
 
 - `@tkottke90/config-manager` loads the schema in `src/types/config.ts` from `CONFIG_DIR` (default `../../.config-local`, the repo root's). Every section has a zod default so the server starts with no config file.
 - A new section is a schema added to `ConfigSchema`, read with `app.config.getSection('<name>', Schema)`.
-- The Prisma CLI does not read this config: it connects with `DATABASE_URL` from `.env` (`prisma.config.ts`). Keep the two pointing at the same database.
+- The Prisma CLI does not read this config: run by hand, it connects with `DATABASE_URL` from `.env` (`prisma.config.ts`). The migration gate passes the config's database instead (see Database), so only hand-run CLI commands depend on `DATABASE_URL`.
 
 ## Database
 
 - Contract-first Prisma 8 (release candidate). The models live in `src/prisma/contract.prisma`; after editing it, run `npm run contract:emit` and commit the regenerated `contract.json` / `contract.d.ts`.
-- Schema changes are migrations: `npx prisma migration plan` writes a package under `migrations/app/` (with snapshots under `migrations/snapshots/`), and `npx prisma db migrate` applies it. Planned packages and snapshots are generated; use `npx prisma migration new` for a hand-written one.
+- Schema changes are migrations: `npx prisma migration plan` writes a package under `migrations/app/` (with snapshots under `migrations/snapshots/`). Planned packages and snapshots are generated; use `npx prisma migration new` for a hand-written one.
+- The migration gate (`src/scripts/db-gate.ts`, design in `Docs/Specs/server-migration-gate.md`) applies pending migrations before the server starts: `npm run dev` and `npm start` run it first, and `npm run db:migrate` runs it alone. It migrates the database in the server's config, reading `prisma db migrate --json` (the CLI exits 0 even when it fails). An unreachable database warns and the server starts anyway; any other failure stops it.
+- Dev passes `--advance-ref`, so `migrations/app/refs/db.json` follows the database to the newest migration; commit it with the migration package that moves it. Production advances no ref.
 - The contract was introspected from the hub's database, so it also describes the `apps/hub-server` tables and `_migrations`.
 - `src/database.ts` builds the runtime client from `app.config`. `src/prisma/db.ts` builds a second client from `DATABASE_URL` and exists for the `Db` type: import it with `import type` only.
 
@@ -129,5 +131,5 @@ A port of the hub's overlays (`Docs/Specs/server-overlays-serving.md`, `server-o
 
 ## ESM conventions
 
-- Relative imports in TypeScript use the `.js` extension (`import { x } from './x.js'`).
+- Relative imports in TypeScript use the `.js` extension (`import { x } from './x.js'`). `tsx` resolves one without it; the built server (`node dist/…`) does not.
 - Use `import.meta.dirname` for paths relative to a module.

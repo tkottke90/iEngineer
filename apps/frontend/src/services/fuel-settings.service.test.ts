@@ -32,6 +32,16 @@ describe('settingsError', () => {
     expect(settingsError(new ApiError(status, 'x'))).toBe(text);
   });
 
+  it('words a 503 for a database that needs a migration', () => {
+    expect(settingsError(new ApiError(503, 'x', 'schema_outdated'))).toBe(
+      'The database needs a migration; restart the server',
+    );
+  });
+
+  it('words a 503 with another code as unavailable', () => {
+    expect(settingsError(new ApiError(503, 'x', 'unavailable'))).toBe('The database is unavailable; try again');
+  });
+
   it('words a network failure', () => {
     expect(settingsError(new TypeError('Failed to fetch'))).toBe("Couldn't reach the server");
   });

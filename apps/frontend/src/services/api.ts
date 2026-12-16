@@ -4,6 +4,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** The server's error code (`details.code` in its error body), when it sent one. */
+    readonly code: string | null = null,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -51,7 +53,14 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}, deps: Ap
     if (!loginFailed(deps.search())) deps.toLogin();
     throw new UnauthorizedError();
   }
-  if (!response.ok) throw new ApiError(response.status, `${path} answered ${response.status}`);
+  if (!response.ok) throw new ApiError(response.status, `${path} answered ${response.status}`, await errorCode(response));
 
   return (await response.json()) as T;
+}
+
+/** `details.code` from the server's error body (`{ message, details: { code } }`); null when there is none. */
+async function errorCode(response: Response): Promise<string | null> {
+  const body: unknown = await response.json().catch(() => null);
+  const code = (body as { details?: { code?: unknown } } | null)?.details?.code;
+  return typeof code === 'string' ? code : null;
 }
