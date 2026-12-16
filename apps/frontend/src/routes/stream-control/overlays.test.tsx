@@ -1,0 +1,323 @@
+import '@tkottke90/theme-hexagon-tactical';
+import type { OverlayListItem, OverlayMeta } from '@iracing-engineer/types';
+import type { ThemeInput } from '@tkottke90/theme-hexagon-tactical';
+import type { ComponentChildren } from 'preact';
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/services/api';
+import * as service from '@/services/overlays.service';
+import { OverlayHolding, StreamOverlays } from './overlays';
+
+vi.mock('@/services/overlays.service', () => ({
+  listOverlays: vi.fn(),
+  createOverlay: vi.fn(),
+  duplicateOverlay: vi.fn(),
+  deleteOverlay: vi.fn(),
+  setOverlayLive: vi.fn(),
+}));
+const nav = vi.hoisted(() => ({ route: vi.fn(), params: {} as Record<string, string> }));
+vi.mock('preact-iso', () => ({
+  useLocation: () => ({ route: nav.route, path: '/stream-control/overlays', query: {} }),
+  useRoute: () => ({ params: nav.params, path: '', query: {} }),
+}));
+vi.mock('@/components/layout/app-layout', () => ({
+  AppLayout: ({ subHeader, children }: { subHeader?: ComponentChildren; children?: ComponentChildren }) => (
+    <div>
+      <header>{subHeader}</header>
+      <main>{children}</main>
+    </div>
+  ),
+}));
+
+const api = vi.mocked(service);
+const HOUR = 60 * 60 * 1000;
+
+function item(slug: string, name: string, over: Partial<OverlayListItem> = {}): OverlayListItem {
+  return { slug, name, width: null, height: null, live: true, pollMs: 1000, updatedAt: Date.now() - 2 * HOUR, files: 2, styleSlug: null, styleName: null, ...over };
+}
+
+function meta(slug: string, over: Partial<OverlayMeta> = {}): OverlayMeta {
+  return { id: 1, slug, name: slug, width: null, height: null, pollMs: 1000, live: true, styleSlug: null, createdAt: 1, updatedAt: Date.now(), ...over };
+}
+
+const BOARD = item('board', 'Standings tower', { width: 400, height: 900, styleSlug: 'hex', styleName: 'Hexagon', files: 6 });
+const LOWER = item('lower-third', 'Lower third', { live: false, files: 1 });
+
+describe('Stream Control overlays', () => {
+  let host: HTMLDivElement;
+
+  beforeEach(() => {
+    host = document.createElement('div');
+    document.body.append(host);
+    vi.resetAllMocks();
+    api.listOverlays.mockResolvedValue([BOARD, LOWER]);
+    nav.route.mockReset();
+  });
+
+  afterEach(() => {
+    render(null, host);
+    host.remove();
+    vi.unstubAllGlobals();
+  });
+
+  // Requests chain several promises (a delete, then the reload): one macrotask lets them all settle.
+  const settle = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  const mount = async () => {
+    await act(async () => render(<StreamOverlays />, host));
+    await settle();
+  };
+  const cards = () => [...host.querySelectorAll('ul[aria-label="Overlays"] > li[aria-label]')] as HTMLLIElement[];
+  const card = (name: string) => cards().find((c) => c.getAttribute('aria-label') === name)!;
+  const button = (scope: ParentNode, text: string) =>
+    [...scope.querySelectorAll('button')].find((b) => b.textContent?.trim() === text) as HTMLButtonElement | undefined;
+  const dialog = () => host.querySelector('dialog[open]') as HTMLDialogElement | null;
+  const type = async (field: string, value: string) => {
+    const input = dialog()!.querySelector(`input[name="${field}"]`) as HTMLInputElement;
+    await act(async () => {
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  };
+  const submit = async () => {
+    await act(async () => dialog()!.querySelector('form')!.requestSubmit());
+    await settle();
+  };
+
+  describe('the cards', () => {
+    it('shows one card per overlay, sorted by name, after the New overlay card', async () => {
+      await mount();
+      expect(cards().map((c) => c.getAttribute('aria-label'))).toEqual(['Lower third', 'Standings tower']);
+      expect(button(host, 'New overlay')).toBeDefined();
+    });
+
+    it("shows an overlay's link, slug, size, style, files and last update", async () => {
+      await mount();
+      const board = card('Standings tower');
+      expect(board.querySelector('a')?.getAttribute('href')).toBe('/stream-control/overlays/board');
+      expect(board.textContent).toContain('board');
+      expect(board.textContent).toContain('400 × 900 · Hexagon');
+      expect(board.textContent).toContain('6 files · updated 2 hours ago');
+    });
+
+    it('says when an overlay has any size and no style', async () => {
+      await mount();
+      expect(card('Lower third').textContent).toContain('Any size · No style');
+      expect(card('Lower third').textContent).toContain('1 file ·');
+    });
+
+    it('says how to start when there are no overlays', async () => {
+      api.listOverlays.mockResolvedValue([]);
+      await mount();
+      expect(cards()).toEqual([]);
+      expect(host.textContent).toContain('No overlays yet: create one, then add it to OBS as a browser source.');
+    });
+
+    it('says why the list could not be read, and retries', async () => {
+      api.listOverlays.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      await mount();
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain("Couldn't reach the server");
+      await act(async () => button(host, 'Retry')!.click());
+      await settle();
+      expect(api.listOverlays).toHaveBeenCalledTimes(2);
+      expect(cards()).toHaveLength(2);
+    });
+  });
+
+  describe('New overlay', () => {
+    it('fills the slug from the name until the slug is edited', async () => {
+      await mount();
+      await act(async () => button(host, 'New overlay')!.click());
+      await settle();
+      await type('name', 'Fuel Gauge');
+      expect((dialog()!.querySelector('input[name="slug"]') as HTMLInputElement).value).toBe('fuel-gauge');
+
+      await type('slug', 'fuel');
+      await type('name', 'Fuel Gauge v2');
+      expect((dialog()!.querySelector('input[name="slug"]') as HTMLInputElement).value).toBe('fuel');
+    });
+
+    it('creates the overlay and opens it', async () => {
+      api.createOverlay.mockResolvedValue(meta('fuel-gauge'));
+      await mount();
+      await act(async () => button(host, 'New overlay')!.click());
+      await settle();
+      await type('name', 'Fuel Gauge');
+      await type('width', '400');
+      await submit();
+      expect(api.createOverlay).toHaveBeenCalledWith({ slug: 'fuel-gauge', name: 'Fuel Gauge', width: 400, height: null });
+      expect(nav.route).toHaveBeenCalledWith('/stream-control/overlays/fuel-gauge');
+    });
+
+    it('refuses a size out of range before sending anything', async () => {
+      await mount();
+      await act(async () => button(host, 'New overlay')!.click());
+      await settle();
+      await type('name', 'Fuel Gauge');
+      await type('height', '5000');
+      await submit();
+      expect(dialog()!.querySelector('[role="alert"]')?.textContent).toBe('Height: a whole number from 1 to 4320');
+      expect(api.createOverlay).not.toHaveBeenCalled();
+    });
+
+    it('keeps the dialog open with the reason when the server refuses', async () => {
+      api.createOverlay.mockRejectedValue(new ApiError(409, 'x', 'exists', 'Overlay "board" already exists'));
+      await mount();
+      await act(async () => button(host, 'New overlay')!.click());
+      await settle();
+      await type('name', 'Board');
+      await submit();
+      expect(dialog()!.querySelector('[role="alert"]')?.textContent).toBe('That slug is already used');
+      expect((dialog()!.querySelector('input[name="name"]') as HTMLInputElement).value).toBe('Board');
+      expect(nav.route).not.toHaveBeenCalled();
+    });
+
+    it('closes on Cancel', async () => {
+      await mount();
+      await act(async () => button(host, 'New overlay')!.click());
+      await settle();
+      await act(async () => button(dialog()!, 'Cancel')!.click());
+      await settle();
+      expect(dialog()).toBeNull();
+    });
+  });
+
+  describe('Duplicate', () => {
+    it('is prefilled with a copy name and a free slug', async () => {
+      api.listOverlays.mockResolvedValue([BOARD, LOWER, item('board-copy', 'Old copy')]);
+      await mount();
+      await act(async () => button(card('Standings tower'), 'Duplicate')!.click());
+      await settle();
+      expect(dialog()!.getAttribute('aria-label')).toBe('Duplicate Standings tower');
+      expect((dialog()!.querySelector('input[name="name"]') as HTMLInputElement).value).toBe('Standings tower (copy)');
+      expect((dialog()!.querySelector('input[name="slug"]') as HTMLInputElement).value).toBe('board-copy-2');
+      expect(dialog()!.querySelector('input[name="width"]')).toBeNull();
+    });
+
+    it('copies the overlay, closes and shows the copy', async () => {
+      api.duplicateOverlay.mockResolvedValue(meta('board-copy'));
+      await mount();
+      api.listOverlays.mockResolvedValue([BOARD, LOWER, item('board-copy', 'Standings tower (copy)')]);
+      await act(async () => button(card('Standings tower'), 'Duplicate')!.click());
+      await settle();
+      await submit();
+      expect(api.duplicateOverlay).toHaveBeenCalledWith('board', { newSlug: 'board-copy', newName: 'Standings tower (copy)' });
+      expect(dialog()).toBeNull();
+      expect(cards().map((c) => c.getAttribute('aria-label'))).toContain('Standings tower (copy)');
+      expect(nav.route).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Delete', () => {
+    it('asks first, naming the overlay, with Cancel focused', async () => {
+      await mount();
+      await act(async () => button(card('Standings tower'), 'Delete')!.click());
+      await settle();
+      expect(dialog()!.textContent).toContain('Delete Standings tower and all its files?');
+      expect(button(dialog()!, 'Cancel')!.hasAttribute('autofocus')).toBe(true);
+    });
+
+    it('keeps the overlay on Cancel', async () => {
+      await mount();
+      await act(async () => button(card('Standings tower'), 'Delete')!.click());
+      await settle();
+      await act(async () => button(dialog()!, 'Cancel')!.click());
+      await settle();
+      expect(api.deleteOverlay).not.toHaveBeenCalled();
+      expect(dialog()).toBeNull();
+    });
+
+    it('deletes the overlay and its card', async () => {
+      api.deleteOverlay.mockResolvedValue(undefined);
+      await mount();
+      api.listOverlays.mockResolvedValue([LOWER]);
+      await act(async () => button(card('Standings tower'), 'Delete')!.click());
+      await settle();
+      await act(async () => button(dialog()!, 'Delete')!.click());
+      await settle();
+      expect(api.deleteOverlay).toHaveBeenCalledWith('board');
+      expect(dialog()).toBeNull();
+      expect(cards().map((c) => c.getAttribute('aria-label'))).toEqual(['Lower third']);
+    });
+
+    it('keeps the dialog open with the reason when the delete fails', async () => {
+      api.deleteOverlay.mockRejectedValue(new ApiError(503, 'x', 'unavailable', 'The database is unavailable'));
+      await mount();
+      await act(async () => button(card('Standings tower'), 'Delete')!.click());
+      await settle();
+      await act(async () => button(dialog()!, 'Delete')!.click());
+      await settle();
+      expect(dialog()!.querySelector('[role="alert"]')?.textContent).toBe('The database is unavailable');
+    });
+  });
+
+  describe('Copy URL', () => {
+    it("copies the overlay's OBS URL and says so", async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+      await mount();
+      await act(async () => button(card('Standings tower'), 'Copy URL')!.click());
+      await settle();
+      expect(writeText).toHaveBeenCalledWith(`${location.origin}/o/board/`);
+      expect(button(card('Standings tower'), 'Copied')).toBeDefined();
+    });
+
+    it('shows the URL when it cannot be copied', async () => {
+      vi.stubGlobal('navigator', { ...navigator, clipboard: undefined });
+      document.execCommand = vi.fn().mockReturnValue(false);
+      await mount();
+      await act(async () => button(card('Standings tower'), 'Copy URL')!.click());
+      await settle();
+      expect(card('Standings tower').querySelector('[role="alert"]')?.textContent).toBe(
+        `Copy failed. The URL is ${location.origin}/o/board/`,
+      );
+    });
+  });
+
+  describe('Live', () => {
+    const toggle = (name: string) => card(name).querySelector('theme-input') as ThemeInput;
+
+    it("turns an overlay's live data off", async () => {
+      api.setOverlayLive.mockResolvedValue(meta('board', { live: false }));
+      await mount();
+      await toggle('Standings tower').updateComplete;
+      await act(async () => toggle('Standings tower').click());
+      await settle();
+      expect(api.setOverlayLive).toHaveBeenCalledWith('board', false);
+      expect(toggle('Standings tower').checked).toBe(false);
+    });
+
+    it('is disabled while saving', async () => {
+      api.setOverlayLive.mockReturnValue(new Promise(() => {}));
+      await mount();
+      await toggle('Standings tower').updateComplete;
+      await act(async () => toggle('Standings tower').click());
+      await settle();
+      expect(toggle('Standings tower').disabled).toBe(true);
+    });
+
+    it('flips back and says why when the change fails', async () => {
+      api.setOverlayLive.mockRejectedValue(new TypeError('Failed to fetch'));
+      await mount();
+      await toggle('Standings tower').updateComplete;
+      await act(async () => toggle('Standings tower').click());
+      await settle();
+      expect(toggle('Standings tower').checked).toBe(true);
+      expect(card('Standings tower').querySelector('[role="alert"]')?.textContent).toBe("Couldn't reach the server");
+    });
+  });
+
+  describe('the holding page', () => {
+    it("names the overlay and links back until the editor is built", async () => {
+      nav.params = { slug: 'board' };
+      await act(async () => render(<OverlayHolding />, host));
+      await settle();
+      expect(host.querySelector('h2')?.textContent).toBe('Standings tower');
+      expect(host.textContent).toContain('The editor is coming next.');
+      expect(host.querySelector('a[href="/stream-control/overlays"]')).not.toBeNull();
+    });
+  });
+});

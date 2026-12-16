@@ -9,3 +9,19 @@ if (proto && !('setFormValue' in proto)) {
     reportValidity: () => true,
   });
 }
+
+// jsdom has <dialog> but neither showModal() nor close(); browsers have both. Tests get the open attribute and the
+// close event.
+const dialog = globalThis.HTMLDialogElement?.prototype as (HTMLDialogElement & Record<string, unknown>) | undefined;
+if (dialog && typeof dialog.showModal !== 'function') {
+  Object.assign(dialog, {
+    showModal(this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    },
+    close(this: HTMLDialogElement) {
+      if (!this.hasAttribute('open')) return;
+      this.removeAttribute('open');
+      this.dispatchEvent(new Event('close'));
+    },
+  });
+}
