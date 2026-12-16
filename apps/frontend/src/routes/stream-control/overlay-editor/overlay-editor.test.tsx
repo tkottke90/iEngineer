@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EditorHandle } from '@/components/code-editor/code-editor';
 import { ApiError } from '@/services/api';
 import * as service from '@/services/overlays.service';
+import * as styleService from '@/services/styles.service';
 import { OverlayEditorPage } from './overlay-editor';
 
 vi.mock('@/services/overlays.service', () => ({
@@ -23,6 +24,18 @@ vi.mock('@/services/overlays.service', () => ({
   updateSettings: vi.fn(),
   previewOverlay: vi.fn(),
   readOverlayData: vi.fn(),
+}));
+vi.mock('@/services/styles.service', () => ({
+  listStyles: vi.fn(),
+  createStyle: vi.fn(),
+  duplicateStyle: vi.fn(),
+  deleteStyle: vi.fn(),
+  getStyle: vi.fn(),
+  updateStyle: vi.fn(),
+  saveStyleFile: vi.fn(),
+  renameStyleFile: vi.fn(),
+  deleteStyleFile: vi.fn(),
+  uploadStyleFiles: vi.fn(),
 }));
 const nav = vi.hoisted(() => ({ route: vi.fn(), params: { slug: 'board' } as Record<string, string> }));
 vi.mock('preact-iso', () => ({
@@ -66,6 +79,7 @@ vi.mock('@/components/code-editor/code-editor', () => ({
 }));
 
 const api = vi.mocked(service);
+const styleApi = vi.mocked(styleService);
 
 function file(path: string, content: string | null = `/* ${path} */`): EditorFile {
   return {
@@ -418,6 +432,36 @@ describe('OverlayEditorPage', () => {
       expect(api.uploadFiles).not.toHaveBeenCalled();
       await press(button(dialog()!, 'Upload'));
       expect(api.uploadFiles).toHaveBeenCalledWith('board', [css]);
+    });
+  });
+
+  describe("the style's files", () => {
+    const styleRows = () => [...host.querySelectorAll('section[aria-label="Style files"] li button')] as HTMLButtonElement[];
+
+    beforeEach(() => {
+      api.getOverlay.mockResolvedValue({ ...DATA, meta: meta({ styleSlug: 'hex' }) });
+      styleApi.getStyle.mockResolvedValue({
+        meta: { id: 1, slug: 'hex', name: 'Hexagon', createdAt: 1, updatedAt: 1 },
+        files: [file('style.css', 'body {}'), file('logo.svg', '<svg/>')],
+        overlays: [],
+      });
+    });
+
+    it("lists the attached style's files under the overlay's, without style.css", async () => {
+      await mount();
+      const section = host.querySelector('section[aria-label="Style files"]')!;
+      expect(section.querySelector('h3')?.textContent).toBe('Style · Hexagon');
+      expect(styleRows().map((b) => b.textContent?.split(/\d/)[0])).toEqual(['logo.svg']);
+      expect(host.querySelector('ul[aria-label="Overlay files"]')!.compareDocumentPosition(section)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it('inserts an asset at the cursor, switching from the preview to the editor', async () => {
+      api.previewOverlay.mockResolvedValue({ id: 'p1', url: '/o/_preview/p1/', error: null });
+      await mount();
+      await press(button(host.querySelector('[aria-label="View"]')!, 'Preview'));
+      await press(styleRows()[0]);
+      expect(button(host.querySelector('[aria-label="View"]')!, 'Editor')?.getAttribute('aria-pressed')).toBe('true');
+      expect(cm.handle.insert).toHaveBeenCalledWith('<img src="/o/_styles/hex/logo.svg" alt="logo">');
     });
   });
 
