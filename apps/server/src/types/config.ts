@@ -13,7 +13,8 @@ export const AuthConfigSchema = z.object({
   open_id_config: z.url().optional(),
   client: z.string().optional(),
   secret: z.string().optional(),
-  callbackUrl: z.url()
+  callbackUrl: z.url(),
+  redirectUrl: z.url().optional()
 }).default({
   client: '',
   secret: '',

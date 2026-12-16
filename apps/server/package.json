@@ -24,7 +24,7 @@
     "@prisma/orm-postgres": "8.0.0-rc.28",
     "@prisma/orm-target-postgres": "8.0.0-rc.28",
     "@prisma/orm-toolchain": "8.0.0-rc.28",
-    "@tkottke90/config-manager": "1.1.1",
+    "@tkottke90/config-manager": "2.0.0",
     "@tkottke90/js-errors": "1.0.2",
     "@tkottke90/logger": "2.4.0",
     "@types/pg": "8.23.1",

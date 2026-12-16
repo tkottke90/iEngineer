@@ -53,7 +53,9 @@ AuthRouter.get(
   '/code',
   passport.authenticate(OIDC_STRATEGY_NAME, { session: false, failureRedirect: '/?login=failed' }),
   function(req: Request, res: Response) {
-    res.redirect('/')
+    const redirect = req.app.config.get('auth.redirectUrl', '/');
+
+    res.redirect(redirect)
   }
 )
 
