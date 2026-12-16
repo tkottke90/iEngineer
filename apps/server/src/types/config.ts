@@ -25,12 +25,24 @@ export const ApiConfig = z.object({
   host: '127.0.0.1'
 })
 
+/**
+ * Where the app lives, for the redirects after sign-in, a failed sign-in and logout (Docs/Specs/auth-redirects.md): an
+ * http(s) URL with no query or fragment; a path is allowed.
+ */
+export const AppUrlSchema = z.url().refine((v) => {
+  // zod runs a refine even after the url check failed, so the value may not parse.
+  if (!URL.canParse(v)) return false;
+  const u = new URL(v);
+  return (u.protocol === 'http:' || u.protocol === 'https:') && !u.search && !u.hash;
+}, 'redirectUrl must be an http(s) URL with no query or fragment');
+
 export const AuthConfigSchema = z.object({
   open_id_config: z.url().optional(),
   client: z.string().optional(),
   secret: z.string().optional(),
   callbackUrl: z.url(),
-  redirectUrl: z.url().optional()
+  /** The app's address, where the browser goes after signing in or out; else api.publicUrl. */
+  redirectUrl: AppUrlSchema.optional()
 }).default({
   client: '',
   secret: '',

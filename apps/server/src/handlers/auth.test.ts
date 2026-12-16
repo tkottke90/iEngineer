@@ -2,7 +2,8 @@ import type { NextFunction, Request, Response } from 'express';
 import { assert, restore, stub, type SinonStub } from 'sinon';
 import { TestTypes } from '../../test/helpers/test-types.js';
 import type { UserDTO } from '../dto/users.dto.js';
-import { createLogoutHandler } from './auth.js';
+import { createLogoutHandler, createSignInCallback } from './auth.js';
+import { ApiConfig, AuthConfigSchema } from '../types/config.js';
 
 const USER = { id: 7, sub: 'user-sub', displayName: 'Jane Racer' } as unknown as UserDTO;
 
@@ -64,5 +65,56 @@ describe('createLogoutHandler', () => {
     assert.notCalled(identifyUser);
     assert.notCalled(disconnectUser);
     assert.calledOnce(res.redirect);
+  });
+});
+
+describe('createSignInCallback', () => {
+  let authenticate: SinonStub;
+  let res: Response & { redirect: SinonStub };
+  const next = stub() as unknown as NextFunction;
+
+  const requestWith = (auth: Record<string, unknown> = {}) =>
+    ({
+      app: {
+        config: {
+          getSection: (name: string) =>
+            name === 'auth'
+              ? AuthConfigSchema.parse({ callbackUrl: 'http://localhost:3000/api/v1/auth/code', ...auth })
+              : ApiConfig.parse(undefined),
+        },
+      },
+    }) as unknown as Request;
+
+  beforeEach(() => {
+    authenticate = stub().returns((_req: Request, _res: Response, done: NextFunction) => done());
+    res = { redirect: stub() } as unknown as Response & { redirect: SinonStub };
+  });
+
+  afterEach(() => {
+    restore();
+  });
+
+  it(`should send a failed sign-in to the app with ?login=failed ${TestTypes.ORCHESTRATION}`, () => {
+    const [finish] = createSignInCallback({ authenticate });
+
+    finish(requestWith({ redirectUrl: 'http://localhost:5173' }), res, next);
+
+    assert.calledOnceWithExactly(authenticate, { session: false, failureRedirect: 'http://localhost:5173/?login=failed' });
+  });
+
+  it(`should send the browser to the app after signing in ${TestTypes.ORCHESTRATION}`, () => {
+    const [, done] = createSignInCallback({ authenticate });
+
+    done(requestWith({ redirectUrl: 'http://localhost:5173' }), res, next);
+
+    assert.calledOnceWithExactly(res.redirect, 'http://localhost:5173');
+  });
+
+  it(`should send the browser to / without an app URL ${TestTypes.ORCHESTRATION}`, () => {
+    const [, done] = createSignInCallback({ authenticate });
+
+    done(requestWith(), res, next);
+
+    assert.calledOnceWithExactly(res.redirect, '/');
   });
 });

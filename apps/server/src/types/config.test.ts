@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { ApiConfig, PipelineConfigSchema, PublicUrlSchema } from './config.js';
+import { ApiConfig, AppUrlSchema, PipelineConfigSchema, PublicUrlSchema } from './config.js';
 import { TestTypes } from '../../test/helpers/test-types.js';
 
 describe('PipelineConfigSchema', () => {
@@ -82,4 +82,18 @@ describe('ApiConfig', () => {
       'https://x.example',
     );
   });
+});
+
+describe('AppUrlSchema', () => {
+  for (const good of ['http://localhost:5173', 'https://x.example', 'https://x.example/app']) {
+    it(`should accept ${good} ${TestTypes.UNIT}`, () => {
+      expect(AppUrlSchema.parse(good)).to.equal(good);
+    });
+  }
+
+  for (const bad of ['https://x.example/?q=1', 'https://x.example/#top', 'ftp://x.example', 'localhost:5173']) {
+    it(`should refuse ${bad} ${TestTypes.UNIT}`, () => {
+      expect(AppUrlSchema.safeParse(bad).success).to.equal(false);
+    });
+  }
 });

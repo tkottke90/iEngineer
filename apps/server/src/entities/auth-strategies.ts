@@ -12,6 +12,7 @@ import passport from 'passport';
 import { Strategy as CookieStrategy } from 'passport-cookie';
 import type { UserDao } from '../dao/users.dao.js';
 import { displayNameOf, toUserDTO, UserClaimsSchema, type UserDTO } from '../dto/users.dto.js';
+import { postLogoutUrlFor } from '../config.js';
 import { AuthConfigSchema } from '../types/config.js';
 import type { SocketAuthenticator } from './websocket-server.js';
 
@@ -130,7 +131,7 @@ export async function setupAuth(app: Application) {
   activeAuth = {
     oidcConfig,
     cookieOptions,
-    postLogoutRedirectUrl: new URL('/', config.callbackUrl).href,
+    postLogoutRedirectUrl: postLogoutUrlFor(app.config),
     logger: app.logger
   };
 

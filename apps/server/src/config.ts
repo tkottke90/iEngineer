@@ -1,6 +1,6 @@
 import { loadConfig, type ConfigManager } from '@tkottke90/config-manager';
 import { config as loadEnv } from 'dotenv';
-import ConfigSchema, { ApiConfig } from './types/config.js';
+import ConfigSchema, { ApiConfig, AuthConfigSchema } from './types/config.js';
 
 export const APP_NAME = 'iEngineer-Server';
 
@@ -18,4 +18,25 @@ export function loadServerConfig(): ConfigManager {
 /** The configured public origin (`api.publicUrl`), or null when the browser's address is used. */
 export function publicUrlOf(config: Pick<ConfigManager, 'getSection'>): string | null {
   return config.getSection('api', ApiConfig).publicUrl ?? null;
+}
+
+type Config = Pick<ConfigManager, 'getSection'>;
+
+/** The app's address (Docs/Specs/auth-redirects.md): auth.redirectUrl, else api.publicUrl, else null. */
+export function appUrlOf(config: Config): string | null {
+  return config.getSection('auth', AuthConfigSchema).redirectUrl ?? publicUrlOf(config);
+}
+
+/** Where a failed sign-in goes: the app with `?login=failed`, which the dev page gate lets through. */
+export function loginFailedUrl(config: Config): string {
+  const app = appUrlOf(config);
+  if (!app) return '/?login=failed';
+  const url = new URL(app);
+  url.searchParams.set('login', 'failed');
+  return url.href;
+}
+
+/** Where logging out ends: the app, else the root of the callback's host. */
+export function postLogoutUrlFor(config: Config): string {
+  return appUrlOf(config) ?? new URL('/', config.getSection('auth', AuthConfigSchema).callbackUrl).href;
 }

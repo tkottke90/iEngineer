@@ -1,4 +1,4 @@
-import { Response, Router, Request, NextFunction } from "express";
+import { Response, Router, Request, NextFunction, type RequestHandler } from "express";
 import passport from "passport";
 import {
   COOKIE_STRATEGY_NAME,
@@ -7,6 +7,7 @@ import {
   OIDC_STRATEGY_NAME
 } from "../entities/auth-strategies.js";
 import type { UserDTO } from "../dto/users.dto.js";
+import { appUrlOf, loginFailedUrl } from "../config.js";
 
 /** The request's user from the cookie strategy, or undefined; never fails the request. */
 function identifyUser(req: Request, res: Response, next: NextFunction): Promise<UserDTO | undefined> {
@@ -49,13 +50,26 @@ AuthRouter.get('/login', passport.authenticate(OIDC_STRATEGY_NAME, { session: fa
 
 AuthRouter.get('/logout', createLogoutHandler());
 
-AuthRouter.get(
-  '/code',
-  passport.authenticate(OIDC_STRATEGY_NAME, { session: false, failureRedirect: '/?login=failed' }),
-  function(req: Request, res: Response) {
-    res.redirect('/')
-  }
-)
+export interface SignInCallbackDeps {
+  authenticate: (options: { session: false; failureRedirect: string }) => RequestHandler;
+}
+
+/**
+ * The OIDC callback: finishes the sign-in, then sends the browser to the app (Docs/Specs/auth-redirects.md). The
+ * redirects resolve against the app's address rather than the callback's, so a dev API at :3000 sends the browser
+ * back to the Vite app.
+ */
+export function createSignInCallback(
+  deps: SignInCallbackDeps = { authenticate: (options) => passport.authenticate(OIDC_STRATEGY_NAME, options) }
+): [RequestHandler, RequestHandler] {
+  return [
+    (req, res, next) =>
+      deps.authenticate({ session: false, failureRedirect: loginFailedUrl(req.app.config) })(req, res, next),
+    (req, res) => res.redirect(appUrlOf(req.app.config) ?? '/')
+  ];
+}
+
+AuthRouter.get('/code', ...createSignInCallback());
 
 // passport responds 401 itself when there is no valid session.
 AuthRouter.get(
