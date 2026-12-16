@@ -27,17 +27,17 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - **Pit stop**: the car's time in the pits, from pit entry to pit exit. It is **ordinary** (no driver change), a **driver change**, or a **repair**.
 - **Repair threshold**: the stop duration above which a stop counts as a repair. Below it, a stop is a pit stop. The default is 3 minutes.
 - **Repair time remaining**: the repair time, mandatory or optional, that the game reports while the car is being repaired.
-- **Availability**: when a member can drive or spot. It is **hard** (cannot) or **soft** (prefers not).
+- **Availability**: when a member can drive or spot in one schedule. It is **hard** (cannot) or **soft** (prefers not). It belongs to that schedule (R3, SU10).
 - **Preference**: how a member would like to drive, from a fixed set (section 6). Preferences are always soft.
 - **Rule**: a team limit chosen from a fixed catalogue, with an on/off switch and a value (section 5).
 - **Claim**: a member's name set on the driver position or the spotter position of one slot during signup (section 7). Any invited driver can set any driver's name there.
-- **Schedule status**: Draft, Signup open or Final.
+- **Schedule status**: Draft, Signup open or Final. A label that says where the schedule stands. It never gates editing (P10).
 
 ## 3. Roster
 
 - R1. The system must hold a roster of team members, each identified by iRacing ID.
 - R2. Each member must be able to be linked to a Discord identity.
-- R3. A member's hard and soft availability windows must be recordable and editable at any time, including during the race.
+- R3. A member's hard and soft availability must be recordable and editable at any time, including during the race, separately for each schedule they have joined. Availability is not saved across schedules, and is not carried over when a schedule is copied.
 - R4. Availability must apply to both driving and spotting.
 - R5. Each member must be able to set their own alert lead time, in the same place they set their availability. The default is 10 minutes.
 - R6. Each member signs in with their own account (section 18). An account belongs to exactly one roster member. Accounts and sign-in are provided by the hub's authentication, which is specified separately.
@@ -52,7 +52,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - P6. A spotter must never be the driver of the same slot. No other spotter rule is enforced.
 - P7. A slot's spotter position may be empty.
 - P9. Every schedule has a status: Draft, Signup open or Final. Only the owner can change it.
-- P10. Status controls signup only (section 7). It never locks editing. In every status, any invited driver can edit slot assignments.
+- P10. Status never locks or gates editing. In every status, any invited driver can set names on positions (section 7) and edit slot assignments. Status is shown to the team, on the schedule page and in the schedule list.
 - P8. Fairness must be measured in laps. The system must convert planned time to laps using the planned lap time. For planning, the projected lap total is the race duration divided by the planned lap time.
 
 ## 5. Rules
@@ -85,16 +85,16 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 ## 7. Signup
 
 - SU0. The spotter position is a planning aid. It lets the team see ahead of time who is committed and when they are expected to be available. It is not official, and a slot has at most one spotter.
-- SU1. While a schedule's status is Signup open, any invited driver can set a name on the driver position and the spotter position of any slot, with one tap per position. The two positions are set separately. A driver can set their own name or another driver's.
+- SU1. In every status, any invited driver can set a name on the driver position and the spotter position of any slot, with one tap per position. The two positions are set separately. A driver can set their own name or another driver's.
 - SU2. A position holds one name. Setting a different name replaces the earlier one, and the last change wins. The system must show the member that they are replacing someone, and the replaced name stays in the record (SU9).
 - SU3. A member must be able to clear a position by tapping the name that is set. Any invited driver can clear any position (Z2). The change is recorded with who made it and when.
 - SU4. A claim that breaks a member's hard availability or an enabled rule is accepted, and shows a warning (G5).
 - SU5. While claiming, the system must show the member their running totals: slots claimed, and projected laps against the fair share.
 - SU6. The system must show which positions are still open.
-- SU7. A position with a name set during signup is pinned (A2). Generation and suggestions never change it.
-- SU8. Moving the status to Final ends signup. Existing claims stay in the plan, and the plan can still be edited.
+- SU7. A name set during signup is a commitment, not a pin. Generation never changes it (G9, G10). During the race, a suggestion may propose changing a named position only when that resolves a conflict (A12). It must list each such position, and it never changes a pinned slot (A2).
+- SU8. Moving the status to Final tells the team that signup is finished. It changes nothing else: names already set stay, and the plan can still be edited.
 - SU9. Every change to a position, whether set, replaced or cleared, is recorded as a snapshot entry with who made it and when (S1, S2).
-- SU10. Each member sets their own availability for the schedule, hour by hour from the race start, as open, soft or hard. The signup list must mark every position whose name conflicts with that member's availability.
+- SU10. Each member sets their own availability for the schedule, hour by hour from the race start, as open, soft or hard (R3). The signup list must mark every position whose name conflicts with that member's availability.
 - SU11. A member acts as the signed-in account, and the signup page offers no way to switch to another member. Their own availability and preferences are always the signed-in member's. Setting another driver's signup position is still allowed (Z2).
 - SU12. Each schedule has a stable link that opens it directly, in any status. The schedule page must show the link with a control that copies it. The link is how the owner invites drivers (SU16).
 - SU13. A person who opens the link must sign in (Z1). Once signed in, they join the schedule as an invited driver. A signed-in person who has not opened the link is not invited and cannot see the schedule.
@@ -165,7 +165,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 ## 13. Re-planning
 
 - A1. The system must let the team change the remaining plan at any time during the race. Slots already completed or in progress are locked.
-- A2. The user must be able to pin any future slot so that generation and suggestions leave it alone.
+- A2. The user must be able to pin any future slot. A pinned slot is never changed by generation or by suggestions.
 - A3. The system must suggest several ways to adjust the remaining plan after a departure from it, such as a crash or an extended stop. Each suggestion states its effect on availability and on the fair share.
 - A4. Availability must win over the clock when suggesting changes. The clock times are for planning, and are not a thing to be protected.
 - A5. The system must show the effect of any manual change on every later slot before it is applied.
@@ -175,7 +175,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - A9. The race end is fixed. When the forecast shifts later, the final slot is shortened or dropped. When it shifts earlier, an extra slot is added at the end with no driver. Any end-of-race slack in the plan is used up before laps are lost, and the system must say so when it states the laps lost.
 - A10. Each suggestion (A3) must state: the new start of every later slot; any slot added, shortened or dropped; any position left without a driver; each availability conflict and rule break it causes; and the change to projected team laps and to the fair share. The fair share must be recomputed from the new projected team laps (T4).
 - A11. The suggestions must include at least: keep the current driver in the car after the repair; and change driver in the garage. When the current driver's turn was already due to end with a driver change, the system must offer to use the repair for that change.
-- A12. The suggestions must also include one that resolves the conflicts the others cause where it can, by changing other positions. Positions it changes are listed. The suggestion that results from doing nothing is shown as the default and the other suggestions are marked as such.
+- A12. The suggestions must also include one that resolves the conflicts the others cause where it can, by changing other positions. Positions it changes are listed. It may change a named position only to resolve a conflict, and never a pinned slot (SU7). The suggestion that results from doing nothing is shown as the default and the other suggestions are marked as such.
 - A13. The user must be able to preview any suggestion before applying it. The preview must update the plan-and-forecast view, the projected laps per driver and the warnings (A5). Nothing changes until a suggestion is applied.
 - A14. Applying a suggestion is recorded as a snapshot with who applied it and when, and can be undone (S1 to S3).
 - A15. When the system marks the schedule off plan, it must alert the team that suggestions are ready, and must alert any driver whose start time moves (N5).
@@ -184,7 +184,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 ## 14. Snapshots and undo
 
 - S1. The system must record a snapshot of the plan on every change, including changes to rules, preferences, claims and releases.
-- S2. Each snapshot must say who changed it and when. Identity is a name chosen by the user on their device.
+- S2. Each snapshot must say who changed it and when. Identity is the signed-in account (Z3).
 - S3. Any member must be able to undo a change and restore an earlier snapshot.
 - S4. Undo and restore apply to the plan and to manual corrections only. They never alter turns already completed.
 - S5. When two people edit at once, the later save wins. The earlier user must be able to see that it was overwritten and undo it.
