@@ -58,7 +58,7 @@ export function OverlayEditorPage() {
         </p>
       )}
       {status === 'ready' && (
-        <div class="flex flex-col gap-4 lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[18rem_1fr] lg:gap-6">
+        <div class="flex flex-col gap-4 lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-6">
           <div class="flex flex-col gap-4 lg:min-h-0">
             <div class="ht-plate flex min-h-0 flex-col lg:flex-1 lg:overflow-y-auto">
               <FilesPanel editor={editor} handle={handle} onOpen={() => (view.value = 'editor')} />
@@ -67,8 +67,9 @@ export function OverlayEditorPage() {
               <SettingsPanel editor={editor} />
             </div>
           </div>
-          {/* Below lg the editor comes first: it is what the page is for. */}
-          <div class="ht-plate order-first flex h-[60dvh] min-h-0 flex-col lg:order-none lg:h-auto">
+          {/* Below lg the editor comes first: it is what the page is for. min-w-0: a long line scrolls inside the
+              editor instead of widening the panel past the window. */}
+          <div class="ht-plate order-first flex h-[60dvh] min-h-0 min-w-0 flex-col lg:order-none lg:h-auto">
             <EditorPanel editor={editor} view={view} handle={handle} onSave={() => void save.run()} />
           </div>
         </div>
