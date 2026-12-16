@@ -8,12 +8,13 @@ import { OverlayEditor } from '@/models/overlay-editor.model';
 import type { DataSource } from '@/services/overlays.service';
 import { ENTRY } from '../overlays.utils';
 import { StreamControlLayout } from '../stream-control';
-import { EditorPanel, readSource, readView, type PanelView } from './editor-panel';
+import { EditorPanel, readSource, readView, type PanelView, type PendingInsert } from './editor-panel';
 import { FieldsPanel } from './fields-panel';
 import { MetricsPanel } from './metrics-panel';
 import { FilesPanel } from './files-panel';
 import { SettingsPanel } from './settings-panel';
 import { readSideTab, SideTabs, type SideTab } from './side-tabs';
+import { UtilityPanel } from './utility-panel';
 import { useOverlayData } from './use-overlay-data';
 import { useLeaveGuard } from './use-leave-guard';
 import { useSave, type SaveAction } from './use-save';
@@ -30,16 +31,19 @@ export function OverlayEditorPage() {
   const view = useSignal<PanelView>(readView());
   const source = useSignal<DataSource>(readSource());
   const sideTab = useSignal<SideTab>(readSideTab());
-  const pendingInsert = useSignal<string | null>(null);
-  const referencesShown = useComputed(() => editor.status.value === 'ready' && sideTab.value !== 'files');
+  const pendingInsert = useSignal<PendingInsert | null>(null);
+  const referencesShown = useComputed(
+    () => editor.status.value === 'ready' && (sideTab.value === 'fields' || sideTab.value === 'metrics'),
+  );
   const overlayData = useOverlayData(source, referencesShown);
 
-  /** A snippet from Fields or Metrics: into the open text file (the entry when none), at the cursor, in the editor. */
-  const insert = (text: string) => {
+  /** A Fields or Metrics snippet, or a Utility entry: into the open text file (the entry when none), at the cursor, in the editor. */
+  const queueInsert = (next: PendingInsert) => {
     if (!editor.file(editor.active.peek())?.text) editor.open(ENTRY);
     view.value = 'editor';
-    pendingInsert.value = text;
+    pendingInsert.value = next;
   };
+  const insert = (text: string) => queueInsert({ kind: 'text', text });
 
   useEffect(() => {
     void editor.load();
@@ -85,6 +89,7 @@ export function OverlayEditorPage() {
                   files: <FilesPanel editor={editor} handle={handle} onOpen={() => (view.value = 'editor')} />,
                   fields: <FieldsPanel data={overlayData.data} state={overlayData.state} onInsert={insert} />,
                   metrics: <MetricsPanel data={overlayData.data} onInsert={insert} />,
+                  utility: <UtilityPanel onInsert={(entry) => queueInsert({ kind: 'template', entry })} />,
                 }}
               />
             </div>

@@ -5,6 +5,7 @@ import { CodeEditor, type EditorHandle } from '@/components/code-editor/code-edi
 import type { OverlayEditor } from '@/models/overlay-editor.model';
 import type { DataSource } from '@/services/overlays.service';
 import { cn } from '@/utilities/cn';
+import type { OverlayUtility } from '@iracing-engineer/types';
 import { sizeText } from '../overlays.utils';
 import { fitScale, type Box } from './fit';
 import { usePreview } from './use-preview';
@@ -35,12 +36,19 @@ export const readView = (): PanelView => read(VIEW_KEY, ['editor', 'preview'] as
 /** Live or sample data, for the preview and the Fields and Metrics tabs alike. */
 export const readSource = (): DataSource => read(SOURCE_KEY, ['live', 'sample'] as const, 'live');
 
+export type PendingInsert = { kind: 'text'; text: string } | { kind: 'template'; entry: OverlayUtility };
+
+function apply(h: EditorHandle, p: PendingInsert): void {
+  if (p.kind === 'text') h.insert(p.text);
+  else h.insertTemplate((inTag) => (inTag && p.entry.inTag) || p.entry.outside);
+}
+
 interface EditorPanelProps {
   editor: OverlayEditor;
   view: Signal<PanelView>;
   source: Signal<DataSource>;
-  /** A snippet from the Fields or Metrics tab, inserted at the cursor once the editor shows. */
-  pendingInsert: Signal<string | null>;
+  /** A snippet from Fields or Metrics, or a Utility entry, inserted at the cursor once the editor shows. */
+  pendingInsert: Signal<PendingInsert | null>;
   handle: { current: EditorHandle | null };
   onSave: () => void;
 }
@@ -79,7 +87,7 @@ export function EditorPanel({ editor, view, source, pendingInsert, handle, onSav
     }
     if (queued !== null) {
       pendingInsert.value = null;
-      handle.current.insert(queued);
+      apply(handle.current, queued);
     }
   });
 
@@ -133,10 +141,10 @@ export function EditorPanel({ editor, view, source, pendingInsert, handle, onSav
                 pendingJump.current = null;
                 h.jump(target.line, target.column);
               }
-              const text = pendingInsert.peek();
-              if (h && text !== null && view.peek() === 'editor') {
+              const next = pendingInsert.peek();
+              if (h && next !== null && view.peek() === 'editor') {
                 pendingInsert.value = null;
-                h.insert(text);
+                apply(h, next);
               }
             }}
           />

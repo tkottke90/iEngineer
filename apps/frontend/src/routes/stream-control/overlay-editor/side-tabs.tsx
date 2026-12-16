@@ -3,12 +3,13 @@ import type { ComponentChildren } from 'preact';
 import { useRef } from 'preact/hooks';
 import { cn } from '@/utilities/cn';
 
-export type SideTab = 'files' | 'fields' | 'metrics';
+export type SideTab = 'files' | 'fields' | 'metrics' | 'utility';
 
 const TABS: { tab: SideTab; label: string }[] = [
   { tab: 'files', label: 'Files' },
   { tab: 'fields', label: 'Fields' },
   { tab: 'metrics', label: 'Metrics' },
+  { tab: 'utility', label: 'Utility' },
 ];
 
 const KEY = 'iengineer.overlayEditor.sideTab';
@@ -30,7 +31,7 @@ function remember(tab: SideTab): void {
   }
 }
 
-/** Files, Fields and Metrics as tabs (arrow keys move between them), the choice remembered. */
+/** Files, Fields, Metrics and Utility as tabs (arrow keys move between them), the choice remembered. */
 export function SideTabs({ tab, panels }: { tab: Signal<SideTab>; panels: Record<SideTab, ComponentChildren> }) {
   const buttons = useRef<Partial<Record<SideTab, HTMLButtonElement | null>>>({});
   const choose = (next: SideTab, focus = false) => {
