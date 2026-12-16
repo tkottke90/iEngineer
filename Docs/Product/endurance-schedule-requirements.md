@@ -29,7 +29,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - **Repair time remaining**: the repair time, mandatory or optional, that the game reports while the car is being repaired.
 - **Availability**: when a member can drive or spot in one schedule. It is **hard** (cannot) or **soft** (prefers not). It belongs to that schedule (R3, SU10).
 - **Preference**: how a member would like to drive, from a fixed set (section 6). Preferences are always soft.
-- **Rule**: a team limit chosen from a fixed catalogue, with an on/off switch and a value (section 5).
+- **Rule**: a schedule limit chosen from a fixed catalogue, with one value (section 5). A rule set to its default value is off. An **enabled rule** is one set above its default.
 - **Claim**: a member's name set on the driver position or the spotter position of one slot during signup (section 7). Any invited driver can set any driver's name there.
 - **Schedule status**: Draft, Signup open or Final. A label that says where the schedule stands. It never gates editing (P10).
 
@@ -57,18 +57,18 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 
 ## 5. Rules
 
-- RL1. The system must provide a fixed catalogue of rule types. Teams can switch each rule on or off and set its value. They cannot add new rule types or write their own expressions.
+- RL1. The system must provide a fixed catalogue of rule types. The owner sets each rule's value. A rule at its default value is off, so there is no separate switch. Teams cannot add new rule types or write their own expressions.
 - RL2. The catalogue is:
-  - maximum consecutive time in the car (default: unlimited);
-  - minimum rest between a driver's turns (default: zero);
+  - maximum stints in a row for a driver (default: unlimited);
+  - minimum rest between a driver's turns, in hours (default: zero);
   - minimum stints per driver (default: none);
-  - a spotter is never the driver of the same slot (always on, cannot be switched off).
-- RL3. A rule applies to the whole team. The team can set a different value for one driver.
+  - a spotter is never the driver of the same slot (always on, has no value).
+- RL3. A rule applies to every driver in the schedule. There are no per-driver values in the first version.
 - RL4. Every rule must have a plain-language description of what it does and how the system checks it. The description appears wherever the rule appears.
 - RL5. A broken rule only warns (G5). The warning must name the rule and link to it. Generation respects enabled rules where it can (G3).
-- RL6. Any invited driver must be able to view the rules, their values and which ones are on.
+- RL6. Any invited driver must be able to view the rules, their values and which ones are enabled.
 - RL7. When a member views a rule, the system must show which slots currently break it, with the member's own slots highlighted.
-- RL8. Only the owner can change a rule's switch or value. Each change is recorded with who made it and when (S1, S2).
+- RL8. Only the owner can change a rule's value. Each change is recorded with who made it and when (S1, S2).
 
 ## 6. Preferences
 
