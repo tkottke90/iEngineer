@@ -155,9 +155,9 @@ On the editor's sub-header and on every overlay card:
 
 ### Reset URL
 
-- In the editor's Settings, below the fieldset, so a viewer has it too, an OBS URL block: `Your URL for OBS. Resetting it stops the OBS sources that use it.` and a Reset URL button.
-- The button asks `Reset the URL? OBS sources using the current URL stop showing the overlay.` (Reset / Cancel), then calls `POST …/url/reset`.
-- On success: `New URL ready. Copy it into OBS.` On failure: the error.
+- In the editor's sub-header, after Copy URL, for the owner and viewers alike. Its title reads `Your URL for OBS. Resetting it stops the OBS sources that use it.` (Moved from Settings after the first release.)
+- The button asks `Reset the URL? OBS sources using the current URL stop showing the overlay. Copy the new one into OBS.` (Reset / Cancel), then calls `POST …/url/reset`.
+- On success the button reads `URL reset` for 2 s, titled `New URL ready. Copy it into OBS.`; on failure the dialog stays open with the error.
 
 ### Routes
 

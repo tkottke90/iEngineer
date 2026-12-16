@@ -72,38 +72,46 @@ export function CopyUrlButton({ copy, class: className = KEY }: { copy: CopyOver
   );
 }
 
-/** The overlay's OBS URL (masked) and Copy URL in the sub-header; the URL hides below md. */
-export function ObsUrl({ path }: { path: string }) {
+const SUB_HEADER_KEY = 'ht-navkey shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50';
+
+/** The overlay's OBS URL (masked), Copy URL and Reset URL in the sub-header; the URL hides below md. */
+export function ObsUrl({ path, reset }: { path: string; reset?: (path: string) => Promise<string> }) {
   const copy = useCopyOverlayUrl(path);
   const masked = maskedOverlayUrl(path);
 
   return (
-    <span class="flex min-w-0 items-center gap-3">
+    <span class="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
       <LabelledValue label="OBS URL" title={masked} class="hidden max-w-[36ch] md:flex">
         {masked}
       </LabelledValue>
-      <CopyUrlButton copy={copy} class="ht-navkey shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50" />
+      <CopyUrlButton copy={copy} class={SUB_HEADER_KEY} />
+      <ResetUrlButton path={path} reset={reset} />
     </span>
   );
 }
 
-/** Settings' OBS URL block: Reset URL, for the owner and viewers alike (each resets only their own URL). */
-export function ObsUrlSettings({ path, reset = resetOverlayUrl }: { path: string; reset?: (path: string) => Promise<string> }) {
+/**
+ * Reset URL, for the owner and viewers alike (each resets only their own URL): asks first, then replaces the caller's
+ * key, and reads `URL reset` for 2 s.
+ */
+export function ResetUrlButton({ path, reset = resetOverlayUrl }: { path: string; reset?: (path: string) => Promise<string> }) {
   const confirming = useSignal(false);
   const done = useSignal(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   return (
-    <section aria-label="OBS URL" class="flex flex-col gap-2">
-      <h3 class="m-0 text-xs font-semibold tracking-widest text-text-muted uppercase">OBS URL</h3>
-      <p class="m-0 text-xs text-text-muted">Your URL for OBS. Resetting it stops the OBS sources that use it.</p>
-      <button type="button" class={`${KEY} self-start`} onClick={() => (confirming.value = true)}>
-        Reset URL
+    <>
+      <button
+        type="button"
+        class={SUB_HEADER_KEY}
+        title={
+          done.value ? 'New URL ready. Copy it into OBS.' : 'Your URL for OBS. Resetting it stops the OBS sources that use it.'
+        }
+        onClick={() => (confirming.value = true)}
+      >
+        {done.value ? 'URL reset' : 'Reset URL'}
       </button>
-      {done.value && (
-        <p role="status" class="m-0 text-xs text-text">
-          New URL ready. Copy it into OBS.
-        </p>
-      )}
       {confirming.value && (
         <ConfirmDialog
           title="Reset the URL?"
@@ -113,17 +121,21 @@ export function ObsUrlSettings({ path, reset = resetOverlayUrl }: { path: string
           onConfirm={async () => {
             const outcome = await attempt(() => reset(path));
             if (outcome.ok) {
+              clearTimeout(timer.current);
               batch(() => {
                 done.value = true;
                 confirming.value = false;
               });
+              timer.current = setTimeout(() => {
+                done.value = false;
+              }, 2_000);
             }
             return outcome;
           }}
         >
-          OBS sources using the current URL stop showing the overlay.
+          OBS sources using the current URL stop showing the overlay. Copy the new one into OBS.
         </ConfirmDialog>
       )}
-    </section>
+    </>
   );
 }

@@ -34,7 +34,7 @@ export function StreamControlLayout({ page, title, actions, fill, children }: St
         ))}
       </nav>
       {title}
-      <span class="ml-auto flex items-center gap-4">{actions}</span>
+      <span class="ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-2">{actions}</span>
     </div>
   );
 

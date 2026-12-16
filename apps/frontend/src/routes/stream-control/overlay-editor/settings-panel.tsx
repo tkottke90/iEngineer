@@ -2,7 +2,6 @@ import { useComputed } from '@preact/signals';
 import { INPUT } from '@/components/camera/camera-controls';
 import { draftOf, settingsProblem, type OverlayEditor, type SettingsDraft } from '@/models/overlay-editor.model';
 import { Dot, Setting } from '../bundle-editor/setting';
-import { ObsUrlSettings } from './obs-url';
 
 /** An overlay's settings, drafts until Save (Docs/Specs/stream-control-overlay-editor.md §4). */
 export function SettingsPanel({ editor }: { editor: OverlayEditor }) {
@@ -75,8 +74,6 @@ export function SettingsPanel({ editor }: { editor: OverlayEditor }) {
           {problem}
         </p>
       )}
-      {/* Outside the fieldset: a viewer resets their own URL too. */}
-      <ObsUrlSettings path={meta.path} />
     </section>
   );
 }

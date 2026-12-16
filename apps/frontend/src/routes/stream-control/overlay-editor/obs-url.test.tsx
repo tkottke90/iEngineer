@@ -11,7 +11,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('@/services/overlays.service', async (original) => ({ ...(await original<object>()), ...api }));
 
-const { ObsUrl, ObsUrlSettings } = await import('./obs-url');
+const { ObsUrl } = await import('./obs-url');
 
 const PATH = '0123456789abcdef/board';
 const KEYED = `/o/${PATH}/${'K'.repeat(22)}/`;
@@ -49,6 +49,10 @@ describe('ObsUrl', () => {
 
   it('asks for no URL until Copy URL is pressed', () => {
     expect(api.getOverlayUrl).not.toHaveBeenCalled();
+  });
+
+  it('puts Reset URL after Copy URL', () => {
+    expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Copy URL', 'Reset URL']);
   });
 
   it('hides the URL below md, leaving the button', () => {
@@ -94,26 +98,27 @@ describe('ObsUrl', () => {
   });
 });
 
-describe('ObsUrlSettings', () => {
+describe('Reset URL', () => {
   let host: HTMLDivElement;
 
   beforeEach(() => {
     host = document.createElement('div');
     document.body.append(host);
     api.resetOverlayUrl.mockReset().mockResolvedValue(KEYED);
-    act(() => render(<ObsUrlSettings path={PATH} />, host));
+    act(() => render(<ObsUrl path={PATH} />, host));
   });
 
   afterEach(() => {
     render(null, host);
     host.remove();
+    vi.useRealTimers();
   });
 
   const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === text)!;
   const settle = () => act(async () => await new Promise((r) => setTimeout(r, 0)));
 
-  it('explains what resetting does', () => {
-    expect(host.textContent).toContain('Your URL for OBS. Resetting it stops the OBS sources that use it.');
+  it('explains what resetting does in its title', () => {
+    expect(button('Reset URL').title).toBe('Your URL for OBS. Resetting it stops the OBS sources that use it.');
   });
 
   it('asks before resetting, and resets nothing on Cancel', async () => {
@@ -129,8 +134,22 @@ describe('ObsUrlSettings', () => {
     await act(async () => button('Reset').click());
     await settle();
     expect(api.resetOverlayUrl).toHaveBeenCalledWith(PATH);
-    expect(host.querySelector('[role="status"]')?.textContent).toBe('New URL ready. Copy it into OBS.');
     expect(host.querySelector('dialog')).toBeNull();
+    expect(button('URL reset').title).toBe('New URL ready. Copy it into OBS.');
+  });
+
+  it('reads Reset URL again after 2 s', async () => {
+    vi.useFakeTimers();
+    act(() => button('Reset URL').click());
+    await act(async () => button('Reset').click());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(button('URL reset')).toBeDefined();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    expect(button('Reset URL')).toBeDefined();
   });
 
   it('keeps the dialog open with the error when the reset fails', async () => {
