@@ -1,6 +1,6 @@
 # Design: Stream Control overlay list
 
-**Status:** Approved 2026-12-15; to be built on `feat/stream-control-overlay-list`.
+**Status:** Implemented 2026-12-15 on `feat/stream-control-overlay-list`, with the results and deviations at the end.
 **Scope:** `apps/frontend` (the Overlays page, its dialogs, a service and a model, `apiFetch`, the dev proxy) and `packages/types` (the overlay list types, moved from `apps/server`). No server behaviour change.
 **Builds on:** `Docs/Specs/stream-control-overview.md` (the shell, project 1 of 3), `Docs/Specs/server-overlays-editor.md` (the `/api/v1/overlays` routes), `Docs/Specs/contracts/overlays.md` (`/o/<slug>/`).
 **Part of:** Stream Control, project 2 of 3. Project 3 is the overlay editor.
@@ -88,3 +88,24 @@ Branch `feat/stream-control-overlay-list`, one commit per step, each green:
 2. The model and the slug helpers.
 3. The cards page, the dialogs, the holding page.
 4. Docs: this spec's status and results.
+
+## Results
+
+The browser check ran against the server's own overlay routes, not a stand-in: a temporary harness mounted `createOverlayEditorRouter`, `createOverlayRouter` and `error_middleware` over an `OverlayService` on a disposable database (`iracing_engineer_overlays_test`, migrated, then dropped). Two things differed from the server: `requireUser` let every request through (the server checks the session with the OIDC provider, which headless Chrome cannot sign in to), and `/api/v1/auth/me` answered with a stand-in user for the Vite auth gate. Vite dev proxied to it; headless Chrome, typing with `Input.insertText`:
+
+- The page opened with the server's seeded `Driver tag`.
+- New overlay: `Fuel Gauge` filled the slug `fuel-gauge`; with 400 × 200, Create landed on `/stream-control/overlays/fuel-gauge` (the holding page, named `Fuel Gauge`).
+- Back on the list: the card read `400 × 200 · No style`, `2 files · updated just now`.
+- Duplicate: prefilled `Fuel Gauge (copy)` / `fuel-gauge-copy`; the copy's card appeared, the dialog closed.
+- Live off: the server's list said `live: false`; the checkbox stayed off.
+- Copy URL (focus emulated; headless Chrome reports the page unfocused, and the Clipboard API refuses then, so the first run showed the fallback's `Copy failed. The URL is …`): the clipboard held `http://127.0.0.1:5317/o/fuel-gauge/`; the button read `Copied`, then `Copy URL` after 2 s. The copied URL with `?source=sample` rendered 200 through the Vite proxy. Without it the harness answered 500, because its data inputs are empty (`telemetry.sessionInfo` undefined); the server supplies them.
+- Delete the copy: the dialog named it, Cancel had the focus; Delete removed the card.
+- No page errors. Screenshots at 1440 and 375 px (cards, the create dialog, the delete dialog).
+
+Tests: frontend 650 (22 for the page, 16 for the model and its errors, 31 for the helpers, 6 for the service, 5 more for `api.ts`); server unit tests and the overlay integration test pass (the known failure "fill in a session's identity from a later session_start" stays).
+
+## Deviations
+
+- Copy URL has a fallback the spec did not name: the Clipboard API exists only in secure contexts, and the app is often opened over plain http on the LAN, so `utilities/clipboard.ts` falls back to an off-screen textarea with `execCommand('copy')`; when both fail, the card shows the URL.
+- `src/test-setup.ts` gives jsdom `HTMLDialogElement.showModal` and `close` (it has neither).
+- The model is a class (`OverlayList`), as the other models are, rather than a factory.
