@@ -6,6 +6,8 @@ export class ApiError extends Error {
     message: string,
     /** The server's error code (`details.code` in its error body), when it sent one. */
     readonly code: string | null = null,
+    /** The server's message (`message` in its error body), worded for the user, when it sent one. */
+    readonly serverMessage: string | null = null,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -53,14 +55,33 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}, deps: Ap
     if (!loginFailed(deps.search())) deps.toLogin();
     throw new UnauthorizedError();
   }
-  if (!response.ok) throw new ApiError(response.status, `${path} answered ${response.status}`, await errorCode(response));
+  if (!response.ok) {
+    const body = await errorBody(response);
+    throw new ApiError(response.status, `${path} answered ${response.status}`, body.code, body.message);
+  }
+  // No content (a DELETE): there is no body to parse.
+  if (response.status === 204) return undefined as T;
 
   return (await response.json()) as T;
 }
 
-/** `details.code` from the server's error body (`{ message, details: { code } }`); null when there is none. */
-async function errorCode(response: Response): Promise<string | null> {
-  const body: unknown = await response.json().catch(() => null);
-  const code = (body as { details?: { code?: unknown } } | null)?.details?.code;
-  return typeof code === 'string' ? code : null;
+/** Sends `body` as JSON with `method` (POST, PUT, PATCH, DELETE), as `apiFetch` does for a GET. */
+export function apiSend<T>(method: string, path: string, body?: unknown, deps: ApiDeps = browser): Promise<T> {
+  return apiFetch<T>(
+    path,
+    {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    },
+    deps,
+  );
+}
+
+/** `details.code` and `message` from the server's error body (`{ message, details: { code } }`), each null when absent. */
+async function errorBody(response: Response): Promise<{ code: string | null; message: string | null }> {
+  const body = (await response.json().catch(() => null)) as { message?: unknown; details?: { code?: unknown } } | null;
+  const code = body?.details?.code;
+  const message = body?.message;
+  return { code: typeof code === 'string' ? code : null, message: typeof message === 'string' ? message : null };
 }

@@ -28,19 +28,9 @@ import {
 
 export type OverlayFile = StoredFile;
 
-export interface OverlayMeta {
-  id: number;
-  slug: string;
-  name: string;
-  width: number | null;
-  height: number | null;
-  pollMs: number;
-  live: boolean;
-  /** The attached shared style, or null. */
-  styleSlug: string | null;
-  createdAt: number;
-  updatedAt: number;
-}
+// Shared with the frontend's overlay list.
+import type { OverlayMeta } from '@iracing-engineer/types';
+export type { OverlayMeta };
 
 export interface OverlayBundle {
   meta: OverlayMeta;

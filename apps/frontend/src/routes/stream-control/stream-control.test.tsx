@@ -3,7 +3,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isCurrent, sections } from '@/sections';
-import { StreamControlLayout, StreamControlRedirect, StreamOverlays } from './stream-control';
+import { StreamControlLayout, StreamControlRedirect } from './stream-control';
 
 const nav = vi.hoisted(() => ({ route: vi.fn() }));
 vi.mock('preact-iso', () => ({ useLocation: () => ({ route: nav.route, path: '/stream-control', query: {} }) }));
@@ -58,12 +58,6 @@ describe('Stream Control', () => {
   it('names the page for screen readers', () => {
     act(() => render(<StreamControlLayout page="overlays" />, host));
     expect(host.querySelector('h1')?.textContent).toBe('Stream Control · Overlays');
-  });
-
-  it('shows a placeholder on Overlays until the list is built', () => {
-    act(() => render(<StreamOverlays />, host));
-    expect(links().find((l) => l.current === 'page')?.text).toBe('Overlays');
-    expect(host.textContent).toContain('Overlays are coming next.');
   });
 
   it("marks the header's Stream entry current on both pages", () => {

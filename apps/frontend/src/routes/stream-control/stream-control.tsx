@@ -48,15 +48,3 @@ export function StreamControlRedirect() {
   useEffect(() => route('/stream-control/overview', true), [route]);
   return null;
 }
-
-/** Until the overlay list is built (the second Stream Control project). */
-export function StreamOverlays() {
-  return (
-    <StreamControlLayout page="overlays">
-      <section class="ht-plate">
-        <h2 class="ht-plate-title">Overlays</h2>
-        <p class="mb-0 text-sm text-text-muted">Overlays are coming next.</p>
-      </section>
-    </StreamControlLayout>
-  );
-}
