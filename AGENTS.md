@@ -55,7 +55,7 @@ Project specifics:
   - the virtual client entry's deps are pre-bundled;
   - HMR runs on its own port (`HUB_HMR_PORT`, default 24678).
 - Overlays (`src/overlays/`, `src/pages/overlays/`):
-  - Serving is cache-first: `/o/*` reads the in-memory `OverlayStore` and race state, never PostgreSQL. Writes go to PostgreSQL first, then update the cache.
+  - Serving is cache-first: `/o/*` reads the in-memory `OverlayStore` and race state, and may read live metric values from Redis. It never reads PostgreSQL. Writes go to PostgreSQL first, then update the cache.
   - Overlay routes live under the fixed `/o/` prefix; `_`-prefixed names are system routes, and slugs and paths can never start with `_`.
   - `overlays/filters.js` is the one filter implementation, imported by the server renderer and served to the browser runtime. Change filters there only.
   - The field catalogue in `packages/types/src/overlay-fields.ts` must match what `context-builder.ts` produces (a unit test checks). After changing it, run `npm run overlays:fields-doc`; CI fails on drift.
@@ -71,7 +71,7 @@ Project specifics:
 - Metrics (`src/metrics/`, design in `Docs/Specs/configurable-metrics.md`):
   - Definitions are declarative JSON, validated against the whitelist in `whitelist.ts` and compiled by `query.ts` to one parameterized SELECT. Never build SQL from user input and never add free-form expressions; a new field is a whitelist edit.
   - Evaluation is on request, on its own small pool (`metrics/pool.ts`, short statement timeout). Keep it off the ingestion path and off the shared pool. No data is `null`, never 0.
-  - Overlays must not call the evaluator per request: `/o/*` stays memory-only. Showing metrics there needs a background evaluator and cache (a separate issue).
+  - Overlays never call the evaluator per request. A background evaluator, triggered by the analysis pipeline, writes each live session's metric values to Redis, and `/o/*` reads them there (`Docs/Notes/data-explorer.notes.md`, Metric Builder).
   - Class is stored per car in `session_cars`, written by `CarTracker` from the session YAML; keep that write path.
   - Match errors with `isMetricError`, never `instanceof`. Built-ins are seeded at startup and are read-only.
 - Session explorer (`src/explorer/`, `src/pages/explorer/`, design in `Docs/Specs/session-explorer.md`):
