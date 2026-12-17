@@ -54,7 +54,6 @@ export function createDashboardApp(): DashboardApp {
   const sessions = {
     clients: new ClientFrames(),
     get: () => context,
-    oldest: () => context,
     list: () => (context.key ? [context] : []),
     onChange: (listener: ChangeListener) => listeners.push(listener),
     onTransition: stub(),

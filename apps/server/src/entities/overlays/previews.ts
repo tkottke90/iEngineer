@@ -22,6 +22,8 @@ export interface PreviewSession {
   style?: { path: string; buffers: Map<string, Buffer> };
   expiresAt: number;
   seq: number;
+  /** The editing user: the preview's live data is their session (Docs/Specs/concurrent-sessions.md §3). */
+  userId: number | null;
 }
 
 export interface PreviewInput {
@@ -32,6 +34,8 @@ export interface PreviewInput {
   buffers: Record<string, string>;
   /** Render with this style and its unsaved files instead of the overlay's own style. */
   style?: { path: string; buffers: Record<string, string> };
+  /** The editing user, whose live session the preview shows. */
+  userId?: number | null;
 }
 
 export const PREVIEW_ID_RE = /^[a-f0-9]{16}$/;
@@ -65,12 +69,20 @@ export class PreviewStore {
     const existing = id && PREVIEW_ID_RE.test(id) ? this.sessions.get(id) : undefined;
     const session: PreviewSession =
       existing && existing.path === input.path
-        ? { ...existing, buffers, style, expiresAt: now + this.ttlMs, seq: existing.seq + 1 }
+        ? {
+            ...existing,
+            buffers,
+            style,
+            userId: input.userId ?? null,
+            expiresAt: now + this.ttlMs,
+            seq: existing.seq + 1,
+          }
         : {
             id: randomBytes(8).toString('hex'),
             path: input.path,
             buffers,
             style,
+            userId: input.userId ?? null,
             expiresAt: now + this.ttlMs,
             seq: 1,
           };
@@ -146,5 +158,6 @@ export function servedFromPreview(
     styleHref: style ? `${base}_style/style.css?v=${session.seq}` : null,
     file: layered(session.buffers, bundle.files, session.seq),
     styleFile: style ? layered(styleBuffers, style.files, session.seq) : () => undefined,
+    userId: session.userId,
   };
 }

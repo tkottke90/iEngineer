@@ -3,7 +3,6 @@ import type { Application } from 'express';
 import { connectionUrl } from './database.js';
 import { OverlayService } from './entities/overlays/overlay-service.js';
 import { DatabaseConfigSchema } from './types/config.js';
-import { NO_RACE, NO_TELEMETRY } from './sessions.js';
 
 // The server's public/ (src/../public or dist/../public), where an operator may put assets/wsu.style.css.
 const PUBLIC_DIR = path.resolve(import.meta.dirname, '..', 'public');
@@ -13,19 +12,23 @@ export function setupOverlays(app: Application) {
   const database = app.config.getSection('database', DatabaseConfigSchema);
 
   app.overlays = new OverlayService(connectionUrl(database), app.logger.createChildLogger('overlays'), {
-    inputs: () => {
-      const context = app.sessions.oldest();
-      return {
-        telemetry: context?.telemetry ?? NO_TELEMETRY,
-        race: context?.race.getSnapshot() ?? NO_RACE,
-        strategy: context?.pipeline.strategy.snapshot() ?? null
-      };
+    inputsFor: (sessionKey) => {
+      const context = app.sessions.get(sessionKey);
+      return context
+        ? {
+            telemetry: context.telemetry,
+            race: context.race.getSnapshot(),
+            strategy: context.pipeline.strategy.snapshot()
+          }
+        : null;
     },
-    sessionKey: () => app.sessions.oldest()?.key ?? null,
-    occupant: (carIdx) => app.sessions.oldest()?.pipeline.cars.occupantId(carIdx) ?? null,
+    liveKeys: () => app.sessions.list().map((context) => context.key as string),
+    playerCar: (sessionKey) => app.sessions.get(sessionKey)?.playerCar() ?? null,
+    occupant: (sessionKey, carIdx) => app.sessions.get(sessionKey)?.pipeline.cars.occupantId(carIdx) ?? null,
+    viewOf: (userId) => app.sessionMembership.liveViewOf(userId),
     staticRoots: [PUBLIC_DIR]
   });
-  app.sessions.onChange((reason) => app.overlays.notify(reason));
+  app.sessions.onChange((reason, context) => app.overlays.notify(reason, context.key));
 
   return app.overlays;
 }

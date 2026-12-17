@@ -141,16 +141,22 @@ function router(
         ready: opts.ready ?? true,
         get: (p: string) => (p === PATH ? b : undefined),
         serve: (p: string, k: string) => (p === PATH && k === KEY ? b : null),
+        keyHolder: (k: string) => (k === KEY ? HOLDER : null),
         getStyle: (p: string | null) => (p === `${OWNER}/team` ? st : undefined),
       }) as never,
     renderer: new OverlayRenderer(),
-    feed: () => (feed ?? undefined) as unknown as OverlayDataFeed | undefined,
+    // The key holder's live session; any other user has none.
+    feedFor: async (userId: number | null) =>
+      (userId === HOLDER ? feed : null) as unknown as OverlayDataFeed | null,
     previews: opts.previews ?? new PreviewStore(),
     exposedMetrics: () => opts.exposed ?? [],
     assets: ASSETS,
     logger,
   }) as unknown as RequestHandler;
 }
+
+/** The user the URL key belongs to. */
+const HOLDER = 7;
 
 const get = (r: RequestHandler, url: string, headers?: Record<string, string>) =>
   callRouterRaw(r, {}, 'GET', url, { headers });
@@ -246,11 +252,10 @@ describe('createOverlayRouter', () => {
       expect(res.body).to.contain('Overlays are loading');
     });
 
-    it(`should answer 503 "Server is starting" when there is no feed ${TestTypes.ORCHESTRATION}`, async () => {
+    it(`should render sample data when the key holder has no live session ${TestTypes.ORCHESTRATION}`, async () => {
       const res = await get(router({ feed: null }), `${BASE}/`);
 
-      expect(res.status).to.equal(503);
-      expect(res.body).to.contain('Server is starting');
+      expect(res.status).to.equal(200);
     });
 
     it(`should answer 500 naming the file when the template fails ${TestTypes.ORCHESTRATION}`, async () => {
@@ -534,10 +539,11 @@ describe('createOverlayRouter', () => {
       expect(JSON.parse(res.body as string).data.metrics).to.deep.equal({});
     });
 
-    it(`should answer 503 when the pipeline has not started ${TestTypes.ORCHESTRATION}`, async () => {
+    it(`should answer sample data when the key holder has no live session ${TestTypes.ORCHESTRATION}`, async () => {
       const res = await get(router({ feed: null }), `${BASE}/_data`);
 
-      expect(res.status).to.equal(503);
+      expect(res.status).to.equal(200);
+      expect(JSON.parse(res.body as string).data.meta).to.include({ sessionActive: true });
     });
   });
 

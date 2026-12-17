@@ -176,7 +176,8 @@ async function preview(req: Request, input: PreviewInput, previewId?: string): P
   const store = storeOf(req);
   const bundle = store.require(input.path);
   const style = input.style ? store.requireStyle(input.style.path) : undefined;
-  const session = req.app.overlays.previews.put(input, previewId);
+  const userId = (req.user as { id?: number } | undefined)?.id ?? null;
+  const session = req.app.overlays.previews.put({ ...input, userId }, previewId);
   let error: RenderErrorInfo | null = null;
   try {
     await req.app.overlays.renderer.render(
@@ -209,8 +210,9 @@ export function createOverlayEditorRouter({ requireUser, upload }: EditorRouterD
   });
 
   // The data overlays render from, for the editor's Fields and Metrics panels. `_` never starts a public id.
-  router.get('/_data', (req, res) => {
-    serveData(req, res, req.app.overlays.feed, () => req.app.overlays.metrics.exposed());
+  router.get('/_data', async (req, res) => {
+    const userId = (req.user as { id?: number } | undefined)?.id ?? null;
+    serveData(req, res, await req.app.overlays.liveFeed(userId), () => req.app.overlays.metrics.exposed());
   });
 
   router.post('/', async (req, res) => {

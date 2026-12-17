@@ -193,6 +193,9 @@ describe('overlay field catalogue', () => {
   });
 });
 
+/** A racing car other than the player's (car 2) in `fullInputs`. */
+const HERO_OTHER = 4;
+
 describe('buildOverlayContext', () => {
   it(`maps drivers, ratings and session context ${TestTypes.UNIT}`, () => {
     const ctx = buildOverlayContext(fullInputs());
@@ -224,6 +227,35 @@ describe('buildOverlayContext', () => {
     });
     expect(ctx.camera.driver?.name).to.equal('Back');
     expect(ctx.camera.groupName).to.equal('TV1');
+  });
+
+  it(`should show the session's player car with its car data when no hero is given ${TestTypes.UNIT}`, () => {
+    const ctx = buildOverlayContext(fullInputs());
+
+    expect(ctx.player?.carIdx).to.equal(2);
+    expect(ctx.telemetry).to.not.equal(null);
+    expect(ctx.fuel).to.not.equal(null);
+  });
+
+  it(`should keep the car data when the hero is the player car ${TestTypes.UNIT}`, () => {
+    const ctx = buildOverlayContext({ ...fullInputs(), heroIdx: 2 });
+
+    expect(ctx.player?.carIdx).to.equal(2);
+    expect(ctx.telemetry).to.not.equal(null);
+  });
+
+  it(`should show another car as the player, without car data ${TestTypes.UNIT}`, () => {
+    const ctx = buildOverlayContext({ ...fullInputs(), heroIdx: HERO_OTHER });
+
+    expect(ctx.player?.carIdx).to.equal(HERO_OTHER);
+    expect(ctx).to.include({ telemetry: null, laps: null, fuel: null });
+    expect(ctx.standings.find((d) => d.carIdx === HERO_OTHER)?.isPlayer).to.equal(true);
+  });
+
+  it(`should show no player for a view without a car ${TestTypes.UNIT}`, () => {
+    const ctx = buildOverlayContext({ ...fullInputs(), heroIdx: null });
+
+    expect(ctx).to.include({ player: null, telemetry: null, laps: null, fuel: null });
   });
 
   it(`orders standings, excludes the pace car and derives intervals ${TestTypes.UNIT}`, () => {

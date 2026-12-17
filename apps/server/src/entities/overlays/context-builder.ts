@@ -24,6 +24,11 @@ export interface OverlayInputs {
   strategy: StrategySnapshot | null;
   /** The overlay metric cache, or absent when metrics are not wired (tests, no session). */
   metrics?: MetricsInput | null;
+  /**
+   * The viewer's car (Docs/Specs/concurrent-sessions.md §3), shown as `player`; left out, the session's player car.
+   * Only the player car has car data: for another car, telemetry, laps and fuel are null.
+   */
+  heroIdx?: number | null;
 }
 
 /** SDK sentinels (0 / negative / empty) → null. */
@@ -43,7 +48,9 @@ export function buildOverlayContext(i: OverlayInputs): OverlayContext {
   const info = t.sessionInfo;
   const live = t.live;
   const sess = t.session;
-  const playerIdx = info?.player_car_idx ?? i.race.session?.playerCarIdx ?? null;
+  const sessionPlayer = info?.player_car_idx ?? i.race.session?.playerCarIdx ?? null;
+  const playerIdx = i.heroIdx === undefined ? sessionPlayer : i.heroIdx;
+  const carData = playerIdx !== null && playerIdx === sessionPlayer;
   const cameraIdx = live?.camCarIdx ?? null;
   const ageMs = t.liveReceivedAt === null ? null : Math.max(0, i.now - t.liveReceivedAt);
 
@@ -109,7 +116,7 @@ export function buildOverlayContext(i: OverlayInputs): OverlayContext {
     },
     standings,
     battles,
-    telemetry: live
+    telemetry: carData && live
       ? {
           speedKph: live.speed !== null ? live.speed * 3.6 : null,
           speedMph: live.speed !== null ? live.speed * 2.236936 : null,
@@ -119,7 +126,7 @@ export function buildOverlayContext(i: OverlayInputs): OverlayContext {
           brakePct: live.brake !== null ? live.brake * 100 : null,
         }
       : null,
-    laps: strategy
+    laps: carData && strategy
       ? {
           last: strategy.lapStats.last,
           best: strategy.lapStats.best,
@@ -128,7 +135,7 @@ export function buildOverlayContext(i: OverlayInputs): OverlayContext {
         }
       : null,
     fuel:
-      strategy || sess
+      carData && (strategy || sess)
         ? {
             level: sess?.fuelLevel ?? null,
             pct: sess?.fuelLevelPct != null ? sess.fuelLevelPct * 100 : null,

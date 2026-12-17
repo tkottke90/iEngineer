@@ -141,7 +141,8 @@ describe('overlay editor routers', () => {
         previews,
         renderer: new OverlayRenderer(),
         metrics: { exposed: () => exposed },
-        feed: { read: () => ({ body: '{"dataVersion":1}', dataVersion: 1 }) },
+        // The signed-in user's live session feed.
+        liveFeed: async () => ({ read: () => ({ body: '{"dataVersion":1}', dataVersion: 1 }) }),
       },
       config: configWith({}),
     };

@@ -85,10 +85,6 @@ describe('SessionRegistry', () => {
     it(`should find the context a client drives ${TestTypes.UNIT}`, () => {
       expect(registry.ofClient('rig-b')).to.equal(made[1].context);
     });
-
-    it(`should give the oldest context ${TestTypes.UNIT}`, () => {
-      expect(registry.oldest()).to.equal(made[0].context);
-    });
   });
 
   describe('listeners', () => {

@@ -235,4 +235,15 @@ describe('effectiveStylePath', () => {
 
     expect(effectiveStylePath(s, bundle({ 'index.njk': 'x' }, 'own'))).to.equal('p/other');
   });
+
+  it(`should keep the previewing user so the preview shows their live session ${TestTypes.UNIT}`, () => {
+    const store = new PreviewStore();
+
+    expect(store.put({ path: 'a/b', buffers: {}, userId: 7 }).userId).to.equal(7);
+  });
+
+  it(`should have no user when none is given ${TestTypes.UNIT}`, () => {
+    expect(new PreviewStore().put({ path: 'a/b', buffers: {} }).userId).to.equal(null);
+  });
 });
+

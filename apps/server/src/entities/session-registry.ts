@@ -119,11 +119,6 @@ export class SessionRegistry {
     return this.#contexts.find((c) => c.drivingClient() === clientId) ?? null;
   }
 
-  /** TEMPORARY until every reader takes a view (Docs/Specs/concurrent-sessions.md §5): the oldest live session. */
-  oldest(): SessionContext | null {
-    return this.list()[0] ?? null;
-  }
-
   /**
    * Restores every checkpointed session, oldest first and up to the cap, before the stream consumers start. A
    * failure is logged and the server starts clean.

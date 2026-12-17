@@ -48,6 +48,8 @@ export interface OverlayMetricsDeps {
   /** Evaluations per rebuild; the rest wait for the next one. */
   maxEvaluations?: number;
   concurrency?: number;
+  /** A pool shared with other sessions' metrics (owned by the caller, not ended here). */
+  sharedPool?: Pool;
 }
 
 const FRESH_MS = 4_000;
@@ -100,6 +102,10 @@ export class OverlayMetrics {
   ) {
     // Its own pool: a rebuild queues up to MAX_EVALUATIONS, two at a time, and must never hold the metric routes'
     // connections.
+    if (deps.sharedPool) {
+      this.pool = deps.sharedPool;
+      return;
+    }
     this.pool = factory({ connectionString, connectionTimeoutMillis: 3_000, statement_timeout: 3_000, max: 2 });
     this.pool.on('error', (err) => this.logger.warn('Overlay metrics pool error', { error: String(err) }));
   }
@@ -154,7 +160,7 @@ export class OverlayMetrics {
   async stop(): Promise<void> {
     this.refresher?.stop();
     this.refresher = null;
-    await this.pool.end().catch(() => {});
+    if (!this.deps.sharedPool) await this.pool.end().catch(() => {});
   }
 
   /**

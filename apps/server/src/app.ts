@@ -69,7 +69,7 @@ export async function createApp() {
     createOverlayRouter({
       store: () => app.overlays.store,
       renderer: app.overlays.renderer,
-      feed: () => app.overlays.feed,
+      feedFor: (userId) => app.overlays.liveFeed(userId),
       previews: app.overlays.previews,
       exposedMetrics: () => app.overlays.metrics.exposed(),
       assets: app.overlays.assets,
