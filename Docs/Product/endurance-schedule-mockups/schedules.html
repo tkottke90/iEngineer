@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schedules</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#181818}
+sc-if,sc-for{display:contents}
+button{font-family:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid #a6e63e;outline-offset:2px}
+.up{text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+.nb{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 18px;border:1px solid #111;border-radius:4px;color:#e8e8e8;background:linear-gradient(#3a3a3a,#2b2b2b);box-shadow:0 2px 3px #000a;font-size:14px;text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+.nb.on{background:linear-gradient(#a6e63e,#8fd12f);color:#10200a;border-color:#4d7a14}
+.tb{min-height:34px;padding:0 14px;font-size:12px;border:1px solid #111;border-radius:3px;background:linear-gradient(#3a3a3a,#2b2b2b);color:#e8e8e8;box-shadow:0 1px 2px #000a;text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+.tb.on{background:linear-gradient(#a6e63e,#8fd12f);color:#10200a;border-color:#4d7a14}
+.ind{display:inline-flex;align-items:center;gap:8px;color:#8fd12f;font-size:12px;text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+.ind:before{content:"";width:18px;height:5px;background:#8fd12f;border-radius:1px;transform:skewX(-20deg)}
+.pn{background:#4c4c4c;display:flex;min-width:0;clip-path:polygon(12px 0,calc(100% - 12px) 0,100% 12px,100% calc(100% - 12px),calc(100% - 12px) 100%,12px 100%,0 calc(100% - 12px),0 12px)}
+.pn.hl{background:#8fd12f}
+.pn>.in{flex:1;margin:2px;background:#161616;clip-path:polygon(11px 0,calc(100% - 11px) 0,100% 11px,100% calc(100% - 11px),calc(100% - 11px) 100%,11px 100%,0 calc(100% - 11px),0 11px);padding:16px 20px;min-width:0;display:flex;flex-direction:column;gap:12px}
+.h{display:flex;align-items:center;gap:10px;font-size:13px;color:#a3a3a3;text-transform:uppercase;letter-spacing:.12em;font-weight:700}
+.h:before{content:"";width:20px;height:6px;background:#8fd12f;transform:skewX(-20deg);border-radius:1px}
+.mut{color:#a3a3a3}
+.ch{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:22px;padding:0 5px;border-radius:4px;color:#141414;font-weight:700;font-size:11px}
+.act{min-height:36px;padding:0 14px;border-radius:4px;border:1px solid #3a3a3a;background:#1c1c1c;color:#e8e8e8;font-size:12px;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
+.act.pri{border-color:#4d7a14;color:#a6e63e}
+.act:hover{border-color:#a6e63e}
+.col{font-size:11px;color:#a3a3a3;text-transform:uppercase;letter-spacing:.1em;font-weight:700}
+</style>
+</helmet>
+<div style="width:1600px;box-sizing:border-box;background:#181818;color:#e8e8e8;font-family:'Chakra Petch','Segoe UI',system-ui,sans-serif;font-size:14px;line-height:1.35;font-variant-numeric:tabular-nums">
+
+<header style="background:#141414;border-bottom:2px solid #303030;display:flex;align-items:center;gap:14px;padding:12px 24px">
+<span style="font-weight:700;font-size:20px;letter-spacing:.1em;margin-right:12px">IENGINEER</span>
+<button class="nb">Home</button>
+<button class="nb">Race control</button>
+<button class="nb">Stream control</button>
+<button class="nb">Data explorer</button>
+<button class="nb on" aria-current="page">Schedule</button>
+<span style="flex:1"></span>
+<span class="ind">Live</span><span class="ind">Redis</span><span class="ind">iRacing</span><span class="ind">Client</span><span class="ind">Rec</span>
+<span style="display:inline-flex;align-items:center;gap:8px"><span style="width:34px;height:34px;border-radius:50%;border:2px solid #b4572b;background:#3a2a22;display:grid;place-items:center;font-weight:700">T</span>T. Kottke</span>
+</header>
+
+<div style="padding:24px;display:flex;flex-direction:column;gap:18px">
+
+<div class="pn"><div class="in" style="flex-direction:row;align-items:center;gap:18px;padding-block:14px">
+<span style="font-size:22px;font-weight:700;letter-spacing:.04em">Schedules</span>
+<span class="mut">{{count}}</span>
+<span style="flex:1"></span>
+<div style="display:flex;gap:6px;flex-wrap:wrap">
+<sc-for list="{{filters}}" as="f" hint-placeholder-count="6"><button class="{{f.cls}}" onClick="{{f.pick}}">{{f.label}} · {{f.n}}</button></sc-for>
+</div>
+<button class="nb on" onClick="{{newSchedule}}">+ New schedule</button>
+</div></div>
+
+<sc-if value="{{hasNotice}}">
+<div role="status" style="display:flex;align-items:center;gap:14px;border:1px solid #4d7a14;background:#1d2a06;border-radius:4px;padding:12px 16px">
+<span style="flex:1;font-size:14px"><strong style="color:#a6e63e">{{notice.title}}</strong> <span class="mut">{{notice.body}}</span></span>
+<button class="act" onClick="{{dismiss}}">Dismiss</button>
+</div>
+</sc-if>
+
+<div class="pn"><div class="in" style="gap:0">
+<div style="display:grid;grid-template-columns:minmax(0,2.3fr) 150px minmax(0,1.3fr) minmax(0,1.2fr) minmax(0,2fr) minmax(0,1fr) 190px;gap:0 18px;padding:0 12px 10px;align-items:end">
+<span class="col">Schedule</span><span class="col">Status</span><span class="col">Race</span><span class="col">Roster</span><span class="col">Where it stands</span><span class="col">Last edited</span><span class="col" style="text-align:right">Actions</span>
+</div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="7">
+<div style="{{r.rowStyle}}">
+<div style="min-width:0"><div style="font-size:16px;font-weight:700">{{r.name}}</div><div class="mut" style="font-size:12px">{{r.sub}}</div><div style="{{r.ownerStyle}}">{{r.ownerText}}</div></div>
+<div><span style="{{r.badgeStyle}}">{{r.status}}</span></div>
+<div style="font-size:13px"><div>{{r.race}}</div><div class="mut" style="font-size:12px">{{r.dur}}</div></div>
+<div style="display:flex;gap:3px;flex-wrap:wrap">
+<sc-for list="{{r.roster}}" as="d" hint-placeholder-count="6"><span class="ch" style="{{d.style}}">{{d.ini}}</span></sc-for>
+</div>
+<div style="font-size:13px"><div>{{r.stand}}</div><div style="{{r.standNoteStyle}}">{{r.standNote}}</div></div>
+<div class="mut" style="font-size:12px"><div>{{r.by}}</div><div>{{r.when}}</div></div>
+<div style="display:flex;gap:8px;justify-content:flex-end">
+<sc-if value="{{r.isManage}}"><a href="schedule-setup.html" aria-label="{{r.openLabel}}" style="display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border-radius:4px;border:1px solid #4d7a14;background:#1c1c1c;color:#a6e63e;font-size:12px;text-transform:uppercase;letter-spacing:.08em;font-weight:700;text-decoration:none">{{r.openText}}</a></sc-if>
+<sc-if value="{{r.notManage}}"><button class="act pri" aria-label="{{r.openLabel}}">{{r.openText}}</button></sc-if>
+<sc-if value="{{r.canCopy}}"><button class="act" onClick="{{r.copy}}" aria-label="Copy {{r.name}}">Copy</button></sc-if>
+</div>
+</div>
+</sc-for>
+</div></div>
+
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px">
+<div class="pn"><div class="in"><div class="h">Statuses</div>
+<div style="font-size:13px;display:flex;flex-direction:column;gap:6px">
+<div><strong>Draft</strong> <span class="mut">· being built. Signup is closed.</span></div>
+<div><strong>Signup open</strong> <span class="mut">· drivers and spotters can take stints.</span></div>
+<div><strong>Final</strong> <span class="mut">· signup closed. The plan can still be edited.</span></div>
+<div><strong>Live</strong> <span class="mut">· the owner linked an iRacing session and pressed Go Live. Several schedules can be live at once.</span></div>
+<div><strong>Completed</strong> <span class="mut">· the owner ended the race. Everything is read-only, including actuals.</span></div>
+</div></div></div>
+<div class="pn"><div class="in"><div class="h">What Copy does</div>
+<div style="font-size:13px;display:flex;flex-direction:column;gap:6px">
+<div class="mut">Creates a Draft with the same settings, rules and stint plan. You own it.</div>
+<div class="mut">Drivers, signups, actuals, incident history and the change log are not copied. The copy has its own link, so nobody has to be removed first.</div>
+<div class="mut">Copying a completed schedule is the quickest way to plan the next year's race.</div>
+</div></div></div>
+<div class="pn"><div class="in"><div class="h">Going live</div>
+<div style="font-size:13px;display:flex;flex-direction:column;gap:6px">
+<div class="mut">The owner joins the iRacing session, links it to the schedule, then presses Go Live. Every driver who has joined sees that session, and their own client can feed it.</div>
+<div class="mut">Race control and the live Schedule view let you pick between the live schedules you have joined. Only the owner can copy or delete a schedule.</div>
+</div></div></div>
+</div>
+
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":1000}}'>
+class Component extends DCLogic {
+  state = { filter: 'all', list: null, notice: null, seq: 1 };
+
+  componentDidMount() {
+    if (this.state.list) return;
+    this.setState({
+      list: [
+        { id: 1, name: 'Daytona 24 · Team A', sub: 'Daytona road course · 26 stints of 55 min', status: 'Live', race: 'Started Sat 14:00', dur: '24 h', roster: ['mark','ben','eric','royce','tom','james'], stand: 'Stint 5 of 26', note: '+6 min vs plan', noteWarn: true, owner: 'You', by: 'Eric', when: '44 min ago' },
+        { id: 7, name: 'Watkins Glen 6 · Team B', sub: 'Watkins Glen · 7 stints of 55 min', status: 'Live', race: 'Started Sat 18:00', dur: '6 h', roster: ['ben','tom','royce','james'], stand: 'Stint 3 of 7', note: '+2 min vs plan', noteWarn: true, owner: 'Ben', by: 'Ben', when: '12 min ago' },
+        { id: 2, name: 'Sebring 12 · 5 drivers', sub: 'Sebring International · 13 stints of 55 min', status: 'Signup open', race: 'Sat 20 Mar 2027', dur: '12 h', roster: ['mark','ben','eric','royce','tom'], stand: '9 of 26 positions open', note: '1 warning', noteWarn: true, owner: 'Ben', by: 'Ben', when: '2 days ago' },
+        { id: 3, name: 'Spa 24 · Plan B', sub: 'Spa-Francorchamps · 26 stints of 55 min', status: 'Final', race: 'Sat 26 Jun 2027', dur: '24 h', roster: ['mark','ben','eric','royce','tom','james'], stand: '2 of 52 positions open', note: '3 warnings', noteWarn: true, owner: 'Mark', by: 'Mark', when: '5 days ago' },
+        { id: 4, name: 'Daytona 24 · Plan C (5-man)', sub: 'Daytona road course · 31 stints of 46 min', status: 'Draft', race: 'Not set', dur: '24 h', roster: ['mark','ben','eric','tom','james'], stand: 'Signup not open', note: '62 positions open', noteWarn: false, owner: 'You', by: 'Eric', when: 'Yesterday' },
+        { id: 5, name: 'Daytona 24 · Team A (2026)', sub: 'Daytona road course · 26 stints of 55 min', status: 'Completed', race: 'Raced Sat 24 Jan 2026', dur: '24 h', roster: ['mark','ben','eric','royce','tom','james'], stand: 'Finished · 731 laps', note: '+9 min vs plan', noteWarn: false, owner: 'Mark', by: 'Mark', when: '11 months ago' },
+        { id: 6, name: 'Spa 24 · Team A (2026)', sub: 'Spa-Francorchamps · 26 stints of 55 min', status: 'Completed', race: 'Raced Sat 27 Jun 2026', dur: '24 h', roster: ['mark','ben','eric','royce','tom'], stand: 'Finished · 402 laps', note: '−3 min vs plan', noteWarn: false, owner: 'Ben', by: 'Ben', when: '6 months ago' }
+      ]
+    });
+  }
+
+  renderVals() {
+    const people = { mark: ['MA', '#e879f9'], ben: ['BE', '#60a5fa'], eric: ['ER', '#22d3ee'], royce: ['RO', '#fb923c'], tom: ['TO', '#86efac'], james: ['JA', '#fde047'] };
+    const list = this.state.list || [];
+    const filter = this.state.filter;
+    const order = { Live: 0, 'Signup open': 1, Final: 2, Draft: 3, Completed: 4 };
+    const sorted = list.slice().sort((a, b) => (order[a.status] - order[b.status]) || (b.id - a.id) * (a.status === 'Draft' ? 1 : 0));
+    const shown = sorted.filter((s) => filter === 'all' || s.status === filter);
+    const badge = (st) => {
+      const base = 'display:inline-block;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:4px 10px;border-radius:3px;';
+      if (st === 'Live') return base + 'background:#8fd12f;color:#10200a';
+      if (st === 'Signup open') return base + 'background:#224200;color:#a6e63e';
+      if (st === 'Final') return base + 'background:#3a2a10;color:#f5a623';
+      if (st === 'Completed') return base + 'border:1px solid #4c4c4c;color:#cbd5e1';
+      return base + 'background:#2a2a2a;color:#a3a3a3';
+    };
+    const copy = (s) => () => {
+      const id = this.state.seq + 100;
+      const copyName = s.name + ' (copy)';
+      const c = { id, name: copyName, sub: s.sub, status: 'Draft', race: 'Not set', dur: s.dur, roster: ['eric'], stand: 'Signup not open', note: '52 positions open', noteWarn: false, owner: 'You', by: 'You', when: 'Just now' };
+      this.setState({ list: [c].concat(this.state.list), seq: this.state.seq + 1, notice: { title: 'Copied "' + s.name + '" as a Draft.', body: 'Settings, rules and stint plan came across. Drivers, signups, actuals, incidents and history did not. Share the new link to invite people.' } });
+    };
+    const rows = shown.map((s) => ({
+      name: s.name, sub: s.sub, status: s.status, badgeStyle: badge(s.status), race: s.race, dur: s.dur,
+      roster: s.roster.map((p) => ({ ini: people[p][0], style: 'background:' + people[p][1] })),
+      stand: s.stand, standNote: s.note, standNoteStyle: 'font-size:12px;color:' + (s.noteWarn ? '#f5a623' : '#a3a3a3'),
+      by: s.by, when: s.when,
+      ownerText: s.owner === 'You' ? 'You own this' : 'Owner: ' + s.owner, ownerStyle: 'font-size:11px;letter-spacing:.06em;text-transform:uppercase;font-weight:700;margin-top:2px;color:' + (s.owner === 'You' ? '#a6e63e' : '#7a7a7a'),
+      canCopy: s.owner === 'You',
+      isManage: s.status !== 'Live' && s.status !== 'Completed', notManage: s.status === 'Live' || s.status === 'Completed',
+      openText: s.status === 'Live' ? 'Open live' : s.status === 'Completed' ? 'View' : 'Manage',
+      openLabel: (s.status === 'Live' ? 'Open live view of ' : s.status === 'Completed' ? 'View ' : 'Manage ') + s.name,
+      rowStyle: 'display:grid;grid-template-columns:minmax(0,2.3fr) 150px minmax(0,1.3fr) minmax(0,1.2fr) minmax(0,2fr) minmax(0,1fr) 190px;gap:0 18px;align-items:center;padding:14px 12px;border-top:1px solid #2a2a2a;border-left:4px solid ' + (s.status === 'Live' ? '#8fd12f' : s.status === 'Completed' ? '#3a3a3a' : '#4c4c4c') + ';' + (s.status === 'Live' ? 'background:#1d2a06;' : s.status === 'Completed' ? 'opacity:.8;' : ''),
+      copy: copy(s)
+    }));
+    const defs = [['all', 'All'], ['Live', 'Live'], ['Signup open', 'Signup open'], ['Final', 'Final'], ['Draft', 'Draft'], ['Completed', 'Completed']];
+    const filters = defs.map(([k, label]) => ({
+      label, n: k === 'all' ? list.length : list.filter((s) => s.status === k).length,
+      cls: 'tb' + (filter === k ? ' on' : ''), pick: () => this.setState({ filter: k })
+    }));
+    const planning = list.filter((s) => s.status !== 'Completed').length;
+    return {
+      rows, filters,
+      count: planning + ' in use or planned · ' + (list.length - planning) + ' completed',
+      hasNotice: !!this.state.notice, notice: this.state.notice || { title: '', body: '' },
+      dismiss: () => this.setState({ notice: null }),
+      newSchedule: () => {
+        const id = this.state.seq + 100;
+        const c = { id, name: 'Untitled schedule', sub: 'No event chosen · stint length not set', status: 'Draft', race: 'Not set', dur: '—', roster: [], stand: 'Signup not open', note: 'Nothing planned yet', noteWarn: false, owner: 'You', by: 'You', when: 'Just now' };
+        this.setState({ list: [c].concat(this.state.list), seq: this.state.seq + 1, filter: 'all', notice: { title: 'Created a Draft.', body: 'Next: choose the event, roster, stint length and rules.' } });
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schedule view: incident below, then past the threshold</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#181818}
+sc-if,sc-for{display:contents}
+button{font-family:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid #a6e63e;outline-offset:2px}
+.up{text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+.nb{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 18px;border:1px solid #111;border-radius:4px;color:#e8e8e8;background:linear-gradient(#3a3a3a,#2b2b2b);box-shadow:0 2px 3px #000a;font-size:14px;text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+.nb.on{background:linear-gradient(#a6e63e,#8fd12f);color:#10200a;border-color:#4d7a14}
+.tb{min-height:34px;padding:0 14px;font-size:12px;border:1px solid #111;border-radius:3px;background:linear-gradient(#3a3a3a,#2b2b2b);color:#e8e8e8;box-shadow:0 1px 2px #000a;text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+.tb.on{background:linear-gradient(#a6e63e,#8fd12f);color:#10200a;border-color:#4d7a14}
+.ind{display:inline-flex;align-items:center;gap:8px;color:#8fd12f;font-size:12px;text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+.ind:before{content:"";width:18px;height:5px;background:#8fd12f;border-radius:1px;transform:skewX(-20deg)}
+.pn{background:#4c4c4c;display:flex;min-width:0;clip-path:polygon(12px 0,calc(100% - 12px) 0,100% 12px,100% calc(100% - 12px),calc(100% - 12px) 100%,12px 100%,0 calc(100% - 12px),0 12px)}
+.pn.hl{background:#8fd12f}
+.pn>.in{flex:1;margin:2px;background:#161616;clip-path:polygon(11px 0,calc(100% - 11px) 0,100% 11px,100% calc(100% - 11px),calc(100% - 11px) 100%,11px 100%,0 calc(100% - 11px),0 11px);padding:16px 20px;min-width:0;display:flex;flex-direction:column;gap:12px}
+.h{display:flex;align-items:center;gap:10px;font-size:13px;color:#a3a3a3;text-transform:uppercase;letter-spacing:.12em;font-weight:700}
+.h:before{content:"";width:20px;height:6px;background:#8fd12f;transform:skewX(-20deg);border-radius:1px}
+.mut{color:#a3a3a3}
+.ch{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:22px;padding:0 5px;border-radius:4px;color:#141414;font-weight:700;font-size:11px}
+.col{font-size:11px;color:#a3a3a3;text-transform:uppercase;letter-spacing:.1em;font-weight:700}
+.sm{font-size:12px}
+.hr{border-top:1px solid #2a2a2a}
+.act{min-height:36px;padding:0 14px;border-radius:4px;border:1px solid #3a3a3a;background:#1c1c1c;color:#e8e8e8;font-size:12px;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
+.act.pri{border-color:#4d7a14;color:#a6e63e}
+.act:hover{border-color:#a6e63e}
+.card{border:1px solid #3a3a3a;border-radius:4px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+</style>
+</helmet>
+<div style="width:1600px;box-sizing:border-box;background:#181818;color:#e8e8e8;font-family:'Chakra Petch','Segoe UI',system-ui,sans-serif;font-size:14px;line-height:1.35;font-variant-numeric:tabular-nums">
+
+<header style="background:#141414;border-bottom:2px solid #303030;display:flex;align-items:center;gap:14px;padding:12px 24px">
+<span style="font-weight:700;font-size:20px;letter-spacing:.1em;margin-right:12px">IENGINEER</span>
+<button class="nb">Home</button>
+<button class="nb on">Race control</button>
+<button class="nb">Stream control</button>
+<button class="nb">Data explorer</button>
+<button class="nb">Schedule</button>
+<span style="flex:1"></span>
+<span class="ind">Live</span><span class="ind">Redis</span><span class="ind">iRacing</span><span class="ind">Client</span><span class="ind">Rec</span>
+<span style="display:inline-flex;align-items:center;gap:8px"><span style="width:34px;height:34px;border-radius:50%;border:2px solid #b4572b;background:#3a2a22;display:grid;place-items:center;font-weight:700">T</span>T. Kottke</span>
+</header>
+<div style="background:#151515;border-bottom:2px solid #303030;display:flex;align-items:center;gap:12px;padding:10px 24px">
+<button class="nb" style="min-height:34px;padding:0 16px">Driver</button>
+<button class="nb" style="min-height:34px;padding:0 16px">Spotter</button>
+<button class="nb on" style="min-height:34px;padding:0 16px" aria-current="page">Schedule</button>
+<span style="flex:1"></span>
+<span class="ind">Live</span>
+</div>
+
+<div style="padding:24px;display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:18px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:18px;min-width:0">
+
+<div class="pn"><div class="in" style="flex-direction:row;align-items:center;gap:18px;padding-block:14px">
+<span class="up" style="{{chipStyle}}">{{chipText}}</span>
+<span style="font-size:22px;font-weight:700">{{clock}} <span class="mut" style="font-size:13px;font-weight:400">local</span></span>
+<span class="mut">{{carState}}</span>
+<span style="flex:1"></span>
+<span class="mut up" style="font-size:12px">Threshold 10 min</span><span class="mut up" style="font-size:12px">Forecast vs plan</span><span style="{{shiftStyle}}">{{shiftText}}</span>
+</div></div>
+
+<div class="pn"><div class="in" style="flex-direction:row;align-items:center;gap:14px;padding-block:12px">
+<span class="col">Time in this scenario</span>
+<button class="{{c0}}" aria-pressed="{{p0}}" onClick="{{go0}}">15:04 &middot; 4 min in</button>
+<button class="{{c1}}" aria-pressed="{{p1}}" onClick="{{go1}}">15:11 &middot; 11 min in</button>
+<button class="{{c2}}" aria-pressed="{{p2}}" onClick="{{go2}}">15:21 &middot; back on track</button>
+<span class="mut sm">Same incident at three moments. Nothing here is saved.</span>
+</div></div>
+
+<div class="pn" style="{{panelBorder}}"><div class="in" style="{{panelBg}}gap:14px">
+<div class="h" style="{{panelHead}}">Incident &middot; Mark &middot; stint 2, 5 min in</div>
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px">
+<div class="card"><span class="col">Incident detected</span><span style="font-size:24px;font-weight:700">15:00</span><span class="mut sm">Incident count rose, then the car ran slow and off the track. No tow.</span></div>
+<div class="card"><span class="col">Slow or off track</span><span style="font-size:24px;font-weight:700">2:00</span><span class="mut sm">Drove back to the pits, 15:00 to 15:02.</span></div>
+<div class="card" style="{{stopStyle}}"><span class="col">In the garage</span><span style="font-size:24px;font-weight:700">{{stopTime}}</span><span class="sm" style="{{stopNoteStyle}}">{{stopNote}}</span></div>
+<div class="card"><span class="col">Back on track</span><span style="font-size:24px;font-weight:700">{{backTime}}</span><span class="mut sm">{{backNote}}</span></div>
+</div>
+<div>
+<div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px"><span><strong>Cost so far {{cost}} min</strong> <span class="mut">counted from 15:00</span></span><span class="mut">Off-plan threshold 10 min</span></div>
+<div style="position:relative;height:18px;background:#222;border-radius:3px">
+<div style="{{costBar}}"></div>
+<div style="position:absolute;top:-4px;bottom:-4px;left:50%;width:2px;background:#f5a623"></div>
+<span style="position:absolute;top:22px;left:50%;transform:translateX(-50%);font-size:11px;color:#f5a623;white-space:nowrap">10 min</span>
+<span style="position:absolute;top:22px;left:0;font-size:11px;color:#7a7a7a">0</span>
+<span style="position:absolute;top:22px;right:0;font-size:11px;color:#7a7a7a">20 min</span>
+</div>
+</div>
+<div style="{{statusBox}}">{{statusText}}</div>
+</div></div>
+
+<div class="pn"><div class="in">
+<div class="h">Plan vs forecast</div>
+<div style="position:relative;padding-top:22px">
+<div style="{{nowStyle}}"><span style="position:absolute;top:-22px;left:-18px;font-size:11px;font-weight:700;color:#141414;background:#a6e63e;border-radius:999px;padding:2px 8px;white-space:nowrap">{{nowLabel}}</span></div>
+<div style="display:grid;grid-template-columns:70px minmax(0,1fr);gap:8px;align-items:center;margin-bottom:6px"><span class="col">Plan</span>
+<div style="position:relative;height:30px"><sc-for list="{{planSegs}}" as="s" hint-placeholder-count="26"><div style="{{s.style}}" title="{{s.title}}">{{s.ini}}</div></sc-for></div></div>
+<div style="display:grid;grid-template-columns:70px minmax(0,1fr);gap:8px;align-items:center"><span class="col">Forecast</span>
+<div style="position:relative;height:30px"><sc-for list="{{fcSegs}}" as="s" hint-placeholder-count="26"><div style="{{s.style}}" title="{{s.title}}">{{s.ini}}</div></sc-for><div style="{{incStyle}}" title="Incident, 15:00 until now"></div></div></div>
+<div style="display:grid;grid-template-columns:70px minmax(0,1fr);gap:8px;margin-top:6px"><span></span>
+<div style="position:relative;height:16px;font-size:11px;color:#a3a3a3"><sc-for list="{{ticks}}" as="t" hint-placeholder-count="5"><span style="{{t.style}}">{{t.label}}</span></sc-for></div></div>
+</div>
+<div class="mut sm">{{stripNote}}</div>
+</div></div>
+
+<div class="pn"><div class="in">
+<div class="h">Ways to adjust</div>
+<div class="mut" style="font-size:13px">{{adjustNote}}</div>
+<sc-if value="{{showApply}}"><div style="display:flex;align-items:center;gap:14px;border:1px solid #3a3a3a;border-radius:4px;padding:12px 16px;background:#1c1c1c"><span style="flex:1;font-size:14px"><strong>Keep Mark in the car</strong> <span class="mut">Mark is back on track. Later stints start 18 min later and the last stint is cut. The other two options are as on the previous board.</span></span><button class="act pri" onClick="{{apply}}">Apply</button></div></sc-if>
+<sc-if value="{{showApplied}}"><div role="status" style="display:flex;align-items:center;gap:14px;border:1px solid #4d7a14;background:#1d2a06;border-radius:4px;padding:12px 16px"><span style="flex:1;font-size:14px"><strong style="color:#a6e63e">Plan updated: keep Mark in the car.</strong> <span class="mut">Recorded as a snapshot. Undo restores the plan before this change, and the off-plan state with it.</span></span><button class="act" onClick="{{undo}}">Undo</button></div></sc-if>
+</div></div>
+
+</div>
+
+<div style="display:flex;flex-direction:column;gap:18px">
+
+<div class="pn hl"><div class="in" style="gap:12px">
+<div class="h">Now</div>
+<div style="display:flex;align-items:center;gap:12px"><span class="ch" style="background:#e879f9;min-width:44px;height:36px;font-size:15px">MA</span><div><div style="font-size:18px;font-weight:700">Mark</div><div class="mut sm">{{nowSub}}</div></div></div>
+<div style="{{nowStopStyle}}">{{nowStop}}</div>
+</div></div>
+
+<div class="pn"><div class="in">
+<div class="h">Alerts sent</div>
+<sc-if value="{{noAlerts}}"><div class="mut" style="font-size:13px">None. The incident costs less than the threshold, so the channel has heard nothing.</div></sc-if>
+<sc-if value="{{hasAlerts}}"><div style="padding:8px 0;border-top:1px solid #2a2a2a;font-size:13px"><span class="mut" style="display:inline-block;width:46px;vertical-align:top">15:10</span><span style="display:inline-block;width:calc(100% - 50px)">Off plan: the incident has cost more than the 10 min threshold. The repair is probable, not confirmed. Three ways to adjust are ready.<br><span style="color:#f5a623;font-size:12px">Not acknowledged</span></span></div></sc-if>
+</div></div>
+
+<div class="pn"><div class="in">
+<div class="h">Changes</div>
+<div style="display:flex;flex-direction:column">
+<sc-for list="{{log}}" as="l" hint-placeholder-count="5">
+<div style="padding:5px 0;font-size:13px"><span class="mut" style="display:inline-block;width:46px;vertical-align:top">{{l.t}}</span><span style="{{l.style}}">{{l.x}}</span></div>
+</sc-for>
+</div>
+</div></div>
+
+</div>
+</div>
+
+<div style="text-align:center;font-size:12px;color:#7a7a7a;padding-bottom:24px">Mockup with invented data.</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":1200}}'>
+const PEOPLE = { mark: ['MA', '#e879f9', 'Mark'], ben: ['BE', '#60a5fa', 'Ben'], eric: ['ER', '#22d3ee', 'Eric'], royce: ['RO', '#fb923c', 'Royce'], tom: ['TO', '#86efac', 'Tom'], james: ['JA', '#fde047', 'James'] };
+const DRV = ['mark', 'mark', 'ben', 'ben', 'eric', 'eric', 'royce', 'tom', 'james', 'james', 'tom', 'tom', 'royce', 'mark', 'mark', 'ben', 'eric', 'eric', 'royce', 'tom', 'james', 'james', 'ben', 'eric', 'royce', 'mark'];
+const fmt = (m) => { const t = 840 + m, d = t >= 1440 ? 'Sun' : 'Sat', c = t % 1440; return d + ' ' + String(Math.floor(c / 60)).padStart(2, '0') + ':' + String(c % 60).padStart(2, '0'); };
+
+class Component extends DCLogic {
+  state = { step: 0, applied: false };
+
+  renderVals() {
+    const { step, applied } = this.state;
+    const cost = [4, 11, 18][step], over = cost > 10 && !applied, back = step === 2, shift = applied ? 0 : cost;
+    const seg = (s) => {
+      const w = ((s.end - s.start) / 1440) * 100, l = (s.start / 1440) * 100;
+      return 'position:absolute;top:0;height:30px;box-sizing:border-box;border-right:1px solid #161616;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;left:' + l + '%;width:' + w + '%;background:' + PEOPLE[s.d][1] + ';color:#141414;';
+    };
+    const orig = DRV.map((d, i) => ({ d, i, start: 55 * i, end: 55 * i + 55 }));
+    const fc = DRV.map((d, i) => {
+      let start = 55 * i, end = start + 55;
+      if (i === 1) end = 110 + cost;
+      else if (i >= 2) { start += cost; end = Math.min(1440, start + 55); }
+      return { d, i, start, end };
+    });
+    const plan = applied ? fc : orig;
+    const mk = (s) => ({ style: seg(s), ini: PEOPLE[s.d][0], title: 'Stint ' + (s.i + 1) + ': ' + PEOPLE[s.d][2] + ', ' + fmt(s.start) + ' to ' + fmt(s.end).slice(4) });
+    const ticks = [0, 360, 720, 1080, 1440].map((m, k) => ({ label: fmt(m), style: 'position:absolute;top:0;white-space:nowrap;' + (k === 4 ? 'right:0;' : k === 0 ? 'left:0;' : 'left:' + (m / 1440) * 100 + '%;transform:translateX(-50%);') }));
+    const nowMin = back ? 81 : 60 + cost;
+    const red = '#e8452c';
+    const clock = ['15:04:10', '15:11:20', applied ? '15:22:40' : '15:21:05'][step];
+    const log = [];
+    if (applied) { log.push({ t: '15:22', k: 'g', x: 'Back on plan: incident over, plan matches forecast. No alert sent' }, { t: '15:22', k: 'o', x: 'Eric applied "Keep Mark in the car". Plan updated, snapshot saved' }); }
+    if (back) log.push({ t: '15:17', k: 'n', x: 'Repair ended, car back at race pace. Incident cost final: 18 min' });
+    if (step >= 1) log.push({ t: '15:10', k: 'r', x: 'Off plan: incident cost passed the 10 min threshold' }, { t: '15:05', k: 'o', x: 'Stop passed 3 min: classed as repair, probable' });
+    log.push({ t: '15:02', k: 'n', x: 'Pit entry, 2:00 after the incident' }, { t: '15:00', k: 'n', x: 'Incident recorded: Mark, stint 2, 5 min in. Below threshold, no alert' }, { t: '14:55', k: 'g', x: 'Stint 2 started: Mark' });
+    const go = (n) => () => this.setState({ step: n, applied: false });
+    return {
+      chipText: over ? 'Off plan' : 'On plan',
+      chipStyle: over ? 'background:#3a1510;color:#ffb4a8;border:1px solid #e8452c;padding:5px 12px;font-size:12px' : 'background:#1d2a06;color:#a6e63e;border:1px solid #4d7a14;padding:5px 12px;font-size:12px',
+      clock, carState: back ? 'Car back on track' : 'Car in the garage',
+      shiftText: '+' + shift + ' min', shiftStyle: 'font-weight:700;color:' + (over ? '#f5a623' : '#a6e63e'),
+      c0: 'tb' + (step === 0 ? ' on' : ''), c1: 'tb' + (step === 1 ? ' on' : ''), c2: 'tb' + (step === 2 ? ' on' : ''),
+      p0: step === 0 ? 'true' : 'false', p1: step === 1 ? 'true' : 'false', p2: step === 2 ? 'true' : 'false',
+      go0: go(0), go1: go(1), go2: go(2),
+      panelBorder: 'background:' + (applied ? '#4d7a14' : over ? red : '#4c4c4c'),
+      panelBg: 'background:' + (over ? '#1c1210' : '#161616') + ';',
+      panelHead: over ? 'color:#ffb4a8' : '',
+      stopTime: back ? '15:00' : step === 1 ? '9:00' : '2:00',
+      stopStyle: step >= 1 ? 'border-color:#e8452c;background:repeating-linear-gradient(135deg,rgba(232,69,44,.22) 0 8px,rgba(232,69,44,.08) 8px 16px)' : '',
+      stopNote: back ? 'Repair, probable. Ended 15:17, never confirmed.' : step === 1 ? 'Repair, probable. Over 3 min, no game repair time.' : 'Pit stop so far. Becomes a repair after 3:00.',
+      stopNoteStyle: 'color:' + (step >= 1 ? '#ffb4a8' : '#a3a3a3'),
+      backTime: back ? '15:17' : 'Unknown',
+      backNote: back ? 'Cost stopped growing at 18 min.' : 'The game gave no repair time, so the forecast moves with the clock (RT7).',
+      cost, costBar: 'position:absolute;top:0;bottom:0;left:0;border-radius:3px;width:' + (cost / 20) * 100 + '%;background:' + (cost > 10 ? red : '#8fd12f'),
+      statusBox: 'border-radius:4px;padding:12px 16px;font-size:14px;margin-top:14px;' + (over ? 'border:1px solid #e8452c;background:#2a1410;color:#ffb4a8' : 'border:1px solid #4d7a14;background:#1d2a06;color:#d6f2a0'),
+      statusText: applied ? 'Back on plan at 15:22. The incident is over and the applied plan matches the forecast. Nothing was sent, and the return is in the change log.' : back ? 'Still off plan. The incident is over and the cost is final at 18 min, but the forecast is 18 min behind the plan, outside the 10 min threshold. It stays off plan until a suggestion is applied.' : over ? 'Off plan since 15:10. The incident has cost more than the threshold, so the forecast, the alert and the ways to adjust are now live.' : 'Still on plan. The incident is recorded and shown here, but it costs less than the 10 min threshold, so nothing is sent and the plan is untouched.',
+      nowStyle: 'position:absolute;left:calc(78px + (100% - 78px) * ' + (nowMin / 1440) + ');top:22px;bottom:22px;width:2px;background:#a6e63e;z-index:2',
+      nowLabel: 'Now ' + clock.slice(0, 5),
+      planSegs: plan.map(mk), fcSegs: fc.map(mk), ticks,
+      incStyle: 'position:absolute;top:0;height:30px;left:' + (60 / 1440) * 100 + '%;width:' + (cost / 1440) * 100 + '%;background:repeating-linear-gradient(135deg,#e8452c 0 3px,#6a2012 3px 6px);z-index:1',
+      stripNote: applied ? 'The plan row now matches the forecast, so the shift against the plan is 0.' : back ? 'Later stints start 18 min later. The cost has stopped growing, so the shift is fixed.' : over ? 'Later stints now start 11 min later. The shift keeps growing every minute the car stays in the garage.' : 'Later stints would start 4 min later if nothing else changes. The forecast follows the clock while the repair time is unknown.',
+      adjustNote: applied ? '' : over ? 'Three ways to adjust are ready: keep Mark, change driver in the garage, or change driver and fix the knock-on. They work as on the previous board.' : 'None offered while the schedule is on plan. They appear when the incident passes the threshold.',
+      showApply: back && !applied, showApplied: applied,
+      apply: () => this.setState({ applied: true }), undo: () => this.setState({ applied: false }),
+      nowSub: back ? 'On track. Spotter Ben.' : 'In the garage. Spotter Ben.',
+      nowStop: back ? 'Back on track \u00b7 since 15:17' : step === 1 ? 'In the garage \u00b7 9:00 \u00b7 repair, probable' : 'In the garage \u00b7 2:00 \u00b7 pit stop',
+      nowStopStyle: 'font-size:15px;font-weight:700;color:' + (step === 1 ? '#ffb4a8' : '#e8e8e8'),
+      noAlerts: step === 0, hasAlerts: step >= 1,
+      log: log.map((l) => ({ t: l.t, x: l.x, style: 'color:' + (l.k === 'g' ? '#a6e63e' : l.k === 'o' ? '#f5a623' : l.k === 'r' ? '#e8452c' : '#e8e8e8') }))
+    };
+  }
+}
+</script>
+</body>
+</html>

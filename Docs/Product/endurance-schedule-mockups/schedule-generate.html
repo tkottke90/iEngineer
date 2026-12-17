@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generate plan candidates</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#181818}
+sc-if,sc-for{display:contents}
+button{font-family:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid #a6e63e;outline-offset:2px}
+.up{text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+.nb{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 18px;border:1px solid #111;border-radius:4px;color:#e8e8e8;background:linear-gradient(#3a3a3a,#2b2b2b);box-shadow:0 2px 3px #000a;font-size:14px;text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+.nb.on{background:linear-gradient(#a6e63e,#8fd12f);color:#10200a;border-color:#4d7a14}
+.tb{min-height:34px;padding:0 14px;font-size:12px;border:1px solid #111;border-radius:3px;background:linear-gradient(#3a3a3a,#2b2b2b);color:#e8e8e8;box-shadow:0 1px 2px #000a;text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+.tb.on{background:linear-gradient(#a6e63e,#8fd12f);color:#10200a;border-color:#4d7a14}
+.ind{display:inline-flex;align-items:center;gap:8px;color:#8fd12f;font-size:12px;text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+.ind:before{content:"";width:18px;height:5px;background:#8fd12f;border-radius:1px;transform:skewX(-20deg)}
+.pn{background:#4c4c4c;display:flex;min-width:0;clip-path:polygon(12px 0,calc(100% - 12px) 0,100% 12px,100% calc(100% - 12px),calc(100% - 12px) 100%,12px 100%,0 calc(100% - 12px),0 12px)}
+.pn.hl{background:#8fd12f}
+.pn>.in{flex:1;margin:2px;background:#161616;clip-path:polygon(11px 0,calc(100% - 11px) 0,100% 11px,100% calc(100% - 11px),calc(100% - 11px) 100%,11px 100%,0 calc(100% - 11px),0 11px);padding:16px 20px;min-width:0;display:flex;flex-direction:column;gap:12px}
+.h{display:flex;align-items:center;gap:10px;font-size:13px;color:#a3a3a3;text-transform:uppercase;letter-spacing:.12em;font-weight:700}
+.h:before{content:"";width:20px;height:6px;background:#8fd12f;transform:skewX(-20deg);border-radius:1px}
+.mut{color:#a3a3a3}
+.ch{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:22px;padding:0 5px;border-radius:4px;color:#141414;font-weight:700;font-size:11px}
+.col{font-size:11px;color:#a3a3a3;text-transform:uppercase;letter-spacing:.1em;font-weight:700}
+.sm{font-size:12px}
+.hr{border-top:1px solid #2a2a2a}
+.act{min-height:36px;padding:0 14px;border-radius:4px;border:1px solid #3a3a3a;background:#1c1c1c;color:#e8e8e8;font-size:12px;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
+.act.pri{border-color:#4d7a14;color:#a6e63e}
+.act:hover{border-color:#a6e63e}
+.sel{border-color:#a6e63e!important;background:#1d2a06!important}
+.card{border:1px solid #3a3a3a;border-radius:4px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+</style>
+</helmet>
+<div style="width:1600px;box-sizing:border-box;background:#181818;color:#e8e8e8;font-family:'Chakra Petch','Segoe UI',system-ui,sans-serif;font-size:14px;line-height:1.35;font-variant-numeric:tabular-nums">
+
+<header style="background:#141414;border-bottom:2px solid #303030;display:flex;align-items:center;gap:14px;padding:12px 24px">
+<span style="font-weight:700;font-size:20px;letter-spacing:.1em;margin-right:12px">IENGINEER</span>
+<button class="nb">Home</button>
+<button class="nb on">Race control</button>
+<button class="nb">Stream control</button>
+<button class="nb">Data explorer</button>
+<button class="nb">Schedule</button>
+<span style="flex:1"></span>
+<span class="ind">Live</span><span class="ind">Redis</span><span class="ind">iRacing</span><span class="ind">Client</span><span class="ind">Rec</span>
+<span style="display:inline-flex;align-items:center;gap:8px"><span style="width:34px;height:34px;border-radius:50%;border:2px solid #b4572b;background:#3a2a22;display:grid;place-items:center;font-weight:700">T</span>T. Kottke</span>
+</header>
+<div style="background:#151515;border-bottom:2px solid #303030;display:flex;align-items:center;gap:12px;padding:10px 24px">
+<button class="nb" style="min-height:34px;padding:0 16px">Driver</button>
+<button class="nb" style="min-height:34px;padding:0 16px">Spotter</button>
+<button class="nb on" style="min-height:34px;padding:0 16px" aria-current="page">Schedule</button>
+<span style="flex:1"></span>
+<span class="ind">Live</span>
+</div>
+
+<div style="padding:24px;display:flex;flex-direction:column;gap:18px">
+
+<div class="pn"><div class="in" style="flex-direction:row;align-items:center;gap:18px;padding-block:14px">
+<a href="schedule-setup.html" style="display:inline-flex;align-items:center;min-height:34px;padding:0 14px;border-radius:4px;border:1px solid #3a3a3a;background:#1c1c1c;color:#e8e8e8;font-size:12px;text-transform:uppercase;letter-spacing:.08em;font-weight:700;text-decoration:none">&larr; Back to signup</a>
+<span style="font-size:22px;font-weight:700">Daytona 24 &middot; Team A</span>
+<span class="up" style="{{chipStyle}}">{{statusText}}</span>
+<span class="mut">26 stints of 55 min &middot; 728 laps planned &middot; fair share 31 laps</span>
+<span style="flex:1"></span>
+<span class="mut sm">Status</span>
+<button class="{{sOpen}}" onClick="{{setOpen}}">Signup open</button>
+<button class="{{sLive}}" onClick="{{setLive}}">Live</button>
+</div></div>
+
+<sc-if value="{{isLive}}"><div role="status" style="border:1px solid #f5a623;background:#2a1f0a;border-radius:4px;padding:12px 16px;font-size:14px">Generation is off while the schedule is Live. From here the plan changes through the in-race suggestions and manual edits.</div></sc-if>
+
+<sc-if value="{{hasApplied}}"><div role="status" style="display:flex;align-items:center;gap:14px;border:1px solid #4d7a14;background:#1d2a06;border-radius:4px;padding:12px 16px">
+<span style="flex:1;font-size:14px"><strong style="color:#a6e63e">{{appliedTitle}}</strong> <span class="mut">Filled 19 positions as assignments. Recorded as a snapshot with who applied it and when. Undo restores the plan before.</span></span>
+<button class="act" onClick="{{undo}}">Undo</button></div></sc-if>
+
+<div class="pn hl"><div class="in">
+<div class="h">Generate a plan<span style="flex:1"></span><span class="mut" style="font-size:12px;letter-spacing:.04em;text-transform:none">Fills only the 19 open positions. The 7 named positions are kept as they are. Nothing changes until you apply one.</span></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px">
+<sc-for list="{{cands}}" as="c" hint-placeholder-count="3">
+<div class="card" style="{{c.cardStyle}};gap:10px;padding:14px">
+<div style="display:flex;align-items:center;gap:8px"><span style="font-size:16px;font-weight:700;flex:1">{{c.title}}</span><span style="{{c.tagStyle}}">{{c.tag}}</span></div>
+<div class="mut" style="font-size:13px;min-height:54px">{{c.sub}}</div>
+<div style="position:relative;height:18px"><sc-for list="{{c.mini}}" as="m" hint-placeholder-count="26"><div style="{{m.style}}"></div></sc-for></div>
+<div style="display:flex;flex-direction:column">
+<sc-for list="{{c.rows}}" as="r" hint-placeholder-count="4"><div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid #2a2a2a;font-size:13px"><span class="mut">{{r.k}}</span><span style="{{r.style}}">{{r.v}}</span></div></sc-for>
+</div>
+<div style="display:flex;gap:8px;margin-top:auto">
+<button class="{{c.previewCls}}" style="flex:1" aria-pressed="{{c.pressed}}" onClick="{{c.preview}}">Preview</button>
+<button class="act pri" style="flex:1" onClick="{{c.apply}}">{{c.applyText}}</button>
+</div>
+</div>
+</sc-for>
+</div>
+<div style="display:flex;align-items:center;gap:14px;border-top:1px solid #2a2a2a;padding-top:12px">
+<button class="act" onClick="{{noop}}">Regenerate everything except pins</button>
+<span class="mut sm">Owner only. This replaces named positions too, so it asks first and shows what it would replace. Pinned slots are never touched.</span>
+</div>
+</div></div>
+
+<div class="pn"><div class="in">
+<div class="h">Preview &middot; {{previewName}}</div>
+<div style="display:grid;grid-template-columns:70px minmax(0,1fr);gap:8px;align-items:center"><span class="col">Plan</span>
+<div style="position:relative;height:30px"><sc-for list="{{segs}}" as="s" hint-placeholder-count="26"><div style="{{s.style}}" title="{{s.title}}">{{s.ini}}</div></sc-for></div></div>
+<div style="display:grid;grid-template-columns:70px minmax(0,1fr);gap:8px;margin-top:2px"><span></span>
+<div style="position:relative;height:16px;font-size:11px;color:#a3a3a3"><sc-for list="{{ticks}}" as="t" hint-placeholder-count="5"><span style="{{t.style}}">{{t.label}}</span></sc-for></div></div>
+<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px" class="mut">
+<span><span style="display:inline-block;width:12px;height:12px;background:#777;border-radius:2px;vertical-align:-2px;box-shadow:inset 0 -4px 0 #fff"></span> Named position, kept</span>
+<span><span style="display:inline-block;width:12px;height:12px;border:2px solid #f5a623;border-radius:2px;vertical-align:-2px"></span> Rather not</span>
+<span>Colour is the driver. Stints are 28 laps each.</span>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;margin-top:6px">
+<div>
+<div style="display:grid;grid-template-columns:1fr 60px 60px 70px 70px;gap:0 8px;align-items:center" class="col"><span>Driver</span><span style="text-align:right">Stints</span><span style="text-align:right">Laps</span><span style="text-align:right">Fair 31</span><span style="text-align:right">Target</span></div>
+<sc-for list="{{drivers}}" as="d" hint-placeholder-count="6">
+<div style="display:grid;grid-template-columns:1fr 60px 60px 70px 70px;gap:0 8px;align-items:center;padding:7px 0;border-top:1px solid #2a2a2a;font-size:13px"><span style="display:flex;align-items:center;gap:8px"><span class="ch" style="{{d.chip}}">{{d.ini}}</span>{{d.name}}</span><span style="text-align:right">{{d.n}}</span><span style="text-align:right">{{d.laps}}</span><span style="text-align:right;color:#a6e63e">{{d.fair}}</span><span style="{{d.tgtStyle}}">{{d.tgt}}</span></div>
+</sc-for>
+</div>
+<div>
+<div class="col" style="margin-bottom:8px">Warnings for this candidate <span style="margin-left:8px;color:#f5a623">{{warnCount}}</span></div>
+<sc-if value="{{noWarn}}"><div class="mut sm">No availability conflicts and no broken rules.</div></sc-if>
+<sc-for list="{{warns}}" as="w" hint-placeholder-count="2"><div style="font-size:13px;padding:8px 10px;border-radius:4px;border-left:3px solid #f5a623;background:#2a1f0a;margin-bottom:8px">{{w.text}}</div></sc-for>
+</div>
+</div>
+</div></div>
+
+</div>
+
+<div style="text-align:center;font-size:12px;color:#7a7a7a;padding-bottom:24px">Mockup with invented data.</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":1400}}'>
+const PEOPLE = { mark: ['MA', '#e879f9', 'Mark'], ben: ['BE', '#60a5fa', 'Ben'], eric: ['ER', '#22d3ee', 'Eric'], royce: ['RO', '#fb923c', 'Royce'], tom: ['TO', '#86efac', 'Tom'], james: ['JA', '#fde047', 'James'] };
+const ORDER = ['mark', 'ben', 'eric', 'royce', 'tom', 'james'];
+const TARGET = { mark: 5, ben: 5, eric: 5, royce: 4, tom: 4, james: 3 };
+const NAMED = { 0: 'mark', 1: 'mark', 2: 'ben', 7: 'tom', 12: 'royce', 22: 'ben', 25: 'mark' };
+const HARD = { ben: [600, 810], eric: [990, 1080] };
+const SOFT = { royce: [330, 385], james: [1100, 1155] };
+const fill = (open) => { const a = []; for (let i = 0; i < 26; i++) a.push(NAMED[i] || null); Object.keys(open).forEach((k) => { a[+k] = open[k]; }); return a; };
+const CANDS = {
+  A: fill({ 3: 'ben', 4: 'eric', 5: 'eric', 6: 'royce', 8: 'james', 9: 'james', 10: 'tom', 11: 'tom', 13: 'mark', 14: 'mark', 15: 'ben', 16: 'eric', 17: 'eric', 18: 'royce', 19: 'tom', 20: 'james', 21: 'james', 23: 'eric', 24: 'royce' }),
+  B: fill({ 3: 'james', 4: 'eric', 5: 'eric', 6: 'tom', 8: 'james', 9: 'james', 10: 'royce', 11: 'tom', 13: 'mark', 14: 'mark', 15: 'mark', 16: 'eric', 17: 'eric', 18: 'royce', 19: 'tom', 20: 'ben', 21: 'james', 23: 'eric', 24: 'royce' }),
+  C: fill({ 3: 'ben', 4: 'eric', 5: 'eric', 6: 'tom', 8: 'james', 9: 'james', 10: 'royce', 11: 'tom', 13: 'mark', 14: 'mark', 15: 'ben', 16: 'eric', 17: 'eric', 18: 'royce', 19: 'tom', 20: 'james', 21: 'ben', 23: 'eric', 24: 'royce' })
+};
+const INFO = {
+  A: { title: 'Most even laps', sub: 'Everyone drives within one stint of each other. Costs two target stints and bends two rather-not hours.' },
+  B: { title: 'Fewest warnings', sub: 'No availability conflicts at all. Mark carries six stints and Ben only three, so laps are uneven.' },
+  C: { title: 'Most preferences met', sub: 'Everyone gets their target number of stints. Laps are less even, and one rather-not hour is used.' }
+};
+const fmt = (m) => { const t = 840 + m, d = t >= 1440 ? 'Sun' : 'Sat', c = t % 1440; return d + ' ' + String(Math.floor(c / 60)).padStart(2, '0') + ':' + String(c % 60).padStart(2, '0'); };
+const clk = (m) => fmt(m).slice(4);
+const stat = (arr) => {
+  const n = {}; ORDER.forEach((p) => { n[p] = 0; }); arr.forEach((d) => { n[d]++; });
+  const counts = ORDER.map((p) => n[p]), spread = (Math.max(...counts) - Math.min(...counts)) * 28;
+  const warns = [];
+  arr.forEach((d, i) => {
+    const s = 55 * i, e = s + 55;
+    [[HARD[d], 'is unavailable'], [SOFT[d], 'marked this as rather not']].forEach(([w, t]) => { if (w && s < w[1] && e > w[0]) warns.push({ i, text: 'Stint ' + (i + 1) + ': ' + PEOPLE[d][2] + ' ' + t + ' (' + fmt(w[0]) + ' to ' + clk(w[1]) + '), and the stint runs ' + clk(s) + ' to ' + clk(e) + '.', soft: w === SOFT[d] }); });
+  });
+  const met = ORDER.filter((p) => n[p] === TARGET[p]).length;
+  return { n, spread, warns, met };
+};
+
+class Component extends DCLogic {
+  state = { sel: 'C', applied: null, live: false };
+
+  renderVals() {
+    const S = this.state, sel = S.sel;
+    const seg = (i, d, mini) => {
+      const l = (55 * i / 1440) * 100, w = (55 / 1440) * 100, named = !!NAMED[i];
+      return 'position:absolute;top:0;height:' + (mini ? 18 : 30) + 'px;box-sizing:border-box;border-right:1px solid #161616;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;left:' + l + '%;width:' + w + '%;background:' + PEOPLE[d][1] + ';color:#141414;' + (named ? 'box-shadow:inset 0 -4px 0 #fff;' : '');
+    };
+    const st = {}; ['A', 'B', 'C'].forEach((k) => { st[k] = stat(CANDS[k]); });
+    const cands = ['A', 'B', 'C'].map((k) => {
+      const o = INFO[k], x = st[k], on = sel === k, ap = S.applied === k, soft = x.warns.length;
+      return {
+        title: o.title, sub: o.sub, tag: ap ? 'Applied' : '', tagStyle: 'font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#a6e63e',
+        mini: CANDS[k].map((d, i) => ({ style: seg(i, d, true) })),
+        rows: [
+          { k: 'Laps spread, most to least', v: x.spread + ' laps', style: 'text-align:right;font-weight:600' },
+          { k: 'Warnings', v: soft ? soft + ' rather-not' : 'None', style: 'text-align:right;font-weight:600;color:' + (soft ? '#f5a623' : '#a6e63e') },
+          { k: 'Target stints met', v: x.met + ' of 6', style: 'text-align:right;font-weight:600' },
+          { k: 'Everyone above fair share', v: 'Yes', style: 'text-align:right;font-weight:600' }
+        ],
+        cardStyle: on ? 'border-color:#a6e63e;background:#1d2a06' : 'background:#1c1c1c',
+        previewCls: 'tb' + (on ? ' on' : ''), pressed: on ? 'true' : 'false', preview: () => this.setState({ sel: k }),
+        applyText: ap ? 'Applied' : 'Apply',
+        apply: () => { if (S.live) return; this.setState({ sel: k, applied: k }); }
+      };
+    });
+    const arr = CANDS[sel], x = st[sel];
+    const segs = arr.map((d, i) => ({ style: seg(i, d, false) + (x.warns.some((w) => w.i === i) ? 'outline:2px solid #f5a623;outline-offset:-2px;' : ''), ini: PEOPLE[d][0], title: 'Stint ' + (i + 1) + ': ' + PEOPLE[d][2] + ', ' + fmt(55 * i) + ' to ' + clk(55 * i + 55) + (NAMED[i] ? ' (named)' : '') }));
+    const ticks = [0, 360, 720, 1080, 1440].map((m, k) => ({ label: fmt(m), style: 'position:absolute;top:0;white-space:nowrap;' + (k === 4 ? 'right:0;' : k === 0 ? 'left:0;' : 'left:' + (m / 1440) * 100 + '%;transform:translateX(-50%);') }));
+    const drivers = ORDER.map((p) => ({ ini: PEOPLE[p][0], name: PEOPLE[p][2], chip: 'background:' + PEOPLE[p][1], n: x.n[p], laps: x.n[p] * 28, fair: '\u2713', tgt: TARGET[p], tgtStyle: 'text-align:right;color:' + (x.n[p] === TARGET[p] ? '#a6e63e' : '#f5a623') }));
+    return {
+      statusText: S.live ? 'Live' : 'Signup open',
+      chipStyle: S.live ? 'background:#1d2a06;color:#a6e63e;border:1px solid #4d7a14;padding:5px 12px;font-size:12px' : 'background:#1d2a06;color:#a6e63e;border:1px solid #4d7a14;padding:5px 12px;font-size:12px',
+      sOpen: 'tb' + (S.live ? '' : ' on'), sLive: 'tb' + (S.live ? ' on' : ''), setOpen: () => this.setState({ live: false }), setLive: () => this.setState({ live: true }),
+      isLive: S.live, hasApplied: !!S.applied && !S.live, appliedTitle: S.applied ? 'Plan updated: ' + INFO[S.applied].title + '.' : '',
+      undo: () => this.setState({ applied: null }), noop: () => {},
+      cands, previewName: INFO[sel].title, segs, ticks, drivers,
+      warnCount: x.warns.length, noWarn: x.warns.length === 0, warns: x.warns.map((w) => ({ text: w.text }))
+    };
+  }
+}
+</script>
+</body>
+</html>

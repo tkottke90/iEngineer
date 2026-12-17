@@ -11,7 +11,7 @@ Two cooperating products in an npm-workspaces monorepo (TypeScript + Rust):
 
 Redis is the only boundary between them. The browser never talks to Redis directly.
 
-The reset that produced this scope (voice, LLM, agent, OBS and Discord features removed) is described in `Docs/plans/reset-plan.md`. Docs marked **Superseded** describe the pre-reset product. Read them for history only.
+The reset that produced this scope (voice, LLM, agent, OBS and Discord features removed) is described in `Docs/plans/reset-plan.md`. One part has since returned: Discord, narrowly, as one-way alerts from a bot for the endurance schedule (`Docs/Product/endurance-schedule-requirements.md`, section 16). It has no voice, no LLM and no agent, and the removed pre-reset Discord code stays removed. Docs marked **Superseded** describe the pre-reset product. Read them for history only.
 
 ```
 apps/tauri-client/   Tauri 2: Rust backend (src-tauri) + Preact webview
