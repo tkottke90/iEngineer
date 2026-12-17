@@ -5,7 +5,7 @@ The Data Explorer feature allows users to view the raw data out of iRacing and b
 | Priority | Done | Description | Spec | Date |
 | --- | --- | --- | --- | --- |
 |  1 | [x] | User-Session Binding & Concurrent Sessions | `Docs/Specs/session-bindings.md`, `live-views.md`, `concurrent-sessions.md`, `per-car-analysis.md` | 2026-12-17 |
-| 2 | [ ] | Data Retention - Convert live telemetry data into aggregated data for data explorer | | |
+| 2 | [x] | Data Retention - Convert live telemetry data into aggregated data for data explorer | `Docs/Specs/data-retention.md` | 2026-12-17 |
 | 3 | [ ] | Data Explorer View | | |
 | 4 | [ ] | Data Explorer - Metric Builder | | |
 
@@ -250,6 +250,10 @@ The server writes every session to PostgreSQL through the persistence queue (`ap
 - **What a purged session loses:**
   - In the session explorer (`src/entities/explorer/`), its series. Position, gap and lap-distance lines are built from `car_samples`, so a session older than 30 days opens with its laps, stints and pit stops but no lines.
   - In metrics, anything defined over the sample tables (they are in the metrics whitelist). Such a metric answers "no data" for that session.
+
+### Done: rollups instead of a purge
+
+Implemented by `Docs/Specs/data-retention.md`: a finished session's samples roll up into the explorer's 0.1-lap points and per-tenth-of-a-lap stats in PostgreSQL, finished sessions are read from them, and the raw rows are deleted after the window only once their session has rolled up. The answers to the open questions below: what the charts draw (no full-fidelity archive), PostgreSQL (no files), purged sessions stay as they are, and no pinning. The rest of this section is the design note it started from.
 
 ### Change needed: archive instead of purge
 

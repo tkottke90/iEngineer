@@ -1,6 +1,6 @@
 # Design: data retention (sample rollups)
 
-**Status:** Approved 2026-12-17, not yet implemented.
+**Status:** Implemented 2026-12-17 on `feat/data-retention` (results and deviations at the end).
 **Scope:** `apps/server`: two rollup tables and a session column, a background rollup job, the retention delete, and the session explorer's and metrics' reads of a finished session. The frontend and the Rust client need no change.
 **Builds on:**
 - `Docs/Notes/data-explorer.notes.md`: Data Retention;
@@ -178,3 +178,54 @@ Branch `feat/data-retention`, one green commit per step:
    - AGENTS.md;
    - the notes' Data Retention section;
    - this spec's results.
+
+## Results
+
+Commits on `feat/data-retention`:
+- `e458bfb` (tables);
+- `a68fbc6` (`SampleRollup`, the sweep and the guarded delete);
+- `f736143` (the explorer reads rollups);
+- `cb2ee61` (metrics' rollup forms);
+- `afb4658` (stats keep their column types);
+- the docs.
+
+**End to end.** A fresh disposable database, the real server, the stub OIDC provider, Vite and Chrome signed in as an admin, and a simulated session (sub-session 801, 4 cars, 6 laps, `--end`):
+
+| Check | Result |
+| --- | --- |
+| Raw, just ended | not rolled up; 32 car and 38 telemetry samples |
+| After the settle time (`ended_at` set back 10 min, restart) | the sweep rolled it up: 32 points, 32 car and 38 telemetry stats rows |
+| Explorer slices (position, gap ahead, gap to leader) | identical to the raw ones |
+| Metrics (avg position of car 1, max speed, count of gaps of car 2) | identical to the raw ones, e.g. max speed 64.98935 both ways |
+| Raw rows aged 40 days, restart | retention deleted all 70; the slices and metrics are unchanged |
+| Page errors | none |
+
+**Gates.**
+- Server: typecheck, 2886 Mocha tests passing.
+- Root lint: clean (warnings only in `apps/hub-server`).
+- Integration tests on a disposable database: 107 passing; 2 failing, the persistence ones that predate this work (a session id compared as a string, race-event paging), against 81 passing and 8 failing before.
+- New integration cases:
+  - rolled-up points equal the explorer's fold of the raw samples, including a lap-wrap frame and a sample without a distance;
+  - the stats equal raw `count`, `sum`, `min` and `max` per driver;
+  - eight metric cases give the same value and sample count before and after the rollup, with `percentile` close;
+  - the sweep picks only settled or quiet sessions and never a live one;
+  - retention spares a session that has not rolled up.
+
+## Deviations from the design
+
+- **Points keyed by `seq`, not by bucket.** A car's x can go back (a tow, a reverse, the first sample after a gap), so the explorer can produce the same bucket twice for one car. `car_sample_buckets` is keyed `(session_key, car_idx, seq)`, with `bucket` a column, and holds only the explorer's point per bucket.
+- **Metric stats from SQL over the raw columns, in their own tables.** `car_sample_stats` and `telemetry_sample_stats` replace `telemetry_sample_buckets` and the stats columns of `car_sample_buckets`.
+  - **Group:** per car, lap, tenth of a lap (`floor(lap_dist_pct × 10)`, -1 when unknown) and driver, with `INSERT … SELECT … GROUP BY` in the rollup's transaction.
+  - **Why:** stats taken from the explorer's points would have left out samples without a lap fraction, which raw metrics count.
+  - **Result:** `avg`, `min`, `max`, `count` and the `driverId` filter stay exact.
+- **Column types.**
+  - Sums are double precision. A `real` column's own `sum` would round.
+  - Minimums and maximums keep the sample column's type (`int2` positions, `real` gaps, speeds, inputs and fuel), so they read back exactly as raw.
+  - The rollup migration was replanned with these types before merging; it had only ever been applied to disposable test databases.
+- **No series over samples.** Sample sources had no series before (`seriesGroups: []`), so "series by lap" over rollups was not built. A `lastN` window over a rolled-up session counts stats rows (about a tenth of a lap each).
+- **`SampleRollup` options.** The sweep interval, batch, settle time and quiet time are constructor options with the design's values as defaults, so tests can shorten them. Its pool has a 60 s statement timeout, since a long race's `GROUP BY` runs in the background.
+- **A session without samples** rolls up to no rows and is marked, so the sweep does not revisit it.
+- **Test fixes on the way.** Not part of the design:
+  - `test/integration/explorer.test.ts` now truncates `user_sessions`, which made every explorer case fail;
+  - the metrics HTTP API integration tests now run as an admin, which the session checks need.
+
