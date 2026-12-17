@@ -21,7 +21,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - **Fair share**: the minimum laps a driver must drive to meet the iRacing driver-change requirement:
   `Fair Share = CEILING((Total Team Laps / Driver Count) * 0.25)`.
   Total Team Laps is the laps the team's car completes by the end of the race, so it is not known until then. During the race the system uses the projected lap total.
-  Driver Count is the number of drivers the team has registered in the session, because that is what the game measures the team against.
+  Driver Count is the number of drivers the team has registered in the session, because that is what the game measures the team against. Until the schedule is linked to a session and the session shows its registered drivers, Driver Count is the number of members on the schedule's roster, and the system must say that this is a stand-in. Once the session's count is known it replaces the roster count.
 - **Projected lap total**: `current lap count + (remaining session time / average lap time)`. The average lap time is the overall average: elapsed session time divided by laps completed, including time spent in the pits. Before any laps are completed, the planned lap time stands in for it.
 - **Planned lap time**: the single estimated lap time entered when planning. One value per race.
 - **Working lap time**: the lap time the system derives from observed laps during the race.
@@ -61,7 +61,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - P15. The list is ordered by status: Live, Signup open, Final, Draft, then Completed. Within a status, the most recently edited comes first. The member can filter by status, and each filter shows how many schedules it holds.
 - P16. Each row has one main action, chosen by status: open the live view for a Live schedule; manage the schedule for Draft, Signup open and Final; view it for Completed. Copy (P11) is shown only on schedules the member owns. The list also has a New schedule action. A new or copied schedule appears at the top as a Draft, and the list tells the member what to do next.
 - P17. A Completed schedule is fully read-only. Nothing in it can change, including the plan, rules, assignments and the record of actuals. It can still be viewed, copied by its owner (P11) and deleted by its owner (Z5).
-- P8. Fairness must be measured in laps. The system must convert planned time to laps using the planned lap time. For planning, the projected lap total is the race duration divided by the planned lap time.
+- P8. Fairness must be measured in laps. The system must convert planned time to laps using the planned lap time. For planning, the projected lap total is the race duration divided by the planned lap time. The fair share used in planning (SU5, G3, the generation candidates) is computed from that total and the roster count, as set out in section 2.
 
 ## 5. Rules
 
@@ -296,7 +296,6 @@ Assumptions. These come from other work that happens before this feature. This d
 ## 19. Open items
 
 - Discord conflict. Section 16 requires a Discord bot (N1 to N16), but `AGENTS.md` says the reset removed Discord features and calls itself authoritative. One must change before alerts can be built.
-- Fair share before a session exists. The formula uses the session's registered driver count (section 2, T4), which does not exist while planning (P8, SU5). The roster count is the likely stand-in, not yet stated.
 - Spotter requests (N7). The owner can "ask for spotters on a slot", but nothing defines how.
 - Owner notification. Nothing tells the owner when another driver changes the plan during the race.
 - Phones. Drivers will use the signup and schedule pages on a phone during a race, and no requirement covers it.
