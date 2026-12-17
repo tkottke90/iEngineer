@@ -540,7 +540,7 @@ DriverInfo:
         ];
         let rt = tauri::async_runtime::handle();
         let mut conn = rt.block_on(async {
-            let c = redis::Client::open("redis://localhost:6379").unwrap();
+            let c = redis::Client::open(crate::redis::test_redis_url()).unwrap();
             let mut conn = c.get_multiplexed_async_connection().await.unwrap();
             let _: () = redis::cmd("DEL").arg(&streams[..]).query_async(&mut conn).await.unwrap();
             conn
@@ -566,6 +566,8 @@ DriverInfo:
 
         let app = tauri::test::mock_app();
         app.manage(AppState::default());
+        // Stands in for sign-in, which hands the publisher its Redis connection.
+        let _ = app.state::<AppState>().redis_url_watch_tx.send(crate::redis::test_redis_url());
         let handle = app.handle().clone();
         let real_id = handle.state::<AppState>().config.lock().unwrap().client_id.clone();
 

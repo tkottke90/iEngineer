@@ -23,12 +23,23 @@ export class ClientDao {
     return await this.collection.all();
   }
 
-  /** Registers the client to the user, moving it from anyone who had it. */
-  register(clientId: string, userId: number): Promise<ClientRow> {
+  /** Every client with a Redis password, for rebuilding their Redis users (Docs/Specs/client-redis-credentials.md). */
+  async findAllWithHashes(): Promise<{ clientId: string; hash: string }[]> {
+    const rows = await this.collection.all();
+    return rows
+      .filter((r) => r.redisPasswordHash !== null)
+      .map((r) => ({ clientId: r.clientId, hash: r.redisPasswordHash as string }));
+  }
+
+  /**
+   * Registers the client to the user, moving it from anyone who had it, with the hash of its new Redis password (null
+   * when the server issues none).
+   */
+  register(clientId: string, userId: number, redisPasswordHash: string | null = null): Promise<ClientRow> {
     const registeredAt = new Date();
     return this.collection.upsert({
-      create: { clientId, userId, registeredAt },
-      update: { userId, registeredAt },
+      create: { clientId, userId, registeredAt, redisPasswordHash },
+      update: { userId, registeredAt, redisPasswordHash },
       conflictOn: { clientId },
     });
   }

@@ -405,6 +405,13 @@
                   "kind": "scalar"
                 }
               },
+              "redisPasswordHash": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "registeredAt": {
                 "nullable": false,
                 "type": {
@@ -445,6 +452,9 @@
               "fields": {
                 "clientId": {
                   "column": "client_id"
+                },
+                "redisPasswordHash": {
+                  "column": "redis_password_hash"
                 },
                 "registeredAt": {
                   "column": "registered_at"
@@ -2921,6 +2931,11 @@
                   "dataType": "pg/text",
                   "nullable": false
                 },
+                "redis_password_hash": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "registered_at": {
                   "codecId": "pg/timestamptz-date@1",
                   "dataType": "pg/timestamptz",
@@ -4742,7 +4757,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "6728f56fba35b5976befd6853daa939e3758a18b118c467cc761940469311653"
+    "storageHash": "c84c7e95087568e3e397939bacf9ef837562f4206d8295b65629d840c48e4ca9"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

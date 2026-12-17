@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
-import type { AppConfig } from '../generated/AppConfig.js';
+import type { AccountStatus } from '../generated/AccountStatus.js';
 import type { ReplayStatus } from '../generated/ReplayStatus.js';
 import type { ReplaySummary } from '../generated/ReplaySummary.js';
 
@@ -71,7 +71,8 @@ function Summary({ summary }: { summary: ReplaySummary }) {
  */
 export function Replay() {
   const [status, setStatus] = useState<ReplayStatus | null>(null);
-  const [redisUrl, setRedisUrl] = useState('');
+  // A replay publishes through the connection sign-in issued (Docs/Specs/client-redis-credentials.md §2).
+  const [account, setAccount] = useState<AccountStatus | null>(null);
   const [path, setPath] = useState<string | null>(null);
   const [summary, setSummary] = useState<ReplaySummary | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -81,22 +82,28 @@ export function Replay() {
     invoke<ReplayStatus>('get_replay_status')
       .then(setStatus)
       .catch((e) => setError(message(e)));
-    invoke<AppConfig | null>('get_config')
-      .then((c) => setRedisUrl(c?.redis_url ?? ''))
-      .catch(console.error);
     let cancelled = false;
-    let unlisten: UnlistenFn | null = null;
+    invoke<AccountStatus>('account_status')
+      .then((a) => !cancelled && setAccount(a))
+      .catch(console.error);
+    const unlisteners: UnlistenFn[] = [];
+    const keep = (u: UnlistenFn) => {
+      if (cancelled) u();
+      else unlisteners.push(u);
+    };
     listen<ReplayStatus>('replay://status', (e) => {
       if (!cancelled) setStatus(e.payload);
     })
-      .then((u) => {
-        if (cancelled) u();
-        else unlisten = u;
-      })
+      .then(keep)
+      .catch(console.error);
+    listen<AccountStatus>('account://changed', (e) => {
+      if (!cancelled) setAccount(e.payload);
+    })
+      .then(keep)
       .catch(console.error);
     return () => {
       cancelled = true;
-      unlisten?.();
+      unlisteners.forEach((u) => u());
     };
   }, []);
 
@@ -129,6 +136,7 @@ export function Replay() {
     await run('replay_start', { path });
   };
 
+  const target = account?.state === 'signedIn' ? account.redisTarget : null;
   const active = status != null && status.state !== 'idle';
   const progress = status && status.durationS > 0 ? (status.positionS / status.durationS) * 100 : 0;
 
@@ -154,7 +162,9 @@ export function Replay() {
             {formatClock(status.positionS)} / {formatClock(status.durationS)}
           </p>
           <progress value={progress} max={100} style={{ width: '100%' }} />
-          <p style={{ fontSize: '0.85rem', color: '#9ca3af' }}>Publishing to {redisUrl}</p>
+          {target && (
+            <p style={{ fontSize: '0.85rem', color: '#9ca3af' }}>Publishing to {target}</p>
+          )}
           {status.error && (
             <p role="alert" data-testid="replay-stop-reason" style={{ color: '#f59e0b' }}>
               {status.error}
@@ -188,6 +198,12 @@ export function Replay() {
             </label>
           </p>
         </>
+      ) : !target ? (
+        <p data-testid="replay-sign-in" style={{ color: '#9ca3af' }}>
+          {account?.state === 'signedIn'
+            ? 'The server has no Redis address for clients, so a replay has nowhere to go.'
+            : 'Sign in on the Connection tab to publish a replay.'}
+        </p>
       ) : (
         <>
           {status?.error && (
@@ -203,8 +219,8 @@ export function Replay() {
               <Summary summary={summary} />
               {confirming ? (
                 <p data-testid="replay-confirm">
-                  This will publish to <strong>{redisUrl}</strong>. If that is a real hub, the
-                  replay is recorded there as a session. <button onClick={start}>Publish</button>{' '}
+                  This will publish to <strong>{target}</strong>. If that is a real hub, the replay
+                  is recorded there as a session. <button onClick={start}>Publish</button>{' '}
                   <button onClick={() => setConfirming(false)}>Cancel</button>
                 </p>
               ) : (

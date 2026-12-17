@@ -3,4 +3,9 @@
 /**
  * What the Setup page shows. Mirrored by the `account://changed` event.
  */
-export type AccountStatus = { "state": "noServer" } | { "state": "signedOut", message: string | null, } | { "state": "signingIn" } | { "state": "signedIn", displayName: string, } | { "state": "unreachable", message: string, } | { "state": "unsupported" };
+export type AccountStatus = { "state": "noServer" } | { "state": "signedOut", message: string | null, } | { "state": "signingIn" } | { "state": "signedIn", displayName: string, 
+/**
+ * `host:port as <user>` of the Redis credentials the server issued; null when it has no Redis address for
+ * clients, so nothing publishes.
+ */
+redisTarget: string | null, } | { "state": "unreachable", message: string, } | { "state": "unsupported" };

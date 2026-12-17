@@ -1,5 +1,12 @@
 import { expect } from 'chai';
-import { ApiConfig, AppUrlSchema, DesktopAuthSchema, PipelineConfigSchema, PublicUrlSchema } from './config.js';
+import {
+  ApiConfig,
+  AppUrlSchema,
+  ClientRedisUrlSchema,
+  DesktopAuthSchema,
+  PipelineConfigSchema,
+  PublicUrlSchema,
+} from './config.js';
 import { TestTypes } from '../../test/helpers/test-types.js';
 
 describe('PipelineConfigSchema', () => {
@@ -110,4 +117,25 @@ describe('DesktopAuthSchema', () => {
   it(`should refuse an empty client id ${TestTypes.UNIT}`, () => {
     expect(DesktopAuthSchema.safeParse({ issuer: 'https://auth.example/', clientId: '' }).success).to.equal(false);
   });
+});
+
+describe('ClientRedisUrlSchema', () => {
+  for (const good of ['redis://homelab:6379', 'rediss://redis.example.com', 'redis://192.168.1.20:6379/']) {
+    it(`should accept ${good} ${TestTypes.UNIT}`, () => {
+      expect(ClientRedisUrlSchema.safeParse(good).success).to.equal(true);
+    });
+  }
+
+  for (const bad of [
+    'redis://iracing-client:secret@homelab:6379',
+    'redis://user@homelab:6379',
+    'http://homelab:6379',
+    'redis://homelab:6379/2',
+    'redis://homelab:6379?db=1',
+    'homelab:6379',
+  ]) {
+    it(`should refuse ${bad} ${TestTypes.UNIT}`, () => {
+      expect(ClientRedisUrlSchema.safeParse(bad).success).to.equal(false);
+    });
+  }
 });

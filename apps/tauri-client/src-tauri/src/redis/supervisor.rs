@@ -30,10 +30,19 @@ pub async fn supervise<F, Fut>(
     let mut backoff = MIN_BACKOFF;
     loop {
         let url = url_rx.borrow_and_update().clone();
+        // Signed out: no credentials, so nothing to connect to. Wait for sign-in without retrying or logging errors.
+        if url.is_empty() {
+            if url_rx.changed().await.is_err() {
+                return;
+            }
+            continue;
+        }
+        // The URL carries the password: log only where it points.
+        let host = crate::redis::credentials::host_of(&url);
         match start(url.clone()).await {
             Ok(mut handle) => {
                 backoff = MIN_BACKOFF;
-                tracing::info!(task = label, redis_url = %url, "redis task started");
+                tracing::info!(task = label, redis = %host, "redis task started");
                 tokio::select! {
                     _ = &mut handle => {
                         tracing::warn!(task = label, "redis task ended — restarting");
@@ -55,7 +64,7 @@ pub async fn supervise<F, Fut>(
                 }
             }
             Err(e) => {
-                tracing::warn!(task = label, error = %e, redis_url = %url, "redis task failed to start — retrying");
+                tracing::warn!(task = label, error = %e, redis = %host, "redis task failed to start — retrying");
                 if !interruptible_sleep(backoff, &mut url_rx).await {
                     return;
                 }
@@ -78,6 +87,32 @@ async fn interruptible_sleep(dur: Duration, url_rx: &mut watch::Receiver<String>
 mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
+
+    /// Signed out (an empty URL): nothing starts, and nothing retries, until a URL arrives.
+    #[tokio::test(start_paused = true)]
+    async fn idles_while_the_url_is_empty() {
+        let (tx, rx) = watch::channel(String::new());
+        let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+        let seen2 = seen.clone();
+        let _sup = tokio::spawn(supervise("test", rx, move |url| {
+            let seen = seen2.clone();
+            async move {
+                seen.lock().unwrap().push(url);
+                Ok(tokio::spawn(std::future::pending::<()>()))
+            }
+        }));
+
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        assert!(seen.lock().unwrap().is_empty(), "no attempt while signed out");
+
+        tx.send("redis://a".into()).unwrap();
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        assert_eq!(*seen.lock().unwrap(), vec!["redis://a"]);
+
+        tx.send(String::new()).unwrap();
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        assert_eq!(seen.lock().unwrap().len(), 1, "signing out stops the task and nothing restarts it");
+    }
 
     /// A finished task is restarted; a URL change restarts it with the new URL;
     /// dropping the sender stops supervision.

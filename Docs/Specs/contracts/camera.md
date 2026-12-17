@@ -9,7 +9,7 @@
 
 Several racing clients can be connected to one hub. Every subscriber to `camera:command` receives every command, but a command names its target in `targetClientId`, and **only that client acts on and acks it**. A client ignores a command addressed to another client and sends no ack for it.
 
-**Camera control is opt-in on each client.** It is off until the user turns it on (`camera_control_enabled` in the client's `config.json`, a checkbox in Settings). The client enforces this itself when a command arrives: anything that can write to Redis can publish a command, so the hub's own check is a courtesy, not a guard. A second setting, **refuse while driving** (on by default), makes a client refuse commands while its driver is in the car (`IsOnTrack`), so a dashboard operator cannot move a driver's view mid-stint.
+**Camera control is opt-in on each client.** It is off until the user turns it on (`camera_control_enabled` in the client's `config.json`, a checkbox in Settings). The client enforces this itself when a command arrives, so the hub's own check is a courtesy, not a guard. A racing client's Redis user may only subscribe to `camera:command` and publish `camera:ack` (`redis-streams.md`, Who may connect), so another client cannot send commands; anything with the server's Redis user still can. A second setting, **refuse while driving** (on by default), makes a client refuse commands while its driver is in the car (`IsOnTrack`), so a dashboard operator cannot move a driver's view mid-stint.
 
 An existing client that is upgraded starts with camera control off.
 

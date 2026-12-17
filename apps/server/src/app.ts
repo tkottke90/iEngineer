@@ -110,6 +110,7 @@ export async function createApp() {
 
       // Until the registry loads no client is known, so nothing links; it retries while PostgreSQL is down.
       void app.clients.start();
+      void app.clientCredentials.start();
       void app.sessionMembership.start();
       app.liveGate
         .start()
@@ -124,6 +125,7 @@ export async function createApp() {
 
       app.camera.stop();
       app.clients.stop();
+      app.clientCredentials.stop();
       app.sessionMembership.stop();
       app.dashboard.stop();
       app.raceFeed.stop();

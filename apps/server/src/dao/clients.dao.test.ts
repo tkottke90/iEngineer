@@ -10,6 +10,7 @@ const ROW: ClientRow = {
   clientId: CLIENT,
   userId: 7,
   registeredAt: new Date('2026-12-16T12:00:00.000Z'),
+  redisPasswordHash: null,
 };
 
 // Contract: @prisma/orm-postgres 8.0.0-rc.28 collection API (`all`, `upsert`, `where().delete()`) and the
@@ -43,10 +44,15 @@ describe('ClientDao', () => {
     it(`should upsert on the client id, moving it to the user ${TestTypes.EXTERNAL}`, async () => {
       const clock = useFakeTimers(new Date('2026-12-16T12:00:00.000Z'));
       upsert.resolves(ROW);
-      expect(await dao.register(CLIENT, 7)).to.equal(ROW);
+      expect(await dao.register(CLIENT, 7, 'ab12')).to.equal(ROW);
       assert.calledOnceWithExactly(upsert, {
-        create: { clientId: CLIENT, userId: 7, registeredAt: new Date('2026-12-16T12:00:00.000Z') },
-        update: { userId: 7, registeredAt: new Date('2026-12-16T12:00:00.000Z') },
+        create: {
+          clientId: CLIENT,
+          userId: 7,
+          registeredAt: new Date('2026-12-16T12:00:00.000Z'),
+          redisPasswordHash: 'ab12',
+        },
+        update: { userId: 7, registeredAt: new Date('2026-12-16T12:00:00.000Z'), redisPasswordHash: 'ab12' },
         conflictOn: { clientId: CLIENT },
       });
       clock.restore();
@@ -58,6 +64,13 @@ describe('ClientDao', () => {
       });
       upsert.rejects(failure);
       expect(await dao.register(CLIENT, 7).catch((err: unknown) => err)).to.equal(failure);
+    });
+  });
+
+  describe('#findAllWithHashes', () => {
+    it(`should answer only the clients with a Redis password hash ${TestTypes.EXTERNAL}`, async () => {
+      all.resolves([ROW, { ...ROW, clientId: 'other', redisPasswordHash: 'ab12' }]);
+      expect(await dao.findAllWithHashes()).to.deep.equal([{ clientId: 'other', hash: 'ab12' }]);
     });
   });
 

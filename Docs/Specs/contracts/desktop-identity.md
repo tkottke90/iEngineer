@@ -4,9 +4,11 @@
 **Caller:** the Tauri client (`apps/tauri-client/src-tauri/src/account/`).
 **Server:** `apps/server` (`handlers/auth.ts` `/desktop`, `handlers/clients.ts`, `entities/desktop-auth.ts`).
 **Design:** `Docs/Specs/iracing-account-link.md`.
-**Setup:** `Docs/Engineering/authentik-desktop-provider.md` (the Authentik provider and the server config).
+**Setup:**
+- `Docs/Engineering/authentik-desktop-provider.md`: the Authentik provider and the server config;
+- `Docs/Engineering/nginx-proxy-manager-redis.md`: Redis reached from outside the LAN.
 
-The Tauri client signs in with OIDC and registers its `client_id` to the signed-in user over the server's HTTPS API. Only identity travels this way. Telemetry and camera control stay on Redis (`redis-streams.md`, `camera.md`), and a token never goes into a Redis payload.
+The Tauri client signs in with OIDC and registers its `client_id` to the signed-in user over the server's HTTPS API. Registration also hands the client its own Redis user and password (`Docs/Specs/client-redis-credentials.md`). Telemetry and camera control stay on Redis (`redis-streams.md`, `camera.md`), and a token never goes into a Redis payload.
 
 ## Sign-in
 
@@ -42,18 +44,32 @@ Registers the client to the token's user. A client belongs to at most one user; 
 
 | Status | Body | Meaning |
 | --- | --- | --- |
-| 200 | `{ "clientId": "…", "user": { "displayName": "Jane Doe" } }` | registered |
+| 200 | `{ "clientId": "…", "user": { "displayName": "Jane Doe" }, "redis": { "url", "username", "password" } \| null }` | registered |
 | 400 | `{ "message": …, "details": [zod issues] }` | not a UUID |
 | 401 | `{ "message": "Sign in required" }` | no bearer token, or one the server refuses |
 | 403 | `{ "message": "Sign in to the web app first" }` | the token's `sub` has never signed in to the web app |
 | 404 | `{ "message": "Desktop sign-in is not configured" }` | |
 | 503 | `{ "message": … }` | the provider's JWKS or PostgreSQL is unavailable |
+| 503 | `{ "message": "Redis credentials could not be issued" }` | Redis refused to create the client's user; retry |
 
 A desktop token only looks users up. It never creates one and never writes their groups.
 
+### `redis`
+
+Every registration creates or replaces the Redis user `client-<clientId>` with a **new password**, so the previous one stops working:
+
+```json
+{ "url": "redis://homelab:6379", "username": "client-6f1c…", "password": "<43 characters, base64url>" }
+```
+
+- `url` is the server's `redis.clientUrl`, with no credentials in it. The client percent-encodes the username and password into it to connect.
+- `redis` is `null` when `redis.clientUrl` is unset; then no user is created and the client does not publish.
+- The client keeps the credentials in memory only and never logs the password.
+- The server stores only the password's SHA-256, and restores every client's user from it after Redis restarts.
+
 ## `DELETE /api/v1/clients/:clientId`
 
-Same authorization and id rule. It removes the registration if the caller owns it and answers **204** either way. The client calls it at sign-out, before revoking its refresh token at the provider.
+Same authorization and id rule. It removes the registration if the caller owns it and answers **204** either way. When it removed one, it also deletes the Redis user `client-<clientId>`, and Redis closes that client's connections. The client calls it at sign-out, before revoking its refresh token at the provider.
 
 ## What a registration does
 

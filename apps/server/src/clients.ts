@@ -3,6 +3,7 @@ import { ClientRegistry } from './entities/client-registry.js';
 import { IracingLinker } from './entities/iracing-linker.js';
 import { liveSessionOf, SessionMembership } from './entities/session-membership.js';
 import { LiveGate } from './entities/live-gate.js';
+import { ClientCredentials } from './entities/client-credentials.js';
 import { RedisConfigSchema } from './types/config.js';
 
 /**
@@ -15,6 +16,12 @@ export function setupClients(app: Application) {
   const logger = app.logger.createChildLogger('clients');
   const { keyPrefix } = app.config.getSection('redis', RedisConfigSchema);
   app.clients = new ClientRegistry(app.dao.clients, logger);
+  // Each registered client's own Redis user (Docs/Specs/client-redis-credentials.md), rebuilt in `start`.
+  app.clientCredentials = new ClientCredentials({
+    redis: app.redis.command,
+    hashes: () => app.dao.clients.findAllWithHashes(),
+    logger: logger.createChildLogger('client-credentials')
+  });
   app.sessionMembership = new SessionMembership({
     redis: app.redis.command,
     keyPrefix,

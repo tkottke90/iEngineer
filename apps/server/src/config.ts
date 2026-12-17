@@ -1,6 +1,6 @@
 import { loadConfig, type ConfigManager } from '@tkottke90/config-manager';
 import { config as loadEnv } from 'dotenv';
-import ConfigSchema, { ApiConfig, AuthConfigSchema, type DesktopAuth } from './types/config.js';
+import ConfigSchema, { ApiConfig, AuthConfigSchema, RedisConfigSchema, type DesktopAuth } from './types/config.js';
 
 export const APP_NAME = 'iEngineer-Server';
 
@@ -49,4 +49,9 @@ export function desktopAuthOf(config: Config): DesktopAuth | null {
 /** The OIDC group of admins (`auth.adminGroup`), or null when there are none. */
 export function adminGroupOf(config: Config): string | null {
   return config.getSection('auth', AuthConfigSchema).adminGroup ?? null;
+}
+
+/** The Redis address racing clients are given (`redis.clientUrl`), or null when none is configured. */
+export function clientRedisUrlOf(config: Config): string | null {
+  return config.getSection('redis', RedisConfigSchema).clientUrl ?? null;
 }

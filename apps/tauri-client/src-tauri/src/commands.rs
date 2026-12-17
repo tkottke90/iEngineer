@@ -43,19 +43,9 @@ pub(crate) fn with_current_client_id(state: &AppState, mut config: AppConfig) ->
     Ok(config)
 }
 
-/// Swap the in-memory config and broadcast a Redis URL change.
+/// Swap the in-memory config. The Redis connection is not part of it: sign-in issues it.
 pub(crate) fn apply_config(state: &AppState, config: AppConfig) -> Result<(), String> {
-    let new_url = config.redis_url.clone();
-    let url_changed = {
-        let mut current = state.config.lock().map_err(|e| e.to_string())?;
-        let changed = current.redis_url != new_url;
-        *current = config;
-        changed
-    };
-    if url_changed {
-        let _ = state.redis_url_watch_tx.send(new_url);
-        info!("redis url updated — redis tasks will reconnect");
-    }
+    *state.config.lock().map_err(|e| e.to_string())? = config;
     Ok(())
 }
 
@@ -125,20 +115,29 @@ pub async fn get_client_info(state: State<'_, AppState>) -> Result<crate::state:
 
 // ── Service connection checks ─────────────────────────────────────────────────
 
-/// PING Redis at the given URL. Returns true if reachable, false otherwise.
+/// PING Redis with the connection sign-in issued. Returns true if reachable, false otherwise (and while signed out).
 /// Never errors — an unreachable service is a normal `false`, not a failure.
 #[tauri::command]
-pub async fn check_redis(url: String) -> Result<bool, String> {
+pub async fn check_redis(state: State<'_, AppState>) -> Result<bool, String> {
+    let url = state.redis_url_watch_tx.borrow().clone();
+    Ok(ping_redis(url).await)
+}
+
+/// PING Redis at `url` within 3 s; false for an empty URL or any failure.
+pub(crate) async fn ping_redis(url: String) -> bool {
+    if url.is_empty() {
+        return false;
+    }
     let fut = async {
         let client = redis::Client::open(url)?;
         let mut conn = client.get_multiplexed_async_connection().await?;
         let pong: String = redis::cmd("PING").query_async(&mut conn).await?;
         anyhow::Ok(pong == "PONG")
     };
-    match tokio::time::timeout(std::time::Duration::from_secs(3), fut).await {
-        Ok(Ok(ok)) => Ok(ok),
-        _ => Ok(false),
-    }
+    matches!(
+        tokio::time::timeout(std::time::Duration::from_secs(3), fut).await,
+        Ok(Ok(true))
+    )
 }
 
 // ── iRacing commands ──────────────────────────────────────────────────────────
@@ -269,23 +268,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn apply_config_broadcasts_only_on_url_change() {
+    fn saving_the_config_never_touches_the_redis_connection() {
         let state = AppState::default();
         let mut rx = state.redis_url_watch_tx.subscribe();
         rx.mark_unchanged();
 
-        apply_config(&state, AppConfig::default()).unwrap();
-        assert!(!rx.has_changed().unwrap(), "same URL → no reconnect signal");
-
         let cfg = AppConfig {
-            redis_url: "redis://other:6379".into(),
-            client_id: String::new(),
+            server_url: "https://iengineer.example".into(),
             ..AppConfig::default()
         };
         apply_config(&state, cfg.clone()).unwrap();
-        assert!(rx.has_changed().unwrap());
-        assert_eq!(*rx.borrow_and_update(), "redis://other:6379");
+
+        assert!(!rx.has_changed().unwrap(), "only sign-in sets the Redis connection");
         assert_eq!(*state.config.lock().unwrap(), cfg);
+    }
+
+    #[test]
+    fn refuses_a_replay_while_signed_out() {
+        let state = AppState::default();
+        assert_eq!(
+            can_publish(&state),
+            Err("Sign in on the Connection tab to publish a replay.".into())
+        );
+    }
+
+    #[test]
+    fn allows_a_replay_once_signed_in() {
+        let state = AppState::default();
+        state.redis_url_watch_tx.send_replace("redis://client-1:pw@homelab".into());
+        assert_eq!(can_publish(&state), Ok(()));
     }
 
     #[test]
@@ -293,19 +304,20 @@ mod tests {
         let state = AppState::default();
         state.config.lock().unwrap().client_id = "keep-me".into();
         let from_ui = AppConfig {
-            redis_url: "redis://x:6379".into(),
+            server_url: "https://iengineer.example".into(),
             client_id: String::new(),
             ..AppConfig::default()
         };
         let merged = with_current_client_id(&state, from_ui).unwrap();
         assert_eq!(merged.client_id, "keep-me");
-        assert_eq!(merged.redis_url, "redis://x:6379");
+        assert_eq!(merged.server_url, "https://iengineer.example");
     }
 
     #[tokio::test]
-    async fn check_redis_unreachable_is_false_not_error() {
-        assert_eq!(check_redis("redis://127.0.0.1:1".into()).await, Ok(false));
-        assert_eq!(check_redis("not a url".into()).await, Ok(false));
+    async fn an_unreachable_or_missing_redis_is_false_not_an_error() {
+        assert!(!ping_redis("redis://127.0.0.1:1".into()).await);
+        assert!(!ping_redis("not a url".into()).await);
+        assert!(!ping_redis(String::new()).await, "signed out");
     }
 }
 
@@ -354,17 +366,26 @@ pub async fn replay_inspect(path: String) -> Result<crate::replay::ReplaySummary
 }
 
 /// Start publishing a replay. The file is validated before anything is published.
+/// A replay publishes through the connection sign-in issued; without one it would go nowhere.
+fn can_publish(state: &AppState) -> Result<(), String> {
+    if state.redis_url_watch_tx.borrow().is_empty() {
+        return Err("Sign in on the Connection tab to publish a replay.".into());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn replay_start(app: tauri::AppHandle, path: String) -> Result<(), String> {
     use crate::replay::{ActiveReplay, ReplayEngine};
     if crate::replay::source::live_connected() {
         return Err("iRacing is running. Close it or wait for the session to end before replaying a file.".into());
     }
+    let state = app.state::<AppState>();
+    can_publish(&state)?;
     let now = std::time::Instant::now();
     let mut engine = ReplayEngine::open(std::path::Path::new(&path), now).map_err(|e| e.to_string())?;
     engine.play(now);
 
-    let state = app.state::<AppState>();
     {
         let mut slot = state.replay.lock().map_err(|e| e.to_string())?;
         if slot.is_some() {

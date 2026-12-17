@@ -10,15 +10,19 @@
 services:
   redis:
     image: redis:7-alpine
-    # Bound on all interfaces so the Tauri client on the racing PC can reach it over
-    # the LAN. Access is by ACL user (redis/start.sh): iengineer-server for the
-    # server, iracing-client for racing PCs; the default user is off. Do not expose
-    # this host to the internet.
+    # Bound on all interfaces so racing PCs on the LAN can reach it. Access is by
+    # ACL user (redis/start.sh): iengineer-server for the server; client-<id> users
+    # the server issues to each signed-in racing PC; and, only when
+    # REDIS_CLIENT_PASSWORD is set, the shared iracing-client user for development
+    # tools. The default user is off. Never forward 6379 to the internet: remote
+    # racing PCs come in over TLS through the proxy
+    # (Docs/Engineering/nginx-proxy-manager-redis.md).
     ports:
       - '0.0.0.0:6379:6379'
     environment:
       REDIS_SERVER_PASSWORD: ${REDIS_SERVER_PASSWORD:-iengineer-server-dev}
-      REDIS_CLIENT_PASSWORD: ${REDIS_CLIENT_PASSWORD:-iracing-client-dev}
+      # Unset or empty: no shared client user (production).
+      REDIS_CLIENT_PASSWORD: ${REDIS_CLIENT_PASSWORD:-}
     volumes:
       - redis-data:/data
       - ./redis/start.sh:/usr/local/bin/iengineer-redis.sh:ro

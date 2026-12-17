@@ -34,7 +34,7 @@ Cross-boundary behaviour is specified in `Docs/Specs/contracts/`. Read the relev
 - `explorer-feed.md`: the session explorer's live loader, `ExplorerSlice`, the fractional-lap axis, null as a gap. Design: `Docs/Specs/session-explorer.md`.
 - `overlays.md`: overlay URLs, the `/o/_data` feed, the browser runtime and its page API, the generated field reference. Design: `Docs/Specs/overlays.md`.
 - Who sees which session (`Docs/Specs/session-bindings.md`): users are bound to sessions in `user_sessions`, by their registered client or by their linked iRacing account. The history APIs, the explorer and the live feeds check it. `browser-feed.md`, `metrics-api.md` and `explorer-feed.md` each say what a caller sees.
-- `desktop-identity.md`: desktop sign-in, `GET /api/v1/auth/desktop`, registering a client to its user (`/api/v1/clients/:clientId`). Design: `Docs/Specs/iracing-account-link.md`.
+- `desktop-identity.md`: desktop sign-in, `GET /api/v1/auth/desktop`, registering a client to its user (`/api/v1/clients/:clientId`) and the Redis credentials that registration issues. Design: `Docs/Specs/iracing-account-link.md`.
 
 Invariants:
 
@@ -88,7 +88,9 @@ Project specifics:
 
 - The iRacing SDK integration is custom Rust against `irsdk_defines.h`. Use it rather than community SDK crates.
 - Camera switching sends `IRSDK_BROADCASTMSG` via `SendNotifyMessage(HWND_BROADCAST, …)`. It is Windows-only by design; other platforms report `unsupported`.
-- Redis-backed tasks (camera listener, presence) run under `redis/supervisor.rs`, so they reconnect with backoff and restart when the Redis URL is saved.
+- The app connects to Redis only with the credentials registration issues (`Docs/Specs/client-redis-credentials.md`). They live in memory, never in config or logs (show `redis::credentials::target_of`), and there is no Redis URL setting. Account changes send the connection URL on `redis_url_watch_tx`; an empty URL means signed out, and everything that uses Redis idles on it.
+- Redis-backed tasks (camera listener, presence) run under `redis/supervisor.rs`, so they reconnect with backoff and restart when the connection URL changes.
+- Rust tests that need Redis read `REDIS_URL` (`redis::test_redis_url()`, default `redis://localhost:6379`), which must be a Redis without ACL users.
 - Gate Rust changes with `cargo check --lib --target x86_64-pc-windows-gnu`, since `cfg(windows)` code is not compiled on macOS.
 - `.ibt` replay (`src-tauri/src/replay/`, design in `Docs/Specs/ibt-replay.md`): the Replay tab publishes a telemetry file through the real publisher, so the hub runs on recorded data with no iRacing.
   - The watcher and publisher get their snapshots from `replay::source` (replay, else live). Do not add a second encoder for replay; it must go through `publish_tick`.

@@ -62,10 +62,10 @@ export class ClientRegistry {
     if (this.loadTimer) clearTimeout(this.loadTimer);
   }
 
-  /** Registers the client to the user, moving it from anyone who had it. */
-  async register(clientId: string, userId: number): Promise<void> {
+  /** Registers the client to the user, moving it from anyone who had it, with its Redis password's hash, if any. */
+  async register(clientId: string, userId: number, redisPasswordHash: string | null = null): Promise<void> {
     try {
-      await this.dao.register(clientId, userId);
+      await this.dao.register(clientId, userId, redisPasswordHash);
     } catch (error) {
       this.logger.warn('A desktop client could not be registered', {
         clientId,
@@ -76,10 +76,11 @@ export class ClientRegistry {
     this.#owners.set(clientId, userId);
   }
 
-  /** Removes the client if this user owns it; anyone else's request changes nothing. */
-  async unregister(clientId: string, userId: number): Promise<void> {
+  /** Removes the client if this user owns it; anyone else's request changes nothing. True when it was removed. */
+  async unregister(clientId: string, userId: number): Promise<boolean> {
+    let removed: boolean;
     try {
-      await this.dao.removeOwned(clientId, userId);
+      removed = await this.dao.removeOwned(clientId, userId);
     } catch (error) {
       this.logger.warn('A desktop client could not be unregistered', {
         clientId,
@@ -88,5 +89,6 @@ export class ClientRegistry {
       throw new ClientError('The client could not be unregistered: the database is unavailable');
     }
     if (this.#owners.get(clientId) === userId) this.#owners.delete(clientId);
+    return removed;
   }
 }
