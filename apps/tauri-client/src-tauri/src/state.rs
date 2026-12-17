@@ -26,6 +26,9 @@ pub struct AppConfig {
     /// While the driver is in the car, refuse camera commands even when enabled.
     #[serde(default = "default_true")]
     pub camera_refuse_while_driving: bool,
+    /// The iEngineer server's address (its `api.publicUrl`), for desktop sign-in. Empty until the user enters it.
+    #[serde(default)]
+    pub server_url: String,
 }
 
 fn default_true() -> bool {
@@ -43,8 +46,26 @@ impl Default for AppConfig {
             client_id: String::new(),
             camera_control_enabled: false,
             camera_refuse_while_driving: true,
+            server_url: String::new(),
         }
     }
+}
+
+/// The server address as an origin (`https://iengineer.example`), or empty when none is given. Error strings are
+/// user-facing.
+pub fn normalize_server_url(raw: &str) -> Result<String, String> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Ok(String::new());
+    }
+    let url = url::Url::parse(raw).map_err(|_| "Server URL must be an address like https://iengineer.example".to_string())?;
+    if url.scheme() != "http" && url.scheme() != "https" {
+        return Err("Server URL must start with http:// or https://".into());
+    }
+    if url.path() != "/" || url.query().is_some() || url.fragment().is_some() {
+        return Err("Server URL must be just the address, with no path".into());
+    }
+    Ok(url.origin().ascii_serialization())
 }
 
 impl AppConfig {
@@ -153,6 +174,8 @@ pub struct AppState {
     _replay_watch_rx: watch::Receiver<u64>,
     /// How the most recent replay ended; cleared when the next one starts.
     pub replay_outcome: Mutex<Option<crate::replay::ReplayOutcome>>,
+    /// Desktop sign-in: the status the Setup page shows.
+    pub account: crate::account::AccountRuntime,
 }
 
 impl AppState {
@@ -201,6 +224,7 @@ impl Default for AppState {
             replay_watch_tx: replay_tx,
             _replay_watch_rx: replay_rx,
             replay_outcome: Mutex::new(None),
+            account: Default::default(),
         }
     }
 }
@@ -224,6 +248,7 @@ mod tests {
             client_id: "c1".into(),
             camera_control_enabled: true,
             camera_refuse_while_driving: false,
+            server_url: "https://iengineer.example".into(),
         };
         let json = serde_json::to_string(&config).unwrap();
         let back: AppConfig = serde_json::from_str(&json).unwrap();
@@ -248,6 +273,31 @@ mod tests {
         assert_eq!(config.redis_url, "redis://saved:6379");
         let resaved = serde_json::to_string(&config).unwrap();
         assert!(!resaved.contains("llm_api_key"), "removed keys are dropped on save");
+    }
+
+    #[test]
+    fn a_config_from_before_desktop_sign_in_has_no_server() {
+        let old: AppConfig = serde_json::from_str(r#"{"redis_url":"redis://x:1","client_id":"c"}"#).unwrap();
+        assert_eq!(old.server_url, "");
+    }
+
+    #[test]
+    fn server_url_is_kept_as_its_origin() {
+        assert_eq!(normalize_server_url(" https://iengineer.example/ ").unwrap(), "https://iengineer.example");
+        assert_eq!(normalize_server_url("http://192.168.1.20:3000").unwrap(), "http://192.168.1.20:3000");
+    }
+
+    #[test]
+    fn an_empty_server_url_is_allowed() {
+        assert_eq!(normalize_server_url("  ").unwrap(), "");
+    }
+
+    #[test]
+    fn server_url_refuses_another_scheme_a_path_or_a_non_url() {
+        assert!(normalize_server_url("redis://iengineer.example").is_err());
+        assert!(normalize_server_url("https://iengineer.example/app").is_err());
+        assert!(normalize_server_url("https://iengineer.example/?x=1").is_err());
+        assert!(normalize_server_url("iengineer.example").is_err());
     }
 
     #[test]
@@ -280,6 +330,7 @@ mod tests {
             client_id: "c2".into(),
             camera_control_enabled: true,
             camera_refuse_while_driving: true,
+            server_url: String::new(),
         };
         config.save_to(&dir).expect("save should succeed");
         assert_eq!(AppConfig::load_from(&dir), config);

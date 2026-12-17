@@ -20,6 +20,10 @@
       "model": "CarSamples",
       "namespace": "public"
     },
+    "clients": {
+      "model": "Clients",
+      "namespace": "public"
+    },
     "fuel_settings": {
       "model": "FuelSettings",
       "namespace": "public"
@@ -386,6 +390,67 @@
               },
               "namespaceId": "public",
               "table": "car_samples"
+            }
+          },
+          "Clients": {
+            "fields": {
+              "clientId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "registeredAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "user": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Users",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "clientId": {
+                  "column": "client_id"
+                },
+                "registeredAt": {
+                  "column": "registered_at"
+                },
+                "userId": {
+                  "column": "user_id"
+                }
+              },
+              "namespaceId": "public",
+              "table": "clients"
             }
           },
           "FuelSettings": {
@@ -2287,6 +2352,34 @@
                   "kind": "scalar"
                 }
               },
+              "iracingName": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "iracingPendingId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "iracingPendingName": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "iracingPendingReason": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "iracing_id": {
                 "nullable": true,
                 "type": {
@@ -2320,6 +2413,21 @@
               }
             },
             "relations": {
+              "clients": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
+                },
+                "to": {
+                  "model": "Clients",
+                  "namespace": "public"
+                }
+              },
               "overlayKeys": {
                 "cardinality": "1:N",
                 "on": {
@@ -2409,6 +2517,18 @@
                 },
                 "id": {
                   "column": "id"
+                },
+                "iracingName": {
+                  "column": "iracing_name"
+                },
+                "iracingPendingId": {
+                  "column": "iracing_pending_id"
+                },
+                "iracingPendingName": {
+                  "column": "iracing_pending_name"
+                },
+                "iracingPendingReason": {
+                  "column": "iracing_pending_reason"
                 },
                 "iracing_id": {
                   "column": "iracing_id"
@@ -2659,6 +2779,71 @@
                   "ts"
                 ],
                 "name": "car_samples_pkey"
+              },
+              "uniques": []
+            },
+            "clients": {
+              "columns": {
+                "client_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "registered_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "user_id": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "name": "clients_user_id_idx"
+                  },
+                  "name": "clients_user_id_fkey",
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "user_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "clients"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "users"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "user_id"
+                  ],
+                  "name": "clients_user_id_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "client_id"
+                ],
+                "name": "clients_pkey"
               },
               "uniques": []
             },
@@ -4239,6 +4424,26 @@
                   "dataType": "pg/text",
                   "nullable": true
                 },
+                "iracing_name": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "iracing_pending_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "iracing_pending_name": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "iracing_pending_reason": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "public_id": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -4293,7 +4498,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "7dbcc5be9124f2a04f9d855c6c88bd37c40aa95c4e5819a977df896866ecadbd"
+    "storageHash": "5e1b99f1ab976225e3e21224413e59edbb6e631abd0c4a5707513fb42c37420f"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

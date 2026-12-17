@@ -11,6 +11,8 @@ import { createUploadMiddleware } from '../../handlers/overlay-upload.js';
 import { createAppRouter } from '../../handlers/app.js';
 import { createUsersRouter } from '../../handlers/users.js';
 import { requireUser } from '../../middleware/auth.js';
+import { createClientsRouter } from '../../handlers/clients.js';
+import { requireDesktopUser } from '../../entities/desktop-auth.js';
 
 export const v1_Router = Router();
 
@@ -35,3 +37,5 @@ v1_Router.use('/styles', createStyleEditorRouter({ requireUser, upload }));
 v1_Router.use('/users', createUsersRouter({ requireUser }));
 // App-wide settings the browser needs, such as the public address for overlay URLs: signed-in users only.
 v1_Router.use('/app', createAppRouter({ requireUser }));
+// Desktop clients registering to the user signed in on them: desktop access tokens only (Docs/Specs/iracing-account-link.md).
+v1_Router.use('/clients', createClientsRouter({ requireDesktopUser }));

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { invoke } from '@tauri-apps/api/core';
 import { SettingsTabs } from '@iracing-engineer/ui';
 import { DebugPanel } from './DebugPanel.js';
+import { AccountSection, validateServerUrl } from './AccountSection.js';
 import type { AppConfig } from '../generated/AppConfig.js';
 
 interface TestResult {
@@ -52,9 +53,16 @@ export function Setup({ initialTab }: SetupProps = {}) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [testResult, setTestResult] = useState<TestState>(null);
+  // The server address last saved: sign-in uses it, not one still being typed.
+  const [savedServerUrl, setSavedServerUrl] = useState('');
 
   useEffect(() => {
-    invoke<AppConfig>('get_config').then(setFormState).catch(console.error);
+    invoke<AppConfig>('get_config')
+      .then((config) => {
+        setFormState(config);
+        setSavedServerUrl(config.server_url);
+      })
+      .catch(console.error);
   }, []);
 
   // Live status: check on mount and every 5 s against the current URL value.
@@ -80,6 +88,8 @@ export function Setup({ initialTab }: SetupProps = {}) {
   }
 
   const validationError = validateRedisUrl(formState.redis_url);
+  // Shown in the Account section; it only blocks Save here.
+  const serverUrlError = validateServerUrl(formState.server_url);
 
   const runTest = () => {
     setTestResult('running');
@@ -100,6 +110,11 @@ export function Setup({ initialTab }: SetupProps = {}) {
       .then(() => {
         setSaveError(null);
         setSaved(true);
+        // The server keeps the address as its origin, e.g. without a trailing slash.
+        return invoke<AppConfig>('get_config').then((config) => {
+          setFormState(config);
+          setSavedServerUrl(config.server_url);
+        });
       })
       .catch((e) => setSaveError(String(e)));
   };
@@ -158,6 +173,14 @@ export function Setup({ initialTab }: SetupProps = {}) {
           )}
         </span>
       </div>
+      <AccountSection
+        serverUrl={formState.server_url}
+        savedServerUrl={savedServerUrl}
+        onServerUrlChange={(server_url) => {
+          setSaved(false);
+          setFormState({ ...formState, server_url });
+        }}
+      />
       <h2 style={{ marginTop: '1.5rem' }}>Camera control</h2>
       <p style={{ color: '#9ca3af', fontSize: '0.85rem' }}>
         Lets the hub switch the in-game camera on this PC. Off by default: anything that can write
@@ -195,7 +218,7 @@ export function Setup({ initialTab }: SetupProps = {}) {
         Refuse while I am in the car
       </label>
       <div style={{ marginTop: '1rem' }}>
-        <button onClick={handleSave} disabled={validationError !== null}>
+        <button onClick={handleSave} disabled={validationError !== null || serverUrlError !== null}>
           Save
         </button>
         {saved && <span style={{ color: '#22c55e', marginLeft: '0.5rem' }}>Saved</span>}

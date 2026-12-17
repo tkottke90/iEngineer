@@ -1,7 +1,7 @@
 import { expect } from 'chai';
 import type { User } from '../dao/users.dao.js';
 import { TestTypes } from '../../test/helpers/test-types.js';
-import { displayNameOf, toUserDTO, UserClaimsSchema, type UserClaims } from './users.dto.js';
+import { displayNameOf, iracingFieldsOf, toUserDTO, UserClaimsSchema, type UserClaims } from './users.dto.js';
 
 const SUB = '9ba121ec99f300cbefcf995c8eca6bde59fcc8644ba36cda180189a963a2ef23';
 
@@ -10,6 +10,10 @@ const RECORD: User = {
   sub: SUB,
   displayName: 'Name At Signup',
   iracing_id: '123456',
+  iracingName: null,
+  iracingPendingId: null,
+  iracingPendingName: null,
+  iracingPendingReason: null,
   publicId: '0123456789abcdef',
   groups: [],
   createdAt: new Date('2026-11-01T10:00:00.000Z'),
@@ -63,6 +67,8 @@ describe('toUserDTO', () => {
       roles: ['admin'],
       groups: ['authentik Admins', 'iengineer-users'],
       iracingId: '123456',
+      iracingName: null,
+      iracingPending: null,
       createdAt: new Date('2026-11-01T10:00:00.000Z'),
       updatedAt: new Date('2026-11-02T10:00:00.000Z'),
     });
@@ -101,6 +107,36 @@ describe('toUserDTO', () => {
 
   it(`should return a null iRacing ID when the record has none ${TestTypes.UNIT}`, () => {
     expect(toUserDTO({ ...RECORD, iracing_id: null }, CLAIMS).iracingId).to.equal(null);
+  });
+});
+
+describe('iracingFieldsOf', () => {
+  it(`should give the linked account and its name ${TestTypes.UNIT}`, () => {
+    expect(iracingFieldsOf({ ...RECORD, iracing_id: '1000', iracingName: 'Jane Doe' })).to.deep.equal({
+      iracingId: '1000',
+      iracingName: 'Jane Doe',
+      iracingPending: null,
+    });
+  });
+
+  it(`should give a pending sighting with its name and reason ${TestTypes.UNIT}`, () => {
+    const record = {
+      ...RECORD,
+      iracingPendingId: '2000',
+      iracingPendingName: 'John Smith',
+      iracingPendingReason: 'taken',
+    };
+    expect(iracingFieldsOf(record).iracingPending).to.deep.equal({ id: '2000', name: 'John Smith', reason: 'taken' });
+  });
+
+  it(`should give a pending sighting without a name ${TestTypes.UNIT}`, () => {
+    const record = { ...RECORD, iracingPendingId: '2000', iracingPendingReason: 'different' };
+    expect(iracingFieldsOf(record).iracingPending).to.deep.equal({ id: '2000', name: null, reason: 'different' });
+  });
+
+  it(`should give no pending sighting when the stored reason is unknown ${TestTypes.UNIT}`, () => {
+    const record = { ...RECORD, iracingPendingId: '2000', iracingPendingReason: 'other' };
+    expect(iracingFieldsOf(record).iracingPending).to.equal(null);
   });
 });
 

@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { ApiConfig, AppUrlSchema, PipelineConfigSchema, PublicUrlSchema } from './config.js';
+import { ApiConfig, AppUrlSchema, DesktopAuthSchema, PipelineConfigSchema, PublicUrlSchema } from './config.js';
 import { TestTypes } from '../../test/helpers/test-types.js';
 
 describe('PipelineConfigSchema', () => {
@@ -96,4 +96,18 @@ describe('AppUrlSchema', () => {
       expect(AppUrlSchema.safeParse(bad).success).to.equal(false);
     });
   }
+});
+
+describe('DesktopAuthSchema', () => {
+  it(`should accept an issuer URL and a client id ${TestTypes.UNIT}`, () => {
+    expect(DesktopAuthSchema.safeParse({ issuer: 'https://auth.example/application/o/desk/', clientId: 'desk' }).success).to.equal(true);
+  });
+
+  it(`should refuse an issuer that is not a URL ${TestTypes.UNIT}`, () => {
+    expect(DesktopAuthSchema.safeParse({ issuer: 'auth.example', clientId: 'desk' }).success).to.equal(false);
+  });
+
+  it(`should refuse an empty client id ${TestTypes.UNIT}`, () => {
+    expect(DesktopAuthSchema.safeParse({ issuer: 'https://auth.example/', clientId: '' }).success).to.equal(false);
+  });
 });

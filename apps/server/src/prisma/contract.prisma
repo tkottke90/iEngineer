@@ -316,11 +316,28 @@ model TelemetrySamples {
   @@map("telemetry_samples")
 }
 
+// A desktop client registered to the user who signed in on it (Docs/Specs/iracing-account-link.md).
+model Clients {
+  clientId     String                 @id(map: "clients_pkey") @map("client_id")
+  userId       Int                    @map("user_id")
+  registeredAt DateTime(precision: 6) @default(now()) @map("registered_at")
+  user         Users                  @relation(fields: [userId], references: [id], onDelete: Cascade, map: "clients_user_id_fkey")
+
+  @@index([userId], map: "clients_user_id_idx")
+  @@map("clients")
+}
+
 model Users {
   id          Int                    @id @default(autoincrement())
   displayName String                 @default("")
   sub         String                 @unique
   iracing_id  String?                @unique
+  // The driver name seen with iracing_id, and the last sighting that could not be linked on its own
+  // (Docs/Specs/iracing-account-link.md): reason is 'different' or 'taken'.
+  iracingName          String? @map("iracing_name")
+  iracingPendingId     String? @map("iracing_pending_id")
+  iracingPendingName   String? @map("iracing_pending_name")
+  iracingPendingReason String? @map("iracing_pending_reason")
   // SHA-256(sub), 16 hex characters: names the user in overlay URLs without publishing the sub. Never changes.
   publicId    String                 @unique @map("public_id")
   // The OIDC groups at the last sign-in, for checking OBS URLs, which carry no token.
@@ -331,6 +348,7 @@ model Users {
   overlayViewers      OverlayViewers[]
   overlayStyleViewers OverlayStyleViewers[]
   overlayKeys         OverlayKeys[]
+  clients             Clients[]
 
   createdAt   DateTime(precision: 6) @default(now()) @map("created_at")
   updatedAt   DateTime(precision: 6) @default(now()) @map("updated_at") @onUpdate(now())

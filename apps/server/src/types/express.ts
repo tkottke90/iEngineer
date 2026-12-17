@@ -51,6 +51,8 @@ declare module 'express-serve-static-core' {
     explorer: ExplorerService;
     overlays: OverlayService;
     fuelSettings: FuelSettingsStore;
+    clients: import('../entities/client-registry.js').ClientRegistry;
+    iracingLinker: import('../entities/iracing-linker.js').IracingLinker;
     start: () => void;
   }
 

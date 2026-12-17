@@ -2,7 +2,10 @@ import type { NextFunction, Request, Response } from 'express';
 import { assert, restore, stub, type SinonStub } from 'sinon';
 import { TestTypes } from '../../test/helpers/test-types.js';
 import type { UserDTO } from '../dto/users.dto.js';
-import { createLogoutHandler, createSignInCallback } from './auth.js';
+import type { RequestHandler } from 'express';
+import { expect } from 'chai';
+import { callRouter } from '../../test/helpers/router-harness.js';
+import { AuthRouter, createLogoutHandler, createSignInCallback } from './auth.js';
 import { ApiConfig, AuthConfigSchema } from '../types/config.js';
 
 const USER = { id: 7, sub: 'user-sub', displayName: 'Jane Racer' } as unknown as UserDTO;
@@ -116,5 +119,24 @@ describe('createSignInCallback', () => {
     done(requestWith(), res, next);
 
     assert.calledOnceWithExactly(res.redirect, '/');
+  });
+});
+
+describe('GET /auth/desktop', () => {
+  const appWith = (auth: Record<string, unknown> = {}) => ({
+    config: {
+      getSection: () => AuthConfigSchema.parse({ callbackUrl: 'http://localhost:3000/api/v1/auth/code', ...auth }),
+    },
+  });
+
+  it(`should answer the desktop provider's issuer and client id ${TestTypes.UNIT}`, async () => {
+    const desktop = { issuer: 'https://auth.example/application/o/iengineer-desktop/', clientId: 'iengineer-desktop' };
+    const result = await callRouter(AuthRouter as unknown as RequestHandler, appWith({ desktop }), 'GET', '/desktop');
+    expect(result).to.deep.equal({ status: 200, body: desktop });
+  });
+
+  it(`should answer 404 when desktop sign-in is not configured ${TestTypes.UNIT}`, async () => {
+    const result = await callRouter(AuthRouter as unknown as RequestHandler, appWith(), 'GET', '/desktop');
+    expect(result).to.deep.equal({ status: 404, body: { message: 'Desktop sign-in is not configured' } });
   });
 });

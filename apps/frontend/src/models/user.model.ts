@@ -3,6 +3,16 @@ export type UserTile = 'grey' | 'blue' | 'rust';
 
 const TILES: UserTile[] = ['grey', 'blue', 'rust'];
 
+/**
+ * An iRacing account seen on the user's desktop client that could not be linked on its own
+ * (Docs/Specs/iracing-account-link.md §4): the user has another one (`different`), or another user has it (`taken`).
+ */
+export interface IracingPending {
+  id: string;
+  name: string | null;
+  reason: 'different' | 'taken';
+}
+
 /** The fields of `GET /api/v1/auth/me` (the server's UserDTO) the app reads. */
 interface UserResponse {
   id?: number;
@@ -10,11 +20,20 @@ interface UserResponse {
   displayName: string;
   email: string | null;
   iracingId?: string | null;
+  iracingName?: string | null;
+  iracingPending?: IracingPending | null;
   /** The OIDC groups in the user's token. */
   groups?: string[];
 }
 
 const optionalString = (v: unknown) => v === null || v === undefined || typeof v === 'string';
+
+function isPending(v: unknown): boolean {
+  if (v === null || v === undefined) return true;
+  if (typeof v !== 'object') return false;
+  const p = v as Record<string, unknown>;
+  return typeof p.id === 'string' && optionalString(p.name) && (p.reason === 'different' || p.reason === 'taken');
+}
 
 function isUserResponse(value: unknown): value is UserResponse {
   if (typeof value !== 'object' || value === null) return false;
@@ -24,6 +43,8 @@ function isUserResponse(value: unknown): value is UserResponse {
     typeof v.displayName === 'string' &&
     optionalString(v.email) &&
     optionalString(v.iracingId) &&
+    optionalString(v.iracingName) &&
+    isPending(v.iracingPending) &&
     (v.id === undefined || typeof v.id === 'number') &&
     (v.groups === undefined || (Array.isArray(v.groups) && v.groups.every((g) => typeof g === 'string')))
   );
@@ -38,16 +59,22 @@ export class User {
   readonly email: string | null;
   /** Null until the user configures it. */
   readonly iracingId: string | null;
+  /** The driver name seen with the iRacing account. */
+  readonly iracingName: string | null;
+  /** A sighting waiting for the user to link it or dismiss it. */
+  readonly iracingPending: IracingPending | null;
   /** The OIDC groups the user is in: who they can share overlays and styles with. */
   readonly groups: readonly string[];
 
-  constructor({ id, sub, displayName, email, iracingId, groups }: UserResponse) {
+  constructor({ id, sub, displayName, email, iracingId, iracingName, iracingPending, groups }: UserResponse) {
     this.id = id ?? null;
     this.groups = groups ?? [];
     this.sub = sub;
     this.displayName = displayName.trim();
     this.email = email ?? null;
     this.iracingId = iracingId?.trim() || null;
+    this.iracingName = iracingName?.trim() || null;
+    this.iracingPending = iracingPending ?? null;
   }
 
   /** Validates a `/auth/me` body; throws on anything else. */

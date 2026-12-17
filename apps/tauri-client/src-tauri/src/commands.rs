@@ -25,9 +25,16 @@ pub async fn save_config(
         .path()
         .app_data_dir()
         .map_err(|e| format!("Cannot write to config file: app data dir unresolved ({e})"))?;
-    let config = with_current_client_id(&state, config)?;
+    let mut config = with_current_client_id(&state, config)?;
+    config.server_url = crate::state::normalize_server_url(&config.server_url)?;
+    let server_changed = state.config.lock().map_err(|e| e.to_string())?.server_url != config.server_url;
     config.save_to(&data_dir)?;
-    apply_config(&state, config)
+    apply_config(&state, config)?;
+    // Each server keeps its own sign-in: check the one now saved.
+    if server_changed {
+        tauri::async_runtime::spawn(crate::account::restore(app));
+    }
+    Ok(())
 }
 
 /// The client id is not user-editable: keep the current one whatever the UI sent.
@@ -49,6 +56,39 @@ pub(crate) fn apply_config(state: &AppState, config: AppConfig) -> Result<(), St
         let _ = state.redis_url_watch_tx.send(new_url);
         info!("redis url updated — redis tasks will reconnect");
     }
+    Ok(())
+}
+
+// ── Account (desktop sign-in) ───────────────────────────────────────────────
+
+#[tauri::command]
+pub async fn account_status(state: State<'_, AppState>) -> Result<crate::account::AccountStatus, String> {
+    Ok(state.account.status())
+}
+
+/// Starts a sign-in in the browser and returns at once; the outcome arrives as `account://changed`.
+#[tauri::command]
+pub async fn account_sign_in(app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn(crate::account::sign_in(app));
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn account_cancel_sign_in(app: tauri::AppHandle) -> Result<(), String> {
+    crate::account::cancel_sign_in(&app);
+    Ok(())
+}
+
+/// Checks the kept sign-in again, e.g. once the server is back.
+#[tauri::command]
+pub async fn account_retry(app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn(crate::account::restore(app));
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn account_sign_out(app: tauri::AppHandle) -> Result<(), String> {
+    crate::account::sign_out(app).await;
     Ok(())
 }
 

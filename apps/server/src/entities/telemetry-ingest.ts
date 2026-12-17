@@ -8,6 +8,7 @@ import {
 } from '@iracing-engineer/types';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import type { TelemetryStore } from './telemetry-store.js';
+import type { IracingLinker } from './iracing-linker.js';
 import { parseRawFrame, toLiveFrame, toSessionFrame } from '../utils/telemetry-decode.utils.js';
 
 /** Stands in for a client that predates `_client` / `client_id`. */
@@ -29,7 +30,8 @@ export class TelemetryIngest {
   constructor(
     private readonly store: TelemetryStore,
     private readonly logger: NamespacedLogger,
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
+    private readonly linker?: Pick<IracingLinker, 'seen'>
   ) {}
 
   /** The client whose entries drive the store, if any has sent. */
@@ -79,6 +81,8 @@ export class TelemetryIngest {
     const info = event.active ? event : null;
 
     this.store.recordClient(clientId, { sessionInfo: info }, receivedAt);
+    // Every client, accepted or only recorded: any registered client can link its driver's iRacing account.
+    void this.linker?.seen(clientId, event);
     if (!this.accept(clientId, receivedAt)) return null;
 
     this.store.setSessionInfo(info);

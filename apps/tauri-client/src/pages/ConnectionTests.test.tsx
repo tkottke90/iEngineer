@@ -15,7 +15,10 @@ const invokeMock = vi.hoisted(() =>
           client_id: 'c1',
           camera_control_enabled: false,
           camera_refuse_while_driving: true,
+          server_url: 'https://iengineer.example',
         });
+      case 'account_status':
+        return Promise.resolve({ state: 'signedOut', message: null });
       case 'check_redis':
         return Promise.resolve(true);
       case 'list_telemetry_fields':
@@ -63,6 +66,7 @@ describe('Settings', () => {
           client_id: 'c1',
           camera_control_enabled: false,
           camera_refuse_while_driving: true,
+          server_url: 'https://iengineer.example',
         },
       }),
     );

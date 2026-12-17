@@ -67,3 +67,49 @@ describe('createUserState', () => {
     await vi.waitFor(() => expect(state.user.value).toBe(thomas));
   });
 });
+
+describe('createUserState iRacing account', () => {
+  const linked = { sub: 's', displayName: 'Thomas Kottke', email: null, iracingId: '2000', iracingName: 'T K' };
+
+  it('refresh asks again past the cache and replaces the user', async () => {
+    const cache = createUserCache(vi.fn().mockResolvedValue(thomas));
+    const fetchUser = vi.fn().mockResolvedValue(new User(linked));
+    const state = createUserState(cache, fetchUser);
+    state.load();
+    await cache.get();
+    await state.refresh();
+    expect(fetchUser).toHaveBeenCalledOnce();
+    expect(state.user.value?.iracingId).toBe('2000');
+  });
+
+  it('refresh keeps the known user when the request fails', async () => {
+    const cache = createUserCache(vi.fn().mockResolvedValue(thomas));
+    const state = createUserState(cache, vi.fn().mockRejectedValue(new Error('down')));
+    state.load();
+    await cache.get();
+    await state.refresh();
+    expect(state.user.value).toBe(thomas);
+  });
+
+  it.each([
+    ['acceptIracing', 'POST', '/api/v1/users/me/iracing/accept'],
+    ['unlinkIracing', 'DELETE', '/api/v1/users/me/iracing'],
+    ['dismissIracing', 'DELETE', '/api/v1/users/me/iracing/pending'],
+  ] as const)('%s sends %s %s and takes the answer as the user', async (action, method, path) => {
+    const send = vi.fn().mockResolvedValue(linked);
+    const state = createUserState(createUserCache(vi.fn()), vi.fn(), send);
+    const user = await state[action]();
+    expect(send).toHaveBeenCalledWith(method, path);
+    expect(user.iracingName).toBe('T K');
+    expect(state.user.value).toBe(user);
+  });
+
+  it('leaves the user alone when an action fails', async () => {
+    const cache = createUserCache(vi.fn().mockResolvedValue(thomas));
+    const state = createUserState(cache, vi.fn(), vi.fn().mockRejectedValue(new Error('409')));
+    state.load();
+    await cache.get();
+    await expect(state.acceptIracing()).rejects.toThrow('409');
+    expect(state.user.value).toBe(thomas);
+  });
+});

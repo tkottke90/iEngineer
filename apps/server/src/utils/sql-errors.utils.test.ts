@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { TestTypes } from '../../test/helpers/test-types.js';
-import { isSchemaNotReady, sqlStateOf } from './sql-errors.utils.js';
+import { isSchemaNotReady, isUniqueViolation, sqlStateOf } from './sql-errors.utils.js';
 
 describe('sql-errors utils', () => {
   describe('sqlStateOf', () => {
@@ -48,6 +48,24 @@ describe('sql-errors utils', () => {
 
     it(`should be false when the error has no SQLSTATE ${TestTypes.UNIT}`, () => {
       expect(isSchemaNotReady(new Error('connect ECONNREFUSED'))).to.equal(false);
+    });
+  });
+
+  describe('isUniqueViolation', () => {
+    it(`should be true for SQLSTATE 23505 from Prisma ${TestTypes.UNIT}`, () => {
+      expect(isUniqueViolation({ sqlState: '23505' })).to.equal(true);
+    });
+
+    it(`should be true for SQLSTATE 23505 from the pg pool ${TestTypes.UNIT}`, () => {
+      expect(isUniqueViolation({ code: '23505' })).to.equal(true);
+    });
+
+    it(`should be false for another SQLSTATE ${TestTypes.UNIT}`, () => {
+      expect(isUniqueViolation({ sqlState: '23503' })).to.equal(false);
+    });
+
+    it(`should be false when the error has no SQLSTATE ${TestTypes.UNIT}`, () => {
+      expect(isUniqueViolation(new Error('connect ECONNREFUSED'))).to.equal(false);
     });
   });
 });

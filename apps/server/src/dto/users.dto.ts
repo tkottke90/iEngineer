@@ -31,6 +31,12 @@ export const UserDTOSchema = z.object({
   roles: z.array(z.string()),
   groups: z.array(z.string()),
   iracingId: z.string().nullable(),
+  /** The driver name seen with the iRacing account. */
+  iracingName: z.string().nullable(),
+  /** The last sighting that could not be linked on its own (Docs/Specs/iracing-account-link.md §4). */
+  iracingPending: z
+    .object({ id: z.string(), name: z.string().nullable(), reason: z.enum(['different', 'taken']) })
+    .nullable(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });
@@ -55,8 +61,21 @@ export function toUserDTO(user: User, claims: UserClaims): UserDTO {
     emailVerified: claims.email_verified ?? false,
     roles: claims.roles,
     groups: claims.groups,
-    iracingId: user.iracing_id,
+    ...iracingFieldsOf(user),
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
+  };
+}
+
+/** The user's iRacing account and pending sighting, as the API presents them. */
+export function iracingFieldsOf(user: User): Pick<UserDTO, 'iracingId' | 'iracingName' | 'iracingPending'> {
+  const reason = user.iracingPendingReason;
+  return {
+    iracingId: user.iracing_id,
+    iracingName: user.iracingName,
+    iracingPending:
+      user.iracingPendingId && (reason === 'different' || reason === 'taken')
+        ? { id: user.iracingPendingId, name: user.iracingPendingName, reason }
+        : null,
   };
 }

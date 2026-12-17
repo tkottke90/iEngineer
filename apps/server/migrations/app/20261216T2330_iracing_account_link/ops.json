@@ -1,0 +1,391 @@
+[
+  {
+    "id": "table.clients",
+    "label": "Create table \"clients\"",
+    "summary": "Creates table \"clients\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "clients"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"clients\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"clients\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"clients\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"clients\"",
+        "sql": "CREATE TABLE \"public\".\"clients\" (\n  \"client_id\" text NOT NULL,\n  \"registered_at\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  \"user_id\" int4 NOT NULL,\n  CONSTRAINT \"clients_pkey\" PRIMARY KEY (\"client_id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"clients\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"clients\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"clients\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.users.iracing_name",
+    "label": "Add column \"iracing_name\" to \"users\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "iracing_name",
+        "table": "users"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"iracing_name\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "iracing_name"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"iracing_name\" on \"users\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"iracing_name\"",
+        "sql": "ALTER TABLE \"public\".\"users\" ADD COLUMN \"iracing_name\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"iracing_name\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "iracing_name"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"iracing_name\" on \"users\""
+        }
+      },
+      {
+        "description": "verify column \"iracing_name\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "iracing_name",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.users.iracing_pending_id",
+    "label": "Add column \"iracing_pending_id\" to \"users\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "iracing_pending_id",
+        "table": "users"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"iracing_pending_id\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "iracing_pending_id"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"iracing_pending_id\" on \"users\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"iracing_pending_id\"",
+        "sql": "ALTER TABLE \"public\".\"users\" ADD COLUMN \"iracing_pending_id\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"iracing_pending_id\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "iracing_pending_id"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"iracing_pending_id\" on \"users\""
+        }
+      },
+      {
+        "description": "verify column \"iracing_pending_id\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "iracing_pending_id",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.users.iracing_pending_name",
+    "label": "Add column \"iracing_pending_name\" to \"users\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "iracing_pending_name",
+        "table": "users"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"iracing_pending_name\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "iracing_pending_name"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"iracing_pending_name\" on \"users\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"iracing_pending_name\"",
+        "sql": "ALTER TABLE \"public\".\"users\" ADD COLUMN \"iracing_pending_name\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"iracing_pending_name\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "iracing_pending_name"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"iracing_pending_name\" on \"users\""
+        }
+      },
+      {
+        "description": "verify column \"iracing_pending_name\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "iracing_pending_name",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.users.iracing_pending_reason",
+    "label": "Add column \"iracing_pending_reason\" to \"users\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "iracing_pending_reason",
+        "table": "users"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"iracing_pending_reason\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "iracing_pending_reason"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"iracing_pending_reason\" on \"users\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"iracing_pending_reason\"",
+        "sql": "ALTER TABLE \"public\".\"users\" ADD COLUMN \"iracing_pending_reason\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"iracing_pending_reason\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "iracing_pending_reason"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"iracing_pending_reason\" on \"users\""
+        }
+      },
+      {
+        "description": "verify column \"iracing_pending_reason\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "iracing_pending_reason",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.clients.clients_user_id_idx",
+    "label": "Create index \"clients_user_id_idx\" on \"clients\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "clients_user_id_idx",
+        "table": "clients"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"clients_user_id_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"clients_user_id_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"clients_user_id_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"clients_user_id_idx\"",
+        "sql": "CREATE INDEX \"clients_user_id_idx\" ON \"public\".\"clients\" (\"user_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"clients_user_id_idx\" exists on \"clients\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"clients_user_id_idx\"",
+          "i",
+          "I",
+          "\"public\".\"clients\"",
+          "btree",
+          "[\"user_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.clients.clients_user_id_fkey",
+    "label": "Add foreign key \"clients_user_id_fkey\" on \"clients\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "clients_user_id_fkey",
+        "table": "clients"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"clients_user_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "clients_user_id_fkey",
+          "public",
+          "\"public\".\"clients\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"clients_user_id_fkey\" on \"clients\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"clients_user_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"clients\"\nADD CONSTRAINT \"clients_user_id_fkey\"\nFOREIGN KEY (\"user_id\")\nREFERENCES \"public\".\"users\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"clients_user_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "clients_user_id_fkey",
+          "public",
+          "\"public\".\"clients\"",
+          "f",
+          "[\"user_id\"]",
+          "\"public\".\"users\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  }
+]

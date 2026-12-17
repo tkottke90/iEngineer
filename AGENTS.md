@@ -6,10 +6,10 @@ This file is authoritative. When an instruction here conflicts with a user reque
 
 Two cooperating products in an npm-workspaces monorepo (TypeScript + Rust):
 
-- **Tauri client** (`apps/tauri-client`, racing PC): reads iRacing shared memory, shows a compact local view, publishes telemetry to Redis, and executes camera commands it receives over Redis Pub/Sub.
+- **Tauri client** (`apps/tauri-client`, racing PC): reads iRacing shared memory, shows a compact local view, publishes telemetry to Redis, and executes camera commands it receives over Redis Pub/Sub. Signed in to the server, it links its driver's iRacing account to the user.
 - **Hub** (`apps/hub-server`, homelab): consumes telemetry, runs fuel/lap/pit analysis, persists sessions to PostgreSQL, and serves the live race-control dashboard that sends camera commands, plus stream overlays (Nunjucks templates over live data) for OBS.
 
-Redis is the only boundary between them. The browser never talks to Redis directly.
+Redis carries telemetry and camera control between them. The client's identity calls (desktop sign-in, client registration) use the server's HTTPS API, and a token never goes into a Redis payload. The browser never talks to Redis directly.
 
 The reset that produced this scope (voice, LLM, agent, OBS and Discord features removed) is described in `Docs/plans/reset-plan.md`. Docs marked **Superseded** describe the pre-reset product. Read them for history only.
 
@@ -33,6 +33,7 @@ Cross-boundary behaviour is specified in `Docs/Specs/contracts/`. Read the relev
 - `metrics-api.md`: metric definitions, evaluation semantics (no data vs zero, car vs driver targets, the open stint), the `/api/metrics` routes and errors. Design: `Docs/Specs/configurable-metrics.md`.
 - `explorer-feed.md`: the session explorer's live loader, `ExplorerSlice`, the fractional-lap axis, null as a gap. Design: `Docs/Specs/session-explorer.md`.
 - `overlays.md`: overlay URLs, the `/o/_data` feed, the browser runtime and its page API, the generated field reference. Design: `Docs/Specs/overlays.md`.
+- `desktop-identity.md`: desktop sign-in, `GET /api/v1/auth/desktop`, registering a client to its user (`/api/v1/clients/:clientId`). Design: `Docs/Specs/iracing-account-link.md`.
 
 Invariants:
 
@@ -93,6 +94,11 @@ Project specifics:
   - The file holds only the player's car. `replay/image.rs` synthesises the `CarIdx*` arrays for the player's slot (others -1) because `CarTracker` only records cars it finds there. A variable the file cannot source is omitted, never zero.
   - A replay publishes under its own `replay-<uuid>` client id with `session_id` and `sub_session_id` forced to 0, so each run is a new `local-<ts>` session. It is refused while iRacing is running, and a replay ends if iRacing starts.
   - `session_type` is the running session's type (`SessionInfo.Sessions[SessionNum]`), not `WeekendInfo.EventType`.
+- Desktop sign-in (`src-tauri/src/account/`, design in `Docs/Specs/iracing-account-link.md`): OIDC with PKCE through the system browser and a loopback redirect, against the server's public provider (`auth.desktop`).
+  - The refresh token lives in the OS keychain, one entry per server origin; the access token stays in memory and is used only on the identity calls, never on the telemetry path.
+  - `AccountService` (`service.rs`) is the state machine, behind the `Identity` (HTTP) and `TokenStore` (keychain) traits; test it with fakes. The browser, the listener and the `account://changed` event are the runtime's (`mod.rs`).
+  - HTTP is `reqwest` with `native-tls`: SChannel on Windows needs no C toolchain under MinGW, unlike rustls' providers.
+  - Its loopback tests bind `127.0.0.1`, so they fail where local binding is blocked (e.g. a sandbox).
 
 ## Local development
 
