@@ -47,7 +47,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 
 - P1. The owner must be able to create a schedule from: an estimated stint length, a planned lap time, a race duration, an estimated start time and the rules to apply. The roster is built afterwards by inviting drivers (SU12, SU16).
 - P2. The system must preview the resulting plan as a list of slots, grouped into turns, with planned start and end times, and must show the number of slots before the schedule is saved.
-- P3. The user must be able to create and keep more than one plan variant for the same event (for example, different start times or driver counts).
+- P3. A plan variant for the same event (for example a different start time or driver count) is a separate schedule made with Copy (P11). It has its own roster, link, signup and status, and the list (P12) shows it like any other schedule. The system does not link variants to each other or compare them.
 - P4. Any invited driver must be able to edit any slot's driver and spotter by hand (section 7). The owner can too.
 - P5. The planned finish time must be derived from the race duration, not entered. The final slot is whatever remains.
 - P6. A spotter must never be the driver of the same slot. No other spotter rule is enforced.
@@ -296,7 +296,6 @@ Assumptions. These come from other work that happens before this feature. This d
 ## 19. Open items
 
 - Discord conflict. Section 16 requires a Discord bot (N1 to N16), but `AGENTS.md` says the reset removed Discord features and calls itself authoritative. One must change before alerts can be built.
-- Plan variants (P3). The requirement predates the schedule list. Whether a variant is a separate schedule (a copy, P11) or something inside one schedule is not decided.
 - Fair share before a session exists. The formula uses the session's registered driver count (section 2, T4), which does not exist while planning (P8, SU5). The roster count is the likely stand-in, not yet stated.
 - Spotter requests (N7). The owner can "ask for spotters on a slot", but nothing defines how.
 - Owner notification. Nothing tells the owner when another driver changes the plan during the race.
