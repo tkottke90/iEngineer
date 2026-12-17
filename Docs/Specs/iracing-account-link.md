@@ -48,7 +48,7 @@ The client gets a lasting, revocable identity (OIDC with PKCE), not a one-off pa
 
 ## 2. Authentik and config
 
-**Authentik**, set up once by the operator:
+**Authentik**, set up once by the operator (step by step: `Docs/Engineering/authentik-desktop-provider.md`):
 1. **Provider.** An OAuth2/OpenID provider with:
    - *Client type: Public* (no secret; PKCE replaces it);
    - redirect URI matched by regex `^http://127\.0\.0\.1:\d+/callback$`;
@@ -357,6 +357,10 @@ A stub issuer signed the tokens with a local key and served its JWKS. Vite dev w
 | Unlink, then confirm | the dialog closes; the menu shows the hint for linking an account |
 
 There were no page errors. Screenshots: the linked menu, and the pending card with the dot.
+
+### With Authentik
+
+Confirmed by the user on 2026-12-17. The desktop app connected through a real Authentik provider, set up as in `Docs/Engineering/authentik-desktop-provider.md`.
 
 ### Tests
 
