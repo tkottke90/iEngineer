@@ -336,6 +336,6 @@ There were no page errors. Screenshots: John refused, Jane watching, John admitt
   
   The user routes call `onIracingChange` for the user and for whoever lost the account.
 - **A member whose car is unknown** is stored as car `-1`, which never matches a player car.
-- **Not-bound feeds recover by polling.** A refused feed leaves its channel and polls its REST read every 10 s; a success puts it back on the socket. The event feed, which has no REST read, re-subscribes every 10 s. Nothing pushes "you are bound now"; per-viewer feeds (sub-project 2) can.
+- **Not-bound feeds recover by polling** (replaced by `Docs/Specs/live-views.md`: the server now moves a parked socket to its view and the browser no longer polls). A refused feed leaves its channel and polls its REST read every 10 s; a success puts it back on the socket. The event feed, which has no REST read, re-subscribes every 10 s. Nothing pushes "you are bound now"; per-viewer feeds (sub-project 2) can.
 - **The header reads "No session"** for a user not bound to the live session, on every page, since the dashboard feed runs in the header.
 

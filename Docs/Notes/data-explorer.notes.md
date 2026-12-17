@@ -349,16 +349,16 @@ A backfill runs when a user links their iRacing account.
    - `user_sessions` rows written as contexts open (by client) and as drivers are recorded (by iRacing ID);
    - the backfill on linking;
    - optionally, a web form for entering a client id.
-3. **Live views, per user:**
+3. **Live views, per user** (done for the one live session: `Docs/Specs/live-views.md`):
    - The dashboard feed and its WebSocket channels are scoped to a session and a car, and membership is resolved from memory.
    - Each user follows their own live session and car, which replaces the global focus.
    - Admins can open any live session.
 4. **Session APIs check membership,** at two levels. The explorer, `/sessions/:key/events`, metrics evaluation and the session lists filter by `user_sessions`, and car-scoped data (fuel, inputs, pit service, strategy) is limited to the caller's `car_idx`. Admins bypass both.
-5. **Camera commands** target only clients the caller owns, or the clients of the caller's car. A rival in the same session cannot move your camera; the opt-in on each client stays as the local guard.
+5. **Camera commands** (done: `Docs/Specs/live-views.md` §3) target only clients the caller owns, or the clients of the caller's car. A rival in the same session cannot move your camera; the opt-in on each client stays as the local guard.
 6. **Overlays** resolve their owner's live session, or fall back to sample data.
 7. **Recovery checkpoints** become one per live context.
 8. **`telemetry_samples`** needs `car_idx` in its key, so two clients sampling in the same second don't collide (from `multi-client-telemetry.md`).
-9. **Rooms per session.** The system is event driven: the pipeline's updates reach the browser through `ChannelHub`. Its channels (`dashboard`, `race`, `events`, `explorer`) are global today, so every subscriber gets the one live session. Each live session needs its own rooms:
+9. **Rooms per session** (done: `Docs/Specs/live-views.md` §2; a view is per session and car). The system is event driven: the pipeline's updates reach the browser through `ChannelHub`. Its channels (`dashboard`, `race`, `events`, `explorer`) are global today, so every subscriber gets the one live session. Each live session needs its own rooms:
    - **Room names carry the scope.** `race:<sessionKey>` and `events:<sessionKey>` carry field data. `dashboard:<sessionKey>:<carIdx>` carries the per-viewer feed, with that car's data.
    - **Subscribing checks membership, from memory.** `dashboard:subscribe` and the others join the caller's own live session and car. An admin may name any session. A socket never chooses a room it is not bound to.
    - **Each context publishes to its own rooms.** Its throttled notifier is per session (and per car for the dashboard), never per frame.

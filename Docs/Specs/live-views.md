@@ -1,6 +1,6 @@
 # Design: per-session rooms and per-viewer live views
 
-**Status:** Approved 2026-12-17, not yet implemented.
+**Status:** Implemented 2026-12-17 on `feat/live-views` (results and deviations at the end).
 **Scope:** `apps/server` (live viewers, rooms, per-view payloads, camera scoping), `apps/frontend` (socket service, race control).
 **Builds on:**
 - `Docs/Specs/session-bindings.md`: bindings, `SessionMembership`, `LiveGate`;
@@ -235,3 +235,64 @@ Branch `feat/live-views`, one green commit per step:
    - `session-bindings.md`: its polling deviation marked as replaced;
    - AGENTS.md;
    - this spec's results.
+
+## Results
+
+### End to end
+
+The real server (`src/server.ts`) ran with:
+- a temporary config;
+- a disposable database, migrated by the migration gate and then dropped;
+- a throwaway Redis;
+- the stub OIDC provider (web and desktop issuers);
+- `auth.adminGroup: admins`.
+
+Vite dev was proxied to it, and headless Chrome used one browser context per user. The simulator streamed sub-session 501 as Jane's registered client, with `scripts/fake-camera-client.mjs` as the same client's camera side.
+
+| Step | Result |
+| --- | --- |
+| Jane's race control | full telemetry for car #7 (fuel, inputs, stint); no picker |
+| John, bound to nothing | parked: "No live session for you", tag "No session" |
+| John accepts iRacing account 1100 (Rival 1, car #11) in another tab | his open race control moved to car #11 within 2.5 s, with no reload or poll. "No telemetry from this car" in place of fuel, inputs and the stint bar, and the tag `Car #11`. `/race-state` answered 200 and `/strategy` 404. |
+| The admin | picker listing the field, `#7 Sim Driver · full telemetry` selected. Picking car 1 showed it without telemetry; picking car 0 restored it. |
+| John's `camera:set` to Jane's client | `invalid` with "Not a client in your car"; nothing published; his panel listed no clients |
+| Jane's `camera:set` to her client | `applied`; her panel listed it |
+| The session changes (sim 501 stopped, sim 502 started) | Jane's tags, sampled every 100 ms for 12 s, never read "No session", and her dashboard reached `502:0`. John followed to the new session with car #11. |
+| John unlinks | his race control parked at once |
+
+There were no page errors.
+
+### Tests
+
+- **Server:** 2760 passing.
+  - `live-view.utils` (views, rooms, `raceView`, `dashboardView`, `eventVisible`);
+  - `LiveViewers`: join, park, pushed joins and removals, the grace, Redis failures, `select`, close, `activeViews`;
+  - the feed handler factory and `live:select`;
+  - the setup's snapshots, REST guard and wiring;
+  - the per-view feeds;
+  - membership publishing joins, and `clientsIn`;
+  - the ingest and pipeline hooks;
+  - camera scoping and per-client last commands.
+- **Frontend:** 1130 passing.
+  - the socket's scope, resets and remembered pick;
+  - parked feeds that stay subscribed without polling;
+  - the no-telemetry panels;
+  - the car picker;
+  - the car tag.
+
+## Deviations
+
+- **One feed handler.** The four live feed handlers (`events/dashboard.ts`, `race.ts`, `race-events.ts`, `explorer.ts`) became one factory, `events/live.ts`, which also holds `live:select`.
+- **`live:scope` on the first feed too.** A socket is sent its scope when it subscribes to its first live feed, not only on a change, so the browser knows it is an admin and which car it shows from the start.
+- **A remembered pick waits for the server.** After a reconnect, the socket sends its pick again with the first subscribe reply, once the server knows the socket.
+- **Camera: refusals and last commands.**
+  - A parked socket's `camera:set` is answered as `invalid` with "No live session for you", not `not_bound`: the browser's request resolves only on `camera:set:reply`.
+  - A request that never reached a client of the caller's car (refused, or naming no client) is kept off every panel and pushes nothing.
+- **The pick goes in the sub-header.** The admin car picker is in race control's sub-header, next to the Driver/Spotter buttons, because the session bar renders only in the spotter view.
+- **The pit plan says why.** For a car without telemetry it shows "No pit plan: no telemetry from this car." rather than being hidden.
+- **Stint and dashboard keep field data.**
+  - The stint plate keeps the stint time and lap times, and replaces only the progress bar.
+  - Another car's dashboard view also keeps its lap progress and pit road.
+- **The header's "Client" status is per car.** `connection.clients` lists the viewed car's clients, so a viewer of a car with no client of its own sees "Client" off (4/5).
+- **The explorer feed is parked too.** `explorer:subscribe` was open to any signed-in user; it now parks a user with no view, like the other feeds.
+

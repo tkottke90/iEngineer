@@ -29,7 +29,7 @@ Cross-boundary behaviour is specified in `Docs/Specs/contracts/`. Read the relev
 
 - `redis-streams.md`: the telemetry streams, event payloads, wire encoding (SDK names, field per column), session key, freshness.
 - `camera.md`: `camera:command` / `camera:ack` / per-client presence, targeting and the opt-in, hub outcomes.
-- `browser-feed.md`: the dashboard live loader, `DashboardDTO`, the camera action, static assets.
+- `browser-feed.md`: the dashboard live loader, `DashboardDTO`, the camera action, static assets, and live views (each socket's session and car, `live:scope`, `live:select`, parking). Design: `Docs/Specs/live-views.md`.
 - `metrics-api.md`: metric definitions, evaluation semantics (no data vs zero, car vs driver targets, the open stint), the `/api/metrics` routes and errors. Design: `Docs/Specs/configurable-metrics.md`.
 - `explorer-feed.md`: the session explorer's live loader, `ExplorerSlice`, the fractional-lap axis, null as a gap. Design: `Docs/Specs/session-explorer.md`.
 - `overlays.md`: overlay URLs, the `/o/_data` feed, the browser runtime and its page API, the generated field reference. Design: `Docs/Specs/overlays.md`.

@@ -72,7 +72,7 @@ A port of the hub's explorer (`Docs/Specs/server-explorer-feed.md`, contract `Do
 - Slices are cut from memory: never query PostgreSQL per request for the live session. A finished session is built once and kept (three at most).
 - Null is a gap, never 0. Bucket with `bucketKey` (integer arithmetic): `floor(2.3 / 0.1)` is 22 and merges neighbouring buckets.
 - Metric reference lines go through the service's cache (stale-while-revalidate); never evaluate per push.
-- Transport: after each rebuild `explorer:changed` goes to the `explorer` channel's subscribers, and each client fetches its own slice from `GET /api/v1/explorer`. Both need a signed-in user; the GET always answers 200, a database problem being an `unavailable` or `stale` slice.
+- Transport: after each rebuild `explorer:changed` goes to the live session's `explorer:<sessionKey>` room, and each client fetches its own slice from `GET /api/v1/explorer`. Both need a signed-in user; the GET always answers 200, a database problem being an `unavailable` or `stale` slice.
 
 ## Overlays
 
@@ -116,9 +116,10 @@ A port of the hub's overlays (`Docs/Specs/server-overlays-serving.md`, `server-o
     - It is fed by `TelemetryIngest` (every client's session event), the pipeline's session start and end, and its occupancy records.
     - Each new binding is a `user_session` record on the persistence queue. Nothing in it touches PostgreSQL or throws.
   - **Account changes.** Linking, taking or unlinking an iRacing account backfills, moves or drops its `iracing_id` rows in the same `UserDao` transaction. `onIracingChange` then updates the live hash.
-  - **`LiveGate`** (`src/entities/live-gate.ts`, `app.liveGate`) lets admins, and members on the live player car, watch the live channels and the six live REST reads (`/dashboard`, `/strategy`, `/race-state`, `/fuel-model`, `/tire-model`, `/events/recent`).
-    - Anyone else gets `system:error:not_bound`, or 404 over REST.
-    - A member who leaves is unsubscribed through `<keyPrefix>:session-members:changed`.
+  - **`LiveViewers`** (`src/entities/live-viewers.ts`, `app.liveViewers`, `Docs/Specs/live-views.md`) gives each live socket a view: the live session and the viewer's car (a member's from the hash, an admin's `live:select` pick, else the player car), or none (parked: `system:error:not_bound`, still subscribed).
+    - Sockets sit in rooms named after their view (`roomOf` in `src/utils/live-view.utils.ts`). The server moves them, with `live:scope` and `<feed>:reset`, on `<keyPrefix>:session-members:changed` (joins and removals), on `AnalysisPipeline.onTransition` (5 s grace), and on `onAcceptedChange`.
+    - `raceView`/`dashboardView`/`eventVisible` cut a view: only the player car has car data (hero fuel and inputs, strategy, `hero:*` events). `/strategy`, `/fuel-model` and `/tire-model` answer only the player car's view (`requirePlayerView`).
+    - Camera control is per car: `SessionMembership.clientsIn(carIdx)` is what a socket may see and command.
 - Tokens live in httpOnly cookies and refresh happens in middleware ahead of the cookie strategy, with one shared grant per refresh token. The comments in that file carry the provider quirks behind each choice; read them before changing the flow.
 
 ## HTTP
@@ -135,7 +136,8 @@ A port of the hub's overlays (`Docs/Specs/server-overlays-serving.md`, `server-o
 - A socket's user is looked up from the access-token cookie as soon as it connects (`createSocketAuthenticator`) and remembered; a handler awaits `req.user()` for it, or `undefined`. An upgrade cannot set cookies, so the socket never refreshes a token itself. With auth unconfigured there is never a user, so `camera:set` and `dashboard:subscribe` are refused.
 - Sockets join the room under their user's `sub` (an anonymous one under `anon:<uuid>`), so one user's tabs share an entry. `/logout` identifies the user before ending the session and calls `app.wss.disconnectUser(sub)`, which closes all their sockets with 4001 `Logged out`.
 - Feeds are channels (`ChannelHub`, `app.channels`): a socket subscribes, `publish` goes only to that channel's open subscribers, and a closed socket leaves every channel. Use a channel for anything pushed repeatedly; `broadcast` is for rare messages every client needs.
-- The dashboard feed (`src/dashboard.ts`, `Docs/Specs/server-dashboard-feed.md`): `dashboard:subscribe` (signed-in) replies with the `DashboardDTO` snapshot and joins the `dashboard` channel; `dashboard:update` pushes follow pipeline and camera changes through `createChangeNotifier`, live telemetry coalesced to 200 ms, a 1 s heartbeat, and no work while nobody is subscribed. `GET /api/v1/dashboard` returns the same snapshot.
+- The live feeds (`dashboard`, `race`, `events`, `explorer`) are per view: their handlers are one factory (`src/events/live.ts`), sockets join through `app.liveViewers`, and a publisher loops over `activeViews(feed)`, building once per view and publishing to `roomOf(feed, view)`. Never publish per telemetry frame, and never build per socket.
+- The dashboard feed (`src/dashboard.ts`, `Docs/Specs/server-dashboard-feed.md`): `dashboard:subscribe` (signed-in) replies with the view's `DashboardDTO`; `dashboard:update` pushes follow pipeline and camera changes through `createChangeNotifier`, live telemetry coalesced to 200 ms, a 1 s heartbeat, and no work while no view has a subscriber. `GET /api/v1/dashboard` returns the caller's view.
 - Protect an HTTP route with `requireUser` (`src/middleware/auth.ts`) rather than `passport.authenticate` directly: it answers 401 when auth is not configured instead of failing on an unknown strategy.
 - Event routers that need services are built by factories that take them (`createEventsRouter(app)`), not module-level singletons.
 
