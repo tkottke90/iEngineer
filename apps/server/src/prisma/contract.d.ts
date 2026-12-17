@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'6728f56fba35b5976befd6853daa939e3758a18b118c467cc761940469311653'>;
+  StorageHashBase<'c84c7e95087568e3e397939bacf9ef837562f4206d8295b65629d840c48e4ca9'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -340,6 +340,7 @@ export namespace Models {
   };
   export type public_Clients = {
     clientId: FieldOutputTypes['public']['Clients']['clientId'];
+    redisPasswordHash: FieldOutputTypes['public']['Clients']['redisPasswordHash'];
     registeredAt: FieldOutputTypes['public']['Clients']['registeredAt'];
     userId: FieldOutputTypes['public']['Clients']['userId'];
     user: public_Users;
@@ -864,6 +865,12 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly redis_password_hash: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
                   readonly many: false;
                 };
                 readonly registered_at: {
@@ -2676,6 +2683,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly redisPasswordHash: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly registeredAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -2708,6 +2719,7 @@ type ContractBase = Omit<
               readonly namespaceId: 'public';
               readonly fields: {
                 readonly clientId: { readonly column: 'client_id' };
+                readonly redisPasswordHash: { readonly column: 'redis_password_hash' };
                 readonly registeredAt: { readonly column: 'registered_at' };
                 readonly userId: { readonly column: 'user_id' };
               };

@@ -74,6 +74,25 @@ export const DatabaseConfigSchema = z.object({
   password: '${DATABASE_PASSWORD}',
 })
 
+/**
+ * The Redis address racing clients connect to (Docs/Specs/client-redis-credentials.md): `redis://host[:port]` or
+ * `rediss://`, with no user or password, since each client gets its own from the server.
+ */
+export const ClientRedisUrlSchema = z.string().refine((v) => {
+  // zod runs a refine even after another check failed, so the value may not parse.
+  if (!URL.canParse(v)) return false;
+  const u = new URL(v);
+  return (
+    (u.protocol === 'redis:' || u.protocol === 'rediss:') &&
+    u.hostname !== '' &&
+    !u.username &&
+    !u.password &&
+    (u.pathname === '' || u.pathname === '/') &&
+    !u.search &&
+    !u.hash
+  );
+}, 'clientUrl must be redis://host[:port] or rediss://host[:port], with no user, password or path');
+
 export const RedisConfigSchema = z.object({
   /** Overridden by the REDIS_URL environment variable, which Docker Compose sets. */
   url: z.string(),
@@ -81,7 +100,9 @@ export const RedisConfigSchema = z.object({
   /** This server's name in the telemetry consumer groups. */
   consumerName: z.string().min(1),
   /** Prefix of the consumer groups and the server's own keys. Give a second server sharing a Redis its own. */
-  keyPrefix: z.string().min(1)
+  keyPrefix: z.string().min(1),
+  /** Where racing clients reach Redis; unset: registration issues no Redis credentials. */
+  clientUrl: ClientRedisUrlSchema.optional()
 }).default({
   url: 'redis://localhost:6379',
   maxRetryDelayMs: 15_000,

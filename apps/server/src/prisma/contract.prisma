@@ -340,6 +340,9 @@ model Clients {
   clientId     String                 @id(map: "clients_pkey") @map("client_id")
   userId       Int                    @map("user_id")
   registeredAt DateTime(precision: 6) @default(now()) @map("registered_at")
+  // SHA-256 (hex) of the client's current Redis password (Docs/Specs/client-redis-credentials.md); the server keeps
+  // only this, and rebuilds the client's Redis user from it after Redis restarts.
+  redisPasswordHash String?           @map("redis_password_hash")
   user         Users                  @relation(fields: [userId], references: [id], onDelete: Cascade, map: "clients_user_id_fkey")
 
   @@index([userId], map: "clients_user_id_idx")

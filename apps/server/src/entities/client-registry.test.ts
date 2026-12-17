@@ -12,6 +12,7 @@ const row = (clientId: string, userId: number): ClientRow => ({
   clientId,
   userId,
   registeredAt: new Date(0),
+  redisPasswordHash: null,
 });
 
 describe('ClientRegistry', () => {
@@ -74,7 +75,7 @@ describe('ClientRegistry', () => {
 
   it(`should write the database before knowing the client ${TestTypes.EXTERNAL}`, async () => {
     await registry.register(CLIENT, 7);
-    assert.calledOnceWithExactly(register, CLIENT, 7);
+    assert.calledOnceWithExactly(register, CLIENT, 7, null);
     expect(registry.ownerOf(CLIENT)).to.equal(7);
   });
 
@@ -106,8 +107,18 @@ describe('ClientRegistry', () => {
   it(`should keep a client when another user unregisters it ${TestTypes.EXTERNAL}`, async () => {
     removeOwned.resolves(false);
     await registry.register(CLIENT, 7);
-    await registry.unregister(CLIENT, 9);
+    expect(await registry.unregister(CLIENT, 9)).to.equal(false);
     expect(registry.ownerOf(CLIENT)).to.equal(7);
+  });
+
+  it(`should store the Redis password's hash with the registration ${TestTypes.EXTERNAL}`, async () => {
+    await registry.register(CLIENT, 7, 'ab12');
+    assert.calledOnceWithExactly(register, CLIENT, 7, 'ab12');
+  });
+
+  it(`should say when its owner removed the client ${TestTypes.EXTERNAL}`, async () => {
+    await registry.register(CLIENT, 7);
+    expect(await registry.unregister(CLIENT, 7)).to.equal(true);
   });
 
   it(`should keep the client and throw unavailable when unregistering fails ${TestTypes.EXTERNAL}`, async () => {
