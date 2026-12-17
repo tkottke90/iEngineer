@@ -43,7 +43,7 @@ export class SessionRegistry {
   readonly #contexts: SessionContext[] = [];
   readonly #changeListeners = new Set<SessionChangeListener>();
   readonly #transitionListeners = new Set<SessionTransitionListener>();
-  readonly #acceptedListeners = new Set<ContextListener>();
+  readonly #fieldListeners = new Set<ContextListener>();
   readonly #openedListeners = new Set<ContextListener>();
   readonly #closedListeners = new Set<ContextListener>();
   readonly #unwire = new Map<SessionContext, () => void>();
@@ -73,11 +73,11 @@ export class SessionRegistry {
       // A session that ended without another starting leaves its context with nothing to do.
       if (t.ended && !t.started && context.key === null) this.close(context);
     });
-    const offAccepted = context.onAcceptedChange(() => this.tell(this.#acceptedListeners, context));
+    const offField = context.onFieldClientChange(() => this.tell(this.#fieldListeners, context));
     this.#unwire.set(context, () => {
       offChange();
       offTransition();
-      offAccepted();
+      offField();
     });
     this.tell(this.#openedListeners, context);
     return context;
@@ -112,11 +112,6 @@ export class SessionRegistry {
   /** Every open context, with or without a session yet. */
   all(): readonly SessionContext[] {
     return this.#contexts;
-  }
-
-  /** The context a client drives. */
-  ofClient(clientId: string): SessionContext | null {
-    return this.#contexts.find((c) => c.drivingClient() === clientId) ?? null;
   }
 
   /**
@@ -198,10 +193,10 @@ export class SessionRegistry {
     return () => this.#transitionListeners.delete(listener);
   }
 
-  /** Told when another client starts driving a context. */
-  onAcceptedChange(listener: ContextListener): () => void {
-    this.#acceptedListeners.add(listener);
-    return () => this.#acceptedListeners.delete(listener);
+  /** Told when another client becomes a context's field client. */
+  onFieldClientChange(listener: ContextListener): () => void {
+    this.#fieldListeners.add(listener);
+    return () => this.#fieldListeners.delete(listener);
   }
 
   onOpened(listener: ContextListener): () => void {

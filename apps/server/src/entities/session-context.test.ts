@@ -1,215 +1,288 @@
 import { expect } from 'chai';
-import { assert, createStubInstance, restore, stub } from 'sinon';
+import { assert, createStubInstance, match, restore, stub, type SinonStub } from 'sinon';
 import type { NamespacedLogger } from '@tkottke90/logger';
-import type { LiveFrame, SessionEvent } from '@iracing-engineer/types';
+import type { ConnectionEvent, LiveFrame, SessionEvent, SessionFrame } from '@iracing-engineer/types';
 import { TestTypes } from '../../test/helpers/test-types.js';
 import { CheckpointStore } from './checkpoint-store.js';
 import { RaceEventPublisher } from './race-event-publisher.js';
 import { CLIENT_STALE_MS, SessionContext } from './session-context.js';
+import type { EntryRole } from './analysis-pipeline.js';
 
 const NOW = 10_000;
 const event = (over: Partial<SessionEvent> = {}): SessionEvent => ({
   active: true,
   ts: 1_000,
-  client_id: 'rig-1',
+  client_id: 'jane',
   track_name: 'limerock',
   player_car_name: 'Mazda MX-5',
   player_car_idx: 4,
+  player_user_id: 1000,
   session_type: 'Race',
   wall_clock_time: '12:00',
   sub_session_id: 4242,
-  ...over,
+  ...over
 });
+const inactive = { active: false, ts: 2_000 } as SessionEvent;
+const live = (over: Partial<LiveFrame> = {}) => ({ playerCarIdx: 4, isOnTrack: true, sessionNum: 0, ...over }) as LiveFrame;
+const sessionFrame = { fuelLevel: 20 } as SessionFrame;
+const disconnected: ConnectionEvent = { status: 'Disconnected', ts: 3 } as ConnectionEvent;
 
 describe('SessionContext', () => {
-  let logger: { warn: NamespacedLogger['warn']; info: NamespacedLogger['info'] };
+  let logger: { warn: SinonStub; info: SinonStub };
   let context: SessionContext;
+  let onLive: SinonStub;
+  let onSession: SinonStub;
+  let onSessionEvent: SinonStub;
+  let onCarEvent: SinonStub;
+  let onConnection: SinonStub;
+  let end: SinonStub;
 
   beforeEach(() => {
-    logger = { warn: stub(), info: stub() } as never;
+    logger = { warn: stub(), info: stub() };
     const events = createStubInstance(RaceEventPublisher);
-    events.publish.resolves();
-    events.writeRaceState.resolves();
     const checkpoints = createStubInstance(CheckpointStore);
-    checkpoints.saveIdentity.resolves();
     context = new SessionContext({
       base: '4242',
       events,
       checkpoints,
       logger: logger as unknown as NamespacedLogger,
-      now: () => NOW,
+      now: () => NOW
     });
+    onLive = stub(context.pipeline, 'onLive').resolves();
+    onSession = stub(context.pipeline, 'onSession').resolves();
+    onSessionEvent = stub(context.pipeline, 'onSessionEvent').resolves();
+    onCarEvent = stub(context.pipeline, 'onCarEvent');
+    onConnection = stub(context.pipeline, 'onConnection').resolves();
+    end = stub(context.pipeline, 'end');
   });
 
   afterEach(() => restore());
 
-  describe('#accept', () => {
-    it(`should let the first client drive the session ${TestTypes.UNIT}`, () => {
-      expect(context.accept('rig-1', NOW)).to.equal(true);
-      expect(context.drivingClient()).to.equal('rig-1');
+  /** The role the context gave a client's last live frame. */
+  const roleOf = (clientId: string): EntryRole =>
+    onLive.args.filter(([, , role]) => (role as EntryRole).clientId === clientId).pop()![2] as EntryRole;
+
+  /** Jane (car 4, driver 1000) and John (car 7, driver 1100) in one session, Jane first. */
+  async function twoCars(): Promise<void> {
+    await context.sessionEvent('jane', event(), NOW);
+    await context.sessionEvent('john', event({ client_id: 'john', player_car_idx: 7, player_user_id: 1100 }), NOW);
+  }
+
+  describe('the field client', () => {
+    it(`should be the first client to send ${TestTypes.ORCHESTRATION}`, async () => {
+      await twoCars();
+
+      expect(context.fieldClient()).to.equal('jane');
     });
 
-    it(`should keep accepting the driving client ${TestTypes.UNIT}`, () => {
-      context.accept('rig-1', NOW);
-      expect(context.accept('rig-1', NOW + 100)).to.equal(true);
+    it(`should drive the session's identity with its session event only ${TestTypes.ORCHESTRATION}`, async () => {
+      await twoCars();
+
+      assert.calledOnceWithExactly(onSessionEvent, match({ client_id: 'jane' }));
     });
 
-    it(`should refuse another client while the driving one is fresh ${TestTypes.UNIT}`, () => {
-      context.accept('rig-1', NOW);
-      expect(context.accept('rig-2', NOW + 1_000)).to.equal(false);
-      expect(context.drivingClient()).to.equal('rig-1');
+    it(`should keep the session's store to its own frames ${TestTypes.ORCHESTRATION}`, async () => {
+      await twoCars();
+
+      await context.live('john', live({ playerCarIdx: 7 }), NOW + 10);
+      await context.live('jane', live(), NOW + 20);
+
+      expect(context.telemetry.liveReceivedAt).to.equal(NOW + 20);
+      expect([roleOf('jane').field, roleOf('john').field]).to.deep.equal([true, false]);
     });
 
-    it(`should keep the driving client when another sends exactly CLIENT_STALE_MS later ${TestTypes.UNIT}`, () => {
-      context.accept('rig-1', NOW);
-      expect(context.accept('rig-2', NOW + CLIENT_STALE_MS)).to.equal(false);
+    it(`should give way after ${CLIENT_STALE_MS} ms of silence, replaying the new one's session event ${TestTypes.ORCHESTRATION}`, async () => {
+      await twoCars();
+      const changed = stub();
+      context.onFieldClientChange(changed);
+
+      await context.live('john', live({ playerCarIdx: 7 }), NOW + CLIENT_STALE_MS);
+      expect(context.fieldClient()).to.equal('jane');
+      await context.live('john', live({ playerCarIdx: 7 }), NOW + CLIENT_STALE_MS + 1);
+
+      expect(context.fieldClient()).to.equal('john');
+      assert.calledOnce(changed);
+      expect(onSessionEvent.lastCall.args[0]).to.include({ client_id: 'john' });
+      expect(context.playerCar()).to.equal(7);
     });
 
-    it(`should hand over to another client once the driving one is silent too long ${TestTypes.UNIT}`, () => {
-      context.accept('rig-1', NOW);
-      expect(context.accept('rig-2', NOW + CLIENT_STALE_MS + 1)).to.equal(true);
-      expect(context.drivingClient()).to.equal('rig-2');
-    });
-
-    it(`should not refresh the driving client when a refused client sends ${TestTypes.UNIT}`, () => {
-      context.accept('rig-1', NOW);
-      context.accept('rig-2', NOW + 4_000);
-      expect(context.accept('rig-2', NOW + CLIENT_STALE_MS + 1)).to.equal(true);
-    });
-  });
-
-  describe('#onAcceptedChange', () => {
-    it(`should tell the listener when the first client starts driving ${TestTypes.ORCHESTRATION}`, () => {
-      const listener = stub();
-      context.onAcceptedChange(listener);
-
-      context.accept('rig-1', NOW);
-
-      assert.calledOnce(listener);
-    });
-
-    it(`should not tell the listener again while the same client drives ${TestTypes.ORCHESTRATION}`, () => {
-      const listener = stub();
-      context.onAcceptedChange(listener);
-
-      context.accept('rig-1', NOW);
-      context.accept('rig-1', NOW + 10);
-
-      assert.calledOnce(listener);
-    });
-
-    it(`should tell the listener when another client takes over ${TestTypes.ORCHESTRATION}`, () => {
-      const listener = stub();
-      context.accept('rig-1', NOW);
-      context.onAcceptedChange(listener);
-
-      context.accept('rig-2', NOW + CLIENT_STALE_MS + 1);
-
-      assert.calledOnce(listener);
-    });
-
-    it(`should stop telling a removed listener ${TestTypes.ORCHESTRATION}`, () => {
-      const listener = stub();
-      context.onAcceptedChange(listener)();
-
-      context.accept('rig-1', NOW);
-
-      assert.notCalled(listener);
-    });
-
-    it(`should keep accepting and log when a listener throws ${TestTypes.ORCHESTRATION}`, () => {
-      context.onAcceptedChange(() => {
+    it(`should log a failing field-client listener and carry on ${TestTypes.ORCHESTRATION}`, async () => {
+      context.onFieldClientChange(() => {
         throw new Error('boom');
       });
 
-      expect(context.accept('rig-1', NOW)).to.equal(true);
-      assert.calledOnce(logger.warn as never);
+      await context.sessionEvent('jane', event(), NOW);
+
+      expect(context.fieldClient()).to.equal('jane');
+      assert.calledOnce(logger.warn);
+    });
+
+    it(`should come back from a checkpoint ${TestTypes.ORCHESTRATION}`, async () => {
+      const restorePipeline = stub(context.pipeline, 'restore').resolves();
+      const id = { base: '4242', sessionNum: 0, key: '4242:0', clientId: 'jane', savedAt: 1 };
+
+      await context.restore(id);
+
+      expect(context.fieldClient()).to.equal('jane');
+      assert.calledOnceWithExactly(restorePipeline, id);
     });
   });
 
-  describe('feeding the session', () => {
-    it(`should put a live frame in the store before the analysis runs ${TestTypes.ORCHESTRATION}`, async () => {
-      const onLive = stub(context.pipeline, 'onLive').callsFake(async () => {
-        expect(context.telemetry.liveReceivedAt).to.equal(NOW);
-      });
-      const frame = { ts: 1 } as LiveFrame;
+  describe('every client feeds its own car', () => {
+    it(`should route each client's frames to its own car ${TestTypes.ORCHESTRATION}`, async () => {
+      await twoCars();
 
-      await context.live(frame, NOW);
+      await context.live('jane', live(), NOW);
+      await context.live('john', live({ playerCarIdx: 7 }), NOW);
 
-      assert.calledOnceWithExactly(onLive, frame);
-      expect(context.lastEntryAt).to.equal(NOW);
+      expect([roleOf('jane').carIdx, roleOf('john').carIdx]).to.deep.equal([4, 7]);
     });
 
-    it(`should keep an active event as the session info and mark iRacing connected ${TestTypes.ORCHESTRATION}`, async () => {
-      stub(context.pipeline, 'onSessionEvent').resolves();
-      const e = event();
+    it(`should hand each car its client's session event ${TestTypes.ORCHESTRATION}`, async () => {
+      await twoCars();
 
-      await context.sessionEvent(e, NOW);
-
-      expect(context.telemetry).to.include({ sessionInfo: e, iracingConnected: true });
+      expect(onCarEvent.args.map(([carIdx, e]) => [carIdx, (e as SessionEvent).client_id])).to.deep.equal([
+        [4, 'jane'],
+        [7, 'john']
+      ]);
     });
 
-    it(`should clear the session info on an inactive event ${TestTypes.ORCHESTRATION}`, async () => {
-      stub(context.pipeline, 'onSessionEvent').resolves();
-      await context.sessionEvent(event(), NOW);
+    it(`should route a session frame to the car its client feeds ${TestTypes.ORCHESTRATION}`, async () => {
+      await twoCars();
 
-      await context.sessionEvent(event({ active: false }), NOW + 1);
+      await context.session('john', sessionFrame, NOW);
 
+      assert.calledOnceWithExactly(onSession, sessionFrame, NOW, match({ clientId: 'john', field: false, carIdx: 7 }));
+    });
+
+    it(`should feed a shared car from the client whose driver is in it ${TestTypes.ORCHESTRATION}`, async () => {
+      await context.sessionEvent('jane', event(), NOW);
+      await context.sessionEvent('john', event({ client_id: 'john', player_user_id: 2000 }), NOW);
+
+      await context.live('jane', live({ isOnTrack: false }), NOW + 10);
+      await context.live('john', live(), NOW + 10);
+      await context.live('jane', live({ isOnTrack: false }), NOW + 20);
+
+      expect([roleOf('jane').carIdx, roleOf('john').carIdx]).to.deep.equal([null, 4]);
+    });
+
+    it(`should give the shared car the new feeder's session event ${TestTypes.ORCHESTRATION}`, async () => {
+      await context.sessionEvent('jane', event(), NOW);
+      await context.sessionEvent('john', event({ client_id: 'john', player_user_id: 2000 }), NOW);
+      onCarEvent.resetHistory();
+
+      await context.live('john', live(), NOW + 10);
+
+      assert.calledOnceWithExactly(onCarEvent, 4, match({ client_id: 'john' }));
+    });
+
+    it(`should count a team-mate share only for a car with one client ${TestTypes.ORCHESTRATION}`, async () => {
+      await context.sessionEvent('jane', event(), NOW);
+      await context.live('jane', live(), NOW);
+      const alone = roleOf('jane').incidents;
+      await context.sessionEvent('john', event({ client_id: 'john', player_user_id: 2000 }), NOW);
+      await context.live('jane', live(), NOW + 1);
+
+      expect([alone, roleOf('jane').incidents]).to.deep.equal([
+        { playerId: '1000', teamShare: true },
+        { playerId: '1000', teamShare: false }
+      ]);
+    });
+
+    it(`should count any client's entry as the session's latest ${TestTypes.ORCHESTRATION}`, async () => {
+      await twoCars();
+
+      await context.live('john', live({ playerCarIdx: 7 }), NOW + 60_000);
+
+      expect(context.lastEntryAt).to.equal(NOW + 60_000);
+    });
+  });
+
+  describe('clients leaving', () => {
+    it(`should let a client leave without ending the session while others remain ${TestTypes.ORCHESTRATION}`, async () => {
+      await twoCars();
+      onSessionEvent.resetHistory();
+
+      await context.sessionEvent('john', inactive, NOW);
+
+      assert.notCalled(onSessionEvent);
+      expect(context.clients()).to.deep.equal(['jane']);
+    });
+
+    it(`should end the session with the last client's inactive event ${TestTypes.ORCHESTRATION}`, async () => {
+      await twoCars();
+      await context.sessionEvent('john', inactive, NOW);
+      onSessionEvent.resetHistory();
+
+      await context.sessionEvent('jane', inactive, NOW);
+
+      assert.calledOnceWithExactly(onSessionEvent, inactive);
       expect(context.telemetry.sessionInfo).to.equal(null);
     });
 
-    it(`should clear the session info when iRacing disconnects ${TestTypes.ORCHESTRATION}`, async () => {
-      stub(context.pipeline, 'onSessionEvent').resolves();
-      stub(context.pipeline, 'onConnection').resolves();
-      await context.sessionEvent(event(), NOW);
+    it(`should hand the field to the next client to send when the field client leaves ${TestTypes.ORCHESTRATION}`, async () => {
+      await twoCars();
+      await context.sessionEvent('jane', inactive, NOW);
+      onSessionEvent.resetHistory();
 
-      await context.connectionEvent({ status: 'Disconnected', ts: 9, client_id: 'rig-1' }, NOW + 1);
+      await context.live('john', live({ playerCarIdx: 7 }), NOW + 1);
 
-      expect(context.telemetry).to.include({ sessionInfo: null, iracingConnected: false, connectionChangedAt: 9 });
+      expect(context.fieldClient()).to.equal('john');
+      assert.calledOnceWithExactly(onSessionEvent, match({ client_id: 'john' }));
+    });
+
+    it(`should end the session with the last client's disconnect ${TestTypes.ORCHESTRATION}`, async () => {
+      await twoCars();
+      await context.connectionEvent('john', disconnected, NOW);
+      assert.notCalled(onConnection);
+
+      await context.connectionEvent('jane', disconnected, NOW);
+
+      assert.calledOnceWithExactly(onConnection, disconnected);
+    });
+
+    it(`should end the session when its last client moves to another session ${TestTypes.ORCHESTRATION}`, async () => {
+      await twoCars();
+      await context.leave('john');
+      assert.notCalled(end);
+
+      await context.leave('jane');
+
+      assert.calledOnce(end);
+    });
+
+    it(`should ignore a client's frames after it left until its next session event ${TestTypes.ORCHESTRATION}`, async () => {
+      await twoCars();
+      await context.sessionEvent('john', inactive, NOW);
+
+      await context.live('john', live({ playerCarIdx: 7 }), NOW + 1);
+      expect(onLive.args.some(([, , role]) => (role as EntryRole).clientId === 'john')).to.equal(false);
+      await context.sessionEvent('john', event({ client_id: 'john', player_car_idx: 7 }), NOW + 2);
+      await context.live('john', live({ playerCarIdx: 7 }), NOW + 3);
+
+      expect(roleOf('john').carIdx).to.equal(7);
     });
   });
 
   describe('#playerCar', () => {
-    it(`should be the driving client's player car ${TestTypes.UNIT}`, async () => {
-      stub(context.pipeline, 'onSessionEvent').resolves();
-      await context.sessionEvent(event({ player_car_idx: 4 }), NOW);
+    it(`should be the field client's car ${TestTypes.UNIT}`, async () => {
+      await twoCars();
 
       expect(context.playerCar()).to.equal(4);
-    });
-
-    it(`should be null before any session info ${TestTypes.UNIT}`, () => {
-      expect(context.playerCar()).to.equal(null);
-    });
-  });
-
-  describe('#restore and #end', () => {
-    const identity = { base: '4242', sessionNum: 1, key: '4242:1', clientId: 'rig-1', savedAt: NOW };
-
-    it(`should carry on the checkpointed session with its driving client ${TestTypes.ORCHESTRATION}`, async () => {
-      const restore = stub(context.pipeline, 'restore').resolves();
-
-      await context.restore(identity);
-
-      assert.calledOnceWithExactly(restore, identity);
-      expect(context.drivingClient()).to.equal('rig-1');
-    });
-
-    it(`should end the session through the analysis ${TestTypes.ORCHESTRATION}`, () => {
-      const end = stub(context.pipeline, 'end');
-
-      context.end();
-
-      assert.calledOnce(end);
     });
   });
 
   describe('#close', () => {
-    it(`should dispose of the analysis ${TestTypes.ORCHESTRATION}`, () => {
+    it(`should dispose of the pipeline and forget the listeners ${TestTypes.ORCHESTRATION}`, async () => {
       const dispose = stub(context.pipeline, 'dispose');
+      const changed = stub();
+      context.onFieldClientChange(changed);
 
       context.close();
+      await context.sessionEvent('jane', event(), NOW);
 
       assert.calledOnce(dispose);
+      assert.notCalled(changed);
     });
   });
 });

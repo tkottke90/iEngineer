@@ -32,7 +32,7 @@ export function roomOf(feed: LiveFeed, view: View): string {
   return feed === 'explorer' ? `explorer:${view.sessionKey}` : `${feed}:${viewKey(view)}`;
 }
 
-/** The live session's player car: the one car with car data (fuel, inputs), from the accepted client. */
+/** The live session's player car: the field client's car, the snapshot's hero. */
 export function playerCarOf(
   sessionInfo: Pick<SessionEvent, 'player_car_idx'> | null | undefined,
   race: Pick<RaceState, 'session'>,

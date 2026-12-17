@@ -9,9 +9,12 @@ import { playerCarOf } from '../../src/utils/live-view.utils.js';
 export interface FakeContext {
   telemetry: TelemetryStore;
   race: RaceState;
-  pipeline: { player: { strategy: { snapshot: SinonStub } }; cars: { occupantId: SinonStub } };
+  pipeline: { cars: { occupantId: SinonStub } };
+  /** The player car's analysis: a stubbed strategy. */
+  analysis: { strategy: { snapshot: SinonStub } };
   readonly key: string | null;
   playerCar(): number | null;
+  playerAnalysis(): { strategy: { snapshot: SinonStub } } | null;
 }
 
 export interface DashboardApp {
@@ -43,7 +46,11 @@ export function createDashboardApp(): DashboardApp {
   const context: FakeContext = {
     telemetry: new TelemetryStore(),
     race: new RaceState(),
-    pipeline: { player: { strategy: { snapshot: stub().returns(null) } }, cars: { occupantId: stub().returns(null) } },
+    pipeline: { cars: { occupantId: stub().returns(null) } },
+    analysis: { strategy: { snapshot: stub().returns(null) } },
+    playerAnalysis() {
+      return this.analysis;
+    },
     get key() {
       return this.telemetry.sessionKey;
     },
@@ -57,7 +64,7 @@ export function createDashboardApp(): DashboardApp {
     list: () => (context.key ? [context] : []),
     onChange: (listener: ChangeListener) => listeners.push(listener),
     onTransition: stub(),
-    onAcceptedChange: stub(),
+    onFieldClientChange: stub(),
     onOpened: stub(),
     onClosed: stub(),
   };

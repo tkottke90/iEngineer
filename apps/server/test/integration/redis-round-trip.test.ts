@@ -186,6 +186,8 @@ describe('Redis integration (wire format → server store)', function () {
       JSON.stringify({ status: 'Connected', ts: Date.now(), client_id: clientId }),
     );
     await writer.xadd(STREAMS.sessionEvent, '*', 'payload', JSON.stringify(sessionEvent(clientId)));
+    // Each stream has its own read loop: a frame read before its client's session event has no session to go to yet.
+    await waitFor(() => store().sessionInfo !== null);
     await writer.xadd(
       STREAMS.live,
       '*',
@@ -219,7 +221,7 @@ describe('Redis integration (wire format → server store)', function () {
       () => store().live !== null && store().session !== null && store().sessionInfo !== null,
     );
 
-    expect(context().drivingClient()).to.equal(clientId);
+    expect(context().fieldClient()).to.equal(clientId);
     expect(store().iracingConnected).to.equal(true);
     expect(store().sessionInfo?.track_name).to.equal('Okayama');
     expect(store().sessionInfo?.sub_session_id).to.equal(9001);
@@ -258,7 +260,7 @@ describe('Redis integration (wire format → server store)', function () {
     consumer = createConsumer();
     await consumer.start();
 
-    expect(context().drivingClient()).to.equal(clientId);
+    expect(context().fieldClient()).to.equal(clientId);
     expect(store().iracingConnected).to.equal(true);
     expect(store().sessionInfo?.track_name).to.equal('Okayama');
   });
@@ -289,7 +291,8 @@ describe('Redis integration (wire format → server store)', function () {
     consumer = createConsumer(0);
     await consumer.start();
 
-    expect(store().session?.fuelLevel).to.equal(9);
+    // The backlog is read before the startup seed, so there is no session yet: the router records the client's frames.
+    expect(registry.clients.get(clientId)?.session?.fuelLevel).to.equal(9);
     const [count] = (await writer.xpending(STREAMS.session, sessionGroup)) as [number];
     expect(count).to.equal(0);
   });

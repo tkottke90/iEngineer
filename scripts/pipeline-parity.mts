@@ -9,10 +9,11 @@
  * persisted records, change notifications, every Redis write (events, the events ring, the race-state snapshot,
  * checkpoints), and the final strategy snapshot, race state, session key and car checkpoint.
  *
- * The server deliberately differs from the hub in two places: unknown values (Docs/Specs/unknown-is-null.md), where it
- * reports null for the hub's 0 or stale live value (car samples included), and the gap model (Docs/Specs/gap-model-battles.md), which emits
- * different gap:* events and battles. `blankKnownDivergences` blanks or drops exactly those on both sides before the
- * comparison; everything else, including which other events are published and in what order, must still match.
+ * The server deliberately differs from the hub in three places: unknown values (Docs/Specs/unknown-is-null.md), where it
+ * reports null for the hub's 0 or stale live value (car samples included), the gap model (Docs/Specs/gap-model-battles.md), which emits
+ * different gap:* events and battles, and the race event envelope's `carIdx` (Docs/Specs/per-car-analysis.md §2), which
+ * the hub does not have. `blankKnownDivergences` blanks or drops exactly those on both sides before the comparison;
+ * everything else, including which other events are published and in what order, must still match.
  *
  * Neither pipeline touches Redis or PostgreSQL during the replay: both get recording fakes. Only the simulator's
  * capture uses Redis, and only a database other than 0 (the one the hub and the Tauri client use), whose
@@ -269,7 +270,7 @@ async function main() {
       hubOut.sessionKey = hub.store.getTelemetryState().sessionKey;
       hubOut.cars = [...hubPipeline.cars.checkpoint()];
       if (!context) throw new Error('the server opened no session');
-      srvOut.strategy = context.pipeline.player.strategy.snapshot(end);
+      srvOut.strategy = context.playerAnalysis()?.strategy.snapshot(end) ?? null;
       srvOut.race = structuredClone(context.race.getSnapshot());
       srvOut.sessionKey = context.telemetry.sessionKey;
       srvOut.cars = [...context.pipeline.cars.checkpoint()];
@@ -340,6 +341,7 @@ function blankKnownDivergences(value: unknown): unknown {
 
   const out = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, blankKnownDivergences(v)]));
   if (typeof out.type === 'string' && 'sessionId' in out && isObject(out.payload)) {
+    delete out.carIdx;
     blankFields(out, EVENT_FIELDS);
     blankFields(out.payload, ['estimatedPitDuration']);
   }

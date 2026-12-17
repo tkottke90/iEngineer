@@ -28,7 +28,8 @@ describe('CarAnalysis', () => {
       events,
       logger: { warn: stub() } as unknown as NamespacedLogger,
       persist,
-      identity: () => ({ carIdx: 4, driverId: '1000' }),
+      carIdx: 4,
+      driverId: () => '1000',
       notify: stub()
     });
   });
@@ -132,7 +133,7 @@ describe('CarAnalysis', () => {
       const second = await analysis.evaluateSignals(emit, 12);
 
       expect([first, second]).to.deep.equal([true, true]);
-      assert.calledOnceWithExactly(emit, 'hero:pit_window_open', 12, null, { lapAge: 6, fuelDeficit: -22.5 });
+      assert.calledOnceWithExactly(emit, 'hero:pit_window_open', 12, null, { lapAge: 6, fuelDeficit: -22.5 }, 4);
     });
 
     it(`should emit hero:pace_degradation when the tyre signal turns to watch ${TestTypes.ORCHESTRATION}`, async () => {
@@ -141,7 +142,7 @@ describe('CarAnalysis', () => {
 
       await analysis.evaluateSignals(emit, 3);
 
-      assert.calledOnceWithExactly(emit, 'hero:pace_degradation', 3, null, { signal: 'watch', trend: 0.5 });
+      assert.calledOnceWithExactly(emit, 'hero:pace_degradation', 3, null, { signal: 'watch', trend: 0.5 }, 4);
     });
 
     it(`should emit the window again after a new session ${TestTypes.ORCHESTRATION}`, async () => {
@@ -207,7 +208,8 @@ describe('CarAnalysis', () => {
         events,
         logger: { warn: stub() } as unknown as NamespacedLogger,
         fuelSettings: { get, load },
-        identity: () => ({ carIdx: 4, driverId: null }),
+        carIdx: 4,
+        driverId: () => null,
         notify: stub()
       });
 

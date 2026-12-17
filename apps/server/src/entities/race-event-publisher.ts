@@ -78,7 +78,7 @@ export class RaceEventPublisher {
       sessionTime: event.sessionTime,
       lap: event.lapNumber,
       lapDistPct: event.lapDistPct,
-      carIdx: typeof event.payload.carIdx === 'number' ? event.payload.carIdx : null,
+      carIdx: event.carIdx ?? (typeof event.payload.carIdx === 'number' ? event.payload.carIdx : null),
       payload: event.payload
     });
     const json = JSON.stringify(event);

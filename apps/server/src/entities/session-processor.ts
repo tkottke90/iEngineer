@@ -6,7 +6,7 @@ import type { RaceEventPublisher } from './race-event-publisher.js';
 import { withSpan } from '../utils/tracing.utils.js';
 import { compoundName } from '../utils/tire-compound.utils.js';
 import type { GapModelEngine } from './gap-model.js';
-import type { CarAnalysis } from './car-analysis.js';
+import type { CarAnalysis, EmitEvent } from './car-analysis.js';
 import { CarStatusTracker, isTrouble } from './car-status.js';
 
 export interface DriverInfo {
@@ -123,14 +123,17 @@ export class SessionProcessor {
     const onPitRoads = frame.carIdxOnPitRoad;
     const lapDistPcts = live?.carIdxLapDistPct ?? [];
     const trackSurfaces = live?.carIdxTrackSurface ?? [];
-    const emit = (
-      type: Parameters<RaceEventPublisher['publish']>[0]['type'],
-      lapNumber: number | null,
-      lapDistPct: number | null,
-      payload: Record<string, unknown>,
-    ) =>
+    const emit: EmitEvent = (type, lapNumber, lapDistPct, payload, carIdx) =>
       this.events.publish(
-        { type, sessionId, sessionTime, lapNumber, lapDistPct, payload },
+        {
+          type,
+          sessionId,
+          sessionTime,
+          lapNumber,
+          lapDistPct,
+          payload,
+          carIdx: carIdx ?? (typeof payload.carIdx === 'number' ? payload.carIdx : null),
+        },
         sessionId,
         cycleStart,
       );

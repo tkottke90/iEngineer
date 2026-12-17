@@ -18,7 +18,7 @@ export function setupOverlays(app: Application) {
         ? {
             telemetry: context.telemetry,
             race: context.race.getSnapshot(),
-            strategy: context.pipeline.player.strategy.snapshot()
+            strategy: context.playerAnalysis()?.strategy.snapshot() ?? null
           }
         : null;
     },

@@ -73,7 +73,7 @@ describe('LiveProcessor (incident detection)', () => {
 
   it(`emits hero:incident when |LongAccel| > 3 g is followed by a > 20 m/s speed drop within 0.5 s ${TestTypes.ORCHESTRATION}`, () => {
     const incidents: string[] = [];
-    const proc = new LiveProcessor(race, events, (type) => incidents.push(type));
+    const proc = new LiveProcessor(race, events, null, (type) => incidents.push(type));
     proc.onFrame(liveFrame({ ts: 1, sessionTime: 100, longAccel: SPIKE, speed: 50 }));
     proc.onFrame(liveFrame({ ts: 2, sessionTime: 100.2, longAccel: -5, speed: 28 }));
     expect(incidents).to.deep.equal(['hero:incident']);
@@ -81,7 +81,7 @@ describe('LiveProcessor (incident detection)', () => {
 
   it(`does not emit without a speed drop, or when the drop comes too late ${TestTypes.ORCHESTRATION}`, () => {
     const incidents: string[] = [];
-    const proc = new LiveProcessor(race, events, (type) => incidents.push(type));
+    const proc = new LiveProcessor(race, events, null, (type) => incidents.push(type));
     proc.onFrame(liveFrame({ ts: 1, sessionTime: 100, longAccel: SPIKE, speed: 50 }));
     proc.onFrame(liveFrame({ ts: 2, sessionTime: 100.2, longAccel: -5, speed: 48 }));
     proc.onFrame(liveFrame({ ts: 3, sessionTime: 101, longAccel: -5, speed: 20 }));
@@ -90,7 +90,7 @@ describe('LiveProcessor (incident detection)', () => {
 
   it(`treats 4 m/s² (0.4 g) as normal braking ${TestTypes.ORCHESTRATION}`, () => {
     const incidents: string[] = [];
-    const proc = new LiveProcessor(race, events, (type) => incidents.push(type));
+    const proc = new LiveProcessor(race, events, null, (type) => incidents.push(type));
     proc.onFrame(liveFrame({ ts: 1, sessionTime: 100, longAccel: -4, speed: 50 }));
     proc.onFrame(liveFrame({ ts: 2, sessionTime: 100.2, longAccel: -4, speed: 25 }));
     expect(incidents).to.deep.equal([]);
@@ -119,6 +119,7 @@ describe('LiveProcessor (incident detection)', () => {
       {
         type: 'hero:incident',
         sessionId: '555:0',
+        carIdx: null,
         sessionTime: 100.25,
         lapNumber: 7,
         lapDistPct: 0.42,
@@ -141,6 +142,7 @@ describe('LiveProcessor (incident detection)', () => {
       {
         type: 'hero:incident',
         sessionId: '555:0',
+        carIdx: null,
         sessionTime: 100.2,
         lapNumber: null,
         lapDistPct: null,
@@ -162,7 +164,7 @@ describe('LiveProcessor (incident detection)', () => {
 
   it(`should still report an incident to the callback when there is no session ${TestTypes.ORCHESTRATION}`, () => {
     const callback = stub();
-    const proc = new LiveProcessor(new RaceState(), events, callback);
+    const proc = new LiveProcessor(new RaceState(), events, null, callback);
 
     proc.onFrame(liveFrame({ ts: 1, sessionTime: 100, longAccel: SPIKE, speed: 50 }));
     proc.onFrame(liveFrame({ ts: 2, sessionTime: 100.2, longAccel: -5, speed: 28 }));
@@ -183,7 +185,7 @@ describe('LiveProcessor (incident detection)', () => {
 
   it(`should report one incident per spike ${TestTypes.ORCHESTRATION}`, () => {
     const incidents: string[] = [];
-    const proc = new LiveProcessor(race, events, (type) => incidents.push(type));
+    const proc = new LiveProcessor(race, events, null, (type) => incidents.push(type));
 
     proc.onFrame(liveFrame({ ts: 1, sessionTime: 100, longAccel: SPIKE, speed: 50 }));
     proc.onFrame(liveFrame({ ts: 2, sessionTime: 100.2, longAccel: -5, speed: 28 }));

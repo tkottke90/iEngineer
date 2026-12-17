@@ -24,10 +24,13 @@ export type EmitEvent = (
   type: Parameters<RaceEventPublisher['publish']>[0]['type'],
   lapNumber: number | null,
   lapDistPct: number | null,
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  /** The car the event is about; default: the payload's `carIdx`. */
+  carIdx?: number | null
 ) => Promise<unknown>;
 
 export interface CarAnalysisDeps {
+  carIdx: number;
   race: RaceState;
   events: RaceEventPublisher;
   logger: NamespacedLogger;
@@ -35,8 +38,8 @@ export interface CarAnalysisDeps {
   persist?: (record: PersistRecord) => void;
   safetyMarginLaps?: number;
   fuelSettings?: Pick<FuelSettingsStore, 'get' | 'load'>;
-  /** The car and, once known, its driver, for the records this analysis writes. -1 = the car is not known. */
-  identity: () => { carIdx: number; driverId: string | null };
+  /** The car's driver now, once known, for the records this analysis writes. */
+  driverId: () => string | null;
   /** Tells the session's change listeners. */
   notify: (reason: 'lap' | 'pit_stop') => void;
 }
@@ -47,6 +50,7 @@ export interface CarAnalysisDeps {
  * car's hero snapshot. Field-wide work stays in the session's `SessionProcessor`.
  */
 export class CarAnalysis {
+  readonly carIdx: number;
   readonly fuelModel = new FuelModelEngine();
   readonly tireModel = new TireModelEngine();
   readonly strategy: StrategyEngine;
@@ -65,11 +69,12 @@ export class CarAnalysis {
   private sessionReceivedAt: number | null = null;
 
   constructor(private readonly deps: CarAnalysisDeps) {
+    this.carIdx = deps.carIdx;
     this.strategy = new StrategyEngine(
       { fuelModel: this.fuelModel, safetyMarginLaps: deps.safetyMarginLaps },
       { onLap: (lap) => this.onLap(lap), onPitStop: (stop) => this.onPitStop(stop) }
     );
-    this.liveProcessor = new LiveProcessor(deps.race, deps.events);
+    this.liveProcessor = new LiveProcessor(deps.race, deps.events, deps.carIdx);
   }
 
   onLive(frame: LiveFrame, receivedAt: number): void {
@@ -148,7 +153,7 @@ export class CarAnalysis {
     if (pitWindowOpen && !this.prevPitWindowOpen) {
       const fuel = this.fuelModel.getSnapshot();
       const tire = this.tireModel.getSnapshot();
-      await emit('hero:pit_window_open', lap, null, { lapAge: tire.lapAge, fuelDeficit: fuel.fuelDeficit });
+      await emit('hero:pit_window_open', lap, null, { lapAge: tire.lapAge, fuelDeficit: fuel.fuelDeficit }, this.carIdx);
     }
     this.prevPitWindowOpen = pitWindowOpen;
 
@@ -157,10 +162,13 @@ export class CarAnalysis {
       tireSnap.degradationSignal !== this.prevDegradationSignal &&
       (tireSnap.degradationSignal === 'watch' || tireSnap.degradationSignal === 'critical')
     ) {
-      await emit('hero:pace_degradation', lap, null, {
-        signal: tireSnap.degradationSignal,
-        trend: tireSnap.paceDegradationTrend
-      });
+      await emit(
+        'hero:pace_degradation',
+        lap,
+        null,
+        { signal: tireSnap.degradationSignal, trend: tireSnap.paceDegradationTrend },
+        this.carIdx
+      );
     }
     this.prevDegradationSignal = tireSnap.degradationSignal;
     return pitWindowOpen;
@@ -240,7 +248,7 @@ export class CarAnalysis {
   private onLap(lap: LapRecord): void {
     if (!lap.exclusions.includes('missing_data')) {
       this.laps.add(lap.lap);
-      this.deps.persist?.({ kind: 'lap', record: { ...lap, ...this.deps.identity() } });
+      this.deps.persist?.({ kind: 'lap', record: { ...lap, carIdx: this.carIdx, driverId: this.deps.driverId() } });
     }
     if (lap.lapTime !== null) {
       this.tireModel.onLapCompletion(lap.lapTime, lap.exclusions.includes('out_lap'), lap.exclusions.includes('in_lap'));
@@ -252,6 +260,7 @@ export class CarAnalysis {
         {
           type: 'hero:lap_complete',
           sessionId,
+          carIdx: this.carIdx,
           sessionTime: null,
           lapNumber: lap.lap,
           lapDistPct: null,
@@ -268,6 +277,7 @@ export class CarAnalysis {
           {
             type: 'hero:fuel_critical',
             sessionId,
+            carIdx: this.carIdx,
             sessionTime: null,
             lapNumber: lap.lap,
             lapDistPct: null,
@@ -283,7 +293,7 @@ export class CarAnalysis {
 
   private onPitStop(stop: PitStopRecord): void {
     this.stopLaps.add(stop.lap);
-    this.deps.persist?.({ kind: 'pit_stop', record: { ...stop, ...this.deps.identity() } });
+    this.deps.persist?.({ kind: 'pit_stop', record: { ...stop, carIdx: this.carIdx, driverId: this.deps.driverId() } });
     this.deps.notify('pit_stop');
   }
 }

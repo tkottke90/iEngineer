@@ -103,15 +103,15 @@ describe('live viewers setup', () => {
 
   describe('setupLiveViewers', () => {
     let onTransition: SinonStub;
-    let onAcceptedChange: SinonStub;
+    let onFieldClientChange: SinonStub;
 
     beforeEach(() => {
       onTransition = stub();
-      onAcceptedChange = stub();
+      onFieldClientChange = stub();
       Object.assign(fixture.app, {
         config: { getSection: () => ({ keyPrefix: 'hub' }) },
         redis: { duplicate: stub().returns({ on: stub(), subscribe: stub() }) },
-        sessions: { ...fixture.app.sessions, onTransition, onAcceptedChange },
+        sessions: { ...fixture.app.sessions, onTransition, onFieldClientChange },
         sessionMembership: { liveCarOf: stub() },
       });
     });
@@ -142,11 +142,11 @@ describe('live viewers setup', () => {
       assert.calledTwice(reconcileAll);
     });
 
-    it(`should re-check every view when the accepted client changes ${TestTypes.ORCHESTRATION}`, () => {
+    it(`should re-check every view when a session's field client changes ${TestTypes.ORCHESTRATION}`, () => {
       const viewers = setupLiveViewers(fixture.app);
       const reconcileAll = stub(viewers, 'reconcileAll').resolves();
 
-      onAcceptedChange.firstCall.args[0]();
+      onFieldClientChange.firstCall.args[0]();
 
       assert.calledOnce(reconcileAll);
     });

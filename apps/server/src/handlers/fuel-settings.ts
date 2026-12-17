@@ -25,7 +25,7 @@ async function current(req: Request): Promise<{ carName: string; trackName: stri
   if (!context || !carName || !trackName) {
     throw new FuelSettingsError('no_session', 'No session: fuel settings are kept per car and track');
   }
-  return { carName, trackName, tank: context.pipeline.player.strategy.snapshot().fuel.tankCapacity };
+  return { carName, trackName, tank: context.playerAnalysis()?.strategy.snapshot().fuel.tankCapacity ?? null };
 }
 
 /**

@@ -29,22 +29,18 @@ const connectionPayload = (status: string, client = 'rig-1', ts = 777) =>
 
 const NOW = 10_000;
 
-/** A session context whose handlers the test watches; every client drives it unless the test says otherwise. */
+/** A session context whose handlers the test watches; it decides what each client's entry does. */
 function fakeContext(base: string) {
   return {
     base,
     key: `${base}:0` as string | null,
     handlerMs: 0,
     failures: 0,
-    driver: null as string | null,
-    accept: stub().returns(true),
-    drivingClient(): string | null {
-      return this.driver;
-    },
     live: stub().resolves(),
     session: stub().resolves(),
     sessionEvent: stub().resolves(),
     connectionEvent: stub().resolves(),
+    leave: stub().resolves(),
     end: stub(),
   };
 }
@@ -109,7 +105,7 @@ describe('SessionRouter', () => {
       await event();
 
       assert.calledOnceWithExactly(registry.open, '601');
-      assert.calledOnceWithExactly(ctx('601').sessionEvent, sessionEvent(), NOW);
+      assert.calledOnceWithExactly(ctx('601').sessionEvent, 'rig-1', sessionEvent(), NOW);
     });
 
     it(`should put a second client of the same session in the same context ${TestTypes.ORCHESTRATION}`, async () => {
@@ -117,7 +113,7 @@ describe('SessionRouter', () => {
       await event('rig-2');
 
       assert.calledOnce(registry.open);
-      assert.calledWith(ctx('601').accept, 'rig-2', NOW);
+      assert.calledWith(ctx('601').sessionEvent, 'rig-2');
     });
 
     it(`should open another context for another session ${TestTypes.ORCHESTRATION}`, async () => {
@@ -167,22 +163,20 @@ describe('SessionRouter', () => {
       assert.calledOnce(registry.open);
     });
 
-    it(`should end the session a driving client left for another ${TestTypes.ORCHESTRATION}`, async () => {
+    it(`should tell the session a client left it for another ${TestTypes.ORCHESTRATION}`, async () => {
       await event('rig-1');
-      ctx('601').driver = 'rig-1';
 
       await event('rig-1', { sub_session_id: 602 });
 
-      assert.calledOnce(ctx('601').end);
+      assert.calledOnceWithExactly(ctx('601').leave, 'rig-1');
     });
 
-    it(`should leave a session alone when a client that only watched it leaves ${TestTypes.ORCHESTRATION}`, async () => {
+    it(`should leave the session alone when a client sends its next event in it ${TestTypes.ORCHESTRATION}`, async () => {
       await event('rig-1');
-      ctx('601').driver = 'rig-9';
 
-      await event('rig-1', { sub_session_id: 602 });
+      await event('rig-1');
 
-      assert.notCalled(ctx('601').end);
+      assert.notCalled(ctx('601').leave);
     });
 
     it(`should forget the clients of a closed context ${TestTypes.ORCHESTRATION}`, async () => {
@@ -309,12 +303,12 @@ describe('SessionRouter', () => {
       expect(registry.clients.get(LEGACY_CLIENT)).to.not.equal(undefined);
     });
 
-    it(`should only record a client that does not drive its session ${TestTypes.ORCHESTRATION}`, async () => {
-      ctx('601').accept.returns(false);
+    it(`should hand every client's live frame in a session to it, with the client ${TestTypes.ORCHESTRATION}`, async () => {
+      await event('rig-2');
 
-      await router.live(livePayload('rig-1'));
+      await router.live(livePayload('rig-2'));
 
-      assert.notCalled(ctx('601').live);
+      assert.calledOnceWithExactly(ctx('601').live, 'rig-2', registry.clients.get('rig-2')!.live, NOW);
     });
 
     it(`should ignore a payload that is not JSON ${TestTypes.ORCHESTRATION}`, async () => {
@@ -325,10 +319,10 @@ describe('SessionRouter', () => {
       expect(registry.clients.clients.size).to.equal(before);
     });
 
-    it(`should hand a driving client's session frame to its session ${TestTypes.ORCHESTRATION}`, async () => {
+    it(`should hand a client's session frame to its session ${TestTypes.ORCHESTRATION}`, async () => {
       await router.session(sessionPayload('rig-1'));
 
-      assert.calledOnceWithExactly(ctx('601').session, registry.clients.get('rig-1')!.session, NOW);
+      assert.calledOnceWithExactly(ctx('601').session, 'rig-1', registry.clients.get('rig-1')!.session, NOW);
     });
 
     it(`should record an inactive event as no session info ${TestTypes.ORCHESTRATION}`, async () => {
@@ -343,15 +337,6 @@ describe('SessionRouter', () => {
       await router.sessionEvent(JSON.stringify(e));
 
       assert.calledWith(linker.seen, 'rig-2', e);
-    });
-
-    it(`should not hand a recorded client's event to the session ${TestTypes.ORCHESTRATION}`, async () => {
-      ctx('601').accept.returns(false);
-      ctx('601').sessionEvent.resetHistory();
-
-      await event('rig-2');
-
-      assert.notCalled(ctx('601').sessionEvent);
     });
 
     it(`should log and ignore a malformed session event ${TestTypes.ORCHESTRATION}`, async () => {

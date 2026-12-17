@@ -147,6 +147,15 @@ describe('RaceEventPublisher', () => {
       assert.calledWithMatch(persist, { carIdx: null });
     });
 
+    it(`should record the envelope's car for an event whose payload names none ${TestTypes.ORCHESTRATION}`, async () => {
+      const persist = stub();
+      const keeping = new RaceEventPublisher(redis as unknown as Redis, createLogger(), 'hub', persist);
+
+      await keeping.publish(event({ type: 'hero:lap_complete', carIdx: 5, payload: {} }), '555:0', 1);
+
+      assert.calledWithMatch(persist, { carIdx: 5 });
+    });
+
     it(`should enqueue the event even when Redis is down ${TestTypes.ORCHESTRATION}`, async () => {
       const persist = stub();
       redis.publish.rejects(new Error('Connection is closed.'));

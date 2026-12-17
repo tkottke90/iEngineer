@@ -38,7 +38,7 @@ export class IncidentTracker {
   onLive(
     frame: LiveFrame,
     now: number,
-    who: { playerId: string | null; occupantId: string | null },
+    who: { playerId: string | null; occupantId: string | null; teamShare: boolean },
   ): IncidentRecord[] {
     const out: IncidentRecord[] = [];
     const my = frame.playerCarMyIncidentCount;
@@ -61,7 +61,11 @@ export class IncidentTracker {
       });
     }
 
-    if (my !== null && team !== null) {
+    if (!who.teamShare) {
+      // A team-mate with a client of their own records their incidents: no share here, and a fresh baseline later.
+      this.base = null;
+      this.held = null;
+    } else if (my !== null && team !== null) {
       // A counter going down (a reset) starts a new baseline; nothing is counted across it.
       const reset =
         (this.prevMy !== null && my < this.prevMy) || (this.prevTeam !== null && team < this.prevTeam);

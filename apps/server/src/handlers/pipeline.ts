@@ -18,7 +18,10 @@ function contextFor(req: Request, res: Response): SessionContext | null {
 /** The player's strategy snapshot: laps, fuel and pit analysis. */
 export const getStrategy: RequestHandler = (req, res) => {
   const context = contextFor(req, res);
-  if (context) res.json(context.pipeline.player.strategy.snapshot());
+  if (!context) return;
+  const analysis = context.playerAnalysis();
+  if (!analysis) return void res.status(404).json({ message: 'No telemetry from this car' });
+  res.json(analysis.strategy.snapshot());
 };
 
 /** The caller's view of the race state, from memory (the Redis snapshot is written for outside readers). */
@@ -33,15 +36,17 @@ export const getRaceState: RequestHandler = (req, res) => {
 export const getFuelModel: RequestHandler = (req, res) => {
   const context = contextFor(req, res);
   if (!context) return;
-  if (!context.race.getSnapshot().session?.sessionId) return void res.status(404).json(null);
-  res.json(context.pipeline.player.fuelModel.getSnapshot());
+  const analysis = context.playerAnalysis();
+  if (!context.race.getSnapshot().session?.sessionId || !analysis) return void res.status(404).json(null);
+  res.json(analysis.fuelModel.getSnapshot());
 };
 
 export const getTireModel: RequestHandler = (req, res) => {
   const context = contextFor(req, res);
   if (!context) return;
-  if (!context.race.getSnapshot().session?.sessionId) return void res.status(404).json(null);
-  res.json(context.pipeline.player.tireModel.getSnapshot());
+  const analysis = context.playerAnalysis();
+  if (!context.race.getSnapshot().session?.sessionId || !analysis) return void res.status(404).json(null);
+  res.json(analysis.tireModel.getSnapshot());
 };
 
 /** The newest race events of the current session the caller's view may see, newest first; empty without a session. */
