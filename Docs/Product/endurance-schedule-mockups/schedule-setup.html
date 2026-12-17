@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schedule setup and signup</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#181818}
+sc-if,sc-for{display:contents}
+button{font-family:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid #a6e63e;outline-offset:2px}
+.up{text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+.nb{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 18px;border:1px solid #111;border-radius:4px;color:#e8e8e8;background:linear-gradient(#3a3a3a,#2b2b2b);box-shadow:0 2px 3px #000a;font-size:14px;text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+.nb.on{background:linear-gradient(#a6e63e,#8fd12f);color:#10200a;border-color:#4d7a14}
+.tb{min-height:34px;padding:0 14px;font-size:12px;border:1px solid #111;border-radius:3px;background:linear-gradient(#3a3a3a,#2b2b2b);color:#e8e8e8;box-shadow:0 1px 2px #000a;text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+.tb.on{background:linear-gradient(#a6e63e,#8fd12f);color:#10200a;border-color:#4d7a14}
+.ind{display:inline-flex;align-items:center;gap:8px;color:#8fd12f;font-size:12px;text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+.ind:before{content:"";width:18px;height:5px;background:#8fd12f;border-radius:1px;transform:skewX(-20deg)}
+.pn{background:#4c4c4c;display:flex;min-width:0;clip-path:polygon(12px 0,calc(100% - 12px) 0,100% 12px,100% calc(100% - 12px),calc(100% - 12px) 100%,12px 100%,0 calc(100% - 12px),0 12px)}
+.pn.hl{background:#8fd12f}
+.pn>.in{flex:1;margin:2px;background:#161616;clip-path:polygon(11px 0,calc(100% - 11px) 0,100% 11px,100% calc(100% - 11px),calc(100% - 11px) 100%,11px 100%,0 calc(100% - 11px),0 11px);padding:16px 20px;min-width:0;display:flex;flex-direction:column;gap:12px}
+.h{display:flex;align-items:center;gap:10px;font-size:13px;color:#a3a3a3;text-transform:uppercase;letter-spacing:.12em;font-weight:700}
+.h:before{content:"";width:20px;height:6px;background:#8fd12f;transform:skewX(-20deg);border-radius:1px}
+.mut{color:#a3a3a3}
+.ch{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:22px;padding:0 5px;border-radius:4px;color:#141414;font-weight:700;font-size:11px}
+.act{min-height:36px;padding:0 14px;border-radius:4px;border:1px solid #3a3a3a;background:#1c1c1c;color:#e8e8e8;font-size:12px;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
+.act.pri{border-color:#4d7a14;color:#a6e63e}
+.act:hover{border-color:#a6e63e}
+.act.off{opacity:.45;cursor:not-allowed}
+.act.off:hover{border-color:#4d7a14}
+.col{font-size:11px;color:#a3a3a3;text-transform:uppercase;letter-spacing:.1em;font-weight:700}
+
+.fld{display:flex;flex-direction:column;gap:4px;min-width:0}
+.fld>label,.fld>.lb{font-size:11px;color:#a3a3a3;text-transform:uppercase;letter-spacing:.1em;font-weight:700}
+.box{min-height:38px;display:flex;align-items:center;padding:0 12px;border:1px solid #3a3a3a;border-radius:4px;background:#1c1c1c;color:#e8e8e8;font-size:14px;font-family:inherit}
+input.box{width:100%;box-sizing:border-box}
+input.box:focus-visible{outline:2px solid #a6e63e;outline-offset:2px}
+.st{width:34px;height:34px;border-radius:4px;border:1px solid #111;background:linear-gradient(#3a3a3a,#2b2b2b);color:#e8e8e8;font-size:18px;font-weight:700;box-shadow:0 1px 2px #000a}
+.sm{font-size:12px}
+</style>
+</helmet>
+<div style="width:1600px;box-sizing:border-box;background:#181818;color:#e8e8e8;font-family:'Chakra Petch','Segoe UI',system-ui,sans-serif;font-size:14px;line-height:1.35;font-variant-numeric:tabular-nums">
+
+<header style="background:#141414;border-bottom:2px solid #303030;display:flex;align-items:center;gap:14px;padding:12px 24px">
+<span style="font-weight:700;font-size:20px;letter-spacing:.1em;margin-right:12px">IENGINEER</span>
+<button class="nb">Home</button>
+<button class="nb">Race control</button>
+<button class="nb">Stream control</button>
+<button class="nb">Data explorer</button>
+<button class="nb on" aria-current="page">Schedule</button>
+<span style="flex:1"></span>
+<span class="ind">Live</span><span class="ind">Redis</span><span class="ind">iRacing</span><span class="ind">Client</span><span class="ind">Rec</span>
+<span style="display:inline-flex;align-items:center;gap:8px"><span style="width:34px;height:34px;border-radius:50%;border:2px solid #b4572b;background:#3a2a22;display:grid;place-items:center;font-weight:700">T</span>T. Kottke</span>
+</header>
+
+<div style="padding:24px;display:flex;flex-direction:column;gap:18px">
+
+<div class="pn"><div class="in" style="flex-direction:row;align-items:center;gap:18px;padding-block:14px">
+<button class="act" aria-label="Back to all schedules">← Schedules</button>
+<div class="fld" style="flex:1;max-width:520px"><label for="nm" style="position:absolute;left:-9999px">Schedule name</label><input id="nm" class="box" style="font-size:20px;font-weight:700;min-height:44px" value="{{name}}" onInput="{{setName}}"></div>
+<span style="{{statusBadge}}">{{status}}</span>
+<span style="flex:1"></span>
+<span class="col">Status</span>
+<div style="display:flex;gap:6px">
+<sc-for list="{{statusBtns}}" as="b" hint-placeholder-count="3"><button class="{{b.cls}}" aria-pressed="{{b.pressed}}" onClick="{{b.pick}}">{{b.label}}</button></sc-for>
+</div>
+</div></div>
+
+<div role="status" style="{{bannerStyle}}">
+<span style="flex:1;font-size:14px"><strong style="{{bannerTitleStyle}}">{{bannerTitle}}</strong> <span class="mut">{{bannerBody}}</span>
+<sc-if value="{{hasCancel}}"><div style="color:#f5a623;font-size:13px;margin-top:6px">The linked session is still running. Ending now stops the schedule following it.</div></sc-if></span>
+<sc-if value="{{hasCancel}}"><div class="fld" style="width:300px"><label class="lb" for="cf">Type the schedule name to confirm</label><input id="cf" class="box" placeholder="{{name}}" value="{{typed}}" onInput="{{setTyped}}"></div></sc-if>
+<sc-if value="{{hasCancel}}"><button class="act" onClick="{{cancelEnd}}">Cancel</button></sc-if>
+<sc-if value="{{hasBannerBtn}}"><button class="{{bannerBtnCls}}" disabled="{{bannerDisabled}}" onClick="{{bannerAct}}">{{bannerBtn}}</button></sc-if>
+</div>
+
+<div style="display:grid;grid-template-columns:340px minmax(0,1fr) 400px;gap:18px;align-items:start">
+
+<div style="display:flex;flex-direction:column;gap:18px">
+
+<div class="pn"><div class="in"><div class="h">Setup</div>
+<div class="fld"><span class="lb">Event</span><div class="box">Daytona road course</div></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+<div class="fld"><span class="lb">Start (local)</span><div class="box">Sat 14:00</div></div>
+<div class="fld"><span class="lb">Duration</span><div class="box">24 h</div></div>
+</div>
+<div class="fld"><span class="lb">Stint length</span>
+<div style="display:flex;align-items:center;gap:10px"><button class="st" aria-label="Shorter stints" onClick="{{lenDec}}">−</button><div class="box" style="flex:1;justify-content:center;font-weight:700">{{lenText}}</div><button class="st" aria-label="Longer stints" onClick="{{lenInc}}">+</button></div>
+<span class="mut sm">{{stintCount}} stints cover the race. Times in the signup list follow this.</span></div>
+<div class="fld"><span class="lb">Off-plan threshold</span>
+<div style="display:flex;align-items:center;gap:10px"><button class="st" aria-label="Lower threshold" onClick="{{thrDec}}">&minus;</button><div class="box" style="flex:1;justify-content:center;font-weight:700">{{thrText}}</div><button class="st" aria-label="Raise threshold" onClick="{{thrInc}}">+</button></div>
+<span class="mut sm">{{thrNote}}</span></div>
+<div class="fld"><span class="lb">Repair threshold</span>
+<div style="display:flex;align-items:center;gap:10px"><button class="st" aria-label="Lower repair threshold" onClick="{{repDec}}">&minus;</button><div class="box" style="flex:1;justify-content:center;font-weight:700">{{repText}}</div><button class="st" aria-label="Raise repair threshold" onClick="{{repInc}}">+</button></div>
+<span class="mut sm">A stop longer than this counts as a repair. Shorter stops are pit stops.</span></div>
+<div class="fld"><span class="lb">Roster</span>
+<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+<sc-for list="{{rosterChips}}" as="d" hint-placeholder-count="6"><span class="ch" style="{{d.style}};min-width:42px;height:28px;font-size:12px">{{d.ini}}</span></sc-for>
+<button class="act" style="min-height:28px;padding:0 10px">+ Add</button>
+</div></div>
+</div></div>
+
+<div class="pn"><div class="in"><div class="h">Race day</div>
+<div class="fld"><span class="lb">iRacing session</span><div class="box sm">{{sessionText}}</div>
+<button class="act" onClick="{{toggleSession}}">{{sessionBtn}}</button>
+<span class="mut sm">Every driver who has joined sees this session, and their own client can feed it.</span></div>
+<div class="fld"><span class="lb">Discord alerts</span><div class="box sm">{{discordText}}</div>
+<span class="sm" style="{{discordNoteStyle}}">{{discordNote}}</span>
+<button class="act" onClick="{{toggleDiscord}}">{{discordBtn}}</button></div>
+<sc-if value="{{canGo}}"><button class="nb on" style="justify-content:center" onClick="{{goLive}}">Go Live</button></sc-if>
+<span class="mut sm">{{goNote}}</span>
+</div></div>
+
+<div class="pn"><div class="in"><div class="h">Share with the team</div>
+<div class="fld"><span class="lb">Team link</span><div class="box sm" style="word-break:break-all">hub.lan/schedule/daytona-24-team-a</div></div>
+<div style="display:flex;gap:8px"><button class="act pri" style="flex:1" onClick="{{copyLink}}">{{copyText}}</button></div>
+<div class="col" style="margin-top:4px">Who has done what</div>
+<div style="display:flex;flex-direction:column;gap:0">
+<sc-for list="{{progress}}" as="r" hint-placeholder-count="6">
+<div style="display:grid;grid-template-columns:46px 1fr auto;gap:8px;align-items:center;padding:7px 0;border-top:1px solid #2a2a2a;font-size:12px">
+<span class="ch" style="{{r.style}}">{{r.ini}}</span><span>{{r.name}}</span>
+<span style="{{r.setStyle}}">{{r.set}}</span>
+</div>
+</sc-for>
+</div></div></div>
+
+<div class="pn"><div class="in"><div class="h">Rules</div>
+<div class="mut sm">A fixed set. Breaking one shows a warning and never blocks a signup.</div>
+<div style="display:flex;flex-direction:column">
+<sc-for list="{{ruleRows}}" as="r" hint-placeholder-count="5">
+<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #2a2a2a">
+<span style="flex:1;font-size:13px">{{r.label}}</span>
+<span style="{{r.lockStyle}}">{{r.lock}}</span>
+<button class="st" style="{{r.btnStyle}}" aria-label="Less: {{r.label}}" onClick="{{r.dec}}">−</button>
+<span style="{{r.valStyle}}">{{r.val}}</span>
+<button class="st" style="{{r.btnStyle}}" aria-label="More: {{r.label}}" onClick="{{r.inc}}">+</button>
+</div>
+</sc-for>
+</div></div></div>
+
+</div>
+
+<div class="pn"><div class="in">
+<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><div class="h" style="flex:1">Signup · pick a driver and a spotter for each stint</div>
+<sc-for list="{{filterBtns}}" as="f" hint-placeholder-count="3"><button class="{{f.cls}}" onClick="{{f.pick}}">{{f.label}}</button></sc-for>
+</div>
+<div class="mut sm">Tap a name to take the stint, tap it again to clear. Anyone can change anyone. The last change wins. Dashed outlines mark availability.</div>
+<div style="display:flex;align-items:center;gap:14px;border:1px solid #3a3a3a;border-radius:4px;padding:10px 14px;background:#1c1c1c">
+<sc-if value="{{genOk}}"><a href="schedule-generate.html" style="display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border-radius:4px;border:1px solid #4d7a14;background:#1c1c1c;color:#a6e63e;font-size:12px;text-transform:uppercase;letter-spacing:.08em;font-weight:700;text-decoration:none">Generate a plan</a><span class="mut sm">Fills the open positions and offers three candidates to preview. Names already set are kept.</span></sc-if>
+<sc-if value="{{genOff}}"><span class="mut sm">Generation is off once the schedule is Live. The plan then changes through suggestions and manual edits.</span></sc-if>
+</div>
+<div style="display:grid;grid-template-columns:52px 104px 232px 232px;gap:0 12px;padding:0 6px 6px" class="col"><span>Stint</span><span>Starts</span><span>Driver</span><span>Spotter</span></div>
+<div style="display:flex;flex-direction:column">
+<sc-for list="{{stintRows}}" as="r" hint-placeholder-count="26">
+<div style="{{r.rowStyle}}">
+<div style="display:grid;grid-template-columns:52px 104px 232px 232px;gap:0 12px;align-items:center">
+<span style="font-weight:700">{{r.n}}</span>
+<span class="mut sm">{{r.time}}</span>
+<div style="display:flex;gap:4px">
+<sc-for list="{{r.drivers}}" as="c" hint-placeholder-count="6"><button style="{{c.style}}" aria-pressed="{{c.on}}" aria-label="{{c.label}}" onClick="{{c.pick}}">{{c.ini}}</button></sc-for>
+</div>
+<div style="display:flex;gap:4px">
+<sc-for list="{{r.spotters}}" as="c" hint-placeholder-count="6"><button style="{{c.style}}" aria-pressed="{{c.on}}" aria-label="{{c.label}}" onClick="{{c.pick}}">{{c.ini}}</button></sc-for>
+</div>
+</div>
+<sc-if value="{{r.hasNote}}"><div style="{{r.noteStyle}}">{{r.note}}</div></sc-if>
+</div>
+</sc-for>
+</div>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:18px">
+
+<div class="pn"><div class="in"><div class="h">My availability</div>
+<div class="mut sm">Tap an hour to change it: open, rather not, or can't. Can't beats everything else when the plan is checked.</div>
+<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px">
+<sc-for list="{{hours}}" as="h" hint-placeholder-count="24"><button style="{{h.style}}" aria-label="{{h.label}}" onClick="{{h.cycle}}"><span style="font-size:10px;opacity:.75">{{h.day}}</span><span style="font-size:14px;font-weight:700">{{h.hh}}</span><span style="font-size:10px">{{h.word}}</span></button></sc-for>
+</div>
+<div style="display:flex;gap:14px;flex-wrap:wrap" class="sm">
+<span style="color:#a6e63e">■ Open</span><span style="color:#f5a623">■ Rather not</span><span style="color:#e8452c">■ Can't</span>
+</div>
+</div></div>
+
+<div class="pn"><div class="in"><div class="h">My preferences</div>
+<div class="mut sm">{{prefNote}}</div>
+<div class="fld"><span class="lb">Target stints</span>
+<div style="display:flex;align-items:center;gap:10px"><button class="st" aria-label="Fewer target stints" onClick="{{tgtDec}}">−</button><div class="box" style="flex:1;justify-content:center;font-weight:700">{{tgtText}}</div><button class="st" aria-label="More target stints" onClick="{{tgtInc}}">+</button></div></div>
+<div class="fld"><span class="lb">Time of day</span><div style="display:flex;gap:6px">
+<sc-for list="{{todBtns}}" as="b" hint-placeholder-count="3"><button class="{{b.cls}}" style="flex:1" aria-pressed="{{b.pressed}}" onClick="{{b.pick}}">{{b.label}}</button></sc-for>
+</div></div>
+</div></div>
+
+<div class="pn"><div class="in"><div class="h">Team totals</div>
+<div style="display:grid;grid-template-columns:1fr 44px 44px 54px;gap:0 8px;align-items:center" class="col"><span>Driver</span><span style="text-align:right">Drive</span><span style="text-align:right">Spot</span><span style="text-align:right">Target</span></div>
+<sc-for list="{{totals}}" as="t" hint-placeholder-count="7">
+<div style="{{t.style}}"><span style="display:flex;align-items:center;gap:8px"><span class="ch" style="{{t.chip}}">{{t.ini}}</span>{{t.name}}</span><span style="text-align:right">{{t.drive}}</span><span style="text-align:right">{{t.spot}}</span><span style="{{t.tStyle}}">{{t.target}}</span></div>
+</sc-for>
+</div></div>
+
+<div class="pn"><div class="in"><div class="h">Warnings <span style="margin-left:auto;color:#f5a623">{{warnCount}}</span></div>
+<sc-if value="{{noWarn}}"><div class="mut sm">Nothing to flag.</div></sc-if>
+<sc-for list="{{warns}}" as="w" hint-placeholder-count="5"><div style="{{w.style}}">{{w.text}}</div></sc-for>
+<sc-if value="{{moreWarn}}"><div class="mut sm">{{moreWarnText}}</div></sc-if>
+</div></div>
+
+</div>
+</div>
+
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":1900}}'>
+const PEOPLE = { mark: ['MA', '#e879f9', 'Mark'], ben: ['BE', '#60a5fa', 'Ben'], eric: ['ER', '#22d3ee', 'Eric'], royce: ['RO', '#fb923c', 'Royce'], tom: ['TO', '#86efac', 'Tom'], james: ['JA', '#fde047', 'James'] };
+const P = ['mark', 'ben', 'eric', 'royce', 'tom', 'james'];
+
+function seed() {
+  const driver = [], spot = [];
+  for (let i = 0; i < 20; i++) { driver.push(P[i % 6]); spot.push(P[(i + 1) % 6]); }
+  spot[4] = ''; spot[11] = ''; spot[13] = driver[13];
+  const mk = (a, b, v) => { const r = []; for (let h = 0; h < 24; h++) r.push(h >= a && h <= b ? v : 0); return r; };
+  const add = (x, y) => x.map((v, i) => Math.max(v, y[i]));
+  return {
+    name: 'Daytona 24 · Team A (2027)', status: 'Signup open', acting: 'eric', len: 55, thr: 10, rep: 3, linked: false, discord: true, live: false, confirmEnd: false, done: false, filter: 'all', copied: false,
+    driver, spot,
+    avail: {
+      mark: mk(0, -1, 0), ben: mk(10, 13, 1), eric: mk(8, 15, 2), royce: mk(0, 3, 2),
+      tom: mk(16, 22, 1), james: add(mk(12, 15, 2), mk(20, 22, 1))
+    },
+    prefs: {
+      mark: null,
+      ben: { target: 4, tod: 'Any' },
+      eric: { target: 4, tod: 'Days' },
+      royce: { target: 3, tod: 'Nights' },
+      tom: { target: 5, tod: 'Any' },
+      james: { target: 4, tod: 'Days' }
+    },
+    rules: { maxRow: 3, minRest: 2, minStints: 3 }
+  };
+}
+
+class Component extends DCLogic {
+  state = seed();
+
+  renderVals() {
+    const S = this.state;
+    const len = S.len, count = Math.round(1440 / len);
+    const nm = (p) => PEOPLE[p][2];
+    const fmt = (min) => {
+      const t = 840 + min, d = Math.floor(t / 1440), m = t % 1440;
+      return ['Sat', 'Sun', 'Mon'][d] + ' ' + String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+    };
+    const hoursOf = (i) => {
+      const a = Math.min(23, Math.floor((i * len) / 60));
+      const b = Math.min(23, Math.floor((Math.min((i + 1) * len, 1440) - 1) / 60));
+      return [a, b];
+    };
+    const av = (p, i) => {
+      if (!p) return 0;
+      const [a, b] = hoursOf(i); let w = 0;
+      for (let h = a; h <= b; h++) w = Math.max(w, S.avail[p][h]);
+      return w;
+    };
+    const drv = (i) => S.driver[i] || '';
+    const spt = (i) => S.spot[i] || '';
+    const me = S.acting;
+    const set = (key, i, p) => {
+      if (S.done) return;
+      const arr = S[key].slice();
+      while (arr.length < count) arr.push('');
+      arr[i] = arr[i] === p ? '' : p;
+      this.setState({ [key]: arr });
+    };
+
+    // warnings
+    const warns = [];
+    P.forEach((p) => {
+      const idx = []; for (let i = 0; i < count; i++) if (drv(i) === p) idx.push(i);
+      let run = 0, best = 0, prev = -9;
+      idx.forEach((i) => { run = (i === prev + 1) ? run + 1 : 1; best = Math.max(best, run); prev = i; });
+      if (S.rules.maxRow > 0 && best > S.rules.maxRow) warns.push({ sev: 'a', text: nm(p) + ' drives ' + best + ' stints in a row (max ' + S.rules.maxRow + ').' });
+      if (S.rules.minRest > 0) {
+        for (let k = 1; k < idx.length; k++) {
+          const gap = (idx[k] - idx[k - 1] - 1) * len;
+          if (gap < S.rules.minRest * 60) { warns.push({ sev: 'a', text: nm(p) + ' has under ' + S.rules.minRest + ' h rest before stint ' + (idx[k] + 1) + '.' }); break; }
+        }
+      }
+      if (S.rules.minStints > 0 && idx.length < S.rules.minStints) warns.push({ sev: 'a', text: nm(p) + ' has ' + idx.length + ' stints (min ' + S.rules.minStints + ').' });
+    });
+    for (let i = 0; i < count; i++) {
+      if (drv(i) && drv(i) === spt(i)) warns.push({ sev: 'r', text: 'Stint ' + (i + 1) + ': ' + nm(drv(i)) + ' is both driver and spotter.' });
+      if (av(drv(i), i) === 2) warns.push({ sev: 'r', text: 'Stint ' + (i + 1) + ': ' + nm(drv(i)) + ' can\'t drive at ' + fmt(i * len) + '.' });
+      if (av(spt(i), i) === 2) warns.push({ sev: 'r', text: 'Stint ' + (i + 1) + ': ' + nm(spt(i)) + ' can\'t spot at ' + fmt(i * len) + '.' });
+    }
+    warns.sort((a, b) => (a.sev === b.sev ? 0 : a.sev === 'r' ? -1 : 1));
+
+    // stint rows
+    const chip = (key, i, p) => {
+      const sel = (key === 'driver' ? drv(i) : spt(i)) === p;
+      const a = av(p, i);
+      let st = 'width:34px;height:28px;border-radius:4px;font-size:11px;font-weight:700;border:1px solid ' + PEOPLE[p][1] + ';';
+      if (sel) st += 'background:' + PEOPLE[p][1] + ';color:#141414;' + (a === 2 ? 'box-shadow:0 0 0 2px #e8452c;' : a === 1 ? 'box-shadow:0 0 0 2px #f5a623;' : '');
+      else if (a === 2) st = 'width:34px;height:28px;border-radius:4px;font-size:11px;font-weight:700;background:transparent;color:#8a8a8a;border:1px dashed #e8452c;opacity:.7;';
+      else if (a === 1) st += 'background:transparent;color:' + PEOPLE[p][1] + ';border-style:dashed;border-color:#f5a623;';
+      else st += 'background:transparent;color:' + PEOPLE[p][1] + ';border-color:#3a3a3a;';
+      return { ini: PEOPLE[p][0], style: st, on: sel ? 'true' : 'false', label: (key === 'driver' ? 'Driver ' : 'Spotter ') + nm(p) + ', stint ' + (i + 1), pick: () => set(key, i, p) };
+    };
+    const rowsAll = [];
+    for (let i = 0; i < count; i++) {
+      const open = !drv(i) || !spt(i);
+      const mine = drv(i) === me || spt(i) === me;
+      if (S.filter === 'open' && !open) continue;
+      if (S.filter === 'mine' && !mine) continue;
+      const notes = []; let red = false;
+      const d = drv(i), s = spt(i);
+      if (d && d === s) { notes.push('Driver and spotter are the same person.'); red = true; }
+      if (av(d, i) === 2) { notes.push(nm(d) + ' can\'t drive then.'); red = true; } else if (av(d, i) === 1) notes.push(nm(d) + ' would rather not drive then.');
+      if (s && s !== d) { if (av(s, i) === 2) { notes.push(nm(s) + ' can\'t spot then.'); red = true; } else if (av(s, i) === 1) notes.push(nm(s) + ' would rather not spot then.'); }
+      rowsAll.push({
+        n: String(i + 1), time: fmt(i * len),
+        drivers: P.map((p) => chip('driver', i, p)), spotters: P.map((p) => chip('spot', i, p)),
+        hasNote: notes.length > 0, note: notes.join(' '), noteStyle: 'font-size:12px;padding:0 0 8px 164px;color:' + (red ? '#f08a77' : '#f5a623'),
+        rowStyle: 'padding:7px 6px;border-top:1px solid #2a2a2a;' + (mine ? 'background:#161f08;border-left:3px solid #8fd12f;padding-left:3px;' : '') + (open ? '' : '')
+      });
+    }
+
+    // status
+    const statusDefs = ['Draft', 'Signup open', 'Final'];
+    const stBadge = (st) => {
+      const base = 'display:inline-block;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:4px 10px;border-radius:3px;';
+      if (st === 'Signup open') return base + 'background:#224200;color:#a6e63e';
+      if (st === 'Final') return base + 'background:#3a2a10;color:#f5a623';
+      if (st === 'Live') return base + 'background:#8fd12f;color:#10200a';
+      if (st === 'Completed') return base + 'border:1px solid #4c4c4c;color:#cbd5e1';
+      return base + 'background:#2a2a2a;color:#a3a3a3';
+    };
+    const banner = {
+      'Draft': { t: 'Draft.', b: 'You are still building this. The team link works, but signup is not announced yet.', btn: 'Open signup', next: 'Signup open', border: '#4c4c4c', bg: '#1c1c1c', tc: '#e8e8e8' },
+      'Signup open': { t: 'Signup is open.', b: 'Send the team link. Everyone sets availability and preferences, then takes stints.', btn: 'Close signup (Final)', next: 'Final', border: '#4d7a14', bg: '#1d2a06', tc: '#a6e63e' },
+      'Live': { t: 'Live.', b: 'The linked session is running. Every driver who has joined sees it, and their client can feed it.', btn: 'End race', border: '#4d7a14', bg: '#1d2a06', tc: '#a6e63e' },
+      'Confirm': { t: 'End the race?', b: 'This cannot be undone. The plan, the assignments and the record of actuals freeze, and nothing can be corrected afterwards.', btn: 'Confirm end race', border: '#6b4a10', bg: '#2a1f0a', tc: '#f5a623' },
+      'Done': { t: 'Completed.', b: 'The race has ended. This schedule is read-only. Copy it to plan the next one.', btn: '', border: '#4c4c4c', bg: '#1c1c1c', tc: '#e8e8e8' },
+      'Final': { t: 'Final.', b: 'Signup is closed. You can still edit the plan, and changes are kept in the log.', btn: 'Reopen signup', next: 'Signup open', border: '#6b4a10', bg: '#2a1f0a', tc: '#f5a623' }
+    }[S.done ? 'Done' : S.confirmEnd ? 'Confirm' : S.live ? 'Live' : S.status];
+
+    // progress + totals
+    const progress = P.map((p) => {
+      const n = S.driver.slice(0, count).filter((x) => x === p).length;
+      const sp = S.spot.slice(0, count).filter((x) => x === p).length;
+      const hasAv = S.avail[p].some((v) => v > 0);
+      const hasPr = !!S.prefs[p];
+      const ok = hasAv && hasPr && n + sp > 0;
+      return {
+        ini: PEOPLE[p][0], style: 'background:' + PEOPLE[p][1], name: nm(p),
+        set: ok ? 'Done' : !hasAv && !hasPr ? 'Not started' : 'Partly',
+        setStyle: 'font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:11px;color:' + (ok ? '#a6e63e' : (!hasAv && !hasPr) ? '#e8452c' : '#f5a623')
+      };
+    });
+    const tot = { d: 0, s: 0, t: 0 };
+    const totals = P.map((p) => {
+      const n = S.driver.slice(0, count).filter((x) => x === p).length;
+      const sp = S.spot.slice(0, count).filter((x) => x === p).length;
+      const t = S.prefs[p] ? S.prefs[p].target : null;
+      tot.d += n; tot.s += sp; tot.t += t || 0;
+      const off = t !== null && n !== t;
+      return {
+        ini: PEOPLE[p][0], chip: 'background:' + PEOPLE[p][1], name: nm(p), drive: n, spot: sp, target: t === null ? '—' : t,
+        tStyle: 'text-align:right;color:' + (off ? '#f5a623' : '#a3a3a3'),
+        style: 'display:grid;grid-template-columns:1fr 44px 44px 54px;gap:0 8px;align-items:center;padding:7px 0;border-top:1px solid #2a2a2a;font-size:13px;' + (p === me ? 'background:#1d2a06;' : '')
+      };
+    });
+    totals.push({ ini: '', chip: 'display:none', name: 'Total', drive: tot.d, spot: tot.s, target: tot.t, tStyle: 'text-align:right;font-weight:700', style: 'display:grid;grid-template-columns:1fr 44px 44px 54px;gap:0 8px;align-items:center;padding:9px 0 0;border-top:2px solid #4c4c4c;font-size:13px;font-weight:700' });
+
+    // rules
+    const R = S.rules;
+    const bump = (k, d, max) => () => S.done || this.setState({ rules: Object.assign({}, R, { [k]: Math.max(0, Math.min(max, R[k] + d)) }) });
+    const rr = (label, k, max, zero, unit) => ({
+      label, val: R[k] ? R[k] + unit : zero, valStyle: 'min-width:78px;text-align:center;font-weight:700;color:' + (R[k] ? '#e8e8e8' : '#a3a3a3'),
+      dec: bump(k, -1, max), inc: bump(k, 1, max), lock: '', lockStyle: 'display:none', btnStyle: ''
+    });
+    const ruleRows = [
+      rr('Max stints in a row', 'maxRow', 8, 'Unlimited', ''),
+      rr('Min rest between stints', 'minRest', 12, 'None', ' h'),
+      rr('Min stints per driver', 'minStints', 10, 'None', ''),
+      { label: 'Spotter is not the driver', val: '', valStyle: 'display:none', dec: () => {}, inc: () => {}, lock: 'Always on', lockStyle: 'font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:#a6e63e', btnStyle: 'display:none' }
+    ];
+
+    // hours
+    const hrs = S.avail[me].map((v, h) => {
+      const clock = (14 + h) % 24;
+      const sty = v === 2 ? 'background:repeating-linear-gradient(135deg,#3a1510,#3a1510 6px,#2a100c 6px,#2a100c 12px);border-color:#e8452c;color:#f08a77'
+        : v === 1 ? 'background:#3a2a10;border-color:#f5a623;color:#f5a623' : 'background:#1d2a06;border-color:#4d7a14;color:#a6e63e';
+      return {
+        hh: String(clock).padStart(2, '0') + ':00', day: h === 0 ? 'Sat' : clock === 0 ? 'Sun' : ' ', word: v === 2 ? 'can\'t' : v === 1 ? 'rather not' : 'open',
+        style: 'display:flex;flex-direction:column;align-items:center;gap:1px;min-height:58px;justify-content:center;border:1px solid;border-radius:4px;font-family:inherit;' + sty,
+        label: 'Hour ' + String(clock).padStart(2, '0') + ':00: ' + (v === 2 ? 'can\'t' : v === 1 ? 'rather not' : 'open') + '. Tap to change.',
+        cycle: () => { if (S.done) return; const a = S.avail[me].slice(); a[h] = (a[h] + 1) % 3; this.setState({ avail: Object.assign({}, S.avail, { [me]: a }) }); }
+      };
+    });
+
+    // prefs
+    const pr = S.prefs[me] || { target: 4, tod: 'Any' };
+    const setPref = (patch) => () => S.done || this.setState({ prefs: Object.assign({}, S.prefs, { [me]: Object.assign({}, pr, patch) }) });
+    const btn = (on, label, fn) => ({ cls: 'tb' + (on ? ' on' : ''), pressed: on ? 'true' : 'false', label, pick: fn });
+
+    const shown = warns.slice(0, 6);
+    return {
+      name: S.name, setName: (e) => { if (!S.done) this.setState({ name: e.target.value }); },
+      status: S.done ? 'Completed' : S.live ? 'Live' : S.status, statusBadge: stBadge(S.done ? 'Completed' : S.live ? 'Live' : S.status),
+      statusBtns: statusDefs.map((k) => ({ label: k, cls: 'tb' + (S.status === k ? ' on' : ''), pressed: S.status === k && !S.live && !S.done ? 'true' : 'false', pick: () => { if (!S.live && !S.done) this.setState({ status: k }); } })),
+      bannerTitle: banner.t, bannerBody: banner.b, bannerBtn: banner.btn, bannerAct: () => { if (S.done) return; if (S.confirmEnd) { if (S.typed === S.name) this.setState({ done: true, live: false, confirmEnd: false, typed: '' }); } else if (S.live) this.setState({ confirmEnd: true }); else this.setState({ status: banner.next }); },
+      hasBannerBtn: !S.done, hasCancel: S.confirmEnd, cancelEnd: () => this.setState({ confirmEnd: false, typed: '' }),
+      typed: S.typed || '', setTyped: (e) => this.setState({ typed: e.target.value }),
+      bannerDisabled: S.confirmEnd && S.typed !== S.name, bannerBtnCls: 'act pri' + (S.confirmEnd && S.typed !== S.name ? ' off' : ''),
+      bannerStyle: 'display:flex;align-items:center;gap:14px;border:1px solid ' + banner.border + ';background:' + banner.bg + ';border-radius:4px;padding:12px 16px',
+      bannerTitleStyle: 'color:' + banner.tc,
+      lenText: len + ' min', stintCount: count,
+      thrText: S.thr + ' min', thrNote: 'The schedule goes off plan when the forecast is ' + S.thr + ' min from the plan. That is ' + Math.round((S.thr / len) * 100) + '% of a ' + len + ' min stint.',
+      thrDec: () => { if (!S.done) this.setState({ thr: Math.max(5, S.thr - 5) }); }, thrInc: () => { if (!S.done) this.setState({ thr: Math.min(120, S.thr + 5) }); },
+      repText: S.rep + ' min', repDec: () => { if (!S.done) this.setState({ rep: Math.max(1, S.rep - 1) }); }, repInc: () => { if (!S.done) this.setState({ rep: Math.min(10, S.rep + 1) }); },
+      sessionText: S.linked ? 'Daytona 24 · running. Fed by 2 members.' : 'No session linked',
+      sessionBtn: S.linked ? 'Unlink session' : 'Link my iRacing session',
+      toggleSession: () => { if (!S.live && !S.done) this.setState({ linked: !S.linked }); },
+      discordText: S.discord ? 'Team A Racing · #race-alerts' : 'Not configured',
+      discordNote: S.discord ? 'Alerts for this schedule post here.' : 'No Discord alerts will be sent for this schedule.',
+      discordNoteStyle: 'font-size:12px;color:' + (S.discord ? '#a3a3a3' : '#f5a623'),
+      discordBtn: S.discord ? 'Remove Discord setup' : 'Set up Discord',
+      toggleDiscord: () => { if (!S.done) this.setState({ discord: !S.discord }); },
+      canGo: S.linked && !S.live && !S.done, goLive: () => this.setState({ live: true }),
+      goNote: S.done ? 'Completed. Nothing here can change.' : S.live ? 'Live. Use End race in the banner to finish.' : S.linked ? 'Marks the schedule Live for every member.' : 'Link a session before going live.',
+      lenDec: () => { if (!S.done) this.setState({ len: Math.max(40, len - 5) }); }, lenInc: () => { if (!S.done) this.setState({ len: Math.min(75, len + 5) }); },
+      rosterChips: P.map((p) => ({ ini: PEOPLE[p][0] + ' ' + nm(p), style: 'background:' + PEOPLE[p][1] + ';padding:0 8px;min-width:0' })),
+      copyText: S.copied ? 'Copied' : 'Copy link',
+      copyLink: () => { this.setState({ copied: true }); setTimeout(() => this.setState({ copied: false }), 2000); },
+      progress, ruleRows, genOk: !S.live && !S.done, genOff: S.live || S.done,
+      filterBtns: [['all', 'All'], ['open', 'Open'], ['mine', 'Mine']].map(([k, l]) => ({ label: l, cls: 'tb' + (S.filter === k ? ' on' : ''), pick: () => this.setState({ filter: k }) })),
+      stintRows: rowsAll,
+      hours: hrs,
+      prefNote: S.prefs[me] ? 'Saved for ' + nm(me) + '. It is copied into each schedule you sign up to.' : nm(me) + ' has not saved preferences yet. Change anything to save these.',
+      tgtText: pr.target + ' stints', tgtDec: setPref({ target: Math.max(0, pr.target - 1) }), tgtInc: setPref({ target: Math.min(10, pr.target + 1) }),
+      todBtns: ['Days', 'Nights', 'Any'].map((v) => btn(pr.tod === v, v, setPref({ tod: v }))),
+      totals,
+      warnCount: warns.length, noWarn: warns.length === 0,
+      warns: shown.map((w) => ({ text: w.text, style: 'font-size:13px;padding:8px 10px;border-radius:4px;border-left:3px solid ' + (w.sev === 'r' ? '#e8452c' : '#f5a623') + ';background:' + (w.sev === 'r' ? '#2a1410' : '#2a1f0a') })),
+      moreWarn: warns.length > 6, moreWarnText: '+ ' + (warns.length - 6) + ' more'
+    };
+  }
+}
+</script>
+</body>
+</html>
