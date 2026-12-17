@@ -31,7 +31,7 @@ export class SessionContext {
   readonly base: string | null;
   readonly openedAt: number;
   lastEntryAt: number;
-  /** Time spent handling this session's entries (ms), for the measurement log and `/healthz`. */
+  /** Time spent handling this session's entries (ms), for the measurement log and `/api/health`. */
   handlerMs = 0;
   /** Consecutive entries whose handling failed; the router quarantines the context past a limit. */
   failures = 0;

@@ -344,7 +344,7 @@ A backfill runs when a user links their iRacing account.
 
 ### What has to change
 
-1. **Ingest: every client, not one.** Concurrent sessions need one analysis context per session key, instead of the singletons above. This is the large refactor in `multi-client-telemetry.md`, and it should be phased as that design suggests.
+1. **Ingest: every client, not one** (done for separate sessions: `Docs/Specs/concurrent-sessions.md`; a session base has one `SessionContext`, driven by one client). Concurrent sessions need one analysis context per session key, instead of the singletons above. This is the large refactor in `multi-client-telemetry.md`, and it should be phased as that design suggests. Per-car analysis for several clients in one session is still open.
 2. **Binding:**
    - `user_sessions` rows written as contexts open (by client) and as drivers are recorded (by iRacing ID);
    - the backfill on linking;
@@ -355,8 +355,8 @@ A backfill runs when a user links their iRacing account.
    - Admins can open any live session.
 4. **Session APIs check membership,** at two levels. The explorer, `/sessions/:key/events`, metrics evaluation and the session lists filter by `user_sessions`, and car-scoped data (fuel, inputs, pit service, strategy) is limited to the caller's `car_idx`. Admins bypass both.
 5. **Camera commands** (done: `Docs/Specs/live-views.md` §3) target only clients the caller owns, or the clients of the caller's car. A rival in the same session cannot move your camera; the opt-in on each client stays as the local guard.
-6. **Overlays** resolve their owner's live session, or fall back to sample data.
-7. **Recovery checkpoints** become one per live context.
+6. **Overlays** (done: `Docs/Specs/concurrent-sessions.md` §3) resolve their key holder's live session (owner or viewer), or fall back to sample data.
+7. **Recovery checkpoints** become one per live context (done: the hash `<keyPrefix>:session-identities`).
 8. **`telemetry_samples`** needs `car_idx` in its key, so two clients sampling in the same second don't collide (from `multi-client-telemetry.md`).
 9. **Rooms per session** (done: `Docs/Specs/live-views.md` §2; a view is per session and car). The system is event driven: the pipeline's updates reach the browser through `ChannelHub`. Its channels (`dashboard`, `race`, `events`, `explorer`) are global today, so every subscriber gets the one live session. Each live session needs its own rooms:
    - **Room names carry the scope.** `race:<sessionKey>` and `events:<sessionKey>` carry field data. `dashboard:<sessionKey>:<carIdx>` carries the per-viewer feed, with that car's data.

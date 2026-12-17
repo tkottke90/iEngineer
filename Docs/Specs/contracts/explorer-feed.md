@@ -70,6 +70,7 @@ Unknown or out-of-range values fall back to their defaults; nothing in the query
   4. Send `{ "type": "explorer:unsubscribe" }` to stop.
 - **Sign-in.** Reads need a signed-in user. Without one the GET answers `401 { "message": "Sign in required" }`; with authentication unconfigured every request gets that answer.
 - **Own pool.** The explorer pool (two connections, 3 s statement timeout) is apart from persistence and the metric routes.
+- **Several live sessions** (`Docs/Specs/concurrent-sessions.md`). Each live session has its own snapshot, rebuilt on the same triggers but **only while a socket watches it** (a subscriber in its `explorer:<sessionKey>` room); `explorer:changed` goes to that room only. Until its first rebuild a live session's slice is `state: empty`. A session that ends is read once more in full, then kept and evicted like any finished session.
 
 ## Who sees which session (`apps/server`)
 
@@ -77,8 +78,8 @@ Design: `Docs/Specs/session-bindings.md`.
 
 **Sessions.**
 - `sessions` (the picker) lists only the sessions the caller is bound to; an admin sees all of them.
-- `liveSessionKey` is `null` for a caller not bound to the live session.
-- Without `session`, the slice opens the live session only for a member. Otherwise it opens the caller's newest session.
+- `liveSessionKey` is the caller's own live session (the oldest live session they are bound to; an admin's too), else `null`. Another user's live session is never offered.
+- Without `session`, the slice opens the caller's live session, else their newest session.
 - `session=<key>` for a session the caller may not see answers 404 `{ "message": "Session not found" }`.
 
 **Car data.** The caller's cars keep their car data. For every other car:

@@ -21,7 +21,7 @@ export interface SessionRegistryDeps {
   now?: () => number;
 }
 
-/** What `/healthz` reports about the sessions (Docs/Specs/concurrent-sessions.md §1). */
+/** What `/api/health` reports about the sessions (Docs/Specs/concurrent-sessions.md §1). */
 export interface SessionStats {
   live: number;
   open: number;

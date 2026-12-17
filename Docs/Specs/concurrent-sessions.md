@@ -1,6 +1,6 @@
 # Design: concurrent sessions
 
-**Status:** Approved 2026-12-17, not yet implemented.
+**Status:** Implemented 2026-12-17 on `feat/concurrent-sessions` (results and deviations at the end).
 **Scope:** `apps/server` (session contexts, the router, the registry, membership across sessions, every live consumer, overlays). The frontend needs no change.
 **Builds on:**
 - `Docs/Specs/session-bindings.md`: bindings and `SessionMembership`;
@@ -8,7 +8,7 @@
 - `Docs/Notes/data-explorer.notes.md`: User-Session Binding, "The per-session context";
 - `Docs/Specs/multi-client-telemetry.md`: the earlier proposal. Its global "focus" session is replaced by per-user views.
 
-**Part of:** User-Session Binding, sub-project 3a. It folds in sub-project 4 (overlays follow their owner's session). Next is 3b: per-car analysis for every client in one session.
+**Part of:** User-Session Binding, sub-project 3a. It folds in sub-project 4 (overlays follow their key holder's session). Next is 3b: per-car analysis for every client in one session.
 
 ## Intent
 
@@ -30,7 +30,7 @@ This design gives each live session its own **analysis context**. Jane at Spa an
 - **A configurable cap:** `pipeline.maxLiveSessions`, default 100.
 - **One live session per user.** A user bound to more than one live session sees the oldest, until it ends.
 - **Admins see their own live session only.** Within it they may pick any car.
-- **Overlays follow their owner's live session**, or show sample data. This is sub-project 4, folded in.
+- **Overlays follow their key holder's live session** (the owner's or a viewer's, by the URL's key), or show sample data. This is sub-project 4, folded in.
 - **Approach A:** a `SessionContext` object per session, a `SessionRouter` and an `app.sessions` registry. Rejected: keying every singleton by session (B), and a worker per session (C).
 
 ## 1. `SessionContext` and `SessionRouter`
@@ -62,7 +62,7 @@ A session beyond `pipeline.maxLiveSessions` is recorded per client but not analy
 
 - **Failures stay in their context.** Each context's handlers are wrapped. A failure is logged with the session key and never reaches another context.
 - **Quarantine.** After 50 failures in a row, the context is quarantined: closed and logged. Its client opens a new one with its next session event.
-- **Measurement.** `perf_hooks.monitorEventLoopDelay()` and each context's handler time go into a log line every minute and into `/healthz`, to tune the cap.
+- **Measurement.** `perf_hooks.monitorEventLoopDelay()` and each context's handler time go into a log line every minute and into `/api/health`, to tune the cap.
 
 ### Persistence
 
@@ -112,9 +112,9 @@ It needs no change. Rooms carry the session key, `live:scope` names the session,
 | Session access | `sessionAccess` asks `liveViewOf`, not the one live key. |
 | Overlays | Below. |
 
-### Overlays follow their owner (sub-project 4)
+### Overlays follow their key holder (sub-project 4)
 
-`/o/*` resolves the overlay owner's live view with `liveViewOf(owner)`. It builds the overlay context from that context, with that car as the hero: car data only for the player car, by the `raceView` rules. An owner with no live session gets sample data.
+`/o/*` resolves the live view of the user whose key is in the URL (the owner, or a viewer the overlay is shared with) with `liveViewOf(user)`; a preview uses the user who opened it. It builds the overlay context from that context, with that car as the hero: car data only for the player car, by the `raceView` rules. A user with no live session gets sample data.
 
 - **Caching.** The data feed is cached per view, as the dashboard is.
 - **Reads.** `/o/*` still never reads PostgreSQL. The members hash is in Redis, as metric values already are.
@@ -159,7 +159,7 @@ Not affected: the history routes, the explorer's past sessions, the persistence 
   - feeds build each view from its own context;
   - camera validates against the view's session;
   - one explorer cache per subscribed session;
-  - overlays follow their owner, or show sample data.
+  - overlays follow their key holder, or show sample data.
 
 ### End to end
 
@@ -186,10 +186,43 @@ Branch `feat/concurrent-sessions`, one green commit per step:
    
    The explorer, metrics and overlays read the oldest context through a temporary `app.sessions.oldest()`, deleted in step 4.
 3. **Per view:** the explorer, metrics, fuel settings and session access.
-4. **Overlays follow their owner.** `oldest()` is removed.
+4. **Overlays follow their key holder.** `oldest()` is removed.
 5. **Docs:**
    - `contracts/redis-streams.md`: sessions per base, the offline key, the cap and the idle timeout;
    - `browser-feed.md`, `overlays.md`, `explorer-feed.md` and `metrics-api.md`;
    - AGENTS.md;
    - the notes;
    - this spec's results.
+
+## Results
+
+Commits on `feat/concurrent-sessions`: `dd246a5` (step 1), `eb0ce04` (step 2), `e0d4c1d` (step 3), `7f23830` (step 4), and the docs.
+
+**End to end** (stub OIDC provider, the real server, Vite, Chrome, a throwaway Redis, the disposable database `iracing_engineer_concurrent_test`; simulators for Jane's client in sub-session 601 with 6 cars and John's in 602 with 4):
+
+| Check | Result |
+| --- | --- |
+| Two sessions live at once | `601:0` and `602:0` both open; Jane's dashboard and race state show `601:0` (6 cars), John's `602:0` (4 cars) |
+| An admin bound to neither | parked ("No live session for you") |
+| A shared overlay | Jane's and John's keys to Jane's `driver-tag` show field sizes 6 and 4: each key holder's session |
+| Restart mid-run | both sessions recovered with the same keys; no new `sessions` rows |
+| Idle timeout (15 s in the test) | John's session closes with `ended_at` set; Jane's runs on |
+| Cap of 1 | John's session is recorded only, with one warning; it opens on his next session event once Jane's has idled out |
+| Page errors | none |
+
+**Gates:** server typecheck, 2798 Mocha tests passing; frontend 1130 tests passing; root lint clean.
+
+**Pipeline parity** (`scripts/pipeline-parity.mts`): the race, strategy and Redis-key differences that predate this work remain. One new, intended difference: change notifications for entries before a client's first session event, and after its session ends, are no longer emitted, since those entries are recorded only (no context drives them).
+
+## Deviations from the design
+
+- **Overlays follow their key holder, not their owner** (decided in planning). A viewer's URL to a shared overlay shows the viewer's session; the owner's URL shows the owner's. A preview shows the editing user's session.
+- **With no live session, overlay pages and `_data` serve sample data** instead of answering `503`. The overlay view is cached for 1 s per user, so an OBS poll costs at most one Redis read per second.
+- **Health is at `/api/health`**, not `/healthz`.
+- **`AnalysisPipeline.dispose()`** removes the fuel-settings listener when a context closes. It fixes a listener leak that one pipeline for the process's life never showed.
+- **Entries outside a session are recorded only:** a client's frames before its first session event, and after its session ended, update `ClientFrames` but drive no context.
+- **The explorer rebuilds only sessions with subscribers;** a session that ends is read once more in full, found by comparing live keys between runs rather than through `onClosed`.
+- **Camera:** `switchCamera(req, allowed, sessionInfo)` takes the view's session info; `CameraServiceOptions.sessionInfo` is gone.
+- **`SessionContext.base` may be null:** a context built without a router (tests, the parity script) derives the base from each event.
+- **`live:scope` on join** was already sent since live views; no change was needed.
+- **A context closes on its transition** to no session, from the registry's transition listener, not from the router.
