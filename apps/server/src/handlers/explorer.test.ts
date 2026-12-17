@@ -13,11 +13,14 @@ describe('createExplorerRouter', () => {
   let explorer: { slice: SinonStub };
   let carsFor: SinonStub;
   let app: Record<string, unknown>;
+  /** The caller's live session, from the membership. */
+  let liveViewOf: SinonStub;
 
   beforeEach(() => {
     explorer = { slice: stub().resolves(SLICE) };
     carsFor = stub().resolves([3]);
-    app = { explorer, sessions: { oldest: () => ({ key: '77:0' }) }, ...accessApp(carsFor) };
+    liveViewOf = stub().resolves({ sessionKey: '77:0', carIdx: 3 });
+    app = { explorer, sessionMembership: { liveViewOf }, ...accessApp(carsFor) };
   });
 
   afterEach(() => {
@@ -54,16 +57,17 @@ describe('createExplorerRouter', () => {
 
     const access = accessGiven();
     expect(access.viewer).to.deep.equal({ userId: 7 });
-    expect(access.liveVisible).to.equal(true);
+    expect(access.liveKey).to.equal('77:0');
     expect([...((await access.carsOf('77:0')) as Set<number>)]).to.deep.equal([3]);
   });
 
   it(`should hide the live session from a caller not bound to it ${TestTypes.ORCHESTRATION}`, async () => {
     carsFor.resolves(null);
+    liveViewOf.resolves(null);
 
     await callRouter(router(), app, 'GET', '/');
 
-    expect(accessGiven().liveVisible).to.equal(false);
+    expect(accessGiven().liveKey).to.equal(null);
   });
 
   it(`should give an admin every session and car ${TestTypes.ORCHESTRATION}`, async () => {

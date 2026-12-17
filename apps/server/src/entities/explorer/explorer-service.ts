@@ -28,13 +28,14 @@ export type PoolFactory = (config: PoolConfig) => Pool;
 export type SnapshotBuilder = typeof buildSnapshot;
 
 export interface ExplorerDeps {
-  /** The session the server is receiving right now, if any. */
-  liveSessionKey: () => string | null;
-  /** The player's car in the live session, if known. */
-  playerCarIdx: () => number | null;
-  /** Sends an event to the `explorer` channel's subscribers. */
-  publish: (event: WebsocketEvent) => void;
-  subscriberCount: () => number;
+  /** The live sessions, oldest first (Docs/Specs/concurrent-sessions.md §3). */
+  liveKeys: () => string[];
+  /** A live session's player car, if known. */
+  playerCarIdx: (sessionKey: string) => number | null;
+  /** Sends an event to a live session's explorer room. */
+  publish: (sessionKey: string, event: WebsocketEvent) => void;
+  /** How many sockets watch a live session's explorer room. */
+  subscriberCount: (sessionKey: string) => number;
   /** Builds one session's snapshot; the default reads PostgreSQL. */
   build?: SnapshotBuilder;
 }
@@ -66,19 +67,19 @@ export interface MetricLinesResult {
 export interface ExplorerAccess {
   /** Whose sessions the picker lists. */
   viewer: SessionViewer;
-  /** Whether the caller is bound to the live session. */
-  liveVisible: boolean;
+  /** The caller's own live session, or null; left out, the oldest live session (an admin's or a test's view). */
+  liveKey?: string | null;
   /** The caller's cars in a session they may see. */
   carsOf: (sessionKey: string) => Promise<CarAccess>;
 }
 
 /** Everything, as for an admin or a caller with no user (tests). */
-const OPEN_ACCESS: ExplorerAccess = { viewer: 'all', liveVisible: true, carsOf: () => Promise.resolve('all') };
+const OPEN_ACCESS: ExplorerAccess = { viewer: 'all', carsOf: () => Promise.resolve('all') };
 
 /**
- * The session explorer: an in-memory snapshot of the live session rebuilt in the background on a small pool of its own,
- * finished sessions built once and kept, and slices cut from memory per request. A database failure is a degraded
- * slice, never an error.
+ * The session explorer: an in-memory snapshot of each live session someone watches, rebuilt in the background on a
+ * small pool of its own; finished sessions built once and kept; and slices cut from memory per request. A database
+ * failure is a degraded slice, never an error.
  */
 export class ExplorerService {
   private readonly pool: Pool;
@@ -88,7 +89,8 @@ export class ExplorerService {
   private chain: Promise<unknown> = Promise.resolve();
   private readonly memo = new Map<string, Cached<unknown>>();
   private refresher: ReturnType<typeof createRefresher> | null = null;
-  private previousLive: string | null = null;
+  /** The live sessions at the last refresh, so one that ended gets its final read. */
+  private previousLive = new Set<string>();
 
   constructor(
     connectionString: string,
@@ -136,9 +138,10 @@ export class ExplorerService {
   ): Promise<ExplorerSlice> {
     const params: ExplorerParams = parseParams(query);
     const base = { axis: params.axis, point: params.point };
-    const actualLive = this.deps.liveSessionKey();
-    // A caller not bound to the live session never sees it (Docs/Specs/session-bindings.md §4).
-    const live = access.liveVisible ? actualLive : null;
+    const liveKeys = this.deps.liveKeys();
+    const isLive = (key: string) => liveKeys.includes(key);
+    // The caller's own live session only (Docs/Specs/session-bindings.md §4, Docs/Specs/concurrent-sessions.md §3).
+    const live = access.liveKey === undefined ? (liveKeys[0] ?? null) : access.liveKey;
 
     let sessions: ExplorerSlice['sessions'] = [];
     try {
@@ -154,17 +157,17 @@ export class ExplorerService {
     if (!key) return { ...emptySlice('empty', base), sessions, liveSessionKey: live };
 
     let snap = this.getCached(key);
-    if (!snap || (snap.live && key !== actualLive)) {
+    if (!snap || (snap.live && !isLive(key))) {
       // Not cached (a finished session), or the session ended since the last rebuild.
       try {
-        snap = key === actualLive ? null : await this.ensureCompleted(key);
+        snap = isLive(key) ? null : await this.ensureCompleted(key);
       } catch {
         return { ...emptySlice('unavailable', base, key), sessions, liveSessionKey: live };
       }
     }
     if (!snap) return { ...emptySlice('empty', base, key), sessions, liveSessionKey: live };
 
-    const player = this.deps.playerCarIdx();
+    const player = isLive(key) ? this.deps.playerCarIdx(key) : null;
     const found = snap;
     const first = found.cars.find((c) => found.laps.some((l) => l.carIdx === c.carIdx))?.carIdx;
     const cars =
@@ -324,27 +327,29 @@ export class ExplorerService {
 
   /**
    * One refresher run: a session that has just ended is read once more, in full, so its last tick is not lost; then
-   * the live session is rebuilt, and subscribers are told.
+   * each live session someone watches is rebuilt, and its subscribers are told. A session nobody watches is not read.
    */
   private async refreshLive(): Promise<void> {
-    const key = this.deps.liveSessionKey();
-    if (this.previousLive && this.previousLive !== key) {
-      await this.refreshSession(this.previousLive, false).catch((err: unknown) =>
-        this.logger.warn('Explorer final read of the ended session failed', { error: String(err) })
+    const keys = this.deps.liveKeys();
+    for (const ended of this.previousLive) {
+      if (keys.includes(ended) || !this.entries.has(ended)) continue;
+      await this.refreshSession(ended, false).catch((err: unknown) =>
+        this.logger.warn('Explorer final read of the ended session failed', { sessionKey: ended, error: String(err) })
       );
     }
-    this.previousLive = key;
-    if (!key) return;
+    this.previousLive = new Set(keys);
 
-    const snapshot = await this.refreshSession(key, true);
-    if (this.deps.subscriberCount() === 0) return;
-    try {
-      this.deps.publish({
-        type: 'explorer:changed',
-        details: { sessionKey: key, builtAt: snapshot.builtAt, stale: snapshot.stale }
-      });
-    } catch (err) {
-      this.logger.warn('Explorer publish failed', { error: String(err) });
+    for (const key of keys) {
+      if (this.deps.subscriberCount(key) === 0) continue;
+      try {
+        const snapshot = await this.refreshSession(key, true);
+        this.deps.publish(key, {
+          type: 'explorer:changed',
+          details: { sessionKey: key, builtAt: snapshot.builtAt, stale: snapshot.stale }
+        });
+      } catch (err) {
+        this.logger.warn('Explorer refresh failed', { sessionKey: key, error: String(err) });
+      }
     }
   }
 

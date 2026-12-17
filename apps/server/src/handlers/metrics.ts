@@ -1,14 +1,7 @@
 import { Router, type Request, type RequestHandler } from 'express';
 import { MetricError, type MetricTarget } from '../types/metrics.js';
 import type { MetricInput } from '../entities/metrics/store.js';
-import {
-  accessDepsOf,
-  carList,
-  requireSession,
-  sessionAccess,
-  viewerOf,
-  type Viewer
-} from '../entities/session-access.js';
+import { carList, requireSession, viewerOf, type Viewer } from '../entities/session-access.js';
 
 /** Sessions listed when `?limit=` is absent or not a number, as in the hub. */
 const DEFAULT_SESSION_LIMIT = 30;
@@ -126,11 +119,10 @@ export function createMetricsRouter({ requireUser }: MetricsRouterDeps): Router 
   return router;
 }
 
-/** The live session's key when the caller may see it, else null. */
+/** The caller's own live session (Docs/Specs/concurrent-sessions.md §3), else null; unknown while Redis is down. */
 async function liveFor(req: Request, user: Viewer): Promise<string | null> {
-  const live = req.app.metrics.liveSessionKey();
-  if (!live) return null;
-  return (await sessionAccess(user, live, accessDepsOf(req))).visible ? live : null;
+  const view = await req.app.sessionMembership.liveViewOf(user.id).catch(() => null);
+  return view?.sessionKey ?? null;
 }
 
 /** With no `?session=`: the live session if the caller may see it, else their newest session. */
