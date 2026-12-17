@@ -1,0 +1,209 @@
+[
+  {
+    "id": "table.car_sample_buckets",
+    "label": "Create table \"car_sample_buckets\"",
+    "summary": "Creates table \"car_sample_buckets\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "car_sample_buckets"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"car_sample_buckets\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"car_sample_buckets\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"car_sample_buckets\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"car_sample_buckets\"",
+        "sql": "CREATE TABLE \"public\".\"car_sample_buckets\" (\n  \"ahead_car_idx\" int4,\n  \"behind_car_idx\" int4,\n  \"bucket\" int4 NOT NULL,\n  \"car_idx\" int4 NOT NULL,\n  \"class_ahead_car_idx\" int4,\n  \"class_behind_car_idx\" int4,\n  \"class_gap_ahead\" float8,\n  \"class_gap_behind\" float8,\n  \"class_position\" int4,\n  \"gap_ahead\" float8,\n  \"gap_behind\" float8,\n  \"gap_to_leader\" float8,\n  \"position\" int4,\n  \"seq\" int4 NOT NULL,\n  \"session_key\" text NOT NULL,\n  \"x\" float8 NOT NULL,\n  CONSTRAINT \"car_sample_buckets_pkey\" PRIMARY KEY (\"session_key\", \"car_idx\", \"seq\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"car_sample_buckets\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"car_sample_buckets\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"car_sample_buckets\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.car_sample_stats",
+    "label": "Create table \"car_sample_stats\"",
+    "summary": "Creates table \"car_sample_stats\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "car_sample_stats"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"car_sample_stats\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"car_sample_stats\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"car_sample_stats\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"car_sample_stats\"",
+        "sql": "CREATE TABLE \"public\".\"car_sample_stats\" (\n  \"car_idx\" int4 NOT NULL,\n  \"class_position_max\" float8,\n  \"class_position_min\" float8,\n  \"class_position_n\" int4 NOT NULL,\n  \"class_position_sum\" float8,\n  \"driver_id\" text,\n  \"driver_key\" text NOT NULL,\n  \"first_ts\" timestamptz(6) NOT NULL,\n  \"gap_to_leader_max\" float8,\n  \"gap_to_leader_min\" float8,\n  \"gap_to_leader_n\" int4 NOT NULL,\n  \"gap_to_leader_sum\" float8,\n  \"lap\" int4 NOT NULL,\n  \"position_max\" float8,\n  \"position_min\" float8,\n  \"position_n\" int4 NOT NULL,\n  \"position_sum\" float8,\n  \"session_key\" text NOT NULL,\n  \"sub\" int4 NOT NULL,\n  CONSTRAINT \"car_sample_stats_pkey\" PRIMARY KEY (\"session_key\", \"car_idx\", \"lap\", \"sub\", \"driver_key\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"car_sample_stats\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"car_sample_stats\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"car_sample_stats\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.telemetry_sample_stats",
+    "label": "Create table \"telemetry_sample_stats\"",
+    "summary": "Creates table \"telemetry_sample_stats\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "telemetry_sample_stats"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"telemetry_sample_stats\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"telemetry_sample_stats\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"telemetry_sample_stats\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"telemetry_sample_stats\"",
+        "sql": "CREATE TABLE \"public\".\"telemetry_sample_stats\" (\n  \"brake_max\" float8,\n  \"brake_min\" float8,\n  \"brake_n\" int4 NOT NULL,\n  \"brake_sum\" float8,\n  \"car_idx\" int4 NOT NULL,\n  \"driver_id\" text,\n  \"driver_key\" text NOT NULL,\n  \"first_ts\" timestamptz(6) NOT NULL,\n  \"fuel_level_max\" float8,\n  \"fuel_level_min\" float8,\n  \"fuel_level_n\" int4 NOT NULL,\n  \"fuel_level_sum\" float8,\n  \"lap\" int4 NOT NULL,\n  \"session_key\" text NOT NULL,\n  \"speed_max\" float8,\n  \"speed_min\" float8,\n  \"speed_n\" int4 NOT NULL,\n  \"speed_sum\" float8,\n  \"sub\" int4 NOT NULL,\n  \"throttle_max\" float8,\n  \"throttle_min\" float8,\n  \"throttle_n\" int4 NOT NULL,\n  \"throttle_sum\" float8,\n  CONSTRAINT \"telemetry_sample_stats_pkey\" PRIMARY KEY (\"session_key\", \"car_idx\", \"lap\", \"sub\", \"driver_key\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"telemetry_sample_stats\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"telemetry_sample_stats\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"telemetry_sample_stats\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.sessions.samples_rolled_up_at",
+    "label": "Add column \"samples_rolled_up_at\" to \"sessions\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "samples_rolled_up_at",
+        "table": "sessions"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"samples_rolled_up_at\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "sessions",
+          "samples_rolled_up_at"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"samples_rolled_up_at\" on \"sessions\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"samples_rolled_up_at\"",
+        "sql": "ALTER TABLE \"public\".\"sessions\" ADD COLUMN \"samples_rolled_up_at\" timestamptz(6)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"samples_rolled_up_at\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "sessions",
+          "samples_rolled_up_at"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"samples_rolled_up_at\" on \"sessions\""
+        }
+      },
+      {
+        "description": "verify column \"samples_rolled_up_at\" has type \"timestamp(6) with time zone\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "sessions",
+          "samples_rolled_up_at",
+          "timestamp(6) with time zone"
+        ]
+      }
+    ]
+  }
+]

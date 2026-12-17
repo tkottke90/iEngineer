@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'0663e14e59cefa8bf26d8c6ac3b42cae0d3c681df3ba4d63c0e0692c73c73ce3'>;
+  StorageHashBase<'b218aaa48fdf9f05f0ab21ac73a608fab68acc52516768ed591fdee7a034801d'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -324,6 +324,47 @@ export namespace Models {
     startedAt: FieldOutputTypes['public']['CarOccupancy']['startedAt'];
     readonly [RelationKeys]?: never;
   };
+  export type public_CarSampleBuckets = {
+    aheadCarIdx: FieldOutputTypes['public']['CarSampleBuckets']['aheadCarIdx'];
+    behindCarIdx: FieldOutputTypes['public']['CarSampleBuckets']['behindCarIdx'];
+    bucket: FieldOutputTypes['public']['CarSampleBuckets']['bucket'];
+    carIdx: FieldOutputTypes['public']['CarSampleBuckets']['carIdx'];
+    classAheadCarIdx: FieldOutputTypes['public']['CarSampleBuckets']['classAheadCarIdx'];
+    classBehindCarIdx: FieldOutputTypes['public']['CarSampleBuckets']['classBehindCarIdx'];
+    classGapAhead: FieldOutputTypes['public']['CarSampleBuckets']['classGapAhead'];
+    classGapBehind: FieldOutputTypes['public']['CarSampleBuckets']['classGapBehind'];
+    classPosition: FieldOutputTypes['public']['CarSampleBuckets']['classPosition'];
+    gapAhead: FieldOutputTypes['public']['CarSampleBuckets']['gapAhead'];
+    gapBehind: FieldOutputTypes['public']['CarSampleBuckets']['gapBehind'];
+    gapToLeader: FieldOutputTypes['public']['CarSampleBuckets']['gapToLeader'];
+    position: FieldOutputTypes['public']['CarSampleBuckets']['position'];
+    seq: FieldOutputTypes['public']['CarSampleBuckets']['seq'];
+    sessionKey: FieldOutputTypes['public']['CarSampleBuckets']['sessionKey'];
+    x: FieldOutputTypes['public']['CarSampleBuckets']['x'];
+    readonly [RelationKeys]?: never;
+  };
+  export type public_CarSampleStats = {
+    carIdx: FieldOutputTypes['public']['CarSampleStats']['carIdx'];
+    classPositionMax: FieldOutputTypes['public']['CarSampleStats']['classPositionMax'];
+    classPositionMin: FieldOutputTypes['public']['CarSampleStats']['classPositionMin'];
+    classPositionN: FieldOutputTypes['public']['CarSampleStats']['classPositionN'];
+    classPositionSum: FieldOutputTypes['public']['CarSampleStats']['classPositionSum'];
+    driverId: FieldOutputTypes['public']['CarSampleStats']['driverId'];
+    driverKey: FieldOutputTypes['public']['CarSampleStats']['driverKey'];
+    firstTs: FieldOutputTypes['public']['CarSampleStats']['firstTs'];
+    gapToLeaderMax: FieldOutputTypes['public']['CarSampleStats']['gapToLeaderMax'];
+    gapToLeaderMin: FieldOutputTypes['public']['CarSampleStats']['gapToLeaderMin'];
+    gapToLeaderN: FieldOutputTypes['public']['CarSampleStats']['gapToLeaderN'];
+    gapToLeaderSum: FieldOutputTypes['public']['CarSampleStats']['gapToLeaderSum'];
+    lap: FieldOutputTypes['public']['CarSampleStats']['lap'];
+    positionMax: FieldOutputTypes['public']['CarSampleStats']['positionMax'];
+    positionMin: FieldOutputTypes['public']['CarSampleStats']['positionMin'];
+    positionN: FieldOutputTypes['public']['CarSampleStats']['positionN'];
+    positionSum: FieldOutputTypes['public']['CarSampleStats']['positionSum'];
+    sessionKey: FieldOutputTypes['public']['CarSampleStats']['sessionKey'];
+    sub: FieldOutputTypes['public']['CarSampleStats']['sub'];
+    readonly [RelationKeys]?: never;
+  };
   export type public_CarSamples = {
     carIdx: FieldOutputTypes['public']['CarSamples']['carIdx'];
     classPosition: FieldOutputTypes['public']['CarSamples']['classPosition'];
@@ -510,6 +551,7 @@ export namespace Models {
   export type public_Sessions = {
     carName: FieldOutputTypes['public']['Sessions']['carName'];
     endedAt: FieldOutputTypes['public']['Sessions']['endedAt'];
+    samplesRolledUpAt: FieldOutputTypes['public']['Sessions']['samplesRolledUpAt'];
     sessionId: FieldOutputTypes['public']['Sessions']['sessionId'];
     sessionKey: FieldOutputTypes['public']['Sessions']['sessionKey'];
     sessionNum: FieldOutputTypes['public']['Sessions']['sessionNum'];
@@ -531,6 +573,32 @@ export namespace Models {
     startLap: FieldOutputTypes['public']['Stints']['startLap'];
     startedAt: FieldOutputTypes['public']['Stints']['startedAt'];
     stintNo: FieldOutputTypes['public']['Stints']['stintNo'];
+    readonly [RelationKeys]?: never;
+  };
+  export type public_TelemetrySampleStats = {
+    brakeMax: FieldOutputTypes['public']['TelemetrySampleStats']['brakeMax'];
+    brakeMin: FieldOutputTypes['public']['TelemetrySampleStats']['brakeMin'];
+    brakeN: FieldOutputTypes['public']['TelemetrySampleStats']['brakeN'];
+    brakeSum: FieldOutputTypes['public']['TelemetrySampleStats']['brakeSum'];
+    carIdx: FieldOutputTypes['public']['TelemetrySampleStats']['carIdx'];
+    driverId: FieldOutputTypes['public']['TelemetrySampleStats']['driverId'];
+    driverKey: FieldOutputTypes['public']['TelemetrySampleStats']['driverKey'];
+    firstTs: FieldOutputTypes['public']['TelemetrySampleStats']['firstTs'];
+    fuelLevelMax: FieldOutputTypes['public']['TelemetrySampleStats']['fuelLevelMax'];
+    fuelLevelMin: FieldOutputTypes['public']['TelemetrySampleStats']['fuelLevelMin'];
+    fuelLevelN: FieldOutputTypes['public']['TelemetrySampleStats']['fuelLevelN'];
+    fuelLevelSum: FieldOutputTypes['public']['TelemetrySampleStats']['fuelLevelSum'];
+    lap: FieldOutputTypes['public']['TelemetrySampleStats']['lap'];
+    sessionKey: FieldOutputTypes['public']['TelemetrySampleStats']['sessionKey'];
+    speedMax: FieldOutputTypes['public']['TelemetrySampleStats']['speedMax'];
+    speedMin: FieldOutputTypes['public']['TelemetrySampleStats']['speedMin'];
+    speedN: FieldOutputTypes['public']['TelemetrySampleStats']['speedN'];
+    speedSum: FieldOutputTypes['public']['TelemetrySampleStats']['speedSum'];
+    sub: FieldOutputTypes['public']['TelemetrySampleStats']['sub'];
+    throttleMax: FieldOutputTypes['public']['TelemetrySampleStats']['throttleMax'];
+    throttleMin: FieldOutputTypes['public']['TelemetrySampleStats']['throttleMin'];
+    throttleN: FieldOutputTypes['public']['TelemetrySampleStats']['throttleN'];
+    throttleSum: FieldOutputTypes['public']['TelemetrySampleStats']['throttleSum'];
     readonly [RelationKeys]?: never;
   };
   export type public_TelemetrySamples = {
@@ -595,6 +663,8 @@ export declare const models: {
   public: {
     CarIncidents: Models.public_CarIncidents;
     CarOccupancy: Models.public_CarOccupancy;
+    CarSampleBuckets: Models.public_CarSampleBuckets;
+    CarSampleStats: Models.public_CarSampleStats;
     CarSamples: Models.public_CarSamples;
     Clients: Models.public_Clients;
     FuelSettings: Models.public_FuelSettings;
@@ -613,6 +683,7 @@ export declare const models: {
     SessionCars: Models.public_SessionCars;
     Sessions: Models.public_Sessions;
     Stints: Models.public_Stints;
+    TelemetrySampleStats: Models.public_TelemetrySampleStats;
     TelemetrySamples: Models.public_TelemetrySamples;
     UserSessions: Models.public_UserSessions;
     Users: Models.public_Users;
@@ -770,6 +841,239 @@ type ContractBase = Omit<
               primaryKey: {
                 readonly columns: readonly ['session_key', 'car_idx', 'started_at'];
                 readonly name: 'car_occupancy_pkey';
+              };
+              uniques: readonly [];
+              indexes: readonly [];
+              foreignKeys: readonly [];
+            };
+            readonly car_sample_buckets: {
+              columns: {
+                readonly ahead_car_idx: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly behind_car_idx: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly bucket: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly car_idx: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly class_ahead_car_idx: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly class_behind_car_idx: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly class_gap_ahead: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly class_gap_behind: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly class_position: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly gap_ahead: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly gap_behind: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly gap_to_leader: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly position: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly seq: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly session_key: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly x: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: {
+                readonly columns: readonly ['session_key', 'car_idx', 'seq'];
+                readonly name: 'car_sample_buckets_pkey';
+              };
+              uniques: readonly [];
+              indexes: readonly [];
+              foreignKeys: readonly [];
+            };
+            readonly car_sample_stats: {
+              columns: {
+                readonly car_idx: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly class_position_max: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly class_position_min: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly class_position_n: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly class_position_sum: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly driver_id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly driver_key: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly first_ts: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly gap_to_leader_max: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly gap_to_leader_min: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly gap_to_leader_n: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly gap_to_leader_sum: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly lap: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly position_max: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly position_min: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly position_n: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly position_sum: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly session_key: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly sub: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: {
+                readonly columns: readonly ['session_key', 'car_idx', 'lap', 'sub', 'driver_key'];
+                readonly name: 'car_sample_stats_pkey';
               };
               uniques: readonly [];
               indexes: readonly [];
@@ -2010,6 +2314,13 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 6 };
                   readonly many: false;
                 };
+                readonly samples_rolled_up_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
                 readonly session_id: {
                   readonly dataType: 'pg/int8';
                   readonly codecId: 'pg/int8@1';
@@ -2136,6 +2447,156 @@ type ContractBase = Omit<
               primaryKey: {
                 readonly columns: readonly ['session_key', 'car_idx', 'stint_no'];
                 readonly name: 'stints_pkey';
+              };
+              uniques: readonly [];
+              indexes: readonly [];
+              foreignKeys: readonly [];
+            };
+            readonly telemetry_sample_stats: {
+              columns: {
+                readonly brake_max: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly brake_min: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly brake_n: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly brake_sum: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly car_idx: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly driver_id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly driver_key: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly first_ts: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly fuel_level_max: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly fuel_level_min: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly fuel_level_n: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly fuel_level_sum: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly lap: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly session_key: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly speed_max: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly speed_min: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly speed_n: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly speed_sum: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly sub: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly throttle_max: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly throttle_min: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly throttle_n: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly throttle_sum: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+              };
+              primaryKey: {
+                readonly columns: readonly ['session_key', 'car_idx', 'lap', 'sub', 'driver_key'];
+                readonly name: 'telemetry_sample_stats_pkey';
               };
               uniques: readonly [];
               indexes: readonly [];
@@ -2449,6 +2910,14 @@ type ContractBase = Omit<
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'CarOccupancy';
     };
+    readonly car_sample_buckets: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'CarSampleBuckets';
+    };
+    readonly car_sample_stats: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'CarSampleStats';
+    };
     readonly car_samples: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'CarSamples';
@@ -2496,6 +2965,10 @@ type ContractBase = Omit<
     };
     readonly sessions: { readonly namespace: 'public' & NamespaceId; readonly model: 'Sessions' };
     readonly stints: { readonly namespace: 'public' & NamespaceId; readonly model: 'Stints' };
+    readonly telemetry_sample_stats: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'TelemetrySampleStats';
+    };
     readonly telemetry_samples: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'TelemetrySamples';
@@ -2611,6 +3084,207 @@ type ContractBase = Omit<
                 readonly midStint: { readonly column: 'mid_stint' };
                 readonly sessionKey: { readonly column: 'session_key' };
                 readonly startedAt: { readonly column: 'started_at' };
+              };
+            };
+          };
+          readonly CarSampleBuckets: {
+            readonly fields: {
+              readonly aheadCarIdx: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly behindCarIdx: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly bucket: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly carIdx: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly classAheadCarIdx: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly classBehindCarIdx: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly classGapAhead: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly classGapBehind: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly classPosition: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly gapAhead: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly gapBehind: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly gapToLeader: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly position: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly seq: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly sessionKey: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly x: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'car_sample_buckets';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly aheadCarIdx: { readonly column: 'ahead_car_idx' };
+                readonly behindCarIdx: { readonly column: 'behind_car_idx' };
+                readonly bucket: { readonly column: 'bucket' };
+                readonly carIdx: { readonly column: 'car_idx' };
+                readonly classAheadCarIdx: { readonly column: 'class_ahead_car_idx' };
+                readonly classBehindCarIdx: { readonly column: 'class_behind_car_idx' };
+                readonly classGapAhead: { readonly column: 'class_gap_ahead' };
+                readonly classGapBehind: { readonly column: 'class_gap_behind' };
+                readonly classPosition: { readonly column: 'class_position' };
+                readonly gapAhead: { readonly column: 'gap_ahead' };
+                readonly gapBehind: { readonly column: 'gap_behind' };
+                readonly gapToLeader: { readonly column: 'gap_to_leader' };
+                readonly position: { readonly column: 'position' };
+                readonly seq: { readonly column: 'seq' };
+                readonly sessionKey: { readonly column: 'session_key' };
+                readonly x: { readonly column: 'x' };
+              };
+            };
+          };
+          readonly CarSampleStats: {
+            readonly fields: {
+              readonly carIdx: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly classPositionMax: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly classPositionMin: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly classPositionN: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly classPositionSum: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly driverId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly driverKey: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly firstTs: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly gapToLeaderMax: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly gapToLeaderMin: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly gapToLeaderN: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly gapToLeaderSum: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly lap: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly positionMax: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly positionMin: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly positionN: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly positionSum: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly sessionKey: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly sub: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'car_sample_stats';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly carIdx: { readonly column: 'car_idx' };
+                readonly classPositionMax: { readonly column: 'class_position_max' };
+                readonly classPositionMin: { readonly column: 'class_position_min' };
+                readonly classPositionN: { readonly column: 'class_position_n' };
+                readonly classPositionSum: { readonly column: 'class_position_sum' };
+                readonly driverId: { readonly column: 'driver_id' };
+                readonly driverKey: { readonly column: 'driver_key' };
+                readonly firstTs: { readonly column: 'first_ts' };
+                readonly gapToLeaderMax: { readonly column: 'gap_to_leader_max' };
+                readonly gapToLeaderMin: { readonly column: 'gap_to_leader_min' };
+                readonly gapToLeaderN: { readonly column: 'gap_to_leader_n' };
+                readonly gapToLeaderSum: { readonly column: 'gap_to_leader_sum' };
+                readonly lap: { readonly column: 'lap' };
+                readonly positionMax: { readonly column: 'position_max' };
+                readonly positionMin: { readonly column: 'position_min' };
+                readonly positionN: { readonly column: 'position_n' };
+                readonly positionSum: { readonly column: 'position_sum' };
+                readonly sessionKey: { readonly column: 'session_key' };
+                readonly sub: { readonly column: 'sub' };
               };
             };
           };
@@ -3676,6 +4350,14 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 6 };
                 };
               };
+              readonly samplesRolledUpAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
               readonly sessionId: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
@@ -3728,6 +4410,7 @@ type ContractBase = Omit<
               readonly fields: {
                 readonly carName: { readonly column: 'car_name' };
                 readonly endedAt: { readonly column: 'ended_at' };
+                readonly samplesRolledUpAt: { readonly column: 'samples_rolled_up_at' };
                 readonly sessionId: { readonly column: 'session_id' };
                 readonly sessionKey: { readonly column: 'session_key' };
                 readonly sessionNum: { readonly column: 'session_num' };
@@ -3804,6 +4487,136 @@ type ContractBase = Omit<
                 readonly startLap: { readonly column: 'start_lap' };
                 readonly startedAt: { readonly column: 'started_at' };
                 readonly stintNo: { readonly column: 'stint_no' };
+              };
+            };
+          };
+          readonly TelemetrySampleStats: {
+            readonly fields: {
+              readonly brakeMax: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly brakeMin: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly brakeN: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly brakeSum: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly carIdx: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly driverId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly driverKey: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly firstTs: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly fuelLevelMax: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly fuelLevelMin: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly fuelLevelN: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly fuelLevelSum: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly lap: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly sessionKey: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly speedMax: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly speedMin: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly speedN: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly speedSum: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly sub: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly throttleMax: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly throttleMin: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly throttleN: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly throttleSum: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'telemetry_sample_stats';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly brakeMax: { readonly column: 'brake_max' };
+                readonly brakeMin: { readonly column: 'brake_min' };
+                readonly brakeN: { readonly column: 'brake_n' };
+                readonly brakeSum: { readonly column: 'brake_sum' };
+                readonly carIdx: { readonly column: 'car_idx' };
+                readonly driverId: { readonly column: 'driver_id' };
+                readonly driverKey: { readonly column: 'driver_key' };
+                readonly firstTs: { readonly column: 'first_ts' };
+                readonly fuelLevelMax: { readonly column: 'fuel_level_max' };
+                readonly fuelLevelMin: { readonly column: 'fuel_level_min' };
+                readonly fuelLevelN: { readonly column: 'fuel_level_n' };
+                readonly fuelLevelSum: { readonly column: 'fuel_level_sum' };
+                readonly lap: { readonly column: 'lap' };
+                readonly sessionKey: { readonly column: 'session_key' };
+                readonly speedMax: { readonly column: 'speed_max' };
+                readonly speedMin: { readonly column: 'speed_min' };
+                readonly speedN: { readonly column: 'speed_n' };
+                readonly speedSum: { readonly column: 'speed_sum' };
+                readonly sub: { readonly column: 'sub' };
+                readonly throttleMax: { readonly column: 'throttle_max' };
+                readonly throttleMin: { readonly column: 'throttle_min' };
+                readonly throttleN: { readonly column: 'throttle_n' };
+                readonly throttleSum: { readonly column: 'throttle_sum' };
               };
             };
           };

@@ -16,6 +16,14 @@
       "model": "CarOccupancy",
       "namespace": "public"
     },
+    "car_sample_buckets": {
+      "model": "CarSampleBuckets",
+      "namespace": "public"
+    },
+    "car_sample_stats": {
+      "model": "CarSampleStats",
+      "namespace": "public"
+    },
     "car_samples": {
       "model": "CarSamples",
       "namespace": "public"
@@ -82,6 +90,10 @@
     },
     "stints": {
       "model": "Stints",
+      "namespace": "public"
+    },
+    "telemetry_sample_stats": {
+      "model": "TelemetrySampleStats",
       "namespace": "public"
     },
     "telemetry_samples": {
@@ -270,6 +282,381 @@
               },
               "namespaceId": "public",
               "table": "car_occupancy"
+            }
+          },
+          "CarSampleBuckets": {
+            "fields": {
+              "aheadCarIdx": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "behindCarIdx": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "bucket": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "carIdx": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "classAheadCarIdx": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "classBehindCarIdx": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "classGapAhead": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "classGapBehind": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "classPosition": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "gapAhead": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "gapBehind": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "gapToLeader": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "position": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "seq": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "sessionKey": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "x": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "aheadCarIdx": {
+                  "column": "ahead_car_idx"
+                },
+                "behindCarIdx": {
+                  "column": "behind_car_idx"
+                },
+                "bucket": {
+                  "column": "bucket"
+                },
+                "carIdx": {
+                  "column": "car_idx"
+                },
+                "classAheadCarIdx": {
+                  "column": "class_ahead_car_idx"
+                },
+                "classBehindCarIdx": {
+                  "column": "class_behind_car_idx"
+                },
+                "classGapAhead": {
+                  "column": "class_gap_ahead"
+                },
+                "classGapBehind": {
+                  "column": "class_gap_behind"
+                },
+                "classPosition": {
+                  "column": "class_position"
+                },
+                "gapAhead": {
+                  "column": "gap_ahead"
+                },
+                "gapBehind": {
+                  "column": "gap_behind"
+                },
+                "gapToLeader": {
+                  "column": "gap_to_leader"
+                },
+                "position": {
+                  "column": "position"
+                },
+                "seq": {
+                  "column": "seq"
+                },
+                "sessionKey": {
+                  "column": "session_key"
+                },
+                "x": {
+                  "column": "x"
+                }
+              },
+              "namespaceId": "public",
+              "table": "car_sample_buckets"
+            }
+          },
+          "CarSampleStats": {
+            "fields": {
+              "carIdx": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "classPositionMax": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "classPositionMin": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "classPositionN": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "classPositionSum": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "driverId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "driverKey": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "firstTs": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "gapToLeaderMax": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "gapToLeaderMin": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "gapToLeaderN": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "gapToLeaderSum": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "lap": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "positionMax": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "positionMin": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "positionN": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "positionSum": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "sessionKey": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "sub": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "carIdx": {
+                  "column": "car_idx"
+                },
+                "classPositionMax": {
+                  "column": "class_position_max"
+                },
+                "classPositionMin": {
+                  "column": "class_position_min"
+                },
+                "classPositionN": {
+                  "column": "class_position_n"
+                },
+                "classPositionSum": {
+                  "column": "class_position_sum"
+                },
+                "driverId": {
+                  "column": "driver_id"
+                },
+                "driverKey": {
+                  "column": "driver_key"
+                },
+                "firstTs": {
+                  "column": "first_ts"
+                },
+                "gapToLeaderMax": {
+                  "column": "gap_to_leader_max"
+                },
+                "gapToLeaderMin": {
+                  "column": "gap_to_leader_min"
+                },
+                "gapToLeaderN": {
+                  "column": "gap_to_leader_n"
+                },
+                "gapToLeaderSum": {
+                  "column": "gap_to_leader_sum"
+                },
+                "lap": {
+                  "column": "lap"
+                },
+                "positionMax": {
+                  "column": "position_max"
+                },
+                "positionMin": {
+                  "column": "position_min"
+                },
+                "positionN": {
+                  "column": "position_n"
+                },
+                "positionSum": {
+                  "column": "position_sum"
+                },
+                "sessionKey": {
+                  "column": "session_key"
+                },
+                "sub": {
+                  "column": "sub"
+                }
+              },
+              "namespaceId": "public",
+              "table": "car_sample_stats"
             }
           },
           "CarSamples": {
@@ -1981,6 +2368,16 @@
                   }
                 }
               },
+              "samplesRolledUpAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
               "sessionId": {
                 "nullable": true,
                 "type": {
@@ -2058,6 +2455,9 @@
                 },
                 "endedAt": {
                   "column": "ended_at"
+                },
+                "samplesRolledUpAt": {
+                  "column": "samples_rolled_up_at"
                 },
                 "sessionId": {
                   "column": "session_id"
@@ -2200,6 +2600,250 @@
               },
               "namespaceId": "public",
               "table": "stints"
+            }
+          },
+          "TelemetrySampleStats": {
+            "fields": {
+              "brakeMax": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "brakeMin": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "brakeN": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "brakeSum": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "carIdx": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "driverId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "driverKey": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "firstTs": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "fuelLevelMax": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "fuelLevelMin": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "fuelLevelN": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "fuelLevelSum": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "lap": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "sessionKey": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "speedMax": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "speedMin": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "speedN": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "speedSum": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "sub": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "throttleMax": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "throttleMin": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              },
+              "throttleN": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "throttleSum": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/float8@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "brakeMax": {
+                  "column": "brake_max"
+                },
+                "brakeMin": {
+                  "column": "brake_min"
+                },
+                "brakeN": {
+                  "column": "brake_n"
+                },
+                "brakeSum": {
+                  "column": "brake_sum"
+                },
+                "carIdx": {
+                  "column": "car_idx"
+                },
+                "driverId": {
+                  "column": "driver_id"
+                },
+                "driverKey": {
+                  "column": "driver_key"
+                },
+                "firstTs": {
+                  "column": "first_ts"
+                },
+                "fuelLevelMax": {
+                  "column": "fuel_level_max"
+                },
+                "fuelLevelMin": {
+                  "column": "fuel_level_min"
+                },
+                "fuelLevelN": {
+                  "column": "fuel_level_n"
+                },
+                "fuelLevelSum": {
+                  "column": "fuel_level_sum"
+                },
+                "lap": {
+                  "column": "lap"
+                },
+                "sessionKey": {
+                  "column": "session_key"
+                },
+                "speedMax": {
+                  "column": "speed_max"
+                },
+                "speedMin": {
+                  "column": "speed_min"
+                },
+                "speedN": {
+                  "column": "speed_n"
+                },
+                "speedSum": {
+                  "column": "speed_sum"
+                },
+                "sub": {
+                  "column": "sub"
+                },
+                "throttleMax": {
+                  "column": "throttle_max"
+                },
+                "throttleMin": {
+                  "column": "throttle_min"
+                },
+                "throttleN": {
+                  "column": "throttle_n"
+                },
+                "throttleSum": {
+                  "column": "throttle_sum"
+                }
+              },
+              "namespaceId": "public",
+              "table": "telemetry_sample_stats"
             }
           },
           "TelemetrySamples": {
@@ -2849,6 +3493,216 @@
                   "started_at"
                 ],
                 "name": "car_occupancy_pkey"
+              },
+              "uniques": []
+            },
+            "car_sample_buckets": {
+              "columns": {
+                "ahead_car_idx": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
+                "behind_car_idx": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
+                "bucket": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "car_idx": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "class_ahead_car_idx": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
+                "class_behind_car_idx": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
+                "class_gap_ahead": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "class_gap_behind": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "class_position": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
+                "gap_ahead": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "gap_behind": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "gap_to_leader": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "position": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
+                "seq": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "session_key": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "x": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [],
+              "primaryKey": {
+                "columns": [
+                  "session_key",
+                  "car_idx",
+                  "seq"
+                ],
+                "name": "car_sample_buckets_pkey"
+              },
+              "uniques": []
+            },
+            "car_sample_stats": {
+              "columns": {
+                "car_idx": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "class_position_max": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "class_position_min": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "class_position_n": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "class_position_sum": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "driver_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "driver_key": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "first_ts": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "gap_to_leader_max": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "gap_to_leader_min": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "gap_to_leader_n": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "gap_to_leader_sum": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "lap": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "position_max": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "position_min": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "position_n": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "position_sum": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "session_key": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "sub": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [],
+              "primaryKey": {
+                "columns": [
+                  "session_key",
+                  "car_idx",
+                  "lap",
+                  "sub",
+                  "driver_key"
+                ],
+                "name": "car_sample_stats_pkey"
               },
               "uniques": []
             },
@@ -4306,6 +5160,14 @@
                     "precision": 6
                   }
                 },
+                "samples_rolled_up_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
                 "session_id": {
                   "codecId": "pg/int8@1",
                   "dataType": "pg/int8",
@@ -4431,6 +5293,141 @@
                   "stint_no"
                 ],
                 "name": "stints_pkey"
+              },
+              "uniques": []
+            },
+            "telemetry_sample_stats": {
+              "columns": {
+                "brake_max": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "brake_min": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "brake_n": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "brake_sum": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "car_idx": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "driver_id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "driver_key": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "first_ts": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "fuel_level_max": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "fuel_level_min": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "fuel_level_n": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "fuel_level_sum": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "lap": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "session_key": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "speed_max": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "speed_min": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "speed_n": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "speed_sum": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "sub": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "throttle_max": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "throttle_min": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                },
+                "throttle_n": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "throttle_sum": {
+                  "codecId": "pg/float8@1",
+                  "dataType": "pg/float8",
+                  "nullable": true
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [],
+              "primaryKey": {
+                "columns": [
+                  "session_key",
+                  "car_idx",
+                  "lap",
+                  "sub",
+                  "driver_key"
+                ],
+                "name": "telemetry_sample_stats_pkey"
               },
               "uniques": []
             },
@@ -4773,7 +5770,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "0663e14e59cefa8bf26d8c6ac3b42cae0d3c681df3ba4d63c0e0692c73c73ce3"
+    "storageHash": "b218aaa48fdf9f05f0ab21ac73a608fab68acc52516768ed591fdee7a034801d"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",
