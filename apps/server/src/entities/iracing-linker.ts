@@ -2,6 +2,7 @@ import type { SessionEvent } from '@iracing-engineer/types';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import type { UserDao } from '../dao/users.dao.js';
 import type { ClientRegistry } from './client-registry.js';
+import type { SessionMembership } from './session-membership.js';
 import { LEGACY_CLIENT } from './telemetry-ingest.js';
 
 /**
@@ -17,6 +18,7 @@ export class IracingLinker {
     private readonly registry: Pick<ClientRegistry, 'ownerOf'>,
     private readonly users: Pick<UserDao, 'noteIracing'>,
     private readonly logger: NamespacedLogger,
+    private readonly membership?: Pick<SessionMembership, 'onIracingChange'>,
   ) {}
 
   /** Never rejects: a failure is logged and the sighting retried on the client's next session event. */
@@ -41,6 +43,8 @@ export class IracingLinker {
     try {
       const outcome = await this.users.noteIracing(userId, iracingId, name);
       this.logger.info('iRacing account seen', { clientId, userId, iracingId, outcome });
+      // A new link backfilled the user's sessions; the live session follows it.
+      if (outcome === 'linked') await this.membership?.onIracingChange(userId, null, iracingId);
     } catch (error) {
       this.#handled.delete(clientId);
       this.logger.warn(

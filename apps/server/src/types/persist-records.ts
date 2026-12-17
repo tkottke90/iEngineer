@@ -116,6 +116,15 @@ export interface SessionCarRecord {
   teamName: string | null;
 }
 
+/** A user bound to a session (Docs/Specs/session-bindings.md §2): written once, never updated. */
+export interface UserSessionRecord {
+  kind: 'user_session';
+  sessionKey: string;
+  userId: number;
+  source: 'client' | 'iracing_id';
+  carIdx: number | null;
+}
+
 export type PersistRecord =
   | SessionStartRecord
   | SessionEndRecord
@@ -126,6 +135,7 @@ export type PersistRecord =
   | IncidentRecord
   | SessionCarRecord
   | RaceEventRecord
+  | UserSessionRecord
   | { kind: 'sample'; sample: TelemetrySample }
   | { kind: 'car_sample'; sample: CarSample };
 

@@ -9,6 +9,7 @@ import { heroGaps, trend, TREND_CLASS, type HeroGap, type Side } from './battle.
 import { UNKNOWN } from './driver-view.utils';
 import { PitPlan } from './pit-plan';
 import { SessionBar } from './session-bar';
+import { NotBoundError } from '@/services/api';
 import {
   aroundUs,
   aroundView,
@@ -47,7 +48,9 @@ type Race = ReadonlySignal<RaceState | null>;
 /** Race-level information for whoever is spotting: where every car is, who is around us, the order, and trouble. */
 export function SpotterView({ race, dashboard }: SpotterViewProps) {
   const state = useComputed(() => {
-    const { data, status } = race.value;
+    const { data, status, error } = race.value;
+    // First: a failed feed keeps its last data, which a user no longer bound may not see.
+    if (error instanceof NotBoundError) return 'not-bound';
     if (!data) return status === 'loading' ? 'connecting' : 'unreachable';
     return data.session ? 'ready' : 'no-session';
   });
@@ -56,7 +59,9 @@ export function SpotterView({ race, dashboard }: SpotterViewProps) {
   return (
     <Plate title="Spotter">
       <Message>
-        {state.value === 'connecting'
+        {state.value === 'not-bound'
+          ? 'No live session for you. Sign in on the desktop app, or link your iRacing account, to see your sessions.'
+          : state.value === 'connecting'
           ? 'Connecting to the server…'
           : state.value === 'unreachable'
             ? "Can't reach the server. Retrying…"

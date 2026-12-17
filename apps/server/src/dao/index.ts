@@ -4,6 +4,7 @@ import { UserDao } from './users.dao.js';
 import { RaceEventsDao } from './race-events.dao.js';
 import { FuelSettingsDao } from './fuel-settings.dao.js';
 import { ClientDao } from './clients.dao.js';
+import { UserSessionsDao } from './user-sessions.dao.js';
 
 export function DaoList(db: Db) {
   return {
@@ -11,6 +12,7 @@ export function DaoList(db: Db) {
     raceEvents: RaceEventsDao.createInstance(db),
     fuelSettings: FuelSettingsDao.createInstance(db),
     clients: ClientDao.createInstance(db),
+    userSessions: UserSessionsDao.createInstance(db),
   } as const;
 }
 

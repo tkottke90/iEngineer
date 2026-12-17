@@ -35,6 +35,29 @@ describe('dashboard events', () => {
   });
 
   describe('subscribe', () => {
+    it(`should refuse a signed-in user who may not watch the live session ${TestTypes.ORCHESTRATION}`, async () => {
+      const fixture = createDashboardApp();
+      fixture.liveGate.canWatch.resolves(false);
+
+      const reply = await send(fixture, 'subscribe', USER);
+
+      expect(reply).to.deep.equal({
+        type: 'system:error:not_bound',
+        message: 'No live session for you',
+        details: { channel: 'dashboard' },
+      });
+      assert.notCalled(fixture.channels.subscribe);
+      assert.notCalled(fixture.liveGate.track);
+    });
+
+    it(`should remember the watcher's socket ${TestTypes.ORCHESTRATION}`, async () => {
+      const fixture = createDashboardApp();
+
+      await send(fixture, 'subscribe', USER);
+
+      assert.calledOnceWithExactly(fixture.liveGate.track, USER, SOCKET);
+    });
+
     it(`should refuse an anonymous socket ${TestTypes.ORCHESTRATION}`, async () => {
       const fixture = createDashboardApp();
 

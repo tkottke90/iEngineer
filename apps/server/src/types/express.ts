@@ -53,6 +53,10 @@ declare module 'express-serve-static-core' {
     fuelSettings: FuelSettingsStore;
     clients: import('../entities/client-registry.js').ClientRegistry;
     iracingLinker: import('../entities/iracing-linker.js').IracingLinker;
+    /** Live session membership (Docs/Specs/session-bindings.md §2). */
+    sessionMembership: import('../entities/session-membership.js').SessionMembership;
+    /** Who may watch the live session (Docs/Specs/session-bindings.md §5). */
+    liveGate: import('../entities/live-gate.js').LiveGate;
     start: () => void;
   }
 

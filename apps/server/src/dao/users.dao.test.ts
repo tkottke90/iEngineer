@@ -194,7 +194,11 @@ describe('UserDao iRacing account', () => {
   let txWhere: SinonStub;
   let update: SinonStub;
   let transaction: SinonStub;
+  let execute: SinonStub;
   let dao: UserDao;
+
+  /** The raw statements the transaction ran, in order. */
+  const statements = () => execute.getCalls().map((c) => c.args[0] as { sql: string; values: unknown[] });
 
   const user = (over: Partial<User> = {}): User => ({ ...EXISTING_USER, id: ME, iracing_id: null, ...over });
 
@@ -203,7 +207,13 @@ describe('UserDao iRacing account', () => {
     owner = stub().resolves(null);
     txUpdate = stub().callsFake(async (data: Partial<User>) => user(data));
     txWhere = stub().returns({ forNoKeyUpdate: () => ({ first: locked }), update: txUpdate });
-    const tx = { orm: { public: { Users: { where: txWhere, first: owner } } } };
+    execute = stub().resolves({ affectedRows: 1 });
+    const raw = {
+      sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({
+        affectedCount: () => ({ build: () => ({ sql: strings.join('?'), values }) }),
+      }),
+    };
+    const tx = { orm: { public: { Users: { where: txWhere, first: owner } } }, raw, execute };
     transaction = stub().callsFake(async (fn: (t: typeof tx) => unknown) => fn(tx));
     update = stub().callsFake(async (data: Partial<User>) => user(data));
     const db = {
@@ -216,6 +226,22 @@ describe('UserDao iRacing account', () => {
   afterEach(() => restore());
 
   describe('#noteIracing', () => {
+    it(`should bind the user to every session the account drove in when it links ${TestTypes.EXTERNAL}`, async () => {
+      await dao.noteIracing(ME, '1000', 'Jane Doe');
+      const [backfill] = statements();
+      expect(backfill.sql).to.match(/INSERT INTO user_sessions/);
+      expect(backfill.sql).to.match(/FROM car_occupancy WHERE driver_id = \?/);
+      expect(backfill.sql).to.match(/car_idx >= 0/);
+      expect(backfill.sql).to.match(/ON CONFLICT \(user_id, session_key, source\) DO NOTHING/);
+      expect(backfill.values).to.deep.equal([ME, '1000', '1000', '1000']);
+    });
+
+    it(`should bind nothing when the sighting is not a new link ${TestTypes.EXTERNAL}`, async () => {
+      locked.resolves(user({ iracing_id: '1000' }));
+      await dao.noteIracing(ME, '2000', 'John Smith');
+      expect(statements()).to.deep.equal([]);
+    });
+
     it(`should link an unowned account to a user who has none ${TestTypes.EXTERNAL}`, async () => {
       expect(await dao.noteIracing(ME, '1000', 'Jane Doe')).to.equal('linked');
       assert.calledOnceWithExactly(txUpdate, {
@@ -301,7 +327,8 @@ describe('UserDao iRacing account', () => {
       locked.resolves(
         user({ iracing_id: '1000', iracingPendingId: '2000', iracingPendingName: 'John Smith', iracingPendingReason: 'taken' }),
       );
-      const updated = await dao.acceptIracing(ME);
+      owner.resolves(user({ id: 9, iracing_id: '2000' }));
+      const result = await dao.acceptIracing(ME);
       assert.calledWithExactly(txWhere.secondCall, { iracing_id: '2000' });
       assert.calledWithExactly(txUpdate.firstCall, { iracing_id: null, iracingName: null });
       assert.calledWithExactly(txWhere.thirdCall, { id: ME });
@@ -312,7 +339,28 @@ describe('UserDao iRacing account', () => {
         iracingPendingName: null,
         iracingPendingReason: null,
       });
-      expect(updated?.iracing_id).to.equal('2000');
+      expect(result?.user.iracing_id).to.equal('2000');
+      expect(result?.before).to.equal('1000');
+      expect(result?.displaced).to.deep.equal({ userId: 9, iracingId: '2000' });
+    });
+
+    it(`should move the bindings: drop the old owner's and the user's, then backfill the user ${TestTypes.EXTERNAL}`, async () => {
+      locked.resolves(user({ iracing_id: '1000', iracingPendingId: '2000', iracingPendingReason: 'taken' }));
+      owner.resolves(user({ id: 9, iracing_id: '2000' }));
+      await dao.acceptIracing(ME);
+      const [old, mine, backfill] = statements();
+      expect(old.values).to.deep.equal([9]);
+      expect(old.sql).to.match(/DELETE FROM user_sessions WHERE user_id = \? AND source = 'iracing_id'/);
+      expect(mine.values).to.deep.equal([ME]);
+      expect(backfill.sql).to.match(/INSERT INTO user_sessions/);
+      expect(backfill.values[0]).to.equal(ME);
+      expect(backfill.values[1]).to.equal('2000');
+    });
+
+    it(`should displace nobody when the account was unowned ${TestTypes.EXTERNAL}`, async () => {
+      locked.resolves(user({ iracingPendingId: '2000', iracingPendingReason: 'different' }));
+      expect((await dao.acceptIracing(ME))?.displaced).to.equal(null);
+      expect(statements().map((s) => s.values[0])).to.deep.equal([ME, ME]);
     });
 
     it(`should answer null when nothing is pending ${TestTypes.EXTERNAL}`, async () => {
@@ -324,7 +372,21 @@ describe('UserDao iRacing account', () => {
   describe('#unlinkIracing', () => {
     it(`should clear the account and its name ${TestTypes.EXTERNAL}`, async () => {
       await dao.unlinkIracing(ME);
-      assert.calledOnceWithExactly(update, { iracing_id: null, iracingName: null });
+      assert.calledOnceWithExactly(txUpdate, { iracing_id: null, iracingName: null });
+    });
+
+    it(`should drop the bindings the account made and answer the account it was ${TestTypes.EXTERNAL}`, async () => {
+      locked.resolves(user({ iracing_id: '1000' }));
+      const result = await dao.unlinkIracing(ME);
+      expect(result?.before).to.equal('1000');
+      expect(statements()[0].sql).to.match(/DELETE FROM user_sessions WHERE user_id = \? AND source = 'iracing_id'/);
+      expect(statements()[0].values).to.deep.equal([ME]);
+    });
+
+    it(`should answer null for a user who is gone ${TestTypes.EXTERNAL}`, async () => {
+      locked.resolves(null);
+      expect(await dao.unlinkIracing(ME)).to.equal(null);
+      assert.notCalled(execute);
     });
   });
 

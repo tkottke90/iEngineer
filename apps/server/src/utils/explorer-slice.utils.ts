@@ -25,6 +25,8 @@ export interface SliceRequest {
   /** Order for the gap-ahead and gap-behind points. */
   scope: 'overall' | 'class';
   maxLines?: number;
+  /** Cars whose car data (fuel, pit service) the caller may see; others keep field data only. Default: all. */
+  allowedCars?: ReadonlySet<number> | 'all';
 }
 
 function pointValue(
@@ -103,8 +105,10 @@ export function sliceSnapshot(snap: ExplorerSnapshot, req: SliceRequest): Explor
     const stints = stintsBy(carIdx);
     if (isLapPoint) {
       const laps = snap.laps.filter((l) => l.carIdx === carIdx && keep(l.driverId));
+      const ownCarData = carDataAllowed(req, carIdx);
+      // Another car's fuel is a gap, never 0 (Docs/Specs/session-bindings.md §4).
       const value = (l: (typeof laps)[number]) =>
-        req.point === 'lap_time' ? l.lapTime : l.fuelUsed;
+        req.point === 'lap_time' ? l.lapTime : ownCarData ? l.fuelUsed : null;
       if (req.axis === 'session') {
         all.push({
           startedAt: '',
@@ -210,7 +214,9 @@ export function sliceSnapshot(snap: ExplorerSnapshot, req: SliceRequest): Explor
     hiddenLines: chosen.length - shown.length,
     stints: snap.stints.filter((s) => wanted.has(s.carIdx)),
     occupancy: snap.occupancy.filter((o) => wanted.has(o.carIdx)),
-    pitStops: snap.pitStops.filter((p) => wanted.has(p.carIdx)),
+    pitStops: snap.pitStops
+      .filter((p) => wanted.has(p.carIdx))
+      .map((p) => (carDataAllowed(req, p.carIdx) ? p : { ...p, fuelAdded: null, repairLeftAtEntry: null })),
     metrics: [],
     metricLines: [],
     metricNote: null,
@@ -220,4 +226,10 @@ export function sliceSnapshot(snap: ExplorerSnapshot, req: SliceRequest): Explor
 function toLinePoint(p: ExplorerPoint, x: number, req: SliceRequest): ExplorerLinePoint {
   const { y, other } = pointValue(p, req.point, req.scope);
   return other === null ? { x, y } : { x, y, otherCarIdx: other };
+}
+
+/** Whether the caller may see this car's car data (fuel, pit service). */
+function carDataAllowed(req: SliceRequest, carIdx: number): boolean {
+  const allowed = req.allowedCars ?? 'all';
+  return allowed === 'all' || allowed.has(carIdx);
 }

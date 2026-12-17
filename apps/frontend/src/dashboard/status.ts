@@ -1,6 +1,6 @@
 import type { DashboardDTO } from '@iracing-engineer/types';
 import type { DashboardSnapshot } from '@/models/live-state.model';
-import { UnauthorizedError } from '@/services/api';
+import { NotBoundError, UnauthorizedError } from '@/services/api';
 
 export type TagState = 'on' | 'off' | 'alert';
 
@@ -49,5 +49,6 @@ export function connectionState(snapshot: DashboardSnapshot): { state: TagState;
   if (snapshot.status === 'ready') return null;
   if (snapshot.status === 'loading') return { state: 'off', label: 'Connecting' };
   if (snapshot.error instanceof UnauthorizedError) return { state: 'alert', label: 'Signed out' };
+  if (snapshot.error instanceof NotBoundError) return { state: 'off', label: 'No session' };
   return { state: 'alert', label: 'Offline' };
 }

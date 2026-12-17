@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'5e1b99f1ab976225e3e21224413e59edbb6e631abd0c4a5707513fb42c37420f'>;
+  StorageHashBase<'6728f56fba35b5976befd6853daa939e3758a18b118c467cc761940469311653'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -516,7 +516,8 @@ export namespace Models {
     startedAt: FieldOutputTypes['public']['Sessions']['startedAt'];
     subSessionId: FieldOutputTypes['public']['Sessions']['subSessionId'];
     trackName: FieldOutputTypes['public']['Sessions']['trackName'];
-    readonly [RelationKeys]?: never;
+    userSessions: public_UserSessions[];
+    readonly [RelationKeys]?: 'userSessions';
   };
   export type public_Stints = {
     carIdx: FieldOutputTypes['public']['Stints']['carIdx'];
@@ -547,6 +548,16 @@ export namespace Models {
     ts: FieldOutputTypes['public']['TelemetrySamples']['ts'];
     readonly [RelationKeys]?: never;
   };
+  export type public_UserSessions = {
+    carIdx: FieldOutputTypes['public']['UserSessions']['carIdx'];
+    createdAt: FieldOutputTypes['public']['UserSessions']['createdAt'];
+    sessionKey: FieldOutputTypes['public']['UserSessions']['sessionKey'];
+    source: FieldOutputTypes['public']['UserSessions']['source'];
+    userId: FieldOutputTypes['public']['UserSessions']['userId'];
+    session: public_Sessions;
+    user: public_Users;
+    readonly [RelationKeys]?: 'session' | 'user';
+  };
   export type public_Users = {
     createdAt: FieldOutputTypes['public']['Users']['createdAt'];
     displayName: FieldOutputTypes['public']['Users']['displayName'];
@@ -566,13 +577,15 @@ export namespace Models {
     overlayStyles: public_OverlayStyles[];
     overlayViewers: public_OverlayViewers[];
     overlays: public_Overlays[];
+    userSessions: public_UserSessions[];
     readonly [RelationKeys]?:
       | 'clients'
       | 'overlayKeys'
       | 'overlayStyleViewers'
       | 'overlayStyles'
       | 'overlayViewers'
-      | 'overlays';
+      | 'overlays'
+      | 'userSessions';
   };
 }
 
@@ -599,6 +612,7 @@ export declare const models: {
     Sessions: Models.public_Sessions;
     Stints: Models.public_Stints;
     TelemetrySamples: Models.public_TelemetrySamples;
+    UserSessions: Models.public_UserSessions;
     Users: Models.public_Users;
   };
 };
@@ -2216,6 +2230,88 @@ type ContractBase = Omit<
               ];
               foreignKeys: readonly [];
             };
+            readonly user_sessions: {
+              columns: {
+                readonly car_idx: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly created_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly session_key: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly source: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly user_id: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: {
+                readonly columns: readonly ['user_id', 'session_key', 'source'];
+                readonly name: 'user_sessions_pkey';
+              };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'user_sessions_session_key_idx';
+                  readonly columns: readonly ['session_key'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'user_sessions_user_id_idx_6c952402';
+                  readonly prefix: 'user_sessions_user_id_idx';
+                  readonly columns: readonly ['user_id'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'user_sessions';
+                    readonly columns: readonly ['session_key'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'sessions';
+                    readonly columns: readonly ['session_key'];
+                  };
+                  readonly name: 'user_sessions_session_key_fkey';
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'user_sessions';
+                    readonly columns: readonly ['user_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'users';
+                    readonly columns: readonly ['id'];
+                  };
+                  readonly name: 'user_sessions_user_id_fkey';
+                },
+              ];
+            };
             readonly users: {
               columns: {
                 readonly created_at: {
@@ -2389,6 +2485,10 @@ type ContractBase = Omit<
     readonly telemetry_samples: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'TelemetrySamples';
+    };
+    readonly user_sessions: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'UserSessions';
     };
     readonly users: { readonly namespace: 'public' & NamespaceId; readonly model: 'Users' };
   };
@@ -3590,7 +3690,19 @@ type ContractBase = Omit<
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
             };
-            readonly relations: Record<string, never>;
+            readonly relations: {
+              readonly userSessions: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'UserSessions';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['sessionKey'];
+                  readonly targetFields: readonly ['sessionKey'];
+                };
+              };
+            };
             readonly storage: {
               readonly table: 'sessions';
               readonly namespaceId: 'public';
@@ -3756,6 +3868,71 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly UserSessions: {
+            readonly fields: {
+              readonly carIdx: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly sessionKey: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly source: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly userId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+            };
+            readonly relations: {
+              readonly session: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Sessions';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['sessionKey'];
+                  readonly targetFields: readonly ['sessionKey'];
+                };
+              };
+              readonly user: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Users';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['userId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'user_sessions';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly carIdx: { readonly column: 'car_idx' };
+                readonly createdAt: { readonly column: 'created_at' };
+                readonly sessionKey: { readonly column: 'session_key' };
+                readonly source: { readonly column: 'source' };
+                readonly userId: { readonly column: 'user_id' };
+              };
+            };
+          };
           readonly Users: {
             readonly fields: {
               readonly createdAt: {
@@ -3881,6 +4058,17 @@ type ContractBase = Omit<
                 readonly on: {
                   readonly localFields: readonly ['id'];
                   readonly targetFields: readonly ['ownerId'];
+                };
+              };
+              readonly userSessions: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'UserSessions';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['userId'];
                 };
               };
             };

@@ -25,7 +25,7 @@ export function setupTelemetry(app: Application) {
     app.persistence.enqueue(record)
   );
   app.pipeline = new AnalysisPipeline({
-    ingest: new TelemetryIngest(app.telemetry, logger, Date.now, app.iracingLinker),
+    ingest: new TelemetryIngest(app.telemetry, logger, Date.now, app.iracingLinker, app.sessionMembership),
     telemetry: app.telemetry,
     race: app.race,
     events: app.raceEvents,
@@ -34,7 +34,8 @@ export function setupTelemetry(app: Application) {
     persist: (record) => app.persistence.enqueue(record),
     safetyMarginLaps,
     carSampleIntervalS,
-    fuelSettings: app.fuelSettings
+    fuelSettings: app.fuelSettings,
+    membership: app.sessionMembership
   });
   app.streams = new StreamConsumer(
     app.redis,

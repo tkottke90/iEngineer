@@ -5,6 +5,7 @@ import { useEffect } from 'preact/hooks';
 import type { LiveSnapshot } from '@/models/live-state.model';
 import { cn } from '@/utilities/cn';
 import { heroGaps, trend, TREND_CLASS, type HeroGap, type Side } from './battle.utils';
+import { NotBoundError } from '@/services/api';
 import {
   classNeighbours,
   deltaTone,
@@ -32,16 +33,25 @@ type Strategy = ReadonlySignal<StrategySnapshot | null>;
 /** Live, in-the-moment numbers for the driver, read at a glance: four large readouts, then the detail. */
 export function DriverView({ race, dashboard }: DriverViewProps) {
   const state = useComputed(() =>
-    race.value.data?.hero ? 'ready' : race.value.status === 'loading' ? 'connecting' : 'no-car',
+    // First: a failed feed keeps its last data, which a user no longer bound may not see.
+    race.value.error instanceof NotBoundError
+      ? 'not-bound'
+      : race.value.data?.hero
+        ? 'ready'
+        : race.value.status === 'loading'
+          ? 'connecting'
+          : 'no-car',
   );
 
   if (state.value === 'ready') return <DriverPanels race={race} dashboard={dashboard} />;
   return (
     <Plate title="Driver">
       <p class="mt-3 text-text-muted">
-        {state.value === 'connecting'
-          ? 'Connecting to the server…'
-          : 'No car to show. Waiting for a racing client to publish telemetry.'}
+        {state.value === 'not-bound'
+          ? 'No live session for you. Sign in on the desktop app, or link your iRacing account, to see your sessions.'
+          : state.value === 'connecting'
+            ? 'Connecting to the server…'
+            : 'No car to show. Waiting for a racing client to publish telemetry.'}
       </p>
     </Plate>
   );

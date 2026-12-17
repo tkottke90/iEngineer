@@ -1,6 +1,6 @@
 // Ported from apps/hub-server/src/metrics/evaluate.ts (Docs/Specs/server-metrics.md). The database check lives in ./errors.ts.
 import type { Pool } from 'pg';
-import { buildQuery, buildSeriesQuery } from '../../utils/metrics-query.utils.js';
+import { buildQuery, buildSeriesQuery, type CarRestriction } from '../../utils/metrics-query.utils.js';
 import { MetricError } from '../../types/metrics.js';
 import type {
   MetricDefinition,
@@ -21,9 +21,10 @@ export async function evaluate(
   sessionKey: string,
   def: MetricDefinition,
   target: MetricTarget = {},
+  cars: CarRestriction = 'all',
 ): Promise<MetricResult> {
   checkTarget(target);
-  const { text, values } = buildQuery(def, target, sessionKey);
+  const { text, values } = buildQuery(def, target, sessionKey, cars);
   const rows = await run(pool, text, values);
   const row = rows[0];
   const samples = Number(row.samples);
@@ -42,9 +43,10 @@ export async function evaluateSeries(
   sessionKey: string,
   def: MetricDefinition,
   target: MetricTarget = {},
+  cars: CarRestriction = 'all',
 ): Promise<MetricSeriesResult> {
   checkTarget(target);
-  const { text, values } = buildSeriesQuery(def, target, sessionKey);
+  const { text, values } = buildSeriesQuery(def, target, sessionKey, cars);
   const rows = (await run(pool, text, values)).filter((r) => r.y !== null);
   if (rows.length === 0) return { points: [], partial: false, status: 'no_data' };
   // The query returns the newest `limit` points, newest first.

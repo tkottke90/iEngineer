@@ -1,5 +1,6 @@
 import type { Application } from 'express';
 import { WebSocketRouter } from '../entities/websocket-server.js';
+import { notBound } from '../entities/live-gate.js';
 import { RACE_EVENTS_CHANNEL } from '../race-events.js';
 
 /** How many of the newest events the subscribe reply carries: the Redis ring's length. */
@@ -13,10 +14,14 @@ export function createRaceEventsEvents(app: Application): WebSocketRouter {
   const router = new WebSocketRouter();
 
   router.use('subscribe', async function (req) {
-    if (!(await req.user())) {
+    const user = await req.user();
+    if (!user) {
       return { type: 'system:error:unauthorized', message: 'Sign in to see race events' };
     }
+    // Only admins and members on the live player car (Docs/Specs/session-bindings.md §5).
+    if (!(await app.liveGate.canWatch(user))) return notBound('events');
 
+    app.liveGate.track(user, this);
     app.channels.subscribe(RACE_EVENTS_CHANNEL, this);
     const sessionId = app.race.getSnapshot().session?.sessionId ?? null;
     const events = sessionId ? await app.raceEvents.recent(sessionId, RECENT) : [];

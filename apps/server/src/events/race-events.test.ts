@@ -49,6 +49,19 @@ describe('race events events', () => {
   }
 
   describe('subscribe', () => {
+    it(`should refuse a signed-in user who may not watch the live session ${TestTypes.ORCHESTRATION}`, async () => {
+      fixture.liveGate.canWatch.resolves(false);
+
+      const reply = await send('subscribe', USER);
+
+      expect(reply).to.deep.equal({
+        type: 'system:error:not_bound',
+        message: 'No live session for you',
+        details: { channel: 'events' },
+      });
+      assert.notCalled(fixture.channels.subscribe);
+    });
+
     it(`should refuse an anonymous socket ${TestTypes.ORCHESTRATION}`, async () => {
       const reply = await send('subscribe', undefined);
 

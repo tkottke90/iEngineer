@@ -1,8 +1,10 @@
-import type { NextFunction, Request, Response } from 'express';
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { expect } from 'chai';
 import { assert, restore, stub, type SinonStub } from 'sinon';
 import { TestTypes } from '../../test/helpers/test-types.js';
+import { callRouter, refuseUser } from '../../test/helpers/router-harness.js';
 import {
+  createPipelineRouter,
   getFuelModel,
   getRaceState,
   getRecentEvents,
@@ -172,5 +174,35 @@ describe('pipeline handlers', () => {
       expect(error).to.equal(failure);
       assert.notCalled(json);
     });
+  });
+});
+
+describe('createPipelineRouter', () => {
+  const app = () => ({
+    race: { getSnapshot: () => ({ session: null }) },
+    pipeline: { strategy: { snapshot: () => ({ laps: [] }) } },
+    raceEvents: { recent: async () => [] },
+  });
+  const allow: RequestHandler = (_req, _res, next) => next();
+  const refuseLive: RequestHandler = (_req, res) => void res.status(404).json({ message: 'No live session' });
+
+  for (const path of ['/strategy', '/race-state', '/fuel-model', '/tire-model', '/events/recent']) {
+    it(`should refuse an anonymous caller at ${path} ${TestTypes.ORCHESTRATION}`, async () => {
+      const router = createPipelineRouter({ requireUser: refuseUser, requireLive: allow }) as unknown as RequestHandler;
+      expect((await callRouter(router, app(), 'GET', path)).status).to.equal(401);
+    });
+
+    it(`should answer 404 at ${path} to a caller who may not watch ${TestTypes.ORCHESTRATION}`, async () => {
+      const router = createPipelineRouter({ requireUser: allow, requireLive: refuseLive }) as unknown as RequestHandler;
+      expect(await callRouter(router, app(), 'GET', path)).to.deep.equal({
+        status: 404,
+        body: { message: 'No live session' },
+      });
+    });
+  }
+
+  it(`should serve a caller who may watch ${TestTypes.ORCHESTRATION}`, async () => {
+    const router = createPipelineRouter({ requireUser: allow, requireLive: allow }) as unknown as RequestHandler;
+    expect(await callRouter(router, app(), 'GET', '/strategy')).to.deep.equal({ status: 200, body: { laps: [] } });
   });
 });

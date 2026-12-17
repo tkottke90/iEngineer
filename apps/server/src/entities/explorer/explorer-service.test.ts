@@ -5,7 +5,7 @@ import type { ExplorerSnapshot } from '@iracing-engineer/types';
 import { assert, match, restore, stub, useFakeTimers, type SinonFakeTimers, type SinonStub } from 'sinon';
 import { TestTypes } from '../../../test/helpers/test-types.js';
 import { BUILTINS } from '../metrics/builtins.js';
-import { ExplorerService, type ExplorerDeps } from './explorer-service.js';
+import { type ExplorerAccess, ExplorerService, type ExplorerDeps } from './explorer-service.js';
 
 // Contract: pg@8.23.1 `new Pool(config)`, `on('error')`, `query(text, values)`, `end()`.
 
@@ -250,6 +250,58 @@ describe('ExplorerService', () => {
       expect(slice.metricLines).to.deep.equal([
         { carIdx: 0, driverId: null, value: 91.5, samples: 3, partial: false },
       ]);
+    });
+
+    describe('access', () => {
+      const sessionsQueries = () => pool.query.getCalls().filter((c) => /FROM sessions/.test(c.args[0]));
+      const jane = (over: Partial<ExplorerAccess> = {}): ExplorerAccess => ({
+        viewer: { userId: 7 },
+        liveVisible: true,
+        carsOf: () => Promise.resolve(new Set([0])),
+        ...over,
+      });
+
+      it(`should list only the caller's sessions in the picker ${TestTypes.ORCHESTRATION}`, async () => {
+        await service.refreshSession('live:0', true);
+
+        await service.slice({}, jane());
+
+        const [list] = sessionsQueries();
+        expect(list.args[0]).to.match(/FROM user_sessions us/);
+        expect(list.args[1]).to.deep.equal([30, 7]);
+      });
+
+      it(`should keep each caller's session list apart ${TestTypes.ORCHESTRATION}`, async () => {
+        await service.refreshSession('live:0', true);
+
+        await service.slice({}, jane());
+        await service.slice({}, jane({ viewer: { userId: 9 } }));
+
+        expect(sessionsQueries().map((c) => c.args[1][1])).to.deep.equal([7, 9]);
+      });
+
+      it(`should hide the live session from a caller not bound to it ${TestTypes.ORCHESTRATION}`, async () => {
+        await service.refreshSession('live:0', true);
+
+        const slice = await service.slice({}, jane({ liveVisible: false }));
+
+        expect(slice).to.include({ state: 'empty', sessionKey: null, liveSessionKey: null });
+      });
+
+      it(`should narrow a metric over car data to the caller's cars ${TestTypes.ORCHESTRATION}`, async () => {
+        const fuelRow = { ...metricRow, definition: { ...metricRow.definition, field: 'fuel_used' } };
+        pool.query.callsFake(async (text: string) => {
+          if (/FROM metrics/.test(text)) return { rows: [fuelRow] };
+          if (/FROM sessions/.test(text)) return { rows: [] };
+          return { rows: [{ value: '2.5', samples: '3', partial: false }] };
+        });
+        await service.refreshSession('live:0', true);
+
+        await service.slice({ point: 'fuel_used', metric: '7', cars: '0' }, jane());
+
+        const evaluation = pool.query.getCalls().find((c) => /ANY/.test(c.args[0]));
+        expect(evaluation?.args[1]).to.deep.include([0]);
+      });
     });
   });
 

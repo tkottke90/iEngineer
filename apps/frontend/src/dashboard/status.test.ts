@@ -2,7 +2,7 @@ import type { DashboardDTO } from '@iracing-engineer/types';
 import { describe, expect, it } from 'vitest';
 import { samples } from './samples';
 import type { DashboardSnapshot } from '@/models/live-state.model';
-import { UnauthorizedError } from '@/services/api';
+import { NotBoundError, UnauthorizedError } from '@/services/api';
 import { connectionState, dashboardStatuses, liveState, statusSummary, type TagState } from './status';
 
 type Overrides = {
@@ -112,6 +112,13 @@ describe('connectionState', () => {
     expect(connectionState({ ...base, status: 'error', error: new Error('offline') })).toEqual({
       state: 'alert',
       label: 'Offline',
+    });
+  });
+
+  it('says there is no session for a user not bound to the live one', () => {
+    expect(connectionState({ ...base, status: 'error', error: new NotBoundError() })).toEqual({
+      state: 'off',
+      label: 'No session',
     });
   });
 

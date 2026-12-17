@@ -22,6 +22,14 @@ export class UnauthorizedError extends ApiError {
   }
 }
 
+/** The caller is signed in but not bound to the live session (Docs/Specs/session-bindings.md §5). */
+export class NotBoundError extends ApiError {
+  constructor() {
+    super(404, 'No live session for you');
+    this.name = 'NotBoundError';
+  }
+}
+
 export interface ApiDeps {
   fetch: typeof fetch;
   /** The current page's query string. */

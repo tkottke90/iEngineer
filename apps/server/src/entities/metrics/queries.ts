@@ -1,5 +1,6 @@
 // Ported from apps/hub-server/src/metrics/queries.ts (Docs/Specs/server-metrics.md).
 import type { Pool } from 'pg';
+import type { SessionViewer } from '../session-access.js';
 
 export interface SessionSummary {
   sessionKey: string;
@@ -28,11 +29,18 @@ export interface SessionTargets {
   drivers: TargetDriver[];
 }
 
-export async function listSessions(pool: Pool, limit = 30): Promise<SessionSummary[]> {
+/** The newest sessions, only those bound to the viewer unless they may see all (Docs/Specs/session-bindings.md). */
+export async function listSessions(pool: Pool, limit = 30, viewer: SessionViewer = 'all'): Promise<SessionSummary[]> {
+  const values: unknown[] = [Math.min(Math.max(1, Math.trunc(limit)), 200)];
+  let where = '';
+  if (viewer !== 'all') {
+    values.push(viewer.userId);
+    where = 'WHERE EXISTS (SELECT 1 FROM user_sessions us WHERE us.session_key = s.session_key AND us.user_id = $2) ';
+  }
   const { rows } = await pool.query(
     `SELECT session_key, track_name, session_type, started_at, ended_at
-       FROM sessions ORDER BY started_at DESC LIMIT $1`,
-    [Math.min(Math.max(1, Math.trunc(limit)), 200)],
+       FROM sessions s ${where}ORDER BY started_at DESC LIMIT $1`,
+    values,
   );
   return rows.map((r) => ({
     sessionKey: r.session_key,

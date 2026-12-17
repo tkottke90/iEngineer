@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { AuthRouter } from '../../handlers/auth.js';
-import { PipelineRouter } from '../../handlers/pipeline.js';
-import { DashboardRouter } from '../../handlers/dashboard.js';
+import { createPipelineRouter } from '../../handlers/pipeline.js';
+import { createDashboardRouter } from '../../handlers/dashboard.js';
+import { createRequireLive } from '../../entities/live-gate.js';
 import { createMetricsRouter } from '../../handlers/metrics.js';
 import { createExplorerRouter } from '../../handlers/explorer.js';
 import { createSessionsRouter } from '../../handlers/sessions.js';
@@ -17,10 +18,10 @@ import { requireDesktopUser } from '../../entities/desktop-auth.js';
 export const v1_Router = Router();
 
 v1_Router.use('/auth', AuthRouter);
-// Read-only race data, unauthenticated as in the hub: overlays will read it without a login.
-v1_Router.use(PipelineRouter);
-// The live dashboard snapshot: signed-in users only.
-v1_Router.use(DashboardRouter);
+// The live session's race data and dashboard: signed-in users who may watch it (Docs/Specs/session-bindings.md §5).
+const requireLive = createRequireLive();
+v1_Router.use(createPipelineRouter({ requireUser, requireLive }));
+v1_Router.use(createDashboardRouter({ requireUser, requireLive }));
 // Configurable metrics: signed-in users only.
 v1_Router.use('/metrics', createMetricsRouter({ requireUser }));
 // The session explorer's slices: signed-in users only.

@@ -1,6 +1,7 @@
 import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { ZodQueryValidator } from '../middleware/validation.js';
+import { requireSession } from '../entities/session-access.js';
 import type { RaceEventCursor, RaceEventRow } from '../dao/race-events.dao.js';
 
 export interface SessionsRouterDeps {
@@ -76,6 +77,8 @@ export function createSessionsRouter({ requireUser }: SessionsRouterDeps): Route
 
   router.get('/:key/events', ZodQueryValidator(EventsQuerySchema), async (req, res) => {
     const query = req.query as unknown as EventsQuery;
+    // A session the caller is not bound to answers as missing (Docs/Specs/session-bindings.md §4).
+    await requireSession(req, String(req.params.key));
     const rows = await req.app.dao.raceEvents.page({
       sessionKey: String(req.params.key),
       types: query.type.types,

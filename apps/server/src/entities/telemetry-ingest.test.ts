@@ -371,6 +371,31 @@ describe('TelemetryIngest', () => {
       assert.calledOnceWithExactly(seen, 'rig-2', event);
     });
 
+    it(`should tell the membership about an accepted client's event ${TestTypes.ORCHESTRATION}`, () => {
+      const onClientEvent = stub().resolves();
+      const watched = new TelemetryIngest(store, { warn: stub() } as unknown as NamespacedLogger, () => clock, undefined, {
+        onClientEvent,
+      });
+      const event = activeSessionEvent('rig-1');
+
+      watched.sessionEvent(JSON.stringify(event));
+
+      assert.calledOnceWithExactly(onClientEvent, 'rig-1', event, true);
+    });
+
+    it(`should tell the membership about a client that is only recorded ${TestTypes.ORCHESTRATION}`, () => {
+      const onClientEvent = stub().resolves();
+      const watched = new TelemetryIngest(store, { warn: stub() } as unknown as NamespacedLogger, () => clock, undefined, {
+        onClientEvent,
+      });
+      watched.live(livePayload('rig-1'));
+      const event = activeSessionEvent('rig-2');
+
+      watched.sessionEvent(JSON.stringify(event));
+
+      assert.calledOnceWithExactly(onClientEvent, 'rig-2', event, false);
+    });
+
     it(`should not show a malformed event to the iRacing linker ${TestTypes.ORCHESTRATION}`, () => {
       const seen = stub().resolves();
       const linked = new TelemetryIngest(store, { warn: stub() } as unknown as NamespacedLogger, () => clock, { seen });

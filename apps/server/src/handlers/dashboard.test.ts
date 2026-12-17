@@ -1,9 +1,10 @@
 import { expect } from 'chai';
-import type { NextFunction, Request, Response } from 'express';
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { restore, stub, type SinonStub } from 'sinon';
 import { TestTypes } from '../../test/helpers/test-types.js';
 import { createDashboardApp } from '../../test/helpers/dashboard-app.js';
-import { getDashboard } from './dashboard.js';
+import { callRouter, refuseUser } from '../../test/helpers/router-harness.js';
+import { createDashboardRouter, getDashboard } from './dashboard.js';
 
 describe('getDashboard', () => {
   afterEach(() => {
@@ -17,5 +18,28 @@ describe('getDashboard', () => {
     getDashboard({ app } as Request, res, stub() as unknown as NextFunction);
 
     expect(res.json.firstCall.args[0]).to.include.keys('generatedAt', 'connection', 'session', 'telemetry', 'camera');
+  });
+});
+
+describe('createDashboardRouter', () => {
+  const allow: RequestHandler = (_req, _res, next) => next();
+  const refuseLive: RequestHandler = (_req, res) => void res.status(404).json({ message: 'No live session' });
+
+  it(`should refuse an anonymous caller ${TestTypes.ORCHESTRATION}`, async () => {
+    const router = createDashboardRouter({ requireUser: refuseUser, requireLive: allow }) as unknown as RequestHandler;
+    expect((await callRouter(router, createDashboardApp().app as never, 'GET', '/dashboard')).status).to.equal(401);
+  });
+
+  it(`should answer 404 to a caller who may not watch ${TestTypes.ORCHESTRATION}`, async () => {
+    const router = createDashboardRouter({ requireUser: allow, requireLive: refuseLive }) as unknown as RequestHandler;
+    expect(await callRouter(router, createDashboardApp().app as never, 'GET', '/dashboard')).to.deep.equal({
+      status: 404,
+      body: { message: 'No live session' },
+    });
+  });
+
+  it(`should serve the dashboard to a caller who may watch ${TestTypes.ORCHESTRATION}`, async () => {
+    const router = createDashboardRouter({ requireUser: allow, requireLive: allow }) as unknown as RequestHandler;
+    expect((await callRouter(router, createDashboardApp().app as never, 'GET', '/dashboard')).status).to.equal(200);
   });
 });
