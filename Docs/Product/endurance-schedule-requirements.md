@@ -227,6 +227,7 @@ Assumptions. These come from other work that happens before this feature. This d
 - M2. Changes to the plan must appear for all viewers without a reload.
 - M3. Each member must be able to view the plan in their own local time.
 - M4. A member's own upcoming duties must be easy to find.
+- M5. The owner is treated like any other member when the plan changes during the race. There is no approval step and no extra notification for the owner: they see changes live (M2), find who made them and when in the change log (S1, S2), and are alerted only when their own assignment moves (N5).
 
 ## 16. Alerts
 
@@ -295,7 +296,6 @@ Assumptions. These come from other work that happens before this feature. This d
 ## 19. Open items
 
 - Discord conflict. Section 16 requires a Discord bot (N1 to N16), but `AGENTS.md` says the reset removed Discord features and calls itself authoritative. One must change before alerts can be built.
-- Owner notification. Nothing tells the owner when another driver changes the plan during the race.
 - Phones. Drivers will use the signup and schedule pages on a phone during a race, and no requirement covers it.
 - Corrections after Completed. Completed is read-only and cannot be undone (P17, L6), so a premature End race has no recovery.
 - Dependencies built elsewhere: hub authentication and accounts (Z1, R6), and user-scoped sessions (AS2).
