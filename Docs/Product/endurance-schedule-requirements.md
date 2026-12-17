@@ -61,7 +61,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - P15. The list is ordered by status: Live, Signup open, Final, Draft, then Completed. Within a status, the most recently edited comes first. The member can filter by status, and each filter shows how many schedules it holds.
 - P16. Each row has one main action, chosen by status: open the live view for a Live schedule; manage the schedule for Draft, Signup open and Final; view it for Completed. Copy (P11) is shown only on schedules the member owns. The list also has a New schedule action. A new or copied schedule appears at the top as a Draft, and the list tells the member what to do next.
 - P17. A Completed schedule is fully read-only. Nothing in it can change, including the plan, rules, assignments and the record of actuals. It can still be viewed, copied by its owner (P11) and deleted by its owner (Z5).
-- P8. Fairness must be measured in laps. The system must convert planned time to laps using the planned lap time. For planning, the projected lap total is the race duration divided by the planned lap time. The fair share used in planning (SU5, G3, the generation candidates) is computed from that total and the roster count, as set out in section 2.
+- P8. Fairness must be measured in laps. The system must convert planned time to laps using the planned lap time. For planning, the projected lap total is the race duration divided by the planned lap time. The fair share used in planning (SU5, G3, the generation candidates) is computed from that total and the roster count, as set out in section 2. In planning the fair share, the lap total and the session length are estimates that help balance the plan. They do not enforce the game's rule, which is measured on the actual race (T4).
 
 ## 5. Rules
 
@@ -98,7 +98,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - SU3. A member must be able to clear a position by tapping the name that is set. Any invited driver can clear any position (Z2). The change is recorded with who made it and when.
 - SU4. An assignment that breaks a member's hard availability or an enabled rule is accepted, and shows a warning (G5).
 - SU5. While assigning positions, the system must show the member their running totals: the positions they hold, and their projected laps against the fair share.
-- SU6. The system must show which positions are still open.
+- SU6. The system must show which positions are still open. An empty spotter position is allowed (P7) and the system sends no alert for it.
 - SU7. A name set during signup is a commitment, not a pin. Generation never changes it (G9, G10). During the race, a suggestion may propose changing a named position only when that resolves a conflict (A12). It must list each such position, and it never changes a pinned slot (A2).
 - SU8. Moving the status to Final tells the team that signup is finished. It changes nothing else: names already set stay, and the plan can still be edited.
 - SU9. Every change to a position, whether set, replaced or cleared, is recorded as a snapshot entry with who made it and when (S1, S2).
@@ -236,7 +236,6 @@ Assumptions. These come from other work that happens before this feature. This d
 - N4. The system must alert the next driver when the car is about to enter the pits for a handover.
 - N5. The system must alert every affected member when a change to the plan alters their assignment.
 - N6. The system must alert when a driver is not on course to reach the fair share.
-- N7. The system must alert when a slot has no spotter, if the owner has asked for spotters on that slot.
 - N8. A forecast change smaller than the schedule's off-plan threshold (A16) must not generate a new alert. This is the same setting as A16: below it the schedule stays on plan and sends no new alerts, and above it the schedule goes off plan (A6).
 - N9. The system does not escalate an unanswered alert. The team handles that itself.
 - N10. An alert that asks someone to act must carry an acknowledge button. The system must record who pressed it and when, and show the acknowledgement to the team. Only the addressed member's press counts as an acknowledgement, except for the repair confirmation (N12).
@@ -273,7 +272,7 @@ Assumptions. These come from other work that happens before this feature. This d
   | Change the status to Draft, Signup open or Final, before it is Live (P9) | Yes | No |
   | Go Live and End race (L5, L6) | Yes | No |
   | Change the off-plan threshold, repair threshold or repair alert switch (A16, RT2, N15) | Yes | No |
-  | Configure Discord for the schedule, and ask for spotters (N16, N7) | Yes | No |
+  | Configure Discord for the schedule (N16) | Yes | No |
   | Link or unlink an iRacing session (L1, L3) | Yes | No |
   | Remove an invited driver (SU16) | Yes | No |
   | Copy or delete the schedule (P11, Z5) | Yes | No |
@@ -296,7 +295,6 @@ Assumptions. These come from other work that happens before this feature. This d
 ## 19. Open items
 
 - Discord conflict. Section 16 requires a Discord bot (N1 to N16), but `AGENTS.md` says the reset removed Discord features and calls itself authoritative. One must change before alerts can be built.
-- Spotter requests (N7). The owner can "ask for spotters on a slot", but nothing defines how.
 - Owner notification. Nothing tells the owner when another driver changes the plan during the race.
 - Phones. Drivers will use the signup and schedule pages on a phone during a race, and no requirement covers it.
 - Corrections after Completed. Completed is read-only and cannot be undone (P17, L6), so a premature End race has no recovery.
