@@ -228,6 +228,8 @@ Assumptions. These come from other work that happens before this feature. This d
 - M3. Each member must be able to view the plan in their own local time.
 - M4. A member's own upcoming duties must be easy to find.
 - M5. The owner is treated like any other member when the plan changes during the race. There is no approval step and no extra notification for the owner: they see changes live (M2), find who made them and when in the change log (S1, S2), and are alerted only when their own assignment moves (N5).
+- M6. These must be fully usable on a phone, by touch, at a width of 390 px: the schedule list (P12 to P16); the live Schedule view with the plan, forecast, current driver and next handover (M1); a member's upcoming duties (M4); a member's own availability and preferences (R3, PF1); signup, setting and clearing a position (SU1, SU3); and every race-day action an invited driver has in Z4, namely previewing and applying a suggestion, pinning, correcting actuals, changing a stop's kind, answering the repair confirmation, and undo.
+- M7. The owner's setup actions (schedule details, rules, thresholds, Discord, session link, Go Live, End race, generation, removing drivers, copy and delete) need not be designed for a phone. They must still be reachable there and must not break the page, but the team can expect to do them on a larger screen.
 
 ## 16. Alerts
 
@@ -296,7 +298,6 @@ Assumptions. These come from other work that happens before this feature. This d
 ## 19. Open items
 
 - Discord conflict. Section 16 requires a Discord bot (N1 to N16), but `AGENTS.md` says the reset removed Discord features and calls itself authoritative. One must change before alerts can be built.
-- Phones. Drivers will use the signup and schedule pages on a phone during a race, and no requirement covers it.
 - Corrections after Completed. Completed is read-only and cannot be undone (P17, L6), so a premature End race has no recovery.
 - Dependencies built elsewhere: hub authentication and accounts (Z1, R6), and user-scoped sessions (AS2).
 
