@@ -233,7 +233,7 @@ Assumptions. These come from other work that happens before this feature. This d
 
 ## 16. Alerts
 
-- N1. The system must integrate with Discord as a bot, and deliver alerts as messages in a Discord channel.
+- N1. The system must integrate with Discord as a bot, and deliver alerts as messages in a Discord channel. This is the only Discord use. The bot sends alerts and takes the repair confirmation buttons (N11), and nothing else: no voice, no commands and no conversation. `AGENTS.md` records this as the one Discord feature in scope.
 - N2. Alerts must address the affected member by their Discord identity.
 - N3. The system must alert a member before their turn as driver. The lead time is each member's own setting (R5), 10 minutes by default.
 - N4. The system must alert the next driver when the car is about to enter the pits for a handover.
@@ -297,7 +297,6 @@ Assumptions. These come from other work that happens before this feature. This d
 
 ## 19. Open items
 
-- Discord conflict. Section 16 requires a Discord bot (N1 to N16), but `AGENTS.md` says the reset removed Discord features and calls itself authoritative. One must change before alerts can be built.
 - Dependencies built elsewhere: hub authentication and accounts (Z1, R6), and user-scoped sessions (AS2).
 
 Ownership: a schedule has exactly one owner, and the owner cannot be handed over in the first version. The fair-share formula is taken as given. If it proves wrong against the game, it will be revisited in a later iteration.

@@ -62,7 +62,7 @@ Remove after confirming no remaining dependencies:
 
 - LLM and prompt orchestration, STT/TTS integrations, voice profile upload, and audio clip serving.
 - Racing/Stream Engineer agent decision paths and their derived models where not needed by fuel/lap analysis.
-- OBS control, broadcast-plan automation, Discord integration, and integrations outside the target requirements.
+- OBS control, broadcast-plan automation, Discord integration, and integrations outside the target requirements. (Discord later returned, narrowly, as one-way alerts for the endurance schedule. See `Docs/Product/endurance-schedule-requirements.md`, section 16. The pre-reset Discord code is still removed.)
 - Routes, pages, packages, configuration, migrations, environment variables, and Compose services used exclusively by removed features.
 
 Do not delete historical POCs. Preserve `iRacing_Py` as a reference and keep its implementation independent of production packages.
