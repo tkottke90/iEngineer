@@ -21,7 +21,7 @@ function fakeSocket(initial: SocketStatus = 'closed') {
         refusals.delete(channel);
       };
     }),
-    /** The server refuses the channel to this user (`system:error:not_bound`). */
+    /** The server parks the channel for this user (`system:error:not_bound`). */
     refuse(channel: string) {
       refusals.get(channel)?.('No live session for you');
     },
@@ -47,7 +47,6 @@ function feedWith(fetcher: (signal: AbortSignal) => Promise<DashboardDTO>, socke
     fetcher,
     socket,
     intervalMs: 1000,
-    notBoundMs: 10_000,
     watchdogMs: 3000,
   });
   return { socket, feed };
@@ -260,56 +259,44 @@ describe('socketOpen', () => {
   });
 });
 
-describe('createLiveFeed when the user is not bound to the live session', () => {
+describe('createLiveFeed when the user is parked', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it('fails with NotBoundError and leaves the channel when the server refuses it', async () => {
-    const fetcher = vi.fn().mockRejectedValue(new ApiError(404, 'No live session'));
-    const { socket, feed } = feedWith(fetcher, fakeSocket('open'));
+  it('fails with NotBoundError and stays on the channel', () => {
+    const { socket, feed } = feedWith(vi.fn(), fakeSocket('open'));
     feed.acquire();
 
     socket.refuse('dashboard');
 
     expect(feed.state.snapshot.value.error).toBeInstanceOf(NotBoundError);
-    expect(socket.isSubscribed('dashboard')).toBe(false);
+    expect(socket.isSubscribed('dashboard')).toBe(true);
   });
 
-  it('checks back slowly and returns to the socket once a poll succeeds', async () => {
-    const fetcher = vi
-      .fn()
-      .mockRejectedValueOnce(new ApiError(404, 'No live session'))
-      .mockResolvedValue(samples.live);
+  it('polls nothing while parked on an open socket', async () => {
+    const fetcher = vi.fn();
     const { socket, feed } = feedWith(fetcher, fakeSocket('open'));
     feed.acquire();
     socket.refuse('dashboard');
 
-    await vi.advanceTimersByTimeAsync(9_999);
+    await vi.advanceTimersByTimeAsync(30_000);
+
     expect(fetcher).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(feed.state.snapshot.value.error).toBeInstanceOf(NotBoundError);
-    await vi.advanceTimersByTimeAsync(10_000);
+  });
+
+  it('comes back when the server sends the new view', () => {
+    const { socket, feed } = feedWith(vi.fn(), fakeSocket('open'));
+    feed.acquire();
+    socket.refuse('dashboard');
+
+    socket.push('dashboard', samples.live);
 
     expect(feed.state.snapshot.value.status).toBe('ready');
-    expect(socket.isSubscribed('dashboard')).toBe(true);
-    expect(socket.subscribe).toHaveBeenCalledTimes(2);
-  });
-
-  it('treats a 404 poll as not bound and slows down', async () => {
-    const fetcher = vi.fn().mockRejectedValue(new ApiError(404, 'No live session'));
-    const { feed } = feedWith(fetcher, fakeSocket('closed'));
-    feed.acquire();
-    await vi.advanceTimersByTimeAsync(0);
-
-    expect(feed.state.snapshot.value.error).toBeInstanceOf(NotBoundError);
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(fetcher).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(socket.subscribe).toHaveBeenCalledTimes(1);
   });
 
   it('does not let the watchdog overwrite the refusal', async () => {
-    const { socket, feed } = feedWith(vi.fn().mockRejectedValue(new ApiError(404, 'x')), fakeSocket('open'));
+    const { socket, feed } = feedWith(vi.fn(), fakeSocket('open'));
     feed.acquire();
     socket.refuse('dashboard');
 
@@ -317,33 +304,49 @@ describe('createLiveFeed when the user is not bound to the live session', () => 
 
     expect(feed.state.snapshot.value.error).toBeInstanceOf(NotBoundError);
   });
+
+  it('watches for silence again once the view arrives', async () => {
+    const { socket, feed } = feedWith(vi.fn(), fakeSocket('open'));
+    feed.acquire();
+    socket.refuse('dashboard');
+    socket.push('dashboard', samples.live);
+
+    await vi.advanceTimersByTimeAsync(3_000);
+
+    expect(feed.state.snapshot.value.error?.message).toBe('No dashboard updates from the server');
+  });
+
+  it('treats a 404 poll as not bound and keeps polling at the normal rate', async () => {
+    const fetcher = vi.fn().mockRejectedValue(new ApiError(404, 'No live session'));
+    const { feed } = feedWith(fetcher, fakeSocket('closed'));
+    feed.acquire();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(feed.state.snapshot.value.error).toBeInstanceOf(NotBoundError);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
 });
 
-describe('createEventFeed when the user is not bound to the live session', () => {
-  beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
-
-  it('leaves the channel and asks again later', async () => {
+describe('createEventFeed when the user is parked', () => {
+  it('stays on the channel', () => {
     const socket = fakeSocket('open');
-    const feed = createEventFeed({ socket, notBoundMs: 10_000 });
+    const feed = createEventFeed({ socket });
     feed.acquire();
 
     socket.refuse('events');
-    expect(socket.isSubscribed('events')).toBe(false);
-    await vi.advanceTimersByTimeAsync(10_000);
 
     expect(socket.isSubscribed('events')).toBe(true);
   });
 
-  it('does not ask again once nobody uses it', async () => {
+  it('loads the log from the reset sent with the new view', () => {
     const socket = fakeSocket('open');
-    const feed = createEventFeed({ socket, notBoundMs: 10_000 });
-    const release = feed.acquire();
+    const feed = createEventFeed({ socket });
+    feed.acquire();
+    const event = { type: 'session:flag_change', sessionId: '77:0', sessionTime: 1, lapNumber: 1, lapDistPct: 0, payload: {} };
 
-    socket.refuse('events');
-    release();
-    await vi.advanceTimersByTimeAsync(10_000);
+    socket.push('events', { sessionId: '77:0', events: [event] });
 
-    expect(socket.isSubscribed('events')).toBe(false);
+    expect(feed.log.snapshot.value.sessionId).toBe('77:0');
   });
 });

@@ -68,6 +68,34 @@ describe('LiveViewers', () => {
       assert.calledOnceWithExactly(subscribe, 'dashboard:77:0:3', ws);
     });
 
+    it(`should tell a new socket its view ${TestTypes.ORCHESTRATION}`, async () => {
+      const ws = socket();
+
+      await viewers.join(JANE, ws, 'dashboard');
+
+      expect(sent(ws)).to.deep.equal([
+        { type: 'live:scope', details: { scope: { sessionKey: KEY, carIdx: 3, isAdmin: false } } },
+      ]);
+    });
+
+    it(`should tell a new parked socket it has no view ${TestTypes.ORCHESTRATION}`, async () => {
+      liveCarOf.resolves(null);
+      const ws = socket();
+
+      await viewers.join(JANE, ws, 'dashboard');
+
+      expect(sent(ws)).to.deep.equal([{ type: 'live:scope', details: { scope: null } }]);
+    });
+
+    it(`should tell a socket its view only once, on its first feed ${TestTypes.ORCHESTRATION}`, async () => {
+      const ws = socket();
+      await viewers.join(JANE, ws, 'dashboard');
+
+      await viewers.join(JANE, ws, 'race');
+
+      assert.calledOnce(ws.send);
+    });
+
     it(`should give a member whose car is unknown the field view ${TestTypes.ORCHESTRATION}`, async () => {
       liveCarOf.resolves(-1);
       const ws = socket();
@@ -198,6 +226,8 @@ describe('LiveViewers', () => {
       await viewers.join(JANE, ws, 'dashboard');
       liveCarOf.resolves(5);
 
+      ws.send.resetHistory();
+
       await viewers.reconcile(JANE.id);
 
       assert.calledOnceWithExactly(subscribe, 'dashboard:77:0:5', ws);
@@ -214,6 +244,8 @@ describe('LiveViewers', () => {
       await viewers.join(JANE, ws, 'events');
       liveCarOf.resolves(5);
 
+      ws.send.resetHistory();
+
       await viewers.reconcile(JANE.id);
 
       expect(sent(ws).map((m) => m.type)).to.deep.equal(['live:scope', 'dashboard:reset', 'events:reset']);
@@ -223,6 +255,8 @@ describe('LiveViewers', () => {
       const ws = socket();
       await viewers.join(JANE, ws, 'race');
       liveCarOf.resolves(null);
+
+      ws.send.resetHistory();
 
       await viewers.reconcile(JANE.id);
 
@@ -237,6 +271,8 @@ describe('LiveViewers', () => {
       const ws = socket();
       await viewers.join(JANE, ws, 'dashboard');
 
+      ws.send.resetHistory();
+
       await viewers.reconcile(JANE.id);
 
       assert.notCalled(ws.send);
@@ -246,6 +282,8 @@ describe('LiveViewers', () => {
       const ws = socket();
       await viewers.join(JANE, ws, 'dashboard');
       liveCarOf.rejects(new Error('ECONNREFUSED'));
+
+      ws.send.resetHistory();
 
       await viewers.reconcile(JANE.id);
 
@@ -259,6 +297,8 @@ describe('LiveViewers', () => {
       await viewers.join({ ...JANE, id: 8 }, ws, 'dashboard');
       liveCarOf.resolves(5);
 
+      ws.send.resetHistory();
+
       await viewers.reconcile(JANE.id);
 
       assert.notCalled(ws.send);
@@ -270,6 +310,8 @@ describe('LiveViewers', () => {
       await viewers.join(JANE, ws, 'dashboard');
       liveCarOf.resolves(5);
       snapshot.rejects(new Error('boom'));
+
+      ws.send.resetHistory();
 
       await viewers.reconcile(JANE.id);
 
@@ -283,6 +325,8 @@ describe('LiveViewers', () => {
       liveCarOf.resolves(5);
       ws.readyState = WebSocket.CLOSING;
 
+      ws.send.resetHistory();
+
       await viewers.reconcile(JANE.id);
 
       assert.notCalled(ws.send);
@@ -294,6 +338,8 @@ describe('LiveViewers', () => {
       const ws = socket();
       await viewers.join(ADMIN, ws, 'dashboard');
       live = { sessionKey: KEY, playerCar: 6 };
+
+      ws.send.resetHistory();
 
       await viewers.reconcileAll();
 
@@ -309,6 +355,8 @@ describe('LiveViewers', () => {
       live = { sessionKey: NEXT_KEY, playerCar: 3 };
       liveCarOf.resolves(null);
 
+      ws.send.resetHistory();
+
       await viewers.reconcileAll();
 
       assert.notCalled(ws.send);
@@ -321,8 +369,11 @@ describe('LiveViewers', () => {
       await viewers.join(JANE, ws, 'dashboard');
       live = { sessionKey: NEXT_KEY, playerCar: 3 };
       liveCarOf.resolves(null);
+      ws.send.resetHistory();
       await viewers.reconcileAll();
       liveCarOf.resolves(3);
+
+      ws.send.resetHistory();
 
       await viewers.reconcile(JANE.id);
       await clock.tickAsync(GRACE_MS);
@@ -340,6 +391,7 @@ describe('LiveViewers', () => {
       await viewers.join(JANE, ws, 'dashboard');
       live = null;
       liveCarOf.resolves(null);
+      ws.send.resetHistory();
       await viewers.reconcileAll();
 
       await clock.tickAsync(GRACE_MS);
@@ -353,6 +405,8 @@ describe('LiveViewers', () => {
       await viewers.join(JANE, ws, 'dashboard');
       liveCarOf.resolves(null);
 
+      ws.send.resetHistory();
+
       await viewers.reconcile(JANE.id);
 
       expect(sent(ws)[0]).to.deep.equal({ type: 'live:scope', details: { scope: null } });
@@ -363,6 +417,8 @@ describe('LiveViewers', () => {
     it(`should move an admin's socket to the picked car ${TestTypes.ORCHESTRATION}`, async () => {
       const ws = socket();
       await viewers.join(ADMIN, ws, 'race');
+
+      ws.send.resetHistory();
 
       expect(await viewers.select(ADMIN, ws, 5)).to.equal(undefined);
 
@@ -377,6 +433,8 @@ describe('LiveViewers', () => {
       const ws = socket();
       await viewers.join(JANE, ws, 'race');
 
+      ws.send.resetHistory();
+
       expect(await viewers.select(JANE, ws, 5)).to.include({ type: 'system:error:forbidden' });
       expect(viewers.viewOf(ws)).to.deep.equal({ sessionKey: KEY, carIdx: 3 });
     });
@@ -385,6 +443,8 @@ describe('LiveViewers', () => {
       hasCar.returns(false);
       const ws = socket();
       await viewers.join(ADMIN, ws, 'race');
+
+      ws.send.resetHistory();
 
       expect(await viewers.select(ADMIN, ws, 40)).to.include({ type: 'system:error:invalid-message' });
     });
@@ -398,6 +458,8 @@ describe('LiveViewers', () => {
       await viewers.join(ADMIN, ws, 'race');
       await viewers.select(ADMIN, ws, 5);
       live = { sessionKey: NEXT_KEY, playerCar: 3 };
+
+      ws.send.resetHistory();
 
       await viewers.reconcileAll();
 
@@ -440,6 +502,8 @@ describe('LiveViewers', () => {
       await viewers.join(JANE, ws, 'dashboard');
       await viewers.start();
       liveCarOf.resolves(5);
+
+      ws.send.resetHistory();
 
       await deliver('hub:session-members:changed', JSON.stringify({ sessionKey: KEY, userId: JANE.id }));
 

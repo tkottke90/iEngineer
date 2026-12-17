@@ -107,6 +107,23 @@ describe('DriverView', () => {
     expect(readouts()).toEqual({ Position: '—', Delta: '—', Fuel: '—', 'Pit in': '—' });
   });
 
+  it('says a car other than the player\'s has no telemetry, in place of its fuel and inputs', () => {
+    const hero = { ...HERO, fuelLevel: null, throttle: null, brake: null, speed: null, gear: null };
+    render(<DriverView race={ready({ ...RACE, hero })} dashboard={ready({ ...DASHBOARD, strategy: null })} />, host);
+
+    expect(host.textContent).toContain('No telemetry from this car');
+    expect(host.querySelector('[aria-label="Throttle"]')).toBeNull();
+    expect(host.querySelector('[aria-label="Stint progress"]')).toBeNull();
+    expect(readouts().Position).toBe('P3');
+  });
+
+  it('shows the inputs of a car with telemetry', () => {
+    render(<DriverView race={ready(RACE)} dashboard={ready(DASHBOARD)} />, host);
+
+    expect(host.textContent).not.toContain('No telemetry from this car');
+    expect(host.querySelector('[aria-label="Throttle"]')).not.toBeNull();
+  });
+
   it('says there is no car when the race has no player car', () => {
     render(<DriverView race={ready({ ...RACE, hero: null })} dashboard={ready(DASHBOARD)} />, host);
     expect(host.textContent).toContain('No car to show.');

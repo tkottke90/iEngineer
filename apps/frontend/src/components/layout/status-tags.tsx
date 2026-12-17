@@ -1,7 +1,16 @@
 import { useComputed, type ReadonlySignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
-import { connectionState, liveState, statusSummary, type Status, type TagState } from '@/dashboard/status';
+import type { LiveScope } from '@iracing-engineer/types';
+import {
+  connectionState,
+  liveState,
+  statusSummary,
+  viewedCarLabel,
+  type Status,
+  type TagState,
+} from '@/dashboard/status';
 import type { DashboardSnapshot } from '@/models/live-state.model';
+import { socket } from '@/services/socket';
 import { cn } from '@/utilities/cn';
 
 const LIVE_LABEL = { on: 'Live', alert: 'Stale', off: 'Idle' } as const;
@@ -20,8 +29,18 @@ export function StatusTag({
   );
 }
 
-/** Whether the telemetry is live, or why the page cannot tell. Renders once; its text and state follow the feed. */
-export function LiveTag({ dashboard }: { dashboard: ReadonlySignal<DashboardSnapshot> }) {
+/**
+ * Whether the telemetry is live, or why the page cannot tell, and which car the page shows when it is not the player's.
+ * Renders once; its text and state follow the feed.
+ */
+export function LiveTag({
+  dashboard,
+  scope = socket.scope,
+}: {
+  dashboard: ReadonlySignal<DashboardSnapshot>;
+  scope?: ReadonlySignal<LiveScope | null>;
+}) {
+  const car = useComputed(() => viewedCarLabel(scope.value, dashboard.value.data));
   const tag = useComputed(() => {
     const snapshot = dashboard.value;
     const connection = connectionState(snapshot);
@@ -31,7 +50,12 @@ export function LiveTag({ dashboard }: { dashboard: ReadonlySignal<DashboardSnap
   });
   const state = useComputed(() => tag.value.state);
   const label = useComputed(() => tag.value.label);
-  return <StatusTag state={state}>{label}</StatusTag>;
+  return (
+    <>
+      <StatusTag state={state}>{label}</StatusTag>
+      {car.value && <StatusTag state="off">{car}</StatusTag>}
+    </>
+  );
 }
 
 export function StatusTags({ statuses, class: className }: { statuses: Status[]; class?: string }) {

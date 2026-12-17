@@ -4,7 +4,7 @@ import type { ComponentChildren } from 'preact';
 import { useRef } from 'preact/hooks';
 import { useFuelSettings } from '@/services/fuel-settings.service';
 import { cn } from '@/utilities/cn';
-import { pitIn, UNKNOWN, type Tone } from './driver-view.utils';
+import { hasTelemetry, NO_TELEMETRY, pitIn, UNKNOWN, type Tone } from './driver-view.utils';
 import {
   estimateLine,
   finishLine,
@@ -71,7 +71,13 @@ export function PitPlan({ race, strategy, class: className }: PitPlanProps) {
       editing.value = false;
     });
 
-  const state = useComputed(() => (!race.value?.hero ? 'no-car' : !strategy.value ? 'no-strategy' : 'ready'));
+  const state = useComputed(() => {
+    const hero = race.value?.hero;
+    if (!hero) return 'no-car';
+    // Another car than the player's has no fuel data to plan with (Docs/Specs/live-views.md §4).
+    if (!hasTelemetry(hero)) return 'no-telemetry';
+    return strategy.value ? 'ready' : 'no-strategy';
+  });
   const rec = useComputed(() => strategy.value?.pit.recommendation ?? null);
   const pit = useComputed(() => pitIn(strategy.value));
   const pitValue = useComputed(() => pit.value.value);
@@ -110,6 +116,13 @@ export function PitPlan({ race, strategy, class: className }: PitPlanProps) {
     return (
       <Shell class={className}>
         <Muted>No car to plan for.</Muted>
+      </Shell>
+    );
+  }
+  if (state.value === 'no-telemetry') {
+    return (
+      <Shell class={className}>
+        <Muted>No pit plan: {NO_TELEMETRY.toLowerCase()}.</Muted>
       </Shell>
     );
   }

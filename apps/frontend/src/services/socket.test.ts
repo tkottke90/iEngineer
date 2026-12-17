@@ -220,6 +220,98 @@ describe('SocketClient', () => {
     expect(client.status).toBe('open');
   });
 
+  it('keeps a parked channel subscribed', () => {
+    const client = new SocketClient(deps);
+    client.subscribe('dashboard', () => {}, () => {});
+    latest().open();
+
+    latest().receive({ type: 'system:error:not_bound', details: { channel: 'dashboard' } });
+
+    expect(latest().sent).toEqual([{ type: 'dashboard:subscribe' }]);
+  });
+
+  it('hands a reset to the channel listeners like a reply', () => {
+    const client = new SocketClient(deps);
+    const listener = vi.fn();
+    client.subscribe('race', listener);
+    latest().open();
+
+    latest().receive({ type: 'race:reset', details: { hero: null } });
+
+    expect(listener).toHaveBeenCalledWith({ hero: null });
+  });
+
+  describe('live scope', () => {
+    const SCOPE = { sessionKey: '77:0', carIdx: 3, isAdmin: true };
+
+    it('starts with no scope', () => {
+      expect(new SocketClient(deps).scope.value).toBe(null);
+    });
+
+    it('takes the scope the server pushes', () => {
+      const client = new SocketClient(deps);
+      client.subscribe('race', () => {});
+      latest().open();
+
+      latest().receive({ type: 'live:scope', details: { scope: SCOPE } });
+
+      expect(client.scope.value).toEqual(SCOPE);
+    });
+
+    it('takes a parked scope as null', () => {
+      const client = new SocketClient(deps);
+      client.subscribe('race', () => {});
+      latest().open();
+      latest().receive({ type: 'live:scope', details: { scope: SCOPE } });
+
+      latest().receive({ type: 'live:scope', details: { scope: null } });
+
+      expect(client.scope.value).toBe(null);
+    });
+
+    it('sends a car pick', () => {
+      const client = new SocketClient(deps);
+      client.subscribe('race', () => {});
+      latest().open();
+
+      client.select(5);
+
+      expect(latest().sent).toContainEqual({ type: 'live:select', details: { carIdx: 5 } });
+    });
+
+    it('sends the pick again after a reconnect, once the server answers a subscribe', () => {
+      const client = new SocketClient(deps);
+      client.subscribe('race', () => {});
+      latest().open();
+      latest().receive({ type: 'live:scope', details: { scope: SCOPE } });
+      client.select(5);
+      latest().drop();
+      vi.advanceTimersByTime(1_000);
+      latest().open();
+      expect(latest().sent).toEqual([{ type: 'race:subscribe' }]);
+
+      latest().receive({ type: 'race:subscribe:reply', details: {} });
+
+      expect(latest().sent).toEqual([{ type: 'race:subscribe' }, { type: 'live:select', details: { carIdx: 5 } }]);
+    });
+
+    it('forgets the pick when the session changes', () => {
+      const client = new SocketClient(deps);
+      client.subscribe('race', () => {});
+      latest().open();
+      latest().receive({ type: 'live:scope', details: { scope: SCOPE } });
+      client.select(5);
+      latest().receive({ type: 'live:scope', details: { scope: { ...SCOPE, sessionKey: '78:0' } } });
+      latest().drop();
+      vi.advanceTimersByTime(1_000);
+      latest().open();
+
+      latest().receive({ type: 'race:subscribe:reply', details: {} });
+
+      expect(latest().sent).toEqual([{ type: 'race:subscribe' }]);
+    });
+  });
+
   it('ignores a not-bound reply that names no channel', () => {
     const client = new SocketClient(deps);
     const refused = vi.fn();

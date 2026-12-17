@@ -7,8 +7,6 @@ import { ApiError, apiFetch, NotBoundError, UnauthorizedError } from './api';
 import { socket as defaultSocket, type SocketClient } from './socket';
 
 const POLL_MS = 1000;
-/** How often a user not bound to the live session checks again, so they recover without a reload once bound. */
-const NOT_BOUND_POLL_MS = 10_000;
 /** Every channel sends at least once a second; this much silence on an open socket means it is dead. */
 const WATCHDOG_MS = 3000;
 
@@ -27,8 +25,6 @@ export interface LiveFeedOptions<T> {
   fetcher: (signal: AbortSignal) => Promise<T>;
   socket?: Pick<SocketClient, 'status' | 'subscribe' | 'onStatus'>;
   intervalMs?: number;
-  /** The poll interval while the user is not bound to the live session. */
-  notBoundMs?: number;
   watchdogMs?: number;
   state?: LiveState<T>;
 }
@@ -43,13 +39,15 @@ export interface LiveFeed<T> {
  * A value the server pushes on a channel, kept while anything uses it. The socket is the source; while it is not
  * open, the REST read is polled instead (one request at a time, `intervalMs` after the last answer). A poll that comes
  * back unauthorized stops polling: the browser is off to sign in, or sign-in failed.
+ *
+ * A user with no view of the live session is parked (Docs/Specs/live-views.md): the feed shows `NotBoundError` and
+ * stays on the channel, and the server's `:reset` brings it back once the user has a view.
  */
 export function createLiveFeed<T>({
   channel,
   fetcher,
   socket = defaultSocket,
   intervalMs = POLL_MS,
-  notBoundMs = NOT_BOUND_POLL_MS,
   watchdogMs = WATCHDOG_MS,
   state = new LiveState<T>(),
 }: LiveFeedOptions<T>): LiveFeed<T> {
@@ -60,28 +58,19 @@ export function createLiveFeed<T>({
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
   let inFlight: AbortController | undefined;
   let watchdog: ReturnType<typeof setTimeout> | undefined;
-  // Not bound to the live session (Docs/Specs/session-bindings.md §5): off the socket, polling slowly until a poll
-  // succeeds, then back on the socket.
-  let notBound = false;
+  // Parked: a quiet channel is expected, so the watchdog is off until the server sends this view.
+  let parked = false;
   let leaveChannel: (() => void) | undefined;
 
   async function poll() {
     const controller = new AbortController();
     inFlight = controller;
     try {
-      const value = await fetcher(controller.signal);
-      state.update(value);
-      if (notBound) {
-        notBound = false;
-        polling = false;
-        joinChannel();
-        follow();
-        return;
-      }
+      state.update(await fetcher(controller.signal));
     } catch (error) {
       if (controller.signal.aborted) return;
       if (error instanceof ApiError && error.status === 404 && !(error instanceof UnauthorizedError)) {
-        refuse();
+        state.fail(new NotBoundError());
       } else {
         state.fail(error instanceof Error ? error : new Error(String(error)));
       }
@@ -90,7 +79,7 @@ export function createLiveFeed<T>({
         return;
       }
     }
-    if (!controller.signal.aborted && polling) pollTimer = setTimeout(poll, notBound ? notBoundMs : intervalMs);
+    if (!controller.signal.aborted && polling) pollTimer = setTimeout(poll, intervalMs);
   }
 
   function startPolling() {
@@ -110,25 +99,17 @@ export function createLiveFeed<T>({
     watchdog = setTimeout(() => state.fail(new Error(`No ${channel} updates from the server`)), watchdogMs);
   }
 
-  /** The server refused this user the live session: leave the channel and check back slowly. */
-  function refuse() {
-    state.fail(new NotBoundError());
-    if (notBound) return;
-    notBound = true;
+  /** The server parked this feed: no view of the live session for this user. Stay on the channel and wait. */
+  function park() {
+    parked = true;
     clearTimeout(watchdog);
-    leaveChannel?.();
-    leaveChannel = undefined;
-    if (!polling) {
-      polling = true;
-      pollTimer = setTimeout(poll, notBoundMs);
-    }
+    state.fail(new NotBoundError());
   }
 
   function follow() {
-    if (notBound) return;
     if (socket.status === 'open') {
       stopPolling();
-      armWatchdog();
+      if (!parked) armWatchdog();
     } else {
       clearTimeout(watchdog);
       startPolling();
@@ -139,10 +120,11 @@ export function createLiveFeed<T>({
     leaveChannel = socket.subscribe(
       channel,
       (details) => {
+        parked = false;
         state.update(details as T);
         armWatchdog();
       },
-      () => refuse(),
+      park,
     );
   }
 
@@ -157,7 +139,7 @@ export function createLiveFeed<T>({
       offStatus();
       stopPolling();
       clearTimeout(watchdog);
-      notBound = false;
+      parked = false;
     };
   }
 
@@ -210,47 +192,30 @@ function isEvent(details: unknown): details is RaceEvent {
 
 /**
  * The race event log, fed by the `events` channel while anything uses it. No polling and no watchdog: a quiet channel
- * is normal, and on reconnect the subscribe reply refills the log.
+ * is normal. On reconnect the subscribe reply refills the log, and when the user's view changes, the `:reset` does.
+ * A parked user stays on the channel.
  */
 export function createEventFeed({
   socket = defaultSocket,
   log = new EventLog(),
-  notBoundMs = NOT_BOUND_POLL_MS,
-}: { socket?: Pick<SocketClient, 'subscribe'>; log?: EventLog; notBoundMs?: number } = {}): EventFeed {
+}: { socket?: Pick<SocketClient, 'subscribe'>; log?: EventLog } = {}): EventFeed {
   let users = 0;
   let leave: (() => void) | undefined;
-  let retry: ReturnType<typeof setTimeout> | undefined;
-
-  function join() {
-    leave = socket.subscribe(
-      'events',
-      (details) => {
-        if (isReply(details)) log.load(details.sessionId, details.events);
-        else if (isEvent(details)) log.add(details);
-      },
-      // Not bound to the live session: leave, and ask again later in case the user has been bound since.
-      () => {
-        leave?.();
-        leave = undefined;
-        retry = setTimeout(() => {
-          retry = undefined;
-          if (users > 0) join();
-        }, notBoundMs);
-      },
-    );
-  }
 
   return {
     log,
     acquire() {
-      if (users++ === 0) join();
+      if (users++ === 0) {
+        leave = socket.subscribe('events', (details) => {
+          if (isReply(details)) log.load(details.sessionId, details.events);
+          else if (isEvent(details)) log.add(details);
+        });
+      }
       let released = false;
       return () => {
         if (released) return;
         released = true;
         if (--users === 0) {
-          clearTimeout(retry);
-          retry = undefined;
           leave?.();
           leave = undefined;
         }

@@ -1,3 +1,4 @@
+import type { LiveScope } from '@iracing-engineer/types';
 import type { ConfigManager } from '@tkottke90/config-manager';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import type { Redis } from 'ioredis';
@@ -16,11 +17,6 @@ export const SESSION_GRACE_MS = 5_000;
 export interface LiveSessionInfo {
   sessionKey: string;
   playerCar: number | null;
-}
-
-/** What `live:scope` tells the browser. */
-export interface LiveScope extends View {
-  isAdmin: boolean;
 }
 
 export interface LiveViewersDeps {
@@ -97,6 +93,8 @@ export class LiveViewers {
         entry = { user, feeds: new Set(), scope, pick: null };
         this.#entries.set(ws, entry);
         ws.once('close', () => this.drop(ws));
+        // The browser learns its first view (or that it is parked) before the subscribe reply.
+        this.sendScope(ws, entry);
       }
     }
     entry.feeds.add(feed);
@@ -228,8 +226,7 @@ export class LiveViewers {
     }
     entry.scope = next;
 
-    const scope: LiveScope | null = next ? { ...next, isAdmin: isAdmin(entry.user, this.deps.config) } : null;
-    this.send(ws, { type: 'live:scope', details: { scope } });
+    this.sendScope(ws, entry);
     for (const feed of entry.feeds) {
       if (!next) {
         this.send(ws, notBound(feed));
@@ -246,6 +243,13 @@ export class LiveViewers {
         });
       }
     }
+  }
+
+  private sendScope(ws: WebSocket, entry: Entry): void {
+    const scope: LiveScope | null = entry.scope
+      ? { ...entry.scope, isAdmin: isAdmin(entry.user, this.deps.config) }
+      : null;
+    this.send(ws, { type: 'live:scope', details: { scope } });
   }
 
   private send(ws: WebSocket, event: WebsocketEvent): void {

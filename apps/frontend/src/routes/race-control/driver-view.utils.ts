@@ -81,6 +81,17 @@ export function pitIn(strategy: StrategySnapshot | null): PitIn {
   return { value: String(whole), unit: whole === 1 ? 'lap' : 'laps', tone: whole <= LOW_FUEL_LAPS ? 'bad' : null };
 }
 
+/** The message where a car without telemetry would show fuel or inputs (Docs/Specs/live-views.md §4). */
+export const NO_TELEMETRY = 'No telemetry from this car';
+
+/**
+ * Whether the car has car data: only the player car's client streams fuel and inputs. Another car's hero is its field
+ * entry with those null.
+ */
+export function hasTelemetry(hero: HeroState): boolean {
+  return hero.fuelLevel !== null || hero.throttle !== null || hero.brake !== null;
+}
+
 export function gearLabel(gear: number | null): string {
   if (gear === null) return UNKNOWN;
   if (gear < 0) return 'R';

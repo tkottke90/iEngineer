@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { samples } from './samples';
 import type { DashboardSnapshot } from '@/models/live-state.model';
 import { NotBoundError, UnauthorizedError } from '@/services/api';
-import { connectionState, dashboardStatuses, liveState, statusSummary, type TagState } from './status';
+import { connectionState, dashboardStatuses, liveState, statusSummary, viewedCarLabel, type TagState } from './status';
 
 type Overrides = {
   connection?: Partial<DashboardDTO['connection']>;
@@ -129,3 +129,37 @@ describe('connectionState', () => {
     });
   });
 });
+
+describe('viewedCarLabel', () => {
+  const dto: DashboardDTO = {
+    ...samples.live,
+    session: { ...samples.live.session!, playerCarIdx: 7 },
+    camera: {
+      ...samples.live.camera,
+      cars: [{ carIdx: 12, carNumber: '12', driverName: 'Hansen', position: 1, isPlayer: false }],
+    },
+  };
+  const scope = (carIdx: number | null) => ({ sessionKey: dto.session!.key, carIdx, isAdmin: false });
+
+  it('names another car by its number', () => {
+    expect(viewedCarLabel(scope(12), dto)).toBe('Car #12');
+  });
+
+  it('falls back to the car index when the car has no entry', () => {
+    expect(viewedCarLabel(scope(40), dto)).toBe('Car 40');
+  });
+
+  it('says nothing for the player car', () => {
+    expect(viewedCarLabel(scope(7), dto)).toBe(null);
+  });
+
+  it('says nothing for the field view', () => {
+    expect(viewedCarLabel(scope(null), dto)).toBe(null);
+  });
+
+  it('says nothing while parked or before a snapshot', () => {
+    expect(viewedCarLabel(null, dto)).toBe(null);
+    expect(viewedCarLabel(scope(12), null)).toBe(null);
+  });
+});
+
