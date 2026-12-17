@@ -1,10 +1,14 @@
 import { expect } from 'chai';
-import { assert, match, restore, useFakeTimers, type SinonFakeTimers } from 'sinon';
+import { assert, match, restore, useFakeTimers, type SinonFakeTimers, type SinonStub } from 'sinon';
+import type { SessionState, StrategySnapshot } from '@iracing-engineer/types';
 import { TestTypes } from '../test/helpers/test-types.js';
 import { createDashboardApp, type DashboardApp } from '../test/helpers/dashboard-app.js';
 import { currentDashboard, setupDashboard, type DashboardFeed } from './dashboard.js';
 
 const NOW = 1_797_098_400_000;
+const PLAYER = { sessionKey: '77:0', carIdx: 3 };
+const RIVAL = { sessionKey: '77:0', carIdx: 5 };
+const STRATEGY = { fuel: {} } as unknown as StrategySnapshot;
 
 describe('currentDashboard', () => {
   afterEach(() => {
@@ -15,7 +19,7 @@ describe('currentDashboard', () => {
     const { app } = createDashboardApp();
     app.telemetry.setConnection(true, NOW - 1_000);
 
-    const d = currentDashboard(app, NOW);
+    const d = currentDashboard(app, PLAYER, NOW);
 
     expect(d).to.deep.include({ generatedAt: NOW, strategy: null });
     expect(d.connection).to.include({ redis: true, iracing: true });
@@ -24,9 +28,42 @@ describe('currentDashboard', () => {
   it(`should ask the strategy for its snapshot at the same time ${TestTypes.ORCHESTRATION}`, () => {
     const { app } = createDashboardApp();
 
-    currentDashboard(app, NOW);
+    currentDashboard(app, PLAYER, NOW);
 
     assert.calledOnceWithExactly(app.pipeline.strategy.snapshot as never, NOW);
+  });
+
+  it(`should keep the strategy for a view of the player car ${TestTypes.ORCHESTRATION}`, () => {
+    const { app } = createDashboardApp();
+    (app.pipeline.strategy.snapshot as never as { returns: (v: unknown) => void }).returns(STRATEGY);
+    app.race.setSession({ playerCarIdx: 3 } as SessionState);
+
+    expect(currentDashboard(app, PLAYER, NOW).strategy).to.equal(STRATEGY);
+  });
+
+  it(`should drop the strategy for a view of another car ${TestTypes.ORCHESTRATION}`, () => {
+    const { app } = createDashboardApp();
+    (app.pipeline.strategy.snapshot as never as { returns: (v: unknown) => void }).returns(STRATEGY);
+    app.race.setSession({ playerCarIdx: 3 } as SessionState);
+
+    expect(currentDashboard(app, RIVAL, NOW).strategy).to.equal(null);
+  });
+  it(`should list only the viewed car's clients and their last command ${TestTypes.ORCHESTRATION}`, () => {
+    const { app } = createDashboardApp();
+    const stubbed = app as unknown as {
+      camera: { getPresences: SinonStub; lastCommandOf: SinonStub };
+      sessionMembership: { clientsIn: SinonStub };
+    };
+    stubbed.camera.getPresences.returns([
+      { clientId: 'c1', platform: 'windows', cameraSupported: true, cameraEnabled: true },
+      { clientId: 'c2', platform: 'windows', cameraSupported: true, cameraEnabled: true },
+    ]);
+    stubbed.sessionMembership.clientsIn.withArgs(5).returns(['c2']);
+
+    const d = currentDashboard(app, RIVAL, NOW);
+
+    expect(d.connection.clients.map((c) => c.clientId)).to.deep.equal(['c2']);
+    assert.calledOnceWithExactly(stubbed.camera.lastCommandOf, ['c2']);
   });
 });
 
@@ -51,32 +88,44 @@ describe('setupDashboard', () => {
     expect(fixture.app.dashboard).to.equal(feed);
   });
 
-  it(`should publish nothing while nobody is subscribed ${TestTypes.ORCHESTRATION}`, () => {
+  it(`should publish nothing while no view has a subscriber ${TestTypes.ORCHESTRATION}`, () => {
     fixture.emitChange('lap');
 
     assert.notCalled(fixture.channels.publish);
   });
 
-  it(`should not build a snapshot while nobody is subscribed ${TestTypes.ORCHESTRATION}`, () => {
+  it(`should not build a snapshot while no view has a subscriber ${TestTypes.ORCHESTRATION}`, () => {
     fixture.emitChange('lap');
 
     assert.notCalled(fixture.app.pipeline.strategy.snapshot as never);
   });
 
-  it(`should publish dashboard:update to the dashboard channel on a pipeline change ${TestTypes.ORCHESTRATION}`, () => {
-    fixture.channels.subscriberCount.withArgs('dashboard').returns(1);
+  it(`should publish dashboard:update to each view's room on a pipeline change ${TestTypes.ORCHESTRATION}`, () => {
+    fixture.liveViewers.activeViews.withArgs('dashboard').returns([PLAYER, RIVAL]);
 
     fixture.emitChange('lap');
 
-    assert.calledOnceWithExactly(
+    assert.calledTwice(fixture.channels.publish);
+    assert.calledWith(
       fixture.channels.publish,
-      'dashboard',
+      'dashboard:77:0:3',
       match({ type: 'dashboard:update', details: match({ generatedAt: NOW }) }),
     );
+    assert.calledWith(fixture.channels.publish, 'dashboard:77:0:5', match({ type: 'dashboard:update' }));
+  });
+
+  it(`should log a view that fails to build and still publish the others ${TestTypes.ORCHESTRATION}`, () => {
+    fixture.liveViewers.activeViews.returns([PLAYER, RIVAL]);
+    fixture.channels.publish.onFirstCall().throws(new Error('boom'));
+
+    fixture.emitChange('lap');
+
+    assert.calledTwice(fixture.channels.publish);
+    assert.calledOnce(fixture.logger.warn);
   });
 
   it(`should publish at once on a camera change ${TestTypes.ORCHESTRATION}`, () => {
-    fixture.channels.subscriberCount.returns(1);
+    fixture.liveViewers.activeViews.returns([PLAYER]);
 
     feed.notify('camera');
 
@@ -84,7 +133,7 @@ describe('setupDashboard', () => {
   });
 
   it(`should coalesce live changes to one push per 200 ms ${TestTypes.ORCHESTRATION}`, () => {
-    fixture.channels.subscriberCount.returns(1);
+    fixture.liveViewers.activeViews.returns([PLAYER]);
     feed.notify('lap');
     fixture.channels.publish.resetHistory();
 
@@ -98,7 +147,7 @@ describe('setupDashboard', () => {
   });
 
   it(`should push a heartbeat when nothing changes for a second ${TestTypes.ORCHESTRATION}`, () => {
-    fixture.channels.subscriberCount.returns(1);
+    fixture.liveViewers.activeViews.returns([PLAYER]);
 
     clock.tick(1_000);
 
@@ -106,7 +155,7 @@ describe('setupDashboard', () => {
   });
 
   it(`should stop the heartbeat when stopped ${TestTypes.ORCHESTRATION}`, () => {
-    fixture.channels.subscriberCount.returns(1);
+    fixture.liveViewers.activeViews.returns([PLAYER]);
 
     feed.stop();
     clock.tick(5_000);

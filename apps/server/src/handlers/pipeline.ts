@@ -1,4 +1,7 @@
 import { Router, type RequestHandler } from 'express';
+import { requirePlayerView, viewOf } from '../live-viewers.js';
+import { currentRace } from '../race.js';
+import { recentEvents } from '../race-events.js';
 
 /** How many of the newest race events `/events/recent` returns, as the hub's route did. */
 const RECENT_EVENTS = 20;
@@ -8,9 +11,9 @@ export const getStrategy: RequestHandler = (req, res) => {
   res.json(req.app.pipeline.strategy.snapshot());
 };
 
-/** The field-wide race state, from memory (the Redis snapshot is written for outside readers). */
+/** The caller's view of the race state, from memory (the Redis snapshot is written for outside readers). */
 export const getRaceState: RequestHandler = (req, res) => {
-  res.json(req.app.race.getSnapshot());
+  res.json(currentRace(req.app, viewOf(res)));
 };
 
 /**
@@ -27,27 +30,24 @@ export const getTireModel: RequestHandler = (req, res) => {
   res.json(req.app.pipeline.tireModel.getSnapshot());
 };
 
-/** The newest race events of the current session, newest first; empty without a session. */
+/** The newest race events of the current session the caller's view may see, newest first; empty without a session. */
 export const getRecentEvents: RequestHandler = async (req, res) => {
-  const sessionId = req.app.race.getSnapshot().session?.sessionId;
-  if (!sessionId) return void res.json([]);
-
-  res.json(await req.app.raceEvents.recent(sessionId, RECENT_EVENTS));
+  res.json((await recentEvents(req.app, viewOf(res), RECENT_EVENTS)).events);
 };
 
 export interface PipelineRouterDeps {
   requireUser: RequestHandler;
-  /** Only callers who may watch the live session (Docs/Specs/session-bindings.md §5); others get 404. */
+  /** Only callers with a view of the live session (Docs/Specs/live-views.md); others get 404. */
   requireLive: RequestHandler;
 }
 
-/** The live session's analysis: signed-in users who may watch it. */
+/** The live session's analysis: signed-in users with a view of it; the player car's data only to its view. */
 export function createPipelineRouter({ requireUser, requireLive }: PipelineRouterDeps): Router {
   const router = Router();
-  router.get('/strategy', requireUser, requireLive, getStrategy);
+  router.get('/strategy', requireUser, requireLive, requirePlayerView, getStrategy);
   router.get('/race-state', requireUser, requireLive, getRaceState);
-  router.get('/fuel-model', requireUser, requireLive, getFuelModel);
-  router.get('/tire-model', requireUser, requireLive, getTireModel);
+  router.get('/fuel-model', requireUser, requireLive, requirePlayerView, getFuelModel);
+  router.get('/tire-model', requireUser, requireLive, requirePlayerView, getTireModel);
   router.get('/events/recent', requireUser, requireLive, getRecentEvents);
   return router;
 }

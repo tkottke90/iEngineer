@@ -1,22 +1,55 @@
+import type { Application } from 'express';
+import type { WebSocket } from 'ws';
+import type { CameraActionResult } from '@iracing-engineer/types';
 import { treeifyError, z } from 'zod';
 import { WebSocketRouter } from '../entities/websocket-server.js';
-import type { CameraService } from '../entities/camera-service.js';
 
 /** The request rides in `details`; `CameraService` validates its fields so a bad one is an `invalid` outcome. */
 const CameraSetDetailsSchema = z.record(z.string(), z.unknown());
 
-/** What every dashboard shows: the connected clients and the last command's outcome. */
-export function cameraStatus(camera: CameraService) {
-  return { presences: camera.getPresences(), lastCommand: camera.getLastCommand() };
+/** The clients in the car the socket views; none while it is parked or on no live feed. */
+function clientsOf(app: Application, ws: WebSocket): string[] {
+  const view = app.liveViewers.viewOf(ws);
+  return view ? app.sessionMembership.clientsIn(view.carIdx) : [];
 }
 
-export function createCameraEvents(camera: CameraService): WebSocketRouter {
+/** What a socket's camera panel shows: its car's connected clients and their last command. */
+export function cameraStatus(app: Application, ws: WebSocket) {
+  const clients = clientsOf(app, ws);
+  return {
+    presences: app.camera.getPresences().filter((p) => clients.includes(p.clientId)),
+    lastCommand: app.camera.lastCommandOf(clients)
+  };
+}
+
+/** A request refused before it reached the camera service; `request()` resolves only on `camera:set:reply`. */
+function refused(details: Record<string, unknown>, reason: string): CameraActionResult {
+  const target = details.targetClientId;
+  return {
+    id: null,
+    targetClientId: typeof target === 'string' && target !== '' ? target : null,
+    outcome: 'invalid',
+    reason,
+    carNumber: String(details.carNumber ?? ''),
+    group: Number(details.group ?? 0),
+    camera: Number(details.camera ?? 0),
+    at: Date.now()
+  };
+}
+
+/**
+ * `camera:current` and `camera:set`, scoped to the car the socket views (Docs/Specs/live-views.md §3): a user sees and
+ * commands only the clients in their own car; an admin reaches any car through the car picker.
+ */
+export function createCameraEvents(app: Application): WebSocketRouter {
   const router = new WebSocketRouter();
 
-  router.use('current', () => ({ details: cameraStatus(camera) }));
+  router.use('current', function () {
+    return { details: cameraStatus(app, this) };
+  });
 
   // Moving a driver's view is an action on someone else's screen, so it needs a signed-in user.
-  router.use('set', async (req) => {
+  router.use('set', async function (req) {
     if (!(await req.user())) {
       return { type: 'system:error:unauthorized', message: 'Sign in to switch cameras' };
     }
@@ -30,7 +63,10 @@ export function createCameraEvents(camera: CameraService): WebSocketRouter {
       };
     }
 
-    return { details: { ...(await camera.switchCamera(details.data)) } };
+    if (!app.liveViewers.viewOf(this)) {
+      return { details: { ...refused(details.data, 'No live session for you') } };
+    }
+    return { details: { ...(await app.camera.switchCamera(details.data, clientsOf(app, this))) } };
   });
 
   return router;

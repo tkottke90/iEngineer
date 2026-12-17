@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { AuthRouter } from '../../handlers/auth.js';
 import { createPipelineRouter } from '../../handlers/pipeline.js';
 import { createDashboardRouter } from '../../handlers/dashboard.js';
-import { createRequireLive } from '../../entities/live-gate.js';
+import { createRequireLive } from '../../live-viewers.js';
 import { createMetricsRouter } from '../../handlers/metrics.js';
 import { createExplorerRouter } from '../../handlers/explorer.js';
 import { createSessionsRouter } from '../../handlers/sessions.js';

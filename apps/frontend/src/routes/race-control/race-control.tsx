@@ -6,7 +6,9 @@ import { AppLayout } from '@/components/layout/app-layout';
 import { LiveTag } from '@/components/layout/status-tags';
 import { isUserInCar, RaceControlView, type RaceControlViewName } from '@/models/race-control-view.model';
 import { useDashboard, useRaceState } from '@/services/race-control.service';
+import { socket } from '@/services/socket';
 import { useCurrentUser } from '@/services/user.service';
+import { CarPicker } from './car-picker';
 import { CameraDrawer } from './camera-drawer';
 import { DriverView } from './driver-view';
 import { SpotterView } from './spotter-view';
@@ -117,6 +119,7 @@ export function RaceControl() {
           <span class="font-normal tracking-normal normal-case">· Needs your iRacing ID</span>
         )}
       </label>
+      <CarPicker race={raceData} scope={socket.scope} onSelect={(carIdx) => socket.select(carIdx)} />
       <span class="ml-auto flex items-center gap-4">
         {view === 'spotter' && (
           <button

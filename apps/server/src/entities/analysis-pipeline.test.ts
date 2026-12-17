@@ -708,6 +708,44 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       assert.calledOnceWithExactly(membership.onSessionEnded, '4242:0');
     });
 
+    it(`should tell transition listeners after the membership caught up ${TestTypes.ORCHESTRATION}`, async () => {
+      const order: string[] = [];
+      const membership = {
+        onSessionStarted: stub().callsFake(async () => void order.push('membership')),
+        onSessionEnded: stub().resolves(),
+        onOccupancy: stub().resolves(),
+      };
+      pipeline = build(checkpoints, { membership });
+      pipeline.onTransition((t) => order.push(`transition ${t.started}`));
+
+      await pipeline.sessionEvent(sessionEvent());
+      await new Promise((r) => setImmediate(r));
+
+      expect(order).to.deep.equal(['membership', 'transition 4242:0']);
+    });
+
+    it(`should tell transition listeners when a session ends ${TestTypes.ORCHESTRATION}`, async () => {
+      const transitions: unknown[] = [];
+      pipeline.onTransition((t) => transitions.push(t.ended));
+      await pipeline.sessionEvent(sessionEvent());
+
+      await pipeline.sessionEvent(JSON.stringify({ active: false, ts: 5 }));
+      await new Promise((r) => setImmediate(r));
+
+      expect(transitions).to.include('4242:0');
+    });
+
+    it(`should log a failing transition listener ${TestTypes.ORCHESTRATION}`, async () => {
+      pipeline.onTransition(() => {
+        throw new Error('boom');
+      });
+
+      await pipeline.sessionEvent(sessionEvent());
+      await new Promise((r) => setImmediate(r));
+
+      assert.calledWith(logger.warn as never, 'A session transition listener failed');
+    });
+
     it(`should set the tank capacity from an active event ${TestTypes.ORCHESTRATION}`, async () => {
       await pipeline.sessionEvent(sessionEvent({ fuel_max_ltr: 55, max_fuel_pct: 1 }));
 

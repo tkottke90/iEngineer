@@ -1,4 +1,4 @@
-import type { DashboardDTO } from '@iracing-engineer/types';
+import type { DashboardDTO, LiveScope } from '@iracing-engineer/types';
 import type { DashboardSnapshot } from '@/models/live-state.model';
 import { NotBoundError, UnauthorizedError } from '@/services/api';
 
@@ -52,3 +52,15 @@ export function connectionState(snapshot: DashboardSnapshot): { state: TagState;
   if (snapshot.error instanceof NotBoundError) return { state: 'off', label: 'No session' };
   return { state: 'alert', label: 'Offline' };
 }
+
+/**
+ * `Car #<number>` while the page shows a car other than the player's, the one with telemetry (Docs/Specs/live-views.md
+ * §4); null for the player car, no car, or no snapshot.
+ */
+export function viewedCarLabel(scope: LiveScope | null, dto: DashboardDTO | null): string | null {
+  if (!scope || scope.carIdx === null || !dto?.session) return null;
+  if (scope.carIdx === dto.session.playerCarIdx) return null;
+  const car = dto.camera.cars.find((c) => c.carIdx === scope.carIdx);
+  return car ? `Car #${car.carNumber}` : `Car ${scope.carIdx}`;
+}
+

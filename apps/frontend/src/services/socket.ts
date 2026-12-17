@@ -1,4 +1,5 @@
 import { signal, type ReadonlySignal } from '@preact/signals';
+import type { LiveScope } from '@iracing-engineer/types';
 import { loginFailed, LOGIN_URL } from './api';
 
 export type SocketStatus = 'connecting' | 'open' | 'closed';
@@ -22,7 +23,10 @@ export interface SocketDeps {
 }
 
 type Listener = (details: unknown) => void;
-/** Told when the server refuses the channel to this user (`system:error:not_bound`). */
+/**
+ * Told when the server parks the channel (`system:error:not_bound`): this user has no view of the live session. The
+ * listener stays subscribed; once the user has a view, the channel's `:reset` arrives.
+ */
 type Refusal = (message: string) => void;
 
 interface Pending {
@@ -59,6 +63,11 @@ export class SocketClient {
   readonly #refusals = new Map<Listener, Refusal>();
   readonly #statusListeners = new Set<(status: SocketStatus) => void>();
   readonly #pending = new Map<string, Pending>();
+  readonly #scope = signal<LiveScope | null>(null);
+  /** An admin's picked car, sent again after a reconnect. */
+  #selected: number | null = null;
+  /** Re-send the pick with the first subscribe reply after a reconnect, once the server knows the socket. */
+  #reselect = false;
 
   constructor(private readonly deps: SocketDeps = browser) {}
 
@@ -71,14 +80,25 @@ export class SocketClient {
     return this.#status;
   }
 
+  /** This socket's view of the live session (`live:scope`, Docs/Specs/live-views.md); null while parked. */
+  get scope(): ReadonlySignal<LiveScope | null> {
+    return this.#scope;
+  }
+
+  /** An admin picks the car the live feeds show; kept and sent again after a reconnect. */
+  select(carIdx: number): void {
+    this.#selected = carIdx;
+    this.#send({ type: 'live:select', details: { carIdx } });
+  }
+
   onStatus(listener: (status: SocketStatus) => void): () => void {
     this.#statusListeners.add(listener);
     return () => this.#statusListeners.delete(listener);
   }
 
   /**
-   * Listens to a channel's subscribe reply and its pushes (`:update`, `:new`); returns the unsubscribe. `onRefused` is
-   * told when the server refuses the channel to this user; the listener should then unsubscribe.
+   * Listens to a channel's subscribe reply and its pushes (`:update`, `:new`, `:reset`); returns the unsubscribe.
+   * `onRefused` is told when the server parks the channel for this user.
    */
   subscribe(channel: string, listener: Listener, onRefused?: Refusal): () => void {
     let listeners = this.#channels.get(channel);
@@ -146,6 +166,7 @@ export class SocketClient {
     ws.onopen = () => {
       this.#attempt = 0;
       this.#setStatus('open');
+      this.#reselect = this.#selected !== null;
       for (const channel of this.#channels.keys()) this.#send({ type: `${channel}:subscribe` });
     };
     ws.onmessage = (event) => this.#receive(event.data);
@@ -190,6 +211,7 @@ export class SocketClient {
     if (typeof type !== 'string') return;
 
     if (type === 'system:error:unauthorized') return this.#signOut();
+    if (type === 'live:scope') return this.#setScope((details as { scope?: LiveScope | null } | undefined)?.scope ?? null);
     if (type === 'system:error:not_bound') {
       const channel = (details as { channel?: unknown } | undefined)?.channel;
       const text = (message as { message?: unknown }).message;
@@ -208,10 +230,21 @@ export class SocketClient {
       return pending.resolve(details);
     }
 
-    // A channel pushes either a fresh snapshot (`update`) or one new item (`new`, e.g. a race event).
-    const match = /^(.+):(subscribe:reply|update|new)$/.exec(type);
+    // A channel pushes a fresh snapshot (`update`), one new item (`new`, e.g. a race event), or, when this socket's view
+    // changed, the snapshot of its new view (`reset`, shaped like the subscribe reply).
+    const match = /^(.+):(subscribe:reply|update|new|reset)$/.exec(type);
     if (!match) return;
+    if (match[2] === 'subscribe:reply' && this.#reselect) {
+      this.#reselect = false;
+      this.#send({ type: 'live:select', details: { carIdx: this.#selected } });
+    }
     for (const listener of this.#channels.get(match[1]) ?? []) listener(details);
+  }
+
+  #setScope(scope: LiveScope | null) {
+    // A pick names a car of the session it was made in; the server drops it with the session.
+    if (scope?.sessionKey !== this.#scope.peek()?.sessionKey) this.#selected = null;
+    this.#scope.value = scope;
   }
 
   #signOut() {

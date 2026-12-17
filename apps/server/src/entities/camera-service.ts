@@ -114,7 +114,8 @@ function ackOutcome(ack: CameraAck): CameraOutcome {
 
 export class CameraService {
   private presences = new Map<string, ClientPresence>();
-  private lastCommand: CameraActionResult | null = null;
+  /** Each client's newest command, so a view shows only its own car's (Docs/Specs/live-views.md §3). */
+  private lastCommands = new Map<string, CameraActionResult>();
   private pending = new Map<string, Pending>();
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private readonly opts: Required<Omit<CameraServiceOptions, 'sessionInfo' | 'onChange'>> &
@@ -161,8 +162,14 @@ export class CameraService {
     return [...this.presences.values()].sort((a, b) => a.clientId.localeCompare(b.clientId));
   }
 
-  getLastCommand(): CameraActionResult | null {
-    return this.lastCommand;
+  /** The newest command sent to any of these clients. */
+  lastCommandOf(clientIds: readonly string[]): CameraActionResult | null {
+    let newest: CameraActionResult | null = null;
+    for (const id of clientIds) {
+      const last = this.lastCommands.get(id);
+      if (last && (!newest || last.at >= newest.at)) newest = last;
+    }
+    return newest;
   }
 
   async refreshPresence(): Promise<ClientPresence[]> {
@@ -185,7 +192,11 @@ export class CameraService {
     return this.getPresences();
   }
 
-  async switchCamera(req: unknown): Promise<CameraActionResult> {
+  /**
+   * Sends a camera command to one of the `allowed` clients: the clients in the caller's car (Docs/Specs/live-views.md
+   * §3). A target outside them is refused, and a target may be left out while exactly one of them is connected.
+   */
+  async switchCamera(req: unknown, allowed: readonly string[]): Promise<CameraActionResult> {
     const asked = (req as Record<string, unknown> | null)?.targetClientId;
     const askedTarget = typeof asked === 'string' && asked !== '' ? asked : null;
     const base = {
@@ -201,12 +212,18 @@ export class CameraService {
       v: Omit<CameraActionResult, 'id' | 'outcome' | 'reason' | 'at'> = base,
     ) => {
       const result: CameraActionResult = { id, outcome, reason, ...v, at: Date.now() };
-      this.lastCommand = result;
-      this.opts.onChange?.();
+      // Kept per client: a request that never reached a client of the caller's car shows on no panel.
+      if (v.targetClientId && allowed.includes(v.targetClientId)) {
+        this.lastCommands.set(v.targetClientId, result);
+        this.opts.onChange?.();
+      }
       if (outcome !== 'applied') this.logger.warn('Camera command not applied', { ...result });
       return result;
     };
 
+    if (askedTarget && !allowed.includes(askedTarget)) {
+      return finish(null, 'invalid', 'Not a client in your car');
+    }
     const valid = validateRequest(req, this.opts.sessionInfo?.() ?? null);
     if (!valid.ok) return finish(null, 'invalid', valid.reason);
     let v: Omit<CameraActionResult, 'id' | 'outcome' | 'reason' | 'at'> = {
@@ -216,14 +233,14 @@ export class CameraService {
 
     let presences: ClientPresence[];
     try {
-      presences = await this.refreshPresence();
+      presences = (await this.refreshPresence()).filter((p) => allowed.includes(p.clientId));
     } catch (err) {
       return finish(null, 'not_connected', `Redis unavailable: ${String(err)}`, v);
     }
     if (presences.length === 0) {
-      return finish(null, 'not_connected', 'No racing client is connected', v);
+      return finish(null, 'not_connected', 'No racing client in your car is connected', v);
     }
-    // A single connected client needs no choosing; with several, the caller must pick.
+    // A single connected client in the car needs no choosing; with several, the caller must pick.
     if (!askedTarget && presences.length > 1) {
       return finish(
         null,
@@ -266,13 +283,13 @@ export class CameraService {
       }, this.opts.ackTimeoutMs);
       this.pending.set(command.id, { targetClientId: presence.clientId, resolve, timer });
     });
-    this.lastCommand = {
+    this.lastCommands.set(presence.clientId, {
       id: command.id,
       outcome: 'timeout',
       reason: 'pending',
       ...v,
       at: Date.now(),
-    };
+    });
 
     let receivers: number;
     try {

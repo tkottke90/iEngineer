@@ -120,6 +120,11 @@ describe('PitPlan', () => {
     expect(text()).toContain('Loss 50.0 s · measured lap 18');
   });
 
+  it('says there is no plan for a car without telemetry', () => {
+    mount({ ...RACE, hero: { ...HERO, fuelLevel: null, throttle: null, brake: null } as HeroState }, null);
+    expect(text()).toContain('No pit plan: no telemetry from this car.');
+  });
+
   it('says there is no plan without strategy data', () => {
     mount(RACE, null);
     expect(text()).toContain("No pit plan without our car's fuel data.");

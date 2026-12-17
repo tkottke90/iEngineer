@@ -78,12 +78,12 @@ For a command too malformed to read, the ack has `id: ""` and the hub ignores it
 
 ## Hub outcomes
 
-The browser action that requests a switch names a target client (optional while exactly one client is connected) and resolves to exactly one of these, always about that target:
+The browser action that requests a switch names a target client (optional while exactly one client in the caller's car is connected) and resolves to exactly one of these, always about that target:
 
 | Outcome | When |
 | --- | --- |
-| `invalid` | The hub-side validation failed. Nothing was published. |
-| `not_connected` | The target has no presence key, or none is connected. Nothing was published. |
+| `invalid` | The hub-side validation failed, the target is not a client in the caller's car (`Not a client in your car`), or the caller has no view of the live session (`No live session for you`). Nothing was published. |
+| `not_connected` | The target has no presence key, or no client in the caller's car is connected. Nothing was published. |
 | `unsupported` | Presence reports `cameraSupported: false`. Nothing was published. |
 | `disabled` | Presence reports `cameraEnabled: false`, or the client acked `rejected` with reason `disabled`. |
 | `driving` | The client acked `rejected` with reason `driving`. |
@@ -91,7 +91,17 @@ The browser action that requests a switch names a target client (optional while 
 | `timeout` | No ack with this `id` from the target arrived within 2 s. An ack for the same `id` from any other client is ignored. |
 | `applied` / `rejected` / `error` | Taken from the ack (`reason` passed through) |
 
-With several clients connected and no target given, the request is `invalid`.
+With several clients in the caller's car connected and no target given, the request is `invalid`.
+
+## Who may command a client (`apps/server`)
+
+Design: `Docs/Specs/live-views.md` §3.
+
+A browser socket sees and commands only the **clients in the car it views**: clients whose player car it is and that are in the live session (the accepted client, or one sharing its real base). A member views their own car, so they reach their own client and their team-mates' clients in that car. An admin reaches any car's clients through the car picker. A client with no known car, in the menus or in another session, is in no car.
+
+- The dashboard's camera panel and `connection.clients` list only the viewed car's clients.
+- The last command is kept per client; a panel shows the newest among its car's clients, so one car's commands never show on another's panel.
+- The client's own opt-in and refuse-while-driving setting stay the final guard.
 
 ## Platform
 

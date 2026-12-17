@@ -27,6 +27,7 @@ export const CLIENT_STALE_MS = 5_000;
  */
 export class TelemetryIngest {
   private accepted: { id: string; lastSeen: number } | null = null;
+  private readonly acceptedListeners = new Set<() => void>();
 
   constructor(
     private readonly store: TelemetryStore,
@@ -39,6 +40,12 @@ export class TelemetryIngest {
   /** The client whose entries drive the store, if any has sent. */
   acceptedClient(): string | null {
     return this.accepted?.id ?? null;
+  }
+
+  /** Told when another client becomes the accepted one: the player car may have changed. Returns the remover. */
+  onAcceptedChange(listener: () => void): () => void {
+    this.acceptedListeners.add(listener);
+    return () => this.acceptedListeners.delete(listener);
   }
 
   live = (payload: string): LiveFrame | null => {
@@ -119,10 +126,21 @@ export class TelemetryIngest {
 
     if (!current || current.id === clientId || now - current.lastSeen > CLIENT_STALE_MS) {
       this.accepted = { id: clientId, lastSeen: now };
+      if (current?.id !== clientId) this.acceptedChanged(clientId);
       return true;
     }
 
     return false;
+  }
+
+  private acceptedChanged(clientId: string): void {
+    for (const listener of this.acceptedListeners) {
+      try {
+        listener();
+      } catch (err) {
+        this.logger.warn('An accepted-client listener failed', { clientId, error: String(err) });
+      }
+    }
   }
 }
 

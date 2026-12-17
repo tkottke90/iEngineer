@@ -14,7 +14,9 @@ import {
   formatLapTime,
   formatPosition,
   gearLabel,
+  hasTelemetry,
   kph,
+  NO_TELEMETRY,
   pitIn,
   stintProgress,
   UNKNOWN,
@@ -66,13 +68,16 @@ function DriverPanels({ race, dashboard }: DriverViewProps) {
     () => race.value.status === 'error' || dashboard.value.status === 'error' || Boolean(dashboard.value.data?.telemetry.stale),
   );
 
+  // Another car than the player's has field data only (Docs/Specs/live-views.md §2).
+  const telemetry = useComputed(() => !hero.value || hasTelemetry(hero.value));
+
   return (
     <div class="flex flex-col gap-4 md:gap-6">
-      <HeroRow hero={hero} strategy={strategy} dim={dim} />
+      <HeroRow hero={hero} strategy={strategy} dim={dim} telemetry={telemetry} />
       <div class="grid grid-cols-1 gap-4 md:grid-cols-3 md:gap-6">
         <Gaps race={race} />
-        <Inputs hero={hero} />
-        <Stint hero={hero} strategy={strategy} />
+        <Inputs hero={hero} telemetry={telemetry} />
+        <Stint hero={hero} strategy={strategy} telemetry={telemetry} />
       </div>
     </div>
   );
@@ -86,7 +91,18 @@ function useHero<T>(hero: Hero, read: (h: HeroState) => T, fallback: T): Readonl
   });
 }
 
-export function HeroRow({ hero, strategy, dim }: { hero: Hero; strategy: Strategy; dim: ReadonlySignal<boolean> }) {
+export function HeroRow({
+  hero,
+  strategy,
+  dim,
+  telemetry,
+}: {
+  hero: Hero;
+  strategy: Strategy;
+  dim: ReadonlySignal<boolean>;
+  /** False for a car without telemetry: fuel says so. Defaults to true. */
+  telemetry?: ReadonlySignal<boolean>;
+}) {
   const position = useHero(hero, (h) => formatPosition(h.position), UNKNOWN);
   const classPosition = useHero(hero, (h) => `Class ${formatPosition(h.classPosition)}`, '');
   const delta = useHero(hero, (h) => formatDelta(h.lapDeltaToBest), UNKNOWN);
@@ -99,6 +115,7 @@ export function HeroRow({ hero, strategy, dim }: { hero: Hero; strategy: Strateg
   // An estimate (no in-car fuel) is labelled (Docs/Specs/pit-plan-fuel-estimate.md).
   const estimated = useComputed(() => strategy.value?.fuel.source === 'estimated');
   const perLap = useComputed(() => {
+    if (telemetry && !telemetry.value) return NO_TELEMETRY;
     const avg = strategy.value?.fuel.perLapAverage ?? null;
     return `L${estimated.value ? ' est.' : ''}${avg === null ? '' : ` · ${avg.toFixed(2)}/lap`}`;
   });
@@ -183,11 +200,18 @@ function GapRow({ side, neighbour, measured }: { side: Side; neighbour: Neighbou
   );
 }
 
-function Inputs({ hero }: { hero: Hero }) {
+function Inputs({ hero, telemetry }: { hero: Hero; telemetry: ReadonlySignal<boolean> }) {
   const gear = useHero(hero, (h) => gearLabel(h.gear), UNKNOWN);
   const speed = useHero(hero, (h) => String(kph(h.speed) ?? UNKNOWN), UNKNOWN);
   const throttle = useHero(hero, (h) => h.throttle, null);
   const brake = useHero(hero, (h) => h.brake, null);
+  if (!telemetry.value) {
+    return (
+      <Plate title="Inputs">
+        <NoTelemetry />
+      </Plate>
+    );
+  }
   return (
     <Plate title="Inputs">
       <div class="mt-3 flex items-end gap-6">
@@ -226,7 +250,7 @@ function Bar({ label, value, class: fill }: { label: string; value: ReadonlySign
   );
 }
 
-function Stint({ hero, strategy }: { hero: Hero; strategy: Strategy }) {
+function Stint({ hero, strategy, telemetry }: { hero: Hero; strategy: Strategy; telemetry: ReadonlySignal<boolean> }) {
   const progress = useComputed(() => (hero.value ? stintProgress(hero.value, strategy.value) : null));
   const title = useHero(hero, (h) => (h.stintNo === null ? 'Stint' : `Stint ${h.stintNo}`), 'Stint');
   const inCar = useElapsedSince(useHero(hero, (h) => h.stintStartedAt, null));
@@ -245,16 +269,20 @@ function Stint({ hero, strategy }: { hero: Hero; strategy: Strategy }) {
     <Plate title={title}>
       <p class="mt-3 mb-0 text-3xl leading-none font-bold tabular-nums">{inCar}</p>
       <p class="m-0 mt-1 text-xs font-semibold tracking-widest text-text-muted uppercase">In the car</p>
-      <div
-        role="meter"
-        aria-label="Stint progress"
-        aria-valuemin={0}
-        aria-valuemax={total}
-        aria-valuenow={done}
-        class="mt-4 h-3 overflow-hidden rounded-theme-sm bg-surface-alt"
-      >
-        <span class="block h-full bg-brand-500" style={width} />
-      </div>
+      {telemetry.value ? (
+        <div
+          role="meter"
+          aria-label="Stint progress"
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={done}
+          class="mt-4 h-3 overflow-hidden rounded-theme-sm bg-surface-alt"
+        >
+          <span class="block h-full bg-brand-500" style={width} />
+        </div>
+      ) : (
+        <NoTelemetry />
+      )}
       <p class="m-0 mt-2 text-sm text-text-muted">{summary}</p>
     </Plate>
   );
@@ -270,6 +298,10 @@ function useElapsedSince(start: ReadonlySignal<number | null>): ReadonlySignal<s
     return () => clearInterval(timer);
   }, [now]);
   return useComputed(() => formatElapsed(start.value === null ? null : Math.max(0, now.value - start.value)));
+}
+
+function NoTelemetry() {
+  return <p class="mt-3 mb-0 text-sm text-text-muted">{NO_TELEMETRY}</p>;
 }
 
 function Plate({ title, children }: { title: string | ReadonlySignal<string>; children: ComponentChildren }) {

@@ -55,13 +55,13 @@ Files in `apps/hub-server/public/` (`/assets/*`, `/favicon.svg`) are copied to `
   - A signed-in socket receives `dashboard:subscribe:reply` with the current snapshot in `details`, then `dashboard:update` events with a full snapshot in `details` on every publish.
   - Send `{ "type": "dashboard:unsubscribe" }` to stop.
   - An anonymous socket receives `system:error:unauthorized` and is not subscribed. With authentication unconfigured, every socket is anonymous.
-  - A signed-in user who may not watch the live session receives `{ type: 'system:error:not_bound', message: 'No live session for you', details: { channel: 'dashboard' } }` and is not subscribed. See "Who may watch the live session" below.
-- **One-off read.** `GET /api/v1/dashboard` returns the snapshot as JSON to a signed-in user who may watch the live session. Otherwise it answers 401 `{ "message": "Sign in required" }`, including when authentication is unconfigured, or 404 `{ "message": "No live session" }` for a signed-in user who may not watch.
+  - The snapshot is the socket's **view**: the live session and the viewer's car. A signed-in user with no view is parked: they receive `{ type: 'system:error:not_bound', message: 'No live session for you', details: { channel: 'dashboard' } }` and stay subscribed. See "Live views" below.
+- **One-off read.** `GET /api/v1/dashboard` returns the caller's view as JSON to a signed-in user with a view of the live session. Otherwise it answers 401 `{ "message": "Sign in required" }`, including when authentication is unconfigured, or 404 `{ "message": "No live session" }` for a signed-in user with no view.
 - **Logout.** Logging out (`/api/v1/auth/logout`) closes every socket of that user with close code **4001** (`Logged out`). A client should treat 4001 as signed out and not reconnect.
-- **Camera.**
-  - There is no `camera:status` broadcast: camera changes push the dashboard, whose `camera` panel carries presences and the last command.
-  - Switching the camera is the `camera:set` socket event (signed-in only). It replies with a `CameraActionResult` and uses the same outcomes as the hub's `switchCamera` action.
-  - `camera:current` answers one socket with the presences and last command.
+- **Camera.** Camera control is per car: a socket sees and commands only the clients in the car it views (`camera.md`, "Who may command a client").
+  - There is no `camera:status` broadcast: camera changes push the dashboard, whose `camera` panel carries the viewed car's clients (`connection.clients` too) and their last command.
+  - Switching the camera is the `camera:set` socket event (signed-in only). It replies with a `CameraActionResult` and uses the same outcomes as the hub's `switchCamera` action. A parked socket gets `invalid` with "No live session for you".
+  - `camera:current` answers one socket with its car's presences and last command (none while parked).
 
 ## Fuel without in-car data (`apps/server`)
 
@@ -94,13 +94,15 @@ The field-wide `RaceState` (`packages/types/src/race-state.ts`: the session, eve
 | `race:unsubscribe` | client → server | Leaves the feed. No reply. |
 | `race:update` | server → client | `{ type: 'race:update', details: <RaceState> }`, to subscribers only. |
 
+- `hero` is the **viewer's car**. For the player car it carries the car data (fuel, inputs, temperatures, incidents, deltas). For another car it is that car's field entry with every car-data field null. A view without a car (`field`) has no hero.
+
 - Publishing follows the dashboard's rules: live and session telemetry coalesce to one push per 200 ms, boundary changes push at once, a 1 s heartbeat pushes when nothing else has, and nothing is built while nobody is subscribed.
 - `details.session` is null until the first session event, although the type does not say so. A client must treat it as nullable.
 - Each car carries `status` (`CarStatus`): `racing`, `pit`, `out`, or trouble: `off_track`, `stopped` (under 5 m in 3 s while racing or under caution), `slow` (under half its normal pace across 3 s while racing, not within 10 s of leaving pit road) or `towing` (left the world from the track mid-race). Rules: `Docs/Specs/race-control-spotter-view.md` §1a.
 - A car entering or leaving trouble produces a `hero:status_change` / `competitor:status_change` race event, payload `{ carIdx, from, to }`. Every race event is also stored; `GET /api/v1/sessions/:key/events` (signed-in) pages through a session's history.
 - `signals.gaps` lists every pair of cars adjacent within their class (`GapPair`: lead and trail car, gap, closing rate in s/lap with + closing, laps to contact, battle status). Rules: `Docs/Specs/gap-model-battles.md`.
 - A 40-car field is about 15–25 KB per push, plus about 2 KB of `signals.gaps`.
-- `GET /api/v1/race-state` returns the same object, for a one-off read or a polling fallback. Like `/strategy`, `/fuel-model`, `/tire-model` and `/events/recent`, it needs sign-in (401) and answers 404 `{ "message": "No live session" }` to a user who may not watch the live session.
+- `GET /api/v1/race-state` returns the caller's view of the same object, for a one-off read or a polling fallback. Like `/events/recent`, it needs sign-in (401) and answers 404 `{ "message": "No live session" }` to a user with no view. `/strategy`, `/fuel-model` and `/tire-model` are the player car's data: they answer only a view of the player car, and 404 `{ "message": "No telemetry from this car" }` to any other view.
 
 ## Race event feed (`apps/server`)
 
@@ -113,26 +115,43 @@ Race events as they happen, on the same socket (design: `Docs/Specs/race-control
 | `events:new` | server → client | `{ type: 'events:new', details: <RaceEvent> }` for each event as it is published, to subscribers only. |
 
 - No coalescing and no heartbeat: events are small and occasional, and a quiet feed is normal.
+- `hero:*` events are about the player car: only a view of the player car receives them, in pushes, the reply and `/events/recent`.
 - `RaceEvent.sessionId` changes when a new session starts.
 - An event published between subscribing and the ring read can arrive both in the reply and as `events:new`; a client should drop a push identical to the newest event it holds.
 - Older history: `GET /api/v1/sessions/:key/events`.
 
-## Who may watch the live session (`apps/server`)
+## Live views (`apps/server`)
 
-Design: `Docs/Specs/session-bindings.md`.
+Design: `Docs/Specs/live-views.md`; who is bound to a session: `Docs/Specs/session-bindings.md`.
 
-The live channels (`dashboard`, `race`, `events`) and their REST reads show the live session's one player car. They are open to two kinds of user:
-- an admin: a member of the OIDC group `auth.adminGroup`;
-- a user bound to the live session with its player car. The binding comes from their registered desktop client in the session, or from their linked iRacing account driving that car.
+**A view** is the live session and one car. Each signed-in socket on a live feed (`dashboard`, `race`, `events`, `explorer`) has one, worked out by the server:
 
-Anyone else:
-- **Sockets:** `<channel>:subscribe` answers `{ type: 'system:error:not_bound', message: 'No live session for you', details: { channel } }`. The socket is not subscribed.
-- **REST reads:** 404 `{ "message": "No live session" }`.
+| Viewer | View |
+| --- | --- |
+| Admin (a member of the OIDC group `auth.adminGroup`) | the car picked with `live:select`, else the player car |
+| Member bound with a known car | their car |
+| Member whose car is unknown | the session with no car (`field`): field data only |
+| Anyone else, or no live session | none: **parked** |
 
-**Losing the binding.** When a watcher loses their binding (they unlink their iRacing account, or another user takes it), the server unsubscribes their sockets from all three channels and sends each the same `not_bound` message, once per channel.
+The browser never names a session or a car, except an admin's pick. The server moves the socket when its view changes:
+- a binding is added or removed;
+- the session changes, with a 5 s grace in which a socket waits for its next session before it is parked;
+- another client becomes the accepted one, which can change the player car.
+
+**Messages:**
+
+| Event | Direction | Behaviour |
+| --- | --- | --- |
+| `live:scope` | server → client | `{ scope: { sessionKey, carIdx, isAdmin } \| null }` (`LiveScope`). Sent when a socket subscribes to its first live feed, then on every change. `null` means parked. |
+| `<feed>:reset` | server → client | After a `live:scope` change, for each feed the socket is on: the new view's snapshot, shaped like that feed's subscribe reply. |
+| `system:error:not_bound` | server → client | For each feed, when the socket is parked (on subscribe, and when it loses its view): `{ message: 'No live session for you', details: { channel } }`. **The socket stays subscribed.** |
+| `live:select` | client → server | `{ carIdx }`. Admins only: moves the socket to that car. A member gets `system:error:forbidden`; a car not in the field, or a socket on no live feed, gets `system:error:invalid-message`. The pick is dropped when the session changes. |
+
+**Rooms.** Each view publishes to its own rooms: `dashboard:<sessionKey>:<carIdx|field>`, `race:…` and `events:…` per view, and `explorer:<sessionKey>` per session. A feed builds its payload once per view with a subscriber.
+
+**REST reads** answer the caller's view, or 404 `{ "message": "No live session" }` without one.
 
 **The web app's response:**
-- A refused feed leaves its channel and polls its REST read every 10 s.
-- A poll that succeeds puts the feed back on the socket.
-- Race control says "No live session for you", and the header's tag reads "No session".
-
+- A parked feed stays on its channel and shows "No live session for you"; the header's tag reads "No session". It does not poll: the server's `:reset` brings it back.
+- The socket keeps `live:scope` as a signal. When the page shows a car other than the player's, the live tag names it (`Car #11`).
+- An admin gets a car picker in race control; the socket sends the pick again after a reconnect.

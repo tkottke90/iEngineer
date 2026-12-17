@@ -19,8 +19,9 @@ describe('setupCamera', () => {
     } as unknown as Application;
 
     const camera = setupCamera(app);
-    // An invalid request finishes without touching Redis, and every finished command reports a change.
-    await camera.switchCamera({});
+    // A request for a client of the car that is not connected finishes and reports a change.
+    Object.assign(app.redis.command, { scan: stub().resolves(['0', []]), mget: stub().resolves([]) });
+    await camera.switchCamera({ carNumber: '7', group: 1, targetClientId: 'c1' }, ['c1']);
 
     assert.calledOnceWithExactly(notify, 'camera');
   });
