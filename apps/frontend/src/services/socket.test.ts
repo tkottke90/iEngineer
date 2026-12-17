@@ -200,6 +200,50 @@ describe('SocketClient', () => {
     expect(client.status).toBe('closed');
   });
 
+  it('tells the listeners of the refused channel, and only them, when the user is not bound', () => {
+    const client = new SocketClient(deps);
+    const dashboardRefused = vi.fn();
+    const raceRefused = vi.fn();
+    client.subscribe('dashboard', () => {}, dashboardRefused);
+    client.subscribe('race', () => {}, raceRefused);
+    latest().open();
+
+    latest().receive({
+      type: 'system:error:not_bound',
+      message: 'No live session for you',
+      details: { channel: 'dashboard' },
+    });
+
+    expect(dashboardRefused).toHaveBeenCalledWith('No live session for you');
+    expect(raceRefused).not.toHaveBeenCalled();
+    expect(deps.toLogin).not.toHaveBeenCalled();
+    expect(client.status).toBe('open');
+  });
+
+  it('ignores a not-bound reply that names no channel', () => {
+    const client = new SocketClient(deps);
+    const refused = vi.fn();
+    client.subscribe('dashboard', () => {}, refused);
+    latest().open();
+
+    latest().receive({ type: 'system:error:not_bound', message: 'No live session for you' });
+
+    expect(refused).not.toHaveBeenCalled();
+  });
+
+  it('forgets a refusal callback once its listener leaves', () => {
+    const client = new SocketClient(deps);
+    const refused = vi.fn();
+    const leave = client.subscribe('dashboard', () => {}, refused);
+    client.subscribe('race', () => {});
+    latest().open();
+    leave();
+
+    latest().receive({ type: 'system:error:not_bound', details: { channel: 'dashboard' } });
+
+    expect(refused).not.toHaveBeenCalled();
+  });
+
   it('does not send the browser to sign in again after a failed sign-in', () => {
     search = '?login=failed';
     const client = new SocketClient(deps);

@@ -1,7 +1,7 @@
 import type { DashboardDTO } from '@iracing-engineer/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { samples } from '@/dashboard/samples';
-import { UnauthorizedError } from './api';
+import { ApiError, NotBoundError, UnauthorizedError } from './api';
 import { signal } from '@preact/signals';
 import { createEventFeed, createLiveFeed, socketOpen } from './race-control.service';
 import type { SocketStatus } from './socket';
@@ -9,13 +9,22 @@ import type { SocketStatus } from './socket';
 /** Stands in for the SocketClient: the test sets its status and pushes channel messages. */
 function fakeSocket(initial: SocketStatus = 'closed') {
   const listeners = new Map<string, (details: unknown) => void>();
+  const refusals = new Map<string, (message: string) => void>();
   const statusListeners = new Set<(s: SocketStatus) => void>();
   const socket = {
     status: initial,
-    subscribe: vi.fn((channel: string, listener: (details: unknown) => void) => {
+    subscribe: vi.fn((channel: string, listener: (details: unknown) => void, onRefused?: (m: string) => void) => {
       listeners.set(channel, listener);
-      return () => void listeners.delete(channel);
+      if (onRefused) refusals.set(channel, onRefused);
+      return () => {
+        listeners.delete(channel);
+        refusals.delete(channel);
+      };
     }),
+    /** The server refuses the channel to this user (`system:error:not_bound`). */
+    refuse(channel: string) {
+      refusals.get(channel)?.('No live session for you');
+    },
     onStatus: (l: (s: SocketStatus) => void) => {
       statusListeners.add(l);
       return () => void statusListeners.delete(l);
@@ -33,7 +42,14 @@ function fakeSocket(initial: SocketStatus = 'closed') {
 }
 
 function feedWith(fetcher: (signal: AbortSignal) => Promise<DashboardDTO>, socket = fakeSocket()) {
-  const feed = createLiveFeed<DashboardDTO>({ channel: 'dashboard', fetcher, socket, intervalMs: 1000, watchdogMs: 3000 });
+  const feed = createLiveFeed<DashboardDTO>({
+    channel: 'dashboard',
+    fetcher,
+    socket,
+    intervalMs: 1000,
+    notBoundMs: 10_000,
+    watchdogMs: 3000,
+  });
   return { socket, feed };
 }
 
@@ -241,5 +257,93 @@ describe('socketOpen', () => {
     expect(open.value).toBe(true);
     status.value = 'closed';
     expect(open.value).toBe(false);
+  });
+});
+
+describe('createLiveFeed when the user is not bound to the live session', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('fails with NotBoundError and leaves the channel when the server refuses it', async () => {
+    const fetcher = vi.fn().mockRejectedValue(new ApiError(404, 'No live session'));
+    const { socket, feed } = feedWith(fetcher, fakeSocket('open'));
+    feed.acquire();
+
+    socket.refuse('dashboard');
+
+    expect(feed.state.snapshot.value.error).toBeInstanceOf(NotBoundError);
+    expect(socket.isSubscribed('dashboard')).toBe(false);
+  });
+
+  it('checks back slowly and returns to the socket once a poll succeeds', async () => {
+    const fetcher = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(404, 'No live session'))
+      .mockResolvedValue(samples.live);
+    const { socket, feed } = feedWith(fetcher, fakeSocket('open'));
+    feed.acquire();
+    socket.refuse('dashboard');
+
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(fetcher).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(feed.state.snapshot.value.error).toBeInstanceOf(NotBoundError);
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(feed.state.snapshot.value.status).toBe('ready');
+    expect(socket.isSubscribed('dashboard')).toBe(true);
+    expect(socket.subscribe).toHaveBeenCalledTimes(2);
+  });
+
+  it('treats a 404 poll as not bound and slows down', async () => {
+    const fetcher = vi.fn().mockRejectedValue(new ApiError(404, 'No live session'));
+    const { feed } = feedWith(fetcher, fakeSocket('closed'));
+    feed.acquire();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(feed.state.snapshot.value.error).toBeInstanceOf(NotBoundError);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not let the watchdog overwrite the refusal', async () => {
+    const { socket, feed } = feedWith(vi.fn().mockRejectedValue(new ApiError(404, 'x')), fakeSocket('open'));
+    feed.acquire();
+    socket.refuse('dashboard');
+
+    await vi.advanceTimersByTimeAsync(3_000);
+
+    expect(feed.state.snapshot.value.error).toBeInstanceOf(NotBoundError);
+  });
+});
+
+describe('createEventFeed when the user is not bound to the live session', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('leaves the channel and asks again later', async () => {
+    const socket = fakeSocket('open');
+    const feed = createEventFeed({ socket, notBoundMs: 10_000 });
+    feed.acquire();
+
+    socket.refuse('events');
+    expect(socket.isSubscribed('events')).toBe(false);
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(socket.isSubscribed('events')).toBe(true);
+  });
+
+  it('does not ask again once nobody uses it', async () => {
+    const socket = fakeSocket('open');
+    const feed = createEventFeed({ socket, notBoundMs: 10_000 });
+    const release = feed.acquire();
+
+    socket.refuse('events');
+    release();
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(socket.isSubscribed('events')).toBe(false);
   });
 });

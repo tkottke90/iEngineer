@@ -35,10 +35,19 @@ export const getRecentEvents: RequestHandler = async (req, res) => {
   res.json(await req.app.raceEvents.recent(sessionId, RECENT_EVENTS));
 };
 
-export const PipelineRouter = Router();
+export interface PipelineRouterDeps {
+  requireUser: RequestHandler;
+  /** Only callers who may watch the live session (Docs/Specs/session-bindings.md §5); others get 404. */
+  requireLive: RequestHandler;
+}
 
-PipelineRouter.get('/strategy', getStrategy);
-PipelineRouter.get('/race-state', getRaceState);
-PipelineRouter.get('/fuel-model', getFuelModel);
-PipelineRouter.get('/tire-model', getTireModel);
-PipelineRouter.get('/events/recent', getRecentEvents);
+/** The live session's analysis: signed-in users who may watch it. */
+export function createPipelineRouter({ requireUser, requireLive }: PipelineRouterDeps): Router {
+  const router = Router();
+  router.get('/strategy', requireUser, requireLive, getStrategy);
+  router.get('/race-state', requireUser, requireLive, getRaceState);
+  router.get('/fuel-model', requireUser, requireLive, getFuelModel);
+  router.get('/tire-model', requireUser, requireLive, getTireModel);
+  router.get('/events/recent', requireUser, requireLive, getRecentEvents);
+  return router;
+}

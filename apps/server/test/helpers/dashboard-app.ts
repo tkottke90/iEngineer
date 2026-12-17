@@ -7,6 +7,8 @@ import type { ChangeListener } from '../../src/entities/analysis-pipeline.js';
 export interface DashboardApp {
   app: Application;
   channels: { subscribe: SinonStub; unsubscribe: SinonStub; publish: SinonStub; subscriberCount: SinonStub };
+  /** Who may watch the live session: everyone, until a test says otherwise. */
+  liveGate: { canWatch: SinonStub; track: SinonStub };
   /** Calls every listener registered with `app.pipeline.onChange`. */
   emitChange: ChangeListener;
 }
@@ -23,7 +25,9 @@ export function createDashboardApp(): DashboardApp {
     publish: stub(),
     subscriberCount: stub().returns(0),
   };
+  const liveGate = { canWatch: stub().resolves(true), track: stub() };
   const app = {
+    liveGate,
     telemetry: new TelemetryStore(),
     race: new RaceState(),
     pipeline: {
@@ -48,5 +52,5 @@ export function createDashboardApp(): DashboardApp {
     channels,
   } as unknown as Application;
 
-  return { app, channels, emitChange: (reason) => listeners.forEach((l) => l(reason)) };
+  return { app, channels, liveGate, emitChange: (reason) => listeners.forEach((l) => l(reason)) };
 }

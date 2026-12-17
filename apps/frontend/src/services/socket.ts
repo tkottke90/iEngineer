@@ -22,6 +22,8 @@ export interface SocketDeps {
 }
 
 type Listener = (details: unknown) => void;
+/** Told when the server refuses the channel to this user (`system:error:not_bound`). */
+type Refusal = (message: string) => void;
 
 interface Pending {
   resolve: (details: unknown) => void;
@@ -54,6 +56,7 @@ export class SocketClient {
   #retry: ReturnType<typeof setTimeout> | undefined;
   #signedOut = false;
   readonly #channels = new Map<string, Set<Listener>>();
+  readonly #refusals = new Map<Listener, Refusal>();
   readonly #statusListeners = new Set<(status: SocketStatus) => void>();
   readonly #pending = new Map<string, Pending>();
 
@@ -73,8 +76,11 @@ export class SocketClient {
     return () => this.#statusListeners.delete(listener);
   }
 
-  /** Listens to a channel's subscribe reply and its pushes (`:update`, `:new`); returns the unsubscribe. */
-  subscribe(channel: string, listener: Listener): () => void {
+  /**
+   * Listens to a channel's subscribe reply and its pushes (`:update`, `:new`); returns the unsubscribe. `onRefused` is
+   * told when the server refuses the channel to this user; the listener should then unsubscribe.
+   */
+  subscribe(channel: string, listener: Listener, onRefused?: Refusal): () => void {
     let listeners = this.#channels.get(channel);
     if (!listeners) {
       listeners = new Set();
@@ -82,6 +88,7 @@ export class SocketClient {
       this.#send({ type: `${channel}:subscribe` });
     }
     listeners.add(listener);
+    if (onRefused) this.#refusals.set(listener, onRefused);
     this.#connect();
 
     let left = false;
@@ -120,6 +127,7 @@ export class SocketClient {
   }
 
   #leave(channel: string, listener: Listener) {
+    this.#refusals.delete(listener);
     const listeners = this.#channels.get(channel);
     if (!listeners?.delete(listener) || listeners.size > 0) return;
 
@@ -182,6 +190,15 @@ export class SocketClient {
     if (typeof type !== 'string') return;
 
     if (type === 'system:error:unauthorized') return this.#signOut();
+    if (type === 'system:error:not_bound') {
+      const channel = (details as { channel?: unknown } | undefined)?.channel;
+      const text = (message as { message?: unknown }).message;
+      if (typeof channel !== 'string') return;
+      for (const listener of [...(this.#channels.get(channel) ?? [])]) {
+        this.#refusals.get(listener)?.(typeof text === 'string' ? text : 'No live session for you');
+      }
+      return;
+    }
 
     const requested = type.endsWith(':reply') && !type.endsWith(':subscribe:reply') ? type.slice(0, -':reply'.length) : null;
     const pending = requested === null ? undefined : this.#pending.get(requested);

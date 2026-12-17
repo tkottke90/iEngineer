@@ -15,7 +15,7 @@ import { setupRedis } from './redis.js';
 import { setupPersistence } from './persistence.js';
 import { setupMetrics } from './metrics.js';
 import { setupTelemetry } from './telemetry.js';
-import { setupClients } from './clients.js';
+import { setupClients, setupLiveGate } from './clients.js';
 import { setupCamera } from './camera.js';
 import { setupDashboard } from './dashboard.js';
 import { setupExplorer } from './explorer.js';
@@ -47,6 +47,7 @@ export async function createApp() {
   const wss = setupWebSockets(app, server);
   app.wss = wss;
   app.channels = new ChannelHub();
+  setupLiveGate(app);
   setupDashboard(app);
   setupRace(app);
   setupRaceEventsFeed(app);
@@ -110,6 +111,9 @@ export async function createApp() {
       // Until the registry loads no client is known, so nothing links; it retries while PostgreSQL is down.
       void app.clients.start();
       void app.sessionMembership.start();
+      app.liveGate
+        .start()
+        .catch((err: unknown) => app.logger.error('Live gate failed to start', { error: String(err) }));
 
       // Resume the session this server was in before the consumers replay into it. Both wait for Redis.
       await app.pipeline.recover();

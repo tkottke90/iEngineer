@@ -5,6 +5,7 @@ import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { samples } from '@/dashboard/samples';
 import type { LiveSnapshot } from '@/models/live-state.model';
+import { NotBoundError } from '@/services/api';
 import { SpotterView } from './spotter-view';
 
 const feed = vi.hoisted(() => ({
@@ -160,6 +161,12 @@ describe('SpotterView', () => {
 
     mount(ready(race(FIELD, 7, null)));
     expect(host.textContent).toContain('No session');
+  });
+
+  it('tells a user not bound to the live session, and shows none of its data', () => {
+    mount({ data: race(FIELD, 7), status: 'error', error: new NotBoundError(), receivedAt: 0 });
+    expect(host.textContent).toContain('No live session for you.');
+    expect(section('Standings')).toBeFalsy();
   });
 
   describe('ahead / behind', () => {

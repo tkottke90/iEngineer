@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { samples } from '@/dashboard/samples';
 import type { LiveSnapshot } from '@/models/live-state.model';
 import { countRenders, type RenderCount } from '@/testing/render-count';
+import { NotBoundError } from '@/services/api';
 import { DriverView, Gaps, HeroRow, Readout } from './driver-view';
 
 const HERO = {
@@ -109,6 +110,13 @@ describe('DriverView', () => {
   it('says there is no car when the race has no player car', () => {
     render(<DriverView race={ready({ ...RACE, hero: null })} dashboard={ready(DASHBOARD)} />, host);
     expect(host.textContent).toContain('No car to show.');
+    expect(host.querySelector('.ht-readout')).toBeNull();
+  });
+
+  it('tells a user not bound to the live session, and shows none of its data', () => {
+    const refused = { data: RACE, status: 'error' as const, error: new NotBoundError(), receivedAt: 0 };
+    render(<DriverView race={signal(refused)} dashboard={ready(DASHBOARD)} />, host);
+    expect(host.textContent).toContain('No live session for you.');
     expect(host.querySelector('.ht-readout')).toBeNull();
   });
 
