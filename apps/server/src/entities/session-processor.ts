@@ -5,9 +5,8 @@ import type { RaceState } from './race-state.js';
 import type { RaceEventPublisher } from './race-event-publisher.js';
 import { withSpan } from '../utils/tracing.utils.js';
 import { compoundName } from '../utils/tire-compound.utils.js';
-import type { FuelModelEngine } from './fuel-model.js';
-import type { TireModelEngine } from './tire-model.js';
 import type { GapModelEngine } from './gap-model.js';
+import type { CarAnalysis } from './car-analysis.js';
 import { CarStatusTracker, isTrouble } from './car-status.js';
 
 export interface DriverInfo {
@@ -50,25 +49,29 @@ function emptyCarState(carIdx: number, info: DriverInfo): CarState {
   };
 }
 
+/** The session's analysed cars (Docs/Specs/per-car-analysis.md §2): a car with analysis is a hero. */
+export interface AnalysedCars {
+  /** The analysed cars' indexes. */
+  analysed(): number[];
+  /** A car's analysis, or null for a car without one. */
+  get(carIdx: number): Pick<CarAnalysis, 'onPitExit' | 'heroState' | 'evaluateSignals'> | null;
+}
+
 /**
  * Field-wide race state from the 15 Hz session stream: positions, gaps, pit
- * entries/exits for every car, flags and phase, the hero snapshot, the pit
- * window signal and the Redis KV snapshot. Hero lap/fuel analysis lives in
- * `StrategyEngine`.
+ * entries/exits for every car, flags and phase, and the Redis KV snapshot. Each
+ * analysed car's hero snapshot and signals come from its `CarAnalysis`.
  */
 export class SessionProcessor {
   private prevOnPitRoad: Record<number, boolean> = {};
   private prevStatus: Record<number, CarStatus> = {};
   private prevPosition: Record<number, number> = {};
   private prevFlags = 0;
-  private prevPitWindowOpen = false;
-  private prevDegradationSignal = 'nominal';
 
   constructor(
     private readonly race: RaceState,
     private readonly events: RaceEventPublisher,
-    private readonly fuelModel: FuelModelEngine,
-    private readonly tireModel: TireModelEngine,
+    private readonly cars: AnalysedCars,
     private readonly gapModel: GapModelEngine,
     private readonly logger?: NamespacedLogger,
     private readonly carStatus: CarStatusTracker = new CarStatusTracker(),
@@ -94,20 +97,6 @@ export class SessionProcessor {
     this.carStatus.reset();
     this.prevPosition = {};
     this.prevFlags = 0;
-    this.prevPitWindowOpen = false;
-    this.prevDegradationSignal = 'nominal';
-  }
-
-  evaluatePitWindow(): { pitWindowOpen: boolean } {
-    const fuel = this.fuelModel.getSnapshot();
-    const tire = this.tireModel.getSnapshot();
-    // Pit window: fuel is sufficient to finish AND tyres have aged/degraded. An unknown deficit keeps it closed
-    // (`null <= 0` is true in JS).
-    const pitWindowOpen =
-      fuel.fuelDeficit !== null &&
-      fuel.fuelDeficit <= 0 &&
-      (tire.degradationSignal !== 'nominal' || tire.lapAge > 5);
-    return { pitWindowOpen };
   }
 
   /**
@@ -166,7 +155,8 @@ export class SessionProcessor {
     for (let carIdx = 0; carIdx < numCars; carIdx++) {
       const car = this.race.getSnapshot().field[carIdx];
       if (!car) continue;
-      const isHero = carIdx === playerCarIdx;
+      const analysis = this.cars.get(carIdx);
+      const isHero = analysis !== null;
       const newLap = lapCompleted[carIdx] ?? car.lapCompleted;
       const newOnPit = onPitRoads[carIdx] ?? car.onPitRoad;
       const newPos = positions[carIdx] ?? car.position;
@@ -188,7 +178,7 @@ export class SessionProcessor {
         pitExitTime = sessionTime;
         estimatedPitDuration =
           pitEntryTime !== null && sessionTime !== null ? sessionTime - pitEntryTime : null;
-        if (isHero) this.tireModel.onPitStop(compoundName(frame.carIdxTireCompound[carIdx], info));
+        analysis?.onPitExit(compoundName(frame.carIdxTireCompound[carIdx], info));
         await emit(
           isHero ? 'hero:pit_exit' : 'competitor:pit_exit',
           newLap,
@@ -289,25 +279,12 @@ export class SessionProcessor {
       await emit('session:flag_checkered', heroLap, null, {});
     this.prevFlags = flags;
 
-    // Hero: session-rate values from this frame + the fresh live frame. Unknown is null, never 0.
+    // Heroes: each analysed car's field entry plus its own car data.
     const field = this.race.getSnapshot().field;
-    if (playerCarIdx !== null && field[playerCarIdx]) {
-      this.race.setHeroState({
-        ...field[playerCarIdx],
-        fuelLevel: frame.fuelLevel,
-        fuelUsePerHour: frame.fuelUsePerHour,
-        brake: live?.brake ?? null,
-        throttle: live?.throttle ?? null,
-        latAccel: live?.latAccel ?? null,
-        longAccel: live?.longAccel ?? null,
-        speed: live?.speed ?? null,
-        gear: live?.gear ?? null,
-        waterTemp: frame.waterTemp,
-        oilTemp: frame.oilTemp,
-        incidentCount: frame.incidentCount,
-        lapDeltaToBest: frame.lapDeltaToBestLap,
-        lapCurrentTime: frame.lapCurrentLapTime,
-      });
+    const analysed = this.cars.analysed();
+    for (const carIdx of analysed) {
+      const analysis = this.cars.get(carIdx);
+      if (analysis && field[carIdx]) this.race.setCarState(carIdx, analysis.heroState(field[carIdx]));
     }
 
     // Gaps / battles.
@@ -324,29 +301,12 @@ export class SessionProcessor {
       await emit(evt.type as never, null, null, evt.payload);
     }
 
-    const { pitWindowOpen } = this.evaluatePitWindow();
-    if (pitWindowOpen && !this.prevPitWindowOpen) {
-      const fuel = this.fuelModel.getSnapshot();
-      const tire = this.tireModel.getSnapshot();
-      await emit('hero:pit_window_open', heroLap, null, {
-        lapAge: tire.lapAge,
-        fuelDeficit: fuel.fuelDeficit,
-      });
+    for (const carIdx of analysed) {
+      const analysis = this.cars.get(carIdx);
+      if (!analysis) continue;
+      const pitWindowOpen = await analysis.evaluateSignals(emit, lapCompleted[carIdx] ?? null);
+      this.race.setCarPitWindow(carIdx, pitWindowOpen);
     }
-    this.prevPitWindowOpen = pitWindowOpen;
-    this.race.updateSignals({ pitWindowOpen });
-
-    const tireSnap = this.tireModel.getSnapshot();
-    if (
-      tireSnap.degradationSignal !== this.prevDegradationSignal &&
-      (tireSnap.degradationSignal === 'watch' || tireSnap.degradationSignal === 'critical')
-    ) {
-      await emit('hero:pace_degradation', heroLap, null, {
-        signal: tireSnap.degradationSignal,
-        trend: tireSnap.paceDegradationTrend,
-      });
-    }
-    this.prevDegradationSignal = tireSnap.degradationSignal;
 
     await this.events.writeRaceState(sessionId, this.race.getSnapshot());
     this.logger?.debug('Session processor cycle', {

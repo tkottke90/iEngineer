@@ -45,9 +45,11 @@ describe('pipeline handlers', () => {
     race: { getSnapshot },
     telemetry: { sessionInfo: null },
     pipeline: {
-      strategy: { snapshot: strategySnapshot },
-      fuelModel: { getSnapshot: fuelSnapshot },
-      tireModel: { getSnapshot: tireSnapshot },
+      player: {
+        strategy: { snapshot: strategySnapshot },
+        fuelModel: { getSnapshot: fuelSnapshot },
+        tireModel: { getSnapshot: tireSnapshot },
+      },
     },
     playerCar: () => getSnapshot().session?.playerCarIdx ?? null,
   });
@@ -210,7 +212,7 @@ describe('createPipelineRouter', () => {
       key: '4242:0',
       race: { getSnapshot: () => ({ session: { sessionId: '4242:0', playerCarIdx: 3 }, field: {}, hero: null }) },
       telemetry: { sessionKey: '4242:0', sessionInfo: null },
-      pipeline: { strategy: { snapshot: () => ({ laps: [] }) } },
+      pipeline: { player: { strategy: { snapshot: () => ({ laps: [] }) } } },
       playerCar: () => 3,
     };
     return { sessions: { get: () => session }, raceEvents: { recent: async () => [] } };

@@ -23,7 +23,7 @@ export function currentDashboard(app: Application, view: View, now = Date.now())
       telemetry: context?.telemetry ?? NO_TELEMETRY,
       clients: app.sessions.clients,
       race: context?.race.getSnapshot() ?? NO_RACE,
-      strategy: context?.pipeline.strategy.snapshot(now) ?? null,
+      strategy: context?.pipeline.player.strategy.snapshot(now) ?? null,
       // Camera control is per car: the view's own clients and their last command (Docs/Specs/live-views.md §3).
       presences: app.camera.getPresences().filter((p) => clients.includes(p.clientId)),
       lastCommand: app.camera.lastCommandOf(clients),

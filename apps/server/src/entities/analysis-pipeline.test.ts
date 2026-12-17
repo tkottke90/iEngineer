@@ -230,7 +230,7 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       expect(laps.map((l) => l.carIdx)).to.deep.equal(laps.map(() => 0));
       expect(laps[laps.length - 1].driverId).to.equal('name:Jane');
       expect(persisted().some((r) => r.kind === 'stint' && r.carIdx === 0)).to.equal(true);
-      const snap = pipeline.strategy.snapshot();
+      const snap = pipeline.player.strategy.snapshot();
       expect(snap.fuel.tankCapacity).to.equal(40);
       expect(snap.fuel.perLapAverage!).to.be.closeTo(2, 0.05);
       expect(snap.pit.recommendation.fuelNeeded).to.not.equal(null);
@@ -764,7 +764,7 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
     it(`should set the tank capacity from an active event ${TestTypes.ORCHESTRATION}`, async () => {
       await pipeline.sessionEvent(sessionEvent({ fuel_max_ltr: 55, max_fuel_pct: 1 }));
 
-      expect(pipeline.strategy.snapshot().fuel.tankCapacity).to.equal(55);
+      expect(pipeline.player.strategy.snapshot().fuel.tankCapacity).to.equal(55);
     });
   });
 
@@ -786,7 +786,7 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
         sessionNum: 2,
         key: '4242:2',
       });
-      expect(pipeline.strategy.snapshot().sessionKey).to.equal('4242:2');
+      expect(pipeline.player.strategy.snapshot().sessionKey).to.equal('4242:2');
     });
 
     it(`should restore the car state saved under the recovered key ${TestTypes.ORCHESTRATION}`, async () => {
@@ -1011,8 +1011,8 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
 
     it(`should publish no hero:fuel_critical from an estimated fuel level ${TestTypes.ORCHESTRATION}`, async () => {
       await pipeline.sessionEvent(sessionEvent());
-      const real = pipeline.strategy.snapshot.bind(pipeline.strategy);
-      stub(pipeline.strategy, 'snapshot').callsFake((now?: number) => {
+      const real = pipeline.player.strategy.snapshot.bind(pipeline.player.strategy);
+      stub(pipeline.player.strategy, 'snapshot').callsFake((now?: number) => {
         const snap = real(now);
         return { ...snap, fuel: { ...snap.fuel, source: 'estimated', lapsOfFuel: 0.5 } };
       });
@@ -1065,7 +1065,7 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
         return () => {};
       });
       pipeline = build(checkpoints, { fuelSettings: { get, load, onChange } });
-      setFuelSettings = stub(pipeline.strategy, 'setFuelSettings');
+      setFuelSettings = stub(pipeline.player.strategy, 'setFuelSettings');
     });
 
     it(`should give the strategy the cached setting, then the stored one, for the session's car and track ${TestTypes.ORCHESTRATION}`, async () => {

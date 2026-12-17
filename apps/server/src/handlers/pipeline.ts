@@ -18,7 +18,7 @@ function contextFor(req: Request, res: Response): SessionContext | null {
 /** The player's strategy snapshot: laps, fuel and pit analysis. */
 export const getStrategy: RequestHandler = (req, res) => {
   const context = contextFor(req, res);
-  if (context) res.json(context.pipeline.strategy.snapshot());
+  if (context) res.json(context.pipeline.player.strategy.snapshot());
 };
 
 /** The caller's view of the race state, from memory (the Redis snapshot is written for outside readers). */
@@ -34,14 +34,14 @@ export const getFuelModel: RequestHandler = (req, res) => {
   const context = contextFor(req, res);
   if (!context) return;
   if (!context.race.getSnapshot().session?.sessionId) return void res.status(404).json(null);
-  res.json(context.pipeline.fuelModel.getSnapshot());
+  res.json(context.pipeline.player.fuelModel.getSnapshot());
 };
 
 export const getTireModel: RequestHandler = (req, res) => {
   const context = contextFor(req, res);
   if (!context) return;
   if (!context.race.getSnapshot().session?.sessionId) return void res.status(404).json(null);
-  res.json(context.pipeline.tireModel.getSnapshot());
+  res.json(context.pipeline.player.tireModel.getSnapshot());
 };
 
 /** The newest race events of the current session the caller's view may see, newest first; empty without a session. */

@@ -269,7 +269,7 @@ async function main() {
       hubOut.sessionKey = hub.store.getTelemetryState().sessionKey;
       hubOut.cars = [...hubPipeline.cars.checkpoint()];
       if (!context) throw new Error('the server opened no session');
-      srvOut.strategy = context.pipeline.strategy.snapshot(end);
+      srvOut.strategy = context.pipeline.player.strategy.snapshot(end);
       srvOut.race = structuredClone(context.race.getSnapshot());
       srvOut.sessionKey = context.telemetry.sessionKey;
       srvOut.cars = [...context.pipeline.cars.checkpoint()];

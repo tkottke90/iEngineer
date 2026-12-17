@@ -9,7 +9,7 @@ import { playerCarOf } from '../../src/utils/live-view.utils.js';
 export interface FakeContext {
   telemetry: TelemetryStore;
   race: RaceState;
-  pipeline: { strategy: { snapshot: SinonStub }; cars: { occupantId: SinonStub } };
+  pipeline: { player: { strategy: { snapshot: SinonStub } }; cars: { occupantId: SinonStub } };
   readonly key: string | null;
   playerCar(): number | null;
 }
@@ -43,7 +43,7 @@ export function createDashboardApp(): DashboardApp {
   const context: FakeContext = {
     telemetry: new TelemetryStore(),
     race: new RaceState(),
-    pipeline: { strategy: { snapshot: stub().returns(null) }, cars: { occupantId: stub().returns(null) } },
+    pipeline: { player: { strategy: { snapshot: stub().returns(null) } }, cars: { occupantId: stub().returns(null) } },
     get key() {
       return this.telemetry.sessionKey;
     },
