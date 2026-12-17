@@ -10,7 +10,9 @@
 Redis requires a user (`infra/redis/start.sh`; the default user is off):
 - **The server** connects as `iengineer-server`, which may do everything.
 - **A racing client** connects as `client-<clientId>`, with the password the server issued at registration (`desktop-identity.md`). A signed-out client does not connect at all.
-- **Development tools** (the simulator, `scripts/fake-camera-client.mjs`) connect as the shared `iracing-client` user.
+- **Development tools** (the simulator, `scripts/fake-camera-client.mjs`) connect as the shared `iracing-client` user, which exists only while `REDIS_CLIENT_PASSWORD` is set.
+
+Racing PCs outside the LAN reach Redis over TLS on a second port of the app's hostname (`Docs/Engineering/nginx-proxy-manager-redis.md`).
 
 Both client users have the same rules (`CLIENT_ACL_RULES` in `apps/server/src/entities/client-credentials.ts`). They may `XADD` and `SET`/`SETEX` under `iracing:*`, read the live stream's pending list, `SUBSCRIBE camera:command` and `PUBLISH camera:ack`. A new command a client sends must be added to both.
 

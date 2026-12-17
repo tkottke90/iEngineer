@@ -4,7 +4,9 @@
 **Caller:** the Tauri client (`apps/tauri-client/src-tauri/src/account/`).
 **Server:** `apps/server` (`handlers/auth.ts` `/desktop`, `handlers/clients.ts`, `entities/desktop-auth.ts`).
 **Design:** `Docs/Specs/iracing-account-link.md`.
-**Setup:** `Docs/Engineering/authentik-desktop-provider.md` (the Authentik provider and the server config).
+**Setup:**
+- `Docs/Engineering/authentik-desktop-provider.md`: the Authentik provider and the server config;
+- `Docs/Engineering/nginx-proxy-manager-redis.md`: Redis reached from outside the LAN.
 
 The Tauri client signs in with OIDC and registers its `client_id` to the signed-in user over the server's HTTPS API. Registration also hands the client its own Redis user and password (`Docs/Specs/client-redis-credentials.md`). Telemetry and camera control stay on Redis (`redis-streams.md`, `camera.md`), and a token never goes into a Redis payload.
 

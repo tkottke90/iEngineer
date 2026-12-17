@@ -17,7 +17,7 @@ Instead, the server gives each signed-in client its own Redis user and a fresh p
 - **Per-client streams** (`iracing:*:<clientId>`) and origin guaranteed by Redis. The per-client user is the hook for them, later.
 - **Signed telemetry.**
 - **TLS to Redis.** `redis.clientUrl` may already be `rediss://` where the deployment provides TLS.
-- **Removing the shared `iracing-client` user.** It stays, for the simulator and development tools.
+- **Removing the shared `iracing-client` user.** It stays for the simulator and development tools. `start.sh` creates it only while `REDIS_CLIENT_PASSWORD` is set, so production can leave it out.
 
 ## Decisions
 
@@ -210,7 +210,7 @@ Branch `feat/client-redis-credentials`, one commit per step, each green:
    - AGENTS.md: racing clients connect only with server-issued credentials, and the shared user is for development;
    - `.env.example`.
 
-**Deployment:** set `redis.clientUrl` to the address racing PCs use. A racing PC then needs only the server address and a sign-in.
+**Deployment:** set `redis.clientUrl` to the address racing PCs use. A racing PC then needs only the server address and a sign-in. To reach Redis from outside the LAN through Nginx Proxy Manager, see `Docs/Engineering/nginx-proxy-manager-redis.md`.
 
 ## Results
 
