@@ -393,14 +393,33 @@ export function multiInsert(
   };
 }
 
-/** Delete player and per-car samples older than `days`. Returns rows deleted. */
+/**
+ * Delete raw samples older than `days`, but only of sessions whose samples have rolled up (Docs/Specs/data-retention.md
+ * §2), and of no session at all (nothing reads those). Returns rows deleted.
+ */
 export async function applyRetention(pool: Pool, days: number): Promise<number> {
   let deleted = 0;
   for (const table of ['telemetry_samples', 'car_samples']) {
-    const res = await pool.query(`DELETE FROM ${table} WHERE ts < now() - make_interval(days => $1)`, [
-      days,
-    ]);
+    const res = await pool.query(
+      `DELETE FROM ${table} WHERE ts < now() - make_interval(days => $1)
+         AND (session_key IN (SELECT session_key FROM sessions WHERE samples_rolled_up_at IS NOT NULL)
+              OR session_key NOT IN (SELECT session_key FROM sessions))`,
+      [days],
+    );
     deleted += res.rowCount ?? 0;
   }
   return deleted;
+}
+
+/** Sessions holding samples older than `days` that have not rolled up: retention keeps them, and says so. */
+export async function unrolledPastRetention(pool: Pool, days: number): Promise<string[]> {
+  const { rows } = await pool.query(
+    `SELECT s.session_key FROM sessions s
+      WHERE s.samples_rolled_up_at IS NULL
+        AND (EXISTS (SELECT 1 FROM car_samples c WHERE c.session_key = s.session_key AND c.ts < now() - make_interval(days => $1))
+             OR EXISTS (SELECT 1 FROM telemetry_samples t WHERE t.session_key = s.session_key AND t.ts < now() - make_interval(days => $1)))
+      ORDER BY s.started_at`,
+    [days],
+  );
+  return rows.map((r: { session_key: string }) => r.session_key);
 }

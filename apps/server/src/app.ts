@@ -20,6 +20,7 @@ import { setupLiveViewers } from './live-viewers.js';
 import { setupCamera } from './camera.js';
 import { setupDashboard } from './dashboard.js';
 import { setupExplorer } from './explorer.js';
+import { setupRetention } from './retention.js';
 import { setupRace } from './race.js';
 import { setupRaceEventsFeed } from './race-events.js';
 import { setupOverlays } from './overlays.js';
@@ -53,6 +54,7 @@ export async function createApp() {
   setupRace(app);
   const stopRaceEventsFeed = setupRaceEventsFeed(app);
   setupExplorer(app);
+  setupRetention(app);
   setupOverlays(app);
   setupCamera(app);
 
@@ -98,6 +100,7 @@ export async function createApp() {
       // Built-ins are seeded in the background, retrying while PostgreSQL is down; startup never waits for it.
       void app.metrics.seed();
       app.explorer.start();
+      app.rollup.start();
       void app.overlays.start();
 
       app.persistence.start({
@@ -143,6 +146,7 @@ export async function createApp() {
       await app.persistence.stop();
       await app.metrics.stop();
       await app.explorer.stop();
+      await app.rollup.stop();
       await app.overlays.stop();
       await wss.close();
       await new Promise<void>((resolve) => server.close(() => resolve()));

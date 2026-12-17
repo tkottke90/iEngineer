@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { assert, restore, stub, useFakeTimers, type SinonFakeTimers, type SinonStub } from 'sinon';
+import { assert, match, restore, stub, useFakeTimers, type SinonFakeTimers, type SinonStub } from 'sinon';
 import type { Pool } from 'pg';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import type { LiveFrame } from '@iracing-engineer/types';
@@ -266,7 +266,8 @@ describe('Persistence', () => {
 
       await clock.tickAsync(0);
 
-      expect(pool.query.getCalls().map((c) => c.args)).to.deep.equal([
+      const calls = pool.query.getCalls().map((c) => [String(c.args[0]).replace(/\s+/g, ' ').split(' AND ')[0], c.args[1]]);
+      expect(calls.slice(0, 2)).to.deep.equal([
         ['DELETE FROM telemetry_samples WHERE ts < now() - make_interval(days => $1)', [14]],
         ['DELETE FROM car_samples WHERE ts < now() - make_interval(days => $1)', [14]],
       ]);
@@ -281,7 +282,21 @@ describe('Persistence', () => {
       assert.notCalled(pool.query);
       await clock.tickAsync(1);
 
-      assert.calledWith(pool.query, 'DELETE FROM telemetry_samples WHERE ts < now() - make_interval(days => $1)');
+      assert.calledWith(pool.query, match(/^DELETE FROM telemetry_samples WHERE ts < now\(\) - make_interval/));
+    });
+
+    it(`should warn of sessions whose samples retention kept because they have not rolled up ${TestTypes.EXTERNAL}`, async () => {
+      pool.query.callsFake(async (sql: string) =>
+        /samples_rolled_up_at IS NULL/.test(sql) ? { rows: [{ session_key: '601:0' }] } : { rowCount: 0, rows: [] },
+      );
+      create({ ...CONFIG, retentionDays: 14 }).start({ sources: () => [{ telemetry, carIdx: 3, driverId }] });
+
+      await clock.tickAsync(0);
+
+      assert.calledWith(logger.warn as SinonStub, 'Retention kept samples of sessions not rolled up', {
+        sessions: ['601:0'],
+        retentionDays: 14,
+      });
     });
 
     it(`should keep running retention after a failed run ${TestTypes.EXTERNAL}`, async () => {

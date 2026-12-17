@@ -117,13 +117,43 @@ export function foldSamples(state: SampleState, samples: readonly RawSample[]): 
   }
 }
 
-function seriesOf(state: SampleState): ExplorerCarSeries[] {
+/** Each car's series so far: its finished buckets and its open one, by car. */
+export function seriesOf(state: SampleState): ExplorerCarSeries[] {
   return [...state.cars.entries()]
     .sort(([a], [b]) => a - b)
     .map(([carIdx, acc]) => ({
       carIdx,
       points: [...acc.closed, ...bucketPoints(acc.open, CACHE_BUCKET_LAPS)],
     }));
+}
+
+/**
+ * Fold a session's raw car samples into `state`: new samples only, in time chunks that fit the statement timeout. A
+ * live session leaves its newest tick unread, because the batch holding it may still be landing; a finished one reads
+ * everything. Returns how many rows were read. Shared with the sample rollup (Docs/Specs/data-retention.md §2), so a
+ * rolled-up session's points are the ones this builds.
+ */
+export async function foldSessionSamples(
+  pool: Pool,
+  sessionKey: string,
+  live: boolean,
+  state: SampleState,
+  carClasses: Map<number, number | null>,
+): Promise<number> {
+  const range = await readSampleRange(pool, sessionKey);
+  if (!range) return 0;
+  let read = 0;
+  const upTo = live ? range.max - 1 : range.max;
+  let from = state.watermark ?? range.min - 1;
+  while (from < upTo) {
+    const to = Math.min(from + CHUNK_MS, upTo);
+    const samples = await readSamples(pool, sessionKey, from, to, carClasses);
+    read += samples.length;
+    foldSamples(state, samples);
+    from = to;
+  }
+  state.watermark = Math.max(state.watermark ?? 0, upTo);
+  return read;
 }
 
 /**
@@ -146,17 +176,7 @@ export async function buildSnapshot(
     readCarClasses(pool, sessionKey),
   ]);
 
-  const range = await readSampleRange(pool, sessionKey);
-  if (range) {
-    const upTo = live ? range.max - 1 : range.max;
-    let from = state.watermark ?? range.min - 1;
-    while (from < upTo) {
-      const to = Math.min(from + CHUNK_MS, upTo);
-      foldSamples(state, await readSamples(pool, sessionKey, from, to, carClasses));
-      from = to;
-    }
-    state.watermark = Math.max(state.watermark ?? 0, upTo);
-  }
+  await foldSessionSamples(pool, sessionKey, live, state, carClasses);
 
   return {
     sessionKey,
