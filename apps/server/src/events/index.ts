@@ -6,7 +6,7 @@ import { createLiveEvents, createLiveFeedEvents } from './live.js';
 export function createEventsRouter(app: Application): WebSocketRouter {
   const router = new WebSocketRouter();
 
-  router.use('camera', createCameraEvents(app.camera));
+  router.use('camera', createCameraEvents(app));
   router.use('dashboard', createLiveFeedEvents(app, 'dashboard'));
   router.use('explorer', createLiveFeedEvents(app, 'explorer'));
   router.use('race', createLiveFeedEvents(app, 'race'));

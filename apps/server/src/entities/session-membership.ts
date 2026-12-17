@@ -106,6 +106,18 @@ export class SessionMembership {
     return car === null ? null : Number(car);
   }
 
+  /**
+   * The clients in a car of the live session: those whose player car it is and that drive the session or share its
+   * real base (Docs/Specs/live-views.md §3). A client with no known car is in no car.
+   */
+  clientsIn(carIdx: number | null): string[] {
+    const live = this.deps.live();
+    if (!live || carIdx === null) return [];
+    return [...this.#clients]
+      .filter(([, state]) => state.car === carIdx && this.inLive(state, live))
+      .map(([id]) => id);
+  }
+
   /** Every client's session event, accepted or only recorded (`TelemetryIngest.sessionEvent`). */
   async onClientEvent(clientId: string, event: SessionEvent, accepted: boolean): Promise<void> {
     if (!event.active) {

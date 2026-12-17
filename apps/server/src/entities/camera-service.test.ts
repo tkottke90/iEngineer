@@ -59,6 +59,8 @@ const SESSION = {
 } as unknown as SessionEvent;
 
 const VALID_REQUEST = { carNumber: '007', group: 9 };
+/** Both test clients are in the caller's car unless a test says otherwise. */
+const ALL = ['c1', 'c2'];
 
 /** A command connection (SCAN/MGET/PUBLISH) over a key store, and a subscriber connection. */
 function createRedis(store: Record<string, string> = {}) {
@@ -410,7 +412,7 @@ describe('CameraService', () => {
       const redis = createRedis({ [C1_KEY]: presence() });
       const service = await startService(redis);
 
-      const result = service.switchCamera(VALID_REQUEST);
+      const result = service.switchCamera(VALID_REQUEST, ALL);
       await clock.tickAsync(0);
       deliver(redis, 'camera:command', ackFor(redis));
       await clock.tickAsync(2000);
@@ -424,7 +426,7 @@ describe('CameraService', () => {
       const redis = createRedis({ [C1_KEY]: presence() });
       const service = await startService(redis);
 
-      const result = service.switchCamera(VALID_REQUEST);
+      const result = service.switchCamera(VALID_REQUEST, ALL);
       await clock.tickAsync(0);
       service.stop();
 
@@ -582,19 +584,19 @@ describe('CameraService', () => {
     });
   });
 
-  describe('#getLastCommand', () => {
+  describe('#lastCommandOf', () => {
     it(`should return null before any command was requested ${TestTypes.EXTERNAL}`, () => {
-      expect(createService(createRedis()).getLastCommand()).to.equal(null);
+      expect(createService(createRedis()).lastCommandOf(ALL)).to.equal(null);
     });
 
     it(`should report the command as pending while its ack is awaited ${TestTypes.EXTERNAL}`, async () => {
       const redis = createRedis({ [C1_KEY]: presence() });
       const service = await startService(redis);
 
-      void service.switchCamera(VALID_REQUEST);
+      void service.switchCamera(VALID_REQUEST, ALL);
       await clock.tickAsync(0);
 
-      expect(service.getLastCommand()).to.deep.equal({
+      expect(service.lastCommandOf(['c1'])).to.deep.equal({
         id: publishedCommand(redis).id,
         outcome: 'timeout',
         reason: 'pending',
@@ -607,13 +609,80 @@ describe('CameraService', () => {
       service.stop();
     });
 
-    it(`should return the result of the last finished command ${TestTypes.EXTERNAL}`, async () => {
+    it(`should return the result of the last finished command to a client ${TestTypes.EXTERNAL}`, async () => {
       const redis = createRedis({ [C1_KEY]: presence() });
       const service = await startService(redis);
 
-      const result = await service.switchCamera({ carNumber: '7a', group: 9 });
+      const result = await service.switchCamera({ carNumber: '7', group: 9, targetClientId: 'c1' }, ALL);
 
-      expect(service.getLastCommand()).to.deep.equal(result);
+      expect(service.lastCommandOf(['c1'])).to.deep.equal(result);
+    });
+
+    it(`should not show one car's command to another car ${TestTypes.EXTERNAL}`, async () => {
+      const redis = createRedis({ [C1_KEY]: presence() });
+      const service = await startService(redis);
+
+      await service.switchCamera({ carNumber: '7', group: 9, targetClientId: 'c1' }, ALL);
+
+      expect(service.lastCommandOf(['c2'])).to.equal(null);
+    });
+
+    it(`should return the newest command among the clients ${TestTypes.EXTERNAL}`, async () => {
+      const redis = createRedis({ [C1_KEY]: presence(), [C2_KEY]: presence({ clientId: 'c2' }) });
+      const service = await startService(redis);
+      await service.switchCamera({ carNumber: '7', group: 9, targetClientId: 'c1' }, ALL);
+      await clock.tickAsync(10);
+
+      const second = await service.switchCamera({ carNumber: '7', group: 9, targetClientId: 'c2' }, ALL);
+
+      expect(service.lastCommandOf(ALL)).to.deep.equal(second);
+    });
+
+    it(`should keep a request that names no client off every panel ${TestTypes.EXTERNAL}`, async () => {
+      const service = await startService(createRedis({ [C1_KEY]: presence() }));
+
+      await service.switchCamera({ carNumber: '7a', group: 9 }, ALL);
+
+      expect(service.lastCommandOf(ALL)).to.equal(null);
+    });
+  });
+
+  describe('#switchCamera in a car', () => {
+    it(`should refuse a target outside the caller's car without publishing ${TestTypes.EXTERNAL}`, async () => {
+      const redis = createRedis({ [C1_KEY]: presence(), [C2_KEY]: presence({ clientId: 'c2' }) });
+      const service = await startService(redis);
+
+      const result = await service.switchCamera({ ...VALID_REQUEST, targetClientId: 'c2' }, ['c1']);
+
+      expect(result).to.include({ outcome: 'invalid', reason: 'Not a client in your car' });
+      assert.notCalled(redis.cmd.publish);
+    });
+
+    it(`should not show a refused target's request on that client's panel ${TestTypes.EXTERNAL}`, async () => {
+      const service = await startService(createRedis({ [C2_KEY]: presence({ clientId: 'c2' }) }));
+
+      await service.switchCamera({ ...VALID_REQUEST, targetClientId: 'c2' }, ['c1']);
+
+      expect(service.lastCommandOf(['c2'])).to.equal(null);
+    });
+
+    it(`should pick the one client in the car though others are connected ${TestTypes.EXTERNAL}`, async () => {
+      const redis = createRedis({ [C1_KEY]: presence(), [C2_KEY]: presence({ clientId: 'c2' }) });
+      const service = await startService(redis);
+
+      void service.switchCamera(VALID_REQUEST, ['c2']);
+      await clock.tickAsync(0);
+
+      expect(publishedCommand(redis).targetClientId).to.equal('c2');
+      service.stop();
+    });
+
+    it(`should answer not_connected when no client in the car is connected ${TestTypes.EXTERNAL}`, async () => {
+      const service = await startService(createRedis({ [C1_KEY]: presence() }));
+
+      const result = await service.switchCamera(VALID_REQUEST, []);
+
+      expect(result).to.include({ outcome: 'not_connected', reason: 'No racing client in your car is connected' });
     });
   });
 
@@ -623,7 +692,7 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence() });
         const service = await startService(redis);
 
-        void service.switchCamera({ carNumber: '007', group: 9, camera: 2 });
+        void service.switchCamera({ carNumber: '007', group: 9, camera: 2 }, ALL);
         await clock.tickAsync(0);
 
         assert.calledOnceWithMatch(redis.cmd.publish, 'camera:command');
@@ -644,7 +713,7 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence() });
         const service = await startService(redis);
 
-        void service.switchCamera(VALID_REQUEST);
+        void service.switchCamera(VALID_REQUEST, ALL);
         await clock.tickAsync(0);
 
         expect(publishedCommand(redis).id).to.match(UUID_PATTERN);
@@ -655,7 +724,7 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence(), [C2_KEY]: presence({ clientId: 'c2' }) });
         const service = await startService(redis);
 
-        void service.switchCamera({ ...VALID_REQUEST, targetClientId: 'c2' });
+        void service.switchCamera({ ...VALID_REQUEST, targetClientId: 'c2' }, ALL);
         await clock.tickAsync(0);
 
         expect(publishedCommand(redis).targetClientId).to.equal('c2');
@@ -667,7 +736,7 @@ describe('CameraService', () => {
         const service = await startService(redis);
         delete redis.store[C1_KEY];
 
-        const result = await service.switchCamera(VALID_REQUEST);
+        const result = await service.switchCamera(VALID_REQUEST, ALL);
 
         expect(result.outcome).to.equal('not_connected');
       });
@@ -678,7 +747,7 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence() });
         const service = await startService(redis);
 
-        const result = await service.switchCamera({ carNumber: '7a', group: 9 });
+        const result = await service.switchCamera({ carNumber: '7a', group: 9 }, ALL);
 
         expect(result).to.deep.equal({
           id: null,
@@ -697,7 +766,7 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence() });
         const service = await startService(redis);
 
-        const result = await service.switchCamera({ carNumber: '7', group: 9 });
+        const result = await service.switchCamera({ carNumber: '7', group: 9 }, ALL);
 
         expect(result).to.include({ outcome: 'invalid', reason: 'car #7 is not in this session' });
         assert.notCalled(redis.cmd.publish);
@@ -707,7 +776,7 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence(), [C2_KEY]: presence({ clientId: 'c2' }) });
         const service = await startService(redis);
 
-        const result = await service.switchCamera(VALID_REQUEST);
+        const result = await service.switchCamera(VALID_REQUEST, ALL);
 
         expect(result).to.include({
           id: null,
@@ -722,12 +791,12 @@ describe('CameraService', () => {
         const redis = createRedis();
         const service = await startService(redis);
 
-        const result = await service.switchCamera(VALID_REQUEST);
+        const result = await service.switchCamera(VALID_REQUEST, ALL);
 
         expect(result).to.include({
           id: null,
           outcome: 'not_connected',
-          reason: 'No racing client is connected',
+          reason: 'No racing client in your car is connected',
         });
         assert.notCalled(redis.cmd.publish);
       });
@@ -736,7 +805,7 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence() });
         const service = await startService(redis);
 
-        const result = await service.switchCamera({ ...VALID_REQUEST, targetClientId: 'nobody' });
+        const result = await service.switchCamera({ ...VALID_REQUEST, targetClientId: 'nobody' }, [...ALL, 'nobody']);
 
         expect(result).to.include({
           id: null,
@@ -752,7 +821,7 @@ describe('CameraService', () => {
         const service = await startService(redis);
         redis.cmd.scan.rejects(new Error('ECONNREFUSED 127.0.0.1:6379'));
 
-        const result = await service.switchCamera(VALID_REQUEST);
+        const result = await service.switchCamera(VALID_REQUEST, ALL);
 
         expect(result).to.include({
           outcome: 'not_connected',
@@ -767,7 +836,7 @@ describe('CameraService', () => {
         });
         const service = await startService(redis);
 
-        const result = await service.switchCamera(VALID_REQUEST);
+        const result = await service.switchCamera(VALID_REQUEST, ALL);
 
         expect(result).to.include({
           id: null,
@@ -782,7 +851,7 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence({ cameraEnabled: false }) });
         const service = await startService(redis);
 
-        const result = await service.switchCamera(VALID_REQUEST);
+        const result = await service.switchCamera(VALID_REQUEST, ALL);
 
         expect(result).to.include({
           id: null,
@@ -798,7 +867,7 @@ describe('CameraService', () => {
         redis.cmd.publish.resolves(0);
         const service = await startService(redis);
 
-        const result = await service.switchCamera(VALID_REQUEST);
+        const result = await service.switchCamera(VALID_REQUEST, ALL);
 
         expect(result).to.include({
           id: publishedCommand(redis).id,
@@ -812,7 +881,7 @@ describe('CameraService', () => {
         redis.cmd.publish.rejects(new Error('Connection is closed.'));
         const service = await startService(redis);
 
-        const result = await service.switchCamera(VALID_REQUEST);
+        const result = await service.switchCamera(VALID_REQUEST, ALL);
 
         expect(result).to.include({
           outcome: 'not_delivered',
@@ -824,7 +893,7 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence() });
         const service = await startService(redis);
 
-        const result = service.switchCamera(VALID_REQUEST);
+        const result = service.switchCamera(VALID_REQUEST, ALL);
         await clock.tickAsync(2000);
 
         expect(await result).to.deep.equal({
@@ -843,7 +912,7 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence() });
         const service = await startService(redis, { ackTimeoutMs: undefined });
 
-        const result = service.switchCamera(VALID_REQUEST);
+        const result = service.switchCamera(VALID_REQUEST, ALL);
         await clock.tickAsync(1999);
         deliver(redis, 'camera:ack', ackFor(redis));
 
@@ -854,7 +923,7 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence() });
         const service = await startService(redis);
 
-        const result = service.switchCamera(VALID_REQUEST);
+        const result = service.switchCamera(VALID_REQUEST, ALL);
         await clock.tickAsync(1999);
         deliver(redis, 'camera:ack', ackFor(redis));
 
@@ -865,7 +934,7 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence() });
         const service = await startService(redis);
 
-        const result = service.switchCamera(VALID_REQUEST);
+        const result = service.switchCamera(VALID_REQUEST, ALL);
         await clock.tickAsync(0);
         deliver(redis, 'camera:ack', ackFor(redis));
 
@@ -885,7 +954,7 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence() });
         const service = await startService(redis);
 
-        const result = service.switchCamera(VALID_REQUEST);
+        const result = service.switchCamera(VALID_REQUEST, ALL);
         await clock.tickAsync(0);
         deliver(
           redis,
@@ -903,7 +972,7 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence() });
         const service = await startService(redis);
 
-        const result = service.switchCamera(VALID_REQUEST);
+        const result = service.switchCamera(VALID_REQUEST, ALL);
         await clock.tickAsync(0);
         deliver(redis, 'camera:ack', ackFor(redis, { status: 'rejected', reason: 'disabled' }));
 
@@ -914,7 +983,7 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence() });
         const service = await startService(redis);
 
-        const result = service.switchCamera(VALID_REQUEST);
+        const result = service.switchCamera(VALID_REQUEST, ALL);
         await clock.tickAsync(0);
         deliver(redis, 'camera:ack', ackFor(redis, { status: 'rejected', reason: 'driving' }));
 
@@ -925,7 +994,7 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence() });
         const service = await startService(redis);
 
-        const result = service.switchCamera(VALID_REQUEST);
+        const result = service.switchCamera(VALID_REQUEST, ALL);
         await clock.tickAsync(0);
         deliver(
           redis,
@@ -943,7 +1012,7 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence() });
         const service = await startService(redis);
 
-        const result = service.switchCamera(VALID_REQUEST);
+        const result = service.switchCamera(VALID_REQUEST, ALL);
         await clock.tickAsync(0);
         deliver(redis, 'camera:ack', ackFor(redis, { status: 'unsupported' }));
 
@@ -955,7 +1024,7 @@ describe('CameraService', () => {
         const onChange = stub();
         const service = await startService(redis, { onChange });
 
-        await service.switchCamera({ carNumber: '7a', group: 9 });
+        await service.switchCamera({ carNumber: '7a', group: 9, targetClientId: 'c1' }, ALL);
 
         assert.calledOnce(onChange);
       });
@@ -966,7 +1035,7 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence(), [C2_KEY]: presence({ clientId: 'c2' }) });
         const service = await startService(redis);
 
-        const result = service.switchCamera({ ...VALID_REQUEST, targetClientId: 'c1' });
+        const result = service.switchCamera({ ...VALID_REQUEST, targetClientId: 'c1' }, ALL);
         await clock.tickAsync(0);
         deliver(redis, 'camera:ack', ackFor(redis, { clientId: 'c2' }));
         await clock.tickAsync(2000);
@@ -978,7 +1047,7 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence(), [C2_KEY]: presence({ clientId: 'c2' }) });
         const service = await startService(redis);
 
-        const result = service.switchCamera({ ...VALID_REQUEST, targetClientId: 'c1' });
+        const result = service.switchCamera({ ...VALID_REQUEST, targetClientId: 'c1' }, ALL);
         await clock.tickAsync(0);
         deliver(
           redis,
@@ -994,7 +1063,7 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence() });
         const service = await startService(redis);
 
-        const result = service.switchCamera(VALID_REQUEST);
+        const result = service.switchCamera(VALID_REQUEST, ALL);
         await clock.tickAsync(0);
         deliver(redis, 'camera:ack', ackFor(redis, { id: 'd3b07384-d9a0-4c9b-8d4f-1f2e3a4b5c6d' }));
         await clock.tickAsync(2000);
@@ -1006,7 +1075,7 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence() });
         const service = await startService(redis);
 
-        const result = service.switchCamera(VALID_REQUEST);
+        const result = service.switchCamera(VALID_REQUEST, ALL);
         await clock.tickAsync(0);
         deliver(
           redis,
@@ -1036,12 +1105,12 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence() });
         const service = await startService(redis);
 
-        const result = service.switchCamera(VALID_REQUEST);
+        const result = service.switchCamera(VALID_REQUEST, ALL);
         await clock.tickAsync(2000);
         await result;
         deliver(redis, 'camera:ack', ackFor(redis));
 
-        expect(service.getLastCommand()).to.include({ outcome: 'timeout' });
+        expect(service.lastCommandOf(ALL)).to.include({ outcome: 'timeout' });
       });
     });
   });

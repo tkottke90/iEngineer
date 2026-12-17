@@ -15,14 +15,16 @@ export interface DashboardFeed {
  */
 export function currentDashboard(app: Application, view: View, now = Date.now()): DashboardDTO {
   const race = app.race.getSnapshot();
+  const clients = app.sessionMembership.clientsIn(view.carIdx);
   return dashboardView(
     {
       now,
       telemetry: app.telemetry,
       race,
       strategy: app.pipeline.strategy.snapshot(now),
-      presences: app.camera.getPresences(),
-      lastCommand: app.camera.getLastCommand(),
+      // Camera control is per car: the view's own clients and their last command (Docs/Specs/live-views.md §3).
+      presences: app.camera.getPresences().filter((p) => clients.includes(p.clientId)),
+      lastCommand: app.camera.lastCommandOf(clients),
       redisReady: app.redis.ready(),
       persistence: app.persistence.stats()
     },

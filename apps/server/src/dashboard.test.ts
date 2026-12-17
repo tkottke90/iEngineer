@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { assert, match, restore, useFakeTimers, type SinonFakeTimers } from 'sinon';
+import { assert, match, restore, useFakeTimers, type SinonFakeTimers, type SinonStub } from 'sinon';
 import type { SessionState, StrategySnapshot } from '@iracing-engineer/types';
 import { TestTypes } from '../test/helpers/test-types.js';
 import { createDashboardApp, type DashboardApp } from '../test/helpers/dashboard-app.js';
@@ -47,6 +47,23 @@ describe('currentDashboard', () => {
     app.race.setSession({ playerCarIdx: 3 } as SessionState);
 
     expect(currentDashboard(app, RIVAL, NOW).strategy).to.equal(null);
+  });
+  it(`should list only the viewed car's clients and their last command ${TestTypes.ORCHESTRATION}`, () => {
+    const { app } = createDashboardApp();
+    const stubbed = app as unknown as {
+      camera: { getPresences: SinonStub; lastCommandOf: SinonStub };
+      sessionMembership: { clientsIn: SinonStub };
+    };
+    stubbed.camera.getPresences.returns([
+      { clientId: 'c1', platform: 'windows', cameraSupported: true, cameraEnabled: true },
+      { clientId: 'c2', platform: 'windows', cameraSupported: true, cameraEnabled: true },
+    ]);
+    stubbed.sessionMembership.clientsIn.withArgs(5).returns(['c2']);
+
+    const d = currentDashboard(app, RIVAL, NOW);
+
+    expect(d.connection.clients.map((c) => c.clientId)).to.deep.equal(['c2']);
+    assert.calledOnceWithExactly(stubbed.camera.lastCommandOf, ['c2']);
   });
 });
 

@@ -37,7 +37,8 @@ export function createDashboardApp(): DashboardApp {
       strategy: { snapshot: stub().returns(null) },
       onChange: (listener: ChangeListener) => listeners.push(listener),
     },
-    camera: { getPresences: stub().returns([]), getLastCommand: stub().returns(null) },
+    camera: { getPresences: stub().returns([]), lastCommandOf: stub().returns(null) },
+    sessionMembership: { clientsIn: stub().returns([]) },
     redis: { ready: stub().returns(true) },
     persistence: {
       stats: stub().returns({

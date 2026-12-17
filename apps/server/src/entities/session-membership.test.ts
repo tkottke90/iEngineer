@@ -280,6 +280,53 @@ describe('SessionMembership', () => {
     });
   });
 
+  describe('#clientsIn', () => {
+    it(`should list the accepted client in its car ${TestTypes.ORCHESTRATION}`, async () => {
+      await members.onClientEvent(JANES_RIG, event(), true);
+
+      expect(members.clientsIn(3)).to.deep.equal([JANES_RIG]);
+    });
+
+    it(`should list a team-mate's client sharing the session in the same car ${TestTypes.ORCHESTRATION}`, async () => {
+      await members.onClientEvent(JANES_RIG, event(), true);
+      await members.onClientEvent(JOHNS_RIG, event({ client_id: JOHNS_RIG }), false);
+
+      expect(members.clientsIn(3)).to.deep.equal([JANES_RIG, JOHNS_RIG]);
+    });
+
+    it(`should leave out a client in another car ${TestTypes.ORCHESTRATION}`, async () => {
+      await members.onClientEvent(JOHNS_RIG, event({ client_id: JOHNS_RIG, player_car_idx: 5 }), false);
+
+      expect(members.clientsIn(3)).to.deep.equal([]);
+    });
+
+    it(`should leave out a client in another session ${TestTypes.ORCHESTRATION}`, async () => {
+      await members.onClientEvent(JOHNS_RIG, event({ client_id: JOHNS_RIG, sub_session_id: 999 }), false);
+
+      expect(members.clientsIn(3)).to.deep.equal([]);
+    });
+
+    it(`should leave out a client whose session ended ${TestTypes.ORCHESTRATION}`, async () => {
+      await members.onClientEvent(JANES_RIG, event(), true);
+      await members.onClientEvent(JANES_RIG, event({ active: false }), true);
+
+      expect(members.clientsIn(3)).to.deep.equal([]);
+    });
+
+    it(`should list no clients for the field view ${TestTypes.ORCHESTRATION}`, async () => {
+      await members.onClientEvent(JANES_RIG, event(), true);
+
+      expect(members.clientsIn(null)).to.deep.equal([]);
+    });
+
+    it(`should list no clients with no live session ${TestTypes.ORCHESTRATION}`, async () => {
+      await members.onClientEvent(JANES_RIG, event(), true);
+      live = null;
+
+      expect(members.clientsIn(3)).to.deep.equal([]);
+    });
+  });
+
   describe('publishing joins', () => {
     it(`should tell other servers when a user joins ${TestTypes.EXTERNAL}`, async () => {
       await members.onOccupancy(occupancy(5, '2000'));
