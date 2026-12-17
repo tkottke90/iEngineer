@@ -113,7 +113,7 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 ## 8. Generating and checking plans
 
 - G1. The system must generate candidate plans from the roster, availability, preferences, assignments, the enabled rules, the estimated stint length and the planned lap time.
-- G2. The system must present several candidates ranked, each with its trade-offs stated, not a single answer.
+- G2. The system must present three candidates, each named for what it favours, with its trade-offs stated, not a single answer. The three are: most even laps, fewest warnings, and most preferences met.
 - G3. The rules are:
   - hard availability is never assigned;
   - soft availability is avoided where possible;
@@ -128,6 +128,9 @@ A team shares one car in a timed endurance race (6 to 24 hours). The system lets
 - G8. Where inputs conflict, they take precedence in this order: hard availability, enabled rules, assignments, preferences, then fairness and the fair share.
 - G9. Generation must fill only positions that have no assignment and are not pinned. The user can also ask it to regenerate everything except pins.
 - G10. An assignment is never changed by generation. When an assignment breaks hard availability or an enabled rule, generation keeps it and reports the conflict.
+- G11. Generation is available while the schedule is Draft, Signup open or Final. It is not available once the schedule is Live or Completed. From then on the plan changes only through the in-race suggestions (A3) and manual edits.
+- G12. Any invited driver can run generation that fills only unnamed positions. Regenerating everything except pins is for the owner (Z4, G9). The result is shown as the three candidates (G2) and changes nothing until one is applied.
+- G13. Each candidate can be previewed, showing the effect on every slot, the projected laps per driver and the warnings (A5, A13). Applying one fills the positions as assignments, records a snapshot with who applied it and when, and can be undone (S1 to S3).
 
 ## 9. Linking to a session
 
@@ -160,6 +163,9 @@ Assumptions. These come from other work that happens before this feature. This d
 - T9. When telemetry for a linked session stops and then resumes, the system must continue from the last recorded state. It must show the interruption and mark any stint it affected, so the team can correct it by hand.
 - T10. The clients of several members of a schedule can feed the schedule's linked session, together or in turn. For example, each driver's client contributes while that driver is in the car. The system must treat everything fed to the session as one session: it must not double-count laps or stints (T1, T3), and it must keep the record continuous when the feeding client changes at a driver change.
 - T11. A member's client can contribute only while the member belongs to the schedule, the schedule is linked to the session, and the schedule is not Completed (P17). Removing a member or unlinking the schedule stops their client's contribution to that session.
+- T12. A slot is a planning tool: it is a planned driver turn. A stint is what actually happened. After an incident the stints no longer line up with the slots, and the plan is what changes to catch up (A9). The record of stints is never edited to fit the plan.
+- T13. The system matches actual turns to slots by order: the nth completed driver turn is slot n, whoever drove it. A driver turn is one driver's time in the car, which a repair that keeps the same driver does not end, even though the repair stop ends a stint (RT9). A different driver in a slot shows as a difference from the plan, not as a different slot.
+- T14. Any invited driver can correct which slot a turn belongs to, while the schedule is not Completed (T6). The correction is marked manual and recorded with who made it and when. Where it stands (P14) and the forecast per slot (F3) use this matching.
 
 ## 11. Pit stop and repair tracking
 
@@ -171,7 +177,7 @@ Assumptions. These come from other work that happens before this feature. This d
 - RT6. The timeline must show every pit stop in place of the driver, and must distinguish an ordinary stop, a stop with a driver change, and a repair. It must show the stop's duration so far, and for a repair the remaining mandatory and optional repair time when known.
 - RT7. The forecast must include the repair time remaining when it is known. When it is not known, the forecast must move with the time elapsed in the pits.
 - RT8. While the schedule is not Completed, any invited driver must be able to change the kind of a stop, or clear a repair, by hand. A manual change overrides detection and is shown as manual.
-- RT9. A pit stop ends the stint, whatever its kind.
+- RT9. A pit stop ends the stint, whatever its kind. A stint is a recorded fact. It is not the same as a slot, which is a planned turn (T12).
 - RT10. A tow must be detected and recorded as part of an incident, with its duration. A tow is confirmed when the game data shows it. A tow, a repair and the track time between them are shown together as one incident (A6).
 
 ## 12. Forecasting and answering questions
