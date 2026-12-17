@@ -69,7 +69,8 @@ model CarSampleBuckets {
 }
 
 // A finished session's car samples for metrics: count, sum, min and max per field, per car, lap, tenth of a lap
-// (`sub`) and driver. -1 is an unknown lap or tenth; `driver_key` is '' for an unknown driver.
+// (`sub`) and driver. -1 is an unknown lap or tenth; `driver_key` is '' for an unknown driver. Sums are double
+// precision; minimums and maximums keep their sample column's type, so they read back as the raw samples' do.
 model CarSampleStats {
   sessionKey         String                 @map("session_key")
   carIdx             Int                    @map("car_idx")
@@ -80,16 +81,16 @@ model CarSampleStats {
   firstTs            DateTime(precision: 6) @map("first_ts")
   positionSum        Float?                 @map("position_sum")
   positionN          Int                    @map("position_n")
-  positionMin        Float?                 @map("position_min")
-  positionMax        Float?                 @map("position_max")
+  positionMin        Int?                 @map("position_min")
+  positionMax        Int?                 @map("position_max")
   classPositionSum   Float?                 @map("class_position_sum")
   classPositionN     Int                    @map("class_position_n")
-  classPositionMin   Float?                 @map("class_position_min")
-  classPositionMax   Float?                 @map("class_position_max")
+  classPositionMin   Int?                 @map("class_position_min")
+  classPositionMax   Int?                 @map("class_position_max")
   gapToLeaderSum     Float?                 @map("gap_to_leader_sum")
   gapToLeaderN       Int                    @map("gap_to_leader_n")
-  gapToLeaderMin     Float?                 @map("gap_to_leader_min")
-  gapToLeaderMax     Float?                 @map("gap_to_leader_max")
+  gapToLeaderMin     Float(storage: float4)?                 @map("gap_to_leader_min")
+  gapToLeaderMax     Float(storage: float4)?                 @map("gap_to_leader_max")
 
   @@id([sessionKey, carIdx, lap, sub, driverKey], map: "car_sample_stats_pkey")
   @@map("car_sample_stats")
@@ -106,20 +107,20 @@ model TelemetrySampleStats {
   firstTs      DateTime(precision: 6) @map("first_ts")
   speedSum     Float?                 @map("speed_sum")
   speedN       Int                    @map("speed_n")
-  speedMin     Float?                 @map("speed_min")
-  speedMax     Float?                 @map("speed_max")
+  speedMin     Float(storage: float4)?                 @map("speed_min")
+  speedMax     Float(storage: float4)?                 @map("speed_max")
   throttleSum  Float?                 @map("throttle_sum")
   throttleN    Int                    @map("throttle_n")
-  throttleMin  Float?                 @map("throttle_min")
-  throttleMax  Float?                 @map("throttle_max")
+  throttleMin  Float(storage: float4)?                 @map("throttle_min")
+  throttleMax  Float(storage: float4)?                 @map("throttle_max")
   brakeSum     Float?                 @map("brake_sum")
   brakeN       Int                    @map("brake_n")
-  brakeMin     Float?                 @map("brake_min")
-  brakeMax     Float?                 @map("brake_max")
+  brakeMin     Float(storage: float4)?                 @map("brake_min")
+  brakeMax     Float(storage: float4)?                 @map("brake_max")
   fuelLevelSum Float?                 @map("fuel_level_sum")
   fuelLevelN   Int                    @map("fuel_level_n")
-  fuelLevelMin Float?                 @map("fuel_level_min")
-  fuelLevelMax Float?                 @map("fuel_level_max")
+  fuelLevelMin Float(storage: float4)?                 @map("fuel_level_min")
+  fuelLevelMax Float(storage: float4)?                 @map("fuel_level_max")
 
   @@id([sessionKey, carIdx, lap, sub, driverKey], map: "telemetry_sample_stats_pkey")
   @@map("telemetry_sample_stats")

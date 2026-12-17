@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'b218aaa48fdf9f05f0ab21ac73a608fab68acc52516768ed591fdee7a034801d'>;
+  StorageHashBase<'474cbea8c86f7458c6824e0a9234b1076e81fd22095e4c3b8642a087bb7be9d0'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -962,14 +962,14 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
                 readonly class_position_max: {
-                  readonly dataType: 'pg/float8';
-                  readonly codecId: 'pg/float8@1';
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
                   readonly nullable: true;
                   readonly many: false;
                 };
                 readonly class_position_min: {
-                  readonly dataType: 'pg/float8';
-                  readonly codecId: 'pg/float8@1';
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
                   readonly nullable: true;
                   readonly many: false;
                 };
@@ -1005,14 +1005,14 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
                 readonly gap_to_leader_max: {
-                  readonly dataType: 'pg/float8';
-                  readonly codecId: 'pg/float8@1';
+                  readonly dataType: 'pg/float4';
+                  readonly codecId: 'pg/float4@1';
                   readonly nullable: true;
                   readonly many: false;
                 };
                 readonly gap_to_leader_min: {
-                  readonly dataType: 'pg/float8';
-                  readonly codecId: 'pg/float8@1';
+                  readonly dataType: 'pg/float4';
+                  readonly codecId: 'pg/float4@1';
                   readonly nullable: true;
                   readonly many: false;
                 };
@@ -1035,14 +1035,14 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
                 readonly position_max: {
-                  readonly dataType: 'pg/float8';
-                  readonly codecId: 'pg/float8@1';
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
                   readonly nullable: true;
                   readonly many: false;
                 };
                 readonly position_min: {
-                  readonly dataType: 'pg/float8';
-                  readonly codecId: 'pg/float8@1';
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
                   readonly nullable: true;
                   readonly many: false;
                 };
@@ -2455,14 +2455,14 @@ type ContractBase = Omit<
             readonly telemetry_sample_stats: {
               columns: {
                 readonly brake_max: {
-                  readonly dataType: 'pg/float8';
-                  readonly codecId: 'pg/float8@1';
+                  readonly dataType: 'pg/float4';
+                  readonly codecId: 'pg/float4@1';
                   readonly nullable: true;
                   readonly many: false;
                 };
                 readonly brake_min: {
-                  readonly dataType: 'pg/float8';
-                  readonly codecId: 'pg/float8@1';
+                  readonly dataType: 'pg/float4';
+                  readonly codecId: 'pg/float4@1';
                   readonly nullable: true;
                   readonly many: false;
                 };
@@ -2504,14 +2504,14 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
                 readonly fuel_level_max: {
-                  readonly dataType: 'pg/float8';
-                  readonly codecId: 'pg/float8@1';
+                  readonly dataType: 'pg/float4';
+                  readonly codecId: 'pg/float4@1';
                   readonly nullable: true;
                   readonly many: false;
                 };
                 readonly fuel_level_min: {
-                  readonly dataType: 'pg/float8';
-                  readonly codecId: 'pg/float8@1';
+                  readonly dataType: 'pg/float4';
+                  readonly codecId: 'pg/float4@1';
                   readonly nullable: true;
                   readonly many: false;
                 };
@@ -2540,14 +2540,14 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
                 readonly speed_max: {
-                  readonly dataType: 'pg/float8';
-                  readonly codecId: 'pg/float8@1';
+                  readonly dataType: 'pg/float4';
+                  readonly codecId: 'pg/float4@1';
                   readonly nullable: true;
                   readonly many: false;
                 };
                 readonly speed_min: {
-                  readonly dataType: 'pg/float8';
-                  readonly codecId: 'pg/float8@1';
+                  readonly dataType: 'pg/float4';
+                  readonly codecId: 'pg/float4@1';
                   readonly nullable: true;
                   readonly many: false;
                 };
@@ -2570,14 +2570,14 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
                 readonly throttle_max: {
-                  readonly dataType: 'pg/float8';
-                  readonly codecId: 'pg/float8@1';
+                  readonly dataType: 'pg/float4';
+                  readonly codecId: 'pg/float4@1';
                   readonly nullable: true;
                   readonly many: false;
                 };
                 readonly throttle_min: {
-                  readonly dataType: 'pg/float8';
-                  readonly codecId: 'pg/float8@1';
+                  readonly dataType: 'pg/float4';
+                  readonly codecId: 'pg/float4@1';
                   readonly nullable: true;
                   readonly many: false;
                 };
@@ -3186,11 +3186,11 @@ type ContractBase = Omit<
               };
               readonly classPositionMax: {
                 readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
               readonly classPositionMin: {
                 readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
               readonly classPositionN: {
                 readonly nullable: false;
@@ -3218,11 +3218,11 @@ type ContractBase = Omit<
               };
               readonly gapToLeaderMax: {
                 readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float4@1' };
               };
               readonly gapToLeaderMin: {
                 readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float4@1' };
               };
               readonly gapToLeaderN: {
                 readonly nullable: false;
@@ -3238,11 +3238,11 @@ type ContractBase = Omit<
               };
               readonly positionMax: {
                 readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
               readonly positionMin: {
                 readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
               readonly positionN: {
                 readonly nullable: false;
@@ -4494,11 +4494,11 @@ type ContractBase = Omit<
             readonly fields: {
               readonly brakeMax: {
                 readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float4@1' };
               };
               readonly brakeMin: {
                 readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float4@1' };
               };
               readonly brakeN: {
                 readonly nullable: false;
@@ -4530,11 +4530,11 @@ type ContractBase = Omit<
               };
               readonly fuelLevelMax: {
                 readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float4@1' };
               };
               readonly fuelLevelMin: {
                 readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float4@1' };
               };
               readonly fuelLevelN: {
                 readonly nullable: false;
@@ -4554,11 +4554,11 @@ type ContractBase = Omit<
               };
               readonly speedMax: {
                 readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float4@1' };
               };
               readonly speedMin: {
                 readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float4@1' };
               };
               readonly speedN: {
                 readonly nullable: false;
@@ -4574,11 +4574,11 @@ type ContractBase = Omit<
               };
               readonly throttleMax: {
                 readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float4@1' };
               };
               readonly throttleMin: {
                 readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float4@1' };
               };
               readonly throttleN: {
                 readonly nullable: false;

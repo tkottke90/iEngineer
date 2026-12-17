@@ -85,7 +85,7 @@ describe('stats SQL', () => {
 
   it(`should keep count, sum, min and max of each car sample field ${TestTypes.UNIT}`, () => {
     expect(squash(CAR_STATS_SQL)).to.include(
-      'sum(position), count(position), min(position), max(position), sum(class_position), count(class_position), min(class_position), max(class_position), sum(gap_to_leader), count(gap_to_leader), min(gap_to_leader), max(gap_to_leader)',
+      'sum(position::float8), count(position), min(position), max(position), sum(class_position::float8), count(class_position), min(class_position), max(class_position), sum(gap_to_leader::float8), count(gap_to_leader), min(gap_to_leader), max(gap_to_leader)',
     );
   });
 

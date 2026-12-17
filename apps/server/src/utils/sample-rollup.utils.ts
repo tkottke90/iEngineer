@@ -54,8 +54,11 @@ export function bucketRows(sessionKey: string, series: readonly ExplorerCarSerie
 /** One `GROUP BY` key part per stats row: a car's lap and tenth of a lap (-1 when unknown) and its driver ('' unknown). */
 const STATS_GROUP = `car_idx, coalesce(lap, -1), coalesce(floor(lap_dist_pct * 10)::int, -1), coalesce(driver_id, '')`;
 
-/** count, sum, min and max of one sample column, as `<col>_sum, <col>_n, <col>_min, <col>_max`. */
-const stats = (col: string) => `sum(${col}), count(${col}), min(${col}), max(${col})`;
+/**
+ * count, sum, min and max of one sample column, as `<col>_sum, <col>_n, <col>_min, <col>_max`. The sum is double
+ * precision (a `real` column's own sum would round); min and max keep the column's type, so they read back as raw.
+ */
+const stats = (col: string) => `sum(${col}::float8), count(${col}), min(${col}), max(${col})`;
 const statColumns = (col: string) => [`${col}_sum`, `${col}_n`, `${col}_min`, `${col}_max`];
 
 function statsInsert(target: string, source: string, fields: readonly string[]): string {
