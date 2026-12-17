@@ -23,6 +23,11 @@ export interface SourceSpec {
   hasCar: boolean;
   /** How a series over this source can be grouped. Empty: no series. */
   seriesGroups: readonly MetricGroupBy[];
+  /**
+   * Where a finished session's rows live once they have rolled up (Docs/Specs/data-retention.md §3): a stats table with
+   * `<field>_sum`, `_n`, `_min` and `_max` per field, and the column `lastN` orders by there.
+   */
+  rollup?: { table: string; orderBy: string };
 }
 
 const ALL: readonly MetricAggregation[] = [
@@ -90,6 +95,7 @@ export const SOURCES: Record<MetricSource, SourceSpec> = {
     stintScoped: false,
     hasCar: true,
     seriesGroups: [],
+    rollup: { table: 'car_sample_stats', orderBy: 't.first_ts' },
   },
   telemetry_samples: {
     table: 'telemetry_samples',
@@ -104,6 +110,7 @@ export const SOURCES: Record<MetricSource, SourceSpec> = {
     stintScoped: false,
     hasCar: false,
     seriesGroups: [],
+    rollup: { table: 'telemetry_sample_stats', orderBy: 't.first_ts' },
   },
 };
 

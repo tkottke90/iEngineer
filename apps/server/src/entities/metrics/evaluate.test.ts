@@ -24,6 +24,44 @@ describe('metrics evaluation', () => {
     restore();
   });
 
+  describe('evaluate over samples', () => {
+    const SPEED: MetricDefinition = {
+      source: 'telemetry_samples',
+      field: 'speed',
+      aggregation: 'avg',
+      filter: {},
+      window: { kind: 'all' },
+    };
+
+    it(`should read the session's rollup state first, then its stats rows once rolled up ${TestTypes.EXTERNAL}`, async () => {
+      query.onFirstCall().resolves({ rows: [{ rolled: true }] });
+      query.onSecondCall().resolves({ rows: [{ value: '180', samples: '9', partial: false }] });
+
+      const result = await evaluate(pool, '77:0', SPEED);
+
+      assert.calledWith(query.firstCall, match(/samples_rolled_up_at IS NOT NULL/), ['77:0']);
+      expect(query.secondCall.args[0]).to.include('FROM telemetry_sample_stats t');
+      expect(result).to.deep.include({ value: 180, samples: 9 });
+    });
+
+    it(`should read the raw samples of a session not rolled up ${TestTypes.EXTERNAL}`, async () => {
+      query.onFirstCall().resolves({ rows: [{ rolled: false }] });
+      query.onSecondCall().resolves({ rows: [{ value: '180', samples: '9', partial: false }] });
+
+      await evaluate(pool, '77:0', SPEED);
+
+      expect(query.secondCall.args[0]).to.include('FROM telemetry_samples t');
+    });
+
+    it(`should not look a laps metric's session up ${TestTypes.EXTERNAL}`, async () => {
+      query.resolves({ rows: [{ value: '91.5', samples: '4', partial: false }] });
+
+      await evaluate(pool, '77:0', VALUE);
+
+      assert.calledOnce(query);
+    });
+  });
+
   describe('evaluate', () => {
     it(`should run one parameterized query scoped to the session ${TestTypes.EXTERNAL}`, async () => {
       query.resolves({ rows: [{ value: '91.5', samples: '4', partial: false }] });

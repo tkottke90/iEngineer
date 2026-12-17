@@ -264,3 +264,73 @@ describe('car data narrowing', () => {
     expect(buildQuery(fuel, {}, 'k', [987654]).text).to.not.include('987654');
   });
 });
+
+// Docs/Specs/data-retention.md §3: a rolled-up session's sample metrics read its stats rows.
+describe('buildQuery over a rolled-up session', () => {
+  const speed = (over: Partial<MetricDefinition> = {}): MetricDefinition => ({
+    source: 'telemetry_samples',
+    field: 'speed',
+    aggregation: 'avg',
+    filter: {},
+    window: { kind: 'all' },
+    ...over,
+  });
+  const inner =
+    'SELECT t.speed_sum AS s, t.speed_n AS n, t.speed_min AS lo, t.speed_max AS hi, t.speed_sum / nullif(t.speed_n, 0) AS m, ' +
+    'false AS p FROM telemetry_sample_stats t WHERE t.session_key = $1 AND t.speed_n > 0';
+
+  it(`averages as the sum of sums over the sum of counts ${TestTypes.UNIT}`, () => {
+    const { text, values } = buildQuery(speed(), {}, 'k:0', 'all', true);
+    expect(squash(text)).to.equal(
+      `SELECT sum(s) / nullif(sum(n), 0) AS value, COALESCE(sum(n), 0) AS samples, COALESCE(bool_or(p), false) AS partial FROM (${inner}) w`,
+    );
+    expect(values).to.deep.equal(['k:0']);
+  });
+
+  for (const [aggregation, sql] of [
+    ['min', 'min(lo)'],
+    ['max', 'max(hi)'],
+    ['count', 'sum(n)'],
+  ] as const) {
+    it(`renders ${aggregation} over the rows' ${sql} ${TestTypes.UNIT}`, () => {
+      expect(squash(buildQuery(speed({ aggregation }), {}, 'k:0', 'all', true).text)).to.match(
+        new RegExp(`^SELECT ${sql.replace(/[()]/g, '\\$&')} AS value`),
+      );
+    });
+  }
+
+  it(`takes a percentile over the rows' means, its fraction a parameter ${TestTypes.UNIT}`, () => {
+    const { text, values } = buildQuery(speed({ aggregation: 'percentile', p: 0.9 }), {}, 'k:0', 'all', true);
+    expect(squash(text)).to.include('percentile_cont($2::double precision) WITHIN GROUP (ORDER BY m) AS value');
+    expect(values).to.deep.equal(['k:0', 0.9]);
+  });
+
+  it(`keeps the filters and the car-data restriction on the stats rows ${TestTypes.UNIT}`, () => {
+    const def: MetricDefinition = {
+      source: 'car_samples',
+      field: 'position',
+      aggregation: 'avg',
+      filter: { carClass: 4, driverId: 'A' },
+      window: { kind: 'all' },
+    };
+    const { text, values } = buildQuery(def, { carIdx: 2 }, 'k:0', 'all', true);
+    expect(squash(text)).to.include('FROM car_sample_stats t WHERE t.session_key = $1 AND t.position_n > 0 AND t.car_idx = $2 AND t.driver_id = $3');
+    expect(squash(text)).to.include('sc.car_class_id = $4');
+    expect(values).to.deep.equal(['k:0', 2, 'A', 4]);
+  });
+
+  it(`orders a lastN window by the rows' first sample time ${TestTypes.UNIT}`, () => {
+    expect(squash(buildQuery(speed({ window: { kind: 'lastN', n: 20 } }), {}, 'k:0', 'all', true).text)).to.include(
+      'ORDER BY t.first_ts DESC LIMIT 20',
+    );
+  });
+
+  it(`reads the raw samples when the session has not rolled up ${TestTypes.UNIT}`, () => {
+    expect(squash(buildQuery(speed(), {}, 'k:0').text)).to.include('FROM telemetry_samples t');
+  });
+
+  it(`reads laps the same either way ${TestTypes.UNIT}`, () => {
+    expect(buildQuery(lapAvg, {}, 'k:0', 'all', true)).to.deep.equal(buildQuery(lapAvg, {}, 'k:0'));
+  });
+});
+

@@ -14,6 +14,11 @@ export type CarRestriction = readonly number[] | 'all';
 interface Prepared {
   spec: (typeof SOURCES)[keyof typeof SOURCES];
   field: { expr: string };
+  /** The table read: the source's, or its rollup's for a rolled-up session. */
+  table: string;
+  orderBy: string;
+  /** The field's rollup column prefix (`t.<prefix>_sum` ...), when the rollup is read. */
+  rollupField: string | null;
   values: unknown[];
   param: (v: unknown) => string;
   where: string[];
@@ -32,9 +37,12 @@ function prepare(
   target: MetricTarget,
   sessionKey: string,
   cars: CarRestriction,
+  rolledUp = false,
 ): Prepared {
   const spec = SOURCES[def.source];
   const field = spec.fields[def.field];
+  const rollup = rolledUp && 'rollup' in spec ? spec.rollup : undefined;
+  const rollupField = rollup ? def.field : null;
   const values: unknown[] = [sessionKey];
   const param = (v: unknown): string => {
     values.push(v);
@@ -51,7 +59,7 @@ function prepare(
     });
   }
 
-  const where = ['t.session_key = $1', `(${field.expr}) IS NOT NULL`];
+  const where = ['t.session_key = $1', rollupField ? `t.${rollupField}_n > 0` : `(${field.expr}) IS NOT NULL`];
   if (carIdx !== null) where.push(`t.car_idx = ${param(carIdx)}`);
   const driverParam = driverId !== null ? param(driverId) : null;
   if (driverParam) where.push(`t.driver_id = ${driverParam}`);
@@ -106,7 +114,19 @@ function prepare(
       AND o.car_idx = t.car_idx AND o.ended_at IS NULL AND t.lap > o.start_lap)`;
   }
 
-  return { spec, field, values, param, where, partial, driverParam, stint };
+  return {
+    spec,
+    field,
+    table: rollup?.table ?? spec.table,
+    orderBy: rollup?.orderBy ?? spec.orderBy,
+    rollupField,
+    values,
+    param,
+    where,
+    partial,
+    driverParam,
+    stint,
+  };
 }
 
 /**
@@ -122,13 +142,30 @@ export function buildQuery(
   target: MetricTarget,
   sessionKey: string,
   cars: CarRestriction = 'all',
+  rolledUp = false,
 ): BuiltQuery {
-  const { spec, field, values, param, where, partial } = prepare(def, target, sessionKey, cars);
+  const { field, table, orderBy, rollupField, values, param, where, partial } = prepare(
+    def,
+    target,
+    sessionKey,
+    cars,
+    rolledUp,
+  );
   const limit =
     def.window.kind === 'lastN'
-      ? ` ORDER BY ${spec.orderBy} DESC LIMIT ${Math.trunc(def.window.n)}`
+      ? ` ORDER BY ${orderBy} DESC LIMIT ${Math.trunc(def.window.n)}`
       : '';
-  const inner = `SELECT ${field.expr} AS v, ${partial} AS p FROM ${spec.table} t WHERE ${where.join(' AND ')}${limit}`;
+  if (rollupField) {
+    // A rolled-up session's stats rows: count, sum, min and max per tenth of a lap. avg, min, max and count come out
+    // exactly as over the raw samples; a percentile is over the rows' means (Docs/Specs/data-retention.md §3).
+    const f = `t.${rollupField}`;
+    const inner = `SELECT ${f}_sum AS s, ${f}_n AS n, ${f}_min AS lo, ${f}_max AS hi, ${f}_sum / nullif(${f}_n, 0) AS m, ${partial} AS p FROM ${table} t WHERE ${where.join(' AND ')}${limit}`;
+    return {
+      text: `SELECT ${rollupAggregate(def, param)} AS value, COALESCE(sum(n), 0) AS samples, COALESCE(bool_or(p), false) AS partial FROM (${inner}) w`,
+      values,
+    };
+  }
+  const inner = `SELECT ${field.expr} AS v, ${partial} AS p FROM ${table} t WHERE ${where.join(' AND ')}${limit}`;
 
   const agg =
     def.aggregation === 'percentile'
@@ -139,6 +176,27 @@ export function buildQuery(
     text: `SELECT ${agg} AS value, count(v) AS samples, COALESCE(bool_or(p), false) AS partial FROM (${inner}) w`,
     values,
   };
+}
+
+/** An aggregation over a rolled-up session's stats rows (`s`, `n`, `lo`, `hi` and the mean `m`). */
+function rollupAggregate(def: MetricDefinition, param: (v: unknown) => string): string {
+  switch (def.aggregation) {
+    case 'avg':
+      return 'sum(s) / nullif(sum(n), 0)';
+    case 'min':
+      return 'min(lo)';
+    case 'max':
+      return 'max(hi)';
+    case 'count':
+      return 'sum(n)';
+    case 'percentile':
+      return `percentile_cont(${param(def.p)}::double precision) WITHIN GROUP (ORDER BY m)`;
+    default:
+      // The whitelist offers sample fields neither sum nor stddev.
+      throw new MetricError('invalid', `${def.aggregation} is not available over samples`, {
+        aggregation: 'not available over samples',
+      });
+  }
 }
 
 /** The aggregate over a column. The name comes from the validated whitelist, never from input. */
@@ -171,6 +229,7 @@ export function buildSeriesQuery(
   if (def.shape !== 'series' || !groupBy) {
     throw new MetricError('invalid', 'not a series metric', { shape: 'must be series' });
   }
+  // Series over samples are not offered (`seriesGroups: []`), so a series never reads a rollup.
   const { spec, field, values, param, where, partial } = prepare(def, target, sessionKey, cars);
   const limit = Math.trunc(def.limit ?? DEFAULT_SERIES_LIMIT);
 
