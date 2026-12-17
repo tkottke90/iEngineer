@@ -147,7 +147,7 @@ Assumptions. These come from other work that happens before this feature. This d
 - L3. A plan must be unlinkable and relinkable, but not while it is Live (L5) or Completed (P17).
 - L4. Replacing a session with a different one while a plan is linked is not supported.
 - L5. The owner links the schedule to the iRacing session they have joined (L1) and then marks the schedule Live with a Go Live control. Go Live is available from Draft, Signup open or Final, and only when a session is linked. Live schedules appear in race control and the live Schedule view.
-- L6. The owner ends a live schedule with an End race control, which marks it Completed (P17). The system must ask the owner to confirm first, because it cannot be undone.
+- L6. The owner ends a live schedule with an End race control, which marks it Completed (P17). Ending cannot be undone, and nothing in a Completed schedule can be corrected afterwards, so the control must ask for confirmation first. The confirmation must say what freezes (the plan, the assignments and the record of actuals), must warn when the linked session is still running, and must ask the owner to type the schedule's name to confirm.
 - L7. Several schedules can be Live at once, each linked to its own session. Race control and the live Schedule view must let a member choose between the live schedules they have joined, and open directly when there is only one.
 
 ## 10. Tracking actuals
@@ -298,7 +298,6 @@ Assumptions. These come from other work that happens before this feature. This d
 ## 19. Open items
 
 - Discord conflict. Section 16 requires a Discord bot (N1 to N16), but `AGENTS.md` says the reset removed Discord features and calls itself authoritative. One must change before alerts can be built.
-- Corrections after Completed. Completed is read-only and cannot be undone (P17, L6), so a premature End race has no recovery.
 - Dependencies built elsewhere: hub authentication and accounts (Z1, R6), and user-scoped sessions (AS2).
 
 Ownership: a schedule has exactly one owner, and the owner cannot be handed over in the first version. The fair-share formula is taken as given. If it proves wrong against the game, it will be revisited in a later iteration.
