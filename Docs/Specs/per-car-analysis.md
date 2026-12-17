@@ -1,6 +1,6 @@
 # Design: per-car analysis for several clients in one session
 
-**Status:** Approved 2026-12-17, not yet implemented.
+**Status:** Implemented 2026-12-17 on `feat/per-car-analysis` (results and deviations at the end).
 **Scope:** `apps/server` (the session context, a per-car analysis, the car-source rule, the session lifecycle with several clients, the views, `telemetry_samples`), plus two simulator options. The Rust client and the frontend need no change.
 **Builds on:**
 - `Docs/Specs/concurrent-sessions.md`: `SessionContext`, `SessionRouter`, the registry;
@@ -184,3 +184,41 @@ Branch `feat/per-car-analysis`, one green commit per step:
    - AGENTS.md;
    - the notes;
    - this spec's results.
+
+## Results
+
+Commits on `feat/per-car-analysis`: `7346a28` (`CarAnalysis` extracted), `36a88ca` (`CarSources`, every client routed, the lifecycle), `07c4000` (views per analysed car), `993dad6` (`telemetry_samples.car_idx`), `3ba7c96` (simulator options), and the docs.
+
+**End to end.** The stub OIDC provider, the real server, Vite, Chrome, a throwaway Redis and the disposable database `iracing_engineer_percar_test`, with simulators as Jane's and John's registered clients:
+
+| Check | Result |
+| --- | --- |
+| Two cars in sub-session 701 (Jane car 0 at 2 L a lap, John car 1 at 3 L) | Each user's dashboard, `/strategy` and race state show their own car: `playerCarIdx` 0 and 1, fuel 28.4 and 22.6 L, 2 and 3 L a lap; John's race control shows his car with no "Car #" tag |
+| Samples and laps | `telemetry_samples` holds rows for car 0 and car 1; each car's laps carry its own fuel use and driver (1000, 1100) |
+| Server restart mid-run | Both cars' analysis is back, with the same figures |
+| Jane's client quits | The session stays live and not ended; John's car is still analysed; once John's client goes quiet too, the session ends |
+| One car, a swap in sub-session 702 (Jane laps 1 to 3, pit, John from lap 4) | Laps 1 to 3 recorded under driver 1000 and 4 to 7 under 2000, all on car 0; fuel per lap 2.00 before and after the swap; both users see car 0's data |
+| Hero events | `hero:*` events stored with their own car (`race_events.car_idx` 0 and 1) |
+| Page errors | none |
+
+**Gates.**
+- Server: typecheck, 2846 Mocha tests passing.
+- Frontend: 1130 tests passing.
+- Root lint: clean (5 warnings, all in `apps/hub-server`).
+- `scripts/pipeline-parity.mts`: the same checks agree and differ as before this work, after steps 1 and 2.
+- Redis round-trip integration test: 3 of 3, stable across repeated runs.
+- The migration applied to a fresh database, and to one with old samples (both rows got `car_idx` -1, primary key `(session_key, car_idx, ts)`).
+- PostgreSQL integration tests: 81 passing and 8 failing, the same 8 as on the code before step 4 (the explorer setup's `TRUNCATE` refused by a foreign key, five metrics HTTP API tests, a session id compared as a string, and race-event paging). They predate this work.
+
+## Deviations from the design
+
+- **Each car's analysis takes its feeder's frames, not only the source's.** The feeder is the source when there is one, else the car's last feeder, else any of its clients. A car whose driver has no client keeps getting its client's lean stream, so the fuel estimate (`Docs/Specs/pit-plan-fuel-estimate.md`) goes on as it did with one client. A `CarAnalysis` is therefore made when its car first has a client, not when it first has a source.
+- **The claimed occupant** applies only while the claimant's driver is in the car (`CarSources.claimedOccupant`, the source's driver); otherwise occupancy follows the session YAML, as it did for the one player. The YAML settles between two candidates and never takes a car from a lone one.
+- **Incident counters are kept per client.** Each client's counters are its own driver's. The team counter's share above them counts as a team-mate's only while the car has a single client; with two, each team-mate's client records its own.
+- **A field-client hand-over replays the new field client's last session event**, so the session's player car, drivers and tank follow it.
+- **`RaceEvent.carIdx` is optional**: the hub builds the same type, and ring entries from before have none. `eventVisible` treats a `hero:*` event without a car as the player car's. Session-wide events carry `null`.
+- **A field-only view's pit window is closed.** It used to show the player car's.
+- **Removed and renamed:** `SessionRegistry.ofClient` (no caller), `onAcceptedChange` (now `onFieldClientChange`), `requirePlayerView` (now `requireAnalysedView`).
+- **Simulator.** Its options are a step of their own (5), so the docs are step 6. Rivals' driver ids are fixed at `1000 + 100 × index` so two clients publish the same field, and `--teammate-id` names the car's other driver.
+- **Integration tests.** The Redis round trip raced between its stream loops: a frame read before its client's session event has no session yet. It now waits for the event, and the restart test checks the router's record of the backlog. Both failures predate this work.
+
