@@ -14,7 +14,9 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::watch;
 
+use crate::redis::credentials;
 use crate::state::AppState;
+use identity::RedisCredentials;
 use identity::HttpIdentity;
 use service::AccountService;
 pub use service::AccountStatus;
@@ -48,9 +50,28 @@ impl AccountRuntime {
 }
 
 fn service() -> AccountService<HttpIdentity, KeyringStore> {
-    AccountService {
-        identity: HttpIdentity::new(),
-        store: KeyringStore,
+    AccountService::new(HttpIdentity::new(), KeyringStore)
+}
+
+/// Points the Redis tasks at the connection this status allows (Docs/Specs/client-redis-credentials.md §2): the
+/// issued credentials once signed in, nothing when signed out. Unreachable or waiting leaves the current connection,
+/// which Redis keeps open.
+fn connect(app: &AppHandle, status: &AccountStatus, issued: Option<RedisCredentials>) {
+    let url = match status {
+        AccountStatus::SignedIn { .. } => match issued.as_ref().map(credentials::connection_url) {
+            Some(Ok(url)) => url,
+            Some(Err(e)) => {
+                tracing::warn!(error = %e, "the server's Redis address is unusable");
+                String::new()
+            }
+            None => String::new(),
+        },
+        AccountStatus::SignedOut { .. } | AccountStatus::NoServer | AccountStatus::Unsupported => String::new(),
+        AccountStatus::SigningIn | AccountStatus::Unreachable { .. } => return,
+    };
+    let state = app.state::<AppState>();
+    if *state.redis_url_watch_tx.borrow() != url {
+        let _ = state.redis_url_watch_tx.send(url);
     }
 }
 
@@ -71,8 +92,10 @@ fn server_and_client(app: &AppHandle) -> (String, String) {
 /// Refreshes the kept sign-in and registers this client again: at launch, on Retry and after the server changes.
 pub async fn restore(app: AppHandle) {
     let (server, client_id) = server_and_client(&app);
-    let status = service().restore(&server, &client_id).await;
+    let accounts = service();
+    let status = accounts.restore(&server, &client_id).await;
     tracing::info!(?status, "account restored");
+    connect(&app, &status, accounts.take_issued());
     set(&app, status);
 }
 
@@ -133,6 +156,7 @@ pub async fn sign_in(app: AppHandle) {
         },
     };
     tracing::info!(?status, "sign-in finished");
+    connect(&app, &status, accounts.take_issued());
     set(&app, status);
 }
 
@@ -148,5 +172,6 @@ pub fn cancel_sign_in(app: &AppHandle) {
 pub async fn sign_out(app: AppHandle) {
     let (server, client_id) = server_and_client(&app);
     let status = service().sign_out(&server, &client_id).await;
+    connect(&app, &status, None);
     set(&app, status);
 }

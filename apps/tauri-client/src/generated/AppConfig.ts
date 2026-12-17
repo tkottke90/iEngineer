@@ -6,7 +6,7 @@
  * Unknown keys from older configs (voice, LLM, hotkey, logging settings) are
  * ignored on load and dropped on the next save.
  */
-export type AppConfig = { redis_url: string, 
+export type AppConfig = { 
 /**
  * Stable identity for presence and camera acks. Generated on first launch
  * (`ensure_client_id`); not user-editable.

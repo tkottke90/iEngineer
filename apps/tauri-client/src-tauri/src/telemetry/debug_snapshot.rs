@@ -159,16 +159,14 @@ pub async fn spawn_debug_loop(app: tauri::AppHandle) {
         ticker.tick().await;
         let state = app.state::<AppState>();
         let debug = state.debug.clone();
-        let redis_url = match state.config.lock() {
-            Ok(c) => c.redis_url.clone(),
-            Err(_) => continue,
-        };
+        let redis_url = state.redis_url_watch_tx.borrow().clone();
 
-        // Drop a cached connection to a URL that is no longer configured.
+        // Drop a cached connection to a URL that is no longer the issued one.
         if matches!(&redis_conn, Some((url, _)) if *url != redis_url) {
             redis_conn = None;
         }
-        if redis_conn.is_none() {
+        // Signed out: nothing to check, and redis_ok stays false.
+        if redis_conn.is_none() && !redis_url.is_empty() {
             redis_conn = match redis::Client::open(redis_url.as_str()) {
                 Ok(client) => tokio::time::timeout(
                     REDIS_OP_TIMEOUT,

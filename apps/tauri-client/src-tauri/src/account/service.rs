@@ -4,7 +4,8 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::identity::{CallError, DesktopConfig, Identity, IssuerMetadata, Tokens};
+use super::identity::{CallError, DesktopConfig, Identity, IssuerMetadata, RedisCredentials, Tokens};
+use crate::redis::credentials::target_of;
 use super::pkce;
 use super::store::TokenStore;
 
@@ -22,6 +23,10 @@ pub enum AccountStatus {
     SignedIn {
         #[serde(rename = "displayName")]
         display_name: String,
+        /// `host:port as <user>` of the Redis credentials the server issued; null when it has no Redis address for
+        /// clients, so nothing publishes.
+        #[serde(rename = "redisTarget")]
+        redis_target: Option<String>,
     },
     /// The server or the provider did not answer; signing in may still be valid.
     Unreachable { message: String },
@@ -52,6 +57,8 @@ pub struct SignInPlan {
 pub struct AccountService<I, S> {
     pub identity: I,
     pub store: S,
+    /// The Redis credentials the last registration issued; kept out of `AccountStatus`, which is logged and emitted.
+    issued: std::sync::Mutex<Option<RedisCredentials>>,
 }
 
 fn failure(error: CallError) -> AccountStatus {
@@ -61,6 +68,21 @@ fn failure(error: CallError) -> AccountStatus {
         CallError::InvalidGrant => {
             AccountStatus::signed_out("Your sign-in has expired. Sign in again.")
         }
+    }
+}
+
+impl<I, S> AccountService<I, S> {
+    pub fn new(identity: I, store: S) -> Self {
+        Self {
+            identity,
+            store,
+            issued: std::sync::Mutex::new(None),
+        }
+    }
+
+    /// The Redis credentials the last successful registration issued, once; None when there were none.
+    pub fn take_issued(&self) -> Option<RedisCredentials> {
+        self.issued.lock().ok().and_then(|mut i| i.take())
     }
 }
 
@@ -102,7 +124,16 @@ impl<I: Identity, S: TokenStore> AccountService<I, S> {
             .register(server, client_id, access_token)
             .await
         {
-            Ok(display_name) => AccountStatus::SignedIn { display_name },
+            Ok(registration) => {
+                let redis_target = registration.redis.as_ref().map(target_of);
+                if let Ok(mut issued) = self.issued.lock() {
+                    *issued = registration.redis;
+                }
+                AccountStatus::SignedIn {
+                    display_name: registration.display_name,
+                    redis_target,
+                }
+            }
             Err(CallError::Unreachable(message)) => AccountStatus::Unreachable { message },
             Err(other) => {
                 let _ = self.store.delete(server);
@@ -237,6 +268,7 @@ impl<I: Identity, S: TokenStore> AccountService<I, S> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::account::identity::Registration;
     use std::collections::HashMap;
     use std::sync::Mutex;
 
@@ -249,7 +281,7 @@ mod tests {
         metadata: Result<IssuerMetadata, CallError>,
         exchange: Result<Tokens, CallError>,
         refresh: Result<Tokens, CallError>,
-        register: Result<String, CallError>,
+        register: Result<Registration, CallError>,
         calls: Mutex<Vec<String>>,
     }
 
@@ -273,7 +305,10 @@ mod tests {
                     access_token: "at-2".into(),
                     refresh_token: Some("rt-2".into()),
                 }),
-                register: Ok("Jane Doe".into()),
+                register: Ok(Registration {
+                    display_name: "Jane Doe".into(),
+                    redis: Some(issued()),
+                }),
                 calls: Mutex::new(Vec::new()),
             }
         }
@@ -329,7 +364,7 @@ mod tests {
             server: &str,
             client: &str,
             token: &str,
-        ) -> Result<String, CallError> {
+        ) -> Result<Registration, CallError> {
             self.log(format!("register {server} {client} {token}"));
             self.register.clone()
         }
@@ -372,11 +407,19 @@ mod tests {
         }
     }
 
+    fn issued() -> RedisCredentials {
+        RedisCredentials {
+            url: "redis://homelab:6379".into(),
+            username: "client-6f1c".into(),
+            password: "pw".into(),
+        }
+    }
+
     fn service(
         identity: FakeIdentity,
         store: FakeStore,
     ) -> AccountService<FakeIdentity, FakeStore> {
-        AccountService { identity, store }
+        AccountService::new(identity, store)
     }
 
     fn plan() -> SignInPlan {
@@ -415,7 +458,8 @@ mod tests {
         assert_eq!(
             s.restore(SERVER, CLIENT).await,
             AccountStatus::SignedIn {
-                display_name: "Jane Doe".into()
+                display_name: "Jane Doe".into(),
+                redis_target: Some("homelab:6379 as client-6f1c".into()),
             }
         );
         assert_eq!(
@@ -567,7 +611,8 @@ mod tests {
         assert_eq!(
             s.finish_sign_in(SERVER, CLIENT, &plan(), "c0de").await,
             AccountStatus::SignedIn {
-                display_name: "Jane Doe".into()
+                display_name: "Jane Doe".into(),
+                redis_target: Some("homelab:6379 as client-6f1c".into()),
             }
         );
         assert_eq!(
@@ -668,16 +713,67 @@ mod tests {
         assert!(s.identity.calls().is_empty());
     }
 
+    // ── Redis credentials ────────────────────────────────────────────────────
+
+    #[tokio::test]
+    async fn a_registration_hands_over_its_redis_credentials_once() {
+        let s = service(FakeIdentity::default(), FakeStore::with(SERVER, "rt-0"));
+        s.restore(SERVER, CLIENT).await;
+        assert_eq!(s.take_issued(), Some(issued()));
+        assert_eq!(s.take_issued(), None);
+    }
+
+    #[tokio::test]
+    async fn a_server_with_no_redis_address_signs_in_with_no_target() {
+        let identity = FakeIdentity {
+            register: Ok(Registration {
+                display_name: "Jane Doe".into(),
+                redis: None,
+            }),
+            ..Default::default()
+        };
+        let s = service(identity, FakeStore::with(SERVER, "rt-0"));
+        assert_eq!(
+            s.restore(SERVER, CLIENT).await,
+            AccountStatus::SignedIn {
+                display_name: "Jane Doe".into(),
+                redis_target: None,
+            }
+        );
+        assert_eq!(s.take_issued(), None);
+    }
+
+    #[tokio::test]
+    async fn a_refused_registration_issues_nothing() {
+        let identity = FakeIdentity {
+            register: Err(CallError::Refused("Sign in to the web app first".into())),
+            ..Default::default()
+        };
+        let s = service(identity, FakeStore::with(SERVER, "rt-0"));
+        s.restore(SERVER, CLIENT).await;
+        assert_eq!(s.take_issued(), None);
+    }
+
+    #[test]
+    fn the_status_never_carries_the_password() {
+        let status = AccountStatus::SignedIn {
+            display_name: "Jane Doe".into(),
+            redis_target: Some("homelab:6379 as client-6f1c".into()),
+        };
+        assert!(!format!("{status:?}").contains("pw"));
+    }
+
     // ── the status on the wire ───────────────────────────────────────────────
 
     #[test]
     fn status_serializes_with_a_state_tag_for_the_webview() {
         assert_eq!(
             serde_json::to_value(AccountStatus::SignedIn {
-                display_name: "Jane Doe".into()
+                display_name: "Jane Doe".into(),
+                redis_target: Some("homelab:6379 as client-6f1c".into()),
             })
             .unwrap(),
-            serde_json::json!({ "state": "signedIn", "displayName": "Jane Doe" })
+            serde_json::json!({ "state": "signedIn", "displayName": "Jane Doe", "redisTarget": "homelab:6379 as client-6f1c" })
         );
         assert_eq!(
             serde_json::to_value(AccountStatus::SignedOut { message: None }).unwrap(),

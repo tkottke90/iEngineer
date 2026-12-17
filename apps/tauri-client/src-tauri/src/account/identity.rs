@@ -3,6 +3,8 @@
 //! they can be tested without a network.
 
 use serde::Deserialize;
+
+pub use crate::redis::credentials::RedisCredentials;
 use std::future::Future;
 use std::time::Duration;
 
@@ -77,7 +79,7 @@ pub trait Identity: Send + Sync {
         server: &str,
         client_id: &str,
         access_token: &str,
-    ) -> impl Future<Output = Result<String, CallError>> + Send;
+    ) -> impl Future<Output = Result<Registration, CallError>> + Send;
     fn unregister(
         &self,
         server: &str,
@@ -147,8 +149,16 @@ pub fn parse_token_response(status: u16, body: &str) -> Result<Tokens, CallError
     }
 }
 
-/// `PUT /api/v1/clients/:id`: the display name on 200; 400/401/403/404 are a definite no.
-pub fn parse_register(status: u16, body: &str) -> Result<String, CallError> {
+/// A registration: who the client belongs to, and the Redis credentials the server issued (none when the server has
+/// no Redis address for clients).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Registration {
+    pub display_name: String,
+    pub redis: Option<RedisCredentials>,
+}
+
+/// `PUT /api/v1/clients/:id`: the display name and Redis credentials on 200; 400/401/403/404 are a definite no.
+pub fn parse_register(status: u16, body: &str) -> Result<Registration, CallError> {
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct User {
@@ -157,10 +167,16 @@ pub fn parse_register(status: u16, body: &str) -> Result<String, CallError> {
     #[derive(Deserialize)]
     struct Registered {
         user: User,
+        // Absent from an older server, null from one with no Redis address for clients.
+        #[serde(default)]
+        redis: Option<RedisCredentials>,
     }
     match status {
         200 => serde_json::from_str::<Registered>(body)
-            .map(|r| r.user.display_name)
+            .map(|r| Registration {
+                display_name: r.user.display_name,
+                redis: r.redis,
+            })
             .map_err(|_| {
                 CallError::Unreachable("The server's registration answer is unreadable".into())
             }),
@@ -287,7 +303,7 @@ impl Identity for HttpIdentity {
         server: &str,
         client_id: &str,
         access_token: &str,
-    ) -> Result<String, CallError> {
+    ) -> Result<Registration, CallError> {
         let request = self
             .client
             .put(client_url(server, client_id))
@@ -424,9 +440,28 @@ mod tests {
     }
 
     #[test]
-    fn reads_the_display_name_from_a_registration() {
-        let body = r#"{"clientId":"6f1c2d4e-8a7b-4c3d-9e2f-1a2b3c4d5e6f","user":{"displayName":"Jane Doe"}}"#;
-        assert_eq!(parse_register(200, body), Ok("Jane Doe".into()));
+    fn reads_the_display_name_and_redis_credentials_from_a_registration() {
+        let body = r#"{"clientId":"6f1c2d4e-8a7b-4c3d-9e2f-1a2b3c4d5e6f","user":{"displayName":"Jane Doe"},
+            "redis":{"url":"redis://homelab:6379","username":"client-6f1c2d4e","password":"pw"}}"#;
+        assert_eq!(
+            parse_register(200, body),
+            Ok(Registration {
+                display_name: "Jane Doe".into(),
+                redis: Some(RedisCredentials {
+                    url: "redis://homelab:6379".into(),
+                    username: "client-6f1c2d4e".into(),
+                    password: "pw".into(),
+                }),
+            })
+        );
+    }
+
+    #[test]
+    fn reads_a_registration_without_redis_credentials() {
+        let null = r#"{"clientId":"x","user":{"displayName":"Jane Doe"},"redis":null}"#;
+        let missing = r#"{"clientId":"x","user":{"displayName":"Jane Doe"}}"#;
+        assert_eq!(parse_register(200, null).unwrap().redis, None);
+        assert_eq!(parse_register(200, missing).unwrap().redis, None);
     }
 
     #[test]

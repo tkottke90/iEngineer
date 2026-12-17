@@ -333,7 +333,7 @@ fn set_status<R: Runtime>(
 ) {
     let status = PublisherStatus {
         state: state.into(),
-        redis_url: url.into(),
+        redis_target: crate::redis::credentials::target_of_url(url),
         last_error,
         attempt,
         since_ms: unix_ms(),
@@ -487,20 +487,23 @@ pub async fn spawn_publisher_task<R: Runtime>(handle: AppHandle<R>) {
     loop {
         // Read the URL fresh on each (re)connect; mark the watch as seen so only
         // a change saved after this point triggers a reconnect.
-        url_rx.borrow_and_update();
+        let url = url_rx.borrow_and_update().clone();
         replay_rx.borrow_and_update();
-        let url = {
-            let state = handle.state::<AppState>();
-            let guard = state.config.lock().unwrap();
-            guard.redis_url.clone()
-        };
+        // Signed out: no Redis credentials, so idle until sign-in issues them.
+        if url.is_empty() {
+            set_status(&handle, "idle", &url, 0, None);
+            if url_rx.changed().await.is_err() {
+                return;
+            }
+            continue;
+        }
         set_status(&handle, "connecting", &url, attempt, last_error.clone());
 
         // The replay's own id while one is active, so its entries never mix with this client's.
         let client_id = handle.state::<AppState>().publisher_client_id();
         let mut publisher = match RedisPublisher::new(&url, client_id).await {
             Ok(p) => {
-                info!("redis publisher connected: {}", url);
+                info!("redis publisher connected to {}", crate::redis::credentials::target_of_url(&url));
                 attempt = 0;
                 backoff = Duration::from_millis(100);
                 last_error = None;
@@ -632,13 +635,12 @@ mod tests {
         assert_eq!(telemetry_value_to_string(&TelemetryValue::IntArray(vec![0, 1])), "[0,1]");
     }
 
-    const REDIS_URL: &str = "redis://localhost:6379";
 
     async fn test_publisher() -> (RedisPublisher, redis::aio::MultiplexedConnection) {
-        let pub_ = RedisPublisher::new(REDIS_URL, "test-client".into())
+        let pub_ = RedisPublisher::new(crate::redis::test_redis_url().as_str(), "test-client".into())
             .await
             .expect("Redis must be running for integration tests");
-        let client = redis::Client::open(REDIS_URL).unwrap();
+        let client = redis::Client::open(crate::redis::test_redis_url().as_str()).unwrap();
         let conn = client.get_multiplexed_async_connection().await.unwrap();
         (pub_, conn)
     }

@@ -1,11 +1,7 @@
 // SC-005 lag-warning state machine (T029/B2 + E1) — appearance guard AND the
 // full dismissal path, with the clock passed in (no Date.now mocking needed).
 import { describe, it, expect } from 'vitest';
-import {
-  lagWarningReducer,
-  initialLagWarningState,
-  type LagWarningState,
-} from './lag-warning.js';
+import { lagWarningReducer, initialLagWarningState, type LagWarningState } from './lag-warning.js';
 
 function feed(events: Array<[number | null, number]>): LagWarningState {
   return events.reduce<LagWarningState>(

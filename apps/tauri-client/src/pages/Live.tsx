@@ -24,6 +24,7 @@ function Pill({ ok, label }: { ok: boolean | null; label: string }) {
 
 export function publisherLabel(p: PublisherStatus | null): string {
   if (p == null) return 'Checking…';
+  if (p.state === 'idle') return 'Not signed in';
   if (p.state === 'connected') return 'Publishing';
   if (p.state === 'backoff') return `Retrying (attempt ${p.attempt})`;
   return 'Connecting…';
@@ -129,6 +130,11 @@ export function Live() {
           label={`Publisher: ${publisherLabel(publisher)}`}
         />
       </p>
+      {publisher?.redisTarget && (
+        <p data-testid="publisher-target" style={{ fontSize: '0.85rem', color: '#9ca3af' }}>
+          Publishing to {publisher.redisTarget}
+        </p>
+      )}
       {publisher?.lastError && publisher.state !== 'connected' && (
         <p role="alert" style={{ color: '#f59e0b', fontSize: '0.85rem' }}>
           Last Redis error: {publisher.lastError}

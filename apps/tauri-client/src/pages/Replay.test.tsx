@@ -18,6 +18,11 @@ const summary = {
   records: 432000,
   missingUseful: ['PitSvFlags'],
 };
+const signedIn = {
+  state: 'signedIn',
+  displayName: 'Jane Doe',
+  redisTarget: 'hub:6379 as client-c1',
+};
 const idle = { state: 'idle', summary: null, positionS: 0, durationS: 0, speed: 1, error: null };
 
 let status: unknown = idle;
@@ -30,7 +35,7 @@ function setup(overrides: typeof handlers = {}, current: unknown = idle) {
   status = current;
   handlers = {
     get_replay_status: () => status,
-    get_config: () => ({ redis_url: 'redis://hub:6379' }),
+    account_status: () => signedIn,
     replay_pick_file: () => '/tmp/daytona.ibt',
     replay_inspect: () => summary,
     replay_start: () => undefined,
@@ -54,21 +59,21 @@ describe('Replay page', () => {
 
   it('describes the chosen file and warns about what it lacks', async () => {
     setup();
-    const { getByText, findByTestId } = render(<Replay />);
-    fireEvent.click(getByText('Choose file…'));
+    const { findByText, findByTestId } = render(<Replay />);
+    fireEvent.click(await findByText('Choose file…'));
     const table = await findByTestId('replay-summary');
     expect(table.textContent).toContain('daytona 2007 road');
     expect(table.textContent).toContain('2:00:00');
     expect((await findByTestId('replay-missing')).textContent).toContain('PitSvFlags');
   });
 
-  it('asks before publishing and names the Redis URL', async () => {
+  it('asks before publishing and names where it publishes', async () => {
     setup();
-    const { getByText, findByTestId, queryByTestId } = render(<Replay />);
-    fireEvent.click(getByText('Choose file…'));
+    const { findByText, getByText, findByTestId, queryByTestId } = render(<Replay />);
+    fireEvent.click(await findByText('Choose file…'));
     await findByTestId('replay-summary');
     fireEvent.click(getByText('Start replay'));
-    expect((await findByTestId('replay-confirm')).textContent).toContain('redis://hub:6379');
+    expect((await findByTestId('replay-confirm')).textContent).toContain('hub:6379 as client-c1');
     expect(vi.mocked(invoke).mock.calls.some(([c]) => c === 'replay_start')).toBe(false);
 
     fireEvent.click(getByText('Cancel'));
@@ -85,16 +90,16 @@ describe('Replay page', () => {
     setup({
       replay_inspect: () => new Error('This does not look like an iRacing telemetry (.ibt) file.'),
     });
-    const { getByText, findByTestId, queryByText } = render(<Replay />);
-    fireEvent.click(getByText('Choose file…'));
+    const { findByText, findByTestId, queryByText } = render(<Replay />);
+    fireEvent.click(await findByText('Choose file…'));
     expect((await findByTestId('replay-error')).textContent).toContain('does not look like');
     expect(queryByText('Start replay')).toBeNull();
   });
 
   it('shows why a start was refused', async () => {
     setup({ replay_start: () => new Error('iRacing is running. Close it first.') });
-    const { getByText, findByTestId } = render(<Replay />);
-    fireEvent.click(getByText('Choose file…'));
+    const { findByText, getByText, findByTestId } = render(<Replay />);
+    fireEvent.click(await findByText('Choose file…'));
     await findByTestId('replay-summary');
     fireEvent.click(getByText('Start replay'));
     fireEvent.click(getByText('Publish'));
@@ -103,8 +108,8 @@ describe('Replay page', () => {
 
   it('a cancelled picker does nothing', async () => {
     setup({ replay_pick_file: () => null });
-    const { getByText, queryByTestId } = render(<Replay />);
-    fireEvent.click(getByText('Choose file…'));
+    const { findByText, queryByTestId } = render(<Replay />);
+    fireEvent.click(await findByText('Choose file…'));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith('replay_pick_file'));
     expect(queryByTestId('replay-summary')).toBeNull();
     expect(queryByTestId('replay-error')).toBeNull();
@@ -142,5 +147,23 @@ describe('Replay page', () => {
     setup({}, { ...idle, error: 'iRacing started, so the replay was stopped.' });
     const { findByTestId } = render(<Replay />);
     expect((await findByTestId('replay-stop-reason')).textContent).toContain('iRacing started');
+  });
+
+  it('asks to sign in before a replay while signed out', async () => {
+    setup({ account_status: () => ({ state: 'signedOut', message: null }) });
+    const { findByTestId, queryByText } = render(<Replay />);
+    expect((await findByTestId('replay-sign-in')).textContent).toBe(
+      'Sign in on the Connection tab to publish a replay.',
+    );
+    expect(queryByText('Choose file…')).toBeNull();
+  });
+
+  it('says a replay has nowhere to go when the server gave no Redis address', async () => {
+    setup({ account_status: () => ({ ...signedIn, redisTarget: null }) });
+    const { findByTestId, queryByText } = render(<Replay />);
+    expect((await findByTestId('replay-sign-in')).textContent).toContain(
+      'The server has no Redis address for clients',
+    );
+    expect(queryByText('Choose file…')).toBeNull();
   });
 });

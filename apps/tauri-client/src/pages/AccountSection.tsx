@@ -4,6 +4,21 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { AccountStatus } from '../generated/AccountStatus.js';
 
 const MUTED = { color: '#9ca3af', fontSize: '0.85rem' };
+const CHECK_EVERY_MS = 5000;
+
+type ConnStatus = 'checking' | 'connected' | 'disconnected';
+
+const CONN_COLOR: Record<ConnStatus, string> = {
+  connected: '#22c55e',
+  disconnected: '#ef4444',
+  checking: '#9ca3af',
+};
+
+const CONN_LABEL: Record<ConnStatus, string> = {
+  connected: 'Connected',
+  disconnected: 'Disconnected',
+  checking: 'Checking…',
+};
 
 /** Returns a user-facing validation message, or null when the address is usable (empty is allowed). */
 export function validateServerUrl(url: string): string | null {
@@ -24,7 +39,8 @@ interface AccountSectionProps {
 
 /**
  * Desktop sign-in (Docs/Specs/iracing-account-link.md §6): the server's address, and signing in to it so this client
- * belongs to you. Once signed in, joining an iRacing session links your iRacing account.
+ * belongs to you. Once signed in, joining an iRacing session links your iRacing account. Signing in is also how the
+ * app gets its Redis connection (Docs/Specs/client-redis-credentials.md §2), so the Telemetry line lives here.
  */
 export function AccountSection({
   serverUrl,
@@ -55,7 +71,7 @@ export function AccountSection({
 
   return (
     <>
-      <h2 style={{ marginTop: '1.5rem' }}>Account</h2>
+      <h2>Account</h2>
       <p style={MUTED}>
         Sign in to your iEngineer server so this PC belongs to you. Then join an iRacing session to
         link your iRacing account.
@@ -88,6 +104,49 @@ export function AccountSection({
           status && <StatusLine status={status} run={run} />
         )}
       </div>
+      <div
+        data-testid="telemetry-status"
+        style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.5rem' }}
+      >
+        <span style={{ width: '9rem' }}>Telemetry</span>
+        <TelemetryLine status={status} />
+      </div>
+    </>
+  );
+}
+
+/** Where telemetry goes: the connection the server issued at sign-in, checked every few seconds. */
+function TelemetryLine({ status }: { status: AccountStatus | null }) {
+  const target = status?.state === 'signedIn' ? status.redisTarget : null;
+  const [conn, setConn] = useState<ConnStatus>('checking');
+
+  useEffect(() => {
+    if (!target) return;
+    let cancelled = false;
+    setConn('checking');
+    const check = () =>
+      invoke<boolean>('check_redis')
+        .then((ok) => !cancelled && setConn(ok ? 'connected' : 'disconnected'))
+        .catch(() => !cancelled && setConn('disconnected'));
+    check();
+    const id = setInterval(check, CHECK_EVERY_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [target]);
+
+  if (status?.state !== 'signedIn') return <span style={MUTED}>Sign in to publish telemetry.</span>;
+  if (!target) return <span style={MUTED}>The server has no Redis address for clients.</span>;
+  return (
+    <>
+      <span
+        class={`conn-status ${conn}`}
+        style={{ color: CONN_COLOR[conn], fontWeight: 600, whiteSpace: 'nowrap' }}
+      >
+        ● {CONN_LABEL[conn]}
+      </span>
+      <span style={MUTED}>{target}</span>
     </>
   );
 }

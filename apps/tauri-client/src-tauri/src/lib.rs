@@ -59,7 +59,6 @@ pub fn run() {
                         }
                     }
                     let state = app.state::<AppState>();
-                    let _ = state.redis_url_watch_tx.send(loaded.redis_url.clone());
                     if let Ok(mut cfg) = state.config.lock() {
                         *cfg = loaded;
                     };

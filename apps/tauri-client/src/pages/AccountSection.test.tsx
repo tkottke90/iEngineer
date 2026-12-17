@@ -9,13 +9,16 @@ beforeEach(cleanup);
 const tauri = vi.hoisted(() => ({
   status: { state: 'signedOut', message: null } as unknown,
   emit: null as ((payload: unknown) => void) | null,
+  redisOk: true,
   invoke: vi.fn(),
 }));
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: (cmd: string, args?: unknown) => {
     tauri.invoke(cmd, args);
-    return Promise.resolve(cmd === 'account_status' ? tauri.status : null);
+    if (cmd === 'account_status') return Promise.resolve(tauri.status);
+    if (cmd === 'check_redis') return Promise.resolve(tauri.redisOk);
+    return Promise.resolve(null);
   },
 }));
 vi.mock('@tauri-apps/api/event', () => ({
@@ -42,6 +45,9 @@ function mount(status: AccountStatus, serverUrl = SERVER, savedServerUrl = SERVE
 }
 
 const line = (view: ReturnType<typeof render>) => view.getByTestId('account-status').textContent;
+const telemetry = (view: ReturnType<typeof render>) =>
+  view.getByTestId('telemetry-status').textContent;
+const TARGET = 'homelab:6379 as client-c1';
 
 describe('validateServerUrl', () => {
   it('accepts an http(s) address with or without a trailing slash', () => {
@@ -84,7 +90,7 @@ describe('AccountSection', () => {
   });
 
   it('shows who is signed in with Sign out and the next step', async () => {
-    const view = mount({ state: 'signedIn', displayName: 'Jane Doe' });
+    const view = mount({ state: 'signedIn', displayName: 'Jane Doe', redisTarget: TARGET });
     await waitFor(() => view.getByRole('button', { name: 'Sign out' }));
     expect(line(view)).toContain('Signed in as Jane Doe');
     expect(line(view)).toContain('Join an iRacing session to link your iRacing account.');
@@ -121,7 +127,7 @@ describe('AccountSection', () => {
   it('follows the status the app reports', async () => {
     const view = mount({ state: 'signedOut', message: null });
     await waitFor(() => view.getByRole('button', { name: 'Sign in' }));
-    act(() => tauri.emit!({ state: 'signedIn', displayName: 'Jane Doe' }));
+    act(() => tauri.emit!({ state: 'signedIn', displayName: 'Jane Doe', redisTarget: TARGET }));
     expect(line(view)).toContain('Signed in as Jane Doe');
   });
 
@@ -140,5 +146,37 @@ describe('AccountSection', () => {
     expect(view.getByRole('alert').textContent).toBe(
       'Server URL must be an address like https://iengineer.example',
     );
+  });
+
+  describe('Telemetry line', () => {
+    it('shows the connection the server issued and whether it answers', async () => {
+      tauri.redisOk = true;
+      const view = mount({ state: 'signedIn', displayName: 'Jane Doe', redisTarget: TARGET });
+      await waitFor(() => expect(telemetry(view)).toContain('Connected'));
+      expect(telemetry(view)).toContain(TARGET);
+      expect(tauri.invoke).toHaveBeenCalledWith('check_redis', undefined);
+    });
+
+    it('shows an issued connection that does not answer as disconnected', async () => {
+      tauri.redisOk = false;
+      const view = mount({ state: 'signedIn', displayName: 'Jane Doe', redisTarget: TARGET });
+      await waitFor(() => expect(telemetry(view)).toContain('Disconnected'));
+      tauri.redisOk = true;
+    });
+
+    it('says the server has no Redis address for clients', async () => {
+      const view = mount({ state: 'signedIn', displayName: 'Jane Doe', redisTarget: null });
+      await waitFor(() =>
+        expect(telemetry(view)).toBe('TelemetryThe server has no Redis address for clients.'),
+      );
+      expect(tauri.invoke).not.toHaveBeenCalledWith('check_redis', undefined);
+    });
+
+    it('asks to sign in while signed out, without checking Redis', async () => {
+      const view = mount({ state: 'signedOut', message: null });
+      await waitFor(() => view.getByRole('button', { name: 'Sign in' }));
+      expect(telemetry(view)).toBe('TelemetrySign in to publish telemetry.');
+      expect(tauri.invoke).not.toHaveBeenCalledWith('check_redis', undefined);
+    });
   });
 });
