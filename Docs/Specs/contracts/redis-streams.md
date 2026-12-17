@@ -5,6 +5,15 @@
 **Consumer:** Hub (`apps/hub-server/src/redis/consumer.ts`).
 **Source of truth for event payloads:** the Rust structs in `src-tauri/src/contracts/events.rs`. TypeScript types are generated into `packages/types/src/generated/` (`npm run types:generate`); do not hand-edit them.
 
+## Who may connect
+
+Redis requires a user (`infra/redis/start.sh`; the default user is off):
+- **The server** connects as `iengineer-server`, which may do everything.
+- **A racing client** connects as `client-<clientId>`, with the password the server issued at registration (`desktop-identity.md`). A signed-out client does not connect at all.
+- **Development tools** (the simulator, `scripts/fake-camera-client.mjs`) connect as the shared `iracing-client` user.
+
+Both client users have the same rules (`CLIENT_ACL_RULES` in `apps/server/src/entities/client-credentials.ts`). They may `XADD` and `SET`/`SETEX` under `iracing:*`, read the live stream's pending list, `SUBSCRIBE camera:command` and `PUBLISH camera:ack`. A new command a client sends must be added to both.
+
 ## Streams
 
 | Stream key | Rate | MAXLEN (~) | Encoding | Content |

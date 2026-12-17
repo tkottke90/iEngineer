@@ -1,6 +1,6 @@
 # Design: Redis credentials issued to each signed-in client
 
-**Status:** Approved 2026-12-17, not yet implemented.
+**Status:** Implemented 2026-12-17 (see Results).
 **Scope:** `apps/server` (per-client Redis users, the registration reply), `apps/tauri-client` (connecting with issued credentials), `infra/redis` (unchanged rules, checked against the server's).
 **Builds on:**
 - `Docs/Specs/iracing-account-link.md`: desktop sign-in and `PUT /api/v1/clients/:id`;
@@ -211,3 +211,37 @@ Branch `feat/client-redis-credentials`, one commit per step, each green:
    - `.env.example`.
 
 **Deployment:** set `redis.clientUrl` to the address racing PCs use. A racing PC then needs only the server address and a sign-in.
+
+## Results
+
+Implemented on `feat/client-redis-credentials` in the three planned commits.
+
+### Verified
+
+- **Server:** typecheck; 2664 Mocha tests, among them the rules-equal-`start.sh` check, `ClientCredentials` and the routes. Also the 5 integration tests against a disposable database and a throwaway Redis running `start.sh`: publish allowed and `hub:*` denied; the old password refused after re-registering; unregistering closes the connection; the rebuild restores a lost user and prunes a stale one.
+- **Tauri:**
+  - 184 Rust tests (the Redis ones against a throwaway Redis);
+  - `cargo check --lib --target x86_64-pc-windows-gnu`;
+  - the webview's typecheck and 41 Vitest tests;
+  - the root lint.
+- **End to end:** the real server with `redis.clientUrl`, the stub provider and a throwaway Redis running `start.sh`, with the client registered through `PUT /api/v1/clients/:id`:
+  1. The reply carried the credentials, and the database held only the 64-character hash.
+  2. The simulator published as `client-<id>`; the server ingested the session and bound the owner to it.
+  3. That user got `NOPERM` writing `hub:*` and publishing `camera:command`.
+  4. `DELETE` removed the user and closed its connection, so the stream stopped growing.
+  5. Registering again gave a new password, and the old one got `WRONGPASS`.
+  6. After a Redis restart, the server's `ready` rebuild restored the user, and the held password connected.
+- **Not yet verified:** the Windows exe on a racing PC.
+
+### Deviations
+
+- **Units.** `issue()` takes no id and returns `{ password, hash }`; the route builds the username with `usernameOf`. `ClientCredentials` takes `hashes` as a dependency (`ClientDao.findAllWithHashes`), so `rebuild()` has no argument. The rebuild is two round trips, not one pipeline: the restore with `ACL USERS`, then the deletions, which depend on that reply.
+- **App credentials.** `AccountService` keeps the last issued credentials privately and hands them over once, through `take_issued()`, instead of returning them with each status. `AccountStatus` never carries the password.
+- **`redis: null`.** The app sends an empty URL, the same as signed out, instead of leaving the last one, so a server that drops `redis.clientUrl` stops the client.
+- **Encoding.** `url::Url::set_password` leaves `%` unescaped, so the username and password are percent-encoded (every non-alphanumeric) before being set. The Redis crate decodes them back; a test checks this.
+- **TLS.** The Redis crate gained `tokio-native-tls-comp` (SChannel on Windows, as reqwest does), since it could not open a `rediss://` URL without it.
+- **Replay.** `replay_start` refuses without a connection as well, besides the tab's sign-in message.
+- **Setup.** The Telemetry line lives in the account section, which owns the account status. The Live view shows `redisTarget` under its pills; the Debug panel is unchanged, since it never showed the URL.
+- **Tests that need Redis.** The Rust tests read `REDIS_URL` (`redis::test_redis_url()`), which must name a Redis without ACL users.
+- **Development tools.** ioredis runs `INFO` as a ready check, which the client rules refuse. The simulator and fake camera client log a warning and work.
+
