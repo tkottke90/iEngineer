@@ -193,7 +193,7 @@ The comment saying overlays read them goes; overlays read `/o/_data`.
 ## 6. Deployment
 
 - **Set `auth.adminGroup`** to the Authentik group of the people who run the server.
-- **Restrict clients' Redis credentials** with a Redis ACL to what they use:
+- **Restrict clients' Redis credentials** with a Redis ACL to what they use (implemented in `infra/redis/start.sh`, from `REDIS_SERVER_PASSWORD` and `REDIS_CLIENT_PASSWORD`):
   - the `iracing:*` streams (write);
   - `iracing:client:presence:*` (write);
   - `camera:*` channels (subscribe and publish).

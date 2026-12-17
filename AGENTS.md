@@ -104,7 +104,7 @@ Project specifics:
 ## Local development
 
 ```bash
-npm run setup:hub     # .env, npm install, redis + postgres containers
+npm run setup:hub     # .env, npm install, redis + postgres containers (Redis with ACL users, infra/redis/start.sh)
 npm run dev:hub       # hub on Vite (pipeline included)
 npm run sim -- --laps 10 --pit-lap 4    # synthetic session in the real wire format
 npm run sim:camera-client               # stands in for the Windows camera client

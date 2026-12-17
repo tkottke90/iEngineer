@@ -10,15 +10,21 @@
 services:
   redis:
     image: redis:7-alpine
-    # Bound on all interfaces with protected mode off so the Tauri client on the
-    # racing PC can reach it over the LAN. Do not expose this host to the internet.
+    # Bound on all interfaces so the Tauri client on the racing PC can reach it over
+    # the LAN. Access is by ACL user (redis/start.sh): iengineer-server for the
+    # server, iracing-client for racing PCs; the default user is off. Do not expose
+    # this host to the internet.
     ports:
       - '0.0.0.0:6379:6379'
+    environment:
+      REDIS_SERVER_PASSWORD: ${REDIS_SERVER_PASSWORD:-iengineer-server-dev}
+      REDIS_CLIENT_PASSWORD: ${REDIS_CLIENT_PASSWORD:-iracing-client-dev}
     volumes:
       - redis-data:/data
-    command: redis-server --appendonly yes --protected-mode no
+      - ./redis/start.sh:/usr/local/bin/iengineer-redis.sh:ro
+    command: ['sh', '/usr/local/bin/iengineer-redis.sh']
     healthcheck:
-      test: ['CMD', 'redis-cli', 'ping']
+      test: ['CMD-SHELL', 'redis-cli --no-auth-warning --user iengineer-server --pass "$$REDIS_SERVER_PASSWORD" ping | grep -q PONG']
       interval: 5s
       timeout: 3s
       retries: 10
@@ -50,7 +56,7 @@ services:
       - '${PORT:-3000}:3000'
     environment:
       PORT: 3000
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://iengineer-server:${REDIS_SERVER_PASSWORD:-iengineer-server-dev}@redis:6379
       DATABASE_URL: postgresql://${POSTGRES_USER:-iracing}:${POSTGRES_PASSWORD:-iracing}@postgres:5432/${POSTGRES_DB:-iracing_engineer}
       PERSIST_SAMPLE_HZ: ${PERSIST_SAMPLE_HZ:-1}
       PERSIST_QUEUE_MAX: ${PERSIST_QUEUE_MAX:-10000}
