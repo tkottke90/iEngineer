@@ -157,6 +157,7 @@ describe('PostgreSQL persistence', function () {
         kind: 'sample',
         sample: {
           sessionKey: key,
+          carIdx: 0,
           driverId: '841653',
           ts: t0 + i * 1000,
           sessionTime: i,
@@ -266,7 +267,7 @@ describe('PostgreSQL persistence', function () {
 
   it(`should remove only samples older than the window on retention ${TestTypes.EXTERNAL}`, async () => {
     await pool.query(
-      `INSERT INTO telemetry_samples (session_key, ts) VALUES ('old', now() - interval '40 days'), ('new', now())`,
+      `INSERT INTO telemetry_samples (session_key, car_idx, ts) VALUES ('old', 0, now() - interval '40 days'), ('new', 0, now())`,
     );
     await pool.query(
       `INSERT INTO car_samples (session_key, car_idx, ts) VALUES ('old', 3, now() - interval '40 days'), ('new', 3, now())`,

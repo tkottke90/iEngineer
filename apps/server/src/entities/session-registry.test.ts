@@ -13,13 +13,13 @@ function fakeContext(base: string | null, key: string | null = null, driving: st
   const context = {
     base,
     key,
-    drivingClient: () => driving,
+    fieldClient: () => driving,
     pipeline: {
       onChange: (l: (reason: string) => void) => (changes.push(l), () => void changes.splice(changes.indexOf(l), 1)),
       onTransition: (l: (t: unknown) => void) => (transitions.push(l), () => undefined),
       recover: stub().resolves(),
     },
-    onAcceptedChange: (l: () => void) => (accepted.push(l), () => undefined),
+    onFieldClientChange: (l: () => void) => (accepted.push(l), () => undefined),
     close: stub(),
     restore: stub().resolves(),
     end: stub(),
@@ -81,10 +81,6 @@ describe('SessionRegistry', () => {
     it(`should list the live sessions oldest first, leaving out a context without a key ${TestTypes.UNIT}`, () => {
       expect(registry.list()).to.deep.equal([made[0].context, made[1].context]);
     });
-
-    it(`should find the context a client drives ${TestTypes.UNIT}`, () => {
-      expect(registry.ofClient('rig-b')).to.equal(made[1].context);
-    });
   });
 
   describe('listeners', () => {
@@ -109,9 +105,9 @@ describe('SessionRegistry', () => {
       assert.calledOnceWithExactly(listener, t, made[0].context);
     });
 
-    it(`should hear a change of driving client ${TestTypes.ORCHESTRATION}`, () => {
+    it(`should hear a change of field client ${TestTypes.ORCHESTRATION}`, () => {
       const listener = stub();
-      registry.onAcceptedChange(listener);
+      registry.onFieldClientChange(listener);
       registry.open('601');
 
       made[0].accept();

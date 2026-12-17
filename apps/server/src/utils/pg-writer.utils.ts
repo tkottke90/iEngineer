@@ -168,6 +168,7 @@ export function createPgWriter(pool: Pool) {
           'telemetry_samples',
           [
             'session_key',
+            'car_idx',
             'driver_id',
             'ts',
             'session_time',
@@ -183,6 +184,7 @@ export function createPgWriter(pool: Pool) {
           ],
           samples.map((s) => [
             s.sessionKey,
+            s.carIdx,
             s.driverId,
             new Date(s.ts),
             s.sessionTime,
@@ -196,7 +198,7 @@ export function createPgWriter(pool: Pool) {
             s.fuelLevel,
             s.onPitRoad,
           ]),
-          'ON CONFLICT (session_key, ts) DO NOTHING',
+          'ON CONFLICT (session_key, car_idx, ts) DO NOTHING',
         );
         await client.query(text, values);
       }

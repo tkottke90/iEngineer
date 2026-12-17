@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'c84c7e95087568e3e397939bacf9ef837562f4206d8295b65629d840c48e4ca9'>;
+  StorageHashBase<'0663e14e59cefa8bf26d8c6ac3b42cae0d3c681df3ba4d63c0e0692c73c73ce3'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -535,6 +535,7 @@ export namespace Models {
   };
   export type public_TelemetrySamples = {
     brake: FieldOutputTypes['public']['TelemetrySamples']['brake'];
+    carIdx: FieldOutputTypes['public']['TelemetrySamples']['carIdx'];
     driverId: FieldOutputTypes['public']['TelemetrySamples']['driverId'];
     fuelLevel: FieldOutputTypes['public']['TelemetrySamples']['fuelLevel'];
     gear: FieldOutputTypes['public']['TelemetrySamples']['gear'];
@@ -2148,6 +2149,12 @@ type ContractBase = Omit<
                   readonly nullable: true;
                   readonly many: false;
                 };
+                readonly car_idx: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
                 readonly driver_id: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -2223,7 +2230,7 @@ type ContractBase = Omit<
                 };
               };
               primaryKey: {
-                readonly columns: readonly ['session_key', 'ts'];
+                readonly columns: readonly ['session_key', 'car_idx', 'ts'];
                 readonly name: 'telemetry_samples_pkey';
               };
               uniques: readonly [];
@@ -3806,6 +3813,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float4@1' };
               };
+              readonly carIdx: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
               readonly driverId: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -3865,6 +3876,7 @@ type ContractBase = Omit<
               readonly namespaceId: 'public';
               readonly fields: {
                 readonly brake: { readonly column: 'brake' };
+                readonly carIdx: { readonly column: 'car_idx' };
                 readonly driverId: { readonly column: 'driver_id' };
                 readonly fuelLevel: { readonly column: 'fuel_level' };
                 readonly gear: { readonly column: 'gear' };

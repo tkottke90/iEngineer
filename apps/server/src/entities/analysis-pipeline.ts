@@ -1,23 +1,12 @@
-import type {
-  CarPitStopRecord,
-  ConnectionEvent,
-  LapRecord,
-  LiveFrame,
-  PitStopRecord,
-  SessionEvent,
-  SessionFrame
-} from '@iracing-engineer/types';
+import type { ConnectionEvent, LiveFrame, SessionEvent, SessionFrame } from '@iracing-engineer/types';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import { SessionTracker, type SessionTransition } from './session-tracker.js';
-import { StrategyEngine } from './strategy-engine.js';
-import { CarTracker } from './car-tracker.js';
+import { CarTracker, type IncidentSource } from './car-tracker.js';
 import type { CheckpointStore, SessionIdentity } from './checkpoint-store.js';
 import { SessionProcessor } from './session-processor.js';
 import { SessionEventProcessor } from './session-event-processor.js';
-import { LiveProcessor } from './live-processor.js';
-import { FuelModelEngine } from './fuel-model.js';
-import { TireModelEngine } from './tire-model.js';
 import { GapModelEngine } from './gap-model.js';
+import { CarAnalysis } from './car-analysis.js';
 import type { RaceState } from './race-state.js';
 import type { RaceEventPublisher } from './race-event-publisher.js';
 import type { TelemetryStore } from './telemetry-store.js';
@@ -38,14 +27,27 @@ export type ChangeReason =
 
 export type ChangeListener = (reason: ChangeReason) => void;
 
+/** How one client's entry takes part in its session, as its `SessionContext` decided (Docs/Specs/per-car-analysis.md §1). */
+export interface EntryRole {
+  clientId: string;
+  /** The field client: its entries drive the field, the session's identity and its store. */
+  field: boolean;
+  /** The car whose analysis this client feeds, or null. */
+  carIdx: number | null;
+  /** Whose the client's incident counters are. */
+  incidents: IncidentSource;
+}
+
 export interface AnalysisPipelineDeps {
   /**
    * The session's store, written by its `SessionContext` before each handler runs: the pipeline reads receive times and
    * the session info there.
    */
   telemetry: TelemetryStore;
-  /** The client that drives the session, for its recovery checkpoint (`SessionContext`). */
-  drivingClient: () => string | null;
+  /** The session's field client, for its recovery checkpoint (`SessionContext`). */
+  fieldClient: () => string | null;
+  /** The driver a session client has in the car now (`CarSources.claimedOccupant`), for occupancy. */
+  claimedOccupant?: (carIdx: number, now: number) => string | null;
   /** The session base its context serves; null derives it from each event. */
   base?: string | null;
   race: RaceState;
@@ -68,18 +70,17 @@ export interface AnalysisPipelineDeps {
  * live frames drive lap boundaries and pit state, session frames drive fuel and the field. Nothing here awaits
  * PostgreSQL; persistence is fire-and-forget.
  *
- * A port of the hub's `HubPipeline` (`pipeline/hub-pipeline.ts`). Decoding and choosing the driving client happen
- * before it (`SessionRouter`, `SessionContext`); the store and race state are its session's, injected.
+ * A port of the hub's `HubPipeline` (`pipeline/hub-pipeline.ts`). Decoding, the field client and each car's feeder
+ * are decided before it (`SessionRouter`, `SessionContext`); the store and race state are its session's, injected.
+ * Field work runs on the field client's entries; each analysed car's `CarAnalysis` on its feeder's.
  */
 export class AnalysisPipeline {
   readonly tracker: SessionTracker;
-  readonly fuelModel = new FuelModelEngine();
-  readonly tireModel = new TireModelEngine();
   readonly gapModel = new GapModelEngine();
-  readonly strategy: StrategyEngine;
+  /** Each analysed car's laps, fuel, tyres, incidents and signals, by car. */
+  readonly analyses = new Map<number, CarAnalysis>();
   readonly sessionProcessor: SessionProcessor;
   readonly sessionEventProcessor: SessionEventProcessor;
-  readonly liveProcessor: LiveProcessor;
   readonly cars: CarTracker;
   private readonly checkpoints: CheckpointStore;
   private readonly listeners = new Set<ChangeListener>();
@@ -87,12 +88,6 @@ export class AnalysisPipeline {
   private lastCamCarIdx: number | null | undefined;
   private lastCheckpointAt = 0;
   private checkpointDue = false;
-  /** Laps and pit-stop laps `StrategyEngine` wrote for the player's car this session. */
-  private readonly heroLaps = new Set<number>();
-  private readonly heroStopLaps = new Set<number>();
-  private pendingHeroStops: Array<{ due: number; record: CarPitStopRecord }> = [];
-  /** The car and track whose fuel setting the strategy has, `car\0track`. */
-  private fuelSettingsKey: string | null = null;
   private readonly stopFuelSettings: (() => void) | undefined;
 
   /** The base of the identity checkpoint last saved, cleared when its session ends. */
@@ -100,34 +95,56 @@ export class AnalysisPipeline {
 
   constructor(private readonly deps: AnalysisPipelineDeps) {
     this.tracker = new SessionTracker(deps.base ?? null);
-    this.strategy = new StrategyEngine(
-      { fuelModel: this.fuelModel, safetyMarginLaps: deps.safetyMarginLaps },
-      { onLap: (lap) => this.onLap(lap), onPitStop: (stop) => this.onPitStop(stop) }
-    );
     this.sessionProcessor = new SessionProcessor(
       deps.race,
       deps.events,
-      this.fuelModel,
-      this.tireModel,
+      { analysed: () => [...this.analyses.keys()], get: (carIdx) => this.analyses.get(carIdx) ?? null },
       this.gapModel,
       deps.logger
     );
     this.sessionEventProcessor = new SessionEventProcessor(deps.race, deps.events, deps.logger, (drivers) =>
       this.sessionProcessor.seedFieldState(drivers)
     );
-    this.liveProcessor = new LiveProcessor(deps.race, deps.events);
     this.checkpoints = deps.checkpoints;
     this.cars = new CarTracker(
       {
         persist: (record) => this.persistCarRecord(record),
-        sampleIntervalS: deps.carSampleIntervalS ?? 5
+        sampleIntervalS: deps.carSampleIntervalS ?? 5,
+        claimedOccupant: deps.claimedOccupant
       },
       deps.race
     );
-    // A saved setting for the session's car and track reaches the strategy at once.
+    // A saved setting for a car and track reaches the strategies at once.
     this.stopFuelSettings = deps.fuelSettings?.onChange((car, track, settings) => {
-      if (this.fuelSettingsKey === `${car}\u0000${track}`) this.strategy.setFuelSettings(settings);
+      for (const analysis of this.analyses.values()) analysis.fuelSettingsChanged(car, track, settings);
     });
+  }
+
+  /** A car's analysis, or null for a car without one. */
+  analysisOf(carIdx: number | null): CarAnalysis | null {
+    return carIdx === null ? null : (this.analyses.get(carIdx) ?? null);
+  }
+
+  /** A car's analysis, made on its first client; a car joining mid-session starts in the current session. */
+  private analysisFor(carIdx: number): CarAnalysis {
+    let analysis = this.analyses.get(carIdx);
+    if (!analysis) {
+      analysis = new CarAnalysis({
+        carIdx,
+        race: this.deps.race,
+        events: this.deps.events,
+        logger: this.deps.logger,
+        persist: this.deps.persist,
+        safetyMarginLaps: this.deps.safetyMarginLaps,
+        fuelSettings: this.deps.fuelSettings,
+        driverId: () => this.cars.occupantId(carIdx),
+        notify: (reason) => this.notify(reason)
+      });
+      const key = this.tracker.currentKey;
+      if (key) analysis.startSession(key);
+      this.analyses.set(carIdx, analysis);
+    }
+    return analysis;
   }
 
   /** Stops listening to shared services; the session's context is closing. */
@@ -156,17 +173,13 @@ export class AnalysisPipeline {
     this.listeners.forEach((listener) => listener(reason));
   }
 
-  /** A live frame from the driving client, already in the store. */
-  async onLive(frame: LiveFrame): Promise<void> {
-    const store = this.deps.telemetry;
-    const receivedAt = store.liveReceivedAt ?? Date.now();
-
-    this.applyTransition(this.tracker.onSessionNum(frame.sessionNum), store.sessionInfo);
-    this.strategy.onLive(frame, receivedAt);
-    this.liveProcessor.onFrame(frame);
-    this.cars.onLive(frame, receivedAt);
-    this.notify('live');
-    this.noteCamera(frame.camCarIdx);
+  /** A client's live frame; the field client's is already in the store. */
+  async onLive(frame: LiveFrame, receivedAt: number, role: EntryRole): Promise<void> {
+    if (role.field) this.applyTransition(this.tracker.onSessionNum(frame.sessionNum), this.deps.telemetry.sessionInfo);
+    if (role.carIdx !== null) this.analysisFor(role.carIdx).onLive(frame, receivedAt);
+    this.cars.onClientLive(role.clientId, frame, receivedAt, role.incidents);
+    if (role.field || role.carIdx !== null) this.notify('live');
+    if (role.field) this.noteCamera(frame.camCarIdx);
   }
 
   /** Pushes `camera` when the car on camera changes (not on the first frame). */
@@ -177,37 +190,36 @@ export class AnalysisPipeline {
     if (changed) this.notify('camera');
   }
 
-  /** A session frame from the driving client, already in the store. */
-  async onSession(frame: SessionFrame): Promise<void> {
-    const t = this.deps.telemetry;
-    const receivedAt = t.sessionReceivedAt ?? Date.now();
-
-    const live = t.freshLive(receivedAt);
-
-    this.strategy.onSession(frame, receivedAt);
-    await this.sessionProcessor.onSessionFrame(frame, live, t.sessionInfo);
-    this.cars.onSession(frame, live, receivedAt);
-    this.checkpointCars(receivedAt);
-    this.flushHeroStops(receivedAt);
-    this.notify('session');
+  /** A client's session frame; the field client's is already in the store. */
+  async onSession(frame: SessionFrame, receivedAt: number, role: EntryRole): Promise<void> {
+    if (role.carIdx !== null) this.analysisFor(role.carIdx).onSession(frame, receivedAt);
+    if (role.field) {
+      const t = this.deps.telemetry;
+      const live = t.freshLive(receivedAt);
+      await this.sessionProcessor.onSessionFrame(frame, live, t.sessionInfo);
+      this.cars.onSession(frame, live, receivedAt);
+      this.checkpointCars(receivedAt);
+    }
+    for (const analysis of this.analyses.values()) analysis.flushStops(receivedAt);
+    if (role.field || role.carIdx !== null) this.notify('session');
   }
 
-  /** A session event from the driving client, already in the store. */
+  /** The field client's session event, already in the store. */
   async onSessionEvent(event: SessionEvent): Promise<void> {
     this.applyTransition(this.tracker.onSessionEvent(event), event);
     const key = this.tracker.currentKey;
     this.deps.telemetry.setSessionKey(key);
     this.cars.onSessionEvent(event);
-    if (event.active) {
-      this.strategy.setTankCapacity(event.fuel_max_ltr, event.max_fuel_pct);
-      this.strategy.setPlayerCarIdx(event.player_car_idx);
-      this.applyFuelSettings(event);
-    }
     await this.sessionEventProcessor.apply(event, key);
     this.notify('session_event');
   }
 
-  /** A connection event from the driving client, already in the store. */
+  /** The active session event of the client feeding a car: its tank, car and fuel setting. */
+  onCarEvent(carIdx: number, event: SessionEvent): void {
+    this.analysisFor(carIdx).setSourceEvent(event);
+  }
+
+  /** A connection event from the field client, or the last client's disconnect, already in the store. */
   async onConnection(event: ConnectionEvent): Promise<void> {
     if (event.status !== 'Connected') {
       this.applyTransition(this.tracker.onDisconnect(), null);
@@ -226,7 +238,7 @@ export class AnalysisPipeline {
       this.tracker.restore(id);
       this.identityBase = id.base;
       this.deps.telemetry.setSessionKey(id.key);
-      this.strategy.startSession(id.key);
+      for (const analysis of this.analyses.values()) analysis.restore(id.key);
       this.cars.start(id.key);
       this.cars.restore(await this.checkpoints.loadCars(id.key));
       this.deps.logger.info('Recovered session after restart', { sessionKey: id.key });
@@ -259,31 +271,27 @@ export class AnalysisPipeline {
     if (t.ended) {
       this.deps.persist?.({ kind: 'session_end', sessionKey: t.ended, endedAt: Date.now() });
       this.cars.end();
-      this.flushHeroStops(Infinity);
+      for (const analysis of this.analyses.values()) analysis.flushStops(Infinity);
       const base = this.identityBase;
       this.identityBase = null;
       (base ? this.checkpoints.clearIdentity(base) : Promise.resolve())
         .then(() => this.checkpoints.expireCars(t.ended!))
         .catch((err) => logger.warn('Checkpoint cleanup failed', { error: String(err) }));
-      this.strategy.endSession();
+      for (const analysis of this.analyses.values()) analysis.endSession();
       logger.info('Session closed', { sessionKey: t.ended });
     }
     if (t.started) {
-      this.strategy.startSession(t.started);
+      for (const analysis of this.analyses.values()) analysis.startSession(t.started);
       this.cars.start(t.started);
-      this.heroLaps.clear();
-      this.heroStopLaps.clear();
       this.checkpointDue = false;
       const identity = this.tracker.identity();
       if (identity) {
         this.identityBase = identity.base;
         this.checkpoints
-          .saveIdentity({ ...identity, clientId: this.deps.drivingClient() })
+          .saveIdentity({ ...identity, clientId: this.deps.fieldClient() })
           .catch((err) => logger.warn('Identity checkpoint failed', { error: String(err) }));
       }
       this.sessionProcessor.reset();
-      this.liveProcessor.reset();
-      this.tireModel.reset();
       this.gapModel.reset();
       race.reset();
       const live = telemetry.live;
@@ -330,118 +338,11 @@ export class AnalysisPipeline {
     }
   }
 
-  /**
-   * The strategy's fuel setting follows the session's car and track: the cached value at once, then PostgreSQL's when
-   * it answers (if the car and track are still the same). Never awaited: PostgreSQL stays off the live path.
-   */
-  private applyFuelSettings(event: SessionEvent): void {
-    const store = this.deps.fuelSettings;
-    if (!store) return;
-    const car = event.player_car_name;
-    const track = event.track_name;
-    const key = car && track ? `${car}\u0000${track}` : null;
-    if (key === this.fuelSettingsKey) return;
-    this.fuelSettingsKey = key;
-    if (!car || !track) {
-      this.strategy.setFuelSettings(null);
-      return;
-    }
-    this.strategy.setFuelSettings(store.get(car, track));
-    store
-      .load(car, track)
-      .then((settings) => {
-        if (this.fuelSettingsKey === key) this.strategy.setFuelSettings(settings);
-      })
-      .catch((err) => this.deps.logger.warn('Fuel settings load failed', { error: String(err) }));
-  }
-
-  /** The player's car and, once known, its driver. -1 = the player's car index was not reported. */
-  private heroIdentity(): { carIdx: number; driverId: string | null } {
-    const carIdx = this.deps.telemetry.live?.playerCarIdx ?? -1;
-    return { carIdx, driverId: this.cars.occupantId(carIdx) };
-  }
-
-  /**
-   * The player's car has two writers. `StrategyEngine` (live frames, fuel and exclusions) wins when its record is
-   * sound; `CarTracker` (iRacing's own lap times, no fuel) keeps the lap when the live stream had a gap, which is what
-   * the player leaving the car looks like. Everything else passes straight through.
-   */
+  /** `CarTracker`'s records: an analysed car's go through its analysis's merge; everything else passes through. */
   private persistCarRecord(r: PersistRecord): void {
-    const hero = this.cars.playerCar();
-    if (r.kind === 'lap' && r.record.carIdx === hero && this.heroLaps.has(r.record.lap)) return;
-    if (r.kind === 'pit_stop' && r.record.carIdx === hero) {
-      // StrategyEngine's record of the same stop may land a frame later.
-      this.pendingHeroStops.push({ due: Date.now() + 500, record: r.record });
-      return;
-    }
+    if ((r.kind === 'lap' || r.kind === 'pit_stop') && this.analyses.get(r.record.carIdx)?.takeCarRecord(r)) return;
     // A linked driver taking a car joins the session's members before the occupancy is queued.
     if (r.kind === 'occupancy') void this.deps.membership?.onOccupancy(r);
     this.deps.persist?.(r);
-  }
-
-  private flushHeroStops(now: number): void {
-    if (!this.pendingHeroStops.length) return;
-    const keep: typeof this.pendingHeroStops = [];
-    for (const p of this.pendingHeroStops) {
-      if (p.due > now) keep.push(p);
-      else if (!this.heroStopLaps.has(p.record.lap)) {
-        this.deps.persist?.({ kind: 'pit_stop', record: p.record });
-      }
-    }
-    this.pendingHeroStops = keep;
-  }
-
-  private onLap(lap: LapRecord): void {
-    if (!lap.exclusions.includes('missing_data')) {
-      this.heroLaps.add(lap.lap);
-      this.deps.persist?.({ kind: 'lap', record: { ...lap, ...this.heroIdentity() } });
-    }
-    if (lap.lapTime !== null) {
-      this.tireModel.onLapCompletion(
-        lap.lapTime,
-        lap.exclusions.includes('out_lap'),
-        lap.exclusions.includes('in_lap')
-      );
-    }
-    const sessionId = lap.sessionKey;
-    const fuel = this.strategy.snapshot().fuel;
-    this.deps.events
-      .publish(
-        {
-          type: 'hero:lap_complete',
-          sessionId,
-          sessionTime: null,
-          lapNumber: lap.lap,
-          lapDistPct: null,
-          payload: { ...lap }
-        },
-        sessionId,
-        Date.now()
-      )
-      .catch(() => {});
-    // Only a measured level raises the alarm: an estimate (no in-car fuel) is a planning aid, not a reading.
-    if (fuel.source === 'live' && fuel.lapsOfFuel !== null && fuel.lapsOfFuel < 1) {
-      this.deps.events
-        .publish(
-          {
-            type: 'hero:fuel_critical',
-            sessionId,
-            sessionTime: null,
-            lapNumber: lap.lap,
-            lapDistPct: null,
-            payload: { lapsOfFuel: fuel.lapsOfFuel, fuelLevel: fuel.level }
-          },
-          sessionId,
-          Date.now()
-        )
-        .catch(() => {});
-    }
-    this.notify('lap');
-  }
-
-  private onPitStop(stop: PitStopRecord): void {
-    this.heroStopLaps.add(stop.lap);
-    this.deps.persist?.({ kind: 'pit_stop', record: { ...stop, ...this.heroIdentity() } });
-    this.notify('pit_stop');
   }
 }

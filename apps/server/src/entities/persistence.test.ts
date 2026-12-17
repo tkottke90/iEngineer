@@ -203,7 +203,7 @@ describe('Persistence', () => {
     it(`should flush the queue every flushMs ${TestTypes.EXTERNAL}`, async () => {
       const persistence = create({ ...CONFIG, flushMs: 500 });
       persistence.enqueue(endedSession);
-      persistence.start({ sources: () => [{ telemetry, driverId }] });
+      persistence.start({ sources: () => [{ telemetry, carIdx: 3, driverId }] });
 
       await clock.tickAsync(499);
       assert.notCalled(pool.connect);
@@ -215,55 +215,44 @@ describe('Persistence', () => {
     it(`should sample the player's car at sampleHz ${TestTypes.ORCHESTRATION}`, async () => {
       const enqueue = stub(PersistenceQueue.prototype, 'enqueue');
       telemetry.setLive(liveFrame(3), NOW);
-      create({ ...CONFIG, sampleHz: 2 }).start({ sources: () => [{ telemetry, driverId }] });
+      create({ ...CONFIG, sampleHz: 2 }).start({ sources: () => [{ telemetry, carIdx: 3, driverId }] });
 
       await clock.tickAsync(500);
 
       assert.calledOnce(enqueue);
     });
 
-    it(`should attach the driver in the player's car to each sample ${TestTypes.ORCHESTRATION}`, async () => {
+    it(`should attach the car and its driver to each sample ${TestTypes.ORCHESTRATION}`, async () => {
       const enqueue = stub(PersistenceQueue.prototype, 'enqueue');
       telemetry.setLive(liveFrame(3), NOW);
-      create().start({ sources: () => [{ telemetry, driverId }] });
+      create().start({ sources: () => [{ telemetry, carIdx: 3, driverId }] });
 
       await clock.tickAsync(1_000);
 
-      assert.calledOnceWithExactly(driverId, 3);
-      expect(enqueue.firstCall.args[0]).to.deep.include({ kind: 'sample' });
-      expect(
-        (enqueue.firstCall.args[0] as { sample: { driverId: string | null } }).sample.driverId,
-      ).to.equal('841653');
+      assert.calledOnce(driverId);
+      expect((enqueue.firstCall.args[0] as { sample: object }).sample).to.include({ carIdx: 3, driverId: '841653' });
     });
 
-    it(`should look the driver up for car index 0 ${TestTypes.ORCHESTRATION}`, async () => {
-      stub(PersistenceQueue.prototype, 'enqueue');
-      telemetry.setLive(liveFrame(0), NOW);
-      create().start({ sources: () => [{ telemetry, driverId }] });
-
-      await clock.tickAsync(1_000);
-
-      assert.calledOnceWithExactly(driverId, 0);
-    });
-
-    it(`should leave the driver null without looking it up when the car index is unknown ${TestTypes.ORCHESTRATION}`, async () => {
+    it(`should sample two cars of one session in the same second ${TestTypes.ORCHESTRATION}`, async () => {
       const enqueue = stub(PersistenceQueue.prototype, 'enqueue');
-      telemetry.setLive(liveFrame(null), NOW);
-      create().start({ sources: () => [{ telemetry, driverId }] });
+      telemetry.setLive(liveFrame(3), NOW);
+      create().start({
+        sources: () => [
+          { telemetry, carIdx: 3, driverId },
+          { telemetry, carIdx: 5, driverId },
+        ],
+      });
 
       await clock.tickAsync(1_000);
 
-      assert.notCalled(driverId);
-      expect(
-        (enqueue.firstCall.args[0] as { sample: { driverId: string | null } }).sample.driverId,
-      ).to.equal(null);
+      expect(enqueue.args.map(([r]) => (r as { sample: { carIdx: number } }).sample.carIdx)).to.deep.equal([3, 5]);
     });
 
     it(`should keep a null driver from the lookup ${TestTypes.ORCHESTRATION}`, async () => {
       const enqueue = stub(PersistenceQueue.prototype, 'enqueue');
       driverId.returns(null);
       telemetry.setLive(liveFrame(3), NOW);
-      create().start({ sources: () => [{ telemetry, driverId }] });
+      create().start({ sources: () => [{ telemetry, carIdx: 3, driverId }] });
 
       await clock.tickAsync(1_000);
 
@@ -273,7 +262,7 @@ describe('Persistence', () => {
     });
 
     it(`should apply retention at start with retentionDays ${TestTypes.EXTERNAL}`, async () => {
-      create({ ...CONFIG, retentionDays: 14 }).start({ sources: () => [{ telemetry, driverId }] });
+      create({ ...CONFIG, retentionDays: 14 }).start({ sources: () => [{ telemetry, carIdx: 3, driverId }] });
 
       await clock.tickAsync(0);
 
@@ -284,7 +273,7 @@ describe('Persistence', () => {
     });
 
     it(`should apply retention again an hour after start ${TestTypes.EXTERNAL}`, async () => {
-      create().start({ sources: () => [{ telemetry, driverId }] });
+      create().start({ sources: () => [{ telemetry, carIdx: 3, driverId }] });
       await clock.tickAsync(0);
       pool.query.resetHistory();
 
@@ -299,7 +288,7 @@ describe('Persistence', () => {
       pool.query.rejects(
         Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' }),
       );
-      create().start({ sources: () => [{ telemetry, driverId }] });
+      create().start({ sources: () => [{ telemetry, carIdx: 3, driverId }] });
 
       await clock.tickAsync(2 * HOUR_MS);
 
@@ -310,7 +299,7 @@ describe('Persistence', () => {
     it(`should hold at most boundaryMax boundary records while the database is down ${TestTypes.ORCHESTRATION}`, async () => {
       pool.connect.rejects(Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }));
       const persistence = create({ ...CONFIG, boundaryMax: 1 });
-      persistence.start({ sources: () => [{ telemetry, driverId }] });
+      persistence.start({ sources: () => [{ telemetry, carIdx: 3, driverId }] });
       persistence.enqueue(endedSession);
       persistence.enqueue({ ...endedSession, sessionKey: '9002:0' });
 
@@ -323,8 +312,8 @@ describe('Persistence', () => {
       const enqueue = stub(PersistenceQueue.prototype, 'enqueue');
       telemetry.setLive(liveFrame(3), NOW);
       const persistence = create();
-      persistence.start({ sources: () => [{ telemetry, driverId }] });
-      persistence.start({ sources: () => [{ telemetry, driverId }] });
+      persistence.start({ sources: () => [{ telemetry, carIdx: 3, driverId }] });
+      persistence.start({ sources: () => [{ telemetry, carIdx: 3, driverId }] });
 
       await clock.tickAsync(1_000);
 
@@ -348,7 +337,7 @@ describe('Persistence', () => {
 
     it(`should stop sampling ${TestTypes.ORCHESTRATION}`, async () => {
       const persistence = create();
-      persistence.start({ sources: () => [{ telemetry, driverId: () => null }] });
+      persistence.start({ sources: () => [{ telemetry, carIdx: 3, driverId: () => null }] });
       await persistence.stop();
       const enqueue = stub(PersistenceQueue.prototype, 'enqueue');
       telemetry.setLive(liveFrame(3, NOW + 1), Date.now());
@@ -360,7 +349,7 @@ describe('Persistence', () => {
 
     it(`should stop the retention job ${TestTypes.EXTERNAL}`, async () => {
       const persistence = create();
-      persistence.start({ sources: () => [{ telemetry, driverId: () => null }] });
+      persistence.start({ sources: () => [{ telemetry, carIdx: 3, driverId: () => null }] });
       await persistence.stop();
       pool.query.resetHistory();
 
@@ -371,7 +360,7 @@ describe('Persistence', () => {
 
     it(`should stop the periodic flush ${TestTypes.EXTERNAL}`, async () => {
       const persistence = create({ ...CONFIG, flushMs: 500 });
-      persistence.start({ sources: () => [{ telemetry, driverId: () => null }] });
+      persistence.start({ sources: () => [{ telemetry, carIdx: 3, driverId: () => null }] });
       await persistence.stop();
       persistence.enqueue(endedSession);
 
@@ -382,7 +371,7 @@ describe('Persistence', () => {
 
     it(`should make a final flush, then close the pool ${TestTypes.EXTERNAL}`, async () => {
       const persistence = create();
-      persistence.start({ sources: () => [{ telemetry, driverId: () => null }] });
+      persistence.start({ sources: () => [{ telemetry, carIdx: 3, driverId: () => null }] });
       persistence.enqueue(endedSession);
 
       await persistence.stop();
@@ -396,7 +385,7 @@ describe('Persistence', () => {
         Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), { code: 'ECONNREFUSED' }),
       );
       const persistence = create();
-      persistence.start({ sources: () => [{ telemetry, driverId: () => null }] });
+      persistence.start({ sources: () => [{ telemetry, carIdx: 3, driverId: () => null }] });
       persistence.enqueue(endedSession);
 
       await persistence.stop();

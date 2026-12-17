@@ -26,8 +26,16 @@
  *   --sub-session ID    SubSessionID (0 = offline) [random]
  *   --client-id ID      the publishing client, stamped on every entry [sim-client].
  *                       Run two with the same --sub-session to simulate a team.
- *   --player-id N       the player's iRacing customer id (DriverUserID); rivals
- *                       follow at +100 each [1000]
+ *   --player-car N      the player's car index (PlayerCarIdx) [0]. Two clients in
+ *                       one --sub-session on different cars are rivals.
+ *   --player-id N       the player's iRacing customer id (DriverUserID); every other
+ *                       car's driver is 1000 + 100 × its index, so two clients agree
+ *                       on the field [1000]
+ *   --teammate-id N     the car's other driver: the one a --driver-swap-lap hands the
+ *                       car to, and the one in it until --in-car-from-lap [2000]
+ *   --in-car-from-lap N the client's driver gets in the car at the start of lap N:
+ *                       the lean stream before it, and the session YAML naming the
+ *                       team-mate until then [0 = in from the start]
  *   --end               send an inactive session event at the end [false]
  *   --driver-swap-lap N after lap N the player's car is taken over by a second
  *                       driver (new name, iRating, license) [0 = never]. Pair it
@@ -96,6 +104,12 @@ const cautionLaps = Number(opt('caution-laps', 2));
 const yellowLap = Number(opt('yellow-lap', 0));
 const blueLap = Number(opt('blue-lap', 0));
 const PLAYER_USER_ID = Number(opt('player-id', 1000));
+const playerCar = Number(opt('player-car', 0));
+const teammateId = Number(opt('teammate-id', 2000));
+const inCarFromLap = Number(opt('in-car-from-lap', 0));
+if (!(playerCar >= 0 && playerCar < cars)) throw new Error(`--player-car must be a car index below --cars (${cars})`);
+/** Whether the client's driver is out of the car on this lap: the lean stream. */
+const leanAt = (lap) => (outOfCarFromLap > 0 && lap >= outOfCarFromLap) || (inCarFromLap > 0 && lap < inCarFromLap);
 
 // irsdk_Flags and irsdk_SessionState (irsdk_defines.h).
 const FLAG = {
@@ -155,14 +169,15 @@ function rating(i) {
 }
 
 const drivers = Array.from({ length: cars }, (_, i) => {
-  const name = i === 0 ? 'Sim Driver' : `Rival ${i}`;
+  const player = i === playerCar;
+  const name = player ? 'Sim Driver' : `Rival ${i}`;
   return {
     car_idx: i,
-    user_id: PLAYER_USER_ID + i * 100,
+    user_id: player ? PLAYER_USER_ID : 1000 + i * 100,
     user_name: name,
-    abbrev_name: i === 0 ? 'Driver, S' : `${i}, Rival`,
-    car_number: i === 0 ? '7' : String(10 + i),
-    team_name: i === 0 ? 'Sim Racing Team' : '',
+    abbrev_name: player ? 'Driver, S' : `${i}, Rival`,
+    car_number: player ? '7' : String(10 + i),
+    team_name: player ? 'Sim Racing Team' : '',
     car_class_id: 4029,
     car_class_short_name: 'GT3',
     car_screen_name: 'Sim Car GT3',
@@ -174,13 +189,16 @@ const drivers = Array.from({ length: cars }, (_, i) => {
 
 /** The player's car after a driver swap (same car, new driver). */
 const swapDriver = {
-  user_id: 2000,
+  user_id: teammateId,
   user_name: 'Relief Driver',
   abbrev_name: 'Driver, R',
   irating: 3125,
   license_string: 'A 4.12',
   license_sub_level: 412,
 };
+/** The player taking the car over from the team-mate (--in-car-from-lap). */
+const playerDriver = { ...drivers[playerCar] };
+if (inCarFromLap > 0) Object.assign(drivers[playerCar], swapDriver);
 
 function sessionEvent() {
   return JSON.stringify({
@@ -191,7 +209,7 @@ function sessionEvent() {
     track_display_name: 'Simulated Raceway',
     track_config_name: 'Grand Prix',
     player_car_name: 'Sim Car GT3',
-    player_car_idx: 0,
+    player_car_idx: playerCar,
     player_user_id: PLAYER_USER_ID,
     session_type: 'Race',
     wall_clock_time: new Date().toTimeString().slice(0, 8),
@@ -247,7 +265,7 @@ async function main() {
   let swapped = false;
   /** Pit road occupancy for any car at this point of the lap. */
   const carOnPit = (c, lap, pct) => {
-    const stopLap = c === 0 ? pitLap : rivalPits ? 2 + c : 0;
+    const stopLap = c === playerCar ? pitLap : rivalPits ? 2 + c : 0;
     if (stopLap <= 0) return false;
     return (lap === stopLap && pct > 0.92) || (lap === stopLap + 1 && pct < 0.06);
   };
@@ -263,7 +281,13 @@ async function main() {
       const pct = i / stepsPerLap;
       const onPitRoad = (pitting && pct > 0.92) || (outLap && pct < 0.06);
       const playerOut = playerOutLap > 0 && lap > playerOutLap;
-      const lean = outOfCarFromLap > 0 && lap >= outOfCarFromLap;
+      const lean = leanAt(lap);
+      if (lap === inCarFromLap && i === 0) {
+        // iRacing publishes a session-info update when the driver changes.
+        Object.assign(drivers[playerCar], playerDriver);
+        await redis.xadd('iracing:events:session', '*', 'payload', sessionEvent());
+        console.log(`[sim] ${playerDriver.user_name} gets in car #${drivers[playerCar].car_number}`);
+      }
       if (lap === incidentLap && i === Math.floor(stepsPerLap / 2)) {
         if (!playerOut) myIncidents += 2;
         teamIncidents += 2;
@@ -273,7 +297,7 @@ async function main() {
       }
       if (yamlSwapAt !== null && !swapped && sessionTime >= yamlSwapAt) {
         swapped = true;
-        Object.assign(drivers[0], swapDriver);
+        Object.assign(drivers[playerCar], swapDriver);
         await redis.xadd('iracing:events:session', '*', 'payload', sessionEvent());
         console.log(`[sim] YAML now shows ${swapDriver.user_name} (lag ${yamlLagS}s)`);
       }
@@ -295,7 +319,7 @@ async function main() {
             SessionNum: 0,
             SessionState: coolDown ? STATE_CHECKERED : STATE_RACING,
             SessionFlags: flagsAt(lap, pct),
-            PlayerCarIdx: 0,
+            PlayerCarIdx: playerCar,
             IsOnTrack: !lean,
             PlayerCarMyIncidentCount: myIncidents,
             PlayerCarTeamIncidentCount: teamIncidents,
@@ -314,7 +338,7 @@ async function main() {
             Brake: 0,
             LatAccel: 1.2,
             LongAccel: 0.4,
-            CamCarIdx: 0,
+            CamCarIdx: playerCar,
             CamGroupNumber: 9,
             CamCameraNumber: 1,
             CarIdxLapDistPct: dist.map((d) => Number(d.toFixed(4))),
@@ -344,8 +368,8 @@ async function main() {
             SessionLapsRemain: lapsRemain,
             SessionTimeRemain: timeRemain.toFixed(1),
             IncidentCount: 0,
-            PlayerCarPosition: 1,
-            PlayerCarClassPosition: 1,
+            PlayerCarPosition: playerCar + 1,
+            PlayerCarClassPosition: playerCar + 1,
             CarIdxPosition: drivers.map((_, c) => c + 1),
             CarIdxClassPosition: drivers.map((_, c) => c + 1),
             CarIdxLapCompleted: drivers.map(() => lapCompleted),
@@ -353,7 +377,7 @@ async function main() {
             CarIdxBestLapTime: drivers.map((_, c) => lapTime + c * 0.1),
             CarIdxEstTime: drivers.map(() => lapTime),
             CarIdxF2Time: drivers.map((_, c) => c * 1.5),
-            CarIdxOnPitRoad: drivers.map((_, c) => (c === 0 ? onPitRoad : carOnPit(c, lap, pct))),
+            CarIdxOnPitRoad: drivers.map((_, c) => (c === playerCar ? onPitRoad : carOnPit(c, lap, pct))),
             CarIdxTireCompound: drivers.map(() => 0),
             CarIdxFastRepairsUsed: drivers.map(() => 0),
             PitSvFlags: 0x10 | 0x0f,
@@ -368,14 +392,14 @@ async function main() {
     }
     if (coolDown) break;
     lapCompleted++;
-    const leanNote = outOfCarFromLap > 0 && lap >= outOfCarFromLap ? ' (driver out of the car: lean stream)' : '';
+    const leanNote = leanAt(lap) ? ' (driver out of the car: lean stream)' : '';
     console.log(`[sim] lap ${lap} done — fuel ${fuel.toFixed(2)} L${pitting ? ' (pit stop)' : ''}${leanNote}`);
     if (lap === driverSwapLap && yamlLagS === null) {
       // iRacing publishes a session-info update when a team car changes driver.
-      Object.assign(drivers[0], swapDriver);
+      Object.assign(drivers[playerCar], swapDriver);
       await redis.xadd('iracing:events:session', '*', 'payload', sessionEvent());
       console.log(
-        `[sim] driver swap: ${swapDriver.user_name} takes over car #${drivers[0].car_number}`,
+        `[sim] driver swap: ${swapDriver.user_name} takes over car #${drivers[playerCar].car_number}`,
       );
     }
   }
@@ -387,10 +411,10 @@ async function main() {
       _ts: Date.now(),
       SessionTime: sessionTime.toFixed(3),
       SessionNum: 0,
-      PlayerCarIdx: 0,
+      PlayerCarIdx: playerCar,
       LapCompleted: lapCompleted,
       OnPitRoad: false,
-    }, outOfCarFromLap > 0 && laps >= outOfCarFromLap ? PLAYER_LIVE : [])),
+    }, leanAt(laps) ? PLAYER_LIVE : [])),
   );
 
   if (has('end')) {

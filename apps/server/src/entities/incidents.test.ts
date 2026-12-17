@@ -10,7 +10,7 @@ const frame = (my: number, team: number): LiveFrame =>
     playerCarMyIncidentCount: my,
     playerCarTeamIncidentCount: team,
   }) as LiveFrame;
-const who = { playerId: 'me', occupantId: 'mate' };
+const who = { playerId: 'me', occupantId: 'mate', teamShare: true };
 
 describe('IncidentTracker', () => {
   it(`attributes the player's increase to the player ${TestTypes.UNIT}`, () => {
@@ -44,7 +44,7 @@ describe('IncidentTracker', () => {
     t.onLive(frame(0, 0), 1, who);
     t.onLive(frame(0, 2), 2, who);
 
-    const r = t.onLive(frame(0, 2), 2 + TEAM_HOLD_MS, { playerId: 'me', occupantId: 'next' });
+    const r = t.onLive(frame(0, 2), 2 + TEAM_HOLD_MS, { playerId: 'me', occupantId: 'next', teamShare: true });
 
     expect(r[0].driverId).to.equal('mate');
   });
@@ -130,5 +130,33 @@ describe('IncidentTracker', () => {
     const t = new IncidentTracker('k');
     expect(t.onLive(frame(5, 9), 1, who)).to.have.length(0);
     expect(t.onLive(frame(0, 0), 2, who)).to.have.length(0);
+  });
+
+  it(`counts no team-mate share when the team-mate has a client of their own ${TestTypes.UNIT}`, () => {
+    const t = new IncidentTracker('k');
+    const shared = { ...who, teamShare: false };
+    t.onLive(frame(0, 0), 1, shared);
+    t.onLive(frame(0, 2), 2, shared);
+
+    expect(t.onLive(frame(0, 2), 2 + TEAM_HOLD_MS, shared)).to.deep.equal([]);
+  });
+
+  it(`still counts the driver's own incidents without a team-mate share ${TestTypes.UNIT}`, () => {
+    const t = new IncidentTracker('k');
+    const shared = { ...who, teamShare: false };
+    t.onLive(frame(0, 0), 1, shared);
+
+    const r = t.onLive(frame(2, 2), 2, shared);
+
+    expect(r.map((x) => [x.source, x.delta, x.driverId])).to.deep.equal([['driver', 2, 'me']]);
+  });
+
+  it(`starts a fresh baseline when the share counts again ${TestTypes.UNIT}`, () => {
+    const t = new IncidentTracker('k');
+    t.onLive(frame(0, 0), 1, { ...who, teamShare: false });
+    t.onLive(frame(0, 4), 2, { ...who, teamShare: false });
+    t.onLive(frame(0, 4), 3, who);
+
+    expect(t.onLive(frame(0, 4), 3 + TEAM_HOLD_MS, who)).to.deep.equal([]);
   });
 });

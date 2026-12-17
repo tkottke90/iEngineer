@@ -23,7 +23,7 @@ const parse = (payload: string): unknown => {
 
 /**
  * Feeds wire payloads into one session context the way `SessionRouter` does for a client already in it: decode,
- * record the client's frame, then hand it to the context if the client drives the session. For tests of one session's
+ * record the client's frame, then hand it to the context, which decides what it does. For tests of one session's
  * analysis; routing between sessions is `SessionRouter`'s, tested there.
  */
 export function feedContext(context: SessionContext, now: () => number = Date.now): SessionFeed {
@@ -37,7 +37,7 @@ export function feedContext(context: SessionContext, now: () => number = Date.no
       const frame = toLiveFrame(raw, t);
       const id = frame.clientId || LEGACY_CLIENT;
       clients.record(id, { live: frame, liveReceivedAt: t }, t);
-      if (context.accept(id, t)) await context.live(frame, t);
+      await context.live(id, frame, t);
     },
     async session(payload) {
       const raw = parseRawFrame(payload);
@@ -46,7 +46,7 @@ export function feedContext(context: SessionContext, now: () => number = Date.no
       const frame = toSessionFrame(raw, t);
       const id = frame.clientId || LEGACY_CLIENT;
       clients.record(id, { session: frame, sessionReceivedAt: t }, t);
-      if (context.accept(id, t)) await context.session(frame, t);
+      await context.session(id, frame, t);
     },
     async sessionEvent(payload) {
       const event = parse(payload);
@@ -54,7 +54,7 @@ export function feedContext(context: SessionContext, now: () => number = Date.no
       const t = now();
       const id = event.client_id || LEGACY_CLIENT;
       clients.record(id, { sessionInfo: event.active ? event : null }, t);
-      if (context.accept(id, t)) await context.sessionEvent(event, t);
+      await context.sessionEvent(id, event, t);
     },
     async connectionEvent(payload) {
       const event = parse(payload);
@@ -62,7 +62,7 @@ export function feedContext(context: SessionContext, now: () => number = Date.no
       const t = now();
       const id = event.client_id || LEGACY_CLIENT;
       clients.record(id, { iracingConnected: event.status === 'Connected' }, t);
-      if (context.accept(id, t)) await context.connectionEvent(event, t);
+      await context.connectionEvent(id, event, t);
     },
   };
 }

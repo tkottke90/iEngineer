@@ -9,7 +9,7 @@ import { JANE } from '../test/helpers/session-access.js';
 import {
   createRequireLive,
   liveSnapshot,
-  requirePlayerView,
+  requireAnalysedView,
   setupLiveViewers,
 } from './live-viewers.js';
 
@@ -53,7 +53,7 @@ describe('live viewers setup', () => {
     });
   });
 
-  describe('createRequireLive and requirePlayerView', () => {
+  describe('createRequireLive and requireAnalysedView', () => {
     let viewFor: SinonStub;
 
     function router(...extra: RequestHandler[]): RequestHandler {
@@ -81,14 +81,14 @@ describe('live viewers setup', () => {
       });
     });
 
-    it(`should let a view of the player car read its car data ${TestTypes.ORCHESTRATION}`, async () => {
-      expect((await callRouter(router(requirePlayerView), fixture.app as never, 'GET', '/x')).status).to.equal(200);
+    it(`should let a view of an analysed car read its car data ${TestTypes.ORCHESTRATION}`, async () => {
+      expect((await callRouter(router(requireAnalysedView), fixture.app as never, 'GET', '/x')).status).to.equal(200);
     });
 
-    it(`should answer 404 to a view of another car asking for car data ${TestTypes.ORCHESTRATION}`, async () => {
+    it(`should answer 404 to a view of a car without analysis asking for car data ${TestTypes.ORCHESTRATION}`, async () => {
       viewFor.resolves(RIVAL);
 
-      expect(await callRouter(router(requirePlayerView), fixture.app as never, 'GET', '/x')).to.deep.equal({
+      expect(await callRouter(router(requireAnalysedView), fixture.app as never, 'GET', '/x')).to.deep.equal({
         status: 404,
         body: { message: 'No telemetry from this car' },
       });
@@ -97,21 +97,21 @@ describe('live viewers setup', () => {
     it(`should answer 404 to the field view asking for car data ${TestTypes.ORCHESTRATION}`, async () => {
       viewFor.resolves({ sessionKey: '77:0', carIdx: null });
 
-      expect((await callRouter(router(requirePlayerView), fixture.app as never, 'GET', '/x')).status).to.equal(404);
+      expect((await callRouter(router(requireAnalysedView), fixture.app as never, 'GET', '/x')).status).to.equal(404);
     });
   });
 
   describe('setupLiveViewers', () => {
     let onTransition: SinonStub;
-    let onAcceptedChange: SinonStub;
+    let onFieldClientChange: SinonStub;
 
     beforeEach(() => {
       onTransition = stub();
-      onAcceptedChange = stub();
+      onFieldClientChange = stub();
       Object.assign(fixture.app, {
         config: { getSection: () => ({ keyPrefix: 'hub' }) },
         redis: { duplicate: stub().returns({ on: stub(), subscribe: stub() }) },
-        sessions: { ...fixture.app.sessions, onTransition, onAcceptedChange },
+        sessions: { ...fixture.app.sessions, onTransition, onFieldClientChange },
         sessionMembership: { liveCarOf: stub() },
       });
     });
@@ -142,11 +142,11 @@ describe('live viewers setup', () => {
       assert.calledTwice(reconcileAll);
     });
 
-    it(`should re-check every view when the accepted client changes ${TestTypes.ORCHESTRATION}`, () => {
+    it(`should re-check every view when a session's field client changes ${TestTypes.ORCHESTRATION}`, () => {
       const viewers = setupLiveViewers(fixture.app);
       const reconcileAll = stub(viewers, 'reconcileAll').resolves();
 
-      onAcceptedChange.firstCall.args[0]();
+      onFieldClientChange.firstCall.args[0]();
 
       assert.calledOnce(reconcileAll);
     });

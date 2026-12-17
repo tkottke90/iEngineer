@@ -12,15 +12,17 @@ export function setupOverlays(app: Application) {
   const database = app.config.getSection('database', DatabaseConfigSchema);
 
   app.overlays = new OverlayService(connectionUrl(database), app.logger.createChildLogger('overlays'), {
-    inputsFor: (sessionKey) => {
+    // An analysed car reads its own telemetry (whose session info names it the player) and strategy; any other car
+    // the session's, without car data (Docs/Specs/per-car-analysis.md §3).
+    inputsFor: (sessionKey, carIdx) => {
       const context = app.sessions.get(sessionKey);
-      return context
-        ? {
-            telemetry: context.telemetry,
-            race: context.race.getSnapshot(),
-            strategy: context.pipeline.strategy.snapshot()
-          }
-        : null;
+      if (!context) return null;
+      const analysis = context.pipeline.analysisOf(carIdx);
+      return {
+        telemetry: (analysis && context.carTelemetry(carIdx)) || context.telemetry,
+        race: context.race.getSnapshot(),
+        strategy: analysis?.strategy.snapshot() ?? null
+      };
     },
     liveKeys: () => app.sessions.list().map((context) => context.key as string),
     playerCar: (sessionKey) => app.sessions.get(sessionKey)?.playerCar() ?? null,

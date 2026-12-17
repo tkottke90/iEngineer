@@ -27,15 +27,16 @@ describe('currentDashboard', () => {
 
   it(`should ask the strategy for its snapshot at the same time ${TestTypes.ORCHESTRATION}`, () => {
     const { app, context } = createDashboardApp();
+    context.analysed = [PLAYER.carIdx];
 
     currentDashboard(app, PLAYER, NOW);
 
-    assert.calledOnceWithExactly(context.pipeline.strategy.snapshot as never, NOW);
+    assert.calledOnceWithExactly(context.analysis.strategy.snapshot as never, NOW);
   });
 
   it(`should keep the strategy for a view of the player car ${TestTypes.ORCHESTRATION}`, () => {
     const { app, context } = createDashboardApp();
-    (context.pipeline.strategy.snapshot as never as { returns: (v: unknown) => void }).returns(STRATEGY);
+    (context.analysis.strategy.snapshot as never as { returns: (v: unknown) => void }).returns(STRATEGY);
     context.race.setSession({ playerCarIdx: 3 } as SessionState);
 
     expect(currentDashboard(app, PLAYER, NOW).strategy).to.equal(STRATEGY);
@@ -43,11 +44,20 @@ describe('currentDashboard', () => {
 
   it(`should drop the strategy for a view of another car ${TestTypes.ORCHESTRATION}`, () => {
     const { app, context } = createDashboardApp();
-    (context.pipeline.strategy.snapshot as never as { returns: (v: unknown) => void }).returns(STRATEGY);
+    (context.analysis.strategy.snapshot as never as { returns: (v: unknown) => void }).returns(STRATEGY);
     context.race.setSession({ playerCarIdx: 3 } as SessionState);
 
     expect(currentDashboard(app, RIVAL, NOW).strategy).to.equal(null);
   });
+  it(`should keep the strategy for a view of another analysed car ${TestTypes.ORCHESTRATION}`, () => {
+    const { app, context } = createDashboardApp();
+    (context.analysis.strategy.snapshot as never as { returns: (v: unknown) => void }).returns(STRATEGY);
+    context.race.setSession({ playerCarIdx: 3 } as SessionState);
+    context.analysed = [3, 5];
+
+    expect(currentDashboard(app, RIVAL, NOW).strategy).to.equal(STRATEGY);
+  });
+
   it(`should list only the viewed car's clients and their last command ${TestTypes.ORCHESTRATION}`, () => {
     const { app } = createDashboardApp();
     const stubbed = app as unknown as {
@@ -97,7 +107,7 @@ describe('setupDashboard', () => {
   it(`should not build a snapshot while no view has a subscriber ${TestTypes.ORCHESTRATION}`, () => {
     fixture.emitChange('lap');
 
-    assert.notCalled(fixture.context.pipeline.strategy.snapshot as never);
+    assert.notCalled(fixture.context.analysis.strategy.snapshot as never);
   });
 
   it(`should publish dashboard:update to each view's room on a pipeline change ${TestTypes.ORCHESTRATION}`, () => {

@@ -19,13 +19,15 @@ export const FuelSettingsBodySchema = z.object({ fuelPerLap: Litres, stopFill: L
 async function current(req: Request): Promise<{ carName: string; trackName: string; tank: number | null }> {
   const view = await req.app.sessionMembership.liveViewOf((req.user as Viewer).id).catch(() => null);
   const context = view ? req.app.sessions.get(view.sessionKey) : null;
-  const info = context?.telemetry.sessionInfo;
+  // The caller's car when it has analysis (its own car name and tank), else the session's player car.
+  const analysis = context?.pipeline.analysisOf(view?.carIdx ?? null) ?? null;
+  const info = (analysis && context?.carTelemetry(view?.carIdx ?? null)?.sessionInfo) || context?.telemetry.sessionInfo;
   const carName = info?.player_car_name;
   const trackName = info?.track_name;
   if (!context || !carName || !trackName) {
     throw new FuelSettingsError('no_session', 'No session: fuel settings are kept per car and track');
   }
-  return { carName, trackName, tank: context.pipeline.strategy.snapshot().fuel.tankCapacity };
+  return { carName, trackName, tank: (analysis ?? context.playerAnalysis())?.strategy.snapshot().fuel.tankCapacity ?? null };
 }
 
 /**

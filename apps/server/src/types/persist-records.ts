@@ -20,7 +20,9 @@ export interface SessionEndRecord {
 
 export interface TelemetrySample {
   sessionKey: string;
-  /** The driver in the player's car; null while unknown. */
+  /** The analysed car sampled (-1 on rows from before samples were per car). */
+  carIdx: number;
+  /** The driver in the car; null while unknown. */
   driverId: string | null;
   ts: number;
   sessionTime: number | null;

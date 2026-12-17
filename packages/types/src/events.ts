@@ -31,6 +31,11 @@ export type EventType =
 export interface RaceEvent {
   type: EventType;
   sessionId: string;
+  /**
+   * The car the event is about: a `hero:*` event's analysed car, a competitor's car; null for session-wide events.
+   * Absent on events from before per-car analysis (Docs/Specs/per-car-analysis.md §2).
+   */
+  carIdx?: number | null;
   sessionTime: number | null;
   lapNumber: number | null;
   lapDistPct: number | null;

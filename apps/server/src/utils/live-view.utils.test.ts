@@ -77,42 +77,55 @@ describe('playerCarOf', () => {
 });
 
 describe('raceView', () => {
-  it(`should keep the hero's car data for the player car's view ${TestTypes.UNIT}`, () => {
-    expect(raceView(race(), PLAYER, 3).hero).to.equal(HERO);
+  /** Car 3 and car 7 are analysed: each has its own client. */
+  const analysed = (hero: HeroState, pitWindowOpen = false) => ({ hero, pitWindowOpen });
+  const OTHER = { ...car(7), fuelLevel: 12 } as HeroState;
+
+  it(`should give an analysed car's view its own hero with car data ${TestTypes.UNIT}`, () => {
+    expect(raceView(race(), PLAYER, analysed(HERO)).hero).to.equal(HERO);
   });
 
-  it(`should give another car's view that car as the hero ${TestTypes.UNIT}`, () => {
-    expect(raceView(race(), RIVAL, 3).hero).to.deep.equal({ ...car(5, { position: 2, classPosition: 1 }), ...CAR_DATA_NULLS });
+  it(`should give a second analysed car's view its own hero ${TestTypes.UNIT}`, () => {
+    expect(raceView(race(), { sessionKey: KEY, carIdx: 7 }, analysed(OTHER)).hero).to.equal(OTHER);
   });
 
-  it(`should null every car-data field for another car ${TestTypes.UNIT}`, () => {
-    const hero = raceView(race(), RIVAL, 3).hero!;
+  it(`should give an analysed car's view its own pit window ${TestTypes.UNIT}`, () => {
+    expect(raceView(race(), PLAYER, analysed(HERO, true)).signals.pitWindowOpen).to.equal(true);
+  });
+
+  it(`should give a car without analysis that car as the hero, without car data ${TestTypes.UNIT}`, () => {
+    expect(raceView(race(), RIVAL, null).hero).to.deep.equal({ ...car(5, { position: 2, classPosition: 1 }), ...CAR_DATA_NULLS });
+  });
+
+  it(`should null every car-data field for a car without analysis ${TestTypes.UNIT}`, () => {
+    const hero = raceView(race(), RIVAL, null).hero!;
     expect(Object.keys(CAR_DATA_NULLS).map((k) => hero[k as keyof HeroState])).to.deep.equal(
       Object.keys(CAR_DATA_NULLS).map(() => null),
     );
   });
 
+  it(`should close the pit window for a car without analysis ${TestTypes.UNIT}`, () => {
+    const snapshot = { ...race(), signals: { pitWindowOpen: true } } as unknown as RaceState;
+    expect(raceView(snapshot, RIVAL, null).signals.pitWindowOpen).to.equal(false);
+  });
+
   it(`should give the field view no hero ${TestTypes.UNIT}`, () => {
-    expect(raceView(race(), FIELD, 3).hero).to.equal(null);
+    expect(raceView(race(), FIELD, null).hero).to.equal(null);
   });
 
   it(`should give no hero for a car missing from the field ${TestTypes.UNIT}`, () => {
-    expect(raceView(race(), { sessionKey: KEY, carIdx: 9 }, 3).hero).to.equal(null);
-  });
-
-  it(`should give no hero when the player car is unknown ${TestTypes.UNIT}`, () => {
     expect(raceView(race(), { sessionKey: KEY, carIdx: 9 }, null).hero).to.equal(null);
   });
 
   it(`should leave the live snapshot untouched ${TestTypes.UNIT}`, () => {
     const snapshot = race();
-    raceView(snapshot, RIVAL, 3);
+    raceView(snapshot, RIVAL, null);
     expect(snapshot.hero).to.equal(HERO);
   });
 
   it(`should keep the field and session for every view ${TestTypes.UNIT}`, () => {
     const snapshot = race();
-    expect(raceView(snapshot, FIELD, 3)).to.include({ field: snapshot.field, session: snapshot.session });
+    expect(raceView(snapshot, FIELD, null)).to.include({ field: snapshot.field, session: snapshot.session });
   });
 });
 
@@ -132,16 +145,16 @@ describe('dashboardView', () => {
     };
   }
 
-  it(`should keep the strategy for the player car's view ${TestTypes.UNIT}`, () => {
-    expect(dashboardView(inputs(), PLAYER, 3).strategy).to.not.equal(null);
+  it(`should keep the strategy for an analysed car's view ${TestTypes.UNIT}`, () => {
+    expect(dashboardView(inputs(), RIVAL, true).strategy).to.not.equal(null);
   });
 
-  it(`should drop the strategy for another car's view ${TestTypes.UNIT}`, () => {
-    expect(dashboardView(inputs(), RIVAL, 3).strategy).to.equal(null);
+  it(`should drop the strategy for the view of a car without analysis ${TestTypes.UNIT}`, () => {
+    expect(dashboardView(inputs(), RIVAL, false).strategy).to.equal(null);
   });
 
-  it(`should give another car's view its field data and no car data ${TestTypes.UNIT}`, () => {
-    expect(dashboardView(inputs(), RIVAL, 3).telemetry).to.include({
+  it(`should give the view of a car without analysis its field data and no car data ${TestTypes.UNIT}`, () => {
+    expect(dashboardView(inputs(), RIVAL, false).telemetry).to.include({
       position: 2,
       classPosition: 1,
       lapDistPct: 0.5,
@@ -153,29 +166,36 @@ describe('dashboardView', () => {
   });
 
   it(`should give the field view no car's data ${TestTypes.UNIT}`, () => {
-    expect(dashboardView(inputs(), FIELD, 3).telemetry).to.include({ position: null, lapDistPct: null, fuelLevel: null });
+    expect(dashboardView(inputs(), FIELD, false).telemetry).to.include({ position: null, lapDistPct: null, fuelLevel: null });
   });
 
   it(`should keep the stream ages for every view ${TestTypes.UNIT}`, () => {
     const i = inputs();
-    expect(dashboardView(i, FIELD, 3).telemetry.stale).to.equal(dashboardView(i, PLAYER, 3).telemetry.stale);
+    expect(dashboardView(i, FIELD, false).telemetry.stale).to.equal(dashboardView(i, PLAYER, true).telemetry.stale);
   });
 });
 
 describe('eventVisible', () => {
   it(`should show a field event to every view ${TestTypes.UNIT}`, () => {
-    expect(eventVisible({ type: 'competitor:pit_entry' }, RIVAL, 3)).to.equal(true);
+    expect(eventVisible({ type: 'competitor:pit_entry', carIdx: 5 }, PLAYER, 3)).to.equal(true);
   });
 
-  it(`should show a hero event to the player car's view ${TestTypes.UNIT}`, () => {
-    expect(eventVisible({ type: 'hero:fuel_critical' }, PLAYER, 3)).to.equal(true);
+  it(`should show a hero event to its own car's view ${TestTypes.UNIT}`, () => {
+    expect(eventVisible({ type: 'hero:fuel_critical', carIdx: 5 }, RIVAL, 3)).to.equal(true);
   });
 
   it(`should hide a hero event from another car's view ${TestTypes.UNIT}`, () => {
-    expect(eventVisible({ type: 'hero:fuel_critical' }, RIVAL, 3)).to.equal(false);
+    expect(eventVisible({ type: 'hero:fuel_critical', carIdx: 5 }, PLAYER, 3)).to.equal(false);
   });
 
   it(`should hide a hero event from the field view ${TestTypes.UNIT}`, () => {
-    expect(eventVisible({ type: 'hero:fuel_critical' }, FIELD, 3)).to.equal(false);
+    expect(eventVisible({ type: 'hero:fuel_critical', carIdx: 5 }, FIELD, 3)).to.equal(false);
+  });
+
+  it(`should take an event that names no car as the player car's ${TestTypes.UNIT}`, () => {
+    expect([
+      eventVisible({ type: 'hero:fuel_critical' }, PLAYER, 3),
+      eventVisible({ type: 'hero:fuel_critical' }, RIVAL, 3),
+    ]).to.deep.equal([true, false]);
   });
 });

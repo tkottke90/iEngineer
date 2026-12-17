@@ -21,6 +21,7 @@ import { feedContext, type SessionFeed } from '../../test/helpers/session-feed.j
 import type { TelemetryStore } from './telemetry-store.js';
 import type { RaceState } from './race-state.js';
 import { RaceEventPublisher } from './race-event-publisher.js';
+import { StrategyEngine } from './strategy-engine.js';
 import { CheckpointStore, type CarCheckpointEntry } from './checkpoint-store.js';
 import { buildSample } from '../utils/sampler.utils.js';
 import type { PersistRecord } from '../types/persist-records.js';
@@ -230,7 +231,7 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       expect(laps.map((l) => l.carIdx)).to.deep.equal(laps.map(() => 0));
       expect(laps[laps.length - 1].driverId).to.equal('name:Jane');
       expect(persisted().some((r) => r.kind === 'stint' && r.carIdx === 0)).to.equal(true);
-      const snap = pipeline.strategy.snapshot();
+      const snap = pipeline.analysisOf(0)!.strategy.snapshot();
       expect(snap.fuel.tankCapacity).to.equal(40);
       expect(snap.fuel.perLapAverage!).to.be.closeTo(2, 0.05);
       expect(snap.pit.recommendation.fuelNeeded).to.not.equal(null);
@@ -268,12 +269,12 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
         wire({ _ts: 5, SessionTime: 1, Speed: 42, LapCompleted: 0, SessionNum: 0 }),
       );
 
-      expect(buildSample(telemetry, telemetry.liveReceivedAt! + 10)).to.include({
+      expect(buildSample(telemetry, 0, telemetry.liveReceivedAt! + 10)).to.include({
         sessionKey: '4242:0',
         ts: 5,
         speed: 42,
       });
-      expect(buildSample(telemetry, telemetry.liveReceivedAt! + 5_000), 'stale').to.equal(null);
+      expect(buildSample(telemetry, 0, telemetry.liveReceivedAt! + 5_000), 'stale').to.equal(null);
     });
 
     it(`should persist nothing when payloads are malformed ${TestTypes.ORCHESTRATION}`, async () => {
@@ -415,7 +416,7 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
           ...extra,
         });
 
-      it(`should follow the first client and record the others without driving the pipeline ${TestTypes.ORCHESTRATION}`, async () => {
+      it(`should keep the session's store to the field client's frames and record every client's ${TestTypes.ORCHESTRATION}`, async () => {
         await pipeline.sessionEvent(sessionEvent({ client_id: 'A' }));
         await pipeline.live(frame('A', 1, { Speed: 10 }));
         await pipeline.live(frame('B', 2, { Speed: 99 }));
@@ -425,7 +426,7 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
         expect(feed.clients.get('B')?.live?.speed).to.equal(99);
       });
 
-      it(`should ignore another client's inactive and disconnect events ${TestTypes.ORCHESTRATION}`, async () => {
+      it(`should keep the session when another client leaves it ${TestTypes.ORCHESTRATION}`, async () => {
         await pipeline.sessionEvent(sessionEvent({ client_id: 'A' }));
         await pipeline.live(frame('A', 1));
         await pipeline.sessionEvent(JSON.stringify({ active: false, ts: 5, client_id: 'B' }));
@@ -436,7 +437,7 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
         expect(feed.clients.get('B')?.iracingConnected).to.equal(false);
       });
 
-      it(`should hand over to another client once the accepted one has been silent for 5 s ${TestTypes.ORCHESTRATION}`, async () => {
+      it(`should hand the field to another client once the field client has been silent for 5 s ${TestTypes.ORCHESTRATION}`, async () => {
         await pipeline.live(frame('A', 1, { Speed: 10 }));
         clock.tick(4_000);
         await pipeline.live(frame('B', 2, { Speed: 20 }));
@@ -460,7 +461,8 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
     });
   });
 
-  describe('entries the ingest does not accept', () => {
+  // B is in A's car while A's driver is in it: B neither drives the field nor feeds the car.
+  describe("entries from a client that is neither the field client nor its car's feeder", () => {
     const fromB = (o: Record<string, unknown>) =>
       wire({ _client: 'B', SessionTime: 100, PlayerCarIdx: 0, ...o });
 
@@ -522,10 +524,10 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       const listener = spy();
       pipeline.onChange(listener);
 
-      await pipeline.connectionEvent(JSON.stringify({ status: 'Connected', ts: 1 }));
+      await pipeline.live(wire({ _ts: 1, SessionNum: 0 }));
 
-      assert.calledOnceWithExactly(listener, 'connection');
-      expect(notified).to.deep.equal(['connection']);
+      assert.calledOnceWithExactly(listener, 'live');
+      expect(notified).to.deep.equal(['live']);
     });
 
     it(`should stop notifying a listener once it unsubscribes ${TestTypes.ORCHESTRATION}`, async () => {
@@ -533,10 +535,10 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       const unsubscribe = pipeline.onChange(listener);
 
       unsubscribe();
-      await pipeline.connectionEvent(JSON.stringify({ status: 'Connected', ts: 1 }));
+      await pipeline.live(wire({ _ts: 1, SessionNum: 0 }));
 
       assert.notCalled(listener);
-      expect(notified).to.deep.equal(['connection']);
+      expect(notified).to.deep.equal(['live']);
     });
 
     it(`should notify live and session for accepted telemetry frames ${TestTypes.ORCHESTRATION}`, async () => {
@@ -764,7 +766,7 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
     it(`should set the tank capacity from an active event ${TestTypes.ORCHESTRATION}`, async () => {
       await pipeline.sessionEvent(sessionEvent({ fuel_max_ltr: 55, max_fuel_pct: 1 }));
 
-      expect(pipeline.strategy.snapshot().fuel.tankCapacity).to.equal(55);
+      expect(pipeline.analysisOf(0)!.strategy.snapshot().fuel.tankCapacity).to.equal(55);
     });
   });
 
@@ -786,7 +788,9 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
         sessionNum: 2,
         key: '4242:2',
       });
-      expect(pipeline.strategy.snapshot().sessionKey).to.equal('4242:2');
+      // A car's analysis made after the restore starts in the restored session.
+      await pipeline.sessionEvent(sessionEvent());
+      expect(pipeline.analysisOf(0)!.strategy.snapshot().sessionKey).to.equal('4242:2');
     });
 
     it(`should restore the car state saved under the recovered key ${TestTypes.ORCHESTRATION}`, async () => {
@@ -1011,8 +1015,8 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
 
     it(`should publish no hero:fuel_critical from an estimated fuel level ${TestTypes.ORCHESTRATION}`, async () => {
       await pipeline.sessionEvent(sessionEvent());
-      const real = pipeline.strategy.snapshot.bind(pipeline.strategy);
-      stub(pipeline.strategy, 'snapshot').callsFake((now?: number) => {
+      const real = pipeline.analysisOf(0)!.strategy.snapshot.bind(pipeline.analysisOf(0)!.strategy);
+      stub(pipeline.analysisOf(0)!.strategy, 'snapshot').callsFake((now?: number) => {
         const snap = real(now);
         return { ...snap, fuel: { ...snap.fuel, source: 'estimated', lapsOfFuel: 0.5 } };
       });
@@ -1065,7 +1069,7 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
         return () => {};
       });
       pipeline = build(checkpoints, { fuelSettings: { get, load, onChange } });
-      setFuelSettings = stub(pipeline.strategy, 'setFuelSettings');
+      setFuelSettings = stub(StrategyEngine.prototype, 'setFuelSettings');
     });
 
     it(`should give the strategy the cached setting, then the stored one, for the session's car and track ${TestTypes.ORCHESTRATION}`, async () => {
@@ -1107,5 +1111,97 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       assert.notCalled(setFuelSettings);
     });
   });
-});
+  // Docs/Specs/per-car-analysis.md: every client in a session feeds its own car's analysis.
+  describe('several clients in one session', () => {
+    const roster = [
+      { ...driver(0, 'Jane', '7'), user_id: 1000 },
+      { ...driver(1, 'John', '8'), user_id: 1100 },
+    ];
+    const clientEvent = (client: string, car: number, user: number) =>
+      sessionEvent({ client_id: client, player_car_idx: car, player_user_id: user, drivers: roster });
 
+    interface Rig {
+      id: string;
+      car: number;
+      burn: number;
+      fuel: number;
+      /** Whether the client's driver is in the car on this lap; out of the car it sends the lean stream. */
+      inCar: (lap: number) => boolean;
+    }
+
+    /** `laps` laps of 90 s at 4 Hz live / 2 Hz session for every rig, the clock moving with the frames. */
+    async function driveRigs(laps: number, rigs: Rig[]) {
+      let t = 100;
+      let lc = 0;
+      for (let lap = 0; lap <= laps; lap++) {
+        for (let i = 0; i < 360; i++) {
+          for (const rig of rigs) {
+            const inCar = rig.inCar(lc);
+            const carFields = inCar ? { LapCompleted: lc, Lap: lc + 1, OnPitRoad: false, Speed: 50 } : {};
+            await pipeline.live(
+              wire({ _client: rig.id, _ts: Date.now(), SessionTime: t, SessionNum: 0, PlayerCarIdx: rig.car, SessionFlags: 4, IsOnTrack: inCar, ...carFields }),
+            );
+            if (i % 2 === 0) {
+              await pipeline.session(
+                wire({
+                  _client: rig.id,
+                  _ts: Date.now(),
+                  ...(inCar ? { FuelLevel: rig.fuel } : {}),
+                  SessionLapsRemain: 20 - lc,
+                  CarIdxLapCompleted: [lc, lc],
+                  CarIdxPosition: [1, 2],
+                  CarIdxOnPitRoad: [false, false],
+                }),
+              );
+            }
+            if (inCar) rig.fuel -= rig.burn / 360;
+          }
+          clock.tick(250);
+          t += 0.25;
+        }
+        lc++;
+      }
+    }
+
+    const lapsOfCar = (car: number) => lapsOf().filter((l) => l.carIdx === car && l.fuelUsed !== null);
+
+    it(`should analyse each client's own car ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(clientEvent('jane', 0, 1000));
+      await pipeline.sessionEvent(clientEvent('john', 1, 1100));
+
+      await driveRigs(4, [
+        { id: 'jane', car: 0, burn: 2, fuel: 30, inCar: () => true },
+        { id: 'john', car: 1, burn: 3, fuel: 30, inCar: () => true },
+      ]);
+
+      expect(pipeline.analysisOf(0)!.strategy.snapshot().fuel.perLapAverage!).to.be.closeTo(2, 0.05);
+      expect(pipeline.analysisOf(1)!.strategy.snapshot().fuel.perLapAverage!).to.be.closeTo(3, 0.05);
+      expect(lapsOfCar(1).map((l) => l.driverId)).to.include('1100');
+      expect(race.analysedCar(1)?.hero?.fuelLevel).to.be.lessThan(30);
+      expect(race.getSnapshot().hero?.carIdx).to.equal(0);
+    });
+
+    it(`should keep one car's history across a swap between its team-mates' clients ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(clientEvent('jane', 0, 1000));
+      await pipeline.sessionEvent(clientEvent('john', 0, 2000));
+
+      await driveRigs(6, [
+        { id: 'jane', car: 0, burn: 2, fuel: 30, inCar: (lap) => lap < 3 },
+        { id: 'john', car: 0, burn: 2, fuel: 24, inCar: (lap) => lap >= 3 },
+      ]);
+
+      const laps = lapsOfCar(0);
+      expect(laps.map((l) => l.driverId)).to.include.members(['1000', '2000']);
+      expect([...pipeline.analyses.keys()]).to.deep.equal([0]);
+      expect(pipeline.analysisOf(0)!.strategy.snapshot().fuel.perLapAverage!).to.be.closeTo(2, 0.05);
+    });
+
+    it(`should take the field from the first client only ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(clientEvent('jane', 0, 1000));
+      await pipeline.sessionEvent(clientEvent('john', 1, 1100));
+
+      expect(context.fieldClient()).to.equal('jane');
+      expect(of('session_start')).to.have.length(1);
+    });
+  });
+});

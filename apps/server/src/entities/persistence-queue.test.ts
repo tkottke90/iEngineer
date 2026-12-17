@@ -11,6 +11,7 @@ const sample = (ts: number): PersistRecord => ({
   kind: 'sample',
   sample: {
     sessionKey: 'k',
+    carIdx: 0,
     driverId: null,
     ts,
     sessionTime: null,

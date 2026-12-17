@@ -28,8 +28,9 @@ export interface SessionRouterDeps {
 /**
  * Turns stream entries into session input (Docs/Specs/concurrent-sessions.md §1). Each entry is decoded once and
  * recorded as its client's latest. A client's active session event puts it in the context for its session base,
- * opening one up to the cap; its entries then go to that context, which takes them if the client drives the session.
- * A failing context never reaches another. The 60 Hz path is a decode, a map write and the context's store write.
+ * opening one up to the cap; all its entries then go to that context, which decides what each does
+ * (Docs/Specs/per-car-analysis.md §1). A failing context never reaches another. The 60 Hz path is a decode, a map
+ * write and the context's work for that frame.
  */
 export class SessionRouter implements StreamHandlers {
   readonly #now: () => number;
@@ -54,8 +55,8 @@ export class SessionRouter implements StreamHandlers {
 
     this.deps.registry.clients.record(clientId, { live: frame, liveReceivedAt: receivedAt }, receivedAt);
     const context = this.contextOf(clientId);
-    if (!context?.accept(clientId, receivedAt)) return;
-    await this.run(context, () => context.live(frame, receivedAt));
+    if (!context) return;
+    await this.run(context, () => context.live(clientId, frame, receivedAt));
   };
 
   session = async (payload: string): Promise<void> => {
@@ -67,8 +68,8 @@ export class SessionRouter implements StreamHandlers {
 
     this.deps.registry.clients.record(clientId, { session: frame, sessionReceivedAt: receivedAt }, receivedAt);
     const context = this.contextOf(clientId);
-    if (!context?.accept(clientId, receivedAt)) return;
-    await this.run(context, () => context.session(frame, receivedAt));
+    if (!context) return;
+    await this.run(context, () => context.session(clientId, frame, receivedAt));
   };
 
   sessionEvent = async (payload: string): Promise<void> => {
@@ -81,14 +82,13 @@ export class SessionRouter implements StreamHandlers {
     const clientId = event.client_id || LEGACY_CLIENT;
 
     this.deps.registry.clients.record(clientId, { sessionInfo: event.active ? event : null }, receivedAt);
-    // Every client, driving or only recorded: any registered client can link its driver's iRacing account, and any
-    // registered client in a live session binds its owner to it.
+    // Every client: any registered client can link its driver's iRacing account, and any registered client in a live
+    // session binds its owner to it.
     void this.deps.linker?.seen(clientId, event);
     const context = this.contextFor(clientId, event);
-    const accepted = context?.accept(clientId, receivedAt) ?? false;
     void this.deps.membership?.onClientEvent(clientId, event, context?.base ?? null);
-    if (!context || !accepted) return;
-    await this.run(context, () => context.sessionEvent(event, receivedAt));
+    if (!context) return;
+    await this.run(context, () => context.sessionEvent(clientId, event, receivedAt));
   };
 
   connectionEvent = async (payload: string): Promise<void> => {
@@ -102,8 +102,8 @@ export class SessionRouter implements StreamHandlers {
 
     this.deps.registry.clients.record(clientId, { iracingConnected: event.status === 'Connected' }, receivedAt);
     const context = this.contextOf(clientId);
-    if (!context?.accept(clientId, receivedAt)) return;
-    await this.run(context, () => context.connectionEvent(event, receivedAt));
+    if (!context) return;
+    await this.run(context, () => context.connectionEvent(clientId, event, receivedAt));
   };
 
   /** The context a client's frames go to: the one its latest active session event put it in. */
@@ -113,8 +113,8 @@ export class SessionRouter implements StreamHandlers {
 
   /**
    * The context a client's session event goes to. An inactive event goes to the client's current context. An active
-   * one finds the context for its base, or opens one unless the cap is reached; a client that drove another session
-   * has left it, which ends that session.
+   * one finds the context for its base, or opens one unless the cap is reached; a client that was in another session
+   * has left it, which ends that session when it was its last client.
    */
   private contextFor(clientId: string, event: SessionEvent): SessionContext | null {
     const current = this.contextOf(clientId);
@@ -138,7 +138,7 @@ export class SessionRouter implements StreamHandlers {
         context = registry.open(base);
       }
     }
-    if (current && current !== context && current.drivingClient() === clientId) this.run(current, () => current.end());
+    if (current && current !== context) void this.run(current, () => current.leave(clientId));
     if (context) this.#clientContext.set(clientId, context);
     else this.#clientContext.delete(clientId);
     return context;

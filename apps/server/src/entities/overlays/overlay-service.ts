@@ -23,8 +23,11 @@ export type PoolFactory = (config: PoolConfig) => Pool;
 export type OverlayLiveInputs = Omit<OverlayInputs, 'dataVersion' | 'now' | 'metrics' | 'heroIdx'>;
 
 export interface OverlayServiceDeps {
-  /** A live session's state the overlay context is built from (telemetry, race state, strategy); null once it closed. */
-  inputsFor: (sessionKey: string) => OverlayLiveInputs | null;
+  /**
+   * A live session's state the overlay context is built from for a view of a car (telemetry, race state, strategy);
+   * null once it closed.
+   */
+  inputsFor: (sessionKey: string, carIdx: number | null) => OverlayLiveInputs | null;
   /** The live sessions. */
   liveKeys: () => string[];
   /** A live session's player car. */
@@ -142,7 +145,7 @@ export class OverlayService {
     if (!entry) {
       const { sessionKey, carIdx } = view;
       const feed = new OverlayDataFeed(() => {
-        const inputs = this.deps.inputsFor(sessionKey) ?? EMPTY_INPUTS;
+        const inputs = this.deps.inputsFor(sessionKey, carIdx) ?? EMPTY_INPUTS;
         return {
           ...inputs,
           heroIdx: carIdx,

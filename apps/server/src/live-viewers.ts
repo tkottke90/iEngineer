@@ -29,7 +29,7 @@ export async function liveSnapshot(
 /**
  * Attaches `app.liveViewers` (Docs/Specs/live-views.md §1). Needs `app.channels`, `app.sessionMembership` and
  * `app.sessions`; listens for membership changes in `start`. A session opening, closing or changing, a change of
- * driving client (which can change the player car) and membership changes re-check every view.
+ * field client (which can change the player car) and membership changes re-check every view.
  */
 export function setupLiveViewers(app: Application): LiveViewers {
   const { keyPrefix } = app.config.getSection('redis', RedisConfigSchema);
@@ -47,7 +47,7 @@ export function setupLiveViewers(app: Application): LiveViewers {
   });
   const reconcile = () => void app.liveViewers.reconcileAll();
   app.sessions.onTransition(reconcile);
-  app.sessions.onAcceptedChange(reconcile);
+  app.sessions.onFieldClientChange(reconcile);
   app.sessions.onOpened(reconcile);
   app.sessions.onClosed(reconcile);
   return app.liveViewers;
@@ -77,11 +77,10 @@ export function createRequireLive(
   };
 }
 
-/** Car data of the player car (strategy, fuel and tire models): only a view of the player car may read it. */
-export const requirePlayerView: RequestHandler = (req, res, next) => {
+/** Car data (strategy, fuel and tire models): only a view of a car with analysis may read it, that car's. */
+export const requireAnalysedView: RequestHandler = (req, res, next) => {
   const view = viewOf(res);
-  const context = contextOf(req.app, view);
-  if (!context || view.carIdx === null || view.carIdx !== context.playerCar()) {
+  if (!contextOf(req.app, view)?.pipeline.analysisOf(view.carIdx)) {
     return void res.status(404).json({ message: 'No telemetry from this car' });
   }
   next();

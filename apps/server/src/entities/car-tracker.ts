@@ -13,6 +13,19 @@ export interface CarTrackerOptions {
   sampleIntervalS: number;
   /** Laps after a pit exit in which a driver change is still placed at that exit. */
   windowLaps?: number;
+  /**
+   * The driver a session client has in the car now (`CarSources.claimedOccupant`), or null. The session YAML lags a
+   * swap, so a client's own driver is the occupant while it is in the car.
+   */
+  claimedOccupant?: (carIdx: number, now: number) => string | null;
+}
+
+/** Who a client's incident counters belong to. */
+export interface IncidentSource {
+  /** The client's driver. */
+  playerId: string | null;
+  /** Whether the team counter's share above the driver's own is a team-mate's: only when no team-mate has a client. */
+  teamShare: boolean;
 }
 
 interface Session {
@@ -20,7 +33,8 @@ interface Session {
   occupancy: OccupancyTracker;
   stints: StintTracker;
   laps: CarLapTracker;
-  incidents: IncidentTracker;
+  /** One per client: each client's counters are its own driver's. */
+  incidents: Map<string, IncidentTracker>;
   seen: Set<number>;
   /** Cars restored from a checkpoint, reconciled on their first fresh frame. */
   restored: Map<number, CarCheckpointEntry>;
@@ -33,20 +47,17 @@ interface Session {
 
 /**
  * Driver, stint, lap, pit-stop and incident tracking for every car, from the
- * 15 Hz session stream and the session YAML. The 60 Hz path only updates the
- * player's incident counters; per-car work runs on session frames.
+ * field client's 15 Hz session stream and the session YAML. The 60 Hz path only
+ * updates each client's incident counters; per-car work runs on session frames.
  *
- * The player's car is recorded here too, with iRacing's own lap times and no
+ * Analysed cars are recorded here too, with iRacing's own lap times and no
  * fuel or service data. `AnalysisPipeline` merges those records with the richer
- * ones `StrategyEngine` writes while the player is in the car, and keeps this
- * tracker's when the player was away (see `AnalysisPipeline.persistCarRecord`).
+ * ones each car's `StrategyEngine` writes while its client's driver is in the
+ * car, and keeps this tracker's when they were away (`CarAnalysis.takeCarRecord`).
  */
 export class CarTracker {
   private s: Session | null = null;
   private drivers = new Map<number, SessionDriver>();
-  private playerCarIdx: number | null = null;
-  private playerUserId: number | null = null;
-  private inCar = true;
 
   constructor(
     private readonly opts: CarTrackerOptions,
@@ -60,7 +71,7 @@ export class CarTracker {
       occupancy: new OccupancyTracker(sessionKey, w),
       stints: new StintTracker(sessionKey),
       laps: new CarLapTracker(sessionKey, w),
-      incidents: new IncidentTracker(sessionKey),
+      incidents: new Map(),
       seen: new Set(),
       restored: new Map(),
       lastOnPit: new Map(),
@@ -120,7 +131,7 @@ export class CarTracker {
     for (const record of s.laps.flushAll((c) => s.occupancy.occupant(c)?.id ?? null)) {
       persist({ kind: 'lap', record });
     }
-    for (const r of s.incidents.flush()) persist(r);
+    for (const tracker of s.incidents.values()) for (const r of tracker.flush()) persist(r);
     for (const r of s.stints.closeAll(now, (c) => s.laps.lapOf(c))) persist(r);
     for (const r of s.occupancy.closeAll(now)) persist(r);
     this.s = null;
@@ -128,8 +139,6 @@ export class CarTracker {
 
   onSessionEvent(event: SessionEvent): void {
     if (!event.active) return;
-    this.playerCarIdx = event.player_car_idx ?? this.playerCarIdx;
-    this.playerUserId = event.player_user_id ?? this.playerUserId;
     if (event.drivers?.length) {
       this.drivers = new Map(
         event.drivers.filter((d) => !d.is_spectator && !d.is_pace_car).map((d) => [d.car_idx, d]),
@@ -157,28 +166,31 @@ export class CarTracker {
     }
   }
 
-  /** 60 Hz: cheap. Incident counters and the player's car index only. */
-  onLive(frame: LiveFrame, now = Date.now()): void {
-    if (frame.playerCarIdx !== null) this.playerCarIdx = frame.playerCarIdx;
+  /** 60 Hz: cheap. One client's incident counters, for its car. */
+  onClientLive(clientId: string, frame: LiveFrame, now: number, who: IncidentSource): void {
     const s = this.s;
-    if (!s || this.playerCarIdx === null) return;
-    const records = s.incidents.onLive(frame, now, {
-      playerId: this.playerUserId ? String(this.playerUserId) : null,
-      occupantId: s.occupancy.occupant(this.playerCarIdx)?.id ?? null,
+    if (!s || frame.playerCarIdx === null) return;
+    let tracker = s.incidents.get(clientId);
+    if (!tracker) {
+      tracker = new IncidentTracker(s.key);
+      s.incidents.set(clientId, tracker);
+    }
+    const records = tracker.onLive(frame, now, {
+      playerId: who.playerId,
+      occupantId: s.occupancy.occupant(frame.playerCarIdx)?.id ?? null,
+      teamShare: who.teamShare,
     });
     for (const r of records) this.opts.persist(r);
   }
 
   /**
-   * `live` is the fresh live frame (`TelemetryStore.freshLive`), or null when there is none: the player is then not
-   * in the car, and each sample's track position and surface are unknown.
+   * The field client's session frame. `live` is its fresh live frame (`TelemetryStore.freshLive`), or null when there
+   * is none: each sample's track position and surface are then unknown.
    */
   onSession(frame: SessionFrame, live: LiveFrame | null, now = Date.now()): void {
     const s = this.s;
     if (!s) return;
     const { persist } = this.opts;
-    if (live?.playerCarIdx != null) this.playerCarIdx = live.playerCarIdx;
-    this.inCar = live !== null && live.isOnTrack !== false;
 
     const sampling =
       this.opts.sampleIntervalS > 0 &&
@@ -209,7 +221,7 @@ export class CarTracker {
       }
 
       const first = !s.seen.has(carIdx);
-      const obs = s.occupancy.observe(carIdx, this.observed(carIdx), {
+      const obs = s.occupancy.observe(carIdx, this.observed(carIdx, now), {
         onPitRoad: onPit,
         lap,
         now,
@@ -265,28 +277,19 @@ export class CarTracker {
     }
   }
 
-  /** Whether the last session frame found the player in their car. */
-  playerInCar(): boolean {
-    return this.inCar;
-  }
-
-  playerCar(): number | null {
-    return this.playerCarIdx;
-  }
-
   occupantId(carIdx: number): string | null {
     return this.s?.occupancy.occupant(carIdx)?.id ?? null;
   }
 
   /**
-   * Who the session data says is in the car. The YAML lags a swap, so the
-   * player's own id is used while the player is in their car.
+   * Who the session data says is in the car. The YAML lags a swap, so a
+   * client's own driver is used while that client is in the car.
    */
-  private observed(carIdx: number): Occupant | null {
+  private observed(carIdx: number, now: number): Occupant | null {
     const entry = this.drivers.get(carIdx);
-    if (carIdx === this.playerCarIdx && this.inCar && this.playerUserId) {
-      const id = String(this.playerUserId);
-      return { id, name: entry && entry.user_id === this.playerUserId ? entry.user_name : null };
+    const claimed = this.opts.claimedOccupant?.(carIdx, now) ?? null;
+    if (claimed) {
+      return { id: claimed, name: entry && String(entry.user_id) === claimed ? entry.user_name : null };
     }
     return entry ? { id: driverKey(entry), name: entry.user_name } : null;
   }

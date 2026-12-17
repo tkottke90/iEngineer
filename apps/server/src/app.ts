@@ -102,10 +102,12 @@ export async function createApp() {
 
       app.persistence.start({
         sources: () =>
-          app.sessions.list().map((context) => ({
-            telemetry: context.telemetry,
-            driverId: (carIdx: number) => context.pipeline.cars.occupantId(carIdx)
-          }))
+          app.sessions.list().flatMap((context) =>
+            [...context.pipeline.analyses.keys()].flatMap((carIdx) => {
+              const telemetry = context.carTelemetry(carIdx);
+              return telemetry ? [{ telemetry, carIdx, driverId: () => context.pipeline.cars.occupantId(carIdx) }] : [];
+            })
+          )
       });
 
       app.camera

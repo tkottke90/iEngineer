@@ -8,7 +8,7 @@ const INCIDENT_SPEED_DROP_MS = 20;
 const INCIDENT_WINDOW_S = 0.5;
 
 /**
- * Per-frame checks on the 60 Hz live stream. Currently: hero incident
+ * Per-frame checks on one car's 60 Hz live stream. Currently: hero incident
  * detection (|LongAccel| > 3 g followed by a > 20 m/s speed drop within 0.5 s).
  * Runs on every frame as it arrives — no resampling.
  */
@@ -19,6 +19,8 @@ export class LiveProcessor {
   constructor(
     private readonly race: RaceState,
     private readonly events: RaceEventPublisher,
+    /** The car whose frames these are. */
+    private readonly carIdx: number | null = null,
     private readonly eventCallback?: (type: string) => void,
   ) {}
 
@@ -52,6 +54,7 @@ export class LiveProcessor {
             {
               type: 'hero:incident',
               sessionId,
+              carIdx: this.carIdx,
               sessionTime,
               lapNumber: frame.lapCompleted ?? null,
               lapDistPct: frame.lapDistPct ?? null,

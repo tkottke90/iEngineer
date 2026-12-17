@@ -5,11 +5,14 @@ import {
   match,
   restore,
   spy,
+  stub,
   useFakeTimers,
   type SinonStubbedInstance,
 } from 'sinon';
 import type {
+  CarState,
   EventType,
+  HeroState,
   LiveFrame,
   SessionEvent,
   SessionFrame,
@@ -17,10 +20,12 @@ import type {
   SessionState,
 } from '@iracing-engineer/types';
 import { SessionFlags } from '@iracing-engineer/types';
+import type { NamespacedLogger } from '@tkottke90/logger';
 import { TestTypes } from '../../test/helpers/test-types.js';
-import { SessionProcessor, derivePhase } from './session-processor.js';
-import { FuelModelEngine } from './fuel-model.js';
-import { TireModelEngine } from './tire-model.js';
+import { SessionProcessor, derivePhase, type AnalysedCars } from './session-processor.js';
+import { CarAnalysis } from './car-analysis.js';
+import type { FuelModelEngine } from './fuel-model.js';
+import type { TireModelEngine } from './tire-model.js';
 import { GapModelEngine } from './gap-model.js';
 import { RaceState } from './race-state.js';
 import { RaceEventPublisher } from './race-event-publisher.js';
@@ -134,6 +139,18 @@ function session(overrides: Partial<SessionState> = {}): SessionState {
   };
 }
 
+/** No car has analysis: every car is a competitor. */
+const NO_CARS: AnalysedCars = { analysed: () => [], get: () => null };
+
+/** The session's player car is analysed, as the pipeline wires it. */
+function playerCar(race: RaceState, analysis: NonNullable<ReturnType<AnalysedCars['get']>>): AnalysedCars {
+  const idx = () => race.getSnapshot().session?.playerCarIdx ?? null;
+  return {
+    analysed: () => (idx() === null ? [] : [idx()!]),
+    get: (carIdx) => (carIdx === idx() ? analysis : null),
+  };
+}
+
 function stubPublisher(): SinonStubbedInstance<RaceEventPublisher> {
   const events = createStubInstance(RaceEventPublisher);
   events.publish.resolves();
@@ -155,103 +172,9 @@ describe('SessionProcessor', () => {
     restore();
   });
 
-  describe('pitWindowOpen (T045, FR-029)', () => {
-    it(`pitWindowOpen === false when fuelDeficit > 0 (fuel short) ${TestTypes.UNIT}`, async () => {
-      const fuel = new FuelModelEngine({ windowSize: 5 });
-      const tire = new TireModelEngine();
-      const gap = new GapModelEngine();
-      const proc = new SessionProcessor(race, events, fuel, tire, gap);
-
-      // 5 laps of fuel data
-      let f = 10.0;
-      const burn = 2.8;
-      for (let i = 0; i < 5; i++) {
-        fuel.onLapCompletion(f, f - burn, 90, false, false);
-        f -= burn;
-      }
-      tire.onLapCompletion(90, false, false);
-      tire.onLapCompletion(90.1, false, false);
-
-      // 20 laps remaining but only ~0.7L fuel left → fuelDeficit > 0
-      fuel.setSessionContext({ lapsRemaining: 20, timeRemaining: null });
-
-      const signals = proc.evaluatePitWindow();
-      expect(signals.pitWindowOpen).to.be.false;
-    });
-
-    it(`pitWindowOpen === true when fuelDeficit === 0 AND lapAge > 5 ${TestTypes.UNIT}`, async () => {
-      const fuel = new FuelModelEngine({ windowSize: 5 });
-      const tire = new TireModelEngine();
-      const gap = new GapModelEngine();
-      const proc = new SessionProcessor(race, events, fuel, tire, gap);
-
-      // 5 laps of fuel data at 2.8L/lap
-      let f = 45.0;
-      const burn = 2.8;
-      for (let i = 0; i < 5; i++) {
-        fuel.onLapCompletion(f, f - burn, 90, false, false);
-        f -= burn;
-      }
-      // Remaining fuel exactly matches remaining laps (fuelDeficit ≈ 0)
-      const fuelLeft = f;
-      const lapsLeft = Math.floor(fuelLeft / burn);
-      fuel.setSessionContext({ lapsRemaining: lapsLeft, timeRemaining: null });
-
-      // Tires are old (lapAge > 5)
-      for (let i = 0; i < 7; i++) {
-        tire.onLapCompletion(90 + i * 0.05, false, false);
-      }
-
-      const signals = proc.evaluatePitWindow();
-      expect(signals.pitWindowOpen).to.be.true;
-    });
-
-    it(`pitWindowOpen === false when fuelDeficit is unknown AND lapAge > 5 ${TestTypes.UNIT}`, async () => {
-      const fuel = new FuelModelEngine({ windowSize: 5 });
-      const tire = new TireModelEngine();
-      const gap = new GapModelEngine();
-      const proc = new SessionProcessor(race, events, fuel, tire, gap);
-
-      // No lap of fuel data, so the deficit is null; tires are old.
-      for (let i = 0; i < 7; i++) {
-        tire.onLapCompletion(90 + i * 0.05, false, false);
-      }
-
-      const signals = proc.evaluatePitWindow();
-      expect(signals.pitWindowOpen).to.be.false;
-    });
-
-    it(`pitWindowOpen === false when fuelDeficit < 0 AND degradationSignal === "nominal" AND lapAge ≤ 5 ${TestTypes.UNIT}`, async () => {
-      const fuel = new FuelModelEngine({ windowSize: 5 });
-      const tire = new TireModelEngine();
-      const gap = new GapModelEngine();
-      const proc = new SessionProcessor(race, events, fuel, tire, gap);
-
-      let f = 45.0;
-      const burn = 2.8;
-      for (let i = 0; i < 5; i++) {
-        fuel.onLapCompletion(f, f - burn, 90, false, false);
-        f -= burn;
-      }
-      // Very few laps remaining → fuel surplus (fuelDeficit < 0)
-      fuel.setSessionContext({ lapsRemaining: 3, timeRemaining: null });
-
-      // Tires are fresh (lapAge ≤ 5) and nominal
-      for (let i = 0; i < 3; i++) {
-        tire.onLapCompletion(90 + i * 0.05, false, false);
-      }
-
-      const signals = proc.evaluatePitWindow();
-      expect(signals.pitWindowOpen).to.be.false;
-    });
-  });
-
   describe('FR-006 FieldState seed (T046)', () => {
     it(`all carIdx keys appear in FieldState even if only 1 car sends telemetry ${TestTypes.UNIT}`, async () => {
-      const fuel = new FuelModelEngine({ windowSize: 5 });
-      const tire = new TireModelEngine();
-      const gap = new GapModelEngine();
-      const proc = new SessionProcessor(race, events, fuel, tire, gap);
+      const proc = new SessionProcessor(race, events, NO_CARS, new GapModelEngine());
 
       // Simulate session event with 3 cars
       proc.seedFieldState([
@@ -271,13 +194,7 @@ describe('SessionProcessor', () => {
 
   describe('seedFieldState', () => {
     it(`should update the identity of a car already in the field and keep its race data ${TestTypes.UNIT}`, () => {
-      const proc = new SessionProcessor(
-        race,
-        events,
-        new FuelModelEngine(),
-        new TireModelEngine(),
-        new GapModelEngine(),
-      );
+      const proc = new SessionProcessor(race, events, NO_CARS, new GapModelEngine());
       proc.seedFieldState([
         { carIdx: 0, userName: 'Jane', carNumber: '7', teamName: 'A', carClassID: 1 },
       ]);
@@ -292,6 +209,7 @@ describe('SessionProcessor', () => {
   });
 
   describe('onSessionFrame', () => {
+    let analysis: CarAnalysis;
     let fuel: FuelModelEngine;
     let tire: TireModelEngine;
     let gap: GapModelEngine;
@@ -299,12 +217,27 @@ describe('SessionProcessor', () => {
 
     beforeEach(() => {
       useFakeTimers({ now: NOW, toFake: ['Date'] });
-      fuel = new FuelModelEngine();
-      tire = new TireModelEngine();
+      analysis = new CarAnalysis({
+        race,
+        events,
+        logger: { warn: stub(), info: stub(), debug: stub(), error: stub() } as unknown as NamespacedLogger,
+        carIdx: HERO,
+        driverId: () => null,
+        notify: () => {},
+      });
+      fuel = analysis.fuelModel;
+      tire = analysis.tireModel;
       gap = new GapModelEngine();
-      proc = new SessionProcessor(race, events, fuel, tire, gap);
+      proc = new SessionProcessor(race, events, playerCar(race, analysis), gap);
       race.setSession(session());
     });
+
+    /** One cycle as the pipeline runs it: the player car's analysis gets the frames first. */
+    async function cycle(frame: SessionFrame, live: LiveFrame | null): Promise<void> {
+      if (live) analysis.onLive(live, NOW);
+      analysis.onSession(frame, NOW);
+      await proc.onSessionFrame(frame, live);
+    }
 
     function publishedTypes(): EventType[] {
       return events.publish.args.map(([event]) => event.type);
@@ -401,6 +334,7 @@ describe('SessionProcessor', () => {
           lapNumber: 5,
           lapDistPct: 0.98,
           payload: { lapNumber: 5, carIdx: 0 },
+          carIdx: 0,
         },
         '555:0',
         NOW,
@@ -446,6 +380,7 @@ describe('SessionProcessor', () => {
           lapNumber: 6,
           lapDistPct: 0.05,
           payload: { lapNumber: 6, carIdx: HERO, estimatedPitDuration: 30 },
+          carIdx: HERO,
         },
         '555:0',
         NOW,
@@ -472,6 +407,7 @@ describe('SessionProcessor', () => {
           lapNumber: 5,
           lapDistPct: null,
           payload: { lapNumber: 5, carIdx: HERO },
+          carIdx: HERO,
         },
         '555:0',
         NOW,
@@ -582,6 +518,7 @@ describe('SessionProcessor', () => {
           lapNumber: 4,
           lapDistPct: null,
           payload: { from: 'PreSession', to: 'Racing' },
+          carIdx: null,
         },
         '555:0',
         NOW,
@@ -684,7 +621,7 @@ describe('SessionProcessor', () => {
     });
 
     it(`should build the hero from the player's car, the session frame and the live frame ${TestTypes.ORCHESTRATION}`, async () => {
-      await proc.onSessionFrame(
+      await cycle(
         twoCars({
           fuelLevel: 30,
           fuelUsePerHour: 40,
@@ -725,7 +662,7 @@ describe('SessionProcessor', () => {
     });
 
     it(`should report each hero value the frames do not carry as null ${TestTypes.ORCHESTRATION}`, async () => {
-      await proc.onSessionFrame(twoCars(), null);
+      await cycle(twoCars(), null);
 
       expect(race.getSnapshot().hero).to.deep.include({
         fuelLevel: null,
@@ -745,7 +682,7 @@ describe('SessionProcessor', () => {
     });
 
     it(`should keep the hero's session-rate values when there is no fresh live frame ${TestTypes.ORCHESTRATION}`, async () => {
-      await proc.onSessionFrame(twoCars({ fuelLevel: 30, incidentCount: 4 }), null);
+      await cycle(twoCars({ fuelLevel: 30, incidentCount: 4 }), null);
 
       expect(race.getSnapshot().hero).to.deep.include({
         fuelLevel: 30,
@@ -781,6 +718,7 @@ describe('SessionProcessor', () => {
           lapNumber: null,
           lapDistPct: null,
           payload: { leadCarIdx: 0, trailCarIdx: HERO, gapSeconds: 0.5 },
+          carIdx: null,
         },
         '555:0',
         NOW,
@@ -900,7 +838,8 @@ describe('SessionProcessor', () => {
       useFakeTimers({ now: NOW, toFake: ['Date'] });
       tracker = createStubInstance(CarStatusTracker);
       tracker.update.returns('racing');
-      proc = new SessionProcessor(race, events, new FuelModelEngine(), new TireModelEngine(), new GapModelEngine(), undefined, tracker);
+      const analysis = { onPitExit: stub(), heroState: (car: CarState) => car as HeroState, evaluateSignals: stub().resolves(false) };
+      proc = new SessionProcessor(race, events, playerCar(race, analysis), new GapModelEngine(), undefined, tracker);
       race.setSession(session({ trackLengthMeters: 4_000, sessionPhase: 'Racing' }));
     });
 

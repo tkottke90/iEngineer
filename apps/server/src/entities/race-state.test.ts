@@ -96,21 +96,48 @@ describe('RaceState', () => {
     });
   });
 
-  describe('setHeroState', () => {
-    it(`should set the hero ${TestTypes.UNIT}`, () => {
+  describe('setCarState', () => {
+    it(`should set the player car's hero as the snapshot's hero ${TestTypes.UNIT}`, () => {
+      race.setSession(session());
       const hero = { carIdx: 3, fuelLevel: 12.5 } as HeroState;
 
-      race.setHeroState(hero);
+      race.setCarState(3, hero);
 
       expect(race.getSnapshot().hero).to.equal(hero);
     });
 
-    it(`should clear the hero when given null ${TestTypes.UNIT}`, () => {
-      race.setHeroState({ carIdx: 3 } as HeroState);
+    it(`should keep another analysed car's hero out of the snapshot's hero ${TestTypes.UNIT}`, () => {
+      race.setSession(session());
+      const hero = { carIdx: 5 } as HeroState;
 
-      race.setHeroState(null);
+      race.setCarState(5, hero);
 
       expect(race.getSnapshot().hero).to.equal(null);
+      expect(race.analysedCar(5)).to.deep.equal({ hero, pitWindowOpen: false });
+    });
+
+    it(`should answer null for a car without analysis ${TestTypes.UNIT}`, () => {
+      expect(race.analysedCar(7)).to.equal(null);
+    });
+  });
+
+  describe('setCarPitWindow', () => {
+    it(`should set the player car's pit window as the snapshot's signal ${TestTypes.UNIT}`, () => {
+      race.setSession(session());
+
+      race.setCarPitWindow(3, true);
+
+      expect(race.getSnapshot().signals.pitWindowOpen).to.equal(true);
+      expect(race.analysedCar(3)?.pitWindowOpen).to.equal(true);
+    });
+
+    it(`should keep another car's pit window out of the snapshot's signal ${TestTypes.UNIT}`, () => {
+      race.setSession(session());
+
+      race.setCarPitWindow(5, true);
+
+      expect(race.getSnapshot().signals.pitWindowOpen).to.equal(false);
+      expect(race.analysedCar(5)?.pitWindowOpen).to.equal(true);
     });
   });
 
@@ -132,7 +159,7 @@ describe('RaceState', () => {
     it(`should clear the session, field, hero and signals ${TestTypes.UNIT}`, () => {
       race.setSession(session());
       race.updateCarState(1, { carIdx: 1 });
-      race.setHeroState({ carIdx: 1 } as HeroState);
+      race.setCarState(3, { carIdx: 3 } as HeroState);
       race.updateSignals({ pitWindowOpen: true });
 
       race.reset();
@@ -143,6 +170,14 @@ describe('RaceState', () => {
         hero: null,
         signals: { pitWindowOpen: false, activeBattles: [], gaps: [] },
       });
+    });
+
+    it(`should forget the analysed cars ${TestTypes.UNIT}`, () => {
+      race.setCarState(5, { carIdx: 5 } as HeroState);
+
+      race.reset();
+
+      expect(race.analysedCar(5)).to.equal(null);
     });
 
     it(`should keep the same state object so earlier snapshots see the reset ${TestTypes.UNIT}`, () => {

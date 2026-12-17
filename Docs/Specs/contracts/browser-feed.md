@@ -94,7 +94,7 @@ The field-wide `RaceState` (`packages/types/src/race-state.ts`: the session, eve
 | `race:unsubscribe` | client → server | Leaves the feed. No reply. |
 | `race:update` | server → client | `{ type: 'race:update', details: <RaceState> }`, to subscribers only. |
 
-- `hero` is the **viewer's car**. For the player car it carries the car data (fuel, inputs, temperatures, incidents, deltas). For another car it is that car's field entry with every car-data field null. A view without a car (`field`) has no hero.
+- `hero` is the **viewer's car**. For a car with analysis (any car with a client in the session, Docs/Specs/per-car-analysis.md) it carries that car's data (fuel, inputs, temperatures, incidents, deltas), and `signals.pitWindowOpen` is that car's pit window. For another car it is that car's field entry with every car-data field null, and the pit window is closed. A view without a car (`field`) has no hero.
 
 - Publishing follows the dashboard's rules: live and session telemetry coalesce to one push per 200 ms, boundary changes push at once, a 1 s heartbeat pushes when nothing else has, and nothing is built while nobody is subscribed.
 - `details.session` is null until the first session event, although the type does not say so. A client must treat it as nullable.
@@ -102,7 +102,7 @@ The field-wide `RaceState` (`packages/types/src/race-state.ts`: the session, eve
 - A car entering or leaving trouble produces a `hero:status_change` / `competitor:status_change` race event, payload `{ carIdx, from, to }`. Every race event is also stored; `GET /api/v1/sessions/:key/events` (signed-in) pages through a session's history.
 - `signals.gaps` lists every pair of cars adjacent within their class (`GapPair`: lead and trail car, gap, closing rate in s/lap with + closing, laps to contact, battle status). Rules: `Docs/Specs/gap-model-battles.md`.
 - A 40-car field is about 15–25 KB per push, plus about 2 KB of `signals.gaps`.
-- `GET /api/v1/race-state` returns the caller's view of the same object, for a one-off read or a polling fallback. Like `/events/recent`, it needs sign-in (401) and answers 404 `{ "message": "No live session" }` to a user with no view. `/strategy`, `/fuel-model` and `/tire-model` are the player car's data: they answer only a view of the player car, and 404 `{ "message": "No telemetry from this car" }` to any other view.
+- `GET /api/v1/race-state` returns the caller's view of the same object, for a one-off read or a polling fallback. Like `/events/recent`, it needs sign-in (401) and answers 404 `{ "message": "No live session" }` to a user with no view. `/strategy`, `/fuel-model` and `/tire-model` are the view's car's data: they answer a view of a car with analysis, and 404 `{ "message": "No telemetry from this car" }` to any other view. A view of an analysed car also gets the full dashboard: that car's telemetry and strategy, with `session.playerCarIdx` naming it.
 
 ## Race event feed (`apps/server`)
 
@@ -115,7 +115,8 @@ Race events as they happen, on the same socket (design: `Docs/Specs/race-control
 | `events:new` | server → client | `{ type: 'events:new', details: <RaceEvent> }` for each event as it is published, to subscribers only. |
 
 - No coalescing and no heartbeat: events are small and occasional, and a quiet feed is normal.
-- `hero:*` events are about the player car: only a view of the player car receives them, in pushes, the reply and `/events/recent`.
+- `hero:*` events are about one analysed car, named by `RaceEvent.carIdx`: only that car's view receives them, in pushes, the reply and `/events/recent`. An event without `carIdx` (from before per-car analysis) was about the player car.
+- `RaceEvent.carIdx` is the car the event is about (a hero's or a competitor's car), or null for a session-wide event; `race_events.car_idx` stores it.
 - `RaceEvent.sessionId` changes when a new session starts.
 - An event published between subscribing and the ring read can arrive both in the reply and as `events:new`; a client should drop a push identical to the newest event it holds.
 - Older history: `GET /api/v1/sessions/:key/events`.
@@ -139,7 +140,7 @@ The browser never names a session or a car, except an admin's pick within their 
 - a binding is added or removed;
 - a session opens or closes (the user may move to another live session they are bound to);
 - the session changes, with a 5 s grace in which a socket waits for its next session before it is parked;
-- another client starts driving the session, which can change the player car.
+- another client becomes the session's field client, which can change the player car.
 
 **Messages:**
 

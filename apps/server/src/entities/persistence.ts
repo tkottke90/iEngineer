@@ -13,7 +13,7 @@ export type PoolFactory = (config: PoolConfig) => Pool;
 export type PersistenceConfig = z.infer<typeof PipelineConfigSchema>['persistence'];
 
 export interface PersistenceStartOptions {
-  /** The live sessions to sample, each with its car's driver lookup (`CarTracker.occupantId`). */
+  /** The analysed cars of the live sessions to sample, each with its driver lookup (`CarTracker.occupantId`). */
   sources: () => readonly SampleSource[];
 }
 
