@@ -11,6 +11,46 @@ export type IracingOutcome = 'linked' | 'same' | 'different' | 'taken' | 'no_use
 
 export type PendingReason = 'different' | 'taken';
 
+export interface IracingAccepted {
+  user: User;
+  /** The account the user had before, if any. */
+  before: string | null;
+  /** The user the account was taken from, if any. */
+  displaced: { userId: number; iracingId: string } | null;
+}
+
+export interface IracingUnlinked {
+  user: User;
+  before: string | null;
+}
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+/**
+ * Binds the user to every session their account drove in (Docs/Specs/session-bindings.md §3). `laps` and `stints` cover
+ * sessions from before `car_occupancy`; a lap with `car_idx -1` has no car.
+ */
+async function bindByIracing(tx: Tx, userId: number, iracingId: string): Promise<void> {
+  await tx.execute(
+    tx.raw.sql`INSERT INTO user_sessions (user_id, session_key, source, car_idx)
+      SELECT DISTINCT ${userId}::int, s.session_key, 'iracing_id', s.car_idx FROM (
+        SELECT session_key, car_idx FROM car_occupancy WHERE driver_id = ${iracingId}
+        UNION SELECT session_key, car_idx FROM laps WHERE driver_id = ${iracingId} AND car_idx >= 0
+        UNION SELECT session_key, car_idx FROM stints WHERE driver_id = ${iracingId}
+      ) s
+      ON CONFLICT (user_id, session_key, source) DO NOTHING`
+      .affectedCount()
+      .build()
+  );
+}
+
+/** Removes the bindings the user's iRacing account made; their client's stay. */
+async function unbindIracing(tx: Tx, userId: number): Promise<void> {
+  await tx.execute(
+    tx.raw.sql`DELETE FROM user_sessions WHERE user_id = ${userId} AND source = 'iracing_id'`.affectedCount().build()
+  );
+}
+
 const NO_PENDING = { iracingPendingId: null, iracingPendingName: null, iracingPendingReason: null } as const;
 
 const pending = (id: string, name: string | null, reason: PendingReason) => ({
@@ -73,6 +113,7 @@ export class UserDao extends BaseDao<UsersCollection> {
 
         if (me.iracing_id === null) {
           await users.where({ id: userId }).update({ iracing_id: iracingId, iracingName: name, ...NO_PENDING });
+          await bindByIracing(tx, userId, iracingId);
           return 'linked';
         }
 
@@ -87,26 +128,44 @@ export class UserDao extends BaseDao<UsersCollection> {
   }
 
   /**
-   * Takes the pending account: removes it from whoever has it, then links it to this user, replacing theirs. Resolves to
-   * the updated user, or null when nothing is pending.
+   * Takes the pending account: removes it from whoever has it, then links it to this user, replacing theirs. The
+   * bindings by iRacing ID follow (Docs/Specs/session-bindings.md §3). Resolves to the updated user, the account the
+   * user had before and the user it was taken from, or null when nothing is pending.
    */
-  acceptIracing(userId: number): Promise<User | null> {
+  acceptIracing(userId: number): Promise<IracingAccepted | null> {
     return this.db.transaction(async (tx) => {
       const users = tx.orm.public.Users;
       const me = await users.where({ id: userId }).forNoKeyUpdate().first();
       if (!me?.iracingPendingId) return null;
+      const taken = me.iracingPendingId;
 
+      const owner = await users.first({ iracing_id: taken });
+      const displaced = owner && owner.id !== userId ? { userId: owner.id, iracingId: taken } : null;
       // Cleared first: the unique constraint is checked per statement.
-      await users.where({ iracing_id: me.iracingPendingId }).update({ iracing_id: null, iracingName: null });
-      return users
+      await users.where({ iracing_id: taken }).update({ iracing_id: null, iracingName: null });
+      if (displaced) await unbindIracing(tx, displaced.userId);
+      await unbindIracing(tx, userId);
+      const user = await users
         .where({ id: userId })
-        .update({ iracing_id: me.iracingPendingId, iracingName: me.iracingPendingName, ...NO_PENDING });
+        .update({ iracing_id: taken, iracingName: me.iracingPendingName, ...NO_PENDING });
+      await bindByIracing(tx, userId, taken);
+      return user ? { user, before: me.iracing_id, displaced } : null;
     });
   }
 
-  /** Clears the user's iRacing account; resolves to the updated user, or null when there is no such user. */
-  unlinkIracing(userId: number): Promise<User | null> {
-    return this.update(userId, { iracing_id: null, iracingName: null });
+  /**
+   * Clears the user's iRacing account and the bindings it made. Resolves to the updated user and the account they had,
+   * or null when there is no such user.
+   */
+  unlinkIracing(userId: number): Promise<IracingUnlinked | null> {
+    return this.db.transaction(async (tx) => {
+      const users = tx.orm.public.Users;
+      const me = await users.where({ id: userId }).forNoKeyUpdate().first();
+      if (!me) return null;
+      const user = await users.where({ id: userId }).update({ iracing_id: null, iracingName: null });
+      await unbindIracing(tx, userId);
+      return user ? { user, before: me.iracing_id } : null;
+    });
   }
 
   /** Forgets the pending sighting; resolves to the updated user, or null when there is no such user. */

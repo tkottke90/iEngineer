@@ -10,6 +10,7 @@ import type {
   SessionStartRecord,
   StintRecord,
   TelemetrySample,
+  UserSessionRecord,
 } from '../types/persist-records.js';
 import type { CarLapRecord, CarPitStopRecord } from '@iracing-engineer/types';
 
@@ -40,6 +41,7 @@ export function createPgWriter(pool: Pool) {
     const incidents: IncidentRecord[] = [];
     const raceEvents: RaceEventRecord[] = [];
     const sessionCars: SessionCarRecord[] = [];
+    const userSessions: UserSessionRecord[] = [];
     const samples: TelemetrySample[] = [];
     const carSamples: CarSample[] = [];
     for (const r of batch) {
@@ -52,6 +54,7 @@ export function createPgWriter(pool: Pool) {
       else if (r.kind === 'incident') incidents.push(r);
       else if (r.kind === 'session_car') sessionCars.push(r);
       else if (r.kind === 'race_event') raceEvents.push(r);
+      else if (r.kind === 'user_session') userSessions.push(r);
       else if (r.kind === 'car_sample') carSamples.push(r.sample);
       else samples.push(r.sample);
     }
@@ -212,6 +215,21 @@ export function createPgWriter(pool: Pool) {
           `ON CONFLICT (session_key, car_idx) DO UPDATE SET
              car_class_id = EXCLUDED.car_class_id, car_class_name = EXCLUDED.car_class_name,
              car_number = EXCLUDED.car_number, team_name = EXCLUDED.team_name`,
+        );
+        await client.query(text, values);
+      }
+      // After the batch's session rows, so a session's first binding meets its foreign key.
+      if (userSessions.length) {
+        const { text, values } = multiInsert(
+          'user_sessions',
+          ['user_id', 'session_key', 'source', 'car_idx'],
+          lastPerKey(userSessions, (u) => `${u.userId}|${u.sessionKey}|${u.source}`).map((u) => [
+            u.userId,
+            u.sessionKey,
+            u.source,
+            u.carIdx,
+          ]),
+          'ON CONFLICT (user_id, session_key, source) DO NOTHING',
         );
         await client.query(text, values);
       }

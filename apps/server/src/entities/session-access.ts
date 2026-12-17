@@ -81,9 +81,7 @@ export function accessDepsOf(req: Request): SessionAccessDeps {
     config: app.config,
     carsFor: (userId, key) => app.dao.userSessions.carsFor(userId, key),
     liveKey: () => app.telemetry?.sessionKey ?? null,
-    liveCarOf: app.sessionMembership
-      ? (userId) => app.sessionMembership?.liveCarOf(userId) ?? Promise.resolve(null)
-      : undefined,
+    liveCarOf: app.sessionMembership ? (userId) => app.sessionMembership.liveCarOf(userId) : undefined,
   };
 }
 

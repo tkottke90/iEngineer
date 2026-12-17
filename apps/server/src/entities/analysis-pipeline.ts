@@ -21,6 +21,7 @@ import type { TelemetryIngest } from './telemetry-ingest.js';
 import type { TelemetryStore } from './telemetry-store.js';
 import type { StreamHandlers } from './stream-consumer.js';
 import type { PersistRecord } from '../types/persist-records.js';
+import type { SessionMembership } from './session-membership.js';
 import type { FuelSettingsStore } from './fuel-settings.js';
 
 /** Why the pipeline tells its listeners something changed. */
@@ -51,6 +52,8 @@ export interface AnalysisPipelineDeps {
   carSampleIntervalS?: number;
   /** Fuel settings per car and track, for the strategy's estimate without in-car fuel. */
   fuelSettings?: Pick<FuelSettingsStore, 'get' | 'load' | 'onChange'>;
+  /** Who is bound to the live session (Docs/Specs/session-bindings.md §2). */
+  membership?: Pick<SessionMembership, 'onSessionStarted' | 'onSessionEnded' | 'onOccupancy'>;
 }
 
 /**
@@ -275,6 +278,9 @@ export class AnalysisPipeline implements StreamHandlers {
     if (t.started || t.ended) {
       telemetry.setSessionKey(this.tracker.currentKey);
     }
+    // After the key is set and session_start is queued, so new bindings land under the new key and after its row.
+    if (t.ended) void this.deps.membership?.onSessionEnded(t.ended);
+    if (t.started) void this.deps.membership?.onSessionStarted(this.deps.ingest.acceptedClient());
   }
 
   /**
@@ -321,6 +327,8 @@ export class AnalysisPipeline implements StreamHandlers {
       this.pendingHeroStops.push({ due: Date.now() + 500, record: r.record });
       return;
     }
+    // A linked driver taking a car joins the session's members before the occupancy is queued.
+    if (r.kind === 'occupancy') void this.deps.membership?.onOccupancy(r);
     this.deps.persist?.(r);
   }
 

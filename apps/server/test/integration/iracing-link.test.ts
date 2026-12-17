@@ -181,7 +181,7 @@ describe('iRacing account linking (PostgreSQL)', function () {
 
     const accepted = await users.acceptIracing(john);
 
-    expect(accepted?.iracing_id).to.equal('1000');
+    expect(accepted?.user.iracing_id).to.equal('1000');
     expect(await account(john)).to.deep.equal({
       iracing_id: '1000',
       iracing_name: 'Jane Doe',

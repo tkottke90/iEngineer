@@ -109,6 +109,7 @@ export async function createApp() {
 
       // Until the registry loads no client is known, so nothing links; it retries while PostgreSQL is down.
       void app.clients.start();
+      void app.sessionMembership.start();
 
       // Resume the session this server was in before the consumers replay into it. Both wait for Redis.
       await app.pipeline.recover();
@@ -119,6 +120,7 @@ export async function createApp() {
 
       app.camera.stop();
       app.clients.stop();
+      app.sessionMembership.stop();
       app.dashboard.stop();
       app.raceFeed.stop();
       await app.streams.stop();

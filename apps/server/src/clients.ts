@@ -1,13 +1,30 @@
 import type { Application } from 'express';
 import { ClientRegistry } from './entities/client-registry.js';
 import { IracingLinker } from './entities/iracing-linker.js';
+import { liveSessionOf, SessionMembership } from './entities/session-membership.js';
+import { RedisConfigSchema } from './types/config.js';
 
 /**
- * Desktop clients, the users they are registered to, and the linker that ties their drivers' iRacing accounts to those
- * users (Docs/Specs/iracing-account-link.md). The registry loads in `start`; the ingest calls the linker.
+ * Desktop clients, the users they are registered to, the linker that ties their drivers' iRacing accounts to those
+ * users (Docs/Specs/iracing-account-link.md), and who is bound to the live session (Docs/Specs/session-bindings.md).
+ * The registry and the iRacing index load in `start`; the ingest and the pipeline feed the linker and the membership.
+ * Needs `app.redis`, `app.persistence` and `app.dao`; the live session is read from `app.telemetry` when asked.
  */
 export function setupClients(app: Application) {
   const logger = app.logger.createChildLogger('clients');
+  const { keyPrefix } = app.config.getSection('redis', RedisConfigSchema);
   app.clients = new ClientRegistry(app.dao.clients, logger);
-  app.iracingLinker = new IracingLinker(app.clients, app.dao.users, logger);
+  app.sessionMembership = new SessionMembership({
+    redis: app.redis.command,
+    keyPrefix,
+    owners: app.clients,
+    persist: (record) => app.persistence.enqueue(record),
+    live: () => liveSessionOf(app.telemetry?.sessionKey ?? null),
+    iracingAccounts: async () =>
+      (await app.dao.users.findAll())
+        .filter((u) => u.iracing_id !== null)
+        .map((u) => ({ userId: u.id, iracingId: u.iracing_id as string })),
+    logger: logger.createChildLogger('session-members'),
+  });
+  app.iracingLinker = new IracingLinker(app.clients, app.dao.users, logger, app.sessionMembership);
 }

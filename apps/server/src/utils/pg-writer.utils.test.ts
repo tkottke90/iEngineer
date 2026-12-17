@@ -10,6 +10,7 @@ import type {
   OccupancyRecord,
   PersistRecord,
   SessionCarRecord,
+  UserSessionRecord,
   SessionEndRecord,
   SessionStartRecord,
   StintRecord,
@@ -88,6 +89,15 @@ const telemetrySample: TelemetrySample = {
   fuelLevel: 30,
   onPitRoad: false,
 };
+const userSession = (over: Partial<UserSessionRecord> = {}): UserSessionRecord => ({
+  kind: 'user_session',
+  sessionKey: KEY,
+  userId: 7,
+  source: 'client',
+  carIdx: 3,
+  ...over,
+});
+
 const sessionCar = (over: Partial<SessionCarRecord> = {}): SessionCarRecord => ({
   kind: 'session_car',
   sessionKey: KEY,
@@ -188,6 +198,9 @@ const SESSION_CARS_SQL = `INSERT INTO session_cars (session_key, car_idx, car_cl
  ON CONFLICT (session_key, car_idx) DO UPDATE SET
  car_class_id = EXCLUDED.car_class_id, car_class_name = EXCLUDED.car_class_name,
  car_number = EXCLUDED.car_number, team_name = EXCLUDED.team_name`;
+const USER_SESSIONS_SQL = `INSERT INTO user_sessions (user_id, session_key, source, car_idx)
+ VALUES ($1, $2, $3, $4)
+ ON CONFLICT (user_id, session_key, source) DO NOTHING`;
 const CAR_OCCUPANCY_SQL = `INSERT INTO car_occupancy (session_key, car_idx, driver_id, driver_name, started_at, ended_at, mid_stint)
  VALUES ($1, $2, $3, $4, $5, $6, $7)
  ON CONFLICT (session_key, car_idx, started_at) DO UPDATE SET
@@ -410,6 +423,7 @@ describe('createPgWriter', () => {
         stint(),
         occupancy(),
         sessionCar(),
+        userSession(),
         { kind: 'sample', sample: telemetrySample },
         { kind: 'pit_stop', record: pitStop() },
         { kind: 'lap', record: lap() },
@@ -423,6 +437,7 @@ describe('createPgWriter', () => {
         squash(PIT_STOPS_SQL),
         squash(TELEMETRY_SAMPLES_SQL),
         squash(SESSION_CARS_SQL),
+        squash(USER_SESSIONS_SQL),
         squash(CAR_OCCUPANCY_SQL),
         squash(STINTS_SQL),
         squash(CAR_INCIDENTS_SQL),
@@ -575,6 +590,22 @@ describe('createPgWriter', () => {
       const { text, values } = callFor('INSERT INTO session_cars');
       expect(text).to.equal(squash(SESSION_CARS_SQL));
       expect(values).to.deep.equal([KEY, 7, 4029, 'GT3', '7', 'Seven Racing']);
+    });
+
+    it(`should bind a user to a session once ${TestTypes.EXTERNAL}`, async () => {
+      await write([userSession(), userSession()]);
+
+      const { text, values } = callFor('INSERT INTO user_sessions');
+      expect(text).to.equal(squash(USER_SESSIONS_SQL));
+      expect(values).to.deep.equal([7, KEY, 'client', 3]);
+    });
+
+    it(`should keep a binding made both ways as two rows ${TestTypes.EXTERNAL}`, async () => {
+      await write([userSession(), userSession({ source: 'iracing_id' })]);
+
+      expect(callFor('INSERT INTO user_sessions').values).to.deep.equal([
+        7, KEY, 'client', 3, 7, KEY, 'iracing_id', 3,
+      ]);
     });
 
     it(`should upsert an open occupancy with a null end ${TestTypes.EXTERNAL}`, async () => {

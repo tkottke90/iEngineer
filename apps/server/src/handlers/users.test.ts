@@ -69,11 +69,17 @@ describe('users router', () => {
 
     const linked = { ...row(7, 'Jane Doe'), iracing_id: '2000', iracingName: 'John Smith' };
 
+    let onIracingChange: SinonStub;
+
     beforeEach(() => {
-      acceptIracing = stub().resolves(linked);
-      unlinkIracing = stub().resolves(row(7, 'Jane Doe'));
+      acceptIracing = stub().resolves({ user: linked, before: null, displaced: null });
+      unlinkIracing = stub().resolves({ user: row(7, 'Jane Doe'), before: '2000' });
       dismissIracing = stub().resolves({ ...row(7, 'Jane Doe'), iracing_id: '1000' });
-      iracingApp = { dao: { users: { acceptIracing, unlinkIracing, dismissIracing } } };
+      onIracingChange = stub().resolves();
+      iracingApp = {
+        dao: { users: { acceptIracing, unlinkIracing, dismissIracing } },
+        sessionMembership: { onIracingChange },
+      };
     });
 
     const mine = () => router(asUser(ME));
@@ -85,6 +91,21 @@ describe('users router', () => {
         body: { ...ME, iracingId: '2000', iracingName: 'John Smith', iracingPending: null },
       });
       assert.calledOnceWithExactly(acceptIracing, 7);
+    });
+
+    it(`should let the live session follow the account the user took ${TestTypes.ORCHESTRATION}`, async () => {
+      acceptIracing.resolves({ user: linked, before: '1000', displaced: { userId: 9, iracingId: '2000' } });
+
+      await callRouter(mine(), iracingApp, 'POST', '/me/iracing/accept');
+
+      assert.calledWithExactly(onIracingChange.firstCall, 7, '1000', '2000');
+      assert.calledWithExactly(onIracingChange.secondCall, 9, '2000', null);
+    });
+
+    it(`should let the live session drop an unlinked account ${TestTypes.ORCHESTRATION}`, async () => {
+      await callRouter(mine(), iracingApp, 'DELETE', '/me/iracing');
+
+      assert.calledOnceWithExactly(onIracingChange, 7, '2000', null);
     });
 
     it(`should answer 409 when nothing is pending ${TestTypes.ORCHESTRATION}`, async () => {

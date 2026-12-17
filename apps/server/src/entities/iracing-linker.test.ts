@@ -101,6 +101,29 @@ describe('IracingLinker', () => {
     assert.calledWithExactly(noteIracing.secondCall, 9, '1000', 'Jane Doe');
   });
 
+  it(`should let the live session follow a new link ${TestTypes.ORCHESTRATION}`, async () => {
+    const onIracingChange = stub().resolves();
+    const watched = new IracingLinker({ ownerOf }, { noteIracing }, logger as unknown as NamespacedLogger, {
+      onIracingChange,
+    });
+
+    await watched.seen(CLIENT, event());
+
+    assert.calledOnceWithExactly(onIracingChange, 7, null, '1000');
+  });
+
+  it(`should not touch the live session when the sighting did not link ${TestTypes.ORCHESTRATION}`, async () => {
+    noteIracing.resolves('different');
+    const onIracingChange = stub().resolves();
+    const watched = new IracingLinker({ ownerOf }, { noteIracing }, logger as unknown as NamespacedLogger, {
+      onIracingChange,
+    });
+
+    await watched.seen(CLIENT, event());
+
+    assert.notCalled(onIracingChange);
+  });
+
   it(`should log the outcome ${TestTypes.ORCHESTRATION}`, async () => {
     noteIracing.resolves('taken');
     await linker.seen(CLIENT, event());

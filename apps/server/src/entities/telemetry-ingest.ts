@@ -9,6 +9,7 @@ import {
 import type { NamespacedLogger } from '@tkottke90/logger';
 import type { TelemetryStore } from './telemetry-store.js';
 import type { IracingLinker } from './iracing-linker.js';
+import type { SessionMembership } from './session-membership.js';
 import { parseRawFrame, toLiveFrame, toSessionFrame } from '../utils/telemetry-decode.utils.js';
 
 /** Stands in for a client that predates `_client` / `client_id`. */
@@ -31,7 +32,8 @@ export class TelemetryIngest {
     private readonly store: TelemetryStore,
     private readonly logger: NamespacedLogger,
     private readonly now: () => number = Date.now,
-    private readonly linker?: Pick<IracingLinker, 'seen'>
+    private readonly linker?: Pick<IracingLinker, 'seen'>,
+    private readonly membership?: Pick<SessionMembership, 'onClientEvent'>
   ) {}
 
   /** The client whose entries drive the store, if any has sent. */
@@ -81,9 +83,12 @@ export class TelemetryIngest {
     const info = event.active ? event : null;
 
     this.store.recordClient(clientId, { sessionInfo: info }, receivedAt);
-    // Every client, accepted or only recorded: any registered client can link its driver's iRacing account.
+    // Every client, accepted or only recorded: any registered client can link its driver's iRacing account, and any
+    // registered client in the live session binds its owner to it.
     void this.linker?.seen(clientId, event);
-    if (!this.accept(clientId, receivedAt)) return null;
+    const accepted = this.accept(clientId, receivedAt);
+    void this.membership?.onClientEvent(clientId, event, accepted);
+    if (!accepted) return null;
 
     this.store.setSessionInfo(info);
     if (event.active) this.store.setConnection(true, receivedAt);

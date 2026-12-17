@@ -40,13 +40,19 @@ export function createUsersRouter({ requireUser }: UsersRouterDeps): Router {
   };
 
   router.post('/me/iracing/accept', async (req, res) => {
-    const user = await req.app.dao.users.acceptIracing(req.user!.id);
-    if (!user) throw new NothingPendingError();
-    answer(req, res, user);
+    const result = await req.app.dao.users.acceptIracing(req.user!.id);
+    if (!result) throw new NothingPendingError();
+    // The live session follows the bindings the account change made (Docs/Specs/session-bindings.md §3).
+    const membership = req.app.sessionMembership;
+    await membership?.onIracingChange(req.user!.id, result.before, result.user.iracing_id);
+    if (result.displaced) await membership?.onIracingChange(result.displaced.userId, result.displaced.iracingId, null);
+    answer(req, res, result.user);
   });
 
   router.delete('/me/iracing', async (req, res) => {
-    answer(req, res, await req.app.dao.users.unlinkIracing(req.user!.id));
+    const result = await req.app.dao.users.unlinkIracing(req.user!.id);
+    if (result) await req.app.sessionMembership?.onIracingChange(req.user!.id, result.before, null);
+    answer(req, res, result?.user ?? null);
   });
 
   router.delete('/me/iracing/pending', async (req, res) => {

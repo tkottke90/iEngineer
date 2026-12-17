@@ -195,6 +195,18 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       expect(notified).to.include('session_event');
     });
 
+    it(`should hand every occupancy to the membership before it is queued ${TestTypes.ORCHESTRATION}`, async () => {
+      const membership = { onSessionStarted: stub().resolves(), onSessionEnded: stub().resolves(), onOccupancy: stub().resolves() };
+      pipeline = build(checkpoints, { membership });
+      await pipeline.sessionEvent(sessionEvent());
+
+      await drive(1);
+
+      const occupied = of('occupancy');
+      expect(occupied.length).to.be.greaterThan(0);
+      expect(membership.onOccupancy.args.map(([r]) => r)).to.deep.equal(occupied);
+    });
+
     it(`should turn SDK-named stream entries into lap records with fuel use ${TestTypes.ORCHESTRATION}`, async () => {
       await pipeline.sessionEvent(sessionEvent());
 
@@ -670,6 +682,30 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
         key: '4242:0',
         savedAt: NOW,
       });
+    });
+
+    it(`should tell the membership a session opened, after its key is set, with the accepted client ${TestTypes.ORCHESTRATION}`, async () => {
+      const membership = { onSessionStarted: stub().resolves(), onSessionEnded: stub().resolves(), onOccupancy: stub().resolves() };
+      pipeline = build(checkpoints, { membership });
+      let keyAtStart: string | null = 'unset';
+      membership.onSessionStarted.callsFake(async () => {
+        keyAtStart = telemetry.sessionKey;
+      });
+
+      await pipeline.sessionEvent(sessionEvent());
+
+      assert.calledOnce(membership.onSessionStarted);
+      expect(keyAtStart).to.equal('4242:0');
+    });
+
+    it(`should tell the membership the session ended ${TestTypes.ORCHESTRATION}`, async () => {
+      const membership = { onSessionStarted: stub().resolves(), onSessionEnded: stub().resolves(), onOccupancy: stub().resolves() };
+      pipeline = build(checkpoints, { membership });
+      await pipeline.sessionEvent(sessionEvent());
+
+      await pipeline.sessionEvent(JSON.stringify({ active: false, ts: 5 }));
+
+      assert.calledOnceWithExactly(membership.onSessionEnded, '4242:0');
     });
 
     it(`should set the tank capacity from an active event ${TestTypes.ORCHESTRATION}`, async () => {
