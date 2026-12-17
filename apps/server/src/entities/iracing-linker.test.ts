@@ -4,7 +4,7 @@ import type { NamespacedLogger } from '@tkottke90/logger';
 import type { SessionEvent } from '@iracing-engineer/types';
 import { TestTypes } from '../../test/helpers/test-types.js';
 import { IracingLinker } from './iracing-linker.js';
-import { LEGACY_CLIENT } from './telemetry-ingest.js';
+import { LEGACY_CLIENT } from './session-router.js';
 
 const CLIENT = '6f1c2d4e-8a7b-4c3d-9e2f-1a2b3c4d5e6f';
 

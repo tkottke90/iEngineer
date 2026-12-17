@@ -5,11 +5,9 @@ import { Daos } from '../dao';
 import type { UserDTO } from '../dto/users.dto.js';
 import type { RedisService } from '../entities/redis-service.js';
 import type { StreamConsumer } from '../entities/stream-consumer.js';
-import type { TelemetryStore } from '../entities/telemetry-store.js';
 import type { CameraService } from '../entities/camera-service.js';
-import type { RaceState } from '../entities/race-state.js';
 import type { RaceEventPublisher } from '../entities/race-event-publisher.js';
-import type { AnalysisPipeline } from '../entities/analysis-pipeline.js';
+import type { SessionRegistry } from '../entities/session-registry.js';
 import type { WsServer } from '../entities/websocket-server.js';
 import type { ChannelHub } from '../entities/channel-hub.js';
 import type { DashboardFeed } from '../dashboard.js';
@@ -36,12 +34,11 @@ declare module 'express-serve-static-core' {
     database: Db;
     dao: Daos;
     redis: RedisService;
-    telemetry: TelemetryStore;
+    /** The live sessions, one context each (Docs/Specs/concurrent-sessions.md). */
+    sessions: SessionRegistry;
     streams: StreamConsumer;
     camera: CameraService;
-    race: RaceState;
     raceEvents: RaceEventPublisher;
-    pipeline: AnalysisPipeline;
     persistence: import('../entities/persistence.js').Persistence;
     wss: WsServer;
     channels: ChannelHub;

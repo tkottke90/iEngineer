@@ -17,7 +17,7 @@ describe('createExplorerRouter', () => {
   beforeEach(() => {
     explorer = { slice: stub().resolves(SLICE) };
     carsFor = stub().resolves([3]);
-    app = { explorer, telemetry: { sessionKey: '77:0' }, ...accessApp(carsFor) };
+    app = { explorer, sessions: { oldest: () => ({ key: '77:0' }) }, ...accessApp(carsFor) };
   });
 
   afterEach(() => {

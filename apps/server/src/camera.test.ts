@@ -14,7 +14,7 @@ describe('setupCamera', () => {
     const app = {
       redis: { command: {}, duplicate: stub().returns({}) },
       logger: { createChildLogger: stub().returns(logger) },
-      telemetry: { sessionInfo: null },
+      sessions: { oldest: () => null },
       dashboard: { notify, stop: stub() },
     } as unknown as Application;
 

@@ -1,14 +1,24 @@
-import { Router, type RequestHandler } from 'express';
+import { Router, type Request, type RequestHandler, type Response } from 'express';
 import { requirePlayerView, viewOf } from '../live-viewers.js';
+import { contextOf } from '../sessions.js';
+import type { SessionContext } from '../entities/session-context.js';
 import { currentRace } from '../race.js';
 import { recentEvents } from '../race-events.js';
 
 /** How many of the newest race events `/events/recent` returns, as the hub's route did. */
 const RECENT_EVENTS = 20;
 
+/** The caller's view's session, or a 404 already sent when it has just closed. */
+function contextFor(req: Request, res: Response): SessionContext | null {
+  const context = contextOf(req.app, viewOf(res));
+  if (!context) res.status(404).json(null);
+  return context;
+}
+
 /** The player's strategy snapshot: laps, fuel and pit analysis. */
 export const getStrategy: RequestHandler = (req, res) => {
-  res.json(req.app.pipeline.strategy.snapshot());
+  const context = contextFor(req, res);
+  if (context) res.json(context.pipeline.strategy.snapshot());
 };
 
 /** The caller's view of the race state, from memory (the Redis snapshot is written for outside readers). */
@@ -21,13 +31,17 @@ export const getRaceState: RequestHandler = (req, res) => {
  * still means there is no session.
  */
 export const getFuelModel: RequestHandler = (req, res) => {
-  if (!req.app.race.getSnapshot().session?.sessionId) return void res.status(404).json(null);
-  res.json(req.app.pipeline.fuelModel.getSnapshot());
+  const context = contextFor(req, res);
+  if (!context) return;
+  if (!context.race.getSnapshot().session?.sessionId) return void res.status(404).json(null);
+  res.json(context.pipeline.fuelModel.getSnapshot());
 };
 
 export const getTireModel: RequestHandler = (req, res) => {
-  if (!req.app.race.getSnapshot().session?.sessionId) return void res.status(404).json(null);
-  res.json(req.app.pipeline.tireModel.getSnapshot());
+  const context = contextFor(req, res);
+  if (!context) return;
+  if (!context.race.getSnapshot().session?.sessionId) return void res.status(404).json(null);
+  res.json(context.pipeline.tireModel.getSnapshot());
 };
 
 /** The newest race events of the current session the caller's view may see, newest first; empty without a session. */

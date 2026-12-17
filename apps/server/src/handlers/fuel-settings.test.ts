@@ -15,8 +15,12 @@ describe('fuel settings routes', () => {
 
   const appWith = (sessionInfo: unknown, tankCapacity: number | null = 75) => ({
     fuelSettings: { load, save },
-    telemetry: { sessionInfo },
-    pipeline: { strategy: { snapshot: () => ({ fuel: { tankCapacity } }) } },
+    sessions: {
+      oldest: () => ({
+        telemetry: { sessionInfo },
+        pipeline: { strategy: { snapshot: () => ({ fuel: { tankCapacity } }) } },
+      }),
+    },
   });
   const router = (requireUser: RequestHandler = passUser) =>
     createFuelSettingsRouter({ requireUser }) as unknown as Parameters<typeof callRouter>[0];

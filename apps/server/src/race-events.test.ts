@@ -26,7 +26,7 @@ describe('setupRaceEventsFeed', () => {
 
   beforeEach(() => {
     fixture = createDashboardApp();
-    fixture.app.race.setSession({ playerCarIdx: 3 } as SessionState);
+    fixture.context.race.setSession({ playerCarIdx: 3 } as SessionState);
     onPublish = stub().returns(() => {});
     Object.assign(fixture.app, { raceEvents: { onPublish } });
   });
@@ -101,7 +101,7 @@ describe('recentEvents', () => {
   afterEach(() => restore());
 
   it(`should read the session's newest events from the ring ${TestTypes.EXTERNAL}`, async () => {
-    fixture.app.race.setSession({ sessionId: '77:0', playerCarIdx: 3 } as SessionState);
+    fixture.context.race.setSession({ sessionId: '77:0', playerCarIdx: 3 } as SessionState);
 
     await recentEvents(fixture.app, PLAYER, 20);
 
@@ -109,7 +109,7 @@ describe('recentEvents', () => {
   });
 
   it(`should keep hero events for the player car's view ${TestTypes.EXTERNAL}`, async () => {
-    fixture.app.race.setSession({ sessionId: '77:0', playerCarIdx: 3 } as SessionState);
+    fixture.context.race.setSession({ sessionId: '77:0', playerCarIdx: 3 } as SessionState);
 
     expect(await recentEvents(fixture.app, PLAYER)).to.deep.equal({
       sessionId: '77:0',
@@ -118,7 +118,7 @@ describe('recentEvents', () => {
   });
 
   it(`should drop hero events for another car's view ${TestTypes.EXTERNAL}`, async () => {
-    fixture.app.race.setSession({ sessionId: '77:0', playerCarIdx: 3 } as SessionState);
+    fixture.context.race.setSession({ sessionId: '77:0', playerCarIdx: 3 } as SessionState);
 
     expect((await recentEvents(fixture.app, RIVAL)).events).to.deep.equal([EVENT]);
   });

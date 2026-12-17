@@ -15,10 +15,12 @@ import {
 import type { NamespacedLogger } from '@tkottke90/logger';
 import { TestTypes } from '../../test/helpers/test-types.js';
 import { fakeRedis } from '../../test/helpers/fake-redis.js';
-import { AnalysisPipeline, type AnalysisPipelineDeps, type ChangeReason } from './analysis-pipeline.js';
-import { TelemetryIngest } from './telemetry-ingest.js';
-import { TelemetryStore } from './telemetry-store.js';
-import { RaceState } from './race-state.js';
+import type { AnalysisPipeline, ChangeReason } from './analysis-pipeline.js';
+import { SessionContext, type SessionContextDeps } from './session-context.js';
+import { SessionRegistry } from './session-registry.js';
+import { SessionRouter } from './session-router.js';
+import type { TelemetryStore } from './telemetry-store.js';
+import type { RaceState } from './race-state.js';
 import { RaceEventPublisher } from './race-event-publisher.js';
 import { CheckpointStore, type CarCheckpointEntry } from './checkpoint-store.js';
 import { buildSample } from '../utils/sampler.utils.js';
@@ -63,6 +65,9 @@ const sessionEvent = (o: Record<string, unknown> = {}) =>
 const disconnected = (o: Record<string, unknown> = {}) =>
   JSON.stringify({ status: 'Disconnected', ts: 2, ...o });
 
+/** The router's wire handlers, as the stream consumer calls them. */
+type Fed = Pick<SessionRouter, 'live' | 'session' | 'sessionEvent' | 'connectionEvent'>;
+
 type Kind = PersistRecord['kind'];
 type RecordOf<K extends Kind> = Extract<PersistRecord, { kind: K }>;
 
@@ -79,20 +84,28 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
   let logger: NamespacedLogger;
   let persist: SinonSpy<[PersistRecord], void>;
   let notified: ChangeReason[];
-  let pipeline: AnalysisPipeline;
+  let registry: SessionRegistry;
+  /** The session's pipeline, fed wire payloads through the router as the stream consumer does. */
+  let pipeline: AnalysisPipeline & Fed;
 
-  function build(store: CheckpointStore = checkpoints, extra: Partial<AnalysisPipelineDeps> = {}): AnalysisPipeline {
-    telemetry = new TelemetryStore();
-    race = new RaceState();
-    const built = new AnalysisPipeline({
-      ingest: new TelemetryIngest(telemetry, logger, () => Date.now()),
-      telemetry,
-      race,
-      events,
-      checkpoints: store,
+  function build(
+    store: CheckpointStore = checkpoints,
+    extra: Partial<SessionContextDeps> = {},
+  ): AnalysisPipeline & Fed {
+    registry = new SessionRegistry({
+      create: (base) =>
+        new SessionContext({ base, events, checkpoints: store, logger, persist, ...extra, now: () => Date.now() }),
       logger,
-      persist,
-      ...extra,
+    });
+    const context = registry.open(null);
+    telemetry = context.telemetry;
+    race = context.race;
+    const router = new SessionRouter({ registry, logger, now: () => Date.now() });
+    const built = Object.assign(context.pipeline, {
+      live: router.live,
+      session: router.session,
+      sessionEvent: router.sessionEvent,
+      connectionEvent: router.connectionEvent,
     });
     built.onChange((reason) => notified.push(reason));
     return built;
@@ -417,8 +430,8 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
         await pipeline.live(frame('B', 2, { Speed: 99 }));
 
         expect(telemetry.live?.speed).to.equal(10);
-        expect(telemetry.clients.get('A')?.live?.speed).to.equal(10);
-        expect(telemetry.clients.get('B')?.live?.speed).to.equal(99);
+        expect(registry.clients.get('A')?.live?.speed).to.equal(10);
+        expect(registry.clients.get('B')?.live?.speed).to.equal(99);
       });
 
       it(`should ignore another client's inactive and disconnect events ${TestTypes.ORCHESTRATION}`, async () => {
@@ -429,7 +442,7 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
 
         expect(telemetry.sessionKey).to.equal('4242:0');
         expect(telemetry.iracingConnected).to.equal(true);
-        expect(telemetry.clients.get('B')?.iracingConnected).to.equal(false);
+        expect(registry.clients.get('B')?.iracingConnected).to.equal(false);
       });
 
       it(`should hand over to another client once the accepted one has been silent for 5 s ${TestTypes.ORCHESTRATION}`, async () => {
@@ -451,7 +464,7 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
         await pipeline.live(wire({ _ts: 1, SessionTime: 1, SessionNum: 0, Speed: 7 }));
 
         expect(telemetry.live?.speed).to.equal(7);
-        expect(telemetry.clients.has('legacy')).to.equal(true);
+        expect(registry.clients.clients.has('legacy')).to.equal(true);
       });
     });
   });
@@ -744,6 +757,16 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       await new Promise((r) => setImmediate(r));
 
       assert.calledWith(logger.warn as never, 'A session transition listener failed');
+    });
+
+    it(`should stop hearing fuel settings once disposed ${TestTypes.ORCHESTRATION}`, () => {
+      const stopListening = stub();
+      const fuelSettings = { get: stub(), load: stub().resolves(null), onChange: stub().returns(stopListening) };
+      const disposable = build(checkpoints, { fuelSettings });
+
+      disposable.dispose();
+
+      assert.calledOnce(stopListening);
     });
 
     it(`should set the tank capacity from an active event ${TestTypes.ORCHESTRATION}`, async () => {

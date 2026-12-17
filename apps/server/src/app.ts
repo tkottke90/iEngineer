@@ -101,8 +101,11 @@ export async function createApp() {
       void app.overlays.start();
 
       app.persistence.start({
-        telemetry: app.telemetry,
-        driverId: (carIdx) => app.pipeline.cars.occupantId(carIdx)
+        sources: () =>
+          app.sessions.list().map((context) => ({
+            telemetry: context.telemetry,
+            driverId: (carIdx: number) => context.pipeline.cars.occupantId(carIdx)
+          }))
       });
 
       app.camera
@@ -117,8 +120,8 @@ export async function createApp() {
         .start()
         .catch((err: unknown) => app.logger.error('Live viewers failed to start', { error: String(err) }));
 
-      // Resume the session this server was in before the consumers replay into it. Both wait for Redis.
-      await app.pipeline.recover();
+      // Resume the sessions this server was in before the consumers replay into them. Both wait for Redis.
+      await app.sessions.recover();
       void app.streams.start();
     },
     stop: async () => {

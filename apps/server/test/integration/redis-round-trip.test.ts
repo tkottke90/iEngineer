@@ -14,8 +14,13 @@ import { Redis } from 'ioredis';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import { RedisService } from '../../src/entities/redis-service.js';
 import { STREAMS, StreamConsumer, type StreamHandlers } from '../../src/entities/stream-consumer.js';
-import { TelemetryIngest } from '../../src/entities/telemetry-ingest.js';
-import { TelemetryStore } from '../../src/entities/telemetry-store.js';
+import { createStubInstance } from 'sinon';
+import { CheckpointStore } from '../../src/entities/checkpoint-store.js';
+import { RaceEventPublisher } from '../../src/entities/race-event-publisher.js';
+import { SessionContext } from '../../src/entities/session-context.js';
+import { SessionRegistry } from '../../src/entities/session-registry.js';
+import { SessionRouter } from '../../src/entities/session-router.js';
+import type { TelemetryStore } from '../../src/entities/telemetry-store.js';
 
 const REDIS_URL = process.env.REDIS_TEST_URL;
 
@@ -90,19 +95,20 @@ describe('Redis integration (wire format → server store)', function () {
   let writer: Redis;
   let redis: RedisService;
   let store: TelemetryStore;
-  let ingest: TelemetryIngest;
+  let registry: SessionRegistry;
+  let context: SessionContext;
+  let router: SessionRouter;
   let consumer: StreamConsumer | null;
   let keyPrefix: string;
   let consumerName: string;
   let clientId: string;
 
   function createConsumer(reclaimIdleMs?: number) {
-    // The ingest returns what it accepted; the consumer only needs it to run.
     const handlers: StreamHandlers = {
-      live: (payload) => void ingest.live(payload),
-      session: (payload) => void ingest.session(payload),
-      sessionEvent: (payload) => void ingest.sessionEvent(payload),
-      connectionEvent: (payload) => void ingest.connectionEvent(payload),
+      live: (payload) => router.live(payload),
+      session: (payload) => router.session(payload),
+      sessionEvent: (payload) => router.sessionEvent(payload),
+      connectionEvent: (payload) => router.connectionEvent(payload),
     };
     return new StreamConsumer(
       redis,
@@ -142,8 +148,20 @@ describe('Redis integration (wire format → server store)', function () {
     await writer.del(...STREAM_KEYS);
 
     redis = new RedisService({ url: REDIS_URL, maxRetryDelayMs: 1000 }, silentLogger);
-    store = new TelemetryStore();
-    ingest = new TelemetryIngest(store, silentLogger);
+    // The session's analysis runs with stubbed outputs: this test is about the wire and the store.
+    const events = createStubInstance(RaceEventPublisher);
+    events.publish.resolves();
+    events.writeRaceState.resolves();
+    const checkpoints = createStubInstance(CheckpointStore);
+    checkpoints.saveIdentity.resolves();
+    checkpoints.saveCars.resolves();
+    registry = new SessionRegistry({
+      create: (base) => new SessionContext({ base, events, checkpoints, logger: silentLogger }),
+      logger: silentLogger,
+    });
+    context = registry.open(null);
+    store = context.telemetry;
+    router = new SessionRouter({ registry, logger: silentLogger });
     consumer = null;
   });
 
@@ -201,7 +219,7 @@ describe('Redis integration (wire format → server store)', function () {
       () => store.live !== null && store.session !== null && store.sessionInfo !== null,
     );
 
-    expect(ingest.acceptedClient()).to.equal(clientId);
+    expect(context.drivingClient()).to.equal(clientId);
     expect(store.iracingConnected).to.equal(true);
     expect(store.sessionInfo?.track_name).to.equal('Okayama');
     expect(store.sessionInfo?.sub_session_id).to.equal(9001);
@@ -216,7 +234,7 @@ describe('Redis integration (wire format → server store)', function () {
     expect(store.live?.carIdxLapDistPct).to.deep.equal([0.12, 0.45]);
     expect(store.session).to.include({ clientId, fuelLevel: 12.3456, sessionLapsRemain: 18 });
     expect(store.session?.carIdxOnPitRoad).to.deep.equal([false, true]);
-    expect(store.clients.get(clientId)?.iracingConnected).to.equal(true);
+    expect(registry.clients.get(clientId)?.iracingConnected).to.equal(true);
 
     for (const [i, stream] of STREAM_KEYS.entries()) {
       await waitFor(async () => {
@@ -240,7 +258,7 @@ describe('Redis integration (wire format → server store)', function () {
     consumer = createConsumer();
     await consumer.start();
 
-    expect(ingest.acceptedClient()).to.equal(clientId);
+    expect(context.drivingClient()).to.equal(clientId);
     expect(store.iracingConnected).to.equal(true);
     expect(store.sessionInfo?.track_name).to.equal('Okayama');
   });

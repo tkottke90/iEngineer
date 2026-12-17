@@ -24,7 +24,7 @@ export function createExplorerRouter({ requireUser }: ExplorerRouterDeps): Route
     const user = req.user as Viewer;
     const deps = accessDepsOf(req);
     if (query.session) await requireSession(req, query.session);
-    const live = req.app.telemetry?.sessionKey ?? null;
+    const live = req.app.sessions.oldest()?.key ?? null;
     const access: ExplorerAccess = {
       viewer: viewerOf(user, req.app.config),
       liveVisible: live !== null && (await sessionAccess(user, live, deps)).visible,

@@ -4,19 +4,17 @@ import type { NamespacedLogger } from '@tkottke90/logger';
 import type { z } from 'zod';
 import type { PipelineConfigSchema } from '../types/config.js';
 import type { PersistRecord } from '../types/persist-records.js';
-import type { TelemetryStore } from './telemetry-store.js';
 import { PersistenceQueue, type PersistenceStats } from './persistence-queue.js';
 import { applyRetention, createPgWriter } from '../utils/pg-writer.utils.js';
-import { startSampler } from '../utils/sampler.utils.js';
+import { startSampler, type SampleSource } from '../utils/sampler.utils.js';
 
 export type PoolFactory = (config: PoolConfig) => Pool;
 
 export type PersistenceConfig = z.infer<typeof PipelineConfigSchema>['persistence'];
 
 export interface PersistenceStartOptions {
-  telemetry: TelemetryStore;
-  /** The driver in a car, or null while unknown (`CarTracker.occupantId`). */
-  driverId: (carIdx: number) => string | null;
+  /** The live sessions to sample, each with its car's driver lookup (`CarTracker.occupantId`). */
+  sources: () => readonly SampleSource[];
 }
 
 const RETENTION_INTERVAL_MS = 60 * 60 * 1000;
@@ -84,18 +82,14 @@ export class Persistence {
   }
 
   /** Start flushing, sampling and retention. A second call does nothing. */
-  start({ telemetry, driverId }: PersistenceStartOptions): void {
+  start({ sources }: PersistenceStartOptions): void {
     if (this.stopSampler) return;
 
     this.queue.start();
 
     this.stopSampler = startSampler(
-      () => telemetry,
-      (sample) => {
-        const carIdx = telemetry.live?.playerCarIdx;
-        const id = carIdx == null ? null : driverId(carIdx);
-        this.queue.enqueue({ kind: 'sample', sample: { ...sample, driverId: id } });
-      },
+      sources,
+      (sample) => this.queue.enqueue({ kind: 'sample', sample }),
       this.config.sampleHz,
     );
 

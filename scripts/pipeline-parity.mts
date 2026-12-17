@@ -188,10 +188,9 @@ async function main() {
   };
   const S = join(ROOT, 'apps/server/src');
   const server = {
-    pipeline: await import(join(S, 'entities/analysis-pipeline.ts')),
-    ingest: await import(join(S, 'entities/telemetry-ingest.ts')),
-    store: await import(join(S, 'entities/telemetry-store.ts')),
-    race: await import(join(S, 'entities/race-state.ts')),
+    context: await import(join(S, 'entities/session-context.ts')),
+    registry: await import(join(S, 'entities/session-registry.ts')),
+    router: await import(join(S, 'entities/session-router.ts')),
     events: await import(join(S, 'entities/race-event-publisher.ts')),
     checkpoints: await import(join(S, 'entities/checkpoint-store.ts')),
     entries: await import(join(S, 'utils/stream-entries.utils.ts'))
@@ -227,27 +226,33 @@ async function main() {
       };
 
       // --- server
-      const store = new server.store.TelemetryStore();
-      const race = new server.race.RaceState();
       const srvOut: Output = { persisted: [], reasons: [], redis: [], redisState: emptyRedisState(), strategy: null, race: null, sessionKey: null, cars: null };
       const srvRedis = recordingRedis(srvOut.redis, srvOut.redisState);
-      const srvPipeline = new server.pipeline.AnalysisPipeline({
-        ingest: new server.ingest.TelemetryIngest(store, silentLogger),
-        telemetry: store,
-        race,
-        events: new server.events.RaceEventPublisher(srvRedis, silentLogger, 'hub'),
-        checkpoints: new server.checkpoints.CheckpointStore(srvRedis, 'hub'),
-        logger: silentLogger,
-        persist: (r: unknown) => srvOut.persisted.push(r),
-        safetyMarginLaps: 0.5,
-        carSampleIntervalS: 5
+      // The server's one session context, fed through its router as the stream consumer does.
+      const registry = new server.registry.SessionRegistry({
+        create: (base: string | null) =>
+          new server.context.SessionContext({
+            base,
+            events: new server.events.RaceEventPublisher(srvRedis, silentLogger, 'hub'),
+            checkpoints: new server.checkpoints.CheckpointStore(srvRedis, 'hub'),
+            logger: silentLogger,
+            persist: (r: unknown) => srvOut.persisted.push(r),
+            safetyMarginLaps: 0.5,
+            carSampleIntervalS: 5
+          }),
+        logger: silentLogger
       });
+      const context = registry.open(null);
+      const srvPipeline = context.pipeline;
+      const store = context.telemetry;
+      const race = context.race;
+      const router = new server.router.SessionRouter({ registry, logger: silentLogger });
       srvPipeline.onChange((reason: string) => srvOut.reasons.push(reason));
       const srvHandlers: Record<StreamKey, (p: string) => Promise<void>> = {
-        'iracing:telemetry:live': srvPipeline.live,
-        'iracing:telemetry:session': srvPipeline.session,
-        'iracing:events:session': srvPipeline.sessionEvent,
-        'iracing:events:connection': srvPipeline.connectionEvent
+        'iracing:telemetry:live': router.live,
+        'iracing:telemetry:session': router.session,
+        'iracing:events:session': router.sessionEvent,
+        'iracing:events:connection': router.connectionEvent
       };
 
       // Interleave the two so both see exactly the same clock for every entry.

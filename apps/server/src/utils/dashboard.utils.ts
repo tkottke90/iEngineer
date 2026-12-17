@@ -7,7 +7,7 @@ import type {
   RaceState,
   StrategySnapshot,
 } from '@iracing-engineer/types';
-import { LIVE_STALE_MS, type TelemetryStore } from '../entities/telemetry-store.js';
+import { LIVE_STALE_MS, type ClientFrames, type TelemetryStore } from '../entities/telemetry-store.js';
 import type { PersistenceStats } from '../entities/persistence-queue.js';
 
 // A port of apps/hub-server/src/dashboard/build-dto.ts (Docs/Specs/server-dashboard-feed.md). Changes: the stale
@@ -16,7 +16,6 @@ import type { PersistenceStats } from '../entities/persistence-queue.js';
 /** The parts of the telemetry store the snapshot reads. */
 export type DashboardTelemetry = Pick<
   TelemetryStore,
-  | 'clients'
   | 'iracingConnected'
   | 'sessionKey'
   | 'sessionInfo'
@@ -29,6 +28,8 @@ export type DashboardTelemetry = Pick<
 export interface DashboardInputs {
   now: number;
   telemetry: Readonly<DashboardTelemetry>;
+  /** Every client's latest frames: a camera client's current view comes from its own frames. */
+  clients: Pick<ClientFrames, 'get'>;
   race: RaceState;
   strategy: StrategySnapshot | null;
   presences: ClientPresence[];
@@ -122,7 +123,7 @@ function cameraPanel(
     .sort((a, b) => (a.position ?? 999) - (b.position ?? 999) || a.carIdx - b.carIdx);
 
   const clients: CameraClientState[] = i.presences.map((p) => {
-    const camera = i.telemetry.clients.get(p.clientId)?.live;
+    const camera = i.clients.get(p.clientId)?.live;
     const camCarIdx = camera?.camCarIdx ?? null;
     const camGroup = camera?.camGroupNumber ?? null;
     return {

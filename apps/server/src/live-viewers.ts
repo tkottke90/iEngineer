@@ -5,13 +5,15 @@ import { currentDashboard } from './dashboard.js';
 import { currentRace } from './race.js';
 import { recentEvents } from './race-events.js';
 import { RedisConfigSchema } from './types/config.js';
-import { playerCarOf, type LiveFeed, type View } from './utils/live-view.utils.js';
+import { contextOf } from './sessions.js';
+import type { LiveFeed, View } from './utils/live-view.utils.js';
 
 /** The live session and its player car, from in-memory state. */
 export function liveSessionInfo(app: Application): LiveSessionInfo | null {
-  const sessionKey = app.telemetry.sessionKey;
-  if (!sessionKey) return null;
-  return { sessionKey, playerCar: playerCarOf(app.telemetry.sessionInfo, app.race.getSnapshot()) };
+  const context = app.sessions.oldest();
+  const sessionKey = context?.key;
+  if (!context || !sessionKey) return null;
+  return { sessionKey, playerCar: context.playerCar() };
 }
 
 /** A feed's payload for a view: the subscribe reply, and the `<feed>:reset` sent when a socket's view changes. */
@@ -43,15 +45,15 @@ export function setupLiveViewers(app: Application): LiveViewers {
     config: app.config,
     membership: app.sessionMembership,
     live: () => liveSessionInfo(app),
-    hasCar: (carIdx) => app.race.getSnapshot().field[carIdx] !== undefined,
+    hasCar: (carIdx) => app.sessions.oldest()?.race.getSnapshot().field[carIdx] !== undefined,
     channels: app.channels,
     subscriber: app.redis.duplicate('session-members'),
     keyPrefix,
     snapshot: (feed, view) => liveSnapshot(app, feed, view),
     logger: app.logger.createChildLogger('live-viewers')
   });
-  app.pipeline.onTransition(() => void app.liveViewers.reconcileAll());
-  app.pipeline.onAcceptedChange(() => void app.liveViewers.reconcileAll());
+  app.sessions.onTransition(() => void app.liveViewers.reconcileAll());
+  app.sessions.onAcceptedChange(() => void app.liveViewers.reconcileAll());
   return app.liveViewers;
 }
 
@@ -81,9 +83,9 @@ export function createRequireLive(
 
 /** Car data of the player car (strategy, fuel and tire models): only a view of the player car may read it. */
 export const requirePlayerView: RequestHandler = (req, res, next) => {
-  const live = liveSessionInfo(req.app);
   const view = viewOf(res);
-  if (!live || view.carIdx === null || view.carIdx !== live.playerCar) {
+  const context = contextOf(req.app, view);
+  if (!context || view.carIdx === null || view.carIdx !== context.playerCar()) {
     return void res.status(404).json({ message: 'No telemetry from this car' });
   }
   next();

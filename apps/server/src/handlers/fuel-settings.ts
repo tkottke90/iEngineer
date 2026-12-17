@@ -13,7 +13,7 @@ export const FuelSettingsBodySchema = z.object({ fuelPerLap: Litres, stopFill: L
 
 /** The current session's car and track, from the latest session info. */
 function current(req: Request): { carName: string; trackName: string } {
-  const info = req.app.telemetry.sessionInfo;
+  const info = req.app.sessions.oldest()?.telemetry.sessionInfo;
   const carName = info?.player_car_name;
   const trackName = info?.track_name;
   if (!carName || !trackName) {
@@ -40,7 +40,7 @@ export function createFuelSettingsRouter({ requireUser }: FuelSettingsRouterDeps
   router.put('/current', ZodBodyValidator(FuelSettingsBodySchema), async (req, res) => {
     const { carName, trackName } = current(req);
     const values = req.body as z.infer<typeof FuelSettingsBodySchema>;
-    const tank = req.app.pipeline.strategy.snapshot().fuel.tankCapacity;
+    const tank = req.app.sessions.oldest()?.pipeline.strategy.snapshot().fuel.tankCapacity ?? null;
     if (tank !== null) {
       for (const [field, value] of Object.entries(values)) {
         if (value !== null && value > tank) {

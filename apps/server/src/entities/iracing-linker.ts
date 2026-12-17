@@ -3,7 +3,7 @@ import type { NamespacedLogger } from '@tkottke90/logger';
 import type { UserDao } from '../dao/users.dao.js';
 import type { ClientRegistry } from './client-registry.js';
 import type { SessionMembership } from './session-membership.js';
-import { LEGACY_CLIENT } from './telemetry-ingest.js';
+import { LEGACY_CLIENT } from './session-router.js';
 
 /**
  * Links the iRacing account a registered client's player is driving to the user the client belongs to

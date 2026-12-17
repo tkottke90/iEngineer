@@ -1,7 +1,7 @@
 import { expect } from 'chai';
 import type { LiveFrame, SessionEvent, SessionFrame } from '@iracing-engineer/types';
 import { TestTypes } from '../../test/helpers/test-types.js';
-import { TelemetryStore } from './telemetry-store.js';
+import { ClientFrames, TelemetryStore } from './telemetry-store.js';
 
 // The store only holds references, so sentinel objects stand in for decoded frames.
 const LIVE = { ts: 1, clientId: 'rig-1' } as LiveFrame;
@@ -20,14 +20,16 @@ const SESSION_INFO: SessionEvent = {
 
 describe('TelemetryStore', () => {
   let store: TelemetryStore;
+  let frames: ClientFrames;
 
   beforeEach(() => {
     store = new TelemetryStore();
+    frames = new ClientFrames();
   });
 
   describe('initial state', () => {
     it(`should hold no clients when it is created ${TestTypes.UNIT}`, () => {
-      expect(store.clients.size).to.equal(0);
+      expect(frames.clients.size).to.equal(0);
     });
 
     it(`should hold null for every input when it is created ${TestTypes.UNIT}`, () => {
@@ -43,11 +45,11 @@ describe('TelemetryStore', () => {
     });
   });
 
-  describe('#recordClient', () => {
+  describe('ClientFrames#record', () => {
     it(`should create the client with null defaults plus the patch when the client is new ${TestTypes.UNIT}`, () => {
-      store.recordClient('rig-1', { live: LIVE, liveReceivedAt: 100 }, 100);
+      frames.record('rig-1', { live: LIVE, liveReceivedAt: 100 }, 100);
 
-      expect(store.clients.get('rig-1')).to.deep.equal({
+      expect(frames.clients.get('rig-1')).to.deep.equal({
         live: LIVE,
         liveReceivedAt: 100,
         session: null,
@@ -59,11 +61,11 @@ describe('TelemetryStore', () => {
     });
 
     it(`should keep earlier fields and apply the patch when the client exists ${TestTypes.UNIT}`, () => {
-      store.recordClient('rig-1', { live: LIVE, liveReceivedAt: 100 }, 100);
+      frames.record('rig-1', { live: LIVE, liveReceivedAt: 100 }, 100);
 
-      store.recordClient('rig-1', { session: SESSION, sessionReceivedAt: 200 }, 200);
+      frames.record('rig-1', { session: SESSION, sessionReceivedAt: 200 }, 200);
 
-      expect(store.clients.get('rig-1')).to.deep.equal({
+      expect(frames.clients.get('rig-1')).to.deep.equal({
         live: LIVE,
         liveReceivedAt: 100,
         session: SESSION,
@@ -75,40 +77,40 @@ describe('TelemetryStore', () => {
     });
 
     it(`should replace a field when the patch carries a newer value ${TestTypes.UNIT}`, () => {
-      store.recordClient('rig-1', { live: LIVE, liveReceivedAt: 100 }, 100);
+      frames.record('rig-1', { live: LIVE, liveReceivedAt: 100 }, 100);
 
-      store.recordClient('rig-1', { live: LIVE_LATER, liveReceivedAt: 150 }, 150);
+      frames.record('rig-1', { live: LIVE_LATER, liveReceivedAt: 150 }, 150);
 
-      expect(store.clients.get('rig-1')).to.include({ live: LIVE_LATER, liveReceivedAt: 150 });
+      expect(frames.clients.get('rig-1')).to.include({ live: LIVE_LATER, liveReceivedAt: 150 });
     });
 
     it(`should clear a field when the patch sets it to null ${TestTypes.UNIT}`, () => {
-      store.recordClient('rig-1', { sessionInfo: SESSION_INFO }, 100);
+      frames.record('rig-1', { sessionInfo: SESSION_INFO }, 100);
 
-      store.recordClient('rig-1', { sessionInfo: null }, 200);
+      frames.record('rig-1', { sessionInfo: null }, 200);
 
-      expect(store.clients.get('rig-1')?.sessionInfo).to.equal(null);
+      expect(frames.clients.get('rig-1')?.sessionInfo).to.equal(null);
     });
 
     it(`should only move lastSeen when the patch is empty ${TestTypes.UNIT}`, () => {
-      store.recordClient('rig-1', { iracingConnected: true }, 100);
+      frames.record('rig-1', { iracingConnected: true }, 100);
 
-      store.recordClient('rig-1', {}, 300);
+      frames.record('rig-1', {}, 300);
 
-      expect(store.clients.get('rig-1')).to.include({ iracingConnected: true, lastSeen: 300 });
+      expect(frames.clients.get('rig-1')).to.include({ iracingConnected: true, lastSeen: 300 });
     });
 
     it(`should keep each client separate when several clients are recorded ${TestTypes.UNIT}`, () => {
-      store.recordClient('rig-1', { iracingConnected: true }, 100);
+      frames.record('rig-1', { iracingConnected: true }, 100);
 
-      store.recordClient('rig-2', { iracingConnected: false }, 200);
+      frames.record('rig-2', { iracingConnected: false }, 200);
 
-      expect(store.clients.get('rig-1')).to.include({ iracingConnected: true, lastSeen: 100 });
-      expect(store.clients.get('rig-2')).to.include({ iracingConnected: false, lastSeen: 200 });
+      expect(frames.clients.get('rig-1')).to.include({ iracingConnected: true, lastSeen: 100 });
+      expect(frames.clients.get('rig-2')).to.include({ iracingConnected: false, lastSeen: 200 });
     });
 
     it(`should leave the accepted-client fields untouched when a client is recorded ${TestTypes.UNIT}`, () => {
-      store.recordClient(
+      frames.record(
         'rig-1',
         { live: LIVE, liveReceivedAt: 100, sessionInfo: SESSION_INFO, iracingConnected: true },
         100,

@@ -42,8 +42,8 @@ const PRESENCE: ClientPresence = {
 function inputs(o: Partial<DashboardInputs> = {}): DashboardInputs {
   return {
     now: 10_000,
+    clients: new Map(),
     telemetry: {
-      clients: new Map(),
       iracingConnected: true,
       sessionKey: '77:0',
       sessionInfo: {
@@ -99,7 +99,7 @@ function withClientFrame(base = inputs()): DashboardInputs {
       },
     ],
   ]);
-  return { ...base, telemetry: { ...base.telemetry, clients } };
+  return { ...base, clients };
 }
 
 describe('buildDashboard', () => {

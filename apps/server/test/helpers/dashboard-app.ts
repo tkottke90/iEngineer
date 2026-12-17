@@ -1,8 +1,18 @@
 import type { Application } from 'express';
 import { stub, type SinonStub } from 'sinon';
-import { TelemetryStore } from '../../src/entities/telemetry-store.js';
+import { ClientFrames, TelemetryStore } from '../../src/entities/telemetry-store.js';
 import { RaceState } from '../../src/entities/race-state.js';
 import type { ChangeListener } from '../../src/entities/analysis-pipeline.js';
+import { playerCarOf } from '../../src/utils/live-view.utils.js';
+
+/** The one live session's state the feeds read: real store and race state, a stubbed strategy. */
+export interface FakeContext {
+  telemetry: TelemetryStore;
+  race: RaceState;
+  pipeline: { strategy: { snapshot: SinonStub }; cars: { occupantId: SinonStub } };
+  readonly key: string | null;
+  playerCar(): number | null;
+}
 
 export interface DashboardApp {
   app: Application;
@@ -10,7 +20,9 @@ export interface DashboardApp {
   /** The views with subscribers: none, until a test says otherwise. */
   liveViewers: { activeViews: SinonStub };
   logger: { warn: SinonStub };
-  /** Calls every listener registered with `app.pipeline.onChange`. */
+  /** The session every view reads: `app.sessions.get` answers it for any key. */
+  context: FakeContext;
+  /** Calls every listener registered with `app.sessions.onChange`. */
   emitChange: ChangeListener;
 }
 
@@ -28,15 +40,30 @@ export function createDashboardApp(): DashboardApp {
   };
   const liveViewers = { activeViews: stub().returns([]) };
   const logger = { warn: stub(), info: stub(), error: stub(), debug: stub() };
+  const context: FakeContext = {
+    telemetry: new TelemetryStore(),
+    race: new RaceState(),
+    pipeline: { strategy: { snapshot: stub().returns(null) }, cars: { occupantId: stub().returns(null) } },
+    get key() {
+      return this.telemetry.sessionKey;
+    },
+    playerCar() {
+      return playerCarOf(this.telemetry.sessionInfo, this.race.getSnapshot());
+    },
+  };
+  const sessions = {
+    clients: new ClientFrames(),
+    get: () => context,
+    oldest: () => context,
+    list: () => (context.key ? [context] : []),
+    onChange: (listener: ChangeListener) => listeners.push(listener),
+    onTransition: stub(),
+    onAcceptedChange: stub(),
+  };
   const app = {
     liveViewers,
     logger: { ...logger, createChildLogger: () => logger },
-    telemetry: new TelemetryStore(),
-    race: new RaceState(),
-    pipeline: {
-      strategy: { snapshot: stub().returns(null) },
-      onChange: (listener: ChangeListener) => listeners.push(listener),
-    },
+    sessions,
     camera: { getPresences: stub().returns([]), lastCommandOf: stub().returns(null) },
     sessionMembership: { clientsIn: stub().returns([]) },
     redis: { ready: stub().returns(true) },
@@ -56,5 +83,5 @@ export function createDashboardApp(): DashboardApp {
     channels,
   } as unknown as Application;
 
-  return { app, channels, liveViewers, logger, emitChange: (reason) => listeners.forEach((l) => l(reason)) };
+  return { app, channels, liveViewers, logger, context, emitChange: (reason) => listeners.forEach((l) => l(reason)) };
 }

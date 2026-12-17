@@ -26,7 +26,7 @@ export function setupClients(app: Application) {
     keyPrefix,
     owners: app.clients,
     persist: (record) => app.persistence.enqueue(record),
-    live: () => liveSessionOf(app.telemetry?.sessionKey ?? null),
+    live: () => liveSessionOf(app.sessions?.oldest()?.key ?? null),
     iracingAccounts: async () =>
       (await app.dao.users.findAll())
         .filter((u) => u.iracing_id !== null)

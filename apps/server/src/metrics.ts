@@ -10,7 +10,7 @@ export function setupMetrics(app: Application) {
   app.metrics = new MetricsService(
     connectionUrl(database),
     app.logger.createChildLogger('metrics'),
-    () => app.telemetry?.sessionKey ?? null
+    () => app.sessions?.oldest()?.key ?? null
   );
 
   return app.metrics;
