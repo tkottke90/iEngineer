@@ -66,8 +66,9 @@ function store(
 
 describe('buildSample', () => {
   it(`should build a sample from the latest live frame and session fuel ${TestTypes.UNIT}`, () => {
-    expect(buildSample(store({ fuel: 22.5 }), NOW)).to.deep.equal({
+    expect(buildSample(store({ fuel: 22.5 }), 3, NOW)).to.deep.equal({
       sessionKey: '9001:0',
+      carIdx: 3,
       driverId: null,
       ts: NOW - 100,
       sessionTime: 120.5,
@@ -84,20 +85,21 @@ describe('buildSample', () => {
   });
 
   it(`should leave the fuel level null when no session frame has arrived ${TestTypes.UNIT}`, () => {
-    expect(buildSample(store(), NOW)?.fuelLevel).to.equal(null);
+    expect(buildSample(store(), 3, NOW)?.fuelLevel).to.equal(null);
   });
 
   it(`should leave the fuel level null when the session frame has none ${TestTypes.UNIT}`, () => {
-    expect(buildSample(store({ fuel: null }), NOW)?.fuelLevel).to.equal(null);
+    expect(buildSample(store({ fuel: null }), 3, NOW)?.fuelLevel).to.equal(null);
   });
 
   it(`should leave the driver null for the caller to fill ${TestTypes.UNIT}`, () => {
-    expect(buildSample(store(), NOW)?.driverId).to.equal(null);
+    expect(buildSample(store(), 3, NOW)?.driverId).to.equal(null);
   });
 
   it(`should carry null live values through as null ${TestTypes.UNIT}`, () => {
     const sample = buildSample(
       store({ live: live({ speed: null, gear: null, onPitRoad: null }) }),
+      3,
       NOW,
     );
 
@@ -105,28 +107,28 @@ describe('buildSample', () => {
   });
 
   it(`should return null when there is no session ${TestTypes.UNIT}`, () => {
-    expect(buildSample(store({ sessionKey: null }), NOW)).to.equal(null);
+    expect(buildSample(store({ sessionKey: null }), 3, NOW)).to.equal(null);
   });
 
   it(`should return null when no live frame has arrived ${TestTypes.UNIT}`, () => {
-    expect(buildSample(store({ live: null }), NOW)).to.equal(null);
+    expect(buildSample(store({ live: null }), 3, NOW)).to.equal(null);
   });
 
   it(`should return null when the live receive time is unknown ${TestTypes.UNIT}`, () => {
-    expect(buildSample(store({ receivedAt: null }), NOW)).to.equal(null);
+    expect(buildSample(store({ receivedAt: null }), 3, NOW)).to.equal(null);
   });
 
   it(`should return null when the live frame was received more than 2000 ms ago ${TestTypes.UNIT}`, () => {
-    expect(buildSample(store({ receivedAt: NOW - 2_001 }), NOW)).to.equal(null);
+    expect(buildSample(store({ receivedAt: NOW - 2_001 }), 3, NOW)).to.equal(null);
   });
 
   it(`should sample a live frame received exactly 2000 ms ago ${TestTypes.UNIT}`, () => {
-    expect(buildSample(store({ receivedAt: NOW - 2_000 }), NOW)).to.not.equal(null);
+    expect(buildSample(store({ receivedAt: NOW - 2_000 }), 3, NOW)).to.not.equal(null);
   });
 
   it(`should judge staleness by the server receive time, not the publisher clock ${TestTypes.UNIT}`, () => {
     expect(
-      buildSample(store({ live: live({ ts: NOW - 60_000 }), receivedAt: NOW - 10 }), NOW)?.ts,
+      buildSample(store({ live: live({ ts: NOW - 60_000 }), receivedAt: NOW - 10 }), 3, NOW)?.ts,
     ).to.equal(NOW - 60_000);
   });
 });
@@ -153,7 +155,7 @@ describe('startSampler', () => {
 
   it(`should not sample before the first interval has elapsed ${TestTypes.UNIT}`, () => {
     receiveLive(live());
-    startSampler(() => [{ telemetry, driverId: () => null }], sink, 1);
+    startSampler(() => [{ telemetry, carIdx: 3, driverId: () => null }], sink, 1);
 
     clock.tick(999);
 
@@ -162,7 +164,7 @@ describe('startSampler', () => {
 
   it(`should sample once per interval at the given rate ${TestTypes.UNIT}`, () => {
     receiveLive(live());
-    startSampler(() => [{ telemetry, driverId: () => null }], sink, 1);
+    startSampler(() => [{ telemetry, carIdx: 3, driverId: () => null }], sink, 1);
 
     clock.tick(1_000);
 
@@ -171,7 +173,7 @@ describe('startSampler', () => {
 
   it(`should hand the sink the sample built from the store ${TestTypes.UNIT}`, () => {
     receiveLive(live({ ts: 42 }));
-    startSampler(() => [{ telemetry, driverId: () => null }], sink, 1);
+    startSampler(() => [{ telemetry, carIdx: 3, driverId: () => null }], sink, 1);
 
     clock.tick(1_000);
 
@@ -179,7 +181,7 @@ describe('startSampler', () => {
   });
 
   it(`should not sample the same live frame twice ${TestTypes.UNIT}`, () => {
-    startSampler(() => [{ telemetry, driverId: () => null }], sink, 1);
+    startSampler(() => [{ telemetry, carIdx: 3, driverId: () => null }], sink, 1);
 
     clock.tick(500);
     receiveLive(live({ ts: 42 }));
@@ -191,7 +193,7 @@ describe('startSampler', () => {
   });
 
   it(`should sample again when a new live frame arrives ${TestTypes.UNIT}`, () => {
-    startSampler(() => [{ telemetry, driverId: () => null }], sink, 1);
+    startSampler(() => [{ telemetry, carIdx: 3, driverId: () => null }], sink, 1);
 
     receiveLive(live({ ts: 1 }));
     clock.tick(1_000);
@@ -204,7 +206,7 @@ describe('startSampler', () => {
   it(`should not sample while there is no session ${TestTypes.UNIT}`, () => {
     telemetry.setSessionKey(null);
     receiveLive(live());
-    startSampler(() => [{ telemetry, driverId: () => null }], sink, 1);
+    startSampler(() => [{ telemetry, carIdx: 3, driverId: () => null }], sink, 1);
 
     clock.tick(3_000);
 
@@ -213,7 +215,7 @@ describe('startSampler', () => {
 
   it(`should stop sampling once the live frame goes stale ${TestTypes.UNIT}`, () => {
     receiveLive(live({ ts: 1 }));
-    startSampler(() => [{ telemetry, driverId: () => null }], sink, 1);
+    startSampler(() => [{ telemetry, carIdx: 3, driverId: () => null }], sink, 1);
 
     clock.tick(1_000);
     telemetry.setLive(live({ ts: 2 }), Date.now() - 2_500);
@@ -223,7 +225,7 @@ describe('startSampler', () => {
   });
 
   it(`should sample at 50 ms when the rate asks for a faster interval ${TestTypes.UNIT}`, () => {
-    startSampler(() => [{ telemetry, driverId: () => null }], sink, 100);
+    startSampler(() => [{ telemetry, carIdx: 3, driverId: () => null }], sink, 100);
 
     receiveLive(live({ ts: 1 }));
     clock.tick(49);
@@ -234,7 +236,7 @@ describe('startSampler', () => {
   });
 
   it(`should round the interval to whole milliseconds ${TestTypes.UNIT}`, () => {
-    startSampler(() => [{ telemetry, driverId: () => null }], sink, 3);
+    startSampler(() => [{ telemetry, carIdx: 3, driverId: () => null }], sink, 3);
 
     receiveLive(live({ ts: 1 }));
     clock.tick(332);
@@ -246,7 +248,7 @@ describe('startSampler', () => {
 
   it(`should stop sampling when the returned function is called ${TestTypes.UNIT}`, () => {
     receiveLive(live());
-    const stop = startSampler(() => [{ telemetry, driverId: () => null }], sink, 1);
+    const stop = startSampler(() => [{ telemetry, carIdx: 3, driverId: () => null }], sink, 1);
 
     stop();
     clock.tick(5_000);
@@ -261,8 +263,8 @@ describe('startSampler', () => {
     other.setLive(live({ ts: 1, playerCarIdx: 5 }), Date.now());
     startSampler(
       () => [
-        { telemetry, driverId: () => 'jane' },
-        { telemetry: other, driverId: (car) => (car === 5 ? 'john' : null) },
+        { telemetry, carIdx: 3, driverId: () => 'jane' },
+        { telemetry: other, carIdx: 5, driverId: () => 'john' },
       ],
       sink,
       1,
@@ -281,10 +283,33 @@ describe('startSampler', () => {
     other.setSessionKey('9002:0');
     receiveLive(live({ ts: 42 }));
     other.setLive(live({ ts: 42 }), Date.now());
-    startSampler(() => [{ telemetry, driverId: () => null }, { telemetry: other, driverId: () => null }], sink, 1);
+    startSampler(() => [{ telemetry, carIdx: 3, driverId: () => null }, { telemetry: other, carIdx: 3, driverId: () => null }], sink, 1);
 
     clock.tick(1_000);
 
     assert.calledTwice(sink);
+  });
+
+  it(`should sample two cars of a session in the same second, each once per frame ${TestTypes.UNIT}`, () => {
+    const other = new TelemetryStore();
+    other.setSessionKey('9001:0');
+    startSampler(
+      () => [
+        { telemetry, carIdx: 3, driverId: () => 'jane' },
+        { telemetry: other, carIdx: 5, driverId: () => 'john' },
+      ],
+      sink,
+      1,
+    );
+
+    receiveLive(live({ ts: 42 }));
+    other.setLive(live({ ts: 42, playerCarIdx: 5 }), Date.now());
+    clock.tick(1_000);
+    clock.tick(1_000);
+
+    expect(sink.getCalls().map((c) => [c.args[0].carIdx, c.args[0].driverId])).to.deep.equal([
+      [3, 'jane'],
+      [5, 'john'],
+    ]);
   });
 });

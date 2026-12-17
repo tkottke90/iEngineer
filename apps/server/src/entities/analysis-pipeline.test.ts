@@ -269,12 +269,12 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
         wire({ _ts: 5, SessionTime: 1, Speed: 42, LapCompleted: 0, SessionNum: 0 }),
       );
 
-      expect(buildSample(telemetry, telemetry.liveReceivedAt! + 10)).to.include({
+      expect(buildSample(telemetry, 0, telemetry.liveReceivedAt! + 10)).to.include({
         sessionKey: '4242:0',
         ts: 5,
         speed: 42,
       });
-      expect(buildSample(telemetry, telemetry.liveReceivedAt! + 5_000), 'stale').to.equal(null);
+      expect(buildSample(telemetry, 0, telemetry.liveReceivedAt! + 5_000), 'stale').to.equal(null);
     });
 
     it(`should persist nothing when payloads are malformed ${TestTypes.ORCHESTRATION}`, async () => {

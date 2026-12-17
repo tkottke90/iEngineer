@@ -76,6 +76,7 @@ const pitStop = (over: Partial<CarPitStopRecord> = {}): CarPitStopRecord => ({
 });
 const telemetrySample: TelemetrySample = {
   sessionKey: KEY,
+  carIdx: 3,
   driverId: '841653',
   ts: T0 + 1_000,
   sessionTime: 1,
@@ -190,9 +191,9 @@ const LAPS_SQL = `INSERT INTO laps (session_key, car_idx, driver_id, lap, lap_ti
 const PIT_STOPS_SQL = `INSERT INTO pit_stops (session_key, car_idx, driver_id, lap, entered_at, exited_at, duration_s, fuel_before, fuel_after, fuel_added, serviced, repair_left_at_entry, opt_repair_left_at_entry)
  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
  ON CONFLICT (session_key, car_idx, entered_at) DO NOTHING`;
-const TELEMETRY_SAMPLES_SQL = `INSERT INTO telemetry_samples (session_key, driver_id, ts, session_time, lap, lap_dist_pct, speed, gear, rpm, throttle, brake, fuel_level, on_pit_road)
- VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
- ON CONFLICT (session_key, ts) DO NOTHING`;
+const TELEMETRY_SAMPLES_SQL = `INSERT INTO telemetry_samples (session_key, car_idx, driver_id, ts, session_time, lap, lap_dist_pct, speed, gear, rpm, throttle, brake, fuel_level, on_pit_road)
+ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+ ON CONFLICT (session_key, car_idx, ts) DO NOTHING`;
 const SESSION_CARS_SQL = `INSERT INTO session_cars (session_key, car_idx, car_class_id, car_class_name, car_number, team_name)
  VALUES ($1, $2, $3, $4, $5, $6)
  ON CONFLICT (session_key, car_idx) DO UPDATE SET
@@ -472,7 +473,7 @@ describe('createPgWriter', () => {
       ]);
 
       expect(query.callCount).to.equal(3);
-      expect(callFor('INSERT INTO telemetry_samples').values).to.have.length(26);
+      expect(callFor('INSERT INTO telemetry_samples').values).to.have.length(28);
     });
   });
 
@@ -562,13 +563,14 @@ describe('createPgWriter', () => {
       ]);
     });
 
-    it(`should insert a player sample with its timestamp as a Date ${TestTypes.EXTERNAL}`, async () => {
+    it(`should insert a car's sample under its car, with its timestamp as a Date ${TestTypes.EXTERNAL}`, async () => {
       await write([{ kind: 'sample', sample: telemetrySample }]);
 
       const { text, values } = callFor('INSERT INTO telemetry_samples');
       expect(text).to.equal(squash(TELEMETRY_SAMPLES_SQL));
       expect(values).to.deep.equal([
         KEY,
+        3,
         '841653',
         new Date(T0 + 1_000),
         1,
@@ -788,7 +790,7 @@ describe('createPgWriter', () => {
         { kind: 'sample', sample: telemetrySample },
       ]);
 
-      expect(callFor('INSERT INTO telemetry_samples').values).to.have.length(26);
+      expect(callFor('INSERT INTO telemetry_samples').values).to.have.length(28);
     });
 
     it(`should not dedupe car samples, which are inserted with DO NOTHING ${TestTypes.EXTERNAL}`, async () => {

@@ -2211,6 +2211,13 @@
                   "kind": "scalar"
                 }
               },
+              "carIdx": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
               "driverId": {
                 "nullable": true,
                 "type": {
@@ -2304,6 +2311,9 @@
               "fields": {
                 "brake": {
                   "column": "brake"
+                },
+                "carIdx": {
+                  "column": "car_idx"
                 },
                 "driverId": {
                   "column": "driver_id"
@@ -4431,6 +4441,11 @@
                   "dataType": "pg/float4",
                   "nullable": true
                 },
+                "car_idx": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
                 "driver_id": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -4509,6 +4524,7 @@
               "primaryKey": {
                 "columns": [
                   "session_key",
+                  "car_idx",
                   "ts"
                 ],
                 "name": "telemetry_samples_pkey"
@@ -4757,7 +4773,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "c84c7e95087568e3e397939bacf9ef837562f4206d8295b65629d840c48e4ca9"
+    "storageHash": "0663e14e59cefa8bf26d8c6ac3b42cae0d3c681df3ba4d63c0e0692c73c73ce3"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

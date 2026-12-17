@@ -165,8 +165,8 @@ describe('metrics (PostgreSQL)', function () {
       [KEY],
     );
     await pool.query(
-      `INSERT INTO telemetry_samples (session_key, ts, driver_id, speed)
-       VALUES ($1, now() - interval '3 seconds', 'A', 100), ($1, now() - interval '2 seconds', 'A', 200)`,
+      `INSERT INTO telemetry_samples (session_key, car_idx, ts, driver_id, speed)
+       VALUES ($1, 0, now() - interval '3 seconds', 'A', 100), ($1, 0, now() - interval '2 seconds', 'A', 200)`,
       [KEY],
     );
     await pool.query(

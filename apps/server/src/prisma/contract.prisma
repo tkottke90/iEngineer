@@ -317,6 +317,8 @@ model Stints {
 
 model TelemetrySamples {
   sessionKey  String                  @map("session_key")
+  // -1: written before samples were per car (Docs/Specs/per-car-analysis.md §2).
+  carIdx      Int                     @map("car_idx")
   ts          DateTime(precision: 6)
   sessionTime Float?                  @map("session_time")
   lap         Int?
@@ -330,7 +332,7 @@ model TelemetrySamples {
   onPitRoad   Boolean?                @map("on_pit_road")
   driverId    String?                 @map("driver_id")
 
-  @@id([sessionKey, ts], map: "telemetry_samples_pkey")
+  @@id([sessionKey, carIdx, ts], map: "telemetry_samples_pkey")
   @@index([ts], map: "telemetry_samples_ts_brin", type: "brin")
   @@map("telemetry_samples")
 }
