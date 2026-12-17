@@ -16,6 +16,8 @@ const SessionIdentitySchema = z
     base: z.string().min(1),
     sessionNum: z.number().int().nonnegative(),
     key: z.string().min(1),
+    /** The client that drove the session, so its frames reach the restored context. */
+    clientId: z.string().min(1).nullable(),
     savedAt: z.number().finite(),
   })
   .refine((id) => id.key === `${id.base}:${id.sessionNum}`, { message: 'key is not base:sessionNum' });
@@ -39,14 +41,15 @@ const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
 const ENDED_TTL_S = 24 * 60 * 60;
 
 export class CheckpointStore {
-  private readonly identityKey: string;
+  /** One identity per live session base (Docs/Specs/concurrent-sessions.md §4). */
+  private readonly identitiesKey: string;
 
   constructor(
     private readonly redis: Redis,
     private readonly keyPrefix = 'hub',
     private readonly logger?: NamespacedLogger,
   ) {
-    this.identityKey = `${keyPrefix}:session-identity`;
+    this.identitiesKey = `${keyPrefix}:session-identities`;
   }
 
   private carsKey(sessionKey: string): string {
@@ -54,14 +57,19 @@ export class CheckpointStore {
   }
 
   async saveIdentity(id: Omit<SessionIdentity, 'savedAt'>, now = Date.now()): Promise<void> {
-    await this.redis.set(this.identityKey, JSON.stringify({ ...id, savedAt: now }));
+    await this.redis.hset(this.identitiesKey, { [id.base]: JSON.stringify({ ...id, savedAt: now }) });
   }
 
-  /** The saved identity, or null when there is none or it is malformed, over a day old, or from the future. */
-  async loadIdentity(now = Date.now()): Promise<SessionIdentity | null> {
-    const raw = await this.redis.get(this.identityKey);
-    if (!raw) return null;
+  /** Every saved identity, oldest first, leaving out one that is malformed, over a day old, or from the future. */
+  async loadIdentities(now = Date.now()): Promise<SessionIdentity[]> {
+    const all = await this.redis.hgetall(this.identitiesKey);
+    return Object.entries(all ?? {})
+      .map(([base, raw]) => this.validIdentity(base, raw, now))
+      .filter((id): id is SessionIdentity => id !== null)
+      .sort((a, b) => a.savedAt - b.savedAt);
+  }
 
+  private validIdentity(base: string, raw: string, now: number): SessionIdentity | null {
     const parsed = IdentityCodec.safeParse(raw);
     if (!parsed.success) {
       this.logger?.debug('Ignoring session checkpoint', {
@@ -72,6 +80,10 @@ export class CheckpointStore {
     }
 
     const id = parsed.data;
+    if (id.base !== base) {
+      this.logger?.debug('Ignoring session checkpoint', { reason: 'base_mismatch', base });
+      return null;
+    }
     const ageMs = now - id.savedAt;
     const reason = ageMs > MAX_AGE_MS ? 'too_old' : ageMs < -FUTURE_TOLERANCE_MS ? 'in_future' : null;
     if (reason) {
@@ -81,8 +93,8 @@ export class CheckpointStore {
     return id;
   }
 
-  async clearIdentity(): Promise<void> {
-    await this.redis.del(this.identityKey);
+  async clearIdentity(base: string): Promise<void> {
+    await this.redis.hdel(this.identitiesKey, base);
   }
 
   async saveCars(sessionKey: string, cars: Map<number, CarCheckpointEntry>): Promise<void> {

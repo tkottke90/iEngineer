@@ -2,7 +2,8 @@ import type { Application } from 'express';
 import type { RaceState } from '@iracing-engineer/types';
 import { createChangeNotifier } from './entities/change-notifier.js';
 import type { ChangeReason } from './entities/analysis-pipeline.js';
-import { playerCarOf, raceView, roomOf, type View } from './utils/live-view.utils.js';
+import { contextOf, NO_RACE } from './sessions.js';
+import { raceView, roomOf, type View } from './utils/live-view.utils.js';
 
 export interface RaceFeed {
   notify: (reason: ChangeReason) => void;
@@ -11,8 +12,8 @@ export interface RaceFeed {
 
 /** A view's race state: the field, with `hero` as the viewer's car (Docs/Specs/live-views.md §2). */
 export function currentRace(app: Application, view: View): RaceState {
-  const race = app.race.getSnapshot();
-  return raceView(race, view, playerCarOf(app.telemetry.sessionInfo, race));
+  const context = contextOf(app, view);
+  return raceView(context?.race.getSnapshot() ?? NO_RACE, view, context?.playerCar() ?? null);
 }
 
 /**
@@ -32,7 +33,7 @@ export function setupRace(app: Application): RaceFeed {
     }
   });
 
-  app.pipeline.onChange((reason) => feed.notify(reason));
+  app.sessions.onChange((reason) => feed.notify(reason));
   app.raceFeed = feed;
 
   return feed;

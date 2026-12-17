@@ -409,6 +409,11 @@ export class OverlayStore {
     return caller && accessOf(caller, b.grants) ? b : null;
   }
 
+  /** The user an OBS URL key belongs to (Docs/Specs/concurrent-sessions.md §3): the session it shows is theirs. */
+  keyHolder(key: string): number | null {
+    return this.keys.get(key)?.userId ?? null;
+  }
+
   private rememberKey(overlayId: number, userId: number, key: string): void {
     const old = this.keyOf.get(`${overlayId}:${userId}`);
     if (old) this.keys.delete(old);

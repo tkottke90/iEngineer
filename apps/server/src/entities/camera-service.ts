@@ -25,8 +25,6 @@ import {
 export interface CameraServiceOptions {
   ackTimeoutMs?: number;
   presencePollMs?: number;
-  /** Session info for car/group validation (latest session event). */
-  sessionInfo?: () => SessionEvent | null;
   onChange?: () => void;
 }
 
@@ -118,8 +116,8 @@ export class CameraService {
   private lastCommands = new Map<string, CameraActionResult>();
   private pending = new Map<string, Pending>();
   private pollTimer: ReturnType<typeof setInterval> | null = null;
-  private readonly opts: Required<Omit<CameraServiceOptions, 'sessionInfo' | 'onChange'>> &
-    Pick<CameraServiceOptions, 'sessionInfo' | 'onChange'>;
+  private readonly opts: Required<Omit<CameraServiceOptions, 'onChange'>> &
+    Pick<CameraServiceOptions, 'onChange'>;
 
   constructor(
     private readonly cmd: Redis,
@@ -194,9 +192,15 @@ export class CameraService {
 
   /**
    * Sends a camera command to one of the `allowed` clients: the clients in the caller's car (Docs/Specs/live-views.md
-   * §3). A target outside them is refused, and a target may be left out while exactly one of them is connected.
+   * §3), validated against the caller's session (Docs/Specs/concurrent-sessions.md §3). A target outside them is
+   * refused, and a target may be left out while exactly one of them is connected.
    */
-  async switchCamera(req: unknown, allowed: readonly string[]): Promise<CameraActionResult> {
+  async switchCamera(
+    req: unknown,
+    allowed: readonly string[],
+    /** The caller's session: its drivers and camera groups validate the request. */
+    sessionInfo: SessionEvent | null,
+  ): Promise<CameraActionResult> {
     const asked = (req as Record<string, unknown> | null)?.targetClientId;
     const askedTarget = typeof asked === 'string' && asked !== '' ? asked : null;
     const base = {
@@ -224,7 +228,7 @@ export class CameraService {
     if (askedTarget && !allowed.includes(askedTarget)) {
       return finish(null, 'invalid', 'Not a client in your car');
     }
-    const valid = validateRequest(req, this.opts.sessionInfo?.() ?? null);
+    const valid = validateRequest(req, sessionInfo);
     if (!valid.ok) return finish(null, 'invalid', valid.reason);
     let v: Omit<CameraActionResult, 'id' | 'outcome' | 'reason' | 'at'> = {
       ...valid.value,

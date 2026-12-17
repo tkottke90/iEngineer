@@ -2,7 +2,8 @@ import type { Application } from 'express';
 import type { DashboardDTO } from '@iracing-engineer/types';
 import { createChangeNotifier } from './entities/change-notifier.js';
 import type { ChangeReason } from './entities/analysis-pipeline.js';
-import { dashboardView, playerCarOf, roomOf, type View } from './utils/live-view.utils.js';
+import { contextOf, NO_RACE, NO_TELEMETRY } from './sessions.js';
+import { dashboardView, roomOf, type View } from './utils/live-view.utils.js';
 
 export interface DashboardFeed {
   notify: (reason: ChangeReason) => void;
@@ -14,14 +15,15 @@ export interface DashboardFeed {
  * Docs/Specs/live-views.md §2).
  */
 export function currentDashboard(app: Application, view: View, now = Date.now()): DashboardDTO {
-  const race = app.race.getSnapshot();
-  const clients = app.sessionMembership.clientsIn(view.carIdx);
+  const context = contextOf(app, view);
+  const clients = app.sessionMembership.clientsIn(view.sessionKey, view.carIdx);
   return dashboardView(
     {
       now,
-      telemetry: app.telemetry,
-      race,
-      strategy: app.pipeline.strategy.snapshot(now),
+      telemetry: context?.telemetry ?? NO_TELEMETRY,
+      clients: app.sessions.clients,
+      race: context?.race.getSnapshot() ?? NO_RACE,
+      strategy: context?.pipeline.strategy.snapshot(now) ?? null,
       // Camera control is per car: the view's own clients and their last command (Docs/Specs/live-views.md §3).
       presences: app.camera.getPresences().filter((p) => clients.includes(p.clientId)),
       lastCommand: app.camera.lastCommandOf(clients),
@@ -29,7 +31,7 @@ export function currentDashboard(app: Application, view: View, now = Date.now())
       persistence: app.persistence.stats()
     },
     view,
-    playerCarOf(app.telemetry.sessionInfo, race)
+    context?.playerCar() ?? null
   );
 }
 
@@ -54,7 +56,7 @@ export function setupDashboard(app: Application): DashboardFeed {
     }
   });
 
-  app.pipeline.onChange((reason) => feed.notify(reason));
+  app.sessions.onChange((reason) => feed.notify(reason));
   app.dashboard = feed;
 
   return feed;

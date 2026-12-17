@@ -14,14 +14,14 @@ describe('setupCamera', () => {
     const app = {
       redis: { command: {}, duplicate: stub().returns({}) },
       logger: { createChildLogger: stub().returns(logger) },
-      telemetry: { sessionInfo: null },
+      sessions: { oldest: () => null },
       dashboard: { notify, stop: stub() },
     } as unknown as Application;
 
     const camera = setupCamera(app);
     // A request for a client of the car that is not connected finishes and reports a change.
     Object.assign(app.redis.command, { scan: stub().resolves(['0', []]), mget: stub().resolves([]) });
-    await camera.switchCamera({ carNumber: '7', group: 1, targetClientId: 'c1' }, ['c1']);
+    await camera.switchCamera({ carNumber: '7', group: 1, targetClientId: 'c1' }, ['c1'], null);
 
     assert.calledOnceWithExactly(notify, 'camera');
   });

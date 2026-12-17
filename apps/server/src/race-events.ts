@@ -1,6 +1,7 @@
 import type { Application } from 'express';
 import type { RaceEvent } from '@iracing-engineer/types';
-import { eventVisible, playerCarOf, roomOf, type View } from './utils/live-view.utils.js';
+import { contextOf } from './sessions.js';
+import { eventVisible, roomOf, type View } from './utils/live-view.utils.js';
 
 /** How many of the newest events a subscribe reply or reset carries: the Redis ring's length. */
 export const RECENT_EVENTS = 100;
@@ -11,10 +12,10 @@ export async function recentEvents(
   view: View,
   count = RECENT_EVENTS
 ): Promise<{ sessionId: string | null; events: RaceEvent[] }> {
-  const race = app.race.getSnapshot();
-  const sessionId = race.session?.sessionId ?? null;
-  if (!sessionId) return { sessionId, events: [] };
-  const player = playerCarOf(app.telemetry.sessionInfo, race);
+  const context = contextOf(app, view);
+  const sessionId = context?.race.getSnapshot().session?.sessionId ?? null;
+  if (!context || !sessionId) return { sessionId, events: [] };
+  const player = context.playerCar();
   const events = await app.raceEvents.recent(sessionId, count);
   return { sessionId, events: events.filter((e) => eventVisible(e, view, player)) };
 }
@@ -25,7 +26,8 @@ export async function recentEvents(
  */
 export function setupRaceEventsFeed(app: Application): () => void {
   return app.raceEvents.onPublish((event) => {
-    const player = playerCarOf(app.telemetry.sessionInfo, app.race.getSnapshot());
+    // A race event's session id is its session key.
+    const player = app.sessions.get(event.sessionId)?.playerCar() ?? null;
     for (const view of app.liveViewers.activeViews('events')) {
       if (view.sessionKey !== event.sessionId || !eventVisible(event, view, player)) continue;
       app.channels.publish(roomOf('events', view), { type: 'events:new', details: { ...event } });

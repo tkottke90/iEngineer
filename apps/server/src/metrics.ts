@@ -9,8 +9,7 @@ export function setupMetrics(app: Application) {
 
   app.metrics = new MetricsService(
     connectionUrl(database),
-    app.logger.createChildLogger('metrics'),
-    () => app.telemetry?.sessionKey ?? null
+    app.logger.createChildLogger('metrics')
   );
 
   return app.metrics;

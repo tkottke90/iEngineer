@@ -77,36 +77,31 @@ describe('session access', () => {
 
     it(`should count live membership before the binding row is written ${TestTypes.ORCHESTRATION}`, async () => {
       carsFor.resolves(null);
-      const liveCarOf = stub().resolves(4);
-      const access = await sessionAccess(JANE, '77:0', {
-        ...deps,
-        liveKey: () => '77:0',
-        liveCarOf,
-      });
+      const liveViewOf = stub().resolves({ sessionKey: '77:0', carIdx: 4 });
+      const access = await sessionAccess(JANE, '77:0', { ...deps, liveViewOf });
       expect(access.visible).to.equal(true);
       expect([...(access.cars as Set<number>)]).to.deep.equal([4]);
     });
 
-    it(`should not ask live membership about a session that is not live ${TestTypes.ORCHESTRATION}`, async () => {
+    it(`should not count the user's live session for another session ${TestTypes.ORCHESTRATION}`, async () => {
       carsFor.resolves(null);
-      const liveCarOf = stub().resolves(4);
-      const access = await sessionAccess(JANE, '12:0', {
-        ...deps,
-        liveKey: () => '77:0',
-        liveCarOf,
-      });
+      const liveViewOf = stub().resolves({ sessionKey: '77:0', carIdx: 4 });
+      const access = await sessionAccess(JANE, '12:0', { ...deps, liveViewOf });
       expect(access.visible).to.equal(false);
-      assert.notCalled(liveCarOf);
+    });
+
+    it(`should show a live member whose car is unknown the session without car data ${TestTypes.ORCHESTRATION}`, async () => {
+      carsFor.resolves(null);
+      const liveViewOf = stub().resolves({ sessionKey: '77:0', carIdx: null });
+      const access = await sessionAccess(JANE, '77:0', { ...deps, liveViewOf });
+      expect(access.visible).to.equal(true);
+      expect([...(access.cars as Set<number>)]).to.deep.equal([]);
     });
 
     it(`should treat a failed live lookup as no membership ${TestTypes.ORCHESTRATION}`, async () => {
       carsFor.resolves(null);
-      const liveCarOf = stub().rejects(new Error('ECONNREFUSED'));
-      const access = await sessionAccess(JANE, '77:0', {
-        ...deps,
-        liveKey: () => '77:0',
-        liveCarOf,
-      });
+      const liveViewOf = stub().rejects(new Error('ECONNREFUSED'));
+      const access = await sessionAccess(JANE, '77:0', { ...deps, liveViewOf });
       expect(access.visible).to.equal(false);
     });
   });

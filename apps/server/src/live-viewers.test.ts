@@ -8,7 +8,6 @@ import { asUser, callRouter } from '../test/helpers/router-harness.js';
 import { JANE } from '../test/helpers/session-access.js';
 import {
   createRequireLive,
-  liveSessionInfo,
   liveSnapshot,
   requirePlayerView,
   setupLiveViewers,
@@ -22,22 +21,11 @@ describe('live viewers setup', () => {
 
   beforeEach(() => {
     fixture = createDashboardApp();
-    fixture.app.telemetry.setSessionKey('77:0');
-    fixture.app.race.setSession({ sessionId: '77:0', playerCarIdx: 3 } as SessionState);
+    fixture.context.telemetry.setSessionKey('77:0');
+    fixture.context.race.setSession({ sessionId: '77:0', playerCarIdx: 3 } as SessionState);
   });
 
   afterEach(() => restore());
-
-  describe('liveSessionInfo', () => {
-    it(`should answer the live session and its player car ${TestTypes.ORCHESTRATION}`, () => {
-      expect(liveSessionInfo(fixture.app)).to.deep.equal({ sessionKey: '77:0', playerCar: 3 });
-    });
-
-    it(`should answer null with no live session ${TestTypes.ORCHESTRATION}`, () => {
-      fixture.app.telemetry.setSessionKey(null);
-      expect(liveSessionInfo(fixture.app)).to.equal(null);
-    });
-  });
 
   describe('liveSnapshot', () => {
     it(`should give the dashboard view ${TestTypes.ORCHESTRATION}`, async () => {
@@ -45,7 +33,7 @@ describe('live viewers setup', () => {
     });
 
     it(`should give the race view with the viewer's car as hero ${TestTypes.ORCHESTRATION}`, async () => {
-      fixture.app.race.updateCarState(5, { carIdx: 5, position: 2 });
+      fixture.context.race.updateCarState(5, { carIdx: 5, position: 2 });
 
       expect((await liveSnapshot(fixture.app, 'race', RIVAL)).hero).to.include({ carIdx: 5, fuelLevel: null });
     });
@@ -123,7 +111,7 @@ describe('live viewers setup', () => {
       Object.assign(fixture.app, {
         config: { getSection: () => ({ keyPrefix: 'hub' }) },
         redis: { duplicate: stub().returns({ on: stub(), subscribe: stub() }) },
-        pipeline: { ...fixture.app.pipeline, onTransition, onAcceptedChange },
+        sessions: { ...fixture.app.sessions, onTransition, onAcceptedChange },
         sessionMembership: { liveCarOf: stub() },
       });
     });
@@ -139,6 +127,19 @@ describe('live viewers setup', () => {
       onTransition.firstCall.args[0]({ started: '78:0', ended: '77:0' });
 
       assert.calledOnce(reconcileAll);
+    });
+
+    it(`should re-check every view when a session opens or closes ${TestTypes.ORCHESTRATION}`, () => {
+      const onOpened = stub();
+      const onClosed = stub();
+      Object.assign(fixture.app.sessions, { onOpened, onClosed });
+      const viewers = setupLiveViewers(fixture.app);
+      const reconcileAll = stub(viewers, 'reconcileAll').resolves();
+
+      onOpened.firstCall.args[0]();
+      onClosed.firstCall.args[0]();
+
+      assert.calledTwice(reconcileAll);
     });
 
     it(`should re-check every view when the accepted client changes ${TestTypes.ORCHESTRATION}`, () => {

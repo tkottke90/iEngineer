@@ -643,6 +643,20 @@ describe('OverlayStore', () => {
       ],
     });
 
+    describe('#keyHolder', () => {
+      it(`should name the user each key belongs to ${TestTypes.UNIT}`, async () => {
+        const store = await loadWith(shared({}));
+
+        expect([store.keyHolder(KEY_A), store.keyHolder(KEY_B)]).to.deep.equal([3, 4]);
+      });
+
+      it(`should name nobody for an unknown key ${TestTypes.UNIT}`, async () => {
+        const store = await loadWith(shared({}));
+
+        expect(store.keyHolder('C'.repeat(22))).to.equal(null);
+      });
+    });
+
     describe('#serve', () => {
       it(`should serve the owner's key ${TestTypes.UNIT}`, async () => {
         const store = await loadWith(shared({}));

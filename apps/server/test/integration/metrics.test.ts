@@ -705,10 +705,12 @@ describe('metrics (PostgreSQL)', function () {
       await pool.query('DELETE FROM metrics');
       await seedBuiltins(pool);
       const logger = { info() {}, warn() {}, error() {}, debug() {} } as unknown as NamespacedLogger;
-      service = new MetricsService(DATABASE_URL!, logger, () => KEY);
+      service = new MetricsService(DATABASE_URL!, logger);
       const app = express();
       app.metrics = service;
       app.logger = logger;
+      // The caller's live session is the seeded one (Docs/Specs/concurrent-sessions.md §3).
+      app.sessionMembership = { liveViewOf: async () => ({ sessionKey: KEY, carIdx: 0 }) } as never;
       app.use(express.json());
       app.use('/api/metrics', createMetricsRouter({ requireUser: (_req, _res, next) => next() }));
       app.use(error_middleware);

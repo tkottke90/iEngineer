@@ -1,7 +1,7 @@
 import type { Application } from 'express';
 import { ClientRegistry } from './entities/client-registry.js';
 import { IracingLinker } from './entities/iracing-linker.js';
-import { liveSessionOf, SessionMembership } from './entities/session-membership.js';
+import { SessionMembership } from './entities/session-membership.js';
 import { ClientCredentials } from './entities/client-credentials.js';
 import { RedisConfigSchema } from './types/config.js';
 
@@ -26,7 +26,8 @@ export function setupClients(app: Application) {
     keyPrefix,
     owners: app.clients,
     persist: (record) => app.persistence.enqueue(record),
-    live: () => liveSessionOf(app.telemetry?.sessionKey ?? null),
+    liveSessions: () =>
+      (app.sessions?.list() ?? []).map((context) => ({ key: context.key as string, base: context.base as string })),
     iracingAccounts: async () =>
       (await app.dao.users.findAll())
         .filter((u) => u.iracing_id !== null)

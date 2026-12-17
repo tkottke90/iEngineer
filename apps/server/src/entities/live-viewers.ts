@@ -13,18 +13,15 @@ export const NOT_BOUND = 'system:error:not_bound';
 /** How long a socket whose session ended waits to be bound to the next one before it is parked. */
 export const SESSION_GRACE_MS = 5_000;
 
-/** The live session and the car that has car data. */
-export interface LiveSessionInfo {
-  sessionKey: string;
-  playerCar: number | null;
-}
-
 export interface LiveViewersDeps {
   config: Pick<ConfigManager, 'getSection'>;
-  membership: Pick<SessionMembership, 'liveCarOf'>;
-  live: () => LiveSessionInfo | null;
-  /** Whether the live session's field has this car, for an admin's pick. */
-  hasCar: (carIdx: number) => boolean;
+  membership: Pick<SessionMembership, 'liveViewOf'>;
+  /** Whether a session is live (has an open context). */
+  isLive: (sessionKey: string) => boolean;
+  /** A live session's player car: the one with car data. */
+  playerCar: (sessionKey: string) => number | null;
+  /** Whether a live session's field has this car, for an admin's pick. */
+  hasCar: (sessionKey: string, carIdx: number) => boolean;
   channels: Pick<ChannelHub, 'subscribe' | 'unsubscribe'>;
   /** A connection of its own, for `<prefix>:session-members:changed`. */
   subscriber: Pick<Redis, 'on' | 'subscribe'>;
@@ -39,8 +36,8 @@ interface Entry {
   user: Viewer;
   feeds: Set<LiveFeed>;
   scope: View | null;
-  /** An admin's picked car; null follows the player car. */
-  pick: number | null;
+  /** An admin's picked car, in the session it was picked in; null follows their own car. */
+  pick: View | null;
   grace?: ReturnType<typeof setTimeout>;
 }
 
@@ -50,10 +47,11 @@ export function notBound(feed: LiveFeed): WebsocketEvent {
 }
 
 /**
- * Who watches what (Docs/Specs/live-views.md §1). Each signed-in socket on a live feed has a view: the live session and
- * the viewer's car (a member's from the members hash, an admin's pick, else the player car), or none (parked). Sockets
- * sit in rooms named after their view and are moved when bindings, the session or the player car change, so the
- * browser never chooses a room or polls.
+ * Who watches what (Docs/Specs/live-views.md §1, Docs/Specs/concurrent-sessions.md §2). Each signed-in socket on a live
+ * feed has a view: the user's own live session (their oldest, from the members hashes) and their car, or none
+ * (parked). An admin sees their own live session too, and may pick any car in it. Sockets sit in rooms named after
+ * their view and are moved when bindings, sessions or the player car change, so the browser never chooses a room or
+ * polls.
  */
 export class LiveViewers {
   readonly #entries = new Map<WebSocket, Entry>();
@@ -63,14 +61,12 @@ export class LiveViewers {
     this.#graceMs = deps.graceMs ?? SESSION_GRACE_MS;
   }
 
-  /** The user's view with an optional pick; throws when Redis cannot answer. */
-  private async scopeOf(user: Viewer, pick: number | null): Promise<View | null> {
-    const live = this.deps.live();
-    if (!live) return null;
-    if (isAdmin(user, this.deps.config)) return { sessionKey: live.sessionKey, carIdx: pick ?? live.playerCar };
-    const car = await this.deps.membership.liveCarOf(user.id);
-    if (car === null) return null;
-    return { sessionKey: live.sessionKey, carIdx: car < 0 ? null : car };
+  /** The user's view, with an admin's pick in that session; throws when Redis cannot answer. */
+  private async scopeOf(user: Viewer, pick: View | null): Promise<View | null> {
+    const view = await this.deps.membership.liveViewOf(user.id);
+    if (!view || !isAdmin(user, this.deps.config)) return view;
+    if (pick?.sessionKey === view.sessionKey) return pick;
+    return { sessionKey: view.sessionKey, carIdx: view.carIdx ?? this.deps.playerCar(view.sessionKey) };
   }
 
   /** The user's view for a REST read: null when not bound, and when Redis cannot answer (fails closed). */
@@ -124,7 +120,7 @@ export class LiveViewers {
     return [...views.values()];
   }
 
-  /** An admin picks the car their socket views. */
+  /** An admin picks the car their socket views, within their own live session. */
   async select(user: Viewer, ws: WebSocket, carIdx: number): Promise<WebsocketEvent | undefined> {
     if (!isAdmin(user, this.deps.config)) {
       return { type: 'system:error:forbidden', message: 'Only admins can pick a car' };
@@ -133,10 +129,13 @@ export class LiveViewers {
     if (!entry) {
       return { type: 'system:error:invalid-message', message: 'Subscribe to a live feed first' };
     }
-    if (!this.deps.hasCar(carIdx)) {
+    if (!entry.scope) {
+      return { type: 'system:error:invalid-message', message: 'No live session for you' };
+    }
+    if (!this.deps.hasCar(entry.scope.sessionKey, carIdx)) {
       return { type: 'system:error:invalid-message', message: 'No such car in the live session' };
     }
-    entry.pick = carIdx;
+    entry.pick = { sessionKey: entry.scope.sessionKey, carIdx };
     await this.recompute(ws, entry, false);
     return undefined;
   }
@@ -185,10 +184,6 @@ export class LiveViewers {
    * parked only because its session ended waits `graceMs` for the next session first (`final` ends the wait).
    */
   private async recompute(ws: WebSocket, entry: Entry, final: boolean): Promise<void> {
-    const live = this.deps.live();
-    // A pick names a car of the session it was made in.
-    if (entry.scope && entry.scope.sessionKey !== live?.sessionKey) entry.pick = null;
-
     let next: View | null;
     try {
       next = await this.scopeOf(entry.user, entry.pick);
@@ -201,7 +196,7 @@ export class LiveViewers {
     }
     if (this.#entries.get(ws) !== entry) return;
 
-    const sessionEnded = entry.scope !== null && entry.scope.sessionKey !== this.deps.live()?.sessionKey;
+    const sessionEnded = entry.scope !== null && !this.deps.isLive(entry.scope.sessionKey);
     if (next === null && sessionEnded && !final) {
       if (!entry.grace) {
         entry.grace = setTimeout(() => {

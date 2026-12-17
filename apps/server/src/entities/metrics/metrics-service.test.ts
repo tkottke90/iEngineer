@@ -29,15 +29,13 @@ describe('MetricsService', () => {
   let pool: { on: SinonStub; query: SinonStub; end: SinonStub };
   let factory: SinonStub<[PoolConfig], Pool>;
   let logger: NamespacedLogger;
-  let liveSessionKey: SinonStub<[], string | null>;
 
-  const create = () => new MetricsService('postgres://u:p@localhost:5432/db', logger, liveSessionKey, factory);
+  const create = () => new MetricsService('postgres://u:p@localhost:5432/db', logger, factory);
 
   beforeEach(() => {
     pool = { on: stub(), query: stub().resolves({ rows: [] }), end: stub().resolves() };
     factory = stub<[PoolConfig], Pool>().returns(pool as unknown as Pool);
     logger = { info: stub(), warn: stub(), error: stub(), debug: stub() } as unknown as NamespacedLogger;
-    liveSessionKey = stub<[], string | null>().returns('77:0');
   });
 
   afterEach(() => {
@@ -78,9 +76,6 @@ describe('MetricsService', () => {
       expect(err).to.include({ code: 'unavailable', statusCode: 503 });
     });
 
-    it(`should give the live session key from the function it was given ${TestTypes.ORCHESTRATION}`, () => {
-      expect(create().liveSessionKey()).to.equal('77:0');
-    });
   });
 
   describe('#drivingTime', () => {

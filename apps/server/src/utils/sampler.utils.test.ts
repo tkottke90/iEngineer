@@ -153,7 +153,7 @@ describe('startSampler', () => {
 
   it(`should not sample before the first interval has elapsed ${TestTypes.UNIT}`, () => {
     receiveLive(live());
-    startSampler(() => telemetry, sink, 1);
+    startSampler(() => [{ telemetry, driverId: () => null }], sink, 1);
 
     clock.tick(999);
 
@@ -162,7 +162,7 @@ describe('startSampler', () => {
 
   it(`should sample once per interval at the given rate ${TestTypes.UNIT}`, () => {
     receiveLive(live());
-    startSampler(() => telemetry, sink, 1);
+    startSampler(() => [{ telemetry, driverId: () => null }], sink, 1);
 
     clock.tick(1_000);
 
@@ -171,7 +171,7 @@ describe('startSampler', () => {
 
   it(`should hand the sink the sample built from the store ${TestTypes.UNIT}`, () => {
     receiveLive(live({ ts: 42 }));
-    startSampler(() => telemetry, sink, 1);
+    startSampler(() => [{ telemetry, driverId: () => null }], sink, 1);
 
     clock.tick(1_000);
 
@@ -179,7 +179,7 @@ describe('startSampler', () => {
   });
 
   it(`should not sample the same live frame twice ${TestTypes.UNIT}`, () => {
-    startSampler(() => telemetry, sink, 1);
+    startSampler(() => [{ telemetry, driverId: () => null }], sink, 1);
 
     clock.tick(500);
     receiveLive(live({ ts: 42 }));
@@ -191,7 +191,7 @@ describe('startSampler', () => {
   });
 
   it(`should sample again when a new live frame arrives ${TestTypes.UNIT}`, () => {
-    startSampler(() => telemetry, sink, 1);
+    startSampler(() => [{ telemetry, driverId: () => null }], sink, 1);
 
     receiveLive(live({ ts: 1 }));
     clock.tick(1_000);
@@ -204,7 +204,7 @@ describe('startSampler', () => {
   it(`should not sample while there is no session ${TestTypes.UNIT}`, () => {
     telemetry.setSessionKey(null);
     receiveLive(live());
-    startSampler(() => telemetry, sink, 1);
+    startSampler(() => [{ telemetry, driverId: () => null }], sink, 1);
 
     clock.tick(3_000);
 
@@ -213,7 +213,7 @@ describe('startSampler', () => {
 
   it(`should stop sampling once the live frame goes stale ${TestTypes.UNIT}`, () => {
     receiveLive(live({ ts: 1 }));
-    startSampler(() => telemetry, sink, 1);
+    startSampler(() => [{ telemetry, driverId: () => null }], sink, 1);
 
     clock.tick(1_000);
     telemetry.setLive(live({ ts: 2 }), Date.now() - 2_500);
@@ -223,7 +223,7 @@ describe('startSampler', () => {
   });
 
   it(`should sample at 50 ms when the rate asks for a faster interval ${TestTypes.UNIT}`, () => {
-    startSampler(() => telemetry, sink, 100);
+    startSampler(() => [{ telemetry, driverId: () => null }], sink, 100);
 
     receiveLive(live({ ts: 1 }));
     clock.tick(49);
@@ -234,7 +234,7 @@ describe('startSampler', () => {
   });
 
   it(`should round the interval to whole milliseconds ${TestTypes.UNIT}`, () => {
-    startSampler(() => telemetry, sink, 3);
+    startSampler(() => [{ telemetry, driverId: () => null }], sink, 3);
 
     receiveLive(live({ ts: 1 }));
     clock.tick(332);
@@ -246,11 +246,45 @@ describe('startSampler', () => {
 
   it(`should stop sampling when the returned function is called ${TestTypes.UNIT}`, () => {
     receiveLive(live());
-    const stop = startSampler(() => telemetry, sink, 1);
+    const stop = startSampler(() => [{ telemetry, driverId: () => null }], sink, 1);
 
     stop();
     clock.tick(5_000);
 
     assert.notCalled(sink);
+  });
+
+  it(`should sample every live session, each with its own driver ${TestTypes.UNIT}`, () => {
+    const other = new TelemetryStore();
+    other.setSessionKey('9002:0');
+    receiveLive(live({ ts: 1, playerCarIdx: 3 }));
+    other.setLive(live({ ts: 1, playerCarIdx: 5 }), Date.now());
+    startSampler(
+      () => [
+        { telemetry, driverId: () => 'jane' },
+        { telemetry: other, driverId: (car) => (car === 5 ? 'john' : null) },
+      ],
+      sink,
+      1,
+    );
+
+    clock.tick(1_000);
+
+    expect(sink.args.map(([s]) => [s.sessionKey, s.driverId])).to.deep.equal([
+      ['9001:0', 'jane'],
+      ['9002:0', 'john'],
+    ]);
+  });
+
+  it(`should keep each session's last sampled frame apart ${TestTypes.UNIT}`, () => {
+    const other = new TelemetryStore();
+    other.setSessionKey('9002:0');
+    receiveLive(live({ ts: 42 }));
+    other.setLive(live({ ts: 42 }), Date.now());
+    startSampler(() => [{ telemetry, driverId: () => null }, { telemetry: other, driverId: () => null }], sink, 1);
+
+    clock.tick(1_000);
+
+    assert.calledTwice(sink);
   });
 });

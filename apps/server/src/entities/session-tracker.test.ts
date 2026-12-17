@@ -1,7 +1,7 @@
 import { expect } from 'chai';
 import type { SessionEvent } from '@iracing-engineer/types';
 import { TestTypes } from '../../test/helpers/test-types.js';
-import { SessionTracker } from './session-tracker.js';
+import { SessionTracker, sessionBaseOf } from './session-tracker.js';
 
 // Ported from apps/hub-server/tests/unit/session/session-tracker.test.ts.
 function active(o: Partial<SessionEvent> = {}): SessionEvent {
@@ -189,3 +189,40 @@ describe('SessionTracker', () => {
     });
   });
 });
+
+describe('sessionBaseOf', () => {
+  const event = (over: Record<string, unknown> = {}) =>
+    ({ active: true, ts: 5, client_id: 'rig-1', sub_session_id: 0, session_id: 0, ...over }) as never;
+
+  it(`should be the sub-session id for an official session ${TestTypes.UNIT}`, () => {
+    expect(sessionBaseOf(event({ sub_session_id: 601 }), 'rig-1')).to.equal('601');
+  });
+
+  it(`should fall back to s and the session id ${TestTypes.UNIT}`, () => {
+    expect(sessionBaseOf(event({ session_id: 77 }), 'rig-1')).to.equal('s77');
+  });
+
+  it(`should give an offline session the client's own base ${TestTypes.UNIT}`, () => {
+    expect(sessionBaseOf(event(), 'rig-1')).to.equal('local-rig-1-5');
+  });
+
+  it(`should keep the client's offline base while it stays in that session ${TestTypes.UNIT}`, () => {
+    expect(sessionBaseOf(event({ ts: 9 }), 'rig-1', 'local-rig-1-5')).to.equal('local-rig-1-5');
+  });
+
+  it(`should not take another client's offline base ${TestTypes.UNIT}`, () => {
+    expect(sessionBaseOf(event(), 'rig-2', 'local-rig-1-5')).to.equal('local-rig-2-5');
+  });
+});
+
+describe('SessionTracker with a fixed base', () => {
+  it(`should key the session by the context's base, whatever the event says ${TestTypes.UNIT}`, () => {
+    const tracker = new SessionTracker('local-rig-1-5');
+
+    expect(tracker.onSessionEvent({ active: true, ts: 99, client_id: 'rig-1' } as never)).to.deep.equal({
+      ended: null,
+      started: 'local-rig-1-5:0',
+    });
+  });
+});
+

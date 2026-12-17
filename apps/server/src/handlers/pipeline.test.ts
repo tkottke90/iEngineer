@@ -40,6 +40,18 @@ describe('pipeline handlers', () => {
   let res: Response;
   const next = (() => {}) as NextFunction;
 
+  /** The view's session: its race state and analysis, with the player car from the race state. */
+  const context = () => ({
+    race: { getSnapshot },
+    telemetry: { sessionInfo: null },
+    pipeline: {
+      strategy: { snapshot: strategySnapshot },
+      fuelModel: { getSnapshot: fuelSnapshot },
+      tireModel: { getSnapshot: tireSnapshot },
+    },
+    playerCar: () => getSnapshot().session?.playerCarIdx ?? null,
+  });
+
   beforeEach(() => {
     getSnapshot = stub().returns(snapshotWithSession('4242:0'));
     strategySnapshot = stub().returns(STRATEGY);
@@ -50,14 +62,8 @@ describe('pipeline handlers', () => {
     status = stub().returns({ json });
     req = {
       app: {
-        race: { getSnapshot },
-        telemetry: { sessionInfo: null },
+        sessions: { get: () => context() },
         raceEvents: { recent },
-        pipeline: {
-          strategy: { snapshot: strategySnapshot },
-          fuelModel: { getSnapshot: fuelSnapshot },
-          tireModel: { getSnapshot: tireSnapshot },
-        },
       },
     } as unknown as Request;
     res = { json, status, locals: { view: PLAYER } } as unknown as Response;
@@ -199,12 +205,16 @@ describe('pipeline handlers', () => {
 });
 
 describe('createPipelineRouter', () => {
-  const app = () => ({
-    race: { getSnapshot: () => ({ session: { sessionId: '4242:0', playerCarIdx: 3 }, field: {}, hero: null }) },
-    telemetry: { sessionKey: '4242:0', sessionInfo: null },
-    pipeline: { strategy: { snapshot: () => ({ laps: [] }) } },
-    raceEvents: { recent: async () => [] },
-  });
+  const app = () => {
+    const session = {
+      key: '4242:0',
+      race: { getSnapshot: () => ({ session: { sessionId: '4242:0', playerCarIdx: 3 }, field: {}, hero: null }) },
+      telemetry: { sessionKey: '4242:0', sessionInfo: null },
+      pipeline: { strategy: { snapshot: () => ({ laps: [] }) } },
+      playerCar: () => 3,
+    };
+    return { sessions: { get: () => session }, raceEvents: { recent: async () => [] } };
+  };
   const allow: RequestHandler = (_req, _res, next) => next();
   const liveAs =
     (view: { sessionKey: string; carIdx: number | null }): RequestHandler =>

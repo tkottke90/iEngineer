@@ -99,7 +99,7 @@ describe('session explorer (PostgreSQL)', function () {
     service = new ExplorerService(
       'unused',
       silent,
-      { liveSessionKey: () => null, playerCarIdx: () => null, publish: () => {}, subscriberCount: () => 0 },
+      { liveKeys: () => [], playerCarIdx: () => null, publish: () => {}, subscriberCount: () => 0 },
       () => switchable,
     );
     await pool.query(`INSERT INTO sessions (session_key, started_at) VALUES ($1, $2)`, [

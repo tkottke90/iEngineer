@@ -137,11 +137,12 @@ The hub derives a stable **session key** and uses it for all per-session state, 
 sessionKey = "<base>:<SessionNum>"
 base       = sub_session_id  if > 0
            | "s" + session_id  if > 0
-           | "local-" + ts of the first active session event after a connect or inactive event
+           | "local-" + client_id + "-" + ts of the client's first active session event after a connect or inactive event
 SessionNum = latest live `SessionNum` (0 until the first live frame)
 ```
 
 - Repeated session events with the same base do not create a new session.
+- An offline base carries the client's id, so two clients' offline sessions never share a key. Keys recorded before 2026-12-17 (`local-<ts>`) keep their old form.
 - A change of base, a change of `SessionNum` (practice → qualify → race), `active: false`, or an iRacing disconnect ends the current session. Per-session analysis state is then reset.
 - **Freshness:** for any value, `ageMs = now − _ts` of the frame it came from. The hub publishes ages, not just values, so the UI can show stale data.
 
@@ -159,16 +160,18 @@ A variable not listed is Car scope, so a new SDK variable is never sent by every
 
 The in-car gate reads `IsOnTrack` and is provisional. It fails open: a missing or unreadable `IsOnTrack` sends everything. It closes only after `IsOnTrack` has been false for 1 s, and opens at once when it is true. A gated entry simply lacks the Car fields; a consumer reads them as absent (`null`), never 0.
 
-## Several clients
+## Several clients and several sessions
 
-More than one client can publish into the same streams. Entries are told apart by `_client` (telemetry) and `client_id` (events). This is the first step of `Docs/Specs/multi-client-telemetry.md`; the rest of that design is not implemented yet.
+More than one client can publish into the same streams. Entries are told apart by `_client` (telemetry) and `client_id` (events).
 
-Until it is, the hub follows **one client at a time**:
+`apps/server` analyses **every live session at once**, each in its own context (Docs/Specs/concurrent-sessions.md):
 
-- The first client to send is accepted and stays accepted. Its entries drive the session, analysis and persistence.
-- Every other client's latest entries are recorded in the hub's per-client store and nothing else. Its inactive or disconnect event does not end the session.
-- An accepted client silent for 5 s gives way to the next client that sends, with no reset of session state.
-- After a restart, the hub seeds from the newest event of each client, not only the newest event overall.
+- **One context per session base.** A client's active session event puts it in the context for its base, opening one if needed. Its later entries go there. A client with no context yet (no session event, or over the cap) is recorded and nothing else.
+- **One client drives each session.** The first client of a session to send drives its analysis and persistence. Every other client in the same session is recorded only, and its inactive or disconnect event does not end the session. A driving client silent for 5 s gives way to the next client of that session that sends, with no reset of session state. (Analysis per car for every client in a session is `Docs/Specs/multi-client-telemetry.md`, not implemented.)
+- **A session ends** when its driving client sends an inactive or disconnect event or moves to another base, when its `SessionNum` changes (the next key opens in the same context), or after `pipeline.idleSessionMs` (default 120 s) with no entry from any of its clients.
+- **The cap.** `pipeline.maxLiveSessions` (default 100) sessions are analysed at once. A session beyond it is recorded only, with one warning, and opens on its client's next session event once a slot is free.
+- **Recovery.** Each live session's identity is checkpointed in `<prefix>:session-identities` (base → `{ sessionNum, key, clientId, savedAt }`). A restarted server restores every one, up to the cap, before reading the streams.
+- After a restart, the server seeds from the newest event of each client, not only the newest event overall.
 
 ## Publisher guarantees
 

@@ -46,7 +46,7 @@ describe('ExplorerService', () => {
   let pool: { on: SinonStub; query: SinonStub; end: SinonStub };
   let build: SinonStub;
   let deps: ExplorerDeps & {
-    liveSessionKey: SinonStub;
+    liveKeys: SinonStub;
     playerCarIdx: SinonStub;
     publish: SinonStub;
     subscriberCount: SinonStub;
@@ -66,7 +66,7 @@ describe('ExplorerService', () => {
     };
     build = stub().callsFake(async (_pool: Pool, key: string, live: boolean) => snapshot(key, live));
     deps = {
-      liveSessionKey: stub().returns('live:0'),
+      liveKeys: stub().returns(['live:0']),
       playerCarIdx: stub().returns(null),
       publish: stub(),
       subscriberCount: stub().returns(1),
@@ -171,26 +171,39 @@ describe('ExplorerService', () => {
       service.notify('lap');
       await clock.tickAsync(0);
 
-      assert.calledOnceWithExactly(deps.publish, {
+      assert.calledOnceWithExactly(deps.publish, 'live:0', {
         type: 'explorer:changed',
         details: { sessionKey: 'live:0', builtAt: new Date(NOW).toISOString(), stale: false },
       });
     });
 
-    it(`should publish nothing while nobody is subscribed ${TestTypes.ORCHESTRATION}`, async () => {
+    it(`should not rebuild a live session nobody watches ${TestTypes.ORCHESTRATION}`, async () => {
       deps.subscriberCount.returns(0);
 
       service.notify('lap');
       await clock.tickAsync(0);
 
-      assert.calledOnce(build);
+      assert.notCalled(build);
       assert.notCalled(deps.publish);
+    });
+
+    it(`should rebuild each watched live session and tell its own room ${TestTypes.ORCHESTRATION}`, async () => {
+      deps.liveKeys.returns(['live:0', 'other:0', 'quiet:0']);
+      deps.subscriberCount.withArgs('quiet:0').returns(0);
+
+      service.notify('lap');
+      await clock.tickAsync(0);
+
+      assert.calledWith(build, match.any, 'live:0', true);
+      assert.calledWith(build, match.any, 'other:0', true);
+      assert.neverCalledWith(build, match.any, 'quiet:0', match.any);
+      expect(deps.publish.args.map(([key]) => key)).to.deep.equal(['live:0', 'other:0']);
     });
 
     it(`should read a session that just ended once more, in full ${TestTypes.ORCHESTRATION}`, async () => {
       service.notify('lap');
       await clock.tickAsync(0);
-      deps.liveSessionKey.returns('next:0');
+      deps.liveKeys.returns(['next:0']);
 
       service.notify('session');
       await clock.tickAsync(5_000);
@@ -217,7 +230,7 @@ describe('ExplorerService', () => {
     });
 
     it(`should answer an empty slice when there is no session at all ${TestTypes.ORCHESTRATION}`, async () => {
-      deps.liveSessionKey.returns(null);
+      deps.liveKeys.returns([]);
 
       const slice = await service.slice({});
 
@@ -256,7 +269,7 @@ describe('ExplorerService', () => {
       const sessionsQueries = () => pool.query.getCalls().filter((c) => /FROM sessions/.test(c.args[0]));
       const jane = (over: Partial<ExplorerAccess> = {}): ExplorerAccess => ({
         viewer: { userId: 7 },
-        liveVisible: true,
+        liveKey: 'live:0',
         carsOf: () => Promise.resolve(new Set([0])),
         ...over,
       });
@@ -271,6 +284,15 @@ describe('ExplorerService', () => {
         expect(list.args[1]).to.deep.equal([30, 7]);
       });
 
+      it(`should default to the caller's own live session ${TestTypes.ORCHESTRATION}`, async () => {
+        deps.liveKeys.returns(['live:0', 'other:0']);
+        await service.refreshSession('other:0', true);
+
+        const slice = await service.slice({}, jane({ liveKey: 'other:0' }));
+
+        expect(slice).to.include({ sessionKey: 'other:0', liveSessionKey: 'other:0' });
+      });
+
       it(`should keep each caller's session list apart ${TestTypes.ORCHESTRATION}`, async () => {
         await service.refreshSession('live:0', true);
 
@@ -283,7 +305,7 @@ describe('ExplorerService', () => {
       it(`should hide the live session from a caller not bound to it ${TestTypes.ORCHESTRATION}`, async () => {
         await service.refreshSession('live:0', true);
 
-        const slice = await service.slice({}, jane({ liveVisible: false }));
+        const slice = await service.slice({}, jane({ liveKey: null }));
 
         expect(slice).to.include({ state: 'empty', sessionKey: null, liveSessionKey: null });
       });

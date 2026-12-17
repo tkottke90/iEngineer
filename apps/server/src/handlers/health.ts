@@ -19,5 +19,7 @@ export const getHealth: RequestHandler = async (req, res) => {
     redis: redisUp ? 'up' : 'down',
     postgres: postgresUp ? 'up' : 'down',
     persistence: req.app.persistence.stats(),
+    // Live sessions, the event loop's delay and each session's handling time (Docs/Specs/concurrent-sessions.md §1).
+    sessions: req.app.sessions.stats(),
   });
 };

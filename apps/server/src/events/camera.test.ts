@@ -4,7 +4,7 @@ import type { WebSocket } from 'ws';
 import type { Application } from 'express';
 import type { ConfigManager } from '@tkottke90/config-manager';
 import type { NamespacedLogger } from '@tkottke90/logger';
-import type { CameraActionResult, ClientPresence } from '@iracing-engineer/types';
+import type { CameraActionResult, ClientPresence, SessionEvent } from '@iracing-engineer/types';
 import { TestTypes } from '../../test/helpers/test-types.js';
 import { CameraService } from '../entities/camera-service.js';
 import type { WSHandlerFn, WSRequest } from '../entities/websocket-server.js';
@@ -40,8 +40,16 @@ function createCamera() {
 let viewOf: SinonStub;
 let clientsIn: SinonStub;
 
+/** The viewed session's info, which validates a command. */
+const SESSION_INFO = { active: true, ts: 1, client_id: 'c1', track_name: 'Okayama', camera_groups: [] } as unknown as SessionEvent;
+
 function appWith(camera: SinonStubbedInstance<CameraService>): Application {
-  return { camera, liveViewers: { viewOf }, sessionMembership: { clientsIn } } as unknown as Application;
+  return {
+    camera,
+    liveViewers: { viewOf },
+    sessionMembership: { clientsIn },
+    sessions: { get: (key: string) => (key === '77:0' ? { telemetry: { sessionInfo: SESSION_INFO } } : null) },
+  } as unknown as Application;
 }
 
 function createRequest(
@@ -85,7 +93,7 @@ describe('cameraStatus', () => {
       presences: [PRESENCES[0]],
       lastCommand: LAST_COMMAND,
     });
-    assert.calledOnceWithExactly(clientsIn, 3);
+    assert.calledOnceWithExactly(clientsIn, '77:0', 3);
     assert.calledOnceWithExactly(camera.lastCommandOf, ['c1']);
   });
 
@@ -196,7 +204,7 @@ describe('createCameraEvents', () => {
 
       await send(camera, createRequest('set', { details }, USER));
 
-      assert.calledOnceWithExactly(camera.switchCamera, details, ['c1']);
+      assert.calledOnceWithExactly(camera.switchCamera, details, ['c1'], SESSION_INFO);
     });
 
     it(`should refuse a parked socket without asking the service ${TestTypes.ORCHESTRATION}`, async () => {
@@ -219,7 +227,7 @@ describe('createCameraEvents', () => {
     it(`should leave field validation to switchCamera when details is an object with bad fields ${TestTypes.ORCHESTRATION}`, async () => {
       await send(camera, createRequest('set', { details: { carNumber: '7a' } }, USER));
 
-      assert.calledOnceWithExactly(camera.switchCamera, { carNumber: '7a' }, ['c1']);
+      assert.calledOnceWithExactly(camera.switchCamera, { carNumber: '7a' }, ['c1'], SESSION_INFO);
     });
 
     it(`should reply with the switch result in details ${TestTypes.ORCHESTRATION}`, async () => {

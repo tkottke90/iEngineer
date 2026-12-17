@@ -16,8 +16,8 @@ describe('currentDashboard', () => {
   });
 
   it(`should build the snapshot from the app's in-memory state ${TestTypes.ORCHESTRATION}`, () => {
-    const { app } = createDashboardApp();
-    app.telemetry.setConnection(true, NOW - 1_000);
+    const { app, context } = createDashboardApp();
+    context.telemetry.setConnection(true, NOW - 1_000);
 
     const d = currentDashboard(app, PLAYER, NOW);
 
@@ -26,25 +26,25 @@ describe('currentDashboard', () => {
   });
 
   it(`should ask the strategy for its snapshot at the same time ${TestTypes.ORCHESTRATION}`, () => {
-    const { app } = createDashboardApp();
+    const { app, context } = createDashboardApp();
 
     currentDashboard(app, PLAYER, NOW);
 
-    assert.calledOnceWithExactly(app.pipeline.strategy.snapshot as never, NOW);
+    assert.calledOnceWithExactly(context.pipeline.strategy.snapshot as never, NOW);
   });
 
   it(`should keep the strategy for a view of the player car ${TestTypes.ORCHESTRATION}`, () => {
-    const { app } = createDashboardApp();
-    (app.pipeline.strategy.snapshot as never as { returns: (v: unknown) => void }).returns(STRATEGY);
-    app.race.setSession({ playerCarIdx: 3 } as SessionState);
+    const { app, context } = createDashboardApp();
+    (context.pipeline.strategy.snapshot as never as { returns: (v: unknown) => void }).returns(STRATEGY);
+    context.race.setSession({ playerCarIdx: 3 } as SessionState);
 
     expect(currentDashboard(app, PLAYER, NOW).strategy).to.equal(STRATEGY);
   });
 
   it(`should drop the strategy for a view of another car ${TestTypes.ORCHESTRATION}`, () => {
-    const { app } = createDashboardApp();
-    (app.pipeline.strategy.snapshot as never as { returns: (v: unknown) => void }).returns(STRATEGY);
-    app.race.setSession({ playerCarIdx: 3 } as SessionState);
+    const { app, context } = createDashboardApp();
+    (context.pipeline.strategy.snapshot as never as { returns: (v: unknown) => void }).returns(STRATEGY);
+    context.race.setSession({ playerCarIdx: 3 } as SessionState);
 
     expect(currentDashboard(app, RIVAL, NOW).strategy).to.equal(null);
   });
@@ -58,7 +58,7 @@ describe('currentDashboard', () => {
       { clientId: 'c1', platform: 'windows', cameraSupported: true, cameraEnabled: true },
       { clientId: 'c2', platform: 'windows', cameraSupported: true, cameraEnabled: true },
     ]);
-    stubbed.sessionMembership.clientsIn.withArgs(5).returns(['c2']);
+    stubbed.sessionMembership.clientsIn.withArgs('77:0', 5).returns(['c2']);
 
     const d = currentDashboard(app, RIVAL, NOW);
 
@@ -97,7 +97,7 @@ describe('setupDashboard', () => {
   it(`should not build a snapshot while no view has a subscriber ${TestTypes.ORCHESTRATION}`, () => {
     fixture.emitChange('lap');
 
-    assert.notCalled(fixture.app.pipeline.strategy.snapshot as never);
+    assert.notCalled(fixture.context.pipeline.strategy.snapshot as never);
   });
 
   it(`should publish dashboard:update to each view's room on a pipeline change ${TestTypes.ORCHESTRATION}`, () => {

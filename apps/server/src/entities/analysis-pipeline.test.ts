@@ -15,10 +15,11 @@ import {
 import type { NamespacedLogger } from '@tkottke90/logger';
 import { TestTypes } from '../../test/helpers/test-types.js';
 import { fakeRedis } from '../../test/helpers/fake-redis.js';
-import { AnalysisPipeline, type AnalysisPipelineDeps, type ChangeReason } from './analysis-pipeline.js';
-import { TelemetryIngest } from './telemetry-ingest.js';
-import { TelemetryStore } from './telemetry-store.js';
-import { RaceState } from './race-state.js';
+import type { AnalysisPipeline, ChangeReason } from './analysis-pipeline.js';
+import { SessionContext, type SessionContextDeps } from './session-context.js';
+import { feedContext, type SessionFeed } from '../../test/helpers/session-feed.js';
+import type { TelemetryStore } from './telemetry-store.js';
+import type { RaceState } from './race-state.js';
 import { RaceEventPublisher } from './race-event-publisher.js';
 import { CheckpointStore, type CarCheckpointEntry } from './checkpoint-store.js';
 import { buildSample } from '../utils/sampler.utils.js';
@@ -63,6 +64,9 @@ const sessionEvent = (o: Record<string, unknown> = {}) =>
 const disconnected = (o: Record<string, unknown> = {}) =>
   JSON.stringify({ status: 'Disconnected', ts: 2, ...o });
 
+/** The context's wire handlers, as the router feeds it. */
+type Fed = Omit<SessionFeed, 'clients'>;
+
 type Kind = PersistRecord['kind'];
 type RecordOf<K extends Kind> = Extract<PersistRecord, { kind: K }>;
 
@@ -79,20 +83,25 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
   let logger: NamespacedLogger;
   let persist: SinonSpy<[PersistRecord], void>;
   let notified: ChangeReason[];
-  let pipeline: AnalysisPipeline;
+  let context: SessionContext;
+  let feed: SessionFeed;
+  /** The session's pipeline, fed wire payloads as the router does. */
+  let pipeline: AnalysisPipeline & Fed;
 
-  function build(store: CheckpointStore = checkpoints, extra: Partial<AnalysisPipelineDeps> = {}): AnalysisPipeline {
-    telemetry = new TelemetryStore();
-    race = new RaceState();
-    const built = new AnalysisPipeline({
-      ingest: new TelemetryIngest(telemetry, logger, () => Date.now()),
-      telemetry,
-      race,
-      events,
-      checkpoints: store,
-      logger,
-      persist,
-      ...extra,
+  function build(
+    store: CheckpointStore = checkpoints,
+    extra: Partial<SessionContextDeps> = {},
+  ): AnalysisPipeline & Fed {
+    // No router in front: the context derives its base from each event, as one session's analysis did.
+    context = new SessionContext({ base: null, events, checkpoints: store, logger, persist, ...extra, now: () => Date.now() });
+    telemetry = context.telemetry;
+    race = context.race;
+    feed = feedContext(context, () => Date.now());
+    const built = Object.assign(context.pipeline, {
+      live: feed.live,
+      session: feed.session,
+      sessionEvent: feed.sessionEvent,
+      connectionEvent: feed.connectionEvent,
     });
     built.onChange((reason) => notified.push(reason));
     return built;
@@ -286,8 +295,9 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
 
       // The server dies and a new process starts on the same Redis.
       persist.resetHistory();
-      const restarted = build(new CheckpointStore(redis));
-      await restarted.recover();
+      const saved = new CheckpointStore(redis);
+      const restarted = build(saved);
+      await context.restore((await saved.loadIdentities())[0]);
       expect(restarted.tracker.currentKey).to.equal('4242:2');
 
       // The consumer replays the latest session event and live frame.
@@ -302,12 +312,6 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       expect(of('stint')).to.have.length(0);
       expect(race.getSnapshot().field[0]).to.include({ stintNo: 1, driverId: 'name:Jane' });
       expect(race.getSnapshot().session?.sessionId).to.equal('4242:2');
-    });
-
-    it(`should start clean when there is nothing to recover ${TestTypes.ORCHESTRATION}`, async () => {
-      await pipeline.recover();
-
-      expect(pipeline.tracker.currentKey).to.equal(null);
     });
 
     it(`should notify camera only when the car on camera changes ${TestTypes.ORCHESTRATION}`, async () => {
@@ -417,8 +421,8 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
         await pipeline.live(frame('B', 2, { Speed: 99 }));
 
         expect(telemetry.live?.speed).to.equal(10);
-        expect(telemetry.clients.get('A')?.live?.speed).to.equal(10);
-        expect(telemetry.clients.get('B')?.live?.speed).to.equal(99);
+        expect(feed.clients.get('A')?.live?.speed).to.equal(10);
+        expect(feed.clients.get('B')?.live?.speed).to.equal(99);
       });
 
       it(`should ignore another client's inactive and disconnect events ${TestTypes.ORCHESTRATION}`, async () => {
@@ -429,7 +433,7 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
 
         expect(telemetry.sessionKey).to.equal('4242:0');
         expect(telemetry.iracingConnected).to.equal(true);
-        expect(telemetry.clients.get('B')?.iracingConnected).to.equal(false);
+        expect(feed.clients.get('B')?.iracingConnected).to.equal(false);
       });
 
       it(`should hand over to another client once the accepted one has been silent for 5 s ${TestTypes.ORCHESTRATION}`, async () => {
@@ -451,7 +455,7 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
         await pipeline.live(wire({ _ts: 1, SessionTime: 1, SessionNum: 0, Speed: 7 }));
 
         expect(telemetry.live?.speed).to.equal(7);
-        expect(telemetry.clients.has('legacy')).to.equal(true);
+        expect(feed.clients.clients.has('legacy')).to.equal(true);
       });
     });
   });
@@ -560,12 +564,12 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
     });
 
     it(`should clear the identity checkpoint and expire the car checkpoint when iRacing disconnects ${TestTypes.ORCHESTRATION}`, async () => {
-      expect(redis.kv.has('hub:session-identity')).to.equal(true);
+      expect(redis.hashes.get('hub:session-identities')).to.have.property('4242');
 
       await pipeline.connectionEvent(disconnected());
       await Promise.resolve();
 
-      expect(redis.kv.has('hub:session-identity')).to.equal(false);
+      expect(redis.hashes.get('hub:session-identities') ?? {}).to.not.have.property('4242');
       expect(redis.ttl.get('hub:car-state:4242:0')).to.equal(86_400);
     });
 
@@ -676,15 +680,16 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
     it(`should save the new session's identity checkpoint ${TestTypes.ORCHESTRATION}`, async () => {
       await pipeline.sessionEvent(sessionEvent());
 
-      expect(JSON.parse(redis.kv.get('hub:session-identity'))).to.deep.equal({
+      expect(JSON.parse(redis.hashes.get('hub:session-identities')!['4242'])).to.deep.equal({
         base: '4242',
         sessionNum: 0,
         key: '4242:0',
+        clientId: 'legacy',
         savedAt: NOW,
       });
     });
 
-    it(`should tell the membership a session opened, after its key is set, with the accepted client ${TestTypes.ORCHESTRATION}`, async () => {
+    it(`should tell the membership a session opened, after its key is set ${TestTypes.ORCHESTRATION}`, async () => {
       const membership = { onSessionStarted: stub().resolves(), onSessionEnded: stub().resolves(), onOccupancy: stub().resolves() };
       pipeline = build(checkpoints, { membership });
       let keyAtStart: string | null = 'unset';
@@ -746,6 +751,16 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       assert.calledWith(logger.warn as never, 'A session transition listener failed');
     });
 
+    it(`should stop hearing fuel settings once disposed ${TestTypes.ORCHESTRATION}`, () => {
+      const stopListening = stub();
+      const fuelSettings = { get: stub(), load: stub().resolves(null), onChange: stub().returns(stopListening) };
+      const disposable = build(checkpoints, { fuelSettings });
+
+      disposable.dispose();
+
+      assert.calledOnce(stopListening);
+    });
+
     it(`should set the tank capacity from an active event ${TestTypes.ORCHESTRATION}`, async () => {
       await pipeline.sessionEvent(sessionEvent({ fuel_max_ltr: 55, max_fuel_pct: 1 }));
 
@@ -755,7 +770,7 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
 
   describe('#recover', () => {
     let store: SinonStubbedInstance<CheckpointStore>;
-    const identity = { base: '4242', sessionNum: 2, key: '4242:2', savedAt: NOW };
+    const identity = { base: '4242', sessionNum: 2, key: '4242:2', clientId: 'rig-1', savedAt: NOW };
 
     beforeEach(() => {
       store = createStubInstance(CheckpointStore);
@@ -763,10 +778,8 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       pipeline = build(store);
     });
 
-    it(`should restore the session identity from the checkpoint store ${TestTypes.ORCHESTRATION}`, async () => {
-      store.loadIdentity.resolves(identity);
-
-      await pipeline.recover();
+    it(`should restore the session identity from its checkpoint ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.restore(identity);
 
       expect(pipeline.tracker.identity()).to.deep.equal({
         base: '4242',
@@ -780,12 +793,11 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       const cars = new Map<number, CarCheckpointEntry>([
         [0, { occupant: null, exit: null, stint: null, lastStintNo: 3, onPit: false }],
       ]);
-      store.loadIdentity.resolves(identity);
       store.loadCars.resolves(cars);
       const start = spy(pipeline.cars, 'start');
       const restoreCars = spy(pipeline.cars, 'restore');
 
-      await pipeline.recover();
+      await pipeline.restore(identity);
 
       assert.calledOnceWithExactly(store.loadCars, '4242:2');
       assert.calledOnceWithExactly(start, '4242:2');
@@ -793,29 +805,16 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       assert.callOrder(start, restoreCars);
     });
 
-    it(`should load no car state when there is no identity ${TestTypes.ORCHESTRATION}`, async () => {
-      store.loadIdentity.resolves(null);
+    it(`should give the session its restored key ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.restore(identity);
 
-      await pipeline.recover();
-
-      assert.notCalled(store.loadCars);
-      expect(pipeline.tracker.currentKey).to.equal(null);
-    });
-
-    it(`should start clean without throwing when loading the identity fails ${TestTypes.ORCHESTRATION}`, async () => {
-      store.loadIdentity.rejects(new Error('redis down'));
-
-      await pipeline.recover();
-
-      expect(pipeline.tracker.currentKey).to.equal(null);
-      expect(pipeline.strategy.snapshot().sessionKey).to.equal(null);
+      expect(telemetry.sessionKey).to.equal('4242:2');
     });
 
     it(`should resolve without throwing when loading the car state fails ${TestTypes.ORCHESTRATION}`, async () => {
-      store.loadIdentity.resolves(identity);
       store.loadCars.rejects(new Error('redis down'));
 
-      const error = await pipeline.recover().then(
+      const error = await pipeline.restore(identity).then(
         () => null,
         (err: unknown) => err,
       );

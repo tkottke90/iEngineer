@@ -38,12 +38,15 @@ export interface ServedOverlay {
   styleHref: string | null;
   file(path: string): ServedFile | undefined;
   styleFile(path: string): ServedFile | undefined;
+  /** Whose live session the overlay shows: the URL key's holder, or the previewing user (null: sample data). */
+  userId: number | null;
 }
 
 export interface OverlayRouterDeps {
   store: () => OverlayStore | undefined;
   renderer: OverlayRenderer;
-  feed: () => OverlayDataFeed | undefined;
+  /** The live data for a user: their own live session's feed, or null (sample data). */
+  feedFor: (userId: number | null) => Promise<OverlayDataFeed | null>;
   /** Editor preview sessions. */
   previews: PreviewStore;
   /** The metrics offered to overlays, for sample data. */
@@ -98,7 +101,12 @@ export function bundleRev(b: OverlayBundle, style?: StyleBundle): string {
 }
 
 /** An overlay at its keyed URL: everything it loads, its style's files included, sits under that URL. */
-export function servedFromBundle(b: OverlayBundle, key: string, style?: StyleBundle): ServedOverlay {
+export function servedFromBundle(
+  b: OverlayBundle,
+  key: string,
+  style?: StyleBundle,
+  userId: number | null = null
+): ServedOverlay {
   const base = `/o/${b.meta.path}/${key}/`;
   return {
     base,
@@ -108,7 +116,8 @@ export function servedFromBundle(b: OverlayBundle, key: string, style?: StyleBun
     source: sourceFrom(b.files.values()),
     styleHref: style ? `${base}_style/style.css?v=${styleRev(style)}` : null,
     file: (path) => b.files.get(path),
-    styleFile: (path) => style?.files.get(path)
+    styleFile: (path) => style?.files.get(path),
+    userId
   };
 }
 
@@ -147,25 +156,21 @@ export const PUBLIC_ID_RE = /^[0-9a-f]{16}$/;
 export const KEY_RE = /^[A-Za-z0-9_-]{22}$/;
 
 /**
- * The data feed for the polling runtime (and the editor's reference panels). 204 = unchanged since `since`;
- * `?source=sample` reads sample data.
+ * The data feed for the polling runtime (and the editor's reference panels): the user's live session, or sample data
+ * when they have none (Docs/Specs/concurrent-sessions.md §3). 204 = unchanged since `since`; `?source=sample` reads
+ * sample data.
  */
 export function serveData(
   req: Request,
   res: Response,
-  feed: OverlayDataFeed | undefined,
+  feed: OverlayDataFeed | null,
   exposedMetrics: () => readonly ExposedMetric[]
 ): void {
   res.set('Cache-Control', 'no-store');
   const sinceRaw = req.query.since;
   const since = typeof sinceRaw === 'string' && /^\d+$/.test(sinceRaw) ? Number(sinceRaw) : null;
-  let out;
-  if (req.query.source === 'sample') {
-    out = readSample(since, Date.now(), exposedMetrics());
-  } else {
-    if (!feed) return void res.status(503).json({ error: 'pipeline not started' });
-    out = feed.read(since);
-  }
+  const out =
+    req.query.source === 'sample' || !feed ? readSample(since, Date.now(), exposedMetrics()) : feed.read(since);
   if (out.body === null) return void res.status(204).end();
   res.status(200).type('application/json; charset=utf-8').send(out.body);
 }
@@ -253,8 +258,9 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
     const served = resolvePreview(req, res);
     if (served) precompiled(res, served);
   });
-  router.get('/_preview/:id/_data', (req, res) => {
-    if (resolvePreview(req, res)) serveData(req, res, deps.feed(), deps.exposedMetrics);
+  router.get('/_preview/:id/_data', async (req, res) => {
+    const served = resolvePreview(req, res);
+    if (served) serveData(req, res, await deps.feedFor(served.userId), deps.exposedMetrics);
   });
   // Before the catch-all below; overlay paths never start with `_`.
   router.get('/_preview/:id/_style/*path', (req, res) => {
@@ -292,17 +298,17 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
         style: bundle.meta.stylePath
       });
     }
-    return servedFromBundle(bundle, key, style);
+    return servedFromBundle(bundle, key, style, store.keyHolder(key));
   };
 
   // `?source=sample` renders and polls sample data (previews, and checking an overlay in OBS without a session).
   const renderOverlayPage = async (req: Request, res: Response, served: ServedOverlay) => {
     const sample = req.query.source === 'sample';
-    const context: OverlayContext | undefined = sample
-      ? sampleContext(Math.floor(Date.now() / 1000), Date.now(), deps.exposedMetrics())
-      : deps.feed()?.current().context;
+    const feed = sample ? null : await deps.feedFor(served.userId);
+    // No live session for the user: the overlay shows sample data until they have one.
+    const context: OverlayContext =
+      feed?.current().context ?? sampleContext(Math.floor(Date.now() / 1000), Date.now(), deps.exposedMetrics());
     res.set('Cache-Control', 'no-store');
-    if (!context) return html(res, 503, errorPage('Server is starting', 'The telemetry pipeline is not running yet.'));
     try {
       const page = await deps.renderer.render(served.source, context, {
         styleHref: served.styleHref,
@@ -359,8 +365,9 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
     if (served) res.set('Cache-Control', 'no-store').json({ rev: served.rev });
   });
 
-  router.get('/:owner/:slug/:key/_data', (req, res) => {
-    if (resolve(req, res)) serveData(req, res, deps.feed(), deps.exposedMetrics);
+  router.get('/:owner/:slug/:key/_data', async (req, res) => {
+    const served = resolve(req, res);
+    if (served) serveData(req, res, await deps.feedFor(served.userId), deps.exposedMetrics);
   });
 
   // The attached style's files. Before the catch-all; overlay paths never start with `_`.

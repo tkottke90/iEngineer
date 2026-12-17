@@ -418,7 +418,14 @@ describe('OverlayStore (PostgreSQL)', function () {
       new OverlayService(
         DATABASE_URL!,
         silent,
-        { inputs: () => ({}) as never, sessionKey: () => null, occupant: () => null, staticRoots: [] },
+        {
+          inputsFor: () => null,
+          liveKeys: () => [],
+          playerCar: () => null,
+          occupant: () => null,
+          viewOf: async () => null,
+          staticRoots: [],
+        },
         () =>
           ({
             on() {},

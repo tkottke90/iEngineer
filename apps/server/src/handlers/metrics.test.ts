@@ -10,6 +10,8 @@ import { createMetricsRouter } from './metrics.js';
 const ROW = { id: 5, name: 'Stint pace', definition: { shape: 'value' } } as unknown as MetricRow;
 
 let carsFor: SinonStub;
+/** The caller's live session, from the membership. */
+let liveViewOf: SinonStub;
 
 /** Runs a request through the router with `metrics` as the service and Jane's bindings from `carsFor`. */
 const call = (
@@ -18,7 +20,8 @@ const call = (
   method: string,
   url: string,
   init: { query?: Record<string, string>; body?: unknown } = {},
-): Promise<RouterResult> => callRouter(router, { metrics, ...accessApp(carsFor) }, method, url, init);
+): Promise<RouterResult> =>
+  callRouter(router, { metrics, ...accessApp(carsFor), sessionMembership: { liveViewOf } }, method, url, init);
 
 const pass = asUser(JANE);
 
@@ -27,6 +30,7 @@ describe('createMetricsRouter', () => {
   let router: RequestHandler;
 
   beforeEach(() => {
+    liveViewOf = stub().resolves({ sessionKey: '77:0', carIdx: 3 });
     carsFor = stub().resolves([3]);
     metrics = {
       list: stub().resolves([ROW]),
@@ -38,7 +42,6 @@ describe('createMetricsRouter', () => {
       sessions: stub().resolves([]),
       targets: stub().resolves({ cars: [], drivers: [] }),
       evaluate: stub().resolves({ value: 91.5, samples: 3, partial: false, status: 'ok' }),
-      liveSessionKey: stub().returns('77:0'),
       drivingTime: stub().resolves([{ driverId: 'a', driverName: 'A', seconds: 600, stints: 1, laps: 5 }]),
     };
     router = createMetricsRouter({ requireUser: pass }) as unknown as RequestHandler;
@@ -76,6 +79,7 @@ describe('createMetricsRouter', () => {
 
     it(`should give no live key to a caller not bound to the live session ${TestTypes.ORCHESTRATION}`, async () => {
       carsFor.resolves(null);
+      liveViewOf.resolves(null);
 
       const result = await call(router, metrics, 'GET', '/sessions');
 
@@ -115,6 +119,7 @@ describe('createMetricsRouter', () => {
 
     it(`should answer 404 for a session the caller is not bound to ${TestTypes.ORCHESTRATION}`, async () => {
       carsFor.resolves(null);
+      liveViewOf.resolves(null);
 
       const result = await call(router, metrics, 'GET', '/sessions/77%3A0/targets');
 
@@ -140,6 +145,7 @@ describe('createMetricsRouter', () => {
 
     it(`should answer 404 for a session the caller is not bound to ${TestTypes.ORCHESTRATION}`, async () => {
       carsFor.resolves(null);
+      liveViewOf.resolves(null);
 
       const result = await call(router, metrics, 'GET', '/sessions/77%3A0/cars/5/drivers');
 
@@ -208,6 +214,7 @@ describe('createMetricsRouter', () => {
 
     it(`should default to the caller's newest session when they are not bound to the live one ${TestTypes.ORCHESTRATION}`, async () => {
       carsFor.callsFake(async (_user: number, key: string) => (key === '12:0' ? [3] : null));
+      liveViewOf.resolves(null);
       metrics.sessions.resolves([{ sessionKey: '12:0' }]);
 
       const result = await call(router, metrics, 'GET', '/5/evaluate');
@@ -217,7 +224,7 @@ describe('createMetricsRouter', () => {
     });
 
     it(`should answer 400 when there is no session and none is live ${TestTypes.ORCHESTRATION}`, async () => {
-      metrics.liveSessionKey.returns(null);
+      liveViewOf.resolves(null);
       metrics.sessions.resolves([]);
 
       const result = await call(router, metrics, 'GET', '/5/evaluate');

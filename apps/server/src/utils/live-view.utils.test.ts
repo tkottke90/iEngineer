@@ -118,10 +118,11 @@ describe('raceView', () => {
 
 describe('dashboardView', () => {
   function inputs(): DashboardInputs {
-    const { app } = createDashboardApp();
+    const { app, context } = createDashboardApp();
     return {
       now: 1_000,
-      telemetry: app.telemetry,
+      telemetry: context.telemetry,
+      clients: app.sessions.clients,
       race: race(),
       strategy: { fuel: {} } as never,
       presences: [],

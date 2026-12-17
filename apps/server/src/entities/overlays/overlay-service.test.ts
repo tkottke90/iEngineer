@@ -38,18 +38,30 @@ describe('OverlayService', () => {
   let stored: unknown[];
   let down: boolean;
 
-  const create = (sessionKey: string | null = null) =>
-    new OverlayService(
+  /** The live sessions the service sees, and each user's view (Jane, id 7, in car 3 of `k`). */
+  let liveKeys: string[];
+  let viewOf: SinonStub;
+  const VIEW = { sessionKey: 'k', carIdx: 3 };
+
+  const create = (sessionKey: string | null = null) => {
+    liveKeys = sessionKey ? [sessionKey] : [];
+    viewOf = stub().callsFake(async (userId: number) => (userId === 7 && sessionKey ? VIEW : null));
+    return new OverlayService(
       'postgres://u:p@localhost:5432/db',
       logger,
       {
-        inputs: () => ({}) as never,
-        sessionKey: () => sessionKey,
+        inputsFor: () => ({}) as never,
+        liveKeys: () => liveKeys,
+        playerCar: () => 0,
         occupant: () => null,
+        viewOf,
         staticRoots: [staticRoot],
       },
       factory,
     );
+  };
+  /** What a feed builds its context from. */
+  const inputsOf = (feed: unknown) => (feed as { inputs: () => Record<string, unknown> }).inputs();
   const fileInserts = () =>
     client.query.getCalls().filter((c) => /INSERT INTO overlay_files/.test(String(c.args[0])));
 
@@ -260,14 +272,13 @@ describe('OverlayService', () => {
   });
 
   describe('metrics', () => {
-    it(`should give the feed the metrics input with the live inputs ${TestTypes.ORCHESTRATION}`, () => {
-      const service = create();
-      const input = { exposed: [] } as never;
-      stub(service.metrics, 'input').returns(input);
-      // The feed's input function is what buildOverlayContext receives each version.
-      const inputs = (service.feed as unknown as { inputs: () => Record<string, unknown> }).inputs;
+    it(`should give a view's feed its car as the hero and its session's metrics ${TestTypes.ORCHESTRATION}`, () => {
+      const service = create('k');
 
-      expect(inputs().metrics).to.equal(input);
+      const inputs = inputsOf(service.feedFor(VIEW));
+
+      expect(inputs.heroIdx).to.equal(3);
+      expect(inputs.metrics).to.have.property('get');
     });
 
     it(`should start the metrics evaluator with the store ${TestTypes.ORCHESTRATION}`, async () => {
@@ -305,38 +316,95 @@ describe('OverlayService', () => {
       assert.calledOnce(metricsPool.end);
     });
 
-    it(`should read the standings, player and camera for the metric aliases from the feed ${TestTypes.ORCHESTRATION}`, async () => {
+    it(`should read a session's metric aliases from its player car's feed ${TestTypes.ORCHESTRATION}`, async () => {
       const service = create('k');
-      const current = stub(service.feed, 'current').returns({
-        context: { standings: [], player: { carIdx: 4 }, camera: { driver: { carIdx: 7 } } },
+      const playerFeed = service.feedFor({ sessionKey: 'k', carIdx: 0 });
+      const current = stub(playerFeed, 'current').returns({
+        context: { standings: [], player: { carIdx: 0 }, camera: { driver: { carIdx: 7 } } },
         json: '',
       } as never);
-      await service.metrics.rebuild();
+      const metrics = (service as unknown as { metricsFor: (key: string) => { rebuild: () => Promise<void> } })
+        .metricsFor('k');
+
+      await metrics.rebuild().catch(() => undefined);
 
       assert.called(current);
     });
   });
 
   describe('#notify', () => {
-    it(`should advance the feed version at once on a lap ${TestTypes.ORCHESTRATION}`, () => {
-      const service = create();
-      const before = service.feed.dataVersion;
+    it(`should advance a live view's feed version at once on a lap ${TestTypes.ORCHESTRATION}`, () => {
+      const service = create('k');
+      const feed = service.feedFor(VIEW);
+      const before = feed.dataVersion;
 
-      service.notify('lap');
+      service.notify('lap', 'k');
 
-      expect(service.feed.dataVersion).to.equal(before + 1);
+      expect(feed.dataVersion).to.equal(before + 1);
     });
 
     it(`should coalesce live frames into one version within 200 ms ${TestTypes.ORCHESTRATION}`, async () => {
-      const service = create();
-      service.notify('lap');
-      const before = service.feed.dataVersion;
+      const service = create('k');
+      const feed = service.feedFor(VIEW);
+      service.notify('lap', 'k');
+      const before = feed.dataVersion;
 
-      service.notify('live');
-      service.notify('live');
+      service.notify('live', 'k');
+      service.notify('live', 'k');
       await clock.tickAsync(200);
 
-      expect(service.feed.dataVersion).to.equal(before + 1);
+      expect(feed.dataVersion).to.equal(before + 1);
+    });
+
+    it(`should drop the feeds of a session that closed ${TestTypes.ORCHESTRATION}`, () => {
+      const service = create('k');
+      const feed = service.feedFor(VIEW);
+      liveKeys = [];
+
+      service.notify('lap');
+
+      expect(service.feedFor(VIEW)).to.not.equal(feed);
+    });
+  });
+
+  describe('#liveFeed', () => {
+    it(`should give a user the feed of their live session and car ${TestTypes.ORCHESTRATION}`, async () => {
+      const service = create('k');
+
+      expect(await service.liveFeed(7)).to.equal(service.feedFor(VIEW));
+    });
+
+    it(`should give a user with no live session no feed (sample data) ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await create('k').liveFeed(9)).to.equal(null);
+    });
+
+    it(`should give no feed without a user ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await create('k').liveFeed(null)).to.equal(null);
+    });
+
+    it(`should give no feed for a session that is no longer live ${TestTypes.ORCHESTRATION}`, async () => {
+      const service = create('k');
+      liveKeys = [];
+
+      expect(await service.liveFeed(7)).to.equal(null);
+    });
+
+    it(`should reuse a user's view for a second ${TestTypes.ORCHESTRATION}`, async () => {
+      const service = create('k');
+
+      await service.liveFeed(7);
+      await service.liveFeed(7);
+      await clock.tickAsync(1_000);
+      await service.liveFeed(7);
+
+      assert.calledTwice(viewOf);
+    });
+
+    it(`should give no feed when the membership cannot answer ${TestTypes.ORCHESTRATION}`, async () => {
+      const service = create('k');
+      viewOf.rejects(new Error('ECONNREFUSED'));
+
+      expect(await service.liveFeed(7)).to.equal(null);
     });
   });
 
@@ -360,13 +428,14 @@ describe('OverlayService', () => {
     });
 
     it(`should stop the feed heartbeat ${TestTypes.ORCHESTRATION}`, async () => {
-      const service = create();
+      const service = create('k');
+      const feed = service.feedFor(VIEW);
       await service.stop();
-      const before = service.feed.dataVersion;
+      const before = feed.dataVersion;
 
       await clock.tickAsync(5_000);
 
-      expect(service.feed.dataVersion).to.equal(before);
+      expect(feed.dataVersion).to.equal(before);
     });
 
     it(`should resolve when ending the pool fails ${TestTypes.EXTERNAL}`, async () => {

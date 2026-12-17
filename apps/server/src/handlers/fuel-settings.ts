@@ -3,6 +3,7 @@ import type { FuelSettingsDTO } from '@iracing-engineer/types';
 import { z } from 'zod';
 import { ZodBodyValidator } from '../middleware/validation.js';
 import { FuelSettingsError } from '../entities/fuel-settings.js';
+import type { Viewer } from '../entities/session-access.js';
 
 export interface FuelSettingsRouterDeps {
   requireUser: RequestHandler;
@@ -11,15 +12,20 @@ export interface FuelSettingsRouterDeps {
 const Litres = z.number().positive().nullable();
 export const FuelSettingsBodySchema = z.object({ fuelPerLap: Litres, stopFill: Litres });
 
-/** The current session's car and track, from the latest session info. */
-function current(req: Request): { carName: string; trackName: string } {
-  const info = req.app.telemetry.sessionInfo;
+/**
+ * The caller's live session (Docs/Specs/concurrent-sessions.md §3): its car, track and tank, from its latest session
+ * info and strategy.
+ */
+async function current(req: Request): Promise<{ carName: string; trackName: string; tank: number | null }> {
+  const view = await req.app.sessionMembership.liveViewOf((req.user as Viewer).id).catch(() => null);
+  const context = view ? req.app.sessions.get(view.sessionKey) : null;
+  const info = context?.telemetry.sessionInfo;
   const carName = info?.player_car_name;
   const trackName = info?.track_name;
-  if (!carName || !trackName) {
+  if (!context || !carName || !trackName) {
     throw new FuelSettingsError('no_session', 'No session: fuel settings are kept per car and track');
   }
-  return { carName, trackName };
+  return { carName, trackName, tank: context.pipeline.strategy.snapshot().fuel.tankCapacity };
 }
 
 /**
@@ -31,16 +37,15 @@ export function createFuelSettingsRouter({ requireUser }: FuelSettingsRouterDeps
   router.use(requireUser);
 
   router.get('/current', async (req, res) => {
-    const { carName, trackName } = current(req);
+    const { carName, trackName } = await current(req);
     const settings = await req.app.fuelSettings.load(carName, trackName);
     const body: FuelSettingsDTO = { carName, trackName, fuelPerLap: null, stopFill: null, ...settings };
     res.json(body);
   });
 
   router.put('/current', ZodBodyValidator(FuelSettingsBodySchema), async (req, res) => {
-    const { carName, trackName } = current(req);
+    const { carName, trackName, tank } = await current(req);
     const values = req.body as z.infer<typeof FuelSettingsBodySchema>;
-    const tank = req.app.pipeline.strategy.snapshot().fuel.tankCapacity;
     if (tank !== null) {
       for (const [field, value] of Object.entries(values)) {
         if (value !== null && value > tank) {

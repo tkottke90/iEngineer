@@ -36,8 +36,6 @@ export class MetricsService {
   constructor(
     connectionString: string,
     private readonly logger: NamespacedLogger,
-    /** The session the server is receiving right now, if any. */
-    readonly liveSessionKey: () => string | null,
     factory: PoolFactory = (config) => new pg.Pool(config)
   ) {
     this.pool = factory({

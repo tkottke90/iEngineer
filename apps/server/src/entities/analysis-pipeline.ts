@@ -1,14 +1,17 @@
 import type {
   CarPitStopRecord,
+  ConnectionEvent,
   LapRecord,
+  LiveFrame,
   PitStopRecord,
-  SessionEvent
+  SessionEvent,
+  SessionFrame
 } from '@iracing-engineer/types';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import { SessionTracker, type SessionTransition } from './session-tracker.js';
 import { StrategyEngine } from './strategy-engine.js';
 import { CarTracker } from './car-tracker.js';
-import type { CheckpointStore } from './checkpoint-store.js';
+import type { CheckpointStore, SessionIdentity } from './checkpoint-store.js';
 import { SessionProcessor } from './session-processor.js';
 import { SessionEventProcessor } from './session-event-processor.js';
 import { LiveProcessor } from './live-processor.js';
@@ -17,9 +20,7 @@ import { TireModelEngine } from './tire-model.js';
 import { GapModelEngine } from './gap-model.js';
 import type { RaceState } from './race-state.js';
 import type { RaceEventPublisher } from './race-event-publisher.js';
-import type { TelemetryIngest } from './telemetry-ingest.js';
 import type { TelemetryStore } from './telemetry-store.js';
-import type { StreamHandlers } from './stream-consumer.js';
 import type { PersistRecord } from '../types/persist-records.js';
 import type { SessionMembership } from './session-membership.js';
 import type { FuelSettingsStore } from './fuel-settings.js';
@@ -38,9 +39,15 @@ export type ChangeReason =
 export type ChangeListener = (reason: ChangeReason) => void;
 
 export interface AnalysisPipelineDeps {
-  /** Decode, validation and the one-client-at-a-time rule; analysis runs on what it accepts. */
-  ingest: TelemetryIngest;
+  /**
+   * The session's store, written by its `SessionContext` before each handler runs: the pipeline reads receive times and
+   * the session info there.
+   */
   telemetry: TelemetryStore;
+  /** The client that drives the session, for its recovery checkpoint (`SessionContext`). */
+  drivingClient: () => string | null;
+  /** The session base its context serves; null derives it from each event. */
+  base?: string | null;
   race: RaceState;
   events: RaceEventPublisher;
   checkpoints: CheckpointStore;
@@ -57,15 +64,15 @@ export interface AnalysisPipelineDeps {
 }
 
 /**
- * Routes each stream's entries through decode → session identity → analysis and the race-state processors. Stream
- * inputs stay separate: live frames drive lap boundaries and pit state, session frames drive fuel and the field.
- * Nothing here awaits PostgreSQL; persistence is fire-and-forget.
+ * One session's analysis: session identity, then analysis and the race-state processors. Stream inputs stay separate:
+ * live frames drive lap boundaries and pit state, session frames drive fuel and the field. Nothing here awaits
+ * PostgreSQL; persistence is fire-and-forget.
  *
- * A port of the hub's `HubPipeline` (`pipeline/hub-pipeline.ts`). Decoding and client acceptance moved into
- * `TelemetryIngest`, which runs first; the store and race state are injected instead of `globalThis` modules.
+ * A port of the hub's `HubPipeline` (`pipeline/hub-pipeline.ts`). Decoding and choosing the driving client happen
+ * before it (`SessionRouter`, `SessionContext`); the store and race state are its session's, injected.
  */
-export class AnalysisPipeline implements StreamHandlers {
-  readonly tracker = new SessionTracker();
+export class AnalysisPipeline {
+  readonly tracker: SessionTracker;
   readonly fuelModel = new FuelModelEngine();
   readonly tireModel = new TireModelEngine();
   readonly gapModel = new GapModelEngine();
@@ -86,8 +93,13 @@ export class AnalysisPipeline implements StreamHandlers {
   private pendingHeroStops: Array<{ due: number; record: CarPitStopRecord }> = [];
   /** The car and track whose fuel setting the strategy has, `car\0track`. */
   private fuelSettingsKey: string | null = null;
+  private readonly stopFuelSettings: (() => void) | undefined;
+
+  /** The base of the identity checkpoint last saved, cleared when its session ends. */
+  private identityBase: string | null = null;
 
   constructor(private readonly deps: AnalysisPipelineDeps) {
+    this.tracker = new SessionTracker(deps.base ?? null);
     this.strategy = new StrategyEngine(
       { fuelModel: this.fuelModel, safetyMarginLaps: deps.safetyMarginLaps },
       { onLap: (lap) => this.onLap(lap), onPitStop: (stop) => this.onPitStop(stop) }
@@ -113,9 +125,16 @@ export class AnalysisPipeline implements StreamHandlers {
       deps.race
     );
     // A saved setting for the session's car and track reaches the strategy at once.
-    deps.fuelSettings?.onChange((car, track, settings) => {
+    this.stopFuelSettings = deps.fuelSettings?.onChange((car, track, settings) => {
       if (this.fuelSettingsKey === `${car}\u0000${track}`) this.strategy.setFuelSettings(settings);
     });
+  }
+
+  /** Stops listening to shared services; the session's context is closing. */
+  dispose(): void {
+    this.stopFuelSettings?.();
+    this.listeners.clear();
+    this.transitionListeners.clear();
   }
 
   /** Subscribe to changes; returns an unsubscribe function. */
@@ -133,18 +152,12 @@ export class AnalysisPipeline implements StreamHandlers {
     return () => this.transitionListeners.delete(listener);
   }
 
-  /** Told when another client becomes the accepted one, so the player car may have changed. Returns the remover. */
-  onAcceptedChange(listener: () => void): () => void {
-    return this.deps.ingest.onAcceptedChange(listener);
-  }
-
   private notify(reason: ChangeReason): void {
     this.listeners.forEach((listener) => listener(reason));
   }
 
-  live = async (payload: string): Promise<void> => {
-    const frame = this.deps.ingest.live(payload);
-    if (!frame) return;
+  /** A live frame from the driving client, already in the store. */
+  async onLive(frame: LiveFrame): Promise<void> {
     const store = this.deps.telemetry;
     const receivedAt = store.liveReceivedAt ?? Date.now();
 
@@ -154,7 +167,7 @@ export class AnalysisPipeline implements StreamHandlers {
     this.cars.onLive(frame, receivedAt);
     this.notify('live');
     this.noteCamera(frame.camCarIdx);
-  };
+  }
 
   /** Pushes `camera` when the car on camera changes (not on the first frame). */
   private noteCamera(camCarIdx: number | null | undefined): void {
@@ -164,9 +177,8 @@ export class AnalysisPipeline implements StreamHandlers {
     if (changed) this.notify('camera');
   }
 
-  session = async (payload: string): Promise<void> => {
-    const frame = this.deps.ingest.session(payload);
-    if (!frame) return;
+  /** A session frame from the driving client, already in the store. */
+  async onSession(frame: SessionFrame): Promise<void> {
     const t = this.deps.telemetry;
     const receivedAt = t.sessionReceivedAt ?? Date.now();
 
@@ -178,12 +190,10 @@ export class AnalysisPipeline implements StreamHandlers {
     this.checkpointCars(receivedAt);
     this.flushHeroStops(receivedAt);
     this.notify('session');
-  };
+  }
 
-  sessionEvent = async (payload: string): Promise<void> => {
-    const event = this.deps.ingest.sessionEvent(payload);
-    if (!event) return;
-
+  /** A session event from the driving client, already in the store. */
+  async onSessionEvent(event: SessionEvent): Promise<void> {
     this.applyTransition(this.tracker.onSessionEvent(event), event);
     const key = this.tracker.currentKey;
     this.deps.telemetry.setSessionKey(key);
@@ -195,28 +205,27 @@ export class AnalysisPipeline implements StreamHandlers {
     }
     await this.sessionEventProcessor.apply(event, key);
     this.notify('session_event');
-  };
+  }
 
-  connectionEvent = async (payload: string): Promise<void> => {
-    const event = this.deps.ingest.connectionEvent(payload);
-    if (!event) return;
-
+  /** A connection event from the driving client, already in the store. */
+  async onConnection(event: ConnectionEvent): Promise<void> {
     if (event.status !== 'Connected') {
       this.applyTransition(this.tracker.onDisconnect(), null);
       this.deps.telemetry.setSessionKey(null);
     }
     this.notify('connection');
-  };
+  }
 
   /**
-   * Carry on the session this server was in before it restarted. Call once, before the stream consumers start: they
-   * then replay the latest session event and live frames into the restored session instead of opening a new one.
+   * Carry on a session this server was in before it restarted (its checkpoint). Call before the stream consumers
+   * start: they then replay the latest session event and live frames into the restored session instead of opening a
+   * new one.
    */
-  async recover(): Promise<void> {
+  async restore(id: SessionIdentity): Promise<void> {
     try {
-      const id = await this.checkpoints.loadIdentity();
-      if (!id) return;
       this.tracker.restore(id);
+      this.identityBase = id.base;
+      this.deps.telemetry.setSessionKey(id.key);
       this.strategy.startSession(id.key);
       this.cars.start(id.key);
       this.cars.restore(await this.checkpoints.loadCars(id.key));
@@ -224,6 +233,12 @@ export class AnalysisPipeline implements StreamHandlers {
     } catch (err) {
       this.deps.logger.warn('Session recovery failed; starting clean', { error: String(err) });
     }
+  }
+
+  /** Ends the session as a disconnect would: its client went quiet, or its context is closing. */
+  end(): void {
+    this.applyTransition(this.tracker.onDisconnect(), null);
+    this.deps.telemetry.setSessionKey(null);
   }
 
   /** Rewrite the car checkpoint when something changed, at most every 5 s. */
@@ -245,8 +260,9 @@ export class AnalysisPipeline implements StreamHandlers {
       this.deps.persist?.({ kind: 'session_end', sessionKey: t.ended, endedAt: Date.now() });
       this.cars.end();
       this.flushHeroStops(Infinity);
-      this.checkpoints
-        .clearIdentity()
+      const base = this.identityBase;
+      this.identityBase = null;
+      (base ? this.checkpoints.clearIdentity(base) : Promise.resolve())
         .then(() => this.checkpoints.expireCars(t.ended!))
         .catch((err) => logger.warn('Checkpoint cleanup failed', { error: String(err) }));
       this.strategy.endSession();
@@ -260,8 +276,9 @@ export class AnalysisPipeline implements StreamHandlers {
       this.checkpointDue = false;
       const identity = this.tracker.identity();
       if (identity) {
+        this.identityBase = identity.base;
         this.checkpoints
-          .saveIdentity(identity)
+          .saveIdentity({ ...identity, clientId: this.deps.drivingClient() })
           .catch((err) => logger.warn('Identity checkpoint failed', { error: String(err) }));
       }
       this.sessionProcessor.reset();
@@ -294,15 +311,15 @@ export class AnalysisPipeline implements StreamHandlers {
       telemetry.setSessionKey(this.tracker.currentKey);
     }
     // After the key is set and session_start is queued, so new bindings land under the new key and after its row.
-    if (t.started || t.ended) void this.afterTransition(t, this.deps.ingest.acceptedClient());
+    if (t.started || t.ended) void this.afterTransition(t);
   }
 
   /** Updates the membership, then tells the transition listeners. Never awaited: the live path does not wait. */
-  private async afterTransition(t: SessionTransition, acceptedClient: string | null): Promise<void> {
+  private async afterTransition(t: SessionTransition): Promise<void> {
     const { membership, logger } = this.deps;
     await Promise.all([
       t.ended ? membership?.onSessionEnded(t.ended) : undefined,
-      t.started ? membership?.onSessionStarted(acceptedClient) : undefined
+      t.started ? membership?.onSessionStarted(t.started) : undefined
     ]);
     for (const listener of this.transitionListeners) {
       try {

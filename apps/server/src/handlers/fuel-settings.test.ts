@@ -2,7 +2,8 @@ import { expect } from 'chai';
 import type { RequestHandler } from 'express';
 import { assert, restore, stub, type SinonStub } from 'sinon';
 import { TestTypes } from '../../test/helpers/test-types.js';
-import { callRouter, passUser, refuseUser } from '../../test/helpers/router-harness.js';
+import { asUser, callRouter, refuseUser } from '../../test/helpers/router-harness.js';
+import { JANE } from '../../test/helpers/session-access.js';
 import { FuelSettingsError } from '../entities/fuel-settings.js';
 import { createFuelSettingsRouter } from './fuel-settings.js';
 
@@ -15,10 +16,18 @@ describe('fuel settings routes', () => {
 
   const appWith = (sessionInfo: unknown, tankCapacity: number | null = 75) => ({
     fuelSettings: { load, save },
-    telemetry: { sessionInfo },
-    pipeline: { strategy: { snapshot: () => ({ fuel: { tankCapacity } }) } },
+    sessionMembership: { liveViewOf: async () => ({ sessionKey: '77:0', carIdx: 3 }) },
+    sessions: {
+      get: (key: string) =>
+        key === '77:0'
+          ? {
+              telemetry: { sessionInfo },
+              pipeline: { strategy: { snapshot: () => ({ fuel: { tankCapacity } }) } },
+            }
+          : null,
+    },
   });
-  const router = (requireUser: RequestHandler = passUser) =>
+  const router = (requireUser: RequestHandler = asUser(JANE)) =>
     createFuelSettingsRouter({ requireUser }) as unknown as Parameters<typeof callRouter>[0];
 
   beforeEach(() => {

@@ -26,10 +26,11 @@ export interface SessionAccessDeps {
   config: Pick<ConfigManager, 'getSection'>;
   /** The user's bound cars in the session, or null when unbound (`UserSessionsDao.carsFor`). */
   carsFor: (userId: number, sessionKey: string) => Promise<number[] | null>;
-  /** The live session's key, if any. */
-  liveKey?: () => string | null;
-  /** The user's car in the live session's membership, or null; counts before their binding row is written. */
-  liveCarOf?: (userId: number) => Promise<number | null>;
+  /**
+   * The user's live session and car from its membership, or null; counts before their binding row is written
+   * (`SessionMembership.liveViewOf`).
+   */
+  liveViewOf?: (userId: number) => Promise<{ sessionKey: string; carIdx: number | null } | null>;
 }
 
 /** A session the caller may not see answers as one that does not exist, so access never reveals it exists. */
@@ -64,12 +65,10 @@ export async function sessionAccess(
     visible = true;
     for (const car of bound) cars.add(car);
   }
-  if (deps.liveCarOf && deps.liveKey?.() === sessionKey) {
-    const live = await deps.liveCarOf(user.id).catch(() => null);
-    if (live !== null) {
-      visible = true;
-      cars.add(live);
-    }
+  const live = deps.liveViewOf ? await deps.liveViewOf(user.id).catch(() => null) : null;
+  if (live?.sessionKey === sessionKey) {
+    visible = true;
+    if (live.carIdx !== null) cars.add(live.carIdx);
   }
   return { visible, cars };
 }
@@ -80,8 +79,7 @@ export function accessDepsOf(req: Request): SessionAccessDeps {
   return {
     config: app.config,
     carsFor: (userId, key) => app.dao.userSessions.carsFor(userId, key),
-    liveKey: () => app.telemetry?.sessionKey ?? null,
-    liveCarOf: app.sessionMembership ? (userId) => app.sessionMembership.liveCarOf(userId) : undefined,
+    liveViewOf: app.sessionMembership ? (userId) => app.sessionMembership.liveViewOf(userId) : undefined,
   };
 }
 

@@ -30,20 +30,35 @@ export function buildSample(state: TelemetryStore, now = Date.now()): TelemetryS
   };
 }
 
-/** Sample at `hz` (provisional default 1 Hz). Returns a stop function. */
+/** One live session to sample: its store, and who drives the player car (for the sample's driver). */
+export interface SampleSource {
+  telemetry: TelemetryStore;
+  driverId: (carIdx: number) => string | null;
+}
+
+/**
+ * Sample every live session at `hz` (provisional default 1 Hz), each sample with its player car's driver. A session is
+ * sampled once per live frame (its own `lastTs`). Returns a stop function.
+ */
 export function startSampler(
-  read: () => TelemetryStore,
+  read: () => readonly SampleSource[],
   sink: (s: TelemetrySample) => void,
   hz: number,
 ): () => void {
-  let lastTs: number | null = null;
+  const lastTs = new Map<string, number>();
   const timer = setInterval(
     () => {
-      const sample = buildSample(read());
-      if (sample && sample.ts !== lastTs) {
-        lastTs = sample.ts;
-        sink(sample);
+      const seen = new Set<string>();
+      for (const source of read()) {
+        const sample = buildSample(source.telemetry);
+        if (!sample) continue;
+        seen.add(sample.sessionKey);
+        if (sample.ts === lastTs.get(sample.sessionKey)) continue;
+        lastTs.set(sample.sessionKey, sample.ts);
+        const carIdx = source.telemetry.live?.playerCarIdx;
+        sink({ ...sample, driverId: carIdx == null ? null : source.driverId(carIdx) });
       }
+      for (const key of lastTs.keys()) if (!seen.has(key)) lastTs.delete(key);
     },
     Math.max(50, Math.round(1000 / hz)),
   );

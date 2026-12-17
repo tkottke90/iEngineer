@@ -115,6 +115,10 @@ export const PipelineConfigSchema = z.object({
   safetyMarginLaps: z.number().nonnegative(),
   /** Seconds between per-car samples; 0 turns them off. */
   carSampleIntervalS: z.number().nonnegative(),
+  /** The most sessions analysed at once; one beyond it is recorded only (Docs/Specs/concurrent-sessions.md §1). */
+  maxLiveSessions: z.number().int().positive().default(100),
+  /** A session with no entry for this long is ended and closed (ms). */
+  idleSessionMs: z.number().int().positive().default(120_000),
   persistence: z.object({
     queueMax: z.number().int().positive(),
     /** Laps, pit stops, stints and the other boundary records the queue holds while PostgreSQL is down. */
@@ -128,6 +132,8 @@ export const PipelineConfigSchema = z.object({
 }).default({
   safetyMarginLaps: 0.5,
   carSampleIntervalS: 5,
+  maxLiveSessions: 100,
+  idleSessionMs: 120_000,
   persistence: {
     queueMax: 10_000,
     boundaryMax: 2_000,

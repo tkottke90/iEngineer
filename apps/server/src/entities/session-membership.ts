@@ -12,8 +12,14 @@ const NO_CAR = -1;
 
 export interface LiveSession {
   key: string;
-  /** The key's session part (`<sub_session_id>`, `s<session_id>` or `local-<ts>`). */
+  /** The key's session part (`<sub_session_id>`, `s<session_id>` or `local-<clientId>-<ts>`). */
   base: string;
+}
+
+/** A user's live session and car (`carIdx` null for a member whose car is unknown). */
+export interface LiveView {
+  sessionKey: string;
+  carIdx: number | null;
 }
 
 export interface SessionMembershipDeps {
@@ -22,14 +28,14 @@ export interface SessionMembershipDeps {
   owners: Pick<ClientRegistry, 'ownerOf'>;
   /** Persistence sink for new bindings; must not block (PersistenceQueue.enqueue). */
   persist: (record: UserSessionRecord) => void;
-  /** The live session, if any. */
-  live: () => LiveSession | null;
+  /** The live sessions, oldest first (`app.sessions`). */
+  liveSessions: () => LiveSession[];
   /** Every user's linked iRacing account, for the index. */
   iracingAccounts: () => Promise<{ userId: number; iracingId: string }[]>;
   logger: NamespacedLogger;
 }
 
-/** The live session from the pipeline's key: the base is everything before the last `:` (`<base>:<SessionNum>`). */
+/** A live session from its key: the base is everything before the last `:` (`<base>:<SessionNum>`). */
 export function liveSessionOf(key: string | null): LiveSession | null {
   if (!key) return null;
   const i = key.lastIndexOf(':');
@@ -44,21 +50,22 @@ export function sharedBase(event: SessionEvent): string | null {
 }
 
 interface ClientState {
+  /** The session base the client is in (the router's context), offline ones included. */
   base: string | null;
   car: number | null;
-  accepted: boolean;
 }
 
 /**
- * Who is bound to the live session (Docs/Specs/session-bindings.md §2), kept in Redis as
- * `<prefix>:session-members:<sessionKey>` (`userId → car`). A user joins by client (an owned client in the session) or
- * by iRacing ID (a linked account occupying a car). Each new binding is also persisted to `user_sessions`. Nothing
- * here touches PostgreSQL, and a Redis failure is logged, never thrown, so the live path never waits or breaks.
+ * Who is bound to each live session (Docs/Specs/session-bindings.md §2, Docs/Specs/concurrent-sessions.md §2), kept in
+ * Redis as `<prefix>:session-members:<sessionKey>` (`userId → car`). A user joins by client (an owned client in the
+ * session) or by iRacing ID (a linked account occupying a car). Each new binding is also persisted to `user_sessions`.
+ * A user's live view is their oldest live session. Nothing here touches PostgreSQL, and a Redis failure is logged,
+ * never thrown, so the live path never waits or breaks.
  */
 export class SessionMembership {
   readonly #clients = new Map<string, ClientState>();
-  /** The live session's current occupants: car → driver id. */
-  readonly #occupants = new Map<number, string | null>();
+  /** Each live session's current occupants: session key → car → driver id. */
+  readonly #occupants = new Map<string, Map<number, string | null>>();
   /** iRacing customer id → user id, for linked accounts. */
   readonly #index = new Map<string, number>();
   /** `<sessionKey>|<userId>|<source>` already persisted. */
@@ -98,50 +105,51 @@ export class SessionMembership {
     return `${this.deps.keyPrefix}:session-members:${sessionKey}`;
   }
 
-  /** The user's car in the live session (-1 for a member whose car is unknown), or null when not a member. */
-  async liveCarOf(userId: number): Promise<number | null> {
-    const live = this.deps.live();
-    if (!live) return null;
-    const car = await this.deps.redis.hget(this.keyOf(live.key), String(userId));
-    return car === null ? null : Number(car);
+  /**
+   * The user's live view: their car in the oldest live session they are bound to, or null. A user bound to several
+   * keeps the oldest until it ends. Throws when Redis cannot answer.
+   */
+  async liveViewOf(userId: number): Promise<LiveView | null> {
+    for (const session of this.deps.liveSessions()) {
+      const car = await this.deps.redis.hget(this.keyOf(session.key), String(userId));
+      if (car === null) continue;
+      const carIdx = Number(car);
+      return { sessionKey: session.key, carIdx: carIdx < 0 ? null : carIdx };
+    }
+    return null;
   }
 
   /**
-   * The clients in a car of the live session: those whose player car it is and that drive the session or share its
-   * real base (Docs/Specs/live-views.md §3). A client with no known car is in no car.
+   * The clients in a car of a live session: those whose player car it is and that are in the session (its base).
+   * A client with no known car is in no car.
    */
-  clientsIn(carIdx: number | null): string[] {
-    const live = this.deps.live();
-    if (!live || carIdx === null) return [];
+  clientsIn(sessionKey: string, carIdx: number | null): string[] {
+    const session = this.liveSession(sessionKey);
+    if (!session || carIdx === null) return [];
     return [...this.#clients]
-      .filter(([, state]) => state.car === carIdx && this.inLive(state, live))
+      .filter(([, state]) => state.car === carIdx && this.inSession(state, session))
       .map(([id]) => id);
   }
 
-  /** Every client's session event, accepted or only recorded (`TelemetryIngest.sessionEvent`). */
-  async onClientEvent(clientId: string, event: SessionEvent, accepted: boolean): Promise<void> {
+  /** Every client's session event, with the session base the router put it in (null: none, e.g. over the cap). */
+  async onClientEvent(clientId: string, event: SessionEvent, base: string | null): Promise<void> {
     if (!event.active) {
       this.#clients.delete(clientId);
       return;
     }
-    this.#clients.set(clientId, {
-      base: sharedBase(event),
-      car: event.player_car_idx ?? null,
-      accepted,
-    });
+    this.#clients.set(clientId, { base, car: event.player_car_idx ?? null });
     await this.joinClient(clientId);
   }
 
-  /** A session opened (after the pipeline set its key): its accepted client and every client with its base join. */
-  async onSessionStarted(acceptedClient: string | null): Promise<void> {
-    this.#occupants.clear();
-    for (const [id, state] of this.#clients) state.accepted = id === acceptedClient;
-    await Promise.all([...this.#clients.keys()].map((id) => this.joinClient(id)));
+  /** A session opened (after its context set its key): every client in its base joins. */
+  async onSessionStarted(sessionKey: string): Promise<void> {
+    this.#occupants.set(sessionKey, new Map());
+    await Promise.all([...this.#clients.keys()].map((id) => this.joinClient(id, sessionKey)));
   }
 
-  /** A session closed: its hash expires, and new members go to the next session's key. */
+  /** A session closed: its hash expires. */
   async onSessionEnded(sessionKey: string): Promise<void> {
-    this.#occupants.clear();
+    this.#occupants.delete(sessionKey);
     for (const once of this.#persisted)
       if (once.startsWith(`${sessionKey}|`)) this.#persisted.delete(once);
     try {
@@ -151,22 +159,26 @@ export class SessionMembership {
     }
   }
 
-  /** A car's occupant changed (`AnalysisPipeline.persistCarRecord`): a linked driver joins with that car. */
+  /** A car's occupant changed in a live session (`AnalysisPipeline.persistCarRecord`): a linked driver joins. */
   async onOccupancy(r: OccupancyRecord): Promise<void> {
-    const live = this.deps.live();
-    if (!live || r.sessionKey !== live.key) return;
+    if (!this.liveSession(r.sessionKey)) return;
+    let occupants = this.#occupants.get(r.sessionKey);
+    if (!occupants) {
+      occupants = new Map();
+      this.#occupants.set(r.sessionKey, occupants);
+    }
     if (r.endedAt !== null) {
-      if (this.#occupants.get(r.carIdx) === r.driverId) this.#occupants.delete(r.carIdx);
+      if (occupants.get(r.carIdx) === r.driverId) occupants.delete(r.carIdx);
       return;
     }
-    this.#occupants.set(r.carIdx, r.driverId);
+    occupants.set(r.carIdx, r.driverId);
     const userId = r.driverId === null ? undefined : this.#index.get(r.driverId);
-    if (userId !== undefined) await this.join(live.key, userId, r.carIdx, 'iracing_id');
+    if (userId !== undefined) await this.join(r.sessionKey, userId, r.carIdx, 'iracing_id');
   }
 
   /**
-   * A user's linked account changed, after the database committed it. The index follows; the live hash gains the user
-   * when `after` is driving, and loses them when `before` was all that bound them.
+   * A user's linked account changed, after the database committed it. The index follows; in each live session the
+   * hash gains the user when `after` is driving there, and loses them when `before` was all that bound them there.
    */
   async onIracingChange(
     userId: number,
@@ -176,22 +188,23 @@ export class SessionMembership {
     if (before && this.#index.get(before) === userId) this.#index.delete(before);
     if (after) this.#index.set(after, userId);
 
-    const live = this.deps.live();
-    if (!live) return;
-    const carOf = (id: string | null) =>
-      id === null ? undefined : [...this.#occupants].find(([, driver]) => driver === id)?.[0];
+    for (const session of this.deps.liveSessions()) {
+      const occupants = this.#occupants.get(session.key);
+      const carOf = (id: string | null) =>
+        id === null || !occupants ? undefined : [...occupants].find(([, driver]) => driver === id)?.[0];
 
-    const gained = carOf(after);
-    if (gained !== undefined) {
-      await this.join(live.key, userId, gained, 'iracing_id');
-      return;
-    }
-    if (carOf(before) === undefined || this.hasClientIn(userId, live)) return;
-    try {
-      await this.deps.redis.hdel(this.keyOf(live.key), String(userId));
-      await this.publishChanged(live.key, userId);
-    } catch (err) {
-      this.deps.logger.warn('Removing a session member failed', { userId, error: String(err) });
+      const gained = carOf(after);
+      if (gained !== undefined) {
+        await this.join(session.key, userId, gained, 'iracing_id');
+        continue;
+      }
+      if (carOf(before) === undefined || this.hasClientIn(userId, session)) continue;
+      try {
+        await this.deps.redis.hdel(this.keyOf(session.key), String(userId));
+        await this.publishChanged(session.key, userId);
+      } catch (err) {
+        this.deps.logger.warn('Removing a session member failed', { userId, error: String(err) });
+      }
     }
   }
 
@@ -203,24 +216,31 @@ export class SessionMembership {
     );
   }
 
-  private hasClientIn(userId: number, live: LiveSession): boolean {
+  private liveSession(sessionKey: string): LiveSession | null {
+    return this.deps.liveSessions().find((s) => s.key === sessionKey) ?? null;
+  }
+
+  private hasClientIn(userId: number, session: LiveSession): boolean {
     for (const [id, state] of this.#clients) {
-      if (this.deps.owners.ownerOf(id) === userId && this.inLive(state, live)) return true;
+      if (this.deps.owners.ownerOf(id) === userId && this.inSession(state, session)) return true;
     }
     return false;
   }
 
-  /** A client is in the live session when it drives it, or shares its real base (an offline base is never shared). */
-  private inLive(state: ClientState, live: LiveSession): boolean {
-    return state.accepted || (state.base !== null && state.base === live.base);
+  /** A client is in a session when the router put it in that session's base. */
+  private inSession(state: ClientState, session: LiveSession): boolean {
+    return state.base !== null && state.base === session.base;
   }
 
-  private async joinClient(clientId: string): Promise<void> {
-    const live = this.deps.live();
+  /** Binds a client's owner to the live session the client is in (or only to `onlyKey`). */
+  private async joinClient(clientId: string, onlyKey?: string): Promise<void> {
     const state = this.#clients.get(clientId);
     const owner = this.deps.owners.ownerOf(clientId);
-    if (!live || !state || owner === null || !this.inLive(state, live)) return;
-    await this.join(live.key, owner, state.car, 'client');
+    if (!state || owner === null) return;
+    for (const session of this.deps.liveSessions()) {
+      if (onlyKey !== undefined && session.key !== onlyKey) continue;
+      if (this.inSession(state, session)) await this.join(session.key, owner, state.car, 'client');
+    }
   }
 
   private async join(

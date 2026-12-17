@@ -19,24 +19,18 @@ export interface ClientTelemetry {
 export const LIVE_STALE_MS = 2_000;
 
 /**
- * The latest decoded input from each stream, with server-side receive times. The live and session streams stay
- * separate inputs; readers combine them. `clients` holds every client; the other fields mirror the accepted client
- * only. In memory only: the live path never waits on Redis or PostgreSQL.
+ * Every client's latest entries, whatever session it is in (Docs/Specs/concurrent-sessions.md §1). Clients are not
+ * per session: the router records each entry here before routing it, and the camera panel reads a client's view here.
  */
-export class TelemetryStore {
+export class ClientFrames {
   readonly clients = new Map<string, ClientTelemetry>();
-  iracingConnected: boolean | null = null;
-  connectionChangedAt: number | null = null;
-  sessionInfo: SessionEvent | null = null;
-  /** The session key the analysis pipeline derived; null between sessions or without a pipeline. */
-  sessionKey: string | null = null;
-  live: LiveFrame | null = null;
-  liveReceivedAt: number | null = null;
-  session: SessionFrame | null = null;
-  sessionReceivedAt: number | null = null;
 
-  /** Records a client's latest entries, whether or not it is the accepted client. */
-  recordClient(clientId: string, patch: Partial<Omit<ClientTelemetry, 'lastSeen'>>, receivedAt: number): void {
+  get(clientId: string): ClientTelemetry | undefined {
+    return this.clients.get(clientId);
+  }
+
+  /** Records a client's latest entries, whether or not it drives a session. */
+  record(clientId: string, patch: Partial<Omit<ClientTelemetry, 'lastSeen'>>, receivedAt: number): void {
     const existing = this.clients.get(clientId) ?? {
       live: null,
       liveReceivedAt: null,
@@ -49,6 +43,23 @@ export class TelemetryStore {
 
     this.clients.set(clientId, { ...existing, ...patch, lastSeen: receivedAt });
   }
+}
+
+/**
+ * One session's latest decoded input from each stream, with server-side receive times, from the client that drives the
+ * session. The live and session streams stay separate inputs; readers combine them. In memory only: the live path never
+ * waits on Redis or PostgreSQL.
+ */
+export class TelemetryStore {
+  iracingConnected: boolean | null = null;
+  connectionChangedAt: number | null = null;
+  sessionInfo: SessionEvent | null = null;
+  /** The session key the analysis pipeline derived; null between sessions or without a pipeline. */
+  sessionKey: string | null = null;
+  live: LiveFrame | null = null;
+  liveReceivedAt: number | null = null;
+  session: SessionFrame | null = null;
+  sessionReceivedAt: number | null = null;
 
   setLive(frame: LiveFrame, receivedAt: number): void {
     this.live = frame;

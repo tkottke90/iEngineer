@@ -124,19 +124,22 @@ Race events as they happen, on the same socket (design: `Docs/Specs/race-control
 
 Design: `Docs/Specs/live-views.md`; who is bound to a session: `Docs/Specs/session-bindings.md`.
 
-**A view** is the live session and one car. Each signed-in socket on a live feed (`dashboard`, `race`, `events`, `explorer`) has one, worked out by the server:
+**A view** is one live session and one car. Several sessions can be live at once (`Docs/Specs/concurrent-sessions.md`); a user's session is the **oldest live session they are bound to**. Each signed-in socket on a live feed (`dashboard`, `race`, `events`, `explorer`) has one view, worked out by the server:
 
 | Viewer | View |
 | --- | --- |
-| Admin (a member of the OIDC group `auth.adminGroup`) | the car picked with `live:select`, else the player car |
+| Admin (a member of the OIDC group `auth.adminGroup`) bound to a live session | that session: the car picked with `live:select`, else their car, else the player car |
 | Member bound with a known car | their car |
 | Member whose car is unknown | the session with no car (`field`): field data only |
-| Anyone else, or no live session | none: **parked** |
+| Anyone else (an unbound admin too), or no live session | none: **parked** |
 
-The browser never names a session or a car, except an admin's pick. The server moves the socket when its view changes:
+Admins see only their own session, like members: being an admin adds the car picker, not other users' sessions.
+
+The browser never names a session or a car, except an admin's pick within their session. The server moves the socket when its view changes:
 - a binding is added or removed;
+- a session opens or closes (the user may move to another live session they are bound to);
 - the session changes, with a 5 s grace in which a socket waits for its next session before it is parked;
-- another client becomes the accepted one, which can change the player car.
+- another client starts driving the session, which can change the player car.
 
 **Messages:**
 
@@ -145,7 +148,7 @@ The browser never names a session or a car, except an admin's pick. The server m
 | `live:scope` | server → client | `{ scope: { sessionKey, carIdx, isAdmin } \| null }` (`LiveScope`). Sent when a socket subscribes to its first live feed, then on every change. `null` means parked. |
 | `<feed>:reset` | server → client | After a `live:scope` change, for each feed the socket is on: the new view's snapshot, shaped like that feed's subscribe reply. |
 | `system:error:not_bound` | server → client | For each feed, when the socket is parked (on subscribe, and when it loses its view): `{ message: 'No live session for you', details: { channel } }`. **The socket stays subscribed.** |
-| `live:select` | client → server | `{ carIdx }`. Admins only: moves the socket to that car. A member gets `system:error:forbidden`; a car not in the field, or a socket on no live feed, gets `system:error:invalid-message`. The pick is dropped when the session changes. |
+| `live:select` | client → server | `{ carIdx }`. Admins only: moves the socket to that car of its session. A member gets `system:error:forbidden`; a car not in the session's field, or a parked socket or one on no live feed, gets `system:error:invalid-message`. The pick is dropped when the session changes. |
 
 **Rooms.** Each view publishes to its own rooms: `dashboard:<sessionKey>:<carIdx|field>`, `race:…` and `events:…` per view, and `explorer:<sessionKey>` per session. A feed builds its payload once per view with a subscriber.
 

@@ -6,6 +6,7 @@ import { TestTypes } from '../../test/helpers/test-types.js';
 import { fakeRedis } from '../../test/helpers/fake-redis.js';
 import type { OccupancyRecord } from '../types/persist-records.js';
 import { liveSessionOf, SessionMembership, sharedBase } from './session-membership.js';
+import { sessionBaseOf } from './session-tracker.js';
 
 const JANES_RIG = 'rig-jane';
 const JOHNS_RIG = 'rig-john';
@@ -26,6 +27,9 @@ function event(over: Partial<SessionEvent> = {}): SessionEvent {
     ...over,
   } as SessionEvent;
 }
+
+/** The base the router puts a client's event in (its session, or its own offline one). */
+const routed = (e: SessionEvent) => sessionBaseOf(e, e.client_id ?? 'legacy');
 
 function occupancy(
   carIdx: number,
@@ -77,6 +81,8 @@ describe('SessionMembership', () => {
   let owners: Record<string, number>;
   let persist: SinonStub;
   let live: { key: string; base: string } | null;
+  /** Live sessions opened after `live`. */
+  let others: { key: string; base: string }[];
   let iracingAccounts: SinonStub;
   let logger: { info: SinonStub; warn: SinonStub };
   let members: SessionMembership;
@@ -86,6 +92,7 @@ describe('SessionMembership', () => {
     owners = { [JANES_RIG]: 7, [JOHNS_RIG]: 9 };
     persist = stub();
     live = { key: KEY, base: '12345' };
+    others = [];
     iracingAccounts = stub().resolves([{ userId: 9, iracingId: '2000' }]);
     logger = { info: stub(), warn: stub() };
     members = new SessionMembership({
@@ -93,7 +100,7 @@ describe('SessionMembership', () => {
       keyPrefix: 'hub',
       owners: { ownerOf: (id: string) => owners[id] ?? null },
       persist,
-      live: () => live,
+      liveSessions: () => [live, ...others].filter((s): s is { key: string; base: string } => s !== null),
       iracingAccounts,
       logger: logger as unknown as NamespacedLogger,
     });
@@ -109,7 +116,7 @@ describe('SessionMembership', () => {
 
   describe('by client', () => {
     it(`should bind the owner of the accepted client with its player car ${TestTypes.ORCHESTRATION}`, async () => {
-      await members.onClientEvent(JANES_RIG, event(), true);
+      await members.onClientEvent(JANES_RIG, event(), routed(event()));
 
       expect(hash()).to.deep.equal({ '7': '3' });
       assert.calledOnceWithExactly(persist, {
@@ -124,9 +131,7 @@ describe('SessionMembership', () => {
     it(`should bind a team-mate's client in the same sub-session ${TestTypes.ORCHESTRATION}`, async () => {
       await members.onClientEvent(
         JOHNS_RIG,
-        event({ client_id: JOHNS_RIG, player_car_idx: 3 }),
-        false,
-      );
+        event({ client_id: JOHNS_RIG, player_car_idx: 3 }), routed(event({ client_id: JOHNS_RIG, player_car_idx: 3 })));
 
       expect(hash()).to.deep.equal({ '9': '3' });
     });
@@ -134,63 +139,67 @@ describe('SessionMembership', () => {
     it(`should not bind a client in another session ${TestTypes.ORCHESTRATION}`, async () => {
       await members.onClientEvent(
         JOHNS_RIG,
-        event({ client_id: JOHNS_RIG, sub_session_id: 999 }),
-        false,
-      );
+        event({ client_id: JOHNS_RIG, sub_session_id: 999 }), routed(event({ client_id: JOHNS_RIG, sub_session_id: 999 })));
 
       expect(hash()).to.deep.equal({});
       assert.notCalled(persist);
     });
 
     it(`should not bind a second client's offline session ${TestTypes.ORCHESTRATION}`, async () => {
-      live = { key: 'local-1000:0', base: 'local-1000' };
+      live = { key: 'local-rig-jane-1000:0', base: 'local-rig-jane-1000' };
       const offline = { sub_session_id: 0, session_id: 0 };
 
-      await members.onClientEvent(JOHNS_RIG, event({ client_id: JOHNS_RIG, ...offline }), false);
+      await members.onClientEvent(JOHNS_RIG, event({ client_id: JOHNS_RIG, ...offline }), routed(event({ client_id: JOHNS_RIG, ...offline })));
 
       expect(redis.hashes.size).to.equal(0);
     });
 
-    it(`should bind the accepted client of an offline session ${TestTypes.ORCHESTRATION}`, async () => {
-      live = { key: 'local-1000:0', base: 'local-1000' };
+    it(`should bind the client of its own offline session ${TestTypes.ORCHESTRATION}`, async () => {
+      live = { key: 'local-rig-jane-1000:0', base: 'local-rig-jane-1000' };
 
-      await members.onClientEvent(JANES_RIG, event({ sub_session_id: 0, session_id: 0 }), true);
+      await members.onClientEvent(JANES_RIG, event({ sub_session_id: 0, session_id: 0 }), routed(event({ sub_session_id: 0, session_id: 0 })));
 
-      expect(redis.hashes.get('hub:session-members:local-1000:0')).to.deep.equal({ '7': '3' });
+      expect(redis.hashes.get('hub:session-members:local-rig-jane-1000:0')).to.deep.equal({ '7': '3' });
+    });
+
+    it(`should not bind a client the router put in no session (over the cap) ${TestTypes.ORCHESTRATION}`, async () => {
+      await members.onClientEvent(JANES_RIG, event(), null);
+
+      expect(hash()).to.deep.equal({});
     });
 
     it(`should not bind an unregistered client ${TestTypes.ORCHESTRATION}`, async () => {
-      await members.onClientEvent('anonymous', event({ client_id: 'anonymous' }), true);
+      await members.onClientEvent('anonymous', event({ client_id: 'anonymous' }), routed(event({ client_id: 'anonymous' })));
 
       expect(hash()).to.deep.equal({});
     });
 
     it(`should persist a binding once however often the client reports ${TestTypes.ORCHESTRATION}`, async () => {
-      await members.onClientEvent(JANES_RIG, event(), true);
-      await members.onClientEvent(JANES_RIG, event(), true);
+      await members.onClientEvent(JANES_RIG, event(), routed(event()));
+      await members.onClientEvent(JANES_RIG, event(), routed(event()));
 
       assert.calledOnce(persist);
     });
 
     it(`should bind clients already reporting when the session opens ${TestTypes.ORCHESTRATION}`, async () => {
       live = null;
-      await members.onClientEvent(JANES_RIG, event(), false);
-      await members.onClientEvent(JOHNS_RIG, event({ client_id: JOHNS_RIG }), false);
+      await members.onClientEvent(JANES_RIG, event(), routed(event()));
+      await members.onClientEvent(JOHNS_RIG, event({ client_id: JOHNS_RIG }), routed(event({ client_id: JOHNS_RIG })));
       expect(redis.hashes.size).to.equal(0);
 
       live = { key: KEY, base: '12345' };
-      await members.onSessionStarted(JANES_RIG);
+      await members.onSessionStarted(KEY);
 
       expect(hash()).to.deep.equal({ '7': '3', '9': '3' });
     });
 
     it(`should forget a client that leaves the session ${TestTypes.ORCHESTRATION}`, async () => {
       live = null;
-      await members.onClientEvent(JANES_RIG, event(), false);
-      await members.onClientEvent(JANES_RIG, event({ active: false }), false);
+      await members.onClientEvent(JANES_RIG, event(), routed(event()));
+      await members.onClientEvent(JANES_RIG, event({ active: false }), routed(event({ active: false })));
 
       live = { key: KEY, base: '12345' };
-      await members.onSessionStarted(null);
+      await members.onSessionStarted(KEY);
 
       expect(hash()).to.deep.equal({});
     });
@@ -235,7 +244,7 @@ describe('SessionMembership', () => {
         keyPrefix: 'hub',
         owners: { ownerOf: () => null },
         persist,
-        live: () => live,
+        liveSessions: () => [live, ...others].filter((s): s is { key: string; base: string } => s !== null),
         iracingAccounts: stub()
           .onFirstCall()
           .rejects(new Error('ECONNREFUSED'))
@@ -252,24 +261,96 @@ describe('SessionMembership', () => {
     });
   });
 
-  describe('#liveCarOf', () => {
+  describe('#liveViewOf', () => {
     it(`should answer a member's car ${TestTypes.ORCHESTRATION}`, async () => {
-      await members.onClientEvent(JANES_RIG, event(), true);
-      expect(await members.liveCarOf(7)).to.equal(3);
+      await members.onClientEvent(JANES_RIG, event(), routed(event()));
+      expect(await members.liveViewOf(7)).to.deep.equal({ sessionKey: KEY, carIdx: 3 });
     });
 
     it(`should answer null for someone who is not a member ${TestTypes.ORCHESTRATION}`, async () => {
-      expect(await members.liveCarOf(7)).to.equal(null);
+      expect(await members.liveViewOf(7)).to.equal(null);
     });
 
-    it(`should answer -1 for a member whose car is unknown ${TestTypes.ORCHESTRATION}`, async () => {
-      await members.onClientEvent(JANES_RIG, event({ player_car_idx: undefined }), true);
-      expect(await members.liveCarOf(7)).to.equal(-1);
+    it(`should answer no car for a member whose car is unknown ${TestTypes.ORCHESTRATION}`, async () => {
+      await members.onClientEvent(JANES_RIG, event({ player_car_idx: undefined }), routed(event({ player_car_idx: undefined })));
+      expect(await members.liveViewOf(7)).to.deep.equal({ sessionKey: KEY, carIdx: null });
     });
 
     it(`should answer null with no live session ${TestTypes.ORCHESTRATION}`, async () => {
       live = null;
-      expect(await members.liveCarOf(7)).to.equal(null);
+      expect(await members.liveViewOf(7)).to.equal(null);
+    });
+  });
+
+  describe('across live sessions', () => {
+    const OTHER = '777:0';
+    const otherEvent = (over: Partial<SessionEvent> = {}) => event({ sub_session_id: 777, ...over });
+
+    beforeEach(() => {
+      others = [{ key: OTHER, base: '777' }];
+    });
+
+    it(`should bind each client to the session it is in ${TestTypes.ORCHESTRATION}`, async () => {
+      await members.onClientEvent(JANES_RIG, event(), routed(event()));
+      await members.onClientEvent(JOHNS_RIG, otherEvent({ client_id: JOHNS_RIG }), '777');
+
+      expect(hash()).to.deep.equal({ '7': '3' });
+      expect(redis.hashes.get(`hub:session-members:${OTHER}`)).to.deep.equal({ '9': '3' });
+    });
+
+    it(`should answer each user's own session ${TestTypes.ORCHESTRATION}`, async () => {
+      await members.onClientEvent(JANES_RIG, event(), routed(event()));
+      await members.onClientEvent(JOHNS_RIG, otherEvent({ client_id: JOHNS_RIG, player_car_idx: 5 }), '777');
+
+      expect(await members.liveViewOf(7)).to.deep.equal({ sessionKey: KEY, carIdx: 3 });
+      expect(await members.liveViewOf(9)).to.deep.equal({ sessionKey: OTHER, carIdx: 5 });
+    });
+
+    it(`should answer the oldest live session for a user bound to two ${TestTypes.ORCHESTRATION}`, async () => {
+      await members.onOccupancy({ ...occupancy(4, '2000'), sessionKey: OTHER });
+      await members.onClientEvent(JOHNS_RIG, event({ client_id: JOHNS_RIG }), routed(event()));
+
+      expect(await members.liveViewOf(9)).to.deep.equal({ sessionKey: KEY, carIdx: 3 });
+    });
+
+    it(`should move a user to their next session once the oldest ends ${TestTypes.ORCHESTRATION}`, async () => {
+      await members.onOccupancy({ ...occupancy(4, '2000'), sessionKey: OTHER });
+      await members.onClientEvent(JOHNS_RIG, event({ client_id: JOHNS_RIG }), routed(event()));
+      live = null;
+
+      expect(await members.liveViewOf(9)).to.deep.equal({ sessionKey: OTHER, carIdx: 4 });
+    });
+
+    it(`should list a car's clients per session ${TestTypes.ORCHESTRATION}`, async () => {
+      await members.onClientEvent(JANES_RIG, event(), routed(event()));
+      await members.onClientEvent(JOHNS_RIG, otherEvent({ client_id: JOHNS_RIG }), '777');
+
+      expect(members.clientsIn(KEY, 3)).to.deep.equal([JANES_RIG]);
+      expect(members.clientsIn(OTHER, 3)).to.deep.equal([JOHNS_RIG]);
+    });
+
+    it(`should bind a linked driver in whichever live session they drive ${TestTypes.ORCHESTRATION}`, async () => {
+      await members.onOccupancy({ ...occupancy(6, '2000'), sessionKey: OTHER });
+
+      expect(redis.hashes.get(`hub:session-members:${OTHER}`)).to.deep.equal({ '9': '6' });
+      expect(hash()).to.deep.equal({});
+    });
+
+    it(`should drop an unlinked account from the session it drove in ${TestTypes.ORCHESTRATION}`, async () => {
+      await members.onOccupancy({ ...occupancy(6, '2000'), sessionKey: OTHER });
+
+      await members.onIracingChange(9, '2000', null);
+
+      expect(redis.hashes.get(`hub:session-members:${OTHER}`)).to.deep.equal({});
+    });
+
+    it(`should keep one session's occupants when another session opens ${TestTypes.ORCHESTRATION}`, async () => {
+      await members.onOccupancy({ ...occupancy(6, '2000'), sessionKey: OTHER });
+      await members.onSessionStarted(KEY);
+
+      await members.onIracingChange(9, '2000', null);
+
+      expect(redis.hashes.get(`hub:session-members:${OTHER}`)).to.deep.equal({});
     });
   });
 
@@ -282,48 +363,48 @@ describe('SessionMembership', () => {
 
   describe('#clientsIn', () => {
     it(`should list the accepted client in its car ${TestTypes.ORCHESTRATION}`, async () => {
-      await members.onClientEvent(JANES_RIG, event(), true);
+      await members.onClientEvent(JANES_RIG, event(), routed(event()));
 
-      expect(members.clientsIn(3)).to.deep.equal([JANES_RIG]);
+      expect(members.clientsIn(KEY, 3)).to.deep.equal([JANES_RIG]);
     });
 
     it(`should list a team-mate's client sharing the session in the same car ${TestTypes.ORCHESTRATION}`, async () => {
-      await members.onClientEvent(JANES_RIG, event(), true);
-      await members.onClientEvent(JOHNS_RIG, event({ client_id: JOHNS_RIG }), false);
+      await members.onClientEvent(JANES_RIG, event(), routed(event()));
+      await members.onClientEvent(JOHNS_RIG, event({ client_id: JOHNS_RIG }), routed(event({ client_id: JOHNS_RIG })));
 
-      expect(members.clientsIn(3)).to.deep.equal([JANES_RIG, JOHNS_RIG]);
+      expect(members.clientsIn(KEY, 3)).to.deep.equal([JANES_RIG, JOHNS_RIG]);
     });
 
     it(`should leave out a client in another car ${TestTypes.ORCHESTRATION}`, async () => {
-      await members.onClientEvent(JOHNS_RIG, event({ client_id: JOHNS_RIG, player_car_idx: 5 }), false);
+      await members.onClientEvent(JOHNS_RIG, event({ client_id: JOHNS_RIG, player_car_idx: 5 }), routed(event({ client_id: JOHNS_RIG, player_car_idx: 5 })));
 
-      expect(members.clientsIn(3)).to.deep.equal([]);
+      expect(members.clientsIn(KEY, 3)).to.deep.equal([]);
     });
 
     it(`should leave out a client in another session ${TestTypes.ORCHESTRATION}`, async () => {
-      await members.onClientEvent(JOHNS_RIG, event({ client_id: JOHNS_RIG, sub_session_id: 999 }), false);
+      await members.onClientEvent(JOHNS_RIG, event({ client_id: JOHNS_RIG, sub_session_id: 999 }), routed(event({ client_id: JOHNS_RIG, sub_session_id: 999 })));
 
-      expect(members.clientsIn(3)).to.deep.equal([]);
+      expect(members.clientsIn(KEY, 3)).to.deep.equal([]);
     });
 
     it(`should leave out a client whose session ended ${TestTypes.ORCHESTRATION}`, async () => {
-      await members.onClientEvent(JANES_RIG, event(), true);
-      await members.onClientEvent(JANES_RIG, event({ active: false }), true);
+      await members.onClientEvent(JANES_RIG, event(), routed(event()));
+      await members.onClientEvent(JANES_RIG, event({ active: false }), routed(event({ active: false })));
 
-      expect(members.clientsIn(3)).to.deep.equal([]);
+      expect(members.clientsIn(KEY, 3)).to.deep.equal([]);
     });
 
     it(`should list no clients for the field view ${TestTypes.ORCHESTRATION}`, async () => {
-      await members.onClientEvent(JANES_RIG, event(), true);
+      await members.onClientEvent(JANES_RIG, event(), routed(event()));
 
-      expect(members.clientsIn(null)).to.deep.equal([]);
+      expect(members.clientsIn(KEY, null)).to.deep.equal([]);
     });
 
     it(`should list no clients with no live session ${TestTypes.ORCHESTRATION}`, async () => {
-      await members.onClientEvent(JANES_RIG, event(), true);
+      await members.onClientEvent(JANES_RIG, event(), routed(event()));
       live = null;
 
-      expect(members.clientsIn(3)).to.deep.equal([]);
+      expect(members.clientsIn(KEY, 3)).to.deep.equal([]);
     });
   });
 
@@ -371,7 +452,7 @@ describe('SessionMembership', () => {
     });
 
     it(`should keep a user whose own client is in the session ${TestTypes.ORCHESTRATION}`, async () => {
-      await members.onClientEvent(JOHNS_RIG, event({ client_id: JOHNS_RIG }), false);
+      await members.onClientEvent(JOHNS_RIG, event({ client_id: JOHNS_RIG }), routed(event({ client_id: JOHNS_RIG })));
       await members.onOccupancy(occupancy(5, '2000'));
 
       await members.onIracingChange(9, '2000', null);
@@ -400,7 +481,7 @@ describe('SessionMembership', () => {
     it(`should log and still persist the binding when Redis is down ${TestTypes.ORCHESTRATION}`, async () => {
       redis.hsetnx = stub().rejects(new Error('ECONNREFUSED'));
 
-      await members.onClientEvent(JANES_RIG, event(), true);
+      await members.onClientEvent(JANES_RIG, event(), routed(event()));
 
       assert.calledOnce(logger.warn);
       assert.calledOnce(persist);

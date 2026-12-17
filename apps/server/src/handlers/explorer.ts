@@ -24,10 +24,10 @@ export function createExplorerRouter({ requireUser }: ExplorerRouterDeps): Route
     const user = req.user as Viewer;
     const deps = accessDepsOf(req);
     if (query.session) await requireSession(req, query.session);
-    const live = req.app.telemetry?.sessionKey ?? null;
+    const live = await req.app.sessionMembership.liveViewOf(user.id).catch(() => null);
     const access: ExplorerAccess = {
       viewer: viewerOf(user, req.app.config),
-      liveVisible: live !== null && (await sessionAccess(user, live, deps)).visible,
+      liveKey: live?.sessionKey ?? null,
       carsOf: async (key) => (await sessionAccess(user, key, deps)).cars
     };
     res.json(await req.app.explorer.slice(query, access));

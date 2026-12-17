@@ -2,7 +2,7 @@ import path from 'node:path';
 import express, { type Application } from 'express';
 import { apiRouter } from './routes/index.js';
 import { configureFromSchema, LoggerConfigSchema } from '@tkottke90/logger';
-import { ApiConfig, OverlaysConfigSchema } from './types/config.js';
+import { ApiConfig, OverlaysConfigSchema, PipelineConfigSchema } from './types/config.js';
 import { APP_NAME, loadServerConfig } from './config.js';
 import http from 'http';
 import { setupWebSockets } from './websockets.js';
@@ -69,7 +69,7 @@ export async function createApp() {
     createOverlayRouter({
       store: () => app.overlays.store,
       renderer: app.overlays.renderer,
-      feed: () => app.overlays.feed,
+      feedFor: (userId) => app.overlays.liveFeed(userId),
       previews: app.overlays.previews,
       exposedMetrics: () => app.overlays.metrics.exposed(),
       assets: app.overlays.assets,
@@ -101,8 +101,11 @@ export async function createApp() {
       void app.overlays.start();
 
       app.persistence.start({
-        telemetry: app.telemetry,
-        driverId: (carIdx) => app.pipeline.cars.occupantId(carIdx)
+        sources: () =>
+          app.sessions.list().map((context) => ({
+            telemetry: context.telemetry,
+            driverId: (carIdx: number) => context.pipeline.cars.occupantId(carIdx)
+          }))
       });
 
       app.camera
@@ -117,8 +120,9 @@ export async function createApp() {
         .start()
         .catch((err: unknown) => app.logger.error('Live viewers failed to start', { error: String(err) }));
 
-      // Resume the session this server was in before the consumers replay into it. Both wait for Redis.
-      await app.pipeline.recover();
+      // Resume the sessions this server was in before the consumers replay into them. Both wait for Redis.
+      await app.sessions.recover();
+      app.sessions.start({ idleMs: app.config.getSection('pipeline', PipelineConfigSchema).idleSessionMs });
       void app.streams.start();
     },
     stop: async () => {
@@ -129,6 +133,7 @@ export async function createApp() {
       app.clientCredentials.stop();
       app.sessionMembership.stop();
       app.liveViewers.stop();
+      app.sessions.stop();
       stopRaceEventsFeed();
       app.dashboard.stop();
       app.raceFeed.stop();
