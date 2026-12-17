@@ -6,7 +6,7 @@ import { eventVisible, roomOf, type View } from './utils/live-view.utils.js';
 /** How many of the newest events a subscribe reply or reset carries: the Redis ring's length. */
 export const RECENT_EVENTS = 100;
 
-/** The live session's newest events a view may see, newest first (`hero:*` only for the player car). */
+/** The live session's newest events a view may see, newest first (`hero:*` only for their own car's view). */
 export async function recentEvents(
   app: Application,
   view: View,

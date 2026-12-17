@@ -8,6 +8,12 @@ import { RaceState } from './race-state.js';
 import { TelemetryStore } from './telemetry-store.js';
 import { playerCarOf } from '../utils/live-view.utils.js';
 
+/** A car's own telemetry, shaped as the session's store for the dashboard and overlay builders. */
+export type CarTelemetry = Pick<
+  TelemetryStore,
+  'live' | 'liveReceivedAt' | 'session' | 'sessionReceivedAt' | 'sessionInfo' | 'sessionKey' | 'iracingConnected'
+>;
+
 /** A field client silent for this long gives way to the next client of its session that sends. */
 export const CLIENT_STALE_MS = 5_000;
 
@@ -85,6 +91,24 @@ export class SessionContext {
   /** The player car's analysis, or null before a client fed it. */
   playerAnalysis(): CarAnalysis | null {
     return this.pipeline.analysisOf(this.playerCar());
+  }
+
+  /**
+   * An analysed car's own telemetry (its feeding client's frames and session event) in the session's store's shape,
+   * so a view of that car reads its car data; null for a car without analysis.
+   */
+  carTelemetry(carIdx: number | null): CarTelemetry | null {
+    const analysis = this.pipeline.analysisOf(carIdx);
+    if (!analysis || carIdx === null) return null;
+    const frames = analysis.frames();
+    const info = this.telemetry.sessionInfo;
+    return {
+      ...frames,
+      // Before its client's session event arrives, the car's view still names it as its own.
+      sessionInfo: frames.sessionInfo ?? (info ? { ...info, player_car_idx: carIdx } : null),
+      sessionKey: this.telemetry.sessionKey,
+      iracingConnected: this.telemetry.iracingConnected
+    };
   }
 
   /** The client whose field data the session follows, if any has sent. */

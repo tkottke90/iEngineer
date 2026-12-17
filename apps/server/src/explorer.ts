@@ -16,7 +16,7 @@ export function setupExplorer(app: Application) {
 
   app.explorer = new ExplorerService(connectionUrl(database), app.logger.createChildLogger('explorer'), {
     liveKeys: () => app.sessions.list().map((context) => context.key as string),
-    playerCarIdx: (sessionKey) => app.sessions.get(sessionKey)?.telemetry.live?.playerCarIdx ?? null,
+    playerCarIdx: (sessionKey) => app.sessions.get(sessionKey)?.playerCar() ?? null,
     publish: (sessionKey, event) => app.channels.publish(roomFor(sessionKey), event),
     subscriberCount: (sessionKey) => app.channels.subscriberCount(roomFor(sessionKey))
   });

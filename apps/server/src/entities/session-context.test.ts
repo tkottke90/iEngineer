@@ -264,6 +264,27 @@ describe('SessionContext', () => {
     });
   });
 
+  describe('#carTelemetry', () => {
+    it(`should be null for a car without analysis ${TestTypes.UNIT}`, () => {
+      expect(context.carTelemetry(7)).to.equal(null);
+    });
+
+    it(`should give an analysed car its feeding client's frames and session event ${TestTypes.ORCHESTRATION}`, () => {
+      const frames = { live: null, liveReceivedAt: 5, session: sessionFrame, sessionReceivedAt: 6, sessionInfo: event({ player_car_idx: 7 }) };
+      stub(context.pipeline, 'analysisOf').returns({ frames: () => frames } as never);
+
+      expect(context.carTelemetry(7)).to.include({ session: sessionFrame, sessionReceivedAt: 6, sessionInfo: frames.sessionInfo });
+    });
+
+    it(`should name the car the player in the session's info until its own client's event arrives ${TestTypes.ORCHESTRATION}`, async () => {
+      await context.sessionEvent('jane', event(), NOW);
+      const frames = { live: null, liveReceivedAt: null, session: null, sessionReceivedAt: null, sessionInfo: null };
+      stub(context.pipeline, 'analysisOf').returns({ frames: () => frames } as never);
+
+      expect(context.carTelemetry(7)?.sessionInfo).to.include({ player_car_idx: 7, track_name: 'limerock' });
+    });
+  });
+
   describe('#playerCar', () => {
     it(`should be the field client's car ${TestTypes.UNIT}`, async () => {
       await twoCars();

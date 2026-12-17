@@ -13,7 +13,8 @@ export interface RaceFeed {
 /** A view's race state: the field, with `hero` as the viewer's car (Docs/Specs/live-views.md §2). */
 export function currentRace(app: Application, view: View): RaceState {
   const context = contextOf(app, view);
-  return raceView(context?.race.getSnapshot() ?? NO_RACE, view, context?.playerCar() ?? null);
+  const car = view.carIdx === null ? null : (context?.race.analysedCar(view.carIdx) ?? null);
+  return raceView(context?.race.getSnapshot() ?? NO_RACE, view, car);
 }
 
 /**

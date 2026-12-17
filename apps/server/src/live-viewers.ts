@@ -77,11 +77,10 @@ export function createRequireLive(
   };
 }
 
-/** Car data of the player car (strategy, fuel and tire models): only a view of the player car may read it. */
-export const requirePlayerView: RequestHandler = (req, res, next) => {
+/** Car data (strategy, fuel and tire models): only a view of a car with analysis may read it, that car's. */
+export const requireAnalysedView: RequestHandler = (req, res, next) => {
   const view = viewOf(res);
-  const context = contextOf(req.app, view);
-  if (!context || view.carIdx === null || view.carIdx !== context.playerCar()) {
+  if (!contextOf(req.app, view)?.pipeline.analysisOf(view.carIdx)) {
     return void res.status(404).json({ message: 'No telemetry from this car' });
   }
   next();

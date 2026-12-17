@@ -70,6 +70,16 @@ describe('setupRaceEventsFeed', () => {
     });
   });
 
+  it(`should push a hero event that names its car to that car's view only ${TestTypes.ORCHESTRATION}`, () => {
+    fixture.liveViewers.activeViews.withArgs('events').returns([PLAYER, RIVAL]);
+    setupRaceEventsFeed(fixture.app);
+    const rivalHero = { ...HERO_EVENT, carIdx: 5 };
+
+    published(rivalHero);
+
+    assert.calledOnceWithExactly(fixture.channels.publish, 'events:77:0:5', { type: 'events:new', details: rivalHero });
+  });
+
   it(`should push nothing to views of another session ${TestTypes.ORCHESTRATION}`, () => {
     fixture.liveViewers.activeViews.returns([{ sessionKey: '78:0', carIdx: 3 }]);
     setupRaceEventsFeed(fixture.app);

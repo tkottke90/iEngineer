@@ -1,5 +1,5 @@
 import { Router, type Request, type RequestHandler, type Response } from 'express';
-import { requirePlayerView, viewOf } from '../live-viewers.js';
+import { requireAnalysedView, viewOf } from '../live-viewers.js';
 import { contextOf } from '../sessions.js';
 import type { SessionContext } from '../entities/session-context.js';
 import { currentRace } from '../race.js';
@@ -15,11 +15,11 @@ function contextFor(req: Request, res: Response): SessionContext | null {
   return context;
 }
 
-/** The player's strategy snapshot: laps, fuel and pit analysis. */
+/** The view's car's strategy snapshot: laps, fuel and pit analysis. */
 export const getStrategy: RequestHandler = (req, res) => {
   const context = contextFor(req, res);
   if (!context) return;
-  const analysis = context.playerAnalysis();
+  const analysis = context.pipeline.analysisOf(viewOf(res).carIdx);
   if (!analysis) return void res.status(404).json({ message: 'No telemetry from this car' });
   res.json(analysis.strategy.snapshot());
 };
@@ -36,7 +36,7 @@ export const getRaceState: RequestHandler = (req, res) => {
 export const getFuelModel: RequestHandler = (req, res) => {
   const context = contextFor(req, res);
   if (!context) return;
-  const analysis = context.playerAnalysis();
+  const analysis = context.pipeline.analysisOf(viewOf(res).carIdx);
   if (!context.race.getSnapshot().session?.sessionId || !analysis) return void res.status(404).json(null);
   res.json(analysis.fuelModel.getSnapshot());
 };
@@ -44,7 +44,7 @@ export const getFuelModel: RequestHandler = (req, res) => {
 export const getTireModel: RequestHandler = (req, res) => {
   const context = contextFor(req, res);
   if (!context) return;
-  const analysis = context.playerAnalysis();
+  const analysis = context.pipeline.analysisOf(viewOf(res).carIdx);
   if (!context.race.getSnapshot().session?.sessionId || !analysis) return void res.status(404).json(null);
   res.json(analysis.tireModel.getSnapshot());
 };
@@ -63,10 +63,10 @@ export interface PipelineRouterDeps {
 /** The live session's analysis: signed-in users with a view of it; the player car's data only to its view. */
 export function createPipelineRouter({ requireUser, requireLive }: PipelineRouterDeps): Router {
   const router = Router();
-  router.get('/strategy', requireUser, requireLive, requirePlayerView, getStrategy);
+  router.get('/strategy', requireUser, requireLive, requireAnalysedView, getStrategy);
   router.get('/race-state', requireUser, requireLive, getRaceState);
-  router.get('/fuel-model', requireUser, requireLive, requirePlayerView, getFuelModel);
-  router.get('/tire-model', requireUser, requireLive, requirePlayerView, getTireModel);
+  router.get('/fuel-model', requireUser, requireLive, requireAnalysedView, getFuelModel);
+  router.get('/tire-model', requireUser, requireLive, requireAnalysedView, getTireModel);
   router.get('/events/recent', requireUser, requireLive, getRecentEvents);
   return router;
 }

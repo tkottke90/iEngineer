@@ -6,15 +6,22 @@ import type { ChangeListener } from '../../src/entities/analysis-pipeline.js';
 import { playerCarOf } from '../../src/utils/live-view.utils.js';
 
 /** The one live session's state the feeds read: real store and race state, a stubbed strategy. */
+export interface FakeAnalysis {
+  strategy: { snapshot: SinonStub };
+}
+
 export interface FakeContext {
   telemetry: TelemetryStore;
   race: RaceState;
-  pipeline: { cars: { occupantId: SinonStub } };
-  /** The player car's analysis: a stubbed strategy. */
-  analysis: { strategy: { snapshot: SinonStub } };
+  pipeline: { cars: { occupantId: SinonStub }; analysisOf(carIdx: number | null): FakeAnalysis | null };
+  /** The analysed car's analysis: a stubbed strategy. */
+  analysis: FakeAnalysis;
+  /** The cars with analysis: the player car's, as with one client, unless a test says otherwise. */
+  analysed: number[] | null;
   readonly key: string | null;
   playerCar(): number | null;
-  playerAnalysis(): { strategy: { snapshot: SinonStub } } | null;
+  playerAnalysis(): FakeAnalysis | null;
+  carTelemetry(carIdx: number | null): TelemetryStore | null;
 }
 
 export interface DashboardApp {
@@ -46,10 +53,20 @@ export function createDashboardApp(): DashboardApp {
   const context: FakeContext = {
     telemetry: new TelemetryStore(),
     race: new RaceState(),
-    pipeline: { cars: { occupantId: stub().returns(null) } },
+    pipeline: {
+      cars: { occupantId: stub().returns(null) },
+      analysisOf: (carIdx) => {
+        const analysed = context.analysed ?? [context.playerCar()];
+        return carIdx !== null && analysed.includes(carIdx) ? context.analysis : null;
+      },
+    },
     analysis: { strategy: { snapshot: stub().returns(null) } },
+    analysed: null,
     playerAnalysis() {
-      return this.analysis;
+      return this.pipeline.analysisOf(this.playerCar());
+    },
+    carTelemetry(carIdx) {
+      return this.pipeline.analysisOf(carIdx) ? this.telemetry : null;
     },
     get key() {
       return this.telemetry.sessionKey;

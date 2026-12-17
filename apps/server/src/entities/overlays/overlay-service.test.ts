@@ -41,16 +41,18 @@ describe('OverlayService', () => {
   /** The live sessions the service sees, and each user's view (Jane, id 7, in car 3 of `k`). */
   let liveKeys: string[];
   let viewOf: SinonStub;
+  let inputsFor: SinonStub;
   const VIEW = { sessionKey: 'k', carIdx: 3 };
 
   const create = (sessionKey: string | null = null) => {
     liveKeys = sessionKey ? [sessionKey] : [];
     viewOf = stub().callsFake(async (userId: number) => (userId === 7 && sessionKey ? VIEW : null));
+    inputsFor = stub().returns({});
     return new OverlayService(
       'postgres://u:p@localhost:5432/db',
       logger,
       {
-        inputsFor: () => ({}) as never,
+        inputsFor,
         liveKeys: () => liveKeys,
         playerCar: () => 0,
         occupant: () => null,
@@ -279,6 +281,14 @@ describe('OverlayService', () => {
 
       expect(inputs.heroIdx).to.equal(3);
       expect(inputs.metrics).to.have.property('get');
+    });
+
+    it(`should build a view's feed from its own car's inputs ${TestTypes.ORCHESTRATION}`, () => {
+      const service = create('k');
+
+      inputsOf(service.feedFor(VIEW));
+
+      assert.calledWith(inputsFor, 'k', 3);
     });
 
     it(`should start the metrics evaluator with the store ${TestTypes.ORCHESTRATION}`, async () => {

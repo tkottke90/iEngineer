@@ -17,13 +17,15 @@ export interface DashboardFeed {
 export function currentDashboard(app: Application, view: View, now = Date.now()): DashboardDTO {
   const context = contextOf(app, view);
   const clients = app.sessionMembership.clientsIn(view.sessionKey, view.carIdx);
+  // An analysed car's view reads that car's own telemetry and strategy (Docs/Specs/per-car-analysis.md §3).
+  const analysis = context?.pipeline.analysisOf(view.carIdx) ?? null;
   return dashboardView(
     {
       now,
-      telemetry: context?.telemetry ?? NO_TELEMETRY,
+      telemetry: (analysis && context?.carTelemetry(view.carIdx)) || (context?.telemetry ?? NO_TELEMETRY),
       clients: app.sessions.clients,
       race: context?.race.getSnapshot() ?? NO_RACE,
-      strategy: context?.playerAnalysis()?.strategy.snapshot(now) ?? null,
+      strategy: analysis?.strategy.snapshot(now) ?? null,
       // Camera control is per car: the view's own clients and their last command (Docs/Specs/live-views.md §3).
       presences: app.camera.getPresences().filter((p) => clients.includes(p.clientId)),
       lastCommand: app.camera.lastCommandOf(clients),
@@ -31,7 +33,7 @@ export function currentDashboard(app: Application, view: View, now = Date.now())
       persistence: app.persistence.stats()
     },
     view,
-    context?.playerCar() ?? null
+    analysis !== null
   );
 }
 

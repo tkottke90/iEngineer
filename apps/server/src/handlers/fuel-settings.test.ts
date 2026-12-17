@@ -22,6 +22,8 @@ describe('fuel settings routes', () => {
         key === '77:0'
           ? {
               telemetry: { sessionInfo },
+              pipeline: { analysisOf: () => ({ strategy: { snapshot: () => ({ fuel: { tankCapacity } }) } }) },
+              carTelemetry: () => ({ sessionInfo }),
               playerAnalysis: () => ({ strategy: { snapshot: () => ({ fuel: { tankCapacity } }) } }),
             }
           : null,

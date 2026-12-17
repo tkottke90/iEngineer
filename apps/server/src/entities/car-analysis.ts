@@ -67,6 +67,8 @@ export class CarAnalysis {
   private liveReceivedAt: number | null = null;
   private session: SessionFrame | null = null;
   private sessionReceivedAt: number | null = null;
+  /** The feeding client's latest session event: this car's tank, name and the session as its client sees it. */
+  private sourceEvent: SessionEvent | null = null;
 
   constructor(private readonly deps: CarAnalysisDeps) {
     this.carIdx = deps.carIdx;
@@ -92,9 +94,27 @@ export class CarAnalysis {
 
   /** The session event of the car's client: its tank, its car index and its car's fuel setting. */
   setSourceEvent(event: SessionEvent): void {
+    this.sourceEvent = event;
     this.strategy.setTankCapacity(event.fuel_max_ltr, event.max_fuel_pct);
     this.strategy.setPlayerCarIdx(event.player_car_idx);
     this.applyFuelSettings(event);
+  }
+
+  /** The feeding client's latest frames and session event: the car's own telemetry, for its views. */
+  frames(): {
+    live: LiveFrame | null;
+    liveReceivedAt: number | null;
+    session: SessionFrame | null;
+    sessionReceivedAt: number | null;
+    sessionInfo: SessionEvent | null;
+  } {
+    return {
+      live: this.live,
+      liveReceivedAt: this.liveReceivedAt,
+      session: this.session,
+      sessionReceivedAt: this.sessionReceivedAt,
+      sessionInfo: this.sourceEvent
+    };
   }
 
   /** A saved fuel setting reaches the strategy at once when it is this car's car and track. */

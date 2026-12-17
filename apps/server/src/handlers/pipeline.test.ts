@@ -40,17 +40,25 @@ describe('pipeline handlers', () => {
   let res: Response;
   const next = (() => {}) as NextFunction;
 
-  /** The view's session: its race state and analysis, with the player car from the race state. */
-  const context = () => ({
-    race: { getSnapshot },
-    telemetry: { sessionInfo: null },
-    playerAnalysis: () => ({
+  /** The view's session: its race state, and analysis for the player car only (one client). */
+  const context = () => {
+    const playerCar = () => getSnapshot().session?.playerCarIdx ?? null;
+    const analysis = {
       strategy: { snapshot: strategySnapshot },
       fuelModel: { getSnapshot: fuelSnapshot },
       tireModel: { getSnapshot: tireSnapshot },
-    }),
-    playerCar: () => getSnapshot().session?.playerCarIdx ?? null,
-  });
+    };
+    return {
+      race: {
+        getSnapshot,
+        analysedCar: (carIdx: number) =>
+          carIdx === playerCar() ? { hero: getSnapshot().hero, pitWindowOpen: getSnapshot().signals.pitWindowOpen } : null,
+      },
+      telemetry: { sessionInfo: null },
+      pipeline: { analysisOf: (carIdx: number | null) => (carIdx !== null && carIdx === playerCar() ? analysis : null) },
+      playerCar,
+    };
+  };
 
   beforeEach(() => {
     getSnapshot = stub().returns(snapshotWithSession('4242:0'));
@@ -208,9 +216,12 @@ describe('createPipelineRouter', () => {
   const app = () => {
     const session = {
       key: '4242:0',
-      race: { getSnapshot: () => ({ session: { sessionId: '4242:0', playerCarIdx: 3 }, field: {}, hero: null }) },
+      race: {
+        getSnapshot: () => ({ session: { sessionId: '4242:0', playerCarIdx: 3 }, field: {}, hero: null }),
+        analysedCar: () => null,
+      },
       telemetry: { sessionKey: '4242:0', sessionInfo: null },
-      playerAnalysis: () => ({ strategy: { snapshot: () => ({ laps: [] }) } }),
+      pipeline: { analysisOf: (carIdx: number | null) => (carIdx === 3 ? { strategy: { snapshot: () => ({ laps: [] }) } } : null) },
       playerCar: () => 3,
     };
     return { sessions: { get: () => session }, raceEvents: { recent: async () => [] } };
