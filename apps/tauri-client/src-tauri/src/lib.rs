@@ -1,3 +1,4 @@
+mod account;
 mod camera;
 mod commands;
 mod contracts;
@@ -37,6 +38,11 @@ pub fn run() {
             replay_set_speed,
             replay_stop,
             get_replay_status,
+            account_status,
+            account_sign_in,
+            account_cancel_sign_in,
+            account_retry,
+            account_sign_out,
         ])
         .setup(|app| {
             // Logging first so every later task logs to stdout and the on-disk
@@ -66,6 +72,8 @@ pub fn run() {
                 }
             }
 
+            // Desktop sign-in: refresh the kept one and register this client again.
+            tauri::async_runtime::spawn(account::restore(app.handle().clone()));
             iracing::spawn_connection_watcher(app.handle().clone());
             tauri::async_runtime::spawn(telemetry::spawn_publisher_task(app.handle().clone()));
             tauri::async_runtime::spawn(commands::spawn_replay_status_loop(app.handle().clone()));

@@ -20,4 +20,8 @@ camera_control_enabled: boolean,
 /**
  * While the driver is in the car, refuse camera commands even when enabled.
  */
-camera_refuse_while_driving: boolean, };
+camera_refuse_while_driving: boolean, 
+/**
+ * The iEngineer server's address (its `api.publicUrl`), for desktop sign-in. Empty until the user enters it.
+ */
+server_url: string, };
