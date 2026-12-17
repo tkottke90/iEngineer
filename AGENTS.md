@@ -33,6 +33,7 @@ Cross-boundary behaviour is specified in `Docs/Specs/contracts/`. Read the relev
 - `metrics-api.md`: metric definitions, evaluation semantics (no data vs zero, car vs driver targets, the open stint), the `/api/metrics` routes and errors. Design: `Docs/Specs/configurable-metrics.md`.
 - `explorer-feed.md`: the session explorer's live loader, `ExplorerSlice`, the fractional-lap axis, null as a gap. Design: `Docs/Specs/session-explorer.md`.
 - `overlays.md`: overlay URLs, the `/o/_data` feed, the browser runtime and its page API, the generated field reference. Design: `Docs/Specs/overlays.md`.
+- Who sees which session (`Docs/Specs/session-bindings.md`): users are bound to sessions in `user_sessions`, by their registered client or by their linked iRacing account. The history APIs, the explorer and the live feeds check it. `browser-feed.md`, `metrics-api.md` and `explorer-feed.md` each say what a caller sees.
 - `desktop-identity.md`: desktop sign-in, `GET /api/v1/auth/desktop`, registering a client to its user (`/api/v1/clients/:clientId`). Design: `Docs/Specs/iracing-account-link.md`.
 
 Invariants:

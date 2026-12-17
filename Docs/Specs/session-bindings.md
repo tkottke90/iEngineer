@@ -1,6 +1,6 @@
 # Design: binding users to sessions, and who sees what
 
-**Status:** Approved 2026-12-17, not yet implemented.
+**Status:** Implemented 2026-12-17 on `feat/session-bindings` (results and deviations at the end).
 **Scope:** `apps/server` (bindings, membership, access checks), `apps/frontend` (race control's refusal state).
 **Builds on:**
 - `Docs/Specs/iracing-account-link.md`: clients registered to users, linked `iracing_id`;
@@ -269,3 +269,73 @@ Branch `feat/session-bindings`, one commit per step, each green:
    - this spec's status and results;
    - `contracts/browser-feed.md`, `contracts/metrics-api.md` and `contracts/explorer-feed.md`;
    - AGENTS.md: the membership key, the admin group and the client Redis ACL.
+
+## Results
+
+### End to end
+
+The **real server** (`src/server.ts`) ran with a temporary config:
+- a disposable database, migrated from empty by the migration gate, then dropped;
+- a throwaway Redis on port 6390, with no persistence;
+- a stub OIDC provider serving both the web sign-in (authorize, token with a signed ID token, userinfo) and the desktop issuer;
+- `auth.adminGroup: admins`.
+
+Vite dev was proxied to it, and headless Chrome used one browser context per user. `npm run sim` streamed as Jane's registered client.
+
+| Step | Result |
+| --- | --- |
+| An anonymous `GET /api/v1/strategy` | 401 |
+| John, signed in, bound to nothing | race control: "No live session for you…"; header tag "No session"; `/race-state` 404; `/metrics/sessions` `{ live: null, sessions: [] }` |
+| Jane registers her desktop client; the simulator streams as it | Jane sees race control (P1, fuel, gaps, inputs); `/race-state` 200; `/metrics/sessions` lists the live session as `live` |
+| John meanwhile | still `/race-state` 404, no sessions |
+| The admin | race control live; every session listed |
+| Jane's client's sighting | linked Jane's iRacing account (1000) |
+| John accepts account 1000 (taken from Jane) in his user menu | `/race-state` 200 at once; his open race control recovers on its 10 s check and shows the session |
+| John unlinks | his open race control turns to "No live session for you" within 2.5 s (pushed, not polled); Jane still `/race-state` 200 through her client binding |
+
+There were no page errors. Screenshots: John refused, Jane watching, John admitted, John removed.
+
+### Tests
+
+- **Server:** 2631, up from 2497 (134 new):
+  - `sessionAccess` and `isAdmin`;
+  - `UserSessionsDao`;
+  - car-data narrowing in the metric SQL (`ANY`, and the `EXISTS` for telemetry);
+  - explorer slice stripping and per-user memos;
+  - every history route: 404, admin, defaults;
+  - `SessionMembership`: by client, by iRacing ID, start sweep, end expiry, the account hook, Redis failures;
+  - the `user_session` writer and contract;
+  - the `UserDao` transactions with their backfill, move and drop;
+  - the linker, ingest and pipeline hand-offs;
+  - `LiveGate`;
+  - the gated sockets and the six live REST reads.
+- **Server integration:** `test/integration/session-bindings.test.ts`, 6 tests on a disposable database:
+  - the backfill from occupancy, laps and stints, skipping `car_idx -1`;
+  - an account moving between users;
+  - unlink keeping client rows;
+  - list filtering;
+  - the writer's binding in the same batch as its session;
+  - cascade on user delete.
+  
+  `iracing-link.test.ts` still passes with the DAO's new return values.
+- **Frontend:** 1106, up from 1094 (12 new):
+  - the socket routing `not_bound` to its channel;
+  - feeds leaving, polling every 10 s and recovering;
+  - the event feed retrying;
+  - the "No session" tag;
+  - both race-control views.
+
+## Deviations
+
+- **Membership by client hooks the ingest, not the pipeline.** Clients the ingest does not accept never reach `AnalysisPipeline.sessionEvent`. So `TelemetryIngest.sessionEvent` hands every client's event to `SessionMembership`, with whether it was accepted. The pipeline calls `onSessionStarted` after setting the new key, which sweeps in clients already known.
+- **`telemetry_samples` is narrowed by its driver.** No table records a session's player car, so a sample counts when its `driver_id` drove one of the caller's cars (`car_occupancy`), not "the session's player car".
+- **One access lookup.** Every route asks `UserSessionsDao.carsFor` (the shared Prisma client), not each route's own pool. Session lists filter in SQL with `EXISTS` on the route's pool, as designed.
+- **The account methods return what the hook needs.**
+  - `acceptIracing` returns `{ user, before, displaced }`.
+  - `unlinkIracing` returns `{ user, before }` and became a locked transaction.
+  
+  The user routes call `onIracingChange` for the user and for whoever lost the account.
+- **A member whose car is unknown** is stored as car `-1`, which never matches a player car.
+- **Not-bound feeds recover by polling.** A refused feed leaves its channel and polls its REST read every 10 s; a success puts it back on the socket. The event feed, which has no REST read, re-subscribes every 10 s. Nothing pushes "you are bound now"; per-viewer feeds (sub-project 2) can.
+- **The header reads "No session"** for a user not bound to the live session, on every page, since the dashboard feed runs in the header.
+

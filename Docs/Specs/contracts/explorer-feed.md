@@ -71,3 +71,19 @@ Unknown or out-of-range values fall back to their defaults; nothing in the query
 - **Sign-in.** Reads need a signed-in user. Without one the GET answers `401 { "message": "Sign in required" }`; with authentication unconfigured every request gets that answer.
 - **Own pool.** The explorer pool (two connections, 3 s statement timeout) is apart from persistence and the metric routes.
 
+## Who sees which session (`apps/server`)
+
+Design: `Docs/Specs/session-bindings.md`.
+
+**Sessions.**
+- `sessions` (the picker) lists only the sessions the caller is bound to; an admin sees all of them.
+- `liveSessionKey` is `null` for a caller not bound to the live session.
+- Without `session`, the slice opens the live session only for a member. Otherwise it opens the caller's newest session.
+- `session=<key>` for a session the caller may not see answers 404 `{ "message": "Session not found" }`.
+
+**Car data.** The caller's cars keep their car data. For every other car:
+- the `fuel_used` point is a gap (`y: null`), never 0;
+- pit stops carry `fuelAdded` and `repairLeftAtEntry` as `null`.
+
+Lap times, positions, gaps and pit-stop durations stay, for every car.
+

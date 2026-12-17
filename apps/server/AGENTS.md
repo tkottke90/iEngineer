@@ -31,6 +31,7 @@ Redis is the only boundary with the Tauri client. Read `Docs/Specs/contracts/red
 - `parseEntries` (`src/utils/stream-entries.utils.ts`) is the wire format, and `src/utils/telemetry-decode.utils.ts` is the only place SDK names map to `LiveFrame`/`SessionFrame`. Keep both in step with the hub's copies until the hub is gone.
 - `TelemetryIngest` applies the one-client-at-a-time rule and writes `TelemetryStore` (`app.telemetry`). Keep the 60 Hz path to a decode and a store write.
 - `CameraService` (`app.camera`) validates, targets a client from presence, publishes `camera:command` and waits for its `camera:ack`. Every request ends in exactly one outcome. The `camera:*` WebSocket events wrap it, and each change (a presence change, a command's outcome) pushes the dashboard feed, whose camera panel carries that state.
+- Only the server writes `<keyPrefix>:*` keys, including the live session's members (`<keyPrefix>:session-members:<key>`), which gate who may watch. In a deployment, restrict the clients' Redis credentials with an ACL to what they use: the `iracing:*` streams, `iracing:client:presence:*`, and the `camera:*` channels.
 - The analysis pipeline writes race events (`<keyPrefix>:events`, `<keyPrefix>:events:ring:<sessionId>`), the race-state snapshot (`<keyPrefix>:race-state:*`) and recovery checkpoints, all with the hub's keys under the default prefix.
 
 ## Analysis pipeline
@@ -105,6 +106,18 @@ A port of the hub's overlays (`Docs/Specs/server-overlays-serving.md`, `server-o
 - Protect a route with `passport.authenticate(COOKIE_STRATEGY_NAME, { session: false })`; `req.user` is then a `UserDTO`.
 - Desktop sign-in (`Docs/Specs/contracts/desktop-identity.md`): the Tauri client signs in against a separate public provider (`auth.desktop: { issuer, clientId }`; unset turns it off). `requireDesktopUser` (`src/entities/desktop-auth.ts`) checks its bearer JWT against that provider's JWKS (issuer, `aud` = the desktop client id) and only looks the user up by `sub`: it never creates users or writes their groups. It is separate from the cookie strategy, and `desktopUserOf(res)` gives the caller.
 - `ClientRegistry` (`src/entities/client-registry.ts`) maps desktop clients to users: memory for the session path, PostgreSQL first on writes, loaded in `start`. `IracingLinker` links a registered client's live `player_user_id` to its user; `TelemetryIngest.sessionEvent` calls it for every client, and it runs off the session path, once per sighting. The rules (link, pending `different`/`taken`, accept) are in `UserDao.noteIracing`/`acceptIracing`, in one locked transaction each.
+- **Who sees which session** (`Docs/Specs/session-bindings.md`).
+  - **Bindings.** `user_sessions` binds users to sessions. Its source is `client` (an owned client streamed the session) or `iracing_id` (the user's linked account drove in it), and each row carries the user's car.
+  - **Admins.** `auth.adminGroup` names the OIDC group of admins, who see everything. Unset means no admins.
+  - **History routes.** `src/entities/session-access.ts` (`sessionAccess`, `requireSession`, `viewerOf`) is the one check. A session the caller may not see answers 404, like a missing one.
+  - **Car data.** Fuel, inputs and pit service are limited to the caller's cars. The metric compiler adds a bound `car_idx = ANY($n)` (for telemetry: an `EXISTS` on `car_occupancy`), and the explorer slice blanks other cars'.
+  - **`SessionMembership`** (`src/entities/session-membership.ts`, `app.sessionMembership`) keeps the live session's members in Redis, as `<keyPrefix>:session-members:<sessionKey>` (`userId → car`).
+    - It is fed by `TelemetryIngest` (every client's session event), the pipeline's session start and end, and its occupancy records.
+    - Each new binding is a `user_session` record on the persistence queue. Nothing in it touches PostgreSQL or throws.
+  - **Account changes.** Linking, taking or unlinking an iRacing account backfills, moves or drops its `iracing_id` rows in the same `UserDao` transaction. `onIracingChange` then updates the live hash.
+  - **`LiveGate`** (`src/entities/live-gate.ts`, `app.liveGate`) lets admins, and members on the live player car, watch the live channels and the six live REST reads (`/dashboard`, `/strategy`, `/race-state`, `/fuel-model`, `/tire-model`, `/events/recent`).
+    - Anyone else gets `system:error:not_bound`, or 404 over REST.
+    - A member who leaves is unsubscribed through `<keyPrefix>:session-members:changed`.
 - Tokens live in httpOnly cookies and refresh happens in middleware ahead of the cookie strategy, with one shared grant per refresh token. The comments in that file carry the provider quirks behind each choice; read them before changing the flow.
 
 ## HTTP

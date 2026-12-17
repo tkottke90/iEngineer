@@ -128,3 +128,20 @@ Evaluation and reads run on their own pool (2 connections, 3 s statement timeout
 - **Driving time.** `GET /api/v1/metrics/sessions/:key/cars/:carIdx/drivers` returns `{ sessionKey, carIdx, drivers }`. `drivers` is `[{ driverId, driverName, seconds, stints, laps }]`, most time first, from the occupancy timeline; an open occupancy counts up to now, and time when nobody could be identified has `driverId: null`. A car with no occupancy gives `drivers: []`. A `carIdx` that is not an integer of 0 or more is a 400 (`invalid`, `car must be an integer`).
 - **Isolation.** Evaluation, reads and writes share the metrics pool: 2 connections and a 3 s statement timeout, apart from persistence.
 
+## Who sees which session (`apps/server`)
+
+Design: `Docs/Specs/session-bindings.md`.
+
+**Sessions.**
+- A user sees only the sessions they are bound to (`user_sessions`); an admin (`auth.adminGroup`) sees all of them.
+- `GET /api/v1/metrics/sessions` lists only those sessions.
+- Its `live` is the live session's key only when the caller may see it, and `null` otherwise.
+- `/sessions/:key/targets`, `/sessions/:key/cars/:carIdx/drivers` and `/:id/evaluate?session=` answer 404 `{ "message": "Session not found" }` for a session the caller may not see. That is the same answer as for a missing session.
+- `/:id/evaluate` without `session` evaluates for the live session if the caller may see it, else for their newest session.
+
+**Car data.**
+- Car-data fields are limited to the caller's cars in the session: `laps.fuel_used`, `pit_stops.fuel_added`, and every `telemetry_samples` field.
+- Other cars' rows drop out, so their result is no data (`null`), never 0.
+- `telemetry_samples` has no car column, so a sample counts when its driver drove one of the caller's cars (`car_occupancy`).
+- Admins read every car.
+
