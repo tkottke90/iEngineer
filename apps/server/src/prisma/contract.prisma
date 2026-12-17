@@ -276,8 +276,27 @@ model Sessions {
   startedAt    DateTime(precision: 6)  @map("started_at")
   endedAt      DateTime(precision: 6)? @map("ended_at")
 
+  userSessions UserSessions[]
+
   @@index([startedAt], map: "sessions_started_at_idx")
   @@map("sessions")
+}
+
+// Which users may see a session, and their car in it (Docs/Specs/session-bindings.md): bound by the client that
+// streamed it, or by the iRacing account that drove in it.
+model UserSessions {
+  userId     Int                    @map("user_id")
+  sessionKey String                 @map("session_key")
+  source     String
+  carIdx     Int?                   @map("car_idx")
+  createdAt  DateTime(precision: 6) @default(now()) @map("created_at")
+  user       Users                  @relation(fields: [userId], references: [id], onDelete: Cascade, map: "user_sessions_user_id_fkey")
+  session    Sessions               @relation(fields: [sessionKey], references: [sessionKey], onDelete: Cascade, map: "user_sessions_session_key_fkey")
+
+  @@id([userId, sessionKey, source], map: "user_sessions_pkey")
+  @@index([sessionKey], map: "user_sessions_session_key_idx")
+  @@check(expression: sql`(source = ANY (ARRAY['client'::text, 'iracing_id'::text]))`, map: "user_sessions_source_check")
+  @@map("user_sessions")
 }
 
 model Stints {
@@ -349,6 +368,7 @@ model Users {
   overlayStyleViewers OverlayStyleViewers[]
   overlayKeys         OverlayKeys[]
   clients             Clients[]
+  userSessions        UserSessions[]
 
   createdAt   DateTime(precision: 6) @default(now()) @map("created_at")
   updatedAt   DateTime(precision: 6) @default(now()) @map("updated_at") @onUpdate(now())

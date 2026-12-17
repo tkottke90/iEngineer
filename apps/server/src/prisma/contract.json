@@ -88,6 +88,10 @@
       "model": "TelemetrySamples",
       "namespace": "public"
     },
+    "user_sessions": {
+      "model": "UserSessions",
+      "namespace": "public"
+    },
     "users": {
       "model": "Users",
       "namespace": "public"
@@ -2020,7 +2024,23 @@
                 }
               }
             },
-            "relations": {},
+            "relations": {
+              "userSessions": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "sessionKey"
+                  ],
+                  "targetFields": [
+                    "sessionKey"
+                  ]
+                },
+                "to": {
+                  "model": "UserSessions",
+                  "namespace": "public"
+                }
+              }
+            },
             "storage": {
               "fields": {
                 "carName": {
@@ -2316,6 +2336,103 @@
               "table": "telemetry_samples"
             }
           },
+          "UserSessions": {
+            "fields": {
+              "carIdx": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "sessionKey": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "source": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "session": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "sessionKey"
+                  ],
+                  "targetFields": [
+                    "sessionKey"
+                  ]
+                },
+                "to": {
+                  "model": "Sessions",
+                  "namespace": "public"
+                }
+              },
+              "user": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Users",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "carIdx": {
+                  "column": "car_idx"
+                },
+                "createdAt": {
+                  "column": "created_at"
+                },
+                "sessionKey": {
+                  "column": "session_key"
+                },
+                "source": {
+                  "column": "source"
+                },
+                "userId": {
+                  "column": "user_id"
+                }
+              },
+              "namespaceId": "public",
+              "table": "user_sessions"
+            }
+          },
           "Users": {
             "fields": {
               "createdAt": {
@@ -2500,6 +2617,21 @@
                 },
                 "to": {
                   "model": "Overlays",
+                  "namespace": "public"
+                }
+              },
+              "userSessions": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
+                },
+                "to": {
+                  "model": "UserSessions",
                   "namespace": "public"
                 }
               }
@@ -4368,6 +4500,118 @@
               },
               "uniques": []
             },
+            "user_sessions": {
+              "checks": [
+                {
+                  "expression": "(source = ANY (ARRAY['client'::text, 'iracing_id'::text]))",
+                  "name": "user_sessions_source_check"
+                }
+              ],
+              "columns": {
+                "car_idx": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
+                "created_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "session_key": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "source": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "user_id": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "name": "user_sessions_session_key_idx"
+                  },
+                  "name": "user_sessions_session_key_fkey",
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "session_key"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "user_sessions"
+                  },
+                  "target": {
+                    "columns": [
+                      "session_key"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "sessions"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "user_sessions_user_id_idx_6c952402"
+                  },
+                  "name": "user_sessions_user_id_fkey",
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "user_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "user_sessions"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "users"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "session_key"
+                  ],
+                  "name": "user_sessions_session_key_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "user_id"
+                  ],
+                  "name": "user_sessions_user_id_idx_6c952402",
+                  "prefix": "user_sessions_user_id_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "user_id",
+                  "session_key",
+                  "source"
+                ],
+                "name": "user_sessions_pkey"
+              },
+              "uniques": []
+            },
             "users": {
               "checks": [
                 {
@@ -4498,7 +4742,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "5e1b99f1ab976225e3e21224413e59edbb6e631abd0c4a5707513fb42c37420f"
+    "storageHash": "6728f56fba35b5976befd6853daa939e3758a18b118c467cc761940469311653"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

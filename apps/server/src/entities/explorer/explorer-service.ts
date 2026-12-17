@@ -17,6 +17,7 @@ import { listSessions } from '../metrics/queries.js';
 import { listMetrics } from '../metrics/store.js';
 import { metricFieldFor, parseParams, type ExplorerParams } from '../../utils/explorer-params.utils.js';
 import { emptySlice, sliceSnapshot } from '../../utils/explorer-slice.utils.js';
+import { carList, type CarAccess, type SessionViewer } from '../session-access.js';
 import { buildSnapshot, newSampleState, type SampleState } from './build.js';
 
 // The hub's explorer cache, metric-line cache, loader and runner (apps/hub-server/src/explorer/cache.ts,
@@ -60,6 +61,19 @@ export interface MetricLinesResult {
   lines: ExplorerMetricLine[];
   note: string | null;
 }
+
+/** What the caller may see (Docs/Specs/session-bindings.md §4). */
+export interface ExplorerAccess {
+  /** Whose sessions the picker lists. */
+  viewer: SessionViewer;
+  /** Whether the caller is bound to the live session. */
+  liveVisible: boolean;
+  /** The caller's cars in a session they may see. */
+  carsOf: (sessionKey: string) => Promise<CarAccess>;
+}
+
+/** Everything, as for an admin or a caller with no user (tests). */
+const OPEN_ACCESS: ExplorerAccess = { viewer: 'all', liveVisible: true, carsOf: () => Promise.resolve('all') };
 
 /**
  * The session explorer: an in-memory snapshot of the live session rebuilt in the background on a small pool of its own,
@@ -116,14 +130,22 @@ export class ExplorerService {
    * The slice a client asked for. The live session comes from memory; a finished one is built once from PostgreSQL
    * and then kept. A database failure with nothing cached is an `unavailable` slice, never an error.
    */
-  async slice(query: Record<string, string | undefined>): Promise<ExplorerSlice> {
+  async slice(
+    query: Record<string, string | undefined>,
+    access: ExplorerAccess = OPEN_ACCESS
+  ): Promise<ExplorerSlice> {
     const params: ExplorerParams = parseParams(query);
     const base = { axis: params.axis, point: params.point };
-    const live = this.deps.liveSessionKey();
+    const actualLive = this.deps.liveSessionKey();
+    // A caller not bound to the live session never sees it (Docs/Specs/session-bindings.md §4).
+    const live = access.liveVisible ? actualLive : null;
 
     let sessions: ExplorerSlice['sessions'] = [];
     try {
-      sessions = await this.cached('sessions', LIVE_TTL_MS, () => listSessions(this.pool));
+      const who = access.viewer === 'all' ? 'all' : access.viewer.userId;
+      sessions = await this.cached(`sessions:${who}`, LIVE_TTL_MS, () =>
+        listSessions(this.pool, undefined, access.viewer)
+      );
     } catch {
       // The picker is optional; the live session still works from memory.
     }
@@ -132,10 +154,10 @@ export class ExplorerService {
     if (!key) return { ...emptySlice('empty', base), sessions, liveSessionKey: live };
 
     let snap = this.getCached(key);
-    if (!snap || (snap.live && key !== live)) {
+    if (!snap || (snap.live && key !== actualLive)) {
       // Not cached (a finished session), or the session ended since the last rebuild.
       try {
-        snap = key === live ? null : await this.ensureCompleted(key);
+        snap = key === actualLive ? null : await this.ensureCompleted(key);
       } catch {
         return { ...emptySlice('unavailable', base, key), sessions, liveSessionKey: live };
       }
@@ -150,8 +172,10 @@ export class ExplorerService {
         ? params.cars
         : [key === live && player !== null ? player : first].filter((c): c is number => c !== undefined);
 
+    const allowedCars = await access.carsOf(key);
     const slice = sliceSnapshot(found, {
       cars,
+      allowedCars,
       drivers: params.drivers,
       point: params.point,
       axis: params.axis,
@@ -164,7 +188,8 @@ export class ExplorerService {
       point: params.point,
       metricId: params.metric,
       cars: slice.selectedCars,
-      drivers: params.drivers
+      drivers: params.drivers,
+      allowedCars
     });
     return {
       ...slice,
@@ -230,6 +255,8 @@ export class ExplorerService {
     metricId: number | null;
     cars: number[];
     drivers: string[];
+    /** The caller's cars, for metrics over car data. Default: all. */
+    allowedCars?: ReadonlySet<number> | 'all';
   }): Promise<MetricLinesResult> {
     const want = metricFieldFor(args.point);
     if (!want) return { options: [], lines: [], note: null };
@@ -247,8 +274,10 @@ export class ExplorerService {
           : args.cars.map((carIdx) => ({ carIdx }));
       const lines = await Promise.all(
         targets.map(async (t): Promise<ExplorerMetricLine> => {
-          const k = `m:${args.sessionKey}:${chosen.id}:${chosen.updatedAt}:${t.driverId ?? ''}:${t.carIdx ?? ''}`;
-          const r = await this.cached(k, ttl, () => evaluate(this.pool, args.sessionKey, chosen.definition, t));
+          const cars = carList(args.allowedCars ?? 'all');
+          const only = cars === 'all' ? 'all' : [...cars].sort((a, b) => a - b).join(',');
+          const k = `m:${args.sessionKey}:${chosen.id}:${chosen.updatedAt}:${t.driverId ?? ''}:${t.carIdx ?? ''}:${only}`;
+          const r = await this.cached(k, ttl, () => evaluate(this.pool, args.sessionKey, chosen.definition, t, cars));
           return {
             carIdx: t.carIdx ?? null,
             driverId: t.driverId ?? null,

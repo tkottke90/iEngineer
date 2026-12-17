@@ -126,6 +126,39 @@ describe('sliceSnapshot', () => {
     expect(sliceSnapshot(snap(), { ...req, cars: [1, 99] }).selectedCars).to.deep.equal([1]);
   });
 
+  it(`leaves another car's fuel as a gap, never 0 ${TestTypes.UNIT}`, () => {
+    const s = sliceSnapshot(snap(), { ...req, point: 'fuel_used', allowedCars: new Set([1]) });
+    expect(s.lines[0].points.map((p) => p.y)).to.deep.equal([null, null, null, null, null]);
+  });
+
+  it(`keeps the caller's own car's fuel ${TestTypes.UNIT}`, () => {
+    const s = sliceSnapshot(snap(), { ...req, point: 'fuel_used', allowedCars: new Set([0]) });
+    expect(s.lines[0].points.map((p) => p.y)).to.deep.equal([2.5, 2.5, 2.5, 2.5, 2.5]);
+  });
+
+  it(`keeps another car's lap times, which are field data ${TestTypes.UNIT}`, () => {
+    const s = sliceSnapshot(snap(), { ...req, allowedCars: new Set([1]) });
+    expect(s.lines[0].points.map((p) => p.y)).to.deep.equal([91, null, 93, 94, 95]);
+  });
+
+  it(`blanks another car's pit service and keeps its stop ${TestTypes.UNIT}`, () => {
+    const stop = (carIdx: number) => ({
+      carIdx,
+      driverId: 'A',
+      lap: 4,
+      enteredAt: '2026-12-06T12:00:00.000Z',
+      durationS: 31.5,
+      fuelAdded: 40,
+      repairLeftAtEntry: 2,
+    });
+    const s = sliceSnapshot(snap({ pitStops: [stop(0), stop(1)] }), {
+      ...req,
+      cars: [0, 1],
+      allowedCars: new Set([0]),
+    });
+    expect(s.pitStops).to.deep.equal([stop(0), { ...stop(1), fuelAdded: null, repairLeftAtEntry: null }]);
+  });
+
   it(`carries the stale flag and age through ${TestTypes.UNIT}`, () => {
     const s = sliceSnapshot(snap({ stale: true }), req);
     expect(s.stale).to.equal(true);

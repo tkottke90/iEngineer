@@ -15,6 +15,8 @@ import {
   type MetricInput
 } from './store.js';
 import { toMetricError } from './errors.js';
+import type { SessionViewer } from '../session-access.js';
+import type { CarRestriction } from '../../utils/metrics-query.utils.js';
 import { drivingTimeByDriver, type DrivingTime } from '../car-queries.js';
 
 export type PoolFactory = (config: PoolConfig) => Pool;
@@ -72,8 +74,9 @@ export class MetricsService {
     return this.run(() => cloneMetric(this.pool, id));
   }
 
-  sessions(limit: number): Promise<SessionSummary[]> {
-    return this.run(() => listSessions(this.pool, limit));
+  /** The newest sessions the viewer may see. */
+  sessions(limit: number, viewer: SessionViewer = 'all'): Promise<SessionSummary[]> {
+    return this.run(() => listSessions(this.pool, limit, viewer));
   }
 
   targets(sessionKey: string): Promise<SessionTargets> {
@@ -89,12 +92,13 @@ export class MetricsService {
   evaluate(
     metric: MetricRow,
     sessionKey: string,
-    target: MetricTarget
+    target: MetricTarget,
+    cars: CarRestriction = 'all'
   ): Promise<MetricResult | MetricSeriesResult> {
     return this.run<MetricResult | MetricSeriesResult>(() =>
       metric.definition.shape === 'series'
-        ? evaluateSeries(this.pool, sessionKey, metric.definition, target)
-        : evaluate(this.pool, sessionKey, metric.definition, target)
+        ? evaluateSeries(this.pool, sessionKey, metric.definition, target, cars)
+        : evaluate(this.pool, sessionKey, metric.definition, target, cars)
     );
   }
 

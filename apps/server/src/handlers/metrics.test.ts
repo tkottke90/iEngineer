@@ -2,28 +2,32 @@ import { expect } from 'chai';
 import type { RequestHandler } from 'express';
 import { assert, restore, stub, type SinonStub } from 'sinon';
 import { TestTypes } from '../../test/helpers/test-types.js';
-import { callRouter, passUser, type RouterResult } from '../../test/helpers/router-harness.js';
+import { asUser, callRouter, type RouterResult } from '../../test/helpers/router-harness.js';
+import { accessApp, ADMIN, JANE } from '../../test/helpers/session-access.js';
 import { MetricError, type MetricRow } from '../types/metrics.js';
 import { createMetricsRouter } from './metrics.js';
 
 const ROW = { id: 5, name: 'Stint pace', definition: { shape: 'value' } } as unknown as MetricRow;
 
-/** Runs a request through the router with `metrics` as the service. */
+let carsFor: SinonStub;
+
+/** Runs a request through the router with `metrics` as the service and Jane's bindings from `carsFor`. */
 const call = (
   router: RequestHandler,
   metrics: Record<string, SinonStub>,
   method: string,
   url: string,
   init: { query?: Record<string, string>; body?: unknown } = {},
-): Promise<RouterResult> => callRouter(router, { metrics }, method, url, init);
+): Promise<RouterResult> => callRouter(router, { metrics, ...accessApp(carsFor) }, method, url, init);
 
-const pass = passUser;
+const pass = asUser(JANE);
 
 describe('createMetricsRouter', () => {
   let metrics: Record<string, SinonStub>;
   let router: RequestHandler;
 
   beforeEach(() => {
+    carsFor = stub().resolves([3]);
     metrics = {
       list: stub().resolves([ROW]),
       get: stub().resolves(ROW),
@@ -67,13 +71,30 @@ describe('createMetricsRouter', () => {
       const result = await call(router, metrics, 'GET', '/sessions');
 
       expect(result).to.deep.equal({ status: 200, body: { live: '77:0', sessions: [] } });
-      assert.calledOnceWithExactly(metrics.sessions, 30);
+      assert.calledOnceWithExactly(metrics.sessions, 30, { userId: 7 });
+    });
+
+    it(`should give no live key to a caller not bound to the live session ${TestTypes.ORCHESTRATION}`, async () => {
+      carsFor.resolves(null);
+
+      const result = await call(router, metrics, 'GET', '/sessions');
+
+      expect(result.body).to.deep.equal({ live: null, sessions: [] });
+    });
+
+    it(`should list every session for an admin ${TestTypes.ORCHESTRATION}`, async () => {
+      const admin = createMetricsRouter({ requireUser: asUser(ADMIN) }) as unknown as RequestHandler;
+
+      await call(admin, metrics, 'GET', '/sessions');
+
+      assert.calledOnceWithExactly(metrics.sessions, 30, 'all');
+      assert.notCalled(carsFor);
     });
 
     it(`should pass a numeric limit through ${TestTypes.ORCHESTRATION}`, async () => {
       await call(router, metrics, 'GET', '/sessions', { query: { limit: '5' } });
 
-      assert.calledOnceWithExactly(metrics.sessions, 5);
+      assert.calledOnceWithExactly(metrics.sessions, 5, { userId: 7 });
     });
 
     it(`should not read "sessions" as a metric id ${TestTypes.ORCHESTRATION}`, async () => {
@@ -89,6 +110,16 @@ describe('createMetricsRouter', () => {
 
       expect(result.body).to.deep.equal({ cars: [], drivers: [] });
       assert.calledOnceWithExactly(metrics.targets, '77:0');
+      assert.calledOnceWithExactly(carsFor, 7, '77:0');
+    });
+
+    it(`should answer 404 for a session the caller is not bound to ${TestTypes.ORCHESTRATION}`, async () => {
+      carsFor.resolves(null);
+
+      const result = await call(router, metrics, 'GET', '/sessions/77%3A0/targets');
+
+      expect(result).to.deep.equal({ status: 404, body: { message: 'Session not found', details: {} } });
+      assert.notCalled(metrics.targets);
     });
   });
 
@@ -105,6 +136,15 @@ describe('createMetricsRouter', () => {
         },
       });
       assert.calledOnceWithExactly(metrics.drivingTime, '77:0', 5);
+    });
+
+    it(`should answer 404 for a session the caller is not bound to ${TestTypes.ORCHESTRATION}`, async () => {
+      carsFor.resolves(null);
+
+      const result = await call(router, metrics, 'GET', '/sessions/77%3A0/cars/5/drivers');
+
+      expect(result.status).to.equal(404);
+      assert.notCalled(metrics.drivingTime);
     });
 
     for (const carIdx of ['-1', 'x', '1.5']) {
@@ -146,11 +186,39 @@ describe('createMetricsRouter', () => {
     it(`should pass the session and the car and driver target ${TestTypes.ORCHESTRATION}`, async () => {
       await call(router, metrics, 'GET', '/5/evaluate', { query: { session: '42:1', car: '3', driver: '841653' } });
 
-      assert.calledOnceWithExactly(metrics.evaluate, ROW, '42:1', { carIdx: 3, driverId: '841653' });
+      assert.calledOnceWithExactly(metrics.evaluate, ROW, '42:1', { carIdx: 3, driverId: '841653' }, [3]);
+    });
+
+    it(`should evaluate over every car for an admin ${TestTypes.ORCHESTRATION}`, async () => {
+      const admin = createMetricsRouter({ requireUser: asUser(ADMIN) }) as unknown as RequestHandler;
+
+      await call(admin, metrics, 'GET', '/5/evaluate', { query: { session: '42:1' } });
+
+      assert.calledOnceWithExactly(metrics.evaluate, ROW, '42:1', {}, 'all');
+    });
+
+    it(`should answer 404 for a session the caller is not bound to ${TestTypes.ORCHESTRATION}`, async () => {
+      carsFor.resolves(null);
+
+      const result = await call(router, metrics, 'GET', '/5/evaluate', { query: { session: '42:1' } });
+
+      expect(result.status).to.equal(404);
+      assert.notCalled(metrics.evaluate);
+    });
+
+    it(`should default to the caller's newest session when they are not bound to the live one ${TestTypes.ORCHESTRATION}`, async () => {
+      carsFor.callsFake(async (_user: number, key: string) => (key === '12:0' ? [3] : null));
+      metrics.sessions.resolves([{ sessionKey: '12:0' }]);
+
+      const result = await call(router, metrics, 'GET', '/5/evaluate');
+
+      expect((result.body as { sessionKey: string }).sessionKey).to.equal('12:0');
+      assert.calledWithExactly(metrics.sessions, 1, { userId: 7 });
     });
 
     it(`should answer 400 when there is no session and none is live ${TestTypes.ORCHESTRATION}`, async () => {
       metrics.liveSessionKey.returns(null);
+      metrics.sessions.resolves([]);
 
       const result = await call(router, metrics, 'GET', '/5/evaluate');
 

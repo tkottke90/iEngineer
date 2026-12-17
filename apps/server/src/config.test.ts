@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { TestTypes } from '../test/helpers/test-types.js';
-import { appUrlOf, desktopAuthOf, loginFailedUrl, postLogoutUrlFor } from './config.js';
+import { adminGroupOf, appUrlOf, desktopAuthOf, loginFailedUrl, postLogoutUrlFor } from './config.js';
 import { ApiConfig, AuthConfigSchema } from './types/config.js';
 
 const CALLBACK = 'http://localhost:3000/api/v1/auth/code';
@@ -67,5 +67,15 @@ describe('desktopAuthOf', () => {
 
   it(`should be null when desktop sign-in is off ${TestTypes.UNIT}`, () => {
     expect(desktopAuthOf(configWith())).to.equal(null);
+  });
+});
+
+describe('adminGroupOf', () => {
+  it(`should be the configured admin group ${TestTypes.UNIT}`, () => {
+    expect(adminGroupOf(configWith({ adminGroup: 'iengineer-admins' }))).to.equal('iengineer-admins');
+  });
+
+  it(`should be null when no admin group is set ${TestTypes.UNIT}`, () => {
+    expect(adminGroupOf(configWith())).to.equal(null);
   });
 });

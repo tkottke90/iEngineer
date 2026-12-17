@@ -2,7 +2,8 @@ import { expect } from 'chai';
 import type { RequestHandler } from 'express';
 import { assert, restore, stub, type SinonStub } from 'sinon';
 import { TestTypes } from '../../test/helpers/test-types.js';
-import { callRouter, passUser, refuseUser } from '../../test/helpers/router-harness.js';
+import { asUser, callRouter, refuseUser } from '../../test/helpers/router-harness.js';
+import { accessApp, JANE } from '../../test/helpers/session-access.js';
 import { createSessionsRouter, decodeCursor, encodeCursor } from './sessions.js';
 
 const ROW = {
@@ -40,18 +41,21 @@ describe('encodeCursor / decodeCursor', () => {
 
 describe('createSessionsRouter', () => {
   let page: SinonStub;
+  let carsFor: SinonStub;
   let app: Record<string, unknown>;
 
   beforeEach(() => {
     page = stub().resolves([ROW]);
-    app = { dao: { raceEvents: { page } } };
+    carsFor = stub().resolves([3]);
+    const access = accessApp(carsFor);
+    app = { ...access, dao: { ...access.dao, raceEvents: { page } } };
   });
 
   afterEach(() => {
     restore();
   });
 
-  const router = (requireUser: RequestHandler = passUser) =>
+  const router = (requireUser: RequestHandler = asUser(JANE)) =>
     createSessionsRouter({ requireUser }) as unknown as RequestHandler;
 
   const get = (query: Record<string, unknown> = {}, requireUser?: RequestHandler) =>
@@ -122,6 +126,15 @@ describe('createSessionsRouter', () => {
     const result = await get({}, refuseUser);
 
     expect(result.status).to.equal(401);
+    assert.notCalled(page);
+  });
+
+  it(`should answer 404 and read no events for a session the caller is not bound to ${TestTypes.ORCHESTRATION}`, async () => {
+    carsFor.resolves(null);
+
+    const result = await get();
+
+    expect(result).to.deep.equal({ status: 404, body: { message: 'Session not found', details: {} } });
     assert.notCalled(page);
   });
 });

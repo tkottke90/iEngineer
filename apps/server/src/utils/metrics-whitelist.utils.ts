@@ -7,6 +7,8 @@ interface FieldSpec {
   /** SQL over the table aliased `t`. Fixed text: nothing user-supplied reaches it. */
   expr: string;
   aggregations: readonly MetricAggregation[];
+  /** Car data (fuel, inputs, pit service): only the caller's cars (Docs/Specs/session-bindings.md §4). */
+  carData?: boolean;
 }
 
 export interface SourceSpec {
@@ -41,7 +43,7 @@ export const SOURCES: Record<MetricSource, SourceSpec> = {
     orderBy: 't.completed_at',
     fields: {
       lap_time: { expr: 't.lap_time', aggregations: ALL },
-      fuel_used: { expr: 't.fuel_used', aggregations: ALL },
+      fuel_used: { expr: 't.fuel_used', aggregations: ALL, carData: true },
     },
     filters: ['carClass', 'carIdx', 'driverId', 'stint', 'validForPace', 'validForFuel'],
     stintScoped: true,
@@ -69,7 +71,7 @@ export const SOURCES: Record<MetricSource, SourceSpec> = {
     orderBy: 't.entered_at',
     fields: {
       duration_s: { expr: 't.duration_s', aggregations: ALL },
-      fuel_added: { expr: 't.fuel_added', aggregations: ALL },
+      fuel_added: { expr: 't.fuel_added', aggregations: ALL, carData: true },
     },
     filters: ['carClass', 'carIdx', 'driverId'],
     stintScoped: false,
@@ -93,10 +95,10 @@ export const SOURCES: Record<MetricSource, SourceSpec> = {
     table: 'telemetry_samples',
     orderBy: 't.ts',
     fields: {
-      speed: { expr: 't.speed', aggregations: NO_SUM },
-      throttle: { expr: 't.throttle', aggregations: NO_SUM },
-      brake: { expr: 't.brake', aggregations: NO_SUM },
-      fuel_level: { expr: 't.fuel_level', aggregations: NO_SUM },
+      speed: { expr: 't.speed', aggregations: NO_SUM, carData: true },
+      throttle: { expr: 't.throttle', aggregations: NO_SUM, carData: true },
+      brake: { expr: 't.brake', aggregations: NO_SUM, carData: true },
+      fuel_level: { expr: 't.fuel_level', aggregations: NO_SUM, carData: true },
     },
     filters: ['driverId'],
     stintScoped: false,

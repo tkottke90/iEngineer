@@ -45,3 +45,8 @@ export function postLogoutUrlFor(config: Config): string {
 export function desktopAuthOf(config: Config): DesktopAuth | null {
   return config.getSection('auth', AuthConfigSchema).desktop ?? null;
 }
+
+/** The OIDC group of admins (`auth.adminGroup`), or null when there are none. */
+export function adminGroupOf(config: Config): string | null {
+  return config.getSection('auth', AuthConfigSchema).adminGroup ?? null;
+}

@@ -1,6 +1,14 @@
 import { Router, type Request, type RequestHandler } from 'express';
 import { MetricError, type MetricTarget } from '../types/metrics.js';
 import type { MetricInput } from '../entities/metrics/store.js';
+import {
+  accessDepsOf,
+  carList,
+  requireSession,
+  sessionAccess,
+  viewerOf,
+  type Viewer
+} from '../entities/session-access.js';
 
 /** Sessions listed when `?limit=` is absent or not a number, as in the hub. */
 const DEFAULT_SESSION_LIMIT = 30;
@@ -40,16 +48,23 @@ export function createMetricsRouter({ requireUser }: MetricsRouterDeps): Router 
   router.use(requireUser);
 
   // Before the /:id routes, so "sessions" is never read as an id.
+  // Only the caller's sessions (Docs/Specs/session-bindings.md §4); the live one only when they are bound to it.
   router.get('/sessions', async (req, res) => {
     const limit = Number(req.query.limit) || DEFAULT_SESSION_LIMIT;
-    res.json({ live: req.app.metrics.liveSessionKey(), sessions: await req.app.metrics.sessions(limit) });
+    const user = req.user as Viewer;
+    res.json({
+      live: await liveFor(req, user),
+      sessions: await req.app.metrics.sessions(limit, viewerOf(user, req.app.config))
+    });
   });
 
   router.get('/sessions/:key/targets', async (req, res) => {
+    await requireSession(req, req.params.key);
     res.json(await req.app.metrics.targets(req.params.key));
   });
 
   router.get('/sessions/:key/cars/:carIdx/drivers', async (req, res) => {
+    await requireSession(req, req.params.key);
     const carIdx = Number(req.params.carIdx);
     if (!Number.isInteger(carIdx) || carIdx < 0) throw new MetricError('invalid', 'car must be an integer');
     res.json({
@@ -66,8 +81,9 @@ export function createMetricsRouter({ requireUser }: MetricsRouterDeps): Router 
   router.get('/:id/evaluate', async (req, res) => {
     const id = parseId(req);
     const session = typeof req.query.session === 'string' ? req.query.session : undefined;
-    const sessionKey = session ?? req.app.metrics.liveSessionKey();
+    const sessionKey = session ?? (await defaultSession(req));
     if (!sessionKey) throw new MetricError('invalid', 'no session: pass ?session=');
+    const access = await requireSession(req, sessionKey);
 
     const target: MetricTarget = {};
     const car = req.query.car;
@@ -85,7 +101,7 @@ export function createMetricsRouter({ requireUser }: MetricsRouterDeps): Router 
       metricId: metric.id,
       sessionKey,
       target,
-      ...(await req.app.metrics.evaluate(metric, sessionKey, target))
+      ...(await req.app.metrics.evaluate(metric, sessionKey, target, carList(access.cars)))
     });
   });
 
@@ -108,4 +124,20 @@ export function createMetricsRouter({ requireUser }: MetricsRouterDeps): Router 
   });
 
   return router;
+}
+
+/** The live session's key when the caller may see it, else null. */
+async function liveFor(req: Request, user: Viewer): Promise<string | null> {
+  const live = req.app.metrics.liveSessionKey();
+  if (!live) return null;
+  return (await sessionAccess(user, live, accessDepsOf(req))).visible ? live : null;
+}
+
+/** With no `?session=`: the live session if the caller may see it, else their newest session. */
+async function defaultSession(req: Request): Promise<string | null> {
+  const user = req.user as Viewer;
+  const live = await liveFor(req, user);
+  if (live) return live;
+  const [newest] = await req.app.metrics.sessions(1, viewerOf(user, req.app.config));
+  return newest?.sessionKey ?? null;
 }

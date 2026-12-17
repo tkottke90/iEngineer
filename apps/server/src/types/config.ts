@@ -53,7 +53,9 @@ export const AuthConfigSchema = z.object({
   /** The app's address, where the browser goes after signing in or out; else api.publicUrl. */
   redirectUrl: AppUrlSchema.optional(),
   /** Desktop sign-in; unset turns it off. */
-  desktop: DesktopAuthSchema.optional()
+  desktop: DesktopAuthSchema.optional(),
+  /** The OIDC group whose members see every session and car (Docs/Specs/session-bindings.md); unset means no admins. */
+  adminGroup: z.string().min(1).optional()
 }).default({
   client: '',
   secret: '',

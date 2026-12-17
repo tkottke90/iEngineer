@@ -213,3 +213,54 @@ describe('buildSeriesQuery', () => {
     expect(() => buildSeriesQuery(lapAvg, { carIdx: 1 }, 'k')).to.throw();
   });
 });
+
+describe('car data narrowing', () => {
+  const fuel: MetricDefinition = { ...lapAvg, field: 'fuel_used', filter: {} };
+
+  it(`leaves the query unchanged when every car may be read ${TestTypes.UNIT}`, () => {
+    expect(buildQuery(fuel, {}, 'k', 'all')).to.deep.equal(buildQuery(fuel, {}, 'k'));
+  });
+
+  it(`limits car data to the caller's cars as one bound list ${TestTypes.UNIT}`, () => {
+    const { text, values } = buildQuery(fuel, { carIdx: 4 }, 'k', [3, 4]);
+    expect(squash(text)).to.include('AND t.car_idx = $2 AND t.car_idx = ANY($3::int[])');
+    expect(values).to.deep.equal(['k', 4, [3, 4]]);
+  });
+
+  it(`does not narrow field data ${TestTypes.UNIT}`, () => {
+    const { text, values } = buildQuery(lapAvg, {}, 'k', [3]);
+    expect(text).to.not.include('ANY');
+    expect(values).to.deep.equal(['k', true]);
+  });
+
+  it(`narrows pit service ${TestTypes.UNIT}`, () => {
+    const def: MetricDefinition = { ...lapAvg, source: 'pit_stops', field: 'fuel_added', filter: {} };
+    expect(squash(buildQuery(def, {}, 'k', [3]).text)).to.include('t.car_idx = ANY($2::int[])');
+  });
+
+  it(`narrows telemetry by the cars its driver drove ${TestTypes.UNIT}`, () => {
+    const def: MetricDefinition = {
+      source: 'telemetry_samples',
+      field: 'fuel_level',
+      aggregation: 'avg',
+      filter: {},
+      window: { kind: 'all' },
+    };
+    const { text, values } = buildQuery(def, {}, 'k', [3]);
+    expect(squash(text)).to.include(
+      'EXISTS (SELECT 1 FROM car_occupancy o WHERE o.session_key = t.session_key AND o.driver_id = t.driver_id AND o.car_idx = ANY($2::int[]))',
+    );
+    expect(values).to.deep.equal(['k', [3]]);
+  });
+
+  it(`narrows a series the same way ${TestTypes.UNIT}`, () => {
+    const def: MetricDefinition = { ...fuel, shape: 'series', groupBy: 'lap' };
+    const { text, values } = buildSeriesQuery(def, {}, 'k', [3]);
+    expect(squash(text)).to.include('t.car_idx = ANY($2::int[])');
+    expect(values[1]).to.deep.equal([3]);
+  });
+
+  it(`never puts the car list in the SQL text ${TestTypes.UNIT}`, () => {
+    expect(buildQuery(fuel, {}, 'k', [987654]).text).to.not.include('987654');
+  });
+});

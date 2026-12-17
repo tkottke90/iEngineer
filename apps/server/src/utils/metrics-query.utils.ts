@@ -8,6 +8,9 @@ export interface BuiltQuery {
   values: unknown[];
 }
 
+/** The cars whose car data a caller may read: every car, or these. */
+export type CarRestriction = readonly number[] | 'all';
+
 interface Prepared {
   spec: (typeof SOURCES)[keyof typeof SOURCES];
   field: { expr: string };
@@ -24,7 +27,12 @@ interface Prepared {
  * The rows a definition and a target select, shared by the value and the series
  * compilers: the WHERE clauses and the `partial` expression.
  */
-function prepare(def: MetricDefinition, target: MetricTarget, sessionKey: string): Prepared {
+function prepare(
+  def: MetricDefinition,
+  target: MetricTarget,
+  sessionKey: string,
+  cars: CarRestriction,
+): Prepared {
   const spec = SOURCES[def.source];
   const field = spec.fields[def.field];
   const values: unknown[] = [sessionKey];
@@ -55,6 +63,17 @@ function prepare(def: MetricDefinition, target: MetricTarget, sessionKey: string
   }
   if (validForPace != null) where.push(`t.valid_for_pace = ${param(validForPace)}`);
   if (validForFuel != null) where.push(`t.valid_for_fuel = ${param(validForFuel)}`);
+  // Car data of other cars drops out, so a rival's fuel is no data. Telemetry has no car: its driver must have driven
+  // one of the caller's cars.
+  if (cars !== 'all' && 'carData' in field && field.carData) {
+    const list = param([...cars]);
+    where.push(
+      spec.hasCar
+        ? `t.car_idx = ANY(${list}::int[])`
+        : `EXISTS (SELECT 1 FROM car_occupancy o WHERE o.session_key = t.session_key
+             AND o.driver_id = t.driver_id AND o.car_idx = ANY(${list}::int[]))`,
+    );
+  }
 
   // The stint a lap belongs to. A stint owns the laps completed after it opened,
   // up to the start of the next one: the in lap completes after the pit entry
@@ -102,8 +121,9 @@ export function buildQuery(
   def: MetricDefinition,
   target: MetricTarget,
   sessionKey: string,
+  cars: CarRestriction = 'all',
 ): BuiltQuery {
-  const { spec, field, values, param, where, partial } = prepare(def, target, sessionKey);
+  const { spec, field, values, param, where, partial } = prepare(def, target, sessionKey, cars);
   const limit =
     def.window.kind === 'lastN'
       ? ` ORDER BY ${spec.orderBy} DESC LIMIT ${Math.trunc(def.window.n)}`
@@ -145,12 +165,13 @@ export function buildSeriesQuery(
   def: MetricDefinition,
   target: MetricTarget,
   sessionKey: string,
+  cars: CarRestriction = 'all',
 ): BuiltSeriesQuery {
   const groupBy = def.groupBy;
   if (def.shape !== 'series' || !groupBy) {
     throw new MetricError('invalid', 'not a series metric', { shape: 'must be series' });
   }
-  const { spec, field, values, param, where, partial } = prepare(def, target, sessionKey);
+  const { spec, field, values, param, where, partial } = prepare(def, target, sessionKey, cars);
   const limit = Math.trunc(def.limit ?? DEFAULT_SERIES_LIMIT);
 
   // The inner select exposes x (lap or stint number), v (the value), p (partial) and d (driver).

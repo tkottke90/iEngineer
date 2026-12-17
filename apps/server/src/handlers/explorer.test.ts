@@ -2,42 +2,89 @@ import { expect } from 'chai';
 import type { RequestHandler } from 'express';
 import { assert, restore, stub, type SinonStub } from 'sinon';
 import { TestTypes } from '../../test/helpers/test-types.js';
-import { callRouter, passUser, refuseUser } from '../../test/helpers/router-harness.js';
+import { asUser, callRouter, refuseUser } from '../../test/helpers/router-harness.js';
+import { accessApp, ADMIN, JANE } from '../../test/helpers/session-access.js';
+import type { ExplorerAccess } from '../entities/explorer/explorer-service.js';
 import { createExplorerRouter } from './explorer.js';
 
 const SLICE = { state: 'ok', sessionKey: '77:0', lines: [] };
 
 describe('createExplorerRouter', () => {
   let explorer: { slice: SinonStub };
+  let carsFor: SinonStub;
+  let app: Record<string, unknown>;
 
   beforeEach(() => {
     explorer = { slice: stub().resolves(SLICE) };
+    carsFor = stub().resolves([3]);
+    app = { explorer, telemetry: { sessionKey: '77:0' }, ...accessApp(carsFor) };
   });
 
   afterEach(() => {
     restore();
   });
 
-  const router = (requireUser: RequestHandler = passUser) =>
+  const router = (requireUser: RequestHandler = asUser(JANE)) =>
     createExplorerRouter({ requireUser }) as unknown as RequestHandler;
 
+  /** The access the route handed to `slice`. */
+  const accessGiven = (): ExplorerAccess => explorer.slice.firstCall.args[1] as ExplorerAccess;
+
   it(`should answer the slice for the query ${TestTypes.ORCHESTRATION}`, async () => {
-    const result = await callRouter(router(), { explorer }, 'GET', '/', {
+    const result = await callRouter(router(), app, 'GET', '/', {
       query: { session: '77:0', cars: '0,3', point: 'gap_ahead' },
     });
 
     expect(result).to.deep.equal({ status: 200, body: SLICE });
-    assert.calledOnceWithExactly(explorer.slice, { session: '77:0', cars: '0,3', point: 'gap_ahead' });
+    expect(explorer.slice.firstCall.args[0]).to.deep.equal({
+      session: '77:0',
+      cars: '0,3',
+      point: 'gap_ahead',
+    });
   });
 
   it(`should pass only string query values on ${TestTypes.ORCHESTRATION}`, async () => {
-    await callRouter(router(), { explorer }, 'GET', '/', { query: { cars: ['0', '3'], point: 'lap_time' } });
+    await callRouter(router(), app, 'GET', '/', { query: { cars: ['0', '3'], point: 'lap_time' } });
 
-    assert.calledOnceWithExactly(explorer.slice, { point: 'lap_time' });
+    expect(explorer.slice.firstCall.args[0]).to.deep.equal({ point: 'lap_time' });
+  });
+
+  it(`should list the caller's sessions and see the live one they are bound to ${TestTypes.ORCHESTRATION}`, async () => {
+    await callRouter(router(), app, 'GET', '/');
+
+    const access = accessGiven();
+    expect(access.viewer).to.deep.equal({ userId: 7 });
+    expect(access.liveVisible).to.equal(true);
+    expect([...((await access.carsOf('77:0')) as Set<number>)]).to.deep.equal([3]);
+  });
+
+  it(`should hide the live session from a caller not bound to it ${TestTypes.ORCHESTRATION}`, async () => {
+    carsFor.resolves(null);
+
+    await callRouter(router(), app, 'GET', '/');
+
+    expect(accessGiven().liveVisible).to.equal(false);
+  });
+
+  it(`should give an admin every session and car ${TestTypes.ORCHESTRATION}`, async () => {
+    await callRouter(router(asUser(ADMIN)), app, 'GET', '/');
+
+    const access = accessGiven();
+    expect(access.viewer).to.equal('all');
+    expect(await access.carsOf('77:0')).to.equal('all');
+  });
+
+  it(`should answer 404 and build no slice for a session the caller is not bound to ${TestTypes.ORCHESTRATION}`, async () => {
+    carsFor.resolves(null);
+
+    const result = await callRouter(router(), app, 'GET', '/', { query: { session: '42:0' } });
+
+    expect(result.status).to.equal(404);
+    assert.notCalled(explorer.slice);
   });
 
   it(`should answer 401 and build no slice when requireUser refuses ${TestTypes.ORCHESTRATION}`, async () => {
-    const result = await callRouter(router(refuseUser), { explorer }, 'GET', '/');
+    const result = await callRouter(router(refuseUser), app, 'GET', '/');
 
     expect(result.status).to.equal(401);
     assert.notCalled(explorer.slice);
