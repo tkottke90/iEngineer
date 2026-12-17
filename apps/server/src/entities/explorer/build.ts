@@ -11,8 +11,10 @@ import {
   readLaps,
   readOccupancy,
   readPitStops,
+  readRolledUp,
   readSampleRange,
   readSamples,
+  readSeries,
   readStints,
 } from './queries.js';
 import {
@@ -159,7 +161,9 @@ export async function foldSessionSamples(
 /**
  * Read the session and bring `state` up to date: new samples only (chunked), and
  * the small tables whole. A live session leaves its newest tick unread, because
- * the batch holding it may still be landing; a finished one reads everything.
+ * the batch holding it may still be landing; a finished one reads everything. A
+ * finished session whose samples have rolled up reads its stored points instead
+ * (Docs/Specs/data-retention.md §3): the same points this would build.
  */
 export async function buildSnapshot(
   pool: Pool,
@@ -167,16 +171,23 @@ export async function buildSnapshot(
   live: boolean,
   state: SampleState,
 ): Promise<ExplorerSnapshot> {
-  const [targets, stints, occupancy, pitStops, rawLaps, carClasses] = await Promise.all([
+  const [targets, stints, occupancy, pitStops, rawLaps, carClasses, rolledUp] = await Promise.all([
     listSessionTargets(pool, sessionKey),
     readStints(pool, sessionKey),
     readOccupancy(pool, sessionKey),
     readPitStops(pool, sessionKey),
     readLaps(pool, sessionKey),
     readCarClasses(pool, sessionKey),
+    live ? false : readRolledUp(pool, sessionKey),
   ]);
 
-  await foldSessionSamples(pool, sessionKey, live, state, carClasses);
+  let series: ExplorerCarSeries[];
+  if (rolledUp) {
+    series = await readSeries(pool, sessionKey);
+  } else {
+    await foldSessionSamples(pool, sessionKey, live, state, carClasses);
+    series = seriesOf(state);
+  }
 
   return {
     sessionKey,
@@ -189,6 +200,6 @@ export async function buildSnapshot(
     occupancy,
     pitStops,
     laps: assignStints(rawLaps, stints),
-    series: seriesOf(state),
+    series,
   };
 }

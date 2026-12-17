@@ -19,6 +19,8 @@ import type { NamespacedLogger } from '@tkottke90/logger';
 import contractJson from '../../src/prisma/contract.json' with { type: 'json' };
 import { buildSnapshot, newSampleState } from '../../src/entities/explorer/build.js';
 import { ExplorerService } from '../../src/entities/explorer/explorer-service.js';
+import { SampleRollup } from '../../src/entities/retention/sample-rollup.js';
+import { sliceSnapshot } from '../../src/utils/explorer-slice.utils.js';
 import { TestTypes } from '../helpers/test-types.js';
 
 const DATABASE_URL = process.env.DATABASE_TEST_URL;
@@ -84,7 +86,8 @@ describe('session explorer (PostgreSQL)', function () {
 
   beforeEach(async () => {
     await pool.query(
-      `TRUNCATE sessions, laps, stints, car_samples, session_cars, car_occupancy, pit_stops`,
+      `TRUNCATE sessions, user_sessions, laps, stints, car_samples, session_cars, car_occupancy, pit_stops,
+                car_sample_buckets, car_sample_stats, telemetry_sample_stats`,
     );
     // A fresh service per test is a fresh cache. Its pool forwards to the real one until `broken` is set.
     broken = false;
@@ -177,6 +180,33 @@ describe('session explorer (PostgreSQL)', function () {
     snap = await buildSnapshot(pool, KEY, false, state); // ended: read everything
     // 1.1 and 1.15 share a 0.1-lap bucket, whose x is its last point's
     expect(snap.series[0].points.map((p) => p.x)).to.deep.equal([1.15, 1.2]);
+  });
+
+  it(`builds a rolled-up session's series from its stored points, the same as from the raw samples ${TestTypes.EXTERNAL}`, async () => {
+    const ticks = [
+      [{ lap: 2, dist: 0.85, pos: 1, gap: 0 }, { lap: 2, dist: 0.8, pos: 2, gap: 1.5 }],
+      [{ lap: 2, dist: 0.95, pos: 1, gap: 0 }, { lap: 2, dist: 0.9, pos: 2, gap: 1.2 }],
+      [{ lap: 2, dist: 0.02, pos: 1, gap: 0 }, { lap: 2, dist: 0.99, pos: 2, gap: 0.9 }],
+      [{ lap: 3, dist: 0.08, pos: 2, gap: 0.2 }, { lap: 3, dist: 0.1, pos: 1, gap: 0 }],
+      [{ lap: 3, dist: null, pos: 2, gap: 0.4 }, { lap: 3, dist: 0.16, pos: 1, gap: 0 }],
+      [{ lap: 3, dist: 0.21, pos: 2, gap: 0.3 }, { lap: 3, dist: 0.24, pos: 1, gap: 0 }],
+    ];
+    for (const [t, cars] of ticks.entries()) for (const [c, v] of cars.entries()) await sample(t, c, v);
+    const fromRaw = await buildSnapshot(pool, KEY, false, newSampleState());
+
+    const rollupPool = new pg.Pool({ connectionString: DATABASE_URL });
+    const rollup = new SampleRollup('unused', silent, { liveKeys: () => [] }, {}, () => rollupPool);
+    await rollup.rollUp(KEY);
+    await rollup.stop();
+    await pool.query('DELETE FROM car_samples WHERE session_key = $1', [KEY]);
+    const fromRollup = await buildSnapshot(pool, KEY, false, newSampleState());
+
+    expect(fromRollup.series).to.deep.equal(fromRaw.series);
+    for (const point of ['position', 'gap_ahead', 'gap_behind', 'gap_to_leader'] as const) {
+      const req = { cars: [0, 1], drivers: [], point, axis: 'session' as const, scope: 'overall' as const };
+      const slice = (snap: typeof fromRaw) => ({ ...sliceSnapshot(snap, req), builtAt: null });
+      expect(slice(fromRollup), point).to.deep.equal(slice(fromRaw));
+    }
   });
 
   it(`serves the previous snapshot as stale when a rebuild fails ${TestTypes.EXTERNAL}`, async () => {
