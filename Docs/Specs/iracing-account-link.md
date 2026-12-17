@@ -1,7 +1,8 @@
 # Design: linking a user's iRacing account through the desktop client
 
-**Status:** Approved 2026-12-16, not yet implemented.
-**Scope:** `apps/tauri-client` (sign-in, client registration), `apps/server` (desktop auth, client registry, linking, user actions), `apps/frontend` (the user menu), `packages/types`.
+**Status:** Implemented 2026-12-16 on `feat/iracing-account-link` (results and deviations at the end).
+**Scope:** `apps/tauri-client` (sign-in, client registration), `apps/server` (desktop auth, client registry, linking, user actions), `apps/frontend` (the user menu).
+**Contract:** `Docs/Specs/contracts/desktop-identity.md`.
 **Builds on:** `Docs/Specs/overlay-ownership.md` (users, the groups snapshot), `Docs/Specs/contracts/redis-streams.md` (session events, `client_id`).
 
 ## Intent
@@ -331,3 +332,79 @@ Branch `feat/iracing-account-link`, one commit per step, each green:
    - AGENTS.md: the boundary sentence and the Tauri account notes;
    - `apps/server/AGENTS.md`;
    - a new contract, `Docs/Specs/contracts/desktop-identity.md`, listed in AGENTS.md's contracts.
+
+## Results
+
+### End to end
+
+A temporary harness ran the server's real pieces on a disposable database (migrated from empty, then dropped):
+- `/auth/desktop`;
+- `/clients`, behind the real `requireDesktopUser`;
+- `/users`;
+- `ClientRegistry`, `IracingLinker` and `TelemetryIngest`, fed by the session-event stream of a throwaway Redis (port 6390, no persistence).
+
+A stub issuer signed the tokens with a local key and served its JWKS. Vite dev was proxied to the harness, with headless Chrome at 1440 px.
+
+| Step | Result |
+| --- | --- |
+| `PUT /clients/<uuid>` without a token / with another audience | 401 / 401 |
+| a token for a `sub` that never signed in to the web app | 403 `Sign in to the web app first` |
+| a `replay-<uuid>` id | 400 |
+| Jane's token | 200 `{ user: { displayName: "Jane Doe" } }` |
+| `npm run sim -- --client-id <Jane's>` (player 1000) | `linked`, one database write for the run; the menu shows `Sim Driver · 1000` and Unlink |
+| the same rig with `--player-id 2000` | `different`: the dot on the avatar, the menu asks to use 2000 instead of 1000; **Use this account** links 2000 and the dot goes |
+| John's rig, registered with John's token, with `--player-id 2000` | `taken`: John's pending sighting is 2000; Jane keeps it |
+| Unlink, then confirm | the dialog closes; the menu shows the hint for linking an account |
+
+There were no page errors. Screenshots: the linked menu, and the pending card with the dot.
+
+### Tests
+
+- **Server:** 2497, up from 2400 (97 new):
+  - the desktop config;
+  - `ClientDao` and `ClientRegistry`;
+  - `DesktopTokenVerifier` against real signed tokens: audience, issuer, expiry, signature, no subject, discovery retries;
+  - `requireDesktopUser`;
+  - the `/auth/desktop`, `/clients` and `/users/me/iracing` routes;
+  - every `noteIracing` and `acceptIracing` rule;
+  - `IracingLinker`'s rules and skips;
+  - the ingest hook;
+  - the DTO fields.
+- **Server integration** (`test/integration/iracing-link.test.ts`), 9 tests on a disposable database:
+  - the migration;
+  - registration that moves, is owner-only, and is dropped with the user;
+  - link → same → different → taken;
+  - accept moving a taken account;
+  - unlink and dismiss;
+  - linking through a session event.
+- **Frontend:** 1094, up from 1070 (24 new):
+  - the user model;
+  - the service's refresh and actions;
+  - `IracingAccount` in each state and on failure;
+  - the menu: the refetch on open, the dot, and Unlink behind its confirmation.
+- **Tauri, Rust:** 53 new, which pass:
+  - PKCE against RFC 7636's example;
+  - the authorize URL;
+  - callback parsing;
+  - the loopback listener: favicon, cancel, timeout;
+  - every response parser;
+  - the `AccountService` state machine with fakes;
+  - the server URL rule.
+  
+  `cargo check --lib --target x86_64-pc-windows-gnu` passes, and `cargo build --release --target x86_64-pc-windows-gnu` links the exe.
+- **Tauri, webview:** 35, up from 21 (14 new): the Account section's states and buttons, and the server URL rule.
+
+## Deviations
+
+- **PKCE is hand-written, not the `oauth2` crate.** That crate pins its own `reqwest`, which would duplicate the HTTP client. The verifier, the S256 challenge and the form posts are about 30 lines, checked against RFC 7636's example.
+- **Two more commands, and more states.**
+  - `account_cancel_sign_in` and `account_retry` back the Cancel and Retry buttons.
+  - `AccountStatus` adds `noServer` (no address saved yet).
+  - `signedOut` carries the reason a sign-in ended, e.g. *Sign in to the web app first*.
+- **Sign-in uses the saved address.** The Account section sits in the Connection tab and asks to save an edited server URL before signing in. The server URL is stored as its origin, and saving a new one checks that server's sign-in.
+- **`requireDesktopUser` can answer 503.** It does so when the provider's discovery or JWKS cannot be reached, so the client shows *unreachable* rather than signing out.
+- **`noteIracing` also answers `no_user`.** That covers a client registered to a user who has since been deleted; nothing is written.
+- **No `packages/types` change.** The DTO's new fields are read by the frontend's own user model, and the desktop calls are Rust. Nothing new is shared.
+- **The simulator gained `--player-id`,** for the conflict check.
+- **A Windows debug build does not link.** `cargo build --target x86_64-pc-windows-gnu` (debug) fails with MinGW's `export ordinal too large` on the `cdylib`. A debug DLL exports more than 65,535 symbols, and the new crates add to them. The release build, which `build-windows-push.sh` makes by default, links. This change did not check whether `--debug` linked before it.
+
