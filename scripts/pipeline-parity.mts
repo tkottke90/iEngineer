@@ -228,9 +228,9 @@ async function main() {
       // --- server
       const srvOut: Output = { persisted: [], reasons: [], redis: [], redisState: emptyRedisState(), strategy: null, race: null, sessionKey: null, cars: null };
       const srvRedis = recordingRedis(srvOut.redis, srvOut.redisState);
-      // The server's one session context, fed through its router as the stream consumer does.
+      // The server's sessions, fed through its router as the stream consumer does. The scenario runs one session.
       const registry = new server.registry.SessionRegistry({
-        create: (base: string | null) =>
+        create: (base: string) =>
           new server.context.SessionContext({
             base,
             events: new server.events.RaceEventPublisher(srvRedis, silentLogger, 'hub'),
@@ -242,12 +242,11 @@ async function main() {
           }),
         logger: silentLogger
       });
-      const context = registry.open(null);
-      const srvPipeline = context.pipeline;
-      const store = context.telemetry;
-      const race = context.race;
+      // The session's context, kept after it closes so its final state can be read.
+      let context: InstanceType<typeof server.context.SessionContext> | null = null;
+      registry.onOpened((opened: InstanceType<typeof server.context.SessionContext>) => (context = opened));
+      registry.onChange((reason: string) => srvOut.reasons.push(reason));
       const router = new server.router.SessionRouter({ registry, logger: silentLogger });
-      srvPipeline.onChange((reason: string) => srvOut.reasons.push(reason));
       const srvHandlers: Record<StreamKey, (p: string) => Promise<void>> = {
         'iracing:telemetry:live': router.live,
         'iracing:telemetry:session': router.session,
@@ -269,10 +268,11 @@ async function main() {
       hubOut.race = structuredClone(hub.race.getSnapshot());
       hubOut.sessionKey = hub.store.getTelemetryState().sessionKey;
       hubOut.cars = [...hubPipeline.cars.checkpoint()];
-      srvOut.strategy = srvPipeline.strategy.snapshot(end);
-      srvOut.race = structuredClone(race.getSnapshot());
-      srvOut.sessionKey = store.sessionKey;
-      srvOut.cars = [...srvPipeline.cars.checkpoint()];
+      if (!context) throw new Error('the server opened no session');
+      srvOut.strategy = context.pipeline.strategy.snapshot(end);
+      srvOut.race = structuredClone(context.race.getSnapshot());
+      srvOut.sessionKey = context.telemetry.sessionKey;
+      srvOut.cars = [...context.pipeline.cars.checkpoint()];
 
       failed += report(hubOut, srvOut) ? 0 : 1;
     } finally {

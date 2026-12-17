@@ -5,7 +5,7 @@ import { WebSocket } from 'ws';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import { TestTypes } from '../../test/helpers/test-types.js';
 import { accessApp, ADMIN, JANE } from '../../test/helpers/session-access.js';
-import { LiveViewers, type LiveSessionInfo } from './live-viewers.js';
+import { LiveViewers } from './live-viewers.js';
 
 const KEY = '77:0';
 const NEXT_KEY = '78:0';
@@ -21,8 +21,15 @@ function socket() {
 const sent = (ws: { send: SinonStub }) =>
   ws.send.args.map(([raw]) => JSON.parse(raw as string) as { type: string; details?: Record<string, unknown> });
 
+/** The one live session these tests run, and its player car. */
+interface Live {
+  sessionKey: string;
+  playerCar: number | null;
+}
+
 describe('LiveViewers', () => {
-  let live: LiveSessionInfo | null;
+  let live: Live | null;
+  /** The user's car in the live session (-1 unknown, null not bound), as its members hash holds it. */
   let liveCarOf: SinonStub;
   let hasCar: SinonStub;
   let subscribe: SinonStub;
@@ -43,9 +50,16 @@ describe('LiveViewers', () => {
     logger = { warn: stub() };
     viewers = new LiveViewers({
       config: accessApp().config as never,
-      membership: { liveCarOf },
-      live: () => live,
-      hasCar,
+      membership: {
+        liveViewOf: async (userId: number) => {
+          const car = (await liveCarOf(userId)) as number | null;
+          if (!live || car === null) return null;
+          return { sessionKey: live.sessionKey, carIdx: car < 0 ? null : car };
+        },
+      },
+      isLive: (sessionKey) => sessionKey === live?.sessionKey,
+      playerCar: (sessionKey) => (sessionKey === live?.sessionKey ? live.playerCar : null),
+      hasCar: (_sessionKey, carIdx) => hasCar(carIdx),
       channels: { subscribe, unsubscribe },
       subscriber,
       keyPrefix: 'hub',
@@ -104,9 +118,22 @@ describe('LiveViewers', () => {
       assert.calledOnceWithExactly(subscribe, 'race:77:0:field', ws);
     });
 
-    it(`should give an admin the player car without asking the membership ${TestTypes.ORCHESTRATION}`, async () => {
+    it(`should give an admin their own car in their live session ${TestTypes.ORCHESTRATION}`, async () => {
+      liveCarOf.resolves(5);
+
+      expect(await viewers.join(ADMIN, socket(), 'dashboard')).to.deep.equal({ sessionKey: KEY, carIdx: 5 });
+    });
+
+    it(`should give an admin whose car is unknown the player car ${TestTypes.ORCHESTRATION}`, async () => {
+      liveCarOf.resolves(-1);
+
       expect(await viewers.join(ADMIN, socket(), 'dashboard')).to.deep.equal({ sessionKey: KEY, carIdx: 3 });
-      assert.notCalled(liveCarOf);
+    });
+
+    it(`should park an admin who is not bound to a live session ${TestTypes.ORCHESTRATION}`, async () => {
+      liveCarOf.resolves(null);
+
+      expect(await viewers.join(ADMIN, socket(), 'dashboard')).to.equal(null);
     });
 
     it(`should park someone who is not a member ${TestTypes.ORCHESTRATION}`, async () => {
@@ -333,8 +360,37 @@ describe('LiveViewers', () => {
     });
   });
 
+  describe('several live sessions', () => {
+    it(`should give each user the room of their own session ${TestTypes.ORCHESTRATION}`, async () => {
+      const john = { ...JANE, id: 9 };
+      const sessions: Record<number, { sessionKey: string; carIdx: number }> = {
+        [JANE.id]: { sessionKey: '601:0', carIdx: 3 },
+        [john.id]: { sessionKey: '602:0', carIdx: 5 },
+      };
+      viewers = new LiveViewers({
+        config: accessApp().config as never,
+        membership: { liveViewOf: async (userId: number) => sessions[userId] ?? null },
+        isLive: () => true,
+        playerCar: () => null,
+        hasCar: () => true,
+        channels: { subscribe, unsubscribe },
+        subscriber,
+        keyPrefix: 'hub',
+        snapshot,
+        logger: logger as unknown as NamespacedLogger,
+      });
+
+      await viewers.join(JANE, socket(), 'race');
+      await viewers.join(john, socket(), 'race');
+
+      expect(subscribe.args.map(([room]) => room)).to.deep.equal(['race:601:0:3', 'race:602:0:5']);
+      expect(viewers.activeViews('race')).to.have.length(2);
+    });
+  });
+
   describe('#reconcileAll', () => {
-    it(`should follow a new player car for an admin who has not picked ${TestTypes.ORCHESTRATION}`, async () => {
+    it(`should follow a new player car for an admin whose car is unknown ${TestTypes.ORCHESTRATION}`, async () => {
+      liveCarOf.resolves(-1);
       const ws = socket();
       await viewers.join(ADMIN, ws, 'dashboard');
       live = { sessionKey: KEY, playerCar: 6 };

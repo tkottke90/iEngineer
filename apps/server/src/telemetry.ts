@@ -15,7 +15,10 @@ import { PipelineConfigSchema, RedisConfigSchema } from './types/config.js';
  */
 export function setupTelemetry(app: Application) {
   const { consumerName, keyPrefix } = app.config.getSection('redis', RedisConfigSchema);
-  const { safetyMarginLaps, carSampleIntervalS } = app.config.getSection('pipeline', PipelineConfigSchema);
+  const { safetyMarginLaps, carSampleIntervalS, maxLiveSessions } = app.config.getSection(
+    'pipeline',
+    PipelineConfigSchema
+  );
   const logger = app.logger.createChildLogger('race-telemetry');
 
   app.fuelSettings = new FuelSettingsStore(app.dao.fuelSettings, logger.createChildLogger('fuel-settings'));
@@ -38,10 +41,10 @@ export function setupTelemetry(app: Application) {
         fuelSettings: app.fuelSettings,
         membership: app.sessionMembership
       }),
-    logger: logger.createChildLogger('sessions')
+    logger: logger.createChildLogger('sessions'),
+    checkpoints,
+    maxLive: maxLiveSessions
   });
-  // One context takes every client until sessions are routed by base.
-  app.sessions.open(null);
 
   const router = new SessionRouter({
     registry: app.sessions,

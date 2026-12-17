@@ -59,6 +59,8 @@ export function createDashboardApp(): DashboardApp {
     onChange: (listener: ChangeListener) => listeners.push(listener),
     onTransition: stub(),
     onAcceptedChange: stub(),
+    onOpened: stub(),
+    onClosed: stub(),
   };
   const app = {
     liveViewers,

@@ -10,7 +10,7 @@ const CameraSetDetailsSchema = z.record(z.string(), z.unknown());
 /** The clients in the car the socket views; none while it is parked or on no live feed. */
 function clientsOf(app: Application, ws: WebSocket): string[] {
   const view = app.liveViewers.viewOf(ws);
-  return view ? app.sessionMembership.clientsIn(view.carIdx) : [];
+  return view ? app.sessionMembership.clientsIn(view.sessionKey, view.carIdx) : [];
 }
 
 /** What a socket's camera panel shows: its car's connected clients and their last command. */
@@ -66,7 +66,9 @@ export function createCameraEvents(app: Application): WebSocketRouter {
     if (!app.liveViewers.viewOf(this)) {
       return { details: { ...refused(details.data, 'No live session for you') } };
     }
-    return { details: { ...(await app.camera.switchCamera(details.data, clientsOf(app, this))) } };
+    const view = app.liveViewers.viewOf(this)!;
+    const sessionInfo = app.sessions.get(view.sessionKey)?.telemetry.sessionInfo ?? null;
+    return { details: { ...(await app.camera.switchCamera(details.data, clientsOf(app, this), sessionInfo)) } };
   });
 
   return router;

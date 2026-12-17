@@ -2,7 +2,7 @@ import path from 'node:path';
 import express, { type Application } from 'express';
 import { apiRouter } from './routes/index.js';
 import { configureFromSchema, LoggerConfigSchema } from '@tkottke90/logger';
-import { ApiConfig, OverlaysConfigSchema } from './types/config.js';
+import { ApiConfig, OverlaysConfigSchema, PipelineConfigSchema } from './types/config.js';
 import { APP_NAME, loadServerConfig } from './config.js';
 import http from 'http';
 import { setupWebSockets } from './websockets.js';
@@ -122,6 +122,7 @@ export async function createApp() {
 
       // Resume the sessions this server was in before the consumers replay into them. Both wait for Redis.
       await app.sessions.recover();
+      app.sessions.start({ idleMs: app.config.getSection('pipeline', PipelineConfigSchema).idleSessionMs });
       void app.streams.start();
     },
     stop: async () => {
@@ -132,6 +133,7 @@ export async function createApp() {
       app.clientCredentials.stop();
       app.sessionMembership.stop();
       app.liveViewers.stop();
+      app.sessions.stop();
       stopRaceEventsFeed();
       app.dashboard.stop();
       app.raceFeed.stop();

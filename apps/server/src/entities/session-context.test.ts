@@ -182,6 +182,27 @@ describe('SessionContext', () => {
     });
   });
 
+  describe('#restore and #end', () => {
+    const identity = { base: '4242', sessionNum: 1, key: '4242:1', clientId: 'rig-1', savedAt: NOW };
+
+    it(`should carry on the checkpointed session with its driving client ${TestTypes.ORCHESTRATION}`, async () => {
+      const restore = stub(context.pipeline, 'restore').resolves();
+
+      await context.restore(identity);
+
+      assert.calledOnceWithExactly(restore, identity);
+      expect(context.drivingClient()).to.equal('rig-1');
+    });
+
+    it(`should end the session through the analysis ${TestTypes.ORCHESTRATION}`, () => {
+      const end = stub(context.pipeline, 'end');
+
+      context.end();
+
+      assert.calledOnce(end);
+    });
+  });
+
   describe('#close', () => {
     it(`should dispose of the analysis ${TestTypes.ORCHESTRATION}`, () => {
       const dispose = stub(context.pipeline, 'dispose');

@@ -20,7 +20,7 @@ import { RaceEventPublisher } from '../../src/entities/race-event-publisher.js';
 import { SessionContext } from '../../src/entities/session-context.js';
 import { SessionRegistry } from '../../src/entities/session-registry.js';
 import { SessionRouter } from '../../src/entities/session-router.js';
-import type { TelemetryStore } from '../../src/entities/telemetry-store.js';
+import { TelemetryStore } from '../../src/entities/telemetry-store.js';
 
 const REDIS_URL = process.env.REDIS_TEST_URL;
 
@@ -94,10 +94,12 @@ describe('Redis integration (wire format → server store)', function () {
 
   let writer: Redis;
   let redis: RedisService;
-  let store: TelemetryStore;
   let registry: SessionRegistry;
-  let context: SessionContext;
   let router: SessionRouter;
+  /** The session the router opened for the client's events. */
+  const context = (): SessionContext => registry.list()[0];
+  /** That session's store; an empty one until the router opens it. */
+  const store = (): TelemetryStore => registry.list()[0]?.telemetry ?? new TelemetryStore();
   let consumer: StreamConsumer | null;
   let keyPrefix: string;
   let consumerName: string;
@@ -159,8 +161,6 @@ describe('Redis integration (wire format → server store)', function () {
       create: (base) => new SessionContext({ base, events, checkpoints, logger: silentLogger }),
       logger: silentLogger,
     });
-    context = registry.open(null);
-    store = context.telemetry;
     router = new SessionRouter({ registry, logger: silentLogger });
     consumer = null;
   });
@@ -216,14 +216,14 @@ describe('Redis integration (wire format → server store)', function () {
     );
 
     await waitFor(
-      () => store.live !== null && store.session !== null && store.sessionInfo !== null,
+      () => store().live !== null && store().session !== null && store().sessionInfo !== null,
     );
 
-    expect(context.drivingClient()).to.equal(clientId);
-    expect(store.iracingConnected).to.equal(true);
-    expect(store.sessionInfo?.track_name).to.equal('Okayama');
-    expect(store.sessionInfo?.sub_session_id).to.equal(9001);
-    expect(store.live).to.include({
+    expect(context().drivingClient()).to.equal(clientId);
+    expect(store().iracingConnected).to.equal(true);
+    expect(store().sessionInfo?.track_name).to.equal('Okayama');
+    expect(store().sessionInfo?.sub_session_id).to.equal(9001);
+    expect(store().live).to.include({
       clientId,
       lap: 3,
       lapCompleted: 2,
@@ -231,9 +231,9 @@ describe('Redis integration (wire format → server store)', function () {
       onPitRoad: false,
       sessionNum: 0,
     });
-    expect(store.live?.carIdxLapDistPct).to.deep.equal([0.12, 0.45]);
-    expect(store.session).to.include({ clientId, fuelLevel: 12.3456, sessionLapsRemain: 18 });
-    expect(store.session?.carIdxOnPitRoad).to.deep.equal([false, true]);
+    expect(store().live?.carIdxLapDistPct).to.deep.equal([0.12, 0.45]);
+    expect(store().session).to.include({ clientId, fuelLevel: 12.3456, sessionLapsRemain: 18 });
+    expect(store().session?.carIdxOnPitRoad).to.deep.equal([false, true]);
     expect(registry.clients.get(clientId)?.iracingConnected).to.equal(true);
 
     for (const [i, stream] of STREAM_KEYS.entries()) {
@@ -258,9 +258,9 @@ describe('Redis integration (wire format → server store)', function () {
     consumer = createConsumer();
     await consumer.start();
 
-    expect(context.drivingClient()).to.equal(clientId);
-    expect(store.iracingConnected).to.equal(true);
-    expect(store.sessionInfo?.track_name).to.equal('Okayama');
+    expect(context().drivingClient()).to.equal(clientId);
+    expect(store().iracingConnected).to.equal(true);
+    expect(store().sessionInfo?.track_name).to.equal('Okayama');
   });
 
   it('processes and acks entries a crashed consumer left pending (restart)', async () => {
@@ -289,7 +289,7 @@ describe('Redis integration (wire format → server store)', function () {
     consumer = createConsumer(0);
     await consumer.start();
 
-    expect(store.session?.fuelLevel).to.equal(9);
+    expect(store().session?.fuelLevel).to.equal(9);
     const [count] = (await writer.xpending(STREAMS.session, sessionGroup)) as [number];
     expect(count).to.equal(0);
   });

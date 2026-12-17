@@ -21,6 +21,10 @@ function fakeContext(base: string | null, key: string | null = null, driving: st
     },
     onAcceptedChange: (l: () => void) => (accepted.push(l), () => undefined),
     close: stub(),
+    restore: stub().resolves(),
+    end: stub(),
+    lastEntryAt: Date.now(),
+    handlerMs: 0,
   };
   return {
     context: context as unknown as SessionContext & { close: SinonStub; pipeline: { recover: SinonStub } },
@@ -34,13 +38,13 @@ function fakeContext(base: string | null, key: string | null = null, driving: st
 describe('SessionRegistry', () => {
   let made: ReturnType<typeof fakeContext>[];
   let specs: Array<[string | null, string | null]>;
-  let logger: { warn: SinonStub };
+  let logger: { warn: SinonStub; info: SinonStub };
   let registry: SessionRegistry;
 
   beforeEach(() => {
     made = [];
     specs = [];
-    logger = { warn: stub() };
+    logger = { warn: stub(), info: stub() };
     registry = new SessionRegistry({
       create: (base) => {
         const [key, driving] = specs.shift() ?? [null, null];
@@ -169,14 +173,118 @@ describe('SessionRegistry', () => {
   });
 
   describe('#recover', () => {
-    it(`should recover every context ${TestTypes.ORCHESTRATION}`, async () => {
-      registry.open('601');
-      registry.open('602');
+    const identity = (base: string) => ({ base, sessionNum: 0, key: `${base}:0`, clientId: `rig-${base}`, savedAt: 1 });
+    let loadIdentities: SinonStub;
+
+    function withCheckpoints(maxLive = 10) {
+      loadIdentities = stub().resolves([identity('601'), identity('602')]);
+      registry = new SessionRegistry({
+        create: (base) => {
+          const fake = fakeContext(base);
+          made.push(fake);
+          return fake.context;
+        },
+        logger: logger as unknown as NamespacedLogger,
+        checkpoints: { loadIdentities },
+        maxLive,
+      });
+    }
+
+    it(`should open and restore a context for every checkpointed session ${TestTypes.ORCHESTRATION}`, async () => {
+      withCheckpoints();
 
       await registry.recover();
 
-      assert.calledOnce(made[0].context.pipeline.recover);
-      assert.calledOnce(made[1].context.pipeline.recover);
+      expect(made.map((m) => m.context.base)).to.deep.equal(['601', '602']);
+      assert.calledOnceWithExactly(made[0].context.restore as SinonStub, identity('601'));
+      assert.calledOnceWithExactly(made[1].context.restore as SinonStub, identity('602'));
+    });
+
+    it(`should restore no more sessions than the cap ${TestTypes.ORCHESTRATION}`, async () => {
+      withCheckpoints(1);
+
+      await registry.recover();
+
+      expect(made.map((m) => m.context.base)).to.deep.equal(['601']);
+    });
+
+    it(`should log and start clean when the checkpoints cannot be read ${TestTypes.ORCHESTRATION}`, async () => {
+      withCheckpoints();
+      loadIdentities.rejects(new Error('ECONNREFUSED'));
+
+      await registry.recover();
+
+      expect(registry.all()).to.deep.equal([]);
+      assert.calledOnce(logger.warn);
+    });
+  });
+
+  describe('closing ended and idle sessions', () => {
+    it(`should close a context whose session ended without another starting ${TestTypes.ORCHESTRATION}`, () => {
+      registry.open('601');
+      (made[0].context as { key: string | null }).key = null;
+
+      made[0].transition({ ended: '601:0', started: null });
+
+      expect(registry.all()).to.deep.equal([]);
+    });
+
+    it(`should keep a context whose session moved to its next key ${TestTypes.ORCHESTRATION}`, () => {
+      specs = [['601:1', null]];
+      registry.open('601');
+
+      made[0].transition({ ended: '601:0', started: '601:1' });
+
+      expect(registry.all()).to.have.length(1);
+    });
+
+    it(`should end a session that has had no entry for the idle time ${TestTypes.ORCHESTRATION}`, () => {
+      specs = [['601:0', null], ['602:0', null]];
+      registry.open('601');
+      registry.open('602');
+      const now = Date.now();
+      made[0].context.lastEntryAt = now - 60_000;
+      made[1].context.lastEntryAt = now;
+
+      registry.closeIdle(50_000);
+
+      assert.calledOnce(made[0].context.end as SinonStub);
+      assert.notCalled(made[1].context.end as SinonStub);
+    });
+
+    it(`should close an idle context with no session at once ${TestTypes.ORCHESTRATION}`, () => {
+      registry.open('601');
+      made[0].context.lastEntryAt = 0;
+
+      registry.closeIdle(1);
+
+      expect(registry.all()).to.deep.equal([]);
+    });
+  });
+
+  describe('the cap and stats', () => {
+    it(`should be full once the cap is reached ${TestTypes.UNIT}`, () => {
+      registry = new SessionRegistry({
+        create: (base) => fakeContext(base).context,
+        logger: logger as unknown as NamespacedLogger,
+        maxLive: 1,
+      });
+      expect(registry.full).to.equal(false);
+      registry.open('601');
+      expect(registry.full).to.equal(true);
+    });
+
+    it(`should report each session's handling time ${TestTypes.UNIT}`, () => {
+      specs = [['601:0', null]];
+      registry.open('601');
+      made[0].context.handlerMs = 12.4;
+
+      expect(registry.stats()).to.deep.include({
+        live: 1,
+        open: 1,
+        eventLoopP99Ms: null,
+        contexts: [{ key: '601:0', base: '601', handlerMs: 12 }],
+      });
     });
   });
 });

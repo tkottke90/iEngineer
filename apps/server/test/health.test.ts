@@ -17,6 +17,8 @@ const STATS: PersistenceStats = {
   healthy: true,
 };
 
+const SESSIONS = { live: 1, open: 1, eventLoopP99Ms: 3.2, contexts: [{ key: '77:0', base: '77', handlerMs: 12 }] };
+
 describe('getHealth', () => {
   let ping: SinonStub;
   let pgPing: SinonStub;
@@ -26,7 +28,7 @@ describe('getHealth', () => {
 
   async function callHealth() {
     const req = {
-      app: { redis: { ping }, persistence: { ping: pgPing, stats } },
+      app: { redis: { ping }, persistence: { ping: pgPing, stats }, sessions: { stats: () => SESSIONS } },
     } as unknown as Request;
     const res = { status } as unknown as Response;
     await getHealth(req, res, stub() as unknown as NextFunction);
@@ -78,6 +80,7 @@ describe('getHealth', () => {
       redis: 'up',
       postgres: 'up',
       persistence: STATS,
+      sessions: SESSIONS,
     });
   });
 
@@ -99,6 +102,7 @@ describe('getHealth', () => {
       redis: 'down',
       postgres: 'up',
       persistence: STATS,
+      sessions: SESSIONS,
     });
   });
 
@@ -122,6 +126,7 @@ describe('getHealth', () => {
       redis: 'up',
       postgres: 'down',
       persistence: STATS,
+      sessions: SESSIONS,
     });
   });
 

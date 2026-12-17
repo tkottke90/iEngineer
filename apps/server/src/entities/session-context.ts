@@ -1,6 +1,7 @@
 import type { ConnectionEvent, LiveFrame, SessionEvent, SessionFrame } from '@iracing-engineer/types';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import { AnalysisPipeline, type AnalysisPipelineDeps } from './analysis-pipeline.js';
+import type { SessionIdentity } from './checkpoint-store.js';
 import { RaceState } from './race-state.js';
 import { TelemetryStore } from './telemetry-store.js';
 import { playerCarOf } from '../utils/live-view.utils.js';
@@ -8,8 +9,8 @@ import { playerCarOf } from '../utils/live-view.utils.js';
 /** A driving client silent for this long gives way to the next client of its session that sends. */
 export const CLIENT_STALE_MS = 5_000;
 
-export type SessionContextDeps = Omit<AnalysisPipelineDeps, 'telemetry' | 'race' | 'drivingClient'> & {
-  /** The session base this context serves (`SessionRouter`); null for the one context that takes every client. */
+export type SessionContextDeps = Omit<AnalysisPipelineDeps, 'telemetry' | 'race' | 'drivingClient' | 'base'> & {
+  /** The session base this context serves (`SessionRouter`); null derives it from each event (no router in front). */
   base: string | null;
   logger: NamespacedLogger;
   now?: () => number;
@@ -30,6 +31,10 @@ export class SessionContext {
   readonly base: string | null;
   readonly openedAt: number;
   lastEntryAt: number;
+  /** Time spent handling this session's entries (ms), for the measurement log and `/healthz`. */
+  handlerMs = 0;
+  /** Consecutive entries whose handling failed; the router quarantines the context past a limit. */
+  failures = 0;
   #driving: { id: string; lastSeen: number } | null = null;
   readonly #acceptedListeners = new Set<() => void>();
   readonly #now: () => number;
@@ -45,6 +50,7 @@ export class SessionContext {
       ...deps,
       telemetry: this.telemetry,
       race: this.race,
+      base: deps.base,
       drivingClient: () => this.drivingClient()
     });
   }
@@ -105,6 +111,17 @@ export class SessionContext {
     this.telemetry.setConnection(connected, event.ts);
     if (!connected) this.telemetry.setSessionInfo(null);
     await this.pipeline.onConnection(event);
+  }
+
+  /** Carries on a session from its checkpoint: its key, cars and driving client. */
+  async restore(id: SessionIdentity): Promise<void> {
+    if (id.clientId) this.#driving = { id: id.clientId, lastSeen: this.#now() };
+    await this.pipeline.restore(id);
+  }
+
+  /** Ends the session (recorded as ended); the registry then closes the context. */
+  end(): void {
+    this.pipeline.end();
   }
 
   /** The context is closing: it stops listening to shared services. */

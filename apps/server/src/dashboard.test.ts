@@ -58,7 +58,7 @@ describe('currentDashboard', () => {
       { clientId: 'c1', platform: 'windows', cameraSupported: true, cameraEnabled: true },
       { clientId: 'c2', platform: 'windows', cameraSupported: true, cameraEnabled: true },
     ]);
-    stubbed.sessionMembership.clientsIn.withArgs(5).returns(['c2']);
+    stubbed.sessionMembership.clientsIn.withArgs('77:0', 5).returns(['c2']);
 
     const d = currentDashboard(app, RIVAL, NOW);
 

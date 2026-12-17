@@ -1,5 +1,5 @@
 import type { Application, Request, RequestHandler, Response } from 'express';
-import { LiveViewers, type LiveSessionInfo } from './entities/live-viewers.js';
+import { LiveViewers } from './entities/live-viewers.js';
 import type { Viewer } from './entities/session-access.js';
 import { currentDashboard } from './dashboard.js';
 import { currentRace } from './race.js';
@@ -7,14 +7,6 @@ import { recentEvents } from './race-events.js';
 import { RedisConfigSchema } from './types/config.js';
 import { contextOf } from './sessions.js';
 import type { LiveFeed, View } from './utils/live-view.utils.js';
-
-/** The live session and its player car, from in-memory state. */
-export function liveSessionInfo(app: Application): LiveSessionInfo | null {
-  const context = app.sessions.oldest();
-  const sessionKey = context?.key;
-  if (!context || !sessionKey) return null;
-  return { sessionKey, playerCar: context.playerCar() };
-}
 
 /** A feed's payload for a view: the subscribe reply, and the `<feed>:reset` sent when a socket's view changes. */
 export async function liveSnapshot(
@@ -35,25 +27,29 @@ export async function liveSnapshot(
 }
 
 /**
- * Attaches `app.liveViewers` (Docs/Specs/live-views.md §1). Needs `app.channels`, `app.sessionMembership`,
- * `app.telemetry` and `app.race`; listens for membership changes in `start`. The session, a change of accepted client
- * (which can change the player car) and membership changes re-check every view.
+ * Attaches `app.liveViewers` (Docs/Specs/live-views.md §1). Needs `app.channels`, `app.sessionMembership` and
+ * `app.sessions`; listens for membership changes in `start`. A session opening, closing or changing, a change of
+ * driving client (which can change the player car) and membership changes re-check every view.
  */
 export function setupLiveViewers(app: Application): LiveViewers {
   const { keyPrefix } = app.config.getSection('redis', RedisConfigSchema);
   app.liveViewers = new LiveViewers({
     config: app.config,
     membership: app.sessionMembership,
-    live: () => liveSessionInfo(app),
-    hasCar: (carIdx) => app.sessions.oldest()?.race.getSnapshot().field[carIdx] !== undefined,
+    isLive: (sessionKey) => app.sessions.get(sessionKey) !== null,
+    playerCar: (sessionKey) => app.sessions.get(sessionKey)?.playerCar() ?? null,
+    hasCar: (sessionKey, carIdx) => app.sessions.get(sessionKey)?.race.getSnapshot().field[carIdx] !== undefined,
     channels: app.channels,
     subscriber: app.redis.duplicate('session-members'),
     keyPrefix,
     snapshot: (feed, view) => liveSnapshot(app, feed, view),
     logger: app.logger.createChildLogger('live-viewers')
   });
-  app.sessions.onTransition(() => void app.liveViewers.reconcileAll());
-  app.sessions.onAcceptedChange(() => void app.liveViewers.reconcileAll());
+  const reconcile = () => void app.liveViewers.reconcileAll();
+  app.sessions.onTransition(reconcile);
+  app.sessions.onAcceptedChange(reconcile);
+  app.sessions.onOpened(reconcile);
+  app.sessions.onClosed(reconcile);
   return app.liveViewers;
 }
 

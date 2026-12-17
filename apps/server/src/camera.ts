@@ -8,7 +8,6 @@ export function setupCamera(app: Application) {
     app.redis.duplicate('camera-ack'),
     app.logger.createChildLogger('camera'),
     {
-      sessionInfo: () => app.sessions.oldest()?.telemetry.sessionInfo ?? null,
       onChange: () => app.dashboard.notify('camera')
     }
   );

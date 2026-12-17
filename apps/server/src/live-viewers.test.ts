@@ -8,7 +8,6 @@ import { asUser, callRouter } from '../test/helpers/router-harness.js';
 import { JANE } from '../test/helpers/session-access.js';
 import {
   createRequireLive,
-  liveSessionInfo,
   liveSnapshot,
   requirePlayerView,
   setupLiveViewers,
@@ -27,17 +26,6 @@ describe('live viewers setup', () => {
   });
 
   afterEach(() => restore());
-
-  describe('liveSessionInfo', () => {
-    it(`should answer the live session and its player car ${TestTypes.ORCHESTRATION}`, () => {
-      expect(liveSessionInfo(fixture.app)).to.deep.equal({ sessionKey: '77:0', playerCar: 3 });
-    });
-
-    it(`should answer null with no live session ${TestTypes.ORCHESTRATION}`, () => {
-      fixture.context.telemetry.setSessionKey(null);
-      expect(liveSessionInfo(fixture.app)).to.equal(null);
-    });
-  });
 
   describe('liveSnapshot', () => {
     it(`should give the dashboard view ${TestTypes.ORCHESTRATION}`, async () => {
@@ -139,6 +127,19 @@ describe('live viewers setup', () => {
       onTransition.firstCall.args[0]({ started: '78:0', ended: '77:0' });
 
       assert.calledOnce(reconcileAll);
+    });
+
+    it(`should re-check every view when a session opens or closes ${TestTypes.ORCHESTRATION}`, () => {
+      const onOpened = stub();
+      const onClosed = stub();
+      Object.assign(fixture.app.sessions, { onOpened, onClosed });
+      const viewers = setupLiveViewers(fixture.app);
+      const reconcileAll = stub(viewers, 'reconcileAll').resolves();
+
+      onOpened.firstCall.args[0]();
+      onClosed.firstCall.args[0]();
+
+      assert.calledTwice(reconcileAll);
     });
 
     it(`should re-check every view when the accepted client changes ${TestTypes.ORCHESTRATION}`, () => {

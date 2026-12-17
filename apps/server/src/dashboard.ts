@@ -16,7 +16,7 @@ export interface DashboardFeed {
  */
 export function currentDashboard(app: Application, view: View, now = Date.now()): DashboardDTO {
   const context = contextOf(app, view);
-  const clients = app.sessionMembership.clientsIn(view.carIdx);
+  const clients = app.sessionMembership.clientsIn(view.sessionKey, view.carIdx);
   return dashboardView(
     {
       now,
