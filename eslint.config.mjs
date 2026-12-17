@@ -14,6 +14,7 @@ export default tseslint.config(
       '.agents/**',
       '.claude/**',
       'scripts/**',
+      'Docs/Product/endurance-schedule-mockups/**',
       '**/*.d.ts',
       '**/src/generated/**',
     ],
