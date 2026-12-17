@@ -76,6 +76,7 @@ export class AnalysisPipeline implements StreamHandlers {
   readonly cars: CarTracker;
   private readonly checkpoints: CheckpointStore;
   private readonly listeners = new Set<ChangeListener>();
+  private readonly transitionListeners = new Set<(t: SessionTransition) => void>();
   private lastCamCarIdx: number | null | undefined;
   private lastCheckpointAt = 0;
   private checkpointDue = false;
@@ -121,6 +122,20 @@ export class AnalysisPipeline implements StreamHandlers {
   onChange(listener: ChangeListener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /**
+   * Told after a session opened or closed, once the membership has caught up with it (Docs/Specs/live-views.md §1).
+   * Returns the remover.
+   */
+  onTransition(listener: (t: SessionTransition) => void): () => void {
+    this.transitionListeners.add(listener);
+    return () => this.transitionListeners.delete(listener);
+  }
+
+  /** Told when another client becomes the accepted one, so the player car may have changed. Returns the remover. */
+  onAcceptedChange(listener: () => void): () => void {
+    return this.deps.ingest.onAcceptedChange(listener);
   }
 
   private notify(reason: ChangeReason): void {
@@ -279,8 +294,23 @@ export class AnalysisPipeline implements StreamHandlers {
       telemetry.setSessionKey(this.tracker.currentKey);
     }
     // After the key is set and session_start is queued, so new bindings land under the new key and after its row.
-    if (t.ended) void this.deps.membership?.onSessionEnded(t.ended);
-    if (t.started) void this.deps.membership?.onSessionStarted(this.deps.ingest.acceptedClient());
+    if (t.started || t.ended) void this.afterTransition(t, this.deps.ingest.acceptedClient());
+  }
+
+  /** Updates the membership, then tells the transition listeners. Never awaited: the live path does not wait. */
+  private async afterTransition(t: SessionTransition, acceptedClient: string | null): Promise<void> {
+    const { membership, logger } = this.deps;
+    await Promise.all([
+      t.ended ? membership?.onSessionEnded(t.ended) : undefined,
+      t.started ? membership?.onSessionStarted(acceptedClient) : undefined
+    ]);
+    for (const listener of this.transitionListeners) {
+      try {
+        listener(t);
+      } catch (err) {
+        logger.warn('A session transition listener failed', { error: String(err) });
+      }
+    }
   }
 
   /**

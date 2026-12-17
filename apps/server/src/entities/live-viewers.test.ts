@@ -1,0 +1,463 @@
+import { expect } from 'chai';
+import { EventEmitter } from 'node:events';
+import { assert, restore, stub, useFakeTimers, type SinonStub } from 'sinon';
+import { WebSocket } from 'ws';
+import type { NamespacedLogger } from '@tkottke90/logger';
+import { TestTypes } from '../../test/helpers/test-types.js';
+import { accessApp, ADMIN, JANE } from '../../test/helpers/session-access.js';
+import { LiveViewers, type LiveSessionInfo } from './live-viewers.js';
+
+const KEY = '77:0';
+const NEXT_KEY = '78:0';
+const GRACE_MS = 5_000;
+
+/** A socket that records what it was sent and can be closed. */
+function socket() {
+  const ws = Object.assign(new EventEmitter(), { readyState: WebSocket.OPEN as number, send: stub() });
+  return ws as typeof ws & WebSocket;
+}
+
+/** The messages a socket was sent, decoded. */
+const sent = (ws: { send: SinonStub }) =>
+  ws.send.args.map(([raw]) => JSON.parse(raw as string) as { type: string; details?: Record<string, unknown> });
+
+describe('LiveViewers', () => {
+  let live: LiveSessionInfo | null;
+  let liveCarOf: SinonStub;
+  let hasCar: SinonStub;
+  let subscribe: SinonStub;
+  let unsubscribe: SinonStub;
+  let subscriber: { on: SinonStub; subscribe: SinonStub };
+  let snapshot: SinonStub;
+  let logger: { warn: SinonStub };
+  let viewers: LiveViewers;
+
+  beforeEach(() => {
+    live = { sessionKey: KEY, playerCar: 3 };
+    liveCarOf = stub().resolves(3);
+    hasCar = stub().returns(true);
+    subscribe = stub();
+    unsubscribe = stub();
+    subscriber = { on: stub(), subscribe: stub().resolves(1) };
+    snapshot = stub().callsFake(async (feed: string) => ({ feed }));
+    logger = { warn: stub() };
+    viewers = new LiveViewers({
+      config: accessApp().config as never,
+      membership: { liveCarOf },
+      live: () => live,
+      hasCar,
+      channels: { subscribe, unsubscribe },
+      subscriber,
+      keyPrefix: 'hub',
+      snapshot,
+      logger: logger as unknown as NamespacedLogger,
+      graceMs: GRACE_MS,
+    });
+  });
+
+  afterEach(() => {
+    viewers.stop();
+    restore();
+  });
+
+  describe('#join', () => {
+    it(`should put a member in their car's room ${TestTypes.ORCHESTRATION}`, async () => {
+      const ws = socket();
+
+      expect(await viewers.join(JANE, ws, 'dashboard')).to.deep.equal({ sessionKey: KEY, carIdx: 3 });
+      assert.calledOnceWithExactly(subscribe, 'dashboard:77:0:3', ws);
+    });
+
+    it(`should give a member whose car is unknown the field view ${TestTypes.ORCHESTRATION}`, async () => {
+      liveCarOf.resolves(-1);
+      const ws = socket();
+
+      expect(await viewers.join(JANE, ws, 'race')).to.deep.equal({ sessionKey: KEY, carIdx: null });
+      assert.calledOnceWithExactly(subscribe, 'race:77:0:field', ws);
+    });
+
+    it(`should give an admin the player car without asking the membership ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await viewers.join(ADMIN, socket(), 'dashboard')).to.deep.equal({ sessionKey: KEY, carIdx: 3 });
+      assert.notCalled(liveCarOf);
+    });
+
+    it(`should park someone who is not a member ${TestTypes.ORCHESTRATION}`, async () => {
+      liveCarOf.resolves(null);
+
+      expect(await viewers.join(JANE, socket(), 'dashboard')).to.equal(null);
+      assert.notCalled(subscribe);
+    });
+
+    it(`should park everyone with no live session ${TestTypes.ORCHESTRATION}`, async () => {
+      live = null;
+
+      expect(await viewers.join(ADMIN, socket(), 'dashboard')).to.equal(null);
+    });
+
+    it(`should fail closed and log when Redis cannot answer ${TestTypes.ORCHESTRATION}`, async () => {
+      liveCarOf.rejects(new Error('ECONNREFUSED'));
+
+      expect(await viewers.join(JANE, socket(), 'dashboard')).to.equal(null);
+      assert.calledOnce(logger.warn);
+    });
+
+    it(`should reuse the socket's view for its next feed ${TestTypes.ORCHESTRATION}`, async () => {
+      const ws = socket();
+      await viewers.join(JANE, ws, 'dashboard');
+
+      await viewers.join(JANE, ws, 'race');
+
+      assert.calledOnce(liveCarOf);
+      assert.calledWithExactly(subscribe, 'race:77:0:3', ws);
+    });
+
+    it(`should put the explorer in the session's room ${TestTypes.ORCHESTRATION}`, async () => {
+      const ws = socket();
+
+      await viewers.join(JANE, ws, 'explorer');
+
+      assert.calledOnceWithExactly(subscribe, 'explorer:77:0', ws);
+    });
+  });
+
+  describe('#leave', () => {
+    it(`should take the socket out of the feed's room ${TestTypes.ORCHESTRATION}`, async () => {
+      const ws = socket();
+      await viewers.join(JANE, ws, 'dashboard');
+
+      viewers.leave(ws, 'dashboard');
+
+      assert.calledOnceWithExactly(unsubscribe, 'dashboard:77:0:3', ws);
+    });
+
+    it(`should forget a socket on no feed ${TestTypes.ORCHESTRATION}`, async () => {
+      const ws = socket();
+      await viewers.join(JANE, ws, 'dashboard');
+
+      viewers.leave(ws, 'dashboard');
+
+      expect(viewers.viewOf(ws)).to.equal(null);
+    });
+
+    it(`should keep a socket still on another feed ${TestTypes.ORCHESTRATION}`, async () => {
+      const ws = socket();
+      await viewers.join(JANE, ws, 'dashboard');
+      await viewers.join(JANE, ws, 'race');
+
+      viewers.leave(ws, 'dashboard');
+
+      expect(viewers.viewOf(ws)).to.deep.equal({ sessionKey: KEY, carIdx: 3 });
+    });
+  });
+
+  describe('closing a socket', () => {
+    it(`should take it out of every room ${TestTypes.ORCHESTRATION}`, async () => {
+      const ws = socket();
+      await viewers.join(JANE, ws, 'dashboard');
+      await viewers.join(JANE, ws, 'events');
+
+      ws.emit('close');
+
+      assert.calledWithExactly(unsubscribe, 'dashboard:77:0:3', ws);
+      assert.calledWithExactly(unsubscribe, 'events:77:0:3', ws);
+      expect(viewers.activeViews('dashboard')).to.deep.equal([]);
+    });
+  });
+
+  describe('#activeViews', () => {
+    it(`should list each view with a subscriber once ${TestTypes.ORCHESTRATION}`, async () => {
+      await viewers.join(JANE, socket(), 'dashboard');
+      await viewers.join({ ...JANE, id: 8 }, socket(), 'dashboard');
+      liveCarOf.resolves(5);
+      await viewers.join({ ...JANE, id: 9 }, socket(), 'dashboard');
+
+      expect(viewers.activeViews('dashboard')).to.deep.equal([
+        { sessionKey: KEY, carIdx: 3 },
+        { sessionKey: KEY, carIdx: 5 },
+      ]);
+    });
+
+    it(`should leave out parked sockets ${TestTypes.ORCHESTRATION}`, async () => {
+      liveCarOf.resolves(null);
+      await viewers.join(JANE, socket(), 'dashboard');
+
+      expect(viewers.activeViews('dashboard')).to.deep.equal([]);
+    });
+
+    it(`should list only the asked feed's views ${TestTypes.ORCHESTRATION}`, async () => {
+      await viewers.join(JANE, socket(), 'race');
+
+      expect(viewers.activeViews('dashboard')).to.deep.equal([]);
+    });
+  });
+
+  describe('#reconcile', () => {
+    it(`should move a parked socket into its view once the user is bound ${TestTypes.ORCHESTRATION}`, async () => {
+      liveCarOf.resolves(null);
+      const ws = socket();
+      await viewers.join(JANE, ws, 'dashboard');
+      liveCarOf.resolves(5);
+
+      await viewers.reconcile(JANE.id);
+
+      assert.calledOnceWithExactly(subscribe, 'dashboard:77:0:5', ws);
+      expect(sent(ws)).to.deep.equal([
+        { type: 'live:scope', details: { scope: { sessionKey: KEY, carIdx: 5, isAdmin: false } } },
+        { type: 'dashboard:reset', details: { feed: 'dashboard' } },
+      ]);
+    });
+
+    it(`should send a reset for each of the socket's feeds ${TestTypes.ORCHESTRATION}`, async () => {
+      liveCarOf.resolves(null);
+      const ws = socket();
+      await viewers.join(JANE, ws, 'dashboard');
+      await viewers.join(JANE, ws, 'events');
+      liveCarOf.resolves(5);
+
+      await viewers.reconcile(JANE.id);
+
+      expect(sent(ws).map((m) => m.type)).to.deep.equal(['live:scope', 'dashboard:reset', 'events:reset']);
+    });
+
+    it(`should park a socket whose user left the session ${TestTypes.ORCHESTRATION}`, async () => {
+      const ws = socket();
+      await viewers.join(JANE, ws, 'race');
+      liveCarOf.resolves(null);
+
+      await viewers.reconcile(JANE.id);
+
+      assert.calledOnceWithExactly(unsubscribe, 'race:77:0:3', ws);
+      expect(sent(ws)).to.deep.equal([
+        { type: 'live:scope', details: { scope: null } },
+        { type: 'system:error:not_bound', message: 'No live session for you', details: { channel: 'race' } },
+      ]);
+    });
+
+    it(`should send nothing when the view is unchanged ${TestTypes.ORCHESTRATION}`, async () => {
+      const ws = socket();
+      await viewers.join(JANE, ws, 'dashboard');
+
+      await viewers.reconcile(JANE.id);
+
+      assert.notCalled(ws.send);
+    });
+
+    it(`should keep the view and log when Redis cannot answer ${TestTypes.ORCHESTRATION}`, async () => {
+      const ws = socket();
+      await viewers.join(JANE, ws, 'dashboard');
+      liveCarOf.rejects(new Error('ECONNREFUSED'));
+
+      await viewers.reconcile(JANE.id);
+
+      expect(viewers.viewOf(ws)).to.deep.equal({ sessionKey: KEY, carIdx: 3 });
+      assert.notCalled(ws.send);
+      assert.calledOnce(logger.warn);
+    });
+
+    it(`should leave other users' sockets alone ${TestTypes.ORCHESTRATION}`, async () => {
+      const ws = socket();
+      await viewers.join({ ...JANE, id: 8 }, ws, 'dashboard');
+      liveCarOf.resolves(5);
+
+      await viewers.reconcile(JANE.id);
+
+      assert.notCalled(ws.send);
+    });
+
+    it(`should log a view that fails to build and still move the socket ${TestTypes.ORCHESTRATION}`, async () => {
+      liveCarOf.resolves(null);
+      const ws = socket();
+      await viewers.join(JANE, ws, 'dashboard');
+      liveCarOf.resolves(5);
+      snapshot.rejects(new Error('boom'));
+
+      await viewers.reconcile(JANE.id);
+
+      expect(sent(ws).map((m) => m.type)).to.deep.equal(['live:scope']);
+      assert.calledOnce(logger.warn);
+    });
+
+    it(`should not write to a closed socket ${TestTypes.ORCHESTRATION}`, async () => {
+      const ws = socket();
+      await viewers.join(JANE, ws, 'dashboard');
+      liveCarOf.resolves(5);
+      ws.readyState = WebSocket.CLOSING;
+
+      await viewers.reconcile(JANE.id);
+
+      assert.notCalled(ws.send);
+    });
+  });
+
+  describe('#reconcileAll', () => {
+    it(`should follow a new player car for an admin who has not picked ${TestTypes.ORCHESTRATION}`, async () => {
+      const ws = socket();
+      await viewers.join(ADMIN, ws, 'dashboard');
+      live = { sessionKey: KEY, playerCar: 6 };
+
+      await viewers.reconcileAll();
+
+      expect(viewers.viewOf(ws)).to.deep.equal({ sessionKey: KEY, carIdx: 6 });
+    });
+  });
+
+  describe('the session grace', () => {
+    it(`should wait for the next session before parking a socket ${TestTypes.ORCHESTRATION}`, async () => {
+      const clock = useFakeTimers();
+      const ws = socket();
+      await viewers.join(JANE, ws, 'dashboard');
+      live = { sessionKey: NEXT_KEY, playerCar: 3 };
+      liveCarOf.resolves(null);
+
+      await viewers.reconcileAll();
+
+      assert.notCalled(ws.send);
+      clock.restore();
+    });
+
+    it(`should move straight to the next session when bound within the grace ${TestTypes.ORCHESTRATION}`, async () => {
+      const clock = useFakeTimers();
+      const ws = socket();
+      await viewers.join(JANE, ws, 'dashboard');
+      live = { sessionKey: NEXT_KEY, playerCar: 3 };
+      liveCarOf.resolves(null);
+      await viewers.reconcileAll();
+      liveCarOf.resolves(3);
+
+      await viewers.reconcile(JANE.id);
+      await clock.tickAsync(GRACE_MS);
+
+      expect(sent(ws).map((m) => m.details?.scope)).to.deep.equal([
+        { sessionKey: NEXT_KEY, carIdx: 3, isAdmin: false },
+        undefined,
+      ]);
+      clock.restore();
+    });
+
+    it(`should park the socket once the grace runs out ${TestTypes.ORCHESTRATION}`, async () => {
+      const clock = useFakeTimers();
+      const ws = socket();
+      await viewers.join(JANE, ws, 'dashboard');
+      live = null;
+      liveCarOf.resolves(null);
+      await viewers.reconcileAll();
+
+      await clock.tickAsync(GRACE_MS);
+
+      expect(sent(ws)[0]).to.deep.equal({ type: 'live:scope', details: { scope: null } });
+      clock.restore();
+    });
+
+    it(`should park at once a user who left a session that goes on ${TestTypes.ORCHESTRATION}`, async () => {
+      const ws = socket();
+      await viewers.join(JANE, ws, 'dashboard');
+      liveCarOf.resolves(null);
+
+      await viewers.reconcile(JANE.id);
+
+      expect(sent(ws)[0]).to.deep.equal({ type: 'live:scope', details: { scope: null } });
+    });
+  });
+
+  describe('#select', () => {
+    it(`should move an admin's socket to the picked car ${TestTypes.ORCHESTRATION}`, async () => {
+      const ws = socket();
+      await viewers.join(ADMIN, ws, 'race');
+
+      expect(await viewers.select(ADMIN, ws, 5)).to.equal(undefined);
+
+      expect(viewers.viewOf(ws)).to.deep.equal({ sessionKey: KEY, carIdx: 5 });
+      expect(sent(ws)[0]).to.deep.equal({
+        type: 'live:scope',
+        details: { scope: { sessionKey: KEY, carIdx: 5, isAdmin: true } },
+      });
+    });
+
+    it(`should refuse a member ${TestTypes.ORCHESTRATION}`, async () => {
+      const ws = socket();
+      await viewers.join(JANE, ws, 'race');
+
+      expect(await viewers.select(JANE, ws, 5)).to.include({ type: 'system:error:forbidden' });
+      expect(viewers.viewOf(ws)).to.deep.equal({ sessionKey: KEY, carIdx: 3 });
+    });
+
+    it(`should refuse a car the session does not have ${TestTypes.ORCHESTRATION}`, async () => {
+      hasCar.returns(false);
+      const ws = socket();
+      await viewers.join(ADMIN, ws, 'race');
+
+      expect(await viewers.select(ADMIN, ws, 40)).to.include({ type: 'system:error:invalid-message' });
+    });
+
+    it(`should refuse a socket on no live feed ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await viewers.select(ADMIN, socket(), 5)).to.include({ type: 'system:error:invalid-message' });
+    });
+
+    it(`should drop the pick when the session changes ${TestTypes.ORCHESTRATION}`, async () => {
+      const ws = socket();
+      await viewers.join(ADMIN, ws, 'race');
+      await viewers.select(ADMIN, ws, 5);
+      live = { sessionKey: NEXT_KEY, playerCar: 3 };
+
+      await viewers.reconcileAll();
+
+      expect(viewers.viewOf(ws)).to.deep.equal({ sessionKey: NEXT_KEY, carIdx: 3 });
+    });
+  });
+
+  describe('#viewFor', () => {
+    it(`should answer a member's view ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await viewers.viewFor(JANE)).to.deep.equal({ sessionKey: KEY, carIdx: 3 });
+    });
+
+    it(`should answer null for an anonymous caller ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await viewers.viewFor(undefined)).to.equal(null);
+    });
+
+    it(`should answer null when Redis cannot answer ${TestTypes.ORCHESTRATION}`, async () => {
+      liveCarOf.rejects(new Error('ECONNREFUSED'));
+      expect(await viewers.viewFor(JANE)).to.equal(null);
+    });
+  });
+
+  describe('#start', () => {
+    /** Delivers a Redis pub/sub message to the listener. */
+    async function deliver(channel: string, message: string) {
+      const listener = subscriber.on.getCalls().find((c) => c.args[0] === 'message')!.args[1];
+      listener(channel, message);
+      await new Promise((r) => setImmediate(r));
+    }
+
+    it(`should subscribe to membership changes ${TestTypes.EXTERNAL}`, async () => {
+      await viewers.start();
+
+      assert.calledOnceWithExactly(subscriber.subscribe, 'hub:session-members:changed');
+    });
+
+    it(`should re-check the changed user's sockets ${TestTypes.EXTERNAL}`, async () => {
+      liveCarOf.resolves(null);
+      const ws = socket();
+      await viewers.join(JANE, ws, 'dashboard');
+      await viewers.start();
+      liveCarOf.resolves(5);
+
+      await deliver('hub:session-members:changed', JSON.stringify({ sessionKey: KEY, userId: JANE.id }));
+
+      expect(viewers.viewOf(ws)).to.deep.equal({ sessionKey: KEY, carIdx: 5 });
+    });
+
+    it(`should ignore other channels ${TestTypes.EXTERNAL}`, async () => {
+      await viewers.start();
+      await deliver('hub:events', '{}');
+
+      assert.notCalled(logger.warn);
+    });
+
+    it(`should log and ignore a malformed message ${TestTypes.EXTERNAL}`, async () => {
+      await viewers.start();
+      await deliver('hub:session-members:changed', 'not json');
+
+      assert.calledOnce(logger.warn);
+    });
+  });
+});

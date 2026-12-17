@@ -280,6 +280,26 @@ describe('SessionMembership', () => {
     });
   });
 
+  describe('publishing joins', () => {
+    it(`should tell other servers when a user joins ${TestTypes.EXTERNAL}`, async () => {
+      await members.onOccupancy(occupancy(5, '2000'));
+
+      expect(redis.published).to.deep.equal([
+        {
+          channel: 'hub:session-members:changed',
+          message: JSON.stringify({ sessionKey: KEY, userId: 9 }),
+        },
+      ]);
+    });
+
+    it(`should publish nothing for a user who is already a member ${TestTypes.EXTERNAL}`, async () => {
+      await members.onOccupancy(occupancy(5, '2000'));
+      await members.onOccupancy(occupancy(5, '2000'));
+
+      expect(redis.published).to.have.length(1);
+    });
+  });
+
   describe('#onIracingChange', () => {
     it(`should bind a newly linked user driving in the live session ${TestTypes.ORCHESTRATION}`, async () => {
       await members.onOccupancy(occupancy(5, '3000'));
@@ -295,12 +315,12 @@ describe('SessionMembership', () => {
       await members.onIracingChange(9, '2000', null);
 
       expect(hash()).to.deep.equal({});
-      expect(redis.published).to.deep.equal([
-        {
-          channel: 'hub:session-members:changed',
-          message: JSON.stringify({ sessionKey: KEY, userId: 9 }),
-        },
-      ]);
+      // The first publish is the join, the last the removal.
+      expect(redis.published.at(-1)).to.deep.equal({
+        channel: 'hub:session-members:changed',
+        message: JSON.stringify({ sessionKey: KEY, userId: 9 }),
+      });
+      expect(redis.published).to.have.length(2);
     });
 
     it(`should keep a user whose own client is in the session ${TestTypes.ORCHESTRATION}`, async () => {
@@ -310,7 +330,8 @@ describe('SessionMembership', () => {
       await members.onIracingChange(9, '2000', null);
 
       expect(hash()).to.have.property('9');
-      expect(redis.published).to.deep.equal([]);
+      // Only the join was published: nothing was removed.
+      expect(redis.published).to.have.length(1);
     });
 
     it(`should stop binding an unlinked account's driving ${TestTypes.ORCHESTRATION}`, async () => {

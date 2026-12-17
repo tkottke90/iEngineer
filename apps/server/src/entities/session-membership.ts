@@ -177,13 +177,18 @@ export class SessionMembership {
     if (carOf(before) === undefined || this.hasClientIn(userId, live)) return;
     try {
       await this.deps.redis.hdel(this.keyOf(live.key), String(userId));
-      await this.deps.redis.publish(
-        `${this.deps.keyPrefix}:session-members:changed`,
-        JSON.stringify({ sessionKey: live.key, userId }),
-      );
+      await this.publishChanged(live.key, userId);
     } catch (err) {
       this.deps.logger.warn('Removing a session member failed', { userId, error: String(err) });
     }
+  }
+
+  /** Tells every server that a user joined or left a session (`LiveViewers` re-checks their sockets). */
+  private async publishChanged(sessionKey: string, userId: number): Promise<void> {
+    await this.deps.redis.publish(
+      `${this.deps.keyPrefix}:session-members:changed`,
+      JSON.stringify({ sessionKey, userId }),
+    );
   }
 
   private hasClientIn(userId: number, live: LiveSession): boolean {
@@ -213,7 +218,9 @@ export class SessionMembership {
     source: UserSessionRecord['source'],
   ): Promise<void> {
     try {
-      await this.deps.redis.hsetnx(this.keyOf(sessionKey), String(userId), String(car ?? NO_CAR));
+      const added = await this.deps.redis.hsetnx(this.keyOf(sessionKey), String(userId), String(car ?? NO_CAR));
+      // A new member's open sockets move to their view at once (Docs/Specs/live-views.md §1).
+      if (added === 1) await this.publishChanged(sessionKey, userId);
     } catch (err) {
       this.deps.logger.warn('Adding a session member failed', {
         sessionKey,

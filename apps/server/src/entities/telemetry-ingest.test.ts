@@ -159,6 +159,67 @@ describe('TelemetryIngest', () => {
     });
   });
 
+  describe('#onAcceptedChange', () => {
+    it(`should tell the listener when the first client is accepted ${TestTypes.ORCHESTRATION}`, () => {
+      const listener = stub();
+      ingest.onAcceptedChange(listener);
+
+      ingest.live(livePayload('rig-1'));
+
+      assert.calledOnce(listener);
+    });
+
+    it(`should not tell the listener again while the same client sends ${TestTypes.ORCHESTRATION}`, () => {
+      const listener = stub();
+      ingest.onAcceptedChange(listener);
+
+      ingest.live(livePayload('rig-1'));
+      ingest.live(livePayload('rig-1'));
+
+      assert.calledOnce(listener);
+    });
+
+    it(`should tell the listener when another client takes over ${TestTypes.ORCHESTRATION}`, () => {
+      const listener = stub();
+      ingest.live(livePayload('rig-1'));
+      ingest.onAcceptedChange(listener);
+
+      clock += CLIENT_STALE_MS + 1;
+      ingest.live(livePayload('rig-2'));
+
+      assert.calledOnce(listener);
+    });
+
+    it(`should not tell the listener about a client that is only recorded ${TestTypes.ORCHESTRATION}`, () => {
+      const listener = stub();
+      ingest.live(livePayload('rig-1'));
+      ingest.onAcceptedChange(listener);
+
+      ingest.live(livePayload('rig-2'));
+
+      assert.notCalled(listener);
+    });
+
+    it(`should stop telling a removed listener ${TestTypes.ORCHESTRATION}`, () => {
+      const listener = stub();
+      ingest.onAcceptedChange(listener)();
+
+      ingest.live(livePayload('rig-1'));
+
+      assert.notCalled(listener);
+    });
+
+    it(`should keep accepting when a listener throws ${TestTypes.ORCHESTRATION}`, () => {
+      ingest.onAcceptedChange(() => {
+        throw new Error('boom');
+      });
+
+      ingest.live(livePayload('rig-1'));
+
+      expect(ingest.acceptedClient()).to.equal('rig-1');
+    });
+  });
+
   describe('#live', () => {
     it(`should record the client's frame and set the live frame when the client is accepted ${TestTypes.ORCHESTRATION}`, () => {
       ingest.live(livePayload('rig-1'));

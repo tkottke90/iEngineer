@@ -15,7 +15,8 @@ import { setupRedis } from './redis.js';
 import { setupPersistence } from './persistence.js';
 import { setupMetrics } from './metrics.js';
 import { setupTelemetry } from './telemetry.js';
-import { setupClients, setupLiveGate } from './clients.js';
+import { setupClients } from './clients.js';
+import { setupLiveViewers } from './live-viewers.js';
 import { setupCamera } from './camera.js';
 import { setupDashboard } from './dashboard.js';
 import { setupExplorer } from './explorer.js';
@@ -47,10 +48,10 @@ export async function createApp() {
   const wss = setupWebSockets(app, server);
   app.wss = wss;
   app.channels = new ChannelHub();
-  setupLiveGate(app);
+  setupLiveViewers(app);
   setupDashboard(app);
   setupRace(app);
-  setupRaceEventsFeed(app);
+  const stopRaceEventsFeed = setupRaceEventsFeed(app);
   setupExplorer(app);
   setupOverlays(app);
   setupCamera(app);
@@ -112,9 +113,9 @@ export async function createApp() {
       void app.clients.start();
       void app.clientCredentials.start();
       void app.sessionMembership.start();
-      app.liveGate
+      app.liveViewers
         .start()
-        .catch((err: unknown) => app.logger.error('Live gate failed to start', { error: String(err) }));
+        .catch((err: unknown) => app.logger.error('Live viewers failed to start', { error: String(err) }));
 
       // Resume the session this server was in before the consumers replay into it. Both wait for Redis.
       await app.pipeline.recover();
@@ -127,6 +128,8 @@ export async function createApp() {
       app.clients.stop();
       app.clientCredentials.stop();
       app.sessionMembership.stop();
+      app.liveViewers.stop();
+      stopRaceEventsFeed();
       app.dashboard.stop();
       app.raceFeed.stop();
       await app.streams.stop();

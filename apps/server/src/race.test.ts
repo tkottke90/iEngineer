@@ -5,6 +5,8 @@ import { createDashboardApp, type DashboardApp } from '../test/helpers/dashboard
 import { setupRace, type RaceFeed } from './race.js';
 
 const NOW = 1_797_098_400_000;
+const PLAYER = { sessionKey: '77:0', carIdx: 3 };
+const FIELD = { sessionKey: '77:0', carIdx: null };
 
 describe('setupRace', () => {
   let clock: SinonFakeTimers;
@@ -27,32 +29,34 @@ describe('setupRace', () => {
     expect(fixture.app.raceFeed).to.equal(feed);
   });
 
-  it(`should publish nothing while nobody is subscribed ${TestTypes.ORCHESTRATION}`, () => {
+  it(`should publish nothing while no view has a subscriber ${TestTypes.ORCHESTRATION}`, () => {
     fixture.emitChange('lap');
 
     assert.notCalled(fixture.channels.publish);
   });
 
-  it(`should ask only the race channel for its subscribers ${TestTypes.ORCHESTRATION}`, () => {
+  it(`should ask only for the race feed's views ${TestTypes.ORCHESTRATION}`, () => {
     fixture.emitChange('lap');
 
-    assert.calledOnceWithExactly(fixture.channels.subscriberCount, 'race');
+    assert.calledOnceWithExactly(fixture.liveViewers.activeViews, 'race');
   });
 
-  it(`should publish race:update with the race state to the race channel on a pipeline change ${TestTypes.ORCHESTRATION}`, () => {
-    fixture.channels.subscriberCount.withArgs('race').returns(1);
+  it(`should publish race:update to each view's room on a pipeline change ${TestTypes.ORCHESTRATION}`, () => {
+    fixture.liveViewers.activeViews.withArgs('race').returns([PLAYER, FIELD]);
 
     fixture.emitChange('lap');
 
-    assert.calledOnceWithExactly(
+    assert.calledTwice(fixture.channels.publish);
+    assert.calledWith(
       fixture.channels.publish,
-      'race',
+      'race:77:0:3',
       match({ type: 'race:update', details: match({ field: match.object, signals: match.object }) }),
     );
+    assert.calledWith(fixture.channels.publish, 'race:77:0:field', match({ details: match({ hero: null }) }));
   });
 
   it(`should publish at once on a pit stop ${TestTypes.ORCHESTRATION}`, () => {
-    fixture.channels.subscriberCount.returns(1);
+    fixture.liveViewers.activeViews.returns([PLAYER]);
 
     feed.notify('pit_stop');
 
@@ -60,7 +64,7 @@ describe('setupRace', () => {
   });
 
   it(`should coalesce live changes to one push per 200 ms ${TestTypes.ORCHESTRATION}`, () => {
-    fixture.channels.subscriberCount.returns(1);
+    fixture.liveViewers.activeViews.returns([PLAYER]);
     feed.notify('lap');
     fixture.channels.publish.resetHistory();
 
@@ -74,7 +78,7 @@ describe('setupRace', () => {
   });
 
   it(`should push a heartbeat when nothing changes for a second ${TestTypes.ORCHESTRATION}`, () => {
-    fixture.channels.subscriberCount.returns(1);
+    fixture.liveViewers.activeViews.returns([PLAYER]);
 
     clock.tick(1_000);
 
@@ -82,7 +86,7 @@ describe('setupRace', () => {
   });
 
   it(`should stop the heartbeat when stopped ${TestTypes.ORCHESTRATION}`, () => {
-    fixture.channels.subscriberCount.returns(1);
+    fixture.liveViewers.activeViews.returns([PLAYER]);
 
     feed.stop();
     clock.tick(5_000);
