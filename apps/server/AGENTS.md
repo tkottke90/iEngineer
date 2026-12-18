@@ -4,7 +4,7 @@ Express 5 + `ws` API server (ESM, Node 24) with Prisma 8 on PostgreSQL and OIDC 
 
 ## Bootstrap
 
-`createApp()` in `src/app.ts` wires everything in order: config → logger → database → DAOs → Redis → persistence → metrics → telemetry (session registry and router, stream consumer) → auth → WebSockets (`app.wss`, `app.channels`) → dashboard feed → session explorer → overlays → camera → `/api` routes → `/o` routes → static `public/`. Each step attaches a service to the Express `app` (`app.config`, `app.logger`, `app.database`, `app.dao`, `app.redis`, `app.persistence`, `app.metrics`, `app.sessions`, `app.raceEvents`, `app.streams`, `app.wss`, `app.channels`, `app.dashboard`, `app.explorer`, `app.overlays`, `app.camera`), typed in `src/types/express.ts`. `start()` listens, seeds the built-in metrics in the background, starts the explorer's refresher, loads the overlays in the background, starts persistence and the camera service, recovers the live sessions (`app.sessions.recover()`) and starts the idle sweep, then starts the stream consumer. `stop()`, run on `SIGTERM`/`SIGINT`, stops them and the dashboard feed and closes the sockets, the HTTP server and Redis. Reach services through `app` (or `req.app`), and use `req.logger`: a per-request child logger carrying the request id.
+`createApp()` in `src/app.ts` wires everything in order: config → logger → database → DAOs → Redis → persistence → metrics → explore → telemetry (session registry and router, stream consumer) → auth → WebSockets (`app.wss`, `app.channels`) → dashboard feed → session explorer → overlays → camera → `/api` routes → `/o` routes → static `public/`. Each step attaches a service to the Express `app` (`app.config`, `app.logger`, `app.database`, `app.dao`, `app.redis`, `app.persistence`, `app.metrics`, `app.explore`, `app.sessions`, `app.raceEvents`, `app.streams`, `app.wss`, `app.channels`, `app.dashboard`, `app.explorer`, `app.overlays`, `app.camera`), typed in `src/types/express.ts`. `start()` listens, seeds the built-in metrics in the background, starts the explorer's refresher, loads the overlays in the background, starts persistence and the camera service, recovers the live sessions (`app.sessions.recover()`) and starts the idle sweep, then starts the stream consumer. `stop()`, run on `SIGTERM`/`SIGINT`, stops them and the dashboard feed and closes the sockets, the HTTP server and Redis. Reach services through `app` (or `req.app`), and use `req.logger`: a per-request child logger carrying the request id.
 
 ## Config
 
@@ -86,6 +86,17 @@ A port of the hub's explorer (`Docs/Specs/server-explorer-feed.md`, contract `Do
 - Null is a gap, never 0. Bucket with `bucketKey` (integer arithmetic): `floor(2.3 / 0.1)` is 22 and merges neighbouring buckets.
 - Metric reference lines go through the service's cache (stale-while-revalidate); never evaluate per push.
 - Transport: after each rebuild `explorer:changed` goes to that session's `explorer:<sessionKey>` room, and each client fetches its own slice from `GET /api/v1/explorer`. Both need a signed-in user; the GET always answers 200, a database problem being an `unavailable` or `stale` slice.
+
+## Data Explorer
+
+Ad-hoc queries over a caller's sessions (`Docs/Specs/data-explorer-view.md`, contract `Docs/Specs/contracts/explore-api.md`). Not to be confused with the session explorer above: this one is `explore` throughout (`app.explore`, `/api/v1/explore`, `src/entities/explore/`, config section `explore`).
+
+- A query is a superset of a metric definition. `explore-whitelist.utils.ts` adds each source's dimensions and axes to the metric whitelist; `explore-validate.utils.ts` reuses the metric validator's filter and window checks.
+- `explore-query.utils.ts` compiles it to one parameterized SELECT through `whereFor` (`metrics-query.utils.ts`), the WHERE metrics use, here over several sessions with each session's own car restriction. Metrics' SQL must stay byte-identical: their exact-SQL tests guard it.
+- Sample sources read each rolled-up session's stats rows and each other session's raw rows as the same parts (`s`, `n`, `lo`, `hi`, `m`), joined by `UNION ALL`, so one aggregate serves both.
+- Cut totals come from window counts (`count(*) OVER ()`, per-line point counts), not an extra row.
+- `ExploreService` (`src/entities/explore/explore-service.ts`) runs on a pool of its own (four connections, the `timeoutMs` statement timeout) with a per-user limiter (`perUser` running, the rest queued in order). It labels groups from each session's targets and track; a cancelled statement (57014) is `MetricError('timeout')`.
+- `POST /api/v1/explore` checks every session with `requireSession` and passes the caller's cars per session (`carList`).
 
 ## Overlays
 

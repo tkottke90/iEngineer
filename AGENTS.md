@@ -32,8 +32,9 @@ Cross-boundary behaviour is specified in `Docs/Specs/contracts/`. Read the relev
 - `browser-feed.md`: the dashboard live loader, `DashboardDTO`, the camera action, static assets, and live views (each socket's session and car, `live:scope`, `live:select`, parking). Design: `Docs/Specs/live-views.md`.
 - `metrics-api.md`: metric definitions, evaluation semantics (no data vs zero, car vs driver targets, the open stint), the `/api/metrics` routes and errors. Design: `Docs/Specs/configurable-metrics.md`.
 - `explorer-feed.md`: the session explorer's live loader, `ExplorerSlice`, the fractional-lap axis, null as a gap. Design: `Docs/Specs/session-explorer.md`.
+- `explore-api.md`: the Data Explorer's query (a superset of a metric definition), its shapes, limits and cuts, the `/api/v1/explore` routes and errors. Design: `Docs/Specs/data-explorer-view.md`.
 - `overlays.md`: overlay URLs, the `/o/_data` feed, the browser runtime and its page API, the generated field reference. Design: `Docs/Specs/overlays.md`.
-- Who sees which session (`Docs/Specs/session-bindings.md`): users are bound to sessions in `user_sessions`, by their registered client or by their linked iRacing account. The history APIs, the explorer and the live feeds check it. `browser-feed.md`, `metrics-api.md` and `explorer-feed.md` each say what a caller sees.
+- Who sees which session (`Docs/Specs/session-bindings.md`): users are bound to sessions in `user_sessions`, by their registered client or by their linked iRacing account. The history APIs, the explorer and the live feeds check it. `browser-feed.md`, `metrics-api.md`, `explorer-feed.md` and `explore-api.md` each say what a caller sees.
 - `desktop-identity.md`: desktop sign-in, `GET /api/v1/auth/desktop`, registering a client to its user (`/api/v1/clients/:clientId`) and the Redis credentials that registration issues. Design: `Docs/Specs/iracing-account-link.md`.
 
 Invariants:

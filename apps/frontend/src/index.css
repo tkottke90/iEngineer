@@ -387,3 +387,19 @@
     color: var(--color-text);
   }
 }
+
+/*
+ * Data Explorer series colours: the hub session explorer's validated categorical palette (its dark steps, this
+ * theme being dark), given to lines in order and never cycled; lines past it share the neutral.
+ */
+:root {
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-7: #9887ef;
+  --series-8: #eb6263;
+  --series-other: #8a8f99;
+}

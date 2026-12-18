@@ -14,6 +14,7 @@ import { setupDao } from './dao/index.js';
 import { setupRedis } from './redis.js';
 import { setupPersistence } from './persistence.js';
 import { setupMetrics } from './metrics.js';
+import { setupExplore } from './explore.js';
 import { setupTelemetry } from './telemetry.js';
 import { setupClients } from './clients.js';
 import { setupLiveViewers } from './live-viewers.js';
@@ -42,6 +43,7 @@ export async function createApp() {
   setupRedis(app);
   setupPersistence(app);
   setupMetrics(app);
+  setupExplore(app);
   setupClients(app);
   setupTelemetry(app);
   await setupAuth(app);
@@ -145,6 +147,7 @@ export async function createApp() {
       await app.streams.stop();
       await app.persistence.stop();
       await app.metrics.stop();
+      await app.explore.stop();
       await app.explorer.stop();
       await app.rollup.stop();
       await app.overlays.stop();

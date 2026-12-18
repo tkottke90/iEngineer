@@ -1,4 +1,5 @@
 import { LocationProvider, Route, Router } from 'preact-iso';
+import { DataExplorer } from '@/routes/data-explorer/data-explorer';
 import { Home } from '@/routes/home/home';
 import { NotFound } from '@/routes/not-found';
 import { RaceControl } from '@/routes/race-control/race-control';
@@ -13,13 +14,16 @@ import { sections } from '@/sections';
 // Links under /api (sign in, log out) are server pages: preact-iso must let the browser navigate to them.
 export const CLIENT_ROUTES = /^\/(?!api(\/|$))/;
 
+/** Sections with pages of their own; the others render NotFound inside the shell. */
+const BUILT = ['/race-control', '/stream-control', '/data-explorer'];
+
 export function App() {
   return (
     <LocationProvider scope={CLIENT_ROUTES}>
       <Router>
         <Route path="/" component={Home} />
-        {/* Sections not built yet render NotFound inside the shell. */}
         <Route path="/race-control" component={RaceControl} />
+        <Route path="/data-explorer" component={DataExplorer} />
         <Route path="/stream-control" component={StreamControlRedirect} />
         <Route path="/stream-control/overview" component={StreamOverview} />
         <Route path="/stream-control/overlays" component={StreamOverlays} />
@@ -27,7 +31,7 @@ export function App() {
         <Route path="/stream-control/styles" component={StreamStyles} />
         <Route path="/stream-control/styles/:owner/:slug" component={StyleEditorPage} />
         {sections
-          .filter((section) => section.path !== '/race-control' && section.path !== '/stream-control')
+          .filter((section) => !BUILT.includes(section.path))
           .map((section) => (
             <Route key={section.path} path={section.path} component={NotFound} />
           ))}

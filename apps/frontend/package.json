@@ -23,6 +23,8 @@
     "@tkottke90/theme-hexagon-tactical": "1.0.0",
     "clsx": "2.1.1",
     "codemirror": "6.0.2",
+    "d3-scale": "4.0.3",
+    "d3-shape": "3.2.1",
     "hls.js": "1.7.5",
     "lit": "3.3.3",
     "lucide-preact": "1.87.0",
@@ -33,6 +35,8 @@
   "devDependencies": {
     "@preact/preset-vite": "2.10.6",
     "@tailwindcss/vite": "4.3.5",
+    "@types/d3-scale": "4.0.9",
+    "@types/d3-shape": "3.2.0",
     "jsdom": "29.1.1",
     "tailwindcss": "4.3.5",
     "vite": "8.4.1",

@@ -1,0 +1,184 @@
+import type { ExploreQuery } from '@iracing-engineer/types';
+import { signal, type Signal } from '@preact/signals';
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CATALOGUE, SESSIONS } from '@/testing/explore';
+import { DEFAULT_QUERY } from './explore-query.utils';
+import { PipelineBar } from './pipeline-bar';
+
+describe('PipelineBar', () => {
+  const host = document.createElement('div');
+  let query: Signal<ExploreQuery>;
+  const onView = vi.fn();
+
+  const mount = (q: ExploreQuery = DEFAULT_QUERY, view: 'stat' | 'table' = 'stat') => {
+    query = signal(q);
+    act(() => {
+      render(<PipelineBar query={query} catalogue={CATALOGUE} sessions={SESSIONS} view={view} onView={onView} />, host);
+    });
+  };
+  const chip = (text: string) =>
+    [...host.querySelectorAll<HTMLButtonElement>('[role="toolbar"] button')].find((b) =>
+      b.textContent?.includes(text),
+    ) as HTMLButtonElement;
+  const panel = () => host.querySelector('[role="dialog"]');
+  const click = (el: Element) => act(() => (el as HTMLElement).click());
+  const choose = (select: HTMLSelectElement, value: string) =>
+    act(() => {
+      select.value = value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  const check = (label: string) =>
+    [...host.querySelectorAll('label')].find((l) => l.textContent?.trim() === label)?.querySelector('input') as HTMLInputElement;
+
+  beforeEach(() => {
+    document.body.appendChild(host);
+    onView.mockReset();
+  });
+
+  afterEach(() => {
+    act(() => render(null, host));
+    host.remove();
+  });
+
+  it('shows a chip per stage', () => {
+    mount();
+    const labels = [...host.querySelectorAll('[role="toolbar"] button')].map((b) => b.textContent);
+    expect(labels).toEqual([
+      'fromlaps · lap time',
+      'sessionsnewest session',
+      'wherevalid for pace',
+      '+ filter',
+      '+ group',
+      'aggregateavg',
+      'axisnone',
+      'showstat',
+    ]);
+  });
+
+  it.each([
+    ['from', 'Edit from'],
+    ['sessions', 'Edit sessions'],
+    ['+ filter', 'Edit where'],
+    ['+ group', 'Edit group'],
+    ['aggregate', 'Edit aggregate'],
+    ['axis', 'Edit axis'],
+    ['show', 'Edit show'],
+  ])('opens the %s editor from its chip', (text, label) => {
+    mount();
+    click(chip(text));
+    expect(panel()?.getAttribute('aria-label')).toBe(label);
+    expect(chip(text).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('keeps one editor open at a time', () => {
+    mount();
+    click(chip('from'));
+    click(chip('axis'));
+    expect(host.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+    expect(panel()?.getAttribute('aria-label')).toBe('Edit axis');
+  });
+
+  it('closes the editor when its chip is pressed again', () => {
+    mount();
+    click(chip('from'));
+    click(chip('from'));
+    expect(panel()).toBeNull();
+  });
+
+  it('closes on Escape and gives the chip its focus back', () => {
+    mount();
+    click(chip('axis'));
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+    expect(panel()).toBeNull();
+    expect(document.activeElement).toBe(chip('axis'));
+  });
+
+  it('closes on a click outside', () => {
+    mount();
+    click(chip('axis'));
+    act(() => {
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+    expect(panel()).toBeNull();
+  });
+
+  it('stays open on a click inside the editor', () => {
+    mount();
+    click(chip('axis'));
+    act(() => {
+      panel()!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+    expect(panel()).not.toBeNull();
+  });
+
+  it('changes only the axis from the axis editor', () => {
+    mount();
+    click(chip('axis'));
+    choose(panel()!.querySelector('select')!, 'lap');
+    expect(query.value).toEqual({ ...DEFAULT_QUERY, axis: 'lap' });
+  });
+
+  it('offers the sources and fields the catalogue lists', () => {
+    mount();
+    click(chip('from'));
+    const [source, field] = panel()!.querySelectorAll('select');
+    expect([...source.options].map((o) => o.value)).toEqual(['laps', 'telemetry_samples']);
+    expect([...field.options].map((o) => o.textContent)).toEqual(['lap time', 'fuel used (your cars)']);
+  });
+
+  it('prunes what a new source does not allow', () => {
+    mount({ ...DEFAULT_QUERY, groupBy: ['car'] });
+    click(chip('from'));
+    choose(panel()!.querySelector('select')!, 'telemetry_samples');
+    expect(query.value).toMatchObject({ source: 'telemetry_samples', field: 'speed', groupBy: [], filter: {} });
+  });
+
+  it("offers only the source's dimensions to group by", () => {
+    mount({ ...DEFAULT_QUERY, source: 'telemetry_samples', field: 'speed', filter: {} });
+    click(chip('+ group'));
+    expect([...panel()!.querySelectorAll('label')].map((l) => l.textContent?.trim())).toEqual(['driver', 'session']);
+  });
+
+  it('adds a group from the group editor', () => {
+    mount();
+    click(chip('+ group'));
+    act(() => check('driver').click());
+    expect(query.value.groupBy).toEqual(['driver']);
+  });
+
+  it('shows the session group locked when comparing sessions', () => {
+    mount({ ...DEFAULT_QUERY, sessions: ['902:0', '901:0'] });
+    expect(chip('group')?.textContent).toBe('groupsession');
+    click(chip('+ group'));
+    expect(check('session').checked).toBe(true);
+    expect(check('session').disabled).toBe(true);
+  });
+
+  it('lets no more sessions be chosen than the limit', () => {
+    mount();
+    click(chip('sessions'));
+    act(() => check('Spa · 17 Dec').click());
+    expect(query.value.sessions).toEqual(['902:0']);
+  });
+
+  it('sets a filter to any as an explicit null', () => {
+    mount();
+    click(chip('where'));
+    const pace = [...panel()!.querySelectorAll('label')].find((l) => l.textContent?.startsWith('valid for pace'))!;
+    choose(pace.querySelector('select')!, '');
+    expect(query.value.filter).toEqual({ validForPace: null });
+  });
+
+  it('offers the views the shape allows and passes the choice on', () => {
+    mount({ ...DEFAULT_QUERY, groupBy: ['driver'] }, 'table');
+    click(chip('show'));
+    const views = [...panel()!.querySelectorAll('button')];
+    expect(views.map((b) => b.textContent)).toEqual(['table', 'bars']);
+    click(views[1]);
+    expect(onView).toHaveBeenCalledWith('bars');
+  });
+});
