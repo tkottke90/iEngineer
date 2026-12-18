@@ -1,6 +1,6 @@
 # Design: Insights drawer (Race Control, Spotter view)
 
-**Status:** Approved 2026-12-18, not yet implemented.
+**Status:** Implemented 2026-12-18 (see Results).
 **Scope:**
 - `apps/frontend`: a drawer on the Spotter view with pinned tabs of live Data Explorer charts for the car Race Control follows.
 - `apps/server` and `packages/types`: one query field, `relativeTo`, so relative car picks work around a given car.
@@ -172,3 +172,31 @@ Everything created is dropped afterwards.
   - `apps/frontend/AGENTS.md` gains the drawer;
   - `Docs/Notes/data-explorer.notes.md` marks priority 8 done;
   - `Docs/Notes/preferences.notes.md` lists the pinned tabs among the settings kept per browser, a candidate for the account.
+
+## Results
+
+Implemented on `feat/race-control-insights-drawer` in three steps (`103a4fa` `relativeTo`, `9c3ce1d` the model, `088638e` the drawer), with `contracts/explore-api.md` updated.
+
+**Tests.**
+- **Pass:** 3,117 server unit tests, 1,398 frontend tests and 45 `packages/types` tests. The explore integration suite passes; two persistence cases fail, as they did before this work.
+- **Server:** `relativeTo` validated (accepted with a relative pick in one session; refused over several sessions, without a relative pick, out of range). The handler works the picks out around it without asking for the caller's car. `queryToDefinition` drops it. At a session's end, `ahead` and `behind` around a given car match the last tick.
+- **Frontend:**
+  - **`InsightsModel`:** the defaults, storage (unknown ids, empty, broken, missing, throwing), pin, unpin and the last tab, your own metrics and deleted ones, `queryFor` for each kind of tab, and `sync` (only while open, once per change, metrics once loaded).
+  - **The drawer:** the followed car, tabs running their queries with `relativeTo`, the + menu, a value metric as a number, the no-session state, errors, a failed refresh, Escape and ✕, and the Data Explorer link.
+  - **Race Control:** one drawer at a time, Spotter only, focus back on the button.
+  - **The chart:** `pickLabels`.
+
+**End to end.**
+- **Setup:** a fresh database, the real server, Vite and Chrome. An admin's registered client drives car 2 (P3) with a pit stop and the rivals pitting. The admin has two saved metrics, and as an admin can use the car picker.
+- **One drawer at a time:** with the Camera drawer open, Insights opened and Camera closed.
+- **Gap ahead:** "Following #7 Sim Racing Team", the five tabs, the live pill and "Followed car · gap ahead". The line grew from 4 to 8 points with no action, and the pit stop was marked (`Pit · 0.9 s`).
+- **Following the leader** with the car picker: the drawer ran again ("Following #10"). The leader has no gap ahead, so the chart said "No data".
+- **Saved metrics:** both pinned from the + menu. Fuel per lap showed `2.474 L`; Pace by lap drew "Followed car · lap time".
+- **Persistence:** after a reload the seven tabs and the open one were kept.
+- **Driver view:** switching to it closed the drawer.
+- **Pages:** at 390 px the drawer was 351 of 390 px, with no sideways page scroll and no page errors.
+
+**Deviations.**
+- **`LivePill` moved** to `routes/data-explorer/live-pill.tsx`, so the drawer shares the explorer's.
+- **Running is driven by signals:** the model's `active` flag and a `sync()` called from a signal effect, rather than an effect on the props.
+- **The car picker is for admins only** (`live:select`), so a member always follows their own car. The drawer still sends `relativeTo` (their car, then), which changes nothing for them.

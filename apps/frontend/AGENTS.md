@@ -40,6 +40,10 @@ The hub has Preact 10 at the repo root. Signals hook Preact's internals, so they
   - A live result (`result.live`) is fetched again by `useExploreLive` on `explore:changed` (`services/explore-live.service.ts`): `ExploreModel.onSignal` fetches only when a kind in `kindsOf(ran)` moved past `result.versions`, samples at most every `sampleRefetchMs`; `refresh()` runs one fetch at a time and keeps the result on failure (the pill says so). A hidden tab catches up once when shown.
   - The socket client routes `<channel>:changed` like `update`; a new push type must be added to its regex or it is dropped.
   - In `LinesView` the hover rect stays the last `svg rect` (tests rely on it); markers are lines after it, so a tap reaches them.
+- Race Control's Insights drawer (`routes/race-control/insights-drawer.tsx`, `Docs/Specs/race-control-insights-drawer.md`): live explore charts for the car Race Control follows.
+  - `InsightsModel` (`models/insights.model.ts`) holds the pinned tabs (`preset:<example>` or `metric:<id>`, per browser under `iengineer.race-control.insights`) and runs the open tab's `queryFor(tab, socket.scope)` once per change, only while the drawer is open (`active`, `sync()` from a signal effect).
+  - Queries carry `relativeTo: scope.carIdx`, so the relative picks follow the car picker; a saved metric runs with `cars: ['player']`. The chart names `player` "Followed car" (`pickLabels`).
+  - One drawer at a time with the Camera drawer, Spotter view only; both close on leaving it. `LivePill` is shared from `routes/data-explorer/live-pill.tsx`.
 
 ## Render tests
 
