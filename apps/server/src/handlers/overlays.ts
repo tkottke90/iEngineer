@@ -40,17 +40,19 @@ export interface ServedOverlay {
   styleFile(path: string): ServedFile | undefined;
   /** Whose live session the overlay shows: the URL key's holder, or the previewing user (null: sample data). */
   userId: number | null;
+  /** Whose metrics the overlay reads, with the built-ins: its owner's (Docs/Specs/metric-builder.md §5). */
+  ownerId: number | null;
 }
 
 export interface OverlayRouterDeps {
   store: () => OverlayStore | undefined;
   renderer: OverlayRenderer;
-  /** The live data for a user: their own live session's feed, or null (sample data). */
-  feedFor: (userId: number | null) => Promise<OverlayDataFeed | null>;
+  /** The live data for a key holder: their own live session's feed with the owner's metrics, or null (sample data). */
+  feedFor: (holderId: number | null, ownerId: number | null) => Promise<OverlayDataFeed | null>;
   /** Editor preview sessions. */
   previews: PreviewStore;
-  /** The metrics offered to overlays, for sample data. */
-  exposedMetrics: () => readonly ExposedMetric[];
+  /** The metrics an owner's overlays read, for sample data; null is the built-ins only. */
+  metricsList: (ownerId: number | null) => Promise<readonly ExposedMetric[]>;
   assets: OverlayStaticAssets;
   cspExtra?: string;
   logger: NamespacedLogger;
@@ -117,7 +119,8 @@ export function servedFromBundle(
     styleHref: style ? `${base}_style/style.css?v=${styleRev(style)}` : null,
     file: (path) => b.files.get(path),
     styleFile: (path) => style?.files.get(path),
-    userId
+    userId,
+    ownerId: b.grants.ownerId
   };
 }
 
@@ -160,17 +163,17 @@ export const KEY_RE = /^[A-Za-z0-9_-]{22}$/;
  * when they have none (Docs/Specs/concurrent-sessions.md §3). 204 = unchanged since `since`; `?source=sample` reads
  * sample data.
  */
-export function serveData(
+export async function serveData(
   req: Request,
   res: Response,
   feed: OverlayDataFeed | null,
-  exposedMetrics: () => readonly ExposedMetric[]
-): void {
+  metrics: () => Promise<readonly ExposedMetric[]>
+): Promise<void> {
   res.set('Cache-Control', 'no-store');
   const sinceRaw = req.query.since;
   const since = typeof sinceRaw === 'string' && /^\d+$/.test(sinceRaw) ? Number(sinceRaw) : null;
   const out =
-    req.query.source === 'sample' || !feed ? readSample(since, Date.now(), exposedMetrics()) : feed.read(since);
+    req.query.source === 'sample' || !feed ? readSample(since, Date.now(), await metrics()) : feed.read(since);
   if (out.body === null) return void res.status(204).end();
   res.status(200).type('application/json; charset=utf-8').send(out.body);
 }
@@ -260,7 +263,7 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
   });
   router.get('/_preview/:id/_data', async (req, res) => {
     const served = resolvePreview(req, res);
-    if (served) serveData(req, res, await deps.feedFor(served.userId), deps.exposedMetrics);
+    if (served) await serveData(req, res, await deps.feedFor(served.userId, served.ownerId), () => deps.metricsList(served.ownerId));
   });
   // Before the catch-all below; overlay paths never start with `_`.
   router.get('/_preview/:id/_style/*path', (req, res) => {
@@ -304,10 +307,11 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
   // `?source=sample` renders and polls sample data (previews, and checking an overlay in OBS without a session).
   const renderOverlayPage = async (req: Request, res: Response, served: ServedOverlay) => {
     const sample = req.query.source === 'sample';
-    const feed = sample ? null : await deps.feedFor(served.userId);
+    const feed = sample ? null : await deps.feedFor(served.userId, served.ownerId);
     // No live session for the user: the overlay shows sample data until they have one.
     const context: OverlayContext =
-      feed?.current().context ?? sampleContext(Math.floor(Date.now() / 1000), Date.now(), deps.exposedMetrics());
+      feed?.current().context ??
+      sampleContext(Math.floor(Date.now() / 1000), Date.now(), await deps.metricsList(served.ownerId));
     res.set('Cache-Control', 'no-store');
     try {
       const page = await deps.renderer.render(served.source, context, {
@@ -367,7 +371,7 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
 
   router.get('/:owner/:slug/:key/_data', async (req, res) => {
     const served = resolve(req, res);
-    if (served) serveData(req, res, await deps.feedFor(served.userId), deps.exposedMetrics);
+    if (served) await serveData(req, res, await deps.feedFor(served.userId, served.ownerId), () => deps.metricsList(served.ownerId));
   });
 
   // The attached style's files. Before the catch-all; overlay paths never start with `_`.

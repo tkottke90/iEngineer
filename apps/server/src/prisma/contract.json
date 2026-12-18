@@ -1098,13 +1098,6 @@
                   "kind": "scalar"
                 }
               },
-              "exposed": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/bool@1",
-                  "kind": "scalar"
-                }
-              },
               "id": {
                 "nullable": false,
                 "type": {
@@ -1135,9 +1128,33 @@
                     "precision": 6
                   }
                 }
+              },
+              "userId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
               }
             },
-            "relations": {},
+            "relations": {
+              "user": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Users",
+                  "namespace": "public"
+                }
+              }
+            },
             "storage": {
               "fields": {
                 "builtin": {
@@ -1152,9 +1169,6 @@
                 "description": {
                   "column": "description"
                 },
-                "exposed": {
-                  "column": "exposed"
-                },
                 "id": {
                   "column": "id"
                 },
@@ -1166,6 +1180,9 @@
                 },
                 "updatedAt": {
                   "column": "updated_at"
+                },
+                "userId": {
+                  "column": "user_id"
                 }
               },
               "namespaceId": "public",
@@ -3209,6 +3226,21 @@
                   "namespace": "public"
                 }
               },
+              "metrics": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
+                },
+                "to": {
+                  "model": "Metrics",
+                  "namespace": "public"
+                }
+              },
               "overlayKeys": {
                 "cardinality": "1:N",
                 "on": {
@@ -3999,6 +4031,10 @@
                 {
                   "expression": "((slug IS NULL) OR (slug ~ '^[a-z][a-z0-9_]{0,39}$'::text))",
                   "name": "metrics_slug_format"
+                },
+                {
+                  "expression": "((user_id IS NULL) OR (slug IS NOT NULL))",
+                  "name": "metrics_user_slug_required"
                 }
               ],
               "columns": {
@@ -4033,15 +4069,6 @@
                   "dataType": "pg/text",
                   "nullable": true
                 },
-                "exposed": {
-                  "codecId": "pg/bool@1",
-                  "dataType": "pg/bool",
-                  "default": {
-                    "kind": "literal",
-                    "value": false
-                  },
-                  "nullable": false
-                },
                 "id": {
                   "codecId": "pg/int8@1",
                   "dataType": "pg/int8",
@@ -4072,17 +4099,78 @@
                   "typeParams": {
                     "precision": 6
                   }
+                },
+                "user_id": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
                 }
               },
-              "foreignKeys": [],
+              "foreignKeys": [
+                {
+                  "index": {
+                    "name": "metrics_user_id_idx_6c952402"
+                  },
+                  "name": "metrics_user_id_fkey",
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "user_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "metrics"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "users"
+                  }
+                }
+              ],
               "indexes": [
+                {
+                  "columns": [
+                    "name"
+                  ],
+                  "name": "metrics_builtin_name_key",
+                  "unique": true,
+                  "where": "(user_id IS NULL)"
+                },
                 {
                   "columns": [
                     "slug"
                   ],
-                  "name": "metrics_slug_key",
+                  "name": "metrics_builtin_slug_key",
                   "unique": true,
-                  "where": "(slug IS NOT NULL)"
+                  "where": "((user_id IS NULL) AND (slug IS NOT NULL))"
+                },
+                {
+                  "columns": [
+                    "user_id"
+                  ],
+                  "name": "metrics_user_id_idx_6c952402",
+                  "prefix": "metrics_user_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "user_id",
+                    "name"
+                  ],
+                  "name": "metrics_user_name_key",
+                  "unique": true,
+                  "where": "(user_id IS NOT NULL)"
+                },
+                {
+                  "columns": [
+                    "user_id",
+                    "slug"
+                  ],
+                  "name": "metrics_user_slug_key",
+                  "unique": true,
+                  "where": "(user_id IS NOT NULL)"
                 }
               ],
               "primaryKey": {
@@ -4091,14 +4179,7 @@
                 ],
                 "name": "metrics_pkey"
               },
-              "uniques": [
-                {
-                  "columns": [
-                    "name"
-                  ],
-                  "name": "metrics_name_key"
-                }
-              ]
+              "uniques": []
             },
             "overlay_files": {
               "checks": [
@@ -5770,7 +5851,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "474cbea8c86f7458c6824e0a9234b1076e81fd22095e4c3b8642a087bb7be9d0"
+    "storageHash": "e4dc7eeb596637a32f8cda646818c0f513d5edf750352c69b0ebe86f8118656f"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

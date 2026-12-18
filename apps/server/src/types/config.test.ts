@@ -5,6 +5,7 @@ import {
   ClientRedisUrlSchema,
   DesktopAuthSchema,
   ExploreConfigSchema,
+  MetricsConfigSchema,
   PipelineConfigSchema,
   PublicUrlSchema,
 } from './config.js';
@@ -163,5 +164,19 @@ describe('ExploreConfigSchema', () => {
 
   it(`should refuse a limit that is not a positive whole number ${TestTypes.UNIT}`, () => {
     expect(ExploreConfigSchema.safeParse({ maxLines: 0 }).success).to.equal(false);
+  });
+});
+
+describe('MetricsConfigSchema', () => {
+  it(`should allow 25 metrics per user when the section is absent ${TestTypes.UNIT}`, () => {
+    expect(MetricsConfigSchema.parse(undefined)).to.deep.equal({ maxPerUser: 25 });
+  });
+
+  it(`should keep the limit a section sets ${TestTypes.UNIT}`, () => {
+    expect(MetricsConfigSchema.parse({ maxPerUser: 5 }).maxPerUser).to.equal(5);
+  });
+
+  it(`should refuse a limit below one ${TestTypes.UNIT}`, () => {
+    expect(MetricsConfigSchema.safeParse({ maxPerUser: 0 }).success).to.equal(false);
   });
 });

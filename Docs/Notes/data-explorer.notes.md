@@ -7,7 +7,7 @@ The Data Explorer feature allows users to view the raw data out of iRacing and b
 |  1 | [x] | User-Session Binding & Concurrent Sessions | `Docs/Specs/session-bindings.md`, `live-views.md`, `concurrent-sessions.md`, `per-car-analysis.md` | 2026-12-17 |
 | 2 | [x] | Data Retention - Convert live telemetry data into aggregated data for data explorer | `Docs/Specs/data-retention.md` | 2026-12-17 |
 | 3 | [x] | Data Explorer View (first spec: engine and page; live mode, a text notation, time axes and more sources still open) | `Docs/Specs/data-explorer-view.md` | 2026-12-17 |
-| 4 | [ ] | Data Explorer - Metric Builder | | |
+| 4 | [x] | Data Explorer - Metric Builder (first spec: ownership, saving from the explorer, per-owner evaluation in memory; values in Redis, the table shape and text sharing still open) | `Docs/Specs/metric-builder.md` | 2026-12-17 |
 
 ## Data Explorer - View
 

@@ -158,9 +158,13 @@ export interface StyleEditorData {
  */
 export const CAR_ALIASES = ['player', 'camera', 'ahead', 'behind', 'leader', 'classLeader'] as const;
 export const DRIVER_ALIASES = ['current', 'cameraDriver'] as const;
+/** The whole session, no car or driver (Docs/Specs/metric-builder.md §5): the session's best lap, say. */
+export const SESSION_ALIAS = 'session';
 export type CarAlias = (typeof CAR_ALIASES)[number];
 export type DriverAlias = (typeof DRIVER_ALIASES)[number];
-export type Alias = CarAlias | DriverAlias;
+export type Alias = CarAlias | DriverAlias | typeof SESSION_ALIAS;
+/** Every alias a metric is read under, in the order the editor lists them. */
+export const ALL_ALIASES: readonly Alias[] = [...CAR_ALIASES, ...DRIVER_ALIASES, SESSION_ALIAS];
 
 /** The plural alias: every driver of the player's car. */
 export const TEAMMATES = 'teammates';

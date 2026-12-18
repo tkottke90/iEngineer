@@ -25,6 +25,7 @@ vi.mock('@/services/overlays.service', () => ({
   updateSettings: vi.fn(),
   previewOverlay: vi.fn(),
   readOverlayData: vi.fn(),
+  listOverlayMetrics: vi.fn().mockResolvedValue([]),
   setOverlayViewers: vi.fn(),
   getOverlayUrl: vi.fn(),
   resetOverlayUrl: vi.fn(),
@@ -662,14 +663,14 @@ describe('OverlayEditorPage', () => {
       await mount();
       expect(api.readOverlayData).not.toHaveBeenCalled();
       await press(tab('Fields'));
-      await vi.waitFor(() => expect(api.readOverlayData).toHaveBeenCalledWith('live', null));
+      await vi.waitFor(() => expect(api.readOverlayData).toHaveBeenCalledWith('live', null, mine('board')));
     });
 
     it('reads sample data when the preview uses it', async () => {
       localStorage.setItem('iengineer.overlayEditor.source', 'sample');
       await mount();
       await press(tab('Fields'));
-      await vi.waitFor(() => expect(api.readOverlayData).toHaveBeenCalledWith('sample', null));
+      await vi.waitFor(() => expect(api.readOverlayData).toHaveBeenCalledWith('sample', null, mine('board')));
     });
 
     it('inserts a snippet at the cursor, switching from the preview to the editor', async () => {

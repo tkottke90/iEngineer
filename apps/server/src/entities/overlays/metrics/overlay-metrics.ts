@@ -18,6 +18,7 @@ import {
   type MetricSeriesResult
 } from '../../../types/metrics.js';
 import { SOURCES } from '../../../utils/metrics-whitelist.utils.js';
+import type { CarRestriction } from '../../../utils/metrics-query.utils.js';
 import { neighbourCars, resolveTargets, targetKey, type AliasContext, type AliasTarget } from './aliases.js';
 import {
   entryKey,
@@ -38,10 +39,19 @@ export interface OverlayMetricsDeps {
   occupant: (carIdx: number) => string | null;
   /** Called after a rebuild so live overlays redraw. */
   bump: () => void;
+  /** Whose metrics are evaluated with the built-ins: the overlay's owner (Docs/Specs/metric-builder.md §5). */
+  ownerId?: number | null;
+  /** The cars whose car data may be read: the key holder's in the session. Default: every car. */
+  cars?: () => Promise<CarRestriction>;
   loadMetrics?: () => Promise<MetricRow[]>;
   loadTeammates?: (sessionKey: string, carIdx: number) => Promise<TeammateRef[]>;
-  evalValue?: (sessionKey: string, def: MetricDefinition, t: AliasTarget) => Promise<MetricResult>;
-  evalSeries?: (sessionKey: string, def: MetricDefinition, t: AliasTarget) => Promise<MetricSeriesResult>;
+  evalValue?: (sessionKey: string, def: MetricDefinition, t: AliasTarget, cars: CarRestriction) => Promise<MetricResult>;
+  evalSeries?: (
+    sessionKey: string,
+    def: MetricDefinition,
+    t: AliasTarget,
+    cars: CarRestriction,
+  ) => Promise<MetricSeriesResult>;
   now?: () => number;
   /** An entry younger than this is not evaluated again (a camera cut only evaluates what is new). */
   freshMs?: number;
@@ -58,11 +68,13 @@ const MAX_EVALUATIONS = 300;
 const KEEP_MS = 60_000;
 const FAST: ReadonlySet<ChangeReason> = new Set(['camera']);
 
-const asTarget = (t: AliasTarget) => (t.kind === 'car' ? { carIdx: t.id } : { driverId: t.id });
+// The session alias has no target: the whole session.
+const asTarget = (t: AliasTarget) =>
+  t.kind === 'car' ? { carIdx: t.id } : t.kind === 'driver' ? { driverId: t.id } : {};
 
 const empty = (): MetricsSnapshot => ({ sessionKey: null, exposed: [], entries: new Map(), teammates: [] });
 
-function toExposed(m: MetricRow): ExposedMetric {
+export function toExposed(m: MetricRow): ExposedMetric {
   return { id: m.id, slug: m.slug!, name: m.name, definition: m.definition, stamp: m.updatedAt };
 }
 
@@ -86,6 +98,25 @@ function warmTargets(
 }
 
 /**
+ * The metrics an overlay reads: every one with a slug, the built-ins first. A user's slug can never be a built-in's, but
+ * should one be seeded later, the built-in keeps the name and the user's metric is left out.
+ */
+export function offered(rows: readonly MetricRow[], logger?: NamespacedLogger): ExposedMetric[] {
+  const seen = new Set<string>();
+  const out: ExposedMetric[] = [];
+  for (const m of rows) {
+    if (!m.slug) continue;
+    if (seen.has(m.slug)) {
+      logger?.warn('A metric shares a built-in slug and is left out of overlays', { metric: m.id, slug: m.slug });
+      continue;
+    }
+    seen.add(m.slug);
+    out.push(toExposed(m));
+  }
+  return out;
+}
+
+/**
  * Metrics offered to overlays, kept evaluated in memory for the live session. A background refresher rebuilds the
  * snapshot on its own small pool; `/o/*` only ever reads it. No data is null, never 0.
  */
@@ -93,6 +124,8 @@ export class OverlayMetrics {
   private readonly pool: Pool;
   private snapshot: MetricsSnapshot = empty();
   private refresher: ReturnType<typeof createRefresher> | null = null;
+  private reloading: Promise<void> | null = null;
+  private again = false;
 
   constructor(
     connectionString: string,
@@ -157,6 +190,28 @@ export class OverlayMetrics {
     this.refresher?.notify(reason);
   }
 
+  /**
+   * Rebuilds now, outside the refresher's interval: the owner saved a metric, and the overlay should show it at once.
+   * A reload while one runs runs once more after it, so the last save is always read.
+   */
+  reload(): void {
+    if (this.reloading) {
+      this.again = true;
+      return;
+    }
+    this.reloading = this.rebuild()
+      .catch((err: unknown) => {
+        this.logger.warn('Overlay metrics reload failed', { error: String(err) });
+      })
+      .finally(() => {
+        this.reloading = null;
+        if (this.again) {
+          this.again = false;
+          this.reload();
+        }
+      });
+  }
+
   async stop(): Promise<void> {
     this.refresher?.stop();
     this.refresher = null;
@@ -171,7 +226,7 @@ export class OverlayMetrics {
     const d = this.deps;
     const now = (d.now ?? Date.now)();
     const prev = this.snapshot;
-    const loadMetrics = d.loadMetrics ?? (() => this.db(() => listMetrics(this.pool)));
+    const loadMetrics = d.loadMetrics ?? (() => this.db(() => listMetrics(this.pool, d.ownerId ?? null)));
     const loadTeammates =
       d.loadTeammates ??
       (async (key: string, carIdx: number) =>
@@ -179,13 +234,13 @@ export class OverlayMetrics {
           .filter((r) => r.driverId)
           .map((r) => ({ id: r.driverId as string, name: r.driverName ?? r.driverId! })));
     const evalValue =
-      d.evalValue ?? ((key, def, t) => this.db(() => evaluate(this.pool, key, def, asTarget(t))));
+      d.evalValue ?? ((key, def, t, cars) => this.db(() => evaluate(this.pool, key, def, asTarget(t), cars)));
     const evalSeries =
-      d.evalSeries ?? ((key, def, t) => this.db(() => evaluateSeries(this.pool, key, def, asTarget(t))));
+      d.evalSeries ?? ((key, def, t, cars) => this.db(() => evaluateSeries(this.pool, key, def, asTarget(t), cars)));
 
     let exposed: ExposedMetric[];
     try {
-      exposed = (await loadMetrics()).filter((m) => m.exposed && m.slug).map(toExposed);
+      exposed = offered(await loadMetrics(), this.logger);
     } catch (err) {
       // Without the list there is nothing to refresh; keep serving what we have, marked stale.
       this.markStale();
@@ -200,6 +255,8 @@ export class OverlayMetrics {
     }
 
     const ctx: AliasContext = { ...d.aliases(), occupant: d.occupant };
+    // Car data the key holder may not see reads as no data. Their access unknown, none of it is read.
+    const cars: CarRestriction = d.cars ? await d.cars().catch(() => [] as number[]) : 'all';
     const sameSession = prev.sessionKey === sessionKey;
     let teammates = sameSession ? [...prev.teammates] : [];
     if (ctx.playerIdx !== null) {
@@ -253,8 +310,8 @@ export class OverlayMetrics {
         try {
           const result =
             job.m.definition.shape === 'series'
-              ? await evalSeries(sessionKey, job.m.definition, job.t)
-              : await evalValue(sessionKey, job.m.definition, job.t);
+              ? await evalSeries(sessionKey, job.m.definition, job.t, cars)
+              : await evalValue(sessionKey, job.m.definition, job.t, cars);
           entries.set(job.key, { result, at: now, stale: false, stamp: job.m.stamp });
         } catch (err) {
           const old = entries.get(job.key);

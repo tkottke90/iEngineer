@@ -424,6 +424,7 @@ describe('OverlayStore (PostgreSQL)', function () {
           playerCar: () => null,
           occupant: () => null,
           viewOf: async () => null,
+          carsOf: async () => 'all',
           staticRoots: [],
         },
         () =>

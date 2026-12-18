@@ -334,3 +334,100 @@ describe('buildQuery over a rolled-up session', () => {
   });
 });
 
+
+// Docs/Specs/metric-builder.md §3: what a saved explorer query adds to a metric.
+describe('metric definition extensions', () => {
+  const value = (over: Partial<MetricDefinition>): MetricDefinition => ({ ...lapAvg, ...over });
+  const series = (over: Partial<MetricDefinition>): MetricDefinition => ({
+    ...lapAvg,
+    shape: 'series',
+    groupBy: 'lap',
+    ...over,
+  });
+
+  it(`takes first by the source's time column ${TestTypes.UNIT}`, () => {
+    const { text } = buildQuery(value({ aggregation: 'first' }), { carIdx: 4 }, 'k');
+    expect(squash(text)).to.equal(
+      'SELECT (array_agg(v ORDER BY o ASC))[1] AS value, count(v) AS samples, COALESCE(bool_or(p), false) AS partial FROM (' +
+        'SELECT t.lap_time AS v, t.completed_at AS o, false AS p FROM laps t WHERE t.session_key = $1 ' +
+        'AND (t.lap_time) IS NOT NULL AND t.car_idx = $2 AND t.valid_for_pace = $3) w',
+    );
+  });
+
+  it(`takes last by the source's time column, latest first ${TestTypes.UNIT}`, () => {
+    const { text } = buildQuery(value({ source: 'pit_stops', field: 'duration_s', aggregation: 'last', filter: {} }), {}, 'k');
+    expect(squash(text)).to.contain('(array_agg(v ORDER BY o DESC))[1] AS value');
+    expect(squash(text)).to.contain('t.entered_at AS o');
+  });
+
+  it(`takes first per lap in a series ${TestTypes.UNIT}`, () => {
+    const { text } = buildSeriesQuery(series({ aggregation: 'first' }), { carIdx: 4 }, 'k');
+    expect(squash(text)).to.contain('SELECT t.lap AS x, t.lap_time AS v, t.completed_at AS o, false AS p');
+    expect(squash(text)).to.contain('SELECT x, (array_agg(v ORDER BY o ASC))[1] AS y');
+  });
+
+  it(`runs a total over the whole series before keeping the newest points ${TestTypes.UNIT}`, () => {
+    const { text } = buildSeriesQuery(
+      series({ field: 'fuel_used', aggregation: 'sum', filter: {}, cumulative: true, limit: 10 }),
+      { carIdx: 4 },
+      'k',
+    );
+    expect(squash(text)).to.equal(
+      'SELECT x, sum(y) OVER (ORDER BY x) AS y, samples, partial, driver_id FROM (' +
+        'SELECT x, sum(v) AS y, count(v) AS samples, COALESCE(bool_or(p), false) AS partial, max(d) AS driver_id ' +
+        'FROM (SELECT t.lap AS x, t.fuel_used AS v, false AS p, t.driver_id AS d FROM laps t WHERE t.session_key = $1 ' +
+        'AND (t.fuel_used) IS NOT NULL AND t.car_idx = $2) w GROUP BY x) c ORDER BY x DESC LIMIT 10',
+    );
+  });
+
+  it(`draws pit stops by lap ${TestTypes.UNIT}`, () => {
+    const { text } = buildSeriesQuery(series({ source: 'pit_stops', field: 'duration_s', aggregation: 'max', filter: {} }), {}, 'k');
+    expect(squash(text)).to.contain('SELECT t.lap AS x, t.duration_s AS v, false AS p, t.driver_id AS d FROM pit_stops t');
+    expect(squash(text)).to.not.contain('x IS NOT NULL');
+  });
+
+  it(`draws raw samples by lap, leaving out samples without a lap ${TestTypes.UNIT}`, () => {
+    const { text } = buildSeriesQuery(series({ source: 'car_samples', field: 'position', aggregation: 'avg', filter: {} }), { carIdx: 1 }, 'k');
+    expect(squash(text)).to.equal(
+      'SELECT x, avg(v) AS y, count(v) AS samples, COALESCE(bool_or(p), false) AS partial, max(d) AS driver_id ' +
+        'FROM (SELECT t.lap AS x, t.position AS v, false AS p, t.driver_id AS d FROM car_samples t ' +
+        'WHERE t.session_key = $1 AND (t.position) IS NOT NULL AND t.car_idx = $2) w WHERE x IS NOT NULL ' +
+        'GROUP BY x ORDER BY x DESC LIMIT 60',
+    );
+  });
+
+  it(`draws a rolled-up session's samples by lap from its stats rows ${TestTypes.UNIT}`, () => {
+    const { text } = buildSeriesQuery(
+      series({ source: 'car_samples', field: 'position', aggregation: 'max', filter: {} }),
+      { carIdx: 1 },
+      'k',
+      'all',
+      true,
+    );
+    expect(squash(text)).to.equal(
+      'SELECT x, max(hi) AS y, COALESCE(sum(n), 0) AS samples, COALESCE(bool_or(p), false) AS partial, max(d) AS driver_id ' +
+        'FROM (SELECT NULLIF(t.lap, -1) AS x, t.position_sum AS s, t.position_n AS n, t.position_min AS lo, ' +
+        't.position_max AS hi, t.position_sum / nullif(t.position_n, 0) AS m, false AS p, t.driver_id AS d ' +
+        'FROM car_sample_stats t WHERE t.session_key = $1 AND t.position_n > 0 AND t.car_idx = $2) w ' +
+        'WHERE x IS NOT NULL GROUP BY x ORDER BY x DESC LIMIT 60',
+    );
+  });
+
+  it(`rolls a rolled-up session's parts over the window ${TestTypes.UNIT}`, () => {
+    const { text } = buildSeriesQuery(
+      series({ source: 'telemetry_samples', field: 'speed', aggregation: 'avg', filter: {}, rolling: 3 }),
+      { driverId: 'a' },
+      'k',
+      'all',
+      true,
+    );
+    expect(squash(text)).to.contain('SELECT g.x AS x, sum(w.s) / nullif(sum(w.n), 0) AS y, COALESCE(sum(w.n), 0) AS samples');
+    expect(squash(text)).to.contain('FROM (SELECT DISTINCT x FROM base WHERE x IS NOT NULL) g');
+    expect(squash(text)).to.contain('FROM telemetry_sample_stats t');
+  });
+
+  it(`reads raw samples when the session has not rolled up ${TestTypes.UNIT}`, () => {
+    const { text } = buildSeriesQuery(series({ source: 'car_samples', field: 'position', aggregation: 'max', filter: {} }), {}, 'k');
+    expect(text).to.contain('FROM car_samples t');
+  });
+});

@@ -58,6 +58,8 @@ export async function createApp() {
   setupExplorer(app);
   setupRetention(app);
   setupOverlays(app);
+  // A saved metric reaches its owner's overlays at once (Docs/Specs/metric-builder.md §5).
+  app.metrics.onChange((ownerId) => app.overlays.metricsChanged(ownerId));
   setupCamera(app);
 
   wss.use(createEventsRouter(app))
@@ -73,9 +75,9 @@ export async function createApp() {
     createOverlayRouter({
       store: () => app.overlays.store,
       renderer: app.overlays.renderer,
-      feedFor: (userId) => app.overlays.liveFeed(userId),
+      feedFor: (holderId, ownerId) => app.overlays.liveFeed(holderId, ownerId),
       previews: app.overlays.previews,
-      exposedMetrics: () => app.overlays.metrics.exposed(),
+      metricsList: (ownerId) => app.overlays.metricsList(ownerId),
       assets: app.overlays.assets,
       cspExtra: app.config.getSection('overlays', OverlaysConfigSchema).cspExtra,
       logger: app.logger.createChildLogger('overlay-routes')

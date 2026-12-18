@@ -1,16 +1,10 @@
 // The Data Explorer's query and its results (Docs/Specs/data-explorer-view.md, contract Docs/Specs/contracts/explore-api.md).
 
-export type ExploreSource = 'laps' | 'stints' | 'pit_stops' | 'car_samples' | 'telemetry_samples';
-export type ExploreAggregation =
-  | 'avg'
-  | 'min'
-  | 'max'
-  | 'sum'
-  | 'count'
-  | 'percentile'
-  | 'stddev'
-  | 'first'
-  | 'last';
+import type { MetricAggregation, MetricSource } from './metrics.js';
+
+/** The metric sources and aggregations: a query is a superset of a metric definition. */
+export type ExploreSource = MetricSource;
+export type ExploreAggregation = MetricAggregation;
 export type ExploreDimension = 'driver' | 'car' | 'class' | 'stint' | 'session';
 export type ExploreAxis = 'lap' | 'stint';
 export type ExploreShape = 'value' | 'rows' | 'series';

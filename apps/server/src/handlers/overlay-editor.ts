@@ -182,7 +182,7 @@ async function preview(req: Request, input: PreviewInput, previewId?: string): P
   try {
     await req.app.overlays.renderer.render(
       servedFromPreview(session, bundle, style).source,
-      sampleContext(0, Date.now(), req.app.overlays.metrics.exposed())
+      sampleContext(0, Date.now(), await req.app.overlays.metricsList(bundle.grants.ownerId))
     );
   } catch (err) {
     if (!isRenderError(err)) throw err;
@@ -209,10 +209,21 @@ export function createOverlayEditorRouter({ requireUser, upload }: EditorRouterD
     res.json({ overlays: overlayListItems(storeOf(req), callerOf(req)) });
   });
 
-  // The data overlays render from, for the editor's Fields and Metrics panels. `_` never starts a public id.
+  // The data overlays render from, for the editor's Fields and Metrics panels: the caller's live session, with the
+  // metrics of the overlay being edited (`?overlay=<owner>/<slug>`, its owner's) or the built-ins only. `_` never
+  // starts a public id.
   router.get('/_data', async (req, res) => {
     const userId = (req.user as { id?: number } | undefined)?.id ?? null;
-    serveData(req, res, await req.app.overlays.liveFeed(userId), () => req.app.overlays.metrics.exposed());
+    let ownerId: number | null = null;
+    if (typeof req.query.overlay === 'string') {
+      const path = req.query.overlay;
+      const store = storeOf(req);
+      if (!store.get(path) || !accessOf(callerOf(req), store.grantsOf(path))) throw notFound('overlay', path);
+      ownerId = store.grantsOf(path).ownerId;
+    }
+    await serveData(req, res, await req.app.overlays.liveFeed(userId, ownerId), () =>
+      req.app.overlays.metricsList(ownerId)
+    );
   });
 
   router.post('/', async (req, res) => {
@@ -238,6 +249,21 @@ export function createOverlayEditorRouter({ requireUser, upload }: EditorRouterD
       styles: styleOptions(store, callerOf(req), meta.stylePath)
     };
     res.json(data);
+  });
+
+  // The overlay owner's own metrics, for the editor's Fields (Docs/Specs/metric-builder.md §5): what its template can
+  // read besides the built-ins. Viewers see them too, read-only, as they see the overlay.
+  router.get('/:owner/:slug/metrics', can('overlay', 'viewer'), async (req, res) => {
+    const ownerId = storeOf(req).grantsOf(itemPath(req)).ownerId;
+    const rows = ownerId === null ? [] : (await req.app.metrics.list(ownerId)).filter((m) => m.owned);
+    res.json({
+      metrics: rows.map((m) => ({
+        name: m.name,
+        slug: m.slug,
+        shape: m.definition.shape === 'series' ? 'series' : 'value',
+        playerOnly: m.definition.source === 'telemetry_samples',
+      })),
+    });
   });
 
   router.patch('/:owner/:slug', can('overlay', 'owner'), async (req, res) => {

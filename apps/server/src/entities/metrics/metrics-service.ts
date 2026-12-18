@@ -18,6 +18,7 @@ import { toMetricError } from './errors.js';
 import type { SessionViewer } from '../session-access.js';
 import type { CarRestriction } from '../../utils/metrics-query.utils.js';
 import { drivingTimeByDriver, type DrivingTime } from '../car-queries.js';
+import { MetricsConfigSchema, type MetricsConfig } from '../../types/config.js';
 
 export type PoolFactory = (config: PoolConfig) => Pool;
 
@@ -32,10 +33,12 @@ export class MetricsService {
   private readonly pool: Pool;
   private seedTimer: ReturnType<typeof setTimeout> | null = null;
   private stopped = false;
+  private readonly listeners = new Set<(ownerId: number) => void>();
 
   constructor(
     connectionString: string,
     private readonly logger: NamespacedLogger,
+    private readonly config: MetricsConfig = MetricsConfigSchema.parse(undefined),
     factory: PoolFactory = (config) => new pg.Pool(config)
   ) {
     this.pool = factory({
@@ -48,28 +51,36 @@ export class MetricsService {
     this.pool.on('error', (err) => this.logger.warn('Metrics pool error', { error: String(err) }));
   }
 
-  list(): Promise<MetricRow[]> {
-    return this.run(() => listMetrics(this.pool));
+  /** Called with the owner's id after their metrics change, so their overlays pick the change up at once. */
+  onChange(listener: (ownerId: number) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
   }
 
-  get(id: number): Promise<MetricRow> {
-    return this.run(() => getMetric(this.pool, id));
+  /** The built-ins and the user's own metrics. */
+  list(userId: number): Promise<MetricRow[]> {
+    return this.run(() => listMetrics(this.pool, userId));
   }
 
-  create(input: MetricInput): Promise<MetricRow> {
-    return this.run(() => createMetric(this.pool, input));
+  /** A built-in or one of the user's own metrics. */
+  get(userId: number, id: number): Promise<MetricRow> {
+    return this.run(() => getMetric(this.pool, id, userId));
   }
 
-  update(id: number, input: MetricInput): Promise<MetricRow> {
-    return this.run(() => updateMetric(this.pool, id, input));
+  create(userId: number, input: MetricInput): Promise<MetricRow> {
+    return this.changed(userId, () => createMetric(this.pool, userId, input, this.config.maxPerUser));
   }
 
-  delete(id: number): Promise<void> {
-    return this.run(() => deleteMetric(this.pool, id));
+  update(userId: number, id: number, input: MetricInput): Promise<MetricRow> {
+    return this.changed(userId, () => updateMetric(this.pool, userId, id, input));
   }
 
-  clone(id: number): Promise<MetricRow> {
-    return this.run(() => cloneMetric(this.pool, id));
+  delete(userId: number, id: number): Promise<void> {
+    return this.changed(userId, () => deleteMetric(this.pool, userId, id));
+  }
+
+  clone(userId: number, id: number): Promise<MetricRow> {
+    return this.changed(userId, () => cloneMetric(this.pool, userId, id, this.config.maxPerUser));
   }
 
   /** The newest sessions the viewer may see. */
@@ -121,6 +132,18 @@ export class MetricsService {
     if (this.seedTimer) clearTimeout(this.seedTimer);
     this.seedTimer = null;
     await this.pool.end().catch(() => {});
+  }
+
+  private async changed<T>(ownerId: number, fn: () => Promise<T>): Promise<T> {
+    const result = await this.run(fn);
+    for (const listener of this.listeners) {
+      try {
+        listener(ownerId);
+      } catch (err) {
+        this.logger.warn('A metrics change listener failed', { error: String(err) });
+      }
+    }
+    return result;
   }
 
   private async run<T>(fn: () => Promise<T>): Promise<T> {

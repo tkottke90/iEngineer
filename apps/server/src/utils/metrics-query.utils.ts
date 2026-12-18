@@ -238,12 +238,13 @@ export function buildQuery(
       values,
     };
   }
-  const inner = `SELECT ${field.expr} AS v, ${partial} AS p FROM ${table} t WHERE ${where.join(' AND ')}${limit}`;
+  const ordered = isFirstLast(def.aggregation) ? `, ${orderBy} AS o` : '';
+  const inner = `SELECT ${field.expr} AS v${ordered}, ${partial} AS p FROM ${table} t WHERE ${where.join(' AND ')}${limit}`;
 
   const agg =
     def.aggregation === 'percentile'
       ? `percentile_cont(${param(def.p)}::double precision) WITHIN GROUP (ORDER BY v)`
-      : aggregate(def.aggregation, 'v');
+      : aggregate(def.aggregation, 'v', 'o');
 
   return {
     text: `SELECT ${agg} AS value, count(v) AS samples, COALESCE(bool_or(p), false) AS partial FROM (${inner}) w`,
@@ -251,19 +252,22 @@ export function buildQuery(
   };
 }
 
-/** An aggregation over a rolled-up session's stats rows (`s`, `n`, `lo`, `hi` and the mean `m`). */
-export function rollupAggregate(def: MetricDefinition, param: (v: unknown) => string): string {
+/**
+ * An aggregation over a rolled-up session's stats rows (`s`, `n`, `lo`, `hi` and the mean `m`), their columns read
+ * through `at` (`w.` in a rolling window).
+ */
+export function rollupAggregate(def: MetricDefinition, param: (v: unknown) => string, at = ''): string {
   switch (def.aggregation) {
     case 'avg':
-      return 'sum(s) / nullif(sum(n), 0)';
+      return `sum(${at}s) / nullif(sum(${at}n), 0)`;
     case 'min':
-      return 'min(lo)';
+      return `min(${at}lo)`;
     case 'max':
-      return 'max(hi)';
+      return `max(${at}hi)`;
     case 'count':
-      return 'sum(n)';
+      return `sum(${at}n)`;
     case 'percentile':
-      return `percentile_cont(${param(def.p)}::double precision) WITHIN GROUP (ORDER BY m)`;
+      return `percentile_cont(${param(def.p)}::double precision) WITHIN GROUP (ORDER BY ${at}m)`;
     default:
       // The whitelist offers sample fields neither sum nor stddev.
       throw new MetricError('invalid', `${def.aggregation} is not available over samples`, {
@@ -272,8 +276,15 @@ export function rollupAggregate(def: MetricDefinition, param: (v: unknown) => st
   }
 }
 
-/** The aggregate over a column. The name comes from the validated whitelist, never from input. */
-export function aggregate(aggregation: MetricDefinition['aggregation'], col: string): string {
+const isFirstLast = (aggregation: MetricDefinition['aggregation']) => aggregation === 'first' || aggregation === 'last';
+
+/**
+ * The aggregate over a column; `first` and `last` take the value with the earliest or latest `order` (the source's
+ * time column). The name comes from the validated whitelist, never from input.
+ */
+export function aggregate(aggregation: MetricDefinition['aggregation'], col: string, order = 'o'): string {
+  if (aggregation === 'first') return `(array_agg(${col} ORDER BY ${order} ASC))[1]`;
+  if (aggregation === 'last') return `(array_agg(${col} ORDER BY ${order} DESC))[1]`;
   // Postgres' `stddev` is the sample deviation; say so, and a single row is NULL (no data).
   return aggregation === 'stddev' ? `stddev_samp(${col})` : `${aggregation}(${col})`;
 }
@@ -297,54 +308,73 @@ export function buildSeriesQuery(
   target: MetricTarget,
   sessionKey: string,
   cars: CarRestriction = 'all',
+  rolledUp = false,
 ): BuiltSeriesQuery {
   const groupBy = def.groupBy;
   if (def.shape !== 'series' || !groupBy) {
     throw new MetricError('invalid', 'not a series metric', { shape: 'must be series' });
   }
-  // Series over samples are not offered (`seriesGroups: []`), so a series never reads a rollup.
-  const { spec, field, values, param, where, partial } = prepare(def, target, sessionKey, cars);
+  // A rolled-up session's samples are read from its stats rows as parts (`s`, `n`, `lo`, `hi`, `m`), by lap.
+  const { spec, field, table, orderBy, rollupField, values, param, where, partial } = prepare(
+    def,
+    target,
+    sessionKey,
+    cars,
+    rolledUp,
+  );
   const limit = Math.trunc(def.limit ?? DEFAULT_SERIES_LIMIT);
+  const ordered = isFirstLast(def.aggregation) ? `, ${orderBy} AS o` : '';
+  // Samples can lack a lap (and a stats row of an unknown lap is -1): no point, rather than a point at no lap.
+  const lapKnown = 'rollup' in spec ? ' WHERE x IS NOT NULL' : '';
 
-  // The inner select exposes x (lap or stint number), v (the value), p (partial) and d (driver).
+  // The inner select exposes x (lap or stint number), v (the value) or the parts, p (partial) and d (driver).
   let inner: string;
   if (groupBy === 'lap') {
-    const rows =
-      def.window.kind === 'lastN'
-        ? ` ORDER BY ${spec.orderBy} DESC LIMIT ${Math.trunc(def.window.n)}`
-        : '';
-    inner = `SELECT t.lap AS x, ${field.expr} AS v, ${partial} AS p, t.driver_id AS d FROM ${spec.table} t WHERE ${where.join(' AND ')}${rows}`;
+    const rows = def.window.kind === 'lastN' ? ` ORDER BY ${orderBy} DESC LIMIT ${Math.trunc(def.window.n)}` : '';
+    if (rollupField) {
+      const f = `t.${rollupField}`;
+      inner = `SELECT NULLIF(t.lap, -1) AS x, ${f}_sum AS s, ${f}_n AS n, ${f}_min AS lo, ${f}_max AS hi, ${f}_sum / nullif(${f}_n, 0) AS m, ${partial} AS p, t.driver_id AS d FROM ${table} t WHERE ${where.join(' AND ')}${rows}`;
+    } else {
+      inner = `SELECT t.lap AS x, ${field.expr} AS v${ordered}, ${partial} AS p, t.driver_id AS d FROM ${spec.table} t WHERE ${where.join(' AND ')}${rows}`;
+    }
   } else if (def.source === 'stints') {
-    inner = `SELECT t.stint_no AS x, ${field.expr} AS v, (t.ended_at IS NULL) AS p, t.driver_id AS d FROM stints t WHERE ${where.join(' AND ')}`;
+    inner = `SELECT t.stint_no AS x, ${field.expr} AS v${ordered}, (t.ended_at IS NULL) AS p, t.driver_id AS d FROM stints t WHERE ${where.join(' AND ')}`;
   } else {
     // Laps by stint: a lap belongs to the stint it was completed after, as in `buildQuery`.
-    inner = `SELECT gs.stint_no AS x, ${field.expr} AS v,
+    inner = `SELECT gs.stint_no AS x, ${field.expr} AS v${ordered},
         (gs.ended_at IS NULL) AS p, gs.driver_id AS d
       FROM ${spec.table} t
       ${LAPS_TO_STINT_JOIN}
       WHERE ${where.join(' AND ')}`;
   }
 
-  const agg = (col: string): string =>
-    def.aggregation === 'percentile'
-      ? `percentile_cont(${param(def.p)}::double precision) WITHIN GROUP (ORDER BY ${col})`
-      : aggregate(def.aggregation, col);
+  const agg = (at: string): string => {
+    if (rollupField) return rollupAggregate(def, param, at);
+    return def.aggregation === 'percentile'
+      ? `percentile_cont(${param(def.p)}::double precision) WITHIN GROUP (ORDER BY ${at}v)`
+      : aggregate(def.aggregation, `${at}v`, `${at}o`);
+  };
+  const samples = (at: string): string => (rollupField ? `COALESCE(sum(${at}n), 0)` : `count(${at}v)`);
 
-  const cap = ` ORDER BY x DESC LIMIT ${limit}`;
+  // A running total takes every point before the newest N are kept, so its last point is the true total.
+  const cap = def.cumulative ? '' : ` ORDER BY x DESC LIMIT ${limit}`;
   let text: string;
   if (groupBy === 'lap' && def.rolling) {
     const n = Math.trunc(def.rolling);
     text = `WITH base AS (${inner})
-      SELECT g.x AS x, ${agg('w.v')} AS y, count(w.v) AS samples,
+      SELECT g.x AS x, ${agg('w.')} AS y, ${samples('w.')} AS samples,
         COALESCE(bool_or(w.p), false) AS partial, NULL::text AS driver_id
-      FROM (SELECT DISTINCT x FROM base) g
+      FROM (SELECT DISTINCT x FROM base${lapKnown}) g
       JOIN base w ON w.x BETWEEN g.x - ${n - 1} AND g.x
       GROUP BY g.x${cap.replace('ORDER BY x', 'ORDER BY g.x')}`;
   } else {
-    text = `SELECT x, ${agg('v')} AS y, count(v) AS samples,
+    text = `SELECT x, ${agg('')} AS y, ${samples('')} AS samples,
         COALESCE(bool_or(p), false) AS partial, max(d) AS driver_id
-      FROM (${inner}) w
+      FROM (${inner}) w${lapKnown}
       GROUP BY x${cap}`;
+  }
+  if (def.cumulative) {
+    text = `SELECT x, sum(y) OVER (ORDER BY x) AS y, samples, partial, driver_id FROM (${text}) c ORDER BY x DESC LIMIT ${limit}`;
   }
   return { text, values, newestFirst: true };
 }

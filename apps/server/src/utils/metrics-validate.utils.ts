@@ -1,4 +1,5 @@
 // Ported from apps/hub-server/src/metrics/validate.ts (Docs/Specs/server-metrics.md).
+import { BUILTIN_SLUGS, METRIC_SLUG_PATTERN, metricSlugFromName } from '@iracing-engineer/types';
 import {
   AGGREGATIONS,
   MAX_ID_LENGTH,
@@ -54,6 +55,7 @@ export function validateDefinition(input: unknown): ValidationResult {
         'shape',
         'groupBy',
         'rolling',
+        'cumulative',
         'limit',
       ].includes(k)
     ) {
@@ -76,9 +78,12 @@ export function validateDefinition(input: unknown): ValidationResult {
   if (spec && !fieldSpec) errors.field = `must be one of ${Object.keys(spec.fields).join(', ')}`;
 
   const aggregation = input.aggregation;
-  const aggOk = typeof aggregation === 'string' && (AGGREGATIONS as string[]).includes(aggregation);
-  if (!aggOk) errors.aggregation = `must be one of ${AGGREGATIONS.join(', ')}`;
-  else if (fieldSpec && !fieldSpec.aggregations.includes(aggregation as MetricAggregation)) {
+  const known = [...AGGREGATIONS, 'first', 'last'];
+  const aggOk = typeof aggregation === 'string' && known.includes(aggregation);
+  if (!aggOk) errors.aggregation = `must be one of ${known.join(', ')}`;
+  else if (aggregation === 'first' || aggregation === 'last') {
+    if (spec && !spec.firstLast) errors.aggregation = `${aggregation} does not apply to ${spec.table}`;
+  } else if (fieldSpec && !fieldSpec.aggregations.includes(aggregation as MetricAggregation)) {
     errors.aggregation = `${aggregation} does not apply to ${String(field)}`;
   }
 
@@ -128,21 +133,21 @@ function validateSeries(
   filter: MetricFilter,
   window: MetricWindow,
   errors: Record<string, string>,
-): Pick<MetricDefinition, 'shape' | 'groupBy' | 'rolling' | 'limit'> | null {
-  const { shape, groupBy, rolling, limit } = input;
+): Pick<MetricDefinition, 'shape' | 'groupBy' | 'rolling' | 'cumulative' | 'limit'> | null {
+  const { shape, groupBy, rolling, cumulative, limit } = input;
   if (shape !== undefined && shape !== 'value' && shape !== 'series') {
     errors.shape = 'must be value or series';
     return null;
   }
   if (shape !== 'series') {
-    for (const k of ['groupBy', 'rolling', 'limit'] as const) {
+    for (const k of ['groupBy', 'rolling', 'cumulative', 'limit'] as const) {
       if (input[k] !== undefined && input[k] !== null)
         errors[k] = 'only valid with the series shape';
     }
     return null;
   }
 
-  const out: Pick<MetricDefinition, 'shape' | 'groupBy' | 'rolling' | 'limit'> = {
+  const out: Pick<MetricDefinition, 'shape' | 'groupBy' | 'rolling' | 'cumulative' | 'limit'> = {
     shape: 'series',
   };
   if (groupBy !== 'lap' && groupBy !== 'stint') errors.groupBy = 'must be lap or stint';
@@ -162,6 +167,12 @@ function validateSeries(
       errors.rolling = 'cannot be combined with the lastStint window';
     else if (filter.stint != null) errors.rolling = 'cannot be combined with a stint filter';
     else out.rolling = rolling as number;
+  }
+
+  if (cumulative !== undefined && cumulative !== null) {
+    if (typeof cumulative !== 'boolean') errors.cumulative = 'must be true or false';
+    else if (cumulative && rolling !== undefined && rolling !== null) errors.cumulative = 'cannot be combined with rolling';
+    else if (cumulative) out.cumulative = true;
   }
 
   if (limit !== undefined && limit !== null) {
@@ -276,47 +287,22 @@ export function validateName(name: unknown, description: unknown): Record<string
   return errors;
 }
 
-export const SLUG_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
-
-/** A template-safe key from a metric name: "Stint pace (valid)" becomes "stint_pace_valid". */
-export function slugFromName(name: string): string {
-  const s = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 40)
-    .replace(/_+$/g, '');
-  if (s === '') return 'metric';
-  return /^[a-z]/.test(s) ? s : `m_${s}`.slice(0, 40);
+/**
+ * The slug of a user's metric: required (from the name when absent), template-safe, and not a built-in's, so
+ * `metrics.<slug>` names one metric in its owner's overlays (Docs/Specs/metric-builder.md §1).
+ */
+export function validateSlug(slug: unknown, name: string): { slug: string; errors: Record<string, string> } {
+  if (slug === undefined || slug === null || slug === '') return { slug: metricSlugFromName(name), errors: {} };
+  if (typeof slug !== 'string' || !METRIC_SLUG_PATTERN.test(slug)) {
+    return { slug: '', errors: { slug: 'use lowercase letters, digits and underscores, starting with a letter (40 at most)' } };
+  }
+  if (BUILTIN_SLUGS.includes(slug)) return { slug: '', errors: { slug: 'is a built-in metric\'s slug' } };
+  return { slug, errors: {} };
 }
 
-/**
- * The row-level fields of an exposed metric. The alias supplies who a metric is
- * about, so an exposed definition cannot name a car or a driver itself.
- */
-export function validateExposure(
-  exposed: unknown,
-  slug: unknown,
-  def: MetricDefinition,
-  name: string,
-): { exposed: boolean; slug: string | null; errors: Record<string, string> } {
-  const errors: Record<string, string> = {};
-  if (exposed !== undefined && typeof exposed !== 'boolean')
-    errors.exposed = 'must be true or false';
-  const on = exposed === true;
-  let outSlug: string | null = null;
-  if (slug !== undefined && slug !== null && slug !== '') {
-    if (typeof slug !== 'string' || !SLUG_PATTERN.test(slug)) {
-      errors.slug =
-        'use lowercase letters, digits and underscores, starting with a letter (40 at most)';
-    } else outSlug = slug;
-  }
-  if (on) {
-    if (def.filter.carIdx != null || def.filter.driverId != null) {
-      errors.exposed =
-        'remove the car or driver filter first: overlays choose who a metric is about';
-    }
-    outSlug ??= errors.slug ? null : slugFromName(name);
-  }
-  return { exposed: on, slug: outSlug, errors };
+/** An alias picks who a user's metric is about, so its definition names no car or driver. */
+export function validateTargetFree(def: MetricDefinition): Record<string, string> {
+  if (def.filter.carIdx != null) return { 'definition.filter.carIdx': 'remove it: an overlay alias picks the car' };
+  if (def.filter.driverId != null) return { 'definition.filter.driverId': 'remove it: an overlay alias picks the driver' };
+  return {};
 }

@@ -36,8 +36,8 @@ const metricRow = {
   description: null,
   definition: BUILTINS[0].definition,
   builtin: true,
-  exposed: true,
   slug: 'avg_lap',
+  user_id: null,
   created_at: AT,
   updated_at: AT,
 };
@@ -308,6 +308,24 @@ describe('ExplorerService', () => {
         const slice = await service.slice({}, jane({ liveKey: null }));
 
         expect(slice).to.include({ state: 'empty', sessionKey: null, liveSessionKey: null });
+      });
+
+      it(`should offer the built-ins and the caller's own metrics as reference lines ${TestTypes.ORCHESTRATION}`, async () => {
+        await service.refreshSession('live:0', true);
+
+        await service.slice({ point: 'lap_time', metric: '7', cars: '0' }, jane({ userId: 7 }));
+
+        const list = pool.query.getCalls().find((c) => /FROM metrics/.test(c.args[0]));
+        expect(list?.args[1]).to.deep.equal([7]);
+      });
+
+      it(`should offer only the built-ins when the caller is not known ${TestTypes.ORCHESTRATION}`, async () => {
+        await service.refreshSession('live:0', true);
+
+        await service.slice({ point: 'lap_time', metric: '7', cars: '0' }, jane());
+
+        const list = pool.query.getCalls().find((c) => /FROM metrics/.test(c.args[0]));
+        expect(list?.args[1]).to.deep.equal([null]);
       });
 
       it(`should narrow a metric over car data to the caller's cars ${TestTypes.ORCHESTRATION}`, async () => {

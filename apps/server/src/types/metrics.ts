@@ -1,40 +1,16 @@
 // Ported from apps/hub-server/src/metrics/types.ts (Docs/Specs/server-metrics.md). MetricError is an HTTPError here.
 import { HTTPError } from '../errors/http.js';
-export type MetricSource = 'laps' | 'stints' | 'pit_stops' | 'car_samples' | 'telemetry_samples';
-export type MetricAggregation = 'avg' | 'min' | 'max' | 'sum' | 'count' | 'percentile' | 'stddev';
-export type MetricShape = 'value' | 'series';
-export type MetricGroupBy = 'lap' | 'stint';
-
-export interface MetricFilter {
-  /** iRacing car class id, resolved through `session_cars`. */
-  carClass?: number | null;
-  carIdx?: number | null;
-  driverId?: string | null;
-  /** A stint number, or `'last'`: the last stint of each matched car (or of the driver). */
-  stint?: number | 'last' | null;
-  validForPace?: boolean | null;
-  validForFuel?: boolean | null;
-}
-
-export type MetricWindow = { kind: 'all' } | { kind: 'lastN'; n: number } | { kind: 'lastStint' };
-
-export interface MetricDefinition {
-  source: MetricSource;
-  field: string;
-  aggregation: MetricAggregation;
-  /** Only with `percentile`, in [0, 1]. */
-  p?: number;
-  filter: MetricFilter;
-  window: MetricWindow;
-  /** Absent means a single value. A series is one point per lap or per stint. */
-  shape?: MetricShape;
-  /** Series only. */
-  groupBy?: MetricGroupBy;
-  /** Series by lap only: each point aggregates the laps `x - rolling + 1 … x`. */
-  rolling?: number;
-  /** Series only: the newest N points are kept. Defaults to `DEFAULT_SERIES_LIMIT`. */
-  limit?: number;
-}
+// The definition is shared with the page (Docs/Specs/metric-builder.md §2).
+export type {
+  MetricAggregation,
+  MetricDefinition,
+  MetricFilter,
+  MetricGroupBy,
+  MetricShape,
+  MetricSource,
+  MetricWindow,
+} from '@iracing-engineer/types';
+import type { MetricDefinition } from '@iracing-engineer/types';
 
 /** Who an evaluation is about. It overrides the definition's own filter. */
 export interface MetricTarget {
@@ -73,22 +49,25 @@ export interface MetricRow {
   description: string | null;
   definition: MetricDefinition;
   builtin: boolean;
-  /** Offered to overlays (Docs/Specs/overlay-metrics.md). */
-  exposed: boolean;
-  /** The key templates use: `metrics.<slug>`. Null until the metric is first exposed. */
+  /** The key templates use: `metrics.<slug>`. Every user metric and built-in has one. */
   slug: string | null;
+  /** The owner; null for a built-in (Docs/Specs/metric-builder.md §1). */
+  userId: number | null;
+  /** The caller owns it. */
+  owned: boolean;
   createdAt: string;
   updatedAt: string;
 }
 
 export type MetricErrorCode =
-  'invalid' | 'not_found' | 'conflict' | 'builtin' | 'timeout' | 'unavailable';
+  'invalid' | 'not_found' | 'conflict' | 'limit' | 'builtin' | 'timeout' | 'unavailable';
 
 const STATUS: Record<MetricErrorCode, number> = {
   invalid: 400,
   builtin: 403,
   not_found: 404,
   conflict: 409,
+  limit: 409,
   unavailable: 503,
   timeout: 504,
 };

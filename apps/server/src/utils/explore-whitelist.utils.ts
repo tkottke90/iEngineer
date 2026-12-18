@@ -17,27 +17,22 @@ import { SOURCES } from './metrics-whitelist.utils.js';
 interface ExploreSourceSpec {
   dimensions: readonly ExploreDimension[];
   axes: readonly ExploreAxis[];
-  /**
-   * `first` and `last` are offered. Only on boundary sources: over a rolled-up session's samples they would be a tenth
-   * of a lap's mean, not a sample.
-   */
-  firstLast: boolean;
 }
 
 export const EXPLORE_SOURCES: Record<ExploreSource, ExploreSourceSpec> = {
-  laps: { dimensions: ['driver', 'car', 'class', 'stint', 'session'], axes: ['lap', 'stint'], firstLast: true },
-  stints: { dimensions: ['driver', 'car', 'class', 'stint', 'session'], axes: ['stint'], firstLast: true },
-  pit_stops: { dimensions: ['driver', 'car', 'class', 'session'], axes: ['lap'], firstLast: true },
-  car_samples: { dimensions: ['driver', 'car', 'class', 'session'], axes: ['lap'], firstLast: false },
-  telemetry_samples: { dimensions: ['driver', 'session'], axes: ['lap'], firstLast: false },
+  laps: { dimensions: ['driver', 'car', 'class', 'stint', 'session'], axes: ['lap', 'stint'] },
+  stints: { dimensions: ['driver', 'car', 'class', 'stint', 'session'], axes: ['stint'] },
+  pit_stops: { dimensions: ['driver', 'car', 'class', 'session'], axes: ['lap'] },
+  car_samples: { dimensions: ['driver', 'car', 'class', 'session'], axes: ['lap'] },
+  telemetry_samples: { dimensions: ['driver', 'session'], axes: ['lap'] },
 };
 
 export const DIMENSIONS: readonly ExploreDimension[] = ['driver', 'car', 'class', 'stint', 'session'];
 
-/** The aggregations a field of a source offers to the explorer: the metric's, plus first and last where they apply. */
+/** The aggregations a field of a source offers: its own, plus first and last where the source has them. */
 export function aggregationsFor(source: ExploreSource, field: string): ExploreAggregation[] {
   const own = SOURCES[source].fields[field]?.aggregations ?? [];
-  return EXPLORE_SOURCES[source].firstLast ? [...own, 'first', 'last'] : [...own];
+  return SOURCES[source].firstLast ? [...own, 'first', 'last'] : [...own];
 }
 
 /** Every choice the explorer page offers, from the whitelist: the page restates none of it. */

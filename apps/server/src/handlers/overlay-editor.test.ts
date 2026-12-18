@@ -123,6 +123,8 @@ describe('overlay editor routers', () => {
   let requireStore: SinonStub;
   let previews: PreviewStore;
   let exposed: ExposedMetric[];
+  let liveFeed: SinonStub;
+  let metricsList: SinonStub;
   let app: Record<string, unknown>;
   let upload: SinonStub;
   let uploaded: { files: Array<{ originalname: string; buffer: Buffer }>; dir?: string };
@@ -135,14 +137,16 @@ describe('overlay editor routers', () => {
     requireStore = stub().returns(store);
     previews = new PreviewStore();
     exposed = [];
+    liveFeed = stub().resolves({ read: () => ({ body: '{"dataVersion":1}', dataVersion: 1 }) });
+    metricsList = stub().callsFake(async () => exposed);
     app = {
       overlays: {
         requireStore,
         previews,
         renderer: new OverlayRenderer(),
-        metrics: { exposed: () => exposed },
+        metricsList,
         // The signed-in user's live session feed.
-        liveFeed: async () => ({ read: () => ({ body: '{"dataVersion":1}', dataVersion: 1 }) }),
+        liveFeed,
       },
       config: configWith({}),
     };
@@ -827,6 +831,47 @@ describe('overlay editor routers', () => {
     });
   });
 
+  describe('GET /:owner/:slug/metrics', () => {
+    const MINE = {
+      id: 9,
+      name: 'Fuel per lap',
+      slug: 'fuel_lap',
+      owned: true,
+      builtin: false,
+      definition: { source: 'laps', shape: 'value' },
+    };
+    const BUILTIN = { ...MINE, id: 1, name: 'Best lap', slug: 'best_lap', owned: false, builtin: true };
+    let list: SinonStub;
+
+    beforeEach(() => {
+      list = stub().resolves([BUILTIN, MINE]);
+      app.metrics = { list };
+    });
+
+    it(`should list the owner's own metrics for the owner ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(overlays(), app, 'GET', `/${TAG_PATH}/metrics`);
+
+      expect(result).to.deep.equal({
+        status: 200,
+        body: { metrics: [{ name: 'Fuel per lap', slug: 'fuel_lap', shape: 'value', playerOnly: false }] },
+      });
+      assert.calledOnceWithExactly(list, ANA.id);
+    });
+
+    it(`should list the owner's metrics for a viewer, not the viewer's ${TestTypes.ORCHESTRATION}`, async () => {
+      await callRouter(overlays(AS_BEN), app, 'GET', `/${TAG_PATH}/metrics`);
+
+      assert.calledOnceWithExactly(list, ANA.id);
+    });
+
+    it(`should answer 404 to a user the overlay is not shared with ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(overlays(AS_CAL), app, 'GET', `/${TAG_PATH}/metrics`);
+
+      expect(result.status).to.equal(404);
+      assert.notCalled(list);
+    });
+  });
+
   describe('GET /_data', () => {
     it(`should answer the data feed to a signed-in user ${TestTypes.ORCHESTRATION}`, async () => {
       const result = await callRouter(overlays(), app, 'GET', '/_data');
@@ -838,6 +883,25 @@ describe('overlay editor routers', () => {
       const result = await callRouter(overlays(refuseUser), app, 'GET', '/_data');
 
       expect(result.status).to.equal(401);
+    });
+
+    it(`should read the built-ins only without an overlay ${TestTypes.ORCHESTRATION}`, async () => {
+      await callRouter(overlays(), app, 'GET', '/_data');
+
+      assert.calledOnceWithExactly(liveFeed, ANA.id, null);
+    });
+
+    it(`should read the edited overlay's owner's metrics for a viewer ${TestTypes.ORCHESTRATION}`, async () => {
+      await callRouter(overlays(AS_BEN), app, 'GET', '/_data', { query: { overlay: TAG_PATH } });
+
+      assert.calledOnceWithExactly(liveFeed, BEN.id, ANA.id);
+    });
+
+    it(`should answer 404 for an overlay the caller may not see ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(overlays(AS_CAL), app, 'GET', '/_data', { query: { overlay: TAG_PATH } });
+
+      expect(result.status).to.equal(404);
+      assert.notCalled(liveFeed);
     });
   });
 });

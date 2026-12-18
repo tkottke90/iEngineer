@@ -39,13 +39,13 @@ describe('useOverlayData', () => {
   it('reads at once, then every 2 s with the version it has', async () => {
     read.mockResolvedValueOnce({ kind: 'data', data: { a: 1 }, version: 4 }).mockResolvedValue({ kind: 'unchanged' });
     await mount();
-    expect(read).toHaveBeenCalledWith('live', null);
+    expect(read).toHaveBeenCalledWith('live', null, null);
     expect(out.data.value).toEqual({ a: 1 });
     expect(out.state.value).toBe('ready');
     await tick(1_999);
     expect(read).toHaveBeenCalledOnce();
     await tick(1);
-    expect(read).toHaveBeenLastCalledWith('live', 4);
+    expect(read).toHaveBeenLastCalledWith('live', 4, null);
     expect(out.data.value).toEqual({ a: 1 });
   });
 
@@ -88,7 +88,7 @@ describe('useOverlayData', () => {
       source.value = 'sample';
     });
     await tick(0);
-    expect(read).toHaveBeenLastCalledWith('sample', null);
+    expect(read).toHaveBeenLastCalledWith('sample', null, null);
     expect(out.data.value).toEqual({ s: 1 });
   });
 });

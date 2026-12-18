@@ -6,7 +6,7 @@ import {
   type OverlayMetricEntry,
   type OverlayMetrics,
 } from '@iracing-engineer/types';
-import { CAR_ALIASES, DRIVER_ALIASES, TEAMMATES } from './metrics/aliases.js';
+import { ALL_ALIASES, TEAMMATES } from './metrics/aliases.js';
 import type { ExposedMetric } from './metrics/types.js';
 
 const NAMES = [
@@ -175,7 +175,7 @@ export function sampleMetrics(tick: number, exposed: readonly ExposedMetric[]): 
       return { value: wob(0, base * 0.01), samples: 8, partial: false, status: 'ok' };
     };
     const node: OverlayMetrics[string] = {};
-    [...CAR_ALIASES, ...DRIVER_ALIASES].forEach((a, i) => (node[a] = entry(i)));
+    ALL_ALIASES.forEach((a, i) => (node[a] = entry(i)));
     node[TEAMMATES] = SAMPLE_TEAMMATES.map(([id, name], i) => ({
       ...entry(10 + i),
       driver: { id, name },

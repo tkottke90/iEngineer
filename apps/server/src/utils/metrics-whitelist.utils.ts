@@ -24,6 +24,11 @@ export interface SourceSpec {
   /** How a series over this source can be grouped. Empty: no series. */
   seriesGroups: readonly MetricGroupBy[];
   /**
+   * `first` and `last` (by `orderBy`) are offered on every field. Not on sample sources: over a rolled-up session they
+   * would be a tenth of a lap's mean, not a sample.
+   */
+  firstLast: boolean;
+  /**
    * Where a finished session's rows live once they have rolled up (Docs/Specs/data-retention.md §3): a stats table with
    * `<field>_sum`, `_n`, `_min` and `_max` per field, and the column `lastN` orders by there.
    */
@@ -54,6 +59,7 @@ export const SOURCES: Record<MetricSource, SourceSpec> = {
     stintScoped: true,
     hasCar: true,
     seriesGroups: ['lap', 'stint'],
+    firstLast: true,
   },
   stints: {
     table: 'stints',
@@ -70,6 +76,7 @@ export const SOURCES: Record<MetricSource, SourceSpec> = {
     stintScoped: false,
     hasCar: true,
     seriesGroups: ['stint'],
+    firstLast: true,
   },
   pit_stops: {
     table: 'pit_stops',
@@ -81,7 +88,8 @@ export const SOURCES: Record<MetricSource, SourceSpec> = {
     filters: ['carClass', 'carIdx', 'driverId'],
     stintScoped: false,
     hasCar: true,
-    seriesGroups: [],
+    seriesGroups: ['lap'],
+    firstLast: true,
   },
   car_samples: {
     table: 'car_samples',
@@ -94,7 +102,8 @@ export const SOURCES: Record<MetricSource, SourceSpec> = {
     filters: ['carClass', 'carIdx', 'driverId'],
     stintScoped: false,
     hasCar: true,
-    seriesGroups: [],
+    seriesGroups: ['lap'],
+    firstLast: false,
     rollup: { table: 'car_sample_stats', orderBy: 't.first_ts' },
   },
   telemetry_samples: {
@@ -109,7 +118,8 @@ export const SOURCES: Record<MetricSource, SourceSpec> = {
     filters: ['driverId'],
     stintScoped: false,
     hasCar: false,
-    seriesGroups: [],
+    seriesGroups: ['lap'],
+    firstLast: false,
     rollup: { table: 'telemetry_sample_stats', orderBy: 't.first_ts' },
   },
 };

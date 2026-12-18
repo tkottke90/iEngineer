@@ -2,20 +2,20 @@ import { batch, useSignal, type ReadonlySignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { KEY } from '@/components/camera/camera-controls';
 import { overlayError } from '@/models/overlay-list.model';
-import { listExposedMetrics, type ExposedMetric } from '@/services/metrics.service';
+import { listBuiltinMetrics, type ExposedMetric } from '@/services/metrics.service';
 import { aliasesFor, comparisonSnippet, formatMetric, metricSnippet, teammatesSnippet } from './references.utils';
 import { TEAMMATES } from '@iracing-engineer/types';
 
 interface MetricsPanelProps {
   data: ReadonlySignal<unknown>;
   onInsert: (text: string) => void;
-  list?: typeof listExposedMetrics;
+  list?: typeof listBuiltinMetrics;
 }
 
 const ROW = 'flex w-full cursor-pointer items-baseline justify-between gap-2 rounded-theme-sm px-1 py-1 text-left text-sm hover:bg-surface-alt';
 
 /** The metrics offered to overlays, by alias, with their values now (Docs/Specs/stream-control-overlay-references.md §3). */
-export function MetricsPanel({ data, onInsert, list = listExposedMetrics }: MetricsPanelProps) {
+export function MetricsPanel({ data, onInsert, list = listBuiltinMetrics }: MetricsPanelProps) {
   const metrics = useSignal<ExposedMetric[] | null>(null);
   const error = useSignal<string | null>(null);
 
@@ -51,8 +51,8 @@ export function MetricsPanel({ data, onInsert, list = listExposedMetrics }: Metr
   if (metrics.value.length === 0) {
     return (
       <p class="m-0 text-sm text-text-muted">
-        No metric is offered to overlays yet. Built-in metrics are exposed by default; a metric of your own needs Expose
-        to overlays.
+        No built-in metrics yet: the server seeds them when it can reach the database. Your own metrics are under
+        Fields.
       </p>
     );
   }

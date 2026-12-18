@@ -118,6 +118,33 @@ describe('metrics evaluation', () => {
   });
 
   describe('evaluateSeries', () => {
+    it(`should read a rolled-up session's stats rows for a series over samples ${TestTypes.EXTERNAL}`, async () => {
+      query.onFirstCall().resolves({ rows: [{ rolled: true }] });
+      query.onSecondCall().resolves({ rows: [{ x: '1', y: '3', partial: false }] });
+      const def: MetricDefinition = {
+        source: 'car_samples',
+        field: 'position',
+        aggregation: 'max',
+        filter: {},
+        window: { kind: 'all' },
+        shape: 'series',
+        groupBy: 'lap',
+      };
+
+      await evaluateSeries(pool, '77:0', def, { carIdx: 1 });
+
+      assert.calledWith(query.firstCall, match(/samples_rolled_up_at IS NOT NULL/), ['77:0']);
+      assert.calledWith(query.secondCall, match(/FROM car_sample_stats t/));
+    });
+
+    it(`should not ask about rollups for a series over laps ${TestTypes.EXTERNAL}`, async () => {
+      query.resolves({ rows: [] });
+
+      await evaluateSeries(pool, '77:0', SERIES);
+
+      assert.neverCalledWith(query, match(/samples_rolled_up_at/));
+    });
+
     it(`should return the points oldest first ${TestTypes.EXTERNAL}`, async () => {
       query.resolves({
         rows: [

@@ -12,6 +12,15 @@ import { DEFAULT_QUERY, EXAMPLES, encodeQuery, exampleQuery } from './explore-qu
 // The location is a signal, so setting it re-renders the page as a navigation does.
 const loc = vi.hoisted(() => ({ query: null as unknown as Signal<Record<string, string>>, route: vi.fn() }));
 const api = vi.hoisted(() => ({ catalogue: vi.fn(), sessions: vi.fn(), run: vi.fn() }));
+const metrics = vi.hoisted(() => ({
+  list: vi.fn(),
+  get: vi.fn(),
+  create: vi.fn(),
+  update: vi.fn(),
+  remove: vi.fn(),
+  clone: vi.fn(),
+  evaluateMine: vi.fn(),
+}));
 
 vi.mock('preact-iso', async () => {
   const { signal } = await import('@preact/signals');
@@ -27,6 +36,17 @@ vi.mock('@/components/layout/app-layout', () => ({
   ),
 }));
 vi.mock('@/services/explore.service', () => ({ exploreApi: api }));
+vi.mock('@/services/metrics.service', () => ({ metricsApi: metrics }));
+
+const SAVED = {
+  id: 9,
+  name: 'Best',
+  slug: 'best',
+  description: null,
+  builtin: false,
+  owned: true,
+  definition: { source: 'laps', field: 'lap_time', aggregation: 'min', filter: { validForPace: true }, window: { kind: 'all' } },
+};
 
 const VALUE: ExploreResult = {
   shape: 'value',
@@ -56,6 +76,14 @@ describe('DataExplorer', () => {
     api.catalogue.mockReset().mockResolvedValue(CATALOGUE);
     api.sessions.mockReset().mockResolvedValue(SESSIONS);
     api.run.mockReset().mockResolvedValue(VALUE);
+    for (const fn of Object.values(metrics)) fn.mockReset();
+    metrics.list.mockResolvedValue([]);
+    metrics.get.mockResolvedValue(SAVED);
+    metrics.create.mockResolvedValue(SAVED);
+    metrics.update.mockResolvedValue(SAVED);
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+      this.open = true;
+    };
   });
 
   afterEach(() => {
@@ -163,5 +191,84 @@ describe('DataExplorer', () => {
     act(() => button('show').click());
     act(() => [...host.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')][1].click());
     expect(loc.route).toHaveBeenCalledWith(`${q(query)}&view=bars`, true);
+  });
+
+  describe('metrics', () => {
+    const typeIn = (name: string, value: string) =>
+      act(() => {
+        const input = host.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+        input.value = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+
+    it('links Explore and Metrics', async () => {
+      mount();
+      await flush();
+      const links = [...host.querySelectorAll('nav[aria-label="Data Explorer"] a')];
+      expect(links.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([
+        ['Explore', '/data-explorer', 'page'],
+        ['Metrics', '/data-explorer/metrics', null],
+      ]);
+    });
+
+    it('cannot save a grouped query, and says why', async () => {
+      loc.query.value = { q: JSON.stringify({ ...DEFAULT_QUERY, groupBy: ['driver'] }) };
+      mount();
+      await flush();
+      expect(button('Save as metric').disabled).toBe(true);
+      expect(button('Save as metric').title).toBe("Grouped queries can't be saved yet");
+    });
+
+    it('saves the query as a metric, then edits it', async () => {
+      mount();
+      await flush();
+      act(() => button('Save as metric').click());
+      typeIn('name', 'Best');
+      await act(async () => host.querySelector('form')!.requestSubmit());
+      await flush();
+
+      expect(metrics.create).toHaveBeenCalledWith({
+        name: 'Best',
+        slug: 'best',
+        description: null,
+        definition: { source: 'laps', field: 'lap_time', aggregation: 'avg', filter: { validForPace: true }, window: { kind: 'all' } },
+      });
+      expect(loc.route).toHaveBeenCalledWith(`${q(DEFAULT_QUERY)}&metric=9`, true);
+    });
+
+    it("opens a metric and runs its query when the URL has none", async () => {
+      loc.query.value = { metric: '9' };
+      mount();
+      await flush();
+      expect(metrics.get).toHaveBeenCalledWith(9);
+      expect(api.run).toHaveBeenCalledWith({ ...SAVED.definition, sessions: [], groupBy: [] });
+      expect(host.textContent).toContain('EditingBest');
+    });
+
+    it('updates the open metric with the draft', async () => {
+      loc.query.value = { metric: '9' };
+      mount();
+      await flush();
+      await act(async () => button('Update metric').click());
+      await flush();
+      expect(metrics.update).toHaveBeenCalledWith(9, expect.objectContaining({ name: 'Best', slug: 'best' }));
+      expect(host.textContent).toContain('Saved');
+    });
+
+    it('saves an open metric as a new one', async () => {
+      loc.query.value = { metric: '9' };
+      mount();
+      await flush();
+      act(() => button('Save as new').click());
+      expect(host.querySelector('dialog[open]')?.getAttribute('aria-label')).toBe('Save as metric');
+    });
+
+    it('closes the metric, keeping the query', async () => {
+      loc.query.value = { metric: '9', q: encodeQuery(DEFAULT_QUERY) };
+      mount();
+      await flush();
+      act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Close the metric"]')!.click());
+      expect(loc.route).toHaveBeenCalledWith(q(DEFAULT_QUERY));
+    });
   });
 });

@@ -15,16 +15,19 @@ import {
   valueAt,
   type FieldNode,
 } from './references.utils';
+import { MetricFields } from './metric-fields';
 import type { OverlayDataState } from './use-overlay-data';
 
 interface FieldsPanelProps {
   data: ReadonlySignal<unknown>;
   state: ReadonlySignal<OverlayDataState>;
   onInsert: (text: string) => void;
+  /** The overlay being edited (`owner/slug`), for its owner's metrics; none lists no metrics. */
+  path?: string;
 }
 
 /** Every template field, with its value now; a click inserts it (Docs/Specs/stream-control-overlay-references.md §2). */
-export function FieldsPanel({ data, state, onInsert }: FieldsPanelProps) {
+export function FieldsPanel({ data, state, onInsert, path }: FieldsPanelProps) {
   const query = useSignal('');
   const expanded = useSignal<ReadonlySet<string>>(new Set());
   const tree = useMemo(() => buildFieldTree(OVERLAY_FIELDS), []);
@@ -49,6 +52,7 @@ export function FieldsPanel({ data, state, onInsert }: FieldsPanelProps) {
       <ul role="tree" aria-label="Template fields" class="m-0 list-none p-0">
         <Nodes nodes={tree} data={data.value} query={q} showAll={false} depth={0} expanded={expanded} onInsert={onInsert} />
       </ul>
+      {path && <MetricFields path={path} data={data.value} query={q} expanded={expanded} onInsert={onInsert} />}
     </section>
   );
 }

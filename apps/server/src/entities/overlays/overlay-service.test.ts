@@ -7,6 +7,7 @@ import type { NamespacedLogger } from '@tkottke90/logger';
 import { assert, match, restore, stub, useFakeTimers, type SinonFakeTimers, type SinonStub } from 'sinon';
 import { TestTypes } from '../../../test/helpers/test-types.js';
 import { OverlayService } from './overlay-service.js';
+import type { OverlayMetrics } from './metrics/overlay-metrics.js';
 
 // Contract: pg@8.23.1 `new Pool(config)`, `on('error')`, `query(text)` → `{ rows }`, `connect()` → client with `query`
 // and `release`, `end()`.
@@ -42,12 +43,14 @@ describe('OverlayService', () => {
   let liveKeys: string[];
   let viewOf: SinonStub;
   let inputsFor: SinonStub;
+  let carsOf: SinonStub;
   const VIEW = { sessionKey: 'k', carIdx: 3 };
 
   const create = (sessionKey: string | null = null) => {
     liveKeys = sessionKey ? [sessionKey] : [];
     viewOf = stub().callsFake(async (userId: number) => (userId === 7 && sessionKey ? VIEW : null));
     inputsFor = stub().returns({});
+    carsOf = stub().resolves([3]);
     return new OverlayService(
       'postgres://u:p@localhost:5432/db',
       logger,
@@ -57,11 +60,15 @@ describe('OverlayService', () => {
         playerCar: () => 0,
         occupant: () => null,
         viewOf,
+        carsOf,
         staticRoots: [staticRoot],
       },
       factory,
     );
   };
+  /** Every running feed and its metrics, keyed by view, key holder and owner. */
+  const watchesOf = (service: OverlayService) =>
+    [...(service as unknown as { watches: Map<string, { ownerId: number | null; metrics: OverlayMetrics }> }).watches.values()];
   /** What a feed builds its context from. */
   const inputsOf = (feed: unknown) => (feed as { inputs: () => Record<string, unknown> }).inputs();
   const fileInserts = () =>
@@ -291,54 +298,145 @@ describe('OverlayService', () => {
       assert.calledWith(inputsFor, 'k', 3);
     });
 
-    it(`should start the metrics evaluator with the store ${TestTypes.ORCHESTRATION}`, async () => {
-      const service = create();
-      const start = stub(service.metrics, 'start');
+    it(`should pass a session's pipeline changes to the metrics of its feeds ${TestTypes.ORCHESTRATION}`, () => {
+      const service = create('k');
+      service.feedFor(VIEW, 7, 1);
+      const notify = stub(watchesOf(service)[0].metrics, 'notify');
 
-      await service.start();
-
-      assert.calledOnce(start);
-    });
-
-    it(`should start the metrics evaluator once across load retries ${TestTypes.ORCHESTRATION}`, async () => {
-      down = true;
-      const service = create();
-      const start = stub(service.metrics, 'start');
-      await service.start();
-
-      await clock.tickAsync(2_000);
-
-      assert.calledOnce(start);
-    });
-
-    it(`should pass pipeline changes to the metrics evaluator ${TestTypes.ORCHESTRATION}`, () => {
-      const service = create();
-      const notify = stub(service.metrics, 'notify');
-
-      service.notify('camera');
+      service.notify('camera', 'k');
 
       assert.calledOnceWithExactly(notify, 'camera');
     });
 
-    it(`should stop the metrics evaluator and end its pool ${TestTypes.EXTERNAL}`, async () => {
-      await create().stop();
+    it(`should stop every feed's metrics and end their pool ${TestTypes.EXTERNAL}`, async () => {
+      const service = create('k');
+      service.feedFor(VIEW, 7, 1);
+      const stop = stub(watchesOf(service)[0].metrics, 'stop').resolves();
 
+      await service.stop();
+
+      assert.calledOnce(stop);
       assert.calledOnce(metricsPool.end);
     });
 
-    it(`should read a session's metric aliases from its player car's feed ${TestTypes.ORCHESTRATION}`, async () => {
+    it(`should read a feed's metric aliases from that feed, so player is the holder's car ${TestTypes.ORCHESTRATION}`, async () => {
       const service = create('k');
-      const playerFeed = service.feedFor({ sessionKey: 'k', carIdx: 0 });
-      const current = stub(playerFeed, 'current').returns({
-        context: { standings: [], player: { carIdx: 0 }, camera: { driver: { carIdx: 7 } } },
+      const feed = service.feedFor(VIEW, 7, 1);
+      const current = stub(feed, 'current').returns({
+        context: { standings: [], player: { carIdx: 3 }, camera: { driver: { carIdx: 7 } } },
         json: '',
       } as never);
-      const metrics = (service as unknown as { metricsFor: (key: string) => { rebuild: () => Promise<void> } })
-        .metricsFor('k');
 
-      await metrics.rebuild().catch(() => undefined);
+      await watchesOf(service)[0].metrics.rebuild().catch(() => undefined);
 
       assert.called(current);
+    });
+
+    it(`should read the owner's metrics and the holder's cars ${TestTypes.ORCHESTRATION}`, async () => {
+      const service = create('k');
+      stub(service.feedFor(VIEW, 7, 1), 'current').returns({
+        context: { standings: [], player: { carIdx: 3 }, camera: { driver: null } },
+        json: '',
+      } as never);
+
+      await watchesOf(service)[0].metrics.rebuild();
+
+      assert.calledWith(metricsPool.query, match(/FROM metrics/), [1]);
+      assert.calledWith(carsOf, 7, 'k');
+    });
+
+    it(`should keep two owners' metrics on one view apart ${TestTypes.ORCHESTRATION}`, () => {
+      const service = create('k');
+
+      const one = service.feedFor(VIEW, 7, 1);
+      const two = service.feedFor(VIEW, 7, 2);
+
+      expect(one).to.not.equal(two);
+      expect(watchesOf(service).map((w) => w.ownerId)).to.deep.equal([1, 2]);
+      expect(service.feedFor(VIEW, 7, 1)).to.equal(one);
+    });
+
+    it(`should reload only the changed owner's metrics ${TestTypes.ORCHESTRATION}`, () => {
+      const service = create('k');
+      service.feedFor(VIEW, 7, 1);
+      service.feedFor(VIEW, 7, 2);
+      const [one, two] = watchesOf(service).map((w) => stub(w.metrics, 'reload'));
+
+      service.metricsChanged(1);
+
+      assert.calledOnce(one);
+      assert.notCalled(two);
+    });
+
+    it(`should stop a feed nobody read for ten minutes ${TestTypes.ORCHESTRATION}`, async () => {
+      const service = create('k');
+      const feed = service.feedFor(VIEW, 7, 1);
+      const stop = stub(watchesOf(service)[0].metrics, 'stop').resolves();
+
+      await clock.tickAsync(10 * 60_000 + 1_000);
+
+      assert.calledOnce(stop);
+      expect(service.feedFor(VIEW, 7, 1)).to.not.equal(feed);
+    });
+
+    it(`should keep a feed that is read ${TestTypes.ORCHESTRATION}`, async () => {
+      const service = create('k');
+      const feed = service.feedFor(VIEW, 7, 1);
+
+      for (let i = 0; i < 3; i++) {
+        await clock.tickAsync(5 * 60_000);
+        service.feedFor(VIEW, 7, 1);
+      }
+
+      expect(service.feedFor(VIEW, 7, 1)).to.equal(feed);
+    });
+  });
+
+  describe('#metricsList', () => {
+    const row = (id: number, slug: string, userId: number | null) => ({
+      id: String(id),
+      name: slug,
+      description: null,
+      definition: {},
+      builtin: userId === null,
+      slug,
+      user_id: userId,
+      created_at: new Date(AT),
+      updated_at: new Date(AT),
+    });
+
+    it(`should list the built-ins and the owner's metrics ${TestTypes.EXTERNAL}`, async () => {
+      metricsPool.query.resolves({ rows: [row(1, 'best_lap', null), row(2, 'mine', 7)] });
+
+      const list = await create().metricsList(7);
+
+      expect(list.map((m) => m.slug)).to.deep.equal(['best_lap', 'mine']);
+      assert.calledOnceWithExactly(metricsPool.query, match(/FROM metrics/), [7]);
+    });
+
+    it(`should reuse the list for a while ${TestTypes.EXTERNAL}`, async () => {
+      const service = create();
+
+      await service.metricsList(7);
+      await service.metricsList(7);
+
+      assert.calledOnce(metricsPool.query);
+    });
+
+    it(`should read the list again once the owner saved a metric ${TestTypes.EXTERNAL}`, async () => {
+      const service = create();
+      await service.metricsList(7);
+
+      service.metricsChanged(7);
+      await service.metricsList(7);
+
+      assert.calledTwice(metricsPool.query);
+    });
+
+    it(`should answer no metrics when the database cannot be read ${TestTypes.EXTERNAL}`, async () => {
+      metricsPool.query.rejects(OUTAGE());
+
+      expect(await create().metricsList(7)).to.deep.equal([]);
     });
   });
 
@@ -381,7 +479,14 @@ describe('OverlayService', () => {
     it(`should give a user the feed of their live session and car ${TestTypes.ORCHESTRATION}`, async () => {
       const service = create('k');
 
-      expect(await service.liveFeed(7)).to.equal(service.feedFor(VIEW));
+      expect(await service.liveFeed(7)).to.equal(service.feedFor(VIEW, 7));
+    });
+
+    it(`should give the overlay owner's metrics with the key holder's feed ${TestTypes.ORCHESTRATION}`, async () => {
+      const service = create('k');
+
+      expect(await service.liveFeed(7, 1)).to.equal(service.feedFor(VIEW, 7, 1));
+      expect(await service.liveFeed(7, 1)).to.not.equal(service.feedFor(VIEW, 7, 2));
     });
 
     it(`should give a user with no live session no feed (sample data) ${TestTypes.ORCHESTRATION}`, async () => {

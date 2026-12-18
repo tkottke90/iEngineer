@@ -46,7 +46,7 @@ export function OverlayEditorPage() {
   const referencesShown = useComputed(
     () => editor.status.value === 'ready' && (sideTab.value === 'fields' || sideTab.value === 'metrics'),
   );
-  const overlayData = useOverlayData(source, referencesShown);
+  const overlayData = useOverlayData(source, referencesShown, undefined, path);
 
   /** A Fields or Metrics snippet, or a Utility entry: into the open text file (the entry when none), at the cursor, in the editor. */
   const queueInsert = (next: PendingInsert) => {
@@ -127,7 +127,7 @@ export function OverlayEditorPage() {
                       <StyleAssets editor={editor} onInsert={insert} />
                     </FilesPanel>
                   ),
-                  fields: <FieldsPanel data={overlayData.data} state={overlayData.state} onInsert={insert} />,
+                  fields: <FieldsPanel data={overlayData.data} state={overlayData.state} onInsert={insert} path={path} />,
                   metrics: <MetricsPanel data={overlayData.data} onInsert={insert} />,
                   utility: <UtilityPanel onInsert={(entry) => queueInsert({ kind: 'template', entry })} />,
                 }}

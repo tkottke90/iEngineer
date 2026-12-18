@@ -6,8 +6,7 @@ import type {
 } from '@iracing-engineer/types';
 import type { MetricResult, MetricSeriesResult } from '../../../types/metrics.js';
 import {
-  CAR_ALIASES,
-  DRIVER_ALIASES,
+  ALL_ALIASES,
   TEAMMATES,
   resolveTargets,
   type AliasContext,
@@ -58,7 +57,7 @@ export function buildMetricsTree(
   for (const m of input.exposed) {
     const targets = resolveTargets(alias, m.definition);
     const node: OverlayMetrics[string] = {};
-    for (const a of [...CAR_ALIASES, ...DRIVER_ALIASES]) {
+    for (const a of ALL_ALIASES) {
       const t = targets[a];
       node[a] = entry(m, t, t ? input.get(m.id, t) : undefined);
     }

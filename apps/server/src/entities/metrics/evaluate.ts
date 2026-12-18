@@ -47,7 +47,8 @@ export async function evaluateSeries(
   cars: CarRestriction = 'all',
 ): Promise<MetricSeriesResult> {
   checkTarget(target);
-  const { text, values } = buildSeriesQuery(def, target, sessionKey, cars);
+  const rolledUp = 'rollup' in SOURCES[def.source] ? await samplesRolledUp(pool, sessionKey) : false;
+  const { text, values } = buildSeriesQuery(def, target, sessionKey, cars, rolledUp);
   const rows = (await run(pool, text, values)).filter((r) => r.y !== null);
   if (rows.length === 0) return { points: [], partial: false, status: 'no_data' };
   // The query returns the newest `limit` points, newest first.

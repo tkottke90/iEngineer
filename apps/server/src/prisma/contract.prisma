@@ -146,17 +146,24 @@ model Laps {
 
 model Metrics {
   id          BigInt                 @id(map: "metrics_pkey") @default(autoincrement())
-  name        String                 @unique(map: "metrics_name_key")
+  name        String
   description String?
   definition  Json(storage: jsonb)
   builtin     Boolean                @default(false)
   createdAt   DateTime(precision: 6) @default(now()) @map("created_at")
   updatedAt   DateTime(precision: 6) @default(now()) @map("updated_at")
-  exposed     Boolean                @default(false)
   slug        String?
+  // The owner (Docs/Specs/metric-builder.md §1); null is a built-in, which everyone can read.
+  userId      Int?                   @map("user_id")
+  user        Users?                 @relation(fields: [userId], references: [id], onDelete: Cascade, map: "metrics_user_id_fkey")
 
-  @@index([slug], map: "metrics_slug_key", where: sql`(slug IS NOT NULL)`, unique: true)
+  // Names and slugs are unique among the built-ins, and per owner among user metrics.
+  @@index([name], map: "metrics_builtin_name_key", where: sql`(user_id IS NULL)`, unique: true)
+  @@index([slug], map: "metrics_builtin_slug_key", where: sql`((user_id IS NULL) AND (slug IS NOT NULL))`, unique: true)
+  @@index([userId, name], map: "metrics_user_name_key", where: sql`(user_id IS NOT NULL)`, unique: true)
+  @@index([userId, slug], map: "metrics_user_slug_key", where: sql`(user_id IS NOT NULL)`, unique: true)
   @@check(expression: sql`((slug IS NULL) OR (slug ~ '^[a-z][a-z0-9_]{0,39}$'::text))`, map: "metrics_slug_format")
+  @@check(expression: sql`((user_id IS NULL) OR (slug IS NOT NULL))`, map: "metrics_user_slug_required")
   @@map("metrics")
 }
 
@@ -458,6 +465,7 @@ model Users {
   overlayKeys         OverlayKeys[]
   clients             Clients[]
   userSessions        UserSessions[]
+  metrics             Metrics[]
 
   createdAt   DateTime(precision: 6) @default(now()) @map("created_at")
   updatedAt   DateTime(precision: 6) @default(now()) @map("updated_at") @onUpdate(now())
