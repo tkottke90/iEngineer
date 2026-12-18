@@ -4,6 +4,37 @@ The Preferences page is where a signed-in user manages their account and the set
 
 | Priority | Done | Description | Spec | Date |
 | --- | --- | --- | --- | --- |
+| 1 | [ ] | Preferences - The Page and General (display name, iRacing account, clients) | | |
+| 2 | [ ] | Preferences - Streaming (turning streaming features off, the preferred stream URL) | | |
+
+## Goal
+
+A dedicated page for the user's own settings, kept on their account so every browser they sign in to gets the same ones.
+
+## Decisions
+
+### The page
+
+- **Reached from the avatar menu.** The menu's Preferences item opens `/preferences`; it stays out of the header nav, the launcher and the phone tab bar.
+- **Sub-sections by kind of setting.** The page starts with two: **General** and **Streaming**. More can be added later (see "Later sections").
+
+### General
+
+- **Display name.** The user can change the name others see (sharing dialogs, owner names on overlays and styles, the user menu).
+  - Today the name comes from the sign-in token on every request (`toUserDTO`, `apps/server/src/dto/users.dto.ts`): the `name` claim, else `preferred_username`. The stored `users.displayName` is used only when the token carries neither.
+  - A chosen name must therefore win over the claims, and the user needs a way back to the name from their sign-in.
+- **The linked iRacing account:**
+  - view the linked iRacing ID (and the driver name seen with it);
+  - clear it (`DELETE /api/v1/users/me/iracing`, which already exists; the user menu offers it today).
+- **The user's clients.** All desktop clients registered to the user, with whether each is connected now.
+  - Today `clients` holds only the id, the user and `registered_at`, and the web app has no list of them. "Connected" can come from the camera presence each client already publishes (`Docs/Specs/contracts/camera.md`).
+
+### Streaming
+
+- **Turning streaming features off.** One switch that hides the streaming features for users who don't stream:
+  - the Stream Control section (header nav, launcher and phone tab bar);
+  - Race Control's camera drawer.
+- **The preferred stream URL.** The URL that the video players show: the camera drawer's preview (Race Control) and the Stream Control overview (`components/camera/hls-player.tsx` through `use-camera-control.ts`). Today it is set in the drawer and kept per browser (`iengineer.camera.stream-url`); it moves to the user's preferences.
 
 ## Current behavior
 
@@ -30,7 +61,7 @@ Some of these are preferences (Auto, the filters, the stream URL). Others are la
 ### Settings kept on the server
 
 - **Fuel per lap and stop fill,** per car and track, shared by every browser (`/api/v1/fuel-settings/current`, `Docs/Specs/pit-plan-fuel-estimate.md`). Set in the pit plan.
-- **Registered desktop clients** (`clients`, `/api/v1/clients/:clientId`). Desktop sign-in registers a client and the client can unregister itself. The web app has no list of a user's clients and no way to remove one.
+- **Registered desktop clients** (`clients`, `/api/v1/clients/:clientId`). Desktop sign-in registers a client and the client can unregister itself.
 - **The iRacing link** (`users.iracing_id` and the pending fields), managed from the user menu.
 
 ### Waiting on this page
@@ -38,19 +69,19 @@ Some of these are preferences (Auto, the filters, the stream URL). Others are la
 - `Docs/Specs/race-control-driver-view.md`: "The Auto opt-in lives in the browser until a Preferences page exists."
 - `data-explorer.notes.md`, User-Session Binding: an optional web form for entering a client's id, for a client that isn't signed in.
 
-## Candidate contents
+## Later sections
 
 Not yet prioritised:
 
-- **Account:** the iRacing link with its pending state, in full rather than in the menu.
-- **Desktop clients:** the user's registered clients (name, last seen) with Remove, and perhaps adding one by id.
-- **Race Control:** the Auto opt-in and the spotter's default filters, kept on the server per user.
-- **Camera and stream:** the stream URL and the default target client.
+- **Race Control:** the Auto opt-in and the spotter's default filters, kept on the account.
 - **Pit and fuel:** the stored pit loss per track, which today stays in one browser while the fuel settings are shared.
+- **Clients, further:** removing a client, naming one, adding one by id.
 
 ## Open questions
 
-- **Which settings move to the server,** and which stay per browser (a stream URL may differ between the race PC and a phone)?
 - **Storage:** one JSON column on `users` with a validated schema, or a `user_preferences` table keyed by name?
-- **Migration:** read an existing `localStorage` value once and save it to the account, or start fresh?
-- **Per-device overrides:** does a browser value win over the account's, for settings both can hold?
+- **The display name:** a separate "chosen name" column beside the stored claim name, so clearing it falls back to the sign-in name? Must it be unique?
+- **Clearing the iRacing ID:** does it also remove the session bindings made by iRacing ID (`user_sessions.source = 'iracing_id'`), or only stop new ones?
+- **Clients:** is a client "connected" by camera presence (only while the app runs with Redis), or by telemetry seen recently? What label does a client show, given it has no name?
+- **Streaming off:** are Stream Control's routes and overlay URLs still reachable when hidden, or only out of the menus? Does it hide the camera controls or only the stream preview in the drawer?
+- **The stream URL:** does a value already in a browser's `localStorage` move to the account once, or start fresh? Can a browser still override it (the race PC and a phone may reach the stream by different URLs)?
