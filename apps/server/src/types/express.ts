@@ -38,6 +38,8 @@ declare module 'express-serve-static-core' {
     sessions: SessionRegistry;
     streams: StreamConsumer;
     camera: CameraService;
+    /** When each desktop client was last seen (Docs/Specs/preferences.md §1). */
+    clientLastSeen: import('../entities/client-last-seen.js').ClientLastSeen;
     raceEvents: RaceEventPublisher;
     persistence: import('../entities/persistence.js').Persistence;
     wss: WsServer;

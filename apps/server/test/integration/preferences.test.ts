@@ -19,6 +19,7 @@ import { contractFromJson } from '@prisma/orm-postgres/static';
 import contractJson from '../../src/prisma/contract.json' with { type: 'json' };
 import type { Contract } from '../../src/prisma/contract.js';
 import type { Db } from '../../src/prisma/db.js';
+import { ClientDao } from '../../src/dao/clients.dao.js';
 import { UserDao } from '../../src/dao/users.dao.js';
 import { shownNameOf } from '../../src/dto/users.dto.js';
 import { publicIdOf } from '../../src/entities/public-id.js';
@@ -128,5 +129,20 @@ describe('Preferences (PostgreSQL)', function () {
 
     const cleared = await users.setChosenName(jane, null);
     expect(cleared && shownNameOf(cleared)).to.equal('Jane');
+  });
+
+  it(`should list a user's clients newest first and record when they were seen ${TestTypes.EXTERNAL}`, async () => {
+    const clients = ClientDao.createInstance(db);
+    await clients.register('6f1c2d4e-8a7b-4c3d-9e2f-1a2b3c4d5e6f', jane);
+    await clients.register('7a2d3e5f-9b8c-4d4e-8f3a-2b3c4d5e6f70', jane);
+    const at = new Date('2026-12-18T21:00:00.000Z');
+
+    await clients.touchLastSeen(['6f1c2d4e-8a7b-4c3d-9e2f-1a2b3c4d5e6f'], at);
+
+    const rows = await clients.findByUser(jane);
+    expect(rows.map((c) => [c.clientId, c.lastSeenAt?.toISOString() ?? null])).to.deep.equal([
+      ['7a2d3e5f-9b8c-4d4e-8f3a-2b3c4d5e6f70', null],
+      ['6f1c2d4e-8a7b-4c3d-9e2f-1a2b3c4d5e6f', '2026-12-18T21:00:00.000Z'],
+    ]);
   });
 });

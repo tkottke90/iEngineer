@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { User } from '../dao/users.dao.js';
 import { accountFieldsOf, shownNameOf } from '../dto/users.dto.js';
 import { HTTPError } from '../errors/http.js';
+import { ZodParamValidator } from '../middleware/validation.js';
 import { PreferencesPatchSchema } from '../utils/preferences.utils.js';
 import { parseBody } from './overlay-editor.js';
 
@@ -31,6 +32,8 @@ const RenameSchema = z.object({
     .refine((name) => !/[\u0000-\u001f\u007f]/.test(name), 'A name cannot hold control characters')
     .nullable(),
 });
+
+const ClientParams = z.object({ clientId: z.uuid() });
 
 /**
  * `/api/v1/users`, signed-in users only: everyone who has signed in, by name, for sharing overlays and styles
@@ -66,6 +69,28 @@ export function createUsersRouter({ requireUser }: UsersRouterDeps): Router {
   router.patch('/me/preferences', async (req, res) => {
     const patch = parseBody(PreferencesPatchSchema, req);
     answer(req, res, await req.app.dao.users.updatePreferences(req.user!.id, patch));
+  });
+
+  // The caller's desktop clients (Docs/Specs/preferences.md §1): connected is whether its camera presence is current.
+  router.get('/me/clients', async (req, res) => {
+    const connected = new Set(req.app.camera.getPresences().map((p) => p.clientId));
+    const rows = await req.app.dao.clients.findByUser(req.user!.id);
+    res.json({
+      clients: rows.map((c) => ({
+        clientId: c.clientId,
+        registeredAt: c.registeredAt,
+        lastSeenAt: c.lastSeenAt,
+        connected: connected.has(c.clientId),
+      })),
+    });
+  });
+
+  // The desktop route's pair (handlers/clients.ts): the registration goes, then its Redis user.
+  router.delete('/me/clients/:clientId', ZodParamValidator(ClientParams), async (req, res) => {
+    const clientId = String(req.params.clientId);
+    if (!(await req.app.clients.unregister(clientId, req.user!.id))) throw new HTTPError('No such client', 404);
+    await req.app.clientCredentials.revoke(clientId);
+    res.status(204).end();
   });
 
   // The caller's iRacing account (Docs/Specs/iracing-account-link.md §5).

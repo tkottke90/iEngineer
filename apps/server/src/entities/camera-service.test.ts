@@ -528,6 +528,32 @@ describe('CameraService', () => {
       expect(result).to.equal(failure);
     });
 
+    it(`should report the clients it found as seen, at the poll's time ${TestTypes.EXTERNAL}`, async () => {
+      const redis = createRedis({ [C1_KEY]: presence() });
+      const onSeen = stub();
+
+      await createService(redis, { onSeen }).refreshPresence();
+
+      assert.calledOnceWithExactly(onSeen, ['c1'], NOW);
+    });
+
+    it(`should report nothing as seen when no client is present ${TestTypes.EXTERNAL}`, async () => {
+      const onSeen = stub();
+
+      await createService(createRedis(), { onSeen }).refreshPresence();
+
+      assert.notCalled(onSeen);
+    });
+
+    it(`should keep its presences when recording a sighting throws ${TestTypes.EXTERNAL}`, async () => {
+      const redis = createRedis({ [C1_KEY]: presence() });
+      const onSeen = stub().throws(new Error('boom'));
+
+      const presences = await createService(redis, { onSeen }).refreshPresence();
+
+      expect(presences.map((p) => p.clientId)).to.deep.equal(['c1']);
+    });
+
     it(`should call onChange when a client connects ${TestTypes.EXTERNAL}`, async () => {
       const redis = createRedis({ [C1_KEY]: presence() });
       const onChange = stub();

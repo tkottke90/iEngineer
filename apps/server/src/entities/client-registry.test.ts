@@ -12,7 +12,8 @@ const row = (clientId: string, userId: number): ClientRow => ({
   clientId,
   userId,
   registeredAt: new Date(0),
-  redisPasswordHash: null, lastSeenAt: null,
+  redisPasswordHash: null,
+  lastSeenAt: null,
 });
 
 describe('ClientRegistry', () => {

@@ -273,4 +273,94 @@ describe('users router', () => {
       assert.notCalled(setChosenName);
     });
   });
+
+  describe("the caller's desktop clients", () => {
+    const ME = { id: 7, displayName: 'Jane Doe', signInName: 'Jane Doe', groups: [] };
+    const RIG = '6f1c2d4e-8a7b-4c3d-9e2f-1a2b3c4d5e6f';
+    const OLD = '7a2d3e5f-9b8c-4d4e-8f3a-2b3c4d5e6f70';
+    const mine = () => router(asUser(ME));
+    let findByUser: SinonStub;
+    let unregister: SinonStub;
+    let revoke: SinonStub;
+    let clientsApp: Record<string, unknown>;
+
+    beforeEach(() => {
+      findByUser = stub().resolves([
+        {
+          clientId: RIG,
+          userId: 7,
+          registeredAt: new Date('2026-12-12T10:00:00.000Z'),
+          lastSeenAt: new Date('2026-12-18T21:00:00.000Z'),
+          redisPasswordHash: 'h',
+        },
+        {
+          clientId: OLD,
+          userId: 7,
+          registeredAt: new Date('2026-11-03T10:00:00.000Z'),
+          lastSeenAt: null,
+          redisPasswordHash: null,
+        },
+      ]);
+      unregister = stub().resolves(true);
+      revoke = stub().resolves();
+      clientsApp = {
+        dao: { clients: { findByUser } },
+        camera: { getPresences: () => [{ clientId: RIG }, { clientId: 'someone-elses' }] },
+        clients: { unregister },
+        clientCredentials: { revoke },
+      };
+    });
+
+    it(`should list the caller's clients with whether each is connected ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(mine(), clientsApp, 'GET', '/me/clients');
+
+      expect(result).to.deep.equal({
+        status: 200,
+        body: {
+          clients: [
+            {
+              clientId: RIG,
+              registeredAt: new Date('2026-12-12T10:00:00.000Z'),
+              lastSeenAt: new Date('2026-12-18T21:00:00.000Z'),
+              connected: true,
+            },
+            { clientId: OLD, registeredAt: new Date('2026-11-03T10:00:00.000Z'), lastSeenAt: null, connected: false },
+          ],
+        },
+      });
+      assert.calledOnceWithExactly(findByUser, 7);
+    });
+
+    it(`should unregister the client and revoke its Redis user ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(mine(), clientsApp, 'DELETE', `/me/clients/${RIG}`);
+
+      expect(result.status).to.equal(204);
+      assert.calledOnceWithExactly(unregister, RIG, 7);
+      assert.calledOnceWithExactly(revoke, RIG);
+      assert.callOrder(unregister, revoke);
+    });
+
+    it(`should answer 404 and revoke nothing for a client the caller does not own ${TestTypes.ORCHESTRATION}`, async () => {
+      unregister.resolves(false);
+
+      const result = await callRouter(mine(), clientsApp, 'DELETE', `/me/clients/${RIG}`);
+
+      expect(result.status).to.equal(404);
+      assert.notCalled(revoke);
+    });
+
+    it(`should answer 400 for a client id that is not a UUID ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(mine(), clientsApp, 'DELETE', '/me/clients/not-a-uuid');
+
+      expect(result.status).to.equal(400);
+      assert.notCalled(unregister);
+    });
+
+    it(`should list nothing without a signed-in user ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(router(refuseUser), clientsApp, 'GET', '/me/clients');
+
+      expect(result.status).to.equal(401);
+      assert.notCalled(findByUser);
+    });
+  });
 });

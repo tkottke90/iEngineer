@@ -23,6 +23,20 @@ export class ClientDao {
     return await this.collection.all();
   }
 
+  /** The user's clients, newest registration first (Docs/Specs/preferences.md §1). */
+  async findByUser(userId: number): Promise<ClientRow[]> {
+    return await this.collection
+      .where((c) => c.userId.eq(userId))
+      .orderBy([(c) => c.registeredAt.desc(), (c) => c.clientId.asc()])
+      .all();
+  }
+
+  /** Records that these clients were seen at `at`, in one statement. */
+  async touchLastSeen(clientIds: readonly string[], at: Date): Promise<void> {
+    if (clientIds.length === 0) return;
+    await this.collection.where((c) => c.clientId.in(clientIds)).updateAll({ lastSeenAt: at });
+  }
+
   /** Every client with a Redis password, for rebuilding their Redis users (Docs/Specs/client-redis-credentials.md). */
   async findAllWithHashes(): Promise<{ clientId: string; hash: string }[]> {
     const rows = await this.collection.all();

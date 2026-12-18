@@ -10,7 +10,8 @@ const ROW: ClientRow = {
   clientId: CLIENT,
   userId: 7,
   registeredAt: new Date('2026-12-16T12:00:00.000Z'),
-  redisPasswordHash: null, lastSeenAt: null,
+  redisPasswordHash: null,
+  lastSeenAt: null,
 };
 
 // Contract: @prisma/orm-postgres 8.0.0-rc.28 collection API (`all`, `upsert`, `where().delete()`) and the
@@ -64,6 +65,44 @@ describe('ClientDao', () => {
       });
       upsert.rejects(failure);
       expect(await dao.register(CLIENT, 7).catch((err: unknown) => err)).to.equal(failure);
+    });
+  });
+
+  describe('#findByUser', () => {
+    it(`should read the user's clients, newest registration first ${TestTypes.EXTERNAL}`, async () => {
+      const ordered = { all: stub().resolves([ROW]) };
+      const orderBy = stub().returns(ordered);
+      where.returns({ orderBy });
+      const eq = stub().returns('user = 7');
+
+      expect(await dao.findByUser(7)).to.deep.equal([ROW]);
+
+      expect(where.firstCall.args[0]({ userId: { eq } })).to.equal('user = 7');
+      assert.calledOnceWithExactly(eq, 7);
+      const [byRegistered, byId] = orderBy.firstCall.args[0] as ((c: unknown) => unknown)[];
+      expect(byRegistered({ registeredAt: { desc: () => 'registered desc' } })).to.equal('registered desc');
+      expect(byId({ clientId: { asc: () => 'id asc' } })).to.equal('id asc');
+    });
+  });
+
+  describe('#touchLastSeen', () => {
+    it(`should set the time on every client named, in one statement ${TestTypes.EXTERNAL}`, async () => {
+      const updateAll = stub().resolves([]);
+      where.returns({ updateAll });
+      const inList = stub().returns('id in list');
+      const at = new Date('2026-12-18T21:00:00.000Z');
+
+      await dao.touchLastSeen([CLIENT, 'other'], at);
+
+      expect(where.firstCall.args[0]({ clientId: { in: inList } })).to.equal('id in list');
+      assert.calledOnceWithExactly(inList, [CLIENT, 'other']);
+      assert.calledOnceWithExactly(updateAll, { lastSeenAt: at });
+    });
+
+    it(`should run nothing for no clients ${TestTypes.EXTERNAL}`, async () => {
+      await dao.touchLastSeen([], new Date());
+
+      assert.notCalled(where);
     });
   });
 
