@@ -1,0 +1,390 @@
+import type { ExploreCatalogue, ExploreFilter, ExploreQuery, ExploreSource } from '@iracing-engineer/types';
+import { INPUT } from '@/components/camera/camera-controls';
+import { Field } from '@/components/dialog';
+import { cn } from '@/utilities/cn';
+import {
+  filterName,
+  groupsOf,
+  humanize,
+  prune,
+  sessionName,
+  shapeOf,
+  sourceOf,
+  viewsFor,
+  type ExploreView,
+  type SessionSummary,
+} from './explore-query.utils';
+
+// One editor per pipeline stage. Each changes only its stage, then `prune` drops what the change no longer allows.
+
+export interface EditorProps {
+  query: ExploreQuery;
+  catalogue: ExploreCatalogue;
+  onChange: (query: ExploreQuery) => void;
+}
+
+const CHECK = 'flex items-center gap-2 text-sm text-text';
+
+export function SourceEditor({ query, catalogue, onChange }: EditorProps) {
+  const source = sourceOf(catalogue, query.source);
+  return (
+    <div class="flex flex-col gap-3">
+      <Field label="Source">
+        <select
+          class={INPUT}
+          value={query.source}
+          onChange={(e) => onChange(prune({ ...query, source: e.currentTarget.value as ExploreSource }, catalogue))}
+        >
+          {catalogue.sources.map((s) => (
+            <option key={s.name} value={s.name}>
+              {humanize(s.name)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Field">
+        <select
+          class={INPUT}
+          value={query.field}
+          onChange={(e) => onChange(prune({ ...query, field: e.currentTarget.value }, catalogue))}
+        >
+          {source?.fields.map((f) => (
+            <option key={f.name} value={f.name}>
+              {humanize(f.name)}
+              {f.carData ? ' (your cars)' : ''}
+            </option>
+          ))}
+        </select>
+      </Field>
+    </div>
+  );
+}
+
+export function SessionsEditor({
+  query,
+  catalogue,
+  onChange,
+  sessions,
+}: EditorProps & { sessions: readonly SessionSummary[] }) {
+  const max = catalogue.limits.maxSessions;
+  const toggle = (key: string, on: boolean) => {
+    const next = on ? [...query.sessions, key] : query.sessions.filter((k) => k !== key);
+    onChange(prune({ ...query, sessions: next }, catalogue));
+  };
+  return (
+    <fieldset class="flex flex-col gap-2">
+      <legend class="mb-1 text-xs font-semibold tracking-widest text-text-muted uppercase">
+        Up to {max}; none is your newest
+      </legend>
+      {sessions.map((s) => {
+        const checked = query.sessions.includes(s.sessionKey);
+        return (
+          <label key={s.sessionKey} class={CHECK}>
+            <input
+              type="checkbox"
+              checked={checked}
+              disabled={!checked && query.sessions.length >= max}
+              onChange={(e) => toggle(s.sessionKey, e.currentTarget.checked)}
+            />
+            {sessionName(s)}
+          </label>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+const TRI = [
+  ['', 'Any'],
+  ['true', 'Yes'],
+  ['false', 'No'],
+] as const;
+
+/** A number from an input, or null when it is empty or not a number. */
+const numberOrNull = (raw: string): number | null => (raw.trim() === '' || Number.isNaN(Number(raw)) ? null : Number(raw));
+
+export function FilterEditor({ query, catalogue, onChange }: EditorProps) {
+  const source = sourceOf(catalogue, query.source);
+  /** `undefined` takes the filter out; `null` is kept, as the server reads it ("any", not its default). */
+  const set = (key: keyof ExploreFilter, value: unknown) => {
+    const filter = { ...query.filter } as Record<string, unknown>;
+    if (value === undefined) delete filter[key];
+    else filter[key] = value;
+    onChange(prune({ ...query, filter: filter as ExploreFilter }, catalogue));
+  };
+  const win = query.window;
+  return (
+    <div class="grid grid-cols-2 gap-3">
+      {source?.filters.map((key) => {
+        const value = query.filter[key];
+        if (key === 'validForPace' || key === 'validForFuel') {
+          return (
+            <Field key={key} label={filterName(key)}>
+              <select
+                class={INPUT}
+                value={value === true ? 'true' : value === false ? 'false' : ''}
+                onChange={(e) => {
+                  const v = e.currentTarget.value;
+                  // Pace defaults to valid laps on the server; Any is an explicit null.
+                  set(key, v === '' ? (key === 'validForPace' ? null : undefined) : v === 'true');
+                }}
+              >
+                {TRI.map(([v, label]) => (
+                  <option key={v} value={v}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          );
+        }
+        if (key === 'driverId') {
+          return (
+            <Field key={key} label="driver id">
+              <input
+                class={INPUT}
+                value={typeof value === 'string' ? value : ''}
+                onChange={(e) => set(key, e.currentTarget.value.trim() || undefined)}
+              />
+            </Field>
+          );
+        }
+        return (
+          <Field key={key} label={filterName(key)}>
+            <input
+              class={INPUT}
+              inputMode="numeric"
+              value={typeof value === 'number' ? String(value) : ''}
+              onChange={(e) => set(key, numberOrNull(e.currentTarget.value) ?? undefined)}
+            />
+          </Field>
+        );
+      })}
+      <Field label="Window">
+        <select
+          class={INPUT}
+          value={win.kind}
+          onChange={(e) => {
+            const kind = e.currentTarget.value;
+            const window: ExploreQuery['window'] =
+              kind === 'lastN' ? { kind, n: 5 } : kind === 'lastStint' ? { kind } : { kind: 'all' };
+            onChange(prune({ ...query, window }, catalogue));
+          }}
+        >
+          <option value="all">all</option>
+          <option value="lastN">last N</option>
+          {source?.stintWindow && <option value="lastStint">last stint</option>}
+        </select>
+      </Field>
+      {win.kind === 'lastN' && (
+        <Field label="N">
+          <input
+            class={INPUT}
+            inputMode="numeric"
+            value={String(win.n)}
+            onChange={(e) => {
+              const n = numberOrNull(e.currentTarget.value);
+              if (n !== null && n >= 1) onChange({ ...query, window: { kind: 'lastN', n: Math.trunc(n) } });
+            }}
+          />
+        </Field>
+      )}
+    </div>
+  );
+}
+
+export function GroupEditor({ query, catalogue, onChange }: EditorProps) {
+  const source = sourceOf(catalogue, query.source);
+  const comparing = query.sessions.length > 1;
+  const used = groupsOf(query).length;
+  const toggle = (d: (typeof query.groupBy)[number], on: boolean) => {
+    const groupBy = on ? [...query.groupBy, d] : query.groupBy.filter((g) => g !== d);
+    onChange(prune({ ...query, groupBy }, catalogue));
+  };
+  return (
+    <fieldset class="flex flex-col gap-2">
+      <legend class="mb-1 text-xs font-semibold tracking-widest text-text-muted uppercase">
+        Up to {catalogue.limits.maxGroups}
+        {comparing ? ', the session included' : ''}
+      </legend>
+      {source?.dimensions.map((d) => {
+        // Comparing sessions makes the session a group of its own: it is shown, and cannot be taken out.
+        const locked = d === 'session' && comparing;
+        const checked = locked || query.groupBy.includes(d);
+        return (
+          <label key={d} class={CHECK}>
+            <input
+              type="checkbox"
+              checked={checked}
+              disabled={locked || (!checked && used >= catalogue.limits.maxGroups)}
+              onChange={(e) => toggle(d, e.currentTarget.checked)}
+            />
+            {d}
+          </label>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+export function AggregateEditor({ query, catalogue, onChange }: EditorProps) {
+  const field = sourceOf(catalogue, query.source)?.fields.find((f) => f.name === query.field);
+  const grouped = groupsOf(query).length > 0;
+  const maxK = query.axis ? catalogue.limits.maxLines : catalogue.limits.maxRows;
+  return (
+    <div class="grid grid-cols-2 gap-3">
+      <Field label="Aggregation">
+        <select
+          class={INPUT}
+          value={query.aggregation}
+          onChange={(e) =>
+            onChange(prune({ ...query, aggregation: e.currentTarget.value as ExploreQuery['aggregation'] }, catalogue))
+          }
+        >
+          {field?.aggregations.map((a) => (
+            <option key={a} value={a}>
+              {a}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {query.aggregation === 'percentile' && (
+        <Field label="Percentile (0 to 1)">
+          <input
+            class={INPUT}
+            inputMode="decimal"
+            value={String(query.p ?? '')}
+            onChange={(e) => {
+              const p = numberOrNull(e.currentTarget.value);
+              if (p !== null && p >= 0 && p <= 1) onChange({ ...query, p });
+            }}
+          />
+        </Field>
+      )}
+      {grouped && (
+        <>
+          <Field label={query.axis ? 'Lines' : 'Rows'}>
+            <select
+              class={INPUT}
+              value={query.topK?.order ?? ''}
+              onChange={(e) => {
+                const order = e.currentTarget.value;
+                const next = { ...query };
+                if (order === 'asc' || order === 'desc') next.topK = { k: query.topK?.k ?? 10, order };
+                else delete next.topK;
+                onChange(next);
+              }}
+            >
+              <option value="">all</option>
+              <option value="desc">top</option>
+              <option value="asc">bottom</option>
+            </select>
+          </Field>
+          {query.topK && (
+            <Field label={`K (1 to ${maxK})`}>
+              <input
+                class={INPUT}
+                inputMode="numeric"
+                value={String(query.topK.k)}
+                onChange={(e) => {
+                  const k = numberOrNull(e.currentTarget.value);
+                  if (k !== null && k >= 1 && k <= maxK && query.topK) {
+                    onChange({ ...query, topK: { ...query.topK, k: Math.trunc(k) } });
+                  }
+                }}
+              />
+            </Field>
+          )}
+        </>
+      )}
+      {query.axis && (
+        <>
+          <Field label="Rolling (laps)">
+            <input
+              class={INPUT}
+              inputMode="numeric"
+              placeholder="off"
+              value={query.rolling ? String(query.rolling) : ''}
+              onChange={(e) => {
+                const n = numberOrNull(e.currentTarget.value);
+                const next = { ...query };
+                if (n !== null && n >= 2) {
+                  next.rolling = Math.trunc(n);
+                  delete next.cumulative;
+                } else delete next.rolling;
+                onChange(next);
+              }}
+            />
+          </Field>
+          <label class={cn(CHECK, 'self-end')}>
+            <input
+              type="checkbox"
+              checked={Boolean(query.cumulative)}
+              onChange={(e) => {
+                const next = { ...query };
+                if (e.currentTarget.checked) {
+                  next.cumulative = true;
+                  delete next.rolling;
+                } else delete next.cumulative;
+                onChange(next);
+              }}
+            />
+            Running total
+          </label>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function AxisEditor({ query, catalogue, onChange }: EditorProps) {
+  const axes = sourceOf(catalogue, query.source)?.axes ?? [];
+  return (
+    <Field label="Axis">
+      <select
+        class={INPUT}
+        value={query.axis ?? ''}
+        onChange={(e) => {
+          const v = e.currentTarget.value;
+          const next = { ...query };
+          if (v === 'lap' || v === 'stint') next.axis = v;
+          else delete next.axis;
+          onChange(prune(next, catalogue));
+        }}
+      >
+        <option value="">none</option>
+        {axes.map((a) => (
+          <option key={a} value={a}>
+            {a}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
+export function ViewEditor({
+  query,
+  view,
+  onView,
+}: {
+  query: ExploreQuery;
+  view: ExploreView;
+  onView: (view: ExploreView) => void;
+}) {
+  return (
+    <div role="group" aria-label="Views" class="flex gap-2">
+      {viewsFor(shapeOf(query)).map((v) => (
+        <button
+          key={v}
+          type="button"
+          class="ht-navkey cursor-pointer px-2.5 py-1 text-xs"
+          aria-pressed={v === view}
+          onClick={() => onView(v)}
+        >
+          {v}
+        </button>
+      ))}
+    </div>
+  );
+}
