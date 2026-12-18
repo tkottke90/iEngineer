@@ -1,4 +1,4 @@
-import type { Viewers } from '@iracing-engineer/types';
+import type { PreferencesPatch, Viewers } from '@iracing-engineer/types';
 import { signal, type ReadonlySignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { User } from '@/models/user.model';
@@ -33,10 +33,11 @@ export function createUserCache(load: () => Promise<User> = fetchCurrentUser): U
   };
 }
 
-/** Sends a request whose answer is the caller's user. */
-export type UserSender = (method: string, path: string) => Promise<unknown>;
+/** Sends a request (with a JSON body, when given) whose answer is the caller's user. */
+export type UserSender = (method: string, path: string, body?: unknown) => Promise<unknown>;
 
-const IRACING = '/api/v1/users/me/iracing';
+const ME = '/api/v1/users/me';
+const IRACING = `${ME}/iracing`;
 
 export interface UserState {
   /** The signed-in user, or null until they are known (or when the server cannot say who they are). */
@@ -51,17 +52,21 @@ export interface UserState {
   unlinkIracing(): Promise<User>;
   /** Forgets the pending iRacing account. */
   dismissIracing(): Promise<User>;
+  /** Sets the name others see, or goes back to the sign-in name (null); rejects with the server's error. */
+  rename(name: string | null): Promise<User>;
+  /** Changes some preferences (Docs/Specs/preferences.md §1); null resets a key. Rejects with the server's error. */
+  setPreferences(patch: PreferencesPatch): Promise<User>;
 }
 
 export function createUserState(
   cache: UserCache = createUserCache(),
   fetchUser: () => Promise<User> = fetchCurrentUser,
-  send: UserSender = (method, path) => apiSend<unknown>(method, path),
+  send: UserSender = (method, path, body) => apiSend<unknown>(method, path, body),
 ): UserState {
   const user = signal<User | null>(null);
   let asked = false;
-  const update = async (method: string, path: string) => {
-    const next = User.from(await send(method, path));
+  const update = async (method: string, path: string, body?: unknown) => {
+    const next = User.from(await (body === undefined ? send(method, path) : send(method, path, body)));
     user.value = next;
     return next;
   };
@@ -77,6 +82,8 @@ export function createUserState(
     acceptIracing: () => update('POST', `${IRACING}/accept`),
     unlinkIracing: () => update('DELETE', IRACING),
     dismissIracing: () => update('DELETE', `${IRACING}/pending`),
+    rename: (name) => update('PATCH', ME, { displayName: name }),
+    setPreferences: (patch) => update('PATCH', `${ME}/preferences`, patch),
     load() {
       if (asked) return;
       asked = true;
@@ -108,4 +115,10 @@ export const iracingActions = {
   accept: () => userState.acceptIracing(),
   unlink: () => userState.unlinkIracing(),
   dismiss: () => userState.dismissIracing(),
+};
+
+/** The account's own settings on the shared user; each replaces it with the server's answer. */
+export const accountActions = {
+  rename: (name: string | null) => userState.rename(name),
+  setPreferences: (patch: PreferencesPatch) => userState.setPreferences(patch),
 };

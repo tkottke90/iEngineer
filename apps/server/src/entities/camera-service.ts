@@ -26,6 +26,8 @@ export interface CameraServiceOptions {
   ackTimeoutMs?: number;
   presencePollMs?: number;
   onChange?: () => void;
+  /** The clients each poll found, with the poll's time (ms): `ClientLastSeen` records them. */
+  onSeen?: (clientIds: string[], at: number) => void;
 }
 
 interface Pending {
@@ -116,8 +118,8 @@ export class CameraService {
   private lastCommands = new Map<string, CameraActionResult>();
   private pending = new Map<string, Pending>();
   private pollTimer: ReturnType<typeof setInterval> | null = null;
-  private readonly opts: Required<Omit<CameraServiceOptions, 'onChange'>> &
-    Pick<CameraServiceOptions, 'onChange'>;
+  private readonly opts: Required<Omit<CameraServiceOptions, 'onChange' | 'onSeen'>> &
+    Pick<CameraServiceOptions, 'onChange' | 'onSeen'>;
 
   constructor(
     private readonly cmd: Redis,
@@ -186,6 +188,14 @@ export class CameraService {
       );
     const changed = fingerprint(next) !== fingerprint(this.presences);
     this.presences = next;
+    if (next.size > 0) {
+      try {
+        this.opts.onSeen?.([...next.keys()], Date.now());
+      } catch (err) {
+        // Recording a sighting must never stop the poll.
+        this.logger.warn('Recording seen clients failed', { error: String(err) });
+      }
+    }
     if (changed) this.opts.onChange?.();
     return this.getPresences();
   }

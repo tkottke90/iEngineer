@@ -68,7 +68,7 @@ export function CameraDrawer({ open, onClose, race, camera }: CameraDrawerProps)
 
       <ClientPicker clients={cam.clients} target={cam.target} onPick={cam.pickClient} />
 
-      <Stream prefs={cam.prefs} onSave={cam.saveStream} />
+      <Stream stream={cam.stream} onSave={cam.saveStream} />
 
       <NowShowing value={cam.showing} />
       <FailureLine text={cam.failure} />

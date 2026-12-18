@@ -27,7 +27,7 @@ export function StreamOverview() {
         <section aria-label="Camera" class="ht-plate flex flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
           {/* Capped by the window's height, so the controls under it stay in view. */}
           <div class="w-full lg:max-w-[calc((100dvh-30rem)*16/9)]">
-            <Stream prefs={cam.prefs} onSave={cam.saveStream} />
+            <Stream stream={cam.stream} onSave={cam.saveStream} />
           </div>
           <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
             <p class="m-0 text-sm">

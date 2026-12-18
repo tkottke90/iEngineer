@@ -461,7 +461,7 @@ describe('OverlayStore', () => {
         const sql = client.query.getCalls().map((c) => String(c.args[0]).split(/\s+/).slice(0, 3).join(' '));
         expect(sql).to.deep.equal([
           'BEGIN',
-          'SELECT id, "displayName"',
+          'SELECT id, COALESCE(chosen_name,',
           'DELETE FROM overlay_viewers',
           'INSERT INTO overlay_viewers',
           'INSERT INTO overlay_viewers',
@@ -779,6 +779,53 @@ describe('OverlayStore', () => {
       await store.delete(A('driver-tag'));
 
       expect(await store.ensureKey(A('driver-tag'), 3).catch((e: unknown) => e)).to.include({ code: 'not_found' });
+    });
+  });
+
+  describe('#renameUser', () => {
+    const loaded = async () => {
+      pool.query.callsFake(
+        loadRows({
+          overlays: [overlayRow({ owner_id: 3, owner_name: 'Ana' })],
+          overlay_viewers: [{ overlay_id: 1, user_id: 4, group_name: null, user_name: 'Ben' }],
+          overlay_styles: [{ ...styleRow, owner_id: 3, owner_name: 'Ana' }],
+        }),
+      );
+      const store = create();
+      await store.load();
+      return store;
+    };
+
+    it(`should rename the owner of the overlays and styles they own ${TestTypes.UNIT}`, async () => {
+      const store = await loaded();
+
+      store.renameUser(3, 'Speedy A');
+
+      expect(store.grantsOf(A('driver-tag')).ownerName).to.equal('Speedy A');
+      expect(store.styleGrantsOf(A('team')).ownerName).to.equal('Speedy A');
+    });
+
+    it(`should rename a viewer where they view ${TestTypes.UNIT}`, async () => {
+      const store = await loaded();
+
+      store.renameUser(4, 'Benny');
+
+      expect(store.grantsOf(A('driver-tag')).viewers.users).to.deep.equal([{ id: 4, displayName: 'Benny' }]);
+    });
+
+    it(`should leave other users' names alone ${TestTypes.UNIT}`, async () => {
+      const store = await loaded();
+
+      store.renameUser(9, 'Nobody');
+
+      expect(store.grantsOf(A('driver-tag')).ownerName).to.equal('Ana');
+    });
+
+    it(`should read the chosen name over the stored one when loading ${TestTypes.EXTERNAL}`, async () => {
+      await loaded();
+
+      const sql = pool.query.getCalls().map((c) => String(c.args[0]));
+      expect(sql.filter((q) => q.includes('COALESCE(u.chosen_name, u."displayName")'))).to.have.length(4);
     });
   });
 

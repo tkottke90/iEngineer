@@ -3,6 +3,7 @@ import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import * as client from 'openid-client';
 import { desktopAuthOf } from '../config.js';
 import type { DesktopAuth } from '../types/config.js';
+import { shownNameOf } from '../dto/users.dto.js';
 
 // Every call that reaches the issuer goes through this object so tests can stub it: Sinon cannot replace ESM named
 // exports.
@@ -152,7 +153,7 @@ export function createRequireDesktopUser(
       return;
     }
 
-    res.locals.desktopUser = { id: user.id, displayName: user.displayName } satisfies DesktopUser;
+    res.locals.desktopUser = { id: user.id, displayName: shownNameOf(user) } satisfies DesktopUser;
     next();
   };
 }

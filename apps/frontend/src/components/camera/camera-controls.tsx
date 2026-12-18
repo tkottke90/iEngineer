@@ -1,11 +1,12 @@
-import type { CameraCar, CameraClientState, CameraGroup, CarState, RaceState } from '@iracing-engineer/types';
+import { isStreamUrl, type CameraCar, type CameraClientState, type CameraGroup, type CarState, type RaceState } from '@iracing-engineer/types';
 import { batch, useComputed, useSignal, type ReadonlySignal, type Signal } from '@preact/signals';
 import { Settings } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
 import { UNKNOWN } from '@/routes/race-control/driver-view.utils';
 import { gapText, STATUS_LABEL, STATUS_TONE_CLASS, statusTone } from '@/routes/race-control/spotter-view.utils';
+import type { Outcome } from '@/models/overlay-list.model';
 import { cn } from '@/utilities/cn';
-import { clientName, filterCars, isStreamUrl, quickTargets, recentChips, type CameraPrefs } from './camera.utils';
+import { clientName, filterCars, quickTargets, recentChips, type CameraPrefs, type StreamChoice } from './camera.utils';
 import { HlsPlayer } from './hls-player';
 import type { SwitchCar } from './use-camera-control';
 
@@ -300,28 +301,53 @@ export function FailureLine({ text }: { text: ReadonlySignal<string | null> }) {
   );
 }
 
-/** The optional stream: an HLS URL, kept in this browser. */
-export function Stream({ prefs, onSave }: { prefs: ReadonlySignal<CameraPrefs>; onSave: (url: string | null) => void }) {
-  const streamUrl = useComputed(() => prefs.value.streamUrl);
+/**
+ * The optional stream (Docs/Specs/preferences.md §3): an HLS URL, the account's or this browser's own. Saving goes to
+ * the account unless "Only this browser" is ticked; Remove clears the one playing.
+ */
+export function Stream({
+  stream,
+  onSave,
+}: {
+  stream: ReadonlySignal<StreamChoice>;
+  onSave: (url: string | null, browserOnly: boolean) => Promise<Outcome<unknown>>;
+}) {
   const editing = useSignal(false);
+  const busy = useSignal(false);
   const error = useSignal<string | null>(null);
-  const url = streamUrl.value;
+  const { url, source } = stream.value;
+
+  const run = async (next: string | null, browserOnly: boolean) => {
+    batch(() => {
+      busy.value = true;
+      error.value = null;
+    });
+    const outcome = await onSave(next, browserOnly);
+    batch(() => {
+      busy.value = false;
+      if (outcome.ok) editing.value = false;
+      else error.value = outcome.message;
+    });
+  };
 
   if (!editing.value && url) {
     return (
       <HlsPlayer
         url={url}
         actions={
-          <button
-            type="button"
-            aria-label="Stream settings"
-            class="flex cursor-pointer items-center gap-1 text-xs text-text-muted hover:text-text"
-            onClick={() => {
-              editing.value = true;
-            }}
-          >
-            <Settings size={14} aria-hidden="true" /> Stream
-          </button>
+          <span class="flex items-center gap-2">
+            {source === 'browser' && <span class="text-xs text-text-muted">this browser</span>}
+            <button
+              type="button"
+              aria-label="Stream settings"
+              class="flex cursor-pointer items-center gap-1 text-xs text-text-muted hover:text-text"
+              onClick={() => {
+                editing.value = true;
+              }}
+            >
+              <Settings size={14} aria-hidden="true" /> Stream
+            </button>
+          </span>
         }
       />
     );
@@ -329,9 +355,13 @@ export function Stream({ prefs, onSave }: { prefs: ReadonlySignal<CameraPrefs>; 
 
   if (!editing.value) {
     return (
-      <button type="button" class={cn(KEY, 'self-start')} onClick={() => {
-            editing.value = true;
-          }}>
+      <button
+        type="button"
+        class={cn(KEY, 'self-start')}
+        onClick={() => {
+          editing.value = true;
+        }}
+      >
         Set up a stream
       </button>
     );
@@ -343,18 +373,16 @@ export function Stream({ prefs, onSave }: { prefs: ReadonlySignal<CameraPrefs>; 
       class="flex flex-col gap-2"
       onSubmit={(e) => {
         e.preventDefault();
-        // Read the field itself: a submit can follow the last keystroke before state catches up.
-        const field = e.currentTarget.elements.namedItem('stream-url');
+        // Read the fields themselves: a submit can follow the last keystroke before state catches up.
+        const form = e.currentTarget;
+        const field = form.elements.namedItem('stream-url');
+        const only = form.elements.namedItem('browser-only');
         const value = field instanceof HTMLInputElement ? field.value.trim() : '';
         if (!isStreamUrl(value)) {
           error.value = 'Enter an http or https URL';
           return;
         }
-        batch(() => {
-          error.value = null;
-          editing.value = false;
-        });
-        onSave(value);
+        void run(value, only instanceof HTMLInputElement && only.checked);
       }}
     >
       <input
@@ -365,23 +393,24 @@ export function Stream({ prefs, onSave }: { prefs: ReadonlySignal<CameraPrefs>; 
         defaultValue={url ?? ''}
         class={INPUT}
       />
-      {error.value && <p class="m-0 text-xs text-danger-500">{error}</p>}
+      <label class="flex items-center gap-2 text-xs text-text">
+        <input type="checkbox" name="browser-only" defaultChecked={source === 'browser'} />
+        Only this browser
+      </label>
+      {error.value && (
+        <p role="alert" class="m-0 text-xs text-danger-500">
+          {error}
+        </p>
+      )}
       <p class="m-0 text-xs text-text-muted">
-        An HLS stream URL (.m3u8), kept in this browser.
+        An HLS stream URL (.m3u8), played in every browser you sign in to unless one has its own.
       </p>
       <div class="flex flex-wrap gap-2">
-        <button type="submit" class={KEY}>
+        <button type="submit" class={KEY} disabled={busy.value}>
           Save
         </button>
         {url && (
-          <button
-            type="button"
-            class={KEY}
-            onClick={() => {
-              editing.value = false;
-              onSave(null);
-            }}
-          >
+          <button type="button" class={KEY} disabled={busy.value} onClick={() => void run(null, false)}>
             Remove
           </button>
         )}
@@ -389,7 +418,10 @@ export function Stream({ prefs, onSave }: { prefs: ReadonlySignal<CameraPrefs>; 
           type="button"
           class={KEY}
           onClick={() => {
-            editing.value = false;
+            batch(() => {
+              editing.value = false;
+              error.value = null;
+            });
           }}
         >
           Cancel

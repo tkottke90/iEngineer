@@ -114,6 +114,7 @@ export async function createApp() {
           )
       });
 
+      app.clientLastSeen.start();
       app.camera
         .start()
         .catch((err: unknown) => app.logger.error('Camera service failed to start', { error: String(err) }));
@@ -135,6 +136,7 @@ export async function createApp() {
       app.logger.info('Shutting down');
 
       app.camera.stop();
+      await app.clientLastSeen.stop();
       app.clients.stop();
       app.clientCredentials.stop();
       app.sessionMembership.stop();

@@ -1,7 +1,9 @@
 import type { CameraPanelState } from '@iracing-engineer/types';
 import { batch, signal, useComputed, useSignal, type ReadonlySignal } from '@preact/signals';
 import { useCallback, useEffect, useMemo, useRef } from 'preact/hooks';
+import { attempt, type Outcome } from '@/models/overlay-list.model';
 import { useCameraSwitch } from '@/services/camera.service';
+import { accountActions, useCurrentUser } from '@/services/user.service';
 import { useStableComputed } from '@/utilities/signals';
 import {
   clientName,
@@ -11,6 +13,7 @@ import {
   pushRecent,
   readCameraPrefs,
   selectedGroup,
+  streamOf,
   writeCameraPref,
   type CameraPrefs,
 } from './camera.utils';
@@ -90,6 +93,27 @@ export function useCameraControl({ camera, active }: CameraControlInputs) {
     writeCameraPref(key, value);
   };
 
+  const user = useCurrentUser();
+  const stream = useComputed(() => streamOf(prefs.value.streamUrl, user.value?.preferences.streaming.url ?? null));
+
+  /**
+   * Saves the stream URL (Docs/Specs/preferences.md §3): for this browser only, or for the account, which also drops
+   * this browser's own so the saved one plays. Null removes the URL that is playing.
+   */
+  const saveStream = async (url: string | null, browserOnly: boolean): Promise<Outcome<unknown>> => {
+    if (url === null && stream.peek().source === 'browser') {
+      save('streamUrl', null);
+      return { ok: true, value: null };
+    }
+    if (browserOnly && url !== null) {
+      save('streamUrl', url);
+      return { ok: true, value: url };
+    }
+    const outcome = await attempt(() => accountActions.setPreferences({ streaming: { url } }), 'account');
+    if (outcome.ok) save('streamUrl', null);
+    return outcome;
+  };
+
   const switchCar: SwitchCar = async (control, carNumber, toGroup = group.peek() ?? undefined) => {
     const t = target.peek();
     if (!t || toGroup === undefined) return;
@@ -131,7 +155,8 @@ export function useCameraControl({ camera, active }: CameraControlInputs) {
     failure,
     switchCar,
     pickClient: (clientId: string) => save('clientId', clientId),
-    saveStream: (url: string | null) => save('streamUrl', url),
+    stream,
+    saveStream,
   };
 }
 

@@ -16,18 +16,23 @@ export function accountLabel(id: string, name: string | null): string {
 }
 
 /**
- * The user menu's iRacing row (Docs/Specs/iracing-account-link.md §5): the linked account with Unlink, the hint for
- * linking one, and a pending sighting to link or dismiss. Unlink only asks: its confirmation is a modal, which would
- * close the menu it sits in, so the menu renders it.
+ * The iRacing account (Docs/Specs/iracing-account-link.md §5): the linked account, the hint for linking one, and a
+ * pending sighting to link or dismiss. With `onUnlink` (the Preferences page) the linked account has a button that
+ * asks to clear it, and the page renders the confirmation; without it (the user menu) it links to Preferences.
  */
 export function IracingAccount({
   user,
   actions,
   onUnlink,
+  unlinkLabel = 'Unlink',
+  titled = true,
 }: {
   user: User;
   actions: IracingAccountActions;
-  onUnlink: () => void;
+  onUnlink?: () => void;
+  unlinkLabel?: string;
+  /** Its own "iRacing account" label; off where a panel already names it. */
+  titled?: boolean;
 }) {
   const busy = useSignal(false);
   const error = useSignal<string | null>(null);
@@ -47,13 +52,19 @@ export function IracingAccount({
 
   return (
     <div class="mt-2 flex flex-col gap-2 text-sm">
-      <span class={LABEL}>iRacing account</span>
+      {titled && <span class={LABEL}>iRacing account</span>}
       {user.iracingId ? (
         <span class="flex items-center justify-between gap-3">
           <span class="truncate">{accountLabel(user.iracingId, user.iracingName)}</span>
-          <button type="button" class={KEY} onClick={onUnlink}>
-            Unlink
-          </button>
+          {onUnlink ? (
+            <button type="button" class={KEY} onClick={onUnlink}>
+              {unlinkLabel}
+            </button>
+          ) : (
+            <a href="/preferences/general" class="shrink-0 text-xs text-text-muted underline hover:text-text">
+              Manage in Preferences
+            </a>
+          )}
         </span>
       ) : (
         !pending && (

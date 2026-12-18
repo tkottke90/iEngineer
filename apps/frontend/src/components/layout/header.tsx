@@ -2,12 +2,13 @@ import { useLocation } from 'preact-iso';
 import { connectionState, dashboardStatuses } from '@/dashboard/status';
 import { useDashboard } from '@/services/race-control.service';
 import { useStableComputed } from '@/utilities/signals';
-import { isCurrent, navItems } from '@/sections';
+import { isCurrent, useVisibleNavItems } from '@/sections';
 import { StatusSummary, StatusTag, StatusTags } from './status-tags';
 import { UserMenu } from './user-menu';
 
 export function Header() {
   const { path } = useLocation();
+  const navItems = useVisibleNavItems();
 
   return (
     <header class="flex shrink-0 items-center gap-4 border-b-3 border-border bg-linear-to-b from-surface-raised to-surface px-4 py-2 md:gap-6 md:px-5">

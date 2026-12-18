@@ -49,6 +49,8 @@ export function RaceControl() {
   modelRef.current ??= new RaceControlView(urlView ?? 'driver', false);
   const model = modelRef.current;
   const hasUser = useComputed(() => user.value !== null);
+  // Streaming off (Docs/Specs/preferences.md §3) takes the camera drawer away; with no user yet it shows.
+  const streaming = user.value?.preferences.streaming.enabled !== false;
   const canAuto = useComputed(() => Boolean(user.value?.iracingId));
   const cameraOpen = useSignal(false);
   const cameraButton = useRef<HTMLButtonElement>(null);
@@ -149,6 +151,7 @@ export function RaceControl() {
               <ChartLine size={16} aria-hidden="true" />
               Insights
             </button>
+            {streaming && (
             <button
               ref={cameraButton}
               type="button"
@@ -164,6 +167,7 @@ export function RaceControl() {
               <Video size={16} aria-hidden="true" />
               Camera
             </button>
+            )}
           </>
         )}
         <LiveTag dashboard={dashboard} />
@@ -179,12 +183,14 @@ export function RaceControl() {
       ) : (
         <SpotterView race={race} dashboard={dashboard} />
       )}
-      <CameraDrawer
-        open={cameraOpen.value && view === 'spotter'}
-        onClose={closeCamera}
-        race={raceData}
-        camera={camera}
-      />
+      {streaming && (
+        <CameraDrawer
+          open={cameraOpen.value && view === 'spotter'}
+          onClose={closeCamera}
+          race={raceData}
+          camera={camera}
+        />
+      )}
       <InsightsDrawer
         open={insightsOpen.value && view === 'spotter'}
         onClose={closeInsights}

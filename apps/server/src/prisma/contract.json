@@ -792,6 +792,16 @@
                   "kind": "scalar"
                 }
               },
+              "lastSeenAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
               "redisPasswordHash": {
                 "nullable": true,
                 "type": {
@@ -839,6 +849,9 @@
               "fields": {
                 "clientId": {
                   "column": "client_id"
+                },
+                "lastSeenAt": {
+                  "column": "last_seen_at"
                 },
                 "redisPasswordHash": {
                   "column": "redis_password_hash"
@@ -3116,6 +3129,13 @@
           },
           "Users": {
             "fields": {
+              "chosenName": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "createdAt": {
                 "nullable": false,
                 "type": {
@@ -3182,6 +3202,13 @@
                 "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "preferences": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/jsonb@1",
                   "kind": "scalar"
                 }
               },
@@ -3334,6 +3361,9 @@
             },
             "storage": {
               "fields": {
+                "chosenName": {
+                  "column": "chosen_name"
+                },
                 "createdAt": {
                   "column": "created_at"
                 },
@@ -3360,6 +3390,9 @@
                 },
                 "iracing_id": {
                   "column": "iracing_id"
+                },
+                "preferences": {
+                  "column": "preferences"
                 },
                 "publicId": {
                   "column": "public_id"
@@ -3834,6 +3867,14 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
+                },
+                "last_seen_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 6
+                  }
                 },
                 "redis_password_hash": {
                   "codecId": "pg/text@1",
@@ -5738,6 +5779,11 @@
                 }
               ],
               "columns": {
+                "chosen_name": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "created_at": {
                   "codecId": "pg/timestamptz-date@1",
                   "dataType": "pg/timestamptz",
@@ -5805,6 +5851,15 @@
                   "dataType": "pg/text",
                   "nullable": true
                 },
+                "preferences": {
+                  "codecId": "pg/jsonb@1",
+                  "dataType": "pg/jsonb",
+                  "default": {
+                    "kind": "literal",
+                    "value": {}
+                  },
+                  "nullable": false
+                },
                 "public_id": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -5859,7 +5914,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "e4ceda377b6965a03204660c12cadef4b4db7183b9e4fe0f25cd45561294758d"
+    "storageHash": "a627d08f2c5a3649d511d7c87dafcd3c665b6ff91a321459a8a813895fa8521e"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

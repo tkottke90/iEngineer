@@ -71,6 +71,13 @@ Every registration creates or replaces the Redis user `client-<clientId>` with a
 
 Same authorization and id rule. It removes the registration if the caller owns it and answers **204** either way. When it removed one, it also deletes the Redis user `client-<clientId>`, and Redis closes that client's connections. The client calls it at sign-out, before revoking its refresh token at the provider.
 
+## The user's clients on the web
+
+The web app's signed-in routes (`Docs/Specs/preferences.md` §1) list and remove the caller's clients with the session cookie, not the desktop token:
+
+- `GET /api/v1/users/me/clients` answers `{ clients: [{ clientId, registeredAt, lastSeenAt, connected }] }`, newest registration first. `connected` is whether the client's camera presence is current; `lastSeenAt` is when the server last saw it (written at most once a minute), or null.
+- `DELETE /api/v1/users/me/clients/:clientId` (a UUID, else **400**) removes the registration and deletes the Redis user `client-<clientId>`, as the desktop route does. It answers **204**, or **404** when the caller does not own the client. The app on that PC loses its connection and must sign in again.
+
 ## What a registration does
 
 While a registered client publishes live session events (`iracing:events:session`), the server links their `player_user_id` to the client's user as the user's iRacing account (`Docs/Specs/iracing-account-link.md` §4). The events themselves are unchanged.

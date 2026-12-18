@@ -20,6 +20,10 @@ vi.mock('@/services/race-control.service', () => ({
   useDashboard: () => feeds.dashboard,
 }));
 vi.mock('@/services/camera.service', () => ({ useCameraSwitch: () => feeds.cam }));
+vi.mock('@/services/user.service', async () => {
+  const { signal } = await import('@preact/signals');
+  return { useCurrentUser: () => signal(null), accountActions: { setPreferences: vi.fn() } };
+});
 vi.mock('@/components/layout/app-layout', () => ({
   AppLayout: ({ subHeader, children }: { subHeader?: ComponentChildren; children?: ComponentChildren }) => (
     <div>

@@ -208,6 +208,14 @@ export class SessionMembership {
     }
   }
 
+  /**
+   * A user cleared their iRacing account (Docs/Specs/preferences.md §1): new sessions with it stop binding them, and
+   * the sessions it already bound, a live one included, stay theirs.
+   */
+  forgetIracing(userId: number, before: string | null): void {
+    if (before && this.#index.get(before) === userId) this.#index.delete(before);
+  }
+
   /** Tells every server that a user joined or left a session (`LiveViewers` re-checks their sockets). */
   private async publishChanged(sessionKey: string, userId: number): Promise<void> {
     await this.deps.redis.publish(

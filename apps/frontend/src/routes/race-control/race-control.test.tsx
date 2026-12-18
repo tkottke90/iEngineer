@@ -1,3 +1,5 @@
+import type { Signal } from '@preact/signals';
+import { User } from '@/models/user.model';
 import type { ComponentChildren } from 'preact';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
@@ -22,9 +24,11 @@ vi.mock('@/services/race-control.service', async () => {
   const loading = { data: null, status: 'loading', error: null, receivedAt: null };
   return { useDashboard: () => signal(loading), useRaceState: () => signal(loading) };
 });
+const current = vi.hoisted(() => ({ user: null as unknown as Signal<User | null> }));
 vi.mock('@/services/user.service', async () => {
   const { signal } = await import('@preact/signals');
-  return { useCurrentUser: () => signal(null) };
+  current.user = signal<User | null>(null);
+  return { useCurrentUser: () => current.user };
 });
 vi.mock('./driver-view', () => ({ DriverView: () => <p>driver view</p> }));
 vi.mock('./spotter-view', () => ({ SpotterView: () => <p>spotter view</p> }));
@@ -55,6 +59,7 @@ describe('RaceControl camera button', () => {
   beforeEach(() => {
     document.body.appendChild(host);
     loc.query = { view: 'spotter' };
+    current.user.value = null;
   });
 
   afterEach(() => {
@@ -76,6 +81,21 @@ describe('RaceControl camera button', () => {
     render(null, host);
     act(() => render(<RaceControl />, host));
     expect(cameraButton()).toBeUndefined();
+  });
+
+  it('has no Camera button or drawer when the user turned streaming off', () => {
+    current.user.value = new User({ sub: 's', displayName: 'Jane', email: null, preferences: { streaming: { enabled: false } } });
+    act(() => render(<RaceControl />, host));
+
+    expect(cameraButton()).toBeUndefined();
+    expect(drawer()).toBeNull();
+  });
+
+  it('keeps the Camera button when the user has streaming on', () => {
+    current.user.value = new User({ sub: 's', displayName: 'Jane', email: null, preferences: { streaming: { enabled: true } } });
+    act(() => render(<RaceControl />, host));
+
+    expect(cameraButton()).toBeDefined();
   });
 
   it('opens and closes the drawer, marking the button expanded', () => {

@@ -438,6 +438,8 @@ model Clients {
   // SHA-256 (hex) of the client's current Redis password (Docs/Specs/client-redis-credentials.md); the server keeps
   // only this, and rebuilds the client's Redis user from it after Redis restarts.
   redisPasswordHash String?           @map("redis_password_hash")
+  // The last time the client's camera presence was seen (Docs/Specs/preferences.md §1); null is never.
+  lastSeenAt   DateTime(precision: 6)? @map("last_seen_at")
   user         Users                  @relation(fields: [userId], references: [id], onDelete: Cascade, map: "clients_user_id_fkey")
 
   @@index([userId], map: "clients_user_id_idx")
@@ -459,6 +461,10 @@ model Users {
   publicId    String                 @unique @map("public_id")
   // The OIDC groups at the last sign-in, for checking OBS URLs, which carry no token.
   groups      String[]               @default([])
+  // The name the user picked (Docs/Specs/preferences.md §1); null is "use my sign-in name".
+  chosenName  String?                @map("chosen_name")
+  // Only the preferences the user changed; read against the defaults in packages/types/src/preferences.ts.
+  preferences Json(storage: jsonb)   @default(json`{}`)
 
   overlays            Overlays[]
   overlayStyles       OverlayStyles[]

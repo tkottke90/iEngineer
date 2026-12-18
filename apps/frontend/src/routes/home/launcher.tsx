@@ -1,6 +1,7 @@
-import { sections } from '@/sections';
+import { useVisibleSections } from '@/sections';
 
 export function Launcher() {
+  const sections = useVisibleSections();
   return (
     <section aria-labelledby="launcher-title">
       <h2 id="launcher-title" class="sr-only">

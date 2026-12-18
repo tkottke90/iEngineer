@@ -123,7 +123,13 @@ A port of the hub's overlays (`Docs/Specs/server-overlays-serving.md`, `server-o
 
 - A DAO extends `BaseDao<Collection>` (`src/entities/base-dao.ts`: CRUD by numeric `id`), implements the `collection` getter, and is registered in `DaoList` (`src/dao/index.ts`) so it is reachable as `app.dao.<name>`. Derive row types with `RowOf<>` / `CreateOf<>` / `UpdateOf<>` so they track the contract.
 - DTOs (`src/dto/`) are a zod schema plus a mapper from the row to the API shape.
-- Users: the OIDC claims are the source of truth for identity and are never stored. The `users` row holds only what the app owns (`sub`, a fallback `displayName`, `iracing_id`); `toUserDTO` joins it with the current claims.
+- Users: the OIDC claims are the source of truth for identity and are never stored. The `users` row holds only what the app owns (`sub`, a fallback `displayName`, `chosen_name`, `preferences`, `iracing_id`); `toUserDTO` joins it with the current claims.
+- **Names and preferences** (`Docs/Specs/preferences.md`).
+  - **The shown name** is `chosen_name`, else the sign-in name (`signInName` on the DTO).
+  - **Other users' names** (the sharing list, overlay and style owners and viewers) read `chosen_name`, else the stored `displayName`: `shownNameOf`, and `COALESCE(chosen_name, "displayName")` in the overlay store's SQL. `PATCH /me` calls `app.overlays.renameUser` so the store's cache follows.
+  - **A preference** is a key in `packages/types/src/preferences.ts` (type, default, `resolvePreferences`) and in `PreferencesPatchSchema` (`src/utils/preferences.utils.ts`), never a column. `users.preferences` stores only what the user changed; `updatePreferences` merges a patch under a row lock, and `null` resets a key.
+  - **A handler's answer** has no claims to hand, so `answer()` in `handlers/users.ts` rebuilds the account fields with `accountFieldsOf(row, req.user.signInName)`.
+- **Clients' last-seen time.** `CameraService` reports each presence poll's clients (`onSeen`), and `ClientLastSeen` (`app.clientLastSeen`) writes `clients.last_seen_at` at most once a minute, off the poll's path, keeping sightings when PostgreSQL fails.
 
 ## Auth
 
@@ -141,7 +147,7 @@ A port of the hub's overlays (`Docs/Specs/server-overlays-serving.md`, `server-o
     - It is fed by `SessionRouter` (every client's session event, with its context's base), each pipeline's session start and end, and occupancy records.
     - `liveViewOf(userId)` is a user's live view: the oldest live session they are bound to, with their car. Live feeds, REST reads, the Data Explorer, metrics, fuel settings and overlays all start from it; `clientsIn(sessionKey, carIdx)` targets camera commands.
     - Each new binding is a `user_session` record on the persistence queue. Nothing in it touches PostgreSQL or throws.
-  - **Account changes.** Linking, taking or unlinking an iRacing account backfills, moves or drops its `iracing_id` rows in the same `UserDao` transaction. `onIracingChange` then updates the live hash.
+  - **Account changes.** Linking or taking an iRacing account backfills or moves its `iracing_id` rows in the same `UserDao` transaction, and `onIracingChange` then updates the live hash. Clearing one keeps its rows: the route calls `forgetIracing`, which only stops new bindings, so a live session stays the user's.
   - **`LiveViewers`** (`src/entities/live-viewers.ts`, `app.liveViewers`, `Docs/Specs/live-views.md`) gives each live socket a view: the viewer's live session (`liveViewOf`) and their car (a member's from the hash; an admin's `live:select` pick within their own session, else their car, else the player car), or none (parked: `system:error:not_bound`, still subscribed).
     - Sockets sit in rooms named after their view (`roomOf` in `src/utils/live-view.utils.ts`). The server moves them, with `live:scope` and `<feed>:reset`, on `<keyPrefix>:session-members:changed` (joins and removals), on a context's transitions (5 s grace), on contexts opening and closing, and on `onFieldClientChange`.
     - `raceView`/`dashboardView`/`eventVisible` cut a view: a car with analysis has car data (hero fuel and inputs, pit window, strategy, its `hero:*` events); any other car is field data. `/strategy`, `/fuel-model` and `/tire-model` answer only a view of an analysed car (`requireAnalysedView`).

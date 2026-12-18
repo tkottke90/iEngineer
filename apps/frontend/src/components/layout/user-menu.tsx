@@ -1,8 +1,5 @@
-import { useSignal } from '@preact/signals';
 import { ChevronDown, LogOut, Settings } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
-import { ConfirmDialog } from '@/components/dialog';
-import { attempt } from '@/models/overlay-list.model';
 import { iracingActions, LOGOUT_URL, refreshCurrentUser, useCurrentUser } from '@/services/user.service';
 import { IracingAccount } from './iracing-account';
 
@@ -18,7 +15,6 @@ const ITEM =
 export function UserMenu() {
   const user = useCurrentUser().value;
   const menu = useRef<HTMLDivElement>(null);
-  const unlinking = useSignal(false);
   const attention = Boolean(user?.iracingPending);
   // Choosing Preferences while already on it would leave the menu open.
   const close = () => menu.current?.hidePopover();
@@ -62,7 +58,7 @@ export function UserMenu() {
           <div class="mb-2 border-b border-border-lo px-3 pb-3">
             <p class="m-0 font-semibold">{user.displayName}</p>
             {user.email && <p class="m-0 truncate text-sm text-text-muted">{user.email}</p>}
-            <IracingAccount user={user} actions={iracingActions} onUnlink={() => (unlinking.value = true)} />
+            <IracingAccount user={user} actions={iracingActions} />
           </div>
         )}
         <ul aria-label="Account">
@@ -80,21 +76,6 @@ export function UserMenu() {
           </li>
         </ul>
       </div>
-      {unlinking.value && user?.iracingId && (
-        <ConfirmDialog
-          title="Unlink your iRacing account?"
-          confirmLabel="Unlink"
-          pendingLabel="Unlinking…"
-          onClose={() => (unlinking.value = false)}
-          onConfirm={async () => {
-            const outcome = await attempt(iracingActions.unlink, 'account');
-            if (outcome.ok) unlinking.value = false;
-            return outcome;
-          }}
-        >
-          Race control's auto view stops following your car. Join an iRacing session from the desktop app to link it again.
-        </ConfirmDialog>
-      )}
     </div>
   );
 }

@@ -11,7 +11,6 @@ import { describe, expect, it } from 'vitest';
 import {
   clientName,
   filterCars,
-  isStreamUrl,
   nowShowing,
   outcomeLine,
   pickClient,
@@ -237,16 +236,6 @@ describe('outcomeLine', () => {
     [{ kind: 'not_connected' as const }, 'Not connected to the server'],
   ])('words a failure: %#', (r, text) => {
     expect(line(r)).toBe(text);
-  });
-});
-
-describe('isStreamUrl', () => {
-  it.each(['https://player.twitch.tv/?channel=me&parent=hub.lan', 'http://192.168.1.20:8889/race'])('accepts %s', (url) => {
-    expect(isStreamUrl(url)).toBe(true);
-  });
-
-  it.each(['', 'not a url', 'rtmp://hub/live', 'javascript:alert(1)', 'file:///etc/passwd'])('refuses %j', (url) => {
-    expect(isStreamUrl(url)).toBe(false);
   });
 });
 

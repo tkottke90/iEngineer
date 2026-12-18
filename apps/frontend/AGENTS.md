@@ -53,6 +53,16 @@ The hub has Preact 10 at the repo root. Signals hook Preact's internals, so they
   - Queries carry `relativeTo: scope.carIdx`, so the relative picks follow the car picker; a saved metric runs with `cars: ['player']`. The chart names `player` "Followed car" (`pickLabels`).
   - One drawer at a time with the Camera drawer, Spotter view only; both close on leaving it. `LivePill` is shared from `routes/data-explorer/live-pill.tsx`.
 
+## Preferences
+
+`/preferences` (`src/routes/preferences/`, `Docs/Specs/preferences.md`): General and Streaming tabs under `PreferencesLayout`, reached from the user menu only.
+
+- **Account changes go through the shared user.** `accountActions.rename` and `.setPreferences` (`services/user.service.ts`) answer the updated user and replace the one `useCurrentUser()` gives, so the header, the menus and the drawer follow at once. `User.preferences` is always complete (`resolvePreferences`); `signInName` is the name behind a chosen one.
+- **Streaming off** (`preferences.streaming.enabled === false`) hides; it never blocks. The launcher, the header and the tab bar read `useVisibleSections()` / `useVisibleNavItems()` (`sections.ts`), and Race Control drops the Camera toggle and drawer. `/stream-control/*` still opens; `app.tsx` keeps the static `sections`.
+- **The stream URL** the players use is this browser's own (`iengineer.camera.stream-url`), else the account's: `streamOf` in `camera.utils.ts`, exposed as `stream` by `useCameraControl`. `saveStream(url, browserOnly)` writes the account (and drops the browser's own) unless browser-only; Remove clears the one playing.
+- **The clients list** reloads every 10 s only while the tab is visible (`ClientsList`, `doc` injectable for tests).
+- A component that reads the user (`useCurrentUser`) needs `user.service` mocked in its tests, or it fetches `/api/v1/auth/me`.
+
 ## Render tests
 
 Count renders with `countRenders` (`src/testing/render-count.ts`). DOM identity proves nothing: Preact reuses elements when a component re-renders.

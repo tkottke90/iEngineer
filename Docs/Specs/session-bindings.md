@@ -107,8 +107,10 @@ If Redis is unreachable it is true for admins only, which fails closed.
 | --- | --- |
 | `noteIracing` → `linked` | backfill U for X |
 | `acceptIracing` | delete U's `iracing_id` rows; if X was taken, delete the previous owner's `iracing_id` rows; backfill U for X |
-| `unlinkIracing` | delete U's `iracing_id` rows |
+| `unlinkIracing` | none: the sessions stay U's (`Docs/Specs/preferences.md` §1) |
 | name refresh, pending, dismiss | none |
+
+**Unlinking keeps the sessions.** Clearing an account stops new bindings only: `SessionMembership.forgetIracing` drops it from the index and leaves the live members alone, so a live session bound through it stays U's. If another user later links the same account, its backfill binds those sessions to them too, and both see them. Linking it again to U adds only the sessions found since (`ON CONFLICT DO NOTHING`). Accepting a different account still replaces the old one's rows.
 
 **The backfill:**
 

@@ -227,22 +227,22 @@ export class OverlayStore {
   async load(): Promise<void> {
     const [styles, styleFiles, styleViewers, overlays, files, viewers, users, keys] = await Promise.all([
       this.pool.query(
-        'SELECT s.*, u."displayName" AS owner_name FROM overlay_styles s LEFT JOIN users u ON u.id = s.owner_id',
+        'SELECT s.*, COALESCE(u.chosen_name, u."displayName") AS owner_name FROM overlay_styles s LEFT JOIN users u ON u.id = s.owner_id',
       ),
       this.pool.query('SELECT * FROM overlay_style_files'),
       this.pool.query(
-        `SELECT v.style_id, v.user_id, v.group_name, u."displayName" AS user_name
+        `SELECT v.style_id, v.user_id, v.group_name, COALESCE(u.chosen_name, u."displayName") AS user_name
            FROM overlay_style_viewers v LEFT JOIN users u ON u.id = v.user_id ORDER BY v.id`,
       ),
       this.pool.query(
-        'SELECT o.*, u."displayName" AS owner_name FROM overlays o LEFT JOIN users u ON u.id = o.owner_id',
+        'SELECT o.*, COALESCE(u.chosen_name, u."displayName") AS owner_name FROM overlays o LEFT JOIN users u ON u.id = o.owner_id',
       ),
       this.pool.query('SELECT * FROM overlay_files'),
       this.pool.query(
-        `SELECT v.overlay_id, v.user_id, v.group_name, u."displayName" AS user_name
+        `SELECT v.overlay_id, v.user_id, v.group_name, COALESCE(u.chosen_name, u."displayName") AS user_name
            FROM overlay_viewers v LEFT JOIN users u ON u.id = v.user_id ORDER BY v.id`,
       ),
-      this.pool.query('SELECT id, "displayName", public_id, groups FROM users'),
+      this.pool.query('SELECT id, COALESCE(chosen_name, "displayName") AS "displayName", public_id, groups FROM users'),
       this.pool.query('SELECT overlay_id, user_id, key FROM overlay_keys'),
     ]);
     const stylesById = new Map<number, StyleBundle>();
@@ -350,6 +350,19 @@ export class OverlayStore {
     this.users.set(user.id, { ...user, groups: [...user.groups] });
   }
 
+  /**
+   * A user's shown name changed (Docs/Specs/preferences.md §1): the cached owner and viewer names follow, so sharing
+   * dialogs and owner labels show it without a reload. The database already holds it.
+   */
+  renameUser(userId: number, name: string): void {
+    const known = this.users.get(userId);
+    if (known) this.users.set(userId, { ...known, displayName: name });
+    for (const item of [...this.overlaysById.values(), ...this.stylesById.values()]) {
+      if (item.grants.ownerId === userId) item.grants.ownerName = name;
+      for (const viewer of item.grants.viewers.users) if (viewer.id === userId) viewer.displayName = name;
+    }
+  }
+
   /** A user as access sees them, by id and groups snapshot; undefined for a user the store does not know. */
   callerOf(userId: number): Caller | undefined {
     const user = this.users.get(userId);
@@ -440,7 +453,7 @@ export class OverlayStore {
     const groups = [...new Set(set.groups)];
     const users = await tx(this.pool, async (c) => {
       const found = userIds.length
-        ? (await c.query('SELECT id, "displayName" FROM users WHERE id = ANY($1::int[])', [userIds])).rows
+        ? (await c.query('SELECT id, COALESCE(chosen_name, "displayName") AS "displayName" FROM users WHERE id = ANY($1::int[])', [userIds])).rows
         : [];
       const names = new Map(found.map((r) => [Number(r.id), String(r.displayName)]));
       const missing = userIds.filter((id) => !names.has(id));

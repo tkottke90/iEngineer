@@ -51,6 +51,34 @@ describe('IracingAccount', () => {
     expect(onUnlink).toHaveBeenCalledOnce();
   });
 
+  it('names the unlink button as the page asks', () => {
+    act(() =>
+      render(
+        <IracingAccount
+          user={new User({ ...base, iracingId: '1000' })}
+          actions={actions}
+          onUnlink={onUnlink}
+          unlinkLabel="Clear"
+        />,
+        host,
+      ),
+    );
+    act(() => button('Clear')!.click());
+    expect(onUnlink).toHaveBeenCalledOnce();
+  });
+
+  it('leaves out its own label where a panel names it', () => {
+    act(() => render(<IracingAccount user={new User(base)} actions={actions} titled={false} />, host));
+    expect(host.textContent).not.toContain('iRacing account');
+  });
+
+  it('links to Preferences instead of unlinking when it is not given onUnlink', () => {
+    act(() => render(<IracingAccount user={new User({ ...base, iracingId: '1000' })} actions={actions} />, host));
+    const manage = [...host.querySelectorAll('a')].find((a) => a.textContent === 'Manage in Preferences');
+    expect(manage?.getAttribute('href')).toBe('/preferences/general');
+    expect(button('Unlink')).toBeUndefined();
+  });
+
   it('explains how to link an account when none is linked', () => {
     mount(new User(base));
     expect(host.textContent).toContain(
