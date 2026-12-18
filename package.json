@@ -6,11 +6,12 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build -w packages/types && npm run build -w packages/ui && npm run build -w apps/hub-server -w apps/tauri-client",
+    "build": "npm run build:packages && npm run build -w apps/hub-server -w apps/server -w apps/frontend -w apps/tauri-client",
     "build:packages": "npm run build -w packages",
     "dev:hub": "npm run dev -w apps/hub-server",
     "dev:tauri": "npm run tauri dev -w apps/tauri-client",
     "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run build:packages && npm run test --workspaces --if-present",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
