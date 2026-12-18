@@ -1,4 +1,5 @@
 import type {
+  ExploreLapFlag,
   ExploreCut,
   ExploreDimension,
   ExploreGroupValue,
@@ -140,7 +141,11 @@ export function shapeResult(
     }
     // A lap-distance point's x is its bucket's number; its bucket is `xw` tenths of a lap wide.
     const x = r.xw == null ? Number(r.x) : (Number(r.x) * Number(r.xw)) / 10;
-    series[series.length - 1].points.push({ x, y: num(r.y) });
+    const flags: ExploreLapFlag[] = [];
+    if (r.fi === true) flags.push('in_lap');
+    if (r.fo === true) flags.push('out_lap');
+    if (r.fv === true) flags.push('invalid');
+    series[series.length - 1].points.push(flags.length > 0 ? { x, y: num(r.y), flags } : { x, y: num(r.y) });
   }
   const totalLines = num(rows[0]?.groups) ?? 0;
   const cut: ExploreCut = {};

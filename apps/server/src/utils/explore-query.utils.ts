@@ -28,6 +28,17 @@ export function dimensionsOf(query: ExploreQuery, sessionCount: number): Explore
   return sessionCount > 1 && !query.groupBy.includes('session') ? [...query.groupBy, 'session'] : [...query.groupBy];
 }
 
+/**
+ * Whether a series' points are single laps of one car, so each can say it was an in or out lap or invalid (Docs/Specs/
+ * live-session-charts.md §1): laps along the lap or the lap in the stint, a line per car, driver or stint (or one picked
+ * car), and no rolling window or running total that mixes laps.
+ */
+export function flagsApply(query: ExploreQuery): boolean {
+  if (query.source !== 'laps' || (query.axis !== 'lap' && query.axis !== 'lapInStint')) return false;
+  if (query.rolling || query.cumulative) return false;
+  return query.groupBy.some((d) => d === 'car' || d === 'driver' || d === 'stint') || query.filter.cars?.length === 1;
+}
+
 export function shapeOf(query: Pick<ExploreQuery, 'axis'>, dimensions: readonly ExploreDimension[]): ExploreShape {
   if (query.axis) return 'series';
   return dimensions.length > 0 ? 'rows' : 'value';
@@ -84,6 +95,10 @@ export function buildExploreQuery(query: ExploreQuery, scope: ExploreScope, limi
   // Lap distance: each point carries its bucket width in tenths (`xw`), for the result to turn x back into laps.
   const scale = (at: string, agg = true) =>
     query.axis === 'lapDistance' ? (agg ? `, max(${at}xw) AS xw` : ', xw') : '';
+  // Lap flags: whether any lap at the point was an in lap, an out lap or invalid.
+  const flags = flagsApply(query);
+  const flagCols = (agg: boolean) =>
+    flags ? (agg ? ', bool_or(fi) AS fi, bool_or(fo) AS fo, bool_or(fv) AS fv' : ', fi, fo, fv') : '';
   const ctes = [`base AS (${inner})`];
   if (groups.length) {
     ctes.push(`top AS (SELECT ${g}, ${agg()} AS total, count(*) OVER () AS groups
@@ -99,11 +114,11 @@ export function buildExploreQuery(query: ExploreQuery, scope: ExploreScope, limi
         JOIN base w ON ${[...(groups.length ? [by('w', 'k')] : []), `w.x BETWEEN k.x - ${n - 1} AND k.x`].join(' AND ')}
         GROUP BY ${[...keys, 'k.x'].join(', ')})`);
   } else {
-    ctes.push(`pts AS (SELECT ${[...groups, 'x'].join(', ')}, ${agg()} AS y, ${samples()} AS samples${scale('')}
+    ctes.push(`pts AS (SELECT ${[...groups, 'x'].join(', ')}, ${agg()} AS y, ${samples()} AS samples${scale('')}${flagCols(true)}
         FROM base WHERE x IS NOT NULL GROUP BY ${[...groups, 'x'].join(', ')})`);
   }
   const y = query.cumulative ? `sum(y) OVER (${partition}ORDER BY x)` : 'y';
-  ctes.push(`shaped AS (SELECT ${[...groups, 'x'].join(', ')}, ${y} AS y, samples${scale('', false)} FROM pts)`);
+  ctes.push(`shaped AS (SELECT ${[...groups, 'x'].join(', ')}, ${y} AS y, samples${scale('', false)}${flagCols(false)} FROM pts)`);
   ctes.push(`ranked AS (SELECT s.*, row_number() OVER (${partition}ORDER BY x) AS rn,
         count(*) OVER (${partition.trim()}) AS npoints FROM shaped s)`);
   const select = groups.length
@@ -184,6 +199,9 @@ function innerSelect(
     } else {
       const v = field.expr;
       cols.push(`(${v})::float8 AS s, 1 AS n, ${v} AS lo, ${v} AS hi, (${v})::float8 AS m`);
+    }
+    if (flagsApply(query)) {
+      cols.push(`('in_lap' = ANY(t.exclusions)) AS fi, ('out_lap' = ANY(t.exclusions)) AS fo, (NOT t.valid_for_pace) AS fv`);
     }
     cols.push(`${rollup ? 't.first_ts' : spec.orderBy} AS o`);
     const joins = [

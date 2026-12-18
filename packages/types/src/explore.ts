@@ -56,7 +56,26 @@ export interface ExploreQuery {
   cumulative?: boolean;
   /** Grouped queries only: the K highest (desc) or lowest (asc) groups. */
   topK?: { k: number; order: 'asc' | 'desc' };
+  /** Series of cars along `lap` or `lapDistance`: events marked on the chart (Docs/Specs/live-session-charts.md §1). */
+  markers?: ExploreMarkerKind[];
+  /** Series only: each line's level by this aggregation of the same query, drawn as a reference. */
+  reference?: { aggregation: ExploreAggregation; p?: number };
 }
+
+export const MARKER_KINDS = ['pits', 'stints', 'drivers'] as const;
+export type ExploreMarkerKind = (typeof MARKER_KINDS)[number];
+
+/** A pit stop, a stint's start or a new driver, at its place on the axis. */
+export interface ExploreMarker {
+  kind: ExploreMarkerKind;
+  sessionKey: string;
+  carIdx: number;
+  x: number;
+  label: string;
+}
+
+/** Why a lap on a line is not a clean lap: the in or out lap of a stop, or not valid for pace. */
+export type ExploreLapFlag = 'in_lap' | 'out_lap' | 'invalid';
 
 /** One group's value of a dimension: its id, and a label to show. */
 export interface ExploreGroupValue {
@@ -113,6 +132,8 @@ export interface ExploreRowsResult extends ExploreResultBase {
 export interface ExplorePoint {
   x: number;
   y: number | null;
+  /** A lap's point on a line of one car's laps, when the lap is not clean. */
+  flags?: ExploreLapFlag[];
 }
 
 export interface ExploreSeries {
@@ -121,11 +142,14 @@ export interface ExploreSeries {
   /** A car's line: its index, and the relative picks that chose it. */
   carIdx?: number;
   pick?: RelativePick[];
+  /** The line's level by the query's `reference`; null is no data. */
+  reference?: number | null;
 }
 
 export interface ExploreSeriesResult extends ExploreResultBase {
   shape: 'series';
   series: ExploreSeries[];
+  markers?: ExploreMarker[];
 }
 
 export type ExploreResult = ExploreValueResult | ExploreRowsResult | ExploreSeriesResult;

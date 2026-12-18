@@ -212,6 +212,23 @@ describe('shapeResult', () => {
     expect(r.shape === 'series' && r.series[0].points.map((p) => p.x)).to.deep.equal([2.3, 2.4]);
   });
 
+  it(`should give a lap's flags and none for a clean lap ${TestTypes.UNIT}`, () => {
+    const r = shapeResult(
+      built({ shape: 'series', dimensions: [] }),
+      [
+        { x: 4, y: 100, fi: true, fo: false, fv: true, npoints: '2', groups: 1 },
+        { x: 5, y: 92, fi: false, fo: false, fv: false, npoints: '2', groups: 1 },
+      ],
+      ['k1'],
+      LABELS,
+      LIMITS,
+    );
+    expect(r.shape === 'series' && r.series[0].points).to.deep.equal([
+      { x: 4, y: 100, flags: ['in_lap', 'invalid'] },
+      { x: 5, y: 92 },
+    ]);
+  });
+
   it(`should give no lines for an empty series ${TestTypes.UNIT}`, () => {
     expect(shapeResult(built({ shape: 'series' }), [], ['k1'], LABELS, LIMITS)).to.deep.equal({
       shape: 'series',

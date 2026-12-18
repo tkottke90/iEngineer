@@ -1,18 +1,27 @@
 import pg from 'pg';
 import type { Pool, PoolConfig } from 'pg';
 import type { NamespacedLogger } from '@tkottke90/logger';
-import type { ExploreCatalogue, ExploreLimits, ExploreQuery, ExploreResult } from '@iracing-engineer/types';
+import type {
+  ExploreCatalogue,
+  ExploreDimension,
+  ExploreGroupValue,
+  ExploreLimits,
+  ExploreQuery,
+  ExploreResult,
+  ExploreSeries,
+} from '@iracing-engineer/types';
 import type { ExploreConfig } from '../../types/config.js';
 import { MetricError } from '../../types/metrics.js';
 import { SOURCES } from '../../utils/metrics-whitelist.utils.js';
-import { buildExploreQuery } from '../../utils/explore-query.utils.js';
+import { buildExploreQuery, type ExploreScope } from '../../utils/explore-query.utils.js';
 import { catalogue } from '../../utils/explore-whitelist.utils.js';
 import type { CarRestriction } from '../../utils/metrics-query.utils.js';
 import { toMetricError } from '../metrics/errors.js';
 import { listSessions, listSessionTargets, type SessionSummary, type SessionTargets } from '../metrics/queries.js';
 import type { SessionViewer } from '../session-access.js';
 import { rolledUpSessions, sessionLabelRows, type SessionLabelRow } from './queries.js';
-import { shapeResult } from './results.js';
+import { shapeResult, type ExploreLabels } from './results.js';
+import { readMarkers } from './markers.js';
 import { UserLimiter } from './user-limiter.js';
 import { finishedStandings, type ResolvedPicks } from './picks.js';
 import type { StandingRow } from '../overlays/metrics/aliases.js';
@@ -95,15 +104,50 @@ export class ExploreService {
       dims.includes('session') ? sessionLabelRows(this.pool, sessions) : Promise.resolve([] as SessionLabelRow[]),
     ]);
 
+    const labels = { targets: new Map(targets), sessions: sessionRows };
+    const shaped = shapeResult(built, rows, sessions, labels, this.limits, picks);
+    if (shaped.shape === 'series') {
+      const scope = { sessions, cars: access, rolledUp, picks: picked };
+      if (query.reference) await this.addReference(shaped.series, query, scope, labels);
+      if (query.markers && (query.axis === 'lap' || query.axis === 'lapDistance')) {
+        shaped.markers = await readMarkers(this.pool, query.markers, carsOfLines(shaped.series, sessions, built.dimensions, picks), query.axis);
+      }
+    }
+
     const field = spec.fields[query.field];
     const carData = 'carData' in field && field.carData === true;
     return {
-      ...shapeResult(built, rows, sessions, { targets: new Map(targets), sessions: sessionRows }, this.limits, picks),
+      ...shaped,
       unresolved: picks ? [...picks.values()].flatMap((p) => p.unresolved) : [],
       carDataLimited: carData && [...access.values()].some((cars) => cars !== 'all'),
       sessions,
       ms: Date.now() - started,
     };
+  }
+
+  /**
+   * Each line's level by the query's reference (Docs/Specs/live-session-charts.md §1): the same query without its axis,
+   * grouped the same way, with the reference's aggregation. A line with no level gets null.
+   */
+  private async addReference(
+    series: ExploreSeries[],
+    query: ExploreQuery,
+    scope: ExploreScope,
+    labels: ExploreLabels,
+  ): Promise<void> {
+    const { axis: _a, rolling: _r, cumulative: _c, topK: _t, markers: _m, reference, ...rest } = query;
+    const ref: ExploreQuery = { ...rest, aggregation: reference!.aggregation };
+    if (reference!.p !== undefined) ref.p = reference!.p;
+    else delete ref.p;
+    const built = buildExploreQuery(ref, scope, this.limits);
+    const { rows } = await this.pool.query(built.text, built.values);
+    const shaped = shapeResult(built, rows, scope.sessions, labels, this.limits);
+    const key = (groups: readonly ExploreGroupValue[]) => JSON.stringify(groups.map((g) => g.id));
+    const levels =
+      shaped.shape === 'rows'
+        ? new Map(shaped.rows.map((r) => [key(r.groups), r.value]))
+        : new Map([[key([]), shaped.shape === 'value' ? shaped.value : null]]);
+    for (const line of series) line.reference = levels.get(key(line.groups)) ?? null;
   }
 
   private async guard<T>(fn: () => Promise<T>): Promise<T> {
@@ -117,4 +161,26 @@ export class ExploreService {
       throw toMetricError(err);
     }
   }
+}
+
+/**
+ * The cars a series' markers are for, in each session: the cars its picks named, else the cars of its car lines.
+ */
+export function carsOfLines(
+  series: readonly ExploreSeries[],
+  sessions: readonly string[],
+  dimensions: readonly ExploreDimension[],
+  picks?: ExplorePicks,
+): Map<string, number[]> {
+  if (picks) return new Map([...picks].filter(([, p]) => p.cars.length > 0).map(([k, p]) => [k, [...p.cars]]));
+  const sessionAt = dimensions.indexOf('session');
+  const cars = new Map<string, number[]>();
+  for (const line of series) {
+    if (line.carIdx === undefined) continue;
+    const key = sessionAt >= 0 ? (line.groups[sessionAt].id ?? sessions[0]) : sessions[0];
+    const list = cars.get(key) ?? [];
+    if (!list.includes(line.carIdx)) list.push(line.carIdx);
+    cars.set(key, list);
+  }
+  return cars;
 }

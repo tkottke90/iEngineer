@@ -189,6 +189,31 @@ describe('validateExploreQuery', () => {
       ).to.have.property('filter.cars');
     });
 
+    it(`should accept markers on a car's lines along the lap or lap distance ${TestTypes.UNIT}`, () => {
+      const r = validateExploreQuery({ ...base, axis: 'lap', groupBy: ['car'], markers: ['drivers', 'pits'] }, LIMITS);
+      expect(r.ok && r.query.markers).to.deep.equal(['pits', 'drivers']);
+      expect(validateExploreQuery({ ...base, axis: 'lap', filter: { cars: ['player'] }, markers: ['stints'] }, LIMITS).ok).to.equal(true);
+    });
+
+    it(`should reject markers off those axes, without car lines, or of an unknown kind ${TestTypes.UNIT}`, () => {
+      expect(errorsOf({ ...base, axis: 'lapInStint', groupBy: ['car'], markers: ['pits'] })).to.have.property('markers');
+      expect(errorsOf({ ...base, axis: 'lap', groupBy: ['driver'], markers: ['pits'] })).to.have.property('markers');
+      expect(errorsOf({ ...base, axis: 'lap', groupBy: ['car'], markers: ['flags'] })).to.have.property('markers');
+    });
+
+    it(`should accept a reference on a series with an aggregation the field offers ${TestTypes.UNIT}`, () => {
+      const r = validateExploreQuery({ ...base, axis: 'lap', reference: { aggregation: 'percentile', p: 0.5 } }, LIMITS);
+      expect(r.ok && r.query.reference).to.deep.equal({ aggregation: 'percentile', p: 0.5 });
+    });
+
+    it(`should reject a reference without an axis, of an unoffered aggregation, or a percentile without p ${TestTypes.UNIT}`, () => {
+      expect(errorsOf({ ...base, reference: { aggregation: 'avg' } })).to.have.property('reference');
+      expect(errorsOf({ ...base, source: 'car_samples', field: 'position', axis: 'lap', reference: { aggregation: 'sum' } })).to.have.property(
+        'reference.aggregation',
+      );
+      expect(errorsOf({ ...base, axis: 'lap', reference: { aggregation: 'percentile' } })).to.have.property('reference.p');
+    });
+
     it(`should reject rolling without an axis ${TestTypes.UNIT}`, () => {
       expect(errorsOf({ ...base, rolling: 3 })).to.have.property('rolling');
     });

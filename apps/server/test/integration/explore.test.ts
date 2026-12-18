@@ -349,8 +349,8 @@ describe('explore (PostgreSQL)', function () {
       );
 
       expect(seriesOf(result).map((l) => [l.groups[0].label, l.points])).to.have.deep.members([
-        ['Stint 1', [1, 2, 3, 4].map((x, i) => ({ x, y: [90, 92, 94, 100][i] }))],
-        ['Stint 2', [1, 2, 3].map((x, i) => ({ x, y: [96, 93, 95][i] }))],
+        ['Stint 1', [{ x: 1, y: 90 }, { x: 2, y: 92 }, { x: 3, y: 94 }, { x: 4, y: 100, flags: ['invalid'] }]],
+        ['Stint 2', [{ x: 1, y: 96, flags: ['invalid'] }, { x: 2, y: 93 }, { x: 3, y: 95 }]],
       ]);
     });
 
@@ -369,6 +369,42 @@ describe('explore (PostgreSQL)', function () {
         ['1', S2, 100.5],
       ]);
       expect(result.unresolved).to.deep.equal([]);
+    });
+
+    it(`draws each driver's average as their reference ${TestTypes.EXTERNAL}`, async () => {
+      const result = await run(
+        q({ source: 'laps', field: 'lap_time', aggregation: 'avg', groupBy: ['driver'], axis: 'lap', reference: { aggregation: 'avg' } }),
+      );
+
+      expect(Object.fromEntries(seriesOf(result).map((l) => [l.groups[0].id, l.reference]))).to.deep.equal({
+        A: 92,
+        B: 94,
+        R: 100.5,
+        S: 80.5,
+      });
+    });
+
+    it(`flags the laps that were not valid for pace on a car's line ${TestTypes.EXTERNAL}`, async () => {
+      const result = await run(
+        q({ source: 'laps', field: 'lap_time', aggregation: 'avg', groupBy: ['car'], filter: { cars: [0], validForPace: null }, axis: 'lap' }),
+      );
+
+      expect(seriesOf(result)[0].points.filter((p) => p.flags).map((p) => [p.x, p.flags])).to.deep.equal([
+        [4, ['invalid']],
+        [5, ['invalid']],
+      ]);
+    });
+
+    it(`marks the new driver at the last lap the car had completed ${TestTypes.EXTERNAL}`, async () => {
+      const result = await run(
+        q({ source: 'laps', field: 'lap_time', aggregation: 'avg', groupBy: ['car'], filter: { cars: [0] }, axis: 'lap', markers: ['drivers', 'stints'] }),
+      );
+
+      expect(result.shape === 'series' && result.markers).to.deep.equal([
+        { kind: 'stints', sessionKey: S1, carIdx: 0, x: 0, label: 'Stint 1' },
+        { kind: 'stints', sessionKey: S1, carIdx: 0, x: 4, label: 'Stint 2' },
+        { kind: 'drivers', sessionKey: S1, carIdx: 0, x: 7, label: 'Driver: Bob' },
+      ]);
     });
 
     it(`takes the first and last lap by completion time ${TestTypes.EXTERNAL}`, async () => {
@@ -561,6 +597,33 @@ describe('explore (PostgreSQL)', function () {
       expect(lines.map((l) => [l.carIdx, l.pick])).to.have.deep.members([
         [0, ['player']],
         [1, ['ahead']],
+      ]);
+    });
+
+    it(`places a pit stop by where the car was when it entered ${TestTypes.EXTERNAL}`, async () => {
+      const { rows } = await pool.query(
+        'SELECT ts FROM car_samples WHERE session_key = $1 AND car_idx = 0 ORDER BY ts OFFSET 15 LIMIT 1',
+        [S3],
+      );
+      await pool.query(
+        `INSERT INTO pit_stops (session_key, car_idx, lap, entered_at, exited_at, duration_s)
+         VALUES ($1, 0, 2, $2, $2::timestamptz + interval '30 seconds', 30.04)`,
+        [S3, new Date(rows[0].ts.getTime() + 1000)],
+      );
+      const query = q({
+        source: 'car_samples',
+        field: 'position',
+        aggregation: 'avg',
+        sessions: [S3],
+        filter: { cars: [0] },
+        axis: 'lapDistance',
+        markers: ['pits'],
+      });
+
+      const result = await run(query, new Map([[S3, 'all']]));
+
+      expect(result.shape === 'series' && result.markers).to.deep.equal([
+        { kind: 'pits', sessionKey: S3, carIdx: 0, x: 2.5, label: 'Pit · 30.0 s' },
       ]);
     });
 

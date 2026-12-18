@@ -6,7 +6,7 @@ import { assert, match, restore, stub, type SinonStub } from 'sinon';
 import { TestTypes } from '../../../test/helpers/test-types.js';
 import { ExploreConfigSchema } from '../../types/config.js';
 import { isMetricError } from '../../types/metrics.js';
-import { ExploreService, type ExploreAccess } from './explore-service.js';
+import { ExploreService, carsOfLines, type ExploreAccess } from './explore-service.js';
 
 // Contract: pg@8.23.1 `new Pool(config)`, `on('error')`, `query(text, values)` → `{ rows }`, `end()`;
 // a cancelled statement rejects with SQLSTATE 57014.
@@ -89,6 +89,33 @@ describe('ExploreService', () => {
   });
 
   describe('run', () => {
+    it(`should give each line its level by the reference, from the same query without the axis ${TestTypes.EXTERNAL}`, async () => {
+      answer('WITH base', [
+        { g0: 'a', x: 1, y: 90, npoints: 1, groups: 2 },
+        { g0: 'b', x: 1, y: 95, npoints: 1, groups: 2 },
+      ]);
+      answer('min(v) AS value', [{ g0: 'a', value: '89.5', samples: 4, total: 2 }]);
+
+      const result = await create().run(7, { ...pace, groupBy: ['driver'], axis: 'lap', reference: { aggregation: 'min' } }, ALL);
+
+      expect(result.shape === 'series' && result.series.map((l) => [l.groups[0].id, l.reference])).to.deep.equal([
+        ['a', 89.5],
+        ['b', null],
+      ]);
+    });
+
+    it(`should mark the pit stops of the lines' cars ${TestTypes.EXTERNAL}`, async () => {
+      answer('WITH base', [{ g0: 3, x: 1, y: 90, npoints: 1, groups: 1 }]);
+      answer('FROM pit_stops p', [{ session_key: 'k1', car_idx: 3, x: 12, v: 34.25 }]);
+
+      const result = await create().run(7, { ...pace, groupBy: ['car'], axis: 'lap', markers: ['pits'] }, ALL);
+
+      expect(result.shape === 'series' && result.markers).to.deep.equal([
+        { kind: 'pits', sessionKey: 'k1', carIdx: 3, x: 12, label: 'Pit · 34.3 s' },
+      ]);
+      assert.calledWith(pool.query, match((t: string) => t.includes('FROM pit_stops p')), ['k1', [3]]);
+    });
+
     it(`should run the built query and give the value with the sessions it ran over ${TestTypes.EXTERNAL}`, async () => {
       answer('avg(v)', [{ value: '90.5', samples: '3' }]);
 
@@ -205,5 +232,34 @@ describe('ExploreService', () => {
       await create().stop();
       assert.calledOnce(pool.end);
     });
+  });
+});
+
+describe('carsOfLines', () => {
+  const line = (carIdx: number | undefined, session?: string) => ({
+    groups: session ? [{ dimension: 'session' as const, id: session, label: session }] : [],
+    points: [],
+    ...(carIdx === undefined ? {} : { carIdx }),
+  });
+
+  it(`should take the cars of the car lines, per session ${TestTypes.UNIT}`, () => {
+    expect(carsOfLines([line(3, 'b'), line(5, 'a'), line(3, 'b')], ['a', 'b'], ['session'])).to.deep.equal(
+      new Map([
+        ['b', [3]],
+        ['a', [5]],
+      ]),
+    );
+  });
+
+  it(`should take the cars the picks named when the query picks cars ${TestTypes.UNIT}`, () => {
+    const picks = new Map([
+      ['a', { cars: [1, 2], byCar: new Map(), unresolved: [] }],
+      ['b', { cars: [], byCar: new Map(), unresolved: [] }],
+    ]);
+    expect(carsOfLines([line(undefined)], ['a', 'b'], [], picks)).to.deep.equal(new Map([['a', [1, 2]]]));
+  });
+
+  it(`should give no cars for lines that are no car's ${TestTypes.UNIT}`, () => {
+    expect(carsOfLines([line(undefined)], ['a'], [])).to.deep.equal(new Map());
   });
 });

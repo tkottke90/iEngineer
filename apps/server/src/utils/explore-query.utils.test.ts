@@ -296,6 +296,27 @@ describe('buildExploreQuery', () => {
     });
   });
 
+  describe('lap flags', () => {
+    const FLAGS = "('in_lap' = ANY(t.exclusions)) AS fi, ('out_lap' = ANY(t.exclusions)) AS fo, (NOT t.valid_for_pace) AS fv";
+
+    it(`should say which laps of a car's line were in, out or invalid ${TestTypes.UNIT}`, () => {
+      const { text } = build({ axis: 'lap', groupBy: ['car'] });
+      expect(text).to.include(`t.lap_time AS v, ${FLAGS}, t.completed_at AS o`);
+      expect(text).to.include('AS samples, bool_or(fi) AS fi, bool_or(fo) AS fo, bool_or(fv) AS fv FROM base');
+      expect(text).to.include('shaped AS (SELECT g0, x, y AS y, samples, fi, fo, fv FROM pts)');
+    });
+
+    it(`should flag a single picked car's laps along the lap in the stint ${TestTypes.UNIT}`, () => {
+      expect(build({ axis: 'lapInStint', groupBy: [], filter: { cars: ['player'] } }).text).to.include(FLAGS);
+    });
+
+    it(`should not flag points that mix laps ${TestTypes.UNIT}`, () => {
+      expect(build({ axis: 'lap' }).text).to.not.include('AS fi');
+      expect(build({ axis: 'lap', groupBy: ['car'], rolling: 3 }).text).to.not.include('AS fi');
+      expect(build({ axis: 'stint', groupBy: ['car'] }).text).to.not.include('AS fi');
+    });
+  });
+
   describe('car picks', () => {
     it(`should keep each session to the cars its picks named ${TestTypes.UNIT}`, () => {
       const scope: ExploreScope = { ...two, picks: new Map([['k1', [3, 1]], ['k2', [5]]]) };
