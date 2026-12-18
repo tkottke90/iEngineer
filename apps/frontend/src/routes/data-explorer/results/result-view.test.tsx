@@ -134,6 +134,8 @@ describe('ResultView', () => {
     expect(host.querySelector('section p:last-child')?.textContent).toBe(
       'Top 10 of 14 linesCar data shown for your cars only12 ms',
     );
+    const link = [...host.querySelectorAll('section p:last-child a')].find((a) => a.textContent === 'Car data shown for your cars only');
+    expect(link?.getAttribute('href')).toBe('/data-explorer/reference#concept-car-data');
   });
 });
 

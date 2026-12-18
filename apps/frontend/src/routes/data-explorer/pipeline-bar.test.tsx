@@ -196,6 +196,60 @@ describe('PipelineBar', () => {
     expect(onView).toHaveBeenCalledWith('bars');
   });
 
+  describe('hints', () => {
+    const hints = () => [...panel()!.querySelectorAll('p')].map((p) => p.textContent);
+    const ref = (label: string) => panel()!.querySelector<HTMLAnchorElement>(`a[aria-label="${label}"]`)?.getAttribute('href');
+
+    it("describes the source and the field, with the field's unit and a link to its entry", () => {
+      mount();
+      click(chip('from'));
+      expect(hints()).toEqual(['One row per car per completed lap, with the driver who drove it.', 's · How long the lap took. More ↗']);
+      const more = [...panel()!.querySelectorAll('a')].find((a) => a.textContent === 'More ↗')!;
+      expect(more.getAttribute('href')).toBe('/data-explorer/reference#field-laps-lap_time');
+    });
+
+    it('marks a car-data field', () => {
+      mount({ ...DEFAULT_QUERY, field: 'fuel_used' });
+      click(chip('from'));
+      expect(hints()[1]).toBe('L · Fuel burned over the lap. · car data More ↗');
+    });
+
+    it('links valid laps, relative picks and the last stint to their concepts', () => {
+      mount({ ...DEFAULT_QUERY, window: { kind: 'lastStint' } });
+      click(chip('where'));
+      expect(ref('Valid laps')).toBe('/data-explorer/reference#concept-valid-laps');
+      expect(ref('Relative picks')).toBe('/data-explorer/reference#concept-picks');
+      expect(ref('Stints')).toBe('/data-explorer/reference#concept-stints');
+    });
+
+    it('describes the chosen aggregation and the options set', () => {
+      mount({ ...DEFAULT_QUERY, axis: 'lap', rolling: 3 });
+      click(chip('aggregate'));
+      expect(hints()).toEqual([
+        'The mean of the values.',
+        'Each point aggregates the last N steps of the axis, smoothing the line.',
+      ]);
+    });
+
+    it('describes the chosen axis, and links lap distance to its concept', () => {
+      mount({ ...DEFAULT_QUERY, source: 'car_samples', field: 'gap_ahead', filter: {}, axis: 'lapDistance' });
+      click(chip('axis'));
+      expect(hints()[0]).toContain('Along the lap in tenths');
+      expect(ref('Lap distance')).toBe('/data-explorer/reference#concept-lap-distance');
+    });
+
+    it('titles each group and marker with what it does', () => {
+      mount({ ...DEFAULT_QUERY, axis: 'lap', groupBy: ['car'] }, 'lines');
+      click(chip('group'));
+      expect([...panel()!.querySelectorAll('label')].find((l) => l.textContent === 'stint')!.title).toContain('One group per stint');
+      expect(ref('Groups')).toBe('/data-explorer/reference#building-groups');
+      click(chip('layers'));
+      expect([...panel()!.querySelectorAll('label')].find((l) => l.textContent === 'Pit stops')!.title).toBe(
+        'A tick where each car stopped, with how long it took.',
+      );
+    });
+  });
+
   it('shows a Layers chip once there is an axis', () => {
     mount({ ...DEFAULT_QUERY, axis: 'lap', groupBy: ['car'], markers: ['pits'] }, 'lines');
     expect(chip('layers').textContent).toContain('pits');
