@@ -14,3 +14,4 @@ export * from './overlays.js';
 export * from './overlay-utilities.js';
 export * from './file-names.js';
 export * from './explore.js';
+export * from './metrics.js';

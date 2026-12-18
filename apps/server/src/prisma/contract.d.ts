@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'474cbea8c86f7458c6824e0a9234b1076e81fd22095e4c3b8642a087bb7be9d0'>;
+  StorageHashBase<'e4dc7eeb596637a32f8cda646818c0f513d5edf750352c69b0ebe86f8118656f'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -416,12 +416,13 @@ export namespace Models {
     createdAt: FieldOutputTypes['public']['Metrics']['createdAt'];
     definition: FieldOutputTypes['public']['Metrics']['definition'];
     description: FieldOutputTypes['public']['Metrics']['description'];
-    exposed: FieldOutputTypes['public']['Metrics']['exposed'];
     id: FieldOutputTypes['public']['Metrics']['id'];
     name: FieldOutputTypes['public']['Metrics']['name'];
     slug: FieldOutputTypes['public']['Metrics']['slug'];
     updatedAt: FieldOutputTypes['public']['Metrics']['updatedAt'];
-    readonly [RelationKeys]?: never;
+    userId: FieldOutputTypes['public']['Metrics']['userId'];
+    user: public_Users | null;
+    readonly [RelationKeys]?: 'user';
   };
   export type public_Migrations = {
     appliedAt: FieldOutputTypes['public']['Migrations']['appliedAt'];
@@ -642,6 +643,7 @@ export namespace Models {
     sub: FieldOutputTypes['public']['Users']['sub'];
     updatedAt: FieldOutputTypes['public']['Users']['updatedAt'];
     clients: public_Clients[];
+    metrics: public_Metrics[];
     overlayKeys: public_OverlayKeys[];
     overlayStyleViewers: public_OverlayStyleViewers[];
     overlayStyles: public_OverlayStyles[];
@@ -650,6 +652,7 @@ export namespace Models {
     userSessions: public_UserSessions[];
     readonly [RelationKeys]?:
       | 'clients'
+      | 'metrics'
       | 'overlayKeys'
       | 'overlayStyleViewers'
       | 'overlayStyles'
@@ -1390,16 +1393,6 @@ type ContractBase = Omit<
                   readonly nullable: true;
                   readonly many: false;
                 };
-                readonly exposed: {
-                  readonly dataType: 'pg/bool';
-                  readonly codecId: 'pg/bool@1';
-                  readonly nullable: false;
-                  readonly default: {
-                    readonly kind: 'literal';
-                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
-                  };
-                  readonly many: false;
-                };
                 readonly id: {
                   readonly dataType: 'pg/int8';
                   readonly codecId: 'pg/int8@1';
@@ -1430,20 +1423,62 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 6 };
                   readonly many: false;
                 };
+                readonly user_id: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
               };
               primaryKey: { readonly columns: readonly ['id']; readonly name: 'metrics_pkey' };
-              uniques: readonly [
-                { readonly columns: readonly ['name']; readonly name: 'metrics_name_key' },
-              ];
+              uniques: readonly [];
               indexes: readonly [
                 {
-                  readonly name: 'metrics_slug_key';
+                  readonly name: 'metrics_builtin_name_key';
+                  readonly columns: readonly ['name'];
+                  readonly where: '(user_id IS NULL)';
+                  readonly unique: true;
+                },
+                {
+                  readonly name: 'metrics_builtin_slug_key';
                   readonly columns: readonly ['slug'];
-                  readonly where: '(slug IS NOT NULL)';
+                  readonly where: '((user_id IS NULL) AND (slug IS NOT NULL))';
+                  readonly unique: true;
+                },
+                {
+                  readonly name: 'metrics_user_id_idx_6c952402';
+                  readonly prefix: 'metrics_user_id_idx';
+                  readonly columns: readonly ['user_id'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'metrics_user_name_key';
+                  readonly columns: readonly ['user_id', 'name'];
+                  readonly where: '(user_id IS NOT NULL)';
+                  readonly unique: true;
+                },
+                {
+                  readonly name: 'metrics_user_slug_key';
+                  readonly columns: readonly ['user_id', 'slug'];
+                  readonly where: '(user_id IS NOT NULL)';
                   readonly unique: true;
                 },
               ];
-              foreignKeys: readonly [];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'metrics';
+                    readonly columns: readonly ['user_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'users';
+                    readonly columns: readonly ['id'];
+                  };
+                  readonly name: 'metrics_user_id_fkey';
+                },
+              ];
             };
             readonly overlay_files: {
               columns: {
@@ -3549,10 +3584,6 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
-              readonly exposed: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
-              };
               readonly id: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
@@ -3573,8 +3604,25 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 6 };
                 };
               };
+              readonly userId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
             };
-            readonly relations: Record<string, never>;
+            readonly relations: {
+              readonly user: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Users';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['userId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
             readonly storage: {
               readonly table: 'metrics';
               readonly namespaceId: 'public';
@@ -3583,11 +3631,11 @@ type ContractBase = Omit<
                 readonly createdAt: { readonly column: 'created_at' };
                 readonly definition: { readonly column: 'definition' };
                 readonly description: { readonly column: 'description' };
-                readonly exposed: { readonly column: 'exposed' };
                 readonly id: { readonly column: 'id' };
                 readonly name: { readonly column: 'name' };
                 readonly slug: { readonly column: 'slug' };
                 readonly updatedAt: { readonly column: 'updated_at' };
+                readonly userId: { readonly column: 'user_id' };
               };
             };
           };
@@ -4835,6 +4883,17 @@ type ContractBase = Omit<
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
                   readonly model: 'Clients';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['userId'];
+                };
+              };
+              readonly metrics: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Metrics';
                 };
                 readonly cardinality: '1:N';
                 readonly on: {

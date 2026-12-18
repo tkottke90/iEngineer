@@ -1,7 +1,7 @@
 // Ported from apps/hub-server/tests/unit/metrics/validate.test.ts.
 import { expect } from 'chai';
 import { TestTypes } from '../../test/helpers/test-types.js';
-import { validateDefinition } from './metrics-validate.utils.js';
+import { validateDefinition, validateSlug, validateTargetFree } from './metrics-validate.utils.js';
 import { BUILTINS } from '../entities/metrics/builtins.js';
 
 const base = {
@@ -203,5 +203,42 @@ describe('validateDefinition series', () => {
         window: { kind: 'all' },
       }),
     ).to.have.property('aggregation');
+  });
+});
+
+describe('validateSlug', () => {
+  it(`should keep a valid slug ${TestTypes.UNIT}`, () => {
+    expect(validateSlug('fuel_lap', 'Fuel per lap')).to.deep.equal({ slug: 'fuel_lap', errors: {} });
+  });
+
+  it(`should derive the slug from the name when none is given ${TestTypes.UNIT}`, () => {
+    expect(validateSlug(undefined, 'Fuel per lap').slug).to.equal('fuel_per_lap');
+    expect(validateSlug('', 'Fuel per lap').slug).to.equal('fuel_per_lap');
+  });
+
+  it(`should reject a slug that is not template-safe ${TestTypes.UNIT}`, () => {
+    expect(validateSlug('Fuel-Lap', 'x').errors).to.have.property('slug');
+    expect(validateSlug('1fuel', 'x').errors).to.have.property('slug');
+  });
+
+  it(`should reject a built-in's slug ${TestTypes.UNIT}`, () => {
+    expect(validateSlug('avg_lap', 'x').errors).to.deep.equal({ slug: "is a built-in metric's slug" });
+  });
+});
+
+describe('validateTargetFree', () => {
+  const def = (filter: Record<string, unknown>) =>
+    ({ ...base, filter }) as unknown as Parameters<typeof validateTargetFree>[0];
+
+  it(`should accept a definition without a car or driver ${TestTypes.UNIT}`, () => {
+    expect(validateTargetFree(def({ carClass: 2, validForPace: true }))).to.deep.equal({});
+  });
+
+  it(`should reject a car filter, which an alias supplies ${TestTypes.UNIT}`, () => {
+    expect(validateTargetFree(def({ carIdx: 3 }))).to.have.property('definition.filter.carIdx');
+  });
+
+  it(`should reject a driver filter, which an alias supplies ${TestTypes.UNIT}`, () => {
+    expect(validateTargetFree(def({ driverId: 'a' }))).to.have.property('definition.filter.driverId');
   });
 });

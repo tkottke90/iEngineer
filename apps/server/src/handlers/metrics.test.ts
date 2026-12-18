@@ -64,8 +64,9 @@ describe('createMetricsRouter', () => {
   });
 
   describe('GET /', () => {
-    it(`should list the metrics ${TestTypes.ORCHESTRATION}`, async () => {
+    it(`should list the built-ins and the caller's metrics ${TestTypes.ORCHESTRATION}`, async () => {
       expect(await call(router, metrics, 'GET', '/')).to.deep.equal({ status: 200, body: { metrics: [ROW] } });
+      assert.calledOnceWithExactly(metrics.list, 7);
     });
   });
 
@@ -235,6 +236,46 @@ describe('createMetricsRouter', () => {
       });
     });
 
+    it(`should read the metric among the built-ins and the caller's ${TestTypes.ORCHESTRATION}`, async () => {
+      await call(router, metrics, 'GET', '/5/evaluate', { query: { session: '42:1' } });
+
+      assert.calledOnceWithExactly(metrics.get, 7, 5);
+    });
+
+    it(`should evaluate for the caller's bound car with target=mine ${TestTypes.ORCHESTRATION}`, async () => {
+      await call(router, metrics, 'GET', '/5/evaluate', { query: { session: '42:1', target: 'mine' } });
+
+      assert.calledOnceWithExactly(metrics.evaluate, ROW, '42:1', { carIdx: 3 }, [3]);
+    });
+
+    it(`should evaluate for the caller's live car with target=mine when no binding is written yet ${TestTypes.ORCHESTRATION}`, async () => {
+      carsFor.resolves(null);
+      liveViewOf.resolves({ sessionKey: '77:0', carIdx: 5 });
+
+      await call(router, metrics, 'GET', '/5/evaluate', { query: { session: '77:0', target: 'mine' } });
+
+      assert.calledOnceWithMatch(metrics.evaluate, ROW, '77:0', { carIdx: 5 });
+    });
+
+    it(`should answer no data with target=mine when the caller has no car there ${TestTypes.ORCHESTRATION}`, async () => {
+      const admin = createMetricsRouter({ requireUser: asUser(ADMIN) }) as unknown as RequestHandler;
+      carsFor.resolves(null);
+      liveViewOf.resolves(null);
+
+      const result = await call(admin, metrics, 'GET', '/5/evaluate', { query: { session: '42:1', target: 'mine' } });
+
+      expect(result.body).to.deep.equal({
+        metricId: 5,
+        sessionKey: '42:1',
+        target: {},
+        value: null,
+        samples: 0,
+        partial: false,
+        status: 'no_data',
+      });
+      assert.notCalled(metrics.evaluate);
+    });
+
     it(`should answer 400 when the car is not an integer ${TestTypes.ORCHESTRATION}`, async () => {
       const result = await call(router, metrics, 'GET', '/5/evaluate', { query: { car: 'x' } });
 
@@ -245,17 +286,16 @@ describe('createMetricsRouter', () => {
 
   describe('POST /', () => {
     it(`should create the metric and answer 201 ${TestTypes.ORCHESTRATION}`, async () => {
-      const body = { name: 'Stint pace', definition: {}, exposed: false };
+      const body = { name: 'Stint pace', definition: {}, slug: 'stint_pace' };
 
       const result = await call(router, metrics, 'POST', '/', { body });
 
       expect(result).to.deep.equal({ status: 201, body: ROW });
-      assert.calledOnceWithExactly(metrics.create, {
+      assert.calledOnceWithExactly(metrics.create, 7, {
         name: 'Stint pace',
         description: undefined,
         definition: {},
-        exposed: false,
-        slug: undefined,
+        slug: 'stint_pace',
       });
     });
 
@@ -272,7 +312,7 @@ describe('createMetricsRouter', () => {
       const result = await call(router, metrics, 'PUT', '/5', { body: { name: 'Renamed', definition: {} } });
 
       expect(result.status).to.equal(200);
-      assert.calledOnceWithMatch(metrics.update, 5, { name: 'Renamed' });
+      assert.calledOnceWithMatch(metrics.update, 7, 5, { name: 'Renamed' });
     });
 
     it(`should answer 400 for an id that is not a positive integer ${TestTypes.ORCHESTRATION}`, async () => {
@@ -288,7 +328,7 @@ describe('createMetricsRouter', () => {
       const result = await call(router, metrics, 'DELETE', '/5');
 
       expect(result.status).to.equal(204);
-      assert.calledOnceWithExactly(metrics.delete, 5);
+      assert.calledOnceWithExactly(metrics.delete, 7, 5);
     });
   });
 
@@ -297,6 +337,7 @@ describe('createMetricsRouter', () => {
       const result = await call(router, metrics, 'POST', '/5/clone');
 
       expect(result).to.deep.equal({ status: 201, body: ROW });
+      assert.calledOnceWithExactly(metrics.clone, 7, 5);
     });
   });
 
@@ -309,6 +350,17 @@ describe('createMetricsRouter', () => {
       expect(result).to.deep.equal({
         status: 403,
         body: { message: 'built-in metrics cannot be deleted', details: { code: 'builtin', errors: {} } },
+      });
+    });
+
+    it(`should answer the limit as 409 ${TestTypes.ORCHESTRATION}`, async () => {
+      metrics.create.rejects(new MetricError('limit', 'you have 25 metrics'));
+
+      const result = await call(router, metrics, 'POST', '/', { body: { name: 'X', definition: {} } });
+
+      expect(result).to.deep.equal({
+        status: 409,
+        body: { message: 'you have 25 metrics', details: { code: 'limit', errors: {} } },
       });
     });
 

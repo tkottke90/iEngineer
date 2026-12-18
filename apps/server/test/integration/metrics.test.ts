@@ -93,6 +93,9 @@ describe('metrics (PostgreSQL)', function () {
     pool = new pg.Pool({ connectionString: DATABASE_URL });
     await dropAll(pool);
     migrate(DATABASE_URL);
+    await pool.query(
+      `INSERT INTO users (id, sub, "displayName", public_id) VALUES (1, 'u1', 'One', 'p1'), (2, 'u2', 'Two', 'p2')`,
+    );
     await seed();
   });
 
@@ -483,213 +486,179 @@ describe('metrics (PostgreSQL)', function () {
   });
 
   describe('store', () => {
+    const MAX = 25;
+    const errOf = async (p: Promise<unknown>) => p.then(() => null, (e: unknown) => e);
+
     beforeEach(async () => {
       await pool.query('DELETE FROM metrics');
       await seedBuiltins(pool);
     });
 
     it(`seeds the four built-ins, idempotently ${TestTypes.EXTERNAL}`, async () => {
-      const before = await listMetrics(pool);
+      const before = await listMetrics(pool, null);
       await seedBuiltins(pool);
-      const after = await listMetrics(pool);
+      const after = await listMetrics(pool, null);
       expect(after.map((m) => m.name)).to.have.members(BUILTINS.map((b) => b.name));
       expect(after.map((m) => m.id)).to.deep.equal(before.map((m) => m.id));
-      expect(after.every((m) => m.builtin)).to.equal(true);
+      expect(after.every((m) => m.builtin && m.userId === null)).to.equal(true);
     });
 
-    it(`creates, edits and deletes a custom metric ${TestTypes.EXTERNAL}`, async () => {
-      const made = await createMetric(pool, {
-        name: ' Rival pace ',
-        description: 'last 5',
-        definition: {
-          source: 'laps',
-          field: 'lap_time',
-          aggregation: 'avg',
-          window: { kind: 'lastN', n: 5 },
+    it(`ships the built-ins under fixed slugs ${TestTypes.EXTERNAL}`, async () => {
+      const list = await listMetrics(pool, null);
+      expect(list.map((m) => [m.name, m.slug])).to.have.deep.members([
+        ['Average lap time', 'avg_lap'],
+        ['Best lap', 'best_lap'],
+        ['Stint average', 'stint_avg'],
+        ['Pit time', 'pit_time'],
+      ]);
+    });
+
+    it(`creates, edits and deletes a user's metric ${TestTypes.EXTERNAL}`, async () => {
+      const made = await createMetric(
+        pool,
+        1,
+        {
+          name: ' Rival pace ',
+          description: 'last 5',
+          definition: { source: 'laps', field: 'lap_time', aggregation: 'avg', window: { kind: 'lastN', n: 5 } },
         },
-      });
-      expect(made).to.include({ name: 'Rival pace', builtin: false });
+        MAX,
+      );
+      expect(made).to.include({ name: 'Rival pace', slug: 'rival_pace', builtin: false, userId: 1, owned: true });
       expect(made.definition.filter).to.deep.equal({ validForPace: true });
-      const edited = await updateMetric(pool, made.id, {
+      const edited = await updateMetric(pool, 1, made.id, {
         name: 'Rival pace 10',
+        slug: 'rival_pace',
         definition: { ...made.definition, window: { kind: 'lastN', n: 10 } },
       });
       expect(edited.definition.window).to.deep.equal({ kind: 'lastN', n: 10 });
-      await deleteMetric(pool, made.id);
-      let err: unknown;
-      try {
-        await getMetric(pool, made.id);
-      } catch (e) {
-        err = e;
-      }
+      await deleteMetric(pool, 1, made.id);
+      const err = await errOf(getMetric(pool, made.id, 1));
       expect(isMetricError(err) && err.code).to.equal('not_found');
     });
 
-    it(`rejects an invalid definition with field-level errors, and stores nothing ${TestTypes.EXTERNAL}`, async () => {
-      let err: unknown;
-      try {
-        await createMetric(pool, {
-          name: '',
-          definition: { source: 'laps', field: 'nope', aggregation: 'sum' },
-        });
-      } catch (e) {
-        err = e;
-      }
-      expect(isMetricError(err)).to.equal(true);
-      const e = err as MetricError;
-      expect(e.code).to.equal('invalid');
-      expect(e.errors).to.include.keys('name', 'definition.field');
-      expect(await listMetrics(pool)).to.have.length(BUILTINS.length);
+    it(`lists the built-ins and the caller's own metrics only ${TestTypes.EXTERNAL}`, async () => {
+      await createMetric(pool, 1, { name: 'Mine', definition: builtin('Best lap') }, MAX);
+      await createMetric(pool, 2, { name: 'Theirs', definition: builtin('Best lap') }, MAX);
+      const names = (await listMetrics(pool, 1)).map((m) => m.name);
+      expect(names).to.include('Mine').and.not.include('Theirs');
+      expect(names.slice(0, BUILTINS.length)).to.have.members(BUILTINS.map((b) => b.name));
     });
 
-    it(`rejects a duplicate name ${TestTypes.EXTERNAL}`, async () => {
-      const input = { name: 'Mine', definition: builtin('Best lap') };
-      await createMetric(pool, input);
-      let err: unknown;
-      try {
-        await createMetric(pool, input);
-      } catch (e) {
-        err = e;
+    it(`hides another user's metric as missing, for reading, editing and deleting ${TestTypes.EXTERNAL}`, async () => {
+      const theirs = await createMetric(pool, 2, { name: 'Theirs', definition: builtin('Best lap') }, MAX);
+      for (const act of [
+        () => getMetric(pool, theirs.id, 1),
+        () => updateMetric(pool, 1, theirs.id, { name: 'x', definition: theirs.definition }),
+        () => deleteMetric(pool, 1, theirs.id),
+        () => cloneMetric(pool, 1, theirs.id, MAX),
+      ]) {
+        const err = await errOf(act());
+        expect(isMetricError(err) && err.code).to.equal('not_found');
       }
-      expect(isMetricError(err) && err.code).to.equal('conflict');
+      expect((await getMetric(pool, theirs.id, 2)).name).to.equal('Theirs');
     });
 
-    it(`ships the built-ins exposed, under fixed slugs ${TestTypes.EXTERNAL}`, async () => {
-      const list = await listMetrics(pool);
-      expect(list.map((m) => [m.name, m.slug, m.exposed])).to.have.deep.members([
-        ['Average lap time', 'avg_lap', true],
-        ['Best lap', 'best_lap', true],
-        ['Stint average', 'stint_avg', true],
-        ['Pit time', 'pit_time', true],
-      ]);
+    it(`lets two users use the same name and slug ${TestTypes.EXTERNAL}`, async () => {
+      const input = { name: 'Best', slug: 'best', definition: builtin('Best lap') };
+      const one = await createMetric(pool, 1, input, MAX);
+      const two = await createMetric(pool, 2, input, MAX);
+      expect([one.slug, two.slug]).to.deep.equal(['best', 'best']);
     });
 
-    it(`exposes a metric under a slug taken from its name, and reports a slug clash on the slug ${TestTypes.EXTERNAL}`, async () => {
-      const d = builtin('Average lap time');
-      const a = await createMetric(pool, {
-        name: 'Pace (valid laps)',
-        definition: d,
-        exposed: true,
-      });
-      expect([a.exposed, a.slug]).to.deep.equal([true, 'pace_valid_laps']);
-      const hidden = await createMetric(pool, { name: 'Quiet pace', definition: d });
-      expect([hidden.exposed, hidden.slug]).to.deep.equal([false, null]);
-      let err: unknown;
-      try {
-        await createMetric(pool, {
-          name: 'Other',
-          definition: d,
-          exposed: true,
-          slug: 'pace_valid_laps',
-        });
-      } catch (e) {
-        err = e;
-      }
-      expect(isMetricError(err) && [err.code, Object.keys(err.errors)]).to.deep.equal([
-        'conflict',
-        ['slug'],
-      ]);
+    it(`reports a clash among one user's metrics on the field that clashed ${TestTypes.EXTERNAL}`, async () => {
+      await createMetric(pool, 1, { name: 'Best', slug: 'best', definition: builtin('Best lap') }, MAX);
+      const name = await errOf(createMetric(pool, 1, { name: 'Best', slug: 'other', definition: builtin('Best lap') }, MAX));
+      const slug = await errOf(createMetric(pool, 1, { name: 'Other', slug: 'best', definition: builtin('Best lap') }, MAX));
+      expect(isMetricError(name) && [name.code, Object.keys(name.errors)]).to.deep.equal(['conflict', ['name']]);
+      expect(isMetricError(slug) && [slug.code, Object.keys(slug.errors)]).to.deep.equal(['conflict', ['slug']]);
     });
 
-    it(`refuses to expose a metric that names a car or a driver ${TestTypes.EXTERNAL}`, async () => {
-      const d = { ...builtin('Average lap time'), filter: { validForPace: true, carIdx: 3 } };
-      let err: unknown;
-      try {
-        await createMetric(pool, { name: 'Car three', definition: d, exposed: true });
-      } catch (e) {
-        err = e;
+    it(`refuses a metric past the user's limit ${TestTypes.EXTERNAL}`, async () => {
+      for (let i = 0; i < 3; i++) {
+        await createMetric(pool, 1, { name: `M${i}`, definition: builtin('Best lap') }, 3);
       }
-      expect(isMetricError(err) && err.errors).to.have.property('exposed');
-      expect((await createMetric(pool, { name: 'Car three', definition: d })).exposed).to.equal(
-        false,
+      const err = await errOf(createMetric(pool, 1, { name: 'One more', definition: builtin('Best lap') }, 3));
+      expect(isMetricError(err) && err.code).to.equal('limit');
+      expect((await createMetric(pool, 2, { name: 'Other user', definition: builtin('Best lap') }, 3)).userId).to.equal(2);
+    });
+
+    it(`refuses a built-in's slug, an unsafe slug and a car or driver filter ${TestTypes.EXTERNAL}`, async () => {
+      const builtinSlug = await errOf(
+        createMetric(pool, 1, { name: 'My best', slug: 'best_lap', definition: builtin('Best lap') }, MAX),
       );
+      const unsafe = await errOf(createMetric(pool, 1, { name: 'Bad', slug: 'Not Safe', definition: builtin('Best lap') }, MAX));
+      const car = await errOf(
+        createMetric(
+          pool,
+          1,
+          { name: 'Car three', definition: { ...builtin('Average lap time'), filter: { validForPace: true, carIdx: 3 } } },
+          MAX,
+        ),
+      );
+      expect(isMetricError(builtinSlug) && builtinSlug.errors).to.have.property('slug');
+      expect(isMetricError(unsafe) && unsafe.errors).to.have.property('slug');
+      expect(isMetricError(car) && car.errors).to.have.property('definition.filter.carIdx');
     });
 
-    it(`rejects a slug that is not template-safe ${TestTypes.EXTERNAL}`, async () => {
-      let err: unknown;
-      try {
-        await createMetric(pool, {
-          name: 'Bad slug',
-          definition: builtin('Best lap'),
-          exposed: true,
-          slug: 'Not Safe',
-        });
-      } catch (e) {
-        err = e;
-      }
-      expect(isMetricError(err) && err.errors).to.have.property('slug');
-    });
-
-    it(`hands a built-in slug back to the built-in when it is seeded again ${TestTypes.EXTERNAL}`, async () => {
-      const m = await createMetric(pool, {
-        name: 'My best',
-        definition: builtin('Best lap'),
-        exposed: true,
-        slug: 'best_lap',
-      }).catch((e) => e);
-      // The seeded built-in already owns the slug, so the user metric cannot take it.
-      expect(isMetricError(m) && m.code).to.equal('conflict');
-      await pool.query("UPDATE metrics SET slug = NULL WHERE name = 'Best lap'");
-      const mine = await createMetric(pool, {
-        name: 'My best',
-        definition: builtin('Best lap'),
-        exposed: true,
-        slug: 'best_lap',
-      });
-      await seedBuiltins(pool);
-      const list = await listMetrics(pool);
-      expect(list.find((x) => x.name === 'Best lap')!.slug).to.equal('best_lap');
-      const after = list.find((x) => x.id === mine.id)!;
-      expect([after.slug, after.exposed]).to.deep.equal([null, false]);
+    it(`rejects an invalid definition with field-level errors, and stores nothing ${TestTypes.EXTERNAL}`, async () => {
+      const err = await errOf(
+        createMetric(pool, 1, { name: '', definition: { source: 'laps', field: 'nope', aggregation: 'sum' } }, MAX),
+      );
+      expect(isMetricError(err) && err.code).to.equal('invalid');
+      expect((err as MetricError).errors).to.include.keys('name', 'definition.field');
+      expect(await listMetrics(pool, 1)).to.have.length(BUILTINS.length);
     });
 
     it(`stores a series definition and gives it back ${TestTypes.EXTERNAL}`, async () => {
-      const d = def({
-        source: 'laps',
-        field: 'lap_time',
-        aggregation: 'avg',
-        shape: 'series',
-        groupBy: 'lap',
-        rolling: 5,
-        limit: 30,
-      });
-      const m = await createMetric(pool, { name: 'Pace five', definition: d, exposed: true });
-      expect((await getMetric(pool, m.id)).definition).to.deep.equal(d);
+      const d = def({ source: 'laps', field: 'lap_time', aggregation: 'avg', shape: 'series', groupBy: 'lap', rolling: 5, limit: 30 });
+      const m = await createMetric(pool, 1, { name: 'Pace five', definition: d }, MAX);
+      expect((await getMetric(pool, m.id, 1)).definition).to.deep.equal(d);
     });
 
-    it(`keeps built-ins read-only but cloneable ${TestTypes.EXTERNAL}`, async () => {
-      const [first] = await listMetrics(pool);
+    it(`keeps built-ins read-only but copyable to the caller ${TestTypes.EXTERNAL}`, async () => {
+      const [first] = await listMetrics(pool, 1);
       for (const act of [
-        () => updateMetric(pool, first.id, { name: 'x', definition: first.definition }),
-        () => deleteMetric(pool, first.id),
+        () => updateMetric(pool, 1, first.id, { name: 'x', definition: first.definition }),
+        () => deleteMetric(pool, 1, first.id),
       ]) {
-        let err: unknown;
-        try {
-          await act();
-        } catch (e) {
-          err = e;
-        }
+        const err = await errOf(act());
         expect(isMetricError(err) && err.code).to.equal('builtin');
       }
-      const one = await cloneMetric(pool, first.id);
-      const two = await cloneMetric(pool, first.id);
-      expect([one.name, two.name]).to.deep.equal([`${first.name} copy`, `${first.name} copy 2`]);
-      expect(one.builtin).to.equal(false);
+      const one = await cloneMetric(pool, 1, first.id, MAX);
+      const two = await cloneMetric(pool, 1, first.id, MAX);
+      expect([one.name, two.name]).to.deep.equal([`${first.name} (copy)`, `${first.name} (copy 2)`]);
+      expect([one.slug, two.slug]).to.deep.equal([`${first.slug}_copy`, `${first.slug}_copy2`]);
+      expect(one).to.include({ builtin: false, userId: 1 });
       expect(one.definition).to.deep.equal(first.definition);
     });
 
     it(`a re-seed restores an edited built-in definition ${TestTypes.EXTERNAL}`, async () => {
       await pool.query(`UPDATE metrics SET definition = '{}'::jsonb WHERE name = 'Best lap'`);
       await seedBuiltins(pool);
-      const best = (await listMetrics(pool)).find((m) => m.name === 'Best lap')!;
+      const best = (await listMetrics(pool, null)).find((m) => m.name === 'Best lap')!;
       expect(best.definition).to.deep.equal(builtin('Best lap'));
     });
 
+    it(`a re-seed leaves a user's metric named like a built-in alone ${TestTypes.EXTERNAL}`, async () => {
+      const mine = await createMetric(pool, 1, { name: 'Best lap', slug: 'my_best', definition: builtin('Pit time') }, MAX);
+      await seedBuiltins(pool);
+      expect((await getMetric(pool, mine.id, 1)).definition).to.deep.equal(builtin('Pit time'));
+    });
+
+    it(`deletes a user's metrics with the user ${TestTypes.EXTERNAL}`, async () => {
+      await pool.query(`INSERT INTO users (id, sub, "displayName", public_id) VALUES (3, 'u3', 'Three', 'p3')`);
+      await createMetric(pool, 3, { name: 'Gone', definition: builtin('Best lap') }, MAX);
+      await pool.query('DELETE FROM users WHERE id = 3');
+      const { rows } = await pool.query('SELECT count(*)::int AS n FROM metrics WHERE user_id = 3');
+      expect(rows[0].n).to.equal(0);
+    });
+
     it(`definitions survive a new pool (a restart) ${TestTypes.EXTERNAL}`, async () => {
-      await createMetric(pool, { name: 'Persisted', definition: builtin('Pit time') });
+      await createMetric(pool, 1, { name: 'Persisted', definition: builtin('Pit time') }, MAX);
       const fresh = new pg.Pool({ connectionString: DATABASE_URL });
       try {
-        expect((await listMetrics(fresh)).map((m) => m.name)).to.include('Persisted');
+        expect((await listMetrics(fresh, 1)).map((m) => m.name)).to.include('Persisted');
       } finally {
         await fresh.end();
       }
@@ -774,12 +743,14 @@ describe('metrics (PostgreSQL)', function () {
       await pool.query('DELETE FROM metrics');
       await seedBuiltins(pool);
       const logger = { info() {}, warn() {}, error() {}, debug() {} } as unknown as NamespacedLogger;
-      service = new MetricsService(DATABASE_URL!, logger);
+      service = new MetricsService(DATABASE_URL!, logger, { maxPerUser: 25 });
       const app = express();
       app.metrics = service;
       app.logger = logger;
       // The caller's live session is the seeded one (Docs/Specs/concurrent-sessions.md §3).
       app.sessionMembership = { liveViewOf: async () => ({ sessionKey: KEY, carIdx: 0 }) } as never;
+      // No binding rows: `target=mine` falls back to the live membership's car.
+      app.dao = { userSessions: { carsFor: async () => null } } as never;
       app.use(express.json());
       // An admin, so every session and car is open to the caller (Docs/Specs/session-bindings.md).
       app.config = { getSection: () => ({ adminGroup: 'admins' }) } as never;
@@ -814,21 +785,42 @@ describe('metrics (PostgreSQL)', function () {
     });
 
     it(`evaluates a series metric to points ${TestTypes.EXTERNAL}`, async () => {
-      const made = await createMetric(pool, {
-        name: 'Pace by lap',
-        definition: def({
-          source: 'laps',
-          field: 'lap_time',
-          aggregation: 'avg',
-          shape: 'series',
-          groupBy: 'lap',
-        }),
-      });
+      const made = await createMetric(
+        pool,
+        1,
+        {
+          name: 'Pace by lap',
+          definition: def({ source: 'laps', field: 'lap_time', aggregation: 'avg', shape: 'series', groupBy: 'lap' }),
+        },
+        25,
+      );
       const res = await request(`/api/metrics/${made.id}/evaluate?car=0`);
       expect(res.status).to.equal(200);
       const body = (await res.json()) as { points: { x: number; y: number }[]; status: string };
       expect(body.status).to.equal('ok');
       expect(body.points.map((p) => p.x)).to.deep.equal([1, 2, 3, 6, 7]);
+    });
+
+    it(`evaluates for the caller's own car with target=mine ${TestTypes.EXTERNAL}`, async () => {
+      const list = (await (await request('/api/metrics')).json()) as { metrics: { id: number; name: string }[] };
+      const best = list.metrics.find((m) => m.name === 'Best lap')!;
+      const body = await (await request(`/api/metrics/${best.id}/evaluate?target=mine`)).json();
+      expect(body).to.include({ sessionKey: KEY, value: 90, status: 'ok' });
+      expect(body.target).to.deep.equal({ carIdx: 0 });
+    });
+
+    it(`creates a metric for the caller, and never shows them another user's ${TestTypes.EXTERNAL}`, async () => {
+      const created = await request('/api/metrics', {
+        method: 'POST',
+        body: JSON.stringify({ name: 'HTTP best', definition: builtin('Best lap') }),
+      });
+      expect(created.status).to.equal(201);
+      expect(await created.json()).to.include({ slug: 'http_best', owned: true, userId: 1 });
+      const theirs = await createMetric(pool, 2, { name: 'Not yours', definition: builtin('Best lap') }, 25);
+      const list = (await (await request('/api/metrics')).json()) as { metrics: { name: string }[] };
+      expect(list.metrics.map((m) => m.name)).to.include('HTTP best').and.not.include('Not yours');
+      expect((await request(`/api/metrics/${theirs.id}/evaluate?car=0`)).status).to.equal(404);
+      expect((await request(`/api/metrics/${theirs.id}`, { method: 'DELETE' })).status).to.equal(404);
     });
 
     it(`answers no data with a null value, not 0 ${TestTypes.EXTERNAL}`, async () => {

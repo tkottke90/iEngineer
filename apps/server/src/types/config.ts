@@ -170,6 +170,15 @@ export const OverlaysConfigSchema = z.object({
   cspExtra: z.string().default('')
 }).default({ cspExtra: '' })
 
+const METRICS_DEFAULTS = { maxPerUser: 25 };
+
+/** User metrics (Docs/Specs/metric-builder.md §1): every one is evaluated for each live session its owner is in. */
+export const MetricsConfigSchema = z.object({
+  maxPerUser: z.number().int().positive().default(METRICS_DEFAULTS.maxPerUser)
+}).default(METRICS_DEFAULTS)
+
+export type MetricsConfig = z.infer<typeof MetricsConfigSchema>;
+
 const EXPLORE_DEFAULTS = {
   maxSessions: 3,
   maxGroups: 2,
@@ -204,6 +213,7 @@ const ConfigSchema = z.object({
   pipeline: PipelineConfigSchema,
   overlays: OverlaysConfigSchema,
   explore: ExploreConfigSchema,
+  metrics: MetricsConfigSchema,
   logging: LoggerConfig
 })
 

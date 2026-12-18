@@ -27,8 +27,9 @@ const row = (id: number, slug: string | null, over: Partial<MetricRow> = {}): Me
   description: null,
   definition: lapDef,
   builtin: false,
-  exposed: slug !== null,
   slug,
+  userId: null,
+  owned: false,
   createdAt: 't',
   updatedAt: 'u1',
   ...over,
@@ -164,8 +165,8 @@ describe('OverlayMetrics', () => {
       expect((e!.result as { points: unknown[] }).points).to.have.length(1);
     });
 
-    it(`should leave out metrics without a slug or not exposed ${TestTypes.ORCHESTRATION}`, async () => {
-      d.loadMetrics = async () => [row(1, 'pace'), row(2, null), row(3, 'x', { exposed: false })];
+    it(`should leave out metrics without a slug ${TestTypes.ORCHESTRATION}`, async () => {
+      d.loadMetrics = async () => [row(1, 'pace'), row(2, null)];
       const m = create();
 
       await m.rebuild();

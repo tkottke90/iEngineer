@@ -71,6 +71,8 @@ export interface ExplorerAccess {
   liveKey?: string | null;
   /** The caller's cars in a session they may see. */
   carsOf: (sessionKey: string) => Promise<CarAccess>;
+  /** The caller, whose metrics are offered as reference lines with the built-ins; left out, the built-ins only. */
+  userId?: number | null;
 }
 
 /** Everything, as for an admin or a caller with no user (tests). */
@@ -192,7 +194,8 @@ export class ExplorerService {
       metricId: params.metric,
       cars: slice.selectedCars,
       drivers: params.drivers,
-      allowedCars
+      allowedCars,
+      userId: access.userId ?? null
     });
     return {
       ...slice,
@@ -260,12 +263,17 @@ export class ExplorerService {
     drivers: string[];
     /** The caller's cars, for metrics over car data. Default: all. */
     allowedCars?: ReadonlySet<number> | 'all';
+    /** Whose metrics are offered with the built-ins (Docs/Specs/metric-builder.md §1). */
+    userId?: number | null;
   }): Promise<MetricLinesResult> {
     const want = metricFieldFor(args.point);
     if (!want) return { options: [], lines: [], note: null };
     const ttl = args.live ? LIVE_TTL_MS : null;
     try {
-      const all = await this.cached<MetricRow[]>('metrics', LIVE_TTL_MS, () => listMetrics(this.pool));
+      const owner = args.userId ?? null;
+      const all = await this.cached<MetricRow[]>(`metrics:${owner ?? '-'}`, LIVE_TTL_MS, () =>
+        listMetrics(this.pool, owner)
+      );
       const fit = all.filter((m) => m.definition.source === want.source && m.definition.field === want.field);
       const options = fit.map((m) => ({ id: m.id, name: m.name }));
       const chosen = fit.find((m) => m.id === args.metricId);

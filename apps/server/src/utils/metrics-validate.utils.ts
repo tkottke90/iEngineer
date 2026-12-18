@@ -1,4 +1,5 @@
 // Ported from apps/hub-server/src/metrics/validate.ts (Docs/Specs/server-metrics.md).
+import { BUILTIN_SLUGS, METRIC_SLUG_PATTERN, metricSlugFromName } from '@iracing-engineer/types';
 import {
   AGGREGATIONS,
   MAX_ID_LENGTH,
@@ -276,47 +277,22 @@ export function validateName(name: unknown, description: unknown): Record<string
   return errors;
 }
 
-export const SLUG_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
-
-/** A template-safe key from a metric name: "Stint pace (valid)" becomes "stint_pace_valid". */
-export function slugFromName(name: string): string {
-  const s = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 40)
-    .replace(/_+$/g, '');
-  if (s === '') return 'metric';
-  return /^[a-z]/.test(s) ? s : `m_${s}`.slice(0, 40);
+/**
+ * The slug of a user's metric: required (from the name when absent), template-safe, and not a built-in's, so
+ * `metrics.<slug>` names one metric in its owner's overlays (Docs/Specs/metric-builder.md §1).
+ */
+export function validateSlug(slug: unknown, name: string): { slug: string; errors: Record<string, string> } {
+  if (slug === undefined || slug === null || slug === '') return { slug: metricSlugFromName(name), errors: {} };
+  if (typeof slug !== 'string' || !METRIC_SLUG_PATTERN.test(slug)) {
+    return { slug: '', errors: { slug: 'use lowercase letters, digits and underscores, starting with a letter (40 at most)' } };
+  }
+  if (BUILTIN_SLUGS.includes(slug)) return { slug: '', errors: { slug: 'is a built-in metric\'s slug' } };
+  return { slug, errors: {} };
 }
 
-/**
- * The row-level fields of an exposed metric. The alias supplies who a metric is
- * about, so an exposed definition cannot name a car or a driver itself.
- */
-export function validateExposure(
-  exposed: unknown,
-  slug: unknown,
-  def: MetricDefinition,
-  name: string,
-): { exposed: boolean; slug: string | null; errors: Record<string, string> } {
-  const errors: Record<string, string> = {};
-  if (exposed !== undefined && typeof exposed !== 'boolean')
-    errors.exposed = 'must be true or false';
-  const on = exposed === true;
-  let outSlug: string | null = null;
-  if (slug !== undefined && slug !== null && slug !== '') {
-    if (typeof slug !== 'string' || !SLUG_PATTERN.test(slug)) {
-      errors.slug =
-        'use lowercase letters, digits and underscores, starting with a letter (40 at most)';
-    } else outSlug = slug;
-  }
-  if (on) {
-    if (def.filter.carIdx != null || def.filter.driverId != null) {
-      errors.exposed =
-        'remove the car or driver filter first: overlays choose who a metric is about';
-    }
-    outSlug ??= errors.slug ? null : slugFromName(name);
-  }
-  return { exposed: on, slug: outSlug, errors };
+/** An alias picks who a user's metric is about, so its definition names no car or driver. */
+export function validateTargetFree(def: MetricDefinition): Record<string, string> {
+  if (def.filter.carIdx != null) return { 'definition.filter.carIdx': 'remove it: an overlay alias picks the car' };
+  if (def.filter.driverId != null) return { 'definition.filter.driverId': 'remove it: an overlay alias picks the driver' };
+  return {};
 }

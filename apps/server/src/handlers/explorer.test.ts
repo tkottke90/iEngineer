@@ -57,6 +57,7 @@ describe('createExplorerRouter', () => {
 
     const access = accessGiven();
     expect(access.viewer).to.deep.equal({ userId: 7 });
+    expect(access.userId).to.equal(7);
     expect(access.liveKey).to.equal('77:0');
     expect([...((await access.carsOf('77:0')) as Set<number>)]).to.deep.equal([3]);
   });

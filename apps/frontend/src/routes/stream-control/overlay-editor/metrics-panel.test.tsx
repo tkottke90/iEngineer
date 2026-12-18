@@ -104,7 +104,7 @@ describe('MetricsPanel', () => {
   it('says when no metric is offered to overlays', async () => {
     list.mockResolvedValue([]);
     await mount();
-    expect(host.textContent).toContain('No metric is offered to overlays yet.');
+    expect(host.textContent).toContain('No built-in metrics yet');
   });
 
   it('says why the metrics could not be read, and retries', async () => {

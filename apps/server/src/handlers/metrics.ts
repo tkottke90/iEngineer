@@ -27,9 +27,23 @@ function body(req: Request): MetricInput {
     name: o.name,
     description: o.description,
     definition: o.definition,
-    exposed: o.exposed,
     slug: o.slug
   };
+}
+
+/** The caller's id: metrics are the built-ins and their own (Docs/Specs/metric-builder.md §1). */
+const callerId = (req: Request): number => (req.user as Viewer).id;
+
+/**
+ * The caller's car in a session: the one they are bound to, else the one their live membership shows; null when they
+ * have none there.
+ */
+async function callerCar(req: Request, sessionKey: string): Promise<number | null> {
+  const user = req.user as Viewer;
+  const bound = await req.app.dao.userSessions.carsFor(user.id, sessionKey).catch(() => null);
+  if (bound && bound.length > 0) return bound[0];
+  const live = await req.app.sessionMembership.liveViewOf(user.id).catch(() => null);
+  return live?.sessionKey === sessionKey ? live.carIdx : null;
 }
 
 /**
@@ -68,7 +82,7 @@ export function createMetricsRouter({ requireUser }: MetricsRouterDeps): Router 
   });
 
   router.get('/', async (req, res) => {
-    res.json({ metrics: await req.app.metrics.list() });
+    res.json({ metrics: await req.app.metrics.list(callerId(req)) });
   });
 
   router.get('/:id/evaluate', async (req, res) => {
@@ -89,7 +103,20 @@ export function createMetricsRouter({ requireUser }: MetricsRouterDeps): Router 
     }
     if (typeof req.query.driver === 'string') target.driverId = req.query.driver;
 
-    const metric = await req.app.metrics.get(id);
+    const metric = await req.app.metrics.get(callerId(req), id);
+    // `target=mine`: the caller's own car there, as `player` reads it in their overlays. No car is no data.
+    if (req.query.target === 'mine') {
+      const car = await callerCar(req, sessionKey);
+      if (car === null) {
+        const none =
+          metric.definition.shape === 'series'
+            ? { points: [], partial: false, status: 'no_data' as const }
+            : { value: null, samples: 0, partial: false, status: 'no_data' as const };
+        res.json({ metricId: metric.id, sessionKey, target: {}, ...none });
+        return;
+      }
+      target.carIdx = car;
+    }
     res.json({
       metricId: metric.id,
       sessionKey,
@@ -99,21 +126,21 @@ export function createMetricsRouter({ requireUser }: MetricsRouterDeps): Router 
   });
 
   router.post('/', async (req, res) => {
-    res.status(201).json(await req.app.metrics.create(body(req)));
+    res.status(201).json(await req.app.metrics.create(callerId(req), body(req)));
   });
 
   router.put('/:id', async (req, res) => {
     const id = parseId(req);
-    res.json(await req.app.metrics.update(id, body(req)));
+    res.json(await req.app.metrics.update(callerId(req), id, body(req)));
   });
 
   router.delete('/:id', async (req, res) => {
-    await req.app.metrics.delete(parseId(req));
+    await req.app.metrics.delete(callerId(req), parseId(req));
     res.status(204).end();
   });
 
   router.post('/:id/clone', async (req, res) => {
-    res.status(201).json(await req.app.metrics.clone(parseId(req)));
+    res.status(201).json(await req.app.metrics.clone(callerId(req), parseId(req)));
   });
 
   return router;

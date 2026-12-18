@@ -12,14 +12,14 @@ export interface ExposedMetric {
 
 type Fetcher = <T>(path: string) => Promise<T>;
 
-/** The metrics with `exposed: true` and a slug, in the server's order (built-ins first). */
-export async function listExposedMetrics(fetcher: Fetcher = apiFetch): Promise<ExposedMetric[]> {
+/** The built-in metrics, in the server's order. The caller's own metrics are listed under Fields (Docs/Specs/metric-builder.md §5). */
+export async function listBuiltinMetrics(fetcher: Fetcher = apiFetch): Promise<ExposedMetric[]> {
   const body = await fetcher<unknown>('/api/v1/metrics');
   const metrics = (body as { metrics?: unknown } | null)?.metrics;
   if (!Array.isArray(metrics)) return [];
   return metrics.flatMap((m: unknown) => {
-    const row = m as { slug?: unknown; name?: unknown; exposed?: unknown; definition?: { shape?: unknown; source?: unknown } };
-    if (row?.exposed !== true || typeof row.slug !== 'string' || !row.slug || typeof row.name !== 'string') return [];
+    const row = m as { slug?: unknown; name?: unknown; builtin?: unknown; definition?: { shape?: unknown; source?: unknown } };
+    if (row?.builtin !== true || typeof row.slug !== 'string' || !row.slug || typeof row.name !== 'string') return [];
     return [
       {
         slug: row.slug,

@@ -171,7 +171,7 @@ export class OverlayMetrics {
     const d = this.deps;
     const now = (d.now ?? Date.now)();
     const prev = this.snapshot;
-    const loadMetrics = d.loadMetrics ?? (() => this.db(() => listMetrics(this.pool)));
+    const loadMetrics = d.loadMetrics ?? (() => this.db(() => listMetrics(this.pool, null)));
     const loadTeammates =
       d.loadTeammates ??
       (async (key: string, carIdx: number) =>
@@ -185,7 +185,7 @@ export class OverlayMetrics {
 
     let exposed: ExposedMetric[];
     try {
-      exposed = (await loadMetrics()).filter((m) => m.exposed && m.slug).map(toExposed);
+      exposed = (await loadMetrics()).filter((m) => m.slug).map(toExposed);
     } catch (err) {
       // Without the list there is nothing to refresh; keep serving what we have, marked stale.
       this.markStale();

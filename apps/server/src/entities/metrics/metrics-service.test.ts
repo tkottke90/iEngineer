@@ -18,8 +18,9 @@ const metric = (o: Partial<MetricRow> = {}): MetricRow => ({
   description: null,
   definition: BUILTINS[0].definition,
   builtin: true,
-  exposed: true,
   slug: 'avg_lap',
+  userId: null,
+  owned: false,
   createdAt: AT.toISOString(),
   updatedAt: AT.toISOString(),
   ...o,
@@ -30,7 +31,18 @@ describe('MetricsService', () => {
   let factory: SinonStub<[PoolConfig], Pool>;
   let logger: NamespacedLogger;
 
-  const create = () => new MetricsService('postgres://u:p@localhost:5432/db', logger, factory);
+  const create = () => new MetricsService('postgres://u:p@localhost:5432/db', logger, { maxPerUser: 25 }, factory);
+  const userRow = {
+    id: '9',
+    name: 'Mine',
+    description: null,
+    definition: BUILTINS[0].definition,
+    builtin: false,
+    slug: 'mine',
+    user_id: 7,
+    created_at: AT,
+    updated_at: AT,
+  };
 
   beforeEach(() => {
     pool = { on: stub(), query: stub().resolves({ rows: [] }), end: stub().resolves() };
@@ -62,18 +74,86 @@ describe('MetricsService', () => {
   });
 
   describe('methods', () => {
-    it(`should run reads on its own pool ${TestTypes.EXTERNAL}`, async () => {
-      await create().list();
+    it(`should list the built-ins and the caller's metrics on its own pool ${TestTypes.EXTERNAL}`, async () => {
+      await create().list(7);
 
-      assert.calledOnce(pool.query);
+      assert.calledOnceWithExactly(pool.query, match(/FROM metrics/), [7]);
     });
 
     it(`should turn a database outage into an unavailable MetricError ${TestTypes.EXTERNAL}`, async () => {
       pool.query.rejects(OUTAGE());
 
-      const err = await create().list().catch((e: unknown) => e);
+      const err = await create().list(7).catch((e: unknown) => e);
 
       expect(err).to.include({ code: 'unavailable', statusCode: 503 });
+    });
+
+    it(`should create within the configured limit ${TestTypes.EXTERNAL}`, async () => {
+      pool.query.resolves({ rows: [userRow] });
+
+      await create().create(7, { name: 'Mine', definition: BUILTINS[0].definition });
+
+      expect(pool.query.firstCall.args[1].slice(-2)).to.deep.equal([7, 25]);
+    });
+  });
+
+  describe('#onChange', () => {
+    it(`should tell listeners whose metrics changed after a save ${TestTypes.ORCHESTRATION}`, async () => {
+      pool.query.resolves({ rows: [userRow] });
+      const service = create();
+      const listener = stub();
+      service.onChange(listener);
+
+      await service.create(7, { name: 'Mine', definition: BUILTINS[0].definition });
+
+      assert.calledOnceWithExactly(listener, 7);
+    });
+
+    it(`should tell listeners after an update, a delete and a copy ${TestTypes.ORCHESTRATION}`, async () => {
+      pool.query.resolves({ rows: [userRow] });
+      const service = create();
+      const listener = stub();
+      service.onChange(listener);
+
+      await service.update(7, 9, { name: 'Mine', definition: BUILTINS[0].definition });
+      await service.delete(7, 9);
+      await service.clone(7, 9);
+
+      expect(listener.args).to.deep.equal([[7], [7], [7]]);
+    });
+
+    it(`should not tell listeners when the save fails ${TestTypes.ORCHESTRATION}`, async () => {
+      const service = create();
+      const listener = stub();
+      service.onChange(listener);
+
+      await service.create(7, { name: 'Mine', definition: BUILTINS[0].definition }).catch(() => {});
+
+      assert.notCalled(listener);
+    });
+
+    it(`should log a failing listener and still answer ${TestTypes.ORCHESTRATION}`, async () => {
+      pool.query.resolves({ rows: [userRow] });
+      const service = create();
+      service.onChange(() => {
+        throw new Error('boom');
+      });
+
+      const row = await service.create(7, { name: 'Mine', definition: BUILTINS[0].definition });
+
+      expect(row.id).to.equal(9);
+      assert.calledOnce(logger.warn as SinonStub);
+    });
+
+    it(`should stop telling a listener once it unsubscribes ${TestTypes.ORCHESTRATION}`, async () => {
+      pool.query.resolves({ rows: [userRow] });
+      const service = create();
+      const listener = stub();
+      service.onChange(listener)();
+
+      await service.create(7, { name: 'Mine', definition: BUILTINS[0].definition });
+
+      assert.notCalled(listener);
     });
 
   });

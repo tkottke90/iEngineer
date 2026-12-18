@@ -28,7 +28,8 @@ export function createExplorerRouter({ requireUser }: ExplorerRouterDeps): Route
     const access: ExplorerAccess = {
       viewer: viewerOf(user, req.app.config),
       liveKey: live?.sessionKey ?? null,
-      carsOf: async (key) => (await sessionAccess(user, key, deps)).cars
+      carsOf: async (key) => (await sessionAccess(user, key, deps)).cars,
+      userId: user.id
     };
     res.json(await req.app.explorer.slice(query, access));
   });

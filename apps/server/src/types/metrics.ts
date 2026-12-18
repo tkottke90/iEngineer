@@ -73,22 +73,25 @@ export interface MetricRow {
   description: string | null;
   definition: MetricDefinition;
   builtin: boolean;
-  /** Offered to overlays (Docs/Specs/overlay-metrics.md). */
-  exposed: boolean;
-  /** The key templates use: `metrics.<slug>`. Null until the metric is first exposed. */
+  /** The key templates use: `metrics.<slug>`. Every user metric and built-in has one. */
   slug: string | null;
+  /** The owner; null for a built-in (Docs/Specs/metric-builder.md §1). */
+  userId: number | null;
+  /** The caller owns it. */
+  owned: boolean;
   createdAt: string;
   updatedAt: string;
 }
 
 export type MetricErrorCode =
-  'invalid' | 'not_found' | 'conflict' | 'builtin' | 'timeout' | 'unavailable';
+  'invalid' | 'not_found' | 'conflict' | 'limit' | 'builtin' | 'timeout' | 'unavailable';
 
 const STATUS: Record<MetricErrorCode, number> = {
   invalid: 400,
   builtin: 403,
   not_found: 404,
   conflict: 409,
+  limit: 409,
   unavailable: 503,
   timeout: 504,
 };
