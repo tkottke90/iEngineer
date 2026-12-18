@@ -125,6 +125,11 @@ export function createMetricsRouter({ requireUser }: MetricsRouterDeps): Router 
     });
   });
 
+  // A built-in or one of the caller's own; anyone else's is 404.
+  router.get('/:id', async (req, res) => {
+    res.json(await req.app.metrics.get(callerId(req), parseId(req)));
+  });
+
   router.post('/', async (req, res) => {
     res.status(201).json(await req.app.metrics.create(callerId(req), body(req)));
   });

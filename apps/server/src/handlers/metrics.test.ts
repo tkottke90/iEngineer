@@ -284,6 +284,19 @@ describe('createMetricsRouter', () => {
     });
   });
 
+  describe('GET /:id', () => {
+    it(`should answer a metric the caller may read ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await call(router, metrics, 'GET', '/5')).to.deep.equal({ status: 200, body: ROW });
+      assert.calledOnceWithExactly(metrics.get, 7, 5);
+    });
+
+    it(`should answer 404 for another user's metric ${TestTypes.ORCHESTRATION}`, async () => {
+      metrics.get.rejects(new MetricError('not_found', 'no metric 5'));
+
+      expect((await call(router, metrics, 'GET', '/5')).status).to.equal(404);
+    });
+  });
+
   describe('POST /', () => {
     it(`should create the metric and answer 201 ${TestTypes.ORCHESTRATION}`, async () => {
       const body = { name: 'Stint pace', definition: {}, slug: 'stint_pace' };

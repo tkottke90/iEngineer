@@ -2,6 +2,7 @@ import type { ExploreResult } from '@iracing-engineer/types';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_QUERY } from '@/routes/data-explorer/explore-query.utils';
 import type { ExploreApi } from '@/services/explore.service';
+import type { MetricsApi, MetricSummary } from '@/services/metrics.service';
 import { ApiError } from '@/services/api';
 import { CATALOGUE, SESSIONS } from '@/testing/explore';
 import { ExploreModel, exploreError } from './explore-query.model';
@@ -96,5 +97,102 @@ describe('ExploreModel', () => {
     expect(model.view.value).toBe('stat');
     model.query.value = { ...DEFAULT_QUERY, groupBy: ['driver'] };
     expect(model.view.value).toBe('bars');
+  });
+});
+
+describe('ExploreModel metrics', () => {
+  const SAVED: MetricSummary = {
+    id: 9,
+    name: 'Best',
+    slug: 'best',
+    description: null,
+    builtin: false,
+    owned: true,
+    definition: { source: 'laps', field: 'lap_time', aggregation: 'min', filter: {}, window: { kind: 'all' } },
+  };
+  const metricsApi = (over: Partial<Record<keyof MetricsApi, ReturnType<typeof vi.fn>>> = {}) =>
+    ({
+      list: vi.fn().mockResolvedValue([SAVED, { ...SAVED, id: 1, slug: 'best_lap', builtin: true, owned: false }]),
+      get: vi.fn().mockResolvedValue(SAVED),
+      create: vi.fn().mockResolvedValue(SAVED),
+      update: vi.fn().mockResolvedValue(SAVED),
+      remove: vi.fn(),
+      clone: vi.fn(),
+      evaluateMine: vi.fn(),
+      ...over,
+    }) as unknown as MetricsApi;
+
+  it("loads the caller's own metrics only", async () => {
+    const model = new ExploreModel(api(), metricsApi());
+    await model.loadMine();
+    expect(model.mine.value?.map((m) => m.id)).toEqual([9]);
+  });
+
+  it('saves the draft query as a metric, and edits it from then on', async () => {
+    const metrics = metricsApi();
+    const model = new ExploreModel(api(), metrics);
+    model.query.value = { ...DEFAULT_QUERY, sessions: ['902:0'], filter: { validForPace: true, carIdx: 3 } };
+
+    const outcome = await model.saveAs({ name: 'Best', slug: 'best', description: null });
+
+    expect(outcome.ok).toBe(true);
+    expect(metrics.create).toHaveBeenCalledWith({
+      name: 'Best',
+      slug: 'best',
+      description: null,
+      definition: { source: 'laps', field: 'lap_time', aggregation: 'avg', filter: { validForPace: true }, window: { kind: 'all' } },
+    });
+    expect(model.editing.value).toEqual(SAVED);
+  });
+
+  it('refuses to save a grouped query', async () => {
+    const metrics = metricsApi();
+    const model = new ExploreModel(api(), metrics);
+    model.query.value = { ...DEFAULT_QUERY, groupBy: ['driver'] };
+
+    expect(await model.saveAs({ name: 'x', slug: 'x', description: null })).toEqual({
+      ok: false,
+      message: "Grouped queries can't be saved yet",
+    });
+    expect(metrics.create).not.toHaveBeenCalled();
+  });
+
+  it("gives the server's refusal in its words", async () => {
+    const model = new ExploreModel(
+      api(),
+      metricsApi({ create: vi.fn().mockRejectedValue(new ApiError(409, 'x', 'limit', 'you have 25 metrics')) }),
+    );
+    expect(await model.saveAs({ name: 'x', slug: 'x', description: null })).toEqual({ ok: false, message: 'you have 25 metrics' });
+  });
+
+  it("updates the edited metric's definition, keeping its name and slug", async () => {
+    const metrics = metricsApi();
+    const model = new ExploreModel(api(), metrics);
+    model.editing.value = SAVED;
+    model.query.value = { ...DEFAULT_QUERY, aggregation: 'max', axis: 'lap' };
+
+    await model.updateEditing();
+
+    expect(metrics.update).toHaveBeenCalledWith(9, {
+      name: 'Best',
+      slug: 'best',
+      description: null,
+      definition: {
+        source: 'laps',
+        field: 'lap_time',
+        aggregation: 'max',
+        filter: { validForPace: true },
+        window: { kind: 'all' },
+        shape: 'series',
+        groupBy: 'lap',
+        limit: 60,
+      },
+    });
+  });
+
+  it('opens a metric for editing, and says when it no longer exists', async () => {
+    const model = new ExploreModel(api(), metricsApi({ get: vi.fn().mockRejectedValue(new ApiError(404, 'x')) }));
+    expect(await model.loadMetric(9)).toEqual({ ok: false, message: 'That metric no longer exists' });
+    expect(model.editing.value).toBeNull();
   });
 });

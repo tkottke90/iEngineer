@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { listBuiltinMetrics } from './metrics.service';
+import { createMetricsApi, listBuiltinMetrics, parseMetric, parseMetricValue } from './metrics.service';
 
 const row = (over: Record<string, unknown>) => ({
   id: 1,
@@ -45,5 +45,58 @@ describe('listBuiltinMetrics', () => {
   it('gives nothing for a body that is not a metrics list', async () => {
     expect(await listBuiltinMetrics(fetcher({ error: 'x' }))).toEqual([]);
     expect(await listBuiltinMetrics(fetcher(null))).toEqual([]);
+  });
+});
+
+describe('parseMetric', () => {
+  it('reads a metric row', () => {
+    expect(parseMetric(row({ id: 9, owned: true, builtin: false, slug: 'mine' }))).toMatchObject({ id: 9, owned: true, slug: 'mine' });
+  });
+
+  it('gives null for something that is not a metric', () => {
+    expect(parseMetric({ id: 'x' })).toBeNull();
+    expect(parseMetric(null)).toBeNull();
+  });
+});
+
+describe('parseMetricValue', () => {
+  it('reads a value, null being no data', () => {
+    expect(parseMetricValue({ status: 'ok', value: 90, partial: true })).toEqual({ status: 'ok', value: 90, partial: true, points: null });
+    expect(parseMetricValue({ status: 'no_data', value: null, partial: false })).toMatchObject({ status: 'no_data', value: null });
+  });
+
+  it("reads a series' points", () => {
+    expect(parseMetricValue({ status: 'ok', points: [{ x: 1, y: 2 }, { x: 'bad' }], partial: false }).points).toEqual([{ x: 1, y: 2 }]);
+  });
+});
+
+describe('createMetricsApi', () => {
+  const send = () => vi.fn().mockResolvedValue(row({ id: 9 }));
+
+  it("lists the caller's metrics and the built-ins", async () => {
+    const f = fetcher({ metrics: [row({ id: 1 }), { bad: true }] });
+    expect((await createMetricsApi(f).list()).map((m) => m.id)).toEqual([1]);
+  });
+
+  it('creates, updates, deletes and copies through the metrics routes', async () => {
+    const s = send();
+    const api = createMetricsApi(fetcher(null), s as never);
+    const input = { name: 'X', slug: 'x', description: null, definition: row({}).definition as never };
+    await api.create(input);
+    await api.update(9, input);
+    await api.remove(9);
+    await api.clone(1);
+    expect(s.mock.calls.map((c) => [c[0], c[1]])).toEqual([
+      ['POST', '/api/v1/metrics'],
+      ['PUT', '/api/v1/metrics/9'],
+      ['DELETE', '/api/v1/metrics/9'],
+      ['POST', '/api/v1/metrics/1/clone'],
+    ]);
+  });
+
+  it("evaluates a metric for the caller's car in a session", async () => {
+    const f = fetcher({ status: 'ok', value: 90, partial: false });
+    await createMetricsApi(f).evaluateMine(9, '902:0');
+    expect(f).toHaveBeenCalledWith('/api/v1/metrics/9/evaluate?target=mine&session=902%3A0');
   });
 });
