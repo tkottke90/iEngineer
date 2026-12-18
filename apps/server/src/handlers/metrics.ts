@@ -53,9 +53,11 @@ export function createMetricsRouter({ requireUser }: MetricsRouterDeps): Router 
     });
   });
 
+  // `yourCar`: the caller's car there, for "Your car" on the Metrics and Field pages (Docs/Specs/metric-field-values.md §3).
   router.get('/sessions/:key/targets', async (req, res) => {
     await requireSession(req, req.params.key);
-    res.json(await req.app.metrics.targets(req.params.key));
+    const [targets, yourCar] = await Promise.all([req.app.metrics.targets(req.params.key), callerCar(req, req.params.key)]);
+    res.json({ ...targets, yourCar });
   });
 
   router.get('/sessions/:key/cars/:carIdx/drivers', async (req, res) => {

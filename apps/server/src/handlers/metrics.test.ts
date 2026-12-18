@@ -113,9 +113,28 @@ describe('createMetricsRouter', () => {
     it(`should list the session's cars and drivers ${TestTypes.ORCHESTRATION}`, async () => {
       const result = await call(router, metrics, 'GET', '/sessions/77%3A0/targets');
 
-      expect(result.body).to.deep.equal({ cars: [], drivers: [] });
+      expect(result.body).to.deep.equal({ cars: [], drivers: [], yourCar: 3 });
       assert.calledOnceWithExactly(metrics.targets, '77:0');
-      assert.calledOnceWithExactly(carsFor, 7, '77:0');
+      assert.calledWithExactly(carsFor, 7, '77:0');
+    });
+
+    it(`should give the caller's live car as theirs when no binding is written yet ${TestTypes.ORCHESTRATION}`, async () => {
+      carsFor.resolves(null);
+      liveViewOf.resolves({ sessionKey: '77:0', carIdx: 5 });
+
+      const result = await call(router, metrics, 'GET', '/sessions/77%3A0/targets');
+
+      expect(result.body).to.deep.include({ yourCar: 5 });
+    });
+
+    it(`should give no car of the caller's to an admin with none there ${TestTypes.ORCHESTRATION}`, async () => {
+      const admin = createMetricsRouter({ requireUser: asUser(ADMIN) }) as unknown as RequestHandler;
+      carsFor.resolves(null);
+      liveViewOf.resolves(null);
+
+      const result = await call(admin, metrics, 'GET', '/sessions/77%3A0/targets');
+
+      expect(result.body).to.deep.include({ yourCar: null });
     });
 
     it(`should answer 404 for a session the caller is not bound to ${TestTypes.ORCHESTRATION}`, async () => {
