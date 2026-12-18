@@ -14,7 +14,10 @@ import { sessionName, unitOf } from './explore-query.utils';
 import { formatValue } from './results/chart.utils';
 import { SaveMetricDialog } from './save-metric-dialog';
 
-type DialogState = { kind: 'rename'; metric: MetricSummary } | { kind: 'delete'; metric: MetricSummary } | null;
+type DialogState =
+  | { kind: 'rename'; metric: MetricSummary }
+  | { kind: 'delete'; metric: MetricSummary }
+  | null;
 
 const CELL = 'border-b border-border px-3 py-2 align-top';
 
@@ -60,7 +63,9 @@ export function MetricsPage() {
 
   const actions = (
     <>
-      {session && <span class="text-xs text-text-muted">Values: {sessionName(session)}, your car</span>}
+      {session && (
+        <span class="text-xs text-text-muted">Values: {sessionName(session)}, your car</span>
+      )}
       <a href="/data-explorer" class={KEY}>
         + New metric
       </a>
@@ -88,8 +93,8 @@ export function MetricsPage() {
             </h2>
             {mine.length === 0 ? (
               <p class="text-sm text-text-muted">
-                No metrics yet. Build a query in <a href="/data-explorer">Explore</a> and press Save as metric, or copy a
-                built-in below.
+                No metrics yet. Build a query in <a href="/data-explorer">Explore</a> and press Save
+                as metric, or copy a built-in below.
               </p>
             ) : (
               <MetricTable
@@ -100,10 +105,18 @@ export function MetricsPage() {
                     <a class={KEY} href={`/data-explorer?metric=${m.id}`}>
                       Edit
                     </a>
-                    <button type="button" class={KEY} onClick={() => (dialog.value = { kind: 'rename', metric: m })}>
+                    <button
+                      type="button"
+                      class={KEY}
+                      onClick={() => (dialog.value = { kind: 'rename', metric: m })}
+                    >
                       Rename
                     </button>
-                    <button type="button" class={DANGER_KEY} onClick={() => (dialog.value = { kind: 'delete', metric: m })}>
+                    <button
+                      type="button"
+                      class={DANGER_KEY}
+                      onClick={() => (dialog.value = { kind: 'delete', metric: m })}
+                    >
                       Delete
                     </button>
                   </>
@@ -112,7 +125,9 @@ export function MetricsPage() {
             )}
           </section>
           <section aria-label="Built-in metrics">
-            <h2 class="mb-2 text-xs font-semibold tracking-widest text-text-muted uppercase">Built-in · read-only</h2>
+            <h2 class="mb-2 text-xs font-semibold tracking-widest text-text-muted uppercase">
+              Built-in · read-only
+            </h2>
             <MetricTable
               metrics={list.builtins.value}
               list={list}
@@ -132,14 +147,19 @@ export function MetricsPage() {
             />
           </section>
           <p class="text-xs text-text-muted">
-            Aliases: {ALL_ALIASES.join(' · ')} · <code>teammates</code> &nbsp;|&nbsp; * the open stint, still changing
+            Aliases: {ALL_ALIASES.join(' · ')} · <code>teammates</code> &nbsp;|&nbsp; * the open
+            stint, still changing
           </p>
         </div>
       )}
       {open?.kind === 'rename' && (
         <SaveMetricDialog
           mode="rename"
-          initial={{ name: open.metric.name, slug: open.metric.slug ?? '', description: open.metric.description }}
+          initial={{
+            name: open.metric.name,
+            slug: open.metric.slug ?? '',
+            description: open.metric.description,
+          }}
           taken={new Set(mine.flatMap((m) => (m.slug && m.id !== open.metric.id ? [m.slug] : [])))}
           onClose={close}
           onSubmit={async (values) => {
@@ -161,8 +181,8 @@ export function MetricsPage() {
             return outcome;
           }}
         >
-          Delete <strong>{open.metric.name}</strong>? Templates that read <code>metrics.{open.metric.slug}</code> will show no
-          value.
+          Delete <strong>{open.metric.name}</strong>? Templates that read{' '}
+          <code>metrics.{open.metric.slug}</code> will show no value.
         </ConfirmDialog>
       )}
     </DataExplorerLayout>
@@ -179,49 +199,80 @@ function MetricTable({
   actions: (m: MetricSummary) => ComponentChildren;
 }) {
   const values = list.values.value;
+  const copy = (m: MetricSummary) => (
+    <button
+      type="button"
+      class="cursor-pointer text-text-muted hover:text-text"
+      aria-label={`Copy metrics.${m.slug}.player`}
+      onClick={() => void copyText(`metrics.${m.slug}.player`)}
+    >
+      <Copy size={14} aria-hidden="true" />
+    </button>
+  );
   return (
-    <div class="overflow-x-auto">
-      <table class="w-full text-sm">
-        <thead class="text-left text-xs tracking-widest text-text-muted uppercase">
-          <tr>
-            <th class={CELL} scope="col">Name</th>
-            <th class={CELL} scope="col">Template</th>
-            <th class={CELL} scope="col">Shape</th>
-            <th class={CELL} scope="col">Value</th>
-            <th class={CELL} scope="col">
-              <span class="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {metrics.map((m) => (
-            <tr key={m.id} aria-label={m.name}>
-              <td class={CELL}>
-                {m.name}
-                {m.description && <div class="text-xs text-text-muted">{m.description}</div>}
-              </td>
-              <td class={CELL}>
-                <span class="flex items-center gap-2">
-                  <code>metrics.{m.slug}.&lt;alias&gt;</code>
-                  <button
-                    type="button"
-                    class="cursor-pointer text-text-muted hover:text-text"
-                    aria-label={`Copy metrics.${m.slug}.player`}
-                    onClick={() => void copyText(`metrics.${m.slug}.player`)}
-                  >
-                    <Copy size={14} aria-hidden="true" />
-                  </button>
-                </span>
-              </td>
-              <td class={CELL}>{shapeText(m)}</td>
-              <td class={`${CELL} tabular-nums`}>{valueText(m, values.get(m.id))}</td>
-              <td class={CELL}>
-                <span class="flex flex-wrap justify-end gap-2">{actions(m)}</span>
-              </td>
+    <>
+      {/* A phone gets a card per metric: the table's value and action columns would sit off-screen. */}
+      <ul class="m-0 flex list-none flex-col gap-2 p-0 md:hidden" aria-label="Metrics">
+        {metrics.map((m) => (
+          <li key={m.id} class="ht-plate flex flex-col gap-1 p-3 text-sm">
+            <span class="font-semibold">{m.name}</span>
+            {m.description && <span class="text-xs text-text-muted">{m.description}</span>}
+            <span class="flex items-center gap-2 break-all">
+              <code>metrics.{m.slug}.&lt;alias&gt;</code>
+              {copy(m)}
+            </span>
+            <span class="text-xs text-text-muted">
+              {shapeText(m)} ·{' '}
+              <span class="tabular-nums text-text">{valueText(m, values.get(m.id))}</span>
+            </span>
+            <span class="mt-1 flex flex-wrap gap-2">{actions(m)}</span>
+          </li>
+        ))}
+      </ul>
+      <div class="hidden overflow-x-auto md:block">
+        <table class="w-full text-sm">
+          <thead class="text-left text-xs tracking-widest text-text-muted uppercase">
+            <tr>
+              <th class={CELL} scope="col">
+                Name
+              </th>
+              <th class={CELL} scope="col">
+                Template
+              </th>
+              <th class={CELL} scope="col">
+                Shape
+              </th>
+              <th class={CELL} scope="col">
+                Value
+              </th>
+              <th class={CELL} scope="col">
+                <span class="sr-only">Actions</span>
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {metrics.map((m) => (
+              <tr key={m.id} aria-label={m.name}>
+                <td class={CELL}>
+                  {m.name}
+                  {m.description && <div class="text-xs text-text-muted">{m.description}</div>}
+                </td>
+                <td class={CELL}>
+                  <span class="flex items-center gap-2">
+                    <code>metrics.{m.slug}.&lt;alias&gt;</code>
+                    {copy(m)}
+                  </span>
+                </td>
+                <td class={CELL}>{shapeText(m)}</td>
+                <td class={`${CELL} tabular-nums`}>{valueText(m, values.get(m.id))}</td>
+                <td class={CELL}>
+                  <span class="flex flex-wrap justify-end gap-2">{actions(m)}</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
