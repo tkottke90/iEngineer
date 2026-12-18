@@ -16,3 +16,4 @@ export * from './file-names.js';
 export * from './explore.js';
 export * from './metrics.js';
 export * from './metric-query.js';
+export * from './explore-fields.js';

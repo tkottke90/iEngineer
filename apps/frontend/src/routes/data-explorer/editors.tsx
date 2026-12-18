@@ -1,7 +1,17 @@
 import {
+  AGGREGATION_DOCS,
+  AXIS_DOCS,
+  DIMENSION_DOCS,
+  MARKER_DOCS,
   MARKER_KINDS,
   MAX_PICKS,
+  QUERY_OPTION_DOCS,
   RELATIVE_PICKS,
+  conceptAnchor,
+  fieldAnchor,
+  fieldDoc,
+  sourceDoc,
+  type PartDoc,
   type CarPick,
   type ExploreCatalogue,
   type ExploreFilter,
@@ -9,6 +19,7 @@ import {
   type ExploreQuery,
   type ExploreSource,
 } from '@iracing-engineer/types';
+import type { ComponentChildren } from 'preact';
 import type { SessionCar } from '@/services/explore.service';
 import { INPUT } from '@/components/camera/camera-controls';
 import { Field } from '@/components/dialog';
@@ -43,8 +54,31 @@ export interface EditorProps {
 
 const CHECK = 'flex items-center gap-2 text-sm text-text';
 
+/** A one-line explanation under a control (Docs/Specs/data-reference.md §3). */
+function Hint({ class: className, children }: { class?: string; children: ComponentChildren }) {
+  return <p class={cn('m-0 text-xs font-normal tracking-normal text-text-muted normal-case', className)}>{children}</p>;
+}
+
+/** A link to an entry on the Reference page: "More ↗", or an ⓘ named for what it explains. */
+function RefLink({ anchor, label }: { anchor: string; label?: string }) {
+  return (
+    <a
+      href={`/data-explorer/reference#${anchor}`}
+      class="font-normal tracking-normal text-text-muted normal-case underline hover:text-text"
+      aria-label={label}
+      title={label}
+    >
+      {label ? 'ⓘ' : 'More ↗'}
+    </a>
+  );
+}
+
+const docOf = <N extends string>(docs: readonly PartDoc<N>[], name: string | undefined) =>
+  docs.find((d) => d.name === name);
+
 export function SourceEditor({ query, catalogue, onChange }: EditorProps) {
   const source = sourceOf(catalogue, query.source);
+  const field = fieldDoc(query.source, query.field);
   return (
     <div class="flex flex-col gap-3">
       <Field label="Source">
@@ -59,6 +93,7 @@ export function SourceEditor({ query, catalogue, onChange }: EditorProps) {
             </option>
           ))}
         </select>
+        {sourceDoc(query.source) && <Hint>{sourceDoc(query.source)!.description}</Hint>}
       </Field>
       <Field label="Field">
         <select
@@ -73,6 +108,12 @@ export function SourceEditor({ query, catalogue, onChange }: EditorProps) {
             </option>
           ))}
         </select>
+        {field && (
+          <Hint>
+            {[field.unit, field.description, field.carData ? 'car data' : ''].filter(Boolean).join(' · ')}{' '}
+            <RefLink anchor={fieldAnchor(query.source, query.field)} />
+          </Hint>
+        )}
       </Field>
     </div>
   );
@@ -138,7 +179,14 @@ export function FilterEditor({ query, catalogue, onChange, cars = null }: Editor
         const value = query.filter[key];
         if (key === 'validForPace' || key === 'validForFuel') {
           return (
-            <Field key={key} label={filterName(key)}>
+            <Field
+              key={key}
+              label={
+                <span>
+                  {filterName(key)} <RefLink anchor={conceptAnchor('valid-laps')} label="Valid laps" />
+                </span>
+              }
+            >
               <select
                 class={INPUT}
                 value={value === true ? 'true' : value === false ? 'false' : ''}
@@ -196,6 +244,11 @@ export function FilterEditor({ query, catalogue, onChange, cars = null }: Editor
           {source?.stintWindow && <option value="lastStint">last stint</option>}
         </select>
       </Field>
+      {win.kind === 'lastStint' && (
+        <Hint class="col-span-2">
+          The car's newest stint, open or not, from where it opened. <RefLink anchor={conceptAnchor('stints')} label="Stints" />
+        </Hint>
+      )}
       {win.kind === 'lastN' && (
         <Field label="N">
           <input
@@ -243,7 +296,9 @@ function CarsPicker({
   };
   return (
     <fieldset class="col-span-2 flex flex-col gap-1.5">
-      <legend class="mb-1 text-xs text-text-muted">Cars</legend>
+      <legend class="mb-1 text-xs text-text-muted">
+        Cars <RefLink anchor={conceptAnchor('picks')} label="Relative picks" />
+      </legend>
       {RELATIVE_PICKS.map((p) => box(p, PICK_LABELS[p]))}
       {query.sessions.length > 1 ? (
         <p class="m-0 text-xs text-text-muted">Pick cars by number in a single session.</p>
@@ -282,7 +337,7 @@ export function LayersEditor({ query, catalogue, onChange }: EditorProps) {
       <fieldset class="flex flex-col gap-1.5">
         <legend class="mb-1 text-xs text-text-muted">Markers</legend>
         {MARKER_KINDS.map((kind) => (
-          <label key={kind} class={CHECK}>
+          <label key={kind} class={CHECK} title={docOf(MARKER_DOCS, kind)?.description}>
             <input
               type="checkbox"
               checked={marked.includes(kind)}
@@ -330,14 +385,14 @@ export function GroupEditor({ query, catalogue, onChange }: EditorProps) {
     <fieldset class="flex flex-col gap-2">
       <legend class="mb-1 text-xs font-semibold tracking-widest text-text-muted uppercase">
         Up to {catalogue.limits.maxGroups}
-        {comparing ? ', the session included' : ''}
+        {comparing ? ', the session included' : ''} <RefLink anchor="building-groups" label="Groups" />
       </legend>
       {source?.dimensions.map((d) => {
         // Comparing sessions makes the session a group of its own: it is shown, and cannot be taken out.
         const locked = d === 'session' && comparing;
         const checked = locked || query.groupBy.includes(d);
         return (
-          <label key={d} class={CHECK}>
+          <label key={d} class={CHECK} title={docOf(DIMENSION_DOCS, d)?.description}>
             <input
               type="checkbox"
               checked={checked}
@@ -356,6 +411,8 @@ export function AggregateEditor({ query, catalogue, onChange }: EditorProps) {
   const field = sourceOf(catalogue, query.source)?.fields.find((f) => f.name === query.field);
   const grouped = groupsOf(query).length > 0;
   const maxK = query.axis ? catalogue.limits.maxLines : catalogue.limits.maxRows;
+  const options = [query.topK && 'topK', query.rolling && 'rolling', query.cumulative && 'cumulative'];
+  const optionHints = options.map((o) => docOf(QUERY_OPTION_DOCS, o || undefined)?.description).filter(Boolean);
   return (
     <div class="grid grid-cols-2 gap-3">
       <Field label="Aggregation">
@@ -373,6 +430,9 @@ export function AggregateEditor({ query, catalogue, onChange }: EditorProps) {
           ))}
         </select>
       </Field>
+      {docOf(AGGREGATION_DOCS, query.aggregation) && (
+        <Hint class="col-span-2">{docOf(AGGREGATION_DOCS, query.aggregation)!.description}</Hint>
+      )}
       {query.aggregation === 'percentile' && (
         <Field label="Percentile (0 to 1)">
           <input
@@ -458,12 +518,18 @@ export function AggregateEditor({ query, catalogue, onChange }: EditorProps) {
           </label>
         </>
       )}
+      {optionHints.map((h) => (
+        <Hint key={h} class="col-span-2">
+          {h}
+        </Hint>
+      ))}
     </div>
   );
 }
 
 export function AxisEditor({ query, catalogue, onChange }: EditorProps) {
   const axes = sourceOf(catalogue, query.source)?.axes ?? [];
+  const doc = docOf(AXIS_DOCS, query.axis);
   return (
     <Field label="Axis">
       <select
@@ -485,6 +551,17 @@ export function AxisEditor({ query, catalogue, onChange }: EditorProps) {
           </option>
         ))}
       </select>
+      {doc && (
+        <Hint>
+          {doc.description}
+          {query.axis === 'lapDistance' && (
+            <>
+              {' '}
+              <RefLink anchor={conceptAnchor('lap-distance')} label="Lap distance" />
+            </>
+          )}
+        </Hint>
+      )}
     </Field>
   );
 }

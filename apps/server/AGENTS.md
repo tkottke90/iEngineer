@@ -88,6 +88,7 @@ Finished sessions are read only from rollups once they exist: metrics and the Da
 Ad-hoc queries over a caller's sessions (`Docs/Specs/data-explorer-view.md`, live charts `Docs/Specs/live-session-charts.md`, contract `Docs/Specs/contracts/explore-api.md`). It is `explore` throughout (`app.explore`, `/api/v1/explore`, `src/entities/explore/`, config section `explore`); the hub's session explorer has no backend here.
 
 - A query is a superset of a metric definition. `explore-whitelist.utils.ts` adds each source's dimensions and axes to the metric whitelist; `explore-validate.utils.ts` reuses the metric validator's filter and window checks.
+- A new source, field, dimension, axis, aggregation or marker kind needs an entry in `packages/types/src/explore-fields.ts` (what users read at `/data-explorer/reference`); `src/utils/explore-fields.test.ts` fails without one, and on a `carData` that differs from the whitelist's.
 - `explore-query.utils.ts` compiles it to one parameterized SELECT through `whereFor` (`metrics-query.utils.ts`), the WHERE metrics use, here over several sessions with each session's own car restriction. Metrics' SQL must stay byte-identical: their exact-SQL tests guard it.
 - Sample sources read each rolled-up session's stats rows and each other session's raw rows as the same parts (`s`, `n`, `lo`, `hi`, `m`), joined by `UNION ALL`, so one aggregate serves both.
 - Cut totals come from window counts (`count(*) OVER ()`, per-line point counts), not an extra row.

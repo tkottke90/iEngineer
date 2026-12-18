@@ -148,7 +148,7 @@ Body `{ "query": { … } }`. Answers `200` with the result.
 
 ### `GET /api/v1/explore/catalogue`
 
-What the page may offer, generated from the whitelist:
+What the page may offer, generated from the whitelist. It carries names only: what each source, field, dimension, axis, aggregation and marker means, and its unit, lives in `packages/types/src/explore-fields.ts` (checked against the whitelist by `apps/server/src/utils/explore-fields.test.ts`) and is shown at `/data-explorer/reference`.
 
 ```jsonc
 {

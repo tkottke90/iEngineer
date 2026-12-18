@@ -1,11 +1,12 @@
 import type { ComponentChildren } from 'preact';
 import { AppLayout } from '@/components/layout/app-layout';
 
-export type DataExplorerPage = 'explore' | 'metrics';
+export type DataExplorerPage = 'explore' | 'metrics' | 'reference';
 
 const PAGES: { page: DataExplorerPage; label: string; path: string }[] = [
   { page: 'explore', label: 'Explore', path: '/data-explorer' },
   { page: 'metrics', label: 'Metrics', path: '/data-explorer/metrics' },
+  { page: 'reference', label: 'Reference', path: '/data-explorer/reference' },
 ];
 
 interface DataExplorerLayoutProps {

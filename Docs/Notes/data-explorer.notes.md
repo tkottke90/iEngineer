@@ -10,7 +10,7 @@ The Data Explorer feature allows users to view the raw data out of iRacing and b
 | 4 | [x] | Data Explorer - Metric Builder (first spec: ownership, saving from the explorer, per-owner evaluation in memory; values in Redis, the table shape and text sharing still open) | `Docs/Specs/metric-builder.md` | 2026-12-17 |
 | 5 | [x] | Data Explorer - Live Session Charts (the hub's session explorer as Data Explorer queries: car picks, lap-in-stint and lap-distance axes, gap fields, layers, lap flags, live results; the server's session explorer backend removed) | `Docs/Specs/live-session-charts.md` | 2026-12-18 |
 | 6 | [x] | Data Explorer - Metric Values Across the Field (the hub's `/metrics` page: any session, any car or driver, the field ranked, live) | `Docs/Specs/metric-field-values.md` | 2026-12-18 |
-| 7 | [ ] | Data Explorer - Data Reference (the hub's `/docs` pages) | | |
+| 7 | [x] | Data Explorer - Data Reference (the hub's `/docs` pages, for users: sources, fields, concepts, overlay fields; the wire contracts stay in `Docs/`) | `Docs/Specs/data-reference.md` | 2026-12-18 |
 | 8 | [x] | Race Control - Insights Drawer (live Data Explorer charts beside the Spotter view, for the followed car) | `Docs/Specs/race-control-insights-drawer.md` | 2026-12-18 |
 
 ## Data Explorer - View
@@ -281,6 +281,8 @@ Live results are cached and pushed to the session's room, never evaluated per vi
 **The Data Explorer covers part of it:** a query grouped by car or driver gives a field table, but not for a saved metric.
 
 ### Data Explorer - Data Reference
+
+**Done (2026-12-18):** `Docs/Specs/data-reference.md`. The rest of this section is the analysis it started from.
 
 **The hub pages:** `/docs` (`apps/hub-server/src/docs/`, MDX): the data model (`data-model.mdx`) and the Redis streams contract (`contracts/redis-streams.mdx`).
 

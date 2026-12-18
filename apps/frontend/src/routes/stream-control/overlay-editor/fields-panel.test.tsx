@@ -45,6 +45,12 @@ describe('FieldsPanel', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
 
+  it('links to the full overlay field reference', () => {
+    mount();
+    const link = [...host.querySelectorAll('a')].find((a) => a.textContent === 'Full reference ↗')!;
+    expect(link.getAttribute('href')).toBe('/data-explorer/reference#overlay-fields');
+  });
+
   it('starts with the top-level branches closed', () => {
     mount();
     const top = [...host.querySelectorAll('[role="tree"] > li')].map((li) => li.getAttribute('aria-expanded'));

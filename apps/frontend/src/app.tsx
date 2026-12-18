@@ -2,6 +2,7 @@ import { LocationProvider, Route, Router } from 'preact-iso';
 import { DataExplorer } from '@/routes/data-explorer/data-explorer';
 import { MetricFieldPage } from '@/routes/data-explorer/metric-field-page';
 import { MetricsPage } from '@/routes/data-explorer/metrics-page';
+import { ReferencePage } from '@/routes/data-explorer/reference-page';
 import { Home } from '@/routes/home/home';
 import { NotFound } from '@/routes/not-found';
 import { RaceControl } from '@/routes/race-control/race-control';
@@ -28,6 +29,7 @@ export function App() {
         <Route path="/data-explorer" component={DataExplorer} />
         <Route path="/data-explorer/metrics" component={MetricsPage} />
         <Route path="/data-explorer/metrics/:id" component={MetricFieldPage} />
+        <Route path="/data-explorer/reference" component={ReferencePage} />
         <Route path="/stream-control" component={StreamControlRedirect} />
         <Route path="/stream-control/overview" component={StreamOverview} />
         <Route path="/stream-control/overlays" component={StreamOverlays} />

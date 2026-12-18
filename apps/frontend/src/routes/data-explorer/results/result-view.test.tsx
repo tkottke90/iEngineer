@@ -68,6 +68,14 @@ describe('ResultView', () => {
     expect(host.querySelector('.ht-readout')?.textContent).toBe('14L');
   });
 
+  it("gives a value the catalogue's unit, and none to an input from 0 to 1", async () => {
+    const telemetry = { ...DEFAULT_QUERY, source: 'telemetry_samples' as const, filter: {}, aggregation: 'avg' as const };
+    await show({ ...base, shape: 'value', value: 41.5, samples: 7 }, { ...telemetry, field: 'speed' });
+    expect(host.querySelector('.ht-readout')?.textContent).toBe('41.5m/s');
+    await show({ ...base, shape: 'value', value: 0.82, samples: 7 }, { ...telemetry, field: 'throttle' });
+    expect(host.querySelector('.ht-readout')?.textContent).toBe('0.82');
+  });
+
   it('shows no data as such, never 0', async () => {
     await show({ ...base, shape: 'value', value: null, samples: 0 });
     expect(host.querySelector('.ht-readout')?.textContent).toBe('No data');
@@ -126,6 +134,8 @@ describe('ResultView', () => {
     expect(host.querySelector('section p:last-child')?.textContent).toBe(
       'Top 10 of 14 linesCar data shown for your cars only12 ms',
     );
+    const link = [...host.querySelectorAll('section p:last-child a')].find((a) => a.textContent === 'Car data shown for your cars only');
+    expect(link?.getAttribute('href')).toBe('/data-explorer/reference#concept-car-data');
   });
 });
 
