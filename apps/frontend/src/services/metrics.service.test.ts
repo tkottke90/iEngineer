@@ -99,4 +99,17 @@ describe('createMetricsApi', () => {
     await createMetricsApi(f).evaluateMine(9, '902:0');
     expect(f).toHaveBeenCalledWith('/api/v1/metrics/9/evaluate?target=mine&session=902%3A0');
   });
+
+  it("picks the caller's live session for values, else their newest", async () => {
+    const sessions = [
+      { sessionKey: '902:0', trackName: 'Spa', startedAt: '2026-12-17T20:00:00Z' },
+      { sessionKey: '901:0', trackName: 'Monza', startedAt: '2026-12-10T20:00:00Z' },
+    ];
+    const answer = (live: string | null) =>
+      vi.fn().mockImplementation(async (path: string) =>
+        path.includes('limit=30') ? { live, sessions } : { live, sessions: sessions.slice(0, 1) },
+      ) as unknown as <T>(path: string) => Promise<T>;
+    expect((await createMetricsApi(answer('901:0')).defaultSession())?.sessionKey).toBe('901:0');
+    expect((await createMetricsApi(answer(null)).defaultSession())?.sessionKey).toBe('902:0');
+  });
 });

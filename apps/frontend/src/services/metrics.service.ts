@@ -1,4 +1,6 @@
 import type { MetricDefinition } from '@iracing-engineer/types';
+import type { SessionSummary } from '@/routes/data-explorer/explore-query.utils';
+import { listSessions } from './explore.service';
 import { apiFetch, apiSend } from './api';
 
 /** A metric offered to overlays under `metrics.<slug>` (Docs/Specs/contracts/metrics-api.md). */
@@ -70,6 +72,8 @@ export interface MetricsApi {
   clone(id: number): Promise<MetricSummary>;
   /** The metric for the caller's own car in a session, as `player` reads it in their overlays. */
   evaluateMine(id: number, session: string): Promise<MetricValue>;
+  /** The session the Metrics page shows values for: the caller's live one, else their newest; null with none. */
+  defaultSession(): Promise<SessionSummary | null>;
 }
 
 /** A metric row from the server, or null when it is not one. */
@@ -125,6 +129,15 @@ export function createMetricsApi(fetcher: Fetcher = apiFetch, send: Sender = api
       parseMetricValue(
         await fetcher(`/api/v1/metrics/${id}/evaluate?target=mine&session=${encodeURIComponent(session)}`),
       ),
+    defaultSession: async () => {
+      const [sessions, live] = await Promise.all([
+        listSessions(fetcher),
+        fetcher<{ live?: unknown } | null>('/api/v1/metrics/sessions?limit=1').then((b) =>
+          typeof b?.live === 'string' ? b.live : null,
+        ),
+      ]);
+      return sessions.find((x) => x.sessionKey === live) ?? sessions[0] ?? null;
+    },
   };
 }
 
