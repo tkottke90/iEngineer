@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MetricSummary } from '@/services/metrics.service';
 import { MetricsPage, valueText } from './metrics-page';
 
-const loc = vi.hoisted(() => ({ route: vi.fn() }));
+const loc = vi.hoisted(() => ({ route: vi.fn(), query: {} as Record<string, string> }));
+const live = vi.hoisted(() => ({ listener: null as null | ((s: unknown) => void), subscribe: vi.fn() }));
 const metrics = vi.hoisted(() => ({
   list: vi.fn(),
   get: vi.fn(),
@@ -13,11 +14,15 @@ const metrics = vi.hoisted(() => ({
   update: vi.fn(),
   remove: vi.fn(),
   clone: vi.fn(),
-  evaluateMine: vi.fn(),
-  defaultSession: vi.fn(),
+  evaluateFor: vi.fn(),
+  sessions: vi.fn(),
+  targets: vi.fn(),
 }));
 
-vi.mock('preact-iso', () => ({ useLocation: () => ({ path: '/data-explorer/metrics', query: {}, route: loc.route }) }));
+vi.mock('preact-iso', () => ({
+  useLocation: () => ({ path: '/data-explorer/metrics', query: loc.query, route: loc.route }),
+}));
+vi.mock('@/services/explore-live.service', () => ({ exploreSignals: { subscribe: live.subscribe } }));
 vi.mock('@/components/layout/app-layout', () => ({
   AppLayout: ({ subHeader, children }: { subHeader?: ComponentChildren; children?: ComponentChildren }) => (
     <div>
@@ -89,8 +94,24 @@ describe('MetricsPage', () => {
     for (const fn of Object.values(metrics)) fn.mockReset();
     loc.route.mockReset();
     metrics.list.mockResolvedValue([BEST, FUEL]);
-    metrics.defaultSession.mockResolvedValue({ sessionKey: '902:0', trackName: 'Spa', startedAt: '2026-12-17T20:00:00Z' });
-    metrics.evaluateMine.mockResolvedValue({ status: 'ok', value: 90, partial: false, points: null });
+    metrics.sessions.mockResolvedValue({
+      sessions: [
+        { sessionKey: '902:0', trackName: 'Spa', startedAt: '2026-12-17T20:00:00Z' },
+        { sessionKey: '901:0', trackName: 'Monza', startedAt: '2026-12-10T20:00:00Z' },
+      ],
+      live: '902:0',
+    });
+    metrics.targets.mockResolvedValue({
+      cars: [{ carIdx: 3, carNumber: '23', teamName: 'Apex', carClassId: 1, carClassName: 'GT3' }],
+      drivers: [{ driverId: 'd1', driverName: 'Ann', carIdxs: [3] }],
+      yourCar: 2,
+    });
+    metrics.evaluateFor.mockResolvedValue({ status: 'ok', value: 90, partial: false, points: null });
+    loc.query = {};
+    live.subscribe.mockReset().mockImplementation((listener: (s: unknown) => void) => {
+      live.listener = listener;
+      return () => (live.listener = null);
+    });
   });
 
   afterEach(() => {
@@ -107,13 +128,48 @@ describe('MetricsPage', () => {
     expect(row('Fuel per lap').textContent).toContain('metrics.fuel_lap.<alias>');
   });
 
-  it('names the session the values are for', async () => {
+  it('picks the session (live marked) and who the values are for', async () => {
     await mount();
-    expect(host.textContent).toContain('Values: Spa · 17 Dec, your car');
+    const session = host.querySelector<HTMLSelectElement>('select[aria-label="Session"]')!;
+    const who = host.querySelector<HTMLSelectElement>('select[aria-label="For"]')!;
+    expect([...session.options].map((o) => o.textContent)).toEqual(['Spa · 17 Dec (live)', 'Monza · 10 Dec']);
+    expect([...who.querySelectorAll('optgroup')].map((g) => g.label)).toEqual(['Cars', 'Drivers']);
+    expect([...who.options].map((o) => o.textContent)).toEqual(['Your car', '#23 · Apex · GT3', 'Ann']);
+    expect(host.textContent).toContain('Live');
+  });
+
+  it('reads the values for another car and keeps the pick in the URL', async () => {
+    await mount();
+    const who = host.querySelector<HTMLSelectElement>('select[aria-label="For"]')!;
+    await act(async () => {
+      who.value = 'car:3';
+      who.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await flush();
+    expect(metrics.evaluateFor).toHaveBeenLastCalledWith(expect.any(Number), '902:0', { car: 3 });
+    expect(loc.route).toHaveBeenLastCalledWith('/data-explorer/metrics?session=902%3A0&car=3', true);
+    expect(row('Fuel per lap').querySelector('a[aria-label="Fuel per lap across the field"]')?.getAttribute('href')).toBe(
+      '/data-explorer/metrics/9?session=902%3A0&car=3',
+    );
+  });
+
+  it("opens the URL's session and car", async () => {
+    loc.query = { session: '901:0', driver: 'd1' };
+    await mount();
+    expect(metrics.evaluateFor).toHaveBeenCalledWith(9, '901:0', { driver: 'd1' });
+    expect(host.textContent).not.toContain('Live');
+  });
+
+  it('reads a value again when its rows move on in the live session', async () => {
+    await mount();
+    metrics.evaluateFor.mockClear();
+    await act(async () => live.listener!({ kind: 'changed', sessionKey: '902:0', versions: { laps: 3 } }));
+    await flush();
+    expect(metrics.evaluateFor).toHaveBeenCalled();
   });
 
   it('shows each value, and no data as such', async () => {
-    metrics.evaluateMine.mockImplementation(async (id: number) =>
+    metrics.evaluateFor.mockImplementation(async (id: number) =>
       id === 1 ? { status: 'ok', value: 89.871, partial: false, points: null } : { status: 'no_data', value: null, partial: false, points: null },
     );
     await mount();
@@ -123,7 +179,13 @@ describe('MetricsPage', () => {
 
   it('offers editing, renaming and deleting for the caller and copying for a built-in', async () => {
     await mount();
-    expect(row('Fuel per lap').querySelector('a')?.getAttribute('href')).toBe('/data-explorer?metric=9');
+    expect(
+      [...row('Fuel per lap').querySelectorAll('a')].find((x) => x.textContent === 'Edit')?.getAttribute('href'),
+    ).toBe('/data-explorer?metric=9');
+    expect(button(row('Best lap'), 'Copy to mine')).toBeDefined();
+    expect(row('Best lap').querySelector('a[aria-label="Best lap across the field"]')?.getAttribute('href')).toBe(
+      '/data-explorer/metrics/1?session=902%3A0',
+    );
     expect(button(row('Fuel per lap'), 'Rename')).toBeDefined();
     expect(button(row('Best lap'), 'Copy to mine')).toBeDefined();
     expect(button(row('Best lap'), 'Rename')).toBeUndefined();

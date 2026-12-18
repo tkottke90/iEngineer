@@ -118,7 +118,9 @@ describe('ExploreModel metrics', () => {
       update: vi.fn().mockResolvedValue(SAVED),
       remove: vi.fn(),
       clone: vi.fn(),
-      evaluateMine: vi.fn(),
+      evaluateFor: vi.fn(),
+      sessions: vi.fn(),
+      targets: vi.fn(),
       ...over,
     }) as unknown as MetricsApi;
 

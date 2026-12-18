@@ -20,7 +20,9 @@ const metrics = vi.hoisted(() => ({
   update: vi.fn(),
   remove: vi.fn(),
   clone: vi.fn(),
-  evaluateMine: vi.fn(),
+  evaluateFor: vi.fn(),
+  sessions: vi.fn(),
+  targets: vi.fn(),
 }));
 
 vi.mock('preact-iso', async () => {
