@@ -5,22 +5,26 @@ import { useEffect, useRef } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { INPUT, KEY } from '@/components/camera/camera-controls';
 import { ExploreModel } from '@/models/explore-query.model';
-import { exploreApi } from '@/services/explore.service';
+import { exploreApi, type SessionCar } from '@/services/explore.service';
 import { cn } from '@/utilities/cn';
 import { DataExplorerLayout } from './data-explorer-layout';
 import {
   DEFAULT_QUERY,
   EXAMPLES,
+  EXAMPLE_GROUPS,
   decodeQuery,
   encodeQuery,
   exampleQuery,
+  parseFlags,
   parseView,
   type ExploreView,
+  type FlagsMode,
   saveRefusal,
 } from './explore-query.utils';
 import { PipelineBar } from './pipeline-bar';
 import { ResultView } from './results/result-view';
 import { SaveMetricDialog } from './save-metric-dialog';
+import { useExploreLive } from './use-explore-live';
 
 /** A metric id from `?metric=`, or null. */
 function parseMetricId(raw: string | undefined): number | null {
@@ -44,6 +48,7 @@ export function DataExplorer() {
   const urlQuery = url.q;
   const urlView = parseView(url.view);
   const metricId = parseMetricId(url.metric);
+  const flags = parseFlags(url.flags);
 
   const sessions = model.sessions.value;
   const catalogue = model.catalogue.value;
@@ -54,6 +59,7 @@ export function DataExplorer() {
     const result = model.result.value;
     return result && model.status.value === 'ready' ? `${result.ms} ms` : '';
   });
+  useExploreLive(model);
   const refusal = useComputed(() => saveRefusal(model.query.value));
   const grouped = useComputed(() => refusal.value !== null);
   const saving = useSignal(false);
@@ -88,10 +94,17 @@ export function DataExplorer() {
     model.chosenView.value = urlView;
   }, [urlView, model]);
 
-  const href = (q: string, view: ExploreView | null, metric: number | null = metricId) => {
+  // The draft's one session (or the newest), for picking its cars by number.
+  const carsSession = model.query.value.sessions.length > 1 ? null : (model.query.value.sessions[0] ?? sessions?.[0]?.sessionKey ?? null);
+  useEffect(() => {
+    if (carsSession) void model.loadCars(carsSession);
+  }, [carsSession, model]);
+
+  const href = (q: string, view: ExploreView | null, metric: number | null = metricId, flagsMode: FlagsMode = flags) => {
     const params = [`q=${encodeURIComponent(q)}`];
     if (view) params.push(`view=${view}`);
     if (metric !== null) params.push(`metric=${metric}`);
+    if (flagsMode === 'hollow') params.push('flags=hollow');
     return `${path}?${params.join('&')}`;
   };
 
@@ -106,6 +119,9 @@ export function DataExplorer() {
     model.chosenView.value = view;
     route(href(urlQuery ?? encodeQuery(model.query.value), view), true);
   };
+
+  // How flagged laps are drawn is the page's, not the query's: viewers who choose differently share one result.
+  const chooseFlags = (mode: FlagsMode) => route(href(urlQuery ?? encodeQuery(model.query.value), urlView, metricId, mode), true);
 
   const update = async () => {
     saving.value = true;
@@ -129,10 +145,14 @@ export function DataExplorer() {
         }}
       >
         <option value="">Examples…</option>
-        {EXAMPLES.map((x) => (
-          <option key={x.name} value={x.name}>
-            {x.name}
-          </option>
+        {EXAMPLE_GROUPS.map((g) => (
+          <optgroup key={g.label} label={g.label}>
+            {g.examples.map((x) => (
+              <option key={x.name} value={x.name}>
+                {x.name}
+              </option>
+            ))}
+          </optgroup>
         ))}
       </select>
       {editing && (
@@ -155,9 +175,17 @@ export function DataExplorer() {
   const saveTitle = refusal.value ?? undefined;
   const actions = (
     <>
-      <span class="text-xs text-text-muted" aria-live="polite">
-        {saved.value ? 'Saved' : ms}
-      </span>
+      {saved.value ? (
+        <span class="text-xs text-text-muted" aria-live="polite">
+          Saved
+        </span>
+      ) : model.result.value?.live && model.status.value === 'ready' ? (
+        <LivePill model={model} />
+      ) : (
+        <span class="text-xs text-text-muted" aria-live="polite">
+          {ms}
+        </span>
+      )}
       {editing ? (
         <>
           <button type="button" class={KEY} disabled={!ready || grouped.value || saving.value} title={saveTitle} onClick={update}>
@@ -187,7 +215,13 @@ export function DataExplorer() {
   const t = queryToDefinition(model.query.value);
   return (
     <DataExplorerLayout page="explore" title={title} actions={actions}>
-      <Body model={model} onView={chooseView} />
+      <Body
+        model={model}
+        onView={chooseView}
+        flags={flags}
+        onFlags={chooseFlags}
+        cars={carsSession ? (model.cars.value.get(carsSession) ?? null) : null}
+      />
       {dialog.value && (
         <SaveMetricDialog
           mode="save"
@@ -209,7 +243,40 @@ export function DataExplorer() {
   );
 }
 
-function Body({ model, onView }: { model: ExploreModel; onView: (view: ExploreView) => void }) {
+/** "● Live · updated 20:14:03", or that the last refetch failed (Docs/Specs/live-session-charts.md §4). */
+function LivePill({ model }: { model: ExploreModel }) {
+  const at = model.updatedAt.value;
+  const time = at === null ? '' : new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  if (model.refreshFailed.value) {
+    return (
+      <span role="status" class="text-xs text-warning-500">
+        Couldn't refresh · last updated {time}
+      </span>
+    );
+  }
+  return (
+    <span role="status" class="flex items-center gap-1.5 text-xs text-text-muted">
+      <span aria-hidden="true" class="text-success-500">
+        ●
+      </span>
+      Live<span class="hidden sm:inline"> · updated {time}</span>
+    </span>
+  );
+}
+
+function Body({
+  model,
+  onView,
+  flags,
+  onFlags,
+  cars,
+}: {
+  model: ExploreModel;
+  onView: (view: ExploreView) => void;
+  flags: FlagsMode;
+  onFlags: (flags: FlagsMode) => void;
+  cars: readonly SessionCar[] | null;
+}) {
   const loadError = model.loadError.value;
   const sessions = model.sessions.value;
   const catalogue = model.catalogue.value;
@@ -232,13 +299,16 @@ function Body({ model, onView }: { model: ExploreModel; onView: (view: ExploreVi
         sessions={sessions}
         view={model.view.value}
         onView={onView}
+        cars={cars}
+        flags={flags}
+        onFlags={onFlags}
       />
       {error && (
         <p role="alert" class="text-sm text-danger-500">
           {error}
         </p>
       )}
-      <ResultView model={model} />
+      <ResultView model={model} flags={flags} />
     </div>
   );
 }

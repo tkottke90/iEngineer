@@ -1,7 +1,15 @@
-import { queryToDefinition, type ExploreCatalogue, type ExploreQuery, type ExploreResult } from '@iracing-engineer/types';
+import {
+  kindsOf,
+  queryToDefinition,
+  type ExploreCatalogue,
+  type ExploreKind,
+  type ExploreQuery,
+  type ExploreResult,
+} from '@iracing-engineer/types';
 import { batch, computed, signal } from '@preact/signals';
 import { ApiError } from '@/services/api';
-import type { ExploreApi } from '@/services/explore.service';
+import type { ExploreApi, SessionCar } from '@/services/explore.service';
+import type { ExploreSignal } from '@/services/explore-live.service';
 import { metricsApi, type MetricsApi, type MetricSummary } from '@/services/metrics.service';
 import type { Outcome } from '@/models/overlay-list.model';
 import {
@@ -14,6 +22,9 @@ import {
 } from '@/routes/data-explorer/explore-query.utils';
 
 export type ExploreStatus = 'idle' | 'running' | 'ready' | 'error';
+
+/** Kinds that move every few seconds: a result over them is fetched again at most every `sampleRefetchMs`. */
+const SAMPLE_KINDS = new Set<ExploreKind>(['car_samples', 'telemetry_samples']);
 
 /** What a failed run means to the user: the server's own words when it gave some. */
 export function exploreError(error: unknown, notFound = "Couldn't reach the server"): string {
@@ -48,12 +59,21 @@ export class ExploreModel {
   /** The caller's own metrics, for the slugs a new one may not take; null until loaded. */
   readonly mine = signal<MetricSummary[] | null>(null);
 
+  /** When the result on screen was fetched, and whether the last refetch of a live one failed (it stays shown). */
+  readonly updatedAt = signal<number | null>(null);
+  readonly refreshFailed = signal(false);
+  /** Each session's cars, for picking specific ones; a session not loaded yet is missing. */
+  readonly cars = signal<ReadonlyMap<string, SessionCar[]>>(new Map());
+
   /** The view the result shows: the chosen one when its shape allows it. */
   readonly view = computed<ExploreView>(() =>
     viewOf(this.result.value?.shape ?? shapeOf(this.query.value), this.chosenView.value),
   );
 
   private runs = 0;
+  private refreshing: Promise<void> | null = null;
+  private again = false;
+  private sampleRefreshAt = -Infinity;
 
   constructor(
     private readonly api: ExploreApi,
@@ -126,6 +146,74 @@ export class ExploreModel {
     }
   }
 
+  /** Loads a session's cars once, for the car picker. A failure leaves them unknown: picks by number still work. */
+  async loadCars(sessionKey: string): Promise<void> {
+    if (this.cars.peek().has(sessionKey)) return;
+    try {
+      const cars = await this.api.cars(sessionKey);
+      this.cars.value = new Map([...this.cars.peek(), [sessionKey, cars]]);
+    } catch {
+      // Unknown; the picker offers the relative picks alone.
+    }
+  }
+
+  /**
+   * A live session's signal (Docs/Specs/live-session-charts.md §2): fetch the result on screen again when it is live in
+   * that session and a kind of row it reads has moved on, samples at most every `sampleRefetchMs`. Joining a room fetches
+   * again, as signals may have been missed. True when it fetches.
+   */
+  onSignal(signal: ExploreSignal, now = Date.now()): boolean {
+    const result = this.result.peek();
+    const ran = this.ran.peek();
+    if (!result?.live || !ran || !(signal.sessionKey in result.versions)) return false;
+    if (signal.kind === 'changed') {
+      const had = result.versions[signal.sessionKey];
+      const moved = kindsOf(ran).filter((k) => (signal.versions[k] ?? 0) > (had[k] ?? 0));
+      if (moved.length === 0) return false;
+      if (moved.every((k) => SAMPLE_KINDS.has(k))) {
+        const every = this.catalogue.peek()?.limits.sampleRefetchMs ?? 10_000;
+        if (now - this.sampleRefreshAt < every) return false;
+        this.sampleRefreshAt = now;
+      }
+    }
+    void this.refresh();
+    return true;
+  }
+
+  /**
+   * Fetches the result on screen again, quietly: one fetch at a time, one more after it when asked meanwhile. A failure
+   * keeps the result and says so; a run started meanwhile wins.
+   */
+  refresh(): Promise<void> {
+    if (this.refreshing) {
+      this.again = true;
+      return this.refreshing;
+    }
+    this.refreshing = (async () => {
+      do {
+        this.again = false;
+        const ran = this.ran.peek();
+        if (!ran) break;
+        const id = this.runs;
+        try {
+          const result = await this.api.run(ran);
+          if (id !== this.runs) break;
+          batch(() => {
+            this.result.value = result;
+            this.updatedAt.value = Date.now();
+            this.refreshFailed.value = false;
+          });
+        } catch {
+          if (id !== this.runs) break;
+          this.refreshFailed.value = true;
+        }
+      } while (this.again);
+    })().finally(() => {
+      this.refreshing = null;
+    });
+    return this.refreshing;
+  }
+
   /** Runs a query; an answer to a run that a newer one replaced is dropped. */
   async run(query: ExploreQuery): Promise<void> {
     const id = ++this.runs;
@@ -141,6 +229,8 @@ export class ExploreModel {
         this.result.value = result;
         this.ran.value = query;
         this.status.value = 'ready';
+        this.updatedAt.value = Date.now();
+        this.refreshFailed.value = false;
       });
     } catch (error) {
       if (id !== this.runs) return;

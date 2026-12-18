@@ -12,10 +12,24 @@ describe('PipelineBar', () => {
   let query: Signal<ExploreQuery>;
   const onView = vi.fn();
 
-  const mount = (q: ExploreQuery = DEFAULT_QUERY, view: 'stat' | 'table' = 'stat') => {
+  const onFlags = vi.fn();
+  const CARS = [{ carIdx: 3, carNumber: '23', teamName: 'Apex', carClassName: 'GT3' }];
+  const mount = (q: ExploreQuery = DEFAULT_QUERY, view: 'stat' | 'table' | 'lines' = 'stat') => {
     query = signal(q);
     act(() => {
-      render(<PipelineBar query={query} catalogue={CATALOGUE} sessions={SESSIONS} view={view} onView={onView} />, host);
+      render(
+        <PipelineBar
+          query={query}
+          catalogue={CATALOGUE}
+          sessions={SESSIONS}
+          view={view}
+          onView={onView}
+          cars={CARS}
+          flags="hide"
+          onFlags={onFlags}
+        />,
+        host,
+      );
     });
   };
   const chip = (text: string) =>
@@ -126,7 +140,7 @@ describe('PipelineBar', () => {
     mount();
     click(chip('from'));
     const [source, field] = panel()!.querySelectorAll('select');
-    expect([...source.options].map((o) => o.value)).toEqual(['laps', 'telemetry_samples']);
+    expect([...source.options].map((o) => o.value)).toEqual(['laps', 'car_samples', 'telemetry_samples']);
     expect([...field.options].map((o) => o.textContent)).toEqual(['lap time', 'fuel used (your cars)']);
   });
 
@@ -180,5 +194,43 @@ describe('PipelineBar', () => {
     expect(views.map((b) => b.textContent)).toEqual(['table', 'bars']);
     click(views[1]);
     expect(onView).toHaveBeenCalledWith('bars');
+  });
+
+  it('shows a Layers chip once there is an axis', () => {
+    mount({ ...DEFAULT_QUERY, axis: 'lap', groupBy: ['car'], markers: ['pits'] }, 'lines');
+    expect(chip('layers').textContent).toContain('pits');
+    expect(chip('axis').textContent).toContain('lap');
+  });
+
+  it('picks relative cars and cars by number in the Where chip', () => {
+    mount();
+    click(chip('+ filter'));
+    act(() => check('Car ahead').click());
+    expect(query.value.filter.cars).toEqual(['ahead']);
+    act(() => check('#23 · Apex · GT3').click());
+    expect(query.value.filter.cars).toEqual(['ahead', 3]);
+  });
+
+  it('adds markers and a reference in the Layers chip', () => {
+    mount({ ...DEFAULT_QUERY, axis: 'lap', groupBy: ['car'] }, 'lines');
+    click(chip('layers'));
+    act(() => check('Pit stops').click());
+    expect(query.value.markers).toEqual(['pits']);
+    choose(panel()!.querySelector('select')!, 'min');
+    expect(query.value.reference).toEqual({ aggregation: 'min' });
+  });
+
+  it('offers no markers without car lines', () => {
+    mount({ ...DEFAULT_QUERY, axis: 'lap' }, 'lines');
+    click(chip('layers'));
+    expect(check('Pit stops').disabled).toBe(true);
+  });
+
+  it('offers the flagged-laps switch under Show when the lines are single laps of a car', () => {
+    mount({ ...DEFAULT_QUERY, axis: 'lap', groupBy: ['car'] }, 'lines');
+    click(chip('show'));
+    const hollow = [...panel()!.querySelectorAll('button')].find((b) => b.textContent === 'hollow')!;
+    act(() => hollow.click());
+    expect(onFlags).toHaveBeenCalledWith('hollow');
   });
 });

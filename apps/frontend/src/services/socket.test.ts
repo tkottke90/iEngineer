@@ -96,6 +96,17 @@ describe('SocketClient', () => {
     expect(dashboard).not.toHaveBeenCalled();
   });
 
+  it("routes a channel's :changed pushes to its listeners", () => {
+    const client = new SocketClient(deps);
+    const explore = vi.fn();
+    client.subscribe('explore', explore);
+    latest().open();
+
+    latest().receive({ type: 'explore:changed', details: { sessionKey: 'k', versions: { laps: 2 } } });
+
+    expect(explore).toHaveBeenCalledWith({ sessionKey: 'k', versions: { laps: 2 } });
+  });
+
   it("routes a channel's :new pushes to its listeners", () => {
     const client = new SocketClient(deps);
     const events = vi.fn();

@@ -11,6 +11,16 @@ export interface ExploreApi {
   catalogue(): Promise<ExploreCatalogue>;
   sessions(): Promise<SessionSummary[]>;
   run(query: ExploreQuery): Promise<ExploreResult>;
+  /** A session's cars, for picking specific ones. */
+  cars(sessionKey: string): Promise<SessionCar[]>;
+}
+
+/** A car in a session, as the car picker lists it. */
+export interface SessionCar {
+  carIdx: number;
+  carNumber: string | null;
+  teamName: string | null;
+  carClassName: string | null;
 }
 
 /** What the page can choose from; a malformed answer reads as an empty catalogue rather than breaking the page. */
@@ -37,6 +47,25 @@ export async function listSessions(fetcher: Fetcher = apiFetch): Promise<Session
   });
 }
 
+/** A session's cars (`/metrics/sessions/:key/targets`); a malformed answer reads as none. */
+export async function listSessionCars(sessionKey: string, fetcher: Fetcher = apiFetch): Promise<SessionCar[]> {
+  const body = await fetcher<{ cars?: unknown } | null>(`/api/v1/metrics/sessions/${encodeURIComponent(sessionKey)}/targets`);
+  if (!Array.isArray(body?.cars)) return [];
+  const text = (v: unknown) => (typeof v === 'string' ? v : null);
+  return body.cars.flatMap((c: unknown) => {
+    const row = c as { carIdx?: unknown; carNumber?: unknown; teamName?: unknown; carClassName?: unknown };
+    if (!Number.isInteger(row?.carIdx)) return [];
+    return [
+      {
+        carIdx: row.carIdx as number,
+        carNumber: text(row.carNumber),
+        teamName: text(row.teamName),
+        carClassName: text(row.carClassName),
+      },
+    ];
+  });
+}
+
 export function runExplore(query: ExploreQuery, send: Sender = apiSend): Promise<ExploreResult> {
   return send<ExploreResult>('POST', '/api/v1/explore', { query });
 }
@@ -45,4 +74,5 @@ export const exploreApi: ExploreApi = {
   catalogue: () => fetchCatalogue(),
   sessions: () => listSessions(),
   run: (query) => runExplore(query),
+  cars: (sessionKey) => listSessionCars(sessionKey),
 };

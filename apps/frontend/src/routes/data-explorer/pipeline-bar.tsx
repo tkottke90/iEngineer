@@ -3,11 +3,13 @@ import { useSignal, type Signal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useCallback, useEffect, useRef } from 'preact/hooks';
 import { KEY } from '@/components/camera/camera-controls';
+import type { SessionCar } from '@/services/explore.service';
 import { cn } from '@/utilities/cn';
 import {
   AggregateEditor,
   AxisEditor,
   FilterEditor,
+  LayersEditor,
   GroupEditor,
   SessionsEditor,
   SourceEditor,
@@ -15,7 +17,10 @@ import {
 } from './editors';
 import {
   aggregateLabel,
+  axisName,
   filterChips,
+  layersLabel,
+  type FlagsMode,
   groupsOf,
   humanize,
   sessionsLabel,
@@ -23,7 +28,7 @@ import {
   type SessionSummary,
 } from './explore-query.utils';
 
-type Stage = 'from' | 'sessions' | 'where' | 'group' | 'aggregate' | 'axis' | 'show';
+type Stage = 'from' | 'sessions' | 'where' | 'group' | 'aggregate' | 'axis' | 'layers' | 'show';
 
 const PANEL_ID = 'explore-chip-panel';
 /** The panel's width in px (`w-88`), to keep it inside the bar. */
@@ -43,6 +48,10 @@ export interface PipelineBarProps {
   sessions: readonly SessionSummary[];
   view: ExploreView;
   onView: (view: ExploreView) => void;
+  /** The query's session's cars, for the car picker and the chip's numbers; null with several sessions. */
+  cars?: readonly SessionCar[] | null;
+  flags?: FlagsMode;
+  onFlags?: (flags: FlagsMode) => void;
 }
 
 /**
@@ -50,7 +59,7 @@ export interface PipelineBarProps {
  * anchored under it; one panel is open at a time, and an outside click or Escape closes it. The panel is placed from the
  * chip's position rather than with the Popover API, which jsdom lacks.
  */
-export function PipelineBar({ query, catalogue, sessions, view, onView }: PipelineBarProps) {
+export function PipelineBar({ query, catalogue, sessions, view, onView, cars = null, flags = 'hide', onFlags }: PipelineBarProps) {
   const open = useSignal<Open | null>(null);
   const bar = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -111,9 +120,10 @@ export function PipelineBar({ query, catalogue, sessions, view, onView }: Pipeli
   const stageName = (name: string) => <span class="mr-1.5 uppercase opacity-60">{name}</span>;
 
   const onChange = (next: ExploreQuery) => (query.value = next);
-  const props = { query: q, catalogue, onChange };
+  const props = { query: q, catalogue, onChange, cars };
   const groups = groupsOf(q);
-  const filters = filterChips(q);
+  const numberOf = (carIdx: number) => cars?.find((c) => c.carIdx === carIdx)?.carNumber ?? null;
+  const filters = filterChips(q, numberOf);
   const editor: Record<Stage, () => ComponentChildren> = {
     from: () => <SourceEditor {...props} />,
     sessions: () => <SessionsEditor {...props} sessions={sessions} />,
@@ -121,7 +131,8 @@ export function PipelineBar({ query, catalogue, sessions, view, onView }: Pipeli
     group: () => <GroupEditor {...props} />,
     aggregate: () => <AggregateEditor {...props} />,
     axis: () => <AxisEditor {...props} />,
-    show: () => <ViewEditor query={q} view={view} onView={onView} />,
+    layers: () => <LayersEditor {...props} />,
+    show: () => <ViewEditor query={q} view={view} onView={onView} flags={flags} onFlags={onFlags} />,
   };
 
   return (
@@ -134,7 +145,8 @@ export function PipelineBar({ query, catalogue, sessions, view, onView }: Pipeli
         {groups.map((g) => chip('group', `group:${g}`, [stageName('group'), g]))}
         {groups.length < catalogue.limits.maxGroups && chip('group', 'group:+', '+ group', 'Add a group')}
         {chip('aggregate', 'aggregate', [stageName('aggregate'), aggregateLabel(q)])}
-        {chip('axis', 'axis', [stageName('axis'), q.axis ?? 'none'])}
+        {chip('axis', 'axis', [stageName('axis'), q.axis ? axisName(q.axis) : 'none'])}
+        {q.axis && chip('layers', 'layers', [stageName('layers'), layersLabel(q)])}
         {chip('show', 'show', [stageName('show'), view])}
       </div>
       {current && (

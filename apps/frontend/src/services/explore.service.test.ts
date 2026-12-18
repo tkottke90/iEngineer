@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_QUERY } from '@/routes/data-explorer/explore-query.utils';
 import { CATALOGUE } from '@/testing/explore';
-import { fetchCatalogue, listSessions, runExplore } from './explore.service';
+import { fetchCatalogue, listSessions, runExplore, listSessionCars } from './explore.service';
 
 const fetcher = (body: unknown) => vi.fn().mockResolvedValue(body) as unknown as <T>(path: string) => Promise<T>;
 
@@ -36,6 +36,27 @@ describe('listSessions', () => {
 
   it('gives no sessions for a malformed answer', async () => {
     expect(await listSessions(fetcher(null))).toEqual([]);
+  });
+});
+
+describe('listSessionCars', () => {
+  it("reads a session's cars from its targets", async () => {
+    const f = fetcher({
+      cars: [{ carIdx: 3, carNumber: '23', teamName: 'Apex', carClassId: 1, carClassName: 'GT3' }],
+      drivers: [],
+    });
+    expect(await listSessionCars('902:0', f)).toEqual([{ carIdx: 3, carNumber: '23', teamName: 'Apex', carClassName: 'GT3' }]);
+    expect(f).toHaveBeenCalledWith('/api/v1/metrics/sessions/902%3A0/targets');
+  });
+
+  it('skips a car without an index and reads missing names as null', async () => {
+    expect(await listSessionCars('k', fetcher({ cars: [{ carNumber: '1' }, { carIdx: 4 }] }))).toEqual([
+      { carIdx: 4, carNumber: null, teamName: null, carClassName: null },
+    ]);
+  });
+
+  it('reads a malformed answer as no cars', async () => {
+    expect(await listSessionCars('k', fetcher(null))).toEqual([]);
   });
 });
 

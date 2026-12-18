@@ -1,10 +1,25 @@
-import type { ExploreCatalogue, ExploreFilter, ExploreQuery, ExploreSource } from '@iracing-engineer/types';
+import {
+  MARKER_KINDS,
+  MAX_PICKS,
+  RELATIVE_PICKS,
+  type CarPick,
+  type ExploreCatalogue,
+  type ExploreFilter,
+  type ExploreMarkerKind,
+  type ExploreQuery,
+  type ExploreSource,
+} from '@iracing-engineer/types';
+import type { SessionCar } from '@/services/explore.service';
 import { INPUT } from '@/components/camera/camera-controls';
 import { Field } from '@/components/dialog';
 import { cn } from '@/utilities/cn';
 import {
   axisName,
   filterName,
+  flagsApply,
+  markersApply,
+  type FlagsMode,
+  PICK_LABELS,
   groupsOf,
   humanize,
   prune,
@@ -22,6 +37,8 @@ export interface EditorProps {
   query: ExploreQuery;
   catalogue: ExploreCatalogue;
   onChange: (query: ExploreQuery) => void;
+  /** The query's session's cars, for picking specific ones; null with several sessions or until loaded. */
+  cars?: readonly SessionCar[] | null;
 }
 
 const CHECK = 'flex items-center gap-2 text-sm text-text';
@@ -105,7 +122,7 @@ const TRI = [
 /** A number from an input, or null when it is empty or not a number. */
 const numberOrNull = (raw: string): number | null => (raw.trim() === '' || Number.isNaN(Number(raw)) ? null : Number(raw));
 
-export function FilterEditor({ query, catalogue, onChange }: EditorProps) {
+export function FilterEditor({ query, catalogue, onChange, cars = null }: EditorProps) {
   const source = sourceOf(catalogue, query.source);
   /** `undefined` takes the filter out; `null` is kept, as the server reads it ("any", not its default). */
   const set = (key: keyof ExploreFilter, value: unknown) => {
@@ -140,8 +157,7 @@ export function FilterEditor({ query, catalogue, onChange }: EditorProps) {
             </Field>
           );
         }
-        // Car picks have their own editor (step 6 of Docs/Specs/live-session-charts.md); a number would not do.
-        if (key === 'cars') return null;
+        if (key === 'cars') return <CarsPicker key={key} query={query} cars={cars} onPick={(next) => set('cars', next)} />;
         if (key === 'driverId') {
           return (
             <Field key={key} label="driver id">
@@ -196,6 +212,111 @@ export function FilterEditor({ query, catalogue, onChange }: EditorProps) {
     </div>
   );
 }
+
+/**
+ * Up to MAX_PICKS cars (Docs/Specs/live-session-charts.md §4): the relative picks first, worked out on every run, then
+ * the session's cars by number. With several sessions only the relative picks make sense.
+ */
+function CarsPicker({
+  query,
+  cars,
+  onPick,
+}: {
+  query: ExploreQuery;
+  cars: readonly SessionCar[] | null;
+  onPick: (picks: CarPick[] | undefined) => void;
+}) {
+  const picked = query.filter.cars ?? [];
+  const toggle = (pick: CarPick, on: boolean) => {
+    const next = on ? [...picked, pick] : picked.filter((p) => p !== pick);
+    onPick(next.length > 0 ? next.slice(0, MAX_PICKS) : undefined);
+  };
+  const full = picked.length >= MAX_PICKS;
+  const box = (pick: CarPick, label: string) => {
+    const on = picked.includes(pick);
+    return (
+      <label key={String(pick)} class={CHECK}>
+        <input type="checkbox" checked={on} disabled={!on && full} onChange={(e) => toggle(pick, e.currentTarget.checked)} />
+        {label}
+      </label>
+    );
+  };
+  return (
+    <fieldset class="col-span-2 flex flex-col gap-1.5">
+      <legend class="mb-1 text-xs text-text-muted">Cars</legend>
+      {RELATIVE_PICKS.map((p) => box(p, PICK_LABELS[p]))}
+      {query.sessions.length > 1 ? (
+        <p class="m-0 text-xs text-text-muted">Pick cars by number in a single session.</p>
+      ) : (
+        <div class="flex max-h-40 flex-col gap-1.5 overflow-y-auto">
+          {(cars ?? []).map((c) =>
+            box(c.carIdx, [c.carNumber ? `#${c.carNumber}` : `Car ${c.carIdx}`, c.teamName, c.carClassName].filter(Boolean).join(' · ')),
+          )}
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
+/** Markers on a car's lines, and a reference level for each line (Docs/Specs/live-session-charts.md §4). */
+export function LayersEditor({ query, catalogue, onChange }: EditorProps) {
+  const field = sourceOf(catalogue, query.source)?.fields.find((f) => f.name === query.field);
+  const markersOk = markersApply(query);
+  const marked = query.markers ?? [];
+  const setMarker = (kind: ExploreMarkerKind, on: boolean) => {
+    const next = on ? [...marked, kind] : marked.filter((k) => k !== kind);
+    const q = { ...query };
+    if (next.length > 0) q.markers = MARKER_KINDS.filter((k) => next.includes(k));
+    else delete q.markers;
+    onChange(prune(q, catalogue));
+  };
+  const setReference = (v: string) => {
+    const q = { ...query };
+    const aggregation = field?.aggregations.find((a) => a === v);
+    if (aggregation) q.reference = aggregation === 'percentile' ? { aggregation, p: 0.9 } : { aggregation };
+    else delete q.reference;
+    onChange(prune(q, catalogue));
+  };
+  return (
+    <div class="flex flex-col gap-3">
+      <fieldset class="flex flex-col gap-1.5">
+        <legend class="mb-1 text-xs text-text-muted">Markers</legend>
+        {MARKER_KINDS.map((kind) => (
+          <label key={kind} class={CHECK}>
+            <input
+              type="checkbox"
+              checked={marked.includes(kind)}
+              disabled={!markersOk}
+              onChange={(e) => setMarker(kind, e.currentTarget.checked)}
+            />
+            {MARKER_LABELS[kind]}
+          </label>
+        ))}
+        {!markersOk && (
+          <p class="m-0 text-xs text-text-muted">Markers need a car's lines along the lap or lap distance.</p>
+        )}
+      </fieldset>
+      <Field label="Reference line">
+        <select class={INPUT} value={query.reference?.aggregation ?? ''} onChange={(e) => setReference(e.currentTarget.value)}>
+          <option value="">none</option>
+          {(field?.aggregations ?? [])
+            .filter((a) => a !== 'first' && a !== 'last')
+            .map((a) => (
+              <option key={a} value={a}>
+                {a}
+              </option>
+            ))}
+        </select>
+      </Field>
+    </div>
+  );
+}
+
+const MARKER_LABELS: Record<ExploreMarkerKind, string> = {
+  pits: 'Pit stops',
+  stints: 'Stint starts',
+  drivers: 'Driver changes',
+};
 
 export function GroupEditor({ query, catalogue, onChange }: EditorProps) {
   const source = sourceOf(catalogue, query.source);
@@ -372,24 +493,46 @@ export function ViewEditor({
   query,
   view,
   onView,
+  flags = 'hide',
+  onFlags,
 }: {
   query: ExploreQuery;
   view: ExploreView;
   onView: (view: ExploreView) => void;
+  flags?: FlagsMode;
+  onFlags?: (flags: FlagsMode) => void;
 }) {
   return (
-    <div role="group" aria-label="Views" class="flex gap-2">
-      {viewsFor(shapeOf(query)).map((v) => (
-        <button
-          key={v}
-          type="button"
-          class="ht-navkey cursor-pointer px-2.5 py-1 text-xs"
-          aria-pressed={v === view}
-          onClick={() => onView(v)}
-        >
-          {v}
-        </button>
-      ))}
+    <div class="flex flex-col gap-3">
+      <div role="group" aria-label="Views" class="flex gap-2">
+        {viewsFor(shapeOf(query)).map((v) => (
+          <button
+            key={v}
+            type="button"
+            class="ht-navkey cursor-pointer px-2.5 py-1 text-xs"
+            aria-pressed={v === view}
+            onClick={() => onView(v)}
+          >
+            {v}
+          </button>
+        ))}
+      </div>
+      {onFlags && flagsApply(query) && (
+        <div role="group" aria-label="Flagged laps" class="flex items-center gap-2">
+          <span class="text-xs text-text-muted">Flagged laps</span>
+          {(['hide', 'hollow'] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              class="ht-navkey cursor-pointer px-2.5 py-1 text-xs"
+              aria-pressed={flags === mode}
+              onClick={() => onFlags(mode)}
+            >
+              {mode}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
