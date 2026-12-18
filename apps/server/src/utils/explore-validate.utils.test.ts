@@ -184,6 +184,19 @@ describe('validateExploreQuery', () => {
       expect(validateExploreQuery({ ...two, filter: { cars: ['player'] } }, LIMITS).ok).to.equal(true);
     });
 
+    it(`should accept relativeTo with a relative pick in one session ${TestTypes.UNIT}`, () => {
+      const r = validateExploreQuery({ ...base, filter: { cars: ['ahead'] }, relativeTo: 7 }, LIMITS);
+      expect(r.ok && r.query.relativeTo).to.equal(7);
+    });
+
+    it(`should reject relativeTo over several sessions, without a relative pick, or out of range ${TestTypes.UNIT}`, () => {
+      expect(errorsOf({ ...base, sessions: ['a:0', 'b:0'], filter: { cars: ['ahead'] }, relativeTo: 7 })).to.have.property('relativeTo');
+      expect(errorsOf({ ...base, filter: { cars: [3] }, relativeTo: 7 })).to.have.property('relativeTo');
+      expect(errorsOf({ ...base, relativeTo: 7 })).to.have.property('relativeTo');
+      expect(errorsOf({ ...base, filter: { cars: ['ahead'] }, relativeTo: 1000 })).to.have.property('relativeTo');
+      expect(errorsOf({ ...base, filter: { cars: ['ahead'] }, relativeTo: 1.5 })).to.have.property('relativeTo');
+    });
+
     it(`should reject car picks on a source without cars ${TestTypes.UNIT}`, () => {
       expect(
         errorsOf({ source: 'telemetry_samples', field: 'speed', aggregation: 'avg', filter: { cars: ['player'] } }),

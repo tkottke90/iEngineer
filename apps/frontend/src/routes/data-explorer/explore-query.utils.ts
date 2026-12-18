@@ -146,6 +146,10 @@ export function prune(query: ExploreQuery, catalogue: ExploreCatalogue): Explore
     next.topK = { k: Math.min(query.topK.k, max), order: query.topK.order };
   }
   if (query.markers?.length && markersApply(next)) next.markers = [...query.markers];
+  // The car relative picks work around: kept while there is a relative pick in one session.
+  if (query.relativeTo !== undefined && next.sessions.length <= 1 && next.filter.cars?.some((p) => typeof p === 'string')) {
+    next.relativeTo = query.relativeTo;
+  }
   if (query.reference && axis && field.aggregations.includes(query.reference.aggregation)) {
     next.reference =
       query.reference.aggregation === 'percentile'

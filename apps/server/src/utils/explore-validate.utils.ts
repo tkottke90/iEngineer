@@ -33,6 +33,7 @@ const KEYS = [
   'topK',
   'markers',
   'reference',
+  'relativeTo',
 ];
 
 /**
@@ -128,6 +129,7 @@ export function validateExploreQuery(input: unknown, limits: ExploreLimits): Exp
     } else topK = { k: input.topK.k as number, order: input.topK.order === 'asc' ? 'asc' : 'desc' };
   }
 
+  const relativeTo = validateRelativeTo(input.relativeTo, sessions.length, filter, errors);
   const markers = validateMarkers(input.markers, axis, groupBy, filter, errors);
   const reference = validateReference(input.reference, axis, offered, errors);
 
@@ -151,6 +153,7 @@ export function validateExploreQuery(input: unknown, limits: ExploreLimits): Exp
   if (topK) query.topK = topK;
   if (markers) query.markers = markers;
   if (reference) query.reference = reference;
+  if (relativeTo !== null) query.relativeTo = relativeTo;
   return { ok: true, query };
 }
 
@@ -294,4 +297,22 @@ function validateReference(
     return { aggregation, p: raw.p };
   }
   return { aggregation };
+}
+
+/** The car relative picks are worked out around: a car of one session, and only with a relative pick to move. */
+function validateRelativeTo(
+  raw: unknown,
+  sessionCount: number,
+  filter: ExploreFilter,
+  errors: Record<string, string>,
+): number | null {
+  if (raw === undefined || raw === null) return null;
+  if (!Number.isInteger(raw) || (raw as number) < 0 || (raw as number) >= 1000) {
+    errors.relativeTo = 'must be a car index from 0 to 999';
+  } else if (sessionCount > 1) {
+    errors.relativeTo = 'needs a single session';
+  } else if (!(filter.cars ?? []).some((p) => typeof p === 'string')) {
+    errors.relativeTo = 'only with a relative car pick (player, ahead, behind, leader, classLeader)';
+  } else return raw as number;
+  return null;
 }
