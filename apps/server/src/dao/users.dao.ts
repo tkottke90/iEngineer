@@ -1,6 +1,7 @@
 import { BaseDao, type RowOf } from '../entities/base-dao.js';
 import { publicIdOf } from '../entities/public-id.js';
 import type { Db } from '../prisma/db.js';
+import { mergePreferences, type PreferencesPatch } from '../utils/preferences.utils.js';
 import { isUniqueViolation } from '../utils/sql-errors.utils.js';
 
 type UsersCollection = Db['orm']['public']['Users'];
@@ -80,6 +81,24 @@ export class UserDao extends BaseDao<UsersCollection> {
       create: { sub, displayName, publicId: publicIdOf(sub) },
       update: {},
       conflictOn: { sub },
+    });
+  }
+
+  /** Sets the name the user picked, or clears it (null); resolves to the updated user, or null when there is no such user. */
+  setChosenName(id: number, name: string | null): Promise<User | null> {
+    return this.update(id, { chosenName: name });
+  }
+
+  /**
+   * Merges a validated patch into the user's stored preferences (Docs/Specs/preferences.md §1): the row is locked, so
+   * two patches at once both land. Resolves to the updated user, or null when there is no such user.
+   */
+  updatePreferences(id: number, patch: PreferencesPatch): Promise<User | null> {
+    return this.db.transaction(async (tx) => {
+      const users = tx.orm.public.Users;
+      const me = await users.where({ id }).forNoKeyUpdate().first();
+      if (!me) return null;
+      return users.where({ id }).update({ preferences: mergePreferences(me.preferences, patch) as User['preferences'] });
     });
   }
 

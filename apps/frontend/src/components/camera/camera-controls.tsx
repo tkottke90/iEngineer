@@ -1,11 +1,11 @@
-import type { CameraCar, CameraClientState, CameraGroup, CarState, RaceState } from '@iracing-engineer/types';
+import { isStreamUrl, type CameraCar, type CameraClientState, type CameraGroup, type CarState, type RaceState } from '@iracing-engineer/types';
 import { batch, useComputed, useSignal, type ReadonlySignal, type Signal } from '@preact/signals';
 import { Settings } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
 import { UNKNOWN } from '@/routes/race-control/driver-view.utils';
 import { gapText, STATUS_LABEL, STATUS_TONE_CLASS, statusTone } from '@/routes/race-control/spotter-view.utils';
 import { cn } from '@/utilities/cn';
-import { clientName, filterCars, isStreamUrl, quickTargets, recentChips, type CameraPrefs } from './camera.utils';
+import { clientName, filterCars, quickTargets, recentChips, type CameraPrefs } from './camera.utils';
 import { HlsPlayer } from './hls-player';
 import type { SwitchCar } from './use-camera-control';
 

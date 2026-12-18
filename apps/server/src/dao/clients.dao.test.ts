@@ -10,7 +10,7 @@ const ROW: ClientRow = {
   clientId: CLIENT,
   userId: 7,
   registeredAt: new Date('2026-12-16T12:00:00.000Z'),
-  redisPasswordHash: null,
+  redisPasswordHash: null, lastSeenAt: null,
 };
 
 // Contract: @prisma/orm-postgres 8.0.0-rc.28 collection API (`all`, `upsert`, `where().delete()`) and the

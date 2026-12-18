@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'e4ceda377b6965a03204660c12cadef4b4db7183b9e4fe0f25cd45561294758d'>;
+  StorageHashBase<'a627d08f2c5a3649d511d7c87dafcd3c665b6ff91a321459a8a813895fa8521e'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -381,6 +381,7 @@ export namespace Models {
   };
   export type public_Clients = {
     clientId: FieldOutputTypes['public']['Clients']['clientId'];
+    lastSeenAt: FieldOutputTypes['public']['Clients']['lastSeenAt'];
     redisPasswordHash: FieldOutputTypes['public']['Clients']['redisPasswordHash'];
     registeredAt: FieldOutputTypes['public']['Clients']['registeredAt'];
     userId: FieldOutputTypes['public']['Clients']['userId'];
@@ -630,6 +631,7 @@ export namespace Models {
     readonly [RelationKeys]?: 'session' | 'user';
   };
   export type public_Users = {
+    chosenName: FieldOutputTypes['public']['Users']['chosenName'];
     createdAt: FieldOutputTypes['public']['Users']['createdAt'];
     displayName: FieldOutputTypes['public']['Users']['displayName'];
     groups: FieldOutputTypes['public']['Users']['groups'];
@@ -639,6 +641,7 @@ export namespace Models {
     iracingPendingName: FieldOutputTypes['public']['Users']['iracingPendingName'];
     iracingPendingReason: FieldOutputTypes['public']['Users']['iracingPendingReason'];
     iracing_id: FieldOutputTypes['public']['Users']['iracing_id'];
+    preferences: FieldOutputTypes['public']['Users']['preferences'];
     publicId: FieldOutputTypes['public']['Users']['publicId'];
     sub: FieldOutputTypes['public']['Users']['sub'];
     updatedAt: FieldOutputTypes['public']['Users']['updatedAt'];
@@ -1178,6 +1181,13 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly last_seen_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 6 };
                   readonly many: false;
                 };
                 readonly redis_password_hash: {
@@ -2829,6 +2839,12 @@ type ContractBase = Omit<
             };
             readonly users: {
               columns: {
+                readonly chosen_name: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly created_at: {
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
@@ -2895,6 +2911,16 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly preferences: {
+                  readonly dataType: 'pg/jsonb';
+                  readonly codecId: 'pg/jsonb@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/jsonb@1', {}>;
+                  };
                   readonly many: false;
                 };
                 readonly public_id: {
@@ -3404,6 +3430,14 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly lastSeenAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
               readonly redisPasswordHash: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -3440,6 +3474,7 @@ type ContractBase = Omit<
               readonly namespaceId: 'public';
               readonly fields: {
                 readonly clientId: { readonly column: 'client_id' };
+                readonly lastSeenAt: { readonly column: 'last_seen_at' };
                 readonly redisPasswordHash: { readonly column: 'redis_password_hash' };
                 readonly registeredAt: { readonly column: 'registered_at' };
                 readonly userId: { readonly column: 'user_id' };
@@ -4825,6 +4860,10 @@ type ContractBase = Omit<
           };
           readonly Users: {
             readonly fields: {
+              readonly chosenName: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly createdAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -4865,6 +4904,10 @@ type ContractBase = Omit<
               readonly iracing_id: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly preferences: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/jsonb@1' };
               };
               readonly publicId: {
                 readonly nullable: false;
@@ -4977,6 +5020,7 @@ type ContractBase = Omit<
               readonly table: 'users';
               readonly namespaceId: 'public';
               readonly fields: {
+                readonly chosenName: { readonly column: 'chosen_name' };
                 readonly createdAt: { readonly column: 'created_at' };
                 readonly displayName: { readonly column: 'displayName' };
                 readonly groups: { readonly column: 'groups' };
@@ -4986,6 +5030,7 @@ type ContractBase = Omit<
                 readonly iracingPendingName: { readonly column: 'iracing_pending_name' };
                 readonly iracingPendingReason: { readonly column: 'iracing_pending_reason' };
                 readonly iracing_id: { readonly column: 'iracing_id' };
+                readonly preferences: { readonly column: 'preferences' };
                 readonly publicId: { readonly column: 'public_id' };
                 readonly sub: { readonly column: 'sub' };
                 readonly updatedAt: { readonly column: 'updated_at' };

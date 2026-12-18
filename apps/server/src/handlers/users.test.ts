@@ -3,6 +3,7 @@ import { assert, stub, type SinonStub } from 'sinon';
 import type { RequestHandler } from 'express';
 import { TestTypes } from '../../test/helpers/test-types.js';
 import { asUser, callRouter, passUser, refuseUser } from '../../test/helpers/router-harness.js';
+import { DEFAULT_PREFERENCES } from '@iracing-engineer/types';
 import { createUsersRouter } from './users.js';
 
 const row = (id: number, displayName: string) => ({
@@ -14,6 +15,8 @@ const row = (id: number, displayName: string) => ({
   iracingPendingId: null,
   iracingPendingName: null,
   iracingPendingReason: null,
+  chosenName: null as string | null,
+  preferences: {} as unknown,
   createdAt: new Date(0),
   updatedAt: new Date(0),
 });
@@ -45,6 +48,17 @@ describe('users router', () => {
     });
   });
 
+  it(`should list a user by the name they chose ${TestTypes.ORCHESTRATION}`, async () => {
+    findAll.resolves([{ ...row(1, 'Ana'), chosenName: 'Zed' }, row(2, 'Ben')]);
+
+    const result = await callRouter(router(), app, 'GET', '/');
+
+    expect((result.body as { users: unknown[] }).users).to.deep.equal([
+      { id: 2, displayName: 'Ben' },
+      { id: 1, displayName: 'Zed' },
+    ]);
+  });
+
   it(`should answer 401 and read no users when requireUser refuses ${TestTypes.ORCHESTRATION}`, async () => {
     const result = await callRouter(router(refuseUser), app, 'GET', '/');
 
@@ -61,7 +75,7 @@ describe('users router', () => {
   });
 
   describe('the caller\'s iRacing account', () => {
-    const ME = { id: 7, displayName: 'Jane Doe', groups: [] };
+    const ME = { id: 7, displayName: 'Jane Doe', signInName: 'Jane Doe', groups: [] };
     let acceptIracing: SinonStub;
     let unlinkIracing: SinonStub;
     let dismissIracing: SinonStub;
@@ -88,7 +102,13 @@ describe('users router', () => {
       const result = await callRouter(mine(), iracingApp, 'POST', '/me/iracing/accept');
       expect(result).to.deep.equal({
         status: 200,
-        body: { ...ME, iracingId: '2000', iracingName: 'John Smith', iracingPending: null },
+        body: {
+          ...ME,
+          iracingId: '2000',
+          iracingName: 'John Smith',
+          iracingPending: null,
+          preferences: DEFAULT_PREFERENCES,
+        },
       });
       assert.calledOnceWithExactly(acceptIracing, 7);
     });
@@ -139,6 +159,118 @@ describe('users router', () => {
       const result = await callRouter(router(refuseUser), iracingApp, 'POST', '/me/iracing/accept');
       expect(result.status).to.equal(401);
       assert.notCalled(acceptIracing);
+    });
+  });
+
+  describe("the caller's name and preferences", () => {
+    const ME = { id: 7, displayName: 'Jane Doe', signInName: 'Jane Doe', groups: [] };
+    let setChosenName: SinonStub;
+    let updatePreferences: SinonStub;
+    let renameUser: SinonStub;
+    let accountApp: Record<string, unknown>;
+    const mine = () => router(asUser(ME));
+
+    beforeEach(() => {
+      setChosenName = stub().resolves({ ...row(7, 'Jane Doe'), chosenName: 'Speedy J' });
+      updatePreferences = stub().resolves({ ...row(7, 'Jane Doe'), preferences: { streaming: { enabled: false } } });
+      renameUser = stub();
+      accountApp = { dao: { users: { setChosenName, updatePreferences } }, overlays: { renameUser } };
+    });
+
+    it(`should set the chosen name, trimmed, and answer it as the display name ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(mine(), accountApp, 'PATCH', '/me', { body: { displayName: '  Speedy J ' } });
+
+      expect(result.status).to.equal(200);
+      expect(result.body).to.deep.include({ displayName: 'Speedy J', signInName: 'Jane Doe' });
+      assert.calledOnceWithExactly(setChosenName, 7, 'Speedy J');
+    });
+
+    it(`should tell the overlays the name others now see ${TestTypes.ORCHESTRATION}`, async () => {
+      await callRouter(mine(), accountApp, 'PATCH', '/me', { body: { displayName: 'Speedy J' } });
+
+      assert.calledOnceWithExactly(renameUser, 7, 'Speedy J');
+    });
+
+    it(`should clear the chosen name, going back to the sign-in name ${TestTypes.ORCHESTRATION}`, async () => {
+      setChosenName.resolves(row(7, 'Name At Signup'));
+
+      const result = await callRouter(mine(), accountApp, 'PATCH', '/me', { body: { displayName: null } });
+
+      expect(result.body).to.deep.include({ displayName: 'Jane Doe' });
+      assert.calledOnceWithExactly(setChosenName, 7, null);
+      assert.calledOnceWithExactly(renameUser, 7, 'Name At Signup');
+    });
+
+    it(`should refuse a name of spaces only ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(mine(), accountApp, 'PATCH', '/me', { body: { displayName: '   ' } });
+
+      expect(result.status).to.equal(400);
+      expect((result.body as { message: string }).message).to.equal('displayName: A name needs at least one character');
+      assert.notCalled(setChosenName);
+    });
+
+    it(`should refuse a name over 64 characters ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(mine(), accountApp, 'PATCH', '/me', { body: { displayName: 'x'.repeat(65) } });
+
+      expect(result.status).to.equal(400);
+      assert.notCalled(setChosenName);
+    });
+
+    it(`should refuse a name with a control character ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(mine(), accountApp, 'PATCH', '/me', { body: { displayName: 'Jane\u0007' } });
+
+      expect(result.status).to.equal(400);
+      expect((result.body as { message: string }).message).to.equal('displayName: A name cannot hold control characters');
+    });
+
+    it(`should refuse a body without a name ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(mine(), accountApp, 'PATCH', '/me', { body: {} });
+
+      expect(result.status).to.equal(400);
+    });
+
+    it(`should merge a preferences patch and answer every preference ${TestTypes.ORCHESTRATION}`, async () => {
+      const patch = { streaming: { enabled: false } };
+
+      const result = await callRouter(mine(), accountApp, 'PATCH', '/me/preferences', { body: patch });
+
+      expect(result.status).to.equal(200);
+      expect((result.body as { preferences: unknown }).preferences).to.deep.equal({
+        streaming: { enabled: false, url: null },
+      });
+      assert.calledOnceWithExactly(updatePreferences, 7, patch);
+    });
+
+    it(`should refuse an invalid preference, naming its path ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(mine(), accountApp, 'PATCH', '/me/preferences', {
+        body: { streaming: { url: 'ftp://stream.lan/live' } },
+      });
+
+      expect(result.status).to.equal(400);
+      expect((result.body as { message: string }).message).to.equal('streaming.url: Must be an http or https URL');
+      assert.notCalled(updatePreferences);
+    });
+
+    it(`should refuse an unknown preference ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(mine(), accountApp, 'PATCH', '/me/preferences', { body: { theme: 'dark' } });
+
+      expect(result.status).to.equal(400);
+      assert.notCalled(updatePreferences);
+    });
+
+    it(`should answer 404 when the caller's record is gone ${TestTypes.ORCHESTRATION}`, async () => {
+      updatePreferences.resolves(null);
+
+      const result = await callRouter(mine(), accountApp, 'PATCH', '/me/preferences', { body: {} });
+
+      expect(result.status).to.equal(404);
+    });
+
+    it(`should change nothing without a signed-in user ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(router(refuseUser), accountApp, 'PATCH', '/me', { body: { displayName: 'X' } });
+
+      expect(result.status).to.equal(401);
+      assert.notCalled(setChosenName);
     });
   });
 });

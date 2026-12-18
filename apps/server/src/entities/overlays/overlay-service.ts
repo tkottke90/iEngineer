@@ -246,6 +246,11 @@ export class OverlayService {
     this.store.noteUser({ id: user.id, displayName: user.displayName, publicId: user.publicId, groups: user.groups });
   }
 
+  /** A user's shown name changed: overlays and styles they own or view show the new one. */
+  renameUser(userId: number, name: string): void {
+    this.store.renameUser(userId, name);
+  }
+
   /** A session's change; versions the data feeds, coalesced, and may schedule that session's metrics rebuild. */
   notify(reason: ChangeReason, sessionKey?: string | null): void {
     this.notifier.notify(reason);

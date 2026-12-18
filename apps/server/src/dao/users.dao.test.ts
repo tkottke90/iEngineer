@@ -16,6 +16,8 @@ const EXISTING_USER: User = {
   iracingPendingReason: null,
   publicId: '0123456789abcdef',
   groups: [],
+  chosenName: null,
+  preferences: {},
   createdAt: new Date('2026-11-01T10:00:00.000Z'),
   updatedAt: new Date('2026-11-01T10:00:00.000Z'),
 };
@@ -31,6 +33,8 @@ const CREATED_USER: User = {
   iracingPendingReason: null,
   publicId: '0123456789abcdef',
   groups: [],
+  chosenName: null,
+  preferences: {},
   createdAt: new Date('2026-12-12T09:30:00.000Z'),
   updatedAt: new Date('2026-12-12T09:30:00.000Z'),
 };
@@ -224,6 +228,41 @@ describe('UserDao iRacing account', () => {
   });
 
   afterEach(() => restore());
+
+  describe('#setChosenName', () => {
+    it(`should store the chosen name ${TestTypes.EXTERNAL}`, async () => {
+      const result = await dao.setChosenName(ME, 'Speedy J');
+
+      assert.calledOnceWithExactly(update, { chosenName: 'Speedy J' });
+      expect(result?.chosenName).to.equal('Speedy J');
+    });
+
+    it(`should clear the chosen name with null ${TestTypes.EXTERNAL}`, async () => {
+      await dao.setChosenName(ME, null);
+
+      assert.calledOnceWithExactly(update, { chosenName: null });
+    });
+  });
+
+  describe('#updatePreferences', () => {
+    it(`should merge the patch into the locked row's preferences ${TestTypes.EXTERNAL}`, async () => {
+      locked.resolves(user({ preferences: { streaming: { url: 'https://s.lan/a.m3u8' } } }));
+
+      await dao.updatePreferences(ME, { streaming: { enabled: false } });
+
+      assert.calledOnce(transaction);
+      assert.calledOnceWithExactly(txUpdate, {
+        preferences: { streaming: { url: 'https://s.lan/a.m3u8', enabled: false } },
+      });
+    });
+
+    it(`should resolve to null when there is no such user ${TestTypes.EXTERNAL}`, async () => {
+      locked.resolves(null);
+
+      expect(await dao.updatePreferences(ME, { streaming: { enabled: false } })).to.equal(null);
+      assert.notCalled(txUpdate);
+    });
+  });
 
   describe('#noteIracing', () => {
     it(`should bind the user to every session the account drove in when it links ${TestTypes.EXTERNAL}`, async () => {

@@ -1,8 +1,11 @@
 import { Router, type Request, type RequestHandler, type Response } from 'express';
 import type { Viewers } from '@iracing-engineer/types';
+import { z } from 'zod';
 import type { User } from '../dao/users.dao.js';
-import { iracingFieldsOf } from '../dto/users.dto.js';
+import { accountFieldsOf, shownNameOf } from '../dto/users.dto.js';
 import { HTTPError } from '../errors/http.js';
+import { PreferencesPatchSchema } from '../utils/preferences.utils.js';
+import { parseBody } from './overlay-editor.js';
 
 export interface UsersRouterDeps {
   requireUser: RequestHandler;
@@ -18,6 +21,17 @@ class NothingPendingError extends HTTPError {
   }
 }
 
+/** A chosen name (Docs/Specs/preferences.md §1): trimmed, 1 to 64 characters, no control characters; null clears it. */
+const RenameSchema = z.object({
+  displayName: z
+    .string()
+    .trim()
+    .min(1, 'A name needs at least one character')
+    .max(64, 'A name is at most 64 characters')
+    .refine((name) => !/[\u0000-\u001f\u007f]/.test(name), 'A name cannot hold control characters')
+    .nullable(),
+});
+
 /**
  * `/api/v1/users`, signed-in users only: everyone who has signed in, by name, for sharing overlays and styles
  * (Docs/Specs/overlay-ownership.md). Only ids and display names: identity claims are never stored.
@@ -28,16 +42,33 @@ export function createUsersRouter({ requireUser }: UsersRouterDeps): Router {
 
   router.get('/', async (req, res) => {
     const users: Viewers['users'] = (await req.app.dao.users.findAll())
-      .map((u) => ({ id: u.id, displayName: u.displayName }))
+      .map((u) => ({ id: u.id, displayName: shownNameOf(u) }))
       .sort((a, b) => a.displayName.localeCompare(b.displayName) || a.id - b.id);
     res.json({ users });
   });
 
-  // The caller's iRacing account (Docs/Specs/iracing-account-link.md §5). Each answers the caller's updated user.
+  // The caller's account: each change answers the caller's updated user. The claims are not to hand here, so the
+  // sign-in name comes from the request's user.
   const answer = (req: Request, res: Response, user: User | null) => {
     if (!user) throw new HTTPError('No such user', 404);
-    res.json({ ...req.user, ...iracingFieldsOf(user) });
+    res.json({ ...req.user, ...accountFieldsOf(user, req.user!.signInName) });
   };
+
+  // The name others see (Docs/Specs/preferences.md §1).
+  router.patch('/me', async (req, res) => {
+    const { displayName } = parseBody(RenameSchema, req);
+    const user = await req.app.dao.users.setChosenName(req.user!.id, displayName);
+    // Overlays and styles cache their owners' and viewers' names.
+    if (user) req.app.overlays?.renameUser(user.id, shownNameOf(user));
+    answer(req, res, user);
+  });
+
+  router.patch('/me/preferences', async (req, res) => {
+    const patch = parseBody(PreferencesPatchSchema, req);
+    answer(req, res, await req.app.dao.users.updatePreferences(req.user!.id, patch));
+  });
+
+  // The caller's iRacing account (Docs/Specs/iracing-account-link.md §5).
 
   router.post('/me/iracing/accept', async (req, res) => {
     const result = await req.app.dao.users.acceptIracing(req.user!.id);

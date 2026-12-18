@@ -1,4 +1,12 @@
-import type { CameraCar, CameraClientState, CameraCurrent, CameraGroup, CarState, RaceState } from '@iracing-engineer/types';
+import {
+  isStreamUrl,
+  type CameraCar,
+  type CameraClientState,
+  type CameraCurrent,
+  type CameraGroup,
+  type CarState,
+  type RaceState,
+} from '@iracing-engineer/types';
 import type { CameraSwitchResult } from '@/services/camera.service';
 import { classNeighbours, UNKNOWN } from '@/routes/race-control/driver-view.utils';
 import { browserStorage } from '@/routes/race-control/pit-plan.utils';
@@ -122,15 +130,6 @@ export function outcomeLine(switched: CameraSwitchResult, client: string): strin
   }
 }
 
-/** Only http and https: the URL becomes a frame's source. */
-export function isStreamUrl(text: string): boolean {
-  try {
-    const { protocol } = new URL(text.trim());
-    return protocol === 'http:' || protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
 
 // ---- Per-browser preferences ----
 

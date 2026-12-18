@@ -1,7 +1,7 @@
 import { expect } from 'chai';
 import type { User } from '../dao/users.dao.js';
 import { TestTypes } from '../../test/helpers/test-types.js';
-import { displayNameOf, iracingFieldsOf, toUserDTO, UserClaimsSchema, type UserClaims } from './users.dto.js';
+import { displayNameOf, iracingFieldsOf, shownNameOf, toUserDTO, UserClaimsSchema, type UserClaims } from './users.dto.js';
 
 const SUB = '9ba121ec99f300cbefcf995c8eca6bde59fcc8644ba36cda180189a963a2ef23';
 
@@ -16,6 +16,8 @@ const RECORD: User = {
   iracingPendingReason: null,
   publicId: '0123456789abcdef',
   groups: [],
+  chosenName: null,
+  preferences: {},
   createdAt: new Date('2026-11-01T10:00:00.000Z'),
   updatedAt: new Date('2026-11-02T10:00:00.000Z'),
 };
@@ -61,6 +63,7 @@ describe('toUserDTO', () => {
       sub: SUB,
       publicId: '0123456789abcdef',
       displayName: 'Jane Racer',
+      signInName: 'Jane Racer',
       username: 'jracer',
       email: 'jane@example.com',
       emailVerified: true,
@@ -69,6 +72,7 @@ describe('toUserDTO', () => {
       iracingId: '123456',
       iracingName: null,
       iracingPending: null,
+      preferences: { streaming: { enabled: true, url: null } },
       createdAt: new Date('2026-11-01T10:00:00.000Z'),
       updatedAt: new Date('2026-11-02T10:00:00.000Z'),
     });
@@ -82,6 +86,25 @@ describe('toUserDTO', () => {
     const claims = { ...CLAIMS, name: undefined, preferred_username: undefined };
 
     expect(toUserDTO(RECORD, claims).displayName).to.equal('Name At Signup');
+  });
+
+  it(`should take the chosen name over the claims, keeping the sign-in name beside it ${TestTypes.UNIT}`, () => {
+    const dto = toUserDTO({ ...RECORD, chosenName: 'Speedy J' }, CLAIMS);
+
+    expect(dto.displayName).to.equal('Speedy J');
+    expect(dto.signInName).to.equal('Jane Racer');
+  });
+
+  it(`should give the stored name as the sign-in name when the claims carry no name ${TestTypes.UNIT}`, () => {
+    const claims = { ...CLAIMS, name: undefined, preferred_username: undefined };
+
+    expect(toUserDTO(RECORD, claims).signInName).to.equal('Name At Signup');
+  });
+
+  it(`should resolve the stored preferences against the defaults ${TestTypes.UNIT}`, () => {
+    const dto = toUserDTO({ ...RECORD, preferences: { streaming: { enabled: false, url: 7 } } }, CLAIMS);
+
+    expect(dto.preferences).to.deep.equal({ streaming: { enabled: false, url: null } });
   });
 
   it(`should set the username to null when there is no preferred username claim ${TestTypes.UNIT}`, () => {
@@ -205,5 +228,15 @@ describe('UserClaimsSchema', () => {
 
   it(`should reject an email_verified claim that is not a boolean ${TestTypes.UNIT}`, () => {
     expect(UserClaimsSchema.safeParse({ ...ID_TOKEN, email_verified: 'true' }).success).to.be.false;
+  });
+});
+
+describe('shownNameOf', () => {
+  it(`should give the chosen name ${TestTypes.UNIT}`, () => {
+    expect(shownNameOf({ chosenName: 'Speedy J', displayName: 'Jane' })).to.equal('Speedy J');
+  });
+
+  it(`should give the stored name when none was chosen ${TestTypes.UNIT}`, () => {
+    expect(shownNameOf({ chosenName: null, displayName: 'Jane' })).to.equal('Jane');
   });
 });

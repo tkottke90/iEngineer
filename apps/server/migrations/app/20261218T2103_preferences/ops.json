@@ -1,0 +1,192 @@
+[
+  {
+    "id": "column.public.clients.last_seen_at",
+    "label": "Add column \"last_seen_at\" to \"clients\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "last_seen_at",
+        "table": "clients"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"last_seen_at\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "clients",
+          "last_seen_at"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"last_seen_at\" on \"clients\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"last_seen_at\"",
+        "sql": "ALTER TABLE \"public\".\"clients\" ADD COLUMN \"last_seen_at\" timestamptz(6)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"last_seen_at\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "clients",
+          "last_seen_at"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"last_seen_at\" on \"clients\""
+        }
+      },
+      {
+        "description": "verify column \"last_seen_at\" has type \"timestamp(6) with time zone\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "clients",
+          "last_seen_at",
+          "timestamp(6) with time zone"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.users.chosen_name",
+    "label": "Add column \"chosen_name\" to \"users\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "chosen_name",
+        "table": "users"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"chosen_name\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "chosen_name"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"chosen_name\" on \"users\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"chosen_name\"",
+        "sql": "ALTER TABLE \"public\".\"users\" ADD COLUMN \"chosen_name\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"chosen_name\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "chosen_name"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"chosen_name\" on \"users\""
+        }
+      },
+      {
+        "description": "verify column \"chosen_name\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "chosen_name",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.users.preferences",
+    "label": "Add column \"preferences\" to \"users\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "preferences",
+        "table": "users"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"preferences\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "preferences"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"preferences\" on \"users\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"preferences\"",
+        "sql": "ALTER TABLE \"public\".\"users\" ADD COLUMN \"preferences\" jsonb DEFAULT '{}'::jsonb NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"preferences\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "preferences"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"preferences\" on \"users\""
+        }
+      },
+      {
+        "description": "verify column \"preferences\" has type \"jsonb\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "preferences",
+          "jsonb"
+        ]
+      },
+      {
+        "description": "verify column \"preferences\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "users",
+          "preferences",
+          "NO"
+        ]
+      }
+    ]
+  }
+]

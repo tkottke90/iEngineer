@@ -108,6 +108,8 @@ const USER_ROW: User = {
   iracingPendingReason: null,
   publicId: '0123456789abcdef',
   groups: [],
+  chosenName: null,
+  preferences: {},
   createdAt: new Date('2026-11-01T10:00:00.000Z'),
   updatedAt: new Date('2026-11-01T10:00:00.000Z'),
 };
@@ -1390,6 +1392,7 @@ describe('auth-strategies', () => {
         sub: SUB,
         publicId: '0123456789abcdef',
         displayName: 'Jane Racer',
+        signInName: 'Jane Racer',
         username: 'jracer',
         email: 'jane@example.com',
         emailVerified: true,
@@ -1398,6 +1401,7 @@ describe('auth-strategies', () => {
         iracingId: null,
         iracingName: null,
         iracingPending: null,
+        preferences: { streaming: { enabled: true, url: null } },
         createdAt: USER_ROW.createdAt,
         updatedAt: USER_ROW.updatedAt,
       });
