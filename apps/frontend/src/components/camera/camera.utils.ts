@@ -133,6 +133,21 @@ export function outcomeLine(switched: CameraSwitchResult, client: string): strin
 
 // ---- Per-browser preferences ----
 
+/** Where the playing stream URL comes from: this browser's own, or the account's (Docs/Specs/preferences.md §3). */
+export type StreamSource = 'browser' | 'account';
+
+export interface StreamChoice {
+  url: string | null;
+  source: StreamSource | null;
+}
+
+/** The URL the players use: this browser's own, else the account's, else none. */
+export function streamOf(browserUrl: string | null, accountUrl: string | null): StreamChoice {
+  if (browserUrl) return { url: browserUrl, source: 'browser' };
+  if (accountUrl) return { url: accountUrl, source: 'account' };
+  return { url: null, source: null };
+}
+
 export interface CameraPrefs {
   streamUrl: string | null;
   recentGroups: number[];

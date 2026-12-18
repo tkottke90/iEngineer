@@ -1,8 +1,10 @@
 import type { CameraPanelState, CameraSwitchRequest, CarState, HeroState, RaceState } from '@iracing-engineer/types';
-import { signal } from '@preact/signals';
+import { signal, type Signal } from '@preact/signals';
 import { render, type ComponentChildren } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { User } from '@/models/user.model';
+import { ApiError } from '@/services/api';
 import type { CameraSwitch, CameraSwitchResult } from '@/services/camera.service';
 import { CameraDrawer } from './camera-drawer';
 
@@ -10,6 +12,12 @@ const cam = vi.hoisted(() => ({
   state: null as unknown as CameraSwitch,
 }));
 vi.mock('@/services/camera.service', () => ({ useCameraSwitch: () => cam.state }));
+const account = vi.hoisted(() => ({ user: null as unknown as Signal<User | null>, setPreferences: vi.fn() }));
+vi.mock('@/services/user.service', async () => {
+  const { signal } = await import('@preact/signals');
+  account.user = signal<User | null>(null);
+  return { useCurrentUser: () => account.user, accountActions: { setPreferences: account.setPreferences } };
+});
 // The player's own tests cover playback; here it only has to show the saved URL.
 vi.mock('@/components/camera/hls-player', () => ({
   HlsPlayer: ({ url, actions }: { url: string; actions?: ComponentChildren }) => (
@@ -72,6 +80,13 @@ describe('CameraDrawer', () => {
     onClose = vi.fn<() => void>();
     switchTo = vi.fn<(r: CameraSwitchRequest) => Promise<CameraSwitchResult>>().mockResolvedValue({ kind: 'no_reply' });
     cam.state = { pending: signal(null), result: signal(null), switchTo };
+    account.user.value = new User({ sub: 's', displayName: 'Jane', email: null });
+    // The server answers with the user; the account's URL is what was sent.
+    account.setPreferences.mockReset().mockImplementation(async (patch: { streaming: { url: string | null } }) => {
+      const next = new User({ sub: 's', displayName: 'Jane', email: null, preferences: { streaming: { url: patch.streaming.url } } });
+      account.user.value = next;
+      return next;
+    });
   });
 
   afterEach(() => {
@@ -365,52 +380,127 @@ describe('CameraDrawer', () => {
   });
 
   describe('stream', () => {
-    const submit = async (url: string) => {
+    const submit = async (url: string, browserOnly?: boolean) => {
       const field = host.querySelector('input[name="stream-url"]') as HTMLInputElement;
+      const only = host.querySelector('input[name="browser-only"]') as HTMLInputElement;
       await act(async () => {
         field.value = url;
+        if (browserOnly !== undefined) only.checked = browserOnly;
         field.form!.requestSubmit();
       });
+      await act(async () => await new Promise((r) => setTimeout(r, 0)));
     };
+    const openSettings = () =>
+      act(async () => (host.querySelector('button[aria-label="Stream settings"]') as HTMLButtonElement).click());
+    const withAccountUrl = (url: string) =>
+      (account.user.value = new User({ sub: 's', displayName: 'Jane', email: null, preferences: { streaming: { url } } }));
 
-    it('offers to set up a stream, and shows it once saved', async () => {
+    it("saves a new stream to the account and plays it", async () => {
       mount();
       await act(async () => button('Set up a stream')!.click());
       await submit('https://hub.lan/race');
+
+      expect(account.setPreferences).toHaveBeenCalledWith({ streaming: { url: 'https://hub.lan/race' } });
       expect(host.querySelector('video')?.dataset.url).toBe('https://hub.lan/race');
-      expect(localStorage.getItem('iengineer.camera.stream-url')).toBe('https://hub.lan/race');
+      expect(localStorage.getItem('iengineer.camera.stream-url')).toBeNull();
     });
 
-    it('asks for an HLS stream URL', async () => {
+    it("plays the account's stream", () => {
+      withAccountUrl('https://hub.lan/account.m3u8');
+      mount();
+
+      expect(host.querySelector('video')?.dataset.url).toBe('https://hub.lan/account.m3u8');
+      expect(host.textContent).not.toContain('this browser');
+    });
+
+    it("plays this browser's own stream over the account's, tagged", () => {
+      withAccountUrl('https://hub.lan/account.m3u8');
+      localStorage.setItem('iengineer.camera.stream-url', 'http://192.168.1.20/live.m3u8');
+      mount();
+
+      expect(host.querySelector('video')?.dataset.url).toBe('http://192.168.1.20/live.m3u8');
+      expect(host.textContent).toContain('this browser');
+    });
+
+    it('saves for this browser only when asked', async () => {
+      withAccountUrl('https://hub.lan/account.m3u8');
+      mount();
+      await openSettings();
+      await submit('http://192.168.1.20/live.m3u8', true);
+
+      expect(account.setPreferences).not.toHaveBeenCalled();
+      expect(localStorage.getItem('iengineer.camera.stream-url')).toBe('http://192.168.1.20/live.m3u8');
+      expect(host.querySelector('video')?.dataset.url).toBe('http://192.168.1.20/live.m3u8');
+    });
+
+    it("ticks Only this browser when this browser's own is playing", async () => {
+      localStorage.setItem('iengineer.camera.stream-url', 'http://192.168.1.20/live.m3u8');
+      mount();
+      await openSettings();
+
+      expect((host.querySelector('input[name="browser-only"]') as HTMLInputElement).checked).toBe(true);
+    });
+
+    it("drops this browser's own when saving to the account", async () => {
+      localStorage.setItem('iengineer.camera.stream-url', 'http://192.168.1.20/live.m3u8');
+      mount();
+      await openSettings();
+      await submit('https://hub.lan/other.m3u8', false);
+
+      expect(account.setPreferences).toHaveBeenCalledWith({ streaming: { url: 'https://hub.lan/other.m3u8' } });
+      expect(localStorage.getItem('iengineer.camera.stream-url')).toBeNull();
+      expect(host.querySelector('video')?.dataset.url).toBe('https://hub.lan/other.m3u8');
+    });
+
+    it('says what went wrong when the account cannot be saved, and keeps the form', async () => {
+      account.setPreferences.mockRejectedValue(new ApiError(500, 'down'));
       mount();
       await act(async () => button('Set up a stream')!.click());
-      expect(host.textContent).toContain('An HLS stream URL (.m3u8), kept in this browser.');
+      await submit('https://hub.lan/race');
+
+      expect(host.querySelector('[role="alert"]')?.textContent).toBe("Couldn't reach the server");
+      expect(host.querySelector('form[aria-label="Stream settings"]')).not.toBeNull();
     });
 
-    it('changes the stream from its settings', async () => {
-      localStorage.setItem('iengineer.camera.stream-url', 'https://hub.lan/race');
+    it('says the URL plays in every browser unless one has its own', async () => {
       mount();
-      await act(async () => (host.querySelector('button[aria-label="Stream settings"]') as HTMLButtonElement).click());
-      await submit('https://hub.lan/other.m3u8');
-      expect(host.querySelector('video')?.dataset.url).toBe('https://hub.lan/other.m3u8');
-      expect(localStorage.getItem('iengineer.camera.stream-url')).toBe('https://hub.lan/other.m3u8');
+      await act(async () => button('Set up a stream')!.click());
+
+      expect(host.textContent).toContain('An HLS stream URL (.m3u8), played in every browser you sign in to unless one has its own.');
     });
 
     it('refuses a URL that is not http or https', async () => {
       mount();
       await act(async () => button('Set up a stream')!.click());
       await submit('javascript:alert(1)');
+
       expect(host.textContent).toContain('Enter an http or https URL');
       expect(host.querySelector('video')).toBeNull();
+      expect(account.setPreferences).not.toHaveBeenCalled();
     });
 
-    it('removes the stream from its settings', async () => {
-      localStorage.setItem('iengineer.camera.stream-url', 'https://hub.lan/race');
+    it("removes this browser's own, falling back to the account's", async () => {
+      withAccountUrl('https://hub.lan/account.m3u8');
+      localStorage.setItem('iengineer.camera.stream-url', 'http://192.168.1.20/live.m3u8');
       mount();
-      await act(async () => (host.querySelector('button[aria-label="Stream settings"]') as HTMLButtonElement).click());
+      await openSettings();
       await act(async () => button('Remove')!.click());
-      expect(host.querySelector('video')).toBeNull();
+      await act(async () => await new Promise((r) => setTimeout(r, 0)));
+
       expect(localStorage.getItem('iengineer.camera.stream-url')).toBeNull();
+      expect(account.setPreferences).not.toHaveBeenCalled();
+      expect(host.querySelector('video')?.dataset.url).toBe('https://hub.lan/account.m3u8');
+    });
+
+    it("removes the account's stream", async () => {
+      withAccountUrl('https://hub.lan/account.m3u8');
+      mount();
+      await openSettings();
+      await act(async () => button('Remove')!.click());
+      await act(async () => await new Promise((r) => setTimeout(r, 0)));
+
+      expect(account.setPreferences).toHaveBeenCalledWith({ streaming: { url: null } });
+      expect(host.querySelector('video')).toBeNull();
     });
   });
 

@@ -1,10 +1,11 @@
 import { useLocation } from 'preact-iso';
-import { isCurrent, navItems } from '@/sections';
+import { isCurrent, useVisibleNavItems } from '@/sections';
 import { cn } from '@/utilities/cn';
 
 /** Phones and tablets: the sections at thumb reach. */
 export function TabBar() {
   const { path } = useLocation();
+  const navItems = useVisibleNavItems();
 
   return (
     <nav
