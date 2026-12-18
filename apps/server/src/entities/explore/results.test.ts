@@ -175,12 +175,13 @@ describe('shapeResult', () => {
       series: [
         {
           groups: [{ dimension: 'car', id: '3', label: '#42 Apex' }],
+          carIdx: 3,
           points: [
             { x: 1, y: 90 },
             { x: 2, y: null },
           ],
         },
-        { groups: [{ dimension: 'car', id: '5', label: 'Car 5' }], points: [{ x: 1, y: 91.5 }] },
+        { groups: [{ dimension: 'car', id: '5', label: 'Car 5' }], carIdx: 5, points: [{ x: 1, y: 91.5 }] },
       ],
       cut: { lines: { shown: 2, total: 3 } },
     });

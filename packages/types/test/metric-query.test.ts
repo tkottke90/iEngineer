@@ -45,8 +45,10 @@ describe('queryToDefinition', () => {
   });
 
   it('drops the sessions, the car and the driver, and says so', () => {
-    const r = queryToDefinition(query({ sessions: ['801:0'], filter: { carIdx: 3, driverId: 'a', carClass: 2 } }));
-    expect(r.ok && r.dropped).to.deep.equal(['sessions', 'carIdx', 'driverId']);
+    const r = queryToDefinition(
+      query({ sessions: ['801:0'], filter: { cars: ['player', 'ahead', 7], driverId: 'a', carClass: 2 } }),
+    );
+    expect(r.ok && r.dropped).to.deep.equal(['sessions', 'cars', 'driverId']);
     expect(r.ok && r.definition.filter).to.deep.equal({ carClass: 2 });
   });
 

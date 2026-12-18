@@ -296,6 +296,26 @@ describe('buildExploreQuery', () => {
     });
   });
 
+  describe('car picks', () => {
+    it(`should keep each session to the cars its picks named ${TestTypes.UNIT}`, () => {
+      const scope: ExploreScope = { ...two, picks: new Map([['k1', [3, 1]], ['k2', [5]]]) };
+      const b = build({ sessions: ['k1', 'k2'] }, scope);
+      expect(b.text).to.include(
+        'AND ((t.session_key = $2 AND t.car_idx = ANY($3::int[])) OR (t.session_key = $4 AND t.car_idx = ANY($5::int[])))',
+      );
+      expect(b.values).to.deep.equal([['k1', 'k2'], 'k1', [3, 1], 'k2', [5]]);
+    });
+
+    it(`should read no car of a session whose picks named none ${TestTypes.UNIT}`, () => {
+      const b = build({}, { ...one, picks: new Map() });
+      expect(b.values).to.deep.equal([['k1'], 'k1', []]);
+    });
+
+    it(`should not restrict the cars when the query picks none ${TestTypes.UNIT}`, () => {
+      expect(build({}).text).to.not.include('t.car_idx = ANY');
+    });
+  });
+
   describe('gap fields', () => {
     const neighbour = (diff: string, cond: string, cls = '') =>
       `(SELECT CASE WHEN ${diff} IS NULL THEN NULL ELSE GREATEST(0, ${diff}) END FROM car_samples a ` +

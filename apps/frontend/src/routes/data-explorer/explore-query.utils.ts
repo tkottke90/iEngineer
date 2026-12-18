@@ -1,5 +1,6 @@
 import {
   queryToDefinition,
+  type CarPick,
   type ExploreAxis,
   type ExploreCatalogue,
   type ExploreCatalogueSource,
@@ -8,6 +9,7 @@ import {
   type ExploreQuery,
   type ExploreShape,
   type ExploreSource,
+  type RelativePick,
 } from '@iracing-engineer/types';
 
 // The Data Explorer's query as the page holds it (Docs/Specs/data-explorer-view.md §3). Every choice it offers comes
@@ -212,7 +214,7 @@ export function sessionName(session: SessionSummary): string {
 
 const FILTER_NAMES: Record<keyof ExploreFilter, string> = {
   carClass: 'class',
-  carIdx: 'car',
+  cars: 'cars',
   driverId: 'driver',
   stint: 'stint',
   validForPace: 'valid for pace',
@@ -221,13 +223,35 @@ const FILTER_NAMES: Record<keyof ExploreFilter, string> = {
 
 export const filterName = (key: keyof ExploreFilter) => FILTER_NAMES[key];
 
+const PICK_NAMES: Record<RelativePick, string> = {
+  player: 'you',
+  ahead: 'ahead',
+  behind: 'behind',
+  leader: 'leader',
+  classLeader: 'class leader',
+};
+
+/** A car pick as a chip reads it: `you`, `ahead`, or a car by its number when known (`#23`), else its index. */
+export function pickName(pick: CarPick, carNumber?: (carIdx: number) => string | null): string {
+  if (typeof pick === 'string') return PICK_NAMES[pick];
+  const n = carNumber?.(pick);
+  return n ? `#${n}` : `car ${pick}`;
+}
+
 /** One chip per filter and window that applies: `valid for pace`, `not valid for fuel`, `car 3`, `last 5`. */
 export function filterChips(query: ExploreQuery): { key: string; label: string }[] {
   const chips: { key: string; label: string }[] = [];
   for (const [key, value] of Object.entries(query.filter) as [keyof ExploreFilter, unknown][]) {
     if (value === null || value === undefined) continue;
     const name = FILTER_NAMES[key];
-    const label = typeof value === 'boolean' ? (value ? name : `not ${name}`) : `${name} ${String(value)}`;
+    const label =
+      typeof value === 'boolean'
+        ? value
+          ? name
+          : `not ${name}`
+        : Array.isArray(value)
+          ? `${name}: ${(value as CarPick[]).map((p) => pickName(p)).join(', ')}`
+          : `${name} ${String(value)}`;
     chips.push({ key, label });
   }
   if (query.window.kind === 'lastN') chips.push({ key: 'window', label: `last ${query.window.n}` });

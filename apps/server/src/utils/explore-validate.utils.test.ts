@@ -162,6 +162,33 @@ describe('validateExploreQuery', () => {
       ).to.equal(true);
     });
 
+    it(`should accept relative and specific car picks ${TestTypes.UNIT}`, () => {
+      const r = validateExploreQuery({ ...base, filter: { cars: ['player', 'ahead', 7] } }, LIMITS);
+      expect(r.ok && r.query.filter.cars).to.deep.equal(['player', 'ahead', 7]);
+    });
+
+    it(`should reject the old single-car filter ${TestTypes.UNIT}`, () => {
+      expect(errorsOf({ ...base, filter: { carIdx: 3 } })).to.have.property('filter.carIdx');
+    });
+
+    it(`should reject an unknown pick, a duplicate and too many cars ${TestTypes.UNIT}`, () => {
+      expect(errorsOf({ ...base, filter: { cars: ['camera'] } })).to.have.property('filter.cars.0');
+      expect(errorsOf({ ...base, filter: { cars: [3, 3] } })).to.have.property('filter.cars.1');
+      expect(errorsOf({ ...base, filter: { cars: Array.from({ length: 13 }, (_, i) => i) } })).to.have.property('filter.cars');
+    });
+
+    it(`should reject specific cars over several sessions but allow relative picks there ${TestTypes.UNIT}`, () => {
+      const two = { ...base, sessions: ['a:0', 'b:0'] };
+      expect(errorsOf({ ...two, filter: { cars: [3] } })).to.have.property('filter.cars');
+      expect(validateExploreQuery({ ...two, filter: { cars: ['player'] } }, LIMITS).ok).to.equal(true);
+    });
+
+    it(`should reject car picks on a source without cars ${TestTypes.UNIT}`, () => {
+      expect(
+        errorsOf({ source: 'telemetry_samples', field: 'speed', aggregation: 'avg', filter: { cars: ['player'] } }),
+      ).to.have.property('filter.cars');
+    });
+
     it(`should reject rolling without an axis ${TestTypes.UNIT}`, () => {
       expect(errorsOf({ ...base, rolling: 3 })).to.have.property('rolling');
     });

@@ -79,6 +79,13 @@ describe('ExploreService', () => {
       expect(c.sources.map((s) => s.name)).to.deep.equal(['laps', 'stints', 'pit_stops', 'car_samples', 'telemetry_samples']);
       expect(c.limits.maxSessions).to.equal(3);
     });
+
+    it(`should offer car picks where a metric names a car, and none where the source has no car ${TestTypes.UNIT}`, () => {
+      const c = create().catalogue();
+      const filters = (name: string) => c.sources.find((s) => s.name === name)!.filters;
+      expect(filters('laps')).to.include('cars').and.not.include('carIdx');
+      expect(filters('telemetry_samples')).to.not.include('cars');
+    });
   });
 
   describe('run', () => {

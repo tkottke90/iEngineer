@@ -14,7 +14,7 @@ export const CATALOGUE: ExploreCatalogue = {
         { name: 'lap_time', aggregations: [...ALL, 'first', 'last'], carData: false },
         { name: 'fuel_used', aggregations: [...ALL, 'first', 'last'], carData: true },
       ],
-      filters: ['carClass', 'carIdx', 'driverId', 'stint', 'validForPace', 'validForFuel'],
+      filters: ['carClass', 'cars', 'driverId', 'stint', 'validForPace', 'validForFuel'],
       dimensions: ['driver', 'car', 'class', 'stint', 'session'],
       axes: ['lap', 'stint'],
       stintWindow: true,

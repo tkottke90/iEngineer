@@ -140,6 +140,8 @@ export function FilterEditor({ query, catalogue, onChange }: EditorProps) {
             </Field>
           );
         }
+        // Car picks have their own editor (step 6 of Docs/Specs/live-session-charts.md); a number would not do.
+        if (key === 'cars') return null;
         if (key === 'driverId') {
           return (
             <Field key={key} label="driver id">

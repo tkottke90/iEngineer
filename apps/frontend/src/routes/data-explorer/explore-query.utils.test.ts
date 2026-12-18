@@ -108,7 +108,7 @@ describe('prune', () => {
 
   it('drops the filters, groups and axis the new source lacks', () => {
     const next = prune(
-      q({ source: 'telemetry_samples', field: 'speed', filter: { carIdx: 3, driverId: 'a' }, groupBy: ['car'], axis: 'stint' }),
+      q({ source: 'telemetry_samples', field: 'speed', filter: { cars: [3], driverId: 'a' }, groupBy: ['car'], axis: 'stint' }),
       CATALOGUE,
     );
     expect(next.filter).toEqual({ driverId: 'a' });
@@ -182,11 +182,11 @@ describe('labels', () => {
   });
 
   it('names a chip per filter and the window', () => {
-    expect(filterChips(q({ filter: { validForPace: true, validForFuel: false, carIdx: 3 }, window: { kind: 'lastN', n: 5 } })))
+    expect(filterChips(q({ filter: { validForPace: true, validForFuel: false, cars: ['player', 3] }, window: { kind: 'lastN', n: 5 } })))
       .toEqual([
         { key: 'validForPace', label: 'valid for pace' },
         { key: 'validForFuel', label: 'not valid for fuel' },
-        { key: 'carIdx', label: 'car 3' },
+        { key: 'cars', label: 'cars: you, car 3' },
         { key: 'window', label: 'last 5' },
       ]);
   });

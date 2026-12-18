@@ -14,11 +14,15 @@ import type { SessionViewer } from '../session-access.js';
 import { rolledUpSessions, sessionLabelRows, type SessionLabelRow } from './queries.js';
 import { shapeResult } from './results.js';
 import { UserLimiter } from './user-limiter.js';
+import { finishedStandings, type ResolvedPicks } from './picks.js';
+import type { StandingRow } from '../overlays/metrics/aliases.js';
 
 export type PoolFactory = (config: PoolConfig) => Pool;
 
 /** The sessions a query may read, each with the caller's cars in it. */
 export type ExploreAccess = ReadonlyMap<string, CarRestriction>;
+/** Each session's resolved car picks, when the query picks cars. */
+export type ExplorePicks = ReadonlyMap<string, ResolvedPicks>;
 
 /**
  * The Data Explorer's queries (Docs/Specs/data-explorer-view.md §2) on a pool of their own with a long statement
@@ -54,26 +58,32 @@ export class ExploreService {
     return catalogue(this.limits);
   }
 
+  /** A session's standings at its end, for relative car picks. */
+  finishedStandings(sessionKey: string): Promise<StandingRow[]> {
+    return this.guard(() => finishedStandings(this.pool, sessionKey));
+  }
+
   /** The newest sessions the viewer may see. */
   sessions(limit: number, viewer: SessionViewer): Promise<SessionSummary[]> {
     return this.guard(() => listSessions(this.pool, limit, viewer));
   }
 
-  /** Runs a validated query over sessions the caller may see. */
-  run(userId: number, query: ExploreQuery, access: ExploreAccess): Promise<ExploreResult> {
-    return this.limiter.run(userId, () => this.guard(() => this.execute(query, access)));
+  /** Runs a validated query over sessions the caller may see, with its car picks resolved in each. */
+  run(userId: number, query: ExploreQuery, access: ExploreAccess, picks?: ExplorePicks): Promise<ExploreResult> {
+    return this.limiter.run(userId, () => this.guard(() => this.execute(query, access, picks)));
   }
 
   async stop(): Promise<void> {
     await this.pool.end().catch(() => {});
   }
 
-  private async execute(query: ExploreQuery, access: ExploreAccess): Promise<ExploreResult> {
+  private async execute(query: ExploreQuery, access: ExploreAccess, picks?: ExplorePicks): Promise<ExploreResult> {
     const started = Date.now();
     const sessions = [...access.keys()];
     const spec = SOURCES[query.source];
     const rolledUp = spec.rollup ? await rolledUpSessions(this.pool, sessions) : new Set<string>();
-    const built = buildExploreQuery(query, { sessions, cars: access, rolledUp }, this.limits);
+    const picked = picks ? new Map([...picks].map(([k, p]) => [k, p.cars])) : undefined;
+    const built = buildExploreQuery(query, { sessions, cars: access, rolledUp, picks: picked }, this.limits);
     const { rows } = await this.pool.query(built.text, built.values);
 
     const dims = built.dimensions;
@@ -88,7 +98,8 @@ export class ExploreService {
     const field = spec.fields[query.field];
     const carData = 'carData' in field && field.carData === true;
     return {
-      ...shapeResult(built, rows, sessions, { targets: new Map(targets), sessions: sessionRows }, this.limits),
+      ...shapeResult(built, rows, sessions, { targets: new Map(targets), sessions: sessionRows }, this.limits, picks),
+      unresolved: picks ? [...picks.values()].flatMap((p) => p.unresolved) : [],
       carDataLimited: carData && [...access.values()].some((cars) => cars !== 'all'),
       sessions,
       ms: Date.now() - started,

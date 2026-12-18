@@ -1,7 +1,10 @@
+import { MAX_PICKS, RELATIVE_PICKS } from '@iracing-engineer/types';
 import type {
+  CarPick,
   ExploreAggregation,
   ExploreAxis,
   ExploreDimension,
+  ExploreFilter,
   ExploreLimits,
   ExploreQuery,
   ExploreSource,
@@ -68,7 +71,16 @@ export function validateExploreQuery(input: unknown, limits: ExploreLimits): Exp
   }
 
   const sessions = validateSessions(input.sessions, limits, errors);
-  const filter = validateFilter(input.filter ?? {}, spec, errors);
+  // `cars` is the explorer's own filter; the rest is the metrics' (Docs/Specs/live-session-charts.md §1).
+  const rawFilter = input.filter ?? {};
+  const { cars: rawCars, ...metricFilter } = isRecord(rawFilter) ? rawFilter : { cars: undefined };
+  if ('carIdx' in metricFilter) {
+    errors['filter.carIdx'] = 'unknown property; pick cars with cars';
+    delete metricFilter.carIdx;
+  }
+  const filter: ExploreFilter = validateFilter(isRecord(rawFilter) ? metricFilter : rawFilter, spec, errors);
+  const cars = validateCars(rawCars, spec, sessions.length, errors);
+  if (cars) filter.cars = cars;
   const window = validateWindow(input.window ?? { kind: 'all' }, spec, errors);
   if (window.kind === 'lastStint' && filter.stint != null) {
     errors['filter.stint'] = 'cannot be combined with the lastStint window';
@@ -183,4 +195,39 @@ function validateGroupBy(
         : `at most ${limits.maxGroups} groups`;
   }
   return out;
+}
+
+/** Up to MAX_PICKS distinct cars: an index, or a relative pick. Specific cars need a single session (or the newest). */
+function validateCars(
+  raw: unknown,
+  spec: (typeof SOURCES)[ExploreSource] | null,
+  sessionCount: number,
+  errors: Record<string, string>,
+): CarPick[] | null {
+  if (raw === undefined || raw === null) return null;
+  if (!Array.isArray(raw)) {
+    errors['filter.cars'] = 'must be an array of cars';
+    return null;
+  }
+  if (spec && !spec.hasCar) {
+    errors['filter.cars'] = `not available on ${spec.table}`;
+    return null;
+  }
+  if (raw.length > MAX_PICKS) {
+    errors['filter.cars'] = `at most ${MAX_PICKS} cars`;
+    return null;
+  }
+  const picks: CarPick[] = [];
+  raw.forEach((v: unknown, i) => {
+    const ok =
+      (typeof v === 'string' && (RELATIVE_PICKS as readonly string[]).includes(v)) ||
+      (Number.isInteger(v) && (v as number) >= 0 && (v as number) < 1000);
+    if (!ok) errors[`filter.cars.${i}`] = `must be a car index or one of ${RELATIVE_PICKS.join(', ')}`;
+    else if (picks.includes(v as CarPick)) errors[`filter.cars.${i}`] = 'duplicate';
+    else picks.push(v as CarPick);
+  });
+  if (sessionCount > 1 && picks.some((p) => typeof p === 'number')) {
+    errors['filter.cars'] = 'specific cars need a single session; relative picks work across sessions';
+  }
+  return picks.length > 0 ? picks : null;
 }

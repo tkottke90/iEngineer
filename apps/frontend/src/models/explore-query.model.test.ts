@@ -12,7 +12,7 @@ const VALUE: ExploreResult = {
   value: 90,
   samples: 3,
   cut: {},
-  carDataLimited: false,
+  carDataLimited: false, unresolved: [],
   sessions: ['902:0'],
   ms: 12,
 };
@@ -131,7 +131,7 @@ describe('ExploreModel metrics', () => {
   it('saves the draft query as a metric, and edits it from then on', async () => {
     const metrics = metricsApi();
     const model = new ExploreModel(api(), metrics);
-    model.query.value = { ...DEFAULT_QUERY, sessions: ['902:0'], filter: { validForPace: true, carIdx: 3 } };
+    model.query.value = { ...DEFAULT_QUERY, sessions: ['902:0'], filter: { validForPace: true, cars: [3] } };
 
     const outcome = await model.saveAs({ name: 'Best', slug: 'best', description: null });
 

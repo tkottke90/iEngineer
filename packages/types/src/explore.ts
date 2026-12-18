@@ -13,9 +13,21 @@ export type ExploreDimension = 'driver' | 'car' | 'class' | 'stint' | 'session';
 export type ExploreAxis = 'lap' | 'stint' | 'lapInStint' | 'lapDistance';
 export type ExploreShape = 'value' | 'rows' | 'series';
 
+/**
+ * A car worked out on every run from the standings, relative to the caller's car (Docs/Specs/live-session-charts.md
+ * §1): the overlay alias names.
+ */
+export const RELATIVE_PICKS = ['player', 'ahead', 'behind', 'leader', 'classLeader'] as const;
+export type RelativePick = (typeof RELATIVE_PICKS)[number];
+/** A car by its index in the session, or relative to the caller's. */
+export type CarPick = number | RelativePick;
+/** The most cars a query picks. */
+export const MAX_PICKS = 12;
+
 export interface ExploreFilter {
   carClass?: number | null;
-  carIdx?: number | null;
+  /** Only these cars. Specific cars need a single session; relative picks work across sessions. */
+  cars?: CarPick[] | null;
   driverId?: string | null;
   stint?: number | 'last' | null;
   validForPace?: boolean | null;
@@ -62,8 +74,17 @@ export interface ExploreCut {
   points?: number;
 }
 
+/** A relative pick that matched no car in a session: the caller has none (`no_car`), or there is none (`none`). */
+export interface ExploreUnresolved {
+  pick: RelativePick;
+  sessionKey: string;
+  reason: 'no_car' | 'none';
+}
+
 interface ExploreResultBase {
   cut: ExploreCut;
+  /** Relative picks that matched no car. */
+  unresolved: ExploreUnresolved[];
   /** A car-data field met a session where the caller sees only their own cars. */
   carDataLimited: boolean;
   /** The sessions the query ran over. */
@@ -97,6 +118,9 @@ export interface ExplorePoint {
 export interface ExploreSeries {
   groups: ExploreGroupValue[];
   points: ExplorePoint[];
+  /** A car's line: its index, and the relative picks that chose it. */
+  carIdx?: number;
+  pick?: RelativePick[];
 }
 
 export interface ExploreSeriesResult extends ExploreResultBase {

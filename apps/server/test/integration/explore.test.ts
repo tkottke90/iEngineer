@@ -30,6 +30,7 @@ import { error_middleware } from '../../src/middleware/error_handler.js';
 import { AuthConfigSchema, ExploreConfigSchema } from '../../src/types/config.js';
 import { validateExploreQuery } from '../../src/utils/explore-validate.utils.js';
 import { computeIntervals, type RawSample } from '../../src/utils/explorer-series.utils.js';
+import { resolvePicks } from '../../src/entities/explore/picks.js';
 import { TestTypes } from '../helpers/test-types.js';
 
 const DATABASE_URL = process.env.DATABASE_TEST_URL;
@@ -95,7 +96,12 @@ describe('explore (PostgreSQL)', function () {
     await pool?.end();
   });
 
-  const run = (query: ExploreQuery, access: ExploreAccess = ALL1) => service.run(1, query, access);
+  /** Specific car picks resolve to themselves in every session, as the route resolves them. */
+  const picksOf = (query: ExploreQuery, access: ExploreAccess) =>
+    query.filter.cars
+      ? new Map([...access.keys()].map((k) => [k, resolvePicks(query.filter.cars!, k, null, [])] as const))
+      : undefined;
+  const run = (query: ExploreQuery, access: ExploreAccess = ALL1) => service.run(1, query, access, picksOf(query, access));
   const rowsOf = (r: ExploreResult) => (r.shape === 'rows' ? r.rows : []);
   const seriesOf = (r: ExploreResult) => (r.shape === 'series' ? r.series : []);
 
@@ -208,7 +214,7 @@ describe('explore (PostgreSQL)', function () {
 
     it(`cumulative fuel by lap runs the total up lap by lap ${TestTypes.EXTERNAL}`, async () => {
       const result = await run(
-        q({ source: 'laps', field: 'fuel_used', aggregation: 'sum', filter: { carIdx: 0 }, axis: 'lap', cumulative: true }),
+        q({ source: 'laps', field: 'fuel_used', aggregation: 'sum', filter: { cars: [0] }, axis: 'lap', cumulative: true }),
       );
 
       expect(seriesOf(result)).to.have.length(1);
@@ -227,7 +233,7 @@ describe('explore (PostgreSQL)', function () {
 
     it(`rolling pace averages the last three laps that exist ${TestTypes.EXTERNAL}`, async () => {
       const result = await run(
-        q({ source: 'laps', field: 'lap_time', aggregation: 'avg', filter: { carIdx: 0 }, axis: 'lap', rolling: 3 }),
+        q({ source: 'laps', field: 'lap_time', aggregation: 'avg', filter: { cars: [0] }, axis: 'lap', rolling: 3 }),
       );
 
       expect(seriesOf(result)[0].points).to.deep.equal([
@@ -282,7 +288,7 @@ describe('explore (PostgreSQL)', function () {
 
     it(`draws a line per session on the lap axis ${TestTypes.EXTERNAL}`, async () => {
       const result = await run(
-        q({ source: 'laps', field: 'lap_time', aggregation: 'avg', sessions: [S1, S2], filter: { carIdx: 0 }, axis: 'lap' }),
+        q({ source: 'laps', field: 'lap_time', aggregation: 'avg', sessions: [S1, S2], axis: 'lap' }),
         BOTH,
       );
 
@@ -292,7 +298,7 @@ describe('explore (PostgreSQL)', function () {
     it(`gives a rival's fuel as no data to a member who drives car 0 ${TestTypes.EXTERNAL}`, async () => {
       const member: ExploreAccess = new Map([[S1, [0]]]);
       const byCar = await run(q({ source: 'laps', field: 'fuel_used', aggregation: 'sum', groupBy: ['car'] }), member);
-      const rival = await run(q({ source: 'laps', field: 'fuel_used', aggregation: 'sum', filter: { carIdx: 1 } }), member);
+      const rival = await run(q({ source: 'laps', field: 'fuel_used', aggregation: 'sum', filter: { cars: [1] } }), member);
 
       expect(rowsOf(byCar).map((r) => r.groups[0].id)).to.deep.equal(['0']);
       expect(rival).to.deep.include({ value: null, samples: 0, carDataLimited: true });
@@ -319,7 +325,7 @@ describe('explore (PostgreSQL)', function () {
           source: 'laps',
           field: 'lap_time',
           aggregation: 'avg',
-          filter: { carIdx: 0, validForPace: null },
+          filter: { cars: [0], validForPace: null },
           axis: 'stint',
         }),
       );
@@ -336,7 +342,7 @@ describe('explore (PostgreSQL)', function () {
           source: 'laps',
           field: 'lap_time',
           aggregation: 'avg',
-          filter: { carIdx: 0, validForPace: null },
+          filter: { cars: [0], validForPace: null },
           groupBy: ['stint'],
           axis: 'lapInStint',
         }),
@@ -348,9 +354,26 @@ describe('explore (PostgreSQL)', function () {
       ]);
     });
 
+    it(`picks the leader in each session, from the raw samples or the stored points ${TestTypes.EXTERNAL}`, async () => {
+      const picks = new Map(
+        await Promise.all(
+          [S1, S2].map(async (k) => [k, resolvePicks(['leader'], k, null, await service.finishedStandings(k))] as const),
+        ),
+      );
+      const query = q({ source: 'laps', field: 'lap_time', aggregation: 'avg', sessions: [S1, S2], filter: { cars: ['leader'] }, groupBy: ['car'] });
+
+      const result = await service.run(1, query, BOTH, picks);
+
+      expect(rowsOf(result).map((r) => [r.groups[0].id, r.groups[1].id, r.value])).to.have.deep.members([
+        ['1', S1, 100.5],
+        ['1', S2, 100.5],
+      ]);
+      expect(result.unresolved).to.deep.equal([]);
+    });
+
     it(`takes the first and last lap by completion time ${TestTypes.EXTERNAL}`, async () => {
-      const first = await run(q({ source: 'laps', field: 'lap_time', aggregation: 'first', filter: { carIdx: 0 } }));
-      const last = await run(q({ source: 'laps', field: 'lap_time', aggregation: 'last', filter: { carIdx: 0 } }));
+      const first = await run(q({ source: 'laps', field: 'lap_time', aggregation: 'first', filter: { cars: [0] } }));
+      const last = await run(q({ source: 'laps', field: 'lap_time', aggregation: 'last', filter: { cars: [0] } }));
 
       expect([first.shape === 'value' && first.value, last.shape === 'value' && last.value]).to.deep.equal([90, 95]);
     });
@@ -473,7 +496,7 @@ describe('explore (PostgreSQL)', function () {
     };
     const gapOf = (field: string, carIdx: number, sessions = [S3]) =>
       run(
-        q({ source: 'car_samples', field, aggregation: 'avg', sessions, filter: { carIdx } }),
+        q({ source: 'car_samples', field, aggregation: 'avg', sessions, filter: { cars: [carIdx] } }),
         new Map(sessions.map((k) => [k, 'all' as const])),
       );
 
@@ -497,7 +520,7 @@ describe('explore (PostgreSQL)', function () {
 
     const along = (field: string, aggregation: string, session: string) =>
       run(
-        q({ source: 'car_samples', field, aggregation, sessions: [session], filter: { carIdx: 1 }, axis: 'lapDistance' }),
+        q({ source: 'car_samples', field, aggregation, sessions: [session], filter: { cars: [1] }, axis: 'lapDistance' }),
         new Map([[session, 'all' as const]]),
       );
 
@@ -518,6 +541,27 @@ describe('explore (PostgreSQL)', function () {
 
       expect(rolled[0].points.map((p) => p.x)).to.deep.equal(raw[0].points.map((p) => p.x));
       rolled[0].points.forEach((p, i) => expect(p.y).to.be.closeTo(raw[0].points[i].y as number, 1e-4));
+    });
+
+    it(`picks the caller's car and the car ahead of it at the session's end ${TestTypes.EXTERNAL}`, async () => {
+      const standings = await service.finishedStandings(S3);
+      const picks = new Map([[S3, resolvePicks(['player', 'ahead'], S3, 0, standings)]]);
+      const query = q({
+        source: 'car_samples',
+        field: 'gap_to_leader',
+        aggregation: 'avg',
+        sessions: [S3],
+        filter: { cars: ['player', 'ahead'] },
+        groupBy: ['car'],
+        axis: 'lapDistance',
+      });
+
+      const lines = seriesOf(await service.run(1, query, new Map([[S3, 'all']]), picks));
+
+      expect(lines.map((l) => [l.carIdx, l.pick])).to.have.deep.members([
+        [0, ['player']],
+        [1, ['ahead']],
+      ]);
     });
 
     it(`gives no class gap to a car alone in its class ${TestTypes.EXTERNAL}`, async () => {

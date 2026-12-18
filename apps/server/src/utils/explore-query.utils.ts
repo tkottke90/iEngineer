@@ -7,6 +7,8 @@ export interface ExploreScope {
   sessions: readonly string[];
   cars: ReadonlyMap<string, CarRestriction>;
   rolledUp: ReadonlySet<string>;
+  /** The cars the query's picks name in each session, when it picks cars. */
+  picks?: ReadonlyMap<string, readonly number[]>;
 }
 
 export interface BuiltExplore {
@@ -169,7 +171,7 @@ function innerSelect(
     const { where } = whereFor(
       query,
       {},
-      { kind: 'many', sessions, cars: scope.cars },
+      { kind: 'many', sessions, cars: scope.cars, picks: scope.picks },
       rollup ? query.field : null,
       params,
     );

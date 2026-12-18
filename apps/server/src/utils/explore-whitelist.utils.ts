@@ -47,7 +47,8 @@ export function catalogue(limits: ExploreLimits): ExploreCatalogue {
           aggregations: aggregationsFor(name, field),
           carData: 'carData' in f && f.carData === true,
         })),
-        filters: [...spec.filters] as (keyof ExploreFilter)[],
+        // The explorer picks cars (`cars`) where a metric names one (`carIdx`).
+        filters: spec.filters.map((f) => (f === 'carIdx' ? 'cars' : f)) as (keyof ExploreFilter)[],
         dimensions: [...EXPLORE_SOURCES[name].dimensions],
         axes: [...EXPLORE_SOURCES[name].axes],
         stintWindow: spec.stintScoped,
