@@ -1,12 +1,39 @@
+import type { ExploreResult } from '@iracing-engineer/types';
 import type { ExploreModel } from '@/models/explore-query.model';
+import { BarsView } from './bars-view';
+import { LinesView } from './lines-view';
+import { ResultFooter } from './result-footer';
+import { StatView } from './stat-view';
+import { TableView } from './table-view';
 
-/** The last result in the chosen view. */
+const isEmpty = (result: ExploreResult) =>
+  (result.shape === 'rows' && result.rows.length === 0) ||
+  (result.shape === 'series' && result.series.every((s) => s.points.every((p) => p.y === null)));
+
+/** The last result in the chosen view, with what was cut underneath. */
 export function ResultView({ model }: { model: ExploreModel }) {
   const result = model.result.value;
-  if (!result) return null;
-  if (result.shape === 'value') {
-    return <p class="ht-readout">{result.value === null ? 'No data' : result.value}</p>;
-  }
-  const count = result.shape === 'rows' ? result.rows.length : result.series.length;
-  return <p class="text-sm text-text-muted">{count === 0 ? 'No data' : `${count} ${result.shape}`}</p>;
+  const ran = model.ran.value;
+  if (!result || !ran) return null;
+  const view = model.view.value;
+  const maxPoints = model.catalogue.value?.limits.maxPoints ?? 0;
+
+  let body;
+  if (isEmpty(result)) body = <p class="text-sm text-text-muted">No data</p>;
+  else if (result.shape === 'value') body = <StatView result={result} field={ran.field} />;
+  else if (result.shape === 'rows') {
+    body =
+      view === 'bars' ? (
+        <BarsView result={result} field={ran.field} />
+      ) : (
+        <TableView result={result} field={ran.field} />
+      );
+  } else body = <LinesView result={result} field={ran.field} axis={ran.axis ?? 'lap'} />;
+
+  return (
+    <section aria-label="Result" class="flex flex-col gap-3">
+      {body}
+      <ResultFooter result={result} maxPoints={maxPoints} />
+    </section>
+  );
 }
