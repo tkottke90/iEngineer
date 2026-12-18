@@ -196,7 +196,7 @@ describe('labels', () => {
   it('names the aggregate chip with what applies', () => {
     expect(aggregateLabel(q({ aggregation: 'percentile', p: 0.9 }))).toBe('p90');
     expect(aggregateLabel(q({ axis: 'lap', rolling: 3, groupBy: ['car'], topK: { k: 5, order: 'asc' } }))).toBe(
-      'avg · rolling 3 · bottom 5',
+      'avg · rolling 3 · lowest 5',
     );
   });
 

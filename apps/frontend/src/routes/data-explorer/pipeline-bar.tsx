@@ -107,7 +107,8 @@ export function PipelineBar({ query, catalogue, sessions, view, onView }: Pipeli
       {label}
     </button>
   );
-  const stageName = (name: string) => <span class="mr-1.5 text-text-muted uppercase">{name}</span>;
+  // Dimmed rather than muted: a lit (open) chip is lime, and muted ink would vanish on it.
+  const stageName = (name: string) => <span class="mr-1.5 uppercase opacity-60">{name}</span>;
 
   const onChange = (next: ExploreQuery) => (query.value = next);
   const props = { query: q, catalogue, onChange };

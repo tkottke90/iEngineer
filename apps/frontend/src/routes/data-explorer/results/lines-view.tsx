@@ -2,7 +2,15 @@ import type { ExploreAxis, ExploreSeriesResult } from '@iracing-engineer/types';
 import { useSignal, type Signal } from '@preact/signals';
 import { scaleLinear, type ScaleLinear } from 'd3-scale';
 import { line as d3line } from 'd3-shape';
-import { domainOf, formatValue, gapRuns, groupLabel, nearestPoint, seriesColour } from './chart.utils';
+import { humanize } from '../explore-query.utils';
+import {
+  domainOf,
+  formatValue,
+  gapRuns,
+  groupLabel,
+  nearestPoint,
+  seriesColour,
+} from './chart.utils';
 
 const W = 960;
 const H = 380;
@@ -22,8 +30,12 @@ export interface LinesViewProps {
 export function LinesView({ result, field, axis }: LinesViewProps) {
   const hover = useSignal<number | null>(null);
   const { x: xd, y: yd } = domainOf(result.series);
-  const x = scaleLinear().domain(xd).range([M.l, W - M.r]);
-  const y = scaleLinear().domain(yd).range([H - M.b, M.t]);
+  const x = scaleLinear()
+    .domain(xd)
+    .range([M.l, W - M.r]);
+  const y = scaleLinear()
+    .domain(yd)
+    .range([H - M.b, M.t]);
   // Laps and stints are whole numbers: a fractional tick would repeat a label.
   const xTicks = x.ticks(10).filter(Number.isInteger);
   const yTicks = y.ticks(6);
@@ -41,75 +53,119 @@ export function LinesView({ result, field, axis }: LinesViewProps) {
 
   return (
     <div class="relative flex flex-col gap-3">
-      <svg viewBox={`0 0 ${W} ${H}`} class="w-full" role="img" aria-label={`${field} by ${axis}`}>
-        <defs>
-          <pattern id="explore-nodata" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <line x1="0" y1="0" x2="0" y2="6" stroke="var(--color-text-muted)" stroke-width="1" opacity="0.5" />
-          </pattern>
-        </defs>
-        {yTicks.map((t) => (
-          <g key={`y${t}`}>
-            <line x1={M.l} x2={W - M.r} y1={y(t)} y2={y(t)} stroke="var(--color-border)" stroke-width="1" />
-            <text x={M.l - 8} y={y(t) + 4} text-anchor="end" class="fill-text-muted text-[12px]">
-              {formatValue(field, t)}
-            </text>
-          </g>
-        ))}
-        {xTicks.map((t) => (
-          <text key={`x${t}`} x={x(t)} y={H - M.b + 16} text-anchor="middle" class="fill-text-muted text-[12px]">
-            {t}
-          </text>
-        ))}
-        <text x={(M.l + W - M.r) / 2} y={H - 6} text-anchor="middle" class="fill-text-muted text-[12px]">
-          {axis}
-        </text>
-        {result.series.map((s, i) => {
-          const colour = seriesColour(i);
-          const drawn = s.points.some((p) => p.y !== null);
-          return (
-            <g key={s.groups.map((g) => g.id).join('|')} data-testid="series">
-              {drawn &&
-                gapRuns(s.points).map(([a, b]) => (
-                  <rect
-                    key={`gap${a}`}
-                    data-testid="gap"
-                    x={x(a)}
-                    y={M.t}
-                    width={Math.max(2, x(b) - x(a))}
-                    height={8}
-                    fill="url(#explore-nodata)"
-                    stroke={colour}
-                    stroke-width="1"
-                  />
-                ))}
-              <path
-                d={path(s.points) ?? ''}
-                fill="none"
-                stroke={colour}
-                stroke-width="2"
-                stroke-linejoin="round"
-                stroke-linecap="round"
+      {/* Below 640 px the chart scrolls sideways rather than shrinking its labels past reading. */}
+      <div class="overflow-x-auto">
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          class="w-full min-w-160"
+          role="img"
+          aria-label={`${humanize(field)} by ${axis}`}
+        >
+          <defs>
+            <pattern
+              id="explore-nodata"
+              width="6"
+              height="6"
+              patternUnits="userSpaceOnUse"
+              patternTransform="rotate(45)"
+            >
+              <line
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="6"
+                stroke="var(--color-text-muted)"
+                stroke-width="1"
+                opacity="0.5"
               />
+            </pattern>
+          </defs>
+          {yTicks.map((t) => (
+            <g key={`y${t}`}>
+              <line
+                x1={M.l}
+                x2={W - M.r}
+                y1={y(t)}
+                y2={y(t)}
+                stroke="var(--color-border)"
+                stroke-width="1"
+              />
+              <text x={M.l - 8} y={y(t) + 4} text-anchor="end" class="fill-text-muted text-[12px]">
+                {formatValue(field, t)}
+              </text>
             </g>
-          );
-        })}
-        <Crosshair hover={hover} x={x} />
-        <rect
-          x={M.l}
-          y={M.t}
-          width={W - M.l - M.r}
-          height={H - M.t - M.b}
-          fill="transparent"
-          onMouseMove={onMove}
-          onMouseLeave={() => (hover.value = null)}
-        />
-      </svg>
+          ))}
+          {xTicks.map((t) => (
+            <text
+              key={`x${t}`}
+              x={x(t)}
+              y={H - M.b + 16}
+              text-anchor="middle"
+              class="fill-text-muted text-[12px]"
+            >
+              {t}
+            </text>
+          ))}
+          <text
+            x={(M.l + W - M.r) / 2}
+            y={H - 6}
+            text-anchor="middle"
+            class="fill-text-muted text-[12px]"
+          >
+            {axis}
+          </text>
+          {result.series.map((s, i) => {
+            const colour = seriesColour(i);
+            const drawn = s.points.some((p) => p.y !== null);
+            return (
+              <g key={s.groups.map((g) => g.id).join('|')} data-testid="series">
+                {drawn &&
+                  gapRuns(s.points).map(([a, b]) => (
+                    <rect
+                      key={`gap${a}`}
+                      data-testid="gap"
+                      x={x(a)}
+                      y={M.t}
+                      width={Math.max(2, x(b) - x(a))}
+                      height={8}
+                      fill="url(#explore-nodata)"
+                      stroke={colour}
+                      stroke-width="1"
+                    />
+                  ))}
+                <path
+                  d={path(s.points) ?? ''}
+                  fill="none"
+                  stroke={colour}
+                  stroke-width="2"
+                  stroke-linejoin="round"
+                  stroke-linecap="round"
+                />
+              </g>
+            );
+          })}
+          <Crosshair hover={hover} x={x} />
+          <rect
+            x={M.l}
+            y={M.t}
+            width={W - M.l - M.r}
+            height={H - M.t - M.b}
+            fill="transparent"
+            onMouseMove={onMove}
+            onMouseLeave={() => (hover.value = null)}
+          />
+        </svg>
+      </div>
       <Tooltip hover={hover} x={x} result={result} field={field} axis={axis} />
       <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Legend">
         {result.series.map((s, i) => (
           <li key={s.groups.map((g) => g.id).join('|')} class="flex items-center gap-1.5">
-            <span class="inline-block h-0.5 w-4" style={{ background: seriesColour(i) }} aria-hidden="true" />
-            {groupLabel(s.groups, field)}
+            <span
+              class="inline-block h-0.5 w-4"
+              style={{ background: seriesColour(i) }}
+              aria-hidden="true"
+            />
+            {groupLabel(s.groups, humanize(field))}
           </li>
         ))}
       </ul>
@@ -122,7 +178,16 @@ type Scale = ScaleLinear<number, number>;
 function Crosshair({ hover, x }: { hover: Signal<number | null>; x: Scale }) {
   if (hover.value === null) return null;
   const hx = x(hover.value);
-  return <line x1={hx} x2={hx} y1={M.t} y2={H - M.b} stroke="var(--color-text-muted)" stroke-dasharray="3 3" />;
+  return (
+    <line
+      x1={hx}
+      x2={hx}
+      y1={M.t}
+      y2={H - M.b}
+      stroke="var(--color-text-muted)"
+      stroke-dasharray="3 3"
+    />
+  );
 }
 
 function Tooltip({
@@ -145,7 +210,10 @@ function Tooltip({
     <div
       role="status"
       class="ht-plate pointer-events-none absolute top-4 z-10 p-2 text-xs"
-      style={{ left: `${(hx / W) * 100}%`, transform: hx > W * 0.6 ? 'translateX(-105%)' : 'translateX(8px)' }}
+      style={{
+        left: `${(hx / W) * 100}%`,
+        transform: hx > W * 0.6 ? 'translateX(-105%)' : 'translateX(8px)',
+      }}
     >
       <strong>
         {axis} {Math.round(at)}
@@ -154,8 +222,12 @@ function Tooltip({
         const p = nearestPoint(s.points, at);
         return (
           <div key={s.groups.map((g) => g.id).join('|')} class="flex items-center gap-1.5">
-            <span class="inline-block h-2 w-2" style={{ background: seriesColour(i) }} aria-hidden="true" />
-            {groupLabel(s.groups, field)}: {p ? formatValue(field, p.y) : 'No data'}
+            <span
+              class="inline-block h-2 w-2"
+              style={{ background: seriesColour(i) }}
+              aria-hidden="true"
+            />
+            {groupLabel(s.groups, humanize(field))}: {p ? formatValue(field, p.y) : 'No data'}
           </div>
         );
       })}

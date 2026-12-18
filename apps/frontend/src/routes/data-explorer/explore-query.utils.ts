@@ -220,7 +220,7 @@ export function aggregateLabel(query: ExploreQuery): string {
   const parts = [query.aggregation === 'percentile' ? `p${Math.round((query.p ?? 0) * 100)}` : query.aggregation];
   if (query.rolling) parts.push(`rolling ${query.rolling}`);
   if (query.cumulative) parts.push('running total');
-  if (query.topK) parts.push(`${query.topK.order === 'asc' ? 'bottom' : 'top'} ${query.topK.k}`);
+  if (query.topK) parts.push(`${query.topK.order === 'asc' ? 'lowest' : 'highest'} ${query.topK.k}`);
   return parts.join(' · ');
 }
 

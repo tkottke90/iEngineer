@@ -277,8 +277,8 @@ export function AggregateEditor({ query, catalogue, onChange }: EditorProps) {
               }}
             >
               <option value="">all</option>
-              <option value="desc">top</option>
-              <option value="asc">bottom</option>
+              <option value="desc">highest</option>
+              <option value="asc">lowest</option>
             </select>
           </Field>
           {query.topK && (

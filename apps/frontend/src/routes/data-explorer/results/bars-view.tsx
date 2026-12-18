@@ -1,5 +1,6 @@
 import type { ExploreRowsResult } from '@iracing-engineer/types';
 import { scaleLinear } from 'd3-scale';
+import { humanize } from '../explore-query.utils';
 import { formatValue, groupLabel, seriesColour } from './chart.utils';
 
 const W = 960;
@@ -16,10 +17,10 @@ export function BarsView({ result, field }: { result: ExploreRowsResult; field: 
     .range([M.l, W - M.r]);
   const h = M.t + M.b + ROW * result.rows.length;
   return (
-    <svg viewBox={`0 0 ${W} ${h}`} class="w-full" role="img" aria-label={`${field} by group`}>
+    <svg viewBox={`0 0 ${W} ${h}`} class="w-full" role="img" aria-label={`${humanize(field)} by group`}>
       {result.rows.map((row, i) => {
         const y = M.t + i * ROW;
-        const label = groupLabel(row.groups, field);
+        const label = groupLabel(row.groups, humanize(field));
         return (
           <g key={row.groups.map((g) => g.id).join('|')} data-testid="bar-row">
             <text x={M.l - 8} y={y + ROW / 2 + 4} text-anchor="end" class="fill-text text-[13px]">
