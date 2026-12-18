@@ -60,6 +60,11 @@ export interface ExploreQuery {
   markers?: ExploreMarkerKind[];
   /** Series only: each line's level by this aggregation of the same query, drawn as a reference. */
   reference?: { aggregation: ExploreAggregation; p?: number };
+  /**
+   * The car the relative picks are worked out around, instead of the caller's own (one session only): Race Control's
+   * followed car (Docs/Specs/race-control-insights-drawer.md §1).
+   */
+  relativeTo?: number;
 }
 
 export const MARKER_KINDS = ['pits', 'stints', 'drivers'] as const;

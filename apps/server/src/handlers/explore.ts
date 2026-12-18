@@ -14,12 +14,20 @@ async function standingsFor(req: Request, sessionKey: string): Promise<StandingR
   return req.app.explore.finishedStandings(sessionKey);
 }
 
-/** The query's car picks in each session (Docs/Specs/live-session-charts.md §1), relative to the caller's car there. */
-async function picksOf(req: Request, cars: readonly CarPick[], sessions: readonly string[]): Promise<Map<string, ResolvedPicks>> {
+/**
+ * The query's car picks in each session (Docs/Specs/live-session-charts.md §1), relative to the caller's car there, or
+ * to `relativeTo` (Docs/Specs/race-control-insights-drawer.md §1).
+ */
+async function picksOf(
+  req: Request,
+  cars: readonly CarPick[],
+  sessions: readonly string[],
+  relativeTo: number | undefined,
+): Promise<Map<string, ResolvedPicks>> {
   const relative = cars.some((p) => typeof p === 'string');
   const picks = new Map<string, ResolvedPicks>();
   for (const key of sessions) {
-    const player = relative ? await callerCar(req, key) : null;
+    const player = relative ? (relativeTo ?? (await callerCar(req, key))) : null;
     const standings = relative ? await standingsFor(req, key) : [];
     picks.set(key, resolvePicks(cars, key, player, standings));
   }
@@ -61,7 +69,7 @@ export function createExploreRouter({ requireUser }: ExploreRouterDeps): Router 
       const { cars } = await requireSession(req, key);
       access.set(key, carList(cars));
     }
-    const picks = query.filter.cars ? await picksOf(req, query.filter.cars, query.sessions) : undefined;
+    const picks = query.filter.cars ? await picksOf(req, query.filter.cars, query.sessions, query.relativeTo) : undefined;
     res.json(await req.app.explore.run(user.id, query, access, picks));
   });
 

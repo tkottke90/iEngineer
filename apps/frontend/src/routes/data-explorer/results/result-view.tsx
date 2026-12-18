@@ -1,7 +1,7 @@
 import type { ExploreResult } from '@iracing-engineer/types';
 import type { ExploreModel } from '@/models/explore-query.model';
 import { BarsView } from './bars-view';
-import { LinesView } from './lines-view';
+import { LinesView, type PickLabels } from './lines-view';
 import { ResultFooter } from './result-footer';
 import { StatView } from './stat-view';
 import { TableView } from './table-view';
@@ -12,7 +12,15 @@ const isEmpty = (result: ExploreResult) =>
   (result.shape === 'series' && result.series.every((s) => s.points.every((p) => p.y === null)));
 
 /** The last result in the chosen view, with what was cut underneath. */
-export function ResultView({ model, flags = 'hide' }: { model: ExploreModel; flags?: FlagsMode }) {
+export function ResultView({
+  model,
+  flags = 'hide',
+  pickLabels,
+}: {
+  model: ExploreModel;
+  flags?: FlagsMode;
+  pickLabels?: PickLabels;
+}) {
   const result = model.result.value;
   const ran = model.ran.value;
   if (!result || !ran) return null;
@@ -29,7 +37,7 @@ export function ResultView({ model, flags = 'hide' }: { model: ExploreModel; fla
       ) : (
         <TableView result={result} field={ran.field} />
       );
-  } else body = <LinesView result={result} field={ran.field} axis={ran.axis ?? 'lap'} flags={flags} />;
+  } else body = <LinesView result={result} field={ran.field} axis={ran.axis ?? 'lap'} flags={flags} pickLabels={pickLabels} />;
 
   return (
     <section aria-label="Result" class="flex flex-col gap-3">

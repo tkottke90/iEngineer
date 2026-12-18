@@ -11,7 +11,7 @@ The Data Explorer feature allows users to view the raw data out of iRacing and b
 | 5 | [x] | Data Explorer - Live Session Charts (the hub's session explorer as Data Explorer queries: car picks, lap-in-stint and lap-distance axes, gap fields, layers, lap flags, live results; the server's session explorer backend removed) | `Docs/Specs/live-session-charts.md` | 2026-12-18 |
 | 6 | [ ] | Data Explorer - Metric Values Across the Field (the hub's `/metrics` page: any session, any car or driver) | | |
 | 7 | [ ] | Data Explorer - Data Reference (the hub's `/docs` pages) | | |
-| 8 | [ ] | Race Control - Insights Drawer (live Data Explorer charts beside the Spotter view) | | |
+| 8 | [x] | Race Control - Insights Drawer (live Data Explorer charts beside the Spotter view, for the followed car) | `Docs/Specs/race-control-insights-drawer.md` | 2026-12-18 |
 
 ## Data Explorer - View
 

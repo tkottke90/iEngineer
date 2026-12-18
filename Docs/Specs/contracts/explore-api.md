@@ -26,7 +26,8 @@ A superset of a metric definition (`metrics-api.md`): the same sources, fields, 
   "cumulative": true,                  // optional, axis only, not with rolling: a running total per group
   "topK": { "k": 10, "order": "asc" }, // optional, grouped only: the k highest (desc, the default) or lowest groups
   "markers": ["pits", "drivers"],      // optional: pits | stints | drivers, on a car's lines along lap or lapDistance
-  "reference": { "aggregation": "avg" } // optional, series only: each line's level by this aggregation (p for percentile)
+  "reference": { "aggregation": "avg" }, // optional, series only: each line's level by this aggregation (p for percentile)
+  "relativeTo": 7                      // optional: relative picks around car 7 instead of the caller's (one session)
 }
 ```
 
@@ -56,6 +57,8 @@ A superset of a metric definition (`metrics-api.md`): the same sources, fields, 
 - **a relative pick**: `player`, `ahead`, `behind`, `leader` or `classLeader`, the overlay alias rules worked out on every run in each session: from the live standings, or a finished session's last sampling tick (else each car's last stored point), relative to the caller's car there (their binding's car, else their live view's). `leader` needs no car of the caller's.
 
 Each session reads only the cars its picks named. A relative pick that matched no car is in `unresolved` (below), never an error.
+
+**`relativeTo`** (a car index from 0 to 999, `Docs/Specs/race-control-insights-drawer.md`) works the relative picks out around that car instead of the caller's own; `leader` is the same either way. It needs one session and a relative pick (`400 invalid` otherwise). Car data stays limited to the caller's cars; the cache keys on the whole query, so viewers following different cars get different results. Race Control's Insights drawer sends the car it follows.
 
 ### Layers and lap flags
 

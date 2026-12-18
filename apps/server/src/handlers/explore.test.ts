@@ -127,6 +127,24 @@ describe('createExploreRouter', () => {
       });
     });
 
+    it(`should work out relative picks around relativeTo, without asking for the caller's car ${TestTypes.ORCHESTRATION}`, async () => {
+      const field = { 1: car(1, 1), 3: car(3, 2), 5: car(5, 3) };
+      sessions.get.withArgs('77:0').returns({ race: { getSnapshot: () => ({ field }) } });
+      carsFor.resetHistory();
+
+      await call(router, explore, 'POST', '/', { body: { query: { ...QUERY, filter: { cars: ['player', 'ahead'] }, relativeTo: 5 } } });
+
+      expect(explore.run.firstCall.args[3].get('77:0')).to.deep.include({
+        cars: [5, 3],
+        byCar: new Map([
+          [5, ['player']],
+          [3, ['ahead']],
+        ]),
+      });
+      // carsFor is asked once, by the session access check, never for the caller's car.
+      assert.calledOnce(carsFor);
+    });
+
     it(`should resolve relative picks in a finished session from its standings at the end ${TestTypes.ORCHESTRATION}`, async () => {
       explore.finishedStandings.resolves([
         { carIdx: 3, position: 1, classPosition: 1, className: '1' },

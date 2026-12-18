@@ -55,6 +55,7 @@ Each lives in `localStorage` under an `iengineer.` key, so it is lost in a new b
 | Recent camera groups | `iengineer.camera.recent-groups` | `components/camera/camera.utils.ts` |
 | The overlay editor's view and source | `iengineer.overlayEditor.view`, `.source` | `routes/stream-control/overlay-editor/editor-panel.tsx` |
 | The overlay editor's side tab and open groups | `iengineer.overlayEditor.sideTab`, `.utilityGroups` | `overlay-editor/side-tabs.tsx`, `utility-panel.tsx` |
+| Race Control's Insights drawer: pinned tabs and the open one | `iengineer.race-control.insights` | `models/insights.model.ts` |
 
 Some of these are preferences (Auto, the filters, the stream URL). Others are layout state that belongs in the browser (tabs, open groups, recent groups).
 
@@ -73,7 +74,7 @@ Some of these are preferences (Auto, the filters, the stream URL). Others are la
 
 Not yet prioritised:
 
-- **Race Control:** the Auto opt-in and the spotter's default filters, kept on the account.
+- **Race Control:** the Auto opt-in, the spotter's default filters and the Insights drawer's pinned tabs, kept on the account.
 - **Pit and fuel:** the stored pit loss per track, which today stays in one browser while the fuel settings are shared.
 - **Clients, further:** removing a client, naming one, adding one by id.
 

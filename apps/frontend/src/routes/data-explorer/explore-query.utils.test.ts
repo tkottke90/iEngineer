@@ -247,6 +247,12 @@ describe('live charts', () => {
     expect(next.reference).toEqual({ aggregation: 'avg' });
   });
 
+  it('keeps relativeTo with a relative pick in one session, and drops it otherwise', () => {
+    expect(prune(q({ filter: { cars: ['ahead'] }, relativeTo: 7 }), CATALOGUE).relativeTo).toBe(7);
+    expect(prune(q({ filter: { cars: [3] }, relativeTo: 7 }), CATALOGUE).relativeTo).toBeUndefined();
+    expect(prune(q({ sessions: ['a', 'b'], filter: { cars: ['ahead'] }, relativeTo: 7 }), CATALOGUE).relativeTo).toBeUndefined();
+  });
+
   it('drops markers without car lines and a reference without an axis', () => {
     const next = prune(q({ markers: ['pits'], reference: { aggregation: 'avg' } }), CATALOGUE);
     expect(next.markers).toBeUndefined();

@@ -631,6 +631,18 @@ describe('explore (PostgreSQL)', function () {
       ]);
     });
 
+    it(`works out the cars ahead and behind around a given car at the session's end ${TestTypes.EXTERNAL}`, async () => {
+      // At the last tick (i = 39) the order is car 1, car 0, car 2.
+      const standings = await service.finishedStandings(S3);
+      const around = resolvePicks(['ahead', 'behind'], S3, 0, standings);
+      expect(around.byCar).to.deep.equal(
+        new Map([
+          [1, ['ahead']],
+          [2, ['behind']],
+        ]),
+      );
+    });
+
     it(`gives no class gap to a car alone in its class ${TestTypes.EXTERNAL}`, async () => {
       expect(await gapOf('class_gap_ahead', 2)).to.deep.include({ value: null, samples: 0 });
     });
