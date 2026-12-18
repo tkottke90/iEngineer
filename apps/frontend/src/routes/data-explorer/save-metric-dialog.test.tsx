@@ -78,7 +78,7 @@ describe('SaveMetricDialog', () => {
   });
 
   it('says the car and driver filters are left out', () => {
-    mount({ dropped: ['sessions', 'carIdx', 'driverId'] });
+    mount({ dropped: ['sessions', 'cars', 'driverId'] });
     expect(host.textContent).toContain('The car and driver filter is left out');
   });
 

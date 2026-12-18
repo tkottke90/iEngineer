@@ -336,6 +336,48 @@ describe('Persistence', () => {
     });
   });
 
+  describe('onWritten', () => {
+    it(`should tell each listener of a batch once it is committed ${TestTypes.ORCHESTRATION}`, async () => {
+      const persistence = create();
+      const a = stub();
+      const b = stub();
+      persistence.onWritten(a);
+      persistence.onWritten(b);
+      persistence.enqueue(endedSession);
+
+      await persistence.stop();
+
+      assert.calledOnceWithExactly(a, [endedSession]);
+      assert.calledOnceWithExactly(b, [endedSession]);
+    });
+
+    it(`should stop telling a listener once it unsubscribes ${TestTypes.ORCHESTRATION}`, async () => {
+      const persistence = create();
+      const listener = stub();
+      persistence.onWritten(listener)();
+      persistence.enqueue(endedSession);
+
+      await persistence.stop();
+
+      assert.notCalled(listener);
+    });
+
+    it(`should log a failing listener and still tell the others ${TestTypes.ORCHESTRATION}`, async () => {
+      const persistence = create();
+      const after = stub();
+      persistence.onWritten(() => {
+        throw new Error('boom');
+      });
+      persistence.onWritten(after);
+      persistence.enqueue(endedSession);
+
+      await persistence.stop();
+
+      assert.calledOnce(after);
+      assert.calledWith(logger.error as SinonStub, 'A written-batch listener failed', match({ error: 'Error: boom' }));
+    });
+  });
+
   describe('stop', () => {
     let clock: SinonFakeTimers;
     let telemetry: TelemetryStore;

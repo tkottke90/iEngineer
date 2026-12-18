@@ -120,7 +120,7 @@ export function SaveMetricDialog({ mode, initial, taken, dropped = [], onSubmit,
         </p>
         {leftOut.length > 0 && (
           <p class="m-0 text-xs text-text-muted">
-            The {leftOut.map((d) => (d === 'carIdx' ? 'car' : 'driver')).join(' and ')} filter is left out: an overlay picks
+            The {leftOut.map((d) => (d === 'cars' ? 'car' : 'driver')).join(' and ')} filter is left out: an overlay picks
             who a metric is about with an alias.
           </p>
         )}

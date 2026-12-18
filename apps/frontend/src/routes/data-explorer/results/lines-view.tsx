@@ -1,11 +1,13 @@
-import type { ExploreAxis, ExploreSeriesResult } from '@iracing-engineer/types';
+import type { ExploreAxis, ExploreSeries, ExploreSeriesResult } from '@iracing-engineer/types';
 import { useSignal, type Signal } from '@preact/signals';
 import { scaleLinear, type ScaleLinear } from 'd3-scale';
 import { line as d3line } from 'd3-shape';
-import { humanize } from '../explore-query.utils';
+import { PICK_LABELS, humanize, type FlagsMode } from '../explore-query.utils';
 import {
+  axisLabel,
   domainOf,
   formatValue,
+  formatX,
   gapRuns,
   groupLabel,
   nearestPoint,
@@ -20,6 +22,14 @@ export interface LinesViewProps {
   result: ExploreSeriesResult;
   field: string;
   axis: ExploreAxis;
+  /** Flagged laps (in, out, invalid): left out as gaps, or drawn as hollow points. */
+  flags?: FlagsMode;
+}
+
+/** A line's name: the relative picks that chose it, then its groups ("Car ahead · #23 Apex"). */
+export function lineLabel(s: ExploreSeries, field: string): string {
+  const label = groupLabel(s.groups, humanize(field));
+  return s.pick?.length ? [s.pick.map((p) => PICK_LABELS[p]).join(', '), label].join(' · ') : label;
 }
 
 /**
@@ -27,8 +37,9 @@ export interface LinesViewProps {
  * breaks there and a hatched strip marks it, never a drop to 0. The hover lives in its own component, so moving the
  * pointer redraws only the crosshair and the tooltip.
  */
-export function LinesView({ result, field, axis }: LinesViewProps) {
+export function LinesView({ result, field, axis, flags = 'hide' }: LinesViewProps) {
   const hover = useSignal<number | null>(null);
+  const tapped = useSignal<string | null>(null);
   const { x: xd, y: yd } = domainOf(result.series);
   const x = scaleLinear()
     .domain(xd)
@@ -36,8 +47,15 @@ export function LinesView({ result, field, axis }: LinesViewProps) {
   const y = scaleLinear()
     .domain(yd)
     .range([H - M.b, M.t]);
-  // Laps and stints are whole numbers: a fractional tick would repeat a label.
-  const xTicks = x.ticks(10).filter(Number.isInteger);
+  // Laps and stints are whole numbers: a fractional tick would repeat a label. The lap distance is in tenths.
+  const xTicks = axis === 'lapDistance' ? x.ticks(10) : x.ticks(10).filter(Number.isInteger);
+  // A hidden flagged lap is a break in its line, as any gap.
+  const drawnPoints = (s: ExploreSeries) =>
+    flags === 'hide' ? s.points.map((p) => (p.flags ? { x: p.x, y: null } : p)) : s.points;
+  const colourOfCar = (carIdx: number) => {
+    const i = result.series.findIndex((s) => s.carIdx === carIdx);
+    return seriesColour(Math.max(0, i));
+  };
   const yTicks = y.ticks(6);
   const path = d3line<{ x: number; y: number | null }>()
     .defined((p) => p.y !== null)
@@ -59,7 +77,7 @@ export function LinesView({ result, field, axis }: LinesViewProps) {
           viewBox={`0 0 ${W} ${H}`}
           class="w-full min-w-160"
           role="img"
-          aria-label={`${humanize(field)} by ${axis}`}
+          aria-label={`${humanize(field)} by ${axisLabel(axis).toLowerCase()}`}
         >
           <defs>
             <pattern
@@ -103,7 +121,7 @@ export function LinesView({ result, field, axis }: LinesViewProps) {
               text-anchor="middle"
               class="fill-text-muted text-[12px]"
             >
-              {t}
+              {formatX(axis, t)}
             </text>
           ))}
           <text
@@ -112,7 +130,7 @@ export function LinesView({ result, field, axis }: LinesViewProps) {
             text-anchor="middle"
             class="fill-text-muted text-[12px]"
           >
-            {axis}
+            {axisLabel(axis)}
           </text>
           {result.series.map((s, i) => {
             const colour = seriesColour(i);
@@ -133,14 +151,43 @@ export function LinesView({ result, field, axis }: LinesViewProps) {
                       stroke-width="1"
                     />
                   ))}
+                {s.reference != null && (
+                  <line
+                    data-testid="reference"
+                    x1={M.l}
+                    x2={W - M.r}
+                    y1={y(s.reference)}
+                    y2={y(s.reference)}
+                    stroke={colour}
+                    stroke-width="1.5"
+                    stroke-dasharray="6 4"
+                  />
+                )}
                 <path
-                  d={path(s.points) ?? ''}
+                  d={path(drawnPoints(s)) ?? ''}
                   fill="none"
                   stroke={colour}
                   stroke-width="2"
                   stroke-linejoin="round"
                   stroke-linecap="round"
                 />
+                {flags === 'hollow' &&
+                  s.points
+                    .filter((p) => p.flags && p.y !== null)
+                    .map((p) => (
+                      <circle
+                        key={`f${p.x}`}
+                        data-testid="flagged"
+                        cx={x(p.x)}
+                        cy={y(p.y as number)}
+                        r="4"
+                        fill="var(--color-surface)"
+                        stroke={colour}
+                        stroke-width="1.5"
+                      >
+                        <title>{p.flags!.map((f) => f.replace('_', ' ')).join(', ')}</title>
+                      </circle>
+                    ))}
               </g>
             );
           })}
@@ -154,8 +201,26 @@ export function LinesView({ result, field, axis }: LinesViewProps) {
             onMouseMove={onMove}
             onMouseLeave={() => (hover.value = null)}
           />
+          {/* After the hover area, so a tap reaches them. */}
+          {(result.markers ?? []).map((m, i) => (
+            <g
+              key={`m${i}`}
+              data-testid="marker"
+              class="cursor-pointer"
+              onClick={() => (tapped.value = tapped.value === m.label ? null : m.label)}
+            >
+              <title>{m.label}</title>
+              <line x1={x(m.x)} x2={x(m.x)} y1={H - M.b - 10} y2={H - M.b} stroke={colourOfCar(m.carIdx)} stroke-width="2" />
+              <line x1={x(m.x)} x2={x(m.x)} y1={H - M.b - 14} y2={H - M.b} stroke="transparent" stroke-width="10" />
+            </g>
+          ))}
         </svg>
       </div>
+      {tapped.value && (
+        <p role="status" class="m-0 text-xs text-text-muted">
+          {tapped.value}
+        </p>
+      )}
       <Tooltip hover={hover} x={x} result={result} field={field} axis={axis} />
       <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Legend">
         {result.series.map((s, i) => (
@@ -165,7 +230,7 @@ export function LinesView({ result, field, axis }: LinesViewProps) {
               style={{ background: seriesColour(i) }}
               aria-hidden="true"
             />
-            {groupLabel(s.groups, humanize(field))}
+            {lineLabel(s, field)}
           </li>
         ))}
       </ul>
@@ -216,7 +281,7 @@ function Tooltip({
       }}
     >
       <strong>
-        {axis} {Math.round(at)}
+        {axisLabel(axis)} {formatX(axis, at)}
       </strong>
       {result.series.map((s, i) => {
         const p = nearestPoint(s.points, at);
@@ -227,7 +292,7 @@ function Tooltip({
               style={{ background: seriesColour(i) }}
               aria-hidden="true"
             />
-            {groupLabel(s.groups, humanize(field))}: {p ? formatValue(field, p.y) : 'No data'}
+            {lineLabel(s, field)}: {p ? formatValue(field, p.y) : 'No data'}
           </div>
         );
       })}

@@ -1,4 +1,5 @@
-import type { ExploreResult } from '@iracing-engineer/types';
+import type { ExploreResult, ExploreUnresolved } from '@iracing-engineer/types';
+import { PICK_LABELS } from '../explore-query.utils';
 
 /** What the result left out, whose car data it shows, and how long it took. */
 export function footerNotes(result: ExploreResult, maxPoints: number): string[] {
@@ -10,8 +11,21 @@ export function footerNotes(result: ExploreResult, maxPoints: number): string[] 
     notes.push(`Points cut to ${maxPoints.toLocaleString('en')} on ${points} ${points === 1 ? 'line' : 'lines'}`);
   }
   if (result.carDataLimited) notes.push('Car data shown for your cars only');
+  for (const note of unresolvedNotes(result.unresolved)) notes.push(note);
   notes.push(`${result.ms} ms`);
   return notes;
+}
+
+/** A relative pick that matched no car, said once whichever sessions it missed in. */
+export function unresolvedNotes(unresolved: readonly ExploreUnresolved[]): string[] {
+  const notes = unresolved.map(({ pick, reason }) => {
+    const name = PICK_LABELS[pick];
+    if (reason === 'no_car') return `${name}: you have no car in this session`;
+    if (pick === 'ahead') return "No car ahead: you're leading";
+    if (pick === 'behind') return "No car behind: you're last";
+    return `No ${name.toLowerCase()} yet`;
+  });
+  return [...new Set(notes)];
 }
 
 export function ResultFooter({ result, maxPoints }: { result: ExploreResult; maxPoints: number }) {

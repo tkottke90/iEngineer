@@ -1,4 +1,5 @@
 import type {
+  ExploreLapFlag,
   ExploreCut,
   ExploreDimension,
   ExploreGroupValue,
@@ -9,6 +10,7 @@ import type {
 import type { BuiltExplore } from '../../utils/explore-query.utils.js';
 import type { SessionTargets } from '../metrics/queries.js';
 import type { SessionLabelRow } from './queries.js';
+import type { ResolvedPicks } from './picks.js';
 
 /** What a result's groups are named by: each session's cars and drivers, and each session's track and date. */
 export interface ExploreLabels {
@@ -21,7 +23,7 @@ type Row = Record<string, unknown>;
 /** A result before the service adds what the query ran over. */
 export type ShapedResult = ExploreResult extends infer R
   ? R extends ExploreResult
-    ? Omit<R, 'carDataLimited' | 'sessions' | 'ms'>
+    ? Omit<R, 'carDataLimited' | 'sessions' | 'ms' | 'unresolved' | 'live' | 'versions'>
     : never
   : never;
 
@@ -88,8 +90,23 @@ export function shapeResult(
   sessions: readonly string[],
   labels: ExploreLabels,
   limits: ExploreLimits,
+  picks?: ReadonlyMap<string, Pick<ResolvedPicks, 'cars' | 'byCar'>>,
 ): ShapedResult {
   const sessionIdx = built.dimensions.indexOf('session');
+  const carIdxAt = built.dimensions.indexOf('car');
+  /**
+   * The car a line is: its car group, else the one car the picks name in its session. With the relative picks that
+   * chose it, the page labels it "Car ahead · #23".
+   */
+  const carOf = (row: Row): Pick<ExploreSeries, 'carIdx' | 'pick'> => {
+    const sessionKey = sessionIdx >= 0 ? String(row[`g${sessionIdx}`]) : sessions[0];
+    const resolved = picks?.get(sessionKey);
+    const raw = carIdxAt >= 0 ? row[`g${carIdxAt}`] : resolved?.cars.length === 1 ? resolved.cars[0] : null;
+    if (raw === null || raw === undefined) return {};
+    const carIdx = Number(raw);
+    const pick = resolved?.byCar.get(carIdx);
+    return pick ? { carIdx, pick } : { carIdx };
+  };
   const groupsOf = (row: Row): ExploreGroupValue[] => {
     const sessionKey = sessionIdx >= 0 ? String(row[`g${sessionIdx}`]) : sessions[0];
     return built.dimensions.map((d, i) => groupValue(d, row[`g${i}`], sessionKey, labels));
@@ -119,10 +136,16 @@ export function shapeResult(
     const k = keyOf(r);
     if (k !== key) {
       key = k;
-      series.push({ groups: groupsOf(r), points: [] });
+      series.push({ groups: groupsOf(r), points: [], ...carOf(r) });
       if ((num(r.npoints) ?? 0) > limits.maxPoints) cutLines++;
     }
-    series[series.length - 1].points.push({ x: Number(r.x), y: num(r.y) });
+    // A lap-distance point's x is its bucket's number; its bucket is `xw` tenths of a lap wide.
+    const x = r.xw == null ? Number(r.x) : (Number(r.x) * Number(r.xw)) / 10;
+    const flags: ExploreLapFlag[] = [];
+    if (r.fi === true) flags.push('in_lap');
+    if (r.fo === true) flags.push('out_lap');
+    if (r.fv === true) flags.push('invalid');
+    series[series.length - 1].points.push(flags.length > 0 ? { x, y: num(r.y), flags } : { x, y: num(r.y) });
   }
   const totalLines = num(rows[0]?.groups) ?? 0;
   const cut: ExploreCut = {};

@@ -1,5 +1,7 @@
-// Ported from apps/hub-server/src/explorer/series.ts (Docs/Specs/server-explorer-feed.md).
-import type { ExplorerLap, ExplorerPoint, ExplorerStint } from '@iracing-engineer/types';
+// Ported from apps/hub-server/src/explorer/series.ts. The session explorer that drew these is gone
+// (Docs/Specs/live-session-charts.md §6); the sample rollup folds samples with them, and the explorer's gap fields follow
+// `computeIntervals`.
+import type { ExplorerPoint } from '@iracing-engineer/types';
 
 /** One `car_samples` row as the explorer reads it. */
 export interface RawSample {
@@ -35,50 +37,6 @@ export function fractionalX(
   return best;
 }
 
-export interface StintLap {
-  stintNo: number;
-  lapInStint: number;
-}
-
-/**
- * The stint a completed lap belongs to. A stint owns the laps completed after
- * it opened, up to the start of the next stint, so the in lap belongs to the
- * stint it ended (same rule as `metrics/query.ts`). The newest stint runs to its
- * `end_lap`, or without limit while it is open. Laps before the first stint
- * belong to none.
- */
-export function assignStint(
-  lap: number,
-  stintsOfCar: readonly Pick<ExplorerStint, 'stintNo' | 'startLap' | 'endLap'>[],
-): StintLap | null {
-  const ordered = [...stintsOfCar].sort((a, b) => a.stintNo - b.stintNo);
-  for (let i = 0; i < ordered.length; i++) {
-    const s = ordered[i];
-    if (s.startLap === null || lap <= s.startLap) continue;
-    const next = ordered[i + 1];
-    const limit = next?.startLap ?? s.endLap;
-    if (limit !== null && limit !== undefined && lap > limit) continue;
-    return { stintNo: s.stintNo, lapInStint: lap - s.startLap };
-  }
-  return null;
-}
-
-export function assignStints(
-  laps: readonly ExplorerLap[],
-  stints: readonly ExplorerStint[],
-): ExplorerLap[] {
-  const byCar = new Map<number, ExplorerStint[]>();
-  for (const s of stints) {
-    const list = byCar.get(s.carIdx) ?? [];
-    list.push(s);
-    byCar.set(s.carIdx, list);
-  }
-  return laps.map((l) => {
-    const hit = assignStint(l.lap, byCar.get(l.carIdx) ?? []);
-    return { ...l, stintNo: hit?.stintNo ?? null, lapInStint: hit?.lapInStint ?? null };
-  });
-}
-
 export interface Interval {
   gapAhead: number | null;
   gapBehind: number | null;
@@ -86,7 +44,6 @@ export interface Interval {
   behindCarIdx: number | null;
 }
 
-const NONE: Interval = { gapAhead: null, gapBehind: null, aheadCarIdx: null, behindCarIdx: null };
 
 /**
  * Seconds to the car one position ahead and behind, per car, from the samples of
@@ -127,10 +84,6 @@ export function computeIntervals(
     }
   }
   return out;
-}
-
-export function emptyInterval(): Interval {
-  return { ...NONE };
 }
 
 const MEAN_FIELDS = ['gapToLeader', 'gapAhead', 'gapBehind', 'classGapAhead', 'classGapBehind'] as const;
@@ -204,24 +157,4 @@ export function bucketPoints(points: readonly ExplorerPoint[], width: number): E
   }
   flush();
   return out;
-}
-
-/**
- * Split a series into drawable runs: a null value ends a run, so the chart
- * leaves a break there instead of drawing a zero.
- */
-export function splitSegments<T>(
-  points: readonly T[],
-  value: (p: T) => number | null,
-): T[][] {
-  const runs: T[][] = [];
-  let cur: T[] = [];
-  for (const p of points) {
-    if (value(p) === null) {
-      if (cur.length) runs.push(cur);
-      cur = [];
-    } else cur.push(p);
-  }
-  if (cur.length) runs.push(cur);
-  return runs;
 }

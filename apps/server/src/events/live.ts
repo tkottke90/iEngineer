@@ -9,14 +9,14 @@ const SIGN_IN: Record<LiveFeed, string> = {
   dashboard: 'Sign in to see the dashboard',
   race: 'Sign in to see the race',
   events: 'Sign in to see race events',
-  explorer: 'Sign in to see the explorer'
+  explore: 'Sign in to see live results',
 };
 
 /**
  * `<feed>:subscribe` (signed-in only) puts the socket in its view's room and replies with the view's snapshot, so a
  * client needs no separate first load (Docs/Specs/live-views.md). A socket with no view is parked: it gets
  * `system:error:not_bound`, stays subscribed, and is sent `live:scope` and `<feed>:reset` once it has a view.
- * `<feed>:unsubscribe` leaves. Pushes arrive as `<feed>:update`, `events:new` or `explorer:changed`.
+ * `<feed>:unsubscribe` leaves. Pushes arrive as `<feed>:update`, `events:new` or `explore:changed`.
  */
 export function createLiveFeedEvents(app: Application, feed: LiveFeed): WebSocketRouter {
   const router = new WebSocketRouter();

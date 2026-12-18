@@ -21,7 +21,7 @@ export async function liveSnapshot(
       return { ...currentRace(app, view) };
     case 'events':
       return { ...(await recentEvents(app, view)) };
-    case 'explorer':
+    case 'explore':
       return { liveSessionKey: view.sessionKey };
   }
 }

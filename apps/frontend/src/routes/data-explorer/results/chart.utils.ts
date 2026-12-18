@@ -1,4 +1,4 @@
-import type { ExploreGroupValue, ExplorePoint, ExploreSeries } from '@iracing-engineer/types';
+import type { ExploreAxis, ExploreGroupValue, ExplorePoint, ExploreSeries } from '@iracing-engineer/types';
 
 // Pure helpers for the result views, ported from the hub's session explorer (apps/hub-server/src/pages/explorer/model.ts).
 
@@ -27,6 +27,11 @@ export function domainOf(series: readonly ExploreSeries[]): Domain {
         if (p.y < y0) y0 = p.y;
         if (p.y > y1) y1 = p.y;
       }
+    }
+    // A reference line must fit too (Docs/Specs/live-session-charts.md §4).
+    if (s.reference != null) {
+      if (s.reference < y0) y0 = s.reference;
+      if (s.reference > y1) y1 = s.reference;
     }
   }
   if (!Number.isFinite(x0)) return { x: [0, 1], y: [0, 1] };
@@ -84,3 +89,16 @@ export function formatValue(field: string, v: number | null): string {
   }
   return Number.isInteger(v) ? String(v) : String(Number(v.toFixed(3)));
 }
+
+const AXIS_LABELS: Record<ExploreAxis, string> = {
+  lap: 'Lap',
+  stint: 'Stint',
+  lapInStint: 'Lap in stint',
+  lapDistance: 'Lap (distance)',
+};
+
+/** The x axis's caption. */
+export const axisLabel = (axis: ExploreAxis) => AXIS_LABELS[axis];
+
+/** An x value as the axis reads it: tenths of a lap on the lap distance, whole numbers elsewhere. */
+export const formatX = (axis: ExploreAxis, x: number) => (axis === 'lapDistance' ? x.toFixed(1) : String(Math.round(x)));

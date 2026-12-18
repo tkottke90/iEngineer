@@ -11,7 +11,8 @@ import { DEFAULT_QUERY, EXAMPLES, encodeQuery, exampleQuery } from './explore-qu
 
 // The location is a signal, so setting it re-renders the page as a navigation does.
 const loc = vi.hoisted(() => ({ query: null as unknown as Signal<Record<string, string>>, route: vi.fn() }));
-const api = vi.hoisted(() => ({ catalogue: vi.fn(), sessions: vi.fn(), run: vi.fn() }));
+const api = vi.hoisted(() => ({ catalogue: vi.fn(), sessions: vi.fn(), run: vi.fn(), cars: vi.fn() }));
+const live = vi.hoisted(() => ({ listener: null as null | ((s: unknown) => void), subscribe: vi.fn() }));
 const metrics = vi.hoisted(() => ({
   list: vi.fn(),
   get: vi.fn(),
@@ -37,6 +38,7 @@ vi.mock('@/components/layout/app-layout', () => ({
 }));
 vi.mock('@/services/explore.service', () => ({ exploreApi: api }));
 vi.mock('@/services/metrics.service', () => ({ metricsApi: metrics }));
+vi.mock('@/services/explore-live.service', () => ({ exploreSignals: { subscribe: live.subscribe } }));
 
 const SAVED = {
   id: 9,
@@ -53,7 +55,7 @@ const VALUE: ExploreResult = {
   value: 90,
   samples: 3,
   cut: {},
-  carDataLimited: false,
+  carDataLimited: false, unresolved: [], live: false, versions: {},
   sessions: ['902:0'],
   ms: 12,
 };
@@ -76,6 +78,11 @@ describe('DataExplorer', () => {
     api.catalogue.mockReset().mockResolvedValue(CATALOGUE);
     api.sessions.mockReset().mockResolvedValue(SESSIONS);
     api.run.mockReset().mockResolvedValue(VALUE);
+    api.cars.mockReset().mockResolvedValue([]);
+    live.subscribe.mockReset().mockImplementation((listener: (s: unknown) => void) => {
+      live.listener = listener;
+      return () => (live.listener = null);
+    });
     for (const fn of Object.values(metrics)) fn.mockReset();
     metrics.list.mockResolvedValue([]);
     metrics.get.mockResolvedValue(SAVED);
@@ -269,6 +276,66 @@ describe('DataExplorer', () => {
       await flush();
       act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Close the metric"]')!.click());
       expect(loc.route).toHaveBeenCalledWith(q(DEFAULT_QUERY));
+    });
+  });
+
+  describe('live charts', () => {
+    const LIVE: ExploreResult = { ...VALUE, live: true, versions: { '902:0': { laps: 3 } } };
+
+    it('shows a live result as live and fetches it again when its laps move on', async () => {
+      api.run.mockResolvedValue(LIVE);
+      mount();
+      await flush();
+
+      expect(host.textContent).toContain('Live');
+      expect(live.subscribe).toHaveBeenCalledTimes(1);
+      await act(async () => live.listener!({ kind: 'changed', sessionKey: '902:0', versions: { laps: 4 } }));
+      await flush();
+
+      expect(api.run).toHaveBeenCalledTimes(2);
+    });
+
+    it('says when the last fetch of a live result failed, and keeps it shown', async () => {
+      api.run.mockResolvedValueOnce(LIVE).mockRejectedValueOnce(new TypeError('fetch failed'));
+      mount();
+      await flush();
+
+      await act(async () => live.listener!({ kind: 'changed', sessionKey: '902:0', versions: { laps: 4 } }));
+      await flush();
+
+      expect(host.textContent).toContain("Couldn't refresh");
+    });
+
+    it('listens to no signal for a result that is not live', async () => {
+      mount();
+      await flush();
+      expect(live.subscribe).not.toHaveBeenCalled();
+    });
+
+    it('puts hollow flags in the URL without running again', async () => {
+      const query = { ...DEFAULT_QUERY, sessions: ['902:0'], axis: 'lap', groupBy: ['car'] };
+      loc.query.value = { q: encodeQuery(query as never), view: 'lines' };
+      api.run.mockResolvedValue({ ...VALUE, shape: 'series', series: [] });
+      mount();
+      await flush();
+
+      act(() => button('show').click());
+      act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'hollow')!.click());
+
+      expect(loc.route).toHaveBeenCalledWith(`${q(query)}&view=lines&flags=hollow`, true);
+    });
+
+    it('groups the Examples menu, the hub charts under Live race', async () => {
+      mount();
+      await flush();
+      const groups = [...host.querySelectorAll('select[aria-label="Examples"] optgroup')].map((g) => g.getAttribute('label'));
+      expect(groups).toEqual(['Comparisons', 'Live race']);
+    });
+
+    it("loads the session's cars for the car picker", async () => {
+      mount();
+      await flush();
+      expect(api.cars).toHaveBeenCalledWith('902:0');
     });
   });
 });

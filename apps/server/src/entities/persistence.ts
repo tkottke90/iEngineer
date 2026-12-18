@@ -29,6 +29,7 @@ export class Persistence {
   private readonly queue: PersistenceQueue;
   private stopSampler: (() => void) | null = null;
   private retention: ReturnType<typeof setInterval> | null = null;
+  private readonly written = new Set<(batch: readonly PersistRecord[]) => void>();
 
   constructor(
     connectionString: string,
@@ -54,7 +55,25 @@ export class Persistence {
       maxSamples: config.queueMax,
       maxBoundary: config.boundaryMax,
       flushMs: config.flushMs,
+      onWritten: (batch) => {
+        for (const listener of this.written) {
+          try {
+            listener(batch);
+          } catch (err) {
+            this.logger.error('A written-batch listener failed', { error: String(err) });
+          }
+        }
+      },
     });
+  }
+
+  /**
+   * Calls `listener` with each batch once it is committed (Docs/Specs/live-session-charts.md §2), so a reader that is
+   * told about it finds the rows. Returns the unsubscribe.
+   */
+  onWritten(listener: (batch: readonly PersistRecord[]) => void): () => void {
+    this.written.add(listener);
+    return () => this.written.delete(listener);
   }
 
   enqueue(record: PersistRecord): void {

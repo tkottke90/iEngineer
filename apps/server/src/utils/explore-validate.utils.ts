@@ -1,14 +1,20 @@
+import { MARKER_KINDS, MAX_PICKS, RELATIVE_PICKS } from '@iracing-engineer/types';
 import type {
+  CarPick,
   ExploreAggregation,
   ExploreAxis,
   ExploreDimension,
+  ExploreFilter,
   ExploreLimits,
+  ExploreMarkerKind,
   ExploreQuery,
   ExploreSource,
 } from '@iracing-engineer/types';
 import { MAX_ID_LENGTH, MAX_ROLLING, SOURCES, SOURCE_NAMES } from './metrics-whitelist.utils.js';
 import { isRecord, validateFilter, validateWindow } from './metrics-validate.utils.js';
 import { DIMENSIONS, EXPLORE_SOURCES, aggregationsFor } from './explore-whitelist.utils.js';
+
+const AXES: readonly ExploreAxis[] = ['lap', 'stint', 'lapInStint', 'lapDistance'];
 
 export type ExploreValidation = { ok: true; query: ExploreQuery } | { ok: false; errors: Record<string, string> };
 
@@ -25,6 +31,8 @@ const KEYS = [
   'rolling',
   'cumulative',
   'topK',
+  'markers',
+  'reference',
 ];
 
 /**
@@ -66,7 +74,16 @@ export function validateExploreQuery(input: unknown, limits: ExploreLimits): Exp
   }
 
   const sessions = validateSessions(input.sessions, limits, errors);
-  const filter = validateFilter(input.filter ?? {}, spec, errors);
+  // `cars` is the explorer's own filter; the rest is the metrics' (Docs/Specs/live-session-charts.md §1).
+  const rawFilter = input.filter ?? {};
+  const { cars: rawCars, ...metricFilter } = isRecord(rawFilter) ? rawFilter : { cars: undefined };
+  if ('carIdx' in metricFilter) {
+    errors['filter.carIdx'] = 'unknown property; pick cars with cars';
+    delete metricFilter.carIdx;
+  }
+  const filter: ExploreFilter = validateFilter(isRecord(rawFilter) ? metricFilter : rawFilter, spec, errors);
+  const cars = validateCars(rawCars, spec, sessions.length, errors);
+  if (cars) filter.cars = cars;
   const window = validateWindow(input.window ?? { kind: 'all' }, spec, errors);
   if (window.kind === 'lastStint' && filter.stint != null) {
     errors['filter.stint'] = 'cannot be combined with the lastStint window';
@@ -76,10 +93,10 @@ export function validateExploreQuery(input: unknown, limits: ExploreLimits): Exp
 
   let axis: ExploreAxis | undefined;
   if (input.axis !== undefined && input.axis !== null) {
-    if (input.axis !== 'lap' && input.axis !== 'stint') errors.axis = 'must be lap or stint';
-    else if (explore && !explore.axes.includes(input.axis)) {
+    if (!AXES.includes(input.axis as ExploreAxis)) errors.axis = `must be one of ${AXES.join(', ')}`;
+    else if (explore && !explore.axes.includes(input.axis as ExploreAxis)) {
       errors.axis = `${input.axis} is not an axis of ${String(source)}`;
-    } else axis = input.axis;
+    } else axis = input.axis as ExploreAxis;
   }
 
   let rolling: number | undefined;
@@ -111,6 +128,9 @@ export function validateExploreQuery(input: unknown, limits: ExploreLimits): Exp
     } else topK = { k: input.topK.k as number, order: input.topK.order === 'asc' ? 'asc' : 'desc' };
   }
 
+  const markers = validateMarkers(input.markers, axis, groupBy, filter, errors);
+  const reference = validateReference(input.reference, axis, offered, errors);
+
   if (Object.keys(errors).length > 0 || !spec || !fieldOk) return { ok: false, errors };
 
   // Pace skips in and out laps unless the author says otherwise (explicit null), as metrics do.
@@ -129,6 +149,8 @@ export function validateExploreQuery(input: unknown, limits: ExploreLimits): Exp
   if (rolling !== undefined) query.rolling = rolling;
   if (cumulative) query.cumulative = true;
   if (topK) query.topK = topK;
+  if (markers) query.markers = markers;
+  if (reference) query.reference = reference;
   return { ok: true, query };
 }
 
@@ -181,4 +203,95 @@ function validateGroupBy(
         : `at most ${limits.maxGroups} groups`;
   }
   return out;
+}
+
+/** Up to MAX_PICKS distinct cars: an index, or a relative pick. Specific cars need a single session (or the newest). */
+function validateCars(
+  raw: unknown,
+  spec: (typeof SOURCES)[ExploreSource] | null,
+  sessionCount: number,
+  errors: Record<string, string>,
+): CarPick[] | null {
+  if (raw === undefined || raw === null) return null;
+  if (!Array.isArray(raw)) {
+    errors['filter.cars'] = 'must be an array of cars';
+    return null;
+  }
+  if (spec && !spec.hasCar) {
+    errors['filter.cars'] = `not available on ${spec.table}`;
+    return null;
+  }
+  if (raw.length > MAX_PICKS) {
+    errors['filter.cars'] = `at most ${MAX_PICKS} cars`;
+    return null;
+  }
+  const picks: CarPick[] = [];
+  raw.forEach((v: unknown, i) => {
+    const ok =
+      (typeof v === 'string' && (RELATIVE_PICKS as readonly string[]).includes(v)) ||
+      (Number.isInteger(v) && (v as number) >= 0 && (v as number) < 1000);
+    if (!ok) errors[`filter.cars.${i}`] = `must be a car index or one of ${RELATIVE_PICKS.join(', ')}`;
+    else if (picks.includes(v as CarPick)) errors[`filter.cars.${i}`] = 'duplicate';
+    else picks.push(v as CarPick);
+  });
+  if (sessionCount > 1 && picks.some((p) => typeof p === 'number')) {
+    errors['filter.cars'] = 'specific cars need a single session; relative picks work across sessions';
+  }
+  return picks.length > 0 ? picks : null;
+}
+
+/**
+ * Pit stops, stint starts and new drivers marked on a series of cars along the lap or the lap distance (Docs/Specs/
+ * live-session-charts.md §1). A line must be a car's: grouped by car, or the query picks its cars.
+ */
+function validateMarkers(
+  raw: unknown,
+  axis: ExploreAxis | undefined,
+  groupBy: readonly ExploreDimension[],
+  filter: ExploreFilter,
+  errors: Record<string, string>,
+): ExploreMarkerKind[] | null {
+  if (raw === undefined || raw === null) return null;
+  if (!Array.isArray(raw) || raw.some((k) => !(MARKER_KINDS as readonly unknown[]).includes(k))) {
+    errors.markers = `must be a list of ${MARKER_KINDS.join(', ')}`;
+    return null;
+  }
+  const kinds = MARKER_KINDS.filter((k) => raw.includes(k));
+  if (kinds.length === 0) return null;
+  if (axis !== 'lap' && axis !== 'lapDistance') errors.markers = 'only on the lap or lap distance axis';
+  else if (!groupBy.includes('car') && !(filter.cars && filter.cars.length > 0)) {
+    errors.markers = "need a car's lines: group by car or pick the cars";
+  }
+  return kinds;
+}
+
+/** A series' reference level: an aggregation the field offers, with p for a percentile. */
+function validateReference(
+  raw: unknown,
+  axis: ExploreAxis | undefined,
+  offered: readonly ExploreAggregation[] | null,
+  errors: Record<string, string>,
+): ExploreQuery['reference'] | null {
+  if (raw === undefined || raw === null) return null;
+  if (!axis) {
+    errors.reference = 'only valid on a series (with an axis)';
+    return null;
+  }
+  if (!isRecord(raw) || typeof raw.aggregation !== 'string') {
+    errors.reference = 'must be an object with an aggregation';
+    return null;
+  }
+  const aggregation = raw.aggregation as ExploreAggregation;
+  if (offered && !offered.includes(aggregation)) {
+    errors['reference.aggregation'] = `use one of ${offered.join(', ')}`;
+    return null;
+  }
+  if (aggregation === 'percentile') {
+    if (typeof raw.p !== 'number' || !Number.isFinite(raw.p) || raw.p < 0 || raw.p > 1) {
+      errors['reference.p'] = 'percentile needs p between 0 and 1';
+      return null;
+    }
+    return { aggregation, p: raw.p };
+  }
+  return { aggregation };
 }

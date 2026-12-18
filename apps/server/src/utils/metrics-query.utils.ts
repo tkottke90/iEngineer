@@ -1,7 +1,7 @@
 // Ported from apps/hub-server/src/metrics/query.ts (Docs/Specs/server-metrics.md).
 import { MetricError } from '../types/metrics.js';
 import type { MetricDefinition, MetricTarget } from '../types/metrics.js';
-import { DEFAULT_SERIES_LIMIT, SOURCES } from './metrics-whitelist.utils.js';
+import { DEFAULT_SERIES_LIMIT, SOURCES, rollupTableOf } from './metrics-whitelist.utils.js';
 
 export interface BuiltQuery {
   text: string;
@@ -51,7 +51,13 @@ export function newParams(): Params {
  */
 export type SessionScope =
   | { kind: 'one'; sessionKey: string; cars: CarRestriction }
-  | { kind: 'many'; sessions: readonly string[]; cars: ReadonlyMap<string, CarRestriction> };
+  | {
+      kind: 'many';
+      sessions: readonly string[];
+      cars: ReadonlyMap<string, CarRestriction>;
+      /** The cars a query picked in each session (Docs/Specs/live-session-charts.md §1); none picked: every car. */
+      picks?: ReadonlyMap<string, readonly number[]>;
+    };
 
 /** The parts of a definition the WHERE reads. */
 export type WhereInput = Pick<MetricDefinition, 'source' | 'field' | 'filter' | 'window'>;
@@ -95,6 +101,14 @@ export function whereFor(
       : `t.session_key = ANY(${param([...scope.sessions])}::text[])`;
   const where = [sessionClause, rollupField ? `t.${rollupField}_n > 0` : `(${field.expr}) IS NOT NULL`];
   if (carIdx !== null) where.push(`t.car_idx = ${param(carIdx)}`);
+  if (scope.kind === 'many' && scope.picks) {
+    // Each session's own cars: a relative pick is a different car from one session to the next.
+    const picks = scope.picks;
+    const each = scope.sessions.map(
+      (key) => `(t.session_key = ${param(key)} AND t.car_idx = ANY(${param([...(picks.get(key) ?? [])])}::int[]))`,
+    );
+    where.push(`(${each.join(' OR ')})`);
+  }
   const driverParam = driverId !== null ? param(driverId) : null;
   if (driverParam) where.push(`t.driver_id = ${driverParam}`);
   if (carClass != null) {
@@ -190,7 +204,7 @@ function prepare(
   return {
     spec,
     field,
-    table: rollup?.table ?? spec.table,
+    table: rollup ? (rollupTableOf(def.source, def.field) ?? rollup.table) : spec.table,
     orderBy: rollup?.orderBy ?? spec.orderBy,
     rollupField,
     values: params.values,

@@ -230,9 +230,10 @@ export class SocketClient {
       return pending.resolve(details);
     }
 
-    // A channel pushes a fresh snapshot (`update`), one new item (`new`, e.g. a race event), or, when this socket's view
-    // changed, the snapshot of its new view (`reset`, shaped like the subscribe reply).
-    const match = /^(.+):(subscribe:reply|update|new|reset)$/.exec(type);
+    // A channel pushes a fresh snapshot (`update`), one new item (`new`, e.g. a race event), word that its data moved on
+    // (`changed`, the Data Explorer's live results), or, when this socket's view changed, the snapshot of its new view
+    // (`reset`, shaped like the subscribe reply).
+    const match = /^(.+):(subscribe:reply|update|new|changed|reset)$/.exec(type);
     if (!match) return;
     if (match[2] === 'subscribe:reply' && this.#reselect) {
       this.#reselect = false;

@@ -1,6 +1,6 @@
 # Design: the session explorer feed on the server
 
-**Status:** Implemented 2026-12-13 on `feat/explorer-feed`.
+**Status:** **Superseded** 2026-12-18 by `Docs/Specs/live-session-charts.md`: the server's session explorer backend was removed, and its charts are Data Explorer queries. Implemented 2026-12-13 on `feat/explorer-feed`; kept for history.
 **Origin:** the "Session explorer feed" row of `Docs/plans/server-backend-feature-gap.md`.
 **Scope:** `apps/server` only, backend only (no UI). It ports `apps/hub-server/src/explorer/`.
 **Contract:** `Docs/Specs/contracts/explorer-feed.md`. **Design of the feature:** `Docs/Specs/session-explorer.md`. **Types:** `ExplorerSlice` and `ExplorerSnapshot` in `packages/types/src/explorer.ts`, unchanged.

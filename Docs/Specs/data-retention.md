@@ -43,7 +43,7 @@ A bucket is `bucketKey(x, 0.1)` (`src/utils/explorer-series.utils.ts`), where x 
 | `gap_to_leader`, `gap_ahead`, `gap_behind`, `class_gap_ahead`, `class_gap_behind` | each the mean of the values present |
 | `position_sum`, `_n`, `_min`, `_max`; the same for `class_position` and `gap_to_leader` | for metrics |
 
-The point columns are exactly the explorer cache's `ExplorerPoint` for the bucket, built by the explorer's own `foldSamples`/`bucketPoints` (`src/entities/explorer/build.ts`). This includes the gaps to the cars ahead and behind, which are worked out per tick across cars and cannot be rebuilt from per-car buckets later.
+The point columns are exactly the explorer cache's `ExplorerPoint` for the bucket, built by the explorer's own `foldSamples`/`bucketPoints` (`src/entities/explorer/build.ts`; since `Docs/Specs/live-session-charts.md` in `src/entities/retention/sample-series.ts`). This includes the gaps to the cars ahead and behind, which are worked out per tick across cars and cannot be rebuilt from per-car buckets later.
 
 **`telemetry_sample_buckets`**, key `(session_key, car_idx, bucket)`:
 

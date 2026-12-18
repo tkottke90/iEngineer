@@ -187,8 +187,23 @@ const EXPLORE_DEFAULTS = {
   maxRows: 200,
   maxPoints: 1_000,
   timeoutMs: 30_000,
-  perUser: 2
+  perUser: 2,
+  live: { signalMs: 2_000, sampleRefetchMs: 10_000, timeoutMs: 5_000, cacheEntries: 200 },
 };
+
+/** Live results (Docs/Specs/live-session-charts.md §2): how often the signal and the browser go, and the shared cache. */
+const ExploreLiveConfigSchema = z
+  .object({
+    /** A live session's `explore:changed` goes out at most this often. */
+    signalMs: z.number().int().positive().default(EXPLORE_DEFAULTS.live.signalMs),
+    /** A live result over samples is fetched again at most this often (told to the browser). */
+    sampleRefetchMs: z.number().int().positive().default(EXPLORE_DEFAULTS.live.sampleRefetchMs),
+    /** The statement timeout of a query over a live session. */
+    timeoutMs: z.number().int().positive().default(EXPLORE_DEFAULTS.live.timeoutMs),
+    /** Results kept for the viewers who ask the same. */
+    cacheEntries: z.number().int().positive().default(EXPLORE_DEFAULTS.live.cacheEntries),
+  })
+  .default(EXPLORE_DEFAULTS.live);
 
 /** The Data Explorer's limits (Docs/Specs/data-explorer-view.md §2): what one query may ask for, and how long it may run. */
 export const ExploreConfigSchema = z.object({
@@ -200,7 +215,8 @@ export const ExploreConfigSchema = z.object({
   maxPoints: z.number().int().positive().default(EXPLORE_DEFAULTS.maxPoints),
   timeoutMs: z.number().int().positive().default(EXPLORE_DEFAULTS.timeoutMs),
   /** Queries one user may run at once; the rest wait their turn. */
-  perUser: z.number().int().positive().default(EXPLORE_DEFAULTS.perUser)
+  perUser: z.number().int().positive().default(EXPLORE_DEFAULTS.perUser),
+  live: ExploreLiveConfigSchema,
 }).default(EXPLORE_DEFAULTS)
 
 export type ExploreConfig = z.infer<typeof ExploreConfigSchema>;

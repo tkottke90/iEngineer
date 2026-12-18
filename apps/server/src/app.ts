@@ -20,7 +20,6 @@ import { setupClients } from './clients.js';
 import { setupLiveViewers } from './live-viewers.js';
 import { setupCamera } from './camera.js';
 import { setupDashboard } from './dashboard.js';
-import { setupExplorer } from './explorer.js';
 import { setupRetention } from './retention.js';
 import { setupRace } from './race.js';
 import { setupRaceEventsFeed } from './race-events.js';
@@ -43,7 +42,6 @@ export async function createApp() {
   setupRedis(app);
   setupPersistence(app);
   setupMetrics(app);
-  setupExplore(app);
   setupClients(app);
   setupTelemetry(app);
   await setupAuth(app);
@@ -55,7 +53,7 @@ export async function createApp() {
   setupDashboard(app);
   setupRace(app);
   const stopRaceEventsFeed = setupRaceEventsFeed(app);
-  setupExplorer(app);
+  setupExplore(app);
   setupRetention(app);
   setupOverlays(app);
   // A saved metric reaches its owner's overlays at once (Docs/Specs/metric-builder.md §5).
@@ -103,7 +101,6 @@ export async function createApp() {
 
       // Built-ins are seeded in the background, retrying while PostgreSQL is down; startup never waits for it.
       void app.metrics.seed();
-      app.explorer.start();
       app.rollup.start();
       void app.overlays.start();
 
@@ -150,7 +147,6 @@ export async function createApp() {
       await app.persistence.stop();
       await app.metrics.stop();
       await app.explore.stop();
-      await app.explorer.stop();
       await app.rollup.stop();
       await app.overlays.stop();
       await wss.close();

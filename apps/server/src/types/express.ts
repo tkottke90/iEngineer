@@ -13,7 +13,6 @@ import type { ChannelHub } from '../entities/channel-hub.js';
 import type { DashboardFeed } from '../dashboard.js';
 import type { RaceFeed } from '../race.js';
 import type { MetricsService } from '../entities/metrics/metrics-service.js';
-import type { ExplorerService } from '../entities/explorer/explorer-service.js';
 import type { ExploreService } from '../entities/explore/explore-service.js';
 import type { OverlayService } from '../entities/overlays/overlay-service.js';
 import type { FuelSettingsStore } from '../entities/fuel-settings.js';
@@ -46,7 +45,6 @@ declare module 'express-serve-static-core' {
     dashboard: DashboardFeed;
     raceFeed: RaceFeed;
     metrics: MetricsService;
-    explorer: ExplorerService;
     explore: ExploreService;
     rollup: import('../entities/retention/sample-rollup.js').SampleRollup;
     overlays: OverlayService;

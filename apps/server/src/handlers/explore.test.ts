@@ -7,11 +7,14 @@ import { accessApp, ADMIN, JANE } from '../../test/helpers/session-access.js';
 import { ExploreConfigSchema } from '../types/config.js';
 import { createExploreRouter } from './explore.js';
 
-const { timeoutMs: _t, perUser: _p, ...LIMITS } = ExploreConfigSchema.parse(undefined);
+const { timeoutMs: _t, perUser: _p, live, ...rest } = ExploreConfigSchema.parse(undefined);
+const LIMITS = { ...rest, sampleRefetchMs: live.sampleRefetchMs };
 const RESULT = { shape: 'value', value: 90, samples: 3, cut: {}, carDataLimited: false, sessions: ['77:0'], ms: 4 };
 const QUERY = { source: 'laps', field: 'lap_time', aggregation: 'avg', sessions: ['77:0'] };
 
 let carsFor: SinonStub;
+
+let sessions: { get: SinonStub };
 
 const call = (
   router: RequestHandler,
@@ -19,10 +22,30 @@ const call = (
   method: string,
   url: string,
   init: { body?: unknown } = {},
-): Promise<RouterResult> => callRouter(router, { explore, ...accessApp(carsFor) }, method, url, init);
+): Promise<RouterResult> =>
+  callRouter(
+    router,
+    { explore, sessions, sessionMembership: { liveViewOf: stub().resolves(null) }, ...accessApp(carsFor) },
+    method,
+    url,
+    init,
+  );
+
+const car = (carIdx: number, position: number, classPosition = position, carClassId = 1) => ({
+  carIdx,
+  position,
+  classPosition,
+  carClassId,
+});
 
 describe('createExploreRouter', () => {
-  let explore: { limits: typeof LIMITS; catalogue: SinonStub; sessions: SinonStub; run: SinonStub };
+  let explore: {
+    limits: typeof LIMITS;
+    catalogue: SinonStub;
+    sessions: SinonStub;
+    run: SinonStub;
+    finishedStandings: SinonStub;
+  };
   let router: RequestHandler;
   let admin: RequestHandler;
 
@@ -33,7 +56,9 @@ describe('createExploreRouter', () => {
       catalogue: stub().returns({ sources: [], limits: LIMITS }),
       sessions: stub().resolves([{ sessionKey: '88:0' }]),
       run: stub().resolves(RESULT),
+      finishedStandings: stub().resolves([]),
     };
+    sessions = { get: stub().returns(null) };
     router = createExploreRouter({ requireUser: asUser(JANE) }) as unknown as RequestHandler;
     admin = createExploreRouter({ requireUser: asUser(ADMIN) }) as unknown as RequestHandler;
   });
@@ -79,7 +104,49 @@ describe('createExploreRouter', () => {
           groupBy: [],
         },
         new Map([['77:0', [3]]]),
+        undefined,
       );
+    });
+
+    it(`should resolve relative picks from a live session's standings around the caller's car ${TestTypes.ORCHESTRATION}`, async () => {
+      const field = { 1: car(1, 1), 3: car(3, 2), 5: car(5, 3) };
+      sessions.get.withArgs('77:0').returns({ race: { getSnapshot: () => ({ field }) } });
+      const cars = ['player', 'ahead', 'behind', 9];
+
+      await call(router, explore, 'POST', '/', { body: { query: { ...QUERY, filter: { cars } } } });
+
+      const picks = explore.run.firstCall.args[3];
+      expect(picks.get('77:0')).to.deep.equal({
+        cars: [3, 1, 5, 9],
+        byCar: new Map([
+          [3, ['player']],
+          [1, ['ahead']],
+          [5, ['behind']],
+        ]),
+        unresolved: [],
+      });
+    });
+
+    it(`should resolve relative picks in a finished session from its standings at the end ${TestTypes.ORCHESTRATION}`, async () => {
+      explore.finishedStandings.resolves([
+        { carIdx: 3, position: 1, classPosition: 1, className: '1' },
+        { carIdx: 4, position: 2, classPosition: 1, className: '2' },
+      ]);
+
+      await call(router, explore, 'POST', '/', { body: { query: { ...QUERY, filter: { cars: ['ahead', 'behind'] } } } });
+
+      assert.calledOnceWithExactly(explore.finishedStandings, '77:0');
+      expect(explore.run.firstCall.args[3].get('77:0')).to.deep.include({
+        cars: [4],
+        unresolved: [{ pick: 'ahead', sessionKey: '77:0', reason: 'none' }],
+      });
+    });
+
+    it(`should not look up standings when every pick is a specific car ${TestTypes.ORCHESTRATION}`, async () => {
+      await call(router, explore, 'POST', '/', { body: { query: { ...QUERY, filter: { cars: [2, 4] } } } });
+
+      assert.notCalled(explore.finishedStandings);
+      expect(explore.run.firstCall.args[3].get('77:0').cars).to.deep.equal([2, 4]);
     });
 
     it(`should pass each session with its own cars ${TestTypes.ORCHESTRATION}`, async () => {

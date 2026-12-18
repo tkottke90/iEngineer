@@ -11,7 +11,7 @@ import { LinesView } from './lines-view';
 import { footerNotes } from './result-footer';
 import { ResultView } from './result-view';
 
-const base = { cut: {}, carDataLimited: false, sessions: ['902:0'], ms: 12 };
+const base = { cut: {}, carDataLimited: false, unresolved: [], live: false, versions: {}, sessions: ['902:0'], ms: 12 };
 const ALICE = { dimension: 'driver' as const, id: 'a', label: 'Alice' };
 const BOB = { dimension: 'driver' as const, id: 'b', label: 'Bob' };
 const ROWS: ExploreRowsResult = {
@@ -164,7 +164,7 @@ describe('LinesView hover', () => {
     act(() => {
       overlay.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 10 }));
     });
-    expect(host.querySelector('[role="status"]')?.textContent).toBe('lap 1Alice: 1:30.000Bob: 1:31.000');
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Lap 1Alice: 1:30.000Bob: 1:31.000');
     expect(renders.of(LinesView)).toBe(0);
   });
 
@@ -178,5 +178,110 @@ describe('LinesView hover', () => {
       overlay.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
     });
     expect(host.querySelector('[role="status"]')).toBeNull();
+  });
+});
+
+describe('LinesView layers', () => {
+  const host = document.createElement('div');
+  const CAR = { dimension: 'car' as const, id: '3', label: '#23 Apex' };
+  const RESULT: ExploreSeriesResult = {
+    ...base,
+    shape: 'series',
+    series: [
+      {
+        groups: [CAR],
+        carIdx: 3,
+        pick: ['ahead'],
+        reference: 91,
+        points: [
+          { x: 1, y: 90 },
+          { x: 2, y: 100, flags: ['in_lap'] },
+          { x: 3, y: 92 },
+        ],
+      },
+    ],
+    markers: [{ kind: 'pits', sessionKey: '902:0', carIdx: 3, x: 2, label: 'Pit · 30.0 s' }],
+  };
+  const draw = (props: Partial<Parameters<typeof LinesView>[0]> = {}) =>
+    act(() => render(<LinesView result={RESULT} field="lap_time" axis="lap" {...props} />, host));
+
+  beforeEach(() => document.body.appendChild(host));
+  afterEach(() => {
+    act(() => render(null, host));
+    host.remove();
+  });
+
+  it("draws each line's reference as a dashed level", () => {
+    draw();
+    const ref = host.querySelector('[data-testid="reference"]')!;
+    expect(ref.getAttribute('stroke-dasharray')).toBe('6 4');
+    expect(ref.getAttribute('y1')).toBe(ref.getAttribute('y2'));
+  });
+
+  it('names a picked line by its pick and its car', () => {
+    draw();
+    expect(host.querySelector('[aria-label="Legend"]')?.textContent).toBe('Car ahead · #23 Apex');
+  });
+
+  it('breaks the line at a hidden flagged lap', () => {
+    draw();
+    const d = host.querySelector('[data-testid="series"] path')!.getAttribute('d')!;
+    expect(d.match(/M/g)).toHaveLength(2);
+    expect(host.querySelector('[data-testid="flagged"]')).toBeNull();
+  });
+
+  it('draws a flagged lap hollow when asked, the line unbroken', () => {
+    draw({ flags: 'hollow' });
+    const d = host.querySelector('[data-testid="series"] path')!.getAttribute('d')!;
+    expect(d.match(/M/g)).toHaveLength(1);
+    expect(host.querySelector('[data-testid="flagged"] title')?.textContent).toBe('in lap');
+  });
+
+  it("marks a pit stop and says what it was when tapped", () => {
+    draw();
+    const marker = host.querySelector('[data-testid="marker"]')!;
+    expect(marker.querySelector('title')?.textContent).toBe('Pit · 30.0 s');
+    act(() => {
+      marker.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(host.querySelector('p[role="status"]')?.textContent).toBe('Pit · 30.0 s');
+  });
+
+  it('keeps the hover area the last rect, under the markers', () => {
+    draw();
+    const rects = [...host.querySelectorAll('svg rect')];
+    expect(rects.at(-1)?.getAttribute('fill')).toBe('transparent');
+  });
+
+  it('labels the lap distance axis and ticks it in tenths', () => {
+    draw({
+      axis: 'lapDistance',
+      result: { ...RESULT, series: [{ ...RESULT.series[0], points: [{ x: 1.2, y: 90 }, { x: 1.8, y: 91 }] }] },
+    });
+    const texts = [...host.querySelectorAll('svg text')].map((t) => t.textContent);
+    expect(texts).toContain('Lap (distance)');
+    expect(texts).toContain('1.5');
+  });
+});
+
+describe('footerNotes for picks', () => {
+  it('says which picks matched no car, once each', () => {
+    const notes = footerNotes(
+      {
+        ...base,
+        shape: 'value',
+        value: null,
+        samples: 0,
+        unresolved: [
+          { pick: 'ahead', sessionKey: 'a', reason: 'none' },
+          { pick: 'ahead', sessionKey: 'b', reason: 'none' },
+          { pick: 'player', sessionKey: 'a', reason: 'no_car' },
+        ],
+      },
+      1000,
+    );
+    expect(notes).toContain("No car ahead: you're leading");
+    expect(notes).toContain('Your car: you have no car in this session');
+    expect(notes.filter((n) => n.startsWith('No car ahead'))).toHaveLength(1);
   });
 });

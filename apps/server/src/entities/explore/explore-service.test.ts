@@ -6,7 +6,7 @@ import { assert, match, restore, stub, type SinonStub } from 'sinon';
 import { TestTypes } from '../../../test/helpers/test-types.js';
 import { ExploreConfigSchema } from '../../types/config.js';
 import { isMetricError } from '../../types/metrics.js';
-import { ExploreService, type ExploreAccess } from './explore-service.js';
+import { ExploreService, carsOfLines, type ExploreAccess } from './explore-service.js';
 
 // Contract: pg@8.23.1 `new Pool(config)`, `on('error')`, `query(text, values)` → `{ rows }`, `end()`;
 // a cancelled statement rejects with SQLSTATE 57014.
@@ -45,20 +45,28 @@ describe('ExploreService', () => {
   });
 
   describe('constructor', () => {
-    it(`should build a four-connection pool with the configured statement timeout ${TestTypes.EXTERNAL}`, () => {
+    it(`should build a four-connection pool with the configured statement timeout, and a live one ${TestTypes.EXTERNAL}`, () => {
       create();
 
-      assert.calledOnceWithExactly(factory, {
+      assert.calledTwice(factory);
+      assert.calledWithExactly(factory.firstCall, {
         connectionString: 'postgres://u:p@localhost:5432/db',
         connectionTimeoutMillis: 3_000,
         statement_timeout: 30_000,
         max: 4,
       });
+      assert.calledWithExactly(factory.secondCall, {
+        connectionString: 'postgres://u:p@localhost:5432/db',
+        connectionTimeoutMillis: 3_000,
+        statement_timeout: 5_000,
+        max: 2,
+      });
     });
 
     it(`should handle idle client errors so they cannot crash the process ${TestTypes.EXTERNAL}`, () => {
       create();
-      assert.calledOnceWithExactly(pool.on, 'error', match.func);
+      assert.calledTwice(pool.on);
+      assert.alwaysCalledWithExactly(pool.on, 'error', match.func);
     });
 
     it(`should keep the query limits without the timeout and the per-user count ${TestTypes.UNIT}`, () => {
@@ -69,6 +77,7 @@ describe('ExploreService', () => {
         defaultLines: 10,
         maxRows: 200,
         maxPoints: 1_000,
+        sampleRefetchMs: 10_000,
       });
     });
   });
@@ -79,9 +88,43 @@ describe('ExploreService', () => {
       expect(c.sources.map((s) => s.name)).to.deep.equal(['laps', 'stints', 'pit_stops', 'car_samples', 'telemetry_samples']);
       expect(c.limits.maxSessions).to.equal(3);
     });
+
+    it(`should offer car picks where a metric names a car, and none where the source has no car ${TestTypes.UNIT}`, () => {
+      const c = create().catalogue();
+      const filters = (name: string) => c.sources.find((s) => s.name === name)!.filters;
+      expect(filters('laps')).to.include('cars').and.not.include('carIdx');
+      expect(filters('telemetry_samples')).to.not.include('cars');
+    });
   });
 
   describe('run', () => {
+    it(`should give each line its level by the reference, from the same query without the axis ${TestTypes.EXTERNAL}`, async () => {
+      answer('WITH base', [
+        { g0: 'a', x: 1, y: 90, npoints: 1, groups: 2 },
+        { g0: 'b', x: 1, y: 95, npoints: 1, groups: 2 },
+      ]);
+      answer('min(v) AS value', [{ g0: 'a', value: '89.5', samples: 4, total: 2 }]);
+
+      const result = await create().run(7, { ...pace, groupBy: ['driver'], axis: 'lap', reference: { aggregation: 'min' } }, ALL);
+
+      expect(result.shape === 'series' && result.series.map((l) => [l.groups[0].id, l.reference])).to.deep.equal([
+        ['a', 89.5],
+        ['b', null],
+      ]);
+    });
+
+    it(`should mark the pit stops of the lines' cars ${TestTypes.EXTERNAL}`, async () => {
+      answer('WITH base', [{ g0: 3, x: 1, y: 90, npoints: 1, groups: 1 }]);
+      answer('FROM pit_stops p', [{ session_key: 'k1', car_idx: 3, x: 12, v: 34.25 }]);
+
+      const result = await create().run(7, { ...pace, groupBy: ['car'], axis: 'lap', markers: ['pits'] }, ALL);
+
+      expect(result.shape === 'series' && result.markers).to.deep.equal([
+        { kind: 'pits', sessionKey: 'k1', carIdx: 3, x: 12, label: 'Pit · 34.3 s' },
+      ]);
+      assert.calledWith(pool.query, match((t: string) => t.includes('FROM pit_stops p')), ['k1', [3]]);
+    });
+
     it(`should run the built query and give the value with the sessions it ran over ${TestTypes.EXTERNAL}`, async () => {
       answer('avg(v)', [{ value: '90.5', samples: '3' }]);
 
@@ -168,15 +211,87 @@ describe('ExploreService', () => {
       pool.query.returns(held);
       const service = create();
 
+      // Three different queries: the same one would share a single run.
       void service.run(7, pace, ALL);
-      void service.run(7, pace, ALL);
-      const third = service.run(7, pace, ALL);
+      void service.run(7, { ...pace, aggregation: 'min' }, ALL);
+      const third = service.run(7, { ...pace, aggregation: 'max' }, ALL);
       await new Promise((r) => setImmediate(r));
       expect(pool.query.callCount).to.equal(2);
 
       release();
       await third;
       expect(pool.query.callCount).to.equal(3);
+    });
+  });
+
+  describe('live results', () => {
+    let livePool: { on: SinonStub; query: SinonStub; end: SinonStub };
+    let versions: Record<string, number>;
+
+    beforeEach(() => {
+      livePool = { on: stub(), query: stub().resolves({ rows: [{ value: 91, samples: 2 }] }), end: stub().resolves() };
+      factory.onSecondCall().returns(livePool as unknown as Pool);
+      versions = { laps: 3, car_samples: 9 };
+    });
+
+    const live = (service: ExploreService, stop = stub()) => {
+      service.attachLive({ isLive: (k) => k === 'k1', versionsOf: () => ({ ...versions }), stop });
+      return service;
+    };
+
+    it(`should say a result over no live session is not live ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await create().run(7, pace, ALL);
+
+      expect(result).to.deep.include({ live: false, versions: {} });
+    });
+
+    it(`should run a query over a live session on the live pool and give the versions of the kinds it read ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await live(create()).run(7, pace, ALL);
+
+      expect(result).to.deep.include({ live: true, versions: { k1: { laps: 3 } }, value: 91 });
+      assert.calledOnce(livePool.query);
+      assert.notCalled(pool.query);
+    });
+
+    it(`should give a viewer who asks the same the result already run ${TestTypes.ORCHESTRATION}`, async () => {
+      const service = live(create());
+
+      await service.run(7, pace, ALL);
+      await service.run(8, pace, ALL);
+
+      assert.calledOnce(livePool.query);
+    });
+
+    it(`should run again once a kind the query reads has moved on, not for another kind ${TestTypes.ORCHESTRATION}`, async () => {
+      const service = live(create());
+      await service.run(7, pace, ALL);
+
+      versions.car_samples = 10;
+      await service.run(7, pace, ALL);
+      assert.calledOnce(livePool.query);
+
+      versions.laps = 4;
+      await service.run(7, pace, ALL);
+      assert.calledTwice(livePool.query);
+    });
+
+    it(`should answer a cached result while the caller's own queries are still running ${TestTypes.ORCHESTRATION}`, async () => {
+      const service = live(create());
+      await service.run(7, pace, ALL);
+      livePool.query.returns(new Promise(() => {}));
+      void service.run(7, { ...pace, aggregation: 'min' }, ALL);
+      void service.run(7, { ...pace, aggregation: 'max' }, ALL);
+
+      const cached = await service.run(7, pace, ALL);
+
+      expect(cached).to.deep.include({ value: 91 });
+    });
+
+    it(`should stop the live signals with the service ${TestTypes.ORCHESTRATION}`, async () => {
+      const stop = stub();
+      await live(create(), stop).stop();
+
+      assert.calledOnce(stop);
     });
   });
 
@@ -194,9 +309,38 @@ describe('ExploreService', () => {
   });
 
   describe('stop', () => {
-    it(`should close the pool ${TestTypes.EXTERNAL}`, async () => {
+    it(`should close both pools ${TestTypes.EXTERNAL}`, async () => {
       await create().stop();
-      assert.calledOnce(pool.end);
+      assert.calledTwice(pool.end);
     });
+  });
+});
+
+describe('carsOfLines', () => {
+  const line = (carIdx: number | undefined, session?: string) => ({
+    groups: session ? [{ dimension: 'session' as const, id: session, label: session }] : [],
+    points: [],
+    ...(carIdx === undefined ? {} : { carIdx }),
+  });
+
+  it(`should take the cars of the car lines, per session ${TestTypes.UNIT}`, () => {
+    expect(carsOfLines([line(3, 'b'), line(5, 'a'), line(3, 'b')], ['a', 'b'], ['session'])).to.deep.equal(
+      new Map([
+        ['b', [3]],
+        ['a', [5]],
+      ]),
+    );
+  });
+
+  it(`should take the cars the picks named when the query picks cars ${TestTypes.UNIT}`, () => {
+    const picks = new Map([
+      ['a', { cars: [1, 2], byCar: new Map(), unresolved: [] }],
+      ['b', { cars: [], byCar: new Map(), unresolved: [] }],
+    ]);
+    expect(carsOfLines([line(undefined)], ['a', 'b'], [], picks)).to.deep.equal(new Map([['a', [1, 2]]]));
+  });
+
+  it(`should give no cars for lines that are no car's ${TestTypes.UNIT}`, () => {
+    expect(carsOfLines([line(undefined)], ['a'], [])).to.deep.equal(new Map());
   });
 });

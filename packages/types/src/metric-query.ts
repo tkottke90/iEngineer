@@ -1,4 +1,4 @@
-import type { ExploreQuery } from './explore.js';
+import type { ExploreFilter, ExploreQuery } from './explore.js';
 import type { MetricDefinition, MetricFilter } from './metrics.js';
 
 // A Data Explorer query and a saved metric, each to the other (Docs/Specs/metric-builder.md §2). A metric reads the
@@ -8,24 +8,27 @@ import type { MetricDefinition, MetricFilter } from './metrics.js';
 export const SAVED_SERIES_LIMIT = 60;
 
 /** What a query had that a metric leaves out. */
-export type DroppedPart = 'sessions' | 'carIdx' | 'driverId';
+export type DroppedPart = 'sessions' | 'cars' | 'driverId';
 
 export type QueryToDefinition =
   | { ok: true; definition: MetricDefinition; dropped: DroppedPart[] }
-  /** A grouped query is a table, a shape saved metrics do not have yet. */
-  | { ok: false; reason: 'grouped' };
+  /** A grouped query is a table, a shape saved metrics do not have yet; a metric's series is by lap or stint. */
+  | { ok: false; reason: 'grouped' | 'axis' };
 
 /** The filter without the car and driver an alias supplies. */
-function aliasFree(filter: MetricFilter): MetricFilter {
-  const { carIdx: _car, driverId: _driver, ...rest } = filter;
+function aliasFree(filter: MetricFilter | ExploreFilter): MetricFilter & ExploreFilter {
+  const { driverId: _driver, ...rest } = filter;
+  delete (rest as MetricFilter).carIdx;
+  delete (rest as ExploreFilter).cars;
   return rest;
 }
 
 export function queryToDefinition(query: ExploreQuery): QueryToDefinition {
   if (query.groupBy.length > 0) return { ok: false, reason: 'grouped' };
+  if (query.axis === 'lapInStint' || query.axis === 'lapDistance') return { ok: false, reason: 'axis' };
   const dropped: DroppedPart[] = [];
   if (query.sessions.length > 0) dropped.push('sessions');
-  if (query.filter.carIdx != null) dropped.push('carIdx');
+  if (query.filter.cars != null && query.filter.cars.length > 0) dropped.push('cars');
   if (query.filter.driverId != null) dropped.push('driverId');
 
   const definition: MetricDefinition = {

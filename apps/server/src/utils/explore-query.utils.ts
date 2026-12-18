@@ -1,5 +1,5 @@
 import type { ExploreDimension, ExploreLimits, ExploreQuery, ExploreShape, ExploreSource } from '@iracing-engineer/types';
-import { SOURCES } from './metrics-whitelist.utils.js';
+import { SOURCES, rollupTableOf } from './metrics-whitelist.utils.js';
 import { LAPS_TO_STINT_JOIN, aggregate, newParams, whereFor, type CarRestriction, type Params } from './metrics-query.utils.js';
 
 /** The sessions a query reads, the caller's cars in each, and which have rolled up their samples. */
@@ -7,6 +7,8 @@ export interface ExploreScope {
   sessions: readonly string[];
   cars: ReadonlyMap<string, CarRestriction>;
   rolledUp: ReadonlySet<string>;
+  /** The cars the query's picks name in each session, when it picks cars. */
+  picks?: ReadonlyMap<string, readonly number[]>;
 }
 
 export interface BuiltExplore {
@@ -26,6 +28,17 @@ export function dimensionsOf(query: ExploreQuery, sessionCount: number): Explore
   return sessionCount > 1 && !query.groupBy.includes('session') ? [...query.groupBy, 'session'] : [...query.groupBy];
 }
 
+/**
+ * Whether a series' points are single laps of one car, so each can say it was an in or out lap or invalid (Docs/Specs/
+ * live-session-charts.md §1): laps along the lap or the lap in the stint, a line per car, driver or stint (or one picked
+ * car), and no rolling window or running total that mixes laps.
+ */
+export function flagsApply(query: ExploreQuery): boolean {
+  if (query.source !== 'laps' || (query.axis !== 'lap' && query.axis !== 'lapInStint')) return false;
+  if (query.rolling || query.cumulative) return false;
+  return query.groupBy.some((d) => d === 'car' || d === 'driver' || d === 'stint') || query.filter.cars?.length === 1;
+}
+
 export function shapeOf(query: Pick<ExploreQuery, 'axis'>, dimensions: readonly ExploreDimension[]): ExploreShape {
   if (query.axis) return 'series';
   return dimensions.length > 0 ? 'rows' : 'value';
@@ -42,7 +55,7 @@ export function buildExploreQuery(query: ExploreQuery, scope: ExploreScope, limi
   const dims = dimensionsOf(query, scope.sessions.length);
   const shape = shapeOf(query, dims);
   const parts = isSampleSource(query.source);
-  const inner = innerSelect(query, scope, dims, parts, params);
+  const inner = innerSelect(query, scope, dims, parts, params, limits.maxPoints);
   const groups = dims.map((_, i) => `g${i}`);
   const dir = query.topK?.order === 'asc' ? 'ASC' : 'DESC';
   const pp = query.aggregation === 'percentile' ? params.param(query.p) : null;
@@ -79,6 +92,13 @@ export function buildExploreQuery(query: ExploreQuery, scope: ExploreScope, limi
   const g = groups.join(', ');
   const by = (a: string, b: string) => groups.map((c) => `${a}.${c} IS NOT DISTINCT FROM ${b}.${c}`).join(' AND ');
   const partition = groups.length ? `PARTITION BY ${g} ` : '';
+  // Lap distance: each point carries its bucket width in tenths (`xw`), for the result to turn x back into laps.
+  const scale = (at: string, agg = true) =>
+    query.axis === 'lapDistance' ? (agg ? `, max(${at}xw) AS xw` : ', xw') : '';
+  // Lap flags: whether any lap at the point was an in lap, an out lap or invalid.
+  const flags = flagsApply(query);
+  const flagCols = (agg: boolean) =>
+    flags ? (agg ? ', bool_or(fi) AS fi, bool_or(fo) AS fo, bool_or(fv) AS fv' : ', fi, fo, fv') : '';
   const ctes = [`base AS (${inner})`];
   if (groups.length) {
     ctes.push(`top AS (SELECT ${g}, ${agg()} AS total, count(*) OVER () AS groups
@@ -89,16 +109,16 @@ export function buildExploreQuery(query: ExploreQuery, scope: ExploreScope, limi
     const w = (col: string) => `w.${col}`;
     const keys = groups.map((c) => `k.${c}`);
     ctes.push(`pts AS (SELECT ${[...keys.map((k, i) => `${k} AS g${i}`), 'k.x AS x'].join(', ')},
-        ${agg(w)} AS y, ${samples(w)} AS samples
+        ${agg(w)} AS y, ${samples(w)} AS samples${scale('w.')}
         FROM (SELECT DISTINCT ${[...groups, 'x'].join(', ')} FROM base WHERE x IS NOT NULL) k
         JOIN base w ON ${[...(groups.length ? [by('w', 'k')] : []), `w.x BETWEEN k.x - ${n - 1} AND k.x`].join(' AND ')}
         GROUP BY ${[...keys, 'k.x'].join(', ')})`);
   } else {
-    ctes.push(`pts AS (SELECT ${[...groups, 'x'].join(', ')}, ${agg()} AS y, ${samples()} AS samples
+    ctes.push(`pts AS (SELECT ${[...groups, 'x'].join(', ')}, ${agg()} AS y, ${samples()} AS samples${scale('')}${flagCols(true)}
         FROM base WHERE x IS NOT NULL GROUP BY ${[...groups, 'x'].join(', ')})`);
   }
   const y = query.cumulative ? `sum(y) OVER (${partition}ORDER BY x)` : 'y';
-  ctes.push(`shaped AS (SELECT ${[...groups, 'x'].join(', ')}, ${y} AS y, samples FROM pts)`);
+  ctes.push(`shaped AS (SELECT ${[...groups, 'x'].join(', ')}, ${y} AS y, samples${scale('', false)}${flagCols(false)} FROM pts)`);
   ctes.push(`ranked AS (SELECT s.*, row_number() OVER (${partition}ORDER BY x) AS rn,
         count(*) OVER (${partition.trim()}) AS npoints FROM shaped s)`);
   const select = groups.length
@@ -152,10 +172,13 @@ function innerSelect(
   dims: readonly ExploreDimension[],
   parts: boolean,
   params: Params,
+  maxPoints: number,
 ): string {
   const spec = SOURCES[query.source];
   const field = spec.fields[query.field];
-  const stintJoin = query.source === 'laps' && (dims.includes('stint') || query.axis === 'stint');
+  const stintJoin =
+    query.source === 'laps' && (dims.includes('stint') || query.axis === 'stint' || query.axis === 'lapInStint');
+  const distance = query.axis === 'lapDistance';
   const classJoin = dims.includes('class');
 
   const branch = (rollupTable: string | null, sessions: readonly string[]): string => {
@@ -163,12 +186,12 @@ function innerSelect(
     const { where } = whereFor(
       query,
       {},
-      { kind: 'many', sessions, cars: scope.cars },
+      { kind: 'many', sessions, cars: scope.cars, picks: scope.picks },
       rollup ? query.field : null,
       params,
     );
     const cols = dims.map((d, i) => `${dimension(d, query.source)} AS g${i}`);
-    if (query.axis) cols.push(`${axisOf(query, rollup)} AS x`);
+    if (query.axis) cols.push(`${axisOf(query, rollup)} AS ${distance ? 'xb' : 'x'}`);
     if (!parts) cols.push(`${field.expr} AS v`);
     else if (rollup) {
       const f = `t.${query.field}`;
@@ -176,6 +199,9 @@ function innerSelect(
     } else {
       const v = field.expr;
       cols.push(`(${v})::float8 AS s, 1 AS n, ${v} AS lo, ${v} AS hi, (${v})::float8 AS m`);
+    }
+    if (flagsApply(query)) {
+      cols.push(`('in_lap' = ANY(t.exclusions)) AS fi, ('out_lap' = ANY(t.exclusions)) AS fo, (NOT t.valid_for_pace) AS fv`);
     }
     cols.push(`${rollup ? 't.first_ts' : spec.orderBy} AS o`);
     const joins = [
@@ -187,7 +213,7 @@ function innerSelect(
 
   let rows: string;
   if (parts && spec.rollup) {
-    const rollupTable = spec.rollup.table;
+    const rollupTable = rollupTableOf(query.source, query.field) ?? spec.rollup.table;
     const rolled = scope.sessions.filter((k) => scope.rolledUp.has(k));
     const raw = scope.sessions.filter((k) => !scope.rolledUp.has(k));
     const branches = [
@@ -199,7 +225,14 @@ function innerSelect(
     rows = branch(null, scope.sessions);
   }
   if (query.window.kind === 'lastN') {
-    return `SELECT * FROM (${rows}) u ORDER BY o DESC LIMIT ${Math.trunc(query.window.n)}`;
+    rows = `SELECT * FROM (${rows}) u ORDER BY o DESC LIMIT ${Math.trunc(query.window.n)}`;
+  }
+  if (distance) {
+    // Tenths of a lap (`xb`) widened to buckets of `xw` tenths so a line keeps at most maxPoints; x is the bucket's
+    // number, so rolling and cumulative step bucket by bucket, and the result turns it back into laps.
+    rows = `SELECT u.*, floor(u.xb::numeric / u.xw)::int AS x FROM (SELECT r.*,
+        GREATEST(1, CEIL((max(r.xb) OVER () - min(r.xb) OVER () + 1)::numeric / ${maxPoints}))::int AS xw
+        FROM (${rows}) r) u`;
   }
   return rows;
 }
@@ -221,6 +254,11 @@ function dimension(d: ExploreDimension, source: ExploreSource): string {
 
 function axisOf(query: ExploreQuery, rollup: boolean): string {
   if (query.axis === 'stint') return query.source === 'stints' ? 't.stint_no' : 'gs.stint_no';
-  // A stats row of an unknown lap is -1.
+  if (query.axis === 'lapInStint') return 't.lap - gs.start_lap';
+  // A stats row of an unknown lap or tenth is -1. A raw sample's tenth is the stats' `sub`
+  // (Docs/Specs/data-retention.md §3), so a session reads the same before and after its rollup.
+  if (query.axis === 'lapDistance') {
+    return rollup ? 'NULLIF(t.lap, -1) * 10 + NULLIF(t.sub, -1)' : 'NULLIF(t.lap, -1) * 10 + floor(t.lap_dist_pct * 10)::int';
+  }
   return rollup ? 'NULLIF(t.lap, -1)' : 't.lap';
 }

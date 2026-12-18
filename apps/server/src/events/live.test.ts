@@ -49,21 +49,21 @@ describe('live feed events', () => {
 
   describe('subscribe', () => {
     it(`should refuse an anonymous caller ${TestTypes.ORCHESTRATION}`, async () => {
-      expect(await send('explorer', 'subscribe', undefined)).to.deep.equal({
+      expect(await send('explore', 'subscribe', undefined)).to.deep.equal({
         type: 'system:error:unauthorized',
-        message: 'Sign in to see the explorer',
+        message: 'Sign in to see live results',
       });
       assert.notCalled(join);
     });
 
     it(`should join the socket to the feed ${TestTypes.ORCHESTRATION}`, async () => {
-      await send('explorer', 'subscribe', USER);
+      await send('explore', 'subscribe', USER);
 
-      assert.calledOnceWithExactly(join, USER, SOCKET, 'explorer');
+      assert.calledOnceWithExactly(join, USER, SOCKET, 'explore');
     });
 
     it(`should reply with the view's snapshot ${TestTypes.ORCHESTRATION}`, async () => {
-      expect(await send('explorer', 'subscribe', USER)).to.deep.equal({ details: { liveSessionKey: '77:0' } });
+      expect(await send('explore', 'subscribe', USER)).to.deep.equal({ details: { liveSessionKey: '77:0' } });
     });
 
     it(`should park a caller with no view, naming the feed ${TestTypes.ORCHESTRATION}`, async () => {

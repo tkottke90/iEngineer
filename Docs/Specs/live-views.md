@@ -85,7 +85,7 @@ A **view** is a session plus a car (`<carIdx>`) or no car (`field`).
 | `dashboard:<sessionKey>:<view>` | `DashboardDTO` for the view |
 | `race:<sessionKey>:<view>` | `RaceState` for the view |
 | `events:<sessionKey>:<view>` | race events for the view |
-| `explorer:<sessionKey>` | `explorer:changed`; the slices it points to are already access-checked |
+| `explore:<sessionKey>` | `explore:changed` (`contracts/explore-api.md`, Live results; it replaced `explorer:<sessionKey>`, `Docs/Specs/live-session-charts.md`); the results it points to are access-checked |
 
 `race` and `events` are per view, not per session: `race.hero` holds the player car's fuel and inputs, and `hero:*` events are about the player car.
 

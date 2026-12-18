@@ -150,8 +150,8 @@ Returns `{ visible: boolean, cars: Set<number> | 'all' }`.
 | Route | Rule |
 | --- | --- |
 | `GET /api/v1/metrics/sessions`; the explorer's session picker (`listSessions`) | only sessions with a `user_sessions` row for the caller (`EXISTS`); every session for admins. `live` / `liveSessionKey` is the live key only when the caller is a member, else `null`. |
-| `GET /api/v1/metrics/sessions/:key/targets`, `…/cars/:carIdx/drivers`, `/:id/evaluate?session=`, `/api/v1/explorer?session=`, `/api/v1/sessions/:key/events` | not visible → **404 `Session not found`**, the same as a missing session |
-| `/api/v1/explorer`, `/api/v1/metrics/:id/evaluate` without `session` | default to the live session if the caller is a member, else the newest visible session, else empty |
+| `GET /api/v1/metrics/sessions/:key/targets`, `…/cars/:carIdx/drivers`, `/:id/evaluate?session=`, `/api/v1/explore` (each of its sessions), `/api/v1/sessions/:key/events` | not visible → **404 `Session not found`**, the same as a missing session |
+| `/api/v1/explore` without `sessions`, `/api/v1/metrics/:id/evaluate` without `session` | default to the live session if the caller is a member, else the newest visible session, else empty |
 
 ### Car data
 

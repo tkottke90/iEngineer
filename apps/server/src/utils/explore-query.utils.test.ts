@@ -4,6 +4,7 @@ import { TestTypes } from '../../test/helpers/test-types.js';
 import { buildExploreQuery, type ExploreScope } from './explore-query.utils.js';
 
 const LIMITS: ExploreLimits = {
+  sampleRefetchMs: 10_000,
   maxSessions: 3,
   maxGroups: 2,
   maxLines: 20,
@@ -195,6 +196,41 @@ describe('buildExploreQuery', () => {
     it(`should draw stints along their own number ${TestTypes.UNIT}`, () => {
       expect(build({ source: 'stints', field: 'laps', axis: 'stint' }).text).to.include('SELECT t.stint_no AS x');
     });
+    it(`should draw laps along their lap in the stint through the stint join ${TestTypes.UNIT}`, () => {
+      const { text } = build({ axis: 'lapInStint', groupBy: ['stint'] });
+      expect(text).to.include('SELECT gs.stint_no AS g0, t.lap - gs.start_lap AS x, t.lap_time AS v');
+      expect(text).to.include('JOIN stints gs');
+    });
+
+    it(`should bucket raw samples by tenth of a lap and widen the buckets to the point limit ${TestTypes.UNIT}`, () => {
+      const b = build({ source: 'car_samples', field: 'position', aggregation: 'avg', axis: 'lapDistance', groupBy: ['car'] });
+      expect(b.text).to.include(
+        'base AS (SELECT u.*, floor(u.xb::numeric / u.xw)::int AS x FROM (SELECT r.*, ' +
+          'GREATEST(1, CEIL((max(r.xb) OVER () - min(r.xb) OVER () + 1)::numeric / 1000))::int AS xw FROM (' +
+          'SELECT t.car_idx AS g0, NULLIF(t.lap, -1) * 10 + floor(t.lap_dist_pct * 10)::int AS xb, (t.position)::float8 AS s, ',
+      );
+      expect(b.text).to.include(
+        'pts AS (SELECT g0, x, sum(s) / nullif(sum(n), 0) AS y, COALESCE(sum(n), 0) AS samples, max(xw) AS xw FROM base',
+      );
+      expect(b.text).to.include('shaped AS (SELECT g0, x, y AS y, samples, xw FROM pts)');
+    });
+
+    it(`should take a rolled-up session's tenth from its stats rows ${TestTypes.UNIT}`, () => {
+      const scope: ExploreScope = { ...one, rolledUp: new Set(['k1']) };
+      const { text } = build({ source: 'car_samples', field: 'position', aggregation: 'max', axis: 'lapDistance' }, scope);
+      expect(text).to.include('SELECT NULLIF(t.lap, -1) * 10 + NULLIF(t.sub, -1) AS xb, t.position_sum AS s');
+      expect(text).to.include('FROM car_sample_stats t');
+    });
+
+    it(`should carry the bucket width through a rolling window ${TestTypes.UNIT}`, () => {
+      expect(
+        build({ source: 'car_samples', field: 'gap_to_leader', aggregation: 'avg', axis: 'lapDistance', rolling: 3 }).text,
+      ).to.include('AS samples, max(w.xw) AS xw FROM (SELECT DISTINCT x FROM base WHERE x IS NOT NULL) k');
+    });
+
+    it(`should give no bucket width on the other axes ${TestTypes.UNIT}`, () => {
+      expect(build({ axis: 'lap' }).text).to.not.include('xw');
+    });
   });
 
   describe('scope', () => {
@@ -258,6 +294,105 @@ describe('buildExploreQuery', () => {
       expect(build({ source: 'car_samples', field: 'position', aggregation: 'count' }).text).to.include(
         'SELECT COALESCE(sum(n), 0) AS value, COALESCE(sum(n), 0) AS samples',
       );
+    });
+  });
+
+  describe('lap flags', () => {
+    const FLAGS = "('in_lap' = ANY(t.exclusions)) AS fi, ('out_lap' = ANY(t.exclusions)) AS fo, (NOT t.valid_for_pace) AS fv";
+
+    it(`should say which laps of a car's line were in, out or invalid ${TestTypes.UNIT}`, () => {
+      const { text } = build({ axis: 'lap', groupBy: ['car'] });
+      expect(text).to.include(`t.lap_time AS v, ${FLAGS}, t.completed_at AS o`);
+      expect(text).to.include('AS samples, bool_or(fi) AS fi, bool_or(fo) AS fo, bool_or(fv) AS fv FROM base');
+      expect(text).to.include('shaped AS (SELECT g0, x, y AS y, samples, fi, fo, fv FROM pts)');
+    });
+
+    it(`should flag a single picked car's laps along the lap in the stint ${TestTypes.UNIT}`, () => {
+      expect(build({ axis: 'lapInStint', groupBy: [], filter: { cars: ['player'] } }).text).to.include(FLAGS);
+    });
+
+    it(`should not flag points that mix laps ${TestTypes.UNIT}`, () => {
+      expect(build({ axis: 'lap' }).text).to.not.include('AS fi');
+      expect(build({ axis: 'lap', groupBy: ['car'], rolling: 3 }).text).to.not.include('AS fi');
+      expect(build({ axis: 'stint', groupBy: ['car'] }).text).to.not.include('AS fi');
+    });
+  });
+
+  describe('car picks', () => {
+    it(`should keep each session to the cars its picks named ${TestTypes.UNIT}`, () => {
+      const scope: ExploreScope = { ...two, picks: new Map([['k1', [3, 1]], ['k2', [5]]]) };
+      const b = build({ sessions: ['k1', 'k2'] }, scope);
+      expect(b.text).to.include(
+        'AND ((t.session_key = $2 AND t.car_idx = ANY($3::int[])) OR (t.session_key = $4 AND t.car_idx = ANY($5::int[])))',
+      );
+      expect(b.values).to.deep.equal([['k1', 'k2'], 'k1', [3, 1], 'k2', [5]]);
+    });
+
+    it(`should read no car of a session whose picks named none ${TestTypes.UNIT}`, () => {
+      const b = build({}, { ...one, picks: new Map() });
+      expect(b.values).to.deep.equal([['k1'], 'k1', []]);
+    });
+
+    it(`should not restrict the cars when the query picks none ${TestTypes.UNIT}`, () => {
+      expect(build({}).text).to.not.include('t.car_idx = ANY');
+    });
+  });
+
+  describe('gap fields', () => {
+    const neighbour = (diff: string, cond: string, cls = '') =>
+      `(SELECT CASE WHEN ${diff} IS NULL THEN NULL ELSE GREATEST(0, ${diff}) END FROM car_samples a ` +
+      `WHERE a.session_key = t.session_key AND a.ts = t.ts AND ${cond}${cls} ORDER BY a.car_idx DESC LIMIT 1)`;
+    const classOf = (x: string) =>
+      `COALESCE((SELECT c.car_class_id FROM session_cars c WHERE c.session_key = ${x}.session_key AND c.car_idx = ${x}.car_idx), -1)`;
+
+    it(`should take the gap ahead from the car one position ahead at the same tick ${TestTypes.UNIT}`, () => {
+      const g = neighbour('t.gap_to_leader - a.gap_to_leader', 't.position > 1 AND a.position = t.position - 1');
+      const { text } = build({ source: 'car_samples', field: 'gap_ahead', aggregation: 'avg' });
+      expect(text).to.equal(
+        'SELECT sum(s) / nullif(sum(n), 0) AS value, COALESCE(sum(n), 0) AS samples FROM (' +
+          `SELECT (${g})::float8 AS s, 1 AS n, ${g} AS lo, ${g} AS hi, (${g})::float8 AS m, ` +
+          `t.ts AS o FROM car_samples t WHERE t.session_key = ANY($1::text[]) AND (${g}) IS NOT NULL) w`,
+      );
+    });
+
+    it(`should take the gap behind as the car behind's gap minus the car's own ${TestTypes.UNIT}`, () => {
+      const g = neighbour('a.gap_to_leader - t.gap_to_leader', 't.position > 0 AND a.position = t.position + 1');
+      expect(build({ source: 'car_samples', field: 'gap_behind', aggregation: 'max' }).text).to.include(`${g} AS hi`);
+    });
+
+    it(`should find a class neighbour by class position within the same class ${TestTypes.UNIT}`, () => {
+      const ahead = neighbour(
+        't.gap_to_leader - a.gap_to_leader',
+        't.class_position > 1 AND a.class_position = t.class_position - 1',
+        ` AND ${classOf('a')} = ${classOf('t')}`,
+      );
+      const behind = neighbour(
+        'a.gap_to_leader - t.gap_to_leader',
+        't.class_position > 0 AND a.class_position = t.class_position + 1',
+        ` AND ${classOf('a')} = ${classOf('t')}`,
+      );
+      expect(build({ source: 'car_samples', field: 'class_gap_ahead', aggregation: 'min' }).text).to.include(`${ahead} AS lo`);
+      expect(build({ source: 'car_samples', field: 'class_gap_behind', aggregation: 'min' }).text).to.include(`${behind} AS lo`);
+    });
+
+    it(`should read a rolled-up session's gaps from its stored points shaped as stats ${TestTypes.UNIT}`, () => {
+      const scope: ExploreScope = { ...one, rolledUp: new Set(['k1']) };
+      const { text } = build({ source: 'car_samples', field: 'gap_ahead', aggregation: 'avg', axis: 'lap' }, scope);
+      expect(text).to.include(
+        'SELECT NULLIF(t.lap, -1) AS x, t.gap_ahead_sum AS s, t.gap_ahead_n AS n, t.gap_ahead_min AS lo, ' +
+          't.gap_ahead_max AS hi, t.gap_ahead_sum / nullif(t.gap_ahead_n, 0) AS m, t.first_ts AS o FROM ' +
+          '(SELECT b.session_key, b.car_idx, NULL::text AS driver_id, floor(b.x)::int AS lap, ' +
+          'floor(b.x * 10)::int % 10 AS sub, NULL::timestamptz AS first_ts, b.gap_ahead::float8 AS gap_ahead_sum, ' +
+          '(b.gap_ahead IS NOT NULL)::int AS gap_ahead_n, b.gap_ahead AS gap_ahead_min, b.gap_ahead AS gap_ahead_max ' +
+          'FROM car_sample_buckets b) t WHERE t.session_key = ANY($1::text[]) AND t.gap_ahead_n > 0',
+      );
+    });
+
+    it(`should keep reading a stats field of a rolled-up session from the stats table ${TestTypes.UNIT}`, () => {
+      const scope: ExploreScope = { ...one, rolledUp: new Set(['k1']) };
+      const { text } = build({ source: 'car_samples', field: 'gap_to_leader', aggregation: 'avg' }, scope);
+      expect(text).to.include('FROM car_sample_stats t');
+      expect(text).to.not.include('car_sample_buckets');
     });
   });
 

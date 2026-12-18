@@ -3803,6 +3803,14 @@
               "indexes": [
                 {
                   "columns": [
+                    "session_key",
+                    "ts"
+                  ],
+                  "name": "car_samples_session_ts_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
                     "ts"
                   ],
                   "name": "car_samples_ts_brin",
@@ -5851,7 +5859,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "e4dc7eeb596637a32f8cda646818c0f513d5edf750352c69b0ebe86f8118656f"
+    "storageHash": "e4ceda377b6965a03204660c12cadef4b4db7183b9e4fe0f25cd45561294758d"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

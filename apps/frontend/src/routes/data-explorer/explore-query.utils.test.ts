@@ -5,13 +5,21 @@ import {
   DEFAULT_QUERY,
   EXAMPLES,
   aggregateLabel,
+  axisName,
   decodeQuery,
+  EXAMPLE_GROUPS,
+  flagsApply,
+  layersLabel,
+  markersApply,
+  parseFlags,
+  pickName,
   encodeQuery,
   exampleQuery,
   filterChips,
   groupsOf,
   parseView,
   prune,
+  saveRefusal,
   sessionName,
   sessionNames,
   sessionsLabel,
@@ -106,7 +114,7 @@ describe('prune', () => {
 
   it('drops the filters, groups and axis the new source lacks', () => {
     const next = prune(
-      q({ source: 'telemetry_samples', field: 'speed', filter: { carIdx: 3, driverId: 'a' }, groupBy: ['car'], axis: 'stint' }),
+      q({ source: 'telemetry_samples', field: 'speed', filter: { cars: [3], driverId: 'a' }, groupBy: ['car'], axis: 'stint' }),
       CATALOGUE,
     );
     expect(next.filter).toEqual({ driverId: 'a' });
@@ -180,11 +188,11 @@ describe('labels', () => {
   });
 
   it('names a chip per filter and the window', () => {
-    expect(filterChips(q({ filter: { validForPace: true, validForFuel: false, carIdx: 3 }, window: { kind: 'lastN', n: 5 } })))
+    expect(filterChips(q({ filter: { validForPace: true, validForFuel: false, cars: ['player', 3] }, window: { kind: 'lastN', n: 5 } })))
       .toEqual([
         { key: 'validForPace', label: 'valid for pace' },
         { key: 'validForFuel', label: 'not valid for fuel' },
-        { key: 'carIdx', label: 'car 3' },
+        { key: 'cars', label: 'cars: you, car 3' },
         { key: 'window', label: 'last 5' },
       ]);
   });
@@ -204,5 +212,96 @@ describe('labels', () => {
     expect(unitOf('lap_time')).toBe('s');
     expect(unitOf('fuel_used')).toBe('L');
     expect(unitOf('position')).toBe('');
+  });
+});
+
+describe('saveRefusal', () => {
+  it('lets a query along the lap axis be saved', () => {
+    expect(saveRefusal(q({ axis: 'lap' }))).toBeNull();
+  });
+
+  it('refuses a grouped query', () => {
+    expect(saveRefusal(q({ groupBy: ['driver'] }))).toBe("Grouped queries can't be saved yet");
+  });
+
+  it('refuses the axes a metric does not have', () => {
+    expect(saveRefusal(q({ axis: 'lapInStint' }))).toBe("This axis can't be used in a metric yet");
+    expect(saveRefusal(q({ axis: 'lapDistance' }))).toBe("This axis can't be used in a metric yet");
+  });
+});
+
+describe('axisName', () => {
+  it('names the new axes in words', () => {
+    expect(axisName('lapInStint')).toBe('lap in stint');
+    expect(axisName('lapDistance')).toBe('lap distance');
+  });
+});
+
+describe('live charts', () => {
+  it('keeps markers and a reference the query allows through prune', () => {
+    const next = prune(
+      q({ axis: 'lap', groupBy: ['car'], markers: ['pits'], reference: { aggregation: 'avg' } }),
+      CATALOGUE,
+    );
+    expect(next.markers).toEqual(['pits']);
+    expect(next.reference).toEqual({ aggregation: 'avg' });
+  });
+
+  it('drops markers without car lines and a reference without an axis', () => {
+    const next = prune(q({ markers: ['pits'], reference: { aggregation: 'avg' } }), CATALOGUE);
+    expect(next.markers).toBeUndefined();
+    expect(next.reference).toBeUndefined();
+  });
+
+  it('keeps only the relative picks over several sessions', () => {
+    expect(prune(q({ sessions: ['a', 'b'], filter: { cars: ['player', 7] } }), CATALOGUE).filter.cars).toEqual(['player']);
+    expect(prune(q({ sessions: ['a', 'b'], filter: { cars: [7] } }), CATALOGUE).filter.cars).toBeUndefined();
+  });
+
+  it('puts markers on car lines along the lap or the lap distance only', () => {
+    expect(markersApply(q({ axis: 'lap', groupBy: ['car'] }))).toBe(true);
+    expect(markersApply(q({ axis: 'lapDistance', filter: { cars: ['player'] } }))).toBe(true);
+    expect(markersApply(q({ axis: 'lapInStint', groupBy: ['car'] }))).toBe(false);
+    expect(markersApply(q({ axis: 'lap', groupBy: ['driver'] }))).toBe(false);
+  });
+
+  it('flags single laps of one car, never mixed ones', () => {
+    expect(flagsApply(q({ axis: 'lap', groupBy: ['car'] }))).toBe(true);
+    expect(flagsApply(q({ axis: 'lapInStint', filter: { cars: ['player'] } }))).toBe(true);
+    expect(flagsApply(q({ axis: 'lap', groupBy: ['car'], rolling: 3 }))).toBe(false);
+    expect(flagsApply(q({ axis: 'lap' }))).toBe(false);
+  });
+
+  it('reads hollow flags from the URL, and hides them otherwise', () => {
+    expect(parseFlags('hollow')).toBe('hollow');
+    expect(parseFlags(undefined)).toBe('hide');
+    expect(parseFlags('x')).toBe('hide');
+  });
+
+  it('names a pick, a car by its number when known', () => {
+    expect(pickName('player')).toBe('you');
+    expect(pickName('classLeader')).toBe('class leader');
+    expect(pickName(3, () => '23')).toBe('#23');
+    expect(pickName(3, () => null)).toBe('car 3');
+  });
+
+  it('labels the cars chip with car numbers', () => {
+    expect(filterChips(q({ filter: { cars: ['ahead', 3] } }), () => '23')).toEqual([{ key: 'cars', label: 'cars: ahead, #23' }]);
+  });
+
+  it('labels the layers chip', () => {
+    expect(layersLabel(q({ markers: ['pits'], reference: { aggregation: 'avg' } }))).toBe('pits · avg line');
+    expect(layersLabel(q({}))).toBe('none');
+  });
+
+  it('groups the examples, the hub charts under Live race', () => {
+    expect(EXAMPLE_GROUPS.map((g) => g.label)).toEqual(['Comparisons', 'Live race']);
+    expect(EXAMPLE_GROUPS[1].examples.map((x) => x.name)).toEqual([
+      'Gap to the car ahead',
+      'Position battle',
+      'Stints compared',
+      "Who's fading",
+      'Driver pace',
+    ]);
   });
 });

@@ -52,10 +52,12 @@ A series definition gives one point per lap or per stint instead of one value.
 | `laps`              | `lap_time`, `fuel_used`                             | `carClass`, `carIdx`, `driverId`, `stint`, `validForPace`, `validForFuel` |
 | `stints`            | `laps`, `duration` (an open stint counts up to now) | `carClass`, `carIdx`, `driverId`                                          |
 | `pit_stops`         | `duration_s`, `fuel_added`                          | `carClass`, `carIdx`, `driverId`                                          |
-| `car_samples`       | `position`, `class_position`, `gap_to_leader`       | `carClass`, `carIdx`, `driverId`                                          |
+| `car_samples`       | `position`, `class_position`, `gap_to_leader`, `gap_ahead`, `gap_behind`, `class_gap_ahead`, `class_gap_behind` | `carClass`, `carIdx`, `driverId` |
 | `telemetry_samples` | `speed`, `throttle`, `brake`, `fuel_level`          | `driverId`                                                                |
 
 `sum` and `stddev` (the sample standard deviation, `stddev_samp`) do not apply to positions, speeds, throttle, brake or fuel level. `stddev` of one value is no data.
+
+**The gap fields** (`Docs/Specs/live-session-charts.md` §1) are field data. Within one sampling tick (all cars share its `ts`), `gap_ahead` is the car's `gap_to_leader` minus that of the car one `position` ahead, and `gap_behind` the car behind's minus the car's own; `class_gap_ahead` and `class_gap_behind` do the same by `class_position` among cars of the same class (`session_cars.car_class_id`; no class is a class of its own). A negative difference is 0; a missing gap or neighbour is null; when two cars share a place the higher `car_idx` is the neighbour. A rolled-up session has no per-tenth stats for them and reads the stored 0.1-lap points (`car_sample_buckets`, each the mean of the raw gaps in its bucket): `avg` at 0.1-lap width on the explorer's lap-distance axis is exact; anything else (`min` or `max` there, wider buckets, the lap axis, a value) aggregates those means. A stored point has no driver, so a driver filter or group finds no rolled-up gap.
 
 ## Targets and semantics
 

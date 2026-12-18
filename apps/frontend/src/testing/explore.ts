@@ -14,21 +14,32 @@ export const CATALOGUE: ExploreCatalogue = {
         { name: 'lap_time', aggregations: [...ALL, 'first', 'last'], carData: false },
         { name: 'fuel_used', aggregations: [...ALL, 'first', 'last'], carData: true },
       ],
-      filters: ['carClass', 'carIdx', 'driverId', 'stint', 'validForPace', 'validForFuel'],
+      filters: ['carClass', 'cars', 'driverId', 'stint', 'validForPace', 'validForFuel'],
       dimensions: ['driver', 'car', 'class', 'stint', 'session'],
-      axes: ['lap', 'stint'],
+      axes: ['lap', 'stint', 'lapInStint'],
       stintWindow: true,
+    },
+    {
+      name: 'car_samples',
+      fields: [
+        { name: 'position', aggregations: [...NO_SUM], carData: false },
+        { name: 'gap_ahead', aggregations: [...NO_SUM], carData: false },
+      ],
+      filters: ['carClass', 'cars', 'driverId'],
+      dimensions: ['driver', 'car', 'class', 'session'],
+      axes: ['lap', 'lapDistance'],
+      stintWindow: false,
     },
     {
       name: 'telemetry_samples',
       fields: [{ name: 'speed', aggregations: [...NO_SUM], carData: true }],
       filters: ['driverId'],
       dimensions: ['driver', 'session'],
-      axes: ['lap'],
+      axes: ['lap', 'lapDistance'],
       stintWindow: false,
     },
   ],
-  limits: { maxSessions: 3, maxGroups: 2, maxLines: 20, defaultLines: 10, maxRows: 200, maxPoints: 1000 },
+  limits: { maxSessions: 3, maxGroups: 2, maxLines: 20, defaultLines: 10, maxRows: 200, maxPoints: 1000, sampleRefetchMs: 10000 },
 };
 
 export const SESSIONS: SessionSummary[] = [

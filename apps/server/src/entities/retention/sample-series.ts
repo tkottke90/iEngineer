@@ -1,30 +1,18 @@
-// Ported from apps/hub-server/src/explorer/build.ts (Docs/Specs/server-explorer-feed.md).
 import type { Pool } from 'pg';
-import type {
-  ExplorerCarSeries,
-  ExplorerPoint,
-  ExplorerSnapshot,
-} from '@iracing-engineer/types';
-import { listSessionTargets } from '../metrics/queries.js';
+import type { ExplorerCarSeries, ExplorerPoint } from '@iracing-engineer/types';
 import {
-  readCarClasses,
-  readLaps,
-  readOccupancy,
-  readPitStops,
-  readRolledUp,
-  readSampleRange,
-  readSamples,
-  readSeries,
-  readStints,
-} from './queries.js';
-import {
-  assignStints,
   bucketKey,
   bucketPoints,
   computeIntervals,
   fractionalX,
   type RawSample,
 } from '../../utils/explorer-series.utils.js';
+
+// A session's car samples folded into each car's 0.1-lap points, with the gaps to its neighbours: what the rollup
+// stores in car_sample_buckets (Docs/Specs/data-retention.md §1). Moved from the session explorer, which drew these
+// points, when it was removed (Docs/Specs/live-session-charts.md §6).
+
+const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 
 /** Cache resolution of a car's series, in laps. */
 export const CACHE_BUCKET_LAPS = 0.1;
@@ -132,8 +120,7 @@ export function seriesOf(state: SampleState): ExplorerCarSeries[] {
 /**
  * Fold a session's raw car samples into `state`: new samples only, in time chunks that fit the statement timeout. A
  * live session leaves its newest tick unread, because the batch holding it may still be landing; a finished one reads
- * everything. Returns how many rows were read. Shared with the sample rollup (Docs/Specs/data-retention.md §2), so a
- * rolled-up session's points are the ones this builds.
+ * everything. Returns how many rows were read. The rollup's points are the ones this builds.
  */
 export async function foldSessionSamples(
   pool: Pool,
@@ -158,48 +145,58 @@ export async function foldSessionSamples(
   return read;
 }
 
-/**
- * Read the session and bring `state` up to date: new samples only (chunked), and
- * the small tables whole. A live session leaves its newest tick unread, because
- * the batch holding it may still be landing; a finished one reads everything. A
- * finished session whose samples have rolled up reads its stored points instead
- * (Docs/Specs/data-retention.md §3): the same points this would build.
- */
-export async function buildSnapshot(
+export async function readCarClasses(
   pool: Pool,
   sessionKey: string,
-  live: boolean,
-  state: SampleState,
-): Promise<ExplorerSnapshot> {
-  const [targets, stints, occupancy, pitStops, rawLaps, carClasses, rolledUp] = await Promise.all([
-    listSessionTargets(pool, sessionKey),
-    readStints(pool, sessionKey),
-    readOccupancy(pool, sessionKey),
-    readPitStops(pool, sessionKey),
-    readLaps(pool, sessionKey),
-    readCarClasses(pool, sessionKey),
-    live ? false : readRolledUp(pool, sessionKey),
-  ]);
+): Promise<Map<number, number | null>> {
+  const { rows } = await pool.query(
+    `SELECT car_idx, car_class_id FROM session_cars WHERE session_key = $1`,
+    [sessionKey],
+  );
+  return new Map(rows.map((r) => [r.car_idx as number, num(r.car_class_id)]));
+}
 
-  let series: ExplorerCarSeries[];
-  if (rolledUp) {
-    series = await readSeries(pool, sessionKey);
-  } else {
-    await foldSessionSamples(pool, sessionKey, live, state, carClasses);
-    series = seriesOf(state);
-  }
+export interface SampleRange {
+  min: number;
+  max: number;
+}
 
-  return {
-    sessionKey,
-    live,
-    stale: false,
-    builtAt: new Date().toISOString(),
-    cars: targets.cars,
-    drivers: targets.drivers,
-    stints,
-    occupancy,
-    pitStops,
-    laps: assignStints(rawLaps, stints),
-    series,
-  };
+/** First and last sample time of a session, as epoch ms; null when it has none. */
+export async function readSampleRange(pool: Pool, sessionKey: string): Promise<SampleRange | null> {
+  const { rows } = await pool.query(
+    `SELECT min(ts) AS lo, max(ts) AS hi FROM car_samples WHERE session_key = $1`,
+    [sessionKey],
+  );
+  const r = rows[0];
+  return r?.lo ? { min: r.lo.getTime(), max: r.hi.getTime() } : null;
+}
+
+/**
+ * Samples with `after < ts <= upTo` (epoch ms), ordered by tick. The caller
+ * chunks the time range so each read fits the pool's statement timeout.
+ */
+export async function readSamples(
+  pool: Pool,
+  sessionKey: string,
+  after: number,
+  upTo: number,
+  carClasses: Map<number, number | null>,
+): Promise<RawSample[]> {
+  const { rows } = await pool.query(
+    `SELECT ts, car_idx, lap, lap_dist_pct, position, class_position, gap_to_leader
+       FROM car_samples
+      WHERE session_key = $1 AND ts > $2 AND ts <= $3
+      ORDER BY ts, car_idx`,
+    [sessionKey, new Date(after), new Date(upTo)],
+  );
+  return rows.map((r) => ({
+    ts: r.ts.getTime(),
+    carIdx: r.car_idx,
+    lap: num(r.lap),
+    lapDistPct: num(r.lap_dist_pct),
+    position: num(r.position),
+    classPosition: num(r.class_position),
+    gapToLeader: num(r.gap_to_leader),
+    carClassId: carClasses.get(r.car_idx) ?? null,
+  }));
 }

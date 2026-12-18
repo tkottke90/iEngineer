@@ -1,7 +1,7 @@
 import { Router, type Request, type RequestHandler } from 'express';
 import { MetricError, type MetricTarget } from '../types/metrics.js';
 import type { MetricInput } from '../entities/metrics/store.js';
-import { carList, requireSession, viewerOf, type Viewer } from '../entities/session-access.js';
+import { callerCar, carList, requireSession, viewerOf, type Viewer } from '../entities/session-access.js';
 
 /** Sessions listed when `?limit=` is absent or not a number, as in the hub. */
 const DEFAULT_SESSION_LIMIT = 30;
@@ -33,18 +33,6 @@ function body(req: Request): MetricInput {
 
 /** The caller's id: metrics are the built-ins and their own (Docs/Specs/metric-builder.md §1). */
 const callerId = (req: Request): number => (req.user as Viewer).id;
-
-/**
- * The caller's car in a session: the one they are bound to, else the one their live membership shows; null when they
- * have none there.
- */
-async function callerCar(req: Request, sessionKey: string): Promise<number | null> {
-  const user = req.user as Viewer;
-  const bound = await req.app.dao.userSessions.carsFor(user.id, sessionKey).catch(() => null);
-  if (bound && bound.length > 0) return bound[0];
-  const live = await req.app.sessionMembership.liveViewOf(user.id).catch(() => null);
-  return live?.sessionKey === sessionKey ? live.carIdx : null;
-}
 
 /**
  * `/api/v1/metrics` (Docs/Specs/contracts/metrics-api.md), signed-in users only. Nothing here touches the live path:

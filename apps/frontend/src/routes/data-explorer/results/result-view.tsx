@@ -5,13 +5,14 @@ import { LinesView } from './lines-view';
 import { ResultFooter } from './result-footer';
 import { StatView } from './stat-view';
 import { TableView } from './table-view';
+import type { FlagsMode } from '../explore-query.utils';
 
 const isEmpty = (result: ExploreResult) =>
   (result.shape === 'rows' && result.rows.length === 0) ||
   (result.shape === 'series' && result.series.every((s) => s.points.every((p) => p.y === null)));
 
 /** The last result in the chosen view, with what was cut underneath. */
-export function ResultView({ model }: { model: ExploreModel }) {
+export function ResultView({ model, flags = 'hide' }: { model: ExploreModel; flags?: FlagsMode }) {
   const result = model.result.value;
   const ran = model.ran.value;
   if (!result || !ran) return null;
@@ -28,7 +29,7 @@ export function ResultView({ model }: { model: ExploreModel }) {
       ) : (
         <TableView result={result} field={ran.field} />
       );
-  } else body = <LinesView result={result} field={ran.field} axis={ran.axis ?? 'lap'} />;
+  } else body = <LinesView result={result} field={ran.field} axis={ran.axis ?? 'lap'} flags={flags} />;
 
   return (
     <section aria-label="Result" class="flex flex-col gap-3">

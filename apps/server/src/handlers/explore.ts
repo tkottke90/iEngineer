@@ -1,8 +1,30 @@
-import { Router, type RequestHandler } from 'express';
+import { Router, type Request, type RequestHandler } from 'express';
+import type { CarPick } from '@iracing-engineer/types';
 import { MetricError } from '../types/metrics.js';
 import { validateExploreQuery } from '../utils/explore-validate.utils.js';
-import { carList, requireSession, viewerOf, type Viewer } from '../entities/session-access.js';
+import { callerCar, carList, requireSession, viewerOf, type Viewer } from '../entities/session-access.js';
+import { resolvePicks, standingsOf, type ResolvedPicks } from '../entities/explore/picks.js';
+import type { StandingRow } from '../entities/overlays/metrics/aliases.js';
 import type { CarRestriction } from '../utils/metrics-query.utils.js';
+
+/** A session's standings: live from memory, else at its end. */
+async function standingsFor(req: Request, sessionKey: string): Promise<StandingRow[]> {
+  const live = req.app.sessions.get(sessionKey);
+  if (live) return standingsOf(Object.values(live.race.getSnapshot().field));
+  return req.app.explore.finishedStandings(sessionKey);
+}
+
+/** The query's car picks in each session (Docs/Specs/live-session-charts.md §1), relative to the caller's car there. */
+async function picksOf(req: Request, cars: readonly CarPick[], sessions: readonly string[]): Promise<Map<string, ResolvedPicks>> {
+  const relative = cars.some((p) => typeof p === 'string');
+  const picks = new Map<string, ResolvedPicks>();
+  for (const key of sessions) {
+    const player = relative ? await callerCar(req, key) : null;
+    const standings = relative ? await standingsFor(req, key) : [];
+    picks.set(key, resolvePicks(cars, key, player, standings));
+  }
+  return picks;
+}
 
 export interface ExploreRouterDeps {
   requireUser: RequestHandler;
@@ -39,7 +61,8 @@ export function createExploreRouter({ requireUser }: ExploreRouterDeps): Router 
       const { cars } = await requireSession(req, key);
       access.set(key, carList(cars));
     }
-    res.json(await req.app.explore.run(user.id, query, access));
+    const picks = query.filter.cars ? await picksOf(req, query.filter.cars, query.sessions) : undefined;
+    res.json(await req.app.explore.run(user.id, query, access, picks));
   });
 
   return router;

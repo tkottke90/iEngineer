@@ -46,6 +46,11 @@ export interface QueueOptions {
   maxSamples?: number;
   batchSize?: number;
   flushMs?: number;
+  /**
+   * After a batch is committed, never after one is dropped or put back: its rows are in PostgreSQL now. A throw is
+   * swallowed, so a listener cannot turn a written batch into a retry.
+   */
+  onWritten?: (batch: readonly PersistRecord[]) => void;
 }
 
 /** A data error drops the batch; a schema that is not migrated yet leaves the records fine, so the batch is retried. */
@@ -76,6 +81,7 @@ export class PersistenceQueue {
       maxSamples: opts.maxSamples ?? 10_000,
       batchSize: opts.batchSize ?? 500,
       flushMs: opts.flushMs ?? 1_000,
+      onWritten: opts.onWritten ?? (() => {}),
     };
   }
 
@@ -150,6 +156,11 @@ export class PersistenceQueue {
       this.written += batch.length;
       this.healthy = true;
       this.lastFlushAt = Date.now();
+      try {
+        this.opts.onWritten(batch);
+      } catch {
+        // The batch is written; a listener's failure is its own.
+      }
       return 'written';
     } catch (err) {
       this.healthy = false;
