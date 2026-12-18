@@ -8,9 +8,10 @@ The Data Explorer feature allows users to view the raw data out of iRacing and b
 | 2 | [x] | Data Retention - Convert live telemetry data into aggregated data for data explorer | `Docs/Specs/data-retention.md` | 2026-12-17 |
 | 3 | [x] | Data Explorer View (first spec: engine and page; live mode, a text notation, time axes and more sources still open) | `Docs/Specs/data-explorer-view.md` | 2026-12-17 |
 | 4 | [x] | Data Explorer - Metric Builder (first spec: ownership, saving from the explorer, per-owner evaluation in memory; values in Redis, the table shape and text sharing still open) | `Docs/Specs/metric-builder.md` | 2026-12-17 |
-| 5 | [ ] | Data Explorer - Live Session Charts (the hub's session explorer, which the frontend lacks) | | |
+| 5 | [ ] | Data Explorer - Live Session Charts (the hub's session explorer, which the frontend lacks) | `Docs/Specs/live-session-charts.md` | |
 | 6 | [ ] | Data Explorer - Metric Values Across the Field (the hub's `/metrics` page: any session, any car or driver) | | |
 | 7 | [ ] | Data Explorer - Data Reference (the hub's `/docs` pages) | | |
+| 8 | [ ] | Race Control - Insights Drawer (live Data Explorer charts beside the Spotter view) | | |
 
 ## Data Explorer - View
 
@@ -245,7 +246,23 @@ Triggers are merged, at most every 2 s per metric, as in the explorer's live ref
 - it has no markers or reference lines, which no spec lists yet;
 - it can't put stints on one axis from lap 1.
 
-**To decide:** port the hub page as a fixed view inside the Data Explorer (an Explore | Live | Metrics tab), or grow the query explorer until it covers these, and retire the snapshot backend.
+**Decided (2026-12-18): build it on the Data Explorer.** Each hub chart becomes a ready-made query, not a separate page. The query model gains what the charts need:
+- live mode and the lap-distance axis (already later View specs);
+- a lap-in-stint axis (each stint a line from lap 1);
+- `gap_ahead` and `gap_behind` on `car_samples`, overall or within the class;
+- layers: a second query drawn on the same chart, as reference lines (a value per group) or markers (pit stops, stints, driver changes);
+- lap flags on points, so in, out and invalid laps can be drawn hollow instead of filtered out.
+
+Live results are cached and pushed to the session's room, never evaluated per viewer; the snapshot backend may stay as a fast path for the series it already covers.
+
+### Race Control - Insights Drawer
+
+**The idea:** the spotter gets the live charts without leaving Race Control, in a drawer beside the Spotter view, as the camera drawer is (`routes/race-control/camera-drawer.tsx`, `Docs/Specs/race-control-camera-drawer.md`).
+- **Not immediate information.** The Spotter view stays the place for what matters this second (battles, events, the track). The drawer holds the trends behind it: is the gap closing, is a rival fading, how this stint compares.
+- **Built on Live Session Charts.** The drawer runs the same live Data Explorer queries, so it depends on priority 5.
+- **The camera drawer's pattern:** a non-modal `<dialog>` on the right (90% wide on a phone, 50% from `md`), so the page beside it stays live; Escape and a close button shut it.
+
+**To decide:** which queries the drawer offers (fixed presets, the user's saved metrics or queries, or both); whether it and the camera drawer can be open together; whether it also appears in the Driver view.
 
 ### Data Explorer - Metric Values Across the Field
 
