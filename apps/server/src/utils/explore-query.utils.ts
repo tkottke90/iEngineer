@@ -1,5 +1,5 @@
 import type { ExploreDimension, ExploreLimits, ExploreQuery, ExploreShape, ExploreSource } from '@iracing-engineer/types';
-import { SOURCES } from './metrics-whitelist.utils.js';
+import { SOURCES, rollupTableOf } from './metrics-whitelist.utils.js';
 import { LAPS_TO_STINT_JOIN, aggregate, newParams, whereFor, type CarRestriction, type Params } from './metrics-query.utils.js';
 
 /** The sessions a query reads, the caller's cars in each, and which have rolled up their samples. */
@@ -187,7 +187,7 @@ function innerSelect(
 
   let rows: string;
   if (parts && spec.rollup) {
-    const rollupTable = spec.rollup.table;
+    const rollupTable = rollupTableOf(query.source, query.field) ?? spec.rollup.table;
     const rolled = scope.sessions.filter((k) => scope.rolledUp.has(k));
     const raw = scope.sessions.filter((k) => !scope.rolledUp.has(k));
     const branches = [

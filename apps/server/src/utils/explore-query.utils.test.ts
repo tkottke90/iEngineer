@@ -261,6 +261,64 @@ describe('buildExploreQuery', () => {
     });
   });
 
+  describe('gap fields', () => {
+    const neighbour = (diff: string, cond: string, cls = '') =>
+      `(SELECT CASE WHEN ${diff} IS NULL THEN NULL ELSE GREATEST(0, ${diff}) END FROM car_samples a ` +
+      `WHERE a.session_key = t.session_key AND a.ts = t.ts AND ${cond}${cls} ORDER BY a.car_idx DESC LIMIT 1)`;
+    const classOf = (x: string) =>
+      `COALESCE((SELECT c.car_class_id FROM session_cars c WHERE c.session_key = ${x}.session_key AND c.car_idx = ${x}.car_idx), -1)`;
+
+    it(`should take the gap ahead from the car one position ahead at the same tick ${TestTypes.UNIT}`, () => {
+      const g = neighbour('t.gap_to_leader - a.gap_to_leader', 't.position > 1 AND a.position = t.position - 1');
+      const { text } = build({ source: 'car_samples', field: 'gap_ahead', aggregation: 'avg' });
+      expect(text).to.equal(
+        'SELECT sum(s) / nullif(sum(n), 0) AS value, COALESCE(sum(n), 0) AS samples FROM (' +
+          `SELECT (${g})::float8 AS s, 1 AS n, ${g} AS lo, ${g} AS hi, (${g})::float8 AS m, ` +
+          `t.ts AS o FROM car_samples t WHERE t.session_key = ANY($1::text[]) AND (${g}) IS NOT NULL) w`,
+      );
+    });
+
+    it(`should take the gap behind as the car behind's gap minus the car's own ${TestTypes.UNIT}`, () => {
+      const g = neighbour('a.gap_to_leader - t.gap_to_leader', 't.position > 0 AND a.position = t.position + 1');
+      expect(build({ source: 'car_samples', field: 'gap_behind', aggregation: 'max' }).text).to.include(`${g} AS hi`);
+    });
+
+    it(`should find a class neighbour by class position within the same class ${TestTypes.UNIT}`, () => {
+      const ahead = neighbour(
+        't.gap_to_leader - a.gap_to_leader',
+        't.class_position > 1 AND a.class_position = t.class_position - 1',
+        ` AND ${classOf('a')} = ${classOf('t')}`,
+      );
+      const behind = neighbour(
+        'a.gap_to_leader - t.gap_to_leader',
+        't.class_position > 0 AND a.class_position = t.class_position + 1',
+        ` AND ${classOf('a')} = ${classOf('t')}`,
+      );
+      expect(build({ source: 'car_samples', field: 'class_gap_ahead', aggregation: 'min' }).text).to.include(`${ahead} AS lo`);
+      expect(build({ source: 'car_samples', field: 'class_gap_behind', aggregation: 'min' }).text).to.include(`${behind} AS lo`);
+    });
+
+    it(`should read a rolled-up session's gaps from its stored points shaped as stats ${TestTypes.UNIT}`, () => {
+      const scope: ExploreScope = { ...one, rolledUp: new Set(['k1']) };
+      const { text } = build({ source: 'car_samples', field: 'gap_ahead', aggregation: 'avg', axis: 'lap' }, scope);
+      expect(text).to.include(
+        'SELECT NULLIF(t.lap, -1) AS x, t.gap_ahead_sum AS s, t.gap_ahead_n AS n, t.gap_ahead_min AS lo, ' +
+          't.gap_ahead_max AS hi, t.gap_ahead_sum / nullif(t.gap_ahead_n, 0) AS m, t.first_ts AS o FROM ' +
+          '(SELECT b.session_key, b.car_idx, NULL::text AS driver_id, floor(b.x)::int AS lap, ' +
+          'floor(b.x * 10)::int % 10 AS sub, NULL::timestamptz AS first_ts, b.gap_ahead::float8 AS gap_ahead_sum, ' +
+          '(b.gap_ahead IS NOT NULL)::int AS gap_ahead_n, b.gap_ahead AS gap_ahead_min, b.gap_ahead AS gap_ahead_max ' +
+          'FROM car_sample_buckets b) t WHERE t.session_key = ANY($1::text[]) AND t.gap_ahead_n > 0',
+      );
+    });
+
+    it(`should keep reading a stats field of a rolled-up session from the stats table ${TestTypes.UNIT}`, () => {
+      const scope: ExploreScope = { ...one, rolledUp: new Set(['k1']) };
+      const { text } = build({ source: 'car_samples', field: 'gap_to_leader', aggregation: 'avg' }, scope);
+      expect(text).to.include('FROM car_sample_stats t');
+      expect(text).to.not.include('car_sample_buckets');
+    });
+  });
+
   it(`should never put a value in the SQL text ${TestTypes.UNIT}`, () => {
     const scope: ExploreScope = {
       sessions: ["k'1", 'k2'],

@@ -41,6 +41,8 @@ model CarSamples {
 
   @@id([sessionKey, carIdx, ts], map: "car_samples_pkey")
   @@index([ts], map: "car_samples_ts_brin", type: "brin")
+  // The gap fields find each sample's neighbour at the same tick (Docs/Specs/live-session-charts.md §1).
+  @@index([sessionKey, ts], map: "car_samples_session_ts_idx")
   @@map("car_samples")
 }
 

@@ -9,6 +9,8 @@ interface FieldSpec {
   aggregations: readonly MetricAggregation[];
   /** Car data (fuel, inputs, pit service): only the caller's cars (Docs/Specs/session-bindings.md §4). */
   carData?: boolean;
+  /** A rolled-up session's rows for this field when they are not in the source's stats table (`rollup.table`). */
+  rollupTable?: string;
 }
 
 export interface SourceSpec {
@@ -46,6 +48,40 @@ const ALL: readonly MetricAggregation[] = [
 ];
 // Positions, speeds, throttle, brake and fuel level: neither a sum nor a spread is meaningful.
 const NO_SUM: readonly MetricAggregation[] = ['avg', 'min', 'max', 'count', 'percentile'];
+
+/**
+ * The gap to the car one place ahead or behind at the same tick (Docs/Specs/live-session-charts.md §1), as the session
+ * explorer worked it out (`computeIntervals`): ahead is `mine - theirs`, behind is `theirs - mine`, clamped at 0; a
+ * missing gap or neighbour is null. In class the order is `class_position` among cars of the same class (no class is a
+ * class of its own). When two cars share a place the higher `car_idx` is the neighbour, as the tick's last sample is.
+ */
+function neighbourGap(order: 'position' | 'class_position', dir: 'ahead' | 'behind'): string {
+  const diff = dir === 'ahead' ? 't.gap_to_leader - a.gap_to_leader' : 'a.gap_to_leader - t.gap_to_leader';
+  const classOf = (x: string) =>
+    `COALESCE((SELECT c.car_class_id FROM session_cars c WHERE c.session_key = ${x}.session_key AND c.car_idx = ${x}.car_idx), -1)`;
+  const sameClass = order === 'class_position' ? ` AND ${classOf('a')} = ${classOf('t')}` : '';
+  return `(SELECT CASE WHEN ${diff} IS NULL THEN NULL ELSE GREATEST(0, ${diff}) END FROM car_samples a
+      WHERE a.session_key = t.session_key AND a.ts = t.ts AND t.${order} > ${dir === 'ahead' ? 1 : 0}
+        AND a.${order} = t.${order} ${dir === 'ahead' ? '-' : '+'} 1${sameClass}
+      ORDER BY a.car_idx DESC LIMIT 1)`;
+}
+
+/**
+ * A gap field's rolled-up rows: the stored 0.1-lap points (`car_sample_buckets`, the mean of the raw gaps in each),
+ * shaped like a stats table so the rollup readers need no other path. A point has no driver and no time.
+ */
+function bucketStats(col: string): string {
+  return `(SELECT b.session_key, b.car_idx, NULL::text AS driver_id, floor(b.x)::int AS lap,
+      floor(b.x * 10)::int % 10 AS sub, NULL::timestamptz AS first_ts, b.${col}::float8 AS ${col}_sum,
+      (b.${col} IS NOT NULL)::int AS ${col}_n, b.${col} AS ${col}_min, b.${col} AS ${col}_max
+      FROM car_sample_buckets b)`;
+}
+
+const gapField = (order: 'position' | 'class_position', dir: 'ahead' | 'behind', col: string): FieldSpec => ({
+  expr: neighbourGap(order, dir),
+  aggregations: NO_SUM,
+  rollupTable: bucketStats(col),
+});
 
 export const SOURCES: Record<MetricSource, SourceSpec> = {
   laps: {
@@ -98,6 +134,10 @@ export const SOURCES: Record<MetricSource, SourceSpec> = {
       position: { expr: 't.position', aggregations: NO_SUM },
       class_position: { expr: 't.class_position', aggregations: NO_SUM },
       gap_to_leader: { expr: 't.gap_to_leader', aggregations: NO_SUM },
+      gap_ahead: gapField('position', 'ahead', 'gap_ahead'),
+      gap_behind: gapField('position', 'behind', 'gap_behind'),
+      class_gap_ahead: gapField('class_position', 'ahead', 'class_gap_ahead'),
+      class_gap_behind: gapField('class_position', 'behind', 'class_gap_behind'),
     },
     filters: ['carClass', 'carIdx', 'driverId'],
     stintScoped: false,
@@ -125,6 +165,12 @@ export const SOURCES: Record<MetricSource, SourceSpec> = {
 };
 
 export const SOURCE_NAMES = Object.keys(SOURCES) as MetricSource[];
+
+/** Where a rolled-up session's rows of this field are: the field's own table, else the source's stats table. */
+export function rollupTableOf(source: MetricSource, field: string): string | undefined {
+  const spec = SOURCES[source];
+  return spec.fields[field]?.rollupTable ?? spec.rollup?.table;
+}
 export const AGGREGATIONS: readonly MetricAggregation[] = ALL;
 
 export const MAX_LAST_N = 1000;

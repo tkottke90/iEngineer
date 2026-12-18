@@ -266,6 +266,38 @@ describe('car data narrowing', () => {
 });
 
 // Docs/Specs/data-retention.md §3: a rolled-up session's sample metrics read its stats rows.
+describe('gap fields in a metric', () => {
+  const gap = (over: Partial<MetricDefinition> = {}): MetricDefinition => ({
+    source: 'car_samples',
+    field: 'gap_ahead',
+    aggregation: 'avg',
+    filter: {},
+    window: { kind: 'all' },
+    ...over,
+  });
+
+  it(`reads a live session's gap ahead from the neighbouring sample ${TestTypes.UNIT}`, () => {
+    const { text } = buildQuery(gap(), { carIdx: 3 }, 'k:0');
+    expect(squash(text)).to.include('FROM car_samples a WHERE a.session_key = t.session_key AND a.ts = t.ts');
+    expect(squash(text)).to.include('FROM car_samples t WHERE t.session_key = $1');
+  });
+
+  it(`reads a rolled-up session's gap ahead from the stored points ${TestTypes.UNIT}`, () => {
+    const { text, values } = buildQuery(gap(), { carIdx: 3 }, 'k:0', 'all', true);
+    expect(squash(text)).to.include(
+      'FROM car_sample_buckets b) t WHERE t.session_key = $1 AND t.gap_ahead_n > 0 AND t.car_idx = $2',
+    );
+    expect(values).to.deep.equal(['k:0', 3]);
+  });
+
+  it(`draws a rolled-up session's gap ahead by lap from the stored points ${TestTypes.UNIT}`, () => {
+    const def = gap({ shape: 'series', groupBy: 'lap' });
+    expect(squash(buildSeriesQuery(def, { carIdx: 3 }, 'k:0', 'all', true).text)).to.include(
+      'SELECT NULLIF(t.lap, -1) AS x, t.gap_ahead_sum AS s',
+    );
+  });
+});
+
 describe('buildQuery over a rolled-up session', () => {
   const speed = (over: Partial<MetricDefinition> = {}): MetricDefinition => ({
     source: 'telemetry_samples',

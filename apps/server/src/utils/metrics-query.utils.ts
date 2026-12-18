@@ -1,7 +1,7 @@
 // Ported from apps/hub-server/src/metrics/query.ts (Docs/Specs/server-metrics.md).
 import { MetricError } from '../types/metrics.js';
 import type { MetricDefinition, MetricTarget } from '../types/metrics.js';
-import { DEFAULT_SERIES_LIMIT, SOURCES } from './metrics-whitelist.utils.js';
+import { DEFAULT_SERIES_LIMIT, SOURCES, rollupTableOf } from './metrics-whitelist.utils.js';
 
 export interface BuiltQuery {
   text: string;
@@ -190,7 +190,7 @@ function prepare(
   return {
     spec,
     field,
-    table: rollup?.table ?? spec.table,
+    table: rollup ? (rollupTableOf(def.source, def.field) ?? rollup.table) : spec.table,
     orderBy: rollup?.orderBy ?? spec.orderBy,
     rollupField,
     values: params.values,

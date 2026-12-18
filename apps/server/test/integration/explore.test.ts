@@ -29,6 +29,7 @@ import { createExploreRouter } from '../../src/handlers/explore.js';
 import { error_middleware } from '../../src/middleware/error_handler.js';
 import { AuthConfigSchema, ExploreConfigSchema } from '../../src/types/config.js';
 import { validateExploreQuery } from '../../src/utils/explore-validate.utils.js';
+import { computeIntervals, type RawSample } from '../../src/utils/explorer-series.utils.js';
 import { TestTypes } from '../helpers/test-types.js';
 
 const DATABASE_URL = process.env.DATABASE_TEST_URL;
@@ -384,6 +385,113 @@ describe('explore (PostgreSQL)', function () {
 
       expect(seriesOf(result).map((s) => s.groups[0].label)).to.deep.equal(['Sam', 'Alice']);
       expect(result.cut).to.deep.equal({ lines: { shown: 2, total: 4 } });
+    });
+  });
+
+  describe('gap fields', () => {
+    const S3 = 'explore-gaps:0';
+    const S4 = 'explore-gaps-rolled:0';
+    /** Each tick of S3 and S4, as the session explorer folds it: car 2 alone in its class, one null gap. */
+    let ticks: RawSample[][];
+
+    before(async function () {
+      if (!DATABASE_URL) return this.skip();
+      await pool.query(
+        `INSERT INTO sessions (session_key, track_name, started_at, ended_at)
+         VALUES ($1, 'Spa', now() - interval '2 hours', now()), ($2, 'Spa', now() - interval '2 hours', now())`,
+        [S3, S4],
+      );
+      const cars = new PersistenceQueue(createPgWriter(pool));
+      for (const key of [S3, S4]) {
+        for (const [carIdx, classId] of [
+          [0, 1],
+          [1, 1],
+          [2, 2],
+        ] as const) {
+          cars.enqueue({ kind: 'session_car', sessionKey: key, carIdx, carClassId: classId, carClassName: `C${classId}`, carNumber: `${carIdx}`, teamName: null });
+        }
+      }
+      await cars.flush();
+
+      const t0 = Date.now() - 3_600_000;
+      ticks = [];
+      for (let i = 0; i < 40; i++) {
+        const order = i % 7 < 3 ? [0, 1, 2] : [1, 0, 2];
+        const gaps = [0, 1.5 + (i % 5) * 0.1, 4 + i * 0.05];
+        const tick: RawSample[] = order.map((carIdx, p) => ({
+          ts: t0 + i * 5000,
+          carIdx,
+          lap: 1 + Math.floor(i / 10),
+          lapDistPct: (i % 10) / 10 + 0.03,
+          position: p + 1,
+          classPosition: carIdx === 2 ? 1 : p + 1,
+          gapToLeader: i === 13 && carIdx === 1 ? null : gaps[p],
+          carClassId: carIdx === 2 ? 2 : 1,
+        }));
+        ticks.push(tick);
+        for (const key of [S3, S4]) {
+          for (const c of tick) {
+            await pool.query(
+              `INSERT INTO car_samples (session_key, car_idx, ts, lap, lap_dist_pct, position, class_position, gap_to_leader, driver_id)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'D')`,
+              [key, c.carIdx, new Date(t0 + i * 5000), c.lap, c.lapDistPct, c.position, c.classPosition, c.gapToLeader],
+            );
+          }
+        }
+      }
+      const rollupPool = new pg.Pool({ connectionString: DATABASE_URL });
+      const rollup = new SampleRollup('unused', silentLogger, { liveKeys: () => [] }, {}, () => rollupPool);
+      await rollup.rollUp(S4);
+      await rollup.stop();
+      await pool.query('DELETE FROM car_samples WHERE session_key = $1', [S4]);
+    });
+
+    /** The mean of one car's gaps over the ticks, as `computeIntervals` gives them. */
+    const expected = (carIdx: number, scope: 'overall' | 'class', pick: 'gapAhead' | 'gapBehind') => {
+      const values = ticks
+        .map((tick) => computeIntervals(tick, scope).get(carIdx)?.[pick] ?? null)
+        .filter((v): v is number => v !== null);
+      return { avg: values.reduce((a, b) => a + b, 0) / values.length, n: values.length };
+    };
+    const gapOf = (field: string, carIdx: number, sessions = [S3]) =>
+      run(
+        q({ source: 'car_samples', field, aggregation: 'avg', sessions, filter: { carIdx } }),
+        new Map(sessions.map((k) => [k, 'all' as const])),
+      );
+
+    for (const [field, scope, pick, carIdx] of [
+      ['gap_ahead', 'overall', 'gapAhead', 1],
+      ['gap_ahead', 'overall', 'gapAhead', 2],
+      ['gap_behind', 'overall', 'gapBehind', 0],
+      ['class_gap_ahead', 'class', 'gapAhead', 1],
+      ['class_gap_behind', 'class', 'gapBehind', 0],
+    ] as const) {
+      it(`gives ${field} for car ${carIdx} as the session explorer worked it out ${TestTypes.EXTERNAL}`, async () => {
+        const result = await gapOf(field, carIdx);
+        const want = expected(carIdx, scope, pick);
+
+        expect(result.shape).to.equal('value');
+        if (result.shape !== 'value') return;
+        expect(result.samples).to.equal(want.n);
+        expect(result.value).to.be.closeTo(want.avg, 1e-4);
+      });
+    }
+
+    it(`gives no class gap to a car alone in its class ${TestTypes.EXTERNAL}`, async () => {
+      expect(await gapOf('class_gap_ahead', 2)).to.deep.include({ value: null, samples: 0 });
+    });
+
+    it(`reads a rolled-up session's gaps from its stored points ${TestTypes.EXTERNAL}`, async () => {
+      const { rows } = await pool.query(
+        `SELECT avg(gap_ahead)::float8 AS v, count(gap_ahead)::int AS n FROM car_sample_buckets
+          WHERE session_key = $1 AND car_idx = 1`,
+        [S4],
+      );
+      const result = await gapOf('gap_ahead', 1, [S4]);
+
+      expect(rows[0].n).to.be.greaterThan(0);
+      expect(result).to.deep.include({ samples: rows[0].n });
+      if (result.shape === 'value') expect(result.value).to.be.closeTo(rows[0].v, 1e-4);
     });
   });
 
