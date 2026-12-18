@@ -1,6 +1,6 @@
 # Design: Preferences
 
-**Status:** Approved 2026-12-18, not yet implemented.
+**Status:** Implemented 2026-12-18 (see Results).
 **Scope:**
 - `packages/types`: the preferences schema and its defaults.
 - `apps/server`: three columns, the user's chosen name and preferences on the user DTO, routes for the name, the preferences and the user's clients, a client's last-seen time, and unlinking the iRacing ID without dropping its sessions.
@@ -200,3 +200,70 @@ All are signed-in web routes (`requireUser`). Each change answers the updated us
 - `apps/server/AGENTS.md`: preferences are keys in `PreferencesSchema`, never columns; the chosen name and `resolvePreferences`.
 - `apps/frontend/AGENTS.md`: the page, `visibleSections`, the stream URL's order.
 - `Docs/Notes/preferences.notes.md`: both items done, and the open questions answered.
+
+## Results
+
+Implemented on `feat/preferences` in five steps:
+- `729d999`: the name, the preferences storage and the DTO;
+- `34fdaef`: the clients on the web and their last-seen time;
+- `c2938a6`: Clear keeps the sessions;
+- `9580693`: the page and General;
+- `e491405`: Streaming.
+
+Then the docs: `session-bindings.md` §3, `desktop-identity.md`, both AGENTS files and the notes.
+
+**Tests.**
+- **Pass:** 3,194 server unit tests, 60 `packages/types` tests and 1,506 frontend tests. The PostgreSQL integration suites pass, apart from two persistence cases that failed before this work.
+- **Server:**
+  - the patch schema and the merge (`null` resets, an emptied group is dropped);
+  - the name rules (trimmed, 1 to 64 characters, no control characters);
+  - `toUserDTO` (the chosen name, `signInName`, resolved preferences);
+  - the routes, including `400` with the path and `404` for another user's client;
+  - `renameUser` and the store's `COALESCE` selects;
+  - `ClientLastSeen` (newest sighting, grouping by time, keeping sightings after a failed write, the timer, the stop flush), and the camera's `onSeen` (a throw leaves the poll alone);
+  - `forgetIracing` (the live member stays, new driving no longer binds).
+- **Integration (PostgreSQL):**
+  - the migration's columns and defaults;
+  - the merge, including two patches at once;
+  - the chosen name;
+  - `findByUser` and `touchLastSeen`;
+  - unlinking keeps the `iracing_id` rows. Another user who links the same account is bound to those sessions too, and linking it again adds nothing twice.
+- **Frontend:**
+  - the model and services;
+  - the layout and redirect;
+  - General: the name, Clear, and the clients table, cards, reload while visible and Remove;
+  - Streaming: the switch and its revert, the account URL, "Use the account's";
+  - `visibleSections` in the launcher, the header and the tab bar;
+  - Race Control without the drawer;
+  - the drawer's account and browser URLs, "Only this browser", Remove of either, and a failed save;
+  - the user menu's link.
+
+**End to end** (a fresh database, Redis on 6390 issuing client users, the server, the stub OIDC, Vite and headless Chrome; 28 of 28 checks):
+1. **The name.**
+   - Jane's chosen name reached John's share list and her overlay.
+   - "Use my sign-in name" restored it.
+2. **The iRacing account.**
+   - A simulated session through Jane's client linked iRacing ID 4242. Clear, after its confirm, unlinked it.
+   - Both bindings (`client`, `iracing_id`) stayed, and the session stayed in her list.
+3. **Clients.**
+   - Registering issued `client-<id>`.
+   - The fake camera client showed "● Connected". After it stopped, "Last seen 18 Dec, 15:40" and `last_seen_at` were written.
+   - Remove, after its confirm, deleted the Redis user and the row.
+4. **Streaming off.**
+   - Stream Control left the launcher and the header, and a second browser's tab bar at 390 px.
+   - Race Control had no Camera toggle.
+   - `/stream-control/overview` still opened.
+5. **The stream URL.**
+   - The account's URL played in both browsers.
+   - "Only this browser" changed one only, tagged "this browser", and the Streaming tab showed it.
+6. **Pages.** No sideways scroll at 390 px; no page errors.
+
+**Found end to end and fixed:** the iRacing panel repeated its title; `IracingAccount` takes `titled={false}` there.
+
+**Deviations from the spec.**
+- **Clearing doesn't call `onIracingChange`.** For each live session the old account drives in, it removes the user from the live hash, which would contradict "a live session bound through the old ID stays the user's". Unlinking calls the new `SessionMembership.forgetIracing` instead, which only stops new bindings.
+- **The schemas are split.** `packages/types` and the frontend have no zod. `packages/types/src/preferences.ts` holds the types, the defaults, a hand-written `resolvePreferences`, `PreferencesPatch` and `isStreamUrl` (moved from the camera utils, now with the 2,048-character limit). The strict zod patch schema is on the server (`src/utils/preferences.utils.ts`).
+- **The overlay store caches names.** Its selects read `COALESCE(chosen_name, "displayName")`, and `PATCH /me` calls `overlays.renameUser` so cached owners and viewers follow without a reload. The desktop routes also answer the chosen name.
+- **No integration test on existing rows.** Nothing migrates from a previous ref with rows in place. The new columns are nullable or defaulted, so the suite checks a user inserted after the migration.
+- **Decided while building the drawer.** Saving a stream URL to the account also drops this browser's own, so the saved one plays. "Remove" in the drawer clears whichever URL is playing.
+- **The user menu.** Its Unlink and its dialog are gone; it links to Preferences.

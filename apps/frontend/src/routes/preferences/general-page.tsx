@@ -110,6 +110,7 @@ function IracingPanel({ user }: { user: User }) {
         actions={iracingActions}
         onUnlink={() => (clearing.value = true)}
         unlinkLabel="Clear"
+        titled={false}
       />
       {clearing.value && user.iracingId && (
         <ConfirmDialog

@@ -25,11 +25,14 @@ export function IracingAccount({
   actions,
   onUnlink,
   unlinkLabel = 'Unlink',
+  titled = true,
 }: {
   user: User;
   actions: IracingAccountActions;
   onUnlink?: () => void;
   unlinkLabel?: string;
+  /** Its own "iRacing account" label; off where a panel already names it. */
+  titled?: boolean;
 }) {
   const busy = useSignal(false);
   const error = useSignal<string | null>(null);
@@ -49,7 +52,7 @@ export function IracingAccount({
 
   return (
     <div class="mt-2 flex flex-col gap-2 text-sm">
-      <span class={LABEL}>iRacing account</span>
+      {titled && <span class={LABEL}>iRacing account</span>}
       {user.iracingId ? (
         <span class="flex items-center justify-between gap-3">
           <span class="truncate">{accountLabel(user.iracingId, user.iracingName)}</span>

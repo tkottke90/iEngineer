@@ -4,8 +4,8 @@ The Preferences page is where a signed-in user manages their account and the set
 
 | Priority | Done | Description | Spec | Date |
 | --- | --- | --- | --- | --- |
-| 1 | [ ] | Preferences - The Page and General (display name, iRacing account, clients) | | |
-| 2 | [ ] | Preferences - Streaming (turning streaming features off, the preferred stream URL) | | |
+| 1 | [x] | Preferences - The Page and General (display name, iRacing account, clients) | `Docs/Specs/preferences.md` | 2026-12-18 |
+| 2 | [x] | Preferences - Streaming (turning streaming features off, the preferred stream URL) | `Docs/Specs/preferences.md` | 2026-12-18 |
 
 ## Goal
 
@@ -38,8 +38,10 @@ A dedicated page for the user's own settings, kept on their account so every bro
 
 ## Current behavior
 
-- **The route is a placeholder.** The user menu links to `/preferences` (`apps/frontend/src/components/layout/user-menu.tsx`), and `app.tsx` renders the not-found page there. Preferences is not a section: it is reached from the user menu only (`Docs/Specs/frontend-home-layout.md`).
-- **The account lives in the user menu.** It shows the name, email and iRacing ID. The link itself comes from the desktop client's sightings; accepting or dismissing a pending ID and unlinking go through `/api/v1/users/me/iracing` (`components/layout/iracing-account.tsx`).
+**Done (2026-12-18):** `Docs/Specs/preferences.md` built the page, General and Streaming. The rest of this section is the state it started from; the tables below still list what is kept per browser.
+
+- **The route was a placeholder.** The user menu linked to `/preferences` and `app.tsx` rendered the not-found page there. Preferences is not a section: it is reached from the user menu only (`Docs/Specs/frontend-home-layout.md`).
+- **The account lived in the user menu.** It showed the name, email and iRacing ID, with Unlink; the menu now sends the user to Preferences to clear it.
 
 ### Settings kept per browser
 
@@ -50,7 +52,7 @@ Each lives in `localStorage` under an `iengineer.` key, so it is lost in a new b
 | Race Control's Auto opt-in | `iengineer.race-control.auto` | `routes/race-control/race-control.tsx` |
 | The spotter's event filters | `iengineer.race-control.event-filters` | `routes/race-control/spotter-view.tsx` |
 | Pit loss per track (measured and manual) | `iengineer.pit-loss.<track>` | `routes/race-control/pit-plan.utils.ts` |
-| The camera's stream URL | `iengineer.camera.stream-url` | `components/camera/camera.utils.ts` |
+| The camera's stream URL, this browser's own (the account holds one too) | `iengineer.camera.stream-url` | `components/camera/camera.utils.ts` |
 | The camera's target client | `iengineer.camera.client` | `components/camera/camera.utils.ts` |
 | Recent camera groups | `iengineer.camera.recent-groups` | `components/camera/camera.utils.ts` |
 | The overlay editor's view and source | `iengineer.overlayEditor.view`, `.source` | `routes/stream-control/overlay-editor/editor-panel.tsx` |
@@ -76,13 +78,15 @@ Not yet prioritised:
 
 - **Race Control:** the Auto opt-in, the spotter's default filters and the Insights drawer's pinned tabs, kept on the account.
 - **Pit and fuel:** the stored pit loss per track, which today stays in one browser while the fuel settings are shared.
-- **Clients, further:** removing a client, naming one, adding one by id.
+- **Clients, further:** naming one, adding one by id. (Removing one is done.)
 
-## Open questions
+## Answered questions
 
-- **Storage:** one JSON column on `users` with a validated schema, or a `user_preferences` table keyed by name?
-- **The display name:** a separate "chosen name" column beside the stored claim name, so clearing it falls back to the sign-in name? Must it be unique?
-- **Clearing the iRacing ID:** does it also remove the session bindings made by iRacing ID (`user_sessions.source = 'iracing_id'`), or only stop new ones?
-- **Clients:** is a client "connected" by camera presence (only while the app runs with Redis), or by telemetry seen recently? What label does a client show, given it has no name?
-- **Streaming off:** are Stream Control's routes and overlay URLs still reachable when hidden, or only out of the menus? Does it hide the camera controls or only the stream preview in the drawer?
-- **The stream URL:** does a value already in a browser's `localStorage` move to the account once, or start fresh? Can a browser still override it (the race PC and a phone may reach the stream by different URLs)?
+Settled by `Docs/Specs/preferences.md`:
+
+- **Storage:** one `preferences` JSONB column on `users`, holding only the keys a user changed. The types and defaults are in `packages/types/src/preferences.ts`, and the server validates a strict patch.
+- **The display name:** a separate `chosen_name` column. Clearing it falls back to the sign-in name. Names need not be unique.
+- **Clearing the iRacing ID:** only stops new bindings; the sessions already bound stay, a live one included.
+- **Clients:** "connected" is the camera presence. A client is labelled by the first 8 characters of its id, with the registration date and when it was last seen (`clients.last_seen_at`).
+- **Streaming off:** out of the menus and Race Control's camera drawer; `/stream-control/*` and overlay URLs still work.
+- **The stream URL:** the account's, which a browser can override for itself. A value already in a browser's `localStorage` stays as that browser's own.
