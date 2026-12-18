@@ -166,12 +166,12 @@ describe('LiveViewers', () => {
       assert.calledWithExactly(subscribe, 'race:77:0:3', ws);
     });
 
-    it(`should put the explorer in the session's room ${TestTypes.ORCHESTRATION}`, async () => {
+    it(`should put the Data Explorer's live feed in the session's room ${TestTypes.ORCHESTRATION}`, async () => {
       const ws = socket();
 
-      await viewers.join(JANE, ws, 'explorer');
+      await viewers.join(JANE, ws, 'explore');
 
-      assert.calledOnceWithExactly(subscribe, 'explorer:77:0', ws);
+      assert.calledOnceWithExactly(subscribe, 'explore:77:0', ws);
     });
   });
 

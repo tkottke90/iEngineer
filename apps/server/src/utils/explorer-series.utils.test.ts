@@ -2,11 +2,9 @@
 import { expect } from 'chai';
 import { TestTypes } from '../../test/helpers/test-types.js';
 import {
-  assignStint,
   bucketPoints,
   computeIntervals,
   fractionalX,
-  splitSegments,
   type RawSample,
 } from './explorer-series.utils.js';
 import type { ExplorerPoint } from '@iracing-engineer/types';
@@ -56,30 +54,6 @@ describe('fractionalX', () => {
   });
   it(`leaves an ordinary step alone ${TestTypes.UNIT}`, () => {
     expect(fractionalX(3, 0.55, 3.5)).to.equal(3.55);
-  });
-});
-
-describe('assignStint', () => {
-  const stints = [
-    { stintNo: 1, startLap: 0, endLap: 10 },
-    { stintNo: 2, startLap: 11, endLap: null },
-  ];
-  it(`gives the in lap to the stint it ended ${TestTypes.UNIT}`, () => {
-    // stint 1 ended at lap 10, the in lap completes as lap 11 (stint 2 starts there).
-    expect(assignStint(11, stints)).to.deep.equal({ stintNo: 1, lapInStint: 11 });
-  });
-  it(`numbers laps within the stint from 1 ${TestTypes.UNIT}`, () => {
-    expect(assignStint(1, stints)).to.deep.equal({ stintNo: 1, lapInStint: 1 });
-    expect(assignStint(12, stints)).to.deep.equal({ stintNo: 2, lapInStint: 1 });
-  });
-  it(`lets an open stint run without limit ${TestTypes.UNIT}`, () => {
-    expect(assignStint(99, stints)).to.deep.equal({ stintNo: 2, lapInStint: 88 });
-  });
-  it(`gives laps before the first stint to none ${TestTypes.UNIT}`, () => {
-    expect(assignStint(0, stints)).to.equal(null);
-  });
-  it(`stops a closed newest stint at its end lap ${TestTypes.UNIT}`, () => {
-    expect(assignStint(15, [{ stintNo: 1, startLap: 0, endLap: 10 }])).to.equal(null);
   });
 });
 
@@ -157,16 +131,3 @@ describe('bucketPoints', () => {
   });
 });
 
-describe('splitSegments', () => {
-  it(`breaks the line at a null instead of drawing 0 ${TestTypes.UNIT}`, () => {
-    const runs = splitSegments(
-      [pt(1, { gapAhead: 1 }), pt(2, { gapAhead: null }), pt(3, { gapAhead: 3 })],
-      (p) => p.gapAhead,
-    );
-    expect(runs).to.have.length(2);
-    expect(runs.flat().every((p) => p.gapAhead !== 0)).to.equal(true);
-  });
-  it(`returns no run for an all-null series ${TestTypes.UNIT}`, () => {
-    expect(splitSegments([pt(1)], (p) => p.gapAhead)).to.deep.equal([]);
-  });
-});

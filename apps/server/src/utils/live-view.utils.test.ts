@@ -45,10 +45,6 @@ describe('live view keys', () => {
     expect(roomOf('dashboard', RIVAL)).to.equal('dashboard:77:0:5');
   });
 
-  it(`should name the explorer's room after the session only ${TestTypes.UNIT}`, () => {
-    expect(roomOf('explorer', RIVAL)).to.equal('explorer:77:0');
-  });
-
   it(`should name the Data Explorer's live room after the session only ${TestTypes.UNIT}`, () => {
     expect(roomOf('explore', RIVAL)).to.equal('explore:77:0');
   });

@@ -1,8 +1,7 @@
 import pg from 'pg';
 import type { Pool, PoolClient, PoolConfig } from 'pg';
 import type { NamespacedLogger } from '@tkottke90/logger';
-import { foldSessionSamples, newSampleState, seriesOf } from '../explorer/build.js';
-import { readCarClasses } from '../explorer/queries.js';
+import { foldSessionSamples, newSampleState, readCarClasses, seriesOf } from './sample-series.js';
 import { multiInsert } from '../../utils/pg-writer.utils.js';
 import { BUCKET_COLUMNS, CAR_STATS_SQL, TELEMETRY_STATS_SQL, bucketRows } from '../../utils/sample-rollup.utils.js';
 

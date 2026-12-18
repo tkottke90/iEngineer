@@ -4,7 +4,6 @@ import { createPipelineRouter } from '../../handlers/pipeline.js';
 import { createDashboardRouter } from '../../handlers/dashboard.js';
 import { createRequireLive } from '../../live-viewers.js';
 import { createMetricsRouter } from '../../handlers/metrics.js';
-import { createExplorerRouter } from '../../handlers/explorer.js';
 import { createExploreRouter } from '../../handlers/explore.js';
 import { createSessionsRouter } from '../../handlers/sessions.js';
 import { createFuelSettingsRouter } from '../../handlers/fuel-settings.js';
@@ -25,8 +24,6 @@ v1_Router.use(createPipelineRouter({ requireUser, requireLive }));
 v1_Router.use(createDashboardRouter({ requireUser, requireLive }));
 // Configurable metrics: signed-in users only.
 v1_Router.use('/metrics', createMetricsRouter({ requireUser }));
-// The session explorer's slices: signed-in users only.
-v1_Router.use('/explorer', createExplorerRouter({ requireUser }));
 // The Data Explorer's ad-hoc queries: signed-in users only, over sessions they may see.
 v1_Router.use('/explore', createExploreRouter({ requireUser }));
 // A session's race event history: signed-in users only.

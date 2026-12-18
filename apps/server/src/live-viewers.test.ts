@@ -48,8 +48,8 @@ describe('live viewers setup', () => {
       });
     });
 
-    it(`should give the explorer the live session key ${TestTypes.ORCHESTRATION}`, async () => {
-      expect(await liveSnapshot(fixture.app, 'explorer', RIVAL)).to.deep.equal({ liveSessionKey: '77:0' });
+    it(`should give the Data Explorer's live feed the live session key ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await liveSnapshot(fixture.app, 'explore', RIVAL)).to.deep.equal({ liveSessionKey: '77:0' });
     });
   });
 

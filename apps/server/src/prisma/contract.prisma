@@ -46,7 +46,7 @@ model CarSamples {
   @@map("car_samples")
 }
 
-// A finished session's car samples as the session explorer draws them: one row per 0.1-lap point of a car, in order
+// A finished session's car samples as the rollup folds them (entities/retention/sample-series.ts): one row per 0.1-lap point of a car, in order
 // (Docs/Specs/data-retention.md). A car's x can go back, so a bucket can repeat: `seq` orders the points.
 model CarSampleBuckets {
   sessionKey       String  @map("session_key")

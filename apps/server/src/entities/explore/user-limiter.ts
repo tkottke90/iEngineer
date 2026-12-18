@@ -1,6 +1,6 @@
 /**
  * At most `perUser` tasks running per user; the rest wait in order. One user's heavy queries can then hold only a few
- * of the explorer pool's connections.
+ * of the explore pool's connections.
  */
 export class UserLimiter {
   private readonly running = new Map<number, number>();

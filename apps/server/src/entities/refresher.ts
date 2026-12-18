@@ -1,4 +1,4 @@
-// Ported from apps/hub-server/src/explorer/refresher.ts (Docs/Specs/server-explorer-feed.md). The logger is injected.
+// Ported from apps/hub-server/src/explorer/refresher.ts; overlay metrics rebuild on it. The logger is injected.
 import type { NamespacedLogger } from '@tkottke90/logger';
 import type { ChangeReason } from './analysis-pipeline.js';
 
@@ -44,7 +44,7 @@ export function createRefresher(opts: RefresherOptions): {
   let timerDue = 0;
   let stopped = false;
   const triggers = opts.triggers ?? DEFAULT_TRIGGERS;
-  const label = opts.label ?? 'explorer';
+  const label = opts.label ?? 'refresher';
 
   const fire = async (): Promise<void> => {
     timer = null;

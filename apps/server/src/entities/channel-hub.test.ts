@@ -45,7 +45,7 @@ describe('ChannelHub', () => {
 
     it(`should not send to a socket subscribed only to another channel ${TestTypes.EXTERNAL}`, () => {
       const other = createSocket();
-      hub.subscribe('explorer', asWebSocket(other));
+      hub.subscribe('explore', asWebSocket(other));
 
       hub.publish('dashboard', UPDATE);
 
@@ -111,11 +111,11 @@ describe('ChannelHub', () => {
     it(`should keep the socket on its other channels ${TestTypes.UNIT}`, () => {
       const socket = asWebSocket(createSocket());
       hub.subscribe('dashboard', socket);
-      hub.subscribe('explorer', socket);
+      hub.subscribe('explore', socket);
 
       hub.unsubscribe('dashboard', socket);
 
-      expect(hub.subscriberCount('explorer')).to.equal(1);
+      expect(hub.subscriberCount('explore')).to.equal(1);
     });
 
     it(`should do nothing for a socket that is not subscribed ${TestTypes.UNIT}`, () => {
@@ -127,12 +127,12 @@ describe('ChannelHub', () => {
     it(`should leave every channel it was on ${TestTypes.UNIT}`, () => {
       const socket = createSocket();
       hub.subscribe('dashboard', asWebSocket(socket));
-      hub.subscribe('explorer', asWebSocket(socket));
+      hub.subscribe('explore', asWebSocket(socket));
 
       socket.emit('close');
 
       expect(hub.subscriberCount('dashboard')).to.equal(0);
-      expect(hub.subscriberCount('explorer')).to.equal(0);
+      expect(hub.subscriberCount('explore')).to.equal(0);
     });
 
     it(`should not take other subscribers with it ${TestTypes.UNIT}`, () => {

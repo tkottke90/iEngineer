@@ -209,7 +209,7 @@ export class ExploreService {
     try {
       return await fn();
     } catch (err) {
-      // 57014 is a cancelled statement: the explorer pool's timeout.
+      // 57014 is a cancelled statement: a pool's statement timeout.
       if ((err as { code?: string }).code === '57014') {
         throw new MetricError('timeout', 'The query took too long: narrow it to fewer sessions, groups or a shorter window');
       }
