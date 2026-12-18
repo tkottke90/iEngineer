@@ -44,6 +44,88 @@ model CarSamples {
   @@map("car_samples")
 }
 
+// A finished session's car samples as the session explorer draws them: one row per 0.1-lap point of a car, in order
+// (Docs/Specs/data-retention.md). A car's x can go back, so a bucket can repeat: `seq` orders the points.
+model CarSampleBuckets {
+  sessionKey       String  @map("session_key")
+  carIdx           Int     @map("car_idx")
+  seq              Int
+  bucket           Int
+  x                Float
+  position         Int?
+  classPosition    Int?    @map("class_position")
+  gapToLeader      Float?  @map("gap_to_leader")
+  gapAhead         Float?  @map("gap_ahead")
+  gapBehind        Float?  @map("gap_behind")
+  aheadCarIdx      Int?    @map("ahead_car_idx")
+  behindCarIdx     Int?    @map("behind_car_idx")
+  classGapAhead    Float?  @map("class_gap_ahead")
+  classGapBehind   Float?  @map("class_gap_behind")
+  classAheadCarIdx Int?    @map("class_ahead_car_idx")
+  classBehindCarIdx Int?   @map("class_behind_car_idx")
+
+  @@id([sessionKey, carIdx, seq], map: "car_sample_buckets_pkey")
+  @@map("car_sample_buckets")
+}
+
+// A finished session's car samples for metrics: count, sum, min and max per field, per car, lap, tenth of a lap
+// (`sub`) and driver. -1 is an unknown lap or tenth; `driver_key` is '' for an unknown driver. Sums are double
+// precision; minimums and maximums keep their sample column's type, so they read back as the raw samples' do.
+model CarSampleStats {
+  sessionKey         String                 @map("session_key")
+  carIdx             Int                    @map("car_idx")
+  lap                Int
+  sub                Int
+  driverKey          String                 @map("driver_key")
+  driverId           String?                @map("driver_id")
+  firstTs            DateTime(precision: 6) @map("first_ts")
+  positionSum        Float?                 @map("position_sum")
+  positionN          Int                    @map("position_n")
+  positionMin        Int?                 @map("position_min")
+  positionMax        Int?                 @map("position_max")
+  classPositionSum   Float?                 @map("class_position_sum")
+  classPositionN     Int                    @map("class_position_n")
+  classPositionMin   Int?                 @map("class_position_min")
+  classPositionMax   Int?                 @map("class_position_max")
+  gapToLeaderSum     Float?                 @map("gap_to_leader_sum")
+  gapToLeaderN       Int                    @map("gap_to_leader_n")
+  gapToLeaderMin     Float(storage: float4)?                 @map("gap_to_leader_min")
+  gapToLeaderMax     Float(storage: float4)?                 @map("gap_to_leader_max")
+
+  @@id([sessionKey, carIdx, lap, sub, driverKey], map: "car_sample_stats_pkey")
+  @@map("car_sample_stats")
+}
+
+// A finished session's telemetry samples for metrics, as `car_sample_stats`.
+model TelemetrySampleStats {
+  sessionKey   String                 @map("session_key")
+  carIdx       Int                    @map("car_idx")
+  lap          Int
+  sub          Int
+  driverKey    String                 @map("driver_key")
+  driverId     String?                @map("driver_id")
+  firstTs      DateTime(precision: 6) @map("first_ts")
+  speedSum     Float?                 @map("speed_sum")
+  speedN       Int                    @map("speed_n")
+  speedMin     Float(storage: float4)?                 @map("speed_min")
+  speedMax     Float(storage: float4)?                 @map("speed_max")
+  throttleSum  Float?                 @map("throttle_sum")
+  throttleN    Int                    @map("throttle_n")
+  throttleMin  Float(storage: float4)?                 @map("throttle_min")
+  throttleMax  Float(storage: float4)?                 @map("throttle_max")
+  brakeSum     Float?                 @map("brake_sum")
+  brakeN       Int                    @map("brake_n")
+  brakeMin     Float(storage: float4)?                 @map("brake_min")
+  brakeMax     Float(storage: float4)?                 @map("brake_max")
+  fuelLevelSum Float?                 @map("fuel_level_sum")
+  fuelLevelN   Int                    @map("fuel_level_n")
+  fuelLevelMin Float(storage: float4)?                 @map("fuel_level_min")
+  fuelLevelMax Float(storage: float4)?                 @map("fuel_level_max")
+
+  @@id([sessionKey, carIdx, lap, sub, driverKey], map: "telemetry_sample_stats_pkey")
+  @@map("telemetry_sample_stats")
+}
+
 model Laps {
   sessionKey   String                  @map("session_key")
   lap          Int
@@ -275,6 +357,8 @@ model Sessions {
   sessionType  String?                 @map("session_type")
   startedAt    DateTime(precision: 6)  @map("started_at")
   endedAt      DateTime(precision: 6)? @map("ended_at")
+  // Set once the session's samples are rolled up (Docs/Specs/data-retention.md): its readers use the rollups.
+  samplesRolledUpAt DateTime(precision: 6)? @map("samples_rolled_up_at")
 
   userSessions UserSessions[]
 

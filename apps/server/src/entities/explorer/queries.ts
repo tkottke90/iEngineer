@@ -1,6 +1,7 @@
 // Ported from apps/hub-server/src/explorer/queries.ts (Docs/Specs/server-explorer-feed.md).
 import type { Pool } from 'pg';
 import type {
+  ExplorerCarSeries,
   ExplorerLap,
   ExplorerOccupancy,
   ExplorerPitStop,
@@ -143,3 +144,58 @@ export async function readSamples(
     carClassId: carClasses.get(r.car_idx) ?? null,
   }));
 }
+
+/** Whether a session's samples have rolled up (Docs/Specs/data-retention.md): its series then come from the rollups. */
+export async function readRolledUp(pool: Pool, sessionKey: string): Promise<boolean> {
+  const { rows } = await pool.query(
+    `SELECT samples_rolled_up_at IS NOT NULL AS rolled FROM sessions WHERE session_key = $1`,
+    [sessionKey],
+  );
+  return rows[0]?.rolled === true;
+}
+
+/** Cars read per query, so a long session's points fit the statement timeout. */
+const SERIES_CARS_PER_READ = 10;
+
+/** A rolled-up session's series: each car's stored 0.1-lap points, in order. Null stays null. */
+export async function readSeries(pool: Pool, sessionKey: string): Promise<ExplorerCarSeries[]> {
+  const { rows: cars } = await pool.query(
+    `SELECT DISTINCT car_idx FROM car_sample_buckets WHERE session_key = $1 ORDER BY car_idx`,
+    [sessionKey],
+  );
+  const carIdxs: number[] = cars.map((r: { car_idx: number }) => r.car_idx);
+  const series: ExplorerCarSeries[] = [];
+  for (let i = 0; i < carIdxs.length; i += SERIES_CARS_PER_READ) {
+    const batch = carIdxs.slice(i, i + SERIES_CARS_PER_READ);
+    const { rows } = await pool.query(
+      `SELECT car_idx, x, position, class_position, gap_to_leader, gap_ahead, gap_behind, ahead_car_idx, behind_car_idx,
+              class_gap_ahead, class_gap_behind, class_ahead_car_idx, class_behind_car_idx
+         FROM car_sample_buckets WHERE session_key = $1 AND car_idx = ANY($2::int[])
+        ORDER BY car_idx, seq`,
+      [sessionKey, batch],
+    );
+    for (const carIdx of batch) {
+      series.push({
+        carIdx,
+        points: rows
+          .filter((r) => r.car_idx === carIdx)
+          .map((r) => ({
+            x: Number(r.x),
+            position: num(r.position),
+            classPosition: num(r.class_position),
+            gapToLeader: num(r.gap_to_leader),
+            gapAhead: num(r.gap_ahead),
+            gapBehind: num(r.gap_behind),
+            aheadCarIdx: num(r.ahead_car_idx),
+            behindCarIdx: num(r.behind_car_idx),
+            classGapAhead: num(r.class_gap_ahead),
+            classGapBehind: num(r.class_gap_behind),
+            classAheadCarIdx: num(r.class_ahead_car_idx),
+            classBehindCarIdx: num(r.class_behind_car_idx),
+          })),
+      });
+    }
+  }
+  return series;
+}
+

@@ -9,7 +9,7 @@ import type {
   MetricSeriesResult,
   MetricTarget,
 } from '../../types/metrics.js';
-import { MAX_ID_LENGTH } from '../../utils/metrics-whitelist.utils.js';
+import { MAX_ID_LENGTH, SOURCES } from '../../utils/metrics-whitelist.utils.js';
 import { isUnavailable } from './errors.js';
 
 /**
@@ -24,7 +24,8 @@ export async function evaluate(
   cars: CarRestriction = 'all',
 ): Promise<MetricResult> {
   checkTarget(target);
-  const { text, values } = buildQuery(def, target, sessionKey, cars);
+  const rolledUp = 'rollup' in SOURCES[def.source] ? await samplesRolledUp(pool, sessionKey) : false;
+  const { text, values } = buildQuery(def, target, sessionKey, cars, rolledUp);
   const rows = await run(pool, text, values);
   const row = rows[0];
   const samples = Number(row.samples);
@@ -56,6 +57,16 @@ export async function evaluateSeries(
     return p;
   });
   return { points, partial: rows[rows.length - 1].partial === true, status: 'ok' };
+}
+
+/** Whether a session's samples have rolled up: a metric over samples then reads the rollup (Docs/Specs/data-retention.md). */
+async function samplesRolledUp(pool: Pool, sessionKey: string): Promise<boolean> {
+  const rows = await run(
+    pool,
+    'SELECT samples_rolled_up_at IS NOT NULL AS rolled FROM sessions WHERE session_key = $1',
+    [sessionKey],
+  );
+  return rows[0]?.rolled === true;
 }
 
 function checkTarget(target: MetricTarget): void {

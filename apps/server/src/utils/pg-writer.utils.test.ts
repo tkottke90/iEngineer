@@ -2,7 +2,7 @@ import { expect } from 'chai';
 import { assert, restore, stub, type SinonStub } from 'sinon';
 import type { Pool } from 'pg';
 import type { CarLapRecord, CarPitStopRecord } from '@iracing-engineer/types';
-import { applyRetention, createPgWriter, multiInsert } from './pg-writer.utils.js';
+import { applyRetention, createPgWriter, multiInsert, unrolledPastRetention } from './pg-writer.utils.js';
 import type {
   CarSample,
   IncidentRecord,
@@ -817,14 +817,17 @@ describe('applyRetention', () => {
     restore();
   });
 
-  it(`should delete player samples, then car samples, older than the given days ${TestTypes.EXTERNAL}`, async () => {
+  it(`should delete player samples, then car samples, older than the given days of rolled-up sessions and of none ${TestTypes.EXTERNAL}`, async () => {
     query.resolves({ command: 'DELETE', rowCount: 0, rows: [], fields: [], oid: 0 });
 
     await applyRetention(pool, 30);
 
-    expect(query.getCalls().map((c) => c.args)).to.deep.equal([
-      ['DELETE FROM telemetry_samples WHERE ts < now() - make_interval(days => $1)', [30]],
-      ['DELETE FROM car_samples WHERE ts < now() - make_interval(days => $1)', [30]],
+    const guard =
+      'AND (session_key IN (SELECT session_key FROM sessions WHERE samples_rolled_up_at IS NOT NULL) ' +
+      'OR session_key NOT IN (SELECT session_key FROM sessions))';
+    expect(query.getCalls().map((c) => [squash(c.args[0]), c.args[1]])).to.deep.equal([
+      [`DELETE FROM telemetry_samples WHERE ts < now() - make_interval(days => $1) ${guard}`, [30]],
+      [`DELETE FROM car_samples WHERE ts < now() - make_interval(days => $1) ${guard}`, [30]],
     ]);
   });
 
@@ -855,5 +858,17 @@ describe('applyRetention', () => {
 
     expect(thrown).to.equal(failure);
     assert.calledOnce(query);
+  });
+});
+
+describe('unrolledPastRetention', () => {
+  it(`should name the sessions holding samples past the window that have not rolled up ${TestTypes.EXTERNAL}`, async () => {
+    const query = stub().resolves({ rows: [{ session_key: '601:0' }, { session_key: '602:0' }] });
+
+    const keys = await unrolledPastRetention({ query } as unknown as Pool, 30);
+
+    expect(keys).to.deep.equal(['601:0', '602:0']);
+    expect(squash(query.firstCall.args[0])).to.match(/WHERE s\.samples_rolled_up_at IS NULL/);
+    expect(query.firstCall.args[1]).to.deep.equal([30]);
   });
 });

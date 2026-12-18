@@ -46,6 +46,7 @@ declare module 'express-serve-static-core' {
     raceFeed: RaceFeed;
     metrics: MetricsService;
     explorer: ExplorerService;
+    rollup: import('../entities/retention/sample-rollup.js').SampleRollup;
     overlays: OverlayService;
     fuelSettings: FuelSettingsStore;
     clients: import('../entities/client-registry.js').ClientRegistry;

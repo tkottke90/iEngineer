@@ -5,7 +5,7 @@ import type { z } from 'zod';
 import type { PipelineConfigSchema } from '../types/config.js';
 import type { PersistRecord } from '../types/persist-records.js';
 import { PersistenceQueue, type PersistenceStats } from './persistence-queue.js';
-import { applyRetention, createPgWriter } from '../utils/pg-writer.utils.js';
+import { applyRetention, createPgWriter, unrolledPastRetention } from '../utils/pg-writer.utils.js';
 import { startSampler, type SampleSource } from '../utils/sampler.utils.js';
 
 export type PoolFactory = (config: PoolConfig) => Pool;
@@ -101,10 +101,14 @@ export class Persistence {
 
   private runRetention(): void {
     const retentionDays = this.config.retentionDays;
-    applyRetention(this.pool, retentionDays).then(
-      (deleted) => deleted && this.logger.info('Retention removed samples', { deleted, retentionDays }),
-      (err) => this.logger.warn('Retention failed', { error: String(err) }),
-    );
+    applyRetention(this.pool, retentionDays)
+      .then(async (deleted) => {
+        if (deleted) this.logger.info('Retention removed samples', { deleted, retentionDays });
+        // Samples of a session that has not rolled up stay past the window, so nothing is lost; say which.
+        const kept = await unrolledPastRetention(this.pool, retentionDays);
+        if (kept.length) this.logger.warn('Retention kept samples of sessions not rolled up', { sessions: kept, retentionDays });
+      })
+      .catch((err) => this.logger.warn('Retention failed', { error: String(err) }));
   }
 
   /** Stop sampling and retention, drain the queue within `shutdownDrainMs`, log what was left, then close the pool. */

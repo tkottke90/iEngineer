@@ -35,6 +35,7 @@ import {
   updateMetric,
 } from '../../src/entities/metrics/store.js';
 import { MetricsService } from '../../src/entities/metrics/metrics-service.js';
+import { SampleRollup } from '../../src/entities/retention/sample-rollup.js';
 import { createMetricsRouter } from '../../src/handlers/metrics.js';
 import { error_middleware } from '../../src/middleware/error_handler.js';
 import { MetricError, isMetricError } from '../../src/types/metrics.js';
@@ -75,6 +76,7 @@ const def = (
   return r.def;
 };
 const builtin = (name: string) => BUILTINS.find((b) => b.name === name)!.definition;
+const silentLogger = { info() {}, warn() {}, error() {}, debug() {} } as unknown as NamespacedLogger;
 
 describe('metrics (PostgreSQL)', function () {
   this.timeout(60_000);
@@ -694,6 +696,73 @@ describe('metrics (PostgreSQL)', function () {
     });
   });
 
+  // Docs/Specs/data-retention.md §3: a rolled-up session's sample metrics come from its stats rows, exactly.
+  describe('a rolled-up session', () => {
+    const ROLLED = 'metrics-rollup:0';
+    const car = (over: Partial<MetricDefinition>): MetricDefinition =>
+      def({ source: 'car_samples', field: 'position', aggregation: 'avg', ...over });
+    const tel = (over: Partial<MetricDefinition>): MetricDefinition =>
+      def({ source: 'telemetry_samples', field: 'speed', aggregation: 'avg', ...over });
+    const cases: Array<[string, MetricDefinition, object]> = [
+      ['avg position of a car', car({}), { carIdx: 1 }],
+      ['min position of a car', car({ aggregation: 'min' }), { carIdx: 1 }],
+      ['max gap of a car', car({ field: 'gap_to_leader', aggregation: 'max' }), { carIdx: 1 }],
+      ['count of gaps of a driver', car({ field: 'gap_to_leader', aggregation: 'count' }), { driverId: 'S' }],
+      ['avg speed of a driver', tel({}), { driverId: 'A' }],
+      ['min speed', tel({ aggregation: 'min' }), {}],
+      ['max fuel level', tel({ field: 'fuel_level', aggregation: 'max' }), {}],
+      ['count of speeds', tel({ aggregation: 'count' }), {}],
+    ];
+    let raw: Array<Awaited<ReturnType<typeof evaluate>>>;
+    let percentileBefore: Awaited<ReturnType<typeof evaluate>>;
+    const percentile = car({ aggregation: 'percentile', p: 0.5 });
+
+    before(async () => {
+      await pool.query('INSERT INTO sessions (session_key, started_at, ended_at) VALUES ($1, now(), now())', [ROLLED]);
+      const t0 = Date.now() - 3_600_000;
+      for (let i = 0; i < 40; i++) {
+        const lap = 1 + Math.floor(i / 10);
+        const dist = (i % 10) / 10 + 0.03;
+        await pool.query(
+          `INSERT INTO car_samples (session_key, car_idx, ts, lap, lap_dist_pct, position, class_position, gap_to_leader, driver_id)
+           VALUES ($1, 1, $2, $3, $4, $5, $5, $6, $7)`,
+          [ROLLED, new Date(t0 + i * 5000), lap, i === 7 ? null : dist, 2 + (i % 3), i === 12 ? null : i * 0.25, i < 20 ? 'R' : 'S'],
+        );
+        await pool.query(
+          `INSERT INTO telemetry_samples (session_key, car_idx, ts, lap, lap_dist_pct, speed, fuel_level, driver_id)
+           VALUES ($1, 0, $2, $3, $4, $5, $6, $7)`,
+          [ROLLED, new Date(t0 + i * 1000), lap, dist, i === 3 ? null : 150 + ((i * 7) % 60), 40 - i * 0.1, i < 25 ? 'A' : 'B'],
+        );
+      }
+      raw = await Promise.all(cases.map(([, d, target]) => evaluate(pool, ROLLED, d, target)));
+      percentileBefore = await evaluate(pool, ROLLED, percentile, { carIdx: 1 });
+
+      const rollupPool = new pg.Pool({ connectionString: DATABASE_URL });
+      const rollup = new SampleRollup('unused', silentLogger, { liveKeys: () => [] }, {}, () => rollupPool);
+      await rollup.rollUp(ROLLED);
+      await rollup.stop();
+      // The raw rows could now go: what follows reads only the rollups.
+      await pool.query('DELETE FROM car_samples WHERE session_key = $1', [ROLLED]);
+      await pool.query('DELETE FROM telemetry_samples WHERE session_key = $1', [ROLLED]);
+    });
+
+    cases.forEach(([name, d, target], i) => {
+      it(`gives the same ${name} as from the raw samples ${TestTypes.EXTERNAL}`, async () => {
+        const after = await evaluate(pool, ROLLED, d, target);
+
+        expect(after.status).to.equal('ok');
+        expect(after.samples).to.equal(raw[i].samples);
+        expect(after.value).to.be.closeTo(raw[i].value!, 1e-9);
+      });
+    });
+
+    it(`gives a percentile over tenths of a lap close to the raw one ${TestTypes.EXTERNAL}`, async () => {
+      const after = await evaluate(pool, ROLLED, percentile, { carIdx: 1 });
+
+      expect(after.value).to.be.closeTo(percentileBefore.value!, 1);
+    });
+  });
+
   describe('HTTP API', () => {
     let server: Server;
     let service: MetricsService;
@@ -712,7 +781,17 @@ describe('metrics (PostgreSQL)', function () {
       // The caller's live session is the seeded one (Docs/Specs/concurrent-sessions.md §3).
       app.sessionMembership = { liveViewOf: async () => ({ sessionKey: KEY, carIdx: 0 }) } as never;
       app.use(express.json());
-      app.use('/api/metrics', createMetricsRouter({ requireUser: (_req, _res, next) => next() }));
+      // An admin, so every session and car is open to the caller (Docs/Specs/session-bindings.md).
+      app.config = { getSection: () => ({ adminGroup: 'admins' }) } as never;
+      app.use(
+        '/api/metrics',
+        createMetricsRouter({
+          requireUser: (req, _res, next) => {
+            req.user = { id: 1, groups: ['admins'] } as never;
+            next();
+          },
+        }),
+      );
       app.use(error_middleware);
       server = app.listen(0, '127.0.0.1');
       await once(server, 'listening');

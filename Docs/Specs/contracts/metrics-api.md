@@ -127,6 +127,10 @@ Evaluation and reads run on their own pool (2 connections, 3 s statement timeout
   A `503` (`unavailable`) or `504` (`timeout`) keeps its message, so a client can show it.
 - **Driving time.** `GET /api/v1/metrics/sessions/:key/cars/:carIdx/drivers` returns `{ sessionKey, carIdx, drivers }`. `drivers` is `[{ driverId, driverName, seconds, stints, laps }]`, most time first, from the occupancy timeline; an open occupancy counts up to now, and time when nobody could be identified has `driverId: null`. A car with no occupancy gives `drivers: []`. A `carIdx` that is not an integer of 0 or more is a 400 (`invalid`, `car must be an integer`).
 - **Isolation.** Evaluation, reads and writes share the metrics pool: 2 connections and a 3 s statement timeout, apart from persistence.
+- **Finished sessions' samples** (Docs/Specs/data-retention.md). Once a session's samples have rolled up (`sessions.samples_rolled_up_at`), a `car_samples` or `telemetry_samples` metric reads its stats rows (`car_sample_stats`, `telemetry_sample_stats`: count, sum, min and max per car, lap, tenth of a lap and driver) instead of the raw samples, which are deleted after `pipeline.persistence.retentionDays`. Filters and the car-data restriction are unchanged.
+  - `avg`, `min`, `max` and `count`, and `samples`, are the same as over the raw samples (an `avg` up to floating-point rounding of its sum).
+  - `percentile` is taken over the stats rows' means, about one per tenth of a lap, so it can differ slightly from the raw samples'.
+  - A `lastN` window counts stats rows (about a tenth of a lap each), newest first, rather than samples.
 
 ## Who sees which session (`apps/server`)
 
