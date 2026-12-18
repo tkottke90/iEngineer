@@ -1,6 +1,6 @@
 # Design: Data Explorer view (query engine and page)
 
-**Status:** Approved 2026-12-17, not yet implemented.
+**Status:** Implemented 2026-12-17 (see Results).
 **Scope:**
 - `apps/server`: an explorer query compiler built on the metric compiler, an `ExploreService` with its own pool, and two routes.
 - `apps/frontend`: the `/data-explorer` page, with a pipeline-bar query builder and result views.
@@ -244,3 +244,31 @@ Branch `feat/data-explorer-view`, one green commit per step:
    - the server's and the frontend's AGENTS.md where they list routes and pages;
    - the notes;
    - this spec's results.
+
+## Results
+
+Implemented on `feat/data-explorer-view` as planned, with the contract in `Docs/Specs/contracts/explore-api.md`.
+
+**Tests**
+- Server: the compiler (exact SQL per dimension, shape, `topK`, `rolling`, `cumulative`, `first`/`last`, the per-session car restriction, a rolled-up and a raw session in one query, no value in the text), the validator, the service, the limiter, result shaping and the routes. Metrics' exact-SQL tests passed unchanged over the shared `whereFor`.
+- Integration (PostgreSQL, 20 tests): the six examples against hand-written SQL, two sessions compared, a rival's fuel as no data, per-session car restriction, stint and class groups, a sample source over a rolled-up and a raw session equal to the raw samples, and the HTTP routes.
+- Frontend: the URL round trip, Run and Back, the examples, each chip's editor and its catalogue options, the views per shape, each view drawing (a gap staying a gap), the footer, the states, and a hover that does not redraw the chart.
+
+**End to end** (a fresh database, the real server, Vite and Chrome; Jane's registered client raced two simulated sessions):
+- the default query and each example ran and drew: a stat, a table, bars and lines;
+- edited chips changed nothing until Run; Run pushed `?q=`, a reload kept it and Back returned to the previous query;
+- comparing the two sessions drew a line per session;
+- fuel by car showed only Jane's car, with "Car data shown for your cars only"; best lap by car (field data) showed every car;
+- a session she is not bound to answered 404;
+- at 390 px the page did not scroll sideways and the chip panel stayed on screen;
+- no page errors.
+
+**Deviations**
+- **Names:** `explore`, not `explorer` (`app.explore`, `/api/v1/explore`, `src/entities/explore/`, the `explore` config section), because the session explorer already owns `explorer`.
+- **Cuts** come from window counts (`count(*) OVER ()` for rows and lines, a per-line point count), not one extra row per limit: the totals are exact.
+- **`first` and `last`** are offered on laps, stints and pit stops only. Over a rolled-up session's samples they would be a tenth of a lap's mean, not a sample.
+- **Popovers:** a chip's editor is a panel anchored under the chip, not the native Popover API, which jsdom lacks.
+- **Where and group chips:** one chip per filter or group opens the stage's editor, which lists every filter or dimension the source offers (with the window among the filters) rather than a separate `+ filter` menu.
+- **Session labels** add the sub-session id when two sessions share a track and day; the end-to-end run's two simulated races were indistinguishable without it.
+- **Series colours:** the hub's eight validated colours; further lines share the neutral one.
+- **Lines on a phone:** below 640 px the chart scrolls sideways inside its box rather than shrinking its labels.

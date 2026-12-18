@@ -23,6 +23,16 @@ The hub has Preact 10 at the repo root. Signals hook Preact's internals, so they
 - Before turning it on again (say, after a Prefresh upgrade), watch the heap after GC on a live Spotter for a minute; it must stay flat.
 - A shell with `NODE_ENV=production` makes Vite treat the dev server as production, and Prefresh then skips itself: a heap check from such a shell proves nothing. Start the dev server with `NODE_ENV=development`.
 
+## Data Explorer
+
+`/data-explorer` (`src/routes/data-explorer/`, `src/models/explore-query.model.ts`, contract `Docs/Specs/contracts/explore-api.md`).
+
+- The URL is what ran: `?q=` holds the query (JSON) and `?view=` the view. Run pushes a history entry; opening a URL, Back and an example run at once. Editing a chip changes only the draft until Run.
+- Every choice comes from the server's catalogue. After any edit, `prune` (`explore-query.utils.ts`) drops what the source, field, axis or groups no longer allow.
+- A chip's editor opens in a panel placed from the chip's `getBoundingClientRect`, not with the Popover API, which jsdom lacks.
+- Charts are Preact SVG; d3 supplies `d3-scale` and `d3-shape` only. A null point is a gap, never 0. The hover lives in its own components, so a pointer move redraws only the crosshair and tooltip.
+- Series colours are `--series-1..8` in `index.css`; lines past them share `--series-other`, never cycling.
+
 ## Render tests
 
 Count renders with `countRenders` (`src/testing/render-count.ts`). DOM identity proves nothing: Preact reuses elements when a component re-renders.
