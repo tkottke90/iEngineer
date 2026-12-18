@@ -210,13 +210,14 @@ describe('DataExplorer', () => {
         input.dispatchEvent(new Event('input', { bubbles: true }));
       });
 
-    it('links Explore and Metrics', async () => {
+    it('links Explore, Metrics and Reference', async () => {
       mount();
       await flush();
       const links = [...host.querySelectorAll('nav[aria-label="Data Explorer"] a')];
       expect(links.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([
         ['Explore', '/data-explorer', 'page'],
         ['Metrics', '/data-explorer/metrics', null],
+        ['Reference', '/data-explorer/reference', null],
       ]);
     });
 

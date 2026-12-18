@@ -128,6 +128,12 @@ describe('MetricsPage', () => {
     expect(row('Fuel per lap').textContent).toContain('metrics.fuel_lap.<alias>');
   });
 
+  it('links the aliases to their reference entry', async () => {
+    await mount();
+    const link = [...host.querySelectorAll('a')].find((a) => a.textContent === 'Aliases')!;
+    expect(link.getAttribute('href')).toBe('/data-explorer/reference#overlay-metrics');
+  });
+
   it('picks the session (live marked) and who the values are for', async () => {
     await mount();
     const session = host.querySelector<HTMLSelectElement>('select[aria-label="Session"]')!;

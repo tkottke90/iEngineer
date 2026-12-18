@@ -109,6 +109,12 @@ describe('MetricFieldPage', () => {
     expect(host.textContent).toContain('Live');
   });
 
+  it("links the metric's field to its reference entry", async () => {
+    await mount();
+    const link = [...host.querySelectorAll('a')].find((a) => a.textContent === 'Fuel used')!;
+    expect(link.getAttribute('href')).toBe('/data-explorer/reference#field-laps-fuel_used');
+  });
+
   it('flips the order from the value header', async () => {
     await mount();
     act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Order highest first"]')!.click());

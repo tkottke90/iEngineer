@@ -1,4 +1,4 @@
-import { unitFor, type ExploreSeriesResult } from '@iracing-engineer/types';
+import { fieldAnchor, fieldDoc, unitFor, type ExploreSeriesResult } from '@iracing-engineer/types';
 import { useSignalEffect } from '@preact/signals';
 import { useEffect, useMemo } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
@@ -106,6 +106,10 @@ export function MetricFieldPage() {
       {metric && (
         <div class="flex flex-col gap-4">
           <p class="m-0 text-xs text-text-muted">
+            <a href={`/data-explorer/reference#${fieldAnchor(metric.definition.source, field)}`} class="underline hover:text-text">
+              {fieldDoc(metric.definition.source, field)?.label ?? field}
+            </a>
+            {' · '}
             {metric.description && <span>{metric.description} · </span>}
             {metric.slug && <code>metrics.{metric.slug}.&lt;alias&gt;</code>}
           </p>

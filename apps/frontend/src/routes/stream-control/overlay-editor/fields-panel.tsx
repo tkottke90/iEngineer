@@ -35,6 +35,9 @@ export function FieldsPanel({ data, state, onInsert, path }: FieldsPanelProps) {
 
   return (
     <section aria-label="Fields" class="flex flex-col gap-2">
+      <a href="/data-explorer/reference#overlay-fields" class="self-end text-xs text-text-muted underline hover:text-text">
+        Full reference ↗
+      </a>
       <input
         type="search"
         aria-label="Search fields"

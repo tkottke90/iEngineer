@@ -179,7 +179,10 @@ export function MetricsPage() {
             />
           </section>
           <p class="text-xs text-text-muted">
-            Aliases: {ALL_ALIASES.join(' · ')} · <code>teammates</code> &nbsp;|&nbsp; * the open
+            <a href="/data-explorer/reference#overlay-metrics" class="underline hover:text-text">
+              Aliases
+            </a>
+            : {ALL_ALIASES.join(' · ')} · <code>teammates</code> &nbsp;|&nbsp; * the open
             stint, still changing
           </p>
         </div>
