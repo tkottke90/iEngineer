@@ -184,6 +184,7 @@ Design: `Docs/Specs/session-bindings.md`.
 - A user sees only the sessions they are bound to (`user_sessions`); an admin (`auth.adminGroup`) sees all of them.
 - `GET /api/v1/metrics/sessions` lists only those sessions.
 - Its `live` is the caller's own live session: the oldest live session they are bound to (an admin's too, as in `browser-feed.md`), else `null`. With several sessions live (`Docs/Specs/concurrent-sessions.md`), another user's live session is never `live`.
+- On `apps/server`, `/sessions/:key/targets` also gives `yourCar`: the caller's car in that session (their binding, else their live view), or `null`. The Metrics and Field pages use it for "Your car" (`Docs/Specs/metric-field-values.md`).
 - `/sessions/:key/targets`, `/sessions/:key/cars/:carIdx/drivers` and `/:id/evaluate?session=` answer 404 `{ "message": "Session not found" }` for a session the caller may not see. That is the same answer as for a missing session.
 - `/:id/evaluate` without `session` evaluates for the caller's live session, else for their newest session.
 

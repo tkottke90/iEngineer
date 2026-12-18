@@ -7,10 +7,11 @@ import { useLocation } from 'preact-iso';
 import { KEY } from '@/components/camera/camera-controls';
 import { ConfirmDialog, DANGER_KEY } from '@/components/dialog';
 import { MetricList, type ValueState } from '@/models/metric-list.model';
-import type { MetricSummary } from '@/services/metrics.service';
+import type { EvalTarget, MetricSummary } from '@/services/metrics.service';
 import { copyText } from '@/utilities/clipboard';
 import { DataExplorerLayout } from './data-explorer-layout';
-import { sessionName, unitOf } from './explore-query.utils';
+import { unitOf } from './explore-query.utils';
+import { LiveMark, SessionForPickers, parseTarget, targetParams, useLiveSignals } from './metric-pickers';
 import { formatValue } from './results/chart.utils';
 import { SaveMetricDialog } from './save-metric-dialog';
 
@@ -46,26 +47,54 @@ const shapeText = (m: MetricSummary) =>
  * template path and its value for their car now. Edit opens a metric in Explore; a built-in is copied to edit.
  */
 export function MetricsPage() {
-  const { route } = useLocation();
+  const { route, path, query: url } = useLocation();
   const list = useMemo(() => new MetricList(), []);
   const dialog = useSignal<DialogState>(null);
   const copyError = useSignal<string | null>(null);
 
   useEffect(() => {
-    void list.load();
-  }, [list]);
+    void list.load({ session: url.session, target: parseTarget(url) });
+  }, [list]); // eslint-disable-line react-hooks/exhaustive-deps -- the URL is read once; after that the page writes it
+
+  useLiveSignals(list.live.value, (signal) => list.onSignal(signal));
 
   const metrics = list.metrics.value;
+  const sessions = list.sessions.value;
   const session = list.session.value;
+  const target = list.target.value;
   const mine = list.mine.value;
   const open = dialog.value;
   const close = () => (dialog.value = null);
 
+  // The session and who the values are for live in the URL, so a link reopens the same view.
+  const choose = (next: string, who: EvalTarget) => {
+    void list.choose(next, who);
+    const params = targetParams(next, next === session ? who : 'mine');
+    route(params.length ? `${path}?${params.join('&')}` : path, true);
+  };
+  const fieldHref = (m: MetricSummary) => {
+    const params = targetParams(session, target);
+    return `/data-explorer/metrics/${m.id}${params.length ? `?${params.join('&')}` : ''}`;
+  };
+  const field = (m: MetricSummary) => (
+    <a class={KEY} href={fieldHref(m)} aria-label={`${m.name} across the field`}>
+      Field →
+    </a>
+  );
+
   const actions = (
     <>
-      {session && (
-        <span class="text-xs text-text-muted">Values: {sessionName(session)}, your car</span>
+      {sessions && sessions.length > 0 && (
+        <SessionForPickers
+          sessions={sessions}
+          liveKey={list.liveKey.value}
+          session={session}
+          target={target}
+          targets={list.targets.value}
+          onChange={choose}
+        />
       )}
+      {list.live.value && <LiveMark />}
       <a href="/data-explorer" class={KEY}>
         + New metric
       </a>
@@ -102,6 +131,7 @@ export function MetricsPage() {
                 list={list}
                 actions={(m) => (
                   <>
+                    {field(m)}
                     <a class={KEY} href={`/data-explorer?metric=${m.id}`}>
                       Edit
                     </a>
@@ -132,17 +162,20 @@ export function MetricsPage() {
               metrics={list.builtins.value}
               list={list}
               actions={(m) => (
-                <button
-                  type="button"
-                  class={KEY}
-                  onClick={async () => {
-                    const outcome = await list.copy(m);
-                    if (outcome.ok) route(`/data-explorer?metric=${outcome.value.id}`);
-                    else copyError.value = outcome.message;
-                  }}
-                >
-                  Copy to mine
-                </button>
+                <>
+                  {field(m)}
+                  <button
+                    type="button"
+                    class={KEY}
+                    onClick={async () => {
+                      const outcome = await list.copy(m);
+                      if (outcome.ok) route(`/data-explorer?metric=${outcome.value.id}`);
+                      else copyError.value = outcome.message;
+                    }}
+                  >
+                    Copy to mine
+                  </button>
+                </>
               )}
             />
           </section>

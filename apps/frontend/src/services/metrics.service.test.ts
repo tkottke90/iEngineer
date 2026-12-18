@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createMetricsApi, listBuiltinMetrics, parseMetric, parseMetricValue } from './metrics.service';
+import { createMetricsApi, listBuiltinMetrics, parseMetric, parseMetricValue, parseTargets } from './metrics.service';
 
 const row = (over: Record<string, unknown>) => ({
   id: 1,
@@ -94,13 +94,35 @@ describe('createMetricsApi', () => {
     ]);
   });
 
-  it("evaluates a metric for the caller's car in a session", async () => {
+  it("evaluates a metric for the caller's car, a car or a driver in a session", async () => {
     const f = fetcher({ status: 'ok', value: 90, partial: false });
-    await createMetricsApi(f).evaluateMine(9, '902:0');
-    expect(f).toHaveBeenCalledWith('/api/v1/metrics/9/evaluate?target=mine&session=902%3A0');
+    const metricsApi = createMetricsApi(f);
+    await metricsApi.evaluateFor(9, '902:0', 'mine');
+    await metricsApi.evaluateFor(9, '902:0', { car: 3 });
+    await metricsApi.evaluateFor(9, '902:0', { driver: 'a b' });
+    expect((f as unknown as ReturnType<typeof vi.fn>).mock.calls.map((c: unknown[]) => c[0])).toEqual([
+      '/api/v1/metrics/9/evaluate?target=mine&session=902%3A0',
+      '/api/v1/metrics/9/evaluate?car=3&session=902%3A0',
+      '/api/v1/metrics/9/evaluate?driver=a%20b&session=902%3A0',
+    ]);
   });
 
-  it("picks the caller's live session for values, else their newest", async () => {
+  it("reads a session's cars, drivers and the caller's car, leaving out what is malformed", async () => {
+    const f = fetcher({
+      cars: [{ carIdx: 3, carNumber: '23', teamName: 'Apex', carClassId: 1, carClassName: 'GT3' }, { carNumber: '9' }],
+      drivers: [{ driverId: 'a', driverName: 'Ann', carIdxs: [3, 'x'] }, { driverName: 'Nobody' }],
+      yourCar: 3,
+    });
+    expect(await createMetricsApi(f).targets('902:0')).toEqual({
+      cars: [{ carIdx: 3, carNumber: '23', teamName: 'Apex', carClassId: 1, carClassName: 'GT3' }],
+      drivers: [{ driverId: 'a', driverName: 'Ann', carIdxs: [3] }],
+      yourCar: 3,
+    });
+    expect(f).toHaveBeenCalledWith('/api/v1/metrics/sessions/902%3A0/targets');
+    expect(parseTargets(null)).toEqual({ cars: [], drivers: [], yourCar: null });
+  });
+
+  it("lists the caller's sessions with their live one", async () => {
     const sessions = [
       { sessionKey: '902:0', trackName: 'Spa', startedAt: '2026-12-17T20:00:00Z' },
       { sessionKey: '901:0', trackName: 'Monza', startedAt: '2026-12-10T20:00:00Z' },
@@ -109,7 +131,7 @@ describe('createMetricsApi', () => {
       vi.fn().mockImplementation(async (path: string) =>
         path.includes('limit=30') ? { live, sessions } : { live, sessions: sessions.slice(0, 1) },
       ) as unknown as <T>(path: string) => Promise<T>;
-    expect((await createMetricsApi(answer('901:0')).defaultSession())?.sessionKey).toBe('901:0');
-    expect((await createMetricsApi(answer(null)).defaultSession())?.sessionKey).toBe('902:0');
+    expect(await createMetricsApi(answer('901:0')).sessions()).toEqual({ sessions, live: '901:0' });
+    expect((await createMetricsApi(answer(null)).sessions()).live).toBeNull();
   });
 });

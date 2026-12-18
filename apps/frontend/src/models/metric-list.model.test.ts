@@ -14,7 +14,9 @@ const metric = (id: number, over: Partial<MetricSummary> = {}): MetricSummary =>
   ...over,
 });
 const SESSION = { sessionKey: '902:0', trackName: 'Spa', startedAt: '2026-12-17T20:00:00Z' };
+const PAST = { sessionKey: '901:0', trackName: 'Monza', startedAt: '2026-12-10T20:00:00Z' };
 const VALUE = { status: 'ok' as const, value: 90, partial: false, points: null };
+const TARGETS = { cars: [], drivers: [], yourCar: 2 };
 
 const api = (over: Partial<Record<keyof MetricsApi, ReturnType<typeof vi.fn>>> = {}) =>
   ({
@@ -24,8 +26,9 @@ const api = (over: Partial<Record<keyof MetricsApi, ReturnType<typeof vi.fn>>> =
     update: vi.fn().mockImplementation(async (id: number, input: object) => ({ ...metric(id), ...input })),
     remove: vi.fn().mockResolvedValue(undefined),
     clone: vi.fn().mockResolvedValue(metric(10)),
-    evaluateMine: vi.fn().mockResolvedValue(VALUE),
-    defaultSession: vi.fn().mockResolvedValue(SESSION),
+    evaluateFor: vi.fn().mockResolvedValue(VALUE),
+    sessions: vi.fn().mockResolvedValue({ sessions: [SESSION, PAST], live: '902:0' }),
+    targets: vi.fn().mockResolvedValue(TARGETS),
     ...over,
   }) as unknown as MetricsApi;
 
@@ -41,14 +44,14 @@ describe('MetricList', () => {
     const a = api();
     const list = new MetricList(a);
     await list.load();
-    expect(a.evaluateMine).toHaveBeenCalledWith(9, '902:0');
+    expect(a.evaluateFor).toHaveBeenCalledWith(9, '902:0', 'mine');
     expect(list.values.value.get(9)).toEqual(VALUE);
   });
 
   it('reads at most four values at a time', async () => {
     let running = 0;
     let most = 0;
-    const evaluateMine = vi.fn().mockImplementation(async () => {
+    const evaluateFor = vi.fn().mockImplementation(async () => {
       running++;
       most = Math.max(most, running);
       await new Promise((r) => setTimeout(r, 1));
@@ -56,25 +59,25 @@ describe('MetricList', () => {
       return VALUE;
     });
     const list = new MetricList(
-      api({ list: vi.fn().mockResolvedValue(Array.from({ length: 10 }, (_, i) => metric(i + 1))), evaluateMine }),
+      api({ list: vi.fn().mockResolvedValue(Array.from({ length: 10 }, (_, i) => metric(i + 1))), evaluateFor }),
     );
     await list.load();
-    expect(evaluateMine).toHaveBeenCalledTimes(10);
+    expect(evaluateFor).toHaveBeenCalledTimes(10);
     expect(most).toBe(4);
   });
 
   it('marks one value that could not be read and reads the rest', async () => {
-    const evaluateMine = vi.fn().mockRejectedValueOnce(new Error('x')).mockResolvedValue(VALUE);
-    const list = new MetricList(api({ evaluateMine }));
+    const evaluateFor = vi.fn().mockRejectedValueOnce(new Error('x')).mockResolvedValue(VALUE);
+    const list = new MetricList(api({ evaluateFor }));
     await list.load();
     expect([...list.values.value.values()]).toEqual(['error', VALUE]);
   });
 
   it('reads no values when the caller has no session', async () => {
-    const a = api({ defaultSession: vi.fn().mockResolvedValue(null) });
+    const a = api({ sessions: vi.fn().mockResolvedValue({ sessions: [], live: null }) });
     const list = new MetricList(a);
     await list.load();
-    expect(a.evaluateMine).not.toHaveBeenCalled();
+    expect(a.evaluateFor).not.toHaveBeenCalled();
   });
 
   it('says why the list could not be read', async () => {
@@ -106,5 +109,80 @@ describe('MetricList', () => {
       ok: false,
       message: 'one of your metrics has that slug',
     });
+  });
+});
+
+describe('MetricList pickers and live values', () => {
+  const FUEL = metric(12, {
+    definition: { source: 'laps', field: 'fuel_used', aggregation: 'avg', filter: {}, window: { kind: 'all' } },
+  });
+  const POS = metric(13, {
+    definition: { source: 'car_samples', field: 'position', aggregation: 'avg', filter: {}, window: { kind: 'all' } },
+  });
+  const make = () => {
+    const a = api({ list: vi.fn().mockResolvedValue([FUEL, POS]) });
+    return { a, list: new MetricList(a) };
+  };
+  const evaluated = (a: MetricsApi) => (a.evaluateFor as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0]);
+
+  it("opens the URL's session and target when the caller has that session", async () => {
+    const { a, list } = make();
+    await list.load({ session: '901:0', target: { car: 3 } });
+    expect(list.session.value).toBe('901:0');
+    expect(list.target.value).toEqual({ car: 3 });
+    expect(a.evaluateFor).toHaveBeenCalledWith(12, '901:0', { car: 3 });
+    expect(a.targets).toHaveBeenCalledWith('901:0');
+  });
+
+  it('opens the live session for the caller when the URL names one they do not have', async () => {
+    const { list } = make();
+    await list.load({ session: 'gone:0', target: { car: 3 } });
+    expect(list.session.value).toBe('902:0');
+    expect(list.target.value).toBe('mine');
+    expect(list.live.value).toBe(true);
+  });
+
+  it('reads every value for another car, and resets to your car in another session', async () => {
+    const { a, list } = make();
+    await list.load();
+    await list.choose('902:0', { driver: 'd1' });
+    expect(a.evaluateFor).toHaveBeenLastCalledWith(13, '902:0', { driver: 'd1' });
+    await list.choose('901:0', { driver: 'd1' });
+    expect(list.target.value).toBe('mine');
+    expect(list.live.value).toBe(false);
+    expect(a.evaluateFor).toHaveBeenLastCalledWith(13, '901:0', 'mine');
+  });
+
+  it('reads again only the metrics whose rows moved on, quietly', async () => {
+    const { a, list } = make();
+    await list.load();
+    list.onSignal({ kind: 'changed', sessionKey: '902:0', versions: { laps: 1, car_samples: 1 } });
+    await new Promise((r) => setTimeout(r, 0));
+    (a.evaluateFor as ReturnType<typeof vi.fn>).mockClear();
+
+    list.onSignal({ kind: 'changed', sessionKey: '902:0', versions: { laps: 2, car_samples: 1 } }, 100_000);
+    expect(list.values.value.get(12)).toEqual(VALUE);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(evaluated(a)).toEqual([12]);
+  });
+
+  it('reads metrics over samples at most every 10 s', async () => {
+    const { a, list } = make();
+    await list.load();
+    list.onSignal({ kind: 'changed', sessionKey: '902:0', versions: { car_samples: 1 } }, 100_000);
+    list.onSignal({ kind: 'changed', sessionKey: '902:0', versions: { car_samples: 2 } }, 105_000);
+    list.onSignal({ kind: 'changed', sessionKey: '902:0', versions: { car_samples: 3 } }, 111_000);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(evaluated(a).filter((id) => id === 13)).toHaveLength(3);
+  });
+
+  it('reads every value on joining, and ignores another session', async () => {
+    const { a, list } = make();
+    await list.load();
+    (a.evaluateFor as ReturnType<typeof vi.fn>).mockClear();
+    list.onSignal({ kind: 'changed', sessionKey: '901:0', versions: { laps: 9 } });
+    list.onSignal({ kind: 'joined', sessionKey: '902:0' });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(evaluated(a).sort()).toEqual([12, 13]);
   });
 });
