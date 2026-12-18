@@ -28,6 +28,16 @@ vi.mock('@/services/user.service', async () => {
 });
 vi.mock('./driver-view', () => ({ DriverView: () => <p>driver view</p> }));
 vi.mock('./spotter-view', () => ({ SpotterView: () => <p>spotter view</p> }));
+vi.mock('./insights-drawer', () => ({
+  InsightsDrawer: ({ open, onClose }: { open: boolean; onClose: () => void }) =>
+    open ? (
+      <dialog open aria-label="Insights">
+        <button type="button" onClick={onClose}>
+          close
+        </button>
+      </dialog>
+    ) : null,
+}));
 vi.mock('./camera-drawer', () => ({
   CameraDrawer: ({ open, onClose }: { open: boolean; onClose: () => void }) =>
     open ? (
@@ -102,5 +112,49 @@ describe('RaceControl camera button', () => {
     expect(host.querySelector('[data-fill]')?.getAttribute('data-fill')).toBe('true');
     act(() => viewButton('Driver').click());
     expect(host.querySelector('[data-fill]')?.getAttribute('data-fill')).toBe('false');
+  });
+
+  describe('the Insights drawer', () => {
+    const insightsButton = () =>
+      [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Insights') as HTMLButtonElement | undefined;
+    const insights = () => host.querySelector('dialog[aria-label="Insights"]');
+
+    it('shows the Insights button on the Spotter view only', () => {
+      act(() => render(<RaceControl />, host));
+      expect(insightsButton()?.getAttribute('aria-controls')).toBe('insights-drawer');
+
+      loc.query = { view: 'driver' };
+      render(null, host);
+      act(() => render(<RaceControl />, host));
+      expect(insightsButton()).toBeUndefined();
+    });
+
+    it('opens one drawer at a time', () => {
+      act(() => render(<RaceControl />, host));
+      act(() => cameraButton()!.click());
+      act(() => insightsButton()!.click());
+      expect(insights()).not.toBeNull();
+      expect(drawer()).toBeNull();
+      expect(insightsButton()!.getAttribute('aria-expanded')).toBe('true');
+
+      act(() => cameraButton()!.click());
+      expect(drawer()).not.toBeNull();
+      expect(insights()).toBeNull();
+    });
+
+    it('returns focus to the button when the drawer closes itself', () => {
+      act(() => render(<RaceControl />, host));
+      act(() => insightsButton()!.click());
+      act(() => (insights()!.querySelector('button') as HTMLButtonElement).click());
+      expect(insights()).toBeNull();
+      expect(document.activeElement).toBe(insightsButton());
+    });
+
+    it('closes when switching to the Driver view', () => {
+      act(() => render(<RaceControl />, host));
+      act(() => insightsButton()!.click());
+      act(() => viewButton('Driver').click());
+      expect(insights()).toBeNull();
+    });
   });
 });

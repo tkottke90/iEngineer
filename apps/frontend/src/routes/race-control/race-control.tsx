@@ -1,5 +1,5 @@
 import { useComputed, useSignal, useSignalEffect } from '@preact/signals';
-import { Video } from 'lucide-preact';
+import { ChartLine, Video } from 'lucide-preact';
 import { useCallback, useEffect, useRef } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { AppLayout } from '@/components/layout/app-layout';
@@ -11,6 +11,7 @@ import { useCurrentUser } from '@/services/user.service';
 import { CarPicker } from './car-picker';
 import { CameraDrawer } from './camera-drawer';
 import { DriverView } from './driver-view';
+import { InsightsDrawer } from './insights-drawer';
 import { SpotterView } from './spotter-view';
 
 const AUTO_KEY = 'iengineer.race-control.auto';
@@ -55,6 +56,12 @@ export function RaceControl() {
     cameraOpen.value = false;
     cameraButton.current?.focus();
   }, [cameraOpen]);
+  const insightsOpen = useSignal(false);
+  const insightsButton = useRef<HTMLButtonElement>(null);
+  const closeInsights = useCallback(() => {
+    insightsOpen.value = false;
+    insightsButton.current?.focus();
+  }, [insightsOpen]);
   const raceData = useComputed(() => race.value.data);
   const camera = useComputed(() => dashboard.value.data?.camera ?? null);
 
@@ -82,9 +89,12 @@ export function RaceControl() {
     if (u && data) model.observe(isUserInCar(data, u.iracingId));
   });
 
-  // The drawer belongs to the Spotter view: leaving it (by hand or Auto) closes the drawer.
+  // The drawers belong to the Spotter view: leaving it (by hand or Auto) closes them.
   useSignalEffect(() => {
-    if (model.view.value !== 'spotter') cameraOpen.value = false;
+    if (model.view.value !== 'spotter') {
+      cameraOpen.value = false;
+      insightsOpen.value = false;
+    }
   });
 
   const view = model.view.value;
@@ -122,17 +132,39 @@ export function RaceControl() {
       <CarPicker race={raceData} scope={socket.scope} onSelect={(carIdx) => socket.select(carIdx)} />
       <span class="ml-auto flex items-center gap-4">
         {view === 'spotter' && (
-          <button
-            ref={cameraButton}
-            type="button"
-            class="ht-navkey flex cursor-pointer items-center gap-2"
-            aria-expanded={cameraOpen.value}
-            aria-controls="camera-drawer"
-            onClick={() => (cameraOpen.value ? closeCamera() : (cameraOpen.value = true))}
-          >
-            <Video size={16} aria-hidden="true" />
-            Camera
-          </button>
+          <>
+            {/* One drawer at a time (Docs/Specs/race-control-insights-drawer.md): opening one closes the other. */}
+            <button
+              ref={insightsButton}
+              type="button"
+              class="ht-navkey flex cursor-pointer items-center gap-2"
+              aria-expanded={insightsOpen.value}
+              aria-controls="insights-drawer"
+              onClick={() => {
+                if (insightsOpen.value) return closeInsights();
+                cameraOpen.value = false;
+                insightsOpen.value = true;
+              }}
+            >
+              <ChartLine size={16} aria-hidden="true" />
+              Insights
+            </button>
+            <button
+              ref={cameraButton}
+              type="button"
+              class="ht-navkey flex cursor-pointer items-center gap-2"
+              aria-expanded={cameraOpen.value}
+              aria-controls="camera-drawer"
+              onClick={() => {
+                if (cameraOpen.value) return closeCamera();
+                insightsOpen.value = false;
+                cameraOpen.value = true;
+              }}
+            >
+              <Video size={16} aria-hidden="true" />
+              Camera
+            </button>
+          </>
         )}
         <LiveTag dashboard={dashboard} />
       </span>
@@ -152,6 +184,12 @@ export function RaceControl() {
         onClose={closeCamera}
         race={raceData}
         camera={camera}
+      />
+      <InsightsDrawer
+        open={insightsOpen.value && view === 'spotter'}
+        onClose={closeInsights}
+        scope={socket.scope.value}
+        race={raceData}
       />
     </AppLayout>
   );
