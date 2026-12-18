@@ -127,7 +127,7 @@ export function OverlayEditorPage() {
                       <StyleAssets editor={editor} onInsert={insert} />
                     </FilesPanel>
                   ),
-                  fields: <FieldsPanel data={overlayData.data} state={overlayData.state} onInsert={insert} />,
+                  fields: <FieldsPanel data={overlayData.data} state={overlayData.state} onInsert={insert} path={path} />,
                   metrics: <MetricsPanel data={overlayData.data} onInsert={insert} />,
                   utility: <UtilityPanel onInsert={(entry) => queueInsert({ kind: 'template', entry })} />,
                 }}

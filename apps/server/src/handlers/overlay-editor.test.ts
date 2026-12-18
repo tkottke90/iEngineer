@@ -831,6 +831,47 @@ describe('overlay editor routers', () => {
     });
   });
 
+  describe('GET /:owner/:slug/metrics', () => {
+    const MINE = {
+      id: 9,
+      name: 'Fuel per lap',
+      slug: 'fuel_lap',
+      owned: true,
+      builtin: false,
+      definition: { source: 'laps', shape: 'value' },
+    };
+    const BUILTIN = { ...MINE, id: 1, name: 'Best lap', slug: 'best_lap', owned: false, builtin: true };
+    let list: SinonStub;
+
+    beforeEach(() => {
+      list = stub().resolves([BUILTIN, MINE]);
+      app.metrics = { list };
+    });
+
+    it(`should list the owner's own metrics for the owner ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(overlays(), app, 'GET', `/${TAG_PATH}/metrics`);
+
+      expect(result).to.deep.equal({
+        status: 200,
+        body: { metrics: [{ name: 'Fuel per lap', slug: 'fuel_lap', shape: 'value', playerOnly: false }] },
+      });
+      assert.calledOnceWithExactly(list, ANA.id);
+    });
+
+    it(`should list the owner's metrics for a viewer, not the viewer's ${TestTypes.ORCHESTRATION}`, async () => {
+      await callRouter(overlays(AS_BEN), app, 'GET', `/${TAG_PATH}/metrics`);
+
+      assert.calledOnceWithExactly(list, ANA.id);
+    });
+
+    it(`should answer 404 to a user the overlay is not shared with ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(overlays(AS_CAL), app, 'GET', `/${TAG_PATH}/metrics`);
+
+      expect(result.status).to.equal(404);
+      assert.notCalled(list);
+    });
+  });
+
   describe('GET /_data', () => {
     it(`should answer the data feed to a signed-in user ${TestTypes.ORCHESTRATION}`, async () => {
       const result = await callRouter(overlays(), app, 'GET', '/_data');

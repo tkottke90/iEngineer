@@ -1,5 +1,6 @@
 import type { EditorData, EditorFile, OverlayListItem, OverlayMeta, OverlayUrl, PreviewResult } from '@iracing-engineer/types';
 import { apiFetch, apiSend, apiUpload } from './api';
+import type { ExposedMetric } from './metrics.service';
 
 // The overlay editor API (Docs/Specs/server-overlays-editor.md); the overlay list uses these
 // (Docs/Specs/stream-control-overlay-list.md).
@@ -187,4 +188,18 @@ export async function readOverlayData(
   if (!response.ok) throw new Error(`${BASE}/_data answered ${response.status}`);
   const body = (await response.json()) as { dataVersion?: unknown; data?: unknown };
   return { kind: 'data', data: body.data ?? null, version: typeof body.dataVersion === 'number' ? body.dataVersion : 0 };
+}
+
+/**
+ * The overlay owner's own metrics, which its template can read besides the built-ins (Docs/Specs/metric-builder.md §5).
+ * A malformed row is left out.
+ */
+export async function listOverlayMetrics(path: string, fetcher = apiFetch): Promise<ExposedMetric[]> {
+  const body = await fetcher<{ metrics?: unknown } | null>(`${BASE}/${path}/metrics`);
+  if (!Array.isArray(body?.metrics)) return [];
+  return body.metrics.flatMap((m: unknown) => {
+    const r = m as { name?: unknown; slug?: unknown; shape?: unknown; playerOnly?: unknown } | null;
+    if (typeof r?.name !== 'string' || typeof r.slug !== 'string' || !r.slug) return [];
+    return [{ name: r.name, slug: r.slug, series: r.shape === 'series', playerOnly: r.playerOnly === true }];
+  });
 }

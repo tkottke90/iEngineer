@@ -25,6 +25,7 @@ vi.mock('@/services/overlays.service', () => ({
   updateSettings: vi.fn(),
   previewOverlay: vi.fn(),
   readOverlayData: vi.fn(),
+  listOverlayMetrics: vi.fn().mockResolvedValue([]),
   setOverlayViewers: vi.fn(),
   getOverlayUrl: vi.fn(),
   resetOverlayUrl: vi.fn(),

@@ -251,6 +251,21 @@ export function createOverlayEditorRouter({ requireUser, upload }: EditorRouterD
     res.json(data);
   });
 
+  // The overlay owner's own metrics, for the editor's Fields (Docs/Specs/metric-builder.md §5): what its template can
+  // read besides the built-ins. Viewers see them too, read-only, as they see the overlay.
+  router.get('/:owner/:slug/metrics', can('overlay', 'viewer'), async (req, res) => {
+    const ownerId = storeOf(req).grantsOf(itemPath(req)).ownerId;
+    const rows = ownerId === null ? [] : (await req.app.metrics.list(ownerId)).filter((m) => m.owned);
+    res.json({
+      metrics: rows.map((m) => ({
+        name: m.name,
+        slug: m.slug,
+        shape: m.definition.shape === 'series' ? 'series' : 'value',
+        playerOnly: m.definition.source === 'telemetry_samples',
+      })),
+    });
+  });
+
   router.patch('/:owner/:slug', can('overlay', 'owner'), async (req, res) => {
     const store = storeOf(req);
     const path = itemPath(req);

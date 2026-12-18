@@ -18,6 +18,7 @@ import {
   updateSettings,
   uploadFiles,
   type Requester,
+  listOverlayMetrics,
 } from './overlays.service';
 
 const META = { id: 1, slug: 'board', name: 'Board', width: null, height: null, pollMs: 1000, live: true, styleSlug: null, createdAt: 1, updatedAt: 2 };
@@ -189,5 +190,18 @@ describe('readOverlayData', () => {
   it('fails on any other answer', async () => {
     const f = stub(new Response('nope', { status: 500 }));
     await expect(readOverlayData('live', null, null, f)).rejects.toThrow('/api/v1/overlays/_data answered 500');
+  });
+});
+
+describe('listOverlayMetrics', () => {
+  it("reads the overlay owner's metrics, leaving out malformed rows", async () => {
+    const f = vi.fn().mockResolvedValue({
+      metrics: [
+        { name: 'Fuel', slug: 'fuel', shape: 'series', playerOnly: false },
+        { name: 'No slug' },
+      ],
+    }) as unknown as <T>(path: string) => Promise<T>;
+    expect(await listOverlayMetrics('abc/board', f)).toEqual([{ name: 'Fuel', slug: 'fuel', series: true, playerOnly: false }]);
+    expect(f).toHaveBeenCalledWith('/api/v1/overlays/abc/board/metrics');
   });
 });
