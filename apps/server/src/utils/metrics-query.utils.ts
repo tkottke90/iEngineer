@@ -28,26 +28,56 @@ interface Prepared {
   stint: number | 'last' | null;
 }
 
+/** A query's bound parameters: `param` pushes a value and gives its placeholder. */
+export interface Params {
+  values: unknown[];
+  param: (v: unknown) => string;
+}
+
+export function newParams(): Params {
+  const values: unknown[] = [];
+  return {
+    values,
+    param: (v: unknown): string => {
+      values.push(v);
+      return `$${values.length}`;
+    },
+  };
+}
+
 /**
- * The rows a definition and a target select, shared by the value and the series
- * compilers: the WHERE clauses and the `partial` expression.
+ * The sessions a query reads, and whose car data the caller may see: one session (metrics), or several, each with its
+ * own cars (the Data Explorer, Docs/Specs/data-explorer-view.md §2).
  */
-function prepare(
-  def: MetricDefinition,
+export type SessionScope =
+  | { kind: 'one'; sessionKey: string; cars: CarRestriction }
+  | { kind: 'many'; sessions: readonly string[]; cars: ReadonlyMap<string, CarRestriction> };
+
+/** The parts of a definition the WHERE reads. */
+export type WhereInput = Pick<MetricDefinition, 'source' | 'field' | 'filter' | 'window'>;
+
+export interface Where {
+  where: string[];
+  /** SQL for "the open stint or lap contributed". */
+  partial: string;
+  driverParam: string | null;
+  stint: number | 'last' | null;
+}
+
+/**
+ * The rows a definition and a target select, shared by metrics and the Data Explorer: the session clause, the filters,
+ * the car-data restriction, the stint scope and the `partial` expression. `rollupField` reads a rolled-up session's
+ * stats rows (`t.<field>_n > 0`) instead of the raw value.
+ */
+export function whereFor(
+  def: WhereInput,
   target: MetricTarget,
-  sessionKey: string,
-  cars: CarRestriction,
-  rolledUp = false,
-): Prepared {
+  scope: SessionScope,
+  rollupField: string | null,
+  { param }: Params,
+): Where {
   const spec = SOURCES[def.source];
   const field = spec.fields[def.field];
-  const rollup = rolledUp && 'rollup' in spec ? spec.rollup : undefined;
-  const rollupField = rollup ? def.field : null;
-  const values: unknown[] = [sessionKey];
-  const param = (v: unknown): string => {
-    values.push(v);
-    return `$${values.length}`;
-  };
 
   const carIdx = target.carIdx ?? def.filter.carIdx ?? null;
   const driverId = target.driverId ?? def.filter.driverId ?? null;
@@ -59,7 +89,11 @@ function prepare(
     });
   }
 
-  const where = ['t.session_key = $1', rollupField ? `t.${rollupField}_n > 0` : `(${field.expr}) IS NOT NULL`];
+  const sessionClause =
+    scope.kind === 'one'
+      ? `t.session_key = ${param(scope.sessionKey)}`
+      : `t.session_key = ANY(${param([...scope.sessions])}::text[])`;
+  const where = [sessionClause, rollupField ? `t.${rollupField}_n > 0` : `(${field.expr}) IS NOT NULL`];
   if (carIdx !== null) where.push(`t.car_idx = ${param(carIdx)}`);
   const driverParam = driverId !== null ? param(driverId) : null;
   if (driverParam) where.push(`t.driver_id = ${driverParam}`);
@@ -73,14 +107,23 @@ function prepare(
   if (validForFuel != null) where.push(`t.valid_for_fuel = ${param(validForFuel)}`);
   // Car data of other cars drops out, so a rival's fuel is no data. Telemetry has no car: its driver must have driven
   // one of the caller's cars.
-  if (cars !== 'all' && 'carData' in field && field.carData) {
-    const list = param([...cars]);
-    where.push(
+  if ('carData' in field && field.carData) {
+    const restrict = (list: string) =>
       spec.hasCar
         ? `t.car_idx = ANY(${list}::int[])`
         : `EXISTS (SELECT 1 FROM car_occupancy o WHERE o.session_key = t.session_key
-             AND o.driver_id = t.driver_id AND o.car_idx = ANY(${list}::int[]))`,
-    );
+             AND o.driver_id = t.driver_id AND o.car_idx = ANY(${list}::int[]))`;
+    if (scope.kind === 'one') {
+      if (scope.cars !== 'all') where.push(restrict(param([...scope.cars])));
+    } else if (scope.sessions.some((key) => (scope.cars.get(key) ?? 'all') !== 'all')) {
+      // Each session with its own cars: the caller's car can differ from one session to the next.
+      const each = scope.sessions.map((key) => {
+        const cars = scope.cars.get(key) ?? 'all';
+        const session = `t.session_key = ${param(key)}`;
+        return cars === 'all' ? `(${session})` : `(${session} AND ${restrict(param([...cars]))})`;
+      });
+      where.push(`(${each.join(' OR ')})`);
+    }
   }
 
   // The stint a lap belongs to. A stint owns the laps completed after it opened,
@@ -114,14 +157,44 @@ function prepare(
       AND o.car_idx = t.car_idx AND o.ended_at IS NULL AND t.lap > o.start_lap)`;
   }
 
+  return { where, partial, driverParam, stint };
+}
+
+/** The join that gives each lap the stint it was completed after (`gs`), as `buildQuery` scopes a stint. */
+export const LAPS_TO_STINT_JOIN = `JOIN stints gs ON gs.session_key = t.session_key AND gs.car_idx = t.car_idx
+        AND t.lap > gs.start_lap
+        AND (gs.end_lap IS NULL OR t.lap <= COALESCE(
+          (SELECT gn.start_lap FROM stints gn WHERE gn.session_key = gs.session_key
+             AND gn.car_idx = gs.car_idx AND gn.stint_no = gs.stint_no + 1), gs.end_lap))`;
+
+/** The rows a definition and a target select for one session, shared by the value and the series compilers. */
+function prepare(
+  def: MetricDefinition,
+  target: MetricTarget,
+  sessionKey: string,
+  cars: CarRestriction,
+  rolledUp = false,
+): Prepared {
+  const spec = SOURCES[def.source];
+  const field = spec.fields[def.field];
+  const rollup = rolledUp && 'rollup' in spec ? spec.rollup : undefined;
+  const rollupField = rollup ? def.field : null;
+  const params = newParams();
+  const { where, partial, driverParam, stint } = whereFor(
+    def,
+    target,
+    { kind: 'one', sessionKey, cars },
+    rollupField,
+    params,
+  );
   return {
     spec,
     field,
     table: rollup?.table ?? spec.table,
     orderBy: rollup?.orderBy ?? spec.orderBy,
     rollupField,
-    values,
-    param,
+    values: params.values,
+    param: params.param,
     where,
     partial,
     driverParam,
@@ -179,7 +252,7 @@ export function buildQuery(
 }
 
 /** An aggregation over a rolled-up session's stats rows (`s`, `n`, `lo`, `hi` and the mean `m`). */
-function rollupAggregate(def: MetricDefinition, param: (v: unknown) => string): string {
+export function rollupAggregate(def: MetricDefinition, param: (v: unknown) => string): string {
   switch (def.aggregation) {
     case 'avg':
       return 'sum(s) / nullif(sum(n), 0)';
@@ -200,7 +273,7 @@ function rollupAggregate(def: MetricDefinition, param: (v: unknown) => string): 
 }
 
 /** The aggregate over a column. The name comes from the validated whitelist, never from input. */
-function aggregate(aggregation: MetricDefinition['aggregation'], col: string): string {
+export function aggregate(aggregation: MetricDefinition['aggregation'], col: string): string {
   // Postgres' `stddev` is the sample deviation; say so, and a single row is NULL (no data).
   return aggregation === 'stddev' ? `stddev_samp(${col})` : `${aggregation}(${col})`;
 }
@@ -248,11 +321,7 @@ export function buildSeriesQuery(
     inner = `SELECT gs.stint_no AS x, ${field.expr} AS v,
         (gs.ended_at IS NULL) AS p, gs.driver_id AS d
       FROM ${spec.table} t
-      JOIN stints gs ON gs.session_key = t.session_key AND gs.car_idx = t.car_idx
-        AND t.lap > gs.start_lap
-        AND (gs.end_lap IS NULL OR t.lap <= COALESCE(
-          (SELECT gn.start_lap FROM stints gn WHERE gn.session_key = gs.session_key
-             AND gn.car_idx = gs.car_idx AND gn.stint_no = gs.stint_no + 1), gs.end_lap))
+      ${LAPS_TO_STINT_JOIN}
       WHERE ${where.join(' AND ')}`;
   }
 

@@ -20,7 +20,7 @@ import type {
 export type ValidationResult =
   { ok: true; def: MetricDefinition } | { ok: false; errors: Record<string, string> };
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
+export const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
 const FILTER_KEYS = [
@@ -177,7 +177,7 @@ function validateSeries(
   return out;
 }
 
-function validateFilter(
+export function validateFilter(
   raw: unknown,
   spec: (typeof SOURCES)[MetricSource] | null,
   errors: Record<string, string>,
@@ -228,7 +228,7 @@ function validateFilter(
   return out;
 }
 
-function validateWindow(
+export function validateWindow(
   raw: unknown,
   spec: (typeof SOURCES)[MetricSource] | null,
   errors: Record<string, string>,

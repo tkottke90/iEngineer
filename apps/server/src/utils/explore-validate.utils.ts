@@ -1,0 +1,184 @@
+import type {
+  ExploreAggregation,
+  ExploreAxis,
+  ExploreDimension,
+  ExploreLimits,
+  ExploreQuery,
+  ExploreSource,
+} from '@iracing-engineer/types';
+import { MAX_ID_LENGTH, MAX_ROLLING, SOURCES, SOURCE_NAMES } from './metrics-whitelist.utils.js';
+import { isRecord, validateFilter, validateWindow } from './metrics-validate.utils.js';
+import { DIMENSIONS, EXPLORE_SOURCES, aggregationsFor } from './explore-whitelist.utils.js';
+
+export type ExploreValidation = { ok: true; query: ExploreQuery } | { ok: false; errors: Record<string, string> };
+
+const KEYS = [
+  'source',
+  'field',
+  'aggregation',
+  'p',
+  'sessions',
+  'filter',
+  'window',
+  'groupBy',
+  'axis',
+  'rolling',
+  'cumulative',
+  'topK',
+];
+
+/**
+ * Checks an explorer query from the browser against the whitelist and the limits (Docs/Specs/data-explorer-view.md
+ * §1-2), and returns a normalised copy or every problem keyed by path. As for metrics, nothing from the input is ever an
+ * identifier: names are matched against the whitelist, everything else becomes a bound parameter.
+ */
+export function validateExploreQuery(input: unknown, limits: ExploreLimits): ExploreValidation {
+  const errors: Record<string, string> = {};
+  if (!isRecord(input)) return { ok: false, errors: { query: 'must be an object' } };
+  for (const k of Object.keys(input)) if (!KEYS.includes(k)) errors[k] = 'unknown property';
+
+  const source = input.source;
+  const spec =
+    typeof source === 'string' && (SOURCE_NAMES as string[]).includes(source)
+      ? SOURCES[source as ExploreSource]
+      : null;
+  if (!spec) errors.source = `must be one of ${SOURCE_NAMES.join(', ')}`;
+  const explore = spec ? EXPLORE_SOURCES[source as ExploreSource] : null;
+
+  const field = input.field;
+  const fieldOk = spec !== null && typeof field === 'string' && Object.hasOwn(spec.fields, field);
+  if (spec && !fieldOk) errors.field = `must be one of ${Object.keys(spec.fields).join(', ')}`;
+
+  const aggregation = input.aggregation;
+  const offered = fieldOk ? aggregationsFor(source as ExploreSource, field as string) : null;
+  if (typeof aggregation !== 'string') errors.aggregation = 'must be an aggregation';
+  else if (offered && !offered.includes(aggregation as ExploreAggregation)) {
+    errors.aggregation = `${aggregation} does not apply to ${String(field)}; use one of ${offered.join(', ')}`;
+  }
+
+  let p: number | undefined;
+  if (aggregation === 'percentile') {
+    if (typeof input.p !== 'number' || !Number.isFinite(input.p) || input.p < 0 || input.p > 1) {
+      errors.p = 'percentile needs p between 0 and 1';
+    } else p = input.p;
+  } else if (input.p !== undefined && input.p !== null) {
+    errors.p = 'only valid with the percentile aggregation';
+  }
+
+  const sessions = validateSessions(input.sessions, limits, errors);
+  const filter = validateFilter(input.filter ?? {}, spec, errors);
+  const window = validateWindow(input.window ?? { kind: 'all' }, spec, errors);
+  if (window.kind === 'lastStint' && filter.stint != null) {
+    errors['filter.stint'] = 'cannot be combined with the lastStint window';
+  }
+
+  const groupBy = validateGroupBy(input.groupBy, explore, sessions.length, limits, errors);
+
+  let axis: ExploreAxis | undefined;
+  if (input.axis !== undefined && input.axis !== null) {
+    if (input.axis !== 'lap' && input.axis !== 'stint') errors.axis = 'must be lap or stint';
+    else if (explore && !explore.axes.includes(input.axis)) {
+      errors.axis = `${input.axis} is not an axis of ${String(source)}`;
+    } else axis = input.axis;
+  }
+
+  let rolling: number | undefined;
+  if (input.rolling !== undefined && input.rolling !== null) {
+    if (!axis) errors.rolling = 'only valid with an axis';
+    else if (!Number.isInteger(input.rolling) || (input.rolling as number) < 2 || (input.rolling as number) > MAX_ROLLING) {
+      errors.rolling = `must be a whole number from 2 to ${MAX_ROLLING}`;
+    } else rolling = input.rolling as number;
+  }
+
+  let cumulative: boolean | undefined;
+  if (input.cumulative !== undefined && input.cumulative !== null) {
+    if (typeof input.cumulative !== 'boolean') errors.cumulative = 'must be true or false';
+    else if (input.cumulative && !axis) errors.cumulative = 'only valid with an axis';
+    else if (input.cumulative) cumulative = true;
+  }
+  if (rolling !== undefined && cumulative) errors.cumulative = 'cannot be combined with rolling';
+
+  const grouped = groupBy.length > 0 || sessions.length > 1;
+  let topK: ExploreQuery['topK'];
+  if (input.topK !== undefined && input.topK !== null) {
+    const max = axis ? limits.maxLines : limits.maxRows;
+    if (!grouped) errors.topK = 'only valid with a group';
+    else if (!isRecord(input.topK)) errors.topK = 'must be an object';
+    else if (!Number.isInteger(input.topK.k) || (input.topK.k as number) < 1 || (input.topK.k as number) > max) {
+      errors['topK.k'] = `must be a whole number from 1 to ${max}`;
+    } else if (input.topK.order !== undefined && input.topK.order !== 'asc' && input.topK.order !== 'desc') {
+      errors['topK.order'] = 'must be asc or desc';
+    } else topK = { k: input.topK.k as number, order: input.topK.order === 'asc' ? 'asc' : 'desc' };
+  }
+
+  if (Object.keys(errors).length > 0 || !spec || !fieldOk) return { ok: false, errors };
+
+  // Pace skips in and out laps unless the author says otherwise (explicit null), as metrics do.
+  if (source === 'laps' && field === 'lap_time' && filter.validForPace === undefined) filter.validForPace = true;
+  const query: ExploreQuery = {
+    source: source as ExploreSource,
+    field: field as string,
+    aggregation: aggregation as ExploreAggregation,
+    sessions,
+    filter,
+    window,
+    groupBy,
+  };
+  if (p !== undefined) query.p = p;
+  if (axis) query.axis = axis;
+  if (rolling !== undefined) query.rolling = rolling;
+  if (cumulative) query.cumulative = true;
+  if (topK) query.topK = topK;
+  return { ok: true, query };
+}
+
+function validateSessions(raw: unknown, limits: ExploreLimits, errors: Record<string, string>): string[] {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) {
+    errors.sessions = 'must be a list of session keys';
+    return [];
+  }
+  if (raw.length > limits.maxSessions) {
+    errors.sessions = `at most ${limits.maxSessions} sessions: narrow the scope`;
+    return [];
+  }
+  const out: string[] = [];
+  raw.forEach((key, i) => {
+    if (typeof key !== 'string' || key.length === 0 || key.length > MAX_ID_LENGTH) {
+      errors[`sessions.${i}`] = 'must be a session key';
+    } else if (out.includes(key)) errors[`sessions.${i}`] = 'listed twice';
+    else out.push(key);
+  });
+  return out;
+}
+
+/** Group-bys: offered by the source, distinct, and at most the limit counting the session group several sessions add. */
+function validateGroupBy(
+  raw: unknown,
+  explore: (typeof EXPLORE_SOURCES)[ExploreSource] | null,
+  sessionCount: number,
+  limits: ExploreLimits,
+  errors: Record<string, string>,
+): ExploreDimension[] {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) {
+    errors.groupBy = 'must be a list of dimensions';
+    return [];
+  }
+  const out: ExploreDimension[] = [];
+  raw.forEach((d, i) => {
+    if (!DIMENSIONS.includes(d as ExploreDimension)) errors[`groupBy.${i}`] = `must be one of ${DIMENSIONS.join(', ')}`;
+    else if (explore && !explore.dimensions.includes(d as ExploreDimension)) {
+      errors[`groupBy.${i}`] = `cannot group by ${String(d)} here`;
+    } else if (out.includes(d as ExploreDimension)) errors[`groupBy.${i}`] = 'listed twice';
+    else out.push(d as ExploreDimension);
+  });
+  const total = out.length + (sessionCount > 1 && !out.includes('session') ? 1 : 0);
+  if (total > limits.maxGroups) {
+    errors.groupBy =
+      sessionCount > 1
+        ? `at most ${limits.maxGroups} groups, the session included when comparing sessions`
+        : `at most ${limits.maxGroups} groups`;
+  }
+  return out;
+}
