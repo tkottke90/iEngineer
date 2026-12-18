@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schedule view: off plan</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#181818}
+sc-if,sc-for{display:contents}
+button{font-family:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid #a6e63e;outline-offset:2px}
+.up{text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+.nb{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 18px;border:1px solid #111;border-radius:4px;color:#e8e8e8;background:linear-gradient(#3a3a3a,#2b2b2b);box-shadow:0 2px 3px #000a;font-size:14px;text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+.nb.on{background:linear-gradient(#a6e63e,#8fd12f);color:#10200a;border-color:#4d7a14}
+.tb{min-height:34px;padding:0 14px;font-size:12px;border:1px solid #111;border-radius:3px;background:linear-gradient(#3a3a3a,#2b2b2b);color:#e8e8e8;box-shadow:0 1px 2px #000a;text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+.tb.on{background:linear-gradient(#a6e63e,#8fd12f);color:#10200a;border-color:#4d7a14}
+.ind{display:inline-flex;align-items:center;gap:8px;color:#8fd12f;font-size:12px;text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+.ind:before{content:"";width:18px;height:5px;background:#8fd12f;border-radius:1px;transform:skewX(-20deg)}
+.pn{background:#4c4c4c;display:flex;min-width:0;clip-path:polygon(12px 0,calc(100% - 12px) 0,100% 12px,100% calc(100% - 12px),calc(100% - 12px) 100%,12px 100%,0 calc(100% - 12px),0 12px)}
+.pn.hl{background:#8fd12f}
+.pn>.in{flex:1;margin:2px;background:#161616;clip-path:polygon(11px 0,calc(100% - 11px) 0,100% 11px,100% calc(100% - 11px),calc(100% - 11px) 100%,11px 100%,0 calc(100% - 11px),0 11px);padding:16px 20px;min-width:0;display:flex;flex-direction:column;gap:12px}
+.h{display:flex;align-items:center;gap:10px;font-size:13px;color:#a3a3a3;text-transform:uppercase;letter-spacing:.12em;font-weight:700}
+.h:before{content:"";width:20px;height:6px;background:#8fd12f;transform:skewX(-20deg);border-radius:1px}
+.mut{color:#a3a3a3}
+.ch{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:22px;padding:0 5px;border-radius:4px;color:#141414;font-weight:700;font-size:11px}
+.act{min-height:36px;padding:0 14px;border-radius:4px;border:1px solid #3a3a3a;background:#1c1c1c;color:#e8e8e8;font-size:12px;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
+.act.pri{border-color:#4d7a14;color:#a6e63e}
+.act:hover{border-color:#a6e63e}
+.col{font-size:11px;color:#a3a3a3;text-transform:uppercase;letter-spacing:.1em;font-weight:700}
+
+.fld{display:flex;flex-direction:column;gap:4px;min-width:0}
+.fld>label,.fld>.lb{font-size:11px;color:#a3a3a3;text-transform:uppercase;letter-spacing:.1em;font-weight:700}
+.box{min-height:38px;display:flex;align-items:center;padding:0 12px;border:1px solid #3a3a3a;border-radius:4px;background:#1c1c1c;color:#e8e8e8;font-size:14px;font-family:inherit}
+input.box{width:100%;box-sizing:border-box}
+input.box:focus-visible{outline:2px solid #a6e63e;outline-offset:2px}
+.st{width:34px;height:34px;border-radius:4px;border:1px solid #111;background:linear-gradient(#3a3a3a,#2b2b2b);color:#e8e8e8;font-size:18px;font-weight:700;box-shadow:0 1px 2px #000a}
+.sm{font-size:12px}
+.hr{border-top:1px solid #2a2a2a}
+</style>
+</helmet>
+<div style="width:1600px;box-sizing:border-box;background:#181818;color:#e8e8e8;font-family:'Chakra Petch','Segoe UI',system-ui,sans-serif;font-size:14px;line-height:1.35;font-variant-numeric:tabular-nums">
+
+<header style="background:#141414;border-bottom:2px solid #303030;display:flex;align-items:center;gap:14px;padding:12px 24px">
+<span style="font-weight:700;font-size:20px;letter-spacing:.1em;margin-right:12px">IENGINEER</span>
+<button class="nb">Home</button>
+<button class="nb on">Race control</button>
+<button class="nb">Stream control</button>
+<button class="nb">Data explorer</button>
+<button class="nb">Schedule</button>
+<span style="flex:1"></span>
+<span class="ind">Live</span><span class="ind">Redis</span><span class="ind">iRacing</span><span class="ind">Client</span><span class="ind">Rec</span>
+<span style="display:inline-flex;align-items:center;gap:8px"><span style="width:34px;height:34px;border-radius:50%;border:2px solid #b4572b;background:#3a2a22;display:grid;place-items:center;font-weight:700">T</span>T. Kottke</span>
+</header>
+<div style="background:#151515;border-bottom:2px solid #303030;display:flex;align-items:center;gap:12px;padding:10px 24px">
+<button class="nb" style="min-height:34px;padding:0 16px">Driver</button>
+<button class="nb" style="min-height:34px;padding:0 16px">Spotter</button>
+<button class="nb on" style="min-height:34px;padding:0 16px" aria-current="page">Schedule</button>
+<span style="flex:1"></span>
+<span class="ind">Live</span>
+</div>
+
+<div style="padding:24px;display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:18px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:18px;min-width:0">
+
+<div class="pn"><div class="in" style="flex-direction:row;align-items:center;gap:18px;padding-block:14px">
+<span class="up" style="background:#3a1510;color:#ffb4a8;border:1px solid #e8452c;padding:5px 12px;font-size:12px">Off plan</span>
+<span style="font-size:22px;font-weight:700">15:11:20 <span class="mut" style="font-size:13px;font-weight:400">local · race clock 1:11</span></span>
+<span class="mut">Car in the garage · repair</span>
+<span style="flex:1"></span>
+<span class="mut up" style="font-size:12px">Threshold 10 min</span><span class="mut up" style="font-size:12px">Forecast vs plan</span><span style="{{shiftStyle}}">{{shiftText}}</span>
+</div></div>
+
+<sc-if value="{{hasApplied}}">
+<div role="status" style="display:flex;align-items:center;gap:14px;border:1px solid #4d7a14;background:#1d2a06;border-radius:4px;padding:12px 16px">
+<span style="flex:1;font-size:14px"><strong style="color:#a6e63e">{{appliedTitle}}</strong> <span class="mut">{{appliedBody}}</span></span>
+<button class="act" onClick="{{undo}}">Undo</button>
+</div>
+</sc-if>
+
+<div class="pn" style="background:#e8452c"><div class="in" style="background:#1c1210;gap:14px">
+<div class="h" style="color:#ffb4a8">Incident &middot; Mark &middot; stint 2, 5 min in</div>
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px">
+<div style="border:1px solid #3a2a22;border-radius:4px;padding:12px 14px;display:flex;flex-direction:column;gap:4px"><span class="col">Incident detected</span><span style="font-size:24px;font-weight:700">15:00</span><span class="mut sm">Incident count rose, car off track, then towed. Lap 3 of the stint.</span></div>
+<div style="border:1px solid #3a2a22;border-radius:4px;padding:12px 14px;display:flex;flex-direction:column;gap:4px"><span class="col">Tow</span><span style="font-size:24px;font-weight:700">2:00</span><span style="font-size:12px;color:#a6e63e">Confirmed from game data</span></div>
+<div style="border:1px solid #e8452c;background:repeating-linear-gradient(135deg,rgba(232,69,44,.22) 0 8px,rgba(232,69,44,.08) 8px 16px);border-radius:4px;padding:12px 14px;display:flex;flex-direction:column;gap:4px"><span class="col" style="color:#ffb4a8">Repair</span><span style="font-size:24px;font-weight:700">30:00</span><span class="sm" style="color:#ffb4a8">21:00 left, from the game's repair time</span></div>
+<div style="border:1px solid #3a2a22;border-radius:4px;padding:12px 14px;display:flex;flex-direction:column;gap:4px"><span class="col">Back on track</span><span style="font-size:24px;font-weight:700">~15:32</span><span class="mut sm">32 min off track in total</span></div>
+</div>
+<div style="display:flex;gap:28px;flex-wrap:wrap;font-size:13px">
+<span><strong>~17 laps</strong> <span class="mut">of running lost</span></span>
+<span><strong style="color:#ffb4a8">Cost so far 11 min</strong> <span class="mut">of a 10 min threshold. Off plan since 15:03, when the forecast passed it.</span></span>
+<span><strong>10 min</strong> <span class="mut">of end-of-race slack used up first, so the cost is about 11 laps</span></span>
+<span><strong>Driver change due</strong> <span class="mut">after this stint (Mark's second in a row)</span></span>
+</div>
+</div></div>
+
+<div class="pn"><div class="in">
+<div class="h">Plan vs forecast<span style="flex:1"></span><span class="mut" style="font-size:12px;letter-spacing:.04em;text-transform:none">{{previewLabel}}</span></div>
+<div style="position:relative;padding-top:22px">
+<div style="{{nowStyle}}"><span style="position:absolute;top:-22px;left:-18px;font-size:11px;font-weight:700;color:#141414;background:#a6e63e;border-radius:999px;padding:2px 8px;white-space:nowrap">Now 15:11</span></div>
+<div style="display:grid;grid-template-columns:70px minmax(0,1fr);gap:8px;align-items:center;margin-bottom:6px"><span class="col">Plan</span>
+<div style="position:relative;height:30px"><sc-for list="{{planSegs}}" as="s" hint-placeholder-count="26"><div style="{{s.style}}" title="{{s.title}}">{{s.ini}}</div></sc-for></div></div>
+<div style="display:grid;grid-template-columns:70px minmax(0,1fr);gap:8px;align-items:center"><span class="col">Forecast</span>
+<div style="position:relative;height:30px"><sc-for list="{{fcSegs}}" as="s" hint-placeholder-count="27"><div style="{{s.style}}" title="{{s.title}}">{{s.ini}}</div></sc-for><div style="{{incStyle}}" title="Tow and repair, 15:00 to 15:32"></div></div></div>
+<div style="display:grid;grid-template-columns:70px minmax(0,1fr);gap:8px;margin-top:6px"><span></span>
+<div style="position:relative;height:16px;font-size:11px;color:#a3a3a3"><sc-for list="{{ticks}}" as="t" hint-placeholder-count="5"><span style="{{t.style}}">{{t.label}}</span></sc-for></div></div>
+</div>
+<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px" class="mut">
+<span><span style="display:inline-block;width:12px;height:12px;border:2px solid #f5a623;border-radius:2px;vertical-align:-2px"></span> Conflicts with availability</span>
+<span><span style="display:inline-block;width:12px;height:12px;background:repeating-linear-gradient(135deg,#e8452c 0 3px,#6a2012 3px 6px);border-radius:2px;vertical-align:-2px"></span> Tow and repair</span>
+<span><span style="display:inline-block;width:12px;height:12px;border:1px dashed #8fd12f;border-radius:2px;vertical-align:-2px"></span> Open, needs a driver</span>
+</div>
+</div></div>
+
+<div class="pn hl"><div class="in">
+<div class="h">Ways to adjust<span style="flex:1"></span><span class="mut" style="font-size:12px;letter-spacing:.04em;text-transform:none">Each shows what it does to availability and the fair share. Nothing changes until you apply one.</span></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px">
+<sc-for list="{{options}}" as="o" hint-placeholder-count="3">
+<div style="{{o.cardStyle}}">
+<div style="display:flex;align-items:center;gap:8px"><span style="font-size:16px;font-weight:700;flex:1">{{o.title}}</span><span style="{{o.tagStyle}}">{{o.tag}}</span></div>
+<div class="mut" style="font-size:13px;min-height:54px">{{o.sub}}</div>
+<div style="display:flex;flex-direction:column">
+<sc-for list="{{o.rows}}" as="r" hint-placeholder-count="6"><div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid #2a2a2a;font-size:13px"><span class="mut">{{r.k}}</span><span style="{{r.style}}">{{r.v}}</span></div></sc-for>
+</div>
+<div style="display:flex;gap:8px;margin-top:auto">
+<button class="{{o.previewCls}}" style="flex:1" aria-pressed="{{o.pressed}}" onClick="{{o.preview}}">Preview</button>
+<button class="act pri" style="flex:1" onClick="{{o.apply}}">{{o.applyText}}</button>
+</div>
+</div>
+</sc-for>
+</div>
+</div></div>
+
+<div class="pn"><div class="in">
+<div class="h">Warnings for this forecast <span style="margin-left:auto;color:#f5a623">{{warnCount}}</span></div>
+<sc-if value="{{noWarn}}"><div class="mut sm">No availability conflicts and no broken rules.</div></sc-if>
+<sc-for list="{{warns}}" as="w" hint-placeholder-count="2"><div style="font-size:13px;padding:8px 10px;border-radius:4px;border-left:3px solid #f5a623;background:#2a1f0a">{{w.text}}</div></sc-for>
+</div></div>
+
+</div>
+
+<div style="display:flex;flex-direction:column;gap:18px">
+
+<div class="pn hl"><div class="in" style="gap:12px">
+<div class="h">Now</div>
+<div style="display:flex;align-items:center;gap:12px"><span class="ch" style="background:#e879f9;min-width:44px;height:36px;font-size:15px">MA</span><div><div style="font-size:18px;font-weight:700">Mark</div><div class="mut sm">In the garage. Spotter Ben.</div></div></div>
+<div style="font-size:15px;font-weight:700;color:#ffb4a8">Repair &middot; 21:00 left</div>
+<div class="hr"></div>
+<div class="col">Next in the car</div>
+<div style="display:flex;align-items:center;gap:12px"><span class="ch" style="{{nextChip}};min-width:44px;height:36px;font-size:15px">{{nextIni}}</span><div><div style="font-size:18px;font-weight:700">{{nextName}}</div><div class="mut sm">{{nextNote}}</div></div></div>
+</div></div>
+
+<div class="pn"><div class="in">
+<div class="h">Projected laps</div>
+<div class="mut sm">Team total {{teamTotal}} (plan 728). Fair share is {{fair}} (plan 31). Everyone stays above it.</div>
+<div style="display:grid;grid-template-columns:1fr 46px 56px 44px;gap:0 8px;align-items:center" class="col"><span>Driver</span><span style="text-align:right">Plan</span><span style="text-align:right">Forecast</span><span style="text-align:right">Diff</span></div>
+<sc-for list="{{drivers}}" as="d" hint-placeholder-count="6">
+<div style="display:grid;grid-template-columns:1fr 46px 56px 44px;gap:0 8px;align-items:center;padding:7px 0;border-top:1px solid #2a2a2a;font-size:13px"><span style="display:flex;align-items:center;gap:8px"><span class="ch" style="{{d.chip}}">{{d.ini}}</span>{{d.name}}</span><span style="text-align:right" class="mut">{{d.plan}}</span><span style="text-align:right">{{d.fc}}</span><span style="{{d.diffStyle}}">{{d.diff}}</span></div>
+</sc-for>
+</div></div>
+
+<div class="pn"><div class="in">
+<div class="h">Alerts sent</div>
+<div style="display:flex;flex-direction:column">
+<div style="padding:8px 0;border-top:1px solid #2a2a2a;font-size:13px"><span class="mut" style="display:inline-block;width:46px;vertical-align:top">15:02</span><span style="display:inline-block;width:calc(100% - 50px)">Repair detected, 30:00. Asking the channel to confirm.<br><span style="color:#a6e63e;font-size:12px">Confirmed by Eric, 15:04</span></span></div>
+<div style="padding:8px 0;border-top:1px solid #2a2a2a;font-size:13px"><span class="mut" style="display:inline-block;width:46px;vertical-align:top">15:03</span><span style="display:inline-block;width:calc(100% - 50px)">Off plan: forecast is 32 min behind, past the 10 min threshold. Three ways to adjust are ready.<br><span style="color:#f5a623;font-size:12px">Not acknowledged</span></span></div>
+<div style="padding:8px 0;border-top:1px solid #2a2a2a;font-size:13px"><span class="mut" style="display:inline-block;width:46px;vertical-align:top">15:06</span><span style="display:inline-block;width:calc(100% - 50px)">Ben: you may start earlier than planned if the team changes driver now.<br><span style="color:#f5a623;font-size:12px">Not acknowledged</span></span></div>
+</div>
+</div></div>
+
+<div class="pn"><div class="in">
+<div class="h">Changes</div>
+<div style="display:flex;flex-direction:column">
+<sc-for list="{{log}}" as="l" hint-placeholder-count="6">
+<div style="padding:5px 0;font-size:13px"><span class="mut" style="display:inline-block;width:46px;vertical-align:top">{{l.t}}</span><span style="{{l.style}}">{{l.x}}</span></div>
+</sc-for>
+</div>
+</div></div>
+
+</div>
+</div>
+
+<div style="text-align:center;font-size:12px;color:#7a7a7a;padding-bottom:24px">Mockup with invented data.</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":1500}}'>
+const PEOPLE = { mark: ['MA', '#e879f9', 'Mark'], ben: ['BE', '#60a5fa', 'Ben'], eric: ['ER', '#22d3ee', 'Eric'], royce: ['RO', '#fb923c', 'Royce'], tom: ['TO', '#86efac', 'Tom'], james: ['JA', '#fde047', 'James'] };
+const ORDER = ['mark', 'ben', 'eric', 'royce', 'tom', 'james'];
+const DRV = ['mark', 'mark', 'ben', 'ben', 'eric', 'eric', 'royce', 'tom', 'james', 'james', 'tom', 'tom', 'royce', 'mark', 'mark', 'ben', 'eric', 'eric', 'royce', 'tom', 'james', 'james', 'ben', 'eric', 'royce', 'mark'];
+const WIN = { ben: [600, 810, 'Sun 00:00 to 03:30'], eric: [990, 1080, 'Sun 06:30 to 08:00'] };
+const fmt = (m) => { const t = 840 + m, d = t >= 1440 ? 'Sun' : 'Sat', c = t % 1440; return d + ' ' + String(Math.floor(c / 60)).padStart(2, '0') + ':' + String(c % 60).padStart(2, '0'); };
+const clk = (m) => fmt(m).slice(4);
+
+function build(opt) {
+  const segs = [];
+  for (let i = 0; i < 26; i++) {
+    let start = 55 * i, end = start + 55, d = DRV[i], laps = 28;
+    if (opt === 'A') {
+      if (i === 1) { end = 142; }
+      else if (i >= 2) { start += 32; end = Math.min(1440, start + 55); if (i === 25) laps = 17; }
+    } else if (opt === 'B' || opt === 'C') {
+      if (i === 1) { end = 60; laps = 3; }
+      else if (i >= 2) { start -= 18; end = start + 55; }
+      if (opt === 'C' && i === 15) d = 'tom';
+    }
+    segs.push({ i, d, start, end, laps });
+  }
+  if (opt === 'B' || opt === 'C') segs.push({ i: 26, d: opt === 'C' ? 'mark' : null, start: 1412, end: 1440, laps: 14 });
+  return segs;
+}
+const conflictsOf = (segs) => {
+  const out = [];
+  segs.forEach((s) => {
+    const w = s.d && WIN[s.d];
+    if (w && s.start < w[1] && s.end > w[0]) out.push({ i: s.i, d: s.d, text: 'Stint ' + (s.i + 1) + ': ' + PEOPLE[s.d][2] + ' is unavailable ' + w[2] + ', and the stint runs ' + clk(s.start) + ' to ' + clk(s.end) + '.' });
+  });
+  return out;
+};
+const lapsBy = (segs) => { const m = {}; ORDER.forEach((p) => { m[p] = 0; }); segs.forEach((s) => { if (s.d) m[s.d] += s.laps; }); return m; };
+const total = (segs) => segs.reduce((a, s) => a + s.laps, 0);
+
+class Component extends DCLogic {
+  state = { opt: 'A', applied: null, log: null };
+
+  componentDidMount() {
+    if (this.state.log) return;
+    this.setState({ log: [
+      { t: '15:04', k: 'g', x: 'Tow 2:00 confirmed from game data' },
+      { t: '15:03', k: 'r', x: 'Off plan: forecast 32 min behind, threshold 10 min' },
+      { t: '15:02', k: 'o', x: 'Repair 30:00 detected (game repair time)' },
+      { t: '15:00', k: 'r', x: 'Incident recorded: Mark off track, stint 2, 5 min in. Below threshold, no alert yet' },
+      { t: '14:55', k: 'g', x: 'Stint 2 started: Mark' }
+    ] });
+  }
+
+  renderVals() {
+    const S = this.state;
+    const shown = S.opt;
+    const plan = build('P'.replace('P', 'X'));
+    const planSegs = DRV.map((d, i) => ({ i, d, start: 55 * i, end: 55 * i + 55, laps: 28 }));
+    const fc = build(shown);
+    const seg = (s, hl) => {
+      const w = ((s.end - s.start) / 1440) * 100, l = (s.start / 1440) * 100;
+      const base = 'position:absolute;top:0;height:30px;box-sizing:border-box;border-right:1px solid #161616;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;left:' + l + '%;width:' + w + '%;';
+      if (!s.d) return base + 'border:1px dashed #8fd12f;color:#8fd12f;';
+      return base + 'background:' + PEOPLE[s.d][1] + ';color:#141414;' + (hl ? 'box-shadow:inset 0 0 0 2px #f5a623;' : '');
+    };
+    const conf = conflictsOf(fc), confSet = {}; conf.forEach((c) => { confSet[c.i] = true; });
+    const fcSegs = fc.map((s) => ({ style: seg(s, confSet[s.i]), ini: s.d ? PEOPLE[s.d][0] : '', title: 'Stint ' + (s.i + 1) + ': ' + (s.d ? PEOPLE[s.d][2] : 'open') + ', ' + fmt(s.start) + ' to ' + clk(s.end) }));
+    const pSegs = planSegs.map((s) => ({ style: seg(s, false), ini: PEOPLE[s.d][0], title: 'Stint ' + (s.i + 1) + ': ' + PEOPLE[s.d][2] + ', ' + fmt(s.start) + ' to ' + clk(s.end) }));
+    const ticks = [0, 360, 720, 1080, 1440].map((m, k) => ({ label: fmt(m), style: 'position:absolute;top:0;white-space:nowrap;' + (k === 4 ? 'right:0;' : k === 0 ? 'left:0;' : 'left:' + (m / 1440) * 100 + '%;transform:translateX(-50%);') }));
+
+    const planLaps = lapsBy(planSegs), planTotal = total(planSegs);
+    const mk = (o) => {
+      const sg = build(o), lp = lapsBy(sg), cf = conflictsOf(sg), t = total(sg);
+      return { sg, lp, cf, t };
+    };
+    const A = mk('A'), B = mk('B'), C = mk('C');
+    const cur = shown === 'A' ? A : shown === 'B' ? B : C;
+    const fair = Math.ceil((cur.t / 6) * 0.25);
+
+    const drivers = ORDER.map((p) => {
+      const diff = cur.lp[p] - planLaps[p];
+      return { ini: PEOPLE[p][0], name: PEOPLE[p][2], chip: 'background:' + PEOPLE[p][1], plan: planLaps[p], fc: cur.lp[p], diff: diff === 0 ? '0' : (diff > 0 ? '+' : '') + diff, diffStyle: 'text-align:right;color:' + (diff < 0 ? '#f5a623' : diff > 0 ? '#a6e63e' : '#7a7a7a') };
+    });
+
+    const info = {
+      A: { title: 'Keep Mark in the car', sub: 'No change. This is what the forecast shows if nobody decides.', rows: [
+        ['Mark returns', '15:32, finishes the stint'], ['Stint 2 now ends', '16:22 (plan 15:50)'], ['Later stints', '32 min later'], ['Last stint', 'cut to 33 min'], ['Team laps', A.t + ' (plan ' + planTotal + ')'], ['Availability', A.cf.length ? A.cf.length + ' conflict: Eric, stint 18' : 'No conflicts']] },
+      B: { title: 'Change driver in the garage', sub: 'A change was due after this stint anyway, so Ben takes over as the car leaves the garage.', rows: [
+        ['Ben starts', '15:32 (plan 15:50)'], ['Mark', '3 laps in stint 2 (plan 28)'], ['Later stints', '18 min earlier'], ['New stint 27', '28 min, no driver yet'], ['Team laps', B.t + ' (plan ' + planTotal + ')'], ['Availability', B.cf.length ? B.cf.length + ' conflict: Ben, stint 16' : 'No conflicts']] },
+      C: { title: 'Change driver and fix the knock-on', sub: 'Ben takes over now. Tom takes stint 16 so Ben\'s window is respected, and Mark takes the new stint 27.', rows: [
+        ['Ben starts', '15:32 (plan 15:50)'], ['Positions changed', '3 (stints 3, 16 and 27)'], ['Later stints', '18 min earlier'], ['Mark', cur === C ? C.lp.mark + ' laps' : C.lp.mark + ' laps (plan ' + planLaps.mark + ')'], ['Team laps', C.t + ' (plan ' + planTotal + ')'], ['Availability', C.cf.length ? C.cf.length + ' conflicts' : 'No conflicts']] }
+    };
+    const optObjs = { A, B, C };
+    const options = ['A', 'B', 'C'].map((k) => {
+      const o = info[k], on = shown === k, ap = S.applied === k;
+      return {
+        title: o.title, sub: o.sub,
+        tag: ap ? 'Applied' : k === 'A' ? 'Default' : k === 'C' ? 'Suggested' : '',
+        tagStyle: 'font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:' + (ap ? '#a6e63e' : '#a3a3a3'),
+        rows: o.rows.map(([a, b]) => ({ k: a, v: b, style: 'text-align:right;font-weight:600;' + (a === 'Availability' && optObjs[k].cf.length ? 'color:#f5a623;' : '') })),
+        cardStyle: 'display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:4px;border:1px solid ' + (on ? '#a6e63e' : '#3a3a3a') + ';background:' + (on ? '#1d2a06' : '#1c1c1c'),
+        previewCls: 'tb' + (on ? ' on' : ''), pressed: on ? 'true' : 'false',
+        preview: () => this.setState({ opt: k }),
+        applyText: ap ? 'Applied' : 'Apply',
+        apply: () => {
+          if (ap) return;
+          const msg = { A: 'Mark stays in the car. Stints 3 to 26 start 32 min later.', B: 'Ben takes over at 15:32. Stints 3 to 26 start 18 min earlier. Stint 27 needs a driver.', C: 'Ben takes over at 15:32, Tom takes stint 16, Mark takes the new stint 27.' }[k];
+          const line = { t: '15:12', k: 'o', x: 'Eric applied "' + o.title + '". ' + msg };
+          this.setState({ opt: k, applied: k, log: [line].concat(S.log.filter((l) => !l.undoable)) });
+        }
+      };
+    });
+
+    const shiftText = shown === 'A' ? '+32 min' : '−18 min (stints start earlier)';
+    const next = shown === 'A' ? { n: 'Mark', i: 'MA', c: '#e879f9', note: 'Stays in. Back on track about 15:32.' } : { n: 'Ben', i: 'BE', c: '#60a5fa', note: 'Takes over about 15:32. Spotter Mark.' };
+    const ap = S.applied;
+    return {
+      shiftText, shiftStyle: 'font-weight:700;color:' + (shown === 'A' ? '#f5a623' : '#a6e63e'),
+      hasApplied: !!ap, appliedTitle: ap ? 'Plan updated: ' + info[ap].title + '.' : '', appliedBody: 'Recorded as a snapshot. Undo restores the plan before this change.',
+      undo: () => this.setState({ applied: null, opt: 'A', log: S.log.slice(1) }),
+      previewLabel: ap && ap === shown ? 'Showing the applied plan' : 'Previewing: ' + info[shown].title,
+      nowStyle: 'position:absolute;left:calc(78px + (100% - 78px) * ' + (71 / 1440) + ');top:22px;bottom:22px;width:2px;background:#a6e63e;z-index:2',
+      planSegs: pSegs, fcSegs, ticks,
+      incStyle: 'position:absolute;top:0;height:30px;left:' + (60 / 1440) * 100 + '%;width:' + (32 / 1440) * 100 + '%;background:repeating-linear-gradient(135deg,#e8452c 0 3px,#6a2012 3px 6px);z-index:1',
+      options,
+      warnCount: cur.cf.length, noWarn: cur.cf.length === 0, warns: cur.cf.map((c) => ({ text: c.text })),
+      nextChip: 'background:' + next.c, nextIni: next.i, nextName: next.n, nextNote: next.note,
+      teamTotal: cur.t, fair, drivers,
+      log: (S.log || []).map((l) => ({ t: l.t, x: l.x, style: 'color:' + (l.k === 'g' ? '#a6e63e' : l.k === 'o' ? '#f5a623' : l.k === 'r' ? '#e8452c' : '#e8e8e8') }))
+    };
+  }
+}
+</script>
+</body>
+</html>
