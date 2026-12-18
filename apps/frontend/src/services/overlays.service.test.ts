@@ -165,23 +165,29 @@ describe('readOverlayData', () => {
 
   it('reads new data with its version', async () => {
     const f = stub(new Response(JSON.stringify({ dataVersion: 7, data: { race: { lap: 3 } } }), { status: 200 }));
-    await expect(readOverlayData('live', null, f)).resolves.toEqual({ kind: 'data', data: { race: { lap: 3 } }, version: 7 });
+    await expect(readOverlayData('live', null, null, f)).resolves.toEqual({ kind: 'data', data: { race: { lap: 3 } }, version: 7 });
     expect(f).toHaveBeenCalledWith('/api/v1/overlays/_data', { cache: 'no-store' });
+  });
+
+  it("names the overlay being edited, so its owner's metrics come with the data", async () => {
+    const f = stub(new Response(JSON.stringify({ dataVersion: 1, data: {} }), { status: 200 }));
+    await readOverlayData('live', null, 'abc/board', f);
+    expect(f).toHaveBeenCalledWith('/api/v1/overlays/_data?overlay=abc%2Fboard', { cache: 'no-store' });
   });
 
   it('asks only for what changed since a version, from the sample data when chosen', async () => {
     const f = stub(new Response(null, { status: 204 }));
-    await expect(readOverlayData('sample', 7, f)).resolves.toEqual({ kind: 'unchanged' });
+    await expect(readOverlayData('sample', 7, null, f)).resolves.toEqual({ kind: 'unchanged' });
     expect(f).toHaveBeenCalledWith('/api/v1/overlays/_data?since=7&source=sample', { cache: 'no-store' });
   });
 
   it('says there is no live data without a session', async () => {
     const f = stub(new Response(JSON.stringify({ error: 'pipeline not started' }), { status: 503 }));
-    await expect(readOverlayData('live', null, f)).resolves.toEqual({ kind: 'no-live' });
+    await expect(readOverlayData('live', null, null, f)).resolves.toEqual({ kind: 'no-live' });
   });
 
   it('fails on any other answer', async () => {
     const f = stub(new Response('nope', { status: 500 }));
-    await expect(readOverlayData('live', null, f)).rejects.toThrow('/api/v1/overlays/_data answered 500');
+    await expect(readOverlayData('live', null, null, f)).rejects.toThrow('/api/v1/overlays/_data answered 500');
   });
 });

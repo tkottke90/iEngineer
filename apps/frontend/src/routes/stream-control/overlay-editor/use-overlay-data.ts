@@ -20,6 +20,8 @@ export function useOverlayData(
   source: ReadonlySignal<DataSource>,
   active: ReadonlySignal<boolean>,
   read = readOverlayData,
+  /** The overlay being edited, whose owner's metrics the data carries. */
+  overlay: string | null = null,
 ): OverlayData {
   const data = useSignal<unknown>(null);
   const state = useSignal<OverlayDataState>('loading');
@@ -43,7 +45,7 @@ export function useOverlayData(
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = async () => {
       try {
-        const answer = await read(from, version.current);
+        const answer = await read(from, version.current, overlay);
         if (stopped) return;
         if (answer.kind === 'data') {
           version.current = answer.version;

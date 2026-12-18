@@ -69,7 +69,7 @@ describe('OverlayMetrics', () => {
         { id: 'dX', name: 'Mate' },
       ],
       evalValue: async (_k, _d, t) => {
-        calls.push(`${t.kind}:${t.id}`);
+        calls.push(t.kind === 'session' ? 'session' : `${t.kind}:${t.id}`);
         return OK;
       },
       evalSeries: async () => ({ points: [{ x: 1, y: 2 }], partial: false, status: 'ok' }),
@@ -245,8 +245,8 @@ describe('OverlayMetrics', () => {
 
       await create().rebuild();
 
-      // 7 cars and 3 drivers, every one tried
-      expect(asked).to.equal(10);
+      // 7 cars, 3 drivers and the whole session, every one tried
+      expect(asked).to.equal(11);
     });
 
     it(`should cap the evaluations of one rebuild ${TestTypes.ORCHESTRATION}`, async () => {
@@ -305,6 +305,93 @@ describe('OverlayMetrics', () => {
     });
   });
 
+  describe('owners and access', () => {
+    it(`should evaluate the session alias with no target ${TestTypes.ORCHESTRATION}`, async () => {
+      await create().rebuild();
+
+      expect(calls).to.include('session');
+    });
+
+    it(`should pass the key holder's cars to every evaluation ${TestTypes.ORCHESTRATION}`, async () => {
+      const seen: unknown[] = [];
+      d.cars = async () => [4];
+      d.evalValue = async (_k, _d, _t, cars) => {
+        seen.push(cars);
+        return OK;
+      };
+
+      await create().rebuild();
+
+      expect(seen).to.not.be.empty;
+      expect(seen.every((c) => JSON.stringify(c) === '[4]')).to.equal(true);
+    });
+
+    it(`should read no car data when the key holder's access cannot be read ${TestTypes.ORCHESTRATION}`, async () => {
+      const seen: unknown[] = [];
+      d.cars = async () => {
+        throw new Error('membership down');
+      };
+      d.evalValue = async (_k, _d, _t, cars) => {
+        seen.push(cars);
+        return OK;
+      };
+
+      await create().rebuild();
+
+      expect(seen[0]).to.deep.equal([]);
+    });
+
+    it(`should leave out a metric whose slug a built-in already has ${TestTypes.ORCHESTRATION}`, async () => {
+      d.loadMetrics = async () => [row(1, 'best_lap', { builtin: true }), row(2, 'best_lap', { userId: 7 })];
+
+      const m = create();
+      await m.rebuild();
+
+      expect(m.exposed().map((e) => e.id)).to.deep.equal([1]);
+    });
+  });
+
+  describe('#reload', () => {
+    it(`should rebuild at once, outside the refresher's interval ${TestTypes.ORCHESTRATION}`, async () => {
+      const m = create();
+      const rebuild = stub(m, 'rebuild').resolves();
+
+      m.reload();
+
+      assert.calledOnce(rebuild);
+    });
+
+    it(`should run once more after a running reload, however many came meanwhile ${TestTypes.ORCHESTRATION}`, async () => {
+      const m = create();
+      let finish!: () => void;
+      const rebuild = stub(m, 'rebuild')
+        .onFirstCall()
+        .returns(new Promise<void>((r) => (finish = r)))
+        .onSecondCall()
+        .resolves();
+
+      m.reload();
+      m.reload();
+      m.reload();
+      expect(rebuild.callCount).to.equal(1);
+      finish();
+      await new Promise((r) => setImmediate(r));
+
+      expect(rebuild.callCount).to.equal(2);
+    });
+
+    it(`should log a failed reload and allow the next ${TestTypes.ORCHESTRATION}`, async () => {
+      const m = create();
+      const rebuild = stub(m, 'rebuild').rejects(new Error('boom'));
+
+      m.reload();
+      await new Promise((r) => setImmediate(r));
+      m.reload();
+
+      assert.calledTwice(rebuild);
+    });
+  });
+
   describe('#input', () => {
     it(`should serve a value evaluated for the current definition ${TestTypes.UNIT}`, async () => {
       const m = create();
@@ -360,10 +447,18 @@ describe('OverlayMetrics', () => {
       assert.calledOnceWithExactly(pool.on, 'error', match.func);
     });
 
-    it(`should read the metric list on its own pool ${TestTypes.EXTERNAL}`, async () => {
+    it(`should read the built-ins only when the overlay has no owner ${TestTypes.EXTERNAL}`, async () => {
       await create().rebuild();
 
-      assert.calledWith(pool.query, match(/FROM metrics/));
+      assert.calledWith(pool.query, match(/FROM metrics/), [null]);
+    });
+
+    it(`should read the built-ins and the owner's metrics ${TestTypes.EXTERNAL}`, async () => {
+      d.ownerId = 7;
+
+      await create().rebuild();
+
+      assert.calledWith(pool.query, match(/FROM metrics/), [7]);
     });
 
     it(`should reject as unavailable when the database refuses the connection ${TestTypes.EXTERNAL}`, async () => {

@@ -6,7 +6,10 @@ import type { NamespacedLogger } from '@tkottke90/logger';
 import type { ChangeReason } from '../analysis-pipeline.js';
 import { createChangeNotifier } from '../change-notifier.js';
 import { OverlayDataFeed } from './data-feed.js';
-import { OverlayMetrics } from './metrics/overlay-metrics.js';
+import { OverlayMetrics, offered } from './metrics/overlay-metrics.js';
+import type { ExposedMetric } from './metrics/types.js';
+import { listMetrics } from '../metrics/store.js';
+import type { CarRestriction } from '../../utils/metrics-query.utils.js';
 import { OverlayError } from './files.js';
 import { PreviewStore } from './previews.js';
 import type { OverlayInputs } from './context-builder.js';
@@ -36,12 +39,31 @@ export interface OverlayServiceDeps {
   occupant: (sessionKey: string, carIdx: number) => string | null;
   /** A user's live session and car (`SessionMembership.liveViewOf`), or null. */
   viewOf: (userId: number) => Promise<View | null>;
+  /** The cars whose car data a user may read in a session (Docs/Specs/session-bindings.md §4). */
+  carsOf: (userId: number, sessionKey: string) => Promise<CarRestriction>;
   /** Directories that may hold `assets/wsu.style.css` for the first-run seed. */
   staticRoots: string[];
 }
 
 /** How long a user's live view is reused, so a busy OBS poll costs one membership lookup per second at most. */
 const VIEW_TTL_MS = 1_000;
+/** A feed and its metrics nobody has read for this long stop. */
+const IDLE_MS = 10 * 60_000;
+/** How long an owner's metric list is reused for sample data; a save drops it at once. */
+const LIST_TTL_MS = 10_000;
+
+/**
+ * What one overlay reader sees: a view (session and car) of a key holder, with the metrics of an overlay's owner
+ * evaluated on it (Docs/Specs/metric-builder.md §5).
+ */
+interface Watch {
+  view: View;
+  holderId: number | null;
+  ownerId: number | null;
+  feed: OverlayDataFeed;
+  metrics: OverlayMetrics;
+  lastRead: number;
+}
 
 const MAX_LOAD_RETRY_MS = 30_000;
 
@@ -57,26 +79,21 @@ const EMPTY_INPUTS: OverlayLiveInputs = {
  * a pool of its own. Serving reads only memory and Redis, so a PostgreSQL outage leaves `/o/*` working; writes go to
  * PostgreSQL first, then the cache. An overlay URL shows its key holder's live session and car
  * (Docs/Specs/concurrent-sessions.md §3): one data feed per view, each advancing at most 5 times a second plus a
- * heartbeat, and metrics evaluated per live session.
+ * heartbeat, with the overlay owner's metrics evaluated on it (Docs/Specs/metric-builder.md §5).
  */
 export class OverlayService {
   readonly store: OverlayStore;
   readonly renderer = new OverlayRenderer();
   readonly assets: OverlayStaticAssets;
-  /** One data feed per view (session and car), created when an overlay first asks for it. */
-  private readonly feeds = new Map<string, { view: View; feed: OverlayDataFeed }>();
-  /** Each live session's metrics, sharing one small pool. */
-  private readonly sessionMetrics = new Map<string, OverlayMetrics>();
+  /** One feed and its metrics per view, key holder and owner, created when an overlay first asks for it. */
+  private readonly watches = new Map<string, Watch>();
+  /** Every watch's metrics share this pool. */
   private readonly metricsPool: Pool;
+  private readonly lists = new Map<string, { at: number; list: Promise<ExposedMetric[]> }>();
   private readonly views = new Map<number, { view: View | null; at: number }>();
   private readonly connectionString: string;
   /** Editor preview sessions, in memory only (Docs/Specs/server-overlays-editor.md). */
   readonly previews = new PreviewStore();
-  /**
-   * The metrics offered to overlays, for the editor and sample data; a live session's values are evaluated in the
-   * background into memory by its own `OverlayMetrics` (Docs/Specs/server-overlays-metrics.md).
-   */
-  readonly metrics: OverlayMetrics;
   private readonly pool: Pool;
   private readonly notifier: { notify: (reason: ChangeReason) => void; stop: () => void };
   private loadTimer: ReturnType<typeof setTimeout> | null = null;
@@ -103,30 +120,17 @@ export class OverlayService {
     // metric routes' connections.
     this.metricsPool = factory({ connectionString, connectionTimeoutMillis: 3_000, statement_timeout: 3_000, max: 2 });
     this.metricsPool.on('error', (err) => this.logger.warn('Overlay metrics pool error', { error: String(err) }));
-    // No session: it only keeps the list of exposed metrics.
-    this.metrics = new OverlayMetrics(
-      connectionString,
-      logger,
-      {
-        sessionKey: () => null,
-        occupant: () => null,
-        aliases: () => ({ standings: [], playerIdx: null, cameraIdx: null }),
-        bump: () => {},
-        sharedPool: this.metricsPool
-      },
-      factory
-    );
   }
 
   /**
-   * The live data for a user: their live session and car's feed, or null when they have none (the overlay then shows
-   * sample data). A membership lookup failure counts as none.
+   * The live data for an overlay: its key holder's live session and car, with its owner's metrics evaluated on it; null
+   * when the holder has none (the overlay then shows sample data). A membership lookup failure counts as none.
    */
-  async liveFeed(userId: number | null): Promise<OverlayDataFeed | null> {
-    if (userId === null) return null;
-    const view = await this.viewOf(userId);
+  async liveFeed(holderId: number | null, ownerId: number | null = null): Promise<OverlayDataFeed | null> {
+    if (holderId === null) return null;
+    const view = await this.viewOf(holderId);
     if (!view || !this.deps.liveKeys().includes(view.sessionKey)) return null;
-    return this.feedFor(view);
+    return this.feedFor(view, holderId, ownerId);
   }
 
   private async viewOf(userId: number): Promise<View | null> {
@@ -138,67 +142,86 @@ export class OverlayService {
     return view;
   }
 
-  /** A view's feed: that session's state, with the view's car as `player`. */
-  feedFor(view: View): OverlayDataFeed {
-    const key = viewKey(view);
-    let entry = this.feeds.get(key);
-    if (!entry) {
-      const { sessionKey, carIdx } = view;
-      const feed = new OverlayDataFeed(() => {
-        const inputs = this.deps.inputsFor(sessionKey, carIdx) ?? EMPTY_INPUTS;
+  /**
+   * A view's feed: that session's state with the view's car as `player`, and the owner's metrics (with the built-ins)
+   * evaluated from that car, reading car data the holder may see. Reading it keeps it running.
+   */
+  feedFor(view: View, holderId: number | null = null, ownerId: number | null = null): OverlayDataFeed {
+    const key = `${viewKey(view)}|${holderId ?? '-'}|${ownerId ?? '-'}`;
+    let watch = this.watches.get(key);
+    if (!watch) watch = this.watch(key, view, holderId, ownerId);
+    watch.lastRead = Date.now();
+    return watch.feed;
+  }
+
+  private watch(key: string, view: View, holderId: number | null, ownerId: number | null): Watch {
+    const { sessionKey, carIdx } = view;
+    const occupant = (car: number) => this.deps.occupant(sessionKey, car);
+    const watch = { view, holderId, ownerId, lastRead: Date.now() } as Watch;
+    watch.metrics = new OverlayMetrics(this.connectionString, this.logger, {
+      sessionKey: () => (this.deps.liveKeys().includes(sessionKey) ? sessionKey : null),
+      occupant,
+      // The standings the overlay context holds, with this view's car as the player, so `player` is the holder's car.
+      aliases: () => {
+        const ctx = watch.feed.current().context;
         return {
-          ...inputs,
-          heroIdx: carIdx,
-          metrics: this.metricsFor(sessionKey).input((car) => this.deps.occupant(sessionKey, car))
+          standings: ctx.standings,
+          playerIdx: ctx.player?.carIdx ?? null,
+          cameraIdx: ctx.camera.driver?.carIdx ?? null
         };
-      });
-      entry = { view, feed };
-      this.feeds.set(key, entry);
-    }
-    return entry.feed;
+      },
+      bump: () => watch.feed.bump(),
+      ownerId,
+      cars: holderId === null ? undefined : () => this.deps.carsOf(holderId, sessionKey),
+      sharedPool: this.metricsPool
+    });
+    watch.feed = new OverlayDataFeed(() => ({
+      ...(this.deps.inputsFor(sessionKey, carIdx) ?? EMPTY_INPUTS),
+      heroIdx: carIdx,
+      metrics: watch.metrics.input(occupant)
+    }));
+    this.watches.set(key, watch);
+    watch.metrics.start();
+    return watch;
   }
 
-  /** A live session's metrics, started on first use; aliases come from its player car's view. */
-  private metricsFor(sessionKey: string): OverlayMetrics {
-    let metrics = this.sessionMetrics.get(sessionKey);
-    if (!metrics) {
-      metrics = new OverlayMetrics(this.connectionString, this.logger, {
-        sessionKey: () => (this.deps.liveKeys().includes(sessionKey) ? sessionKey : null),
-        occupant: (car) => this.deps.occupant(sessionKey, car),
-        // Reads the same standings the overlay context holds, and redraws the session's overlays when a rebuild lands.
-        aliases: () => {
-          const ctx = this.feedFor({ sessionKey, carIdx: this.deps.playerCar(sessionKey) }).current().context;
-          return {
-            standings: ctx.standings,
-            playerIdx: ctx.player?.carIdx ?? null,
-            cameraIdx: ctx.camera.driver?.carIdx ?? null
-          };
-        },
-        bump: () => this.bumpSession(sessionKey),
-        sharedPool: this.metricsPool
-      });
-      this.sessionMetrics.set(sessionKey, metrics);
-      metrics.start();
-    }
-    return metrics;
-  }
-
-  /** Advances every view's feed, and drops those of sessions that closed. */
+  /** Advances every feed, and stops those of sessions that closed or that nobody read for a while. */
   private bumpAll(): void {
     const live = new Set(this.deps.liveKeys());
-    for (const [key, { view, feed }] of this.feeds) {
-      if (live.has(view.sessionKey)) feed.bump();
-      else this.feeds.delete(key);
-    }
-    for (const [sessionKey, metrics] of this.sessionMetrics) {
-      if (live.has(sessionKey)) continue;
-      this.sessionMetrics.delete(sessionKey);
-      void metrics.stop();
+    const now = Date.now();
+    for (const [key, watch] of this.watches) {
+      if (live.has(watch.view.sessionKey) && now - watch.lastRead < IDLE_MS) {
+        watch.feed.bump();
+        continue;
+      }
+      this.watches.delete(key);
+      void watch.metrics.stop();
     }
   }
 
-  private bumpSession(sessionKey: string): void {
-    for (const { view, feed } of this.feeds.values()) if (view.sessionKey === sessionKey) feed.bump();
+  /**
+   * The metrics an owner's overlays read, the built-ins first, for sample data and previews; null is the built-ins only.
+   * Briefly cached; a database problem reads as none.
+   */
+  metricsList(ownerId: number | null): Promise<ExposedMetric[]> {
+    const key = String(ownerId ?? '-');
+    const cached = this.lists.get(key);
+    if (cached && Date.now() - cached.at < LIST_TTL_MS) return cached.list;
+    const list = listMetrics(this.metricsPool, ownerId)
+      .then((rows) => offered(rows, this.logger))
+      .catch((err: unknown) => {
+        this.logger.warn('Reading overlay metrics failed', { error: String(err) });
+        this.lists.delete(key);
+        return [];
+      });
+    this.lists.set(key, { at: Date.now(), list });
+    return list;
+  }
+
+  /** An owner saved, edited or deleted a metric: their overlays read it at once. */
+  metricsChanged(ownerId: number): void {
+    this.lists.delete(String(ownerId));
+    for (const watch of this.watches.values()) if (watch.ownerId === ownerId) watch.metrics.reload();
   }
 
   /** The store, once it has loaded; the editor's guard (503 until then). */
@@ -226,17 +249,17 @@ export class OverlayService {
   /** A session's change; versions the data feeds, coalesced, and may schedule that session's metrics rebuild. */
   notify(reason: ChangeReason, sessionKey?: string | null): void {
     this.notifier.notify(reason);
-    this.metrics.notify(reason);
-    if (sessionKey) this.sessionMetrics.get(sessionKey)?.notify(reason);
+    if (!sessionKey) return;
+    for (const watch of this.watches.values()) {
+      if (watch.view.sessionKey === sessionKey) watch.metrics.notify(reason);
+    }
   }
 
   /**
-   * Starts the metrics refresher, then loads the store into memory, retrying with backoff while PostgreSQL is down, and
-   * seeds a first-run overlay.
+   * Loads the store into memory, retrying with backoff while PostgreSQL is down, and seeds a first-run overlay.
    */
   async start(attempt = 0): Promise<void> {
     if (this.stopped) return;
-    if (attempt === 0) this.metrics.start();
     try {
       await this.store.load();
     } catch (err) {
@@ -256,9 +279,8 @@ export class OverlayService {
     if (this.loadTimer) clearTimeout(this.loadTimer);
     this.loadTimer = null;
     this.notifier.stop();
-    await this.metrics.stop();
-    await Promise.all([...this.sessionMetrics.values()].map((m) => m.stop()));
-    this.sessionMetrics.clear();
+    await Promise.all([...this.watches.values()].map((w) => w.metrics.stop()));
+    this.watches.clear();
     await this.metricsPool.end().catch(() => {});
     await this.pool.end().catch(() => {});
   }

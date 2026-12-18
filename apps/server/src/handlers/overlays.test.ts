@@ -146,10 +146,15 @@ function router(
       }) as never,
     renderer: new OverlayRenderer(),
     // The key holder's live session; any other user has none.
-    feedFor: async (userId: number | null) =>
-      (userId === HOLDER ? feed : null) as unknown as OverlayDataFeed | null,
+    feedFor: async (userId: number | null, ownerId: number | null) => {
+      fed.push([userId, ownerId]);
+      return (userId === HOLDER ? feed : null) as unknown as OverlayDataFeed | null;
+    },
     previews: opts.previews ?? new PreviewStore(),
-    exposedMetrics: () => opts.exposed ?? [],
+    metricsList: async (ownerId: number | null) => {
+      listed.push(ownerId);
+      return opts.exposed ?? [];
+    },
     assets: ASSETS,
     logger,
   }) as unknown as RequestHandler;
@@ -157,6 +162,13 @@ function router(
 
 /** The user the URL key belongs to. */
 const HOLDER = 7;
+/** Who asked for a feed (key holder, owner), and whose metric list sample data read. */
+let fed: Array<[number | null, number | null]> = [];
+let listed: Array<number | null> = [];
+beforeEach(() => {
+  fed = [];
+  listed = [];
+});
 
 const get = (r: RequestHandler, url: string, headers?: Record<string, string>) =>
   callRouterRaw(r, {}, 'GET', url, { headers });
@@ -531,6 +543,24 @@ describe('createOverlayRouter', () => {
       const res = await get(router({ exposed: [AVG_LAP] }), `${BASE}/_data?source=sample`);
 
       expect(JSON.parse(res.body as string).data.metrics).to.have.property('avg_lap');
+    });
+
+    it(`should read the key holder's feed with the overlay owner's metrics ${TestTypes.ORCHESTRATION}`, async () => {
+      const b = bundle();
+      b.grants = grants({ id: 3, displayName: 'Ana' });
+
+      await get(router({ b }), `${BASE}/_data`);
+
+      expect(fed).to.deep.equal([[HOLDER, 3]]);
+    });
+
+    it(`should give sample data the overlay owner's metrics ${TestTypes.ORCHESTRATION}`, async () => {
+      const b = bundle();
+      b.grants = grants({ id: 3, displayName: 'Ana' });
+
+      await get(router({ b, feed: null }), `${BASE}/_data`);
+
+      expect(listed).to.deep.equal([3]);
     });
 
     it(`should give the sample feed no metrics when none is exposed ${TestTypes.ORCHESTRATION}`, async () => {

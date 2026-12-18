@@ -65,15 +65,17 @@ describe('MetricsPanel', () => {
       'classLeader',
       'current',
       'cameraDriver',
+      'session',
       'teammates',
     ]);
   });
 
-  it('offers only the player and the current driver for a telemetry-sample metric', async () => {
+  it('offers only the player, the current driver and the session for a telemetry-sample metric', async () => {
     await mount();
     expect([...metric('Speed trace').querySelectorAll('li button > span:first-child')].map((s) => s.textContent)).toEqual([
       'player',
       'current',
+      'session',
     ]);
   });
 

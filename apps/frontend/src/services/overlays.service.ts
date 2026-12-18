@@ -172,11 +172,14 @@ export type OverlayDataRead =
 export async function readOverlayData(
   source: DataSource,
   since: number | null,
+  /** The overlay being edited (`owner/slug`): its owner's metrics come with the data. */
+  overlay: string | null = null,
   fetcher: typeof fetch = (...args) => globalThis.fetch(...args),
 ): Promise<OverlayDataRead> {
   const params = new URLSearchParams();
   if (since !== null) params.set('since', String(since));
   if (source === 'sample') params.set('source', 'sample');
+  if (overlay) params.set('overlay', overlay);
   const query = params.toString();
   const response = await fetcher(`${BASE}/_data${query ? `?${query}` : ''}`, { cache: 'no-store' });
   if (response.status === 204) return { kind: 'unchanged' };

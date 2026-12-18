@@ -5,6 +5,7 @@ import {
   neighbourCars,
   resolveCars,
   resolveTargets,
+  targetKey,
   type AliasContext,
   type StandingRow,
 } from './aliases.js';
@@ -87,6 +88,15 @@ describe('resolveTargets', () => {
     expect(t.ahead).to.deep.equal({ kind: 'car', id: 11 });
     expect(t.current).to.deep.equal({ kind: 'driver', id: 'd12' });
     expect(t.cameraDriver).to.deep.equal({ kind: 'driver', id: 'd14' });
+  });
+
+  it(`gives the session alias the whole session, with no car or driver ${TestTypes.UNIT}`, () => {
+    expect(resolveTargets(ctx(), { source: 'laps' }).session).to.deep.equal({ kind: 'session' });
+    expect(resolveTargets(ctx(), { source: 'telemetry_samples' }).session).to.deep.equal({ kind: 'session' });
+  });
+
+  it(`keys the session target apart from every car and driver ${TestTypes.UNIT}`, () => {
+    expect(targetKey({ kind: 'session' })).to.equal('session|');
   });
 
   it(`has no driver when nobody is in the car ${TestTypes.UNIT}`, () => {

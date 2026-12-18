@@ -159,5 +159,6 @@ export function servedFromPreview(
     file: layered(session.buffers, bundle.files, session.seq),
     styleFile: style ? layered(styleBuffers, style.files, session.seq) : () => undefined,
     userId: session.userId,
+    ownerId: bundle.grants.ownerId,
   };
 }

@@ -67,6 +67,12 @@ describe('buildMetricsTree', () => {
     expect((t.pace.ahead as { value: number }).value).to.equal(92.3);
   });
 
+  it(`reads the session alias from the whole session's entry ${TestTypes.UNIT}`, () => {
+    const cache = { [entryKey(1, { kind: 'session' })]: ok(91.9) };
+    const t = buildMetricsTree(input(cache), ctx);
+    expect((t.pace.session as { value: number }).value).to.equal(91.9);
+  });
+
   it(`moves an alias to another car at once when positions change ${TestTypes.UNIT}`, () => {
     const cache = {
       [entryKey(1, { kind: 'car', id: 11 })]: ok(92.3),
@@ -189,6 +195,7 @@ describe('sampleMetrics', () => {
       'ahead',
       'leader',
       'current',
+      'session',
       'teammates',
     ]);
     expect((e(a.pace.player) as { value: number }).value).to.not.equal(

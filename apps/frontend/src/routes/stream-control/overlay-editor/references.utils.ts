@@ -1,6 +1,6 @@
 // The Fields and Metrics tabs' pure helpers, ported from apps/hub-server/src/overlays/ui/field-reference.tsx and
 // metrics-panel.tsx (Docs/Specs/stream-control-overlay-references.md).
-import { CAR_ALIASES, DRIVER_ALIASES, TEAMMATES, type OverlayField } from '@iracing-engineer/types';
+import { ALL_ALIASES, SESSION_ALIAS, TEAMMATES, type OverlayField } from '@iracing-engineer/types';
 import type { ExposedMetric } from '@/services/metrics.service';
 import { extensionOf, isPicture } from '../overlays.utils';
 
@@ -83,9 +83,12 @@ export const selfMatches = (n: FieldNode, q: string) =>
 /** Whether this field or anything under it matches. */
 export const fieldMatches = (n: FieldNode, q: string): boolean => selfMatches(n, q) || n.children.some((c) => fieldMatches(c, q));
 
-/** Who a metric can be about: a telemetry-sample metric (no car) only the player and the current driver. */
+/**
+ * Who a metric can be about: every alias, the whole session included; a telemetry-sample metric (no car) only the
+ * player, the current driver and the session.
+ */
 export function aliasesFor(metric: ExposedMetric): readonly string[] {
-  return metric.playerOnly ? ['player', 'current'] : [...CAR_ALIASES, ...DRIVER_ALIASES];
+  return metric.playerOnly ? ['player', 'current', SESSION_ALIAS] : ALL_ALIASES;
 }
 
 const member = (series: boolean) => (series ? 'points' : 'value');

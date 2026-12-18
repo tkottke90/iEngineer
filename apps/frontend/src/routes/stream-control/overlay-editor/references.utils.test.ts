@@ -115,11 +115,11 @@ describe('metrics', () => {
   const metric = { slug: 'best_lap', name: 'Best lap', series: false, playerOnly: false };
 
   it('offers every car and driver alias', () => {
-    expect(aliasesFor(metric)).toEqual(['player', 'camera', 'ahead', 'behind', 'leader', 'classLeader', 'current', 'cameraDriver']);
+    expect(aliasesFor(metric)).toEqual(['player', 'camera', 'ahead', 'behind', 'leader', 'classLeader', 'current', 'cameraDriver', 'session']);
   });
 
   it('offers only the player and the current driver for a telemetry-sample metric', () => {
-    expect(aliasesFor({ ...metric, playerOnly: true })).toEqual(['player', 'current']);
+    expect(aliasesFor({ ...metric, playerOnly: true })).toEqual(['player', 'current', 'session']);
   });
 
   it('inserts a value, or the points of a series', () => {
