@@ -7,7 +7,7 @@ import {
   groupsOf,
   humanize,
   prune,
-  sessionName,
+  sessionNames,
   shapeOf,
   sourceOf,
   viewsFor,
@@ -67,6 +67,7 @@ export function SessionsEditor({
   sessions,
 }: EditorProps & { sessions: readonly SessionSummary[] }) {
   const max = catalogue.limits.maxSessions;
+  const names = sessionNames(sessions);
   const toggle = (key: string, on: boolean) => {
     const next = on ? [...query.sessions, key] : query.sessions.filter((k) => k !== key);
     onChange(prune({ ...query, sessions: next }, catalogue));
@@ -86,7 +87,7 @@ export function SessionsEditor({
               disabled={!checked && query.sessions.length >= max}
               onChange={(e) => toggle(s.sessionKey, e.currentTarget.checked)}
             />
-            {sessionName(s)}
+            {names.get(s.sessionKey)}
           </label>
         );
       })}

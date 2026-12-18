@@ -72,8 +72,12 @@ export function groupValue(
     }
     case 'stint':
       return { dimension, id, label: `Stint ${id}` };
-    case 'session':
-      return { dimension, id, label: sessionLabel(labels.sessions.find((s) => s.sessionKey === id), id) };
+    case 'session': {
+      const label = sessionLabel(labels.sessions.find((s) => s.sessionKey === id), id);
+      // Two races at one track on one day read the same: the sub-session id tells them apart.
+      const clash = labels.sessions.some((s) => s.sessionKey !== id && sessionLabel(s, s.sessionKey) === label);
+      return { dimension, id, label: clash ? `${label} · ${id.split(':')[0]}` : label };
+    }
   }
 }
 

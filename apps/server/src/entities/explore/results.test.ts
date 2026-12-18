@@ -90,6 +90,18 @@ describe('groupValue', () => {
   it(`should name a session by its track and day ${TestTypes.UNIT}`, () => {
     expect(groupValue('session', 'k1', 'k1', LABELS).label).to.equal('Spa · 17 Dec');
   });
+
+  it(`should add the sub-session id when two sessions share a track and day ${TestTypes.UNIT}`, () => {
+    const day = new Date('2026-12-17T20:00:00Z');
+    const twin: ExploreLabels = {
+      ...LABELS,
+      sessions: [
+        { sessionKey: '901:0', trackName: 'Spa', startedAt: day },
+        { sessionKey: '902:0', trackName: 'Spa', startedAt: day },
+      ],
+    };
+    expect(groupValue('session', '902:0', '902:0', twin).label).to.equal('Spa · 17 Dec · 902');
+  });
 });
 
 describe('shapeResult', () => {

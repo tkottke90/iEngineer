@@ -13,6 +13,7 @@ import {
   parseView,
   prune,
   sessionName,
+  sessionNames,
   sessionsLabel,
   shapeOf,
   sourceOf,
@@ -158,6 +159,16 @@ describe('EXAMPLES', () => {
 describe('labels', () => {
   it('names a session by track and day', () => {
     expect(sessionName({ sessionKey: 'k', trackName: 'Spa', startedAt: '2026-12-17T20:00:00Z' })).toBe('Spa · 17 Dec');
+  });
+
+  it('adds the sub-session id to sessions sharing a track and day', () => {
+    const day = '2026-12-17T20:00:00Z';
+    const names = sessionNames([
+      { sessionKey: '901:0', trackName: 'Spa', startedAt: day },
+      { sessionKey: '902:0', trackName: 'Spa', startedAt: day },
+      { sessionKey: '903:0', trackName: 'Monza', startedAt: day },
+    ]);
+    expect([...names.values()]).toEqual(['Spa · 17 Dec · 901', 'Spa · 17 Dec · 902', 'Monza · 17 Dec']);
   });
 
   it('names the sessions chip', () => {

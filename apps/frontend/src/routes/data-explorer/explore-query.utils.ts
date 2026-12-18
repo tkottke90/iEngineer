@@ -224,11 +224,22 @@ export function aggregateLabel(query: ExploreQuery): string {
   return parts.join(' · ');
 }
 
+/**
+ * Each session's name; two races at one track on one day read the same, so those also get their sub-session id, as
+ * the server labels them in a result.
+ */
+export function sessionNames(sessions: readonly SessionSummary[]): Map<string, string> {
+  const names = new Map(sessions.map((s) => [s.sessionKey, sessionName(s)]));
+  const counts = new Map<string, number>();
+  for (const name of names.values()) counts.set(name, (counts.get(name) ?? 0) + 1);
+  for (const [key, name] of names) if ((counts.get(name) ?? 0) > 1) names.set(key, `${name} · ${key.split(':')[0]}`);
+  return names;
+}
+
 export function sessionsLabel(query: ExploreQuery, sessions: readonly SessionSummary[] | null): string {
   if (query.sessions.length === 0) return 'newest session';
   if (query.sessions.length > 1) return `${query.sessions.length} sessions`;
-  const s = sessions?.find((x) => x.sessionKey === query.sessions[0]);
-  return s ? sessionName(s) : query.sessions[0];
+  return sessionNames(sessions ?? []).get(query.sessions[0]) ?? query.sessions[0];
 }
 
 /** The unit a field's values are in, for the stat view. */
