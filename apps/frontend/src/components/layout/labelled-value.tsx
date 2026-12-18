@@ -16,7 +16,9 @@ export function LabelledValue({
 }) {
   return (
     <span class={cn('flex min-w-0 flex-col gap-0.5 text-sm', className)}>
-      <span class="text-[0.6875rem] font-semibold tracking-widest text-text-muted uppercase">{label}</span>
+      <span class="text-[0.6875rem] font-semibold tracking-widest text-text-muted uppercase">
+        {label}
+      </span>
       <span class="truncate" title={title}>
         {children}
       </span>

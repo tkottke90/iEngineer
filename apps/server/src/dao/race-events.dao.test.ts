@@ -17,7 +17,8 @@ function createCollection(rows: unknown[] = []) {
     limit: stub(),
     all: stub().resolves(rows),
   };
-  for (const method of ['where', 'orderBy', 'cursor', 'limit'] as const) collection[method].returns(collection);
+  for (const method of ['where', 'orderBy', 'cursor', 'limit'] as const)
+    collection[method].returns(collection);
   return collection;
 }
 
@@ -38,7 +39,9 @@ describe('RaceEventsDao', () => {
 
   beforeEach(() => {
     collection = createCollection([{ id: 1n }]);
-    dao = RaceEventsDao.createInstance({ orm: { public: { RaceEvents: collection } } } as unknown as Db);
+    dao = RaceEventsDao.createInstance({
+      orm: { public: { RaceEvents: collection } },
+    } as unknown as Db);
   });
 
   afterEach(() => {
@@ -46,7 +49,8 @@ describe('RaceEventsDao', () => {
   });
 
   const query = { sessionKey: '77:0', types: [], prefixes: [], limit: 200 };
-  const whereFilters = () => collection.where.getCalls().map((c) => (c.args[0] as (f: unknown) => unknown)(fields));
+  const whereFilters = () =>
+    collection.where.getCalls().map((c) => (c.args[0] as (f: unknown) => unknown)(fields));
 
   it(`should filter by session only when nothing else is asked ${TestTypes.EXTERNAL}`, async () => {
     await dao.page(query);
@@ -72,7 +76,9 @@ describe('RaceEventsDao', () => {
   it(`should order by time, then id ${TestTypes.EXTERNAL}`, async () => {
     await dao.page(query);
 
-    const orders = (collection.orderBy.firstCall.args[0] as Array<(f: unknown) => unknown>).map((fn) => fn(fields));
+    const orders = (collection.orderBy.firstCall.args[0] as Array<(f: unknown) => unknown>).map(
+      (fn) => fn(fields),
+    );
     expect(orders).to.deep.equal([
       ['asc', 'ts'],
       ['asc', 'id'],

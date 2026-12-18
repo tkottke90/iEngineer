@@ -17,7 +17,7 @@ export class WebsocketGroup {
 
   constructor(
     readonly name: string,
-    logger: NamespacedLogger
+    logger: NamespacedLogger,
   ) {
     this.logger = logger.createChildLogger(`websocket-group.${this.name}`);
   }
@@ -61,14 +61,17 @@ export class WebsocketGroup {
   }
 
   markAlive(ws: WebSocket) {
-    this.aliveMap.set(ws, true)
+    this.aliveMap.set(ws, true);
   }
 
   /** Closes every socket under the id with the code and reason; each leaves the group through its close handler. */
   close(id: string, code: number, reason: string) {
     const sockets = this.group.get(id);
     if (!sockets) {
-      this.logger.debug(`No clients are connected with that ID`, { clientId: id, trace: getCleanTrace() });
+      this.logger.debug(`No clients are connected with that ID`, {
+        clientId: id,
+        trace: getCleanTrace(),
+      });
       return;
     }
 
@@ -76,12 +79,12 @@ export class WebsocketGroup {
   }
 
   async [Symbol.asyncDispose]() {
-    this.logger.debug('Tearing down websocket connections')
+    this.logger.debug('Tearing down websocket connections');
 
     // Terminate all connections
     this.group.forEach((sockets, id) => {
       for (const ws of sockets) ws.terminate();
       this.group.delete(id);
-    })
+    });
   }
 }

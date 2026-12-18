@@ -14,23 +14,30 @@ describe('OVERLAY_UTILITIES', () => {
   });
 
   it('gives every group at least one entry', () => {
-    const empty = UTILITY_GROUPS.filter((g) => !OVERLAY_UTILITIES.some((u) => u.group === g.id)).map((g) => g.id);
+    const empty = UTILITY_GROUPS.filter(
+      (g) => !OVERLAY_UTILITIES.some((u) => u.group === g.id),
+    ).map((g) => g.id);
     expect(empty).to.deep.equal([]);
   });
 
   it('closes every placeholder it opens', () => {
-    const unbalanced = OVERLAY_UTILITIES.flatMap((u) => [u.inTag ?? '', u.outside])
-      .filter((t) => (t.match(/\[\[/g) ?? []).length !== (t.match(/\]\]/g) ?? []).length);
+    const unbalanced = OVERLAY_UTILITIES.flatMap((u) => [u.inTag ?? '', u.outside]).filter(
+      (t) => (t.match(/\[\[/g) ?? []).length !== (t.match(/\]\]/g) ?? []).length,
+    );
     expect(unbalanced).to.deep.equal([]);
   });
 
   it('offers no in-tag template for tags, which only go outside', () => {
-    const inTag = OVERLAY_UTILITIES.filter((u) => u.group === 'tags' && u.inTag !== null).map((u) => u.name);
+    const inTag = OVERLAY_UTILITIES.filter((u) => u.group === 'tags' && u.inTag !== null).map(
+      (u) => u.name,
+    );
     expect(inTag).to.deep.equal([]);
   });
 
   it('carries a check on every app filter and on nothing else', () => {
-    const wrong = OVERLAY_UTILITIES.filter((u) => (u.group === 'app-filters') !== (u.check !== undefined)).map((u) => u.name);
+    const wrong = OVERLAY_UTILITIES.filter(
+      (u) => (u.group === 'app-filters') !== (u.check !== undefined),
+    ).map((u) => u.name);
     expect(wrong).to.deep.equal([]);
   });
 

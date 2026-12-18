@@ -211,7 +211,8 @@ export class SocketClient {
     if (typeof type !== 'string') return;
 
     if (type === 'system:error:unauthorized') return this.#signOut();
-    if (type === 'live:scope') return this.#setScope((details as { scope?: LiveScope | null } | undefined)?.scope ?? null);
+    if (type === 'live:scope')
+      return this.#setScope((details as { scope?: LiveScope | null } | undefined)?.scope ?? null);
     if (type === 'system:error:not_bound') {
       const channel = (details as { channel?: unknown } | undefined)?.channel;
       const text = (message as { message?: unknown }).message;
@@ -222,7 +223,10 @@ export class SocketClient {
       return;
     }
 
-    const requested = type.endsWith(':reply') && !type.endsWith(':subscribe:reply') ? type.slice(0, -':reply'.length) : null;
+    const requested =
+      type.endsWith(':reply') && !type.endsWith(':subscribe:reply')
+        ? type.slice(0, -':reply'.length)
+        : null;
     const pending = requested === null ? undefined : this.#pending.get(requested);
     if (requested !== null && pending) {
       clearTimeout(pending.timer);

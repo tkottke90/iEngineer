@@ -30,7 +30,8 @@ export function createClientsRouter({ requireDesktopUser }: ClientsRouterDeps) {
     res.json({
       clientId,
       user: { displayName: user.displayName },
-      redis: url && fresh ? { url, username: usernameOf(clientId), password: fresh.password } : null,
+      redis:
+        url && fresh ? { url, username: usernameOf(clientId), password: fresh.password } : null,
     });
   });
 

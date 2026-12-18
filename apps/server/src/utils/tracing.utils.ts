@@ -6,7 +6,7 @@ const tracer = trace.getTracer('iengineer-server', '1.0.0');
 export function withSpan<T>(
   name: string,
   attributes: Record<string, string | number | boolean>,
-  fn: () => Promise<T>
+  fn: () => Promise<T>,
 ): Promise<T> {
   return tracer.startActiveSpan(name, async (span) => {
     try {

@@ -39,11 +39,11 @@ fonts/orbitron.woff2              14.0 KB
 
 URLs are absolute paths, `/o/_styles/<style>/<path>`: they work in OBS, in the preview and from any overlay file.
 
-| Asset | Into a template (`.njk`, `.html`, `.svg`, other) | Into CSS |
-| --- | --- | --- |
-| Image or SVG (`png`, `jpg`, `jpeg`, `gif`, `webp`, `svg`) | `<img src="/o/_styles/team-colours/logo.svg" alt="logo">` | `url("/o/_styles/team-colours/logo.svg")` |
-| CSS | `<link rel="stylesheet" href="/o/_styles/team-colours/fonts.css">` | `@import url("/o/_styles/team-colours/fonts.css");` |
-| Font (`woff2`) | `<style>@font-face { font-family: "orbitron"; src: url("/o/_styles/team-colours/fonts/orbitron.woff2") format("woff2"); }</style>` | `@font-face { font-family: "orbitron"; src: url("/o/_styles/team-colours/fonts/orbitron.woff2") format("woff2"); }` |
+| Asset                                                     | Into a template (`.njk`, `.html`, `.svg`, other)                                                                                   | Into CSS                                                                                                            |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Image or SVG (`png`, `jpg`, `jpeg`, `gif`, `webp`, `svg`) | `<img src="/o/_styles/team-colours/logo.svg" alt="logo">`                                                                          | `url("/o/_styles/team-colours/logo.svg")`                                                                           |
+| CSS                                                       | `<link rel="stylesheet" href="/o/_styles/team-colours/fonts.css">`                                                                 | `@import url("/o/_styles/team-colours/fonts.css");`                                                                 |
+| Font (`woff2`)                                            | `<style>@font-face { font-family: "orbitron"; src: url("/o/_styles/team-colours/fonts/orbitron.woff2") format("woff2"); }</style>` | `@font-face { font-family: "orbitron"; src: url("/o/_styles/team-colours/fonts/orbitron.woff2") format("woff2"); }` |
 
 - Into JavaScript or JSON (`.js`, `.mjs`, `.json`): the URL in quotes, `"/o/_styles/team-colours/logo.svg"`.
 - `alt` and the font family are the file name without folders or extension (`fonts/orbitron.woff2` → `orbitron`).

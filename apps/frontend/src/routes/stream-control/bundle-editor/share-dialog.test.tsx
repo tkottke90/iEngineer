@@ -31,9 +31,17 @@ describe('ShareDialog', () => {
   beforeEach(() => {
     host = document.createElement('div');
     document.body.append(host);
-    current.user.value = new User({ id: 1, sub: 's', displayName: 'Me', email: null, groups: ['crew', 'pit'] });
+    current.user.value = new User({
+      id: 1,
+      sub: 's',
+      displayName: 'Me',
+      email: null,
+      groups: ['crew', 'pit'],
+    });
     current.listUsers.mockResolvedValue([{ id: 1, displayName: 'Me' }, ANA, BEN]);
-    save = vi.fn<(viewers: ViewerSet) => Promise<Outcome<unknown>>>().mockResolvedValue({ ok: true, value: null });
+    save = vi
+      .fn<(viewers: ViewerSet) => Promise<Outcome<unknown>>>()
+      .mockResolvedValue({ ok: true, value: null });
     onClose = vi.fn<() => void>();
   });
 
@@ -46,7 +54,15 @@ describe('ShareDialog', () => {
 
   async function mount(viewers = { users: [ANA], groups: ['alumni'] }) {
     await act(async () =>
-      render(<ShareDialog name="Driver tag" current={() => Promise.resolve(viewers)} save={save} onClose={onClose} />, host),
+      render(
+        <ShareDialog
+          name="Driver tag"
+          current={() => Promise.resolve(viewers)}
+          save={save}
+          onClose={onClose}
+        />,
+        host,
+      ),
     );
     await settle();
   }
@@ -58,14 +74,20 @@ describe('ShareDialog', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
   const button = (label: string) =>
-    [...host.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === label)!;
-  const group = (name: string) => host.querySelector<HTMLInputElement>(`input[name="group"][value="${name}"]`)!;
-  const chips = () => [...host.querySelectorAll('ul[aria-label="Shared with"] li')].map((li) => li.textContent);
+    [...host.querySelectorAll('button')].find(
+      (b) => (b.getAttribute('aria-label') ?? b.textContent) === label,
+    )!;
+  const group = (name: string) =>
+    host.querySelector<HTMLInputElement>(`input[name="group"][value="${name}"]`)!;
+  const chips = () =>
+    [...host.querySelectorAll('ul[aria-label="Shared with"] li')].map((li) => li.textContent);
 
   it('says what viewers can do', async () => {
     await mount();
     expect(host.querySelector('dialog')?.getAttribute('aria-label')).toBe('Share Driver tag');
-    expect(host.textContent).toContain('Viewers can open it, make their own copy and use it in OBS.');
+    expect(host.textContent).toContain(
+      'Viewers can open it, make their own copy and use it in OBS.',
+    );
   });
 
   it('shows the people it is shared with as chips', async () => {
@@ -76,7 +98,9 @@ describe('ShareDialog', () => {
   it('finds people by name, not the owner nor those already picked', async () => {
     await mount();
     search('e');
-    const matches = [...host.querySelectorAll('ul[aria-label="Matching people"] button')].map((b) => b.textContent);
+    const matches = [...host.querySelectorAll('ul[aria-label="Matching people"] button')].map(
+      (b) => b.textContent,
+    );
     expect(matches).toEqual(['Ben']);
   });
 

@@ -34,7 +34,10 @@ describe('FuelSettingsDao', () => {
     it(`should look the setting up by car and track ${TestTypes.EXTERNAL}`, async () => {
       first.resolves(ROW);
       expect(await dao.get('Dallara P217 LMP2', 'daytona 2011 road')).to.equal(ROW);
-      assert.calledOnceWithExactly(first, { carName: 'Dallara P217 LMP2', trackName: 'daytona 2011 road' });
+      assert.calledOnceWithExactly(first, {
+        carName: 'Dallara P217 LMP2',
+        trackName: 'daytona 2011 road',
+      });
     });
 
     it(`should return null when the car and track have no setting ${TestTypes.EXTERNAL}`, async () => {
@@ -55,11 +58,21 @@ describe('FuelSettingsDao', () => {
     it(`should create or replace the setting keyed on car and track ${TestTypes.EXTERNAL}`, async () => {
       const clock = useFakeTimers(new Date('2026-12-15T12:00:00.000Z'));
       upsert.resolves(ROW);
-      const row = await dao.upsert('Dallara P217 LMP2', 'daytona 2011 road', { fuelPerLap: 2.41, stopFill: null }, 'Jane Racer');
+      const row = await dao.upsert(
+        'Dallara P217 LMP2',
+        'daytona 2011 road',
+        { fuelPerLap: 2.41, stopFill: null },
+        'Jane Racer',
+      );
       clock.restore();
 
       expect(row).to.equal(ROW);
-      const fields = { fuelPerLap: 2.41, stopFill: null, updatedBy: 'Jane Racer', updatedAt: new Date('2026-12-15T12:00:00.000Z') };
+      const fields = {
+        fuelPerLap: 2.41,
+        stopFill: null,
+        updatedBy: 'Jane Racer',
+        updatedAt: new Date('2026-12-15T12:00:00.000Z'),
+      };
       assert.calledOnceWithExactly(upsert, {
         create: { carName: 'Dallara P217 LMP2', trackName: 'daytona 2011 road', ...fields },
         update: fields,

@@ -5,9 +5,10 @@
 
 > **Reset (2026-12).** The product was cut back to a telemetry and race-control foundation: the Tauri client (reader, Redis publisher, camera executor) and the hub (analysis, persistence, live dashboard, camera control). See `Docs/plans/reset-plan.md` and `Docs/plans/reset-implementation-plan.md`. Milestones below that are marked **Superseded** were removed or replaced by the reset. They are kept as history and are not planned work.
 
-## R1 — Reset: telemetry foundation *(complete, pending Windows/iRacing smoke test)*
+## R1 — Reset: telemetry foundation _(complete, pending Windows/iRacing smoke test)_
 
 **Delivered:**
+
 - Voice, STT/TTS, LLM, Racing/Stream Engineer, OBS and Discord code, dependencies, services and config removed.
 - Versioned contracts in `Docs/Specs/contracts/`; Redis payload types generated from Rust (ts-rs) and checked for drift in CI.
 - Tauri: `camera:command` listener with acks and presence, a fixed iRacing broadcast call, a publisher that reconnects on Redis URL change, and a compact Live view.
@@ -35,11 +36,11 @@ Each milestone is self-contained and deployable. A milestone gate is: the featur
 
 ## What's Done
 
-| Spec | What it delivered |
-|------|-------------------|
-| **001 — iRacing SDK Diagnostics** | Tauri client connects to the iRacing shared memory API, reads telemetry variables and session YAML, diagnostic UI confirms data flow |
-| **002 — Redis Telemetry Publishing** | Tauri publishes `telemetry:live` (60 Hz) and `telemetry:session` (15 Hz) to Redis Streams; `session:yaml` on change to Pub/Sub; message envelope with source/sessionId tags |
-| **003 — Race State Engine** | Hub server consumes Redis Streams; SessionProcessor drives Fuel/Tire/Gap models and phase state machine; LiveProcessor computes safe window signal at 60 Hz; Event Bus emits full event catalog; race state KV snapshot written each cycle; 32 unit tests passing |
+| Spec                                 | What it delivered                                                                                                                                                                                                                                                 |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **001 — iRacing SDK Diagnostics**    | Tauri client connects to the iRacing shared memory API, reads telemetry variables and session YAML, diagnostic UI confirms data flow                                                                                                                              |
+| **002 — Redis Telemetry Publishing** | Tauri publishes `telemetry:live` (60 Hz) and `telemetry:session` (15 Hz) to Redis Streams; `session:yaml` on change to Pub/Sub; message envelope with source/sessionId tags                                                                                       |
+| **003 — Race State Engine**          | Hub server consumes Redis Streams; SessionProcessor drives Fuel/Tire/Gap models and phase state machine; LiveProcessor computes safe window signal at 60 Hz; Event Bus emits full event catalog; race state KV snapshot written each cycle; 32 unit tests passing |
 
 The data tap is live and the race state backbone is running. Every milestone below reads from Redis — nothing touches the SDK directly from here on.
 
@@ -49,21 +50,22 @@ The data tap is live and the race state backbone is running. Every milestone bel
 
 Three proof-of-concepts exist in `pocs/` and must produce pass/fail findings **before M4 is specced**. They de-risk the voice pipeline, which is on the critical path.
 
-| POC | Question | Blocks |
-|-----|----------|--------|
-| `0001-audio-pipeline-latency` | Can audio playback from the hub server reach the Tauri client with < 300ms added latency? | M4 |
-| `0002-local-stt-latency` | Does Whisper `small.en` transcribe a short voice command in < 1s on the racing PC? | M5 |
-| `0003-streaming-llm-tts` | Can a streaming LLM → chunked TTS pipeline deliver the first audio chunk in < 2s end-to-end? | M5 |
+| POC                           | Question                                                                                     | Blocks |
+| ----------------------------- | -------------------------------------------------------------------------------------------- | ------ |
+| `0001-audio-pipeline-latency` | Can audio playback from the hub server reach the Tauri client with < 300ms added latency?    | M4     |
+| `0002-local-stt-latency`      | Does Whisper `small.en` transcribe a short voice command in < 1s on the racing PC?           | M5     |
+| `0003-streaming-llm-tts`      | Can a streaming LLM → chunked TTS pipeline deliver the first audio chunk in < 2s end-to-end? | M5     |
 
 POCs are run, results documented in `pocs/<name>/results/`, and findings folded into the affected milestone specs before implementation begins.
 
 ---
 
-## ✅ M3 — Race State Engine *(complete)*
+## ✅ M3 — Race State Engine _(complete)_
 
 **Theme:** The data backbone. Hub server reads the Redis telemetry streams and produces a live Race State that every downstream consumer depends on.
 
 **Delivered:**
+
 - Hub server consumes `iracing:telemetry:live`, `iracing:telemetry:session`, and `iracing:events:session` via independent Redis Streams consumer loops (XREADGROUP, XAUTOCLAIM, XREVRANGE startup seed)
 - In-memory Race State: `SessionState`, `FieldState` (all CarIdx auto-seeded from telemetry arrays), `HeroState` (player-only)
 - `SessionPhase` state machine: PreSession → Formation → Racing ⇄ Caution → PostRace
@@ -79,13 +81,14 @@ POCs are run, results documented in `pocs/<name>/results/`, and findings folded 
 
 ---
 
-## M4 — Racing Engineer: Rule-Based Alerts + Voice *(complete)* — **Superseded by the 2026-12 reset**
+## M4 — Racing Engineer: Rule-Based Alerts + Voice _(complete)_ — **Superseded by the 2026-12 reset**
 
 **Theme:** First feature the driver can use. The engineer speaks during a live race without requiring LLM inference.
 
 **Prerequisites:** M3 complete; POC 0001 results in hand.
 
 **What it delivers:**
+
 - Hub server Racing Engineer service subscribes to the Event Bus
 - **Tier 1 alerts** (immediate, gate-override): fuel critical, blue flag, safety car, pit limiter
 - **Tier 2 alerts** (safe window gate): pit window opens, competitor pit entry/exit, gap threshold crossings, pace degradation
@@ -102,13 +105,14 @@ POCs are run, results documented in `pocs/<name>/results/`, and findings folded 
 
 ---
 
-## M5 — Racing Engineer: LLM + Push-to-Talk *(complete)* — **Superseded by the 2026-12 reset**
+## M5 — Racing Engineer: LLM + Push-to-Talk _(complete)_ — **Superseded by the 2026-12 reset**
 
 **Theme:** Completes the voice loop. The engineer reasons, the driver can ask questions.
 
 **Prerequisites:** M4 complete; POCs 0002 and 0003 results in hand.
 
 **What it delivers:**
+
 - **Whisper STT** — local endpoint, transcribes push-to-talk audio from Tauri mic
 - **PTT activation** — configurable hotkey in Tauri client (hardware and Stream Deck passthrough)
 - **LLM integration** — OpenAI-compatible API, LLM tool calling for `get_fuel_status()` and `get_tire_status()`
@@ -131,6 +135,7 @@ POCs are run, results documented in `pocs/<name>/results/`, and findings folded 
 **Prerequisites:** M3 complete. (Independent of M4/M5 — can be developed in parallel.)
 
 **What it delivers:**
+
 - **Postgres schema** — `broadcast_plans`, `sessions` (stub, full session record in M9)
 - **Broadcast Plan schema** — hero/general type, primary subjects with priority + storyline annotations, watchability hints, contingency behaviors; stored in and loaded from Postgres
 - **OBS WebSocket client** — connect/disconnect lifecycle, exponential backoff reconnection, sustained outage detection + logging
@@ -153,13 +158,14 @@ POCs are run, results documented in `pocs/<name>/results/`, and findings folded 
 **Prerequisites:** M6 complete.
 
 **What it delivers:**
+
 - **Broadcast Plan Editor** — web UI (hub server served) for authoring plans: type selection, subject configuration, production style dimensions, contingency behaviors, watchability hints, saved plan CRUD
 - **Race Control Center** — live session monitoring UI, accessible from any LAN device:
   - Live stream preview via HLS embed
   - Current race state panel (positions, gaps, flags, session phase)
   - Stream Engineer activity log (cuts made, queue, manual hold status)
   - Override controls (enter/exit manual hold; resume autonomous)
-  - **Live Operator Signals** — hero car status (active / in\_repair / dnf + repair timer), storyline updates, incident flags
+  - **Live Operator Signals** — hero car status (active / in_repair / dnf + repair timer), storyline updates, incident flags
   - Racing Engineer activity log (messages delivered, queue)
 
 **Deploy test:** Author a plan from a laptop on the same LAN as the racing PC. During a session, push a hero-car-in-repair signal from the laptop and confirm the stream engineer enters roaming mode and the repair timer graphic queues.
@@ -173,6 +179,7 @@ POCs are run, results documented in `pocs/<name>/results/`, and findings folded 
 **Prerequisites:** M3 (race state), M6 (OBS integration).
 
 **What it delivers:**
+
 - **Overlay HTTP server** — hub server exposes local endpoints; OBS browser sources pull from them
 - **Stream delay offset** — configurable delay parameter; overlays render state at `now − stream_delay` from a rolling state history buffer
 - Initial overlay set (extensible):
@@ -194,6 +201,7 @@ POCs are run, results documented in `pocs/<name>/results/`, and findings folded 
 **Prerequisites:** M3 (session record), M5 (engineer decisions), M6 (Postgres).
 
 **What it delivers:**
+
 - **Session persistence** — at `PostRace`, hub server writes: `sessions`, `stint_fuel_data`, `tire_stint_data`, `event_log`, `engineer_decisions` to Postgres
 - **Crash recovery** — on hub restart after unclean shutdown, writes session record from Redis ring buffer before TTL expires
 - **iRacing REST API integration** — OAuth2 auth, post-session lap-by-lap data fetch, stored in Postgres for debrief
@@ -208,13 +216,14 @@ POCs are run, results documented in `pocs/<name>/results/`, and findings folded 
 
 ---
 
-## ✅ M10 — Tauri Client Configuration UI *(complete)* — **Superseded by the 2026-12 reset**
+## ✅ M10 — Tauri Client Configuration UI _(complete)_ — **Superseded by the 2026-12 reset**
 
 **Theme:** The driver can configure the app without editing config files.
 
 **Prerequisites:** M4 (audio), M5 (PTT/STT).
 
 **What it delivers:**
+
 - **Audio device selection** — input (mic for PTT) and output (engineer voice)
 - **Connection configuration** — Redis URL, hub server URL, Whisper STT endpoint, LLM API base URL + model name
 - **Hotkey bindings** — PTT key, common query shortcuts; Stream Deck passthrough via global hotkey
@@ -234,6 +243,7 @@ POCs are run, results documented in `pocs/<name>/results/`, and findings folded 
 **Prerequisites:** M3, M5.
 
 **What it delivers:**
+
 - **Observer mode in Tauri** — when user is spectating (not driving), `source: "observer"` tag on all messages; player-only variables omitted from publish
 - **Multi-client hub merging** — hub identifies driving client from `DriverInfo`; driver data takes priority for player-only vars; `source:degraded` event on driving client disconnect
 - **Safe window fallback** — without live LatAccel/throttle/brake, falls back to static track section model (lap distance % zones)
@@ -247,19 +257,19 @@ POCs are run, results documented in `pocs/<name>/results/`, and findings folded 
 
 ## Milestone Summary
 
-| # | Milestone | Delivers |
-|---|-----------|----------|
-| ✅ 001 | SDK Diagnostics | SDK connection, diagnostic UI |
-| ✅ 002 | Redis Telemetry Publish | Live + session telemetry on Redis Streams |
-| ✅ M3 | Race State Engine | Fuel/Tire/Gap models, event bus, safe window signal |
-| ✅ POC Gate | Audio pipeline, STT latency, streaming LLM+TTS | De-risks voice pipeline |
-| ✅ M4 | RE: Rule-Based Alerts + Voice | Tier 1/2 messages, TTS, audio playback — drivable |
-| ✅ M5 | RE: LLM + PTT | Whisper STT, Tier 3, personality, override tracking |
-| 🔲 M6 | SE: OBS Control + Broadcast Plan | Autonomous camera direction, Postgres schema |
-| 🔲 M7 | Operator UI | Race Control Center, Broadcast Plan Editor |
-| 🔲 M8 | Overlay Server | Browser source graphics, stream delay sync |
-| 🔲 M9 | Post-Session Debrief | Postgres persistence, iRacing REST API, debrief + zone editor |
-| ✅ M10 | Tauri Config UI | Audio, connection, hotkeys, debug readout |
-| 🔲 M11 | Team Observer + Discord | Multi-client, Discord webhook, observer mode |
+| #           | Milestone                                      | Delivers                                                      |
+| ----------- | ---------------------------------------------- | ------------------------------------------------------------- |
+| ✅ 001      | SDK Diagnostics                                | SDK connection, diagnostic UI                                 |
+| ✅ 002      | Redis Telemetry Publish                        | Live + session telemetry on Redis Streams                     |
+| ✅ M3       | Race State Engine                              | Fuel/Tire/Gap models, event bus, safe window signal           |
+| ✅ POC Gate | Audio pipeline, STT latency, streaming LLM+TTS | De-risks voice pipeline                                       |
+| ✅ M4       | RE: Rule-Based Alerts + Voice                  | Tier 1/2 messages, TTS, audio playback — drivable             |
+| ✅ M5       | RE: LLM + PTT                                  | Whisper STT, Tier 3, personality, override tracking           |
+| 🔲 M6       | SE: OBS Control + Broadcast Plan               | Autonomous camera direction, Postgres schema                  |
+| 🔲 M7       | Operator UI                                    | Race Control Center, Broadcast Plan Editor                    |
+| 🔲 M8       | Overlay Server                                 | Browser source graphics, stream delay sync                    |
+| 🔲 M9       | Post-Session Debrief                           | Postgres persistence, iRacing REST API, debrief + zone editor |
+| ✅ M10      | Tauri Config UI                                | Audio, connection, hotkeys, debug readout                     |
+| 🔲 M11      | Team Observer + Discord                        | Multi-client, Discord webhook, observer mode                  |
 
 M3 → M4 → M5 is the critical path. M6 can start in parallel with M4/M5 once M3 is complete. M7 follows M6. M8 can start once M3 and M6 are both done. M9, M10, and M11 are independent of each other and can run in parallel once their prerequisites are met.

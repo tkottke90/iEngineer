@@ -5,14 +5,21 @@ import type { TelemetrySample } from '../types/persist-records.js';
 const MAX_SAMPLE_AGE_MS = 2_000;
 
 /** The frames a car's sample is built from: its feeding client's, under its session's key. */
-export type SampleFrames = Pick<TelemetryStore, 'sessionKey' | 'live' | 'liveReceivedAt' | 'session'>;
+export type SampleFrames = Pick<
+  TelemetryStore,
+  'sessionKey' | 'live' | 'liveReceivedAt' | 'session'
+>;
 
 /**
  * Build one persisted sample of a car from its latest frames, or null when there is
  * no session or the data is stale. Realtime analysis runs at full rate; only
  * the persisted history is downsampled.
  */
-export function buildSample(state: SampleFrames, carIdx: number, now = Date.now()): TelemetrySample | null {
+export function buildSample(
+  state: SampleFrames,
+  carIdx: number,
+  now = Date.now(),
+): TelemetrySample | null {
   const { sessionKey, live, liveReceivedAt, session } = state;
   if (!sessionKey || !live || liveReceivedAt === null) return null;
   if (now - liveReceivedAt > MAX_SAMPLE_AGE_MS) return null;

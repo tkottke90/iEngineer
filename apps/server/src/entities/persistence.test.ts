@@ -1,5 +1,13 @@
 import { expect } from 'chai';
-import { assert, match, restore, stub, useFakeTimers, type SinonFakeTimers, type SinonStub } from 'sinon';
+import {
+  assert,
+  match,
+  restore,
+  stub,
+  useFakeTimers,
+  type SinonFakeTimers,
+  type SinonStub,
+} from 'sinon';
 import type { Pool } from 'pg';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import type { LiveFrame } from '@iracing-engineer/types';
@@ -215,7 +223,9 @@ describe('Persistence', () => {
     it(`should sample the player's car at sampleHz ${TestTypes.ORCHESTRATION}`, async () => {
       const enqueue = stub(PersistenceQueue.prototype, 'enqueue');
       telemetry.setLive(liveFrame(3), NOW);
-      create({ ...CONFIG, sampleHz: 2 }).start({ sources: () => [{ telemetry, carIdx: 3, driverId }] });
+      create({ ...CONFIG, sampleHz: 2 }).start({
+        sources: () => [{ telemetry, carIdx: 3, driverId }],
+      });
 
       await clock.tickAsync(500);
 
@@ -230,7 +240,10 @@ describe('Persistence', () => {
       await clock.tickAsync(1_000);
 
       assert.calledOnce(driverId);
-      expect((enqueue.firstCall.args[0] as { sample: object }).sample).to.include({ carIdx: 3, driverId: '841653' });
+      expect((enqueue.firstCall.args[0] as { sample: object }).sample).to.include({
+        carIdx: 3,
+        driverId: '841653',
+      });
     });
 
     it(`should sample two cars of one session in the same second ${TestTypes.ORCHESTRATION}`, async () => {
@@ -245,7 +258,9 @@ describe('Persistence', () => {
 
       await clock.tickAsync(1_000);
 
-      expect(enqueue.args.map(([r]) => (r as { sample: { carIdx: number } }).sample.carIdx)).to.deep.equal([3, 5]);
+      expect(
+        enqueue.args.map(([r]) => (r as { sample: { carIdx: number } }).sample.carIdx),
+      ).to.deep.equal([3, 5]);
     });
 
     it(`should keep a null driver from the lookup ${TestTypes.ORCHESTRATION}`, async () => {
@@ -262,11 +277,15 @@ describe('Persistence', () => {
     });
 
     it(`should apply retention at start with retentionDays ${TestTypes.EXTERNAL}`, async () => {
-      create({ ...CONFIG, retentionDays: 14 }).start({ sources: () => [{ telemetry, carIdx: 3, driverId }] });
+      create({ ...CONFIG, retentionDays: 14 }).start({
+        sources: () => [{ telemetry, carIdx: 3, driverId }],
+      });
 
       await clock.tickAsync(0);
 
-      const calls = pool.query.getCalls().map((c) => [String(c.args[0]).replace(/\s+/g, ' ').split(' AND ')[0], c.args[1]]);
+      const calls = pool.query
+        .getCalls()
+        .map((c) => [String(c.args[0]).replace(/\s+/g, ' ').split(' AND ')[0], c.args[1]]);
       expect(calls.slice(0, 2)).to.deep.equal([
         ['DELETE FROM telemetry_samples WHERE ts < now() - make_interval(days => $1)', [14]],
         ['DELETE FROM car_samples WHERE ts < now() - make_interval(days => $1)', [14]],
@@ -282,21 +301,32 @@ describe('Persistence', () => {
       assert.notCalled(pool.query);
       await clock.tickAsync(1);
 
-      assert.calledWith(pool.query, match(/^DELETE FROM telemetry_samples WHERE ts < now\(\) - make_interval/));
+      assert.calledWith(
+        pool.query,
+        match(/^DELETE FROM telemetry_samples WHERE ts < now\(\) - make_interval/),
+      );
     });
 
     it(`should warn of sessions whose samples retention kept because they have not rolled up ${TestTypes.EXTERNAL}`, async () => {
       pool.query.callsFake(async (sql: string) =>
-        /samples_rolled_up_at IS NULL/.test(sql) ? { rows: [{ session_key: '601:0' }] } : { rowCount: 0, rows: [] },
+        /samples_rolled_up_at IS NULL/.test(sql)
+          ? { rows: [{ session_key: '601:0' }] }
+          : { rowCount: 0, rows: [] },
       );
-      create({ ...CONFIG, retentionDays: 14 }).start({ sources: () => [{ telemetry, carIdx: 3, driverId }] });
+      create({ ...CONFIG, retentionDays: 14 }).start({
+        sources: () => [{ telemetry, carIdx: 3, driverId }],
+      });
 
       await clock.tickAsync(0);
 
-      assert.calledWith(logger.warn as SinonStub, 'Retention kept samples of sessions not rolled up', {
-        sessions: ['601:0'],
-        retentionDays: 14,
-      });
+      assert.calledWith(
+        logger.warn as SinonStub,
+        'Retention kept samples of sessions not rolled up',
+        {
+          sessions: ['601:0'],
+          retentionDays: 14,
+        },
+      );
     });
 
     it(`should keep running retention after a failed run ${TestTypes.EXTERNAL}`, async () => {
@@ -312,7 +342,9 @@ describe('Persistence', () => {
     });
 
     it(`should hold at most boundaryMax boundary records while the database is down ${TestTypes.ORCHESTRATION}`, async () => {
-      pool.connect.rejects(Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }));
+      pool.connect.rejects(
+        Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }),
+      );
       const persistence = create({ ...CONFIG, boundaryMax: 1 });
       persistence.start({ sources: () => [{ telemetry, carIdx: 3, driverId }] });
       persistence.enqueue(endedSession);
@@ -374,7 +406,11 @@ describe('Persistence', () => {
       await persistence.stop();
 
       assert.calledOnce(after);
-      assert.calledWith(logger.error as SinonStub, 'A written-batch listener failed', match({ error: 'Error: boom' }));
+      assert.calledWith(
+        logger.error as SinonStub,
+        'A written-batch listener failed',
+        match({ error: 'Error: boom' }),
+      );
     });
   });
 
@@ -470,13 +506,17 @@ describe('Persistence', () => {
 
       await persistence.stop();
 
-      assert.calledOnceWithExactly(logger.warn as SinonStub, 'Persistence stopped with unwritten records', {
-        written: 0,
-        boundary: 1,
-        samples: 0,
-        reason: 'write_failed',
-        lastError: 'connect ECONNREFUSED 127.0.0.1:5432',
-      });
+      assert.calledOnceWithExactly(
+        logger.warn as SinonStub,
+        'Persistence stopped with unwritten records',
+        {
+          written: 0,
+          boundary: 1,
+          samples: 0,
+          reason: 'write_failed',
+          lastError: 'connect ECONNREFUSED 127.0.0.1:5432',
+        },
+      );
     });
 
     it(`should stop draining once shutdownDrainMs has passed ${TestTypes.ORCHESTRATION}`, async () => {
@@ -489,13 +529,17 @@ describe('Persistence', () => {
 
       await persistence.stop();
 
-      assert.calledOnceWithExactly(logger.warn as SinonStub, 'Persistence stopped with unwritten records', {
-        written: 500,
-        boundary: 1,
-        samples: 0,
-        reason: 'deadline',
-        lastError: null,
-      });
+      assert.calledOnceWithExactly(
+        logger.warn as SinonStub,
+        'Persistence stopped with unwritten records',
+        {
+          written: 500,
+          boundary: 1,
+          samples: 0,
+          reason: 'deadline',
+          lastError: null,
+        },
+      );
     });
 
     it(`should resolve when closing the pool fails ${TestTypes.EXTERNAL}`, async () => {

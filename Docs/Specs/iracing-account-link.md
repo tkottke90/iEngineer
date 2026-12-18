@@ -10,6 +10,7 @@
 `users.iracing_id` exists, and race control's auto view reads it, but nothing sets it. iRacing gives third parties no way to prove that an account is yours. The proof available to us is the sim itself: the session YAML carries the player's customer ID (`DriverInfo.DriverUserID`, published as `player_user_id`) and their name.
 
 So a user:
+
 1. signs in to the desktop (Tauri) app with their iEngineer account;
 2. joins an iRacing session.
 
@@ -33,8 +34,9 @@ The client gets a lasting, revocable identity (OIDC with PKCE), not a one-off pa
    - authorization code with PKCE (S256);
    - a loopback redirect, `http://127.0.0.1:<random port>/callback`;
    - then it exchanges the code for tokens.
-   
+
    The refresh token goes into the OS keychain.
+
 4. **Registration.** The app calls `PUT /api/v1/clients/<client_id>` with the access token as `Bearer`. The server records that this client belongs to the user.
 5. **Linking.** When that client publishes a live session event, the hub links `player_user_id` and the player's `user_name` to the user (§4).
 6. **Sign-out** in Tauri:
@@ -49,22 +51,24 @@ The client gets a lasting, revocable identity (OIDC with PKCE), not a one-off pa
 ## 2. Authentik and config
 
 **Authentik**, set up once by the operator (step by step: `Docs/Engineering/authentik-desktop-provider.md`):
+
 1. **Provider.** An OAuth2/OpenID provider with:
-   - *Client type: Public* (no secret; PKCE replaces it);
+   - _Client type: Public_ (no secret; PKCE replaces it);
    - redirect URI matched by regex `^http://127\.0\.0\.1:\d+/callback$`;
    - scopes `openid profile offline_access` (the last one issues a refresh token).
-2. **Application.** One named *iEngineer Desktop*, using that provider.
+2. **Application.** One named _iEngineer Desktop_, using that provider.
 
 Its users and `sub` are the web app's, so the same person is the same user either way. The web app's provider stays confidential: its secret must never ship in the exe.
 
 **Server config:**
+
 - `auth.desktop` is optional: `{ issuer, clientId }`, both required when it is present.
   - `clientId` is the public provider's client ID.
   - `issuer` is that provider's issuer URL. Authentik gives each application its own issuer (`…/application/o/<slug>/`) by default, so it is not the web provider's issuer.
 - When `auth.desktop` is unset:
   - `/auth/desktop` answers 404;
   - the desktop routes answer 404;
-  - the Tauri app says *The server doesn't support desktop sign-in*.
+  - the Tauri app says _The server doesn't support desktop sign-in_.
 
 ## 3. Server: data, desktop auth and routes
 
@@ -72,22 +76,22 @@ Its users and `sub` are the web app's, so the same person is the same user eithe
 
 **`users`** keeps `iracing_id` (text, unique) and gains:
 
-| Column | Type | Meaning |
-| --- | --- | --- |
-| `iracing_name` | text, null | the driver name seen with the linked ID |
-| `iracing_pending_id` | text, null | the last sighting that could not be linked automatically |
-| `iracing_pending_name` | text, null | its driver name |
-| `iracing_pending_reason` | text, null | `different` or `taken` |
+| Column                   | Type       | Meaning                                                  |
+| ------------------------ | ---------- | -------------------------------------------------------- |
+| `iracing_name`           | text, null | the driver name seen with the linked ID                  |
+| `iracing_pending_id`     | text, null | the last sighting that could not be linked automatically |
+| `iracing_pending_name`   | text, null | its driver name                                          |
+| `iracing_pending_reason` | text, null | `different` or `taken`                                   |
 
 Only the latest pending sighting is kept; a newer one replaces it.
 
 **`clients`** (new):
 
-| Column | Type |
-| --- | --- |
-| `client_id` | text, primary key |
-| `user_id` | int, FK to `users`, on delete cascade |
-| `registered_at` | timestamptz |
+| Column          | Type                                  |
+| --------------- | ------------------------------------- |
+| `client_id`     | text, primary key                     |
+| `user_id`       | int, FK to `users`, on delete cascade |
+| `registered_at` | timestamptz                           |
 
 A client belongs to at most one user. Registering it from another account moves it: signing in on that install is the proof.
 
@@ -103,18 +107,19 @@ A client belongs to at most one user. Registering it from another account moves 
 - Verification uses:
   - `createRemoteJWKSet` on the issuer's discovered `jwks_uri`;
   - `jwtVerify` with the issuer and `audience = auth.desktop.clientId`.
-- The user is looked up by `sub`. An unknown `sub` gets 403, *Sign in to the web app first*. Desktop tokens never create users or touch the groups snapshot; the web sign-in stays their only writer.
+- The user is looked up by `sub`. An unknown `sub` gets 403, _Sign in to the web app first_. Desktop tokens never create users or touch the groups snapshot; the web sign-in stays their only writer.
 - `requireDesktopUser` is middleware of its own, separate from the cookie strategy. A desktop token cannot open the web app, and a web cookie cannot register a client.
 
 ### Routes
 
-| Route | Auth | Answer |
-| --- | --- | --- |
-| `GET /api/v1/auth/desktop` | none | `{ issuer, clientId }`, or 404 when unconfigured |
-| `PUT /api/v1/clients/:clientId` | desktop token | registers the client to the caller; `{ clientId, user: { displayName } }` |
-| `DELETE /api/v1/clients/:clientId` | desktop token | removes it if the caller owns it; 204 either way |
+| Route                              | Auth          | Answer                                                                    |
+| ---------------------------------- | ------------- | ------------------------------------------------------------------------- |
+| `GET /api/v1/auth/desktop`         | none          | `{ issuer, clientId }`, or 404 when unconfigured                          |
+| `PUT /api/v1/clients/:clientId`    | desktop token | registers the client to the caller; `{ clientId, user: { displayName } }` |
+| `DELETE /api/v1/clients/:clientId` | desktop token | removes it if the caller owns it; 204 either way                          |
 
 Errors:
+
 - `:clientId` must be a UUID (the Tauri client's `client_id`); anything else is 400, including a `replay-` id;
 - a missing, invalid or expired token is 401;
 - an unknown user is 403.
@@ -130,6 +135,7 @@ Errors:
 ### `IracingLinker` (`entities/iracing-linker.ts`)
 
 It skips the event when:
+
 - the event is not `active`;
 - the client is `replay-*` or `legacy`;
 - the client is not in the `ClientRegistry`;
@@ -142,12 +148,12 @@ The name is the `user_name` of the driver whose `user_id` equals `player_user_id
 
 For user U and sighted ID X, in one transaction:
 
-| U has | X is owned by | Result |
-| --- | --- | --- |
-| no ID | nobody | link X to U, store the name, clear any pending sighting |
-| X | U | refresh the name if it changed |
-| a different ID | nobody | U keeps theirs; pending = X, reason `different` |
-| anything | another user | nothing changes; pending on U = X, reason `taken` |
+| U has          | X is owned by | Result                                                  |
+| -------------- | ------------- | ------------------------------------------------------- |
+| no ID          | nobody        | link X to U, store the name, clear any pending sighting |
+| X              | U             | refresh the name if it changed                          |
+| a different ID | nobody        | U keeps theirs; pending = X, reason `different`         |
+| anything       | another user  | nothing changes; pending on U = X, reason `taken`       |
 
 The unique constraint on `iracing_id` is the final judge: a unique violation in a race between two writers becomes `taken`.
 
@@ -156,6 +162,7 @@ The unique constraint on `iracing_id` is the final judge: a unique violation in 
 ### Resolving a pending sighting
 
 These are the web app's actions (§5):
+
 - **Use this account:**
   - U takes X and its name;
   - X is removed from the user who had it, when the reason was `taken`. Running that iRacing account in a live session is the same proof they gave.
@@ -169,27 +176,28 @@ These are the web app's actions (§5):
 ### API
 
 The user DTO (`/api/v1/auth/me`) keeps `iracingId` and gains:
+
 - `iracingName: string | null`;
 - `iracingPending: { id: string; name: string | null; reason: 'different' | 'taken' } | null`.
 
 Cookie-authenticated actions in `handlers/users.ts`, each answering with the updated user DTO:
 
-| Route | Does |
-| --- | --- |
-| `POST /api/v1/users/me/iracing/accept` | Use this account; 409 when nothing is pending |
-| `DELETE /api/v1/users/me/iracing` | Unlink |
-| `DELETE /api/v1/users/me/iracing/pending` | Dismiss |
+| Route                                     | Does                                          |
+| ----------------------------------------- | --------------------------------------------- |
+| `POST /api/v1/users/me/iracing/accept`    | Use this account; 409 when nothing is pending |
+| `DELETE /api/v1/users/me/iracing`         | Unlink                                        |
+| `DELETE /api/v1/users/me/iracing/pending` | Dismiss                                       |
 
 ### User menu
 
 `components/layout/user-menu.tsx` fetches the user again each time it opens, so a link the hub made shows up without a reload. Its iRacing row shows one of these:
 
 - **Linked:** `Jane Doe · 123456` and **Unlink**, which asks to confirm.
-- **Not linked:** *Sign in to the iEngineer desktop app and join an iRacing session to link your account.*
+- **Not linked:** _Sign in to the iEngineer desktop app and join an iRacing session to link your account._
 - **Pending:** a dot in the warning colour on the avatar, and:
-  - `different`: *Seen in iRacing as John Smith · 654321. Use this account instead of 123456?*
-  - `taken`: *iRacing account 654321 (John Smith) is linked to another user. Running it in a session proves it's yours.*
-  
+  - `different`: _Seen in iRacing as John Smith · 654321. Use this account instead of 123456?_
+  - `taken`: _iRacing account 654321 (John Smith) is linked to another user. Running it in a session proves it's yours._
+
   Either one offers **Use this account** and **Dismiss**.
 
 Race control's auto view already reads `user.iracingId`, so it works as soon as an account is linked.
@@ -205,12 +213,14 @@ Race control's auto view already reads `user.iracingId`, so it works as soon as 
 ### Account module (`src-tauri/src/account/`)
 
 New crates:
+
 - `reqwest` with `rustls-tls` and `json`, so the MinGW cross-build needs no OpenSSL;
 - `oauth2` for PKCE and the code exchange;
 - `keyring` with the Windows and macOS native backends;
 - `open` to launch the system browser. A Tauri plugin would pull a newer `tauri` into the lockfile, as the dialog plugin did.
 
 Steps:
+
 1. **Discover:**
    - `GET {server_url}/api/v1/auth/desktop`;
    - the issuer's `/.well-known/openid-configuration` (authorize, token and revocation endpoints).
@@ -218,7 +228,7 @@ Steps:
    - bind `127.0.0.1:0`;
    - open the authorize URL with scopes `openid profile offline_access`, PKCE S256 and a random `state`;
    - accept one request on `/callback` and refuse a wrong `state`;
-   - answer with a small page: *Signed in. You can close this tab.*;
+   - answer with a small page: _Signed in. You can close this tab._;
    - exchange the code;
    - give up after 5 minutes, or when the user presses Cancel.
 3. **Keep:**
@@ -227,7 +237,7 @@ Steps:
 4. **Register:** `PUT /api/v1/clients/{client_id}`. A token is used only here and at sign-out, never on the telemetry path.
 5. **At launch:** with a stored refresh token, refresh, then register again. Registering is idempotent, so it also repairs a lost row.
    - `invalid_grant` → signed out, and the keychain entry is removed;
-   - the server or issuer unreachable → *Can't reach the server*, with Retry.
+   - the server or issuer unreachable → _Can't reach the server_, with Retry.
 6. **Sign out:** unregister (best effort), revoke the refresh token, and remove the keychain entry.
 
 HTTP and the keychain sit behind traits, so the state machine is tested without either.
@@ -241,13 +251,13 @@ HTTP and the keychain sit behind traits, so the state machine is tested without 
 
 It shows the server URL field and one of these states:
 
-| State | Shows |
-| --- | --- |
-| signed out | *Not signed in* → **Sign in** |
-| signing in | *Waiting for the browser…* → **Cancel** |
-| signed in | *Signed in as Jane Doe* → **Sign out**, and the hint *Join an iRacing session to link your iRacing account* |
-| unreachable | *Can't reach the server* → **Retry** |
-| unsupported | *The server doesn't support desktop sign-in* |
+| State       | Shows                                                                                                       |
+| ----------- | ----------------------------------------------------------------------------------------------------------- |
+| signed out  | _Not signed in_ → **Sign in**                                                                               |
+| signing in  | _Waiting for the browser…_ → **Cancel**                                                                     |
+| signed in   | _Signed in as Jane Doe_ → **Sign out**, and the hint _Join an iRacing session to link your iRacing account_ |
+| unreachable | _Can't reach the server_ → **Retry**                                                                        |
+| unsupported | _The server doesn't support desktop sign-in_                                                                |
 
 ## 7. Testing
 
@@ -297,6 +307,7 @@ It shows the server URL field and one of these states:
 ### Browser
 
 The harness with a stubbed issuer and JWKS:
+
 1. A script plays the Tauri app: it mints a token and calls `PUT /clients`.
 2. `npm run sim` publishes a live session under that client id.
 3. The user menu shows the linked account.
@@ -338,6 +349,7 @@ Branch `feat/iracing-account-link`, one commit per step, each green:
 ### End to end
 
 A temporary harness ran the server's real pieces on a disposable database (migrated from empty, then dropped):
+
 - `/auth/desktop`;
 - `/clients`, behind the real `requireDesktopUser`;
 - `/users`;
@@ -345,16 +357,16 @@ A temporary harness ran the server's real pieces on a disposable database (migra
 
 A stub issuer signed the tokens with a local key and served its JWKS. Vite dev was proxied to the harness, with headless Chrome at 1440 px.
 
-| Step | Result |
-| --- | --- |
-| `PUT /clients/<uuid>` without a token / with another audience | 401 / 401 |
-| a token for a `sub` that never signed in to the web app | 403 `Sign in to the web app first` |
-| a `replay-<uuid>` id | 400 |
-| Jane's token | 200 `{ user: { displayName: "Jane Doe" } }` |
-| `npm run sim -- --client-id <Jane's>` (player 1000) | `linked`, one database write for the run; the menu shows `Sim Driver · 1000` and Unlink |
-| the same rig with `--player-id 2000` | `different`: the dot on the avatar, the menu asks to use 2000 instead of 1000; **Use this account** links 2000 and the dot goes |
-| John's rig, registered with John's token, with `--player-id 2000` | `taken`: John's pending sighting is 2000; Jane keeps it |
-| Unlink, then confirm | the dialog closes; the menu shows the hint for linking an account |
+| Step                                                              | Result                                                                                                                          |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `PUT /clients/<uuid>` without a token / with another audience     | 401 / 401                                                                                                                       |
+| a token for a `sub` that never signed in to the web app           | 403 `Sign in to the web app first`                                                                                              |
+| a `replay-<uuid>` id                                              | 400                                                                                                                             |
+| Jane's token                                                      | 200 `{ user: { displayName: "Jane Doe" } }`                                                                                     |
+| `npm run sim -- --client-id <Jane's>` (player 1000)               | `linked`, one database write for the run; the menu shows `Sim Driver · 1000` and Unlink                                         |
+| the same rig with `--player-id 2000`                              | `different`: the dot on the avatar, the menu asks to use 2000 instead of 1000; **Use this account** links 2000 and the dot goes |
+| John's rig, registered with John's token, with `--player-id 2000` | `taken`: John's pending sighting is 2000; Jane keeps it                                                                         |
+| Unlink, then confirm                                              | the dialog closes; the menu shows the hint for linking an account                                                               |
 
 There were no page errors. Screenshots: the linked menu, and the pending card with the dot.
 
@@ -394,8 +406,9 @@ Confirmed by the user on 2026-12-17. The desktop app connected through a real Au
   - every response parser;
   - the `AccountService` state machine with fakes;
   - the server URL rule.
-  
+
   `cargo check --lib --target x86_64-pc-windows-gnu` passes, and `cargo build --release --target x86_64-pc-windows-gnu` links the exe.
+
 - **Tauri, webview:** 35, up from 21 (14 new): the Account section's states and buttons, and the server URL rule.
 
 ## Deviations
@@ -404,11 +417,10 @@ Confirmed by the user on 2026-12-17. The desktop app connected through a real Au
 - **Two more commands, and more states.**
   - `account_cancel_sign_in` and `account_retry` back the Cancel and Retry buttons.
   - `AccountStatus` adds `noServer` (no address saved yet).
-  - `signedOut` carries the reason a sign-in ended, e.g. *Sign in to the web app first*.
+  - `signedOut` carries the reason a sign-in ended, e.g. _Sign in to the web app first_.
 - **Sign-in uses the saved address.** The Account section sits in the Connection tab and asks to save an edited server URL before signing in. The server URL is stored as its origin, and saving a new one checks that server's sign-in.
-- **`requireDesktopUser` can answer 503.** It does so when the provider's discovery or JWKS cannot be reached, so the client shows *unreachable* rather than signing out.
+- **`requireDesktopUser` can answer 503.** It does so when the provider's discovery or JWKS cannot be reached, so the client shows _unreachable_ rather than signing out.
 - **`noteIracing` also answers `no_user`.** That covers a client registered to a user who has since been deleted; nothing is written.
 - **No `packages/types` change.** The DTO's new fields are read by the frontend's own user model, and the desktop calls are Rust. Nothing new is shared.
 - **The simulator gained `--player-id`,** for the conflict check.
 - **A Windows debug build does not link.** `cargo build --target x86_64-pc-windows-gnu` (debug) fails with MinGW's `export ordinal too large` on the `cdylib`. A debug DLL exports more than 65,535 symbols, and the new crates add to them. The release build, which `build-windows-push.sh` makes by default, links. This change did not check whether `--debug` linked before it.
-

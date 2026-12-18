@@ -17,15 +17,25 @@ export function setupTelemetry(app: Application) {
   const { consumerName, keyPrefix } = app.config.getSection('redis', RedisConfigSchema);
   const { safetyMarginLaps, carSampleIntervalS, maxLiveSessions } = app.config.getSection(
     'pipeline',
-    PipelineConfigSchema
+    PipelineConfigSchema,
   );
   const logger = app.logger.createChildLogger('race-telemetry');
 
-  app.fuelSettings = new FuelSettingsStore(app.dao.fuelSettings, logger.createChildLogger('fuel-settings'));
-  app.raceEvents = new RaceEventPublisher(app.redis.command, logger.createChildLogger('race-events'), keyPrefix, (record) =>
-    app.persistence.enqueue(record)
+  app.fuelSettings = new FuelSettingsStore(
+    app.dao.fuelSettings,
+    logger.createChildLogger('fuel-settings'),
   );
-  const checkpoints = new CheckpointStore(app.redis.command, keyPrefix, logger.createChildLogger('race-checkpoints'));
+  app.raceEvents = new RaceEventPublisher(
+    app.redis.command,
+    logger.createChildLogger('race-events'),
+    keyPrefix,
+    (record) => app.persistence.enqueue(record),
+  );
+  const checkpoints = new CheckpointStore(
+    app.redis.command,
+    keyPrefix,
+    logger.createChildLogger('race-checkpoints'),
+  );
   const pipelineLogger = logger.createChildLogger('race-pipeline');
 
   app.sessions = new SessionRegistry({
@@ -39,18 +49,18 @@ export function setupTelemetry(app: Application) {
         safetyMarginLaps,
         carSampleIntervalS,
         fuelSettings: app.fuelSettings,
-        membership: app.sessionMembership
+        membership: app.sessionMembership,
       }),
     logger: logger.createChildLogger('sessions'),
     checkpoints,
-    maxLive: maxLiveSessions
+    maxLive: maxLiveSessions,
   });
 
   const router = new SessionRouter({
     registry: app.sessions,
     logger,
     linker: app.iracingLinker,
-    membership: app.sessionMembership
+    membership: app.sessionMembership,
   });
   app.streams = new StreamConsumer(
     app.redis,
@@ -58,6 +68,6 @@ export function setupTelemetry(app: Application) {
     // One attempt: the pipeline's handlers are not idempotent (a retry would re-run the analysis on the same frame
     // and re-publish its events), so a failing entry is logged and dropped, as the hub did.
     { consumerName, keyPrefix, maxAttempts: 1 },
-    logger.createChildLogger('race-streams')
+    logger.createChildLogger('race-streams'),
   );
 }

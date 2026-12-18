@@ -10,9 +10,20 @@ import { DataExplorer } from './data-explorer';
 import { DEFAULT_QUERY, EXAMPLES, encodeQuery, exampleQuery } from './explore-query.utils';
 
 // The location is a signal, so setting it re-renders the page as a navigation does.
-const loc = vi.hoisted(() => ({ query: null as unknown as Signal<Record<string, string>>, route: vi.fn() }));
-const api = vi.hoisted(() => ({ catalogue: vi.fn(), sessions: vi.fn(), run: vi.fn(), cars: vi.fn() }));
-const live = vi.hoisted(() => ({ listener: null as null | ((s: unknown) => void), subscribe: vi.fn() }));
+const loc = vi.hoisted(() => ({
+  query: null as unknown as Signal<Record<string, string>>,
+  route: vi.fn(),
+}));
+const api = vi.hoisted(() => ({
+  catalogue: vi.fn(),
+  sessions: vi.fn(),
+  run: vi.fn(),
+  cars: vi.fn(),
+}));
+const live = vi.hoisted(() => ({
+  listener: null as null | ((s: unknown) => void),
+  subscribe: vi.fn(),
+}));
 const metrics = vi.hoisted(() => ({
   list: vi.fn(),
   get: vi.fn(),
@@ -28,10 +39,18 @@ const metrics = vi.hoisted(() => ({
 vi.mock('preact-iso', async () => {
   const { signal } = await import('@preact/signals');
   loc.query = signal({});
-  return { useLocation: () => ({ path: '/data-explorer', query: loc.query.value, route: loc.route }) };
+  return {
+    useLocation: () => ({ path: '/data-explorer', query: loc.query.value, route: loc.route }),
+  };
 });
 vi.mock('@/components/layout/app-layout', () => ({
-  AppLayout: ({ subHeader, children }: { subHeader?: ComponentChildren; children?: ComponentChildren }) => (
+  AppLayout: ({
+    subHeader,
+    children,
+  }: {
+    subHeader?: ComponentChildren;
+    children?: ComponentChildren;
+  }) => (
     <div>
       {subHeader}
       {children}
@@ -40,7 +59,9 @@ vi.mock('@/components/layout/app-layout', () => ({
 }));
 vi.mock('@/services/explore.service', () => ({ exploreApi: api }));
 vi.mock('@/services/metrics.service', () => ({ metricsApi: metrics }));
-vi.mock('@/services/explore-live.service', () => ({ exploreSignals: { subscribe: live.subscribe } }));
+vi.mock('@/services/explore-live.service', () => ({
+  exploreSignals: { subscribe: live.subscribe },
+}));
 
 const SAVED = {
   id: 9,
@@ -49,7 +70,13 @@ const SAVED = {
   description: null,
   builtin: false,
   owned: true,
-  definition: { source: 'laps', field: 'lap_time', aggregation: 'min', filter: { validForPace: true }, window: { kind: 'all' } },
+  definition: {
+    source: 'laps',
+    field: 'lap_time',
+    aggregation: 'min',
+    filter: { validForPace: true },
+    window: { kind: 'all' },
+  },
 };
 
 const VALUE: ExploreResult = {
@@ -57,7 +84,10 @@ const VALUE: ExploreResult = {
   value: 90,
   samples: 3,
   cut: {},
-  carDataLimited: false, unresolved: [], live: false, versions: {},
+  carDataLimited: false,
+  unresolved: [],
+  live: false,
+  versions: {},
   sessions: ['902:0'],
   ms: 12,
 };
@@ -70,7 +100,9 @@ describe('DataExplorer', () => {
     for (let i = 0; i < 4; i++) await act(async () => await new Promise((r) => setTimeout(r, 0)));
   };
   const button = (text: string) =>
-    [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(text)) as HTMLButtonElement;
+    [...host.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes(text),
+    ) as HTMLButtonElement;
   const q = (query: unknown) => `/data-explorer?q=${encodeURIComponent(JSON.stringify(query))}`;
 
   beforeEach(() => {
@@ -214,7 +246,9 @@ describe('DataExplorer', () => {
       mount();
       await flush();
       const links = [...host.querySelectorAll('nav[aria-label="Data Explorer"] a')];
-      expect(links.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([
+      expect(
+        links.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')]),
+      ).toEqual([
         ['Explore', '/data-explorer', 'page'],
         ['Metrics', '/data-explorer/metrics', null],
         ['Reference', '/data-explorer/reference', null],
@@ -241,12 +275,18 @@ describe('DataExplorer', () => {
         name: 'Best',
         slug: 'best',
         description: null,
-        definition: { source: 'laps', field: 'lap_time', aggregation: 'avg', filter: { validForPace: true }, window: { kind: 'all' } },
+        definition: {
+          source: 'laps',
+          field: 'lap_time',
+          aggregation: 'avg',
+          filter: { validForPace: true },
+          window: { kind: 'all' },
+        },
       });
       expect(loc.route).toHaveBeenCalledWith(`${q(DEFAULT_QUERY)}&metric=9`, true);
     });
 
-    it("opens a metric and runs its query when the URL has none", async () => {
+    it('opens a metric and runs its query when the URL has none', async () => {
       loc.query.value = { metric: '9' };
       mount();
       await flush();
@@ -261,7 +301,10 @@ describe('DataExplorer', () => {
       await flush();
       await act(async () => button('Update metric').click());
       await flush();
-      expect(metrics.update).toHaveBeenCalledWith(9, expect.objectContaining({ name: 'Best', slug: 'best' }));
+      expect(metrics.update).toHaveBeenCalledWith(
+        9,
+        expect.objectContaining({ name: 'Best', slug: 'best' }),
+      );
       expect(host.textContent).toContain('Saved');
     });
 
@@ -277,7 +320,9 @@ describe('DataExplorer', () => {
       loc.query.value = { metric: '9', q: encodeQuery(DEFAULT_QUERY) };
       mount();
       await flush();
-      act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Close the metric"]')!.click());
+      act(() =>
+        host.querySelector<HTMLButtonElement>('button[aria-label="Close the metric"]')!.click(),
+      );
       expect(loc.route).toHaveBeenCalledWith(q(DEFAULT_QUERY));
     });
   });
@@ -292,7 +337,9 @@ describe('DataExplorer', () => {
 
       expect(host.textContent).toContain('Live');
       expect(live.subscribe).toHaveBeenCalledTimes(1);
-      await act(async () => live.listener!({ kind: 'changed', sessionKey: '902:0', versions: { laps: 4 } }));
+      await act(async () =>
+        live.listener!({ kind: 'changed', sessionKey: '902:0', versions: { laps: 4 } }),
+      );
       await flush();
 
       expect(api.run).toHaveBeenCalledTimes(2);
@@ -303,7 +350,9 @@ describe('DataExplorer', () => {
       mount();
       await flush();
 
-      await act(async () => live.listener!({ kind: 'changed', sessionKey: '902:0', versions: { laps: 4 } }));
+      await act(async () =>
+        live.listener!({ kind: 'changed', sessionKey: '902:0', versions: { laps: 4 } }),
+      );
       await flush();
 
       expect(host.textContent).toContain("Couldn't refresh");
@@ -323,7 +372,9 @@ describe('DataExplorer', () => {
       await flush();
 
       act(() => button('show').click());
-      act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'hollow')!.click());
+      act(() =>
+        [...host.querySelectorAll('button')].find((b) => b.textContent === 'hollow')!.click(),
+      );
 
       expect(loc.route).toHaveBeenCalledWith(`${q(query)}&view=lines&flags=hollow`, true);
     });
@@ -331,7 +382,9 @@ describe('DataExplorer', () => {
     it('groups the Examples menu, the hub charts under Live race', async () => {
       mount();
       await flush();
-      const groups = [...host.querySelectorAll('select[aria-label="Examples"] optgroup')].map((g) => g.getAttribute('label'));
+      const groups = [...host.querySelectorAll('select[aria-label="Examples"] optgroup')].map((g) =>
+        g.getAttribute('label'),
+      );
       expect(groups).toEqual(['Comparisons', 'Live race']);
     });
 

@@ -45,7 +45,11 @@ export function clearMetricCache(): void {
  * refresh runs in the background, so a page push never waits on PostgreSQL after
  * the first read; `ttlMs` null never goes stale (a finished session).
  */
-export async function cached<T>(key: string, ttlMs: number | null, load: () => Promise<T>): Promise<T> {
+export async function cached<T>(
+  key: string,
+  ttlMs: number | null,
+  load: () => Promise<T>,
+): Promise<T> {
   const c = cache();
   const hit = c.get(key) as Cached<T> | undefined;
   if (hit) {

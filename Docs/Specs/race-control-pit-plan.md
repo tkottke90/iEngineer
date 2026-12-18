@@ -19,14 +19,14 @@ The spotter, acting as race engineer, needs two answers at any moment: our stop 
 
 From `dashboard.strategy`:
 
-| Item | Shows | From |
-| --- | --- | --- |
-| Pit in | Whole laps of fuel left; **FINISH** (lime) when no stop is needed; red at 2 laps or fewer | `pitIn()` in `src/routes/race-control/driver-view.utils.ts` |
-| Add | Litres to add at the next stop | `pit.recommendation.suggestedAdd` |
-| Finish | "Can finish · +1.2 laps" (lime), "Can't finish without a stop · −10.6 laps" (amber), "More than one stop needed" (red) | `canFinishWithoutStop`, `marginLaps`, `needsAdditionalStops` |
-| Pit menu | "Menu: 20 L · 4 tyres · fast repair" | `pit.service`: `pitSvFuel`, `tiresRequested` (corners set), `fastRepair` |
-| Menu check | Amber "8.4 L short" when `pitSvFuel` is more than 0.5 L under `suggestedAdd`; amber "Fuel fill off" when `fuelFill` is false and a stop is needed | the menu against the recommendation |
-| Last stop | "Lap 18 · 54.2 s on pit road · +62.0 L" | `pit.lastStop`: `lap`, `durationS`, `fuelAdded` |
+| Item       | Shows                                                                                                                                             | From                                                                     |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Pit in     | Whole laps of fuel left; **FINISH** (lime) when no stop is needed; red at 2 laps or fewer                                                         | `pitIn()` in `src/routes/race-control/driver-view.utils.ts`              |
+| Add        | Litres to add at the next stop                                                                                                                    | `pit.recommendation.suggestedAdd`                                        |
+| Finish     | "Can finish · +1.2 laps" (lime), "Can't finish without a stop · −10.6 laps" (amber), "More than one stop needed" (red)                            | `canFinishWithoutStop`, `marginLaps`, `needsAdditionalStops`             |
+| Pit menu   | "Menu: 20 L · 4 tyres · fast repair"                                                                                                              | `pit.service`: `pitSvFuel`, `tiresRequested` (corners set), `fastRepair` |
+| Menu check | Amber "8.4 L short" when `pitSvFuel` is more than 0.5 L under `suggestedAdd`; amber "Fuel fill off" when `fuelFill` is false and a stop is needed | the menu against the recommendation                                      |
+| Last stop  | "Lap 18 · 54.2 s on pit road · +62.0 L"                                                                                                           | `pit.lastStop`: `lap`, `durationS`, `fuelAdded`                          |
 
 - When `pit.recommendation.missing` is not empty, a muted line names it: "Missing: fuel per lap".
 - Unknown is `—`, never 0.
@@ -57,13 +57,13 @@ Both are pure functions in `src/routes/race-control/pit-plan.utils.ts`.
 
 From `lg` (1024 px) the Spotter view is a three-column grid, rows `auto auto 1fr`:
 
-| Area | Columns | Rows |
-| --- | --- | --- |
-| Track strip and trouble line | 1–2 | 1 (`self-start`: keeps its own height) |
-| Around us | 1 | 2 |
-| Standings | 2 | 2 |
-| Events | 1–2 | 3 |
-| Pit plan | 3 | 1–3 |
+| Area                         | Columns | Rows                                   |
+| ---------------------------- | ------- | -------------------------------------- |
+| Track strip and trouble line | 1–2     | 1 (`self-start`: keeps its own height) |
+| Around us                    | 1       | 2                                      |
+| Standings                    | 2       | 2                                      |
+| Events                       | 1–2     | 3                                      |
+| Pit plan                     | 3       | 1–3                                    |
 
 Below `lg`, one column: Track, Trouble, Pit plan, Around us, Standings, Events; from `md` to `lg` Around us and Standings stay side by side. From `lg` their wrapper is `display: contents`, so they become grid items and fill row 2 by auto-placement; only the Pit plan (column 3, rows 1–3) and Events (columns 1–2) are placed explicitly.
 

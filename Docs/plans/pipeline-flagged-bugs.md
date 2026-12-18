@@ -6,29 +6,29 @@ The port copies the hub's code as it is, so `scripts/pipeline-parity.mts` can sh
 
 **How they were fixed:** each fix landed in `apps/server` only, with a spec and tests that fail before the fix. The hub was left alone because it is being replaced. Where a fix makes the server's output differ from the hub's on purpose, `blankKnownDivergences` in the parity script blanks or drops exactly those fields. Every other output must still match, and both built-in scenarios do. An open item fixed later should follow the same pattern.
 
-| # | Spec | Fix commit |
-|---|---|---|
-| 1 | `Docs/Specs/unknown-is-null.md` | `f1d72c6`, `f4505f8` |
-| 2, 3 | `Docs/Specs/gap-model-battles.md` | `b3c045a` |
-| 4 | `Docs/Specs/unknown-is-null.md`, "Car samples" | `666f8ce` |
-| 5 | `Docs/Specs/persistence-shutdown-drain.md` | `5d3c30e` |
-| 6 | `Docs/Specs/pit-stop-lap.md` | `3c86d81` |
-| 7 | `Docs/Specs/session-identity-checkpoint.md` | `af65a4f` |
-| Other items | `Docs/Specs/pipeline-flagged-items.md` | `491141d`, `2bfadec`, `79dd3bd`, `2db4d55` |
+| #           | Spec                                           | Fix commit                                 |
+| ----------- | ---------------------------------------------- | ------------------------------------------ |
+| 1           | `Docs/Specs/unknown-is-null.md`                | `f1d72c6`, `f4505f8`                       |
+| 2, 3        | `Docs/Specs/gap-model-battles.md`              | `b3c045a`                                  |
+| 4           | `Docs/Specs/unknown-is-null.md`, "Car samples" | `666f8ce`                                  |
+| 5           | `Docs/Specs/persistence-shutdown-drain.md`     | `5d3c30e`                                  |
+| 6           | `Docs/Specs/pit-stop-lap.md`                   | `3c86d81`                                  |
+| 7           | `Docs/Specs/session-identity-checkpoint.md`    | `af65a4f`                                  |
+| Other items | `Docs/Specs/pipeline-flagged-items.md`         | `491141d`, `2bfadec`, `79dd3bd`, `2db4d55` |
 
 Server paths are relative to `apps/server/src/entities/`, hub paths to `apps/hub-server/src/`.
 
 ## Summary
 
-| Done | # | Bug | Effect | Severity |
-|---|---|---|---|---|
-| [x] | 1 | Unknown hero values are stored as 0 | Missing fuel, speed or temperature looks like a real reading | High |
-| [x] | 2 | Battles are never removed from `activeBattles` | The battle list fills with pairs that stopped racing each other | High |
-| [x] | 3 | `gap:pulling_away` fires when the gap is closing, and fires on every frame | The event means the opposite of its name and repeats at 15 Hz | High |
-| [x] | 4 | Car samples keep the last live position after live frames stop | The stored track position of every car freezes while the live stream is stopped | Medium |
-| [x] | 5 | Shutdown flushes one batch (500 records at most) | Records still queued at shutdown are lost | Medium |
-| [x] | 6 | A pit stop with no lap counter is recorded on lap 0 | A pit stop is stored on lap 0 when the lap counter is missing | Low |
-| [x] | 7 | A session checkpoint without `savedAt` never goes stale | A malformed checkpoint resumes an old session | Low |
+| Done | #   | Bug                                                                        | Effect                                                                          | Severity |
+| ---- | --- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | -------- |
+| [x]  | 1   | Unknown hero values are stored as 0                                        | Missing fuel, speed or temperature looks like a real reading                    | High     |
+| [x]  | 2   | Battles are never removed from `activeBattles`                             | The battle list fills with pairs that stopped racing each other                 | High     |
+| [x]  | 3   | `gap:pulling_away` fires when the gap is closing, and fires on every frame | The event means the opposite of its name and repeats at 15 Hz                   | High     |
+| [x]  | 4   | Car samples keep the last live position after live frames stop             | The stored track position of every car freezes while the live stream is stopped | Medium   |
+| [x]  | 5   | Shutdown flushes one batch (500 records at most)                           | Records still queued at shutdown are lost                                       | Medium   |
+| [x]  | 6   | A pit stop with no lap counter is recorded on lap 0                        | A pit stop is stored on lap 0 when the lap counter is missing                   | Low      |
+| [x]  | 7   | A session checkpoint without `savedAt` never goes stale                    | A malformed checkpoint resumes an old session                                   | Low      |
 
 ## 1. Unknown hero values are stored as 0
 
@@ -126,18 +126,18 @@ When the player enters the pits, the stop's lap is `frame.lapCompleted ?? 0`. A 
 
 Reported by the agents and carried over, but not judged as important. All thirteen are settled: three were fixed along the way, and the other ten by `Docs/Specs/pipeline-flagged-items.md` on 2026-12-14. "Resolution" says what was done.
 
-| Done | Area | Item | Resolution |
-|---|---|---|---|
-| [x] | Cars | Incidents may be counted twice (`incidents.ts`) | Fixed (`2bfadec`). Confirmed in tests: the per-frame difference double counted whenever the two counters rose on different frames, in either order. Team-mate incidents now come from the running total `team - mine`, held for 1 s, and a held share is written at session end. |
-| [x] | Strategy and fuel | `session_change` is never set | Removed as unreachable (`2bfadec`): a session change resets the engine and discards the open lap, so no recorded lap can carry it. It is gone from the server's exclusion sets; the shared `LapExclusion` type keeps it until the hub goes. |
-| [x] | Strategy and fuel | `FuelModelEngine` reports unknown values as 0 | Fixed in `apps/server` with item 1 (`Docs/Specs/unknown-is-null.md`). |
-| [x] | Strategy and fuel | Strategy says "Fuel tight" when the race length is unknown | Fixed in `apps/server` with item 1. |
-| [x] | Strategy and fuel | `fuelAtLapStart` is tracked but never used | Deleted (`2bfadec`). |
-| [x] | Strategy and fuel | The laps figure in the fuel-critical summary can be one too high | Closed as intended (`2bfadec`): a part-lap shortfall rounds up (2.3 laps short reads 3), the safe direction. Now written as `Math.ceil` and pinned by tests. |
-| [x] | Field race state | The tire compound is stored as a numeric string | Fixed (`79dd3bd`): the client publishes `DriverInfo.DriverTires` as `tire_compounds` (contract v1.4), and the server names each car's compound from it; unknown is `null`. |
-| [x] | Field race state | An incident that arrives with no session goes to an event ring with an empty session key | Fixed (`2db4d55`): not published without a session; the in-process callback still fires. |
-| [x] | Field race state | A lap-time estimate of 0 makes every pair count as lapped in the gap model | Fixed in `apps/server` with items 2 and 3: the gap model uses the pair's own lap times. |
-| [x] | Persistence | The boundary queue's 2,000-record limit is not configurable | Fixed (`491141d`): `pipeline.persistence.boundaryMax`, 2,000 by default. |
-| [x] | Persistence | SQLSTATE `42P01` (missing table) is treated as a data error, so the batch is dropped rather than retried | Fixed (`491141d`): `42P01` and `42703` requeue the batch; other class-`42` codes still drop it. |
-| [x] | Persistence | The first retention run is an hour after start, not at start | Fixed (`491141d`): it runs at start, then hourly. |
-| [x] | Persistence | The `session_start` upsert keeps the identity fields from the first write and ignores later corrections | Fixed (`491141d`): identity and descriptive columns take a later known value and are never wiped by `null`; `started_at` keeps the earliest. |
+| Done | Area              | Item                                                                                                     | Resolution                                                                                                                                                                                                                                                                       |
+| ---- | ----------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [x]  | Cars              | Incidents may be counted twice (`incidents.ts`)                                                          | Fixed (`2bfadec`). Confirmed in tests: the per-frame difference double counted whenever the two counters rose on different frames, in either order. Team-mate incidents now come from the running total `team - mine`, held for 1 s, and a held share is written at session end. |
+| [x]  | Strategy and fuel | `session_change` is never set                                                                            | Removed as unreachable (`2bfadec`): a session change resets the engine and discards the open lap, so no recorded lap can carry it. It is gone from the server's exclusion sets; the shared `LapExclusion` type keeps it until the hub goes.                                      |
+| [x]  | Strategy and fuel | `FuelModelEngine` reports unknown values as 0                                                            | Fixed in `apps/server` with item 1 (`Docs/Specs/unknown-is-null.md`).                                                                                                                                                                                                            |
+| [x]  | Strategy and fuel | Strategy says "Fuel tight" when the race length is unknown                                               | Fixed in `apps/server` with item 1.                                                                                                                                                                                                                                              |
+| [x]  | Strategy and fuel | `fuelAtLapStart` is tracked but never used                                                               | Deleted (`2bfadec`).                                                                                                                                                                                                                                                             |
+| [x]  | Strategy and fuel | The laps figure in the fuel-critical summary can be one too high                                         | Closed as intended (`2bfadec`): a part-lap shortfall rounds up (2.3 laps short reads 3), the safe direction. Now written as `Math.ceil` and pinned by tests.                                                                                                                     |
+| [x]  | Field race state  | The tire compound is stored as a numeric string                                                          | Fixed (`79dd3bd`): the client publishes `DriverInfo.DriverTires` as `tire_compounds` (contract v1.4), and the server names each car's compound from it; unknown is `null`.                                                                                                       |
+| [x]  | Field race state  | An incident that arrives with no session goes to an event ring with an empty session key                 | Fixed (`2db4d55`): not published without a session; the in-process callback still fires.                                                                                                                                                                                         |
+| [x]  | Field race state  | A lap-time estimate of 0 makes every pair count as lapped in the gap model                               | Fixed in `apps/server` with items 2 and 3: the gap model uses the pair's own lap times.                                                                                                                                                                                          |
+| [x]  | Persistence       | The boundary queue's 2,000-record limit is not configurable                                              | Fixed (`491141d`): `pipeline.persistence.boundaryMax`, 2,000 by default.                                                                                                                                                                                                         |
+| [x]  | Persistence       | SQLSTATE `42P01` (missing table) is treated as a data error, so the batch is dropped rather than retried | Fixed (`491141d`): `42P01` and `42703` requeue the batch; other class-`42` codes still drop it.                                                                                                                                                                                  |
+| [x]  | Persistence       | The first retention run is an hour after start, not at start                                             | Fixed (`491141d`): it runs at start, then hourly.                                                                                                                                                                                                                                |
+| [x]  | Persistence       | The `session_start` upsert keeps the identity fields from the first write and ignores later corrections  | Fixed (`491141d`): identity and descriptive columns take a later known value and are never wiped by `null`; `started_at` keeps the earliest.                                                                                                                                     |

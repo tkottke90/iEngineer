@@ -94,7 +94,15 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
     extra: Partial<SessionContextDeps> = {},
   ): AnalysisPipeline & Fed {
     // No router in front: the context derives its base from each event, as one session's analysis did.
-    context = new SessionContext({ base: null, events, checkpoints: store, logger, persist, ...extra, now: () => Date.now() });
+    context = new SessionContext({
+      base: null,
+      events,
+      checkpoints: store,
+      logger,
+      persist,
+      ...extra,
+      now: () => Date.now(),
+    });
     telemetry = context.telemetry;
     race = context.race;
     feed = feedContext(context, () => Date.now());
@@ -206,7 +214,11 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
     });
 
     it(`should hand every occupancy to the membership before it is queued ${TestTypes.ORCHESTRATION}`, async () => {
-      const membership = { onSessionStarted: stub().resolves(), onSessionEnded: stub().resolves(), onOccupancy: stub().resolves() };
+      const membership = {
+        onSessionStarted: stub().resolves(),
+        onSessionEnded: stub().resolves(),
+        onOccupancy: stub().resolves(),
+      };
       pipeline = build(checkpoints, { membership });
       await pipeline.sessionEvent(sessionEvent());
 
@@ -585,7 +597,8 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
   });
 
   describe('the live frame handed to the session processor and car tracker', () => {
-    const liveEntry = () => wire({ _ts: 10_000, SessionTime: 100, SessionNum: 0, PlayerCarIdx: 0, Speed: 50 });
+    const liveEntry = () =>
+      wire({ _ts: 10_000, SessionTime: 100, SessionNum: 0, PlayerCarIdx: 0, Speed: 50 });
     const sessionEntry = () => wire({ _ts: 10_000, FuelLevel: 20 });
 
     it(`should pass the latest live frame when it arrived 2000 ms before the session frame ${TestTypes.ORCHESTRATION}`, async () => {
@@ -620,7 +633,12 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
 
     it(`should pass the last session event, which names the tire compounds ${TestTypes.ORCHESTRATION}`, async () => {
       const onSessionFrame = stub(pipeline.sessionProcessor, 'onSessionFrame').resolves();
-      const info = { active: true, ts: 1, client_id: 'c', tire_compounds: [{ index: 0, name: 'Hard' }] } as never;
+      const info = {
+        active: true,
+        ts: 1,
+        client_id: 'c',
+        tire_compounds: [{ index: 0, name: 'Hard' }],
+      } as never;
       telemetry.setSessionInfo(info);
 
       await pipeline.session(sessionEntry());
@@ -692,7 +710,11 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
     });
 
     it(`should tell the membership a session opened, after its key is set ${TestTypes.ORCHESTRATION}`, async () => {
-      const membership = { onSessionStarted: stub().resolves(), onSessionEnded: stub().resolves(), onOccupancy: stub().resolves() };
+      const membership = {
+        onSessionStarted: stub().resolves(),
+        onSessionEnded: stub().resolves(),
+        onOccupancy: stub().resolves(),
+      };
       pipeline = build(checkpoints, { membership });
       let keyAtStart: string | null = 'unset';
       membership.onSessionStarted.callsFake(async () => {
@@ -706,7 +728,11 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
     });
 
     it(`should tell the membership the session ended ${TestTypes.ORCHESTRATION}`, async () => {
-      const membership = { onSessionStarted: stub().resolves(), onSessionEnded: stub().resolves(), onOccupancy: stub().resolves() };
+      const membership = {
+        onSessionStarted: stub().resolves(),
+        onSessionEnded: stub().resolves(),
+        onOccupancy: stub().resolves(),
+      };
       pipeline = build(checkpoints, { membership });
       await pipeline.sessionEvent(sessionEvent());
 
@@ -755,7 +781,11 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
 
     it(`should stop hearing fuel settings once disposed ${TestTypes.ORCHESTRATION}`, () => {
       const stopListening = stub();
-      const fuelSettings = { get: stub(), load: stub().resolves(null), onChange: stub().returns(stopListening) };
+      const fuelSettings = {
+        get: stub(),
+        load: stub().resolves(null),
+        onChange: stub().returns(stopListening),
+      };
       const disposable = build(checkpoints, { fuelSettings });
 
       disposable.dispose();
@@ -772,7 +802,13 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
 
   describe('#recover', () => {
     let store: SinonStubbedInstance<CheckpointStore>;
-    const identity = { base: '4242', sessionNum: 2, key: '4242:2', clientId: 'rig-1', savedAt: NOW };
+    const identity = {
+      base: '4242',
+      sessionNum: 2,
+      key: '4242:2',
+      clientId: 'rig-1',
+      savedAt: NOW,
+    };
 
     beforeEach(() => {
       store = createStubInstance(CheckpointStore);
@@ -1058,7 +1094,13 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
     const MX5 = { fuelPerLap: 2.2, stopFill: null };
     let get: SinonStub;
     let load: SinonStub;
-    let changeListener: ((car: string, track: string, s: { fuelPerLap: number | null; stopFill: number | null }) => void) | undefined;
+    let changeListener:
+      | ((
+          car: string,
+          track: string,
+          s: { fuelPerLap: number | null; stopFill: number | null },
+        ) => void)
+      | undefined;
     let setFuelSettings: SinonStub;
 
     beforeEach(() => {
@@ -1078,7 +1120,10 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
 
       assert.calledWith(get, 'MX-5', 'Okayama');
       assert.calledWith(load, 'MX-5', 'Okayama');
-      expect(setFuelSettings.args.map(([s]) => s)).to.deep.equal([{ fuelPerLap: 2, stopFill: null }, MX5]);
+      expect(setFuelSettings.args.map(([s]) => s)).to.deep.equal([
+        { fuelPerLap: 2, stopFill: null },
+        MX5,
+      ]);
     });
 
     it(`should not read the setting again for another event of the same car and track ${TestTypes.ORCHESTRATION}`, async () => {
@@ -1118,7 +1163,12 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       { ...driver(1, 'John', '8'), user_id: 1100 },
     ];
     const clientEvent = (client: string, car: number, user: number) =>
-      sessionEvent({ client_id: client, player_car_idx: car, player_user_id: user, drivers: roster });
+      sessionEvent({
+        client_id: client,
+        player_car_idx: car,
+        player_user_id: user,
+        drivers: roster,
+      });
 
     interface Rig {
       id: string;
@@ -1137,9 +1187,20 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
         for (let i = 0; i < 360; i++) {
           for (const rig of rigs) {
             const inCar = rig.inCar(lc);
-            const carFields = inCar ? { LapCompleted: lc, Lap: lc + 1, OnPitRoad: false, Speed: 50 } : {};
+            const carFields = inCar
+              ? { LapCompleted: lc, Lap: lc + 1, OnPitRoad: false, Speed: 50 }
+              : {};
             await pipeline.live(
-              wire({ _client: rig.id, _ts: Date.now(), SessionTime: t, SessionNum: 0, PlayerCarIdx: rig.car, SessionFlags: 4, IsOnTrack: inCar, ...carFields }),
+              wire({
+                _client: rig.id,
+                _ts: Date.now(),
+                SessionTime: t,
+                SessionNum: 0,
+                PlayerCarIdx: rig.car,
+                SessionFlags: 4,
+                IsOnTrack: inCar,
+                ...carFields,
+              }),
             );
             if (i % 2 === 0) {
               await pipeline.session(
@@ -1163,7 +1224,8 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       }
     }
 
-    const lapsOfCar = (car: number) => lapsOf().filter((l) => l.carIdx === car && l.fuelUsed !== null);
+    const lapsOfCar = (car: number) =>
+      lapsOf().filter((l) => l.carIdx === car && l.fuelUsed !== null);
 
     it(`should analyse each client's own car ${TestTypes.ORCHESTRATION}`, async () => {
       await pipeline.sessionEvent(clientEvent('jane', 0, 1000));
@@ -1174,8 +1236,14 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
         { id: 'john', car: 1, burn: 3, fuel: 30, inCar: () => true },
       ]);
 
-      expect(pipeline.analysisOf(0)!.strategy.snapshot().fuel.perLapAverage!).to.be.closeTo(2, 0.05);
-      expect(pipeline.analysisOf(1)!.strategy.snapshot().fuel.perLapAverage!).to.be.closeTo(3, 0.05);
+      expect(pipeline.analysisOf(0)!.strategy.snapshot().fuel.perLapAverage!).to.be.closeTo(
+        2,
+        0.05,
+      );
+      expect(pipeline.analysisOf(1)!.strategy.snapshot().fuel.perLapAverage!).to.be.closeTo(
+        3,
+        0.05,
+      );
       expect(lapsOfCar(1).map((l) => l.driverId)).to.include('1100');
       expect(race.analysedCar(1)?.hero?.fuelLevel).to.be.lessThan(30);
       expect(race.getSnapshot().hero?.carIdx).to.equal(0);
@@ -1193,7 +1261,10 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
       const laps = lapsOfCar(0);
       expect(laps.map((l) => l.driverId)).to.include.members(['1000', '2000']);
       expect([...pipeline.analyses.keys()]).to.deep.equal([0]);
-      expect(pipeline.analysisOf(0)!.strategy.snapshot().fuel.perLapAverage!).to.be.closeTo(2, 0.05);
+      expect(pipeline.analysisOf(0)!.strategy.snapshot().fuel.perLapAverage!).to.be.closeTo(
+        2,
+        0.05,
+      );
     });
 
     it(`should take the field from the first client only ${TestTypes.ORCHESTRATION}`, async () => {

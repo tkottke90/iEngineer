@@ -60,7 +60,7 @@ export async function createApp() {
   app.metrics.onChange((ownerId) => app.overlays.metricsChanged(ownerId));
   setupCamera(app);
 
-  wss.use(createEventsRouter(app))
+  wss.use(createEventsRouter(app));
 
   // The overlay editor saves text files up to 1 MB and previews carry every unsaved buffer. Mounted first: a body is
   // parsed once, so the global parser below skips these requests.
@@ -78,12 +78,11 @@ export async function createApp() {
       metricsList: (ownerId) => app.overlays.metricsList(ownerId),
       assets: app.overlays.assets,
       cspExtra: app.config.getSection('overlays', OverlaysConfigSchema).cspExtra,
-      logger: app.logger.createChildLogger('overlay-routes')
-    })
+      logger: app.logger.createChildLogger('overlay-routes'),
+    }),
   );
   app.use(express.static(publicDir));
   app.use(cookieParser());
-
 
   app.use(error_middleware);
 
@@ -96,7 +95,9 @@ export async function createApp() {
 
       server.listen(port, host, () => {
         app.logger.info(`Http Server Started, listening for requests at http://${host}:${port}`);
-        app.logger.info(`Websocket Server Started, listening for clients on http://${host}:${port}/ws`)
+        app.logger.info(
+          `Websocket Server Started, listening for clients on http://${host}:${port}/ws`,
+        );
       });
 
       // Built-ins are seeded in the background, retrying while PostgreSQL is down; startup never waits for it.
@@ -109,15 +110,19 @@ export async function createApp() {
           app.sessions.list().flatMap((context) =>
             [...context.pipeline.analyses.keys()].flatMap((carIdx) => {
               const telemetry = context.carTelemetry(carIdx);
-              return telemetry ? [{ telemetry, carIdx, driverId: () => context.pipeline.cars.occupantId(carIdx) }] : [];
-            })
-          )
+              return telemetry
+                ? [{ telemetry, carIdx, driverId: () => context.pipeline.cars.occupantId(carIdx) }]
+                : [];
+            }),
+          ),
       });
 
       app.clientLastSeen.start();
       app.camera
         .start()
-        .catch((err: unknown) => app.logger.error('Camera service failed to start', { error: String(err) }));
+        .catch((err: unknown) =>
+          app.logger.error('Camera service failed to start', { error: String(err) }),
+        );
 
       // Until the registry loads no client is known, so nothing links; it retries while PostgreSQL is down.
       void app.clients.start();
@@ -125,11 +130,15 @@ export async function createApp() {
       void app.sessionMembership.start();
       app.liveViewers
         .start()
-        .catch((err: unknown) => app.logger.error('Live viewers failed to start', { error: String(err) }));
+        .catch((err: unknown) =>
+          app.logger.error('Live viewers failed to start', { error: String(err) }),
+        );
 
       // Resume the sessions this server was in before the consumers replay into them. Both wait for Redis.
       await app.sessions.recover();
-      app.sessions.start({ idleMs: app.config.getSection('pipeline', PipelineConfigSchema).idleSessionMs });
+      app.sessions.start({
+        idleMs: app.config.getSection('pipeline', PipelineConfigSchema).idleSessionMs,
+      });
       void app.streams.start();
     },
     stop: async () => {
@@ -154,8 +163,8 @@ export async function createApp() {
       await wss.close();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await app.redis.close();
-    }
-  }
+    },
+  };
 }
 
 /**

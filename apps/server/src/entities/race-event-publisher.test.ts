@@ -102,9 +102,13 @@ describe('RaceEventPublisher', () => {
       await quiet.publish(event(), '555:0', 1);
 
       assert.calledOnce(after);
-      assert.calledWithMatch(logger.warn as unknown as ReturnType<typeof stub>, 'Race event listener failed', {
-        type: 'hero:pit_entry',
-      });
+      assert.calledWithMatch(
+        logger.warn as unknown as ReturnType<typeof stub>,
+        'Race event listener failed',
+        {
+          type: 'hero:pit_entry',
+        },
+      );
     });
 
     it(`should stop calling a listener once it is removed ${TestTypes.ORCHESTRATION}`, async () => {
@@ -121,7 +125,12 @@ describe('RaceEventPublisher', () => {
   describe('publish to the history', () => {
     it(`should enqueue the event for PostgreSQL with the session key and detection time ${TestTypes.ORCHESTRATION}`, async () => {
       const persist = stub();
-      const keeping = new RaceEventPublisher(redis as unknown as Redis, createLogger(), 'hub', persist);
+      const keeping = new RaceEventPublisher(
+        redis as unknown as Redis,
+        createLogger(),
+        'hub',
+        persist,
+      );
 
       await keeping.publish(event(), '555:0', 1_700_000_000_000);
 
@@ -140,7 +149,12 @@ describe('RaceEventPublisher', () => {
 
     it(`should record no car for an event whose payload names none ${TestTypes.ORCHESTRATION}`, async () => {
       const persist = stub();
-      const keeping = new RaceEventPublisher(redis as unknown as Redis, createLogger(), 'hub', persist);
+      const keeping = new RaceEventPublisher(
+        redis as unknown as Redis,
+        createLogger(),
+        'hub',
+        persist,
+      );
 
       await keeping.publish(event({ type: 'session:flag_yellow', payload: {} }), '555:0', 1);
 
@@ -149,9 +163,18 @@ describe('RaceEventPublisher', () => {
 
     it(`should record the envelope's car for an event whose payload names none ${TestTypes.ORCHESTRATION}`, async () => {
       const persist = stub();
-      const keeping = new RaceEventPublisher(redis as unknown as Redis, createLogger(), 'hub', persist);
+      const keeping = new RaceEventPublisher(
+        redis as unknown as Redis,
+        createLogger(),
+        'hub',
+        persist,
+      );
 
-      await keeping.publish(event({ type: 'hero:lap_complete', carIdx: 5, payload: {} }), '555:0', 1);
+      await keeping.publish(
+        event({ type: 'hero:lap_complete', carIdx: 5, payload: {} }),
+        '555:0',
+        1,
+      );
 
       assert.calledWithMatch(persist, { carIdx: 5 });
     });
@@ -160,7 +183,12 @@ describe('RaceEventPublisher', () => {
       const persist = stub();
       redis.publish.rejects(new Error('Connection is closed.'));
       redis.lpush.rejects(new Error('Connection is closed.'));
-      const keeping = new RaceEventPublisher(redis as unknown as Redis, createLogger(), 'hub', persist);
+      const keeping = new RaceEventPublisher(
+        redis as unknown as Redis,
+        createLogger(),
+        'hub',
+        persist,
+      );
 
       await keeping.publish(event(), '555:0', 1).catch(() => {});
 

@@ -32,12 +32,14 @@ describe('FieldsPanel', () => {
     host.remove();
   });
 
-  const mount = () => act(() => render(<FieldsPanel data={data} state={state} onInsert={onInsert} />, host));
+  const mount = () =>
+    act(() => render(<FieldsPanel data={data} state={state} onInsert={onInsert} />, host));
   const open = (path: string) =>
     act(() => {
       (host.querySelector(`button[aria-label="Open ${path}"]`) as HTMLButtonElement).click();
     });
-  const leaf = (path: string) => host.querySelector(`button[title="${path}"]`) as HTMLButtonElement | null;
+  const leaf = (path: string) =>
+    host.querySelector(`button[title="${path}"]`) as HTMLButtonElement | null;
   const search = (text: string) =>
     act(() => {
       const input = host.querySelector('input[type="search"]') as HTMLInputElement;
@@ -53,7 +55,9 @@ describe('FieldsPanel', () => {
 
   it('starts with the top-level branches closed', () => {
     mount();
-    const top = [...host.querySelectorAll('[role="tree"] > li')].map((li) => li.getAttribute('aria-expanded'));
+    const top = [...host.querySelectorAll('[role="tree"] > li')].map((li) =>
+      li.getAttribute('aria-expanded'),
+    );
     expect(top.length).toBeGreaterThan(3);
     expect(top.every((e) => e === 'false')).toBe(true);
     expect(leaf('meta.dataVersion')).toBeNull();
@@ -68,7 +72,9 @@ describe('FieldsPanel', () => {
 
   it('counts the items of a list and shows its first item', () => {
     mount();
-    expect(host.querySelector('button[aria-label="Open standings"]')?.textContent).toContain('2 items');
+    expect(host.querySelector('button[aria-label="Open standings"]')?.textContent).toContain(
+      '2 items',
+    );
     open('standings');
     expect(leaf('standings[].name')?.textContent).toContain('"Hansen"');
   });
@@ -89,7 +95,9 @@ describe('FieldsPanel', () => {
 
   it("inserts a list's own loop from its loop button", () => {
     mount();
-    act(() => (host.querySelector('button[title="Loop over standings"]') as HTMLButtonElement).click());
+    act(() =>
+      (host.querySelector('button[title="Loop over standings"]') as HTMLButtonElement).click(),
+    );
     expect(onInsert).toHaveBeenCalledWith('{% for d in standings %}\n  {{ d }}\n{% endfor %}');
   });
 
@@ -104,7 +112,9 @@ describe('FieldsPanel', () => {
     state.value = 'no-live';
     data.value = null;
     mount();
-    expect(host.querySelector('[role="status"]')?.textContent).toBe('No live data: start a session or switch the preview to Sample.');
+    expect(host.querySelector('[role="status"]')?.textContent).toBe(
+      'No live data: start a session or switch the preview to Sample.',
+    );
     open('meta');
     expect(leaf('meta.dataVersion')).not.toBeNull();
   });

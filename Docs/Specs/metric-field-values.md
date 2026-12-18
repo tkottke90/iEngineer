@@ -3,10 +3,12 @@
 **Status:** Implemented 2026-12-18 (see Results).
 
 **Scope:**
+
 - `apps/frontend`: session and car-or-driver pickers on the Metrics page, live values, and a Field page per metric.
 - `apps/server`: one field, `yourCar`, on the session targets route.
 
 **Builds on:**
+
 - `Docs/Notes/data-explorer.notes.md`, "Data Explorer - Metric Values Across the Field" (priority 6): the hub's `/metrics` page this brings over;
 - `Docs/Specs/metric-builder.md`: the Metrics page and saved metrics;
 - `Docs/Specs/live-session-charts.md` and `contracts/explore-api.md`: the explore engine, groups, live results;
@@ -38,20 +40,24 @@ A user reads a metric for any session they raced, for any car or driver in it, a
 ## 1. The Metrics page
 
 **Pickers** above the "My metrics" and "Built-in" sections replace the fixed "Values: <session>, your car" line.
+
 - **Session:** the caller's sessions, newest first (`GET /api/v1/metrics/sessions`), the live one marked "(live)". It defaults to the live session, else the newest.
 - **For:**
   - "Your car" first;
   - then, from `GET /api/v1/metrics/sessions/:key/targets`, the session's cars ("#23 Apex Racing · GT3") and its drivers (by name), in two groups.
 
   A new session resets it to "Your car".
+
 - **The URL** holds both: `?session=902:0&car=7` or `&driver=123`. "Your car" and the default session leave them out.
 
 **Values.**
+
 - "Your car" keeps `?target=mine`. A car or driver uses `evaluate?session=…&car=…` or `&driver=…`.
 - Values are evaluated four at a time, as today.
 - A car that is not the caller's gives no data for car-data metrics, as the server answers.
 
 **Live.**
+
 - **While the picked session is live,** the page joins its `explore` room (`explore:subscribe`). A live pill sits beside the pickers.
 - **On `explore:changed`,** a kind has moved when its version is above the previous signal's. The page evaluates again only the metrics whose query reads a moved kind (`kindsOf(definitionToQuery(def))`), and sample-based ones at most every `sampleRefetchMs`. Values change in place, without a loading flash.
 - **`joined`** (joining or re-joining after a reconnect) evaluates every metric once.
@@ -63,11 +69,13 @@ A user reads a metric for any session they raced, for any car or driver in it, a
 **Route:** `/data-explorer/metrics/:id`, inside `DataExplorerLayout` with the Metrics tab lit.
 
 **Header:**
+
 - "← Metrics" (back to the list with the same session and target);
 - the metric's name, description and `metrics.<slug>.<alias>`;
 - the live pill.
 
 **Pickers.**
+
 - **Session and For:** as on the Metrics page, carried in the URL. The For pick is the followed row or line.
 - **Class:**
   - "All classes", then the session's classes;
@@ -78,6 +86,7 @@ A user reads a metric for any session they raced, for any car or driver in it, a
 The URL holds `class=` and `by=driver` when not the default.
 
 **A value metric** (no axis) is a ranked table.
+
 - **Columns:** rank, car (`#23 Apex Racing`) or driver, value (the explorer's formatting and units) and samples.
 - **Rows:**
   - the followed row is highlighted;
@@ -86,6 +95,7 @@ The URL holds `class=` and `by=driver` when not the default.
 - **Up to `maxRows`** (200): the whole field.
 
 **A series metric** (an axis) has a **Lines / Table** toggle (`view=table` in the URL).
+
 - **Lines:**
   - the explorer's `LinesView`, one line per car or driver, the explorer's default 10 by overall value;
   - the followed line is always drawn: when the result lacks it, a second query for that car (`filter.cars: [carIdx]`) or driver (`filter.driverId`) supplies it, and it is added;
@@ -101,17 +111,20 @@ The URL holds `class=` and `by=driver` when not the default.
 **Server.** `GET /api/v1/metrics/sessions/:key/targets` gains `yourCar: number | null`, the caller's car in that session (`callerCar` in `entities/session-access.ts`: their binding, else their live view). The rest of the answer is unchanged.
 
 **`services/metrics.service.ts`.**
+
 - **`targets(sessionKey)`** returns `{ cars, drivers, yourCar }`, parsed defensively:
   - `cars`: `{ carIdx, carNumber, teamName, carClassId, carClassName }`;
   - `drivers`: `{ driverId, driverName, carIdxs }`.
 - **`evaluateFor(id, sessionKey, target)`:** the target is `'mine'`, `{ car }` or `{ driver }`. It replaces `evaluateMine`.
 
 **`models/metric-list.model.ts` (`MetricList`)** gains:
+
 - **state:** `session` and `target` from the URL, the sessions list and the session's targets;
 - **values** for the picked target;
 - **live refresh** on `exploreSignals` (`services/explore-live.service.ts`), keeping the previous signal's versions to see which kinds moved.
 
 **`models/metric-field.model.ts` (`MetricField`).**
+
 - **The metric:** `metricsApi.get`, and the session's `targets`.
 - **State:** `session`, `target`, `by`, `carClass`, `view`, `ascending`.
 - **`query()`:** `definitionToQuery(def)` with:
@@ -124,6 +137,7 @@ The URL holds `class=` and `by=driver` when not the default.
 - **`tableRows`:** rows, or each line's last point, sorted with "No data" last.
 
 **Routes.**
+
 - `routes/data-explorer/metrics-page.tsx`: the pickers, the pill and the Field links.
 - New `routes/data-explorer/metric-field-page.tsx`. It reuses `LinesView`, `ResultFooter`, `LivePill`, `useExploreLive` and the Metrics page's table styles.
 - `app.tsx` registers `/data-explorer/metrics/:id`.
@@ -131,6 +145,7 @@ The URL holds `class=` and `by=driver` when not the default.
 ## 4. Errors, testing and rollout
 
 **Errors.**
+
 - **A session the caller cannot see** (a stale link): the targets call answers 404. The page says "Session not found" and opens the newest session.
 - **A metric that is gone:** the Field page says "That metric no longer exists", with a link back.
 - **Targets that do not load:** "For" offers "Your car" only, and the class picker is hidden.
@@ -142,6 +157,7 @@ The URL holds `class=` and `by=driver` when not the default.
 **Server tests.** `targets` returns `yourCar`: the bound car, the live-view car, or null.
 
 **Frontend tests.**
+
 - **The service:** `targets` parsing, and `evaluateFor` for each kind of target.
 - **`MetricList`:**
   - the URL's session and target;
@@ -165,6 +181,7 @@ The URL holds `class=` and `by=driver` when not the default.
   - the live pill.
 
 **End to end.**
+
 - **Setup:** a fresh `*_test` database, a throwaway Redis, the real server, Vite and Chrome. A simulated four-car session has Jane's car in third place and a pit stop. The simulator has one class (GT3), so the class filter is left to the tests. She has a saved value metric (fuel per lap) and a saved series (pace by lap).
 - **Checks:**
   - **The Metrics page:** a past session and a rival car give that car's values. Fuel is no data, as car data.
@@ -181,6 +198,7 @@ The URL holds `class=` and `by=driver` when not the default.
 **Rollout:** no migration and no config.
 
 **Docs:**
+
 - `contracts/metrics-api.md`: `yourCar` on the targets route;
 - `apps/frontend/AGENTS.md`: the pickers, the Field page and their models;
 - `Docs/Notes/data-explorer.notes.md`: priority 6 done.
@@ -190,6 +208,7 @@ The URL holds `class=` and `by=driver` when not the default.
 Implemented on `feat/metric-field-values` in three steps (`74fdbc2` `yourCar`, `4aa2c18` the Metrics page, `20612dc` the Field page), with `contracts/metrics-api.md` updated.
 
 **Tests.**
+
 - **Pass:** 3,119 server unit tests and 1,432 frontend tests.
 - **Server:** `targets` gives `yourCar` as the bound car, the live-view car, or null.
 - **Frontend:**
@@ -219,6 +238,7 @@ Implemented on `feat/metric-field-values` in three steps (`74fdbc2` `yourCar`, `
     - the Data Explorer link.
 
 **End to end.**
+
 - **Setup:** a fresh database, the real server, Vite and Chrome. Jane's client drove car 2 in a short session that ended (806), then in a live one (805), four cars each.
 - **The Metrics page:**
   - the session picker listed both, the live one marked;
@@ -237,6 +257,7 @@ Implemented on `feat/metric-field-values` in three steps (`74fdbc2` `yourCar`, `
   - Separate rows for Jane and car 0 under By driver: the run gave Jane `--player-id 1000`, which the simulator also gives car 0's driver, so their laps merged into one "Sim Driver" row. That is the run's setup, not the page.
 
 **Deviations.**
+
 - **`MetricsApi.sessions()`** replaces `defaultSession()`: the pickers need the whole list and the live key.
 - **The pickers and the live hook are shared** (`metric-pickers.tsx`) by the Metrics page and the Field page.
 - **The Field page's state is kept in the URL:** `class=all` when every class is picked in a multi-class field, and `view=table` for a series.

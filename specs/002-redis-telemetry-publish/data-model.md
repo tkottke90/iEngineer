@@ -17,12 +17,13 @@ Published to `iracing:events:connection` whenever iRacing connection state chang
 }
 ```
 
-| Field | Type | Notes |
-|-------|------|-------|
-| `status` | string enum | `"Connected"` or `"Disconnected"` |
-| `ts` | number | Unix epoch milliseconds (system clock) |
+| Field    | Type        | Notes                                  |
+| -------- | ----------- | -------------------------------------- |
+| `status` | string enum | `"Connected"` or `"Disconnected"`      |
+| `ts`     | number      | Unix epoch milliseconds (system clock) |
 
 **State transitions that trigger emission**:
+
 - iRacing opens while client is running → `Connected`
 - iRacing closes or crashes → `Disconnected`
 - Redis publisher connects/reconnects → snapshot of current status (FR-009 paths b/c)
@@ -34,6 +35,7 @@ Published to `iracing:events:connection` whenever iRacing connection state chang
 Published to `iracing:events:session` when a session begins, the session type changes, or the session ends. Also published as a snapshot on Redis connect/reconnect when iRacing is Connected (FR-009 path c).
 
 **Active session** (`active: true`):
+
 ```json
 {
   "active": true,
@@ -47,6 +49,7 @@ Published to `iracing:events:session` when a session begins, the session type ch
 ```
 
 **No session / session ended** (`active: false`):
+
 ```json
 {
   "active": false,
@@ -54,17 +57,18 @@ Published to `iracing:events:session` when a session begins, the session type ch
 }
 ```
 
-| Field | Type | Notes |
-|-------|------|-------|
-| `active` | boolean | `true` when a session YAML is present in SDK; `false` when `current_session` is `None` |
-| `track_name` | string | Only when `active: true`; from `WeekendInfo.TrackName` |
-| `player_car_name` | string | Only when `active: true`; from `DriverInfo.Drivers[0].CarScreenNameShort` |
-| `player_car_idx` | number | Only when `active: true`; from `DriverInfo.DriverCarIdx` (root-level integer in the session YAML — more reliable than `Drivers[0].CarIdx` which is not guaranteed to be the player in multi-driver teams). The CarIdx for the broadcasting player — used to index into all `CarIdx*` arrays in the telemetry streams. |
-| `session_type` | string | Only when `active: true`; from `WeekendInfo.EventType` (Practice / Qualify / Race / etc.) |
-| `wall_clock_time` | string | Only when `active: true`; HH:MM:SS system clock at emission |
-| `ts` | number | Unix epoch milliseconds |
+| Field             | Type    | Notes                                                                                                                                                                                                                                                                                                                 |
+| ----------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `active`          | boolean | `true` when a session YAML is present in SDK; `false` when `current_session` is `None`                                                                                                                                                                                                                                |
+| `track_name`      | string  | Only when `active: true`; from `WeekendInfo.TrackName`                                                                                                                                                                                                                                                                |
+| `player_car_name` | string  | Only when `active: true`; from `DriverInfo.Drivers[0].CarScreenNameShort`                                                                                                                                                                                                                                             |
+| `player_car_idx`  | number  | Only when `active: true`; from `DriverInfo.DriverCarIdx` (root-level integer in the session YAML — more reliable than `Drivers[0].CarIdx` which is not guaranteed to be the player in multi-driver teams). The CarIdx for the broadcasting player — used to index into all `CarIdx*` arrays in the telemetry streams. |
+| `session_type`    | string  | Only when `active: true`; from `WeekendInfo.EventType` (Practice / Qualify / Race / etc.)                                                                                                                                                                                                                             |
+| `wall_clock_time` | string  | Only when `active: true`; HH:MM:SS system clock at emission                                                                                                                                                                                                                                                           |
+| `ts`              | number  | Unix epoch milliseconds                                                                                                                                                                                                                                                                                               |
 
 **Triggers**:
+
 - Session YAML first appears in SDK → `active: true` event
 - Session type changes (no intermediate `active: false` — watcher overwrites `current_session` in place) → `active: true` with new type
 - Session ends / iRacing disconnects → `active: false` event
@@ -91,19 +95,19 @@ XADD iracing:telemetry:live MAXLEN ~ 3600 *
 
 **Live stream fields** (published at 60 Hz):
 
-| Category | Field names |
-|----------|------------|
+| Category         | Field names                                                       |
+| ---------------- | ----------------------------------------------------------------- |
 | Vehicle dynamics | `Speed`, `RPM`, `Gear`, `Throttle`, `Brake`, `SteeringWheelAngle` |
-| Acceleration | `LatAccel`, `LongAccel`, `VertAccel` |
-| Velocity | `VelocityX`, `VelocityY`, `VelocityZ` |
-| Orientation | `Yaw`, `Pitch`, `Roll`, `YawRate`, `PitchRate`, `RollRate` |
-| Hero position | `LapDistPct`, `LapDist` |
-| Session state | `SessionTime`, `SessionTick`, `PlayerCarIdx`, `SessionFlags` |
-| On-track state | `IsOnTrack`, `IsInGarage`, `OnPitRoad` |
-| Camera | `CamCarIdx`, `CamGroupNumber`, `CamCameraNumber` |
-| All-car position | `CarIdxLapDistPct` (array), `CarIdxTrackSurface` (array) |
-| All-car dynamics | `CarIdxGear` (array), `CarIdxRPM` (array), `CarIdxSteer` (array) |
-| Weather (live) | `AirTemp`, `TrackTemp`, `TrackWetness`, `WeatherDeclaredWet` |
+| Acceleration     | `LatAccel`, `LongAccel`, `VertAccel`                              |
+| Velocity         | `VelocityX`, `VelocityY`, `VelocityZ`                             |
+| Orientation      | `Yaw`, `Pitch`, `Roll`, `YawRate`, `PitchRate`, `RollRate`        |
+| Hero position    | `LapDistPct`, `LapDist`                                           |
+| Session state    | `SessionTime`, `SessionTick`, `PlayerCarIdx`, `SessionFlags`      |
+| On-track state   | `IsOnTrack`, `IsInGarage`, `OnPitRoad`                            |
+| Camera           | `CamCarIdx`, `CamGroupNumber`, `CamCameraNumber`                  |
+| All-car position | `CarIdxLapDistPct` (array), `CarIdxTrackSurface` (array)          |
+| All-car dynamics | `CarIdxGear` (array), `CarIdxRPM` (array), `CarIdxSteer` (array)  |
+| Weather (live)   | `AirTemp`, `TrackTemp`, `TrackWetness`, `WeatherDeclaredWet`      |
 
 Array fields are serialized as JSON arrays (e.g. `"[0.12, 0.45, ...]"`).
 
@@ -119,26 +123,26 @@ Published to `iracing:telemetry:session` at ≥ 15 Hz (every 4th live tick via `
 
 **Session-rate stream fields** (published at 15 Hz):
 
-| Category | Field names |
-|----------|------------|
-| Fuel | `FuelLevel`, `FuelLevelPct`, `FuelUsePerHour` |
-| Coolant / oil | `WaterTemp`, `OilTemp`, `OilPress` |
-| Tire temps (LF) | `LFtempCL`, `LFtempCM`, `LFtempCR` |
-| Tire temps (RF) | `RFtempCL`, `RFtempCM`, `RFtempCR` |
-| Tire temps (LR) | `LRtempCL`, `LRtempCM`, `LRtempCR` |
-| Tire temps (RR) | `RRtempCL`, `RRtempCM`, `RRtempCR` |
-| Tire wear (LF) | `LFwearL`, `LFwearM`, `LFwearR` |
-| Tire wear (RF) | `RFwearL`, `RFwearM`, `RFwearR` |
-| Tire wear (LR) | `LRwearL`, `LRwearM`, `LRwearR` |
-| Tire wear (RR) | `RRwearL`, `RRwearM`, `RRwearR` |
-| Lap timing | `LapCurrentLapTime`, `LapLastLapTime`, `LapBestLapTime`, `LapDeltaToBestLap`, `LapDeltaToOptimalLap` |
-| Session remaining | `SessionTimeRemain`, `SessionLapsRemain` |
-| Hero position | `PlayerCarClassPosition`, `PlayerCarPosition`, `IncidentCount` |
-| All-car positions | `CarIdxPosition` (array), `CarIdxClassPosition` (array) |
-| All-car laps | `CarIdxLap` (array), `CarIdxLapCompleted` (array) |
-| All-car timing | `CarIdxLastLapTime` (array), `CarIdxBestLapTime` (array), `CarIdxEstTime` (array), `CarIdxF2Time` (array) |
-| All-car status | `CarIdxOnPitRoad` (array), `CarIdxTireCompound` (array), `CarIdxFastRepairsUsed` (array) |
-| Pit service | `PitSvFlags`, `PitOptRepairLeft`, `PitRepairLeft` |
+| Category          | Field names                                                                                               |
+| ----------------- | --------------------------------------------------------------------------------------------------------- |
+| Fuel              | `FuelLevel`, `FuelLevelPct`, `FuelUsePerHour`                                                             |
+| Coolant / oil     | `WaterTemp`, `OilTemp`, `OilPress`                                                                        |
+| Tire temps (LF)   | `LFtempCL`, `LFtempCM`, `LFtempCR`                                                                        |
+| Tire temps (RF)   | `RFtempCL`, `RFtempCM`, `RFtempCR`                                                                        |
+| Tire temps (LR)   | `LRtempCL`, `LRtempCM`, `LRtempCR`                                                                        |
+| Tire temps (RR)   | `RRtempCL`, `RRtempCM`, `RRtempCR`                                                                        |
+| Tire wear (LF)    | `LFwearL`, `LFwearM`, `LFwearR`                                                                           |
+| Tire wear (RF)    | `RFwearL`, `RFwearM`, `RFwearR`                                                                           |
+| Tire wear (LR)    | `LRwearL`, `LRwearM`, `LRwearR`                                                                           |
+| Tire wear (RR)    | `RRwearL`, `RRwearM`, `RRwearR`                                                                           |
+| Lap timing        | `LapCurrentLapTime`, `LapLastLapTime`, `LapBestLapTime`, `LapDeltaToBestLap`, `LapDeltaToOptimalLap`      |
+| Session remaining | `SessionTimeRemain`, `SessionLapsRemain`                                                                  |
+| Hero position     | `PlayerCarClassPosition`, `PlayerCarPosition`, `IncidentCount`                                            |
+| All-car positions | `CarIdxPosition` (array), `CarIdxClassPosition` (array)                                                   |
+| All-car laps      | `CarIdxLap` (array), `CarIdxLapCompleted` (array)                                                         |
+| All-car timing    | `CarIdxLastLapTime` (array), `CarIdxBestLapTime` (array), `CarIdxEstTime` (array), `CarIdxF2Time` (array) |
+| All-car status    | `CarIdxOnPitRoad` (array), `CarIdxTireCompound` (array), `CarIdxFastRepairsUsed` (array)                  |
+| Pit service       | `PitSvFlags`, `PitOptRepairLeft`, `PitRepairLeft`                                                         |
 
 ---
 

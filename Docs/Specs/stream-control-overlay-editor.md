@@ -81,13 +81,13 @@ The Settings panel: Name; Slug (a note: changing it changes the OBS URL); Width 
 
 - `packages/types/src/overlays.ts` adds `EditorData`, `EditorFile`, `PreviewResult`, `RenderErrorInfo`, `StyleOption`, moved from `apps/server` (which re-exports them, unchanged).
 
-| Frontend | Holds |
-| --- | --- |
-| `services/overlays.service.ts` | `getOverlay`, `saveFile` (`expectedEtag`, `force`), `renameFile`, `deleteFile`, `uploadFiles` (multipart), `previewOverlay` (`buffers`, `previewId`), `updateSettings` |
-| `models/overlay-editor.model.ts` | `OverlayEditor`: settings and their drafts, files, drafts per file, the open file, the unsaved count; `save()` in §4's order (returning conflicts and errors), `overwrite(paths)`, `newFile`, `rename`/`remove` (moving or dropping drafts), `upload` |
-| `components/code-editor/` | `CodeEditor` (loads `cm.ts` on demand; `openFile`, `goToLine`, `onChange`, `onSave`) and `cm.ts` (languages, autocomplete, keys) |
-| `components/dialog.tsx` | `Modal` and `ConfirmDialog`, moved from `overlays.tsx` |
-| `routes/stream-control/overlay-editor/` | the page, `files-panel`, `settings-panel`, `editor-panel` (toggle, editor, preview, error bar), pure `fitScale(width, height, box)` |
+| Frontend                                | Holds                                                                                                                                                                                                                                                 |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `services/overlays.service.ts`          | `getOverlay`, `saveFile` (`expectedEtag`, `force`), `renameFile`, `deleteFile`, `uploadFiles` (multipart), `previewOverlay` (`buffers`, `previewId`), `updateSettings`                                                                                |
+| `models/overlay-editor.model.ts`        | `OverlayEditor`: settings and their drafts, files, drafts per file, the open file, the unsaved count; `save()` in §4's order (returning conflicts and errors), `overwrite(paths)`, `newFile`, `rename`/`remove` (moving or dropping drafts), `upload` |
+| `components/code-editor/`               | `CodeEditor` (loads `cm.ts` on demand; `openFile`, `goToLine`, `onChange`, `onSave`) and `cm.ts` (languages, autocomplete, keys)                                                                                                                      |
+| `components/dialog.tsx`                 | `Modal` and `ConfirmDialog`, moved from `overlays.tsx`                                                                                                                                                                                                |
+| `routes/stream-control/overlay-editor/` | the page, `files-panel`, `settings-panel`, `editor-panel` (toggle, editor, preview, error bar), pure `fitScale(width, height, box)`                                                                                                                   |
 
 Dependencies, exact, in `apps/frontend` only, as the hub: `codemirror` 6.0.2, `@codemirror/autocomplete` 6.20.4, `@codemirror/lang-css` 6.3.1, `@codemirror/lang-html` 6.4.12, `@codemirror/lang-javascript` 6.2.5, `@codemirror/state` 6.7.6, `@codemirror/view` 6.44.2. The chunk's size goes in the results.
 

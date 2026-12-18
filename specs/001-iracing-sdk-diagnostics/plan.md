@@ -17,6 +17,7 @@ blocks on this being correct.
 **Language/Version**: Rust 2021 edition, TypeScript 5.6, Preact 10.29
 
 **Primary Dependencies**:
+
 - Rust: `windows 0.58` (already — Win32 shared memory APIs), `serde_yaml 0.9` (add —
   session YAML parsing), `tauri 2.0` (already), `tokio 1.x` (already), `tracing 0.1`
   (already), `serde 1.x` (already), `std::time::SystemTime` (standard library — used for
@@ -39,6 +40,7 @@ Manual end-to-end validation via `quickstart.md`.
 refresh at 10 Hz (100 ms tick).
 
 **Constraints**:
+
 - `OpenFileMapping` / `MapViewOfFile` are Win32 blocking calls — must run on a dedicated
   `std::thread`, not inside a tokio async task directly.
 - The raw mapped pointer must be wrapped in a `Send`-safe newtype so it can cross thread
@@ -50,17 +52,17 @@ per session; 10–20 fields in the watchlist at a time.
 
 ## Constitution Check
 
-*GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
+_GATE: Must pass before Phase 0 research. Re-check after Phase 1 design._
 
-| Principle | Status | Notes |
-|-----------|--------|-------|
-| I. Real-Time Reliability | ✅ Pass | Polling task is detached; won't block the future voice path. 10 Hz watchlist push is well within the 3 s latency budget. |
-| II. Workspace Isolation | ✅ Pass | All new types live in `apps/tauri-client/src-tauri`. No cross-workspace imports. Preact UI uses Tauri events, not workspace package imports. |
-| III. Agent Autonomy Contract | ✅ N/A | No LLM or agent decisions in this feature. |
-| IV. Local-First Infrastructure | ✅ Pass | Reads directly from Windows shared memory — zero network dependency. |
-| V. Observability-Driven | ⚠️ Gate | Connection transitions (Connected ↔ Disconnected) MUST be logged via `tracing::info!`. Session-change events MUST be logged. Failed connection attempts MUST emit `tracing::warn!`. |
-| VI. Test-Backed Change | ⚠️ Gate | Unit tests required for: `parse_header()`, `enumerate_vars()`, `extract_session_yaml()`, `is_connected()`. Must pass on non-Windows in CI. No `packages/types` TypeScript validators are added in this feature — all new types are Rust structs exported to TypeScript via `ts-rs` auto-generated bindings; mocha + chai TypeScript test requirement is N/A for this feature. |
-| VII. Incremental Delivery | ✅ Pass | Scoped to diagnostic UI only. No Redis publish, no LLM, no audio in this feature. |
+| Principle                      | Status  | Notes                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| I. Real-Time Reliability       | ✅ Pass | Polling task is detached; won't block the future voice path. 10 Hz watchlist push is well within the 3 s latency budget.                                                                                                                                                                                                                                                      |
+| II. Workspace Isolation        | ✅ Pass | All new types live in `apps/tauri-client/src-tauri`. No cross-workspace imports. Preact UI uses Tauri events, not workspace package imports.                                                                                                                                                                                                                                  |
+| III. Agent Autonomy Contract   | ✅ N/A  | No LLM or agent decisions in this feature.                                                                                                                                                                                                                                                                                                                                    |
+| IV. Local-First Infrastructure | ✅ Pass | Reads directly from Windows shared memory — zero network dependency.                                                                                                                                                                                                                                                                                                          |
+| V. Observability-Driven        | ⚠️ Gate | Connection transitions (Connected ↔ Disconnected) MUST be logged via `tracing::info!`. Session-change events MUST be logged. Failed connection attempts MUST emit `tracing::warn!`.                                                                                                                                                                                           |
+| VI. Test-Backed Change         | ⚠️ Gate | Unit tests required for: `parse_header()`, `enumerate_vars()`, `extract_session_yaml()`, `is_connected()`. Must pass on non-Windows in CI. No `packages/types` TypeScript validators are added in this feature — all new types are Rust structs exported to TypeScript via `ts-rs` auto-generated bindings; mocha + chai TypeScript test requirement is N/A for this feature. |
+| VII. Incremental Delivery      | ✅ Pass | Scoped to diagnostic UI only. No Redis publish, no LLM, no audio in this feature.                                                                                                                                                                                                                                                                                             |
 
 **Post-Phase 1 re-check**: Pass. Design preserves all gates — tracing calls integrated at
 every state transition; unit tests are plannable against the stub buffer path.
@@ -104,8 +106,8 @@ apps/tauri-client/
 
 ## Complexity Tracking
 
-| Addition | Justification |
-|----------|---------------|
+| Addition                              | Justification                                                                                                                                                                                                                                            |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `serde_yaml = "0.9"` (new Rust crate) | Required to parse the session YAML blob embedded in iRacing's shared memory. No alternative without writing a custom YAML parser; this is the established community crate for this use case. Scoped to this crate only — no transitive workspace impact. |
 
 No constitution violations requiring justification beyond the above.

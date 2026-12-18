@@ -1,4 +1,10 @@
-import { SessionFlags as F, type SessionPhase, type SessionState, type StrategySnapshot, type WeatherState } from '@iracing-engineer/types';
+import {
+  SessionFlags as F,
+  type SessionPhase,
+  type SessionState,
+  type StrategySnapshot,
+  type WeatherState,
+} from '@iracing-engineer/types';
 import { UNKNOWN } from './driver-view.utils';
 
 // The session and flags bar: Docs/Specs/race-control-session-bar.md §2.
@@ -22,7 +28,8 @@ export function mainFlag(session: SessionState): { kind: FlagKind; label: string
   if (flags & F.white) return { kind: 'white', label: 'White · last lap' };
   if (flags & (F.yellow | F.yellowWaving)) return { kind: 'yellow', label: 'Yellow · local' };
   // The phase machine can lag the bits by a frame, and some frames carry no bits at all.
-  if (flags & F.green || session.sessionPhase === 'Racing') return { kind: 'green', label: 'Green' };
+  if (flags & F.green || session.sessionPhase === 'Racing')
+    return { kind: 'green', label: 'Green' };
   if (session.sessionPhase === 'Caution') return { kind: 'caution', label: 'Caution' };
   return { kind: 'none', label: PHASE_LABEL[session.sessionPhase] ?? UNKNOWN };
 }
@@ -81,7 +88,11 @@ export function clock(session: SessionState, strategy: StrategySnapshot | null):
   }
   if (time !== null && time !== undefined) {
     const estimate = strategy?.fuel.raceLapsRemaining ?? null;
-    return { value: formatClock(time), unit: 'left', extra: estimate === null ? null : `~${estimate} laps` };
+    return {
+      value: formatClock(time),
+      unit: 'left',
+      extra: estimate === null ? null : `~${estimate} laps`,
+    };
   }
   return { value: UNKNOWN, unit: '', extra: null };
 }
@@ -95,7 +106,10 @@ export function weatherLine(weather: WeatherState | null | undefined): string | 
   if (finite(weather.tempCelsius)) parts.push(`Air ${Math.round(weather.tempCelsius)}°C`);
   if (finite(weather.humidity)) parts.push(`${Math.round(weather.humidity * 100)}%`);
   if (finite(weather.windSpeedMs)) {
-    const wind = weather.windSpeedMs < 10 ? weather.windSpeedMs.toFixed(1) : String(Math.round(weather.windSpeedMs));
+    const wind =
+      weather.windSpeedMs < 10
+        ? weather.windSpeedMs.toFixed(1)
+        : String(Math.round(weather.windSpeedMs));
     parts.push(`wind ${wind} m/s`);
   }
   if (weather.skies) parts.push(weather.skies);

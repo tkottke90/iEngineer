@@ -4,7 +4,14 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ExploreApi } from '@/services/explore.service';
 import type { MetricSummary } from '@/services/metrics.service';
 import { CATALOGUE, SESSIONS } from '@/testing/explore';
-import { DEFAULT_PINNED, InsightsModel, PRESET_TABS, STORAGE_KEY, queryFor, type TabId } from './insights.model';
+import {
+  DEFAULT_PINNED,
+  InsightsModel,
+  PRESET_TABS,
+  STORAGE_KEY,
+  queryFor,
+  type TabId,
+} from './insights.model';
 
 const SCOPE: LiveScope = { sessionKey: '902:0', carIdx: 7, isAdmin: false };
 const VALUE: ExploreResult = {
@@ -26,14 +33,28 @@ const FUEL: MetricSummary = {
   description: null,
   builtin: false,
   owned: true,
-  definition: { source: 'laps', field: 'fuel_used', aggregation: 'avg', filter: {}, window: { kind: 'all' } },
+  definition: {
+    source: 'laps',
+    field: 'fuel_used',
+    aggregation: 'avg',
+    filter: {},
+    window: { kind: 'all' },
+  },
 };
 const PACE: MetricSummary = {
   ...FUEL,
   id: 13,
   name: 'Pace',
   slug: 'pace',
-  definition: { source: 'laps', field: 'lap_time', aggregation: 'avg', filter: { validForPace: true }, window: { kind: 'all' }, shape: 'series', groupBy: 'lap' },
+  definition: {
+    source: 'laps',
+    field: 'lap_time',
+    aggregation: 'avg',
+    filter: { validForPace: true },
+    window: { kind: 'all' },
+    shape: 'series',
+    groupBy: 'lap',
+  },
 };
 const BUILTIN: MetricSummary = { ...FUEL, id: 1, name: 'Best lap', builtin: true, owned: false };
 
@@ -59,9 +80,14 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 const saved = (s: ReturnType<typeof store>) => JSON.parse(s.data[STORAGE_KEY]);
 
 describe('queryFor', () => {
-  it("gives a preset for the live session, its picks around the followed car", () => {
+  it('gives a preset for the live session, its picks around the followed car', () => {
     const q = queryFor(PRESET_TABS[0].id, SCOPE, null)!;
-    expect(q).toMatchObject({ source: 'car_samples', field: 'gap_ahead', sessions: ['902:0'], relativeTo: 7 });
+    expect(q).toMatchObject({
+      source: 'car_samples',
+      field: 'gap_ahead',
+      sessions: ['902:0'],
+      relativeTo: 7,
+    });
     expect(q.filter.cars).toEqual(['player']);
   });
 
@@ -82,7 +108,9 @@ describe('queryFor', () => {
   });
 
   it("works around the user's own car when no car is followed", () => {
-    expect(queryFor(PRESET_TABS[0].id, { ...SCOPE, carIdx: null }, null)).not.toHaveProperty('relativeTo');
+    expect(queryFor(PRESET_TABS[0].id, { ...SCOPE, carIdx: null }, null)).not.toHaveProperty(
+      'relativeTo',
+    );
   });
 
   it('gives nothing for a metric not loaded or gone', () => {
@@ -97,12 +125,18 @@ describe('InsightsModel tabs', () => {
     expect(m.pinned.value).toEqual(DEFAULT_PINNED);
     expect(m.pinned.value).toHaveLength(5);
     expect(m.open.value).toBe(DEFAULT_PINNED[0]);
-    expect(m.labelOf(DEFAULT_PINNED[0])).toEqual({ label: 'Gap ahead', title: 'Gap to the car ahead' });
+    expect(m.labelOf(DEFAULT_PINNED[0])).toEqual({
+      label: 'Gap ahead',
+      title: 'Gap to the car ahead',
+    });
   });
 
   it('restores the pinned tabs and the open one, dropping what it does not know', () => {
     const s = store({
-      [STORAGE_KEY]: JSON.stringify({ pinned: ['preset:Position battle', 'preset:Nope', 'metric:12', 'metric:x', 5], open: 'metric:12' }),
+      [STORAGE_KEY]: JSON.stringify({
+        pinned: ['preset:Position battle', 'preset:Nope', 'metric:12', 'metric:x', 5],
+        open: 'metric:12',
+      }),
     });
     const m = new InsightsModel(api(), metrics(), s);
     expect(m.pinned.value).toEqual(['preset:Position battle', 'metric:12']);
@@ -110,9 +144,17 @@ describe('InsightsModel tabs', () => {
   });
 
   it('falls back to the defaults on an empty or broken record, and opens a pinned tab', () => {
-    expect(new InsightsModel(api(), metrics(), store({ [STORAGE_KEY]: '{"pinned":[]}' })).pinned.value).toEqual(DEFAULT_PINNED);
-    expect(new InsightsModel(api(), metrics(), store({ [STORAGE_KEY]: 'not json' })).pinned.value).toEqual(DEFAULT_PINNED);
-    const m = new InsightsModel(api(), metrics(), store({ [STORAGE_KEY]: '{"pinned":["metric:12"],"open":"preset:Driver pace"}' }));
+    expect(
+      new InsightsModel(api(), metrics(), store({ [STORAGE_KEY]: '{"pinned":[]}' })).pinned.value,
+    ).toEqual(DEFAULT_PINNED);
+    expect(
+      new InsightsModel(api(), metrics(), store({ [STORAGE_KEY]: 'not json' })).pinned.value,
+    ).toEqual(DEFAULT_PINNED);
+    const m = new InsightsModel(
+      api(),
+      metrics(),
+      store({ [STORAGE_KEY]: '{"pinned":["metric:12"],"open":"preset:Driver pace"}' }),
+    );
     expect(m.open.value).toBe('metric:12');
   });
 
@@ -142,7 +184,14 @@ describe('InsightsModel tabs', () => {
   });
 
   it('keeps the last tab, and opens the first when the open one is unpinned', () => {
-    const m = new InsightsModel(api(), metrics(), store({ [STORAGE_KEY]: '{"pinned":["preset:Battle x","preset:Driver pace","metric:12"],"open":"metric:12"}' }));
+    const m = new InsightsModel(
+      api(),
+      metrics(),
+      store({
+        [STORAGE_KEY]:
+          '{"pinned":["preset:Battle x","preset:Driver pace","metric:12"],"open":"metric:12"}',
+      }),
+    );
     m.unpin('metric:12');
     expect(m.open.value).toBe('preset:Driver pace');
     m.unpin('preset:Driver pace');
@@ -161,7 +210,9 @@ describe('InsightsModel tabs', () => {
 
 describe('InsightsModel saved metrics', () => {
   it("keeps the user's own metrics and drops a pinned one that is gone", async () => {
-    const s = store({ [STORAGE_KEY]: JSON.stringify({ pinned: ['metric:12', 'metric:99'], open: 'metric:99' }) });
+    const s = store({
+      [STORAGE_KEY]: JSON.stringify({ pinned: ['metric:12', 'metric:99'], open: 'metric:99' }),
+    });
     const m = new InsightsModel(api(), metrics(), s);
     await m.loadMine();
     expect(m.mine.value?.map((x) => x.id)).toEqual([12, 13]);
@@ -218,14 +269,21 @@ describe('InsightsModel sync', () => {
 
   it('runs a pinned saved metric once the metrics load', async () => {
     const run = vi.fn().mockResolvedValue(VALUE);
-    const m = new InsightsModel(api(run), metrics(), store({ [STORAGE_KEY]: '{"pinned":["metric:12"]}' }));
+    const m = new InsightsModel(
+      api(run),
+      metrics(),
+      store({ [STORAGE_KEY]: '{"pinned":["metric:12"]}' }),
+    );
     m.scope.value = SCOPE;
     const stop = live(m);
     m.active.value = true;
     await flush();
     await flush();
     expect(run).toHaveBeenCalledTimes(1);
-    expect(run.mock.calls[0][0]).toMatchObject({ field: 'fuel_used', filter: { cars: ['player'] } });
+    expect(run.mock.calls[0][0]).toMatchObject({
+      field: 'fuel_used',
+      filter: { cars: ['player'] },
+    });
     stop();
   });
 

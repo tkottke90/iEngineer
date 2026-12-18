@@ -1,6 +1,11 @@
 import { useComputed } from '@preact/signals';
 import { INPUT } from '@/components/camera/camera-controls';
-import { draftOf, settingsProblem, type OverlayEditor, type SettingsDraft } from '@/models/overlay-editor.model';
+import {
+  draftOf,
+  settingsProblem,
+  type OverlayEditor,
+  type SettingsDraft,
+} from '@/models/overlay-editor.model';
 import { Dot, Setting } from '../bundle-editor/setting';
 
 /** An overlay's settings, drafts until Save (Docs/Specs/stream-control-overlay-editor.md §4). */
@@ -8,10 +13,13 @@ export function SettingsPanel({ editor }: { editor: OverlayEditor }) {
   const draft = editor.settings.value;
   const meta = editor.meta.value;
   const saved = useComputed(() => (editor.meta.value ? draftOf(editor.meta.value) : null));
-  const problem = useComputed(() => (editor.settings.value ? settingsProblem(editor.settings.value) : null));
+  const problem = useComputed(() =>
+    editor.settings.value ? settingsProblem(editor.settings.value) : null,
+  );
   if (!draft || !meta) return null;
 
-  const changed = (key: keyof SettingsDraft) => saved.value !== null && saved.value[key] !== draft[key];
+  const changed = (key: keyof SettingsDraft) =>
+    saved.value !== null && saved.value[key] !== draft[key];
   const set =
     <K extends 'name' | 'slug' | 'width' | 'height' | 'pollMs'>(key: K) =>
     (e: Event) =>
@@ -22,26 +30,59 @@ export function SettingsPanel({ editor }: { editor: OverlayEditor }) {
     <section aria-label="Settings" class="flex flex-col gap-3">
       <h2 class="ht-plate-title">Settings</h2>
       {/* Disabled as a whole for a viewer. */}
-      <fieldset disabled={editor.readOnly.value} class="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
+      <fieldset
+        disabled={editor.readOnly.value}
+        class="m-0 flex min-w-0 flex-col gap-3 border-0 p-0"
+      >
         <Setting label="Name" changed={changed('name')}>
           <input name="name" class={INPUT} value={draft.name} onInput={set('name')} />
         </Setting>
         <Setting label="Slug" changed={changed('slug')}>
-          <input name="slug" class={INPUT} value={draft.slug} spellcheck={false} onInput={set('slug')} />
-          <span class="text-xs font-normal tracking-normal normal-case">Changing it changes the OBS URL.</span>
+          <input
+            name="slug"
+            class={INPUT}
+            value={draft.slug}
+            spellcheck={false}
+            onInput={set('slug')}
+          />
+          <span class="text-xs font-normal tracking-normal normal-case">
+            Changing it changes the OBS URL.
+          </span>
         </Setting>
         <div class="grid grid-cols-2 gap-3">
           <Setting label="Width" changed={changed('width')}>
-            <input name="width" class={INPUT} inputMode="numeric" placeholder="Any" value={draft.width} onInput={set('width')} />
+            <input
+              name="width"
+              class={INPUT}
+              inputMode="numeric"
+              placeholder="Any"
+              value={draft.width}
+              onInput={set('width')}
+            />
           </Setting>
           <Setting label="Height" changed={changed('height')}>
-            <input name="height" class={INPUT} inputMode="numeric" placeholder="Any" value={draft.height} onInput={set('height')} />
+            <input
+              name="height"
+              class={INPUT}
+              inputMode="numeric"
+              placeholder="Any"
+              value={draft.height}
+              onInput={set('height')}
+            />
           </Setting>
         </div>
         <Setting label="Poll interval (ms)" changed={changed('pollMs')}>
-          <input name="pollMs" class={INPUT} inputMode="numeric" value={draft.pollMs} onInput={set('pollMs')} />
+          <input
+            name="pollMs"
+            class={INPUT}
+            inputMode="numeric"
+            value={draft.pollMs}
+            onInput={set('pollMs')}
+          />
           {Number.isFinite(poll) && poll > 0 && (
-            <span class="text-xs font-normal tracking-normal normal-case">Updates every {(poll / 1000).toFixed(1)} s.</span>
+            <span class="text-xs font-normal tracking-normal normal-case">
+              Updates every {(poll / 1000).toFixed(1)} s.
+            </span>
           )}
         </Setting>
         <label class="flex items-center gap-2 text-xs font-semibold tracking-widest text-text-muted uppercase">
@@ -63,7 +104,9 @@ export function SettingsPanel({ editor }: { editor: OverlayEditor }) {
             <option value="">No style</option>
             {editor.styles.value.map((s) => (
               <option key={s.path} value={s.path}>
-                {s.access === 'viewer' ? `${s.name} · shared by ${s.owner?.displayName ?? 'someone'}` : s.name}
+                {s.access === 'viewer'
+                  ? `${s.name} · shared by ${s.owner?.displayName ?? 'someone'}`
+                  : s.name}
               </option>
             ))}
           </select>

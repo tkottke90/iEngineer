@@ -30,7 +30,11 @@ export class CarSources {
   readonly #feeders = new Map<number, string>();
 
   /** A client's active session event: its car and its driver. */
-  join(clientId: string, carIdx: number | null | undefined, userId: number | null | undefined): void {
+  join(
+    clientId: string,
+    carIdx: number | null | undefined,
+    userId: number | null | undefined,
+  ): void {
     const client = this.#client(clientId);
     if (carIdx !== null && carIdx !== undefined && carIdx >= 0) client.carIdx = carIdx;
     client.userId = userId ? String(userId) : null;
@@ -38,7 +42,8 @@ export class CarSources {
 
   leave(clientId: string): void {
     this.#clients.delete(clientId);
-    for (const [carIdx, feeder] of this.#feeders) if (feeder === clientId) this.#feeders.delete(carIdx);
+    for (const [carIdx, feeder] of this.#feeders)
+      if (feeder === clientId) this.#feeders.delete(carIdx);
   }
 
   has(clientId: string): boolean {
@@ -79,7 +84,9 @@ export class CarSources {
 
   /** The client whose driver is in the car, from the claims and the session info; null when nobody's is. */
   sourceOf(carIdx: number, now: number): string | null {
-    const candidates = [...this.#clients].filter(([, c]) => c.carIdx === carIdx && this.#candidate(c, now));
+    const candidates = [...this.#clients].filter(
+      ([, c]) => c.carIdx === carIdx && this.#candidate(c, now),
+    );
     if (candidates.length === 0) return null;
     if (candidates.length === 1) return candidates[0][0];
 

@@ -74,10 +74,13 @@ function LivePlayerCar({ snapshot }: { snapshot: ReadonlySignal<DashboardSnapsho
   });
   const edge = useComputed(() => plateClass(state.value));
   const tag = useComputed(() => {
-    if (unreachable.value) return snapshot.value.error instanceof UnauthorizedError ? 'signed-out' : 'unreachable';
+    if (unreachable.value)
+      return snapshot.value.error instanceof UnauthorizedError ? 'signed-out' : 'unreachable';
     return state.value === 'alert' ? 'stale' : null;
   });
-  const age = useComputed(() => `${Math.round((dashboard.value?.telemetry.liveAgeMs ?? 0) / 1000)}s`);
+  const age = useComputed(
+    () => `${Math.round((dashboard.value?.telemetry.liveAgeMs ?? 0) / 1000)}s`,
+  );
   const hasSession = useComputed(() => Boolean(dashboard.value?.session));
   const dim = useComputed(() => state.value === 'alert');
 
@@ -111,7 +114,15 @@ function Tag({
   return null;
 }
 
-function Plate({ edge, tag, children }: { edge: Edge; tag?: ComponentChildren; children: ComponentChildren }) {
+function Plate({
+  edge,
+  tag,
+  children,
+}: {
+  edge: Edge;
+  tag?: ComponentChildren;
+  children: ComponentChildren;
+}) {
   return (
     <section aria-labelledby="player-car-title" class={edge}>
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -129,7 +140,13 @@ function Message({ children }: { children: ComponentChildren }) {
   return <p class="mt-3 text-text-muted">{children}</p>;
 }
 
-function Readouts({ dashboard, dim }: { dashboard: ReadonlySignal<DashboardDTO | null>; dim: ReadonlySignal<boolean> }) {
+function Readouts({
+  dashboard,
+  dim,
+}: {
+  dashboard: ReadonlySignal<DashboardDTO | null>;
+  dim: ReadonlySignal<boolean>;
+}) {
   const telemetry = useComputed(() => dashboard.value?.telemetry ?? null);
   const driver = useComputed(() => dashboard.value?.session?.driverName ?? UNKNOWN);
   const position = useComputed(() => show(telemetry.value?.position ?? null, (n) => `P${n}`));
@@ -141,7 +158,10 @@ function Readouts({ dashboard, dim }: { dashboard: ReadonlySignal<DashboardDTO |
   });
   // Dimmed readouts: the counter reads its lime from the token, so it is set on the element.
   const listClass = useComputed(() =>
-    cn('flex flex-wrap gap-x-6 gap-y-4', dim.value && '[&_theme-counter]:[--color-brand-500:var(--color-text-muted)]'),
+    cn(
+      'flex flex-wrap gap-x-6 gap-y-4',
+      dim.value && '[&_theme-counter]:[--color-brand-500:var(--color-text-muted)]',
+    ),
   );
 
   return (
@@ -159,7 +179,13 @@ function Readouts({ dashboard, dim }: { dashboard: ReadonlySignal<DashboardDTO |
   );
 }
 
-export function Readout({ value, label }: { value: ReadonlySignal<string>; label: string | ReadonlySignal<string> }) {
+export function Readout({
+  value,
+  label,
+}: {
+  value: ReadonlySignal<string>;
+  label: string | ReadonlySignal<string>;
+}) {
   const text = typeof label === 'string' ? null : label;
   // A plain label never changes for a given readout; a signal label does.
   const counterLabel = useComputed(() => {
@@ -168,7 +194,9 @@ export function Readout({ value, label }: { value: ReadonlySignal<string>; label
   });
   return (
     <div class="flex flex-col items-start gap-1.5">
-      <dt class="order-last text-xs font-semibold tracking-[0.1em] text-text-muted uppercase">{label}</dt>
+      <dt class="order-last text-xs font-semibold tracking-[0.1em] text-text-muted uppercase">
+        {label}
+      </dt>
       <dd class="m-0">
         <theme-counter value={value} label={counterLabel} />
       </dd>

@@ -125,7 +125,11 @@ export class Persistence {
         if (deleted) this.logger.info('Retention removed samples', { deleted, retentionDays });
         // Samples of a session that has not rolled up stay past the window, so nothing is lost; say which.
         const kept = await unrolledPastRetention(this.pool, retentionDays);
-        if (kept.length) this.logger.warn('Retention kept samples of sessions not rolled up', { sessions: kept, retentionDays });
+        if (kept.length)
+          this.logger.warn('Retention kept samples of sessions not rolled up', {
+            sessions: kept,
+            retentionDays,
+          });
       })
       .catch((err) => this.logger.warn('Retention failed', { error: String(err) }));
   }
@@ -137,7 +141,9 @@ export class Persistence {
     if (this.retention) clearInterval(this.retention);
     this.retention = null;
 
-    const { written, left, reason } = await this.queue.stop({ deadlineMs: this.config.shutdownDrainMs });
+    const { written, left, reason } = await this.queue.stop({
+      deadlineMs: this.config.shutdownDrainMs,
+    });
     if (reason === 'drained') {
       this.logger.info('Persistence drained', { written });
     } else {

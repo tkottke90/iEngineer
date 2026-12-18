@@ -10,7 +10,13 @@ import { MetricList, type ValueState } from '@/models/metric-list.model';
 import type { EvalTarget, MetricSummary } from '@/services/metrics.service';
 import { copyText } from '@/utilities/clipboard';
 import { DataExplorerLayout } from './data-explorer-layout';
-import { LiveMark, SessionForPickers, parseTarget, targetParams, useLiveSignals } from './metric-pickers';
+import {
+  LiveMark,
+  SessionForPickers,
+  parseTarget,
+  targetParams,
+  useLiveSignals,
+} from './metric-pickers';
 import { formatValue } from './results/chart.utils';
 import { SaveMetricDialog } from './save-metric-dialog';
 
@@ -182,8 +188,8 @@ export function MetricsPage() {
             <a href="/data-explorer/reference#overlay-metrics" class="underline hover:text-text">
               Aliases
             </a>
-            : {ALL_ALIASES.join(' · ')} · <code>teammates</code> &nbsp;|&nbsp; * the open
-            stint, still changing
+            : {ALL_ALIASES.join(' · ')} · <code>teammates</code> &nbsp;|&nbsp; * the open stint,
+            still changing
           </p>
         </div>
       )}

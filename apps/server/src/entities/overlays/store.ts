@@ -225,31 +225,35 @@ export class OverlayStore {
   }
 
   async load(): Promise<void> {
-    const [styles, styleFiles, styleViewers, overlays, files, viewers, users, keys] = await Promise.all([
-      this.pool.query(
-        'SELECT s.*, COALESCE(u.chosen_name, u."displayName") AS owner_name FROM overlay_styles s LEFT JOIN users u ON u.id = s.owner_id',
-      ),
-      this.pool.query('SELECT * FROM overlay_style_files'),
-      this.pool.query(
-        `SELECT v.style_id, v.user_id, v.group_name, COALESCE(u.chosen_name, u."displayName") AS user_name
+    const [styles, styleFiles, styleViewers, overlays, files, viewers, users, keys] =
+      await Promise.all([
+        this.pool.query(
+          'SELECT s.*, COALESCE(u.chosen_name, u."displayName") AS owner_name FROM overlay_styles s LEFT JOIN users u ON u.id = s.owner_id',
+        ),
+        this.pool.query('SELECT * FROM overlay_style_files'),
+        this.pool.query(
+          `SELECT v.style_id, v.user_id, v.group_name, COALESCE(u.chosen_name, u."displayName") AS user_name
            FROM overlay_style_viewers v LEFT JOIN users u ON u.id = v.user_id ORDER BY v.id`,
-      ),
-      this.pool.query(
-        'SELECT o.*, COALESCE(u.chosen_name, u."displayName") AS owner_name FROM overlays o LEFT JOIN users u ON u.id = o.owner_id',
-      ),
-      this.pool.query('SELECT * FROM overlay_files'),
-      this.pool.query(
-        `SELECT v.overlay_id, v.user_id, v.group_name, COALESCE(u.chosen_name, u."displayName") AS user_name
+        ),
+        this.pool.query(
+          'SELECT o.*, COALESCE(u.chosen_name, u."displayName") AS owner_name FROM overlays o LEFT JOIN users u ON u.id = o.owner_id',
+        ),
+        this.pool.query('SELECT * FROM overlay_files'),
+        this.pool.query(
+          `SELECT v.overlay_id, v.user_id, v.group_name, COALESCE(u.chosen_name, u."displayName") AS user_name
            FROM overlay_viewers v LEFT JOIN users u ON u.id = v.user_id ORDER BY v.id`,
-      ),
-      this.pool.query('SELECT id, COALESCE(chosen_name, "displayName") AS "displayName", public_id, groups FROM users'),
-      this.pool.query('SELECT overlay_id, user_id, key FROM overlay_keys'),
-    ]);
+        ),
+        this.pool.query(
+          'SELECT id, COALESCE(chosen_name, "displayName") AS "displayName", public_id, groups FROM users',
+        ),
+        this.pool.query('SELECT overlay_id, user_id, key FROM overlay_keys'),
+      ]);
     const stylesById = new Map<number, StyleBundle>();
     for (const r of styles.rows) {
       stylesById.set(Number(r.id), { meta: toStyleMeta(r), files: new Map(), grants: grantsOf(r) });
     }
-    for (const r of styleFiles.rows) stylesById.get(Number(r.style_id))?.files.set(String(r.path), toFile(r));
+    for (const r of styleFiles.rows)
+      stylesById.get(Number(r.style_id))?.files.set(String(r.path), toFile(r));
     for (const r of styleViewers.rows) addViewer(stylesById.get(Number(r.style_id))?.grants, r);
     const overlaysById = new Map<number, OverlayBundle>();
     for (const r of overlays.rows) {
@@ -260,7 +264,8 @@ export class OverlayStore {
         styleId: nullableId(r.style_id),
       });
     }
-    for (const r of files.rows) overlaysById.get(Number(r.overlay_id))?.files.set(String(r.path), toFile(r));
+    for (const r of files.rows)
+      overlaysById.get(Number(r.overlay_id))?.files.set(String(r.path), toFile(r));
     for (const r of viewers.rows) addViewer(overlaysById.get(Number(r.overlay_id))?.grants, r);
     const nextUsers = new Map<number, StoreUser>();
     for (const r of users.rows) {
@@ -359,7 +364,8 @@ export class OverlayStore {
     if (known) this.users.set(userId, { ...known, displayName: name });
     for (const item of [...this.overlaysById.values(), ...this.stylesById.values()]) {
       if (item.grants.ownerId === userId) item.grants.ownerName = name;
-      for (const viewer of item.grants.viewers.users) if (viewer.id === userId) viewer.displayName = name;
+      for (const viewer of item.grants.viewers.users)
+        if (viewer.id === userId) viewer.displayName = name;
     }
   }
 
@@ -385,10 +391,10 @@ export class OverlayStore {
       );
       if (inserted.rows.length) return String(inserted.rows[0].key);
       // Another request made it in between.
-      const existing = await c.query('SELECT key FROM overlay_keys WHERE overlay_id = $1 AND user_id = $2', [
-        b.meta.id,
-        userId,
-      ]);
+      const existing = await c.query(
+        'SELECT key FROM overlay_keys WHERE overlay_id = $1 AND user_id = $2',
+        [b.meta.id, userId],
+      );
       return String(existing.rows[0].key);
     });
     this.rememberKey(b.meta.id, userId, key);
@@ -453,17 +459,29 @@ export class OverlayStore {
     const groups = [...new Set(set.groups)];
     const users = await tx(this.pool, async (c) => {
       const found = userIds.length
-        ? (await c.query('SELECT id, COALESCE(chosen_name, "displayName") AS "displayName" FROM users WHERE id = ANY($1::int[])', [userIds])).rows
+        ? (
+            await c.query(
+              'SELECT id, COALESCE(chosen_name, "displayName") AS "displayName" FROM users WHERE id = ANY($1::int[])',
+              [userIds],
+            )
+          ).rows
         : [];
       const names = new Map(found.map((r) => [Number(r.id), String(r.displayName)]));
       const missing = userIds.filter((id) => !names.has(id));
-      if (missing.length) throw new OverlayError('invalid', `No user with id ${missing.join(', ')}`);
+      if (missing.length)
+        throw new OverlayError('invalid', `No user with id ${missing.join(', ')}`);
       await c.query(`DELETE FROM ${table} WHERE ${column} = $1`, [item.meta.id]);
       for (const id of userIds) {
-        await c.query(`INSERT INTO ${table} (${column}, user_id) VALUES ($1, $2)`, [item.meta.id, id]);
+        await c.query(`INSERT INTO ${table} (${column}, user_id) VALUES ($1, $2)`, [
+          item.meta.id,
+          id,
+        ]);
       }
       for (const group of groups) {
-        await c.query(`INSERT INTO ${table} (${column}, group_name) VALUES ($1, $2)`, [item.meta.id, group]);
+        await c.query(`INSERT INTO ${table} (${column}, group_name) VALUES ($1, $2)`, [
+          item.meta.id,
+          group,
+        ]);
       }
       return userIds.map((id) => ({ id, displayName: names.get(id) ?? '' }));
     });
@@ -481,7 +499,9 @@ export class OverlayStore {
     this.noteUser({ ...user, groups: this.users.get(user.id)?.groups ?? [] });
     const plan = <T extends OverlayBundle | StyleBundle>(items: Iterable<T>) => {
       const all = [...items];
-      const taken = new Set(all.filter((i) => i.grants.ownerId === user.id).map((i) => i.meta.slug));
+      const taken = new Set(
+        all.filter((i) => i.grants.ownerId === user.id).map((i) => i.meta.slug),
+      );
       return all
         .filter((i) => i.grants.ownerId === null)
         .map((item) => {
@@ -552,12 +572,20 @@ export class OverlayStore {
     const { meta, rows } = await tx(this.pool, async (c) => {
       const o = await c.query(
         `INSERT INTO overlays (slug, name, width, height, owner_id) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-        [input.slug, input.name.trim() || input.slug, input.width ?? null, input.height ?? null, owner?.id ?? null],
+        [
+          input.slug,
+          input.name.trim() || input.slug,
+          input.width ?? null,
+          input.height ?? null,
+          owner?.id ?? null,
+        ],
       );
       const meta = toMeta(o.rows[0]);
       const rows: OverlayFile[] = [];
       for (const f of prepared) {
-        rows.push(await insertFile(c, OVERLAY_FILES, meta.id, f.path, f.content, f.kind.contentType));
+        rows.push(
+          await insertFile(c, OVERLAY_FILES, meta.id, f.path, f.content, f.kind.contentType),
+        );
       }
       return { meta, rows };
     });
@@ -602,7 +630,10 @@ export class OverlayStore {
     const next = { ...b.meta, ...patch };
     if (patch.slug !== undefined && patch.slug !== b.meta.slug) {
       validateSlug(patch.slug);
-      if (b.grants.ownerId !== null && this.ownsSlug(this.overlaysById.values(), b.grants.ownerId, patch.slug)) {
+      if (
+        b.grants.ownerId !== null &&
+        this.ownsSlug(this.overlaysById.values(), b.grants.ownerId, patch.slug)
+      ) {
         throw new OverlayError('exists', `You already have an overlay with slug "${patch.slug}"`);
       }
     }
@@ -752,7 +783,10 @@ export class OverlayStore {
     const next = { ...s.meta, ...patch };
     if (patch.slug !== undefined && patch.slug !== s.meta.slug) {
       validateSlug(patch.slug);
-      if (s.grants.ownerId !== null && this.ownsSlug(this.stylesById.values(), s.grants.ownerId, patch.slug)) {
+      if (
+        s.grants.ownerId !== null &&
+        this.ownsSlug(this.stylesById.values(), s.grants.ownerId, patch.slug)
+      ) {
         throw new OverlayError('exists', `You already have a style with slug "${patch.slug}"`);
       }
     }
@@ -771,7 +805,10 @@ export class OverlayStore {
    * Delete a style no overlay uses. A refusal names the overlays `canSee` allows and counts the rest, so it never
    * reveals an overlay the caller has no access to.
    */
-  async deleteStyle(path: string, canSee: (overlay: OverlayBundle) => boolean = () => true): Promise<void> {
+  async deleteStyle(
+    path: string,
+    canSee: (overlay: OverlayBundle) => boolean = () => true,
+  ): Promise<void> {
     this.assertReady();
     const s = this.requireStyle(path);
     const users = [...this.overlaysById.values()]
@@ -781,7 +818,12 @@ export class OverlayStore {
       const named = users.filter(canSee).map((b) => b.meta.name);
       const hidden = users.length - named.length;
       const others = `${hidden} other overlay${hidden === 1 ? '' : 's'}`;
-      const list = hidden === 0 ? named.join(', ') : named.length ? `${named.join(', ')} and ${others}` : others;
+      const list =
+        hidden === 0
+          ? named.join(', ')
+          : named.length
+            ? `${named.join(', ')} and ${others}`
+            : others;
       throw new OverlayError(
         'in_use',
         `Style "${s.meta.name}" is used by ${list}. Detach it from those overlays first.`,
@@ -922,7 +964,8 @@ export class OverlayStore {
 
   /** Rebuilds every item's path, each overlay's `stylePath`, and the path maps. */
   private index(): void {
-    const publicIdOf = (ownerId: number | null) => (ownerId === null ? null : (this.users.get(ownerId)?.publicId ?? null));
+    const publicIdOf = (ownerId: number | null) =>
+      ownerId === null ? null : (this.users.get(ownerId)?.publicId ?? null);
     const styleByPath = new Map<string, StyleBundle>();
     for (const s of this.stylesById.values()) {
       s.grants.ownerPublicId = publicIdOf(s.grants.ownerId);
@@ -933,7 +976,8 @@ export class OverlayStore {
     for (const b of this.overlaysById.values()) {
       b.grants.ownerPublicId = publicIdOf(b.grants.ownerId);
       b.meta.path = pathOf(b.grants.ownerPublicId, b.meta.slug, b.meta.id);
-      b.meta.stylePath = b.styleId === null ? null : (this.stylesById.get(b.styleId)?.meta.path ?? null);
+      b.meta.stylePath =
+        b.styleId === null ? null : (this.stylesById.get(b.styleId)?.meta.path ?? null);
       overlayByPath.set(b.meta.path, b);
     }
     this.styleByPath = styleByPath;
@@ -941,8 +985,13 @@ export class OverlayStore {
   }
 
   /** True when the owner already has an item with this slug. */
-  private ownsSlug(items: Iterable<OverlayBundle | StyleBundle>, ownerId: number, slug: string): boolean {
-    for (const item of items) if (item.grants.ownerId === ownerId && item.meta.slug === slug) return true;
+  private ownsSlug(
+    items: Iterable<OverlayBundle | StyleBundle>,
+    ownerId: number,
+    slug: string,
+  ): boolean {
+    for (const item of items)
+      if (item.grants.ownerId === ownerId && item.meta.slug === slug) return true;
     return false;
   }
 

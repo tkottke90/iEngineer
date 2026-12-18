@@ -25,15 +25,22 @@ function prismaCli(): string {
 
 function runPrisma(args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(process.execPath, [prismaCli(), ...args], { cwd: serverRoot, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) =>
-      // A non-zero exit still prints its JSON result; only a run with no output is a failure here.
-      stdout ? resolve(stdout) : reject(error ?? new Error('prisma printed nothing')),
+    execFile(
+      process.execPath,
+      [prismaCli(), ...args],
+      { cwd: serverRoot, maxBuffer: 16 * 1024 * 1024 },
+      (error, stdout) =>
+        // A non-zero exit still prints its JSON result; only a run with no output is a failure here.
+        stdout ? resolve(stdout) : reject(error ?? new Error('prisma printed nothing')),
     );
   });
 }
 
 const config = loadServerConfig();
-const logger = configureFromSchema(APP_NAME, config.getSection('logging', LoggerConfigSchema)).createChildLogger('db-gate');
+const logger = configureFromSchema(
+  APP_NAME,
+  config.getSection('logging', LoggerConfigSchema),
+).createChildLogger('db-gate');
 
 process.exitCode = await runGate({
   url: () => connectionUrl(config.getSection('database', DatabaseConfigSchema)),

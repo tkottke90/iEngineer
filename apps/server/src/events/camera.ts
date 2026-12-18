@@ -18,7 +18,7 @@ export function cameraStatus(app: Application, ws: WebSocket) {
   const clients = clientsOf(app, ws);
   return {
     presences: app.camera.getPresences().filter((p) => clients.includes(p.clientId)),
-    lastCommand: app.camera.lastCommandOf(clients)
+    lastCommand: app.camera.lastCommandOf(clients),
   };
 }
 
@@ -33,7 +33,7 @@ function refused(details: Record<string, unknown>, reason: string): CameraAction
     carNumber: String(details.carNumber ?? ''),
     group: Number(details.group ?? 0),
     camera: Number(details.camera ?? 0),
-    at: Date.now()
+    at: Date.now(),
   };
 }
 
@@ -59,7 +59,7 @@ export function createCameraEvents(app: Application): WebSocketRouter {
       return {
         type: 'system:error:invalid-message',
         message: 'camera:set needs the request in details',
-        details: treeifyError(details.error)
+        details: treeifyError(details.error),
       };
     }
 
@@ -68,7 +68,11 @@ export function createCameraEvents(app: Application): WebSocketRouter {
     }
     const view = app.liveViewers.viewOf(this)!;
     const sessionInfo = app.sessions.get(view.sessionKey)?.telemetry.sessionInfo ?? null;
-    return { details: { ...(await app.camera.switchCamera(details.data, clientsOf(app, this), sessionInfo)) } };
+    return {
+      details: {
+        ...(await app.camera.switchCamera(details.data, clientsOf(app, this), sessionInfo)),
+      },
+    };
   });
 
   return router;

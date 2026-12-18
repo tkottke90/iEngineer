@@ -27,7 +27,11 @@ export function CarPicker({
   return (
     <label class="flex items-center gap-2 text-xs font-semibold tracking-widest text-text-muted uppercase">
       Car
-      <select class={INPUT} value={String(s.carIdx ?? '')} onChange={(e) => onSelect(Number(e.currentTarget.value))}>
+      <select
+        class={INPUT}
+        value={String(s.carIdx ?? '')}
+        onChange={(e) => onSelect(Number(e.currentTarget.value))}
+      >
         {cars.map((car) => (
           <option key={car.carIdx} value={String(car.carIdx)}>
             #{car.carNumber} {car.driverName}

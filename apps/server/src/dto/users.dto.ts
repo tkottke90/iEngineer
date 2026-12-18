@@ -42,7 +42,9 @@ export const UserDTOSchema = z.object({
     .object({ id: z.string(), name: z.string().nullable(), reason: z.enum(['different', 'taken']) })
     .nullable(),
   /** Every preference, defaults filled in (`packages/types/src/preferences.ts`). */
-  preferences: z.object({ streaming: z.object({ enabled: z.boolean(), url: z.string().nullable() }) }),
+  preferences: z.object({
+    streaming: z.object({ enabled: z.boolean(), url: z.string().nullable() }),
+  }),
   createdAt: z.date(),
   updatedAt: z.date(),
 });
@@ -79,7 +81,10 @@ export function toUserDTO(user: User, claims: UserClaims): UserDTO {
 export function accountFieldsOf(
   user: User,
   signInName: string,
-): Pick<UserDTO, 'displayName' | 'signInName' | 'preferences' | 'iracingId' | 'iracingName' | 'iracingPending'> {
+): Pick<
+  UserDTO,
+  'displayName' | 'signInName' | 'preferences' | 'iracingId' | 'iracingName' | 'iracingPending'
+> {
   return {
     displayName: user.chosenName ?? signInName,
     signInName,
@@ -89,10 +94,13 @@ export function accountFieldsOf(
 }
 
 /** The name other users see for a stored user: the one they chose, else the one stored at their first sign-in. */
-export const shownNameOf = (user: Pick<User, 'chosenName' | 'displayName'>): string => user.chosenName ?? user.displayName;
+export const shownNameOf = (user: Pick<User, 'chosenName' | 'displayName'>): string =>
+  user.chosenName ?? user.displayName;
 
 /** The user's iRacing account and pending sighting, as the API presents them. */
-export function iracingFieldsOf(user: User): Pick<UserDTO, 'iracingId' | 'iracingName' | 'iracingPending'> {
+export function iracingFieldsOf(
+  user: User,
+): Pick<UserDTO, 'iracingId' | 'iracingName' | 'iracingPending'> {
   const reason = user.iracingPendingReason;
   return {
     iracingId: user.iracing_id,

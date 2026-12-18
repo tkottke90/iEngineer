@@ -17,13 +17,19 @@ export interface ExploreSignals {
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
 /** Reads `explore` pushes: a reply or reset names the live session, a change carries its versions. */
-export function createExploreSignals(socket: Pick<SocketClient, 'subscribe'> = defaultSocket): ExploreSignals {
+export function createExploreSignals(
+  socket: Pick<SocketClient, 'subscribe'> = defaultSocket,
+): ExploreSignals {
   return {
     subscribe(listener) {
       return socket.subscribe('explore', (details) => {
         if (!isRecord(details)) return;
         if (typeof details.sessionKey === 'string' && isRecord(details.versions)) {
-          listener({ kind: 'changed', sessionKey: details.sessionKey, versions: details.versions as ExploreVersions });
+          listener({
+            kind: 'changed',
+            sessionKey: details.sessionKey,
+            versions: details.versions as ExploreVersions,
+          });
         } else if (typeof details.liveSessionKey === 'string') {
           listener({ kind: 'joined', sessionKey: details.liveSessionKey });
         }

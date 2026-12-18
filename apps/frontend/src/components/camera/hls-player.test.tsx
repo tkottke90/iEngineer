@@ -13,13 +13,19 @@ class FakeHls {
   static instances: FakeHls[] = [];
   static isSupported = () => FakeHls.supported;
   static Events = { ERROR: 'hlsError' };
-  static ErrorTypes = { NETWORK_ERROR: 'networkError', MEDIA_ERROR: 'mediaError', OTHER_ERROR: 'otherError' };
+  static ErrorTypes = {
+    NETWORK_ERROR: 'networkError',
+    MEDIA_ERROR: 'mediaError',
+    OTHER_ERROR: 'otherError',
+  };
 
   latency = 0;
   targetLatency: number | null = 30;
   liveSyncPosition: number | null = 100;
   handlers = new Map<string, (event: string, data: unknown) => void>();
-  on = vi.fn((event: string, fn: (event: string, data: unknown) => void) => this.handlers.set(event, fn));
+  on = vi.fn((event: string, fn: (event: string, data: unknown) => void) =>
+    this.handlers.set(event, fn),
+  );
   loadSource = vi.fn();
   attachMedia = vi.fn();
   destroy = vi.fn();
@@ -44,7 +50,9 @@ const status = () => host.querySelector('[role="status"]')?.textContent ?? null;
 const latest = () => FakeHls.instances.at(-1)!;
 
 const liveButton = () =>
-  [...host.querySelectorAll('button')].find((b) => /^(Live|Go to live)$/.test(b.textContent!.trim())) ?? null;
+  [...host.querySelectorAll('button')].find((b) =>
+    /^(Live|Go to live)$/.test(b.textContent!.trim()),
+  ) ?? null;
 
 /** jsdom never plays: give the video a playhead, a paused flag and a seekable range the test controls. */
 function playhead(media: HTMLVideoElement, state: { t: number; paused: boolean; end?: number }) {
@@ -59,7 +67,8 @@ function playhead(media: HTMLVideoElement, state: { t: number; paused: boolean; 
     },
     seekable: {
       configurable: true,
-      get: () => (state.end == null ? { length: 0 } : { length: 1, start: () => 0, end: () => state.end }),
+      get: () =>
+        state.end == null ? { length: 0 } : { length: 1, start: () => 0, end: () => state.end },
     },
   });
   return state;
@@ -84,7 +93,9 @@ beforeEach(() => {
   // jsdom has no Media Source; a browser that can run hls.js does.
   vi.stubGlobal('MediaSource', class {});
   loader = vi.fn<HlsLoader>(async () => ({ default: FakeHls as unknown as typeof Hls }));
-  vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation(() => canPlay as CanPlayTypeResult);
+  vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation(
+    () => canPlay as CanPlayTypeResult,
+  );
   // jsdom has no media loading; the player calls load() to release a source.
   vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
@@ -357,7 +368,10 @@ describe('HlsPlayer', () => {
 
     it('shows the given actions beside it', async () => {
       await act(async () =>
-        render(<HlsPlayer url={URL_A} loader={loader} actions={<button type="button">Stream</button>} />, host),
+        render(
+          <HlsPlayer url={URL_A} loader={loader} actions={<button type="button">Stream</button>} />,
+          host,
+        ),
       );
       expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toContain('Stream');
     });

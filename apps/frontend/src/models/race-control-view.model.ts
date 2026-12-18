@@ -13,7 +13,9 @@ const NOT_IN_WORLD = -1;
  */
 export function isUserInCar(race: RaceState | null, iracingId: string | null): boolean {
   if (!race || !iracingId) return false;
-  return Object.values(race.field ?? {}).some((car) => car.driverId === iracingId && car.trackSurface !== NOT_IN_WORLD);
+  return Object.values(race.field ?? {}).some(
+    (car) => car.driverId === iracingId && car.trackSurface !== NOT_IN_WORLD,
+  );
 }
 
 /**

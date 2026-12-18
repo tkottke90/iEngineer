@@ -61,7 +61,10 @@ export class ClientLastSeen {
       for (const [at, ids] of byTime) await this.dao.touchLastSeen(ids, new Date(at));
     } catch (err) {
       for (const [id, at] of batch) this.pending.set(id, Math.max(at, this.pending.get(id) ?? 0));
-      this.logger.warn('Recording when clients were last seen failed', { clients: batch.size, error: String(err) });
+      this.logger.warn('Recording when clients were last seen failed', {
+        clients: batch.size,
+        error: String(err),
+      });
     }
   }
 }

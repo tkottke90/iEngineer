@@ -67,7 +67,12 @@ function check(input: MetricInput): Checked {
   if (Object.keys(errors).length > 0 || !v.ok) {
     throw new MetricError('invalid', 'the metric is not valid', errors);
   }
-  return { name, description: (input.description as string | null | undefined) ?? null, def: v.def, slug: slug.slug };
+  return {
+    name,
+    description: (input.description as string | null | undefined) ?? null,
+    def: v.def,
+    slug: slug.slug,
+  };
 }
 
 const isUniqueViolation = (e: unknown): boolean => (e as { code?: string }).code === '23505';
@@ -76,7 +81,9 @@ const isUniqueViolation = (e: unknown): boolean => (e as { code?: string }).code
 function conflict(e: unknown): MetricError {
   const constraint = (e as { constraint?: string }).constraint ?? '';
   if (constraint.endsWith('slug_key')) {
-    return new MetricError('conflict', 'one of your metrics has that slug', { slug: 'already used' });
+    return new MetricError('conflict', 'one of your metrics has that slug', {
+      slug: 'already used',
+    });
   }
   return new MetricError('conflict', 'one of your metrics has that name', { name: 'already used' });
 }
@@ -117,7 +124,11 @@ export async function createMetric(
        RETURNING ${COLUMNS}`,
       [c.name, c.description, c.def, c.slug, userId, maxPerUser],
     );
-    if (!rows[0]) throw new MetricError('limit', `you have ${maxPerUser} metrics, the most there can be: delete one first`);
+    if (!rows[0])
+      throw new MetricError(
+        'limit',
+        `you have ${maxPerUser} metrics, the most there can be: delete one first`,
+      );
     return toRow(rows[0], userId);
   } catch (e) {
     if (isUniqueViolation(e)) throw conflict(e);
@@ -125,9 +136,15 @@ export async function createMetric(
   }
 }
 
-export async function updateMetric(pool: Pool, userId: number, id: number, input: MetricInput): Promise<MetricRow> {
+export async function updateMetric(
+  pool: Pool,
+  userId: number,
+  id: number,
+  input: MetricInput,
+): Promise<MetricRow> {
   const current = await getMetric(pool, id, userId);
-  if (current.builtin) throw new MetricError('builtin', 'built-in metrics cannot be edited; copy it');
+  if (current.builtin)
+    throw new MetricError('builtin', 'built-in metrics cannot be edited; copy it');
   const c = check(input);
   try {
     const { rows } = await pool.query<Row>(
@@ -153,7 +170,12 @@ export async function deleteMetric(pool: Pool, userId: number, id: number): Prom
  * A copy of a built-in or of one of `userId`'s metrics, owned by them, under a free name and slug ("<name> (copy)"
  * and `<slug>_copy`, then "(copy 2)" and `_copy2`, …).
  */
-export async function cloneMetric(pool: Pool, userId: number, id: number, maxPerUser: number): Promise<MetricRow> {
+export async function cloneMetric(
+  pool: Pool,
+  userId: number,
+  id: number,
+  maxPerUser: number,
+): Promise<MetricRow> {
   const src = await getMetric(pool, id, userId);
   const base = src.slug ?? metricSlugFromName(src.name);
   for (let n = 1; n <= 20; n++) {

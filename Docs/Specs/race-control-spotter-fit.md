@@ -21,13 +21,13 @@ A spotter on a desktop or tablet watches one dashboard; scrolling the page to fi
 - `<main>` keeps `overflow-y-auto` as the fallback for a window too short for the lists' minimums (below). On any ordinary desktop or landscape tablet window nothing but the lists scrolls.
 - The Spotter grid fills that height; every plate has an explicit row from `lg`:
 
-| Row | Columns 1–2 | Column 3 | Height |
-| --- | --- | --- | --- |
-| 1 | Session bar (spans 1–3) | | its content |
-| 2 | Track + trouble line | Pit plan (rows 2–5) | its content |
-| 3 | Ahead / Behind | | its content |
-| 4 | Around us · Standings | | 3 parts of what is left, at least 8 rem |
-| 5 | Events | | 2 parts of what is left, at least 8 rem |
+| Row | Columns 1–2             | Column 3            | Height                                  |
+| --- | ----------------------- | ------------------- | --------------------------------------- |
+| 1   | Session bar (spans 1–3) |                     | its content                             |
+| 2   | Track + trouble line    | Pit plan (rows 2–5) | its content                             |
+| 3   | Ahead / Behind          |                     | its content                             |
+| 4   | Around us · Standings   |                     | 3 parts of what is left, at least 8 rem |
+| 5   | Events                  |                     | 2 parts of what is left, at least 8 rem |
 
 - Explicit rows keep the sizes right when a plate is absent: Ahead / Behind is hidden until we have a class position, and its row is then empty and takes no height.
 - The Pit plan is as tall as rows 2–5 and scrolls inside itself when its content is taller.
@@ -79,16 +79,15 @@ One commit per step, each green:
 
 Headless Chrome against the stand-in API, 40 cars with drifting gaps. Heights are each list's visible scroll area in px; Standings rows are about 28 px under a 25 px heading row.
 
-| Window | Page scrolls | Around us | Standings | Events | Pit plan |
-| --- | --- | --- | --- | --- | --- |
-| 1024×768 | no | 135 | 122 (~3½ rows) | 68 | fits (1 px over) |
-| 1280×800 | no | 167 | 154 | 68 | fits |
-| 1440×900 | no | 267 | 254 (~8 rows) | 100 | fits |
-| 1920×1080 | no | 387 (all) | 374 | 160 | fits |
-| 1280×560 | yes, the fallback | 75 | 62 | 68 | scrolls |
-| 800 and 375 wide | yes, as before (stacked) | | | | |
+| Window           | Page scrolls             | Around us | Standings      | Events | Pit plan         |
+| ---------------- | ------------------------ | --------- | -------------- | ------ | ---------------- |
+| 1024×768         | no                       | 135       | 122 (~3½ rows) | 68     | fits (1 px over) |
+| 1280×800         | no                       | 167       | 154            | 68     | fits             |
+| 1440×900         | no                       | 267       | 254 (~8 rows)  | 100    | fits             |
+| 1920×1080        | no                       | 387 (all) | 374            | 160    | fits             |
+| 1280×560         | yes, the fallback        | 75        | 62             | 68     | scrolls          |
+| 800 and 375 wide | yes, as before (stacked) |           |                |        |                  |
 
 - Standings' headings stay pinned while its rows scroll.
 - With our car at P20 in class (P30 overall), Standings opens with our row centred, re-centres on Class/All, and a user's scroll position survives pushes; the page never scrolls. With a cold browser cache, 6 of 6 loads showed our row (3 of 4 did not before the fonts fix).
 - With Ahead / Behind hidden (our car unclassified) its row is empty and the lists take the room (1024×768: Standings 209 px); no page scroll.
-

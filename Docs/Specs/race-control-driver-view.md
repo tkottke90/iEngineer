@@ -29,11 +29,11 @@ Later specs: the Spotter view; a Camera drawer for switching the game camera fro
 
 A third channel beside `dashboard` and `explorer`, built the same way as `dashboard`.
 
-| Event | Direction | Behaviour |
-| --- | --- | --- |
-| `race:subscribe` | client → server | Calls `await req.user()`. Without a user, replies `{ type: 'system:error:unauthorized', message: 'Sign in to see the race' }` and does not subscribe. Otherwise subscribes the socket to `race` and replies `race:subscribe:reply` with `{ details: race.getSnapshot() }`, so the client needs no separate first load. |
-| `race:unsubscribe` | client → server | Leaves the channel. |
-| `race:update` | server → client | `{ type: 'race:update', details: <RaceState> }`, to subscribers only. |
+| Event              | Direction       | Behaviour                                                                                                                                                                                                                                                                                                              |
+| ------------------ | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `race:subscribe`   | client → server | Calls `await req.user()`. Without a user, replies `{ type: 'system:error:unauthorized', message: 'Sign in to see the race' }` and does not subscribe. Otherwise subscribes the socket to `race` and replies `race:subscribe:reply` with `{ details: race.getSnapshot() }`, so the client needs no separate first load. |
+| `race:unsubscribe` | client → server | Leaves the channel.                                                                                                                                                                                                                                                                                                    |
+| `race:update`      | server → client | `{ type: 'race:update', details: <RaceState> }`, to subscribers only.                                                                                                                                                                                                                                                  |
 
 - `src/events/race.ts` holds the router; `src/events/index.ts` mounts it under `race`.
 - `src/race.ts` holds `setupRace(app)`: a change notifier (`createChangeNotifier`) on `app.pipeline.onChange` that publishes `race:update`. Live and session telemetry coalesce to one push per 200 ms, boundary changes push at once, and a 1 s heartbeat pushes when nothing else has. It returns early when `app.channels.subscriberCount('race')` is 0.
@@ -69,10 +69,10 @@ One shared connection, `SocketClient`.
 
 ### Feeds in `services/race-control.service.ts`
 
-| Hook | Socket channel | Fallback poll |
-| --- | --- | --- |
-| `useDashboard()` (existing) | `dashboard` | `GET /api/v1/dashboard`, 1 s |
-| `useRaceState()` (new) | `race` | `GET /api/v1/race-state`, 1 s |
+| Hook                        | Socket channel | Fallback poll                 |
+| --------------------------- | -------------- | ----------------------------- |
+| `useDashboard()` (existing) | `dashboard`    | `GET /api/v1/dashboard`, 1 s  |
+| `useRaceState()` (new)      | `race`         | `GET /api/v1/race-state`, 1 s |
 
 - Each feed listens to its channel while anything uses it. While the socket is not `open`, the existing poller runs; when the socket opens, the poll stops.
 - Both channels send at least once a second (heartbeat). If a feed hears nothing for 3 s while the socket reports `open`, its state goes to `error`, so a silent socket cannot look live.
@@ -112,12 +112,12 @@ Layout: four large readouts (the hero row), then a detail row. Below `md` the he
 
 ### Hero row
 
-| Readout | Large value | Small line |
-| --- | --- | --- |
-| Position | `P3`, `hero.position` | `Class P2`, `hero.classPosition` |
-| Delta | `−0.31`, `hero.lapDeltaToBest` with sign: lime when below −0.05, red when above +0.05, plain between | `Lap 21` (`hero.lapCompleted + 1`) |
-| Fuel | `42.1`, `strategy.fuel.level` | `L · 2.31/lap`, `strategy.fuel.perLapAverage` |
-| Pit in | whole laps of `strategy.fuel.lapsOfFuel` | `laps`. Shows **FINISH** in lime when `strategy.pit.recommendation.canFinishWithoutStop`; red at 2 laps or fewer |
+| Readout  | Large value                                                                                          | Small line                                                                                                       |
+| -------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Position | `P3`, `hero.position`                                                                                | `Class P2`, `hero.classPosition`                                                                                 |
+| Delta    | `−0.31`, `hero.lapDeltaToBest` with sign: lime when below −0.05, red when above +0.05, plain between | `Lap 21` (`hero.lapCompleted + 1`)                                                                               |
+| Fuel     | `42.1`, `strategy.fuel.level`                                                                        | `L · 2.31/lap`, `strategy.fuel.perLapAverage`                                                                    |
+| Pit in   | whole laps of `strategy.fuel.lapsOfFuel`                                                             | `laps`. Shows **FINISH** in lime when `strategy.pit.recommendation.canFinishWithoutStop`; red at 2 laps or fewer |
 
 The large values use a new `.ht-readout` class (lime, 700, about 4rem on a tablet, scaling down on phones): `theme-counter` has a fixed size.
 

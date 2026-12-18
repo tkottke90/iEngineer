@@ -1,6 +1,12 @@
 import { expect } from 'chai';
 import { TestTypes } from '../test/helpers/test-types.js';
-import { adminGroupOf, appUrlOf, desktopAuthOf, loginFailedUrl, postLogoutUrlFor } from './config.js';
+import {
+  adminGroupOf,
+  appUrlOf,
+  desktopAuthOf,
+  loginFailedUrl,
+  postLogoutUrlFor,
+} from './config.js';
 import { ApiConfig, AuthConfigSchema } from './types/config.js';
 
 const CALLBACK = 'http://localhost:3000/api/v1/auth/code';
@@ -17,13 +23,17 @@ function configWith(auth: Record<string, unknown> = {}, api: Record<string, unkn
 
 describe('appUrlOf', () => {
   it(`should be auth.redirectUrl when it is set ${TestTypes.UNIT}`, () => {
-    expect(appUrlOf(configWith({ redirectUrl: 'http://localhost:5173' }, { publicUrl: 'https://x.example' }))).to.equal(
-      'http://localhost:5173',
-    );
+    expect(
+      appUrlOf(
+        configWith({ redirectUrl: 'http://localhost:5173' }, { publicUrl: 'https://x.example' }),
+      ),
+    ).to.equal('http://localhost:5173');
   });
 
   it(`should be api.publicUrl without a redirect URL ${TestTypes.UNIT}`, () => {
-    expect(appUrlOf(configWith({}, { publicUrl: 'https://x.example' }))).to.equal('https://x.example');
+    expect(appUrlOf(configWith({}, { publicUrl: 'https://x.example' }))).to.equal(
+      'https://x.example',
+    );
   });
 
   it(`should be null with neither ${TestTypes.UNIT}`, () => {
@@ -51,7 +61,9 @@ describe('loginFailedUrl', () => {
 
 describe('postLogoutUrlFor', () => {
   it(`should be the app URL ${TestTypes.UNIT}`, () => {
-    expect(postLogoutUrlFor(configWith({ redirectUrl: 'http://localhost:5173' }))).to.equal('http://localhost:5173');
+    expect(postLogoutUrlFor(configWith({ redirectUrl: 'http://localhost:5173' }))).to.equal(
+      'http://localhost:5173',
+    );
   });
 
   it(`should be the root of the callback's host without an app URL ${TestTypes.UNIT}`, () => {
@@ -61,7 +73,10 @@ describe('postLogoutUrlFor', () => {
 
 describe('desktopAuthOf', () => {
   it(`should be the desktop provider when configured ${TestTypes.UNIT}`, () => {
-    const desktop = { issuer: 'https://auth.example/application/o/iengineer-desktop/', clientId: 'desk' };
+    const desktop = {
+      issuer: 'https://auth.example/application/o/iengineer-desktop/',
+      clientId: 'desk',
+    };
     expect(desktopAuthOf(configWith({ desktop }))).to.deep.equal(desktop);
   });
 
@@ -72,7 +87,9 @@ describe('desktopAuthOf', () => {
 
 describe('adminGroupOf', () => {
   it(`should be the configured admin group ${TestTypes.UNIT}`, () => {
-    expect(adminGroupOf(configWith({ adminGroup: 'iengineer-admins' }))).to.equal('iengineer-admins');
+    expect(adminGroupOf(configWith({ adminGroup: 'iengineer-admins' }))).to.equal(
+      'iengineer-admins',
+    );
   });
 
   it(`should be null when no admin group is set ${TestTypes.UNIT}`, () => {

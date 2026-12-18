@@ -1,7 +1,13 @@
 import { Router, type Request, type RequestHandler } from 'express';
 import { MetricError, type MetricTarget } from '../types/metrics.js';
 import type { MetricInput } from '../entities/metrics/store.js';
-import { callerCar, carList, requireSession, viewerOf, type Viewer } from '../entities/session-access.js';
+import {
+  callerCar,
+  carList,
+  requireSession,
+  viewerOf,
+  type Viewer,
+} from '../entities/session-access.js';
 
 /** Sessions listed when `?limit=` is absent or not a number, as in the hub. */
 const DEFAULT_SESSION_LIMIT = 30;
@@ -27,7 +33,7 @@ function body(req: Request): MetricInput {
     name: o.name,
     description: o.description,
     definition: o.definition,
-    slug: o.slug
+    slug: o.slug,
   };
 }
 
@@ -49,25 +55,29 @@ export function createMetricsRouter({ requireUser }: MetricsRouterDeps): Router 
     const user = req.user as Viewer;
     res.json({
       live: await liveFor(req, user),
-      sessions: await req.app.metrics.sessions(limit, viewerOf(user, req.app.config))
+      sessions: await req.app.metrics.sessions(limit, viewerOf(user, req.app.config)),
     });
   });
 
   // `yourCar`: the caller's car there, for "Your car" on the Metrics and Field pages (Docs/Specs/metric-field-values.md §3).
   router.get('/sessions/:key/targets', async (req, res) => {
     await requireSession(req, req.params.key);
-    const [targets, yourCar] = await Promise.all([req.app.metrics.targets(req.params.key), callerCar(req, req.params.key)]);
+    const [targets, yourCar] = await Promise.all([
+      req.app.metrics.targets(req.params.key),
+      callerCar(req, req.params.key),
+    ]);
     res.json({ ...targets, yourCar });
   });
 
   router.get('/sessions/:key/cars/:carIdx/drivers', async (req, res) => {
     await requireSession(req, req.params.key);
     const carIdx = Number(req.params.carIdx);
-    if (!Number.isInteger(carIdx) || carIdx < 0) throw new MetricError('invalid', 'car must be an integer');
+    if (!Number.isInteger(carIdx) || carIdx < 0)
+      throw new MetricError('invalid', 'car must be an integer');
     res.json({
       sessionKey: req.params.key,
       carIdx,
-      drivers: await req.app.metrics.drivingTime(req.params.key, carIdx)
+      drivers: await req.app.metrics.drivingTime(req.params.key, carIdx),
     });
   });
 
@@ -111,7 +121,7 @@ export function createMetricsRouter({ requireUser }: MetricsRouterDeps): Router 
       metricId: metric.id,
       sessionKey,
       target,
-      ...(await req.app.metrics.evaluate(metric, sessionKey, target, carList(access.cars)))
+      ...(await req.app.metrics.evaluate(metric, sessionKey, target, carList(access.cars))),
     });
   });
 

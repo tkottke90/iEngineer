@@ -15,7 +15,7 @@ import {
   type EditorData,
   type EditorFile,
   type PreviewResult,
-  type StyleEditorData
+  type StyleEditorData,
 } from '../entities/overlays/editor-api.js';
 import { servedFromPreview, type PreviewInput } from '../entities/overlays/previews.js';
 import { isRenderError, type RenderErrorInfo } from '../entities/overlays/render.js';
@@ -42,7 +42,7 @@ const CreateOverlayBody = z.object({
   slug: z.string(),
   name: z.string(),
   width: nullableInt.optional(),
-  height: nullableInt.optional()
+  height: nullableInt.optional(),
 });
 const SettingsBody = z.object({
   slug: z.string().optional(),
@@ -51,7 +51,7 @@ const SettingsBody = z.object({
   height: nullableInt.optional(),
   pollMs: z.number().int().optional(),
   live: z.boolean().optional(),
-  stylePath: z.string().nullable().optional()
+  stylePath: z.string().nullable().optional(),
 });
 const CreateStyleBody = z.object({ slug: z.string(), name: z.string() });
 const StylePatchBody = z.object({ slug: z.string().optional(), name: z.string().optional() });
@@ -61,10 +61,13 @@ const SaveBody = z.object({
   /** Last etag the editor saw; null for a new file. */
   expectedEtag: z.string().nullable(),
   /** Overwrite even if the file changed elsewhere (after the user confirms). */
-  force: z.boolean().optional()
+  force: z.boolean().optional(),
 });
 const RenameBody = z.object({ to: z.string() });
-const ViewersBody = z.object({ userIds: z.array(z.number().int()), groups: z.array(z.string().min(1)) });
+const ViewersBody = z.object({
+  userIds: z.array(z.number().int()),
+  groups: z.array(z.string().min(1)),
+});
 const Buffers = z.record(z.string(), z.string());
 const PreviewBody = z.object({ buffers: Buffers, previewId: z.string().optional() });
 const StylePreviewBody = PreviewBody.extend({ overlay: z.string() });
@@ -83,8 +86,15 @@ const storeOf = (req: Request): OverlayStore => req.app.overlays.requireStore();
 type Kind = 'overlay' | 'style';
 
 // requireUser runs first, so a request without a user only reaches here in a misconfigured router; it sees nothing.
-const callerOf = (req: Request): Caller => ({ id: req.user?.id ?? Number.NaN, groups: req.user?.groups ?? [] });
-const ownerOf = (req: Request) => ({ id: req.user!.id, displayName: req.user!.displayName, publicId: req.user!.publicId });
+const callerOf = (req: Request): Caller => ({
+  id: req.user?.id ?? Number.NaN,
+  groups: req.user?.groups ?? [],
+});
+const ownerOf = (req: Request) => ({
+  id: req.user!.id,
+  displayName: req.user!.displayName,
+  publicId: req.user!.publicId,
+});
 const grantsFor = (store: OverlayStore, kind: Kind, path: string): Grants =>
   kind === 'overlay' ? store.grantsOf(path) : store.styleGrantsOf(path);
 
@@ -121,7 +131,13 @@ function checkViewers(req: Request, grants: Grants, body: z.output<typeof Viewer
 interface FileOps {
   list(store: OverlayStore, item: string): EditorFile[];
   /** `expectedEtag`: null = must not exist yet, undefined = no guard (uploads, `force`). */
-  save(store: OverlayStore, item: string, path: string, content: Buffer, expectedEtag?: string | null): Promise<OverlayFile>;
+  save(
+    store: OverlayStore,
+    item: string,
+    path: string,
+    content: Buffer,
+    expectedEtag?: string | null,
+  ): Promise<OverlayFile>;
   rename(store: OverlayStore, item: string, from: string, to: string): Promise<void>;
   remove(store: OverlayStore, item: string, path: string): Promise<void>;
   /** A saved file, for the editor's own views (images, fonts). */
@@ -150,7 +166,13 @@ function fileRoutes(router: Router, kind: Kind, ops: FileOps, upload: RequestHan
     const body = parseBody(SaveBody, req);
     const item = itemPath(req);
     const path = pathFrom(req.params.path);
-    await ops.save(store, item, path, Buffer.from(body.content), body.force ? undefined : body.expectedEtag);
+    await ops.save(
+      store,
+      item,
+      path,
+      Buffer.from(body.content),
+      body.force ? undefined : body.expectedEtag,
+    );
     res.json(ops.list(store, item).find((f) => f.path === path));
   });
 
@@ -172,7 +194,11 @@ function fileRoutes(router: Router, kind: Kind, ops: FileOps, upload: RequestHan
  * Put a preview session and render it once with sample data, so the editor can point at a template error. A template
  * error is still a 200: the editor shows it inline.
  */
-async function preview(req: Request, input: PreviewInput, previewId?: string): Promise<PreviewResult> {
+async function preview(
+  req: Request,
+  input: PreviewInput,
+  previewId?: string,
+): Promise<PreviewResult> {
   const store = storeOf(req);
   const bundle = store.require(input.path);
   const style = input.style ? store.requireStyle(input.style.path) : undefined;
@@ -182,7 +208,7 @@ async function preview(req: Request, input: PreviewInput, previewId?: string): P
   try {
     await req.app.overlays.renderer.render(
       servedFromPreview(session, bundle, style).source,
-      sampleContext(0, Date.now(), await req.app.overlays.metricsList(bundle.grants.ownerId))
+      sampleContext(0, Date.now(), await req.app.overlays.metricsList(bundle.grants.ownerId)),
     );
   } catch (err) {
     if (!isRenderError(err)) throw err;
@@ -218,11 +244,12 @@ export function createOverlayEditorRouter({ requireUser, upload }: EditorRouterD
     if (typeof req.query.overlay === 'string') {
       const path = req.query.overlay;
       const store = storeOf(req);
-      if (!store.get(path) || !accessOf(callerOf(req), store.grantsOf(path))) throw notFound('overlay', path);
+      if (!store.get(path) || !accessOf(callerOf(req), store.grantsOf(path)))
+        throw notFound('overlay', path);
       ownerId = store.grantsOf(path).ownerId;
     }
     await serveData(req, res, await req.app.overlays.liveFeed(userId, ownerId), () =>
-      req.app.overlays.metricsList(ownerId)
+      req.app.overlays.metricsList(ownerId),
     );
   });
 
@@ -234,7 +261,7 @@ export function createOverlayEditorRouter({ requireUser, upload }: EditorRouterD
       name: body.name,
       width: body.width ?? null,
       height: body.height ?? null,
-      owner: ownerOf(req)
+      owner: ownerOf(req),
     });
     res.status(201).json(owned(store, meta.path, req));
   });
@@ -246,7 +273,7 @@ export function createOverlayEditorRouter({ requireUser, upload }: EditorRouterD
     const data: EditorData = {
       meta,
       files: editorFiles(store, path),
-      styles: styleOptions(store, callerOf(req), meta.stylePath)
+      styles: styleOptions(store, callerOf(req), meta.stylePath),
     };
     res.json(data);
   });
@@ -255,7 +282,8 @@ export function createOverlayEditorRouter({ requireUser, upload }: EditorRouterD
   // read besides the built-ins. Viewers see them too, read-only, as they see the overlay.
   router.get('/:owner/:slug/metrics', can('overlay', 'viewer'), async (req, res) => {
     const ownerId = storeOf(req).grantsOf(itemPath(req)).ownerId;
-    const rows = ownerId === null ? [] : (await req.app.metrics.list(ownerId)).filter((m) => m.owned);
+    const rows =
+      ownerId === null ? [] : (await req.app.metrics.list(ownerId)).filter((m) => m.owned);
     res.json({
       metrics: rows.map((m) => ({
         name: m.name,
@@ -320,12 +348,13 @@ export function createOverlayEditorRouter({ requireUser, upload }: EditorRouterD
     'overlay',
     {
       list: editorFiles,
-      save: (store, item, path, content, expectedEtag) => store.saveFile(item, path, content, expectedEtag),
+      save: (store, item, path, content, expectedEtag) =>
+        store.saveFile(item, path, content, expectedEtag),
       rename: (store, item, from, to) => store.renameFile(item, from, to),
       remove: (store, item, path) => store.deleteFile(item, path),
-      file: (store, item, path) => store.require(item).files.get(path)
+      file: (store, item, path) => store.require(item).files.get(path),
     },
-    upload
+    upload,
   );
 
   router.post('/:owner/:slug/preview', can('overlay', 'viewer'), async (req, res) => {
@@ -361,7 +390,7 @@ export function createStyleEditorRouter({ requireUser, upload }: EditorRouterDep
     const data: StyleEditorData = {
       meta: owned(store, path, req),
       files: styleFiles(store, path),
-      overlays: previewTargets(store, path, callerOf(req))
+      overlays: previewTargets(store, path, callerOf(req)),
     };
     res.json(data);
   });
@@ -400,24 +429,26 @@ export function createStyleEditorRouter({ requireUser, upload }: EditorRouterDep
     'style',
     {
       list: styleFiles,
-      save: (store, item, path, content, expectedEtag) => store.saveStyleFile(item, path, content, expectedEtag),
+      save: (store, item, path, content, expectedEtag) =>
+        store.saveStyleFile(item, path, content, expectedEtag),
       rename: (store, item, from, to) => store.renameStyleFile(item, from, to),
       remove: (store, item, path) => store.deleteStyleFile(item, path),
-      file: (store, item, path) => store.requireStyle(item).files.get(path)
+      file: (store, item, path) => store.requireStyle(item).files.get(path),
     },
-    upload
+    upload,
   );
 
   // The style's unsaved buffers on an overlay, in place of that overlay's own style.
   router.post('/:owner/:slug/preview', can('style', 'viewer'), async (req, res) => {
     const body = parseBody(StylePreviewBody, req);
-    if (!canSeeOverlay(storeOf(req), body.overlay, callerOf(req))) throw notFound('overlay', body.overlay);
+    if (!canSeeOverlay(storeOf(req), body.overlay, callerOf(req)))
+      throw notFound('overlay', body.overlay);
     res.json(
       await preview(
         req,
         { path: body.overlay, buffers: {}, style: { path: itemPath(req), buffers: body.buffers } },
-        body.previewId
-      )
+        body.previewId,
+      ),
     );
   });
 

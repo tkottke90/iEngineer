@@ -3,10 +3,12 @@
 **Status:** Implemented 2026-12-17 on `feat/live-views` (results and deviations at the end).
 **Scope:** `apps/server` (live viewers, rooms, per-view payloads, camera scoping), `apps/frontend` (socket service, race control).
 **Builds on:**
+
 - `Docs/Specs/session-bindings.md`: bindings, `SessionMembership`, `LiveGate`;
 - `Docs/Notes/data-explorer.notes.md`: User-Session Binding, item 9 (rooms per session).
 
 **Part of:** User-Session Binding, sub-project 2 of 4. The others:
+
 - 1, bindings (done);
 - 3, concurrent sessions;
 - 4, overlays that follow their owner's session.
@@ -16,6 +18,7 @@
 Race control shows one car: the live player car, from the one client the server accepts. So it is open only to admins and to members bound to that car. Any other member of the session, such as a rival in the same race, sees "No live session". A refused feed polls every 10 s to find out when that changes.
 
 This design gives every viewer their own **view**: the live session and their own car.
+
 - **The server owns the view.** It puts each socket in rooms named after it, and moves the socket when the user's binding changes, so the browser never polls or resubscribes by hand.
 - **Camera control follows the view.** A user commands only the clients in their own car.
 
@@ -39,16 +42,17 @@ This design gives every viewer their own **view**: the live session and their ow
 
 A viewer's scope is `{ sessionKey, carIdx }`, or null:
 
-| Viewer | Scope |
-| --- | --- |
-| Admin | the live session, with the picked car; the player car until they pick |
-| Member, car known | the live session and their car (from the members hash) |
-| Member, car unknown (stored as `-1`) | the live session, no car (`field`) |
-| Anyone else, or no live session | null |
+| Viewer                               | Scope                                                                 |
+| ------------------------------------ | --------------------------------------------------------------------- |
+| Admin                                | the live session, with the picked car; the player car until they pick |
+| Member, car known                    | the live session and their car (from the members hash)                |
+| Member, car unknown (stored as `-1`) | the live session, no car (`field`)                                    |
+| Anyone else, or no live session      | null                                                                  |
 
 ### `LiveViewers` (`src/entities/live-viewers.ts`)
 
 It replaces `LiveGate` and keeps its fail-closed rule. It tracks each signed-in socket subscribed to a live feed (`dashboard`, `race`, `events`, `explorer`), with:
+
 - its user;
 - its feeds;
 - its scope;
@@ -80,12 +84,12 @@ A **view** is a session plus a car (`<carIdx>`) or no car (`field`).
 
 ### Rooms
 
-| Room | Carries |
-| --- | --- |
-| `dashboard:<sessionKey>:<view>` | `DashboardDTO` for the view |
-| `race:<sessionKey>:<view>` | `RaceState` for the view |
-| `events:<sessionKey>:<view>` | race events for the view |
-| `explore:<sessionKey>` | `explore:changed` (`contracts/explore-api.md`, Live results; it replaced `explorer:<sessionKey>`, `Docs/Specs/live-session-charts.md`); the results it points to are access-checked |
+| Room                            | Carries                                                                                                                                                                             |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dashboard:<sessionKey>:<view>` | `DashboardDTO` for the view                                                                                                                                                         |
+| `race:<sessionKey>:<view>`      | `RaceState` for the view                                                                                                                                                            |
+| `events:<sessionKey>:<view>`    | race events for the view                                                                                                                                                            |
+| `explore:<sessionKey>`          | `explore:changed` (`contracts/explore-api.md`, Live results; it replaced `explorer:<sessionKey>`, `Docs/Specs/live-session-charts.md`); the results it points to are access-checked |
 
 `race` and `events` are per view, not per session: `race.hero` holds the player car's fuel and inputs, and `hero:*` events are about the player car.
 
@@ -93,16 +97,17 @@ A **view** is a session plus a car (`<carIdx>`) or no car (`field`).
 
 A pure function over in-memory state (`src/utils/live-view.utils.ts`):
 
-| | Player car | Another car | `field` |
-| --- | --- | --- | --- |
-| `race.hero` | as today | that car's `CarState`, with every car-data field null | null |
-| `race.field`, `session`, `signals` | as today | as today | as today |
-| `dashboard.telemetry` | as today | position and class position from the field; the rest null | null |
-| `dashboard.strategy` | as today | null | null |
-| `dashboard.camera`, `connection.clients` | the car's clients | the car's clients | none |
-| events | all | all but `hero:*` | all but `hero:*` |
+|                                          | Player car        | Another car                                               | `field`          |
+| ---------------------------------------- | ----------------- | --------------------------------------------------------- | ---------------- |
+| `race.hero`                              | as today          | that car's `CarState`, with every car-data field null     | null             |
+| `race.field`, `session`, `signals`       | as today          | as today                                                  | as today         |
+| `dashboard.telemetry`                    | as today          | position and class position from the field; the rest null | null             |
+| `dashboard.strategy`                     | as today          | null                                                      | null             |
+| `dashboard.camera`, `connection.clients` | the car's clients | the car's clients                                         | none             |
+| events                                   | all               | all but `hero:*`                                          | all but `hero:*` |
 
 The car-data fields of `HeroState` are:
+
 - fuel level and use;
 - brake and throttle;
 - lateral and longitudinal acceleration;
@@ -121,6 +126,7 @@ The car-data fields of `HeroState` are:
 ### REST live reads
 
 These ask `LiveViewers.scopeOf`. With no scope they answer 404, as today.
+
 - `/dashboard`, `/race-state` and `/events/recent` answer the caller's view.
 - `/strategy`, `/fuel-model` and `/tire-model` are the player car's data, so they answer only for a view of the player car.
 
@@ -204,6 +210,7 @@ The camera panel needs no change: it renders the clients and the last command it
 ### End to end
 
 The stub provider, the real server and a throwaway Redis, with the simulator streaming as Jane's registered client:
+
 1. John links the iRacing ID of a rival car in the simulated field (`--player-id` + 100). His race control shows that car without telemetry, and he never polls.
 2. Jane sees her car with full telemetry.
 3. The admin's picker switches cars.
@@ -241,6 +248,7 @@ Branch `feat/live-views`, one green commit per step:
 ### End to end
 
 The real server (`src/server.ts`) ran with:
+
 - a temporary config;
 - a disposable database, migrated by the migration gate and then dropped;
 - a throwaway Redis;
@@ -249,16 +257,16 @@ The real server (`src/server.ts`) ran with:
 
 Vite dev was proxied to it, and headless Chrome used one browser context per user. The simulator streamed sub-session 501 as Jane's registered client, with `scripts/fake-camera-client.mjs` as the same client's camera side.
 
-| Step | Result |
-| --- | --- |
-| Jane's race control | full telemetry for car #7 (fuel, inputs, stint); no picker |
-| John, bound to nothing | parked: "No live session for you", tag "No session" |
+| Step                                                                | Result                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Jane's race control                                                 | full telemetry for car #7 (fuel, inputs, stint); no picker                                                                                                                                                                   |
+| John, bound to nothing                                              | parked: "No live session for you", tag "No session"                                                                                                                                                                          |
 | John accepts iRacing account 1100 (Rival 1, car #11) in another tab | his open race control moved to car #11 within 2.5 s, with no reload or poll. "No telemetry from this car" in place of fuel, inputs and the stint bar, and the tag `Car #11`. `/race-state` answered 200 and `/strategy` 404. |
-| The admin | picker listing the field, `#7 Sim Driver · full telemetry` selected. Picking car 1 showed it without telemetry; picking car 0 restored it. |
-| John's `camera:set` to Jane's client | `invalid` with "Not a client in your car"; nothing published; his panel listed no clients |
-| Jane's `camera:set` to her client | `applied`; her panel listed it |
-| The session changes (sim 501 stopped, sim 502 started) | Jane's tags, sampled every 100 ms for 12 s, never read "No session", and her dashboard reached `502:0`. John followed to the new session with car #11. |
-| John unlinks | his race control parked at once |
+| The admin                                                           | picker listing the field, `#7 Sim Driver · full telemetry` selected. Picking car 1 showed it without telemetry; picking car 0 restored it.                                                                                   |
+| John's `camera:set` to Jane's client                                | `invalid` with "Not a client in your car"; nothing published; his panel listed no clients                                                                                                                                    |
+| Jane's `camera:set` to her client                                   | `applied`; her panel listed it                                                                                                                                                                                               |
+| The session changes (sim 501 stopped, sim 502 started)              | Jane's tags, sampled every 100 ms for 12 s, never read "No session", and her dashboard reached `502:0`. John followed to the new session with car #11.                                                                       |
+| John unlinks                                                        | his race control parked at once                                                                                                                                                                                              |
 
 There were no page errors.
 
@@ -295,4 +303,3 @@ There were no page errors.
   - Another car's dashboard view also keeps its lap progress and pit road.
 - **The header's "Client" status is per car.** `connection.clients` lists the viewed car's clients, so a viewer of a car with no client of its own sees "Client" off (4/5).
 - **The explorer feed is parked too.** `explorer:subscribe` was open to any signed-in user; it now parks a user with no view, like the other feeds.
-

@@ -94,7 +94,9 @@ describe('metrics evaluation', () => {
     });
 
     it(`should turn a statement timeout into a timeout MetricError ${TestTypes.EXTERNAL}`, async () => {
-      query.rejects(Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' }));
+      query.rejects(
+        Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' }),
+      );
 
       const err = await evaluate(pool, '77:0', VALUE).catch((e: unknown) => e);
 
@@ -175,7 +177,9 @@ describe('metrics evaluation', () => {
         ],
       });
 
-      expect((await evaluateSeries(pool, '77:0', SERIES)).points).to.deep.equal([{ x: 2, y: 90.4 }]);
+      expect((await evaluateSeries(pool, '77:0', SERIES)).points).to.deep.equal([
+        { x: 2, y: 90.4 },
+      ]);
     });
 
     it(`should carry the driver of a stint point ${TestTypes.EXTERNAL}`, async () => {

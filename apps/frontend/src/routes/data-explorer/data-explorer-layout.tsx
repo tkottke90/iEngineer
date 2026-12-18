@@ -25,7 +25,12 @@ export function DataExplorerLayout({ page, title, actions, children }: DataExplo
     <div class="flex w-full flex-wrap items-center gap-x-4 gap-y-2">
       <nav aria-label="Data Explorer" class="flex gap-2">
         {PAGES.map((p) => (
-          <a key={p.page} href={p.path} class="ht-navkey" aria-current={p.page === page ? 'page' : undefined}>
+          <a
+            key={p.page}
+            href={p.path}
+            class="ht-navkey"
+            aria-current={p.page === page ? 'page' : undefined}
+          >
             {p.label}
           </a>
         ))}

@@ -112,8 +112,10 @@ export class GapModelEngine {
 
       const lapTime = referenceLapTime(trail);
       const closingRate = closingRateOf(pair.samples, lapTime);
-      const lapsToContact = closingRate !== null && closingRate > 0 ? gapSeconds / closingRate : null;
-      const lapped = trail.gapToLeader < 0 || (lapTime !== null && gapSeconds > LAPPED_FRACTION * lapTime);
+      const lapsToContact =
+        closingRate !== null && closingRate > 0 ? gapSeconds / closingRate : null;
+      const lapped =
+        trail.gapToLeader < 0 || (lapTime !== null && gapSeconds > LAPPED_FRACTION * lapTime);
 
       if (gapSeconds > RESOLVE_GAP) pair.aboveResolveSince ??= nowMs;
       else pair.aboveResolveSince = null;

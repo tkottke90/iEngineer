@@ -2,10 +2,12 @@
 
 **Status:** Implemented 2026-12-18 (see Results).
 **Scope:**
+
 - `apps/frontend`: a drawer on the Spotter view with pinned tabs of live Data Explorer charts for the car Race Control follows.
 - `apps/server` and `packages/types`: one query field, `relativeTo`, so relative car picks work around a given car.
 
 **Builds on:**
+
 - `Docs/Notes/data-explorer.notes.md`, "Race Control - Insights Drawer" (priority 8);
 - `Docs/Specs/live-session-charts.md` and `contracts/explore-api.md`: the live queries, car picks, the "Live race" presets and live results;
 - `Docs/Specs/race-control-camera-drawer.md`: the drawer pattern;
@@ -41,6 +43,7 @@ A spotter watching the Spotter view gets the trends behind it without changing t
 **The query.** `ExploreQuery` gains `relativeTo?: number`, a car index from 0 to 999. Relative picks (`player`, `ahead`, `behind`, `classLeader`) are worked out around that car instead of the caller's; `leader` is the same either way.
 
 **Refusals** (`invalid`, path `relativeTo`):
+
 - the query covers more than one session (car 23 is not the same car in another race);
 - `filter.cars` has no relative pick (it would change nothing);
 - a value that is not a whole number from 0 to 999.
@@ -48,6 +51,7 @@ A spotter watching the Spotter view gets the trends behind it without changing t
 **Where.** In `handlers/explore.ts` `picksOf`, the car is `query.relativeTo ?? callerCar(req, key)`; `resolvePicks` already takes it as an argument. Without `relativeTo` nothing changes.
 
 **Unchanged:**
+
 - **Car data** stays limited to the caller's cars: following a rival gives their positions and gaps, and their fuel is no data with `carDataLimited`.
 - **The cache** keys on the whole query, so spotters following different cars get different results and those following the same car share one.
 - **A car not in the standings** leaves `ahead` and `behind` unresolved (`none`).
@@ -59,6 +63,7 @@ A spotter watching the Spotter view gets the trends behind it without changing t
 ## 2. The drawer
 
 **Opening.**
+
 - An **Insights** button sits beside **Camera** in the Spotter view's sub-header (`aria-expanded`, `aria-controls="insights-drawer"`). Opening one closes the other.
 - The drawer is the Camera drawer's pattern: a non-modal `<dialog>` on the right, 90% wide on a phone and 50% from `md`, so the Spotter view beside it stays live.
 - Focus moves to ✕ on opening. Escape or ✕ closes it and returns focus to the button. Leaving the Spotter view, by hand or by Auto, closes it.
@@ -66,6 +71,7 @@ A spotter watching the Spotter view gets the trends behind it without changing t
 **Header:** "Insights" and "Following #7 Sim Racing Team", the followed car's number and team from the race state.
 
 **Tabs.**
+
 - The five "Live race" presets are pinned by default. Tabs carry short labels the drawer defines (Gap ahead, Battle, Stints, Fading, Driver pace); the open tab's title is the example's full name from `EXAMPLE_GROUPS`.
 - A tab is `preset:<example name>` or `metric:<id>`.
 - The **+** button opens a checkbox menu in two groups:
@@ -75,12 +81,14 @@ A spotter watching the Spotter view gets the trends behind it without changing t
   Ticking pins a tab at the end, unticking unpins it, and the last tab cannot be unpinned. The row of tabs scrolls sideways at phone width.
 
 **The open tab.**
+
 - Its title (the example's or the metric's name) and the live pill ("● Live · updated 20:14:03", "Couldn't refresh · last updated …").
 - The result, through the explorer's `ResultView`: a series as lines (`LinesView`, with markers, references and flags as the explorer draws them), a value as one large number (`StatView`), and the footer notes (unresolved picks, car data limited).
 - In the drawer the `player` pick reads **"Followed car"** (`LinesView` gains an optional `pickLabels`).
 - **Open in Data Explorer ↗** links to `/data-explorer?q=<the same query>`.
 
 **States.**
+
 - **No live session** (no `socket.scope`): "No live session"; nothing runs.
 - **A run that fails:** the error in the drawer (`exploreError`); the tabs still work.
 - **A refresh that fails:** the last result stays, and the pill says so.
@@ -88,6 +96,7 @@ A spotter watching the Spotter view gets the trends behind it without changing t
 ## 3. The parts and how data moves
 
 **`models/insights.model.ts` (`InsightsModel`).**
+
 - **Pinned tabs and the open tab:** read from `localStorage` (`iengineer.race-control.insights`, `{ pinned: string[], open: string }`) defensively. Unknown ids are dropped, an empty list falls back to the five presets, and unavailable storage means the defaults with nothing kept. Written back on every change.
 - **The user's own metrics:** `metricsApi.list()` filtered to `owned`, loaded once when the drawer first opens. A pinned metric no longer listed is dropped; if it was the open tab, the first tab opens. If the list fails to load, the menu offers the presets only, says "Couldn't load your metrics", and pinned metric tabs stay.
 - **`queryFor(tab, scope)`:**
@@ -95,19 +104,23 @@ A spotter watching the Spotter view gets the trends behind it without changing t
   - **A saved metric:** `definitionToQuery(def)` with `filter.cars: ['player']`, the same session and `relativeTo`.
 
   With `scope.carIdx` null (no car followed), `relativeTo` is left out, so picks are around the caller's own car.
+
 - **Running:** one `ExploreModel` (`models/explore-query.model.ts`) runs the open tab's query. It runs again when the tab, the session or the followed car changes, and never while the drawer is shut.
 
 **`routes/race-control/insights-drawer.tsx` (`InsightsDrawer`)**
+
 - **What it is:** the shell, the header, the tabs, the + menu, the open tab and the link.
 - **Live refresh:** it calls `useExploreLive(model.explore)`, so it refetches on `explore:changed` and pauses in a hidden tab, as on the explorer.
 
 **`race-control.tsx`**
+
 - an `insightsOpen` signal and the Insights button;
 - the one-at-a-time rule with `cameraOpen`;
 - the Spotter-only rule now closing both drawers;
 - the drawer given `socket.scope`.
 
 **Flow.**
+
 1. The car picker changes `socket.scope`.
 2. The model rebuilds the open tab's query with the new `relativeTo` and runs it.
 3. The server resolves the picks around that car and answers, from the shared cache when another viewer asked the same, with the result marked live.
@@ -147,6 +160,7 @@ A spotter watching the Spotter view gets the trends behind it without changing t
 **Setup:** a fresh `*_test` database, a throwaway Redis, the real server, Vite and Chrome. A simulated session has Jane's car in third place, a pit stop and the rivals pitting. She has saved a value metric (Fuel per lap) and a series metric.
 
 **Checks:**
+
 - **The drawer:** it opens from the Spotter view, and opening it closes the Camera drawer.
 - **Gap ahead:** it updates live, and the pit marker appears after the stop.
 - **Following the leader** in Race Control redraws the charts around them: the leader has no car ahead.
@@ -178,6 +192,7 @@ Everything created is dropped afterwards.
 Implemented on `feat/race-control-insights-drawer` in three steps (`103a4fa` `relativeTo`, `9c3ce1d` the model, `088638e` the drawer), with `contracts/explore-api.md` updated.
 
 **Tests.**
+
 - **Pass:** 3,117 server unit tests, 1,398 frontend tests and 45 `packages/types` tests. The explore integration suite passes; two persistence cases fail, as they did before this work.
 - **Server:** `relativeTo` validated (accepted with a relative pick in one session; refused over several sessions, without a relative pick, out of range). The handler works the picks out around it without asking for the caller's car. `queryToDefinition` drops it. At a session's end, `ahead` and `behind` around a given car match the last tick.
 - **Frontend:**
@@ -187,6 +202,7 @@ Implemented on `feat/race-control-insights-drawer` in three steps (`103a4fa` `re
   - **The chart:** `pickLabels`.
 
 **End to end.**
+
 - **Setup:** a fresh database, the real server, Vite and Chrome. An admin's registered client drives car 2 (P3) with a pit stop and the rivals pitting. The admin has two saved metrics, and as an admin can use the car picker.
 - **One drawer at a time:** with the Camera drawer open, Insights opened and Camera closed.
 - **Gap ahead:** "Following #7 Sim Racing Team", the five tabs, the live pill and "Followed car · gap ahead". The line grew from 4 to 8 points with no action, and the pit stop was marked (`Pit · 0.9 s`).
@@ -197,6 +213,7 @@ Implemented on `feat/race-control-insights-drawer` in three steps (`103a4fa` `re
 - **Pages:** at 390 px the drawer was 351 of 390 px, with no sideways page scroll and no page errors.
 
 **Deviations.**
+
 - **`LivePill` moved** to `routes/data-explorer/live-pill.tsx`, so the drawer shares the explorer's.
 - **Running is driven by signals:** the model's `active` flag and a `sync()` called from a signal effect, rather than an effect on the props.
 - **The car picker is for admins only** (`live:select`), so a member always follows their own car. The drawer still sends `relativeTo` (their car, then), which changes nothing for them.

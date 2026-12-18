@@ -20,7 +20,11 @@ export interface Preview {
  * The overlay as edited, rendered by the server's preview session: at once when the preview is shown, then 500 ms
  * after edits stop, and after a save. Nothing renders while the editor shows (Docs/Specs/stream-control-overlay-editor.md §3).
  */
-export function usePreview(editor: OverlayEditor, shown: ReadonlySignal<boolean>, render = previewOverlay): Preview {
+export function usePreview(
+  editor: OverlayEditor,
+  shown: ReadonlySignal<boolean>,
+  render = previewOverlay,
+): Preview {
   const result = useSignal<PreviewResult | null>(null);
   const failure = useSignal<string | null>(null);
   const renders = useSignal(0);

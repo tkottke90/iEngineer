@@ -52,7 +52,11 @@ export function loginFailed(search: string): boolean {
  * GETs JSON from the server's API with the session cookie. A 401 sends the browser to sign in (the session expired, or
  * dev served the page without the server's gate), unless sign-in just failed; either way it throws UnauthorizedError.
  */
-export async function apiFetch<T>(path: string, init: RequestInit = {}, deps: ApiDeps = browser): Promise<T> {
+export async function apiFetch<T>(
+  path: string,
+  init: RequestInit = {},
+  deps: ApiDeps = browser,
+): Promise<T> {
   const response = await deps.fetch(path, {
     credentials: 'same-origin',
     ...init,
@@ -65,7 +69,12 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}, deps: Ap
   }
   if (!response.ok) {
     const body = await errorBody(response);
-    throw new ApiError(response.status, `${path} answered ${response.status}`, body.code, body.message);
+    throw new ApiError(
+      response.status,
+      `${path} answered ${response.status}`,
+      body.code,
+      body.message,
+    );
   }
   // No content (a DELETE): there is no body to parse.
   if (response.status === 204) return undefined as T;
@@ -79,7 +88,12 @@ export function apiUpload<T>(path: string, form: FormData, deps: ApiDeps = brows
 }
 
 /** Sends `body` as JSON with `method` (POST, PUT, PATCH, DELETE), as `apiFetch` does for a GET. */
-export function apiSend<T>(method: string, path: string, body?: unknown, deps: ApiDeps = browser): Promise<T> {
+export function apiSend<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  deps: ApiDeps = browser,
+): Promise<T> {
   return apiFetch<T>(
     path,
     {
@@ -92,9 +106,17 @@ export function apiSend<T>(method: string, path: string, body?: unknown, deps: A
 }
 
 /** `details.code` and `message` from the server's error body (`{ message, details: { code } }`), each null when absent. */
-async function errorBody(response: Response): Promise<{ code: string | null; message: string | null }> {
-  const body = (await response.json().catch(() => null)) as { message?: unknown; details?: { code?: unknown } } | null;
+async function errorBody(
+  response: Response,
+): Promise<{ code: string | null; message: string | null }> {
+  const body = (await response.json().catch(() => null)) as {
+    message?: unknown;
+    details?: { code?: unknown };
+  } | null;
   const code = body?.details?.code;
   const message = body?.message;
-  return { code: typeof code === 'string' ? code : null, message: typeof message === 'string' ? message : null };
+  return {
+    code: typeof code === 'string' ? code : null,
+    message: typeof message === 'string' ? message : null,
+  };
 }

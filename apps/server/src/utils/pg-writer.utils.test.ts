@@ -2,7 +2,12 @@ import { expect } from 'chai';
 import { assert, restore, stub, type SinonStub } from 'sinon';
 import type { Pool } from 'pg';
 import type { CarLapRecord, CarPitStopRecord } from '@iracing-engineer/types';
-import { applyRetention, createPgWriter, multiInsert, unrolledPastRetention } from './pg-writer.utils.js';
+import {
+  applyRetention,
+  createPgWriter,
+  multiInsert,
+  unrolledPastRetention,
+} from './pg-writer.utils.js';
 import type {
   CarSample,
   IncidentRecord,
@@ -606,7 +611,14 @@ describe('createPgWriter', () => {
       await write([userSession(), userSession({ source: 'iracing_id' })]);
 
       expect(callFor('INSERT INTO user_sessions').values).to.deep.equal([
-        7, KEY, 'client', 3, 7, KEY, 'iracing_id', 3,
+        7,
+        KEY,
+        'client',
+        3,
+        7,
+        KEY,
+        'iracing_id',
+        3,
       ]);
     });
 

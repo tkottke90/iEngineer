@@ -11,19 +11,26 @@ export const PublicUrlSchema = z
     // zod runs a refine even after the url check failed, so the value may not parse.
     if (!URL.canParse(v)) return false;
     const u = new URL(v);
-    return (u.protocol === 'http:' || u.protocol === 'https:') && u.pathname === '/' && !u.search && !u.hash;
+    return (
+      (u.protocol === 'http:' || u.protocol === 'https:') &&
+      u.pathname === '/' &&
+      !u.search &&
+      !u.hash
+    );
   }, 'publicUrl must be an http(s) origin, with no path, query or fragment')
   .transform((v) => new URL(v).origin);
 
-export const ApiConfig = z.object({
-  port: z.number().positive(),
-  host: z.string(),
-  /** Where users reach the app, e.g. https://iengineer.example.com. Unset: overlay URLs use the browser's address. */
-  publicUrl: PublicUrlSchema.optional()
-}).default({
-  port: 3000,
-  host: '127.0.0.1'
-})
+export const ApiConfig = z
+  .object({
+    port: z.number().positive(),
+    host: z.string(),
+    /** Where users reach the app, e.g. https://iengineer.example.com. Unset: overlay URLs use the browser's address. */
+    publicUrl: PublicUrlSchema.optional(),
+  })
+  .default({
+    port: 3000,
+    host: '127.0.0.1',
+  });
 
 /**
  * Where the app lives, for the redirects after sign-in, a failed sign-in and logout (Docs/Specs/auth-redirects.md): an
@@ -40,39 +47,43 @@ export const AppUrlSchema = z.url().refine((v) => {
 export const DesktopAuthSchema = z.object({
   /** Its issuer URL: Authentik gives each application its own, so it is not open_id_config. */
   issuer: z.url(),
-  clientId: z.string().min(1)
+  clientId: z.string().min(1),
 });
 
 export type DesktopAuth = z.infer<typeof DesktopAuthSchema>;
 
-export const AuthConfigSchema = z.object({
-  open_id_config: z.url().optional(),
-  client: z.string().optional(),
-  secret: z.string().optional(),
-  callbackUrl: z.url(),
-  /** The app's address, where the browser goes after signing in or out; else api.publicUrl. */
-  redirectUrl: AppUrlSchema.optional(),
-  /** Desktop sign-in; unset turns it off. */
-  desktop: DesktopAuthSchema.optional(),
-  /** The OIDC group whose members see every session and car (Docs/Specs/session-bindings.md); unset means no admins. */
-  adminGroup: z.string().min(1).optional()
-}).default({
-  client: '',
-  secret: '',
-  callbackUrl: 'http://localhost:3000/api/v1/auth/code'
-});
+export const AuthConfigSchema = z
+  .object({
+    open_id_config: z.url().optional(),
+    client: z.string().optional(),
+    secret: z.string().optional(),
+    callbackUrl: z.url(),
+    /** The app's address, where the browser goes after signing in or out; else api.publicUrl. */
+    redirectUrl: AppUrlSchema.optional(),
+    /** Desktop sign-in; unset turns it off. */
+    desktop: DesktopAuthSchema.optional(),
+    /** The OIDC group whose members see every session and car (Docs/Specs/session-bindings.md); unset means no admins. */
+    adminGroup: z.string().min(1).optional(),
+  })
+  .default({
+    client: '',
+    secret: '',
+    callbackUrl: 'http://localhost:3000/api/v1/auth/code',
+  });
 
-export const DatabaseConfigSchema = z.object({
-  url: z.string(),
-  name: z.string(),
-  username: z.string(),
-  password: z.string()
-}).default({
-  url: 'postgres://localhost:5432',
-  name: 'iracing_engineer',
-  username: '${DATABASE_USERNAME}',
-  password: '${DATABASE_PASSWORD}',
-})
+export const DatabaseConfigSchema = z
+  .object({
+    url: z.string(),
+    name: z.string(),
+    username: z.string(),
+    password: z.string(),
+  })
+  .default({
+    url: 'postgres://localhost:5432',
+    name: 'iracing_engineer',
+    username: '${DATABASE_USERNAME}',
+    password: '${DATABASE_PASSWORD}',
+  });
 
 /**
  * The Redis address racing clients connect to (Docs/Specs/client-redis-credentials.md): `redis://host[:port]` or
@@ -93,89 +104,97 @@ export const ClientRedisUrlSchema = z.string().refine((v) => {
   );
 }, 'clientUrl must be redis://host[:port] or rediss://host[:port], with no user, password or path');
 
-export const RedisConfigSchema = z.object({
-  /** Overridden by the REDIS_URL environment variable, which Docker Compose sets. */
-  url: z.string(),
-  maxRetryDelayMs: z.number().positive(),
-  /** This server's name in the telemetry consumer groups. */
-  consumerName: z.string().min(1),
-  /** Prefix of the consumer groups and the server's own keys. Give a second server sharing a Redis its own. */
-  keyPrefix: z.string().min(1),
-  /** Where racing clients reach Redis; unset: registration issues no Redis credentials. */
-  clientUrl: ClientRedisUrlSchema.optional()
-}).default({
-  url: 'redis://localhost:6379',
-  maxRetryDelayMs: 15_000,
-  consumerName: 'hub-server-1',
-  keyPrefix: 'hub'
-})
-
-export const PipelineConfigSchema = z.object({
-  /** Extra laps of fuel added to the requirement. */
-  safetyMarginLaps: z.number().nonnegative(),
-  /** Seconds between per-car samples; 0 turns them off. */
-  carSampleIntervalS: z.number().nonnegative(),
-  /** The most sessions analysed at once; one beyond it is recorded only (Docs/Specs/concurrent-sessions.md §1). */
-  maxLiveSessions: z.number().int().positive().default(100),
-  /** A session with no entry for this long is ended and closed (ms). */
-  idleSessionMs: z.number().int().positive().default(120_000),
-  persistence: z.object({
-    queueMax: z.number().int().positive(),
-    /** Laps, pit stops, stints and the other boundary records the queue holds while PostgreSQL is down. */
-    boundaryMax: z.number().int().positive().default(2_000),
-    flushMs: z.number().int().positive(),
-    sampleHz: z.number().positive(),
-    retentionDays: z.number().int().positive(),
-    /** How long shutdown may keep writing queued records before giving up (ms). */
-    shutdownDrainMs: z.number().int().positive().default(5_000)
+export const RedisConfigSchema = z
+  .object({
+    /** Overridden by the REDIS_URL environment variable, which Docker Compose sets. */
+    url: z.string(),
+    maxRetryDelayMs: z.number().positive(),
+    /** This server's name in the telemetry consumer groups. */
+    consumerName: z.string().min(1),
+    /** Prefix of the consumer groups and the server's own keys. Give a second server sharing a Redis its own. */
+    keyPrefix: z.string().min(1),
+    /** Where racing clients reach Redis; unset: registration issues no Redis credentials. */
+    clientUrl: ClientRedisUrlSchema.optional(),
   })
-}).default({
-  safetyMarginLaps: 0.5,
-  carSampleIntervalS: 5,
-  maxLiveSessions: 100,
-  idleSessionMs: 120_000,
-  persistence: {
-    queueMax: 10_000,
-    boundaryMax: 2_000,
-    flushMs: 1_000,
-    sampleHz: 1,
-    retentionDays: 30,
-    shutdownDrainMs: 5_000
-  }
-})
+  .default({
+    url: 'redis://localhost:6379',
+    maxRetryDelayMs: 15_000,
+    consumerName: 'hub-server-1',
+    keyPrefix: 'hub',
+  });
 
-export const LoggerConfig =LoggerConfigSchema.default({
+export const PipelineConfigSchema = z
+  .object({
+    /** Extra laps of fuel added to the requirement. */
+    safetyMarginLaps: z.number().nonnegative(),
+    /** Seconds between per-car samples; 0 turns them off. */
+    carSampleIntervalS: z.number().nonnegative(),
+    /** The most sessions analysed at once; one beyond it is recorded only (Docs/Specs/concurrent-sessions.md §1). */
+    maxLiveSessions: z.number().int().positive().default(100),
+    /** A session with no entry for this long is ended and closed (ms). */
+    idleSessionMs: z.number().int().positive().default(120_000),
+    persistence: z.object({
+      queueMax: z.number().int().positive(),
+      /** Laps, pit stops, stints and the other boundary records the queue holds while PostgreSQL is down. */
+      boundaryMax: z.number().int().positive().default(2_000),
+      flushMs: z.number().int().positive(),
+      sampleHz: z.number().positive(),
+      retentionDays: z.number().int().positive(),
+      /** How long shutdown may keep writing queued records before giving up (ms). */
+      shutdownDrainMs: z.number().int().positive().default(5_000),
+    }),
+  })
+  .default({
+    safetyMarginLaps: 0.5,
+    carSampleIntervalS: 5,
+    maxLiveSessions: 100,
+    idleSessionMs: 120_000,
+    persistence: {
+      queueMax: 10_000,
+      boundaryMax: 2_000,
+      flushMs: 1_000,
+      sampleHz: 1,
+      retentionDays: 30,
+      shutdownDrainMs: 5_000,
+    },
+  });
+
+export const LoggerConfig = LoggerConfigSchema.default({
   baseUrl: '',
   level: 'info',
   console: {
     enabled: true,
-    level: 'info'
+    level: 'info',
   },
   file: {
     log: {
       enabled: false,
       filename: 'log.jsonl',
-      level: 'info'
+      level: 'info',
     },
     error: {
       enabled: false,
       filename: 'log.jsonl',
-      level: 'foobar'
-    }
-  }
-})
+      level: 'foobar',
+    },
+  },
+});
 
-export const OverlaysConfigSchema = z.object({
-  /** Sources appended to the overlay CSP, e.g. "connect-src https://api.example.com; img-src https://cdn.example.com". */
-  cspExtra: z.string().default('')
-}).default({ cspExtra: '' })
+export const OverlaysConfigSchema = z
+  .object({
+    /** Sources appended to the overlay CSP, e.g. "connect-src https://api.example.com; img-src https://cdn.example.com". */
+    cspExtra: z.string().default(''),
+  })
+  .default({ cspExtra: '' });
 
 const METRICS_DEFAULTS = { maxPerUser: 25 };
 
 /** User metrics (Docs/Specs/metric-builder.md §1): every one is evaluated for each live session its owner is in. */
-export const MetricsConfigSchema = z.object({
-  maxPerUser: z.number().int().positive().default(METRICS_DEFAULTS.maxPerUser)
-}).default(METRICS_DEFAULTS)
+export const MetricsConfigSchema = z
+  .object({
+    maxPerUser: z.number().int().positive().default(METRICS_DEFAULTS.maxPerUser),
+  })
+  .default(METRICS_DEFAULTS);
 
 export type MetricsConfig = z.infer<typeof MetricsConfigSchema>;
 
@@ -206,18 +225,20 @@ const ExploreLiveConfigSchema = z
   .default(EXPLORE_DEFAULTS.live);
 
 /** The Data Explorer's limits (Docs/Specs/data-explorer-view.md §2): what one query may ask for, and how long it may run. */
-export const ExploreConfigSchema = z.object({
-  maxSessions: z.number().int().positive().default(EXPLORE_DEFAULTS.maxSessions),
-  maxGroups: z.number().int().positive().default(EXPLORE_DEFAULTS.maxGroups),
-  maxLines: z.number().int().positive().default(EXPLORE_DEFAULTS.maxLines),
-  defaultLines: z.number().int().positive().default(EXPLORE_DEFAULTS.defaultLines),
-  maxRows: z.number().int().positive().default(EXPLORE_DEFAULTS.maxRows),
-  maxPoints: z.number().int().positive().default(EXPLORE_DEFAULTS.maxPoints),
-  timeoutMs: z.number().int().positive().default(EXPLORE_DEFAULTS.timeoutMs),
-  /** Queries one user may run at once; the rest wait their turn. */
-  perUser: z.number().int().positive().default(EXPLORE_DEFAULTS.perUser),
-  live: ExploreLiveConfigSchema,
-}).default(EXPLORE_DEFAULTS)
+export const ExploreConfigSchema = z
+  .object({
+    maxSessions: z.number().int().positive().default(EXPLORE_DEFAULTS.maxSessions),
+    maxGroups: z.number().int().positive().default(EXPLORE_DEFAULTS.maxGroups),
+    maxLines: z.number().int().positive().default(EXPLORE_DEFAULTS.maxLines),
+    defaultLines: z.number().int().positive().default(EXPLORE_DEFAULTS.defaultLines),
+    maxRows: z.number().int().positive().default(EXPLORE_DEFAULTS.maxRows),
+    maxPoints: z.number().int().positive().default(EXPLORE_DEFAULTS.maxPoints),
+    timeoutMs: z.number().int().positive().default(EXPLORE_DEFAULTS.timeoutMs),
+    /** Queries one user may run at once; the rest wait their turn. */
+    perUser: z.number().int().positive().default(EXPLORE_DEFAULTS.perUser),
+    live: ExploreLiveConfigSchema,
+  })
+  .default(EXPLORE_DEFAULTS);
 
 export type ExploreConfig = z.infer<typeof ExploreConfigSchema>;
 
@@ -230,8 +251,8 @@ const ConfigSchema = z.object({
   overlays: OverlaysConfigSchema,
   explore: ExploreConfigSchema,
   metrics: MetricsConfigSchema,
-  logging: LoggerConfig
-})
+  logging: LoggerConfig,
+});
 
 export default ConfigSchema;
 

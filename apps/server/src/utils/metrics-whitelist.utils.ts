@@ -56,7 +56,8 @@ const NO_SUM: readonly MetricAggregation[] = ['avg', 'min', 'max', 'count', 'per
  * class of its own). When two cars share a place the higher `car_idx` is the neighbour, as the tick's last sample is.
  */
 function neighbourGap(order: 'position' | 'class_position', dir: 'ahead' | 'behind'): string {
-  const diff = dir === 'ahead' ? 't.gap_to_leader - a.gap_to_leader' : 'a.gap_to_leader - t.gap_to_leader';
+  const diff =
+    dir === 'ahead' ? 't.gap_to_leader - a.gap_to_leader' : 'a.gap_to_leader - t.gap_to_leader';
   const classOf = (x: string) =>
     `COALESCE((SELECT c.car_class_id FROM session_cars c WHERE c.session_key = ${x}.session_key AND c.car_idx = ${x}.car_idx), -1)`;
   const sameClass = order === 'class_position' ? ` AND ${classOf('a')} = ${classOf('t')}` : '';
@@ -77,7 +78,11 @@ function bucketStats(col: string): string {
       FROM car_sample_buckets b)`;
 }
 
-const gapField = (order: 'position' | 'class_position', dir: 'ahead' | 'behind', col: string): FieldSpec => ({
+const gapField = (
+  order: 'position' | 'class_position',
+  dir: 'ahead' | 'behind',
+  col: string,
+): FieldSpec => ({
   expr: neighbourGap(order, dir),
   aggregations: NO_SUM,
   rollupTable: bucketStats(col),

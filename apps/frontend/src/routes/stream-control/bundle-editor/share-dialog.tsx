@@ -39,7 +39,8 @@ export function ShareDialog({ name, current, save, onClose }: ShareDialogProps) 
   return (
     <Modal title={`Share ${name}`} onClose={onClose}>
       <p class="mt-0 mb-4 text-sm text-text-muted">
-        Viewers can open it, make their own copy and use it in OBS. Only you can edit, share or delete it.
+        Viewers can open it, make their own copy and use it in OBS. Only you can edit, share or
+        delete it.
       </p>
       {status === 'loading' && <p class="text-sm text-text-muted">Loading…</p>}
       {share && status === 'error' && (
@@ -110,7 +111,9 @@ export function ShareDialog({ name, current, save, onClose }: ShareDialogProps) 
             <p class="m-0 text-xs text-text-muted">Not shared with anyone by name.</p>
           )}
           <fieldset class="m-0 flex flex-col gap-1 border-0 p-0">
-            <legend class="mb-1 p-0 text-xs font-semibold tracking-widest text-text-muted uppercase">Groups</legend>
+            <legend class="mb-1 p-0 text-xs font-semibold tracking-widest text-text-muted uppercase">
+              Groups
+            </legend>
             {share.groupOptions.value.length === 0 && (
               <p class="m-0 text-xs text-text-muted">You are in no groups.</p>
             )}
@@ -148,4 +151,3 @@ export function ShareDialog({ name, current, save, onClose }: ShareDialogProps) 
     </Modal>
   );
 }
-

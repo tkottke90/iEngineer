@@ -1,4 +1,9 @@
-import { definitionToQuery, kindsOf, type ExploreKind, type ExploreVersions } from '@iracing-engineer/types';
+import {
+  definitionToQuery,
+  kindsOf,
+  type ExploreKind,
+  type ExploreVersions,
+} from '@iracing-engineer/types';
 import { batch, computed, signal } from '@preact/signals';
 import { exploreError } from '@/models/explore-query.model';
 import type { Outcome } from '@/models/overlay-list.model';
@@ -41,7 +46,9 @@ export class MetricList {
   readonly values = signal<ReadonlyMap<number, ValueState>>(new Map());
   readonly mine = computed(() => (this.metrics.value ?? []).filter((m) => m.owned));
   readonly builtins = computed(() => (this.metrics.value ?? []).filter((m) => m.builtin));
-  readonly live = computed(() => this.session.value !== null && this.session.value === this.liveKey.value);
+  readonly live = computed(
+    () => this.session.value !== null && this.session.value === this.liveKey.value,
+  );
 
   private lastVersions = new Map<string, ExploreVersions>();
   private sampleReadAt = -Infinity;
@@ -52,9 +59,16 @@ export class MetricList {
   /** The metrics, the sessions and the values: the URL's session and target when given, else the live (or newest). */
   async load(pick: { session?: string; target?: EvalTarget } = {}): Promise<void> {
     try {
-      const [metrics, { sessions, live }] = await Promise.all([this.api.list(), this.api.sessions()]);
-      const fallback = sessions.find((x) => x.sessionKey === live)?.sessionKey ?? sessions[0]?.sessionKey ?? null;
-      const session = pick.session && sessions.some((x) => x.sessionKey === pick.session) ? pick.session : fallback;
+      const [metrics, { sessions, live }] = await Promise.all([
+        this.api.list(),
+        this.api.sessions(),
+      ]);
+      const fallback =
+        sessions.find((x) => x.sessionKey === live)?.sessionKey ?? sessions[0]?.sessionKey ?? null;
+      const session =
+        pick.session && sessions.some((x) => x.sessionKey === pick.session)
+          ? pick.session
+          : fallback;
       batch(() => {
         this.metrics.value = metrics;
         this.sessions.value = sessions;
@@ -96,10 +110,14 @@ export class MetricList {
     const before = this.lastVersions.get(signal.sessionKey);
     this.lastVersions.set(signal.sessionKey, signal.versions);
     const moved = new Set(
-      (Object.keys(signal.versions) as ExploreKind[]).filter((k) => !before || (signal.versions[k] ?? 0) > (before[k] ?? 0)),
+      (Object.keys(signal.versions) as ExploreKind[]).filter(
+        (k) => !before || (signal.versions[k] ?? 0) > (before[k] ?? 0),
+      ),
     );
     if (moved.size === 0) return;
-    let due = metrics.filter((m) => kindsOf(definitionToQuery(m.definition)).some((k) => moved.has(k)));
+    let due = metrics.filter((m) =>
+      kindsOf(definitionToQuery(m.definition)).some((k) => moved.has(k)),
+    );
     const samplesOnly = (m: MetricSummary) =>
       kindsOf(definitionToQuery(m.definition)).every((k) => SAMPLE_KINDS.has(k) || !moved.has(k));
     if (now - this.sampleReadAt < SAMPLE_REFETCH_MS) due = due.filter((m) => !samplesOnly(m));
@@ -154,7 +172,10 @@ export class MetricList {
   }
 
   /** A new name, slug and description; the definition stays. */
-  async rename(metric: MetricSummary, values: { name: string; slug: string; description: string | null }): Promise<Outcome<MetricSummary>> {
+  async rename(
+    metric: MetricSummary,
+    values: { name: string; slug: string; description: string | null },
+  ): Promise<Outcome<MetricSummary>> {
     try {
       const saved = await this.api.update(metric.id, { ...values, definition: metric.definition });
       this.metrics.value = (this.metrics.peek() ?? []).map((m) => (m.id === saved.id ? saved : m));

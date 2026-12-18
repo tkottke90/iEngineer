@@ -12,12 +12,20 @@ export type CameraSwitchResult =
 type Requester = Pick<SocketClient, 'request'>;
 
 /** Asks the server to switch the camera (`camera:set`); never throws. */
-export async function requestSwitch(request: CameraSwitchRequest, client: Requester = socket): Promise<CameraSwitchResult> {
+export async function requestSwitch(
+  request: CameraSwitchRequest,
+  client: Requester = socket,
+): Promise<CameraSwitchResult> {
   try {
-    return { kind: 'result', result: await client.request<CameraActionResult>('camera:set', request) };
+    return {
+      kind: 'result',
+      result: await client.request<CameraActionResult>('camera:set', request),
+    };
   } catch (error) {
     const reason = error instanceof Error ? error.message : '';
-    return reason === 'not_connected' || reason === 'closed' ? { kind: 'not_connected' } : { kind: 'no_reply' };
+    return reason === 'not_connected' || reason === 'closed'
+      ? { kind: 'not_connected' }
+      : { kind: 'no_reply' };
   }
 }
 

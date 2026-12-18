@@ -11,7 +11,15 @@ export function Dot() {
 }
 
 /** A labelled setting, marked when unsaved (the overlay and style settings panels). */
-export function Setting({ label, changed, children }: { label: string; changed: boolean; children: ComponentChildren }) {
+export function Setting({
+  label,
+  changed,
+  children,
+}: {
+  label: string;
+  changed: boolean;
+  children: ComponentChildren;
+}) {
   return (
     <Field
       label={

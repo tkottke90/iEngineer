@@ -35,7 +35,8 @@ describe('createLogoutHandler', () => {
     restore();
   });
 
-  const run = () => createLogoutHandler({ isAuthConfigured, identifyUser, endSession })(req, res, next);
+  const run = () =>
+    createLogoutHandler({ isAuthConfigured, identifyUser, endSession })(req, res, next);
 
   it(`should close the identified user's sockets after ending the session ${TestTypes.ORCHESTRATION}`, async () => {
     await run();
@@ -82,7 +83,10 @@ describe('createSignInCallback', () => {
         config: {
           getSection: (name: string) =>
             name === 'auth'
-              ? AuthConfigSchema.parse({ callbackUrl: 'http://localhost:3000/api/v1/auth/code', ...auth })
+              ? AuthConfigSchema.parse({
+                  callbackUrl: 'http://localhost:3000/api/v1/auth/code',
+                  ...auth,
+                })
               : ApiConfig.parse(undefined),
         },
       },
@@ -102,7 +106,10 @@ describe('createSignInCallback', () => {
 
     finish(requestWith({ redirectUrl: 'http://localhost:5173' }), res, next);
 
-    assert.calledOnceWithExactly(authenticate, { session: false, failureRedirect: 'http://localhost:5173/?login=failed' });
+    assert.calledOnceWithExactly(authenticate, {
+      session: false,
+      failureRedirect: 'http://localhost:5173/?login=failed',
+    });
   });
 
   it(`should send the browser to the app after signing in ${TestTypes.ORCHESTRATION}`, () => {
@@ -125,18 +132,35 @@ describe('createSignInCallback', () => {
 describe('GET /auth/desktop', () => {
   const appWith = (auth: Record<string, unknown> = {}) => ({
     config: {
-      getSection: () => AuthConfigSchema.parse({ callbackUrl: 'http://localhost:3000/api/v1/auth/code', ...auth }),
+      getSection: () =>
+        AuthConfigSchema.parse({ callbackUrl: 'http://localhost:3000/api/v1/auth/code', ...auth }),
     },
   });
 
   it(`should answer the desktop provider's issuer and client id ${TestTypes.UNIT}`, async () => {
-    const desktop = { issuer: 'https://auth.example/application/o/iengineer-desktop/', clientId: 'iengineer-desktop' };
-    const result = await callRouter(AuthRouter as unknown as RequestHandler, appWith({ desktop }), 'GET', '/desktop');
+    const desktop = {
+      issuer: 'https://auth.example/application/o/iengineer-desktop/',
+      clientId: 'iengineer-desktop',
+    };
+    const result = await callRouter(
+      AuthRouter as unknown as RequestHandler,
+      appWith({ desktop }),
+      'GET',
+      '/desktop',
+    );
     expect(result).to.deep.equal({ status: 200, body: desktop });
   });
 
   it(`should answer 404 when desktop sign-in is not configured ${TestTypes.UNIT}`, async () => {
-    const result = await callRouter(AuthRouter as unknown as RequestHandler, appWith(), 'GET', '/desktop');
-    expect(result).to.deep.equal({ status: 404, body: { message: 'Desktop sign-in is not configured' } });
+    const result = await callRouter(
+      AuthRouter as unknown as RequestHandler,
+      appWith(),
+      'GET',
+      '/desktop',
+    );
+    expect(result).to.deep.equal({
+      status: 404,
+      body: { message: 'Desktop sign-in is not configured' },
+    });
   });
 });

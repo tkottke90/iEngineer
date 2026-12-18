@@ -2,7 +2,6 @@
 
 > **Partially superseded (2026-12 reset).** Sections about voice, LLM, the Racing/Stream Engineer, OBS, overlays or Discord describe removed features. For the current system see `Docs/plans/reset-plan.md` and `Docs/Specs/contracts/`.
 
-
 **Feature Branch**: `003-race-state-engine`
 
 **Created**: 2026-06-29
@@ -11,7 +10,7 @@
 
 **Input**: User description: "Lets start to build out the Race State Engine (M3 in our Roadmap) next."
 
-## User Scenarios & Testing *(mandatory)*
+## User Scenarios & Testing _(mandatory)_
 
 ### User Story 1 — Race State Is Live During a Session (Priority: P1)
 
@@ -107,7 +106,7 @@ If Redis becomes temporarily unavailable, or the Tauri client stops publishing (
 - What happens when `source === "observer"` but a driving client connects mid-stint? Hub must transition smoothly from Level 3 to Level 1 fuel model fidelity and emit a `source:upgraded` event.
 - What happens when `source === "observer"` and no blackout zones are configured? `safeWindowOpen` MUST be `false` — no Tier 2 messages may fire until zones are authored post-session.
 
-## Requirements *(mandatory)*
+## Requirements _(mandatory)_
 
 ### Functional Requirements
 
@@ -193,7 +192,7 @@ If Redis becomes temporarily unavailable, or the Tauri client stops publishing (
 - **GapEntry**: Per-pair gap tracking between adjacent cars, including closure rate and battle status.
 - **Event**: Standard envelope for all bus notifications; also written to event ring buffer.
 
-## Success Criteria *(mandatory)*
+## Success Criteria _(mandatory)_
 
 ### Measurable Outcomes
 

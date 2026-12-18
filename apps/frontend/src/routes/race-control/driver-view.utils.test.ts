@@ -27,7 +27,9 @@ function car(over: Partial<CarState>): CarState {
   } as CarState;
 }
 
-function strategy(over: { lapsOfFuel?: number | null; canFinish?: boolean | null } = {}): StrategySnapshot {
+function strategy(
+  over: { lapsOfFuel?: number | null; canFinish?: boolean | null } = {},
+): StrategySnapshot {
   return {
     fuel: { lapsOfFuel: over.lapsOfFuel ?? null },
     pit: { recommendation: { canFinishWithoutStop: over.canFinish ?? null } },
@@ -40,15 +42,24 @@ describe('gapBetween', () => {
   });
 
   it('is lapped when the trailing car is behind by more than 80% of its last lap', () => {
-    expect(gapBetween(car({ gapToLeader: 0 }), car({ gapToLeader: 81, lastLapTime: 100 }))).toBe('lapped');
+    expect(gapBetween(car({ gapToLeader: 0 }), car({ gapToLeader: 81, lastLapTime: 100 }))).toBe(
+      'lapped',
+    );
   });
 
   it('is not lapped at 80% of a lap exactly', () => {
-    expect(gapBetween(car({ gapToLeader: 0 }), car({ gapToLeader: 80, lastLapTime: 100 }))).toBe(80);
+    expect(gapBetween(car({ gapToLeader: 0 }), car({ gapToLeader: 80, lastLapTime: 100 }))).toBe(
+      80,
+    );
   });
 
   it('falls back to the best lap when there is no last lap', () => {
-    expect(gapBetween(car({ gapToLeader: 0 }), car({ gapToLeader: 50, lastLapTime: 0, bestLapTime: 60 }))).toBe('lapped');
+    expect(
+      gapBetween(
+        car({ gapToLeader: 0 }),
+        car({ gapToLeader: 50, lastLapTime: 0, bestLapTime: 60 }),
+      ),
+    ).toBe('lapped');
   });
 
   it('is lapped when the trailing car has a negative time behind the leader', () => {
@@ -56,7 +67,9 @@ describe('gapBetween', () => {
   });
 
   it('cannot call a pair lapped without any lap time', () => {
-    expect(gapBetween(car({}), car({ gapToLeader: 500, lastLapTime: 0, bestLapTime: 0 }))).toBe(500);
+    expect(gapBetween(car({}), car({ gapToLeader: 500, lastLapTime: 0, bestLapTime: 0 }))).toBe(
+      500,
+    );
   });
 });
 
@@ -94,7 +107,10 @@ describe('classNeighbours', () => {
 
   it('has no neighbours without a player car or a class position', () => {
     expect(classNeighbours(race(null, []))).toEqual({ ahead: null, behind: null });
-    expect(classNeighbours(race({ carIdx: 7, classPosition: 0 }, []))).toEqual({ ahead: null, behind: null });
+    expect(classNeighbours(race({ carIdx: 7, classPosition: 0 }, []))).toEqual({
+      ahead: null,
+      behind: null,
+    });
   });
 });
 
@@ -125,7 +141,11 @@ describe('formatDelta and deltaTone', () => {
 
 describe('pitIn', () => {
   it('is the whole laps of fuel left', () => {
-    expect(pitIn(strategy({ lapsOfFuel: 18.7 }))).toEqual({ value: '18', unit: 'laps', tone: null });
+    expect(pitIn(strategy({ lapsOfFuel: 18.7 }))).toEqual({
+      value: '18',
+      unit: 'laps',
+      tone: null,
+    });
   });
 
   it('is FINISH when the car can finish without stopping', () => {
@@ -187,7 +207,11 @@ describe('formatElapsed', () => {
 describe('stintProgress', () => {
   it('is laps driven of laps driven plus laps of fuel', () => {
     const hero = { lapsSinceLastPit: 19 } as HeroState;
-    expect(stintProgress(hero, strategy({ lapsOfFuel: 18.4 }))).toEqual({ done: 19, total: 37, fraction: 19 / 37 });
+    expect(stintProgress(hero, strategy({ lapsOfFuel: 18.4 }))).toEqual({
+      done: 19,
+      total: 37,
+      fraction: 19 / 37,
+    });
   });
 
   it('has no total without fuel data', () => {

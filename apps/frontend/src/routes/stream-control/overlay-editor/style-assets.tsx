@@ -37,7 +37,10 @@ export function StyleAssets({ editor, onInsert, read = getStyle }: StyleAssetsPr
     });
     try {
       const data = await read(from);
-      if (current.current === from) files.value = data.files.filter((f) => f.path !== STYLE_ENTRY).sort((a, b) => a.path.localeCompare(b.path));
+      if (current.current === from)
+        files.value = data.files
+          .filter((f) => f.path !== STYLE_ENTRY)
+          .sort((a, b) => a.path.localeCompare(b.path));
     } catch (e) {
       if (current.current === from) error.value = overlayError(e, 'style');
     }

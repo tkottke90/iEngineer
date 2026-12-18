@@ -404,7 +404,10 @@ describe('auth-strategies', () => {
 
     it(`should not write the groups when the snapshot already holds them, in any order ${TestTypes.EXTERNAL}`, async () => {
       const users = createUsers();
-      users.findOrCreateBySub.resolves({ ...USER_ROW, groups: ['iengineer-users', 'authentik Admins'] });
+      users.findOrCreateBySub.resolves({
+        ...USER_ROW,
+        groups: ['iengineer-users', 'authentik Admins'],
+      });
 
       await loadUser(asUserDao(users), USER_INFO);
 
@@ -754,7 +757,11 @@ describe('auth-strategies', () => {
     });
 
     it(`should still sign in when the sign-in hook fails ${TestTypes.ORCHESTRATION}`, async () => {
-      await login(tokensWith(ID_TOKEN_CLAIMS), createResponse(), stub().rejects(new Error('db down')));
+      await login(
+        tokensWith(ID_TOKEN_CLAIMS),
+        createResponse(),
+        stub().rejects(new Error('db down')),
+      );
 
       assert.calledOnceWithExactly(verified, null, match({ id: 7, sub: SUB }));
     });
@@ -877,7 +884,10 @@ describe('auth-strategies', () => {
     it(`should pass the loaded user on, for the overlay URL checks ${TestTypes.ORCHESTRATION}`, async () => {
       await authenticate();
 
-      assert.calledOnceWithExactly(onUser, match({ id: 7, publicId: '0123456789abcdef', groups: USER_INFO.groups }));
+      assert.calledOnceWithExactly(
+        onUser,
+        match({ id: 7, publicId: '0123456789abcdef', groups: USER_INFO.groups }),
+      );
     });
 
     it(`should pass on no user when the session has ended ${TestTypes.ORCHESTRATION}`, async () => {

@@ -6,13 +6,24 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RaceControl } from './race-control';
 
-const loc = vi.hoisted(() => ({ query: { view: 'spotter' } as Record<string, string>, route: vi.fn() }));
+const loc = vi.hoisted(() => ({
+  query: { view: 'spotter' } as Record<string, string>,
+  route: vi.fn(),
+}));
 
 vi.mock('preact-iso', () => ({
   useLocation: () => ({ path: '/race-control', query: loc.query, route: loc.route }),
 }));
 vi.mock('@/components/layout/app-layout', () => ({
-  AppLayout: ({ subHeader, fill, children }: { subHeader?: ComponentChildren; fill?: boolean; children?: ComponentChildren }) => (
+  AppLayout: ({
+    subHeader,
+    fill,
+    children,
+  }: {
+    subHeader?: ComponentChildren;
+    fill?: boolean;
+    children?: ComponentChildren;
+  }) => (
     <div data-fill={String(Boolean(fill))}>
       {subHeader}
       {children}
@@ -68,9 +79,13 @@ describe('RaceControl camera button', () => {
   });
 
   const cameraButton = () =>
-    [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Camera') as HTMLButtonElement | undefined;
+    [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Camera') as
+      | HTMLButtonElement
+      | undefined;
   const viewButton = (name: string) =>
-    [...host.querySelectorAll('[aria-label="View"] button')].find((b) => b.textContent === name) as HTMLButtonElement;
+    [...host.querySelectorAll('[aria-label="View"] button')].find(
+      (b) => b.textContent === name,
+    ) as HTMLButtonElement;
   const drawer = () => host.querySelector('dialog[aria-label="Camera"]');
 
   it('shows the Camera button on the Spotter view only', () => {
@@ -84,7 +99,12 @@ describe('RaceControl camera button', () => {
   });
 
   it('has no Camera button or drawer when the user turned streaming off', () => {
-    current.user.value = new User({ sub: 's', displayName: 'Jane', email: null, preferences: { streaming: { enabled: false } } });
+    current.user.value = new User({
+      sub: 's',
+      displayName: 'Jane',
+      email: null,
+      preferences: { streaming: { enabled: false } },
+    });
     act(() => render(<RaceControl />, host));
 
     expect(cameraButton()).toBeUndefined();
@@ -92,7 +112,12 @@ describe('RaceControl camera button', () => {
   });
 
   it('keeps the Camera button when the user has streaming on', () => {
-    current.user.value = new User({ sub: 's', displayName: 'Jane', email: null, preferences: { streaming: { enabled: true } } });
+    current.user.value = new User({
+      sub: 's',
+      displayName: 'Jane',
+      email: null,
+      preferences: { streaming: { enabled: true } },
+    });
     act(() => render(<RaceControl />, host));
 
     expect(cameraButton()).toBeDefined();
@@ -136,7 +161,9 @@ describe('RaceControl camera button', () => {
 
   describe('the Insights drawer', () => {
     const insightsButton = () =>
-      [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Insights') as HTMLButtonElement | undefined;
+      [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Insights') as
+        | HTMLButtonElement
+        | undefined;
     const insights = () => host.querySelector('dialog[aria-label="Insights"]');
 
     it('shows the Insights button on the Spotter view only', () => {

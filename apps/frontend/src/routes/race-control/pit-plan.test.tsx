@@ -1,4 +1,10 @@
-import type { CarState, HeroState, LapRecord, RaceState, StrategySnapshot } from '@iracing-engineer/types';
+import type {
+  CarState,
+  HeroState,
+  LapRecord,
+  RaceState,
+  StrategySnapshot,
+} from '@iracing-engineer/types';
 import { signal } from '@preact/signals';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
@@ -12,8 +18,19 @@ vi.mock('@/services/fuel-settings.service', () => ({ useFuelSettings: () => fuel
 
 function car(over: Partial<CarState>): CarState {
   return {
-    carIdx: 0, carNumber: '0', driverName: 'D', carClassId: 1, classPosition: 1, position: 1, gapToLeader: 0,
-    lapDistPct: 0.5, lastLapTime: 100, bestLapTime: 99, estimatedLapTime: 101, onPitRoad: false, status: 'racing',
+    carIdx: 0,
+    carNumber: '0',
+    driverName: 'D',
+    carClassId: 1,
+    classPosition: 1,
+    position: 1,
+    gapToLeader: 0,
+    lapDistPct: 0.5,
+    lastLapTime: 100,
+    bestLapTime: 99,
+    estimatedLapTime: 101,
+    onPitRoad: false,
+    status: 'racing',
     ...over,
   } as CarState;
 }
@@ -26,23 +43,44 @@ const RACE = {
       HERO,
       car({ carIdx: 1, carNumber: '1', classPosition: 1, gapToLeader: 0, lapDistPct: 0.6 }),
       car({ carIdx: 2, carNumber: '2', classPosition: 2, gapToLeader: 10, lapDistPct: 0.55 }),
-      car({ carIdx: 9, carNumber: '9', driverName: 'Ali', classPosition: 4, gapToLeader: 40, lapDistPct: 0.018 }),
+      car({
+        carIdx: 9,
+        carNumber: '9',
+        driverName: 'Ali',
+        classPosition: 4,
+        gapToLeader: 40,
+        lapDistPct: 0.018,
+      }),
       car({ carIdx: 31, carNumber: '31', driverName: 'Kato', carClassId: 2, lapDistPct: 0.994 }),
     ].map((c) => [c.carIdx, c]),
   ),
   hero: HERO as HeroState,
 } as unknown as RaceState;
 
-const lap = (n: number, lapTime: number, exclusions: LapRecord['exclusions'] = []) => ({ lap: n, lapTime, exclusions }) as LapRecord;
+const lap = (n: number, lapTime: number, exclusions: LapRecord['exclusions'] = []) =>
+  ({ lap: n, lapTime, exclusions }) as LapRecord;
 
-function strategy(laps: LapRecord[] = [lap(18, 125, ['in_lap']), lap(19, 125, ['out_lap'])]): StrategySnapshot {
+function strategy(
+  laps: LapRecord[] = [lap(18, 125, ['in_lap']), lap(19, 125, ['out_lap'])],
+): StrategySnapshot {
   return {
     laps,
     lapStats: { average: 100 },
     fuel: { lapsOfFuel: 18.2 },
     pit: {
-      recommendation: { suggestedAdd: 28.4, canFinishWithoutStop: false, marginLaps: -10.6, needsAdditionalStops: false, missing: [] },
-      service: { pitSvFuel: 20, fuelFill: true, fastRepair: false, tiresRequested: { lf: true, rf: true, lr: true, rr: true } },
+      recommendation: {
+        suggestedAdd: 28.4,
+        canFinishWithoutStop: false,
+        marginLaps: -10.6,
+        needsAdditionalStops: false,
+        missing: [],
+      },
+      service: {
+        pitSvFuel: 20,
+        fuelFill: true,
+        fastRepair: false,
+        tiresRequested: { lf: true, rf: true, lr: true, rr: true },
+      },
       lastStop: { lap: 18, durationS: 54.2, fuelAdded: 62 },
     },
   } as unknown as StrategySnapshot;
@@ -74,14 +112,19 @@ describe('PitPlan', () => {
   const mount = (race: RaceState | null, s: StrategySnapshot | null) =>
     act(() => render(<PitPlan race={signal(race)} strategy={signal(s)} />, host));
   const text = () => host.textContent ?? '';
-  const button = (label: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === label)!;
+  const button = (label: string) =>
+    [...host.querySelectorAll('button')].find((b) => b.textContent === label)!;
   /** A button of the Pit now section (the Fuel section has its own edit). */
   const pitNowButton = (label: string) =>
-    [...host.querySelectorAll('section[aria-label="Pit now"] button')].find((b) => b.textContent === label) as HTMLButtonElement;
+    [...host.querySelectorAll('section[aria-label="Pit now"] button')].find(
+      (b) => b.textContent === label,
+    ) as HTMLButtonElement;
 
   it('shows pit in and fuel to add, the finish line, the menu check and the last stop', () => {
     mount(RACE, strategy());
-    expect([...host.querySelectorAll('.ht-readout')].slice(0, 2).map((el) => el.textContent)).toEqual(['18', '28.4']);
+    expect(
+      [...host.querySelectorAll('.ht-readout')].slice(0, 2).map((el) => el.textContent),
+    ).toEqual(['18', '28.4']);
     expect(text()).toContain("Can't finish without a stop");
     expect(text()).toContain('Menu: 20.0 L · 4 tyres · 8.4 L short');
     expect(text()).toContain('Lap 18 · 54.2 s on pit road · +62.0 L');
@@ -93,7 +136,10 @@ describe('PitPlan', () => {
     expect(text()).toContain('P4');
     expect(text()).toContain('#9 Ali');
     expect(text()).toContain('Loss 50.0 s · measured lap 18');
-    expect(JSON.parse(localStorage.getItem(pitLossKey('Road Atlanta'))!)).toMatchObject({ measured: 50, measuredLap: 18 });
+    expect(JSON.parse(localStorage.getItem(pitLossKey('Road Atlanta'))!)).toMatchObject({
+      measured: 50,
+      measuredLap: 18,
+    });
   });
 
   it('asks for the pit loss when nothing is measured or set', () => {
@@ -110,10 +156,14 @@ describe('PitPlan', () => {
       input.value = '42';
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    act(() => host.querySelector<HTMLFormElement>('section[aria-label="Pit now"] form')!.requestSubmit());
+    act(() =>
+      host.querySelector<HTMLFormElement>('section[aria-label="Pit now"] form')!.requestSubmit(),
+    );
 
     expect(text()).toContain('Loss 42.0 s · set by hand');
-    expect(JSON.parse(localStorage.getItem(pitLossKey('Road Atlanta'))!)).toMatchObject({ manual: 42 });
+    expect(JSON.parse(localStorage.getItem(pitLossKey('Road Atlanta'))!)).toMatchObject({
+      manual: 42,
+    });
 
     act(() => pitNowButton('edit').click());
     act(() => pitNowButton('Use measured').click());
@@ -121,7 +171,10 @@ describe('PitPlan', () => {
   });
 
   it('says there is no plan for a car without telemetry', () => {
-    mount({ ...RACE, hero: { ...HERO, fuelLevel: null, throttle: null, brake: null } as HeroState }, null);
+    mount(
+      { ...RACE, hero: { ...HERO, fuelLevel: null, throttle: null, brake: null } as HeroState },
+      null,
+    );
     expect(text()).toContain('No pit plan: no telemetry from this car.');
   });
 
@@ -137,18 +190,34 @@ describe('PitPlan', () => {
 
   describe('without in-car fuel', () => {
     const NO_MENU = {
-      pitSvFuel: null, tiresRequested: null, fuelFill: null, fastRepair: null, windshieldTearoff: null,
-      repairLeft: null, optRepairLeft: null,
+      pitSvFuel: null,
+      tiresRequested: null,
+      fuelFill: null,
+      fastRepair: null,
+      windshieldTearoff: null,
+      repairLeft: null,
+      optRepairLeft: null,
     };
     const lean = (fuel: Record<string, unknown>): StrategySnapshot => {
       const s = strategy();
-      return { ...s, sessionKey: 's1', fuel: { ...s.fuel, ...fuel }, pit: { ...s.pit, service: NO_MENU } } as StrategySnapshot;
+      return {
+        ...s,
+        sessionKey: 's1',
+        fuel: { ...s.fuel, ...fuel },
+        pit: { ...s.pit, service: NO_MENU },
+      } as StrategySnapshot;
     };
     const ESTIMATED = {
-      source: 'estimated', perLapSource: 'configured', anchor: { kind: 'stop', lap: 172, litres: 75 },
-      level: 53.4, tankCapacity: 75, perLapAverage: 2.4, lapsOfFuel: 22.25,
+      source: 'estimated',
+      perLapSource: 'configured',
+      anchor: { kind: 'stop', lap: 172, litres: 75 },
+      level: 53.4,
+      tankCapacity: 75,
+      perLapAverage: 2.4,
+      lapsOfFuel: 22.25,
     };
-    const fuelForm = () => host.querySelector('form[aria-label="Fuel settings"]') as HTMLFormElement | null;
+    const fuelForm = () =>
+      host.querySelector('form[aria-label="Fuel settings"]') as HTMLFormElement | null;
     const fill = (name: string, value: string) => {
       (fuelForm()!.elements.namedItem(name) as HTMLInputElement).value = value;
     };
@@ -157,7 +226,9 @@ describe('PitPlan', () => {
       mount(RACE, lean(ESTIMATED));
       expect(text()).toContain('Pit in · laps · est.');
       expect(text()).toContain('Add · litres · est.');
-      expect(text()).toContain('Estimated: full tank at the stop on lap 172 · 9 laps × 2.40 L/lap (set)');
+      expect(text()).toContain(
+        'Estimated: full tank at the stop on lap 172 · 9 laps × 2.40 L/lap (set)',
+      );
     });
 
     it('hides the pit menu when it is unknown', () => {
@@ -171,20 +242,29 @@ describe('PitPlan', () => {
     });
 
     it('asks for fuel per lap, with the settings open, when there is no estimate', () => {
-      mount(RACE, lean({ source: 'none', perLapSource: null, anchor: null, level: null, lapsOfFuel: null }));
+      mount(
+        RACE,
+        lean({ source: 'none', perLapSource: null, anchor: null, level: null, lapsOfFuel: null }),
+      );
       expect(text()).toContain('Set fuel per lap to plan without in-car data');
       expect(fuelForm()).not.toBeNull();
     });
 
     it('saves fuel per lap, with an empty fill meaning a full tank', async () => {
-      mount(RACE, lean({ source: 'none', perLapSource: null, anchor: null, level: null, lapsOfFuel: null }));
+      mount(
+        RACE,
+        lean({ source: 'none', perLapSource: null, anchor: null, level: null, lapsOfFuel: null }),
+      );
       fill('fuel-per-lap', '2.4');
       await act(async () => fuelForm()!.requestSubmit());
       expect(save).toHaveBeenCalledWith({ fuelPerLap: 2.4, stopFill: null });
     });
 
     it('refuses a value that is not litres above 0', async () => {
-      mount(RACE, lean({ source: 'none', perLapSource: null, anchor: null, level: null, lapsOfFuel: null }));
+      mount(
+        RACE,
+        lean({ source: 'none', perLapSource: null, anchor: null, level: null, lapsOfFuel: null }),
+      );
       fill('fuel-per-lap', '0');
       await act(async () => fuelForm()!.requestSubmit());
       expect(save).not.toHaveBeenCalled();
@@ -202,7 +282,12 @@ describe('PitPlan', () => {
     it('shows the saved setting and clears it', async () => {
       fuelState.current = {
         ...fuelState.current,
-        settings: signal({ carName: 'Dallara P217 LMP2', trackName: 'daytona 2011 road', fuelPerLap: 2.4, stopFill: null }),
+        settings: signal({
+          carName: 'Dallara P217 LMP2',
+          trackName: 'daytona 2011 road',
+          fuelPerLap: 2.4,
+          stopFill: null,
+        }),
       };
       mount(RACE, lean(ESTIMATED));
       expect(text()).toContain('2.40 L/lap · stops fill the tank');
@@ -213,4 +298,3 @@ describe('PitPlan', () => {
     });
   });
 });
-

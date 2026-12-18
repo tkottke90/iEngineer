@@ -32,6 +32,7 @@ The hub already holds live telemetry and race state in memory. This feature lets
   - license colour/class codes.
 
   They need translation tables and come later. v1 carries only values that display as they are: strings, numbers and booleans.
+
 - **Sharing partials or scripts between overlays.** Each overlay's templates and JS are self-contained. Shared CSS and assets are covered by shared styles (`overlay-styles.md`).
 - **Import/export, zip download, and a template marketplace.**
 - **User accounts, roles and remote (internet) access.**
@@ -39,13 +40,13 @@ The hub already holds live telemetry and race state in memory. This feature lets
 
 ## 4. Concepts
 
-| Term | Meaning |
-| --- | --- |
-| **Overlay** | A named, slugged bundle of files with settings (size, poll interval, live on/off). URL: `/o/<slug>/`. |
-| **Entry template** | `index.njk` in the overlay; rendered for `/o/<slug>/`. Required. |
-| **Overlay file** | Any file in the overlay: `*.njk` (templates and partials), `*.css`, `*.js`, `*.svg`, `*.json`, and images/fonts (`png`, `jpg`, `webp`, `gif`, `woff2`). Stored as `bytea`. |
-| **OverlayContext** | The data object injected into templates. |
-| **Runtime** | The script the hub injects into every live overlay. It polls `/o/_data`, re-renders the template client-side and exposes a small JS API. |
+| Term               | Meaning                                                                                                                                                                    |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Overlay**        | A named, slugged bundle of files with settings (size, poll interval, live on/off). URL: `/o/<slug>/`.                                                                      |
+| **Entry template** | `index.njk` in the overlay; rendered for `/o/<slug>/`. Required.                                                                                                           |
+| **Overlay file**   | Any file in the overlay: `*.njk` (templates and partials), `*.css`, `*.js`, `*.svg`, `*.json`, and images/fonts (`png`, `jpg`, `webp`, `gif`, `woff2`). Stored as `bytea`. |
+| **OverlayContext** | The data object injected into templates.                                                                                                                                   |
+| **Runtime**        | The script the hub injects into every live overlay. It polls `/o/_data`, re-renders the template client-side and exposes a small JS API.                                   |
 
 ## 5. Field catalogue (`OverlayContext`, schema v1)
 
@@ -61,51 +62,51 @@ The catalogue is the contract between the hub and template authors.
 
 ### 5.1 `DriverView` (reused in `player`, `camera.driver`, `standings[]` and `battles[]`)
 
-| Field | Type | Source |
-| --- | --- | --- |
-| `carIdx` | number | session event |
-| `name` | string | `UserName` |
-| `abbrevName` | string \| null | `AbbrevName` **(new upstream)** |
-| `carNumber` | string | `CarNumber` (leading zeros kept) |
-| `carName` | string | `CarScreenNameShort` |
-| `className` | string \| null | `CarClassShortName` |
-| `teamName` | string \| null | `TeamName` |
-| `iRating` | number \| null | `IRating` **(new upstream)** |
-| `license` | string \| null | `LicString`, e.g. `"A 3.41"` **(new upstream)** |
-| `safetyRating` | number \| null | `LicSubLevel / 100`, e.g. `3.41` **(new upstream)** |
-| `position` / `classPosition` | number \| null | `CarIdxPosition` / `CarIdxClassPosition` (`null` when 0) |
-| `lapsCompleted` | number \| null | `CarIdxLapCompleted` |
+| Field                         | Type               | Source                                                      |
+| ----------------------------- | ------------------ | ----------------------------------------------------------- |
+| `carIdx`                      | number             | session event                                               |
+| `name`                        | string             | `UserName`                                                  |
+| `abbrevName`                  | string \| null     | `AbbrevName` **(new upstream)**                             |
+| `carNumber`                   | string             | `CarNumber` (leading zeros kept)                            |
+| `carName`                     | string             | `CarScreenNameShort`                                        |
+| `className`                   | string \| null     | `CarClassShortName`                                         |
+| `teamName`                    | string \| null     | `TeamName`                                                  |
+| `iRating`                     | number \| null     | `IRating` **(new upstream)**                                |
+| `license`                     | string \| null     | `LicString`, e.g. `"A 3.41"` **(new upstream)**             |
+| `safetyRating`                | number \| null     | `LicSubLevel / 100`, e.g. `3.41` **(new upstream)**         |
+| `position` / `classPosition`  | number \| null     | `CarIdxPosition` / `CarIdxClassPosition` (`null` when 0)    |
+| `lapsCompleted`               | number \| null     | `CarIdxLapCompleted`                                        |
 | `lastLapTime` / `bestLapTime` | number \| null (s) | `CarIdxLastLapTime` / `CarIdxBestLapTime` (`null` when ≤ 0) |
-| `gapToLeader` | number \| null (s) | `CarIdxF2Time` |
-| `interval` | number \| null (s) | Gap to the car one position ahead (derived) |
-| `onPitRoad` | boolean | `CarIdxOnPitRoad` |
-| `pitStops` | number | Pit-road entries this session (derived) |
-| `isPlayer` / `isOnCamera` | boolean | `player_car_idx` / `CamCarIdx` |
+| `gapToLeader`                 | number \| null (s) | `CarIdxF2Time`                                              |
+| `interval`                    | number \| null (s) | Gap to the car one position ahead (derived)                 |
+| `onPitRoad`                   | boolean            | `CarIdxOnPitRoad`                                           |
+| `pitStops`                    | number             | Pit-road entries this session (derived)                     |
+| `isPlayer` / `isOnCamera`     | boolean            | `player_car_idx` / `CamCarIdx`                              |
 
 ### 5.2 Top-level groups
 
-| Path | Type | Notes |
-| --- | --- | --- |
-| `meta.schemaVersion` | number | `1` |
-| `meta.dataVersion` | number | Increments on every published change; the poll cursor |
-| `meta.generatedAt` | number (ms) | Hub clock |
-| `meta.sessionActive` | boolean | |
-| `meta.stale` | boolean | Live data older than 2 s |
-| `meta.ageMs` | number \| null | Age of the latest live frame |
-| `session.trackName` | string \| null | `TrackDisplayName` **(new upstream)**, falling back to `TrackName` |
-| `session.trackConfig` | string \| null | `TrackConfigName` **(new upstream)** |
-| `session.sessionType` | string \| null | e.g. `"Race"` |
-| `session.lapsRemaining` | number \| null | `null` for timed or unlimited sessions |
-| `session.timeRemaining` | number \| null (s) | |
-| `session.fieldSize` | number | Racing cars (pace car and spectators excluded) |
-| `player` | DriverView \| null | The driver running the Tauri client |
-| `camera.driver` | DriverView \| null | The car the iRacing camera is on |
-| `camera.groupName` | string \| null | e.g. `"TV1"` (from `CameraInfo`) |
-| `standings` | DriverView[] | Ordered by position. Cars without a position come last. |
-| `battles` | `{ ahead: DriverView, behind: DriverView, gap: number }[]` | From the gap model (`battle` / `closing`) |
-| `telemetry` | object \| null | Player car only: `speedKph`, `speedMph`, `gear` (number), `rpm`, `throttlePct`, `brakePct` |
-| `laps` | object \| null | Player: `last`, `best`, `average`, `trendPerLap` (from `StrategySnapshot.lapStats`) |
-| `fuel` | object \| null | Player: `level`, `pct`, `perLap`, `lapsOfFuel` |
+| Path                    | Type                                                       | Notes                                                                                      |
+| ----------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `meta.schemaVersion`    | number                                                     | `1`                                                                                        |
+| `meta.dataVersion`      | number                                                     | Increments on every published change; the poll cursor                                      |
+| `meta.generatedAt`      | number (ms)                                                | Hub clock                                                                                  |
+| `meta.sessionActive`    | boolean                                                    |                                                                                            |
+| `meta.stale`            | boolean                                                    | Live data older than 2 s                                                                   |
+| `meta.ageMs`            | number \| null                                             | Age of the latest live frame                                                               |
+| `session.trackName`     | string \| null                                             | `TrackDisplayName` **(new upstream)**, falling back to `TrackName`                         |
+| `session.trackConfig`   | string \| null                                             | `TrackConfigName` **(new upstream)**                                                       |
+| `session.sessionType`   | string \| null                                             | e.g. `"Race"`                                                                              |
+| `session.lapsRemaining` | number \| null                                             | `null` for timed or unlimited sessions                                                     |
+| `session.timeRemaining` | number \| null (s)                                         |                                                                                            |
+| `session.fieldSize`     | number                                                     | Racing cars (pace car and spectators excluded)                                             |
+| `player`                | DriverView \| null                                         | The driver running the Tauri client                                                        |
+| `camera.driver`         | DriverView \| null                                         | The car the iRacing camera is on                                                           |
+| `camera.groupName`      | string \| null                                             | e.g. `"TV1"` (from `CameraInfo`)                                                           |
+| `standings`             | DriverView[]                                               | Ordered by position. Cars without a position come last.                                    |
+| `battles`               | `{ ahead: DriverView, behind: DriverView, gap: number }[]` | From the gap model (`battle` / `closing`)                                                  |
+| `telemetry`             | object \| null                                             | Player car only: `speedKph`, `speedMph`, `gear` (number), `rpm`, `throttlePct`, `brakePct` |
+| `laps`                  | object \| null                                             | Player: `last`, `best`, `average`, `trendPerLap` (from `StrategySnapshot.lapStats`)        |
+| `fuel`                  | object \| null                                             | Player: `level`, `pct`, `perLap`, `lapsOfFuel`                                             |
 
 iRacing only exposes full telemetry for the player's car, so `telemetry`, `laps` and `fuel` describe the player.
 
@@ -113,16 +114,16 @@ iRacing only exposes full telemetry for the player's car, so `telemetry`, `laps`
 
 Display helpers. They are not enum translators. The same implementation is registered in both environments.
 
-| Filter | Example |
-| --- | --- |
-| `laptime` | `92.345 → "1:32.345"` |
-| `duration` | `3725 → "1:02:05"`, `125 → "2:05"` |
-| `hms` | `3725 → "01:02:05"`, `59.9 → "00:00:59"`; hours always shown, past 99 rather than wrapping; negative or missing → `"—"` |
-| `gap(digits=1)` | `1.234 → "+1.2"`, `null → "—"` |
-| `fixed(digits)` | `3.4123 → "3.41"` |
-| `ordinal` | `1 → "1st"` |
-| `pos` | `1 → "P1"` |
-| `initials` | `"Jane Driver" → "J. Driver"`. Prefer `abbrevName` when present. |
+| Filter          | Example                                                                                                                 |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `laptime`       | `92.345 → "1:32.345"`                                                                                                   |
+| `duration`      | `3725 → "1:02:05"`, `125 → "2:05"`                                                                                      |
+| `hms`           | `3725 → "01:02:05"`, `59.9 → "00:00:59"`; hours always shown, past 99 rather than wrapping; negative or missing → `"—"` |
+| `gap(digits=1)` | `1.234 → "+1.2"`, `null → "—"`                                                                                          |
+| `fixed(digits)` | `3.4123 → "3.41"`                                                                                                       |
+| `ordinal`       | `1 → "1st"`                                                                                                             |
+| `pos`           | `1 → "P1"`                                                                                                              |
+| `initials`      | `"Jane Driver" → "J. Driver"`. Prefer `abbrevName` when present.                                                        |
 
 Nunjucks built-ins (`default`, `upper`, `round`, `first`, loop slicing…) are available. Autoescape is **on**.
 
@@ -130,19 +131,20 @@ Nunjucks built-ins (`default`, `upper`, `round`, `first`, loop slicing…) are a
 
 All overlay routes are fixed-prefix Hono routes in `src/api.ts` (hono-preact forbids catch-alls) and are **public**, so OBS can load them.
 
-| Route | Response |
-| --- | --- |
-| `GET /o/<slug>` | `301` to `/o/<slug>/` so relative URLs (`./style.css`) resolve inside the overlay |
-| `GET /o/<slug>/` | Rendered `index.njk` (`text/html`) with the current `OverlayContext`. For live overlays the hub injects the runtime (§7) before `</body>`. |
-| `GET /o/<slug>/<path>` | The raw file, with a `Content-Type` from its extension and an `ETag` (content hash) plus `Cache-Control: no-cache`. `*.njk` files are not served raw (404). |
-| `GET /o/<slug>/_template.js` | Templates precompiled for the browser runtime (`nunjucks.precompileString`), cached by the overlay's combined file hash |
-| `GET /o/<slug>/_version` | `{"rev"}`, the overlay's content hash; the runtime reloads the page when it changes |
-| `GET /o/_runtime.js`, `/o/_filters.js`, `/o/_vendor/*` | The runtime, the shared filters, the Nunjucks slim runtime and idiomorph (vendored from `node_modules`) |
-| `GET /o/_data?since=<dataVersion>` | `200 {"dataVersion", "data": OverlayContext}`, or `204` when nothing changed since `since` |
-| `GET /o/_data?source=sample` | Sample context. Its `dataVersion` advances on every request, so the preview animates. |
-| `GET /o/_preview/<id>/…` | An editor preview session (§9): unsaved buffers layered over the saved files, rendered and served like `/o/<slug>/…` |
+| Route                                                  | Response                                                                                                                                                    |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /o/<slug>`                                        | `301` to `/o/<slug>/` so relative URLs (`./style.css`) resolve inside the overlay                                                                           |
+| `GET /o/<slug>/`                                       | Rendered `index.njk` (`text/html`) with the current `OverlayContext`. For live overlays the hub injects the runtime (§7) before `</body>`.                  |
+| `GET /o/<slug>/<path>`                                 | The raw file, with a `Content-Type` from its extension and an `ETag` (content hash) plus `Cache-Control: no-cache`. `*.njk` files are not served raw (404). |
+| `GET /o/<slug>/_template.js`                           | Templates precompiled for the browser runtime (`nunjucks.precompileString`), cached by the overlay's combined file hash                                     |
+| `GET /o/<slug>/_version`                               | `{"rev"}`, the overlay's content hash; the runtime reloads the page when it changes                                                                         |
+| `GET /o/_runtime.js`, `/o/_filters.js`, `/o/_vendor/*` | The runtime, the shared filters, the Nunjucks slim runtime and idiomorph (vendored from `node_modules`)                                                     |
+| `GET /o/_data?since=<dataVersion>`                     | `200 {"dataVersion", "data": OverlayContext}`, or `204` when nothing changed since `since`                                                                  |
+| `GET /o/_data?source=sample`                           | Sample context. Its `dataVersion` advances on every request, so the preview animates.                                                                       |
+| `GET /o/_preview/<id>/…`                               | An editor preview session (§9): unsaved buffers layered over the saved files, rendered and served like `/o/<slug>/…`                                        |
 
 Rules:
+
 - **Reserved names.** System routes start with `_` (`_data`, `_runtime.js`, `_filters.js`, `_vendor`, `_preview`, `_template.js`). Slugs and file paths cannot start with `_`, so they never collide.
 - **Errors and limits.** A render error in a served overlay returns `500` with a minimal page, and the error is logged. Unknown slug or path: `404`.
 - **Never on the live path.** Serving never reads PostgreSQL per request. The overlay store (§8) caches every overlay's metadata and files in memory, loads them at startup and updates the cache on write. The data endpoint reads only in-memory state.
@@ -153,15 +155,21 @@ Rules:
 A live overlay page is server-rendered on first load, so it is correct even before any script runs. The hub injects the following into it:
 
 ```html
-<script type="application/json" id="iengineer-data">{…initial context…}</script>
+<script type="application/json" id="iengineer-data">
+  {…initial context…}
+</script>
 <script src="/o/_vendor/nunjucks-slim.min.js"></script>
 <script src="/o/<slug>/_template.js"></script>
-<script type="module" src="/o/_runtime.js?base=/o/<slug>/&poll=1000&data=/o/_data&rev=<rev>"></script>
+<script
+  type="module"
+  src="/o/_runtime.js?base=/o/<slug>/&poll=1000&data=/o/_data&rev=<rev>"
+></script>
 ```
 
 The runtime module imports idiomorph and the shared filters itself. The full protocol (polling, reload on `rev` change, `data-iengineer-preserve`, the `iengineer:update` event) is in `Docs/Specs/contracts/overlays.md`.
 
 **What the runtime does:**
+
 1. Builds a browser Nunjucks environment from the precompiled templates and registers the shared filters.
 2. Polls `GET /o/_data?since=<dataVersion>` every `pollMs` (overlay setting, default 1000 ms, minimum 250 ms). On `204` it does nothing. On `200` it:
    - re-renders `index.njk`;
@@ -219,6 +227,7 @@ CREATE TABLE overlay_files (
 hono-preact pages (unauthenticated, §10):
 
 **`/overlays`** (list):
+
 - name, slug, OBS URL with a copy button, size, live flag, last update;
 - create (name → suggested slug, starts from a minimal `index.njk`);
 - duplicate;
@@ -260,6 +269,7 @@ hono-preact pages (unauthenticated, §10):
   ```
 
   The extra sources are configurable with `OVERLAY_CSP_EXTRA`. The `https:` style and font sources let overlays use web fonts (e.g. Google Fonts).
+
 - **Nunjucks** renders with autoescape, no globals, and a plain-data context. Templates cannot reach hub objects.
 - **Upload validation:** paths are validated (no `..`, no leading `/`), and content types come from an allowlist.
 - **Known gap, out of scope:** the race-control dashboard and its camera action stay unauthenticated on the LAN. Putting them behind the same guard is a one-line follow-up once this lands.
@@ -267,12 +277,14 @@ hono-preact pages (unauthenticated, §10):
 ## 11. Upstream contract change (Tauri, v1.1, additive)
 
 `SessionDriver` gains:
+
 - `abbrev_name`
 - `irating`
 - `license_string`
 - `license_sub_level`
 
 `SessionEventPayload` gains:
+
 - `track_display_name`
 - `track_config_name`
 

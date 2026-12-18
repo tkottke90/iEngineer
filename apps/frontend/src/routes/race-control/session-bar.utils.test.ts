@@ -1,6 +1,18 @@
-import { SessionFlags as F, type SessionState, type StrategySnapshot, type WeatherState } from '@iracing-engineer/types';
+import {
+  SessionFlags as F,
+  type SessionState,
+  type StrategySnapshot,
+  type WeatherState,
+} from '@iracing-engineer/types';
 import { describe, expect, it } from 'vitest';
-import { clock, formatClock, heroFlags, mainFlag, milestones, weatherLine } from './session-bar.utils';
+import {
+  clock,
+  formatClock,
+  heroFlags,
+  mainFlag,
+  milestones,
+  weatherLine,
+} from './session-bar.utils';
 
 function session(over: Partial<SessionState> = {}): SessionState {
   return {
@@ -32,7 +44,9 @@ describe('mainFlag', () => {
   });
 
   it('puts red over every other flag', () => {
-    expect(mainFlag(session({ flags: F.red | F.checkered | F.caution | F.white | F.green })).kind).toBe('red');
+    expect(
+      mainFlag(session({ flags: F.red | F.checkered | F.caution | F.white | F.green })).kind,
+    ).toBe('red');
   });
 
   it('puts checkered over a caution', () => {
@@ -52,11 +66,17 @@ describe('mainFlag', () => {
   });
 
   it('is green while racing with no flag bits', () => {
-    expect(mainFlag(session({ sessionPhase: 'Racing', flags: 0 }))).toEqual({ kind: 'green', label: 'Green' });
+    expect(mainFlag(session({ sessionPhase: 'Racing', flags: 0 }))).toEqual({
+      kind: 'green',
+      label: 'Green',
+    });
   });
 
   it('is a caution in the Caution phase with no flag bits', () => {
-    expect(mainFlag(session({ sessionPhase: 'Caution', flags: 0 }))).toEqual({ kind: 'caution', label: 'Caution' });
+    expect(mainFlag(session({ sessionPhase: 'Caution', flags: 0 }))).toEqual({
+      kind: 'caution',
+      label: 'Caution',
+    });
   });
 
   it.each([
@@ -68,7 +88,9 @@ describe('mainFlag', () => {
   });
 
   it('ignores bits that are not a main flag', () => {
-    expect(mainFlag(session({ sessionPhase: 'Formation', flags: F.servicible | F.startReady }))).toEqual({
+    expect(
+      mainFlag(session({ sessionPhase: 'Formation', flags: F.servicible | F.startReady })),
+    ).toEqual({
       kind: 'none',
       label: 'Formation',
     });
@@ -86,7 +108,11 @@ describe('milestones', () => {
   });
 
   it('lists several in order', () => {
-    expect(milestones(F.crossed | F.fiveToGo | F.oneLapToGreen)).toEqual(['1 to green', '5 to go', 'Halfway']);
+    expect(milestones(F.crossed | F.fiveToGo | F.oneLapToGreen)).toEqual([
+      '1 to green',
+      '5 to go',
+      'Halfway',
+    ]);
   });
 
   it('has none without their bits', () => {
@@ -106,7 +132,10 @@ describe('heroFlags', () => {
   });
 
   it('shows several at once', () => {
-    expect(heroFlags(F.blue | F.repair).map((f) => f.label)).toEqual(['Blue flag', 'Meatball · repair']);
+    expect(heroFlags(F.blue | F.repair).map((f) => f.label)).toEqual([
+      'Blue flag',
+      'Meatball · repair',
+    ]);
   });
 
   it('shows none without their bits', () => {
@@ -129,7 +158,11 @@ describe('formatClock', () => {
 
 describe('clock', () => {
   it('counts the laps to go', () => {
-    expect(clock(session({ lapsRemaining: 18 }), null)).toEqual({ value: '18', unit: 'laps to go', extra: null });
+    expect(clock(session({ lapsRemaining: 18 }), null)).toEqual({
+      value: '18',
+      unit: 'laps to go',
+      extra: null,
+    });
   });
 
   it('says one lap in the singular', () => {
@@ -145,12 +178,24 @@ describe('clock', () => {
   });
 
   it('shows the time left and the estimated laps in a timed race', () => {
-    expect(clock(session({ timeRemaining: 1720 }), strategy(14))).toEqual({ value: '28:40', unit: 'left', extra: '~14 laps' });
+    expect(clock(session({ timeRemaining: 1720 }), strategy(14))).toEqual({
+      value: '28:40',
+      unit: 'left',
+      extra: '~14 laps',
+    });
   });
 
   it('shows the time left alone before the laps can be estimated', () => {
-    expect(clock(session({ timeRemaining: 1720 }), strategy(null))).toEqual({ value: '28:40', unit: 'left', extra: null });
-    expect(clock(session({ timeRemaining: 1720 }), null)).toEqual({ value: '28:40', unit: 'left', extra: null });
+    expect(clock(session({ timeRemaining: 1720 }), strategy(null))).toEqual({
+      value: '28:40',
+      unit: 'left',
+      extra: null,
+    });
+    expect(clock(session({ timeRemaining: 1720 }), null)).toEqual({
+      value: '28:40',
+      unit: 'left',
+      extra: null,
+    });
   });
 
   it('is null once the race is over', () => {
@@ -164,26 +209,44 @@ describe('clock', () => {
 
 describe('weatherLine', () => {
   const weather = (over: Partial<WeatherState>) =>
-    ({ tempCelsius: 24.4, humidity: 0.503, windSpeedMs: 2.04, skies: 'Clear', ...over }) as WeatherState;
+    ({
+      tempCelsius: 24.4,
+      humidity: 0.503,
+      windSpeedMs: 2.04,
+      skies: 'Clear',
+      ...over,
+    }) as WeatherState;
 
   it('lists temperature, humidity, wind and skies', () => {
     expect(weatherLine(weather({}))).toBe('Air 24°C · 50% · wind 2.0 m/s · Clear');
   });
 
   it('shows wind as a whole number from 10 m/s', () => {
-    expect(weatherLine(weather({ windSpeedMs: 12.6 }))).toBe('Air 24°C · 50% · wind 13 m/s · Clear');
+    expect(weatherLine(weather({ windSpeedMs: 12.6 }))).toBe(
+      'Air 24°C · 50% · wind 13 m/s · Clear',
+    );
   });
 
   it('leaves out the parts that are not known', () => {
     expect(weatherLine(weather({ tempCelsius: Number.NaN, skies: '' }))).toBe('50% · wind 2.0 m/s');
-    expect(weatherLine(weather({ humidity: null as unknown as number, windSpeedMs: undefined as unknown as number }))).toBe(
-      'Air 24°C · Clear',
-    );
+    expect(
+      weatherLine(
+        weather({
+          humidity: null as unknown as number,
+          windSpeedMs: undefined as unknown as number,
+        }),
+      ),
+    ).toBe('Air 24°C · Clear');
   });
 
   it('is null when nothing is known', () => {
     expect(
-      weatherLine({ tempCelsius: Number.NaN, humidity: Number.NaN, windSpeedMs: Number.NaN, skies: '' } as WeatherState),
+      weatherLine({
+        tempCelsius: Number.NaN,
+        humidity: Number.NaN,
+        windSpeedMs: Number.NaN,
+        skies: '',
+      } as WeatherState),
     ).toBeNull();
     expect(weatherLine(undefined)).toBeNull();
   });

@@ -36,15 +36,15 @@ export type CarStatus = 'racing' | 'pit' | 'off_track' | 'stopped' | 'slow' | 't
 
 Rules, first match wins:
 
-| Status | When |
-| --- | --- |
-| `towing` | `trackSurface === -1` (not in world) after the car was in the world and off pit road this session. Holds until the car is in the world again. |
-| `out` | `trackSurface === -1` otherwise: never on track, or left from pit road (garage, disconnected). |
-| `pit` | `onPitRoad` |
-| `off_track` | `trackSurface === 0` (iRacing's OffTrack) |
-| `stopped` | Less than 5 m of progress across a full 3 s window, while the session phase is `Racing` or `Caution`. |
-| `slow` | Average speed across a full window below half the car's normal speed, while the phase is `Racing` (under caution every car is slow). Normal speed is track length ÷ reference lap: last lap, else best, else estimated. Not within 10 s of leaving pit road: a car is still at the limiter then. |
-| `racing` | Everything else, including formation laps and before the start. |
+| Status      | When                                                                                                                                                                                                                                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `towing`    | `trackSurface === -1` (not in world) after the car was in the world and off pit road this session. Holds until the car is in the world again.                                                                                                                                                    |
+| `out`       | `trackSurface === -1` otherwise: never on track, or left from pit road (garage, disconnected).                                                                                                                                                                                                   |
+| `pit`       | `onPitRoad`                                                                                                                                                                                                                                                                                      |
+| `off_track` | `trackSurface === 0` (iRacing's OffTrack)                                                                                                                                                                                                                                                        |
+| `stopped`   | Less than 5 m of progress across a full 3 s window, while the session phase is `Racing` or `Caution`.                                                                                                                                                                                            |
+| `slow`      | Average speed across a full window below half the car's normal speed, while the phase is `Racing` (under caution every car is slow). Normal speed is track length ÷ reference lap: last lap, else best, else estimated. Not within 10 s of leaving pit road: a car is still at the limiter then. |
+| `racing`    | Everything else, including formation laps and before the start.                                                                                                                                                                                                                                  |
 
 - A window is full when its samples span at least 3 s. `stopped` and `slow` are not called before that.
 - Progress is continuous across start/finish (`lapCompleted` rises as `lapDistPct` wraps); a drop in progress (a car reset to the pits) clears the window.
@@ -69,19 +69,20 @@ Every race event is kept in PostgreSQL, not only Redis's last 100 per session.
 - `race_event` is a boundary record (`isBoundary` in `src/types/persist-records.ts` returns true): not droppable, held up to `pipeline.persistence.boundaryMax` while PostgreSQL is down.
 - Table `race_events`, added to `src/prisma/contract.prisma` (`npm run contract:emit`, then `npx prisma migration plan`):
 
-| Column | Type |
-| --- | --- |
-| `id` | bigserial, primary key |
-| `session_key` | text, not null |
-| `ts` | timestamptz, not null (when the event was detected) |
-| `type` | text, not null |
-| `session_time` | double precision |
-| `lap` | integer |
-| `lap_dist_pct` | double precision |
-| `car_idx` | integer (from `payload.carIdx` when it is a number) |
-| `payload` | jsonb, not null |
+| Column         | Type                                                |
+| -------------- | --------------------------------------------------- |
+| `id`           | bigserial, primary key                              |
+| `session_key`  | text, not null                                      |
+| `ts`           | timestamptz, not null (when the event was detected) |
+| `type`         | text, not null                                      |
+| `session_time` | double precision                                    |
+| `lap`          | integer                                             |
+| `lap_dist_pct` | double precision                                    |
+| `car_idx`      | integer (from `payload.carIdx` when it is a number) |
+| `payload`      | jsonb, not null                                     |
 
-  Indexes: `(session_key, ts, id)` and `(session_key, type)`. The race state's `sessionId` is the session key, so rows join the other session tables on `session_key`.
+Indexes: `(session_key, ts, id)` and `(session_key, type)`. The race state's `sessionId` is the session key, so rows join the other session tables on `session_key`.
+
 - `pg-writer.utils.ts` writes `race_event` records with a multi-row insert. Its contract test (`pg-writer.utils.contract.test.ts`) covers the new table.
 - Retention (`applyRetention`) keeps deleting samples only; race events are history and stay.
 
@@ -89,12 +90,12 @@ Every race event is kept in PostgreSQL, not only Redis's last 100 per session.
 
 `GET /api/v1/sessions/:key/events`, signed-in only (`requireUser`).
 
-| Query | Meaning |
-| --- | --- |
-| `type` | Comma-separated event types; an entry ending in `:` is a prefix (`competitor:`). |
-| `carIdx` | One car. |
-| `after` | The cursor from a previous page. |
-| `limit` | Default 200, at most 1,000. |
+| Query    | Meaning                                                                          |
+| -------- | -------------------------------------------------------------------------------- |
+| `type`   | Comma-separated event types; an entry ending in `:` is a prefix (`competitor:`). |
+| `carIdx` | One car.                                                                         |
+| `after`  | The cursor from a previous page.                                                 |
+| `limit`  | Default 200, at most 1,000.                                                      |
 
 - Response: `{ events: [{ id, ts, type, sessionTime, lap, lapDistPct, carIdx, payload }], next: string | null }`, oldest first. `ts` is Unix ms. `next` is null on the last page.
 - The cursor encodes the last row's `(ts, id)`; a page reads rows after it in `(ts, id)` order.

@@ -8,7 +8,8 @@ import { OverlayStore, freeSlug, pathOf } from './store.js';
 // Rows are shaped like the columns of migrations overlays / overlay_files / overlay_styles / overlay_style_files.
 
 const AT = '2026-12-13T12:00:00.000Z';
-const OUTAGE = () => Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), { code: 'ECONNREFUSED' });
+const OUTAGE = () =>
+  Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), { code: 'ECONNREFUSED' });
 
 // Ana owns the rows below unless a test says otherwise; Ben and Zed are other users.
 const ANA_ID = 'a000000000000003';
@@ -37,8 +38,21 @@ const overlayRow = (o: Record<string, unknown> = {}) => ({
   updated_at: AT,
   ...o,
 });
-const styleRow = { id: 7, slug: 'team', owner_id: 3, owner_name: 'Ana', name: 'Team', created_at: AT, updated_at: AT };
-const fileRow = (owner: Record<string, number>, path: string, content: string, contentType: string) => ({
+const styleRow = {
+  id: 7,
+  slug: 'team',
+  owner_id: 3,
+  owner_name: 'Ana',
+  name: 'Team',
+  created_at: AT,
+  updated_at: AT,
+};
+const fileRow = (
+  owner: Record<string, number>,
+  path: string,
+  content: string,
+  contentType: string,
+) => ({
   ...owner,
   path,
   content: Buffer.from(content),
@@ -69,7 +83,9 @@ describe('OverlayStore', () => {
       .withArgs(match(/INSERT INTO overlay_files/))
       .callsFake((_text: string, values: unknown[]) =>
         Promise.resolve({
-          rows: [fileRow({ overlay_id: 1 }, values[1] as string, String(values[2]), values[3] as string)],
+          rows: [
+            fileRow({ overlay_id: 1 }, values[1] as string, String(values[2]), values[3] as string),
+          ],
         }),
       );
     pool = { query: stub().callsFake(loadRows({})), connect: stub().resolves(client) };
@@ -102,7 +118,9 @@ describe('OverlayStore', () => {
       await create().load();
 
       const sql = pool.query.getCalls().map((c) => String(c.args[0]));
-      expect(sql.filter((q) => /LEFT JOIN users u ON u.id = \w+\.owner_id/.test(q))).to.have.length(2);
+      expect(sql.filter((q) => /LEFT JOIN users u ON u.id = \w+\.owner_id/.test(q))).to.have.length(
+        2,
+      );
     });
 
     it(`should map an overlay's owner and viewers ${TestTypes.EXTERNAL}`, async () => {
@@ -131,7 +149,9 @@ describe('OverlayStore', () => {
       pool.query.callsFake(
         loadRows({
           overlay_styles: [{ ...styleRow, owner_id: 3, owner_name: 'Ana' }],
-          overlay_style_viewers: [{ style_id: 7, user_id: null, group_name: 'crew', user_name: null }],
+          overlay_style_viewers: [
+            { style_id: 7, user_id: null, group_name: 'crew', user_name: null },
+          ],
         }),
       );
       const store = create();
@@ -147,7 +167,9 @@ describe('OverlayStore', () => {
     });
 
     it(`should leave an overlay with no owner unowned ${TestTypes.EXTERNAL}`, async () => {
-      pool.query.callsFake(loadRows({ overlays: [overlayRow({ owner_id: null, owner_name: null })] }));
+      pool.query.callsFake(
+        loadRows({ overlays: [overlayRow({ owner_id: null, owner_name: null })] }),
+      );
       const store = create();
 
       await store.load();
@@ -185,7 +207,9 @@ describe('OverlayStore', () => {
       pool.query.callsFake(
         loadRows({
           overlays: [overlayRow()],
-          overlay_files: [fileRow({ overlay_id: 1 }, 'index.njk', 'x', 'text/plain; charset=utf-8')],
+          overlay_files: [
+            fileRow({ overlay_id: 1 }, 'index.njk', 'x', 'text/plain; charset=utf-8'),
+          ],
         }),
       );
       const store = create();
@@ -209,7 +233,9 @@ describe('OverlayStore', () => {
     });
 
     it(`should resolve an overlay's style id to the style's path ${TestTypes.EXTERNAL}`, async () => {
-      pool.query.callsFake(loadRows({ overlays: [overlayRow({ style_id: 7 })], overlay_styles: [styleRow] }));
+      pool.query.callsFake(
+        loadRows({ overlays: [overlayRow({ style_id: 7 })], overlay_styles: [styleRow] }),
+      );
       const store = create();
 
       await store.load();
@@ -218,7 +244,9 @@ describe('OverlayStore', () => {
     });
 
     it(`should file an unowned overlay under a path no route reaches ${TestTypes.EXTERNAL}`, async () => {
-      pool.query.callsFake(loadRows({ overlays: [overlayRow({ owner_id: null, owner_name: null })] }));
+      pool.query.callsFake(
+        loadRows({ overlays: [overlayRow({ owner_id: null, owner_name: null })] }),
+      );
       const store = create();
 
       await store.load();
@@ -230,7 +258,9 @@ describe('OverlayStore', () => {
       pool.query.callsFake(
         loadRows({
           overlay_styles: [styleRow],
-          overlay_style_files: [fileRow({ style_id: 7 }, 'style.css', 'b{}', 'text/css; charset=utf-8')],
+          overlay_style_files: [
+            fileRow({ style_id: 7 }, 'style.css', 'b{}', 'text/css; charset=utf-8'),
+          ],
         }),
       );
       const store = create();
@@ -254,8 +284,15 @@ describe('OverlayStore', () => {
 
       await store.create(input());
 
-      const sql = client.query.getCalls().map((c) => String(c.args[0]).trim().split(/\s+/).slice(0, 3).join(' '));
-      expect(sql).to.deep.equal(['BEGIN', 'INSERT INTO overlays', 'INSERT INTO overlay_files', 'COMMIT']);
+      const sql = client.query
+        .getCalls()
+        .map((c) => String(c.args[0]).trim().split(/\s+/).slice(0, 3).join(' '));
+      expect(sql).to.deep.equal([
+        'BEGIN',
+        'INSERT INTO overlays',
+        'INSERT INTO overlay_files',
+        'COMMIT',
+      ]);
     });
 
     it(`should send the slug, the name and no size ${TestTypes.EXTERNAL}`, async () => {
@@ -264,7 +301,13 @@ describe('OverlayStore', () => {
 
       await store.create(input());
 
-      assert.calledWith(client.query, match(/INSERT INTO overlays /), ['driver-tag', 'Driver tag', null, null, null]);
+      assert.calledWith(client.query, match(/INSERT INTO overlays /), [
+        'driver-tag',
+        'Driver tag',
+        null,
+        null,
+        null,
+      ]);
     });
 
     it(`should release the client after committing ${TestTypes.EXTERNAL}`, async () => {
@@ -352,7 +395,13 @@ describe('OverlayStore', () => {
 
       await store.create({ slug: 'driver-tag', name: 'Driver tag', owner: ANA });
 
-      assert.calledWith(client.query, match(/INSERT INTO overlays /), ['driver-tag', 'Driver tag', null, null, 3]);
+      assert.calledWith(client.query, match(/INSERT INTO overlays /), [
+        'driver-tag',
+        'Driver tag',
+        null,
+        null,
+        3,
+      ]);
     });
 
     it(`should cache a new overlay as owned and unshared ${TestTypes.EXTERNAL}`, async () => {
@@ -371,23 +420,36 @@ describe('OverlayStore', () => {
     it(`should refuse a slug the owner already has ${TestTypes.UNIT}`, async () => {
       const store = await loadWith({ overlays: [overlayRow()] });
 
-      const err = await store.create({ slug: 'driver-tag', name: 'Again', owner: ANA }).catch((e: unknown) => e);
+      const err = await store
+        .create({ slug: 'driver-tag', name: 'Again', owner: ANA })
+        .catch((e: unknown) => e);
 
       expect(err).to.include({ code: 'exists' });
     });
 
     it(`should allow a slug another owner has ${TestTypes.EXTERNAL}`, async () => {
-      client.query.withArgs(match(/INSERT INTO overlays /)).resolves({ rows: [overlayRow({ id: 2 })] });
+      client.query
+        .withArgs(match(/INSERT INTO overlays /))
+        .resolves({ rows: [overlayRow({ id: 2 })] });
       const store = await loadWith({ overlays: [overlayRow({ owner_id: 9, owner_name: 'Zed' })] });
 
       await store.create({ slug: 'driver-tag', name: 'Mine', owner: ANA });
 
-      expect(store.list().map((m) => m.path).sort()).to.deep.equal([A('driver-tag'), Z('driver-tag')].sort());
+      expect(
+        store
+          .list()
+          .map((m) => m.path)
+          .sort(),
+      ).to.deep.equal([A('driver-tag'), Z('driver-tag')].sort());
     });
 
     it(`should give a duplicate to its copier, without the source's viewers ${TestTypes.EXTERNAL}`, async () => {
-      client.query.withArgs(match(/INSERT INTO overlays /)).resolves({ rows: [overlayRow({ id: 2, slug: 'copy' })] });
-      pool.query.withArgs(match(/UPDATE overlays SET slug/)).resolves({ rows: [overlayRow({ id: 2, slug: 'copy' })] });
+      client.query
+        .withArgs(match(/INSERT INTO overlays /))
+        .resolves({ rows: [overlayRow({ id: 2, slug: 'copy' })] });
+      pool.query
+        .withArgs(match(/UPDATE overlays SET slug/))
+        .resolves({ rows: [overlayRow({ id: 2, slug: 'copy' })] });
       const store = await loadWith({
         overlays: [overlayRow({ owner_id: 9, owner_name: 'Zed' })],
         overlay_viewers: [{ overlay_id: 1, user_id: 3, group_name: null, user_name: 'Ana' }],
@@ -404,7 +466,9 @@ describe('OverlayStore', () => {
     });
 
     it(`should keep an overlay's grants when its settings change ${TestTypes.EXTERNAL}`, async () => {
-      pool.query.withArgs(match(/UPDATE overlays SET slug/)).resolves({ rows: [overlayRow({ slug: 'renamed' })] });
+      pool.query
+        .withArgs(match(/UPDATE overlays SET slug/))
+        .resolves({ rows: [overlayRow({ slug: 'renamed' })] });
       const store = await loadWith({ overlays: [overlayRow({ owner_id: 3, owner_name: 'Ana' })] });
 
       await store.updateSettings(A('driver-tag'), { slug: 'renamed' });
@@ -414,9 +478,13 @@ describe('OverlayStore', () => {
     });
 
     it(`should refuse renaming to a slug the owner already has ${TestTypes.UNIT}`, async () => {
-      const store = await loadWith({ overlays: [overlayRow(), overlayRow({ id: 2, slug: 'other' })] });
+      const store = await loadWith({
+        overlays: [overlayRow(), overlayRow({ id: 2, slug: 'other' })],
+      });
 
-      const err = await store.updateSettings(A('other'), { slug: 'driver-tag' }).catch((e: unknown) => e);
+      const err = await store
+        .updateSettings(A('other'), { slug: 'driver-tag' })
+        .catch((e: unknown) => e);
 
       expect(err).to.include({ code: 'exists' });
     });
@@ -425,7 +493,10 @@ describe('OverlayStore', () => {
       pool.query
         .withArgs(match(/UPDATE overlay_styles SET slug/))
         .resolves({ rows: [{ ...styleRow, slug: 'crew' }] });
-      const store = await loadWith({ overlays: [overlayRow({ style_id: 7 })], overlay_styles: [styleRow] });
+      const store = await loadWith({
+        overlays: [overlayRow({ style_id: 7 })],
+        overlay_styles: [styleRow],
+      });
 
       await store.updateStyle(A('team'), { slug: 'crew' });
 
@@ -435,9 +506,9 @@ describe('OverlayStore', () => {
 
     it(`should insert a new style with its owner ${TestTypes.EXTERNAL}`, async () => {
       client.query.withArgs(match(/INSERT INTO overlay_styles /)).resolves({ rows: [styleRow] });
-      client.query
-        .withArgs(match(/INSERT INTO overlay_style_files/))
-        .resolves({ rows: [fileRow({ style_id: 7 }, 'style.css', 'b{}', 'text/css; charset=utf-8')] });
+      client.query.withArgs(match(/INSERT INTO overlay_style_files/)).resolves({
+        rows: [fileRow({ style_id: 7 }, 'style.css', 'b{}', 'text/css; charset=utf-8')],
+      });
       const store = await loadWith({});
 
       await store.createStyle({ slug: 'team', name: 'Team', owner: ANA });
@@ -458,7 +529,9 @@ describe('OverlayStore', () => {
 
         await store.setViewers('overlay', A('driver-tag'), { userIds: [4], groups: ['crew'] });
 
-        const sql = client.query.getCalls().map((c) => String(c.args[0]).split(/\s+/).slice(0, 3).join(' '));
+        const sql = client.query
+          .getCalls()
+          .map((c) => String(c.args[0]).split(/\s+/).slice(0, 3).join(' '));
         expect(sql).to.deep.equal([
           'BEGIN',
           'SELECT id, COALESCE(chosen_name,',
@@ -483,16 +556,26 @@ describe('OverlayStore', () => {
 
         await store.setViewers('style', A('team'), { userIds: [], groups: ['crew'] });
 
-        assert.calledWith(client.query, match(/DELETE FROM overlay_style_viewers WHERE style_id/), [7]);
+        assert.calledWith(
+          client.query,
+          match(/DELETE FROM overlay_style_viewers WHERE style_id/),
+          [7],
+        );
         assert.calledWith(client.query, match(/\(style_id, group_name\)/), [7, 'crew']);
       });
 
       it(`should cache the new viewers with their names ${TestTypes.EXTERNAL}`, async () => {
         const store = await loadWith({ overlays: [overlayRow()] });
 
-        const grants = await store.setViewers('overlay', A('driver-tag'), { userIds: [4, 4], groups: ['crew'] });
+        const grants = await store.setViewers('overlay', A('driver-tag'), {
+          userIds: [4, 4],
+          groups: ['crew'],
+        });
 
-        expect(grants.viewers).to.deep.equal({ users: [{ id: 4, displayName: 'Ben' }], groups: ['crew'] });
+        expect(grants.viewers).to.deep.equal({
+          users: [{ id: 4, displayName: 'Ben' }],
+          groups: ['crew'],
+        });
         expect(store.grantsOf(A('driver-tag')).viewers).to.deep.equal(grants.viewers);
       });
 
@@ -514,7 +597,9 @@ describe('OverlayStore', () => {
           overlay_viewers: [{ overlay_id: 1, user_id: null, group_name: 'old', user_name: null }],
         });
 
-        await store.setViewers('overlay', A('driver-tag'), { userIds: [], groups: ['crew'] }).catch(() => {});
+        await store
+          .setViewers('overlay', A('driver-tag'), { userIds: [], groups: ['crew'] })
+          .catch(() => {});
 
         expect(store.grantsOf(A('driver-tag')).viewers.groups).to.deep.equal(['old']);
       });
@@ -522,7 +607,9 @@ describe('OverlayStore', () => {
       it(`should refuse an unknown overlay as not found ${TestTypes.UNIT}`, async () => {
         const store = await loadWith({});
 
-        const err = await store.setViewers('overlay', 'nope', { userIds: [], groups: [] }).catch((e: unknown) => e);
+        const err = await store
+          .setViewers('overlay', 'nope', { userIds: [], groups: [] })
+          .catch((e: unknown) => e);
 
         expect(err).to.include({ code: 'not_found' });
       });
@@ -530,21 +617,33 @@ describe('OverlayStore', () => {
 
     describe('#claim', () => {
       const unowned = { owner_id: null, owner_name: null };
-      const claimed = (table: string) => match(new RegExp(`UPDATE ${table} SET owner_id = \\$1, slug = \\$2 WHERE id = \\$3 AND owner_id IS NULL`));
+      const claimed = (table: string) =>
+        match(
+          new RegExp(
+            `UPDATE ${table} SET owner_id = \\$1, slug = \\$2 WHERE id = \\$3 AND owner_id IS NULL`,
+          ),
+        );
 
       beforeEach(() => {
-        client.query.withArgs(match(/SET owner_id = \$1, slug = \$2/)).callsFake((_t: string, v: unknown[]) =>
-          Promise.resolve({ rows: [{ id: v[2] }] }),
-        );
+        client.query
+          .withArgs(match(/SET owner_id = \$1, slug = \$2/))
+          .callsFake((_t: string, v: unknown[]) => Promise.resolve({ rows: [{ id: v[2] }] }));
       });
 
       it(`should give unowned overlays and styles to the user ${TestTypes.EXTERNAL}`, async () => {
-        const store = await loadWith({ overlays: [overlayRow(unowned)], overlay_styles: [{ ...styleRow, ...unowned }] });
+        const store = await loadWith({
+          overlays: [overlayRow(unowned)],
+          overlay_styles: [{ ...styleRow, ...unowned }],
+        });
 
         const count = await store.claim(ANA);
 
         expect(count).to.equal(2);
-        expect(store.grantsOf(A('driver-tag'))).to.include({ ownerId: 3, ownerName: 'Ana', ownerPublicId: ANA_ID });
+        expect(store.grantsOf(A('driver-tag'))).to.include({
+          ownerId: 3,
+          ownerName: 'Ana',
+          ownerPublicId: ANA_ID,
+        });
         expect(store.styleGrantsOf(A('team'))).to.include({ ownerId: 3, ownerName: 'Ana' });
       });
 
@@ -557,7 +656,9 @@ describe('OverlayStore', () => {
       });
 
       it(`should suffix a slug the user already has ${TestTypes.EXTERNAL}`, async () => {
-        const store = await loadWith({ overlays: [overlayRow(), overlayRow({ id: 2, ...unowned })] });
+        const store = await loadWith({
+          overlays: [overlayRow(), overlayRow({ id: 2, ...unowned })],
+        });
 
         await store.claim(ANA);
 
@@ -566,7 +667,9 @@ describe('OverlayStore', () => {
       });
 
       it(`should leave an owned overlay with its owner ${TestTypes.EXTERNAL}`, async () => {
-        const store = await loadWith({ overlays: [overlayRow({ owner_id: 9, owner_name: 'Zed' })] });
+        const store = await loadWith({
+          overlays: [overlayRow({ owner_id: 9, owner_name: 'Zed' })],
+        });
 
         await store.claim(ANA);
 
@@ -599,22 +702,29 @@ describe('OverlayStore', () => {
 
         expect(err).to.include({
           code: 'in_use',
-          message: 'Style "Team" is used by Alpha, Beta, Gamma. Detach it from those overlays first.',
+          message:
+            'Style "Team" is used by Alpha, Beta, Gamma. Detach it from those overlays first.',
         });
       });
 
       it(`should count the overlays the caller cannot see ${TestTypes.UNIT}`, async () => {
         const store = await loadWith(users());
 
-        const err = await store.deleteStyle(A('team'), (b) => b.meta.slug === 'a').catch((e: unknown) => e);
+        const err = await store
+          .deleteStyle(A('team'), (b) => b.meta.slug === 'a')
+          .catch((e: unknown) => e);
 
         expect(err).to.include({
-          message: 'Style "Team" is used by Alpha and 2 other overlays. Detach it from those overlays first.',
+          message:
+            'Style "Team" is used by Alpha and 2 other overlays. Detach it from those overlays first.',
         });
       });
 
       it(`should only count when the caller can see none of them ${TestTypes.UNIT}`, async () => {
-        const store = await loadWith({ overlay_styles: [styleRow], overlays: [overlayRow({ style_id: 7 })] });
+        const store = await loadWith({
+          overlay_styles: [styleRow],
+          overlays: [overlayRow({ style_id: 7 })],
+        });
 
         const err = await store.deleteStyle(A('team'), () => false).catch((e: unknown) => e);
 
@@ -636,7 +746,9 @@ describe('OverlayStore', () => {
     };
     const shared = (viewer: Record<string, unknown>) => ({
       overlays: [overlayRow()],
-      overlay_viewers: [{ overlay_id: 1, group_name: null, user_id: null, user_name: null, ...viewer }],
+      overlay_viewers: [
+        { overlay_id: 1, group_name: null, user_id: null, user_name: null, ...viewer },
+      ],
       overlay_keys: [
         { overlay_id: 1, user_id: 3, key: KEY_A },
         { overlay_id: 1, user_id: 4, key: KEY_B },
@@ -672,7 +784,12 @@ describe('OverlayStore', () => {
 
       it(`should serve a viewer's key through their groups snapshot ${TestTypes.UNIT}`, async () => {
         const store = await loadWith(shared({ group_name: 'pit' }));
-        store.noteUser({ id: 4, displayName: 'Ben', publicId: 'b000000000000004', groups: ['pit'] });
+        store.noteUser({
+          id: 4,
+          displayName: 'Ben',
+          publicId: 'b000000000000004',
+          groups: ['pit'],
+        });
 
         expect(store.serve(A('driver-tag'), KEY_B)?.meta.id).to.equal(1);
       });
@@ -726,9 +843,9 @@ describe('OverlayStore', () => {
       });
 
       it(`should make a 22-character key on first use ${TestTypes.EXTERNAL}`, async () => {
-        client.query.withArgs(match(/INSERT INTO overlay_keys/)).callsFake((_t: string, v: unknown[]) =>
-          Promise.resolve({ rows: [{ key: v[2] }] }),
-        );
+        client.query
+          .withArgs(match(/INSERT INTO overlay_keys/))
+          .callsFake((_t: string, v: unknown[]) => Promise.resolve({ rows: [{ key: v[2] }] }));
         const store = await loadWith({ overlays: [overlayRow()] });
 
         const key = await store.ensureKey(A('driver-tag'), 3);
@@ -739,7 +856,9 @@ describe('OverlayStore', () => {
 
       it(`should insert without overwriting an existing key ${TestTypes.EXTERNAL}`, async () => {
         client.query.withArgs(match(/INSERT INTO overlay_keys/)).resolves({ rows: [] });
-        client.query.withArgs(match(/SELECT key FROM overlay_keys/)).resolves({ rows: [{ key: KEY_B }] });
+        client.query
+          .withArgs(match(/SELECT key FROM overlay_keys/))
+          .resolves({ rows: [{ key: KEY_B }] });
         const store = await loadWith({ overlays: [overlayRow()] });
 
         const key = await store.ensureKey(A('driver-tag'), 3);
@@ -751,9 +870,9 @@ describe('OverlayStore', () => {
 
     describe('#resetKey', () => {
       it(`should replace the key so the old one stops working ${TestTypes.EXTERNAL}`, async () => {
-        pool.query.withArgs(match(/INSERT INTO overlay_keys/)).callsFake((_t: string, v: unknown[]) =>
-          Promise.resolve({ rows: [{ key: v[2] }] }),
-        );
+        pool.query
+          .withArgs(match(/INSERT INTO overlay_keys/))
+          .callsFake((_t: string, v: unknown[]) => Promise.resolve({ rows: [{ key: v[2] }] }));
         const store = await loadWith(shared({}));
 
         const key = await store.resetKey(A('driver-tag'), 3);
@@ -769,7 +888,10 @@ describe('OverlayStore', () => {
 
         await store.resetKey(A('driver-tag'), 3);
 
-        assert.calledWith(pool.query, match(/ON CONFLICT \(overlay_id, user_id\) DO UPDATE SET key = EXCLUDED.key/));
+        assert.calledWith(
+          pool.query,
+          match(/ON CONFLICT \(overlay_id, user_id\) DO UPDATE SET key = EXCLUDED.key/),
+        );
       });
     });
 
@@ -778,7 +900,9 @@ describe('OverlayStore', () => {
 
       await store.delete(A('driver-tag'));
 
-      expect(await store.ensureKey(A('driver-tag'), 3).catch((e: unknown) => e)).to.include({ code: 'not_found' });
+      expect(await store.ensureKey(A('driver-tag'), 3).catch((e: unknown) => e)).to.include({
+        code: 'not_found',
+      });
     });
   });
 
@@ -810,7 +934,9 @@ describe('OverlayStore', () => {
 
       store.renameUser(4, 'Benny');
 
-      expect(store.grantsOf(A('driver-tag')).viewers.users).to.deep.equal([{ id: 4, displayName: 'Benny' }]);
+      expect(store.grantsOf(A('driver-tag')).viewers.users).to.deep.equal([
+        { id: 4, displayName: 'Benny' },
+      ]);
     });
 
     it(`should leave other users' names alone ${TestTypes.UNIT}`, async () => {
@@ -825,7 +951,9 @@ describe('OverlayStore', () => {
       await loaded();
 
       const sql = pool.query.getCalls().map((c) => String(c.args[0]));
-      expect(sql.filter((q) => q.includes('COALESCE(u.chosen_name, u."displayName")'))).to.have.length(4);
+      expect(
+        sql.filter((q) => q.includes('COALESCE(u.chosen_name, u."displayName")')),
+      ).to.have.length(4);
     });
   });
 

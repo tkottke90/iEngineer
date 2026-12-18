@@ -13,14 +13,16 @@ function fakeSocket(initial: SocketStatus = 'closed') {
   const statusListeners = new Set<(s: SocketStatus) => void>();
   const socket = {
     status: initial,
-    subscribe: vi.fn((channel: string, listener: (details: unknown) => void, onRefused?: (m: string) => void) => {
-      listeners.set(channel, listener);
-      if (onRefused) refusals.set(channel, onRefused);
-      return () => {
-        listeners.delete(channel);
-        refusals.delete(channel);
-      };
-    }),
+    subscribe: vi.fn(
+      (channel: string, listener: (details: unknown) => void, onRefused?: (m: string) => void) => {
+        listeners.set(channel, listener);
+        if (onRefused) refusals.set(channel, onRefused);
+        return () => {
+          listeners.delete(channel);
+          refusals.delete(channel);
+        };
+      },
+    ),
     /** The server parks the channel for this user (`system:error:not_bound`). */
     refuse(channel: string) {
       refusals.get(channel)?.('No live session for you');
@@ -108,7 +110,10 @@ describe('createLiveFeed', () => {
     });
 
     it('keeps polling after a failure, and recovers', async () => {
-      const fetcher = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(samples.live);
+      const fetcher = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValue(samples.live);
       const { feed } = feedWith(fetcher);
       feed.acquire();
 
@@ -132,7 +137,10 @@ describe('createLiveFeed', () => {
 
   describe('with the socket', () => {
     it('subscribes to its channel when acquired', () => {
-      const { feed, socket } = feedWith(vi.fn().mockResolvedValue(samples.live), fakeSocket('open'));
+      const { feed, socket } = feedWith(
+        vi.fn().mockResolvedValue(samples.live),
+        fakeSocket('open'),
+      );
       feed.acquire();
       expect(socket.isSubscribed('dashboard')).toBe(true);
     });
@@ -196,9 +204,25 @@ describe('createLiveFeed', () => {
 describe('createEventFeed', () => {
   const reply = {
     sessionId: 's1',
-    events: [{ type: 'session:flag_yellow', sessionId: 's1', sessionTime: 100, lapNumber: 3, lapDistPct: null, payload: {} }],
+    events: [
+      {
+        type: 'session:flag_yellow',
+        sessionId: 's1',
+        sessionTime: 100,
+        lapNumber: 3,
+        lapDistPct: null,
+        payload: {},
+      },
+    ],
   };
-  const push = { type: 'competitor:pit_entry', sessionId: 's1', sessionTime: 150, lapNumber: 3, lapDistPct: 0.9, payload: { carIdx: 4 } };
+  const push = {
+    type: 'competitor:pit_entry',
+    sessionId: 's1',
+    sessionTime: 150,
+    lapNumber: 3,
+    lapDistPct: 0.9,
+    payload: { carIdx: 4 },
+  };
 
   it('does not subscribe until something acquires it', () => {
     const socket = fakeSocket('open');
@@ -224,7 +248,10 @@ describe('createEventFeed', () => {
     socket.push('events', push);
 
     expect(feed.log.snapshot.value.sessionId).toBe('s1');
-    expect(feed.log.snapshot.value.events.map((e) => e.type)).toEqual(['competitor:pit_entry', 'session:flag_yellow']);
+    expect(feed.log.snapshot.value.events.map((e) => e.type)).toEqual([
+      'competitor:pit_entry',
+      'session:flag_yellow',
+    ]);
   });
 
   it('ignores a message that is neither a reply nor an event', () => {
@@ -343,7 +370,14 @@ describe('createEventFeed when the user is parked', () => {
     const socket = fakeSocket('open');
     const feed = createEventFeed({ socket });
     feed.acquire();
-    const event = { type: 'session:flag_change', sessionId: '77:0', sessionTime: 1, lapNumber: 1, lapDistPct: 0, payload: {} };
+    const event = {
+      type: 'session:flag_change',
+      sessionId: '77:0',
+      sessionTime: 1,
+      lapNumber: 1,
+      lapDistPct: 0,
+      payload: {},
+    };
 
     socket.push('events', { sessionId: '77:0', events: [event] });
 

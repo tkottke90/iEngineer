@@ -1,4 +1,9 @@
-import type { EditorFile, StyleEditorData, StyleListItem, StyleMeta } from '@iracing-engineer/types';
+import type {
+  EditorFile,
+  StyleEditorData,
+  StyleListItem,
+  StyleMeta,
+} from '@iracing-engineer/types';
 import { apiUpload } from './api';
 import {
   bundlePaths,
@@ -52,7 +57,11 @@ export async function deleteStyle(slug: string, send: Requester = request): Prom
 }
 
 /** Replaces who a style is shared with (the owner only); answers the style. */
-export function setStyleViewers(slug: string, viewers: ViewerSet, send: Requester = request): Promise<StyleMeta> {
+export function setStyleViewers(
+  slug: string,
+  viewers: ViewerSet,
+  send: Requester = request,
+): Promise<StyleMeta> {
   return send<StyleMeta>('PUT', `${stylePath(slug)}/viewers`, viewers);
 }
 
@@ -62,21 +71,39 @@ export function getStyle(slug: string, send: Requester = request): Promise<Style
 }
 
 /** Renames a style or changes its slug. */
-export function updateStyle(slug: string, patch: StylePatch, send: Requester = request): Promise<StyleMeta> {
+export function updateStyle(
+  slug: string,
+  patch: StylePatch,
+  send: Requester = request,
+): Promise<StyleMeta> {
   return send<StyleMeta>('PATCH', stylePath(slug), patch);
 }
 
-export function saveStyleFile(slug: string, path: string, save: FileSave, send: Requester = request): Promise<EditorFile> {
+export function saveStyleFile(
+  slug: string,
+  path: string,
+  save: FileSave,
+  send: Requester = request,
+): Promise<EditorFile> {
   return send<EditorFile>('PUT', filePath(slug, path), save);
 }
 
 /** Renames a file; answers the style's files. */
-export function renameStyleFile(slug: string, from: string, to: string, send: Requester = request): Promise<EditorFile[]> {
+export function renameStyleFile(
+  slug: string,
+  from: string,
+  to: string,
+  send: Requester = request,
+): Promise<EditorFile[]> {
   return send<EditorFile[]>('PATCH', filePath(slug, from), { to });
 }
 
 /** Deletes a file; answers the style's files. */
-export function deleteStyleFile(slug: string, path: string, send: Requester = request): Promise<EditorFile[]> {
+export function deleteStyleFile(
+  slug: string,
+  path: string,
+  send: Requester = request,
+): Promise<EditorFile[]> {
   return send<EditorFile[]>('DELETE', filePath(slug, path));
 }
 

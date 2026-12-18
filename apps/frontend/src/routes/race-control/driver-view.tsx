@@ -65,7 +65,10 @@ function DriverPanels({ race, dashboard }: DriverViewProps) {
   const strategy = useComputed(() => dashboard.value.data?.strategy ?? null);
   // Readouts dim when either feed is in error or the telemetry has gone stale; the sub-header tag says why.
   const dim = useComputed(
-    () => race.value.status === 'error' || dashboard.value.status === 'error' || Boolean(dashboard.value.data?.telemetry.stale),
+    () =>
+      race.value.status === 'error' ||
+      dashboard.value.status === 'error' ||
+      Boolean(dashboard.value.data?.telemetry.stale),
   );
 
   // Another car than the player's has field data only (Docs/Specs/live-views.md §2).
@@ -121,7 +124,9 @@ export function HeroRow({
   });
   const pitValue = useComputed(() => pitIn(strategy.value).value);
   const pitTone = useComputed(() => pitIn(strategy.value).tone ?? undefined);
-  const pitUnit = useComputed(() => `${pitIn(strategy.value).unit}${estimated.value ? ' · est.' : ''}`);
+  const pitUnit = useComputed(
+    () => `${pitIn(strategy.value).unit}${estimated.value ? ' · est.' : ''}`,
+  );
 
   return (
     <div class="grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-6">
@@ -178,11 +183,21 @@ export function Gaps({ race: snapshot }: { race: ReadonlySignal<LiveSnapshot<Rac
   );
 }
 
-function GapRow({ side, neighbour, measured }: { side: Side; neighbour: Neighbour; measured: HeroGap | null }) {
+function GapRow({
+  side,
+  neighbour,
+  measured,
+}: {
+  side: Side;
+  neighbour: Neighbour;
+  measured: HeroGap | null;
+}) {
   const { car, gap } = neighbour;
   // The gap model and the class order can disagree for a frame (mid-pass): no trend for a different car.
   const { text, tone } =
-    measured?.car.carIdx === car.carIdx ? trend(side, measured.pair) : { text: 'Measuring…', tone: 'muted' as const };
+    measured?.car.carIdx === car.carIdx
+      ? trend(side, measured.pair)
+      : { text: 'Measuring…', tone: 'muted' as const };
   return (
     <div class="flex flex-wrap items-baseline gap-x-3 text-lg font-semibold">
       <dt class="flex min-w-0 flex-1 items-baseline gap-2">
@@ -221,19 +236,33 @@ function Inputs({ hero, telemetry }: { hero: Hero; telemetry: ReadonlySignal<boo
         </div>
         <div>
           <p class="m-0 text-5xl leading-none font-bold">{gear}</p>
-          <p class="m-0 mt-1 text-xs font-semibold tracking-widest text-text-muted uppercase">Gear</p>
+          <p class="m-0 mt-1 text-xs font-semibold tracking-widest text-text-muted uppercase">
+            Gear
+          </p>
         </div>
         <div>
           <p class="m-0 text-3xl leading-none font-bold tabular-nums">{speed}</p>
-          <p class="m-0 mt-1 text-xs font-semibold tracking-widest text-text-muted uppercase">km/h</p>
+          <p class="m-0 mt-1 text-xs font-semibold tracking-widest text-text-muted uppercase">
+            km/h
+          </p>
         </div>
       </div>
     </Plate>
   );
 }
 
-function Bar({ label, value, class: fill }: { label: string; value: ReadonlySignal<number | null>; class: string }) {
-  const pct = useComputed(() => (value.value === null ? 0 : Math.round(Math.min(1, Math.max(0, value.value)) * 100)));
+function Bar({
+  label,
+  value,
+  class: fill,
+}: {
+  label: string;
+  value: ReadonlySignal<number | null>;
+  class: string;
+}) {
+  const pct = useComputed(() =>
+    value.value === null ? 0 : Math.round(Math.min(1, Math.max(0, value.value)) * 100),
+  );
   const now = useComputed(() => (value.value === null ? undefined : pct.value));
   const height = useComputed(() => `height: ${pct.value}%`);
   return (
@@ -250,9 +279,23 @@ function Bar({ label, value, class: fill }: { label: string; value: ReadonlySign
   );
 }
 
-function Stint({ hero, strategy, telemetry }: { hero: Hero; strategy: Strategy; telemetry: ReadonlySignal<boolean> }) {
-  const progress = useComputed(() => (hero.value ? stintProgress(hero.value, strategy.value) : null));
-  const title = useHero(hero, (h) => (h.stintNo === null ? 'Stint' : `Stint ${h.stintNo}`), 'Stint');
+function Stint({
+  hero,
+  strategy,
+  telemetry,
+}: {
+  hero: Hero;
+  strategy: Strategy;
+  telemetry: ReadonlySignal<boolean>;
+}) {
+  const progress = useComputed(() =>
+    hero.value ? stintProgress(hero.value, strategy.value) : null,
+  );
+  const title = useHero(
+    hero,
+    (h) => (h.stintNo === null ? 'Stint' : `Stint ${h.stintNo}`),
+    'Stint',
+  );
   const inCar = useElapsedSince(useHero(hero, (h) => h.stintStartedAt, null));
   const total = useComputed(() => progress.value?.total ?? undefined);
   const done = useComputed(() => progress.value?.done ?? undefined);
@@ -268,7 +311,9 @@ function Stint({ hero, strategy, telemetry }: { hero: Hero; strategy: Strategy; 
   return (
     <Plate title={title}>
       <p class="mt-3 mb-0 text-3xl leading-none font-bold tabular-nums">{inCar}</p>
-      <p class="m-0 mt-1 text-xs font-semibold tracking-widest text-text-muted uppercase">In the car</p>
+      <p class="m-0 mt-1 text-xs font-semibold tracking-widest text-text-muted uppercase">
+        In the car
+      </p>
       {telemetry.value ? (
         <div
           role="meter"
@@ -297,14 +342,22 @@ function useElapsedSince(start: ReadonlySignal<number | null>): ReadonlySignal<s
     }, 1000);
     return () => clearInterval(timer);
   }, [now]);
-  return useComputed(() => formatElapsed(start.value === null ? null : Math.max(0, now.value - start.value)));
+  return useComputed(() =>
+    formatElapsed(start.value === null ? null : Math.max(0, now.value - start.value)),
+  );
 }
 
 function NoTelemetry() {
   return <p class="mt-3 mb-0 text-sm text-text-muted">{NO_TELEMETRY}</p>;
 }
 
-function Plate({ title, children }: { title: string | ReadonlySignal<string>; children: ComponentChildren }) {
+function Plate({
+  title,
+  children,
+}: {
+  title: string | ReadonlySignal<string>;
+  children: ComponentChildren;
+}) {
   return (
     <section aria-label={title} class="ht-plate">
       <h2 class="ht-plate-title">{title}</h2>

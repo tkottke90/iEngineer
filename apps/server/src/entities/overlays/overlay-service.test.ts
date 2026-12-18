@@ -4,7 +4,15 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Pool, PoolConfig } from 'pg';
 import type { NamespacedLogger } from '@tkottke90/logger';
-import { assert, match, restore, stub, useFakeTimers, type SinonFakeTimers, type SinonStub } from 'sinon';
+import {
+  assert,
+  match,
+  restore,
+  stub,
+  useFakeTimers,
+  type SinonFakeTimers,
+  type SinonStub,
+} from 'sinon';
 import { TestTypes } from '../../../test/helpers/test-types.js';
 import { OverlayService } from './overlay-service.js';
 import type { OverlayMetrics } from './metrics/overlay-metrics.js';
@@ -13,7 +21,8 @@ import type { OverlayMetrics } from './metrics/overlay-metrics.js';
 // and `release`, `end()`.
 
 const AT = '2026-12-13T12:00:00.000Z';
-const OUTAGE = () => Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), { code: 'ECONNREFUSED' });
+const OUTAGE = () =>
+  Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), { code: 'ECONNREFUSED' });
 const overlayRow = {
   id: 1,
   slug: 'driver-tag',
@@ -67,8 +76,13 @@ describe('OverlayService', () => {
     );
   };
   /** Every running feed and its metrics, keyed by view, key holder and owner. */
-  const watchesOf = (service: OverlayService) =>
-    [...(service as unknown as { watches: Map<string, { ownerId: number | null; metrics: OverlayMetrics }> }).watches.values()];
+  const watchesOf = (service: OverlayService) => [
+    ...(
+      service as unknown as {
+        watches: Map<string, { ownerId: number | null; metrics: OverlayMetrics }>;
+      }
+    ).watches.values(),
+  ];
   /** What a feed builds its context from. */
   const inputsOf = (feed: unknown) => (feed as { inputs: () => Record<string, unknown> }).inputs();
   const fileInserts = () =>
@@ -81,11 +95,22 @@ describe('OverlayService', () => {
     down = false;
     client = { query: stub().resolves({ rows: [] }), release: stub() };
     client.query.withArgs(match(/INSERT INTO overlays /)).resolves({ rows: [overlayRow] });
-    client.query.withArgs(match(/INSERT INTO overlay_files/)).callsFake((_t: string, v: unknown[]) =>
-      Promise.resolve({
-        rows: [{ path: v[1], content: v[2], content_type: v[3], size: v[4], etag: v[5], updated_at: AT }],
-      }),
-    );
+    client.query
+      .withArgs(match(/INSERT INTO overlay_files/))
+      .callsFake((_t: string, v: unknown[]) =>
+        Promise.resolve({
+          rows: [
+            {
+              path: v[1],
+              content: v[2],
+              content_type: v[3],
+              size: v[4],
+              etag: v[5],
+              updated_at: AT,
+            },
+          ],
+        }),
+      );
     pool = {
       on: stub(),
       query: stub().callsFake((text: string) => {
@@ -99,7 +124,12 @@ describe('OverlayService', () => {
     factory = stub<[PoolConfig], Pool>();
     factory.onFirstCall().returns(pool as unknown as Pool);
     factory.onSecondCall().returns(metricsPool as unknown as Pool);
-    logger = { info: stub(), warn: stub(), error: stub(), debug: stub() } as unknown as NamespacedLogger;
+    logger = {
+      info: stub(),
+      warn: stub(),
+      error: stub(),
+      debug: stub(),
+    } as unknown as NamespacedLogger;
   });
 
   afterEach(() => {
@@ -168,7 +198,9 @@ describe('OverlayService', () => {
       await clock.tickAsync(2_000);
       await clock.tickAsync(4_000);
 
-      const delays = (logger.warn as SinonStub).getCalls().map((c) => (c.args[1] as { retryMs: number }).retryMs);
+      const delays = (logger.warn as SinonStub)
+        .getCalls()
+        .map((c) => (c.args[1] as { retryMs: number }).retryMs);
       expect(delays).to.deep.equal([2_000, 4_000, 8_000]);
     });
 
@@ -194,7 +226,13 @@ describe('OverlayService', () => {
     it(`should seed driver-tag when the store is empty ${TestTypes.ORCHESTRATION}`, async () => {
       await create().start();
 
-      assert.calledWith(client.query, match(/INSERT INTO overlays /), ['driver-tag', 'Driver tag', null, null, null]);
+      assert.calledWith(client.query, match(/INSERT INTO overlays /), [
+        'driver-tag',
+        'Driver tag',
+        null,
+        null,
+        null,
+      ]);
     });
 
     it(`should seed only the template when there is no stylesheet ${TestTypes.ORCHESTRATION}`, async () => {
@@ -209,7 +247,10 @@ describe('OverlayService', () => {
 
       await create().start();
 
-      expect(fileInserts().map((c) => (c.args[1] as unknown[])[1])).to.deep.equal(['index.njk', 'wsu.style.css']);
+      expect(fileInserts().map((c) => (c.args[1] as unknown[])[1])).to.deep.equal([
+        'index.njk',
+        'wsu.style.css',
+      ]);
     });
 
     it(`should not seed when the store already has overlays ${TestTypes.ORCHESTRATION}`, async () => {
@@ -239,7 +280,9 @@ describe('OverlayService', () => {
 
   describe('#requireStore', () => {
     it(`should throw unavailable before the store has loaded ${TestTypes.ORCHESTRATION}`, () => {
-      expect(() => create().requireStore()).to.throw().with.property('code', 'unavailable');
+      expect(() => create().requireStore())
+        .to.throw()
+        .with.property('code', 'unavailable');
     });
 
     it(`should return the store once it has loaded ${TestTypes.ORCHESTRATION}`, async () => {
@@ -267,9 +310,19 @@ describe('OverlayService', () => {
       const note = stub(service.store, 'noteUser');
       const claim = stub(service.store, 'claim').resolves(0);
 
-      await service.claimFor({ id: 3, displayName: 'Ana', publicId: 'a000000000000003', groups: ['crew'] });
+      await service.claimFor({
+        id: 3,
+        displayName: 'Ana',
+        publicId: 'a000000000000003',
+        groups: ['crew'],
+      });
 
-      assert.calledOnceWithExactly(note, { id: 3, displayName: 'Ana', publicId: 'a000000000000003', groups: ['crew'] });
+      assert.calledOnceWithExactly(note, {
+        id: 3,
+        displayName: 'Ana',
+        publicId: 'a000000000000003',
+        groups: ['crew'],
+      });
       assert.callOrder(note, claim);
     });
   });
@@ -327,7 +380,9 @@ describe('OverlayService', () => {
         json: '',
       } as never);
 
-      await watchesOf(service)[0].metrics.rebuild().catch(() => undefined);
+      await watchesOf(service)[0]
+        .metrics.rebuild()
+        .catch(() => undefined);
 
       assert.called(current);
     });

@@ -24,12 +24,12 @@ These scenarios validate M10 end-to-end. Each can be run independently (in prior
 
 > **Timing**: Start a stopwatch when the Audio tab first opens. Stop it when the test clip plays through the selected speaker. Must be < 3 minutes.
 
-1. Open the Tauri app → Settings → **Audio tab**. *(Start stopwatch here.)*
+1. Open the Tauri app → Settings → **Audio tab**. _(Start stopwatch here.)_
 2. Verify the input and output dropdowns list all system audio devices by name.
 3. Select a headset microphone from the input dropdown.
 4. Speak into the mic — confirm the level meter responds.
 5. Select a speaker from the output dropdown.
-6. Click **"Test Playback"** — confirm the sample clip plays through the selected speaker. *(Stop stopwatch here — must be < 3 minutes since step 1.)*
+6. Click **"Test Playback"** — confirm the sample clip plays through the selected speaker. _(Stop stopwatch here — must be < 3 minutes since step 1.)_
 7. Click **Save**.
 8. Restart the app → reopen Audio tab → confirm saved device selections are displayed.
 
@@ -71,6 +71,7 @@ These scenarios validate M10 end-to-end. Each can be run independently (in prior
 **Pass**: Key capture works, binding persists, holding the key lights the PTT-active indicator (and releasing extinguishes it).
 
 **SC-3b — Binding failure (accessibility denied)**:
+
 1. On macOS: revoke Accessibility permission for the app in System Preferences → Privacy & Security → Accessibility.
 2. Click "Set PTT Key" and press a key.
 3. Confirm the error message reads: "Accessibility permission required — open System Preferences → Privacy & Security → Accessibility."
@@ -113,6 +114,7 @@ These scenarios validate M10 end-to-end. Each can be run independently (in prior
 **Pass**: Live values update ≥ 1 Hz, no-session state shown correctly, lag warning fires at 500ms.
 
 **SC-5b — Diagnostics redirect (D2)**:
+
 1. Navigate to the `/diagnostics` route (or click any nav link that previously opened the Diagnostics page).
 2. Confirm the app lands in the Settings panel with the **Debug tab** active.
 3. Confirm the debug content (session status, telemetry variables, stream lag) is visible.
@@ -136,6 +138,7 @@ These scenarios validate M10 end-to-end. Each can be run independently (in prior
 **Pass**: No silent data loss; specific error shown; unsaved state retained; retry succeeds.
 
 **SC-6b — Hub sync failure + stale-value limitation (E3, FR-027/U2)**:
+
 1. Stop Redis (leave the hub server running) — e.g., `docker compose stop redis` in `infra/`.
 2. Change a personality slider or the LLM model name, click **Save** — confirm the local save succeeds and the dismissable banner appears: "Settings saved locally. Hub sync failed: [reason]." (The "hub sync" is the Redis pipeline write of `hub:config:personality` + `hub:config:llm`; it fails while Redis is down.)
 3. Restart Redis. WITHOUT saving again, trigger a Tier 3 message — confirm in the hub server logs that the hub used the PREVIOUS (stale) values from Redis (or the `engineer-config.json` fallback if the keys were never written), not the values just saved locally. This is the documented M10 limitation (FR-027/U2): there is no automatic resync after a failed hub sync; the driver's next explicit Save is what updates Redis.
@@ -161,10 +164,12 @@ These scenarios validate M10 end-to-end. Each can be run independently (in prior
 **Pass**: Upload completes, test clip plays with cloned voice, persists across restart.
 
 **SC-7b — Format validation**:
+
 1. Attempt to upload a WAV file.
 2. Confirm error: "File must be an MP3."
 
 **SC-7c — Duration validation**:
+
 1. Attempt to upload an MP3 shorter than 3 seconds.
 2. Confirm error: "Audio must be between 3 and 60 seconds (got X.Xs)."
 

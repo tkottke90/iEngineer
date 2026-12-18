@@ -54,10 +54,16 @@ export function validateRequest(
   if (!Number.isInteger(camera) || camera < 0 || camera > 65535)
     return { ok: false, reason: 'camera out of range' };
   // The session event's guard checks only its v0 fields, so these lists are not known to be arrays.
-  if (Array.isArray(session?.drivers) && !session.drivers.some((d) => d?.car_number === carNumber)) {
+  if (
+    Array.isArray(session?.drivers) &&
+    !session.drivers.some((d) => d?.car_number === carNumber)
+  ) {
     return { ok: false, reason: `car #${carNumber} is not in this session` };
   }
-  if (Array.isArray(session?.camera_groups) && !session.camera_groups.some((g) => g?.group_num === group)) {
+  if (
+    Array.isArray(session?.camera_groups) &&
+    !session.camera_groups.some((g) => g?.group_num === group)
+  ) {
     return { ok: false, reason: `camera group ${group} is not in this session` };
   }
   return { ok: true, value: { carNumber, group, camera } };
@@ -98,8 +104,11 @@ export function parseAck(raw: string): CameraAck | null {
   try {
     const ack = JSON.parse(raw) as Partial<CameraAck> | null;
     if (!ack || typeof ack !== 'object' || ack.v !== CAMERA_PROTOCOL_VERSION) return null;
-    if (typeof ack.id !== 'string' || ack.id === '' || typeof ack.clientId !== 'string') return null;
-    return typeof ack.status === 'string' && ACK_STATUSES.has(ack.status) ? (ack as CameraAck) : null;
+    if (typeof ack.id !== 'string' || ack.id === '' || typeof ack.clientId !== 'string')
+      return null;
+    return typeof ack.status === 'string' && ACK_STATUSES.has(ack.status)
+      ? (ack as CameraAck)
+      : null;
   } catch {
     return null;
   }

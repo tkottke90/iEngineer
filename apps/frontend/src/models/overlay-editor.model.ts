@@ -1,6 +1,13 @@
 import type { EditorData, OverlayMeta, StyleOption } from '@iracing-engineer/types';
 import { computed, type ReadonlySignal } from '@preact/signals';
-import { MAX_HEIGHT, MAX_WIDTH, SLUG_RE, ENTRY, filePathProblem, starterContent } from '@/routes/stream-control/overlays.utils';
+import {
+  MAX_HEIGHT,
+  MAX_WIDTH,
+  SLUG_RE,
+  ENTRY,
+  filePathProblem,
+  starterContent,
+} from '@/routes/stream-control/overlays.utils';
 import {
   deleteFile,
   getOverlay,
@@ -79,21 +86,26 @@ export function settingsPatch(meta: OverlayMeta, draft: SettingsDraft): Settings
 /** Why the settings cannot be saved, or null. */
 export function settingsProblem(draft: SettingsDraft): string | null {
   if (!draft.name.trim()) return 'Give the overlay a name';
-  if (!SLUG_RE.test(draft.slug)) return 'Slug: lowercase letters, digits and -, not starting with -';
+  if (!SLUG_RE.test(draft.slug))
+    return 'Slug: lowercase letters, digits and -, not starting with -';
   for (const [label, text, max] of [
     ['Width', draft.width, MAX_WIDTH],
     ['Height', draft.height, MAX_HEIGHT],
   ] as const) {
     const n = sizeOf(text);
-    if (n !== null && !(Number.isInteger(n) && n >= 1 && n <= max)) return `${label}: a whole number from 1 to ${max}`;
+    if (n !== null && !(Number.isInteger(n) && n >= 1 && n <= max))
+      return `${label}: a whole number from 1 to ${max}`;
   }
   const poll = Number(draft.pollMs);
-  if (!Number.isInteger(poll) || poll < MIN_POLL_MS) return `Poll interval: a whole number of ms, at least ${MIN_POLL_MS}`;
+  if (!Number.isInteger(poll) || poll < MIN_POLL_MS)
+    return `Poll interval: a whole number of ms, at least ${MIN_POLL_MS}`;
   return null;
 }
 
 /** An overlay as a bundle: `index.njk` first, the overlay file types, its settings; files shown through the API. */
-export function overlayKind(api: EditorApi): BundleKind<OverlayMeta, SettingsDraft, SettingsPatch, EditorData> {
+export function overlayKind(
+  api: EditorApi,
+): BundleKind<OverlayMeta, SettingsDraft, SettingsPatch, EditorData> {
   return {
     noun: 'overlay',
     entry: ENTRY,
@@ -115,7 +127,12 @@ export function overlayKind(api: EditorApi): BundleKind<OverlayMeta, SettingsDra
 }
 
 /** One overlay in the editor: its files, unsaved edits, settings, and Save (Docs/Specs/stream-control-overlay-editor.md). */
-export class OverlayEditor extends BundleEditor<OverlayMeta, SettingsDraft, SettingsPatch, EditorData> {
+export class OverlayEditor extends BundleEditor<
+  OverlayMeta,
+  SettingsDraft,
+  SettingsPatch,
+  EditorData
+> {
   /** The styles the overlay can attach. */
   readonly styles: ReadonlySignal<StyleOption[]> = computed(() => this.loaded.value?.styles ?? []);
 

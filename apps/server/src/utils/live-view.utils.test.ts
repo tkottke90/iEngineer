@@ -20,7 +20,14 @@ const RIVAL = { sessionKey: KEY, carIdx: 5 };
 const FIELD = { sessionKey: KEY, carIdx: null };
 
 const car = (carIdx: number, over: Partial<CarState> = {}): CarState =>
-  ({ carIdx, position: carIdx, classPosition: carIdx, lapDistPct: 0.5, onPitRoad: false, ...over }) as CarState;
+  ({
+    carIdx,
+    position: carIdx,
+    classPosition: carIdx,
+    lapDistPct: 0.5,
+    onPitRoad: false,
+    ...over,
+  }) as CarState;
 const HERO = { ...car(3), fuelLevel: 31, throttle: 0.8, brake: 0 } as HeroState;
 
 function race(): RaceState {
@@ -94,7 +101,10 @@ describe('raceView', () => {
   });
 
   it(`should give a car without analysis that car as the hero, without car data ${TestTypes.UNIT}`, () => {
-    expect(raceView(race(), RIVAL, null).hero).to.deep.equal({ ...car(5, { position: 2, classPosition: 1 }), ...CAR_DATA_NULLS });
+    expect(raceView(race(), RIVAL, null).hero).to.deep.equal({
+      ...car(5, { position: 2, classPosition: 1 }),
+      ...CAR_DATA_NULLS,
+    });
   });
 
   it(`should null every car-data field for a car without analysis ${TestTypes.UNIT}`, () => {
@@ -125,7 +135,10 @@ describe('raceView', () => {
 
   it(`should keep the field and session for every view ${TestTypes.UNIT}`, () => {
     const snapshot = race();
-    expect(raceView(snapshot, FIELD, null)).to.include({ field: snapshot.field, session: snapshot.session });
+    expect(raceView(snapshot, FIELD, null)).to.include({
+      field: snapshot.field,
+      session: snapshot.session,
+    });
   });
 });
 
@@ -166,12 +179,18 @@ describe('dashboardView', () => {
   });
 
   it(`should give the field view no car's data ${TestTypes.UNIT}`, () => {
-    expect(dashboardView(inputs(), FIELD, false).telemetry).to.include({ position: null, lapDistPct: null, fuelLevel: null });
+    expect(dashboardView(inputs(), FIELD, false).telemetry).to.include({
+      position: null,
+      lapDistPct: null,
+      fuelLevel: null,
+    });
   });
 
   it(`should keep the stream ages for every view ${TestTypes.UNIT}`, () => {
     const i = inputs();
-    expect(dashboardView(i, FIELD, false).telemetry.stale).to.equal(dashboardView(i, PLAYER, true).telemetry.stale);
+    expect(dashboardView(i, FIELD, false).telemetry.stale).to.equal(
+      dashboardView(i, PLAYER, true).telemetry.stale,
+    );
   });
 });
 

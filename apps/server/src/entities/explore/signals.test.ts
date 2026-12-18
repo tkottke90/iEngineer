@@ -4,18 +4,32 @@ import { TestTypes } from '../../../test/helpers/test-types.js';
 import type { PersistRecord } from '../../types/persist-records.js';
 import { ExploreSignals, writtenKinds } from './signals.js';
 
-const lap = (sessionKey: string) => ({ kind: 'lap', record: { sessionKey } }) as unknown as PersistRecord;
-const pit = (sessionKey: string) => ({ kind: 'pit_stop', record: { sessionKey } }) as unknown as PersistRecord;
+const lap = (sessionKey: string) =>
+  ({ kind: 'lap', record: { sessionKey } }) as unknown as PersistRecord;
+const pit = (sessionKey: string) =>
+  ({ kind: 'pit_stop', record: { sessionKey } }) as unknown as PersistRecord;
 const stint = (sessionKey: string) => ({ kind: 'stint', sessionKey }) as unknown as PersistRecord;
-const occupancy = (sessionKey: string) => ({ kind: 'occupancy', sessionKey }) as unknown as PersistRecord;
-const carSample = (sessionKey: string) => ({ kind: 'car_sample', sample: { sessionKey } }) as unknown as PersistRecord;
-const sample = (sessionKey: string) => ({ kind: 'sample', sample: { sessionKey } }) as unknown as PersistRecord;
-const end = (sessionKey: string) => ({ kind: 'session_end', sessionKey, endedAt: 1 }) as PersistRecord;
-const event = (sessionKey: string) => ({ kind: 'race_event', sessionKey }) as unknown as PersistRecord;
+const occupancy = (sessionKey: string) =>
+  ({ kind: 'occupancy', sessionKey }) as unknown as PersistRecord;
+const carSample = (sessionKey: string) =>
+  ({ kind: 'car_sample', sample: { sessionKey } }) as unknown as PersistRecord;
+const sample = (sessionKey: string) =>
+  ({ kind: 'sample', sample: { sessionKey } }) as unknown as PersistRecord;
+const end = (sessionKey: string) =>
+  ({ kind: 'session_end', sessionKey, endedAt: 1 }) as PersistRecord;
+const event = (sessionKey: string) =>
+  ({ kind: 'race_event', sessionKey }) as unknown as PersistRecord;
 
 describe('writtenKinds', () => {
   it(`should give each session the kinds of rows a batch wrote for it ${TestTypes.UNIT}`, () => {
-    const { kinds, ended } = writtenKinds([lap('a'), pit('a'), stint('b'), occupancy('b'), carSample('a'), sample('b')]);
+    const { kinds, ended } = writtenKinds([
+      lap('a'),
+      pit('a'),
+      stint('b'),
+      occupancy('b'),
+      carSample('a'),
+      sample('b'),
+    ]);
     expect(kinds).to.deep.equal(
       new Map([
         ['a', new Set(['laps', 'pit_stops', 'car_samples'])],
@@ -56,7 +70,14 @@ describe('ExploreSignals', () => {
     type: 'explore:changed',
     details: { sessionKey, versions },
   });
-  const zero = { laps: 0, stints: 0, pit_stops: 0, occupancy: 0, car_samples: 0, telemetry_samples: 0 };
+  const zero = {
+    laps: 0,
+    stints: 0,
+    pit_stops: 0,
+    occupancy: 0,
+    car_samples: 0,
+    telemetry_samples: 0,
+  };
 
   it(`should count a session's batches per kind ${TestTypes.UNIT}`, () => {
     signals.onWritten([lap('a'), lap('a'), carSample('a')]);
@@ -83,7 +104,11 @@ describe('ExploreSignals', () => {
     clock.tick(1_000);
 
     assert.calledTwice(publish);
-    assert.calledWithExactly(publish.secondCall, 'a', changed('a', { ...zero, laps: 2, car_samples: 1 }));
+    assert.calledWithExactly(
+      publish.secondCall,
+      'a',
+      changed('a', { ...zero, laps: 2, car_samples: 1 }),
+    );
   });
 
   it(`should signal each session on its own ${TestTypes.ORCHESTRATION}`, () => {
@@ -109,7 +134,14 @@ describe('ExploreSignals', () => {
     assert.calledWithExactly(
       publish.secondCall,
       'a',
-      changed('a', { laps: 2, stints: 2, pit_stops: 1, occupancy: 1, car_samples: 1, telemetry_samples: 1 }),
+      changed('a', {
+        laps: 2,
+        stints: 2,
+        pit_stops: 1,
+        occupancy: 1,
+        car_samples: 1,
+        telemetry_samples: 1,
+      }),
     );
   });
 

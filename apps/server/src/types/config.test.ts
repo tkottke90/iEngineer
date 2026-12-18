@@ -44,7 +44,13 @@ describe('PipelineConfigSchema', () => {
     const config = PipelineConfigSchema.parse({
       safetyMarginLaps: 0.5,
       carSampleIntervalS: 5,
-      persistence: { queueMax: 10_000, flushMs: 1_000, sampleHz: 1, retentionDays: 30, shutdownDrainMs: 12_000 },
+      persistence: {
+        queueMax: 10_000,
+        flushMs: 1_000,
+        sampleHz: 1,
+        retentionDays: 30,
+        shutdownDrainMs: 12_000,
+      },
     });
 
     expect(config.persistence.shutdownDrainMs).to.equal(12_000);
@@ -53,11 +59,15 @@ describe('PipelineConfigSchema', () => {
 
 describe('PublicUrlSchema', () => {
   it(`should accept an https origin ${TestTypes.UNIT}`, () => {
-    expect(PublicUrlSchema.parse('https://iengineer.example.com')).to.equal('https://iengineer.example.com');
+    expect(PublicUrlSchema.parse('https://iengineer.example.com')).to.equal(
+      'https://iengineer.example.com',
+    );
   });
 
   it(`should keep only the origin of a URL ending in a slash ${TestTypes.UNIT}`, () => {
-    expect(PublicUrlSchema.parse('https://iengineer.example.com/')).to.equal('https://iengineer.example.com');
+    expect(PublicUrlSchema.parse('https://iengineer.example.com/')).to.equal(
+      'https://iengineer.example.com',
+    );
   });
 
   it(`should keep a port ${TestTypes.UNIT}`, () => {
@@ -87,9 +97,9 @@ describe('ApiConfig', () => {
   });
 
   it(`should read a section's public URL as its origin ${TestTypes.UNIT}`, () => {
-    expect(ApiConfig.parse({ port: 3000, host: '0.0.0.0', publicUrl: 'https://x.example/' }).publicUrl).to.equal(
-      'https://x.example',
-    );
+    expect(
+      ApiConfig.parse({ port: 3000, host: '0.0.0.0', publicUrl: 'https://x.example/' }).publicUrl,
+    ).to.equal('https://x.example');
   });
 });
 
@@ -100,7 +110,12 @@ describe('AppUrlSchema', () => {
     });
   }
 
-  for (const bad of ['https://x.example/?q=1', 'https://x.example/#top', 'ftp://x.example', 'localhost:5173']) {
+  for (const bad of [
+    'https://x.example/?q=1',
+    'https://x.example/#top',
+    'ftp://x.example',
+    'localhost:5173',
+  ]) {
     it(`should refuse ${bad} ${TestTypes.UNIT}`, () => {
       expect(AppUrlSchema.safeParse(bad).success).to.equal(false);
     });
@@ -109,20 +124,33 @@ describe('AppUrlSchema', () => {
 
 describe('DesktopAuthSchema', () => {
   it(`should accept an issuer URL and a client id ${TestTypes.UNIT}`, () => {
-    expect(DesktopAuthSchema.safeParse({ issuer: 'https://auth.example/application/o/desk/', clientId: 'desk' }).success).to.equal(true);
+    expect(
+      DesktopAuthSchema.safeParse({
+        issuer: 'https://auth.example/application/o/desk/',
+        clientId: 'desk',
+      }).success,
+    ).to.equal(true);
   });
 
   it(`should refuse an issuer that is not a URL ${TestTypes.UNIT}`, () => {
-    expect(DesktopAuthSchema.safeParse({ issuer: 'auth.example', clientId: 'desk' }).success).to.equal(false);
+    expect(
+      DesktopAuthSchema.safeParse({ issuer: 'auth.example', clientId: 'desk' }).success,
+    ).to.equal(false);
   });
 
   it(`should refuse an empty client id ${TestTypes.UNIT}`, () => {
-    expect(DesktopAuthSchema.safeParse({ issuer: 'https://auth.example/', clientId: '' }).success).to.equal(false);
+    expect(
+      DesktopAuthSchema.safeParse({ issuer: 'https://auth.example/', clientId: '' }).success,
+    ).to.equal(false);
   });
 });
 
 describe('ClientRedisUrlSchema', () => {
-  for (const good of ['redis://homelab:6379', 'rediss://redis.example.com', 'redis://192.168.1.20:6379/']) {
+  for (const good of [
+    'redis://homelab:6379',
+    'rediss://redis.example.com',
+    'redis://192.168.1.20:6379/',
+  ]) {
     it(`should accept ${good} ${TestTypes.UNIT}`, () => {
       expect(ClientRedisUrlSchema.safeParse(good).success).to.equal(true);
     });

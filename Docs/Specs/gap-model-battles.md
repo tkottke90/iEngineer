@@ -59,27 +59,27 @@ The hub has the same code. Its stream overlays read `activeBattles` (`apps/hub-s
 
 The constants are:
 
-| Constant | Value |
-|---|---|
-| `BATTLE_GAP` | 1.0 s |
-| `RESOLVE_GAP` | 1.5 s |
-| `RESOLVE_AFTER_MS` | 2,000 |
+| Constant             | Value     |
+| -------------------- | --------- |
+| `BATTLE_GAP`         | 1.0 s     |
+| `RESOLVE_GAP`        | 1.5 s     |
+| `RESOLVE_AFTER_MS`   | 2,000     |
 | `CLOSING_ENTER_RATE` | 0.1 s/lap |
-| `PULLING_AWAY_RATE` | 0.3 s/lap |
-| `RATE_WINDOW_MS` | 10,000 |
-| `MIN_RATE_SPAN_MS` | 5,000 |
-| `MIN_RATE_SAMPLES` | 3 |
-| `LAPPED_FRACTION` | 0.8 |
+| `PULLING_AWAY_RATE`  | 0.3 s/lap |
+| `RATE_WINDOW_MS`     | 10,000    |
+| `MIN_RATE_SPAN_MS`   | 5,000     |
+| `MIN_RATE_SAMPLES`   | 3         |
+| `LAPPED_FRACTION`    | 0.8       |
 
 A lapped pair is `open`. For a pair that is not lapped, the rules are checked in this order:
 
-| From | To | When |
-|---|---|---|
-| any | `battle` | `gapSeconds ≤ BATTLE_GAP` |
-| `battle` | `resolved` | `gapSeconds > RESOLVE_GAP` continuously for at least `RESOLVE_AFTER_MS`, measured from the first frame above it. A frame at or below `RESOLVE_GAP` restarts the count. Otherwise the pair stays `battle`. |
-| `open` or `resolved` | `closing` | `closingRate > CLOSING_ENTER_RATE` (the gap is above `BATTLE_GAP` by this point) |
-| `closing` | `open` | `closingRate` is `null` or at most 0 |
-| otherwise | unchanged | |
+| From                 | To         | When                                                                                                                                                                                                      |
+| -------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| any                  | `battle`   | `gapSeconds ≤ BATTLE_GAP`                                                                                                                                                                                 |
+| `battle`             | `resolved` | `gapSeconds > RESOLVE_GAP` continuously for at least `RESOLVE_AFTER_MS`, measured from the first frame above it. A frame at or below `RESOLVE_GAP` restarts the count. Otherwise the pair stays `battle`. |
+| `open` or `resolved` | `closing`  | `closingRate > CLOSING_ENTER_RATE` (the gap is above `BATTLE_GAP` by this point)                                                                                                                          |
+| `closing`            | `open`     | `closingRate` is `null` or at most 0                                                                                                                                                                      |
+| otherwise            | unchanged  |                                                                                                                                                                                                           |
 
 A new pair starts `open`, and its first update applies these rules.
 
@@ -87,12 +87,12 @@ A new pair starts `open`, and its first update applies these rules.
 
 All gap events keep their payload shapes and the envelope `lapNumber: null`, `lapDistPct: null`.
 
-| Event | Fires | Payload |
-|---|---|---|
-| `gap:battle` | On a transition into `battle` | `{ leadCarIdx, trailCarIdx, gapSeconds }` |
-| `gap:closing` | On a transition into `closing` | `{ leadCarIdx, trailCarIdx, gapSeconds, lapsToContact }` |
-| `gap:resolved` | When a pair leaves the active statuses (`battle`, `closing`) for any reason: `battle` → `resolved`, `closing` → `open`, becoming lapped, or removal | `{ leadCarIdx, trailCarIdx }` |
-| `gap:pulling_away` | Once per episode, while the pair is `battle` or `closing` and `closingRate < −PULLING_AWAY_RATE` | `{ leadCarIdx, trailCarIdx, gapDelta }`, where `gapDelta = −closingRate` (positive, s/lap) |
+| Event              | Fires                                                                                                                                               | Payload                                                                                    |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `gap:battle`       | On a transition into `battle`                                                                                                                       | `{ leadCarIdx, trailCarIdx, gapSeconds }`                                                  |
+| `gap:closing`      | On a transition into `closing`                                                                                                                      | `{ leadCarIdx, trailCarIdx, gapSeconds, lapsToContact }`                                   |
+| `gap:resolved`     | When a pair leaves the active statuses (`battle`, `closing`) for any reason: `battle` → `resolved`, `closing` → `open`, becoming lapped, or removal | `{ leadCarIdx, trailCarIdx }`                                                              |
+| `gap:pulling_away` | Once per episode, while the pair is `battle` or `closing` and `closingRate < −PULLING_AWAY_RATE`                                                    | `{ leadCarIdx, trailCarIdx, gapDelta }`, where `gapDelta = −closingRate` (positive, s/lap) |
 
 **`gap:pulling_away` episodes.** The event re-arms when `closingRate` is `null` or at least `−PULLING_AWAY_RATE`, or when the pair leaves the active statuses. The 5-second minimum span of the rate window replaces the old "2 ticks" counter.
 
@@ -119,15 +119,15 @@ All other events must still match exactly, in order. The comment notes one limit
 
 `apps/server/src/entities/gap-model.test.ts` is rewritten, following the developer-testing rules: unit tests, tagged with `TestTypes`, one scenario per `it`.
 
-| Area | Scenarios |
-|---|---|
-| Pairing | A car at position 0 is left out; a car at lap −1 is left out; a car at class position 0 is left out; pairs follow class position order, not car index; two classes interleaved overall pair within their class, each pair's gap between its own cars; a class of one gives no pair; a single classified car gives no pairs; a pass within a battle keeps one pair and emits no second `gap:battle`; passing a car of another class keeps a car's class pair |
-| Pruning | A pair that is no longer adjacent is removed from `getEntries()`; removing a `battle` pair emits `gap:resolved`; removing a `closing` pair emits `gap:resolved`; removing an `open` pair emits nothing; a pair that forms again reports a `null` rate on its first update |
-| Rate | `null` with a 4,999 ms span; `null` with 2 samples; `null` without a lap time; the correct s/lap for a constant slope; samples older than 10,000 ms do not affect the slope; `lastLapTime` is preferred over `bestLapTime`; `bestLapTime` is used when `lastLapTime` is 0 |
-| Lapped | `trail.gapToLeader < 0` makes the pair `open`; a gap above 0.8 × lap time makes it `open`; with no lap time a large gap is not lapped |
-| Statuses | `battle` at exactly 1.0 s; still `battle` at 1.4 s; `resolved` after 2,000 ms above 1.5 s but not after 1,999 ms; a dip to 1.5 s restarts the count; `closing` above 0.1 s/lap but not at 0.1; `closing` → `open` at a rate of 0; `resolved` → `closing` |
-| Events | `gap:battle` and `gap:closing` fire once each on entry; `gap:resolved` on each exit path (resolve, stop closing, lapped, removal); `gap:pulling_away` fires once per episode, fires again after re-arming, and does not fire while the gap is shrinking; `gapDelta` is positive; `lapsToContact` is `gapSeconds / closingRate` |
-| `reset()` | Clears pairs and samples |
+| Area      | Scenarios                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pairing   | A car at position 0 is left out; a car at lap −1 is left out; a car at class position 0 is left out; pairs follow class position order, not car index; two classes interleaved overall pair within their class, each pair's gap between its own cars; a class of one gives no pair; a single classified car gives no pairs; a pass within a battle keeps one pair and emits no second `gap:battle`; passing a car of another class keeps a car's class pair |
+| Pruning   | A pair that is no longer adjacent is removed from `getEntries()`; removing a `battle` pair emits `gap:resolved`; removing a `closing` pair emits `gap:resolved`; removing an `open` pair emits nothing; a pair that forms again reports a `null` rate on its first update                                                                                                                                                                                   |
+| Rate      | `null` with a 4,999 ms span; `null` with 2 samples; `null` without a lap time; the correct s/lap for a constant slope; samples older than 10,000 ms do not affect the slope; `lastLapTime` is preferred over `bestLapTime`; `bestLapTime` is used when `lastLapTime` is 0                                                                                                                                                                                   |
+| Lapped    | `trail.gapToLeader < 0` makes the pair `open`; a gap above 0.8 × lap time makes it `open`; with no lap time a large gap is not lapped                                                                                                                                                                                                                                                                                                                       |
+| Statuses  | `battle` at exactly 1.0 s; still `battle` at 1.4 s; `resolved` after 2,000 ms above 1.5 s but not after 1,999 ms; a dip to 1.5 s restarts the count; `closing` above 0.1 s/lap but not at 0.1; `closing` → `open` at a rate of 0; `resolved` → `closing`                                                                                                                                                                                                    |
+| Events    | `gap:battle` and `gap:closing` fire once each on entry; `gap:resolved` on each exit path (resolve, stop closing, lapped, removal); `gap:pulling_away` fires once per episode, fires again after re-arming, and does not fire while the gap is shrinking; `gapDelta` is positive; `lapsToContact` is `gapSeconds / closingRate`                                                                                                                              |
+| `reset()` | Clears pairs and samples                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 `apps/server/src/entities/session-processor.test.ts` gains two cases:
 

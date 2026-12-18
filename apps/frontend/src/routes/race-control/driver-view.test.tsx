@@ -36,7 +36,16 @@ const RACE = {
   hero: HERO,
   field: {
     7: HERO,
-    12: { carIdx: 12, carNumber: '12', driverName: 'Hansen', carClassId: 1, classPosition: 1, gapToLeader: 18.6, lastLapTime: 102, bestLapTime: 101 },
+    12: {
+      carIdx: 12,
+      carNumber: '12',
+      driverName: 'Hansen',
+      carClassId: 1,
+      classPosition: 1,
+      gapToLeader: 18.6,
+      lastLapTime: 102,
+      bestLapTime: 101,
+    },
   },
   signals: { activeBattles: [], gaps: [], pitWindowOpen: false },
 } as unknown as RaceState;
@@ -63,7 +72,10 @@ describe('DriverView', () => {
 
   function readouts() {
     return Object.fromEntries(
-      [...host.querySelectorAll('.ht-readout')].map((el) => [el.closest('section')!.getAttribute('aria-label'), el.textContent]),
+      [...host.querySelectorAll('.ht-readout')].map((el) => [
+        el.closest('section')!.getAttribute('aria-label'),
+        el.textContent,
+      ]),
     );
   }
 
@@ -84,17 +96,32 @@ describe('DriverView', () => {
   describe('gap trends', () => {
     const gapsPlate = () => host.querySelector('section[aria-label="Gaps"]');
     const trendLine = () => gapsPlate()?.querySelector('[data-tone]');
-    const withGaps = (gaps: unknown[]) => ({ ...RACE, signals: { ...RACE.signals, gaps } }) as unknown as RaceState;
+    const withGaps = (gaps: unknown[]) =>
+      ({ ...RACE, signals: { ...RACE.signals, gaps } }) as unknown as RaceState;
 
     it('shows under the car ahead that we are catching it, in lime', () => {
-      const pair = { leadCarIdx: 12, trailCarIdx: 7, gapSeconds: 1.4, closingRate: 0.2, lapsToContact: 7, battleStatus: 'closing' };
+      const pair = {
+        leadCarIdx: 12,
+        trailCarIdx: 7,
+        gapSeconds: 1.4,
+        closingRate: 0.2,
+        lapsToContact: 7,
+        battleStatus: 'closing',
+      };
       render(<DriverView race={ready(withGaps([pair]))} dashboard={ready(DASHBOARD)} />, host);
       expect(trendLine()?.textContent).toBe('Catching 0.2 s/lap · ~7 laps');
       expect(trendLine()?.getAttribute('data-tone')).toBe('good');
     });
 
-    it('says measuring when no pair matches the row\'s car', () => {
-      const other = { leadCarIdx: 31, trailCarIdx: 7, gapSeconds: 0.3, closingRate: 0.4, lapsToContact: 1, battleStatus: 'battle' };
+    it("says measuring when no pair matches the row's car", () => {
+      const other = {
+        leadCarIdx: 31,
+        trailCarIdx: 7,
+        gapSeconds: 0.3,
+        closingRate: 0.4,
+        lapsToContact: 1,
+        battleStatus: 'battle',
+      };
       render(<DriverView race={ready(withGaps([other]))} dashboard={ready(DASHBOARD)} />, host);
       expect(trendLine()?.textContent).toBe('Measuring…');
       expect(trendLine()?.getAttribute('data-tone')).toBe('muted');
@@ -103,13 +130,25 @@ describe('DriverView', () => {
 
   it('shows unknown values as a dash, never 0', () => {
     const hero = { ...HERO, position: 0, lapDeltaToBest: null, fuelLevel: null };
-    render(<DriverView race={ready({ ...RACE, hero })} dashboard={ready({ ...DASHBOARD, strategy: null })} />, host);
+    render(
+      <DriverView
+        race={ready({ ...RACE, hero })}
+        dashboard={ready({ ...DASHBOARD, strategy: null })}
+      />,
+      host,
+    );
     expect(readouts()).toEqual({ Position: '—', Delta: '—', Fuel: '—', 'Pit in': '—' });
   });
 
-  it('says a car other than the player\'s has no telemetry, in place of its fuel and inputs', () => {
+  it("says a car other than the player's has no telemetry, in place of its fuel and inputs", () => {
     const hero = { ...HERO, fuelLevel: null, throttle: null, brake: null, speed: null, gear: null };
-    render(<DriverView race={ready({ ...RACE, hero })} dashboard={ready({ ...DASHBOARD, strategy: null })} />, host);
+    render(
+      <DriverView
+        race={ready({ ...RACE, hero })}
+        dashboard={ready({ ...DASHBOARD, strategy: null })}
+      />,
+      host,
+    );
 
     expect(host.textContent).toContain('No telemetry from this car');
     expect(host.querySelector('[aria-label="Throttle"]')).toBeNull();
@@ -131,7 +170,12 @@ describe('DriverView', () => {
   });
 
   it('tells a user not bound to the live session, and shows none of its data', () => {
-    const refused = { data: RACE, status: 'error' as const, error: new NotBoundError(), receivedAt: 0 };
+    const refused = {
+      data: RACE,
+      status: 'error' as const,
+      error: new NotBoundError(),
+      receivedAt: 0,
+    };
     render(<DriverView race={signal(refused)} dashboard={ready(DASHBOARD)} />, host);
     expect(host.textContent).toContain('No live session for you.');
     expect(host.querySelector('.ht-readout')).toBeNull();
@@ -140,29 +184,49 @@ describe('DriverView', () => {
   it('dims the readouts when the telemetry is stale', () => {
     const stale = { ...DASHBOARD, telemetry: { ...DASHBOARD.telemetry, stale: true } };
     render(<DriverView race={ready(RACE)} dashboard={ready(stale)} />, host);
-    const tones = [...host.querySelectorAll('.ht-readout')].map((el) => el.getAttribute('data-tone'));
+    const tones = [...host.querySelectorAll('.ht-readout')].map((el) =>
+      el.getAttribute('data-tone'),
+    );
     expect(tones).toEqual(['dim', 'dim', 'dim', 'dim']);
   });
 
   it('dims the readouts when a feed is in error', () => {
-    render(<DriverView race={signal({ ...snapshot(RACE), status: 'error' as const, error: new Error('offline') })} dashboard={ready(DASHBOARD)} />, host);
+    render(
+      <DriverView
+        race={signal({ ...snapshot(RACE), status: 'error' as const, error: new Error('offline') })}
+        dashboard={ready(DASHBOARD)}
+      />,
+      host,
+    );
     expect(host.querySelector('.ht-readout')?.getAttribute('data-tone')).toBe('dim');
   });
 
   it('labels an estimated fuel level and the pit-in it drives', () => {
     const estimated = {
       ...STRATEGY,
-      fuel: { ...STRATEGY.fuel, source: 'estimated', level: 30.2, perLapAverage: 2.4, lapsOfFuel: 12.6 },
+      fuel: {
+        ...STRATEGY.fuel,
+        source: 'estimated',
+        level: 30.2,
+        perLapAverage: 2.4,
+        lapsOfFuel: 12.6,
+      },
     } as unknown as StrategySnapshot;
-    render(<DriverView race={ready(RACE)} dashboard={ready({ ...DASHBOARD, strategy: estimated })} />, host);
-    const sub = (label: string) => host.querySelector(`section[aria-label="${label}"] p:last-child`)?.textContent;
+    render(
+      <DriverView race={ready(RACE)} dashboard={ready({ ...DASHBOARD, strategy: estimated })} />,
+      host,
+    );
+    const sub = (label: string) =>
+      host.querySelector(`section[aria-label="${label}"] p:last-child`)?.textContent;
     expect(sub('Fuel')).toBe('L est. · 2.40/lap');
     expect(sub('Pit in')).toBe('laps · est.');
   });
 
   it('leaves a measured fuel level unlabelled', () => {
     render(<DriverView race={ready(RACE)} dashboard={ready(DASHBOARD)} />, host);
-    expect(host.querySelector('section[aria-label="Fuel"] p:last-child')?.textContent).toBe('L · 2.31/lap');
+    expect(host.querySelector('section[aria-label="Fuel"] p:last-child')?.textContent).toBe(
+      'L · 2.31/lap',
+    );
   });
 
   describe('on a push', () => {
@@ -184,7 +248,8 @@ describe('DriverView', () => {
         race.value = snapshot(next);
         dashboard.value = snapshot({ ...DASHBOARD, strategy });
       });
-    const positionText = () => host.querySelector('section[aria-label="Position"] .ht-readout')!.firstChild;
+    const positionText = () =>
+      host.querySelector('section[aria-label="Position"] .ht-readout')!.firstChild;
 
     it('updates only the fuel text when only the fuel changes', () => {
       const before = positionText();

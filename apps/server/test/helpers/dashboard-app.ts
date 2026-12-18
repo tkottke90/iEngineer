@@ -13,7 +13,10 @@ export interface FakeAnalysis {
 export interface FakeContext {
   telemetry: TelemetryStore;
   race: RaceState;
-  pipeline: { cars: { occupantId: SinonStub }; analysisOf(carIdx: number | null): FakeAnalysis | null };
+  pipeline: {
+    cars: { occupantId: SinonStub };
+    analysisOf(carIdx: number | null): FakeAnalysis | null;
+  };
   /** The analysed car's analysis: a stubbed strategy. */
   analysis: FakeAnalysis;
   /** The cars with analysis: the player car's, as with one client, unless a test says otherwise. */
@@ -26,7 +29,12 @@ export interface FakeContext {
 
 export interface DashboardApp {
   app: Application;
-  channels: { subscribe: SinonStub; unsubscribe: SinonStub; publish: SinonStub; subscriberCount: SinonStub };
+  channels: {
+    subscribe: SinonStub;
+    unsubscribe: SinonStub;
+    publish: SinonStub;
+    subscriberCount: SinonStub;
+  };
   /** The views with subscribers: none, until a test says otherwise. */
   liveViewers: { activeViews: SinonStub };
   logger: { warn: SinonStub };
@@ -108,5 +116,12 @@ export function createDashboardApp(): DashboardApp {
     channels,
   } as unknown as Application;
 
-  return { app, channels, liveViewers, logger, context, emitChange: (reason) => listeners.forEach((l) => l(reason)) };
+  return {
+    app,
+    channels,
+    liveViewers,
+    logger,
+    context,
+    emitChange: (reason) => listeners.forEach((l) => l(reason)),
+  };
 }

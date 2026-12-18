@@ -56,7 +56,12 @@ function overlay(
   };
 }
 
-function style(slug: string, name: string, files: OverlayFile[], owned: Grants = grants(ANA)): StyleBundle {
+function style(
+  slug: string,
+  name: string,
+  files: OverlayFile[],
+  owned: Grants = grants(ANA),
+): StyleBundle {
   return {
     meta: { id: 9, slug, path: slug, name, createdAt: 0, updatedAt: 8 },
     files: new Map(files.map((f) => [f.path, f])),
@@ -75,13 +80,17 @@ function storeOf(overlays: OverlayBundle[], styles: StyleBundle[]): OverlayStore
     listStyles: () => styles.map((s) => s.meta),
     getStyle: (slug: string | null | undefined) => (slug ? styleBySlug.get(slug) : undefined),
     requireStyle: (slug: string) => styleBySlug.get(slug)!,
-    overlaysUsing: (slug: string) => overlays.filter((b) => b.meta.stylePath === slug).map((b) => b.meta),
+    overlaysUsing: (slug: string) =>
+      overlays.filter((b) => b.meta.stylePath === slug).map((b) => b.meta),
   } as unknown as OverlayStore;
 }
 
 describe('toEditorFiles', () => {
   it(`should put the entry file first, then sort by path ${TestTypes.UNIT}`, () => {
-    const files = toEditorFiles([file('b.css', ''), file(ENTRY_TEMPLATE, ''), file('a.css', '')], ENTRY_TEMPLATE);
+    const files = toEditorFiles(
+      [file('b.css', ''), file(ENTRY_TEMPLATE, ''), file('a.css', '')],
+      ENTRY_TEMPLATE,
+    );
 
     expect(files.map((f) => f.path)).to.deep.equal(['index.njk', 'a.css', 'b.css']);
   });
@@ -113,7 +122,10 @@ describe('toEditorFiles', () => {
 
 describe('editorFiles', () => {
   it(`should list an overlay's files with index.njk first ${TestTypes.UNIT}`, () => {
-    const store = storeOf([overlay('tag', 'Tag', null, [file('style.css', ''), file('index.njk', '')])], []);
+    const store = storeOf(
+      [overlay('tag', 'Tag', null, [file('style.css', ''), file('index.njk', '')])],
+      [],
+    );
 
     expect(editorFiles(store, 'tag').map((f) => f.path)).to.deep.equal(['index.njk', 'style.css']);
   });
@@ -121,7 +133,10 @@ describe('editorFiles', () => {
 
 describe('styleFiles', () => {
   it(`should list a style's files with style.css first ${TestTypes.UNIT}`, () => {
-    const store = storeOf([], [style('team', 'Team', [file('a.svg', '<svg/>'), file('style.css', '')])]);
+    const store = storeOf(
+      [],
+      [style('team', 'Team', [file('a.svg', '<svg/>'), file('style.css', '')])],
+    );
 
     expect(styleFiles(store, 'team').map((f) => f.path)).to.deep.equal(['style.css', 'a.svg']);
   });
@@ -152,13 +167,17 @@ describe('styleOptions', () => {
   it(`should offer the caller's styles with their owner and access ${TestTypes.UNIT}`, () => {
     const store = storeOf([], [style('team', 'Team', [])]);
 
-    expect(styleOptions(store, AS_ANA)).to.deep.equal([{ path: 'team', name: 'Team', owner: ANA, access: 'owner' }]);
+    expect(styleOptions(store, AS_ANA)).to.deep.equal([
+      { path: 'team', name: 'Team', owner: ANA, access: 'owner' },
+    ]);
   });
 
   it(`should offer a style shared with the caller as a viewer ${TestTypes.UNIT}`, () => {
     const store = storeOf([], [style('team', 'Team', [], grants(ANA, { groups: ['crew'] }))]);
 
-    expect(styleOptions(store, AS_BEN)).to.deep.equal([{ path: 'team', name: 'Team', owner: ANA, access: 'viewer' }]);
+    expect(styleOptions(store, AS_BEN)).to.deep.equal([
+      { path: 'team', name: 'Team', owner: ANA, access: 'viewer' },
+    ]);
   });
 
   it(`should leave out a style the caller cannot view ${TestTypes.UNIT}`, () => {
@@ -170,15 +189,23 @@ describe('styleOptions', () => {
   it(`should keep the attached style the caller cannot view, with null access ${TestTypes.UNIT}`, () => {
     const store = storeOf([], [style('team', 'Team', [])]);
 
-    expect(styleOptions(store, AS_BEN, 'team')).to.deep.equal([{ path: 'team', name: 'Team', owner: ANA, access: null }]);
+    expect(styleOptions(store, AS_BEN, 'team')).to.deep.equal([
+      { path: 'team', name: 'Team', owner: ANA, access: null },
+    ]);
   });
 });
 
 describe('previewTargets', () => {
   it(`should list overlays using the style first ${TestTypes.UNIT}`, () => {
-    const store = storeOf([overlay('board', 'Board', null, []), overlay('tag', 'Tag', 'team', [])], []);
+    const store = storeOf(
+      [overlay('board', 'Board', null, []), overlay('tag', 'Tag', 'team', [])],
+      [],
+    );
 
-    expect(previewTargets(store, 'team', AS_ANA).map((t) => t.path)).to.deep.equal(['tag', 'board']);
+    expect(previewTargets(store, 'team', AS_ANA).map((t) => t.path)).to.deep.equal([
+      'tag',
+      'board',
+    ]);
   });
 
   it(`should mark which overlays have the style attached ${TestTypes.UNIT}`, () => {
@@ -280,7 +307,9 @@ describe('styleListItems', () => {
       [style('team', 'Team', [], grants(ANA, { users: [BEN] }))],
     );
 
-    expect(styleListItems(store, AS_BEN)[0].usedBy).to.deep.equal([{ path: 'board', name: 'Board' }]);
+    expect(styleListItems(store, AS_BEN)[0].usedBy).to.deep.equal([
+      { path: 'board', name: 'Board' },
+    ]);
   });
 
   it(`should leave out styles the caller cannot view ${TestTypes.UNIT}`, () => {

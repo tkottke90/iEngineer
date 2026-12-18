@@ -86,7 +86,11 @@ export class SessionTracker {
  * The session base a client's active event belongs to. A real session's base is shared by every client in it; an
  * offline one is the client's own (`local-<clientId>-<ts>`), kept while the client stays in it (`currentBase`).
  */
-export function sessionBaseOf(event: SessionEvent, clientId: string, currentBase: string | null = null): string {
+export function sessionBaseOf(
+  event: SessionEvent,
+  clientId: string,
+  currentBase: string | null = null,
+): string {
   if (event.sub_session_id && event.sub_session_id > 0) return String(event.sub_session_id);
   if (event.session_id && event.session_id > 0) return `s${event.session_id}`;
   if (currentBase?.startsWith(`local-${clientId}-`)) return currentBase;

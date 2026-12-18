@@ -3,7 +3,10 @@ import { expandTemplate } from './template';
 
 describe('expandTemplate', () => {
   it('selects the first placeholder, markers removed', () => {
-    expect(expandTemplate('{{ [[value]] | hms }}', '')).toEqual({ text: '{{ value | hms }}', select: [3, 8] });
+    expect(expandTemplate('{{ [[value]] | hms }}', '')).toEqual({
+      text: '{{ value | hms }}',
+      select: [3, 8],
+    });
   });
 
   it('selects only the first of several placeholders', () => {
@@ -18,11 +21,16 @@ describe('expandTemplate', () => {
   });
 
   it('leaves an empty line between tags when nothing is selected', () => {
-    expect(expandTemplate('{% if [[condition]] %}[[selection]]{% endif %}', '').text).toBe('{% if condition %}\n\n{% endif %}');
+    expect(expandTemplate('{% if [[condition]] %}[[selection]]{% endif %}', '').text).toBe(
+      '{% if condition %}\n\n{% endif %}',
+    );
   });
 
   it('puts the cursor on that empty line when there is no other placeholder', () => {
-    expect(expandTemplate('{% raw %}[[selection]]{% endraw %}', '')).toEqual({ text: '{% raw %}\n\n{% endraw %}', select: [10, 10] });
+    expect(expandTemplate('{% raw %}[[selection]]{% endraw %}', '')).toEqual({
+      text: '{% raw %}\n\n{% endraw %}',
+      select: [10, 10],
+    });
   });
 
   it('puts an empty selection inline when it is not between tags', () => {
@@ -42,6 +50,8 @@ describe('expandTemplate', () => {
   });
 
   it('inserts a selection holding [[ as it is', () => {
-    expect(expandTemplate('{% raw %}[[selection]]{% endraw %}', 'a [[b]]').text).toBe('{% raw %}a [[b]]{% endraw %}');
+    expect(expandTemplate('{% raw %}[[selection]]{% endraw %}', 'a [[b]]').text).toBe(
+      '{% raw %}a [[b]]{% endraw %}',
+    );
   });
 });

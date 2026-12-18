@@ -3,7 +3,15 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { duplexPair } from 'node:stream';
 import { expect } from 'chai';
 import { BaseError } from '@tkottke90/js-errors';
-import { assert, restore, spy, stub, useFakeTimers, type SinonFakeTimers, type SinonStub } from 'sinon';
+import {
+  assert,
+  restore,
+  spy,
+  stub,
+  useFakeTimers,
+  type SinonFakeTimers,
+  type SinonStub,
+} from 'sinon';
 import type { WebSocket } from 'ws';
 import type { ConfigManager } from '@tkottke90/config-manager';
 import type { NamespacedLogger } from '@tkottke90/logger';
@@ -209,7 +217,10 @@ describe('WebSocketRouter', () => {
       router.use(camera);
       router.use(telemetry);
 
-      expect(Array.from(router.getEvents().keys())).to.deep.equal(['camera:set', 'telemetry:subscribe']);
+      expect(Array.from(router.getEvents().keys())).to.deep.equal([
+        'camera:set',
+        'telemetry:subscribe',
+      ]);
     });
 
     it(`should keep a router's own prefixes when a router with nested routers is passed alone ${TestTypes.UNIT}`, () => {
@@ -402,7 +413,10 @@ describe('WebSocketRouter', () => {
             config: ConfigManager,
             logger: NamespacedLogger,
           ) {
-            return { ...super.constructReqObject(payload, isBinary, config, logger), userId: 'user-1' };
+            return {
+              ...super.constructReqObject(payload, isBinary, config, logger),
+              userId: 'user-1',
+            };
           }
         }
         const handler = createHandler();
@@ -413,7 +427,10 @@ describe('WebSocketRouter', () => {
         socket.emit('message', toPayload({ type: 'system:test' }), false);
         await settle();
 
-        expect(handler.firstCall.args[0]).to.deep.include({ userId: 'user-1', event: 'system:test' });
+        expect(handler.firstCall.args[0]).to.deep.include({
+          userId: 'user-1',
+          event: 'system:test',
+        });
       });
 
       it(`should bind the handler to the socket when it is invoked ${TestTypes.ORCHESTRATION}`, async () => {
@@ -495,11 +512,14 @@ describe('WebSocketRouter', () => {
       });
 
       it(`should send the returned event unchanged when it has a type ${TestTypes.EXTERNAL}`, async () => {
-        router.use('camera:set', createHandler().returns({
-          type: 'camera:changed',
-          message: 'Camera switched',
-          details: { carIdx: 4 },
-        }));
+        router.use(
+          'camera:set',
+          createHandler().returns({
+            type: 'camera:changed',
+            message: 'Camera switched',
+            details: { carIdx: 4 },
+          }),
+        );
         connect();
 
         socket.emit('message', toPayload({ type: 'camera:set' }), false);
@@ -839,7 +859,13 @@ describe('WsServer', () => {
     clock = useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     http = createServer();
     config = { getNumber: stub().returns(30_000) } as unknown as ConfigManager;
-    const fakeLogger = { debug: stub(), info: stub(), warn: stub(), error: stub(), createChildLogger: stub() };
+    const fakeLogger = {
+      debug: stub(),
+      info: stub(),
+      warn: stub(),
+      error: stub(),
+      createChildLogger: stub(),
+    };
     fakeLogger.createChildLogger.returns(fakeLogger);
     logger = fakeLogger as unknown as NamespacedLogger;
     handler = createHandler();
@@ -941,7 +967,9 @@ describe('WsServer', () => {
     });
 
     it(`should treat the socket as anonymous when the lookup fails ${TestTypes.ORCHESTRATION}`, async () => {
-      const authenticate = stub<[IncomingMessage], Promise<UserDTO | undefined>>().rejects(new TypeError('fetch failed'));
+      const authenticate = stub<[IncomingMessage], Promise<UserDTO | undefined>>().rejects(
+        new TypeError('fetch failed'),
+      );
       createServerWith(authenticate);
       const socket = openSocket(http, 'iengineer_auth=at-123');
       const received = nextRequest(handler);
@@ -953,7 +981,9 @@ describe('WsServer', () => {
     });
 
     it(`should not retry a failed lookup on the same socket ${TestTypes.ORCHESTRATION}`, async () => {
-      const authenticate = stub<[IncomingMessage], Promise<UserDTO | undefined>>().rejects(new TypeError('fetch failed'));
+      const authenticate = stub<[IncomingMessage], Promise<UserDTO | undefined>>().rejects(
+        new TypeError('fetch failed'),
+      );
       createServerWith(authenticate);
       const socket = openSocket(http, 'iengineer_auth=at-123');
       const received = nextRequest(handler);
@@ -980,7 +1010,9 @@ describe('WsServer', () => {
     }
 
     it(`should close the user's socket with 4001 once it has joined under the user's sub ${TestTypes.ORCHESTRATION}`, async () => {
-      const wsServer = createServerWith(stub<[IncomingMessage], Promise<UserDTO | undefined>>().resolves(USER));
+      const wsServer = createServerWith(
+        stub<[IncomingMessage], Promise<UserDTO | undefined>>().resolves(USER),
+      );
       const close = await connected('iengineer_auth=at-123');
 
       wsServer.disconnectUser('user-sub');
@@ -989,7 +1021,9 @@ describe('WsServer', () => {
     });
 
     it(`should close every socket the user has open ${TestTypes.ORCHESTRATION}`, async () => {
-      const wsServer = createServerWith(stub<[IncomingMessage], Promise<UserDTO | undefined>>().resolves(USER));
+      const wsServer = createServerWith(
+        stub<[IncomingMessage], Promise<UserDTO | undefined>>().resolves(USER),
+      );
       const first = await connected('iengineer_auth=at-123');
       const second = await connected('iengineer_auth=at-123');
 
@@ -1001,8 +1035,8 @@ describe('WsServer', () => {
 
     it(`should leave another user's sockets open ${TestTypes.ORCHESTRATION}`, async () => {
       const OTHER = { id: 8, sub: 'other-sub', displayName: 'Bob' } as unknown as UserDTO;
-      const authenticate = stub<[IncomingMessage], Promise<UserDTO | undefined>>().callsFake(async (req) =>
-        req.headers.cookie?.includes('at-other') ? OTHER : USER,
+      const authenticate = stub<[IncomingMessage], Promise<UserDTO | undefined>>().callsFake(
+        async (req) => (req.headers.cookie?.includes('at-other') ? OTHER : USER),
       );
       const wsServer = createServerWith(authenticate);
       const mine = await connected('iengineer_auth=at-123');
@@ -1015,7 +1049,9 @@ describe('WsServer', () => {
     });
 
     it(`should not close an anonymous socket ${TestTypes.ORCHESTRATION}`, async () => {
-      const wsServer = createServerWith(stub<[IncomingMessage], Promise<UserDTO | undefined>>().resolves(undefined));
+      const wsServer = createServerWith(
+        stub<[IncomingMessage], Promise<UserDTO | undefined>>().resolves(undefined),
+      );
       const close = await connected('iengineer_auth=at-123');
 
       wsServer.disconnectUser('user-sub');

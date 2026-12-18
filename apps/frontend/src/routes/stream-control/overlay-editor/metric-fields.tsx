@@ -20,7 +20,14 @@ interface MetricFieldsProps {
  * Fields → Metrics: the overlay owner's saved metrics as `metrics.<slug>.<alias>`, each alias with its value now; a click
  * inserts it like any field (Docs/Specs/metric-builder.md §5). The built-ins stay in the Metrics tab.
  */
-export function MetricFields({ path, data, query, expanded, onInsert, list = listOverlayMetrics }: MetricFieldsProps) {
+export function MetricFields({
+  path,
+  data,
+  query,
+  expanded,
+  onInsert,
+  list = listOverlayMetrics,
+}: MetricFieldsProps) {
   const metrics = useSignal<ExposedMetric[] | null>(null);
 
   useEffect(() => {
@@ -40,7 +47,8 @@ export function MetricFields({ path, data, query, expanded, onInsert, list = lis
   const all = metrics.value ?? [];
   const shown = all
     .map((m) => {
-      const self = !query || m.name.toLowerCase().includes(query) || `metrics.${m.slug}`.includes(query);
+      const self =
+        !query || m.name.toLowerCase().includes(query) || `metrics.${m.slug}`.includes(query);
       const aliases = aliasesFor(m).filter((a) => self || `metrics.${m.slug}.${a}`.includes(query));
       return { m, aliases };
     })
@@ -67,7 +75,11 @@ export function MetricFields({ path, data, query, expanded, onInsert, list = lis
                   expanded.value = next;
                 }}
               >
-                {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+                {open ? (
+                  <ChevronDown size={14} aria-hidden="true" />
+                ) : (
+                  <ChevronRight size={14} aria-hidden="true" />
+                )}
                 <span class="truncate">{m.slug}</span>
                 <span class="truncate text-xs font-normal text-text-muted">{m.name}</span>
               </button>

@@ -1,4 +1,9 @@
-import type { ExploreAxis, ExploreSeries, ExploreSeriesResult, RelativePick } from '@iracing-engineer/types';
+import type {
+  ExploreAxis,
+  ExploreSeries,
+  ExploreSeriesResult,
+  RelativePick,
+} from '@iracing-engineer/types';
 import { useSignal, type Signal } from '@preact/signals';
 import { scaleLinear, type ScaleLinear } from 'd3-scale';
 import { line as d3line } from 'd3-shape';
@@ -215,8 +220,22 @@ export function LinesView({ result, field, axis, flags = 'hide', pickLabels }: L
               onClick={() => (tapped.value = tapped.value === m.label ? null : m.label)}
             >
               <title>{m.label}</title>
-              <line x1={x(m.x)} x2={x(m.x)} y1={H - M.b - 10} y2={H - M.b} stroke={colourOfCar(m.carIdx)} stroke-width="2" />
-              <line x1={x(m.x)} x2={x(m.x)} y1={H - M.b - 14} y2={H - M.b} stroke="transparent" stroke-width="10" />
+              <line
+                x1={x(m.x)}
+                x2={x(m.x)}
+                y1={H - M.b - 10}
+                y2={H - M.b}
+                stroke={colourOfCar(m.carIdx)}
+                stroke-width="2"
+              />
+              <line
+                x1={x(m.x)}
+                x2={x(m.x)}
+                y1={H - M.b - 14}
+                y2={H - M.b}
+                stroke="transparent"
+                stroke-width="10"
+              />
             </g>
           ))}
         </svg>
@@ -226,7 +245,14 @@ export function LinesView({ result, field, axis, flags = 'hide', pickLabels }: L
           {tapped.value}
         </p>
       )}
-      <Tooltip hover={hover} x={x} result={result} field={field} axis={axis} pickLabels={pickLabels} />
+      <Tooltip
+        hover={hover}
+        x={x}
+        result={result}
+        field={field}
+        axis={axis}
+        pickLabels={pickLabels}
+      />
       <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Legend">
         {result.series.map((s, i) => (
           <li key={s.groups.map((g) => g.id).join('|')} class="flex items-center gap-1.5">

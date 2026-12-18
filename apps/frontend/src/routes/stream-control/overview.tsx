@@ -24,7 +24,10 @@ export function StreamOverview() {
   return (
     <StreamControlLayout page="overview" fill actions={<LiveTag dashboard={dashboard} />}>
       <div class="flex flex-col gap-4 lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[2fr_1fr] lg:gap-6">
-        <section aria-label="Camera" class="ht-plate flex flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
+        <section
+          aria-label="Camera"
+          class="ht-plate flex flex-col gap-3 lg:min-h-0 lg:overflow-y-auto"
+        >
           {/* Capped by the window's height, so the controls under it stay in view. */}
           <div class="w-full lg:max-w-[calc((100dvh-30rem)*16/9)]">
             <Stream stream={cam.stream} onSave={cam.saveStream} />
@@ -38,7 +41,13 @@ export function StreamOverview() {
           </div>
           <NowShowing value={cam.showing} />
           <FailureLine text={cam.failure} />
-          <QuickTargets race={race} cars={cam.cars} canSwitch={cam.canSwitch} pressed={cam.pressed} onSwitch={cam.switchCar} />
+          <QuickTargets
+            race={race}
+            cars={cam.cars}
+            canSwitch={cam.canSwitch}
+            pressed={cam.pressed}
+            onSwitch={cam.switchCar}
+          />
           <AllGroups
             groups={cam.groups}
             group={cam.group}

@@ -31,11 +31,18 @@ describe('queryToDefinition', () => {
 
   it('makes a series by the axis, keeping the newest 60 points', () => {
     const r = queryToDefinition(query({ axis: 'lap', rolling: 3 }));
-    expect(r.ok && r.definition).to.include({ shape: 'series', groupBy: 'lap', rolling: 3, limit: SAVED_SERIES_LIMIT });
+    expect(r.ok && r.definition).to.include({
+      shape: 'series',
+      groupBy: 'lap',
+      rolling: 3,
+      limit: SAVED_SERIES_LIMIT,
+    });
   });
 
   it('keeps a running total', () => {
-    const r = queryToDefinition(query({ aggregation: 'sum', field: 'fuel_used', axis: 'lap', cumulative: true }));
+    const r = queryToDefinition(
+      query({ aggregation: 'sum', field: 'fuel_used', axis: 'lap', cumulative: true }),
+    );
     expect(r.ok && r.definition.cumulative).to.equal(true);
   });
 
@@ -46,14 +53,19 @@ describe('queryToDefinition', () => {
 
   it('drops the sessions, the car and the driver, and says so', () => {
     const r = queryToDefinition(
-      query({ sessions: ['801:0'], filter: { cars: ['player', 'ahead', 7], driverId: 'a', carClass: 2 } }),
+      query({
+        sessions: ['801:0'],
+        filter: { cars: ['player', 'ahead', 7], driverId: 'a', carClass: 2 },
+      }),
     );
     expect(r.ok && r.dropped).to.deep.equal(['sessions', 'cars', 'driverId']);
     expect(r.ok && r.definition.filter).to.deep.equal({ carClass: 2 });
   });
 
   it('refuses a grouped query', () => {
-    expect(queryToDefinition(query({ groupBy: ['driver'], topK: { k: 5, order: 'desc' } }))).to.deep.equal({
+    expect(
+      queryToDefinition(query({ groupBy: ['driver'], topK: { k: 5, order: 'desc' } })),
+    ).to.deep.equal({
       ok: false,
       reason: 'grouped',
     });
@@ -119,7 +131,13 @@ describe('definitionToQuery', () => {
   });
 
   it('round-trips a saved query', () => {
-    const saved = query({ aggregation: 'percentile', p: 0.5, axis: 'lap', rolling: 5, window: { kind: 'lastN', n: 20 } });
+    const saved = query({
+      aggregation: 'percentile',
+      p: 0.5,
+      axis: 'lap',
+      rolling: 5,
+      window: { kind: 'lastN', n: 20 },
+    });
     const r = queryToDefinition(saved);
     expect(r.ok && definitionToQuery(r.definition)).to.deep.equal(saved);
   });

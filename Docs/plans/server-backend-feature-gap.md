@@ -10,16 +10,16 @@ Below the UI, the server now matches the hub. When this analysis was written (20
 
 The "Hub code" column counts lines in `apps/hub-server/src`, tests excluded, to show relative size. A port is not a line-for-line copy. Each hub feature is built on hono-preact loaders, actions and live loaders, which become Express routes and WebSocket events on the server, so every feature needs its own design.
 
-| Done | Feature | Backend work | Hub code | Depends on | Spec |
-|---|---|---|---|---|---|
-| [x] | WebSocket channels | A subscribe and push layer over `WsServer` for the hub's live channels (`dashboard`, `explorer`) | `realtime/` (~60) | none | `Docs/Specs/server-dashboard-feed.md` |
-| [x] | Live dashboard feed | Build `DashboardDTO` and push it over a channel, throttled; add a GET for the first load | `dashboard/`, `pages/home.server.ts` (~310) | WebSocket channels | `Docs/Specs/server-dashboard-feed.md` |
-| [x] | Multi-driver read queries | Port `cars/queries.ts`, the read side of the multi-driver tables (driving time per driver) | `cars/queries.ts` | none | `Docs/Specs/server-driving-time.md` |
-| [x] | Configurable metrics | Definition validation, the query compiler, the evaluator on its own pool, built-ins, and the `/api/metrics` routes | `metrics/` (~1,400), plus the manage page's actions | none | `Docs/Specs/server-metrics.md` |
-| [x] | Session explorer feed | Background series cache and refresher, slicing, metric lines, a live push and a GET for a slice | `explorer/` (~1,290) | WebSocket channels, configurable metrics | `Docs/Specs/server-explorer-feed.md` |
-| [x] | Overlay serving | `OverlayStore`, Nunjucks rendering, the context builder, `/o/*` serving, the `/o/_data` feed, shared-style injection, the browser runtime and filters, the first-run seed | `overlays/` serving half (~2,100) | Configurable metrics | `Docs/Specs/server-overlays-serving.md` |
-| [x] | Overlay editor API | Create, update, delete and duplicate overlays and styles, file uploads, previews (`/o/_preview/*`) | `editor-api.ts`, `previews.ts` (~280), plus the editor pages' actions | Overlay serving | `Docs/Specs/server-overlays-editor.md` |
-| [x] | Metrics in overlays | The background evaluator and cache that fill `data.metrics`, and the aliases | `overlays/metrics/` (~510) | Overlay serving, configurable metrics, multi-driver read queries | `Docs/Specs/server-overlays-metrics.md` |
+| Done | Feature                   | Backend work                                                                                                                                                              | Hub code                                                              | Depends on                                                       | Spec                                    |
+| ---- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------- | --------------------------------------- |
+| [x]  | WebSocket channels        | A subscribe and push layer over `WsServer` for the hub's live channels (`dashboard`, `explorer`)                                                                          | `realtime/` (~60)                                                     | none                                                             | `Docs/Specs/server-dashboard-feed.md`   |
+| [x]  | Live dashboard feed       | Build `DashboardDTO` and push it over a channel, throttled; add a GET for the first load                                                                                  | `dashboard/`, `pages/home.server.ts` (~310)                           | WebSocket channels                                               | `Docs/Specs/server-dashboard-feed.md`   |
+| [x]  | Multi-driver read queries | Port `cars/queries.ts`, the read side of the multi-driver tables (driving time per driver)                                                                                | `cars/queries.ts`                                                     | none                                                             | `Docs/Specs/server-driving-time.md`     |
+| [x]  | Configurable metrics      | Definition validation, the query compiler, the evaluator on its own pool, built-ins, and the `/api/metrics` routes                                                        | `metrics/` (~1,400), plus the manage page's actions                   | none                                                             | `Docs/Specs/server-metrics.md`          |
+| [x]  | Session explorer feed     | Background series cache and refresher, slicing, metric lines, a live push and a GET for a slice                                                                           | `explorer/` (~1,290)                                                  | WebSocket channels, configurable metrics                         | `Docs/Specs/server-explorer-feed.md`    |
+| [x]  | Overlay serving           | `OverlayStore`, Nunjucks rendering, the context builder, `/o/*` serving, the `/o/_data` feed, shared-style injection, the browser runtime and filters, the first-run seed | `overlays/` serving half (~2,100)                                     | Configurable metrics                                             | `Docs/Specs/server-overlays-serving.md` |
+| [x]  | Overlay editor API        | Create, update, delete and duplicate overlays and styles, file uploads, previews (`/o/_preview/*`)                                                                        | `editor-api.ts`, `previews.ts` (~280), plus the editor pages' actions | Overlay serving                                                  | `Docs/Specs/server-overlays-editor.md`  |
+| [x]  | Metrics in overlays       | The background evaluator and cache that fill `data.metrics`, and the aliases                                                                                              | `overlays/metrics/` (~510)                                            | Overlay serving, configurable metrics, multi-driver read queries | `Docs/Specs/server-overlays-metrics.md` |
 
 ## Features
 
@@ -78,16 +78,16 @@ Backend work:
 - **Storage:** metric CRUD in the `metrics` table (`store.ts`). Built-in metrics are seeded at startup and are read-only.
 - **The routes** (`metrics/routes.ts`):
 
-  | Route | Purpose |
-  |---|---|
-  | `GET /api/metrics` | List |
-  | `GET /api/metrics/sessions` | Sessions |
+  | Route                                    | Purpose              |
+  | ---------------------------------------- | -------------------- |
+  | `GET /api/metrics`                       | List                 |
+  | `GET /api/metrics/sessions`              | Sessions             |
   | `GET /api/metrics/sessions/:key/targets` | Targets in a session |
-  | `GET /api/metrics/:id/evaluate` | Evaluate |
-  | `POST /api/metrics` | Create |
-  | `PUT /api/metrics/:id` | Update |
-  | `DELETE /api/metrics/:id` | Delete |
-  | `POST /api/metrics/:id/clone` | Clone |
+  | `GET /api/metrics/:id/evaluate`          | Evaluate             |
+  | `POST /api/metrics`                      | Create               |
+  | `PUT /api/metrics/:id`                   | Update               |
+  | `DELETE /api/metrics/:id`                | Delete               |
+  | `POST /api/metrics/:id/clone`            | Clone                |
 
 - **The manage page's actions.** Save, delete and clone in `pages/metrics/manage.server.ts` map onto the routes above.
 
@@ -141,26 +141,26 @@ Split into three parts, each with its own spec and branch: serving, the editor A
 
 ## Already done or not needed
 
-| Item | State |
-|---|---|
-| Redis layer, camera control, stream consumer | Done (`server-redis-parity.md`) |
-| Analysis pipeline, persistence, race state, events | Done (`server-analysis-pipeline.md`) |
-| `/api/strategy`, `/race-state`, `/fuel-model`, `/tire-model`, `/events/recent` | Done, under `/api/v1/` |
-| Health check | Done: `/api/health` replaces `/healthz` |
+| Item                                                                                           | State                                                                                                   |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Redis layer, camera control, stream consumer                                                   | Done (`server-redis-parity.md`)                                                                         |
+| Analysis pipeline, persistence, race state, events                                             | Done (`server-analysis-pipeline.md`)                                                                    |
+| `/api/strategy`, `/race-state`, `/fuel-model`, `/tire-model`, `/events/recent`                 | Done, under `/api/v1/`                                                                                  |
+| Health check                                                                                   | Done: `/api/health` replaces `/healthz`                                                                 |
 | The seven pipeline bugs and the thirteen other flagged items carried over in the pipeline port | Settled (`Docs/plans/pipeline-flagged-bugs.md`; the last ten by `Docs/Specs/pipeline-flagged-items.md`) |
-| SQL migration runner (`_migrations`) | Not needed: the server's Prisma contract already includes every hub table |
-| In-app docs pages (`/docs`) | Frontend only, out of scope |
-| UI pages for the dashboard, metrics, explorer and overlay editor | Frontend only, out of scope |
+| SQL migration runner (`_migrations`)                                                           | Not needed: the server's Prisma contract already includes every hub table                               |
+| In-app docs pages (`/docs`)                                                                    | Frontend only, out of scope                                                                             |
+| UI pages for the dashboard, metrics, explorer and overlay editor                               | Frontend only, out of scope                                                                             |
 
 ## Backend debt outside the hub comparison
 
-| Done | Item | Detail |
-|---|---|---|
-| [x] | Open flagged items | All settled on 2026-12-14 (`Docs/Specs/pipeline-flagged-items.md`). |
-| [ ] | The PostgreSQL integration suites have never run | `apps/server/test/integration/`: `persistence` (8 cases), `metrics` (44), `explorer` (5) and `overlays` (9). They skip unless `DATABASE_TEST_URL` names a database ending in `_test`; each applies the Prisma migrations and drops every table, so it must be a disposable database. Until they run, the SQL of persistence, metrics, the explorer and the overlay store is covered only by unit tests with stubbed pools. |
-| [ ] | The Redis round-trip suite | `test/integration/redis-round-trip.test.ts` (3 cases) skips unless `REDIS_TEST_URL` is set. Point it at a database other than 0. |
-| [ ] | The Tauri client's Redis tests write to DB 0 | In `apps/tauri-client/src-tauri`, seven publisher tests (`telemetry/publisher_task.rs`) and the replay end-to-end test (`replay/mod.rs`) hard-code `redis://localhost:6379`, the database the hub and the client use, and delete `iracing:*` streams there; the camera listener test reads `REDIS_URL` but defaults to it too. They should read the URL from the environment and default to a test database before anyone runs them on a machine with live data. |
-| [ ] | Tire compound names from real iRacing | `tire_compounds` (contract v1.4) is checked with the simulator and unit tests. Seeing real names needs a Windows build of the client and a live session or an `.ibt` replay whose YAML has `DriverTires`. |
+| Done | Item                                             | Detail                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ---- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [x]  | Open flagged items                               | All settled on 2026-12-14 (`Docs/Specs/pipeline-flagged-items.md`).                                                                                                                                                                                                                                                                                                                                                                                              |
+| [ ]  | The PostgreSQL integration suites have never run | `apps/server/test/integration/`: `persistence` (8 cases), `metrics` (44), `explorer` (5) and `overlays` (9). They skip unless `DATABASE_TEST_URL` names a database ending in `_test`; each applies the Prisma migrations and drops every table, so it must be a disposable database. Until they run, the SQL of persistence, metrics, the explorer and the overlay store is covered only by unit tests with stubbed pools.                                       |
+| [ ]  | The Redis round-trip suite                       | `test/integration/redis-round-trip.test.ts` (3 cases) skips unless `REDIS_TEST_URL` is set. Point it at a database other than 0.                                                                                                                                                                                                                                                                                                                                 |
+| [ ]  | The Tauri client's Redis tests write to DB 0     | In `apps/tauri-client/src-tauri`, seven publisher tests (`telemetry/publisher_task.rs`) and the replay end-to-end test (`replay/mod.rs`) hard-code `redis://localhost:6379`, the database the hub and the client use, and delete `iracing:*` streams there; the camera listener test reads `REDIS_URL` but defaults to it too. They should read the URL from the environment and default to a test database before anyone runs them on a machine with live data. |
+| [ ]  | Tire compound names from real iRacing            | `tire_compounds` (contract v1.4) is checked with the simulator and unit tests. Seeing real names needs a Windows build of the client and a live session or an `.ibt` replay whose YAML has `DriverTires`.                                                                                                                                                                                                                                                        |
 
 ## Order taken
 

@@ -103,9 +103,14 @@ describe('IracingLinker', () => {
 
   it(`should let the live session follow a new link ${TestTypes.ORCHESTRATION}`, async () => {
     const onIracingChange = stub().resolves();
-    const watched = new IracingLinker({ ownerOf }, { noteIracing }, logger as unknown as NamespacedLogger, {
-      onIracingChange,
-    });
+    const watched = new IracingLinker(
+      { ownerOf },
+      { noteIracing },
+      logger as unknown as NamespacedLogger,
+      {
+        onIracingChange,
+      },
+    );
 
     await watched.seen(CLIENT, event());
 
@@ -115,9 +120,14 @@ describe('IracingLinker', () => {
   it(`should not touch the live session when the sighting did not link ${TestTypes.ORCHESTRATION}`, async () => {
     noteIracing.resolves('different');
     const onIracingChange = stub().resolves();
-    const watched = new IracingLinker({ ownerOf }, { noteIracing }, logger as unknown as NamespacedLogger, {
-      onIracingChange,
-    });
+    const watched = new IracingLinker(
+      { ownerOf },
+      { noteIracing },
+      logger as unknown as NamespacedLogger,
+      {
+        onIracingChange,
+      },
+    );
 
     await watched.seen(CLIENT, event());
 

@@ -7,7 +7,10 @@ import { createMetricsRouter } from '../../handlers/metrics.js';
 import { createExploreRouter } from '../../handlers/explore.js';
 import { createSessionsRouter } from '../../handlers/sessions.js';
 import { createFuelSettingsRouter } from '../../handlers/fuel-settings.js';
-import { createOverlayEditorRouter, createStyleEditorRouter } from '../../handlers/overlay-editor.js';
+import {
+  createOverlayEditorRouter,
+  createStyleEditorRouter,
+} from '../../handlers/overlay-editor.js';
 import { createUploadMiddleware } from '../../handlers/overlay-upload.js';
 import { createAppRouter } from '../../handlers/app.js';
 import { createUsersRouter } from '../../handlers/users.js';

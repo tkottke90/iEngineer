@@ -30,8 +30,12 @@ describe('markerQuery', () => {
   });
 
   it(`should place a stint at its start lap, or its start time on the lap-distance axis ${TestTypes.UNIT}`, () => {
-    expect(squash(markerQuery('stints', CARS, 'lap').text)).to.include('s.start_lap AS x, s.stint_no AS v FROM stints s');
-    expect(squash(markerQuery('stints', CARS, 'lapDistance').text)).to.include('c.ts <= s.started_at');
+    expect(squash(markerQuery('stints', CARS, 'lap').text)).to.include(
+      's.start_lap AS x, s.stint_no AS v FROM stints s',
+    );
+    expect(squash(markerQuery('stints', CARS, 'lapDistance').text)).to.include(
+      'c.ts <= s.started_at',
+    );
   });
 
   it(`should mark every driver after a car's first, at the last lap completed by then ${TestTypes.UNIT}`, () => {
@@ -54,7 +58,12 @@ describe('readMarkers', () => {
     query.onSecondCall().resolves({ rows: [{ session_key: 'k1', car_idx: 3, x: 4, v: 2 }] });
     query.onThirdCall().resolves({ rows: [{ session_key: 'k1', car_idx: 3, x: 8, v: 'Bob' }] });
 
-    const markers = await readMarkers({ query } as never, ['pits', 'stints', 'drivers'], CARS, 'lap');
+    const markers = await readMarkers(
+      { query } as never,
+      ['pits', 'stints', 'drivers'],
+      CARS,
+      'lap',
+    );
 
     expect(markers).to.deep.equal([
       { kind: 'stints', sessionKey: 'k1', carIdx: 3, x: 4, label: 'Stint 2' },

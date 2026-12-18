@@ -40,9 +40,19 @@ export function StyleEditorPanel({ editor, handle, onSave, status }: StyleEditor
       </div>
 
       {/* The code editor stays mounted while the preview shows: each file's undo history lives in it. */}
-      <div class={cn('min-h-0 flex-1 overflow-hidden rounded-theme-sm border border-border-lo', view.value !== 'editor' && 'hidden')}>
+      <div
+        class={cn(
+          'min-h-0 flex-1 overflow-hidden rounded-theme-sm border border-border-lo',
+          view.value !== 'editor' && 'hidden',
+        )}
+      >
         {file && !file.text ? (
-          <BinaryFile src={editor.fileUrl(path)} path={path} contentType={file.contentType} size={file.size} />
+          <BinaryFile
+            src={editor.fileUrl(path)}
+            path={path}
+            contentType={file.contentType}
+            size={file.size}
+          />
         ) : (
           <CodeEditor
             key={editor.readOnly.value ? 'read-only' : 'editable'}
@@ -58,8 +68,17 @@ export function StyleEditorPanel({ editor, handle, onSave, status }: StyleEditor
         )}
       </div>
       {view.value === 'preview' && picture && (
-        <div class={cn('flex min-h-0 flex-1 items-center justify-center overflow-auto rounded-theme-sm border border-border-lo p-4', CHECKER)}>
-          <img src={pictureSrc(editor, path)} alt={`Preview of ${path}`} class="max-h-full max-w-full" />
+        <div
+          class={cn(
+            'flex min-h-0 flex-1 items-center justify-center overflow-auto rounded-theme-sm border border-border-lo p-4',
+            CHECKER,
+          )}
+        >
+          <img
+            src={pictureSrc(editor, path)}
+            alt={`Preview of ${path}`}
+            class="max-h-full max-w-full"
+          />
         </div>
       )}
     </section>
@@ -68,6 +87,7 @@ export function StyleEditorPanel({ editor, handle, onSave, status }: StyleEditor
 
 /** An SVG from its current text, so unsaved edits show; any other picture from its saved file. */
 export function pictureSrc(editor: StyleEditor, path: string): string {
-  if (extensionOf(path) === 'svg') return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(editor.content(path))}`;
+  if (extensionOf(path) === 'svg')
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(editor.content(path))}`;
   return editor.fileUrl(path);
 }

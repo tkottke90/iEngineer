@@ -11,8 +11,8 @@
 GET /api/audio/:audioId
 ```
 
-| Param | Type | Notes |
-|-------|------|-------|
+| Param     | Type        | Notes                                       |
+| --------- | ----------- | ------------------------------------------- |
 | `audioId` | UUID string | Received from `voice:audio` pub/sub message |
 
 **Success response**:
@@ -53,13 +53,13 @@ On 404 or any error, Tauri logs and silently skips the clip. No retry.
 }
 ```
 
-| Field | Type | Notes |
-|-------|------|-------|
-| `audioId` | string (UUID) | Unique clip identifier |
-| `clipUrl` | string (relative path) | `/api/audio/:audioId` — subscriber prepends `hub_url` before calling `play_url()` |
-| `tier` | `1 \| 2` | Alert tier (for future Tauri-side filtering if needed) |
-| `eventType` | `AlertEventType` | Which alert triggered this clip |
-| `generatedAt` | number (epoch ms) | For stale-clip detection (skip if > 60s old) |
+| Field         | Type                   | Notes                                                                             |
+| ------------- | ---------------------- | --------------------------------------------------------------------------------- |
+| `audioId`     | string (UUID)          | Unique clip identifier                                                            |
+| `clipUrl`     | string (relative path) | `/api/audio/:audioId` — subscriber prepends `hub_url` before calling `play_url()` |
+| `tier`        | `1 \| 2`               | Alert tier (for future Tauri-side filtering if needed)                            |
+| `eventType`   | `AlertEventType`       | Which alert triggered this clip                                                   |
+| `generatedAt` | number (epoch ms)      | For stale-clip detection (skip if > 60s old)                                      |
 
 **Tauri handling**:
 

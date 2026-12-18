@@ -55,7 +55,9 @@ describe('PreviewStore', () => {
     it(`should start a session served at /o/_preview/<id>/ ${TestTypes.UNIT}`, () => {
       const s = new PreviewStore().put({ path: 'p/demo', buffers: {} });
 
-      expect(servedFromPreview(s, bundle({ 'index.njk': 'x' })).base).to.equal(`/o/_preview/${s.id}/`);
+      expect(servedFromPreview(s, bundle({ 'index.njk': 'x' })).base).to.equal(
+        `/o/_preview/${s.id}/`,
+      );
     });
 
     it(`should give the session a 16-hex-digit id ${TestTypes.UNIT}`, () => {
@@ -92,13 +94,18 @@ describe('PreviewStore', () => {
     });
 
     it(`should drop binary buffers ${TestTypes.UNIT}`, () => {
-      const s = new PreviewStore().put({ path: 'p/demo', buffers: { 'index.njk': 'b', 'logo.png': 'x' } });
+      const s = new PreviewStore().put({
+        path: 'p/demo',
+        buffers: { 'index.njk': 'b', 'logo.png': 'x' },
+      });
 
       expect([...s.buffers.keys()]).to.deep.equal(['index.njk']);
     });
 
     it(`should throw invalid when a buffer path climbs out of the overlay ${TestTypes.UNIT}`, () => {
-      expect(() => new PreviewStore().put({ path: 'p/demo', buffers: { '../x.njk': 'x' } })).to.throw(OverlayError);
+      expect(() =>
+        new PreviewStore().put({ path: 'p/demo', buffers: { '../x.njk': 'x' } }),
+      ).to.throw(OverlayError);
     });
 
     it(`should keep at most max sessions, dropping the oldest ${TestTypes.UNIT}`, () => {
@@ -132,10 +139,15 @@ describe('PreviewStore', () => {
 
 describe('servedFromPreview', () => {
   it(`should render unsaved template buffers over saved files ${TestTypes.UNIT}`, async () => {
-    const s = new PreviewStore().put({ path: 'p/demo', buffers: { 'index.njk': '<b>{{ player.name }}</b>' } });
+    const s = new PreviewStore().put({
+      path: 'p/demo',
+      buffers: { 'index.njk': '<b>{{ player.name }}</b>' },
+    });
     const served = servedFromPreview(s, bundle({ 'index.njk': '<p>{{ player.name }}</p>' }));
 
-    expect(await new OverlayRenderer().render(served.source, sampleContext(1))).to.equal('<b>Alex Rivera</b>');
+    expect(await new OverlayRenderer().render(served.source, sampleContext(1))).to.equal(
+      '<b>Alex Rivera</b>',
+    );
   });
 
   it(`should serve an unsaved file buffer over the saved file ${TestTypes.UNIT}`, () => {
@@ -155,13 +167,19 @@ describe('servedFromPreview', () => {
   it(`should serve a saved file that has no buffer ${TestTypes.UNIT}`, () => {
     const s = new PreviewStore().put({ path: 'p/demo', buffers: {} });
 
-    expect(servedFromPreview(s, bundle({ 'index.njk': 'x', 's.css': 'p{}' })).file('s.css')!.etag).to.equal('e-s.css');
+    expect(
+      servedFromPreview(s, bundle({ 'index.njk': 'x', 's.css': 'p{}' })).file('s.css')!.etag,
+    ).to.equal('e-s.css');
   });
 
   it(`should link the overlay's own style under the preview ${TestTypes.UNIT}`, () => {
     const s = new PreviewStore().put({ path: 'p/demo', buffers: {} });
 
-    const served = servedFromPreview(s, bundle({ 'index.njk': 'x' }, 'own'), styleBundle('own', { 'style.css': 'own{}' }));
+    const served = servedFromPreview(
+      s,
+      bundle({ 'index.njk': 'x' }, 'own'),
+      styleBundle('own', { 'style.css': 'own{}' }),
+    );
 
     expect(served.styleHref).to.match(new RegExp(`^/o/_preview/${s.id}/_style/style\\.css`));
   });
@@ -169,7 +187,11 @@ describe('servedFromPreview', () => {
   it(`should serve the overlay's own style files when nothing overrides them ${TestTypes.UNIT}`, () => {
     const s = new PreviewStore().put({ path: 'p/demo', buffers: {} });
 
-    const served = servedFromPreview(s, bundle({ 'index.njk': 'x' }, 'own'), styleBundle('own', { 'style.css': 'own{}' }));
+    const served = servedFromPreview(
+      s,
+      bundle({ 'index.njk': 'x' }, 'own'),
+      styleBundle('own', { 'style.css': 'own{}' }),
+    );
 
     expect(served.styleFile('style.css')!.content.toString()).to.equal('own{}');
   });
@@ -181,13 +203,21 @@ describe('servedFromPreview', () => {
       style: { path: 'p/other', buffers: { 'style.css': 'draft{}' } },
     });
 
-    const served = servedFromPreview(s, bundle({ 'index.njk': 'x' }), styleBundle('other', { 'style.css': 'saved{}' }));
+    const served = servedFromPreview(
+      s,
+      bundle({ 'index.njk': 'x' }),
+      styleBundle('other', { 'style.css': 'saved{}' }),
+    );
 
     expect(served.styleFile('style.css')!.content.toString()).to.equal('draft{}');
   });
 
   it(`should serve saved style files that have no buffer ${TestTypes.UNIT}`, () => {
-    const s = new PreviewStore().put({ path: 'p/demo', buffers: {}, style: { path: 'p/other', buffers: {} } });
+    const s = new PreviewStore().put({
+      path: 'p/demo',
+      buffers: {},
+      style: { path: 'p/other', buffers: {} },
+    });
 
     const served = servedFromPreview(
       s,
@@ -205,7 +235,11 @@ describe('servedFromPreview', () => {
       style: { path: 'p/other', buffers: { 'font.woff2': 'bin' } },
     });
 
-    const served = servedFromPreview(s, bundle({ 'index.njk': 'x' }), styleBundle('other', { 'style.css': 'saved{}' }));
+    const served = servedFromPreview(
+      s,
+      bundle({ 'index.njk': 'x' }),
+      styleBundle('other', { 'style.css': 'saved{}' }),
+    );
 
     expect(served.styleFile('font.woff2')).to.equal(undefined);
   });
@@ -219,7 +253,9 @@ describe('servedFromPreview', () => {
   it(`should serve no style files without a style ${TestTypes.UNIT}`, () => {
     const s = new PreviewStore().put({ path: 'p/demo', buffers: {} });
 
-    expect(servedFromPreview(s, bundle({ 'index.njk': 'x' })).styleFile('style.css')).to.equal(undefined);
+    expect(servedFromPreview(s, bundle({ 'index.njk': 'x' })).styleFile('style.css')).to.equal(
+      undefined,
+    );
   });
 });
 
@@ -231,7 +267,11 @@ describe('effectiveStylePath', () => {
   });
 
   it(`should be the override when the session carries one ${TestTypes.UNIT}`, () => {
-    const s = new PreviewStore().put({ path: 'p/demo', buffers: {}, style: { path: 'p/other', buffers: {} } });
+    const s = new PreviewStore().put({
+      path: 'p/demo',
+      buffers: {},
+      style: { path: 'p/other', buffers: {} },
+    });
 
     expect(effectiveStylePath(s, bundle({ 'index.njk': 'x' }, 'own'))).to.equal('p/other');
   });
@@ -246,4 +286,3 @@ describe('effectiveStylePath', () => {
     expect(new PreviewStore().put({ path: 'a/b', buffers: {} }).userId).to.equal(null);
   });
 });
-

@@ -11,7 +11,11 @@ export interface RouterResult {
 export const passUser: RequestHandler = (_req, _res, next) => next();
 
 /** A requireUser that signs every request in as `user`, as the real one does with a session. */
-export function asUser(user: { id: number; displayName: string; groups: string[] }): RequestHandler {
+export function asUser(user: {
+  id: number;
+  displayName: string;
+  groups: string[];
+}): RequestHandler {
   return (req, _res, next) => {
     req.user = user as Express.User;
     next();
@@ -19,7 +23,8 @@ export function asUser(user: { id: number; displayName: string; groups: string[]
 }
 
 /** A requireUser that refuses every request, as the real one does without a session. */
-export const refuseUser: RequestHandler = (_req, res) => void res.status(401).json({ message: 'Sign in required' });
+export const refuseUser: RequestHandler = (_req, res) =>
+  void res.status(401).json({ message: 'Sign in required' });
 
 export interface RawRouterResult extends RouterResult {
   /** Response headers, lower-case names. */
@@ -38,7 +43,10 @@ export function callRouter(
   url: string,
   init: { query?: Record<string, unknown>; body?: unknown; headers?: Record<string, string> } = {},
 ): Promise<RouterResult> {
-  return callRouterRaw(router, app, method, url, init).then(({ status, body }) => ({ status, body }));
+  return callRouterRaw(router, app, method, url, init).then(({ status, body }) => ({
+    status,
+    body,
+  }));
 }
 
 /** As callRouter, with the response headers. */
@@ -101,15 +109,20 @@ export function callRouterRaw(
       method,
       url,
       originalUrl: url,
-      headers: Object.fromEntries(Object.entries(init.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v])),
+      headers: Object.fromEntries(
+        Object.entries(init.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]),
+      ),
       query: init.query ?? Object.fromEntries(parsed.searchParams),
       body: init.body,
       app: { logger, ...app },
       logger,
     };
     const next: NextFunction = (err?: unknown) => {
-      if (err === undefined || err === 'route' || err === 'router') return reject(new Error(`no route for ${method} ${url}`));
-      error_middleware(err, req as unknown as Request, res as unknown as Response, () => reject(err));
+      if (err === undefined || err === 'route' || err === 'router')
+        return reject(new Error(`no route for ${method} ${url}`));
+      error_middleware(err, req as unknown as Request, res as unknown as Response, () =>
+        reject(err),
+      );
     };
     router(req as unknown as Request, res as unknown as Response, next);
   });

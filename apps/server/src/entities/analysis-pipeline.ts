@@ -1,4 +1,9 @@
-import type { ConnectionEvent, LiveFrame, SessionEvent, SessionFrame } from '@iracing-engineer/types';
+import type {
+  ConnectionEvent,
+  LiveFrame,
+  SessionEvent,
+  SessionFrame,
+} from '@iracing-engineer/types';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import { SessionTracker, type SessionTransition } from './session-tracker.js';
 import { CarTracker, type IncidentSource } from './car-tracker.js';
@@ -98,25 +103,32 @@ export class AnalysisPipeline {
     this.sessionProcessor = new SessionProcessor(
       deps.race,
       deps.events,
-      { analysed: () => [...this.analyses.keys()], get: (carIdx) => this.analyses.get(carIdx) ?? null },
+      {
+        analysed: () => [...this.analyses.keys()],
+        get: (carIdx) => this.analyses.get(carIdx) ?? null,
+      },
       this.gapModel,
-      deps.logger
+      deps.logger,
     );
-    this.sessionEventProcessor = new SessionEventProcessor(deps.race, deps.events, deps.logger, (drivers) =>
-      this.sessionProcessor.seedFieldState(drivers)
+    this.sessionEventProcessor = new SessionEventProcessor(
+      deps.race,
+      deps.events,
+      deps.logger,
+      (drivers) => this.sessionProcessor.seedFieldState(drivers),
     );
     this.checkpoints = deps.checkpoints;
     this.cars = new CarTracker(
       {
         persist: (record) => this.persistCarRecord(record),
         sampleIntervalS: deps.carSampleIntervalS ?? 5,
-        claimedOccupant: deps.claimedOccupant
+        claimedOccupant: deps.claimedOccupant,
       },
-      deps.race
+      deps.race,
     );
     // A saved setting for a car and track reaches the strategies at once.
     this.stopFuelSettings = deps.fuelSettings?.onChange((car, track, settings) => {
-      for (const analysis of this.analyses.values()) analysis.fuelSettingsChanged(car, track, settings);
+      for (const analysis of this.analyses.values())
+        analysis.fuelSettingsChanged(car, track, settings);
     });
   }
 
@@ -138,7 +150,7 @@ export class AnalysisPipeline {
         safetyMarginLaps: this.deps.safetyMarginLaps,
         fuelSettings: this.deps.fuelSettings,
         driverId: () => this.cars.occupantId(carIdx),
-        notify: (reason) => this.notify(reason)
+        notify: (reason) => this.notify(reason),
       });
       const key = this.tracker.currentKey;
       if (key) analysis.startSession(key);
@@ -175,7 +187,11 @@ export class AnalysisPipeline {
 
   /** A client's live frame; the field client's is already in the store. */
   async onLive(frame: LiveFrame, receivedAt: number, role: EntryRole): Promise<void> {
-    if (role.field) this.applyTransition(this.tracker.onSessionNum(frame.sessionNum), this.deps.telemetry.sessionInfo);
+    if (role.field)
+      this.applyTransition(
+        this.tracker.onSessionNum(frame.sessionNum),
+        this.deps.telemetry.sessionInfo,
+      );
     if (role.carIdx !== null) this.analysisFor(role.carIdx).onLive(frame, receivedAt);
     this.cars.onClientLive(role.clientId, frame, receivedAt, role.incidents);
     if (role.field || role.carIdx !== null) this.notify('live');
@@ -304,7 +320,7 @@ export class AnalysisPipeline {
         sessionNum: live?.sessionNum ?? null,
         trackName: info?.track_name ?? null,
         carName: info?.player_car_name ?? null,
-        sessionType: info?.session_type ?? null
+        sessionType: info?.session_type ?? null,
       });
       logger.info('Session opened', { sessionKey: t.started });
       // A SessionNum change can open a session without a new session event: re-apply the last known session info
@@ -327,7 +343,7 @@ export class AnalysisPipeline {
     const { membership, logger } = this.deps;
     await Promise.all([
       t.ended ? membership?.onSessionEnded(t.ended) : undefined,
-      t.started ? membership?.onSessionStarted(t.started) : undefined
+      t.started ? membership?.onSessionStarted(t.started) : undefined,
     ]);
     for (const listener of this.transitionListeners) {
       try {
@@ -340,7 +356,11 @@ export class AnalysisPipeline {
 
   /** `CarTracker`'s records: an analysed car's go through its analysis's merge; everything else passes through. */
   private persistCarRecord(r: PersistRecord): void {
-    if ((r.kind === 'lap' || r.kind === 'pit_stop') && this.analyses.get(r.record.carIdx)?.takeCarRecord(r)) return;
+    if (
+      (r.kind === 'lap' || r.kind === 'pit_stop') &&
+      this.analyses.get(r.record.carIdx)?.takeCarRecord(r)
+    )
+      return;
     // A linked driver taking a car joins the session's members before the occupancy is queued.
     if (r.kind === 'occupancy') void this.deps.membership?.onOccupancy(r);
     this.deps.persist?.(r);

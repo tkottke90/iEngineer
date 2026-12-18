@@ -31,9 +31,16 @@ describe('Launcher', () => {
   });
 
   it('leaves out Stream Control when the user turned streaming off', () => {
-    current.user.value = new User({ sub: 's', displayName: 'Jane', email: null, preferences: { streaming: { enabled: false } } });
+    current.user.value = new User({
+      sub: 's',
+      displayName: 'Jane',
+      email: null,
+      preferences: { streaming: { enabled: false } },
+    });
     act(() => render(<Launcher />, host));
 
-    expect([...host.querySelectorAll('a')].map((a) => a.getAttribute('href'))).not.toContain('/stream-control');
+    expect([...host.querySelectorAll('a')].map((a) => a.getAttribute('href'))).not.toContain(
+      '/stream-control',
+    );
   });
 });

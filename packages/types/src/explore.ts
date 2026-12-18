@@ -109,7 +109,14 @@ export interface ExploreUnresolved {
  * What a live result reads, as the persistence queue writes it (Docs/Specs/live-session-charts.md §2): each live session
  * counts the batches of each kind, and a result is stale once a kind it reads has moved on.
  */
-export const EXPLORE_KINDS = ['laps', 'stints', 'pit_stops', 'occupancy', 'car_samples', 'telemetry_samples'] as const;
+export const EXPLORE_KINDS = [
+  'laps',
+  'stints',
+  'pit_stops',
+  'occupancy',
+  'car_samples',
+  'telemetry_samples',
+] as const;
 export type ExploreKind = (typeof EXPLORE_KINDS)[number];
 export type ExploreVersions = Partial<Record<ExploreKind, number>>;
 

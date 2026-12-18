@@ -192,7 +192,10 @@ export class StrategyEngine {
       const a = this.anchor;
       if (
         lap !== null &&
-        (a === null || a.kind !== 'reading' || a.lap !== lap || frame.fuelLevel > a.litres + this.opts.refuelThreshold)
+        (a === null ||
+          a.kind !== 'reading' ||
+          a.lap !== lap ||
+          frame.fuelLevel > a.litres + this.opts.refuelThreshold)
       ) {
         this.anchor = { kind: 'reading', lap, litres: frame.fuelLevel };
       }
@@ -307,7 +310,8 @@ export class StrategyEngine {
     const idx = frame.playerCarIdx;
     const sessionLap = idx === null ? undefined : this.session?.carIdxLapCompleted[idx];
     const sessionFresh =
-      this.sessionReceivedAt !== null && Math.abs(receivedAt - this.sessionReceivedAt) <= LIVE_STALE_MS;
+      this.sessionReceivedAt !== null &&
+      Math.abs(receivedAt - this.sessionReceivedAt) <= LIVE_STALE_MS;
     if (sessionLap !== undefined && sessionLap >= 0 && sessionFresh) return sessionLap;
     return this.lastLapCompleted;
   }
@@ -429,7 +433,10 @@ export class StrategyEngine {
       const lapTime = frame.carIdxLastLapTime[idx];
       this.fieldLaps.push({
         lap,
-        lapTime: lapTime !== undefined && lapTime > 0 && lap - this.fieldLapCompleted === 1 ? lapTime : null,
+        lapTime:
+          lapTime !== undefined && lapTime > 0 && lap - this.fieldLapCompleted === 1
+            ? lapTime
+            : null,
         pit: this.fieldLapPit || onPit,
         caution: this.fieldLapCaution || caution,
       });
@@ -536,7 +543,9 @@ export class StrategyEngine {
    */
   private startAnchor(lap: number | null, perLap: number | null): FuelAnchor | null {
     if (this.tankCapacity === null || lap === null || perLap === null) return null;
-    return lap * perLap <= this.tankCapacity ? { kind: 'start', lap: 0, litres: this.tankCapacity } : null;
+    return lap * perLap <= this.tankCapacity
+      ? { kind: 'start', lap: 0, litres: this.tankCapacity }
+      : null;
   }
 
   private recommendation(fuel: FuelAnalysis): PitRecommendation {
@@ -545,7 +554,9 @@ export class StrategyEngine {
     const assumptions: string[] = [];
     if (fuel.level === null) missing.push('fuel level');
     if (fuel.perLapAverage === null)
-      missing.push('fuel per lap (needs a completed green-flag lap, or set it for this car and track)');
+      missing.push(
+        'fuel per lap (needs a completed green-flag lap, or set it for this car and track)',
+      );
     else if (fuel.level === null && fuel.tankCapacity === null) missing.push('tank capacity');
     if (fuel.raceLapsRemaining === null) {
       missing.push(
@@ -569,7 +580,8 @@ export class StrategyEngine {
     const level = fuel.level!;
     const perLap = fuel.perLapAverage!;
     const laps = fuel.raceLapsRemaining!;
-    if (fuel.source === 'estimated' && fuel.anchor) assumptions.push(this.estimateAssumption(fuel, fuel.anchor));
+    if (fuel.source === 'estimated' && fuel.anchor)
+      assumptions.push(this.estimateAssumption(fuel, fuel.anchor));
     assumptions.push(
       fuel.perLapSource === 'configured'
         ? `Fuel per lap ${perLap.toFixed(2)} L — set for this car and track`

@@ -65,15 +65,31 @@ describe('computeIntervals', () => {
       sample(2, { gapToLeader: 6 }),
     ];
     const r = computeIntervals(tick, 'overall');
-    expect(r.get(1)).to.deep.equal({ gapAhead: 4.5, gapBehind: 1.5, aheadCarIdx: 0, behindCarIdx: 2 });
+    expect(r.get(1)).to.deep.equal({
+      gapAhead: 4.5,
+      gapBehind: 1.5,
+      aheadCarIdx: 0,
+      behindCarIdx: 2,
+    });
   });
   it(`has nothing ahead of the leader or behind the last car ${TestTypes.UNIT}`, () => {
-    const r = computeIntervals([sample(0, { gapToLeader: 0 }), sample(1, { gapToLeader: 3 })], 'overall');
-    expect(r.get(0)).to.deep.equal({ gapAhead: null, gapBehind: 3, aheadCarIdx: null, behindCarIdx: 1 });
+    const r = computeIntervals(
+      [sample(0, { gapToLeader: 0 }), sample(1, { gapToLeader: 3 })],
+      'overall',
+    );
+    expect(r.get(0)).to.deep.equal({
+      gapAhead: null,
+      gapBehind: 3,
+      aheadCarIdx: null,
+      behindCarIdx: 1,
+    });
     expect(r.get(1)!.gapBehind).to.equal(null);
   });
   it(`is null, not 0, when either gap is missing ${TestTypes.UNIT}`, () => {
-    const r = computeIntervals([sample(0, { gapToLeader: 0 }), sample(1, { gapToLeader: null })], 'overall');
+    const r = computeIntervals(
+      [sample(0, { gapToLeader: 0 }), sample(1, { gapToLeader: null })],
+      'overall',
+    );
     expect(r.get(1)!.gapAhead).to.equal(null);
     expect(r.get(0)!.gapBehind).to.equal(null);
   });
@@ -130,4 +146,3 @@ describe('bucketPoints', () => {
     expect(out.map((p) => p.x)).to.deep.equal([1.01, 1.2, 1.31]);
   });
 });
-

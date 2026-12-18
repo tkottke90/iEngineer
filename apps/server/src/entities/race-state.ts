@@ -3,7 +3,7 @@ import type {
   DerivedSignals,
   HeroState,
   RaceState as RaceStateSnapshot,
-  SessionState
+  SessionState,
 } from '@iracing-engineer/types';
 
 function initial(): RaceStateSnapshot {
@@ -14,8 +14,8 @@ function initial(): RaceStateSnapshot {
     signals: {
       pitWindowOpen: false,
       activeBattles: [],
-      gaps: []
-    }
+      gaps: [],
+    },
   };
 }
 

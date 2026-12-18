@@ -51,11 +51,11 @@ Read from the code at the time of writing.
 
 Today fields are split by rate (live 60 Hz, session 15 Hz). Add a second split by scope. A field's scope decides who sends it.
 
-| Scope | Examples | Sent by |
-|---|---|---|
-| **Field** | `CarIdx*` arrays, session-level state (`SessionState`, `SessionFlags`, `SessionNum`, `SessionLapsRemain`, `SessionTimeRemain`) | One client at a time: the **field publisher** |
-| **Car** | `FuelLevel`, `FuelLevelPct`, `FuelUsePerHour`, `Speed`, `Gear`, `RPM`, `Throttle`, `Brake`, `PitSv*`, `PitRepairLeft`, `Lap*` timing, `PlayerCar*IncidentCount`, `OnPitRoad`, `PlayerCarInPitStall`, `PitstopActive` | Every client, **only while its driver is in the car** |
-| **Client** | `CamCarIdx`, `CamGroupNumber`, `CamCameraNumber` | Every client, always |
+| Scope      | Examples                                                                                                                                                                                                             | Sent by                                               |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| **Field**  | `CarIdx*` arrays, session-level state (`SessionState`, `SessionFlags`, `SessionNum`, `SessionLapsRemain`, `SessionTimeRemain`)                                                                                       | One client at a time: the **field publisher**         |
+| **Car**    | `FuelLevel`, `FuelLevelPct`, `FuelUsePerHour`, `Speed`, `Gear`, `RPM`, `Throttle`, `Brake`, `PitSv*`, `PitRepairLeft`, `Lap*` timing, `PlayerCar*IncidentCount`, `OnPitRoad`, `PlayerCarInPitStall`, `PitstopActive` | Every client, **only while its driver is in the car** |
+| **Client** | `CamCarIdx`, `CamGroupNumber`, `CamCameraNumber`                                                                                                                                                                     | Every client, always                                  |
 
 Rules:
 
@@ -84,10 +84,10 @@ Alternative considered: a static "secondary" toggle per client. Simpler, but if 
 
 Every entry gains a `clientId`. Two options:
 
-| | Layout | Trade-off |
-|---|---|---|
-| A | **Shared streams** with a `_client` field on each entry (`iracing:telemetry:live`) | No change to consumer groups or stream discovery. MAXLEN is shared, so a busy client can push another's entries out. |
-| B | **Per-client streams** `iracing:telemetry:live:<clientId>` | Clean per-client MAXLEN and ordering. The hub must discover streams and create a group and loop for each one. |
+|     | Layout                                                                             | Trade-off                                                                                                            |
+| --- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| A   | **Shared streams** with a `_client` field on each entry (`iracing:telemetry:live`) | No change to consumer groups or stream discovery. MAXLEN is shared, so a busy client can push another's entries out. |
+| B   | **Per-client streams** `iracing:telemetry:live:<clientId>`                         | Clean per-client MAXLEN and ordering. The hub must discover streams and create a group and loop for each one.        |
 
 **Recommendation: A.** The hub already runs one loop per stream and group, and entry order only matters per client, which `_client` preserves. Revisit B if MAXLEN pressure shows up in measurement. This choice is open for the builder, so record the decision in the contract.
 

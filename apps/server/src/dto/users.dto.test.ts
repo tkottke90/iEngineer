@@ -1,7 +1,14 @@
 import { expect } from 'chai';
 import type { User } from '../dao/users.dao.js';
 import { TestTypes } from '../../test/helpers/test-types.js';
-import { displayNameOf, iracingFieldsOf, shownNameOf, toUserDTO, UserClaimsSchema, type UserClaims } from './users.dto.js';
+import {
+  displayNameOf,
+  iracingFieldsOf,
+  shownNameOf,
+  toUserDTO,
+  UserClaimsSchema,
+  type UserClaims,
+} from './users.dto.js';
 
 const SUB = '9ba121ec99f300cbefcf995c8eca6bde59fcc8644ba36cda180189a963a2ef23';
 
@@ -102,7 +109,10 @@ describe('toUserDTO', () => {
   });
 
   it(`should resolve the stored preferences against the defaults ${TestTypes.UNIT}`, () => {
-    const dto = toUserDTO({ ...RECORD, preferences: { streaming: { enabled: false, url: 7 } } }, CLAIMS);
+    const dto = toUserDTO(
+      { ...RECORD, preferences: { streaming: { enabled: false, url: 7 } } },
+      CLAIMS,
+    );
 
     expect(dto.preferences).to.deep.equal({ streaming: { enabled: false, url: null } });
   });
@@ -135,7 +145,9 @@ describe('toUserDTO', () => {
 
 describe('iracingFieldsOf', () => {
   it(`should give the linked account and its name ${TestTypes.UNIT}`, () => {
-    expect(iracingFieldsOf({ ...RECORD, iracing_id: '1000', iracingName: 'Jane Doe' })).to.deep.equal({
+    expect(
+      iracingFieldsOf({ ...RECORD, iracing_id: '1000', iracingName: 'Jane Doe' }),
+    ).to.deep.equal({
       iracingId: '1000',
       iracingName: 'Jane Doe',
       iracingPending: null,
@@ -149,12 +161,20 @@ describe('iracingFieldsOf', () => {
       iracingPendingName: 'John Smith',
       iracingPendingReason: 'taken',
     };
-    expect(iracingFieldsOf(record).iracingPending).to.deep.equal({ id: '2000', name: 'John Smith', reason: 'taken' });
+    expect(iracingFieldsOf(record).iracingPending).to.deep.equal({
+      id: '2000',
+      name: 'John Smith',
+      reason: 'taken',
+    });
   });
 
   it(`should give a pending sighting without a name ${TestTypes.UNIT}`, () => {
     const record = { ...RECORD, iracingPendingId: '2000', iracingPendingReason: 'different' };
-    expect(iracingFieldsOf(record).iracingPending).to.deep.equal({ id: '2000', name: null, reason: 'different' });
+    expect(iracingFieldsOf(record).iracingPending).to.deep.equal({
+      id: '2000',
+      name: null,
+      reason: 'different',
+    });
   });
 
   it(`should give no pending sighting when the stored reason is unknown ${TestTypes.UNIT}`, () => {
@@ -196,7 +216,13 @@ describe('UserClaimsSchema', () => {
   });
 
   it(`should accept a userinfo response, which carries no iss, aud or exp ${TestTypes.UNIT}`, () => {
-    const userInfo = { sub: SUB, email: 'jane@example.com', email_verified: true, name: 'Jane Racer', groups: [] };
+    const userInfo = {
+      sub: SUB,
+      email: 'jane@example.com',
+      email_verified: true,
+      name: 'Jane Racer',
+      groups: [],
+    };
 
     expect(UserClaimsSchema.safeParse(userInfo).success).to.be.true;
   });
@@ -223,7 +249,8 @@ describe('UserClaimsSchema', () => {
   });
 
   it(`should reject a groups claim that is not an array ${TestTypes.UNIT}`, () => {
-    expect(UserClaimsSchema.safeParse({ ...ID_TOKEN, groups: 'iengineer-users' }).success).to.be.false;
+    expect(UserClaimsSchema.safeParse({ ...ID_TOKEN, groups: 'iengineer-users' }).success).to.be
+      .false;
   });
 
   it(`should reject an email_verified claim that is not a boolean ${TestTypes.UNIT}`, () => {

@@ -17,7 +17,12 @@ export type DashboardSnapshot = LiveSnapshot<DashboardDTO>;
 
 /** A live feed's value as the browser last knew it, with the helpers that change it. */
 export class LiveState<T> {
-  readonly #snapshot = signal<LiveSnapshot<T>>({ data: null, status: 'loading', error: null, receivedAt: null });
+  readonly #snapshot = signal<LiveSnapshot<T>>({
+    data: null,
+    status: 'loading',
+    error: null,
+    receivedAt: null,
+  });
 
   get snapshot(): ReadonlySignal<LiveSnapshot<T>> {
     return this.#snapshot;

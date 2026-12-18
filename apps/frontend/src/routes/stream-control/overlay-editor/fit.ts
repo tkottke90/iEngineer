@@ -4,7 +4,11 @@ export interface Box {
 }
 
 /** How an overlay of a fixed size sits in the preview: scaled down to fit (never up), centred. */
-export function fitScale(width: number, height: number, box: Box): { scale: number; left: number; top: number } {
+export function fitScale(
+  width: number,
+  height: number,
+  box: Box,
+): { scale: number; left: number; top: number } {
   const scale = Math.max(0, Math.min(1, box.width / width, box.height / height));
   return {
     scale,

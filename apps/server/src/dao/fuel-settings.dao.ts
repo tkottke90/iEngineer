@@ -21,8 +21,18 @@ export class FuelSettingsDao {
   }
 
   /** Creates or replaces the setting for this car and track. */
-  upsert(carName: string, trackName: string, values: FuelSettings, updatedBy: string | null): Promise<FuelSettingsRow> {
-    const fields = { fuelPerLap: values.fuelPerLap, stopFill: values.stopFill, updatedBy, updatedAt: new Date() };
+  upsert(
+    carName: string,
+    trackName: string,
+    values: FuelSettings,
+    updatedBy: string | null,
+  ): Promise<FuelSettingsRow> {
+    const fields = {
+      fuelPerLap: values.fuelPerLap,
+      stopFill: values.stopFill,
+      updatedBy,
+      updatedAt: new Date(),
+    };
     return this.db.orm.public.FuelSettings.upsert({
       create: { carName, trackName, ...fields },
       update: fields,

@@ -25,14 +25,22 @@ describe('User', () => {
 
   it('gives the same user the same tile', () => {
     expect(user('A', 'abc').tile).toBe(user('B', 'abc').tile);
-    const tiles = new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((sub) => user('X', sub).tile));
+    const tiles = new Set(
+      ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((sub) => user('X', sub).tile),
+    );
     expect(tiles.size).toBeGreaterThan(1);
   });
 
   it('reads the iRacing ID, null when not configured', () => {
-    expect(new User({ sub: 's', displayName: 'T', email: null, iracingId: '123456' }).iracingId).toBe('123456');
-    expect(new User({ sub: 's', displayName: 'T', email: null, iracingId: null }).iracingId).toBeNull();
-    expect(new User({ sub: 's', displayName: 'T', email: null, iracingId: ' ' }).iracingId).toBeNull();
+    expect(
+      new User({ sub: 's', displayName: 'T', email: null, iracingId: '123456' }).iracingId,
+    ).toBe('123456');
+    expect(
+      new User({ sub: 's', displayName: 'T', email: null, iracingId: null }).iracingId,
+    ).toBeNull();
+    expect(
+      new User({ sub: 's', displayName: 'T', email: null, iracingId: ' ' }).iracingId,
+    ).toBeNull();
     expect(user('T').iracingId).toBeNull();
   });
 
@@ -50,7 +58,13 @@ describe('User', () => {
   });
 
   it('validates the /auth/me body', () => {
-    const body = { id: 1, sub: 's', displayName: 'Thomas Kottke', email: 't@example.com', roles: [] };
+    const body = {
+      id: 1,
+      sub: 's',
+      displayName: 'Thomas Kottke',
+      email: 't@example.com',
+      roles: [],
+    };
     expect(User.from(body).shortName).toBe('T. Kottke');
     expect(() => User.from({ sub: 's' })).toThrow();
     expect(() => User.from(null)).toThrow();
@@ -63,7 +77,12 @@ describe('User iRacing account', () => {
 
   it('reads the iRacing name and a pending account', () => {
     const pending = { id: '2000', name: 'John Smith', reason: 'taken' as const };
-    const u = User.from({ ...body, iracingId: '1000', iracingName: 'Jane Doe', iracingPending: pending });
+    const u = User.from({
+      ...body,
+      iracingId: '1000',
+      iracingName: 'Jane Doe',
+      iracingPending: pending,
+    });
     expect(u.iracingName).toBe('Jane Doe');
     expect(u.iracingPending).toEqual(pending);
   });
@@ -75,7 +94,9 @@ describe('User iRacing account', () => {
   });
 
   it('refuses a pending account with an unknown reason', () => {
-    expect(() => User.from({ ...body, iracingPending: { id: '2000', name: null, reason: 'other' } })).toThrow();
+    expect(() =>
+      User.from({ ...body, iracingPending: { id: '2000', name: null, reason: 'other' } }),
+    ).toThrow();
   });
 
   it('refuses a pending account without an id', () => {
@@ -99,7 +120,9 @@ describe('User account fields', () => {
   });
 
   it('reads the preferences against the defaults', () => {
-    expect(User.from({ ...body, preferences: { streaming: { enabled: false } } }).preferences).toEqual({
+    expect(
+      User.from({ ...body, preferences: { streaming: { enabled: false } } }).preferences,
+    ).toEqual({
       streaming: { enabled: false, url: null },
     });
   });

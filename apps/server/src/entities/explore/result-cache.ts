@@ -23,7 +23,8 @@ export class ResultCache<T> {
       (value) => {
         this.#running.delete(key);
         this.#entries.set(key, value);
-        while (this.#entries.size > this.max) this.#entries.delete(this.#entries.keys().next().value as string);
+        while (this.#entries.size > this.max)
+          this.#entries.delete(this.#entries.keys().next().value as string);
         return value;
       },
       (err: unknown) => {
@@ -46,7 +47,8 @@ export function stableKey(value: unknown): string {
 }
 
 function normalise(value: unknown): unknown {
-  if (value instanceof Map) return [...value].map(([k, v]) => [normalise(k), normalise(v)]).sort(byJson);
+  if (value instanceof Map)
+    return [...value].map(([k, v]) => [normalise(k), normalise(v)]).sort(byJson);
   if (value instanceof Set) return [...value].map(normalise).sort(byJson);
   if (Array.isArray(value)) return value.map(normalise);
   if (value !== null && typeof value === 'object') {

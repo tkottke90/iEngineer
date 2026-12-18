@@ -23,16 +23,35 @@ import {
 } from './camera.utils';
 
 function car(over: Partial<CarState>): CarState {
-  return { carClassId: 1, status: 'racing', position: 1, classPosition: 1, gapToLeader: 0, lastLapTime: 100, bestLapTime: 99, ...over } as CarState;
+  return {
+    carClassId: 1,
+    status: 'racing',
+    position: 1,
+    classPosition: 1,
+    gapToLeader: 0,
+    lastLapTime: 100,
+    bestLapTime: 99,
+    ...over,
+  } as CarState;
 }
 
 function race(cars: CarState[], heroIdx: number | null): RaceState {
   const field = Object.fromEntries(cars.map((c) => [c.carIdx, c]));
   const hero = heroIdx === null ? null : ({ ...field[heroIdx] } as HeroState);
-  return { session: {}, field, hero, signals: { activeBattles: [], gaps: [], pitWindowOpen: false } } as unknown as RaceState;
+  return {
+    session: {},
+    field,
+    hero,
+    signals: { activeBattles: [], gaps: [], pitWindowOpen: false },
+  } as unknown as RaceState;
 }
 
-const camCar = (carIdx: number, carNumber: string, driverName: string, isPlayer = false): CameraCar => ({
+const camCar = (
+  carIdx: number,
+  carNumber: string,
+  driverName: string,
+  isPlayer = false,
+): CameraCar => ({
   carIdx,
   carNumber,
   driverName,
@@ -42,12 +61,46 @@ const camCar = (carIdx: number, carNumber: string, driverName: string, isPlayer 
 
 // Class 1: Hansen P1, us P2, Ruiz P3 (stopped). Kato leads class 2 overall.
 const FIELD = [
-  car({ carIdx: 12, carNumber: '12', driverName: 'Hansen', position: 2, classPosition: 1, gapToLeader: 1 }),
-  car({ carIdx: 7, carNumber: '7', driverName: 'Kottke', position: 3, classPosition: 2, gapToLeader: 3 }),
-  car({ carIdx: 88, carNumber: '88', driverName: 'Ruiz', position: 4, classPosition: 3, gapToLeader: 5, status: 'stopped' }),
-  car({ carIdx: 31, carNumber: '31', driverName: 'Kato', carClassId: 2, position: 1, classPosition: 1 }),
+  car({
+    carIdx: 12,
+    carNumber: '12',
+    driverName: 'Hansen',
+    position: 2,
+    classPosition: 1,
+    gapToLeader: 1,
+  }),
+  car({
+    carIdx: 7,
+    carNumber: '7',
+    driverName: 'Kottke',
+    position: 3,
+    classPosition: 2,
+    gapToLeader: 3,
+  }),
+  car({
+    carIdx: 88,
+    carNumber: '88',
+    driverName: 'Ruiz',
+    position: 4,
+    classPosition: 3,
+    gapToLeader: 5,
+    status: 'stopped',
+  }),
+  car({
+    carIdx: 31,
+    carNumber: '31',
+    driverName: 'Kato',
+    carClassId: 2,
+    position: 1,
+    classPosition: 1,
+  }),
 ];
-const CAM_CARS = [camCar(31, '31', 'Kato'), camCar(12, '12', 'Hansen'), camCar(7, '7', 'Kottke', true), camCar(88, '88', 'Ruiz')];
+const CAM_CARS = [
+  camCar(31, '31', 'Kato'),
+  camCar(12, '12', 'Hansen'),
+  camCar(7, '7', 'Kottke', true),
+  camCar(88, '88', 'Ruiz'),
+];
 const GROUPS: CameraGroup[] = [
   { group_num: 9, group_name: 'TV1' },
   { group_num: 14, group_name: 'Chase' },
@@ -66,7 +119,8 @@ const client = (clientId: string, available: boolean): CameraClientState => ({
 });
 
 describe('quickTargets', () => {
-  const byId = (r: RaceState | null, cars = CAM_CARS) => Object.fromEntries(quickTargets(r, cars).map((t) => [t.id, t]));
+  const byId = (r: RaceState | null, cars = CAM_CARS) =>
+    Object.fromEntries(quickTargets(r, cars).map((t) => [t.id, t]));
 
   it('targets us, the cars ahead and behind in class, the class leader and the first car in trouble', () => {
     expect(quickTargets(race(FIELD, 7), CAM_CARS)).toEqual([
@@ -79,7 +133,10 @@ describe('quickTargets', () => {
   });
 
   it('has no car ahead when we lead the class', () => {
-    const field = [car({ carIdx: 7, carNumber: '7', driverName: 'Kottke', classPosition: 1 }), FIELD[2]];
+    const field = [
+      car({ carIdx: 7, carNumber: '7', driverName: 'Kottke', classPosition: 1 }),
+      FIELD[2],
+    ];
     expect(byId(race(field, 7)).ahead.carNumber).toBeNull();
   });
 
@@ -99,7 +156,12 @@ describe('quickTargets', () => {
   });
 
   it('has no car for a target missing from the camera car list', () => {
-    expect(byId(race(FIELD, 7), CAM_CARS.filter((c) => c.carNumber !== '12')).ahead.carNumber).toBeNull();
+    expect(
+      byId(
+        race(FIELD, 7),
+        CAM_CARS.filter((c) => c.carNumber !== '12'),
+      ).ahead.carNumber,
+    ).toBeNull();
   });
 
   it('has no cars without a race state', () => {
@@ -198,14 +260,18 @@ describe('filterCars', () => {
 
 describe('nowShowing', () => {
   it('names the car and the group, with Us for our car', () => {
-    expect(nowShowing({ carIdx: 7, carNumber: '7', group: 9, groupName: 'TV1', camera: 1 }, CAM_CARS)).toBe('#7 Us · TV1');
-    expect(nowShowing({ carIdx: 12, carNumber: '12', group: 9, groupName: 'TV1', camera: 1 }, CAM_CARS)).toBe(
-      '#12 Hansen · TV1',
-    );
+    expect(
+      nowShowing({ carIdx: 7, carNumber: '7', group: 9, groupName: 'TV1', camera: 1 }, CAM_CARS),
+    ).toBe('#7 Us · TV1');
+    expect(
+      nowShowing({ carIdx: 12, carNumber: '12', group: 9, groupName: 'TV1', camera: 1 }, CAM_CARS),
+    ).toBe('#12 Hansen · TV1');
   });
 
   it('shows unknown parts as a dash', () => {
-    expect(nowShowing({ carIdx: 5, carNumber: null, group: 9, groupName: null, camera: null }, CAM_CARS)).toBe('— · —');
+    expect(
+      nowShowing({ carIdx: 5, carNumber: null, group: 9, groupName: null, camera: null }, CAM_CARS),
+    ).toBe('— · —');
     expect(nowShowing(null, CAM_CARS)).toBe('—');
   });
 });
@@ -213,7 +279,16 @@ describe('nowShowing', () => {
 describe('outcomeLine', () => {
   const result = (outcome: CameraActionResult['outcome'], reason: string | null = null) => ({
     kind: 'result' as const,
-    result: { id: 'x', targetClientId: 'rig', outcome, reason, carNumber: '12', group: 9, camera: 0, at: 1 },
+    result: {
+      id: 'x',
+      targetClientId: 'rig',
+      outcome,
+      reason,
+      carNumber: '12',
+      group: 9,
+      camera: 0,
+      at: 1,
+    },
   });
   const line = (r: Parameters<typeof outcomeLine>[0]) => outcomeLine(r, 'Racing PC');
 
@@ -250,7 +325,11 @@ describe('camera prefs', () => {
   };
 
   it('reads the defaults from empty storage', () => {
-    expect(readCameraPrefs(memory())).toEqual({ streamUrl: null, recentGroups: [], clientId: null });
+    expect(readCameraPrefs(memory())).toEqual({
+      streamUrl: null,
+      recentGroups: [],
+      clientId: null,
+    });
   });
 
   it('reads back what was written', () => {
@@ -258,7 +337,11 @@ describe('camera prefs', () => {
     writeCameraPref('streamUrl', 'https://hub.lan/race', storage);
     writeCameraPref('recentGroups', [14, 9], storage);
     writeCameraPref('clientId', 'rig', storage);
-    expect(readCameraPrefs(storage)).toEqual({ streamUrl: 'https://hub.lan/race', recentGroups: [14, 9], clientId: 'rig' });
+    expect(readCameraPrefs(storage)).toEqual({
+      streamUrl: 'https://hub.lan/race',
+      recentGroups: [14, 9],
+      clientId: 'rig',
+    });
   });
 
   it('removes the stream URL when written as null', () => {

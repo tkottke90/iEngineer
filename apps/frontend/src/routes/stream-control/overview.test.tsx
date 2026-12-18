@@ -1,4 +1,11 @@
-import type { CameraPanelState, CameraSwitchRequest, CarState, DashboardDTO, HeroState, RaceState } from '@iracing-engineer/types';
+import type {
+  CameraPanelState,
+  CameraSwitchRequest,
+  CarState,
+  DashboardDTO,
+  HeroState,
+  RaceState,
+} from '@iracing-engineer/types';
 import { signal, type Signal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { render } from 'preact';
@@ -25,7 +32,13 @@ vi.mock('@/services/user.service', async () => {
   return { useCurrentUser: () => signal(null), accountActions: { setPreferences: vi.fn() } };
 });
 vi.mock('@/components/layout/app-layout', () => ({
-  AppLayout: ({ subHeader, children }: { subHeader?: ComponentChildren; children?: ComponentChildren }) => (
+  AppLayout: ({
+    subHeader,
+    children,
+  }: {
+    subHeader?: ComponentChildren;
+    children?: ComponentChildren;
+  }) => (
     <div>
       <header>{subHeader}</header>
       <main>{children}</main>
@@ -38,9 +51,31 @@ function car(over: Partial<CarState>): CarState {
 }
 
 const FIELD = [
-  car({ carIdx: 12, carNumber: '12', driverName: 'Hansen', position: 1, classPosition: 1, gapToLeader: 0 }),
-  car({ carIdx: 7, carNumber: '7', driverName: 'Kottke', position: 2, classPosition: 2, gapToLeader: 2.4 }),
-  car({ carIdx: 22, carNumber: '22', driverName: 'Stone', position: 3, classPosition: 3, gapToLeader: 9.1, status: 'stopped' }),
+  car({
+    carIdx: 12,
+    carNumber: '12',
+    driverName: 'Hansen',
+    position: 1,
+    classPosition: 1,
+    gapToLeader: 0,
+  }),
+  car({
+    carIdx: 7,
+    carNumber: '7',
+    driverName: 'Kottke',
+    position: 2,
+    classPosition: 2,
+    gapToLeader: 2.4,
+  }),
+  car({
+    carIdx: 22,
+    carNumber: '22',
+    driverName: 'Stone',
+    position: 3,
+    classPosition: 3,
+    gapToLeader: 9.1,
+    status: 'stopped',
+  }),
 ];
 const RACE = {
   session: {},
@@ -78,7 +113,8 @@ function panel(over: Partial<CameraPanelState> = {}): CameraPanelState {
   };
 }
 
-const ready = <T,>(data: T): LiveSnapshot<T> => ({ data, status: 'ready', error: null, receivedAt: 1 }) as LiveSnapshot<T>;
+const ready = <T,>(data: T): LiveSnapshot<T> =>
+  ({ data, status: 'ready', error: null, receivedAt: 1 }) as LiveSnapshot<T>;
 const dashboardWith = (camera: CameraPanelState | null) =>
   ready({ camera, telemetry: { stale: false, liveAgeMs: 100 } } as unknown as DashboardDTO);
 
@@ -89,7 +125,9 @@ describe('StreamOverview', () => {
   beforeEach(() => {
     host = document.createElement('div');
     document.body.append(host);
-    switchTo = vi.fn<(r: CameraSwitchRequest) => Promise<CameraSwitchResult>>().mockResolvedValue({ kind: 'no_reply' });
+    switchTo = vi
+      .fn<(r: CameraSwitchRequest) => Promise<CameraSwitchResult>>()
+      .mockResolvedValue({ kind: 'no_reply' });
     feeds.cam = { pending: signal(null), result: signal(null), switchTo };
     feeds.race = signal(ready(RACE));
     feeds.dashboard = signal(dashboardWith(panel()));
@@ -102,10 +140,13 @@ describe('StreamOverview', () => {
   });
 
   const mount = () => act(() => render(<StreamOverview />, host));
-  const groupButtons = () => [...host.querySelectorAll('[aria-label="Camera groups"] button')] as HTMLButtonElement[];
+  const groupButtons = () =>
+    [...host.querySelectorAll('[aria-label="Camera groups"] button')] as HTMLButtonElement[];
   const rows = () => [...host.querySelectorAll('ul[aria-label="Cars"] li')] as HTMLLIElement[];
   const button = (name: string) =>
-    [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === name) as HTMLButtonElement | undefined;
+    [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === name) as
+      | HTMLButtonElement
+      | undefined;
 
   it('is the Overview page of Stream Control, with the live tag in the sub-header', () => {
     mount();
@@ -126,12 +167,20 @@ describe('StreamOverview', () => {
   it('switches the car shown now to a group', async () => {
     mount();
     await act(async () => button('Gyro')!.click());
-    expect(switchTo).toHaveBeenCalledWith({ targetClientId: 'rig-windows', carNumber: '7', group: 3 });
+    expect(switchTo).toHaveBeenCalledWith({
+      targetClientId: 'rig-windows',
+      carNumber: '7',
+      group: 3,
+    });
   });
 
-  it("lists each car with its position, gap to the leader and status", () => {
+  it('lists each car with its position, gap to the leader and status', () => {
     mount();
-    expect(rows().map((li) => li.textContent)).toEqual(['P1#12Hansen', 'P2#7Us+2.4', 'P3#22Stone+9.1STP']);
+    expect(rows().map((li) => li.textContent)).toEqual([
+      'P1#12Hansen',
+      'P2#7Us+2.4',
+      'P3#22Stone+9.1STP',
+    ]);
   });
 
   it('highlights the car the camera shows now', () => {
@@ -142,7 +191,11 @@ describe('StreamOverview', () => {
   it('switches to a car in the current group from its row', async () => {
     mount();
     await act(async () => rows()[2].querySelector('button')!.click());
-    expect(switchTo).toHaveBeenCalledWith({ targetClientId: 'rig-windows', carNumber: '22', group: 9 });
+    expect(switchTo).toHaveBeenCalledWith({
+      targetClientId: 'rig-windows',
+      carNumber: '22',
+      group: 9,
+    });
   });
 
   it('filters the cars by the search', async () => {
@@ -158,7 +211,11 @@ describe('StreamOverview', () => {
   it('switches to a quick target', async () => {
     mount();
     await act(async () => button('Leader')!.click());
-    expect(switchTo).toHaveBeenCalledWith({ targetClientId: 'rig-windows', carNumber: '12', group: 9 });
+    expect(switchTo).toHaveBeenCalledWith({
+      targetClientId: 'rig-windows',
+      carNumber: '12',
+      group: 9,
+    });
   });
 
   it('names what the camera shows now', () => {
@@ -171,7 +228,16 @@ describe('StreamOverview', () => {
       pending: signal(null),
       result: signal({
         kind: 'result',
-        result: { id: 'c', targetClientId: 'rig-windows', outcome: 'driving', reason: null, carNumber: '7', group: 9, camera: 0, at: 1 },
+        result: {
+          id: 'c',
+          targetClientId: 'rig-windows',
+          outcome: 'driving',
+          reason: null,
+          carNumber: '7',
+          group: 9,
+          camera: 0,
+          at: 1,
+        },
       }),
       switchTo,
     };

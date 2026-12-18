@@ -34,6 +34,7 @@
 All items pass. Ready for `/speckit-plan`.
 
 Key scope boundaries confirmed (updated after clarification session 2026-06-29):
+
 - Postgres persistence deferred to M9
 - `cutWindowOpen` signal is a stub; full logic deferred to M6
 - Level 2 Fuel Model **stubbed as no-op**; full blending implemented in M9

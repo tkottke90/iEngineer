@@ -7,7 +7,11 @@ import type {
   RaceState,
   StrategySnapshot,
 } from '@iracing-engineer/types';
-import { LIVE_STALE_MS, type ClientFrames, type TelemetryStore } from '../entities/telemetry-store.js';
+import {
+  LIVE_STALE_MS,
+  type ClientFrames,
+  type TelemetryStore,
+} from '../entities/telemetry-store.js';
 import type { PersistenceStats } from '../entities/persistence-queue.js';
 
 // A port of apps/hub-server/src/dashboard/build-dto.ts (Docs/Specs/server-dashboard-feed.md). Changes: the stale

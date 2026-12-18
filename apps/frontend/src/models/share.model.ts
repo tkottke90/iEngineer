@@ -50,8 +50,13 @@ export class ShareModel {
   /** The owner's groups, then groups shared before the owner left them. */
   readonly groupOptions: ReadonlySignal<GroupOption[]> = computed(() => {
     const mine = [...this.sharer.groups].sort((a, b) => a.localeCompare(b));
-    const left = this.#initial.value.groups.filter((g) => !mine.includes(g)).sort((a, b) => a.localeCompare(b));
-    return [...mine.map((name) => ({ name, mine: true })), ...left.map((name) => ({ name, mine: false }))];
+    const left = this.#initial.value.groups
+      .filter((g) => !mine.includes(g))
+      .sort((a, b) => a.localeCompare(b));
+    return [
+      ...mine.map((name) => ({ name, mine: true })),
+      ...left.map((name) => ({ name, mine: false })),
+    ];
   });
 
   readonly changed: ReadonlySignal<boolean> = computed(() => {
@@ -120,12 +125,17 @@ export class ShareModel {
 
   toggleGroup(name: string): void {
     const groups = this.#groups.peek();
-    this.#groups.value = groups.includes(name) ? groups.filter((g) => g !== name) : [...groups, name];
+    this.#groups.value = groups.includes(name)
+      ? groups.filter((g) => g !== name)
+      : [...groups, name];
   }
 
   /** Saves the picked people and groups; a failure stays in the dialog. */
   async submit(): Promise<Outcome<unknown>> {
-    const outcome = await this.save({ userIds: this.#picked.peek().map((u) => u.id), groups: this.#groups.peek() });
+    const outcome = await this.save({
+      userIds: this.#picked.peek().map((u) => u.id),
+      groups: this.#groups.peek(),
+    });
     this.#error.value = outcome.ok ? null : outcome.message;
     return outcome;
   }

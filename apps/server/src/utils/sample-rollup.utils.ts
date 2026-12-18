@@ -62,7 +62,16 @@ const stats = (col: string) => `sum(${col}::float8), count(${col}), min(${col}),
 const statColumns = (col: string) => [`${col}_sum`, `${col}_n`, `${col}_min`, `${col}_max`];
 
 function statsInsert(target: string, source: string, fields: readonly string[]): string {
-  const columns = ['session_key', 'car_idx', 'lap', 'sub', 'driver_key', 'driver_id', 'first_ts', ...fields.flatMap(statColumns)];
+  const columns = [
+    'session_key',
+    'car_idx',
+    'lap',
+    'sub',
+    'driver_key',
+    'driver_id',
+    'first_ts',
+    ...fields.flatMap(statColumns),
+  ];
   return `INSERT INTO ${target} (${columns.join(', ')})
     SELECT session_key, ${STATS_GROUP}, max(driver_id), min(ts), ${fields.map(stats).join(', ')}
       FROM ${source} WHERE session_key = $1
@@ -70,7 +79,11 @@ function statsInsert(target: string, source: string, fields: readonly string[]):
 }
 
 /** Fills `car_sample_stats` for one session (`$1`) from its raw `car_samples`. */
-export const CAR_STATS_SQL = statsInsert('car_sample_stats', 'car_samples', ['position', 'class_position', 'gap_to_leader']);
+export const CAR_STATS_SQL = statsInsert('car_sample_stats', 'car_samples', [
+  'position',
+  'class_position',
+  'gap_to_leader',
+]);
 
 /** Fills `telemetry_sample_stats` for one session (`$1`) from its raw `telemetry_samples`. */
 export const TELEMETRY_STATS_SQL = statsInsert('telemetry_sample_stats', 'telemetry_samples', [

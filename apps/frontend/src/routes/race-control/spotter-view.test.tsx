@@ -1,4 +1,11 @@
-import type { CarState, DashboardDTO, GapPair, HeroState, RaceEvent, RaceState } from '@iracing-engineer/types';
+import type {
+  CarState,
+  DashboardDTO,
+  GapPair,
+  HeroState,
+  RaceEvent,
+  RaceState,
+} from '@iracing-engineer/types';
 import { signal, type Signal } from '@preact/signals';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
@@ -27,11 +34,20 @@ vi.mock('@/services/fuel-settings.service', async () => {
 });
 vi.mock('@/services/race-control.service', async () => {
   const { signal } = await import('@preact/signals');
-  return { useRaceEvents: () => ({ log: signal({ ...feed.log }), connected: signal(feed.connected) }) };
+  return {
+    useRaceEvents: () => ({ log: signal({ ...feed.log }), connected: signal(feed.connected) }),
+  };
 });
 
 function raceEvent(type: string, payload: Record<string, unknown>, sessionTime: number): RaceEvent {
-  return { type: type as RaceEvent['type'], sessionId: 's1', sessionTime, lapNumber: 21, lapDistPct: 0.5, payload };
+  return {
+    type: type as RaceEvent['type'],
+    sessionId: 's1',
+    sessionTime,
+    lapNumber: 21,
+    lapDistPct: 0.5,
+    payload,
+  };
 }
 
 function car(over: Partial<CarState>): CarState {
@@ -55,13 +71,54 @@ function car(over: Partial<CarState>): CarState {
   } as CarState;
 }
 
-const US = car({ carIdx: 7, carNumber: '7', driverName: 'Kottke', position: 3, classPosition: 2, gapToLeader: 20 });
+const US = car({
+  carIdx: 7,
+  carNumber: '7',
+  driverName: 'Kottke',
+  position: 3,
+  classPosition: 2,
+  gapToLeader: 20,
+});
 const FIELD = [
   US,
-  car({ carIdx: 12, carNumber: '12', driverName: 'Hansen', position: 1, classPosition: 1, gapToLeader: 18.6, lapDistPct: 0.52 }),
-  car({ carIdx: 22, carNumber: '22', driverName: 'Stone', position: 5, classPosition: 3, gapToLeader: 30, lapDistPct: 0.7, status: 'stopped' }),
-  car({ carIdx: 31, carNumber: '31', driverName: 'Kato', carClassId: 2, position: 2, classPosition: 1, lapDistPct: 0.45, status: 'pit', onPitRoad: true }),
-  car({ carIdx: 40, carNumber: '40', driverName: 'Gone', position: 6, classPosition: 4, status: 'out' }),
+  car({
+    carIdx: 12,
+    carNumber: '12',
+    driverName: 'Hansen',
+    position: 1,
+    classPosition: 1,
+    gapToLeader: 18.6,
+    lapDistPct: 0.52,
+  }),
+  car({
+    carIdx: 22,
+    carNumber: '22',
+    driverName: 'Stone',
+    position: 5,
+    classPosition: 3,
+    gapToLeader: 30,
+    lapDistPct: 0.7,
+    status: 'stopped',
+  }),
+  car({
+    carIdx: 31,
+    carNumber: '31',
+    driverName: 'Kato',
+    carClassId: 2,
+    position: 2,
+    classPosition: 1,
+    lapDistPct: 0.45,
+    status: 'pit',
+    onPitRoad: true,
+  }),
+  car({
+    carIdx: 40,
+    carNumber: '40',
+    driverName: 'Gone',
+    position: 6,
+    classPosition: 4,
+    status: 'out',
+  }),
 ];
 
 function race(
@@ -72,11 +129,24 @@ function race(
 ): RaceState {
   const field = Object.fromEntries(cars.map((c) => [c.carIdx, c]));
   const hero = heroIdx === null ? null : ({ ...field[heroIdx] } as HeroState);
-  return { session, field, hero, signals: { activeBattles: [], gaps, pitWindowOpen: false } } as unknown as RaceState;
+  return {
+    session,
+    field,
+    hero,
+    signals: { activeBattles: [], gaps, pitWindowOpen: false },
+  } as unknown as RaceState;
 }
 
 function gapPair(leadCarIdx: number, trailCarIdx: number, over: Partial<GapPair> = {}): GapPair {
-  return { leadCarIdx, trailCarIdx, gapSeconds: 1.4, closingRate: null, lapsToContact: null, battleStatus: 'open', ...over };
+  return {
+    leadCarIdx,
+    trailCarIdx,
+    gapSeconds: 1.4,
+    closingRate: null,
+    lapsToContact: null,
+    battleStatus: 'open',
+    ...over,
+  };
 }
 
 // Hansen (12) leads our class, we (7) are second, Stone (22) third.
@@ -101,7 +171,10 @@ describe('SpotterView', () => {
   });
 
   // One pair of signals per test, as in the app: a second mount is a push.
-  let live: { race: Signal<LiveSnapshot<RaceState>>; dashboard: Signal<LiveSnapshot<DashboardDTO>> } | null = null;
+  let live: {
+    race: Signal<LiveSnapshot<RaceState>>;
+    dashboard: Signal<LiveSnapshot<DashboardDTO>>;
+  } | null = null;
   const mount = (r: LiveSnapshot<RaceState>, d = DASHBOARD) =>
     act(() => {
       if (live) {
@@ -116,9 +189,13 @@ describe('SpotterView', () => {
 
   it('draws a dot for each car in the world, by kind', () => {
     mount(ready(race(FIELD, 7)));
-    const kinds = [...host.querySelectorAll('[data-kind]')].map((d) => d.getAttribute('data-kind')).sort();
+    const kinds = [...host.querySelectorAll('[data-kind]')]
+      .map((d) => d.getAttribute('data-kind'))
+      .sort();
     expect(kinds).toEqual(['class', 'pit', 'trouble', 'us']);
-    expect(host.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('4 cars on track, 1 in trouble');
+    expect(host.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(
+      '4 cars on track, 1 in trouble',
+    );
   });
 
   it('highlights our row around us and in the standings', () => {
@@ -135,12 +212,22 @@ describe('SpotterView', () => {
   it('offers the class toggle in a multiclass field and lists our class by default', () => {
     mount(ready(race(FIELD, 7)));
     const toggle = section('Standings')?.querySelector('[role="group"]');
-    expect([...(toggle?.querySelectorAll('button') ?? [])].map((b) => b.textContent)).toEqual(['Class', 'All']);
+    expect([...(toggle?.querySelectorAll('button') ?? [])].map((b) => b.textContent)).toEqual([
+      'Class',
+      'All',
+    ]);
     expect(section('Standings')?.textContent).not.toContain('Kato');
   });
 
   it('shows no toggle and every car in a single-class field', () => {
-    mount(ready(race(FIELD.filter((c) => c.carClassId === 1), 7)));
+    mount(
+      ready(
+        race(
+          FIELD.filter((c) => c.carClassId === 1),
+          7,
+        ),
+      ),
+    );
     expect(section('Standings')?.querySelector('[role="group"]')).toBeNull();
   });
 
@@ -170,7 +257,8 @@ describe('SpotterView', () => {
   });
 
   describe('ahead / behind', () => {
-    const side = (name: string) => section('Ahead / Behind')?.querySelector(`[data-side="${name}"]`);
+    const side = (name: string) =>
+      section('Ahead / Behind')?.querySelector(`[data-side="${name}"]`);
 
     it('spans columns 1–2 from lg', () => {
       mount(ready(race(FIELD, 7)));
@@ -185,7 +273,9 @@ describe('SpotterView', () => {
 
     it('shows the car behind with its gap and that it is catching us, in red', () => {
       mount(ready(race(FIELD, 7, undefined, [CATCHING_HANSEN, STONE_CATCHING_US])));
-      expect(side('behind')?.textContent).toBe('Behind▼#22Stone−0.6sCatching us 0.3 s/lap · ~2 laps');
+      expect(side('behind')?.textContent).toBe(
+        'Behind▼#22Stone−0.6sCatching us 0.3 s/lap · ~2 laps',
+      );
       expect(side('behind')?.querySelector('[data-tone]')?.getAttribute('data-tone')).toBe('bad');
     });
 
@@ -211,12 +301,23 @@ describe('SpotterView', () => {
   });
 
   describe('event feed', () => {
-    const lines = () => [...(section('Events')?.querySelectorAll('li') ?? [])].map((li) => li.textContent);
+    const lines = () =>
+      [...(section('Events')?.querySelectorAll('li') ?? [])].map((li) => li.textContent);
 
     it('sits under the lists, with the Pit plan after the track', () => {
       mount(ready(race(FIELD, 7)));
-      const order = [...host.querySelectorAll('section[aria-label]')].map((el) => el.getAttribute('aria-label'));
-      expect(order).toEqual(['Session', 'Track', 'Ahead / Behind', 'Pit plan', 'Around us', 'Standings', 'Events']);
+      const order = [...host.querySelectorAll('section[aria-label]')].map((el) =>
+        el.getAttribute('aria-label'),
+      );
+      expect(order).toEqual([
+        'Session',
+        'Track',
+        'Ahead / Behind',
+        'Pit plan',
+        'Around us',
+        'Standings',
+        'Events',
+      ]);
     });
 
     it('spans the session bar across all three columns from lg', () => {
@@ -227,7 +328,9 @@ describe('SpotterView', () => {
     it('places the Pit plan in the third column, full height under the session bar, from lg', () => {
       mount(ready(race(FIELD, 7)));
       const plan = section('Pit plan')!;
-      expect([...plan.classList]).toEqual(expect.arrayContaining(['lg:col-start-3', 'lg:row-span-4', 'lg:row-start-2']));
+      expect([...plan.classList]).toEqual(
+        expect.arrayContaining(['lg:col-start-3', 'lg:row-span-4', 'lg:row-start-2']),
+      );
     });
 
     it('lists the events newest first with their lap and time', () => {
@@ -244,7 +347,9 @@ describe('SpotterView', () => {
       mount(ready(race(FIELD, 7)));
       expect(lines()).toEqual([]);
 
-      const all = [...(section('Standings')?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'All')!;
+      const all = [...(section('Standings')?.querySelectorAll('button') ?? [])].find(
+        (b) => b.textContent === 'All',
+      )!;
       act(() => all.click());
       expect(lines()).toEqual(['L21 · 1:40#31 Kato pits']);
     });
@@ -252,12 +357,16 @@ describe('SpotterView', () => {
     it("hides a chip's events when it is turned off, and remembers the choice", () => {
       feed.log.events = [raceEvent('competitor:pit_entry', { carIdx: 12 }, 100)];
       mount(ready(race(FIELD, 7)));
-      const pits = [...(section('Events')?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Pits')!;
+      const pits = [...(section('Events')?.querySelectorAll('button') ?? [])].find(
+        (b) => b.textContent === 'Pits',
+      )!;
 
       act(() => pits.click());
 
       expect(lines()).toEqual([]);
-      expect(JSON.parse(localStorage.getItem('iengineer.race-control.event-filters')!)).not.toContain('pits');
+      expect(
+        JSON.parse(localStorage.getItem('iengineer.race-control.event-filters')!),
+      ).not.toContain('pits');
     });
 
     it('says when there is nothing to show', () => {
@@ -268,12 +377,17 @@ describe('SpotterView', () => {
     it('notes when the socket is not open', () => {
       feed.connected = false;
       mount(ready(race(FIELD, 7)));
-      expect(section('Events')?.textContent).toContain('Live events need the connection to the server.');
+      expect(section('Events')?.textContent).toContain(
+        'Live events need the connection to the server.',
+      );
     });
   });
 
   it('dims the lists when the telemetry is stale', () => {
-    const stale = ready<DashboardDTO>({ ...samples.live, telemetry: { ...samples.live.telemetry, stale: true } });
+    const stale = ready<DashboardDTO>({
+      ...samples.live,
+      telemetry: { ...samples.live.telemetry, stale: true },
+    });
     mount(ready(race(FIELD, 7)), stale);
     expect(host.querySelector('[data-dim]')).not.toBeNull();
   });
@@ -282,7 +396,10 @@ describe('SpotterView', () => {
     /** Every scroll position set on the Standings list. */
     const scrolls = () => {
       const set = vi.fn();
-      const spy = vi.spyOn(Element.prototype, 'scrollTop', 'set').mockImplementation(function (this: Element, v: number) {
+      const spy = vi.spyOn(Element.prototype, 'scrollTop', 'set').mockImplementation(function (
+        this: Element,
+        v: number,
+      ) {
         if (this.closest('section[aria-label="Standings"]')) set(v);
       });
       return { set, restore: () => spy.mockRestore() };
@@ -298,7 +415,9 @@ describe('SpotterView', () => {
     it('brings our row into view again when the scope changes', () => {
       mount(ready(race(FIELD, 7)));
       const { set, restore } = scrolls();
-      const all = [...host.querySelectorAll('[aria-label="Standings scope"] button')].find((b) => b.textContent === 'All');
+      const all = [...host.querySelectorAll('[aria-label="Standings scope"] button')].find(
+        (b) => b.textContent === 'All',
+      );
       act(() => (all as HTMLButtonElement).click());
       restore();
       expect(set).toHaveBeenCalledOnce();
@@ -322,10 +441,16 @@ describe('SpotterView', () => {
     it('leaves the scroll position alone on a push', () => {
       mount(ready(race(FIELD, 7)));
       const { set, restore } = scrolls();
-      mount(ready(race(FIELD.map((c) => ({ ...c, gapToLeader: c.gapToLeader + 0.5 })), 7)));
+      mount(
+        ready(
+          race(
+            FIELD.map((c) => ({ ...c, gapToLeader: c.gapToLeader + 0.5 })),
+            7,
+          ),
+        ),
+      );
       restore();
       expect(set).not.toHaveBeenCalled();
     });
   });
 });
-

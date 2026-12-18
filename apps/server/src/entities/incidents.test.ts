@@ -44,7 +44,11 @@ describe('IncidentTracker', () => {
     t.onLive(frame(0, 0), 1, who);
     t.onLive(frame(0, 2), 2, who);
 
-    const r = t.onLive(frame(0, 2), 2 + TEAM_HOLD_MS, { playerId: 'me', occupantId: 'next', teamShare: true });
+    const r = t.onLive(frame(0, 2), 2 + TEAM_HOLD_MS, {
+      playerId: 'me',
+      occupantId: 'next',
+      teamShare: true,
+    });
 
     expect(r[0].driverId).to.equal('mate');
   });
@@ -56,7 +60,9 @@ describe('IncidentTracker', () => {
     const second = t.onLive(frame(2, 2), 3, who);
     const after = t.onLive(frame(2, 2), 3 + TEAM_HOLD_MS, who);
 
-    expect([...first, ...second, ...after].map((x) => [x.source, x.delta])).to.deep.equal([['driver', 2]]);
+    expect([...first, ...second, ...after].map((x) => [x.source, x.delta])).to.deep.equal([
+      ['driver', 2],
+    ]);
   });
 
   it(`records the player's increase once when the player's counter rose a frame earlier ${TestTypes.UNIT}`, () => {
@@ -66,7 +72,9 @@ describe('IncidentTracker', () => {
     const second = t.onLive(frame(2, 2), 3, who);
     const after = t.onLive(frame(2, 2), 3 + TEAM_HOLD_MS, who);
 
-    expect([...first, ...second, ...after].map((x) => [x.source, x.delta])).to.deep.equal([['driver', 2]]);
+    expect([...first, ...second, ...after].map((x) => [x.source, x.delta])).to.deep.equal([
+      ['driver', 2],
+    ]);
   });
 
   it(`records the player's increase once when both rose on the same frame ${TestTypes.UNIT}`, () => {

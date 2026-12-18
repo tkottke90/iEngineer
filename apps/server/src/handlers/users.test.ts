@@ -74,7 +74,7 @@ describe('users router', () => {
     expect(result.status).to.equal(500);
   });
 
-  describe('the caller\'s iRacing account', () => {
+  describe("the caller's iRacing account", () => {
     const ME = { id: 7, displayName: 'Jane Doe', signInName: 'Jane Doe', groups: [] };
     let acceptIracing: SinonStub;
     let unlinkIracing: SinonStub;
@@ -116,7 +116,11 @@ describe('users router', () => {
     });
 
     it(`should let the live session follow the account the user took ${TestTypes.ORCHESTRATION}`, async () => {
-      acceptIracing.resolves({ user: linked, before: '1000', displaced: { userId: 9, iracingId: '2000' } });
+      acceptIracing.resolves({
+        user: linked,
+        before: '1000',
+        displaced: { userId: 9, iracingId: '2000' },
+      });
 
       await callRouter(mine(), iracingApp, 'POST', '/me/iracing/accept');
 
@@ -135,7 +139,9 @@ describe('users router', () => {
       acceptIracing.resolves(null);
       const result = await callRouter(mine(), iracingApp, 'POST', '/me/iracing/accept');
       expect(result.status).to.equal(409);
-      expect((result.body as { message: string }).message).to.equal('There is no iRacing account waiting to be linked');
+      expect((result.body as { message: string }).message).to.equal(
+        'There is no iRacing account waiting to be linked',
+      );
     });
 
     it(`should unlink the account ${TestTypes.ORCHESTRATION}`, async () => {
@@ -175,13 +181,21 @@ describe('users router', () => {
 
     beforeEach(() => {
       setChosenName = stub().resolves({ ...row(7, 'Jane Doe'), chosenName: 'Speedy J' });
-      updatePreferences = stub().resolves({ ...row(7, 'Jane Doe'), preferences: { streaming: { enabled: false } } });
+      updatePreferences = stub().resolves({
+        ...row(7, 'Jane Doe'),
+        preferences: { streaming: { enabled: false } },
+      });
       renameUser = stub();
-      accountApp = { dao: { users: { setChosenName, updatePreferences } }, overlays: { renameUser } };
+      accountApp = {
+        dao: { users: { setChosenName, updatePreferences } },
+        overlays: { renameUser },
+      };
     });
 
     it(`should set the chosen name, trimmed, and answer it as the display name ${TestTypes.ORCHESTRATION}`, async () => {
-      const result = await callRouter(mine(), accountApp, 'PATCH', '/me', { body: { displayName: '  Speedy J ' } });
+      const result = await callRouter(mine(), accountApp, 'PATCH', '/me', {
+        body: { displayName: '  Speedy J ' },
+      });
 
       expect(result.status).to.equal(200);
       expect(result.body).to.deep.include({ displayName: 'Speedy J', signInName: 'Jane Doe' });
@@ -197,7 +211,9 @@ describe('users router', () => {
     it(`should clear the chosen name, going back to the sign-in name ${TestTypes.ORCHESTRATION}`, async () => {
       setChosenName.resolves(row(7, 'Name At Signup'));
 
-      const result = await callRouter(mine(), accountApp, 'PATCH', '/me', { body: { displayName: null } });
+      const result = await callRouter(mine(), accountApp, 'PATCH', '/me', {
+        body: { displayName: null },
+      });
 
       expect(result.body).to.deep.include({ displayName: 'Jane Doe' });
       assert.calledOnceWithExactly(setChosenName, 7, null);
@@ -205,25 +221,35 @@ describe('users router', () => {
     });
 
     it(`should refuse a name of spaces only ${TestTypes.ORCHESTRATION}`, async () => {
-      const result = await callRouter(mine(), accountApp, 'PATCH', '/me', { body: { displayName: '   ' } });
+      const result = await callRouter(mine(), accountApp, 'PATCH', '/me', {
+        body: { displayName: '   ' },
+      });
 
       expect(result.status).to.equal(400);
-      expect((result.body as { message: string }).message).to.equal('displayName: A name needs at least one character');
+      expect((result.body as { message: string }).message).to.equal(
+        'displayName: A name needs at least one character',
+      );
       assert.notCalled(setChosenName);
     });
 
     it(`should refuse a name over 64 characters ${TestTypes.ORCHESTRATION}`, async () => {
-      const result = await callRouter(mine(), accountApp, 'PATCH', '/me', { body: { displayName: 'x'.repeat(65) } });
+      const result = await callRouter(mine(), accountApp, 'PATCH', '/me', {
+        body: { displayName: 'x'.repeat(65) },
+      });
 
       expect(result.status).to.equal(400);
       assert.notCalled(setChosenName);
     });
 
     it(`should refuse a name with a control character ${TestTypes.ORCHESTRATION}`, async () => {
-      const result = await callRouter(mine(), accountApp, 'PATCH', '/me', { body: { displayName: 'Jane\u0007' } });
+      const result = await callRouter(mine(), accountApp, 'PATCH', '/me', {
+        body: { displayName: 'Jane\u0007' },
+      });
 
       expect(result.status).to.equal(400);
-      expect((result.body as { message: string }).message).to.equal('displayName: A name cannot hold control characters');
+      expect((result.body as { message: string }).message).to.equal(
+        'displayName: A name cannot hold control characters',
+      );
     });
 
     it(`should refuse a body without a name ${TestTypes.ORCHESTRATION}`, async () => {
@@ -235,7 +261,9 @@ describe('users router', () => {
     it(`should merge a preferences patch and answer every preference ${TestTypes.ORCHESTRATION}`, async () => {
       const patch = { streaming: { enabled: false } };
 
-      const result = await callRouter(mine(), accountApp, 'PATCH', '/me/preferences', { body: patch });
+      const result = await callRouter(mine(), accountApp, 'PATCH', '/me/preferences', {
+        body: patch,
+      });
 
       expect(result.status).to.equal(200);
       expect((result.body as { preferences: unknown }).preferences).to.deep.equal({
@@ -250,12 +278,16 @@ describe('users router', () => {
       });
 
       expect(result.status).to.equal(400);
-      expect((result.body as { message: string }).message).to.equal('streaming.url: Must be an http or https URL');
+      expect((result.body as { message: string }).message).to.equal(
+        'streaming.url: Must be an http or https URL',
+      );
       assert.notCalled(updatePreferences);
     });
 
     it(`should refuse an unknown preference ${TestTypes.ORCHESTRATION}`, async () => {
-      const result = await callRouter(mine(), accountApp, 'PATCH', '/me/preferences', { body: { theme: 'dark' } });
+      const result = await callRouter(mine(), accountApp, 'PATCH', '/me/preferences', {
+        body: { theme: 'dark' },
+      });
 
       expect(result.status).to.equal(400);
       assert.notCalled(updatePreferences);
@@ -270,7 +302,9 @@ describe('users router', () => {
     });
 
     it(`should change nothing without a signed-in user ${TestTypes.ORCHESTRATION}`, async () => {
-      const result = await callRouter(router(refuseUser), accountApp, 'PATCH', '/me', { body: { displayName: 'X' } });
+      const result = await callRouter(router(refuseUser), accountApp, 'PATCH', '/me', {
+        body: { displayName: 'X' },
+      });
 
       expect(result.status).to.equal(401);
       assert.notCalled(setChosenName);
@@ -327,7 +361,12 @@ describe('users router', () => {
               lastSeenAt: new Date('2026-12-18T21:00:00.000Z'),
               connected: true,
             },
-            { clientId: OLD, registeredAt: new Date('2026-11-03T10:00:00.000Z'), lastSeenAt: null, connected: false },
+            {
+              clientId: OLD,
+              registeredAt: new Date('2026-11-03T10:00:00.000Z'),
+              lastSeenAt: null,
+              connected: false,
+            },
           ],
         },
       });

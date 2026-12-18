@@ -283,7 +283,14 @@ describe('startSampler', () => {
     other.setSessionKey('9002:0');
     receiveLive(live({ ts: 42 }));
     other.setLive(live({ ts: 42 }), Date.now());
-    startSampler(() => [{ telemetry, carIdx: 3, driverId: () => null }, { telemetry: other, carIdx: 3, driverId: () => null }], sink, 1);
+    startSampler(
+      () => [
+        { telemetry, carIdx: 3, driverId: () => null },
+        { telemetry: other, carIdx: 3, driverId: () => null },
+      ],
+      sink,
+      1,
+    );
 
     clock.tick(1_000);
 

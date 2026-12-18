@@ -1,5 +1,12 @@
 import { expect } from 'chai';
-import { assert, createStubInstance, restore, stub, type SinonStub, type SinonStubbedInstance } from 'sinon';
+import {
+  assert,
+  createStubInstance,
+  restore,
+  stub,
+  type SinonStub,
+  type SinonStubbedInstance,
+} from 'sinon';
 import type { WebSocket } from 'ws';
 import type { Application } from 'express';
 import type { ConfigManager } from '@tkottke90/config-manager';
@@ -41,14 +48,22 @@ let viewOf: SinonStub;
 let clientsIn: SinonStub;
 
 /** The viewed session's info, which validates a command. */
-const SESSION_INFO = { active: true, ts: 1, client_id: 'c1', track_name: 'Okayama', camera_groups: [] } as unknown as SessionEvent;
+const SESSION_INFO = {
+  active: true,
+  ts: 1,
+  client_id: 'c1',
+  track_name: 'Okayama',
+  camera_groups: [],
+} as unknown as SessionEvent;
 
 function appWith(camera: SinonStubbedInstance<CameraService>): Application {
   return {
     camera,
     liveViewers: { viewOf },
     sessionMembership: { clientsIn },
-    sessions: { get: (key: string) => (key === '77:0' ? { telemetry: { sessionInfo: SESSION_INFO } } : null) },
+    sessions: {
+      get: (key: string) => (key === '77:0' ? { telemetry: { sessionInfo: SESSION_INFO } } : null),
+    },
   } as unknown as Application;
 }
 
@@ -126,7 +141,9 @@ describe('createCameraEvents', () => {
     it(`should reply with the presences and last command in details ${TestTypes.ORCHESTRATION}`, async () => {
       const reply = await send(camera, createRequest('current', {}, undefined));
 
-      expect(reply).to.deep.equal({ details: { presences: [PRESENCES[0]], lastCommand: LAST_COMMAND } });
+      expect(reply).to.deep.equal({
+        details: { presences: [PRESENCES[0]], lastCommand: LAST_COMMAND },
+      });
     });
 
     it(`should answer an anonymous socket without looking up the user ${TestTypes.ORCHESTRATION}`, async () => {
@@ -212,7 +229,11 @@ describe('createCameraEvents', () => {
 
       const reply = (await send(
         camera,
-        createRequest('set', { details: { carNumber: '007', group: 9, targetClientId: 'c2' } }, USER),
+        createRequest(
+          'set',
+          { details: { carNumber: '007', group: 9, targetClientId: 'c2' } },
+          USER,
+        ),
       )) as { details: CameraActionResult };
 
       expect(reply.details).to.include({

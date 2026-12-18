@@ -1,7 +1,15 @@
 import { CompletionContext } from '@codemirror/autocomplete';
 import { EditorState } from '@codemirror/state';
 import { describe, expect, it, vi } from 'vitest';
-import { EditorView, inNunjucksTag, insertTemplate, jumpTo, languageKind, nunjucksCompletions, stateFor } from './cm';
+import {
+  EditorView,
+  inNunjucksTag,
+  insertTemplate,
+  jumpTo,
+  languageKind,
+  nunjucksCompletions,
+  stateFor,
+} from './cm';
 
 /** Completions at the end of `text`, as if typed there. */
 function complete(text: string, explicit = false) {
@@ -51,7 +59,9 @@ describe('nunjucksCompletions', () => {
 
   it("offers the app's and Nunjucks' filters from the catalogue, described", () => {
     const options = complete('{{ race.lap | ')?.options ?? [];
-    expect(options.map((o) => o.label)).toEqual(expect.arrayContaining(['hms', 'round', 'default']));
+    expect(options.map((o) => o.label)).toEqual(
+      expect.arrayContaining(['hms', 'round', 'default']),
+    );
     expect(options.find((o) => o.label === 'hms')?.info).toContain('01:02:05');
   });
 
@@ -68,7 +78,9 @@ describe('nunjucksCompletions', () => {
 describe('stateFor', () => {
   it('reports each change with the whole document', () => {
     const onChange = vi.fn();
-    const view = new EditorView({ state: stateFor('a', 'style.css', { onChange, onSave: vi.fn() }) });
+    const view = new EditorView({
+      state: stateFor('a', 'style.css', { onChange, onSave: vi.fn() }),
+    });
     view.dispatch({ changes: { from: 1, insert: 'b' } });
     expect(onChange).toHaveBeenCalledWith('ab');
     view.destroy();
@@ -81,11 +93,15 @@ describe('stateFor read-only', () => {
   });
 
   it('refuses edits when read-only', () => {
-    expect(stateFor('a', 'style.css', { onChange: vi.fn(), onSave: vi.fn() }, true).readOnly).toBe(true);
+    expect(stateFor('a', 'style.css', { onChange: vi.fn(), onSave: vi.fn() }, true).readOnly).toBe(
+      true,
+    );
   });
 
   it('marks the content read-only for assistive technology', () => {
-    const view = new EditorView({ state: stateFor('a', 'style.css', { onChange: vi.fn(), onSave: vi.fn() }, true) });
+    const view = new EditorView({
+      state: stateFor('a', 'style.css', { onChange: vi.fn(), onSave: vi.fn() }, true),
+    });
     expect(view.contentDOM.getAttribute('aria-readonly')).toBe('true');
     view.destroy();
   });
@@ -93,7 +109,9 @@ describe('stateFor read-only', () => {
 
 describe('jumpTo', () => {
   it('puts the cursor at the start of the line, selecting the rest of it', () => {
-    const view = new EditorView({ state: stateFor('one\ntwo\nthree', 'a.css', { onChange: vi.fn(), onSave: vi.fn() }) });
+    const view = new EditorView({
+      state: stateFor('one\ntwo\nthree', 'a.css', { onChange: vi.fn(), onSave: vi.fn() }),
+    });
     jumpTo(view, 2, null);
     const { from, to } = view.state.selection.main;
     expect(view.state.sliceDoc(from, to)).toBe('two');
@@ -101,7 +119,9 @@ describe('jumpTo', () => {
   });
 
   it('keeps a line past the end on the last line', () => {
-    const view = new EditorView({ state: stateFor('one\ntwo', 'a.css', { onChange: vi.fn(), onSave: vi.fn() }) });
+    const view = new EditorView({
+      state: stateFor('one\ntwo', 'a.css', { onChange: vi.fn(), onSave: vi.fn() }),
+    });
     jumpTo(view, 99, null);
     expect(view.state.doc.lineAt(view.state.selection.main.from).number).toBe(2);
     view.destroy();
@@ -113,11 +133,14 @@ describe('insertTemplate', () => {
   const IF = () => '{% if [[condition]] %}[[selection]]{% endif %}';
 
   function editor(doc: string, anchor: number, head = anchor) {
-    const view = new EditorView({ state: stateFor(doc, 'index.njk', { onChange: vi.fn(), onSave: vi.fn() }) });
+    const view = new EditorView({
+      state: stateFor(doc, 'index.njk', { onChange: vi.fn(), onSave: vi.fn() }),
+    });
     view.dispatch({ selection: { anchor, head } });
     return view;
   }
-  const selected = (view: EditorView) => view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to);
+  const selected = (view: EditorView) =>
+    view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to);
 
   it('uses the in-tag template inside {{ }}', () => {
     const view = editor('{{ x }}', 4);
@@ -145,7 +168,9 @@ describe('insertTemplate', () => {
 
   it('makes one change, so one undo reverts it', () => {
     const onChange = vi.fn();
-    const view = new EditorView({ state: stateFor('<p>hi</p>', 'index.njk', { onChange, onSave: vi.fn() }) });
+    const view = new EditorView({
+      state: stateFor('<p>hi</p>', 'index.njk', { onChange, onSave: vi.fn() }),
+    });
     view.dispatch({ selection: { anchor: 0, head: 9 } });
     insertTemplate(view, IF);
     expect(onChange).toHaveBeenCalledTimes(1);

@@ -10,7 +10,8 @@ const SLUG_MAX = 63;
  * URL's secret (Docs/Specs/overlay-public-urls.md). Copy URL fetches the real one. `origin` is the configured public
  * address when there is one (Docs/Specs/overlay-public-url-origin.md).
  */
-export const maskedOverlayUrl = (path: string, origin: string = location.origin) => `${origin}/o/${path}/••••••/`;
+export const maskedOverlayUrl = (path: string, origin: string = location.origin) =>
+  `${origin}/o/${path}/••••••/`;
 
 /** The server's size limits for an overlay. */
 export const MAX_WIDTH = 7680;
@@ -106,14 +107,19 @@ export function isPicture(path: string): boolean {
 }
 
 /** Why a path would be refused, or null when the server would take it. `text` limits it to editable kinds. */
-export function filePathProblem(path: string, text = false, kinds: FileKinds = OVERLAY_KINDS): string | null {
+export function filePathProblem(
+  path: string,
+  text = false,
+  kinds: FileKinds = OVERLAY_KINDS,
+): string | null {
   if (!path) return 'Give the file a path';
   const segments = path.split('/');
   if (path.length > 200 || segments.some((s) => !SEGMENT_RE.test(s) || s === '..')) {
     return 'Use letters, digits, ".", "_" and "-"; a folder or file cannot start with "_" or "."';
   }
   const allowed = text ? kinds.text : [...kinds.text, ...kinds.binary];
-  if (!allowed.includes(extensionOf(path))) return `The file type must be one of ${allowed.map((k) => `.${k}`).join(', ')}`;
+  if (!allowed.includes(extensionOf(path)))
+    return `The file type must be one of ${allowed.map((k) => `.${k}`).join(', ')}`;
   return null;
 }
 

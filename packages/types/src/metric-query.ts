@@ -25,7 +25,8 @@ function aliasFree(filter: MetricFilter | ExploreFilter): MetricFilter & Explore
 
 export function queryToDefinition(query: ExploreQuery): QueryToDefinition {
   if (query.groupBy.length > 0) return { ok: false, reason: 'grouped' };
-  if (query.axis === 'lapInStint' || query.axis === 'lapDistance') return { ok: false, reason: 'axis' };
+  if (query.axis === 'lapInStint' || query.axis === 'lapDistance')
+    return { ok: false, reason: 'axis' };
   const dropped: DroppedPart[] = [];
   if (query.sessions.length > 0) dropped.push('sessions');
   if (query.filter.cars != null && query.filter.cars.length > 0) dropped.push('cars');

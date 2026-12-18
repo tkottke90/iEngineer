@@ -134,7 +134,10 @@ describe('createSessionsRouter', () => {
 
     const result = await get();
 
-    expect(result).to.deep.equal({ status: 404, body: { message: 'Session not found', details: {} } });
+    expect(result).to.deep.equal({
+      status: 404,
+      body: { message: 'Session not found', details: {} },
+    });
     assert.notCalled(page);
   });
 });

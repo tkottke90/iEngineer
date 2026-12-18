@@ -1,4 +1,10 @@
-import type { CameraPanelState, CameraSwitchRequest, CarState, HeroState, RaceState } from '@iracing-engineer/types';
+import type {
+  CameraPanelState,
+  CameraSwitchRequest,
+  CarState,
+  HeroState,
+  RaceState,
+} from '@iracing-engineer/types';
 import { signal, type Signal } from '@preact/signals';
 import { render, type ComponentChildren } from 'preact';
 import { act } from 'preact/test-utils';
@@ -12,11 +18,17 @@ const cam = vi.hoisted(() => ({
   state: null as unknown as CameraSwitch,
 }));
 vi.mock('@/services/camera.service', () => ({ useCameraSwitch: () => cam.state }));
-const account = vi.hoisted(() => ({ user: null as unknown as Signal<User | null>, setPreferences: vi.fn() }));
+const account = vi.hoisted(() => ({
+  user: null as unknown as Signal<User | null>,
+  setPreferences: vi.fn(),
+}));
 vi.mock('@/services/user.service', async () => {
   const { signal } = await import('@preact/signals');
   account.user = signal<User | null>(null);
-  return { useCurrentUser: () => account.user, accountActions: { setPreferences: account.setPreferences } };
+  return {
+    useCurrentUser: () => account.user,
+    accountActions: { setPreferences: account.setPreferences },
+  };
 });
 // The player's own tests cover playback; here it only has to show the saved URL.
 vi.mock('@/components/camera/hls-player', () => ({
@@ -29,12 +41,26 @@ vi.mock('@/components/camera/hls-player', () => ({
 }));
 
 function car(over: Partial<CarState>): CarState {
-  return { carClassId: 1, status: 'racing', position: 1, classPosition: 1, gapToLeader: 0, ...over } as CarState;
+  return {
+    carClassId: 1,
+    status: 'racing',
+    position: 1,
+    classPosition: 1,
+    gapToLeader: 0,
+    ...over,
+  } as CarState;
 }
 
 const FIELD = [
   car({ carIdx: 12, carNumber: '12', driverName: 'Hansen', position: 1, classPosition: 1 }),
-  car({ carIdx: 7, carNumber: '7', driverName: 'Kottke', position: 2, classPosition: 2, gapToLeader: 2 }),
+  car({
+    carIdx: 7,
+    carNumber: '7',
+    driverName: 'Kottke',
+    position: 2,
+    classPosition: 2,
+    gapToLeader: 2,
+  }),
 ];
 const RACE = {
   session: {},
@@ -78,15 +104,24 @@ describe('CameraDrawer', () => {
   beforeEach(() => {
     document.body.appendChild(host);
     onClose = vi.fn<() => void>();
-    switchTo = vi.fn<(r: CameraSwitchRequest) => Promise<CameraSwitchResult>>().mockResolvedValue({ kind: 'no_reply' });
+    switchTo = vi
+      .fn<(r: CameraSwitchRequest) => Promise<CameraSwitchResult>>()
+      .mockResolvedValue({ kind: 'no_reply' });
     cam.state = { pending: signal(null), result: signal(null), switchTo };
     account.user.value = new User({ sub: 's', displayName: 'Jane', email: null });
     // The server answers with the user; the account's URL is what was sent.
-    account.setPreferences.mockReset().mockImplementation(async (patch: { streaming: { url: string | null } }) => {
-      const next = new User({ sub: 's', displayName: 'Jane', email: null, preferences: { streaming: { url: patch.streaming.url } } });
-      account.user.value = next;
-      return next;
-    });
+    account.setPreferences
+      .mockReset()
+      .mockImplementation(async (patch: { streaming: { url: string | null } }) => {
+        const next = new User({
+          sub: 's',
+          displayName: 'Jane',
+          email: null,
+          preferences: { streaming: { url: patch.streaming.url } },
+        });
+        account.user.value = next;
+        return next;
+      });
   });
 
   afterEach(() => {
@@ -96,10 +131,15 @@ describe('CameraDrawer', () => {
   });
 
   const mount = (camera: CameraPanelState | null = panel(), open = true) =>
-    render(<CameraDrawer open={open} onClose={onClose} race={signal(RACE)} camera={signal(camera)} />, host);
+    render(
+      <CameraDrawer open={open} onClose={onClose} race={signal(RACE)} camera={signal(camera)} />,
+      host,
+    );
   const drawer = () => host.querySelector('dialog[aria-label="Camera"]');
   const button = (name: string) =>
-    [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === name) as HTMLButtonElement | undefined;
+    [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === name) as
+      | HTMLButtonElement
+      | undefined;
 
   it('renders nothing while closed', () => {
     mount(panel(), false);
@@ -115,7 +155,11 @@ describe('CameraDrawer', () => {
   it('switches to a quick target with the group shown now', async () => {
     mount();
     await act(async () => button('Ahead')!.click());
-    expect(switchTo).toHaveBeenCalledWith({ targetClientId: 'rig-windows', carNumber: '12', group: 9 });
+    expect(switchTo).toHaveBeenCalledWith({
+      targetClientId: 'rig-windows',
+      carNumber: '12',
+      group: 9,
+    });
   });
 
   it('disables a quick target with no car', () => {
@@ -126,9 +170,15 @@ describe('CameraDrawer', () => {
 
   it('switches to a car picked from the list', async () => {
     mount();
-    const row = [...host.querySelectorAll('ul[aria-label="Cars"] button')].find((b) => b.textContent?.includes('Hansen'));
+    const row = [...host.querySelectorAll('ul[aria-label="Cars"] button')].find((b) =>
+      b.textContent?.includes('Hansen'),
+    );
     await act(async () => (row as HTMLButtonElement).click());
-    expect(switchTo).toHaveBeenCalledWith({ targetClientId: 'rig-windows', carNumber: '12', group: 9 });
+    expect(switchTo).toHaveBeenCalledWith({
+      targetClientId: 'rig-windows',
+      carNumber: '12',
+      group: 9,
+    });
   });
 
   it('filters the car list by the search', async () => {
@@ -142,10 +192,16 @@ describe('CameraDrawer', () => {
   });
 
   it('disables every switching control while a switch is in flight', () => {
-    cam.state = { pending: signal({ targetClientId: 'rig-windows', carNumber: '12', group: 9 }), result: signal(null), switchTo };
+    cam.state = {
+      pending: signal({ targetClientId: 'rig-windows', carNumber: '12', group: 9 }),
+      result: signal(null),
+      switchTo,
+    };
     mount();
     expect(button('Us')?.disabled).toBe(true);
-    expect((host.querySelector('ul[aria-label="Cars"] button') as HTMLButtonElement).disabled).toBe(true);
+    expect((host.querySelector('ul[aria-label="Cars"] button') as HTMLButtonElement).disabled).toBe(
+      true,
+    );
   });
 
   it('shows the outcome of the last switch', () => {
@@ -153,7 +209,16 @@ describe('CameraDrawer', () => {
       pending: signal(null),
       result: signal<CameraSwitchResult | null>({
         kind: 'result',
-        result: { id: 'c', targetClientId: 'rig-windows', outcome: 'driving', reason: null, carNumber: '12', group: 9, camera: 0, at: 1 },
+        result: {
+          id: 'c',
+          targetClientId: 'rig-windows',
+          outcome: 'driving',
+          reason: null,
+          carNumber: '12',
+          group: 9,
+          camera: 0,
+          at: 1,
+        },
       }),
       switchTo,
     };
@@ -164,7 +229,16 @@ describe('CameraDrawer', () => {
   it('remembers a group after a switch to it is applied', async () => {
     switchTo.mockResolvedValue({
       kind: 'result',
-      result: { id: 'c', targetClientId: 'rig-windows', outcome: 'applied', reason: null, carNumber: '7', group: 14, camera: 0, at: 1 },
+      result: {
+        id: 'c',
+        targetClientId: 'rig-windows',
+        outcome: 'applied',
+        reason: null,
+        carNumber: '7',
+        group: 14,
+        camera: 0,
+        at: 1,
+      },
     });
     mount();
     const all = host.querySelector('select[aria-label="All camera groups"]') as HTMLSelectElement;
@@ -172,19 +246,39 @@ describe('CameraDrawer', () => {
       all.value = '14';
       all.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    expect(switchTo).toHaveBeenCalledWith({ targetClientId: 'rig-windows', carNumber: '7', group: 14 });
-    expect(JSON.parse(localStorage.getItem('iengineer.camera.recent-groups') ?? '[]')).toEqual([14]);
+    expect(switchTo).toHaveBeenCalledWith({
+      targetClientId: 'rig-windows',
+      carNumber: '7',
+      group: 14,
+    });
+    expect(JSON.parse(localStorage.getItem('iengineer.camera.recent-groups') ?? '[]')).toEqual([
+      14,
+    ]);
   });
 
   describe('switch feedback', () => {
-    const nowShowing = () => [...host.querySelectorAll('p')].find((p) => p.textContent?.startsWith('Now showing'));
+    const nowShowing = () =>
+      [...host.querySelectorAll('p')].find((p) => p.textContent?.startsWith('Now showing'));
     const value = () => nowShowing()?.querySelector('.font-semibold') as HTMLElement;
     const applied = (carNumber: string, group: number): CameraSwitchResult => ({
       kind: 'result',
-      result: { id: 'c', targetClientId: 'rig-windows', outcome: 'applied', reason: null, carNumber, group, camera: 0, at: 1 },
+      result: {
+        id: 'c',
+        targetClientId: 'rig-windows',
+        outcome: 'applied',
+        reason: null,
+        carNumber,
+        group,
+        camera: 0,
+        at: 1,
+      },
     });
     const withCurrent = (carNumber: string, carIdx: number, group: number, groupName: string) =>
-      panel({ clients: [{ ...panel().clients[0], current: { carIdx, carNumber, group, groupName, camera: 1 } }] });
+      panel({
+        clients: [
+          { ...panel().clients[0], current: { carIdx, carNumber, group, groupName, camera: 1 } },
+        ],
+      });
 
     afterEach(() => {
       vi.useRealTimers();
@@ -197,8 +291,12 @@ describe('CameraDrawer', () => {
     });
 
     it('does not flash Now showing when the first camera arrives', () => {
-      const camera = signal<CameraPanelState | null>(panel({ clients: [{ ...panel().clients[0], current: null }] }));
-      act(() => render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host));
+      const camera = signal<CameraPanelState | null>(
+        panel({ clients: [{ ...panel().clients[0], current: null }] }),
+      );
+      act(() =>
+        render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host),
+      );
       expect(value().textContent).toBe('—');
 
       act(() => {
@@ -211,7 +309,9 @@ describe('CameraDrawer', () => {
 
     it('flashes Now showing with a new element when the camera changes', () => {
       const camera = signal<CameraPanelState | null>(panel());
-      act(() => render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host));
+      act(() =>
+        render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host),
+      );
       const before = value();
 
       act(() => {
@@ -225,7 +325,9 @@ describe('CameraDrawer', () => {
 
     it('does not flash again when a push leaves the camera as it was', () => {
       const camera = signal<CameraPanelState | null>(panel());
-      act(() => render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host));
+      act(() =>
+        render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host),
+      );
       act(() => {
         camera.value = withCurrent('12', 12, 14, 'Chase');
       });
@@ -272,7 +374,9 @@ describe('CameraDrawer', () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       switchTo.mockResolvedValue(applied('12', 9));
       const camera = signal<CameraPanelState | null>(panel());
-      act(() => render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host));
+      act(() =>
+        render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host),
+      );
       await act(async () => button('Leader')!.click());
 
       act(() => {
@@ -325,8 +429,12 @@ describe('CameraDrawer', () => {
 
     it('is not rewritten by pushes that change nothing', () => {
       const camera = signal<CameraPanelState | null>(panel());
-      act(() => render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host));
-      const select = host.querySelector('select[aria-label="All camera groups"]') as HTMLSelectElement;
+      act(() =>
+        render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host),
+      );
+      const select = host.querySelector(
+        'select[aria-label="All camera groups"]',
+      ) as HTMLSelectElement;
       const writes = countValueWrites(select);
 
       act(() => {
@@ -342,11 +450,18 @@ describe('CameraDrawer', () => {
 
     it('follows the camera when its group changes', () => {
       const camera = signal<CameraPanelState | null>(panel());
-      act(() => render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host));
-      const select = host.querySelector('select[aria-label="All camera groups"]') as HTMLSelectElement;
+      act(() =>
+        render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host),
+      );
+      const select = host.querySelector(
+        'select[aria-label="All camera groups"]',
+      ) as HTMLSelectElement;
       const writes = countValueWrites(select);
 
-      const client = { ...panel().clients[0], current: { carIdx: 7, carNumber: '7', group: 14, groupName: 'Chase', camera: 1 } };
+      const client = {
+        ...panel().clients[0],
+        current: { carIdx: 7, carNumber: '7', group: 14, groupName: 'Chase', camera: 1 },
+      };
       act(() => {
         camera.value = panel({ clients: [client] });
       });
@@ -357,10 +472,16 @@ describe('CameraDrawer', () => {
   });
 
   it('disables switching and shows the reason when the client cannot take a command', () => {
-    const client = { ...panel().clients[0], available: false, reason: 'Camera control is off on this PC' };
+    const client = {
+      ...panel().clients[0],
+      available: false,
+      reason: 'Camera control is off on this PC',
+    };
     mount(panel({ available: false, reason: 'No client can switch', clients: [client] }));
     expect(button('Us')?.disabled).toBe(true);
-    expect(host.querySelector('[role="status"]')?.textContent).toBe('Camera control is off on this PC');
+    expect(host.querySelector('[role="status"]')?.textContent).toBe(
+      'Camera control is off on this PC',
+    );
   });
 
   it('says no client is connected without a camera panel', () => {
@@ -370,13 +491,17 @@ describe('CameraDrawer', () => {
 
   it('offers a client picker only with more than one client', () => {
     const camera = signal<CameraPanelState | null>(panel());
-    act(() => render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host));
+    act(() =>
+      render(<CameraDrawer open onClose={onClose} race={signal(RACE)} camera={camera} />, host),
+    );
     expect(host.querySelector('select:not([aria-label])')).toBeNull();
     const second = { ...panel().clients[0], clientId: 'rig-team-b' };
     act(() => {
       camera.value = panel({ clients: [...panel().clients, second] });
     });
-    expect([...host.querySelectorAll('option')].map((o) => o.textContent)).toContain('Racing PC rig-te');
+    expect([...host.querySelectorAll('option')].map((o) => o.textContent)).toContain(
+      'Racing PC rig-te',
+    );
   });
 
   describe('stream', () => {
@@ -391,16 +516,25 @@ describe('CameraDrawer', () => {
       await act(async () => await new Promise((r) => setTimeout(r, 0)));
     };
     const openSettings = () =>
-      act(async () => (host.querySelector('button[aria-label="Stream settings"]') as HTMLButtonElement).click());
+      act(async () =>
+        (host.querySelector('button[aria-label="Stream settings"]') as HTMLButtonElement).click(),
+      );
     const withAccountUrl = (url: string) =>
-      (account.user.value = new User({ sub: 's', displayName: 'Jane', email: null, preferences: { streaming: { url } } }));
+      (account.user.value = new User({
+        sub: 's',
+        displayName: 'Jane',
+        email: null,
+        preferences: { streaming: { url } },
+      }));
 
-    it("saves a new stream to the account and plays it", async () => {
+    it('saves a new stream to the account and plays it', async () => {
       mount();
       await act(async () => button('Set up a stream')!.click());
       await submit('https://hub.lan/race');
 
-      expect(account.setPreferences).toHaveBeenCalledWith({ streaming: { url: 'https://hub.lan/race' } });
+      expect(account.setPreferences).toHaveBeenCalledWith({
+        streaming: { url: 'https://hub.lan/race' },
+      });
       expect(host.querySelector('video')?.dataset.url).toBe('https://hub.lan/race');
       expect(localStorage.getItem('iengineer.camera.stream-url')).toBeNull();
     });
@@ -429,7 +563,9 @@ describe('CameraDrawer', () => {
       await submit('http://192.168.1.20/live.m3u8', true);
 
       expect(account.setPreferences).not.toHaveBeenCalled();
-      expect(localStorage.getItem('iengineer.camera.stream-url')).toBe('http://192.168.1.20/live.m3u8');
+      expect(localStorage.getItem('iengineer.camera.stream-url')).toBe(
+        'http://192.168.1.20/live.m3u8',
+      );
       expect(host.querySelector('video')?.dataset.url).toBe('http://192.168.1.20/live.m3u8');
     });
 
@@ -438,7 +574,9 @@ describe('CameraDrawer', () => {
       mount();
       await openSettings();
 
-      expect((host.querySelector('input[name="browser-only"]') as HTMLInputElement).checked).toBe(true);
+      expect((host.querySelector('input[name="browser-only"]') as HTMLInputElement).checked).toBe(
+        true,
+      );
     });
 
     it("drops this browser's own when saving to the account", async () => {
@@ -447,7 +585,9 @@ describe('CameraDrawer', () => {
       await openSettings();
       await submit('https://hub.lan/other.m3u8', false);
 
-      expect(account.setPreferences).toHaveBeenCalledWith({ streaming: { url: 'https://hub.lan/other.m3u8' } });
+      expect(account.setPreferences).toHaveBeenCalledWith({
+        streaming: { url: 'https://hub.lan/other.m3u8' },
+      });
       expect(localStorage.getItem('iengineer.camera.stream-url')).toBeNull();
       expect(host.querySelector('video')?.dataset.url).toBe('https://hub.lan/other.m3u8');
     });
@@ -466,7 +606,9 @@ describe('CameraDrawer', () => {
       mount();
       await act(async () => button('Set up a stream')!.click());
 
-      expect(host.textContent).toContain('An HLS stream URL (.m3u8), played in every browser you sign in to unless one has its own.');
+      expect(host.textContent).toContain(
+        'An HLS stream URL (.m3u8), played in every browser you sign in to unless one has its own.',
+      );
     });
 
     it('refuses a URL that is not http or https', async () => {

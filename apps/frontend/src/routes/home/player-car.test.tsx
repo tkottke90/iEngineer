@@ -48,7 +48,13 @@ describe('PlayerCar', () => {
     mount(
       ready({
         ...samples.live,
-        telemetry: { ...samples.live.telemetry, position: null, lap: null, fuelLevel: null, fuelPct: null },
+        telemetry: {
+          ...samples.live.telemetry,
+          position: null,
+          lap: null,
+          fuelLevel: null,
+          fuelPct: null,
+        },
       }),
     );
     expect(readouts()).toEqual(['—', '—', '—']);
@@ -62,7 +68,9 @@ describe('PlayerCar', () => {
 
   it('waits for a client when there is no session', () => {
     mount(ready(samples.none));
-    expect(host.textContent).toContain('No session. Waiting for a racing client to publish telemetry.');
+    expect(host.textContent).toContain(
+      'No session. Waiting for a racing client to publish telemetry.',
+    );
     expect(host.querySelector('theme-counter')).toBeNull();
   });
 

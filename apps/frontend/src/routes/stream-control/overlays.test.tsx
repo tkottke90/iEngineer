@@ -26,7 +26,10 @@ vi.mock('@/services/user.service', async () => {
   const { signal } = await import('@preact/signals');
   const { User } = await import('@/models/user.model');
   const me = new User({ id: 1, sub: 's', displayName: 'Me', email: null, groups: ['crew'] });
-  return { useCurrentUser: () => signal(me), listUsers: () => Promise.resolve([{ id: 2, displayName: 'Ana' }]) };
+  return {
+    useCurrentUser: () => signal(me),
+    listUsers: () => Promise.resolve([{ id: 2, displayName: 'Ana' }]),
+  };
 });
 const nav = vi.hoisted(() => ({
   route: vi.fn(),
@@ -38,7 +41,13 @@ vi.mock('preact-iso', () => ({
   useRoute: () => ({ params: nav.params, path: '', query: {} }),
 }));
 vi.mock('@/components/layout/app-layout', () => ({
-  AppLayout: ({ subHeader, children }: { subHeader?: ComponentChildren; children?: ComponentChildren }) => (
+  AppLayout: ({
+    subHeader,
+    children,
+  }: {
+    subHeader?: ComponentChildren;
+    children?: ComponentChildren;
+  }) => (
     <div>
       <header>{subHeader}</header>
       <main>{children}</main>
@@ -50,14 +59,49 @@ const api = vi.mocked(service);
 const HOUR = 60 * 60 * 1000;
 
 function item(slug: string, name: string, over: Partial<OverlayListItem> = {}): OverlayListItem {
-  return { slug, name, width: null, height: null, live: true, pollMs: 1000, updatedAt: Date.now() - 2 * HOUR, files: 2, path: mine(slug), stylePath: null, styleName: null, owner: OWNED.owner, access: 'owner', ...over };
+  return {
+    slug,
+    name,
+    width: null,
+    height: null,
+    live: true,
+    pollMs: 1000,
+    updatedAt: Date.now() - 2 * HOUR,
+    files: 2,
+    path: mine(slug),
+    stylePath: null,
+    styleName: null,
+    owner: OWNED.owner,
+    access: 'owner',
+    ...over,
+  };
 }
 
 function meta(slug: string, over: Partial<OverlayMeta> = {}): OverlayMeta {
-  return { id: 1, slug, path: mine(slug), name: slug, width: null, height: null, pollMs: 1000, live: true, stylePath: null, createdAt: 1, updatedAt: Date.now(), ...OWNED, ...over };
+  return {
+    id: 1,
+    slug,
+    path: mine(slug),
+    name: slug,
+    width: null,
+    height: null,
+    pollMs: 1000,
+    live: true,
+    stylePath: null,
+    createdAt: 1,
+    updatedAt: Date.now(),
+    ...OWNED,
+    ...over,
+  };
 }
 
-const BOARD = item('board', 'Standings tower', { width: 400, height: 900, stylePath: mine('hex'), styleName: 'Hexagon', files: 6 });
+const BOARD = item('board', 'Standings tower', {
+  width: 400,
+  height: 900,
+  stylePath: mine('hex'),
+  styleName: 'Hexagon',
+  files: 6,
+});
 const LOWER = item('lower-third', 'Lower third', { live: false, files: 1 });
 
 describe('Stream Control overlays', () => {
@@ -87,10 +131,13 @@ describe('Stream Control overlays', () => {
     await act(async () => render(<StreamOverlays />, host));
     await settle();
   };
-  const cards = () => [...host.querySelectorAll('ul[aria-label="Overlays"] > li[aria-label]')] as HTMLLIElement[];
+  const cards = () =>
+    [...host.querySelectorAll('ul[aria-label="Overlays"] > li[aria-label]')] as HTMLLIElement[];
   const card = (name: string) => cards().find((c) => c.getAttribute('aria-label') === name)!;
   const button = (scope: ParentNode, text: string) =>
-    [...scope.querySelectorAll('button')].find((b) => b.textContent?.trim() === text) as HTMLButtonElement | undefined;
+    [...scope.querySelectorAll('button')].find((b) => b.textContent?.trim() === text) as
+      | HTMLButtonElement
+      | undefined;
   const dialog = () => host.querySelector('dialog[open]') as HTMLDialogElement | null;
   const type = async (field: string, value: string) => {
     const input = dialog()!.querySelector(`input[name="${field}"]`) as HTMLInputElement;
@@ -107,14 +154,19 @@ describe('Stream Control overlays', () => {
   describe('the cards', () => {
     it('shows one card per overlay, sorted by name, after the New overlay card', async () => {
       await mount();
-      expect(cards().map((c) => c.getAttribute('aria-label'))).toEqual(['Lower third', 'Standings tower']);
+      expect(cards().map((c) => c.getAttribute('aria-label'))).toEqual([
+        'Lower third',
+        'Standings tower',
+      ]);
       expect(button(host, 'New overlay')).toBeDefined();
     });
 
     it("shows an overlay's link, slug, size, style, files and last update", async () => {
       await mount();
       const board = card('Standings tower');
-      expect(board.querySelector('a')?.getAttribute('href')).toBe(`/stream-control/overlays/${mine('board')}`);
+      expect(board.querySelector('a')?.getAttribute('href')).toBe(
+        `/stream-control/overlays/${mine('board')}`,
+      );
       expect(board.textContent).toContain('board');
       expect(board.textContent).toContain('400 × 900 · Hexagon');
       expect(board.textContent).toContain('6 files · updated 2 hours ago');
@@ -130,13 +182,17 @@ describe('Stream Control overlays', () => {
       api.listOverlays.mockResolvedValue([]);
       await mount();
       expect(cards()).toEqual([]);
-      expect(host.textContent).toContain('No overlays yet: create one, then add it to OBS as a browser source.');
+      expect(host.textContent).toContain(
+        'No overlays yet: create one, then add it to OBS as a browser source.',
+      );
     });
 
     it('says why the list could not be read, and retries', async () => {
       api.listOverlays.mockRejectedValueOnce(new TypeError('Failed to fetch'));
       await mount();
-      expect(host.querySelector('[role="alert"]')?.textContent).toContain("Couldn't reach the server");
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+        "Couldn't reach the server",
+      );
       await act(async () => button(host, 'Retry')!.click());
       await settle();
       expect(api.listOverlays).toHaveBeenCalledTimes(2);
@@ -150,11 +206,15 @@ describe('Stream Control overlays', () => {
       await act(async () => button(host, 'New overlay')!.click());
       await settle();
       await type('name', 'Fuel Gauge');
-      expect((dialog()!.querySelector('input[name="slug"]') as HTMLInputElement).value).toBe('fuel-gauge');
+      expect((dialog()!.querySelector('input[name="slug"]') as HTMLInputElement).value).toBe(
+        'fuel-gauge',
+      );
 
       await type('slug', 'fuel');
       await type('name', 'Fuel Gauge v2');
-      expect((dialog()!.querySelector('input[name="slug"]') as HTMLInputElement).value).toBe('fuel');
+      expect((dialog()!.querySelector('input[name="slug"]') as HTMLInputElement).value).toBe(
+        'fuel',
+      );
     });
 
     it('creates the overlay and opens it', async () => {
@@ -165,7 +225,12 @@ describe('Stream Control overlays', () => {
       await type('name', 'Fuel Gauge');
       await type('width', '400');
       await submit();
-      expect(api.createOverlay).toHaveBeenCalledWith({ slug: 'fuel-gauge', name: 'Fuel Gauge', width: 400, height: null });
+      expect(api.createOverlay).toHaveBeenCalledWith({
+        slug: 'fuel-gauge',
+        name: 'Fuel Gauge',
+        width: 400,
+        height: null,
+      });
       expect(nav.route).toHaveBeenCalledWith(`/stream-control/overlays/${mine('fuel-gauge')}`);
     });
 
@@ -176,19 +241,27 @@ describe('Stream Control overlays', () => {
       await type('name', 'Fuel Gauge');
       await type('height', '5000');
       await submit();
-      expect(dialog()!.querySelector('[role="alert"]')?.textContent).toBe('Height: a whole number from 1 to 4320');
+      expect(dialog()!.querySelector('[role="alert"]')?.textContent).toBe(
+        'Height: a whole number from 1 to 4320',
+      );
       expect(api.createOverlay).not.toHaveBeenCalled();
     });
 
     it('keeps the dialog open with the reason when the server refuses', async () => {
-      api.createOverlay.mockRejectedValue(new ApiError(409, 'x', 'exists', 'Overlay "board" already exists'));
+      api.createOverlay.mockRejectedValue(
+        new ApiError(409, 'x', 'exists', 'Overlay "board" already exists'),
+      );
       await mount();
       await act(async () => button(host, 'New overlay')!.click());
       await settle();
       await type('name', 'Board');
       await submit();
-      expect(dialog()!.querySelector('[role="alert"]')?.textContent).toBe('That slug is already used');
-      expect((dialog()!.querySelector('input[name="name"]') as HTMLInputElement).value).toBe('Board');
+      expect(dialog()!.querySelector('[role="alert"]')?.textContent).toBe(
+        'That slug is already used',
+      );
+      expect((dialog()!.querySelector('input[name="name"]') as HTMLInputElement).value).toBe(
+        'Board',
+      );
       expect(nav.route).not.toHaveBeenCalled();
     });
 
@@ -209,19 +282,30 @@ describe('Stream Control overlays', () => {
       await act(async () => button(card('Standings tower'), 'Duplicate')!.click());
       await settle();
       expect(dialog()!.getAttribute('aria-label')).toBe('Duplicate Standings tower');
-      expect((dialog()!.querySelector('input[name="name"]') as HTMLInputElement).value).toBe('Standings tower (copy)');
-      expect((dialog()!.querySelector('input[name="slug"]') as HTMLInputElement).value).toBe('board-copy-2');
+      expect((dialog()!.querySelector('input[name="name"]') as HTMLInputElement).value).toBe(
+        'Standings tower (copy)',
+      );
+      expect((dialog()!.querySelector('input[name="slug"]') as HTMLInputElement).value).toBe(
+        'board-copy-2',
+      );
       expect(dialog()!.querySelector('input[name="width"]')).toBeNull();
     });
 
     it('copies the overlay, closes and shows the copy', async () => {
       api.duplicateOverlay.mockResolvedValue(meta('board-copy'));
       await mount();
-      api.listOverlays.mockResolvedValue([BOARD, LOWER, item('board-copy', 'Standings tower (copy)')]);
+      api.listOverlays.mockResolvedValue([
+        BOARD,
+        LOWER,
+        item('board-copy', 'Standings tower (copy)'),
+      ]);
       await act(async () => button(card('Standings tower'), 'Duplicate')!.click());
       await settle();
       await submit();
-      expect(api.duplicateOverlay).toHaveBeenCalledWith(mine('board'), { newSlug: 'board-copy', newName: 'Standings tower (copy)' });
+      expect(api.duplicateOverlay).toHaveBeenCalledWith(mine('board'), {
+        newSlug: 'board-copy',
+        newName: 'Standings tower (copy)',
+      });
       expect(dialog()).toBeNull();
       expect(cards().map((c) => c.getAttribute('aria-label'))).toContain('Standings tower (copy)');
       expect(nav.route).not.toHaveBeenCalled();
@@ -261,13 +345,17 @@ describe('Stream Control overlays', () => {
     });
 
     it('keeps the dialog open with the reason when the delete fails', async () => {
-      api.deleteOverlay.mockRejectedValue(new ApiError(503, 'x', 'unavailable', 'The database is unavailable'));
+      api.deleteOverlay.mockRejectedValue(
+        new ApiError(503, 'x', 'unavailable', 'The database is unavailable'),
+      );
       await mount();
       await act(async () => button(card('Standings tower'), 'Delete')!.click());
       await settle();
       await act(async () => button(dialog()!, 'Delete')!.click());
       await settle();
-      expect(dialog()!.querySelector('[role="alert"]')?.textContent).toBe('The database is unavailable');
+      expect(dialog()!.querySelector('[role="alert"]')?.textContent).toBe(
+        'The database is unavailable',
+      );
     });
   });
 
@@ -275,19 +363,27 @@ describe('Stream Control overlays', () => {
     it("copies the overlay's OBS URL and says so", async () => {
       const writeText = vi.fn().mockResolvedValue(undefined);
       vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
-      api.getOverlayUrl.mockResolvedValue({ path: `/o/${mine('board')}/${'K'.repeat(22)}/`, url: null });
+      api.getOverlayUrl.mockResolvedValue({
+        path: `/o/${mine('board')}/${'K'.repeat(22)}/`,
+        url: null,
+      });
       await mount();
       await act(async () => button(card('Standings tower'), 'Copy URL')!.click());
       await settle();
       expect(api.getOverlayUrl).toHaveBeenCalledWith(mine('board'));
-      expect(writeText).toHaveBeenCalledWith(`${location.origin}/o/${mine('board')}/${'K'.repeat(22)}/`);
+      expect(writeText).toHaveBeenCalledWith(
+        `${location.origin}/o/${mine('board')}/${'K'.repeat(22)}/`,
+      );
       expect(button(card('Standings tower'), 'Copied')).toBeDefined();
     });
 
     it('shows the URL when it cannot be copied', async () => {
       vi.stubGlobal('navigator', { ...navigator, clipboard: undefined });
       document.execCommand = vi.fn().mockReturnValue(false);
-      api.getOverlayUrl.mockResolvedValue({ path: `/o/${mine('board')}/${'K'.repeat(22)}/`, url: null });
+      api.getOverlayUrl.mockResolvedValue({
+        path: `/o/${mine('board')}/${'K'.repeat(22)}/`,
+        url: null,
+      });
       await mount();
       await act(async () => button(card('Standings tower'), 'Copy URL')!.click());
       await settle();
@@ -300,7 +396,10 @@ describe('Stream Control overlays', () => {
       const writeText = vi.fn().mockResolvedValue(undefined);
       vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
       const full = `https://iengineer.example.com/o/${mine('board')}/${'K'.repeat(22)}/`;
-      api.getOverlayUrl.mockResolvedValue({ path: `/o/${mine('board')}/${'K'.repeat(22)}/`, url: full });
+      api.getOverlayUrl.mockResolvedValue({
+        path: `/o/${mine('board')}/${'K'.repeat(22)}/`,
+        url: full,
+      });
       await mount();
       await act(async () => button(card('Standings tower'), 'Copy URL')!.click());
       await settle();
@@ -342,16 +441,22 @@ describe('Stream Control overlays', () => {
       await act(async () => toggle('Standings tower').click());
       await settle();
       expect(toggle('Standings tower').checked).toBe(true);
-      expect(card('Standings tower').querySelector('[role="alert"]')?.textContent).toBe("Couldn't reach the server");
+      expect(card('Standings tower').querySelector('[role="alert"]')?.textContent).toBe(
+        "Couldn't reach the server",
+      );
     });
   });
 
   describe('ownership', () => {
-    const THEIRS = item('their-tag', 'Their tag', { owner: THEM, access: 'viewer', path: theirs('their-tag') });
+    const THEIRS = item('their-tag', 'Their tag', {
+      owner: THEM,
+      access: 'viewer',
+      path: theirs('their-tag'),
+    });
     const filter = (label: string) =>
-      [...host.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Show"] button')].find(
-        (b) => b.textContent === label,
-      )!;
+      [
+        ...host.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Show"] button'),
+      ].find((b) => b.textContent === label)!;
 
     beforeEach(() => {
       api.listOverlays.mockResolvedValue([BOARD, THEIRS]);
@@ -360,7 +465,10 @@ describe('Stream Control overlays', () => {
     it('shows every overlay with All pressed by default', async () => {
       await mount();
       expect(filter('All').getAttribute('aria-pressed')).toBe('true');
-      expect(cards().map((c) => c.getAttribute('aria-label'))).toEqual(['Standings tower', 'Their tag']);
+      expect(cards().map((c) => c.getAttribute('aria-label'))).toEqual([
+        'Standings tower',
+        'Their tag',
+      ]);
     });
 
     it('keeps the filter in the URL', async () => {
@@ -397,11 +505,11 @@ describe('Stream Control overlays', () => {
       expect(theirs.textContent).toContain('Shared by Ana');
       expect(button(theirs, 'Make a copy')).toBeDefined();
       expect(button(theirs, 'Copy URL')).toBeDefined();
-      expect([button(theirs, 'Delete'), button(theirs, 'Share'), button(theirs, 'Duplicate')]).toEqual([
-        undefined,
-        undefined,
-        undefined,
-      ]);
+      expect([
+        button(theirs, 'Delete'),
+        button(theirs, 'Share'),
+        button(theirs, 'Duplicate'),
+      ]).toEqual([undefined, undefined, undefined]);
       expect(theirs.querySelector('theme-input')).toBeNull();
     });
 
@@ -417,7 +525,10 @@ describe('Stream Control overlays', () => {
       await act(async () => button(card('Their tag'), 'Make a copy')!.click());
       expect(dialog()!.getAttribute('aria-label')).toBe('Copy Their tag');
       await submit();
-      expect(api.duplicateOverlay).toHaveBeenCalledWith(theirs('their-tag'), { newSlug: 'their-tag-copy', newName: 'Their tag (copy)' });
+      expect(api.duplicateOverlay).toHaveBeenCalledWith(theirs('their-tag'), {
+        newSlug: 'their-tag-copy',
+        newName: 'Their tag (copy)',
+      });
       expect(nav.route).toHaveBeenCalledWith(`/stream-control/overlays/${mine('their-tag-copy')}`);
     });
 
@@ -441,9 +552,14 @@ describe('Stream Control overlays', () => {
       await mount();
       await act(async () => button(card('Standings tower'), 'Share')!.click());
       await settle();
-      await act(async () => dialog()!.querySelector<HTMLInputElement>('input[value="crew"]')!.click());
+      await act(async () =>
+        dialog()!.querySelector<HTMLInputElement>('input[value="crew"]')!.click(),
+      );
       await submit();
-      expect(api.setOverlayViewers).toHaveBeenCalledWith(mine('board'), { userIds: [], groups: ['crew'] });
+      expect(api.setOverlayViewers).toHaveBeenCalledWith(mine('board'), {
+        userIds: [],
+        groups: ['crew'],
+      });
       expect(dialog()).toBeNull();
     });
   });

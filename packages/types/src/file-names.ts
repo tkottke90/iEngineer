@@ -11,7 +11,12 @@ export function uploadName(name: string): string {
   const base = name.split(/[\\/]/).pop() ?? '';
   const dot = base.lastIndexOf('.');
   const stem = dot > 0 ? base.slice(0, dot) : base;
-  const ext = dot > 0 ? stripAccents(base.slice(dot + 1)).replace(/[^A-Za-z0-9]/g, '').toLowerCase() : '';
+  const ext =
+    dot > 0
+      ? stripAccents(base.slice(dot + 1))
+          .replace(/[^A-Za-z0-9]/g, '')
+          .toLowerCase()
+      : '';
   const clean =
     stripAccents(stem)
       .replace(/[^A-Za-z0-9._-]+/g, '-')

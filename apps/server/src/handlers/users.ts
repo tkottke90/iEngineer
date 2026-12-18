@@ -88,7 +88,8 @@ export function createUsersRouter({ requireUser }: UsersRouterDeps): Router {
   // The desktop route's pair (handlers/clients.ts): the registration goes, then its Redis user.
   router.delete('/me/clients/:clientId', ZodParamValidator(ClientParams), async (req, res) => {
     const clientId = String(req.params.clientId);
-    if (!(await req.app.clients.unregister(clientId, req.user!.id))) throw new HTTPError('No such client', 404);
+    if (!(await req.app.clients.unregister(clientId, req.user!.id)))
+      throw new HTTPError('No such client', 404);
     await req.app.clientCredentials.revoke(clientId);
     res.status(204).end();
   });
@@ -101,7 +102,8 @@ export function createUsersRouter({ requireUser }: UsersRouterDeps): Router {
     // The live session follows the bindings the account change made (Docs/Specs/session-bindings.md §3).
     const membership = req.app.sessionMembership;
     await membership?.onIracingChange(req.user!.id, result.before, result.user.iracing_id);
-    if (result.displaced) await membership?.onIracingChange(result.displaced.userId, result.displaced.iracingId, null);
+    if (result.displaced)
+      await membership?.onIracingChange(result.displaced.userId, result.displaced.iracingId, null);
     answer(req, res, result.user);
   });
 

@@ -36,7 +36,9 @@ describe('currentDashboard', () => {
 
   it(`should keep the strategy for a view of the player car ${TestTypes.ORCHESTRATION}`, () => {
     const { app, context } = createDashboardApp();
-    (context.analysis.strategy.snapshot as never as { returns: (v: unknown) => void }).returns(STRATEGY);
+    (context.analysis.strategy.snapshot as never as { returns: (v: unknown) => void }).returns(
+      STRATEGY,
+    );
     context.race.setSession({ playerCarIdx: 3 } as SessionState);
 
     expect(currentDashboard(app, PLAYER, NOW).strategy).to.equal(STRATEGY);
@@ -44,14 +46,18 @@ describe('currentDashboard', () => {
 
   it(`should drop the strategy for a view of another car ${TestTypes.ORCHESTRATION}`, () => {
     const { app, context } = createDashboardApp();
-    (context.analysis.strategy.snapshot as never as { returns: (v: unknown) => void }).returns(STRATEGY);
+    (context.analysis.strategy.snapshot as never as { returns: (v: unknown) => void }).returns(
+      STRATEGY,
+    );
     context.race.setSession({ playerCarIdx: 3 } as SessionState);
 
     expect(currentDashboard(app, RIVAL, NOW).strategy).to.equal(null);
   });
   it(`should keep the strategy for a view of another analysed car ${TestTypes.ORCHESTRATION}`, () => {
     const { app, context } = createDashboardApp();
-    (context.analysis.strategy.snapshot as never as { returns: (v: unknown) => void }).returns(STRATEGY);
+    (context.analysis.strategy.snapshot as never as { returns: (v: unknown) => void }).returns(
+      STRATEGY,
+    );
     context.race.setSession({ playerCarIdx: 3 } as SessionState);
     context.analysed = [3, 5];
 
@@ -121,7 +127,11 @@ describe('setupDashboard', () => {
       'dashboard:77:0:3',
       match({ type: 'dashboard:update', details: match({ generatedAt: NOW }) }),
     );
-    assert.calledWith(fixture.channels.publish, 'dashboard:77:0:5', match({ type: 'dashboard:update' }));
+    assert.calledWith(
+      fixture.channels.publish,
+      'dashboard:77:0:5',
+      match({ type: 'dashboard:update' }),
+    );
   });
 
   it(`should log a view that fails to build and still publish the others ${TestTypes.ORCHESTRATION}`, () => {

@@ -26,14 +26,14 @@ The person at the racing PC only enters `https://iengineer.example.com` and sign
 
 In NPM: **Hosts → Streams → Add Stream**.
 
-| Field | Value |
-| --- | --- |
-| Incoming Port | `6380` |
-| Forward Host | the Redis host's LAN IP, or `redis` if NPM shares a Docker network with it |
-| Forward Port | `6379` |
-| TCP Forwarding | on |
-| UDP Forwarding | off |
-| SSL tab → SSL Certificate | the existing `iengineer.example.com` certificate |
+| Field                     | Value                                                                      |
+| ------------------------- | -------------------------------------------------------------------------- |
+| Incoming Port             | `6380`                                                                     |
+| Forward Host              | the Redis host's LAN IP, or `redis` if NPM shares a Docker network with it |
+| Forward Port              | `6379`                                                                     |
+| TCP Forwarding            | on                                                                         |
+| UDP Forwarding            | off                                                                        |
+| SSL tab → SSL Certificate | the existing `iengineer.example.com` certificate                           |
 
 A certificate is not tied to a port, so the proxy host's certificate fits the stream. NPM renews it, and the stream picks up the renewal.
 
@@ -48,7 +48,7 @@ services:
       - '80:80'
       - '443:443'
       - '81:81'
-      - '6380:6380'   # Redis over TLS
+      - '6380:6380' # Redis over TLS
 ```
 
 ## 3. Forward the port on the router
@@ -63,8 +63,8 @@ In the iEngineer server's config:
 api:
   publicUrl: https://iengineer.example.com
 redis:
-  url: redis://redis:6379                          # the server's own connection; stays internal
-  clientUrl: rediss://iengineer.example.com:6380   # what racing PCs are given at sign-in
+  url: redis://redis:6379 # the server's own connection; stays internal
+  clientUrl: rediss://iengineer.example.com:6380 # what racing PCs are given at sign-in
 ```
 
 `clientUrl` holds no user or password; the server refuses one that does. Restart the server. A client signed in earlier picks up the new address when the app is next launched, or after signing out and back in.
@@ -84,15 +84,16 @@ openssl s_client -connect iengineer.example.com:6380 -servername iengineer.examp
 This should show your certificate and `Verify return code: 0 (ok)`.
 
 Then sign in with the desktop app. In the app:
+
 - **Connection tab:** the Telemetry line reads **● Connected** and `iengineer.example.com:6380 as client-…`;
 - **Live view:** the Live view shows **Publisher: Publishing** once iRacing is running.
 
 ## Troubleshooting
 
-| Symptom | Likely cause |
-| --- | --- |
-| Telemetry line: *The server has no Redis address for clients* | `redis.clientUrl` is unset, or the server was not restarted after setting it. |
-| Telemetry **Disconnected**, `openssl` cannot connect | Port 6380 is not published on NPM's container or not forwarded by the router. |
-| `openssl` connects but shows NPM's default certificate, or verification fails | The stream has no certificate selected, or NPM is older than v2.12.3. |
-| Works away from home, not on the home LAN | The router does not loop the public address back to the LAN (NAT loopback) for 6380. Add a local DNS entry pointing `iengineer.example.com` at NPM's LAN IP, or enable loopback for that forward. |
-| Publisher keeps retrying with `WRONGPASS` | The client was unregistered, or Redis lost its users and the server has not reconnected yet. Sign out and in again; the server also rebuilds the users each time its own Redis connection comes back. |
+| Symptom                                                                       | Likely cause                                                                                                                                                                                          |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Telemetry line: _The server has no Redis address for clients_                 | `redis.clientUrl` is unset, or the server was not restarted after setting it.                                                                                                                         |
+| Telemetry **Disconnected**, `openssl` cannot connect                          | Port 6380 is not published on NPM's container or not forwarded by the router.                                                                                                                         |
+| `openssl` connects but shows NPM's default certificate, or verification fails | The stream has no certificate selected, or NPM is older than v2.12.3.                                                                                                                                 |
+| Works away from home, not on the home LAN                                     | The router does not loop the public address back to the LAN (NAT loopback) for 6380. Add a local DNS entry pointing `iengineer.example.com` at NPM's LAN IP, or enable loopback for that forward.     |
+| Publisher keeps retrying with `WRONGPASS`                                     | The client was unregistered, or Redis lost its users and the server has not reconnected yet. Sign out and in again; the server also rebuilds the users each time its own Redis connection comes back. |

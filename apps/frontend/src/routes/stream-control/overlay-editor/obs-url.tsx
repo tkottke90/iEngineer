@@ -14,7 +14,12 @@ import { maskedOverlayUrl } from '../overlays.utils';
 
 export type CopyState = 'idle' | 'copying' | 'copied' | 'failed';
 
-const LABEL: Record<CopyState, string> = { idle: 'Copy URL', copying: 'Copy URL', copied: 'Copied', failed: 'Copy failed' };
+const LABEL: Record<CopyState, string> = {
+  idle: 'Copy URL',
+  copying: 'Copy URL',
+  copied: 'Copied',
+  failed: 'Copy failed',
+};
 
 export interface CopyOverlayUrl {
   state: Signal<CopyState>;
@@ -67,7 +72,13 @@ export function useCopyOverlayUrl(
 }
 
 /** The Copy URL button for a hook's state. */
-export function CopyUrlButton({ copy, class: className = KEY }: { copy: CopyOverlayUrl; class?: string }) {
+export function CopyUrlButton({
+  copy,
+  class: className = KEY,
+}: {
+  copy: CopyOverlayUrl;
+  class?: string;
+}) {
   return (
     <button
       type="button"
@@ -81,10 +92,17 @@ export function CopyUrlButton({ copy, class: className = KEY }: { copy: CopyOver
   );
 }
 
-const SUB_HEADER_KEY = 'ht-navkey shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50';
+const SUB_HEADER_KEY =
+  'ht-navkey shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50';
 
 /** The overlay's OBS URL (masked), Copy URL and Reset URL in the sub-header; the URL hides below md. */
-export function ObsUrl({ path, reset }: { path: string; reset?: (path: string) => Promise<OverlayUrl> }) {
+export function ObsUrl({
+  path,
+  reset,
+}: {
+  path: string;
+  reset?: (path: string) => Promise<OverlayUrl>;
+}) {
   const copy = useCopyOverlayUrl(path);
   const masked = maskedOverlayUrl(path, usePublicUrl().value ?? location.origin);
 
@@ -121,7 +139,9 @@ export function ResetUrlButton({
         type="button"
         class={SUB_HEADER_KEY}
         title={
-          done.value ? 'New URL ready. Copy it into OBS.' : 'Your URL for OBS. Resetting it stops the OBS sources that use it.'
+          done.value
+            ? 'New URL ready. Copy it into OBS.'
+            : 'Your URL for OBS. Resetting it stops the OBS sources that use it.'
         }
         onClick={() => (confirming.value = true)}
       >

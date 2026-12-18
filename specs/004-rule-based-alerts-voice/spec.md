@@ -2,14 +2,13 @@
 
 > **Superseded (2026-12 reset).** This document describes the pre-reset product (voice/LLM race engineer, stream director, OBS, Discord). It is kept as history. For the current system see `Docs/plans/reset-plan.md` and `Docs/Specs/contracts/`.
 
-
 **Feature Branch**: `004-rule-based-alerts-voice`
 
 **Created**: 2026-06-30
 
 **Status**: Draft
 
-## User Scenarios & Testing *(mandatory)*
+## User Scenarios & Testing _(mandatory)_
 
 ### User Story 1 — Fuel Critical Alert During Race (Priority: P1)
 
@@ -103,16 +102,16 @@ Before a race session, a driver wants to verify their audio output device is wor
 - What happens when the OS denies microphone permission? The mic input level meter in the audio test panel shows a "Microphone unavailable" message and disables the level meter; the rest of the panel (playback test, PTT test) continues to function normally.
 - What happens when no PTT key is bound in settings? The PTT test section in the audio device test panel shows a "No PTT key bound" message and does not listen for key events. (`ptt_hotkey: "F13"` is the default in `AppConfig`, so this state requires the user to have explicitly cleared the binding.)
 
-## Requirements *(mandatory)*
+## Requirements _(mandatory)_
 
 ### Functional Requirements
 
 - **FR-001**: The Racing Engineer service MUST subscribe to the telemetry event bus and evaluate alert rules on each telemetry tick.
 - **FR-002**: Tier 1 alerts (fuel critical, blue flag, safety car, pit limiter) MUST bypass the safe-window gate and be dispatched immediately; queue ordering and no-interrupt rules are defined in FR-005.
 - **FR-003**: Tier 2 alerts (pit window opens) MUST be held during Radio Blackout Zones and delivered at the next safe window.
-  - *M4 scope*: only `hero:pit_window_open` is implemented as an active Tier 2 rule.
-  - *M5 deferred (stubs only in M4)*: `competitor:pit_entry`, `competitor:pit_exit`, `gap:closing`, `gap:pulling_away`, `hero:pace_degradation` — rule functions return null and produce no alerts in M4.
-  - *Note*: `hero:pit_exit` is **not** a deferred alert rule — it is consumed in M4 by the dedup tracker as the reset signal for pit-window deduplication (FR-016, T029). The event type must exist in M4 even though it produces no alert.
+  - _M4 scope_: only `hero:pit_window_open` is implemented as an active Tier 2 rule.
+  - _M5 deferred (stubs only in M4)_: `competitor:pit_entry`, `competitor:pit_exit`, `gap:closing`, `gap:pulling_away`, `hero:pace_degradation` — rule functions return null and produce no alerts in M4.
+  - _Note_: `hero:pit_exit` is **not** a deferred alert rule — it is consumed in M4 by the dedup tracker as the reset signal for pit-window deduplication (FR-016, T029). The event type must exist in M4 even though it produces no alert.
 - **FR-004**: The priority message queue MUST process Tier 1 messages before any queued Tier 2 messages; full ordering rules including FIFO behavior for same-tier simultaneous alerts are defined in FR-005.
 - **FR-005**: No audio clip MUST ever be interrupted mid-playback. Queue ordering rules: (1) Tier 1 messages dequeue before any Tier 2 messages; (2) two simultaneously enqueued Tier 1 alerts dequeue FIFO (arrival order); (3) a Tier 1 alert arriving during Tier 2 playback is inserted at the front of the pending queue, playing after the current clip finishes; (4) a Tier 1 alert arriving during another Tier 1 clip's playback queues immediately after; (5) Tier 2 alerts always queue behind all pending Tier 1 alerts. Note: rules (1)–(5) are enforced at the hub's `PriorityMessageQueue` layer only. Once a clip is dispatched to the Tauri client via `voice:audio`, all clips play FIFO with no reordering — the hub's Tier 1-head queue guarantees ordering before dispatch, making Tauri-side reordering unnecessary.
 - **FR-006**: No alert MUST repeat while its triggering condition persists. Deduplication uses one of two key strategies depending on the alert type:
@@ -138,7 +137,7 @@ Before a race session, a driver wants to verify their audio output device is wor
 - **Personality Config**: Driver-scoped settings object with fields: `chattiness` (Low | Default), `familiarity` (placeholder), `aggression` (placeholder).
 - **Priority Message Queue**: An in-process ordered queue that separates Tier 1 and Tier 2 messages and respects gate conditions before dispatching.
 
-## Success Criteria *(mandatory)*
+## Success Criteria _(mandatory)_
 
 ### Measurable Outcomes
 

@@ -2,7 +2,6 @@
 
 > **Partially superseded (2026-12 reset).** Sections about voice, LLM, the Racing/Stream Engineer, OBS, overlays or Discord describe removed features. For the current system see `Docs/plans/reset-plan.md` and `Docs/Specs/contracts/`.
 
-
 **Branch**: `003-race-state-engine` | **Date**: 2026-06-29 | **Spec**: [spec.md](spec.md)
 
 **Input**: Feature specification from `specs/003-race-state-engine/spec.md`
@@ -22,14 +21,17 @@ The pipeline uses two ioredis connections (consumer for XREADGROUP, command for 
 **Language/Version**: TypeScript 5.6 (hub server) + Node.js 22
 
 **Primary Dependencies**:
+
 - `ioredis` — Redis Streams consumer groups, KV operations, Pub/Sub publish
 - `hono` + `@hono/node-server` — existing hub server framework (HTTP endpoints for Race State reads)
 - `packages/types` — shared type contracts (RaceState, FuelModel, TireModel, GapModel, RaceEvent)
 
 **New Dependencies** (to be added to `apps/hub-server/package.json`):
+
 - `ioredis` ^5.x — Redis client with XREADGROUP support
 
 **Test Dependencies** (devDependencies):
+
 - `mocha` ^10.x
 - `chai` ^4.x
 - `@types/mocha`, `@types/chai`
@@ -41,11 +43,13 @@ The pipeline uses two ioredis connections (consumer for XREADGROUP, command for 
 **Target Platform**: Node.js 22, local LAN, single-instance process
 
 **Performance Goals**:
+
 - Session Processor cycle: ≤ 67ms (15 Hz budget)
 - Live Processor tick: ≤ 2ms per callback (60 Hz, setInterval(fn, 16))
 - Event emission latency: ≤ one processing cycle from triggering telemetry tick
 
 **Constraints**:
+
 - Two ioredis connections only (consumer + command); no connection pool complexity
 - Level 2 Fuel Model: stub no-op; no Postgres reads in M3
 - `cutWindowOpen` stub: equals `safeWindowOpen` until M6
@@ -57,17 +61,17 @@ The pipeline uses two ioredis connections (consumer for XREADGROUP, command for 
 
 ## Constitution Check
 
-*GATE: Must pass before implementation. All items ✅ pass.*
+_GATE: Must pass before implementation. All items ✅ pass._
 
-| Principle | Check | Status |
-|-----------|-------|--------|
-| **I. Real-Time Reliability** | Separate consumer groups for Live and Session Processors. Live Processor (60 Hz) and Session Processor (15 Hz) run independently. No LLM calls in M3. LLM consumers (M4+) will use their own Redis consumer groups (FR-004). | ✅ Pass |
-| **II. Workspace Isolation** | All new types added to `packages/types` (not inline in hub-server). Hub server imports via `packages/types`, not direct relative imports. No cross-app imports. | ✅ Pass |
-| **III. Agent Autonomy** | No agent decisions in M3. Models expose computed outputs; no autonomous actions taken. Audit log requirement satisfied by FR-027/028 structured logging. | ✅ Pass |
-| **IV. Local-First Infrastructure** | All dependencies are local: Redis (Docker Compose), Node.js process. No cloud APIs. | ✅ Pass |
-| **V. Observability** | FR-027: structured log per event emitted. FR-028: structured log per no-event cycle. OpenTelemetry traces added for processing cycle latency. Gate: event audit via Redis ring buffer (`hub:events:ring:{sessionId}`, last 100 events, 2h TTL), not Postgres. **Project-owner sign-off**: Postgres `event_log` table is explicitly deferred to M9 (Persistence Layer). The Redis ring buffer satisfies the M3 audit requirement because Postgres is not yet provisioned and the ring buffer provides a 100-event catchup window sufficient for all M3 consumers. This deferral was reviewed and accepted as part of M3 scoping. | ✅ Pass |
-| **VI. Test-Backed Change** | All behavioral logic (FuelModel, TireModel, GapModel, LiveProcessor safe window) covered by mocha + chai unit tests before integration. Integration tests for Redis round-trip. `npm run build` and `npm run typecheck` must pass. | ✅ Pass |
-| **VII. YAGNI** | Level 2 Fuel Model stubbed (not implemented). `cutWindowOpen` stubbed. `setsRemaining` stubbed. `pitWindowOpen` simple formula (no competitor logic). No Postgres schema. No horizontal scaling. | ✅ Pass |
+| Principle                          | Check                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Status  |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| **I. Real-Time Reliability**       | Separate consumer groups for Live and Session Processors. Live Processor (60 Hz) and Session Processor (15 Hz) run independently. No LLM calls in M3. LLM consumers (M4+) will use their own Redis consumer groups (FR-004).                                                                                                                                                                                                                                                                                                                                                                                                    | ✅ Pass |
+| **II. Workspace Isolation**        | All new types added to `packages/types` (not inline in hub-server). Hub server imports via `packages/types`, not direct relative imports. No cross-app imports.                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | ✅ Pass |
+| **III. Agent Autonomy**            | No agent decisions in M3. Models expose computed outputs; no autonomous actions taken. Audit log requirement satisfied by FR-027/028 structured logging.                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | ✅ Pass |
+| **IV. Local-First Infrastructure** | All dependencies are local: Redis (Docker Compose), Node.js process. No cloud APIs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | ✅ Pass |
+| **V. Observability**               | FR-027: structured log per event emitted. FR-028: structured log per no-event cycle. OpenTelemetry traces added for processing cycle latency. Gate: event audit via Redis ring buffer (`hub:events:ring:{sessionId}`, last 100 events, 2h TTL), not Postgres. **Project-owner sign-off**: Postgres `event_log` table is explicitly deferred to M9 (Persistence Layer). The Redis ring buffer satisfies the M3 audit requirement because Postgres is not yet provisioned and the ring buffer provides a 100-event catchup window sufficient for all M3 consumers. This deferral was reviewed and accepted as part of M3 scoping. | ✅ Pass |
+| **VI. Test-Backed Change**         | All behavioral logic (FuelModel, TireModel, GapModel, LiveProcessor safe window) covered by mocha + chai unit tests before integration. Integration tests for Redis round-trip. `npm run build` and `npm run typecheck` must pass.                                                                                                                                                                                                                                                                                                                                                                                              | ✅ Pass |
+| **VII. YAGNI**                     | Level 2 Fuel Model stubbed (not implemented). `cutWindowOpen` stubbed. `setsRemaining` stubbed. `pitWindowOpen` simple formula (no competitor logic). No Postgres schema. No horizontal scaling.                                                                                                                                                                                                                                                                                                                                                                                                                                | ✅ Pass |
 
 ---
 
@@ -174,6 +178,7 @@ Update `packages/types` to add fields required by this milestone. Build and type
 Write the unit tests for each model **before** implementing the model. All tests must be in `tests/unit/models/`.
 
 **FuelModel** (`src/models/fuel-model.ts`):
+
 - `FuelModelEngine` class, constructed with `{ windowSize: number }` (default 5).
 - `onLapCompletion(fuelAtStart, fuelAtEnd, lapTime, isOutlap, isInlap)` — updates rolling average, recomputes all outputs.
 - `onPitExit(currentFuelLevel)` — reset `fuelAtLapStart` baseline.
@@ -182,12 +187,14 @@ Write the unit tests for each model **before** implementing the model. All tests
 - Level 2: `onLapCompletion` checks for a historical prior; if `mode === 'blended'` and no Postgres connection available (M3: always), falls through to Level 1 behavior.
 
 **TireModel** (`src/models/tire-model.ts`):
+
 - `TireModelEngine` class.
 - `onLapCompletion(lapTime, isOutlap, isInlap)` — updates stint lap list, computes median, updates `paceDegradationTrend`.
 - `onPitStop(newCompound)` — resets all stint tracking.
 - `getSnapshot(): TireModel`.
 
 **GapModel** (`src/models/gap-model.ts`):
+
 - `GapModelEngine` class managing a `Map<string, GapEntry>` keyed by `"${lead}-${trail}"`.
 - `update(field: Record<number, CarState>, sessionState: SessionState): GapEntry[]` — sort cars by `CarIdxPosition` ascending (stable: lower `carIdx` wins ties per FR-018), form adjacent pairs, compute gap/trend/closingRate. Return entries whose `battleStatus` changed (for event emission). Also return entries that triggered a `gap:pulling_away` event (closingRate > +0.3s/lap for 2+ ticks in `battle`/`closing` state).
 - Lapped-car detection: `gapSeconds > 0.8 × sessionState.estimatedLapTime` (defaults to 90s if unavailable).
@@ -199,17 +206,20 @@ Write the unit tests for each model **before** implementing the model. All tests
 ### Phase E — Processors
 
 **LiveProcessor** (`src/pipeline/live-processor.ts`):
+
 - Maintains a `latestLiveTelemetry` buffer (updated by consumer loop on each XREADGROUP batch, without blocking).
 - `start()`: calls `setInterval(tick, 16)`.
 - `tick()`: reads `latestLiveTelemetry`, evaluates three safe window conditions, updates `brakeDistanceBuffer`, writes `safeWindowOpen` to in-memory `RaceState.signals`. Emits `hero:incident` event if LongAccel spike pattern detected.
 - Observer mode: if `source === "observer"`, always writes `safeWindowOpen = false` (no zones configured in M3).
 
 **SessionEventProcessor** (`src/pipeline/session-event-processor.ts`):
+
 - Triggered by new entries on `iracing:events:session` stream (connection and session events from Tauri).
 - Parses `SessionEvent` payload, updates `SessionState` (track, playerCarIdx, sessionType, sessionStartWallClock).
 - If session becomes inactive (`active: false`), sets `sessionPhase = PostRace`.
 
 **SessionProcessor** (`src/pipeline/session-processor.ts`):
+
 - Triggered by new entries on `iracing:telemetry:session` stream, via the consumer loop.
 - Per tick:
   1. Parse session telemetry fields (CarIdx arrays + hero-only fields).
@@ -233,13 +243,13 @@ Write the unit tests for each model **before** implementing the model. All tests
 Add to `src/api.ts` (existing Hono app):
 
 ```typescript
-app.get('/api/race-state', (c) => c.json(getRaceState()))
-app.get('/api/fuel-model', (c) => c.json(getFuelModel()))
-app.get('/api/tire-model', (c) => c.json(getTireModel()))
+app.get('/api/race-state', (c) => c.json(getRaceState()));
+app.get('/api/fuel-model', (c) => c.json(getFuelModel()));
+app.get('/api/tire-model', (c) => c.json(getTireModel()));
 app.get('/api/events/recent', async (c) => {
-  const events = await commandConn.lrange(`hub:events:ring:${currentSessionId}`, 0, 19)
-  return c.json(events.map(e => JSON.parse(e)))
-})
+  const events = await commandConn.lrange(`hub:events:ring:${currentSessionId}`, 0, 19);
+  return c.json(events.map((e) => JSON.parse(e)));
+});
 ```
 
 All four endpoints serve from in-memory state or Redis with no blocking.
@@ -263,6 +273,7 @@ Wire up the pipeline in `apps/hub-server/src/server-init.ts`. This file exports 
 ### Phase H — Integration Tests
 
 `tests/integration/redis-round-trip.test.ts`:
+
 - Starts consumer loop in-process against a real Redis.
 - Injects synthetic `iracing:telemetry:session` entries directly via XADD.
 - Asserts: correct `hub:race-state` KV written within 200ms; correct `hub:events` Pub/Sub message received.

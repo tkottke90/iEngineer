@@ -12,7 +12,10 @@ export interface LeaveGuard {
  * Asks before leaving the page with unsaved changes. Closing or reloading the tab gets the browser's own warning;
  * an in-app link is stopped and its destination held until the user answers.
  */
-export function useLeaveGuard(unsaved: ReadonlySignal<number>, go: (href: string) => void): LeaveGuard {
+export function useLeaveGuard(
+  unsaved: ReadonlySignal<number>,
+  go: (href: string) => void,
+): LeaveGuard {
   const pending = useSignal<string | null>(null);
 
   useEffect(() => {
@@ -21,11 +24,23 @@ export function useLeaveGuard(unsaved: ReadonlySignal<number>, go: (href: string
     };
     // Capture: the router's own link handling listens on the document's bubble phase, after this.
     const onClick = (e: MouseEvent) => {
-      if (unsaved.peek() === 0 || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      if (
+        unsaved.peek() === 0 ||
+        e.defaultPrevented ||
+        e.button !== 0 ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.shiftKey
+      )
+        return;
       const link = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
       if (!link || link.target || link.hasAttribute('download')) return;
       const url = new URL(link.href, location.href);
-      if (url.origin !== location.origin || url.pathname + url.search === location.pathname + location.search) return;
+      if (
+        url.origin !== location.origin ||
+        url.pathname + url.search === location.pathname + location.search
+      )
+        return;
       e.preventDefault();
       e.stopPropagation();
       pending.value = url.pathname + url.search;

@@ -1,4 +1,8 @@
-import type { ExploreResult, ExploreRowsResult, ExploreSeriesResult } from '@iracing-engineer/types';
+import type {
+  ExploreResult,
+  ExploreRowsResult,
+  ExploreSeriesResult,
+} from '@iracing-engineer/types';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,7 +15,15 @@ import { LinesView } from './lines-view';
 import { footerNotes } from './result-footer';
 import { ResultView } from './result-view';
 
-const base = { cut: {}, carDataLimited: false, unresolved: [], live: false, versions: {}, sessions: ['902:0'], ms: 12 };
+const base = {
+  cut: {},
+  carDataLimited: false,
+  unresolved: [],
+  live: false,
+  versions: {},
+  sessions: ['902:0'],
+  ms: 12,
+};
 const ALICE = { dimension: 'driver' as const, id: 'a', label: 'Alice' };
 const BOB = { dimension: 'driver' as const, id: 'b', label: 'Bob' };
 const ROWS: ExploreRowsResult = {
@@ -43,7 +55,11 @@ describe('ResultView', () => {
   let model: ExploreModel;
 
   /** Shows `result` as the answer to `query` in `view`. */
-  const show = async (result: ExploreResult, query = DEFAULT_QUERY, view: 'table' | 'bars' | null = null) => {
+  const show = async (
+    result: ExploreResult,
+    query = DEFAULT_QUERY,
+    view: 'table' | 'bars' | null = null,
+  ) => {
     model = new ExploreModel({ run: vi.fn().mockResolvedValue(result) } as unknown as ExploreApi);
     model.catalogue.value = CATALOGUE;
     model.chosenView.value = view;
@@ -64,15 +80,29 @@ describe('ResultView', () => {
   });
 
   it('gives a value its unit', async () => {
-    await show({ ...base, shape: 'value', value: 14, samples: 7 }, { ...DEFAULT_QUERY, field: 'fuel_used', aggregation: 'sum' });
+    await show(
+      { ...base, shape: 'value', value: 14, samples: 7 },
+      { ...DEFAULT_QUERY, field: 'fuel_used', aggregation: 'sum' },
+    );
     expect(host.querySelector('.ht-readout')?.textContent).toBe('14L');
   });
 
   it("gives a value the catalogue's unit, and none to an input from 0 to 1", async () => {
-    const telemetry = { ...DEFAULT_QUERY, source: 'telemetry_samples' as const, filter: {}, aggregation: 'avg' as const };
-    await show({ ...base, shape: 'value', value: 41.5, samples: 7 }, { ...telemetry, field: 'speed' });
+    const telemetry = {
+      ...DEFAULT_QUERY,
+      source: 'telemetry_samples' as const,
+      filter: {},
+      aggregation: 'avg' as const,
+    };
+    await show(
+      { ...base, shape: 'value', value: 41.5, samples: 7 },
+      { ...telemetry, field: 'speed' },
+    );
     expect(host.querySelector('.ht-readout')?.textContent).toBe('41.5m/s');
-    await show({ ...base, shape: 'value', value: 0.82, samples: 7 }, { ...telemetry, field: 'throttle' });
+    await show(
+      { ...base, shape: 'value', value: 0.82, samples: 7 },
+      { ...telemetry, field: 'throttle' },
+    );
     expect(host.querySelector('.ht-readout')?.textContent).toBe('0.82');
   });
 
@@ -84,7 +114,9 @@ describe('ResultView', () => {
   it('shows rows as a ranked table with a column per group', async () => {
     await show(ROWS, { ...DEFAULT_QUERY, groupBy: ['driver'] });
     const head = [...host.querySelectorAll('th')].map((th) => th.textContent);
-    const cells = [...host.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent));
+    const cells = [...host.querySelectorAll('tbody tr')].map((tr) =>
+      [...tr.querySelectorAll('td')].map((td) => td.textContent),
+    );
     expect(head).toEqual(['#', 'driver', 'lap time (s)', 'samples']);
     expect(cells).toEqual([
       ['1', 'Alice', '1:32.500', '3'],
@@ -104,7 +136,9 @@ describe('ResultView', () => {
   it('shows a series as one line per group with a legend', async () => {
     await show(SERIES, { ...DEFAULT_QUERY, groupBy: ['driver'], axis: 'lap' });
     expect(host.querySelectorAll('[data-testid="series"] path')).toHaveLength(2);
-    expect([...host.querySelectorAll('[aria-label="Legend"] li')].map((li) => li.textContent)).toEqual(['Alice', 'Bob']);
+    expect(
+      [...host.querySelectorAll('[aria-label="Legend"] li')].map((li) => li.textContent),
+    ).toEqual(['Alice', 'Bob']);
   });
 
   it('breaks a line at a gap and marks it, never drawing it as 0', async () => {
@@ -134,18 +168,26 @@ describe('ResultView', () => {
     expect(host.querySelector('section p:last-child')?.textContent).toBe(
       'Top 10 of 14 linesCar data shown for your cars only12 ms',
     );
-    const link = [...host.querySelectorAll('section p:last-child a')].find((a) => a.textContent === 'Car data shown for your cars only');
+    const link = [...host.querySelectorAll('section p:last-child a')].find(
+      (a) => a.textContent === 'Car data shown for your cars only',
+    );
     expect(link?.getAttribute('href')).toBe('/data-explorer/reference#concept-car-data');
   });
 });
 
 describe('footerNotes', () => {
   it('names cut rows', () => {
-    expect(footerNotes({ ...ROWS, cut: { rows: { shown: 200, total: 340 } } }, 1000)).toEqual(['200 of 340 rows', '12 ms']);
+    expect(footerNotes({ ...ROWS, cut: { rows: { shown: 200, total: 340 } } }, 1000)).toEqual([
+      '200 of 340 rows',
+      '12 ms',
+    ]);
   });
 
   it('names lines whose points were cut', () => {
-    expect(footerNotes({ ...SERIES, cut: { points: 2 } }, 1000)).toEqual(['Points cut to 1,000 on 2 lines', '12 ms']);
+    expect(footerNotes({ ...SERIES, cut: { points: 2 } }, 1000)).toEqual([
+      'Points cut to 1,000 on 2 lines',
+      '12 ms',
+    ]);
   });
 
   it('gives only the time when nothing was cut', () => {
@@ -174,7 +216,9 @@ describe('LinesView hover', () => {
     act(() => {
       overlay.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 10 }));
     });
-    expect(host.querySelector('[role="status"]')?.textContent).toBe('Lap 1Alice: 1:30.000Bob: 1:31.000');
+    expect(host.querySelector('[role="status"]')?.textContent).toBe(
+      'Lap 1Alice: 1:30.000Bob: 1:31.000',
+    );
     expect(renders.of(LinesView)).toBe(0);
   });
 
@@ -234,8 +278,13 @@ describe('LinesView layers', () => {
   });
 
   it("names a pick by the caller's own words when given", () => {
-    draw({ result: { ...RESULT, series: [{ ...RESULT.series[0], pick: ['player'] }] }, pickLabels: { player: 'Followed car' } });
-    expect(host.querySelector('[aria-label="Legend"]')?.textContent).toBe('Followed car · #23 Apex');
+    draw({
+      result: { ...RESULT, series: [{ ...RESULT.series[0], pick: ['player'] }] },
+      pickLabels: { player: 'Followed car' },
+    });
+    expect(host.querySelector('[aria-label="Legend"]')?.textContent).toBe(
+      'Followed car · #23 Apex',
+    );
   });
 
   it('breaks the line at a hidden flagged lap', () => {
@@ -252,7 +301,7 @@ describe('LinesView layers', () => {
     expect(host.querySelector('[data-testid="flagged"] title')?.textContent).toBe('in lap');
   });
 
-  it("marks a pit stop and says what it was when tapped", () => {
+  it('marks a pit stop and says what it was when tapped', () => {
     draw();
     const marker = host.querySelector('[data-testid="marker"]')!;
     expect(marker.querySelector('title')?.textContent).toBe('Pit · 30.0 s');
@@ -271,7 +320,18 @@ describe('LinesView layers', () => {
   it('labels the lap distance axis and ticks it in tenths', () => {
     draw({
       axis: 'lapDistance',
-      result: { ...RESULT, series: [{ ...RESULT.series[0], points: [{ x: 1.2, y: 90 }, { x: 1.8, y: 91 }] }] },
+      result: {
+        ...RESULT,
+        series: [
+          {
+            ...RESULT.series[0],
+            points: [
+              { x: 1.2, y: 90 },
+              { x: 1.8, y: 91 },
+            ],
+          },
+        ],
+      },
     });
     const texts = [...host.querySelectorAll('svg text')].map((t) => t.textContent);
     expect(texts).toContain('Lap (distance)');

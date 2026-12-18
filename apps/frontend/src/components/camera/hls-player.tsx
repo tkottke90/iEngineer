@@ -35,7 +35,8 @@ function seekableEnd(media: HTMLVideoElement): number | null {
   return media.seekable.length ? media.seekable.end(media.seekable.length - 1) : null;
 }
 
-const LIVE_BUTTON = 'flex cursor-pointer items-center gap-1 text-xs text-text-muted hover:text-text';
+const LIVE_BUTTON =
+  'flex cursor-pointer items-center gap-1 text-xs text-text-muted hover:text-text';
 
 /**
  * A muted, autoplaying HLS stream (Docs/Specs/camera-drawer-hls.md). hls.js first, even where the browser plays HLS

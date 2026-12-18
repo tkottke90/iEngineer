@@ -16,7 +16,12 @@ describe('setupExplore', () => {
     unsubscribe = stub();
     publish = stub();
     const sections: Record<string, unknown> = {
-      database: DatabaseConfigSchema.parse({ url: 'postgres://localhost:5432', name: 'd', username: 'u', password: 'p' }),
+      database: DatabaseConfigSchema.parse({
+        url: 'postgres://localhost:5432',
+        name: 'd',
+        username: 'u',
+        password: 'p',
+      }),
       explore: ExploreConfigSchema.parse(undefined),
     };
     app = {

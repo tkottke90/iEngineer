@@ -1,6 +1,12 @@
 import type { StyleListItem, StyleMeta } from '@iracing-engineer/types';
 import { batch, signal, type ReadonlySignal } from '@preact/signals';
-import { createStyle, deleteStyle, duplicateStyle, listStyles, type NewStyle } from '@/services/styles.service';
+import {
+  createStyle,
+  deleteStyle,
+  duplicateStyle,
+  listStyles,
+  type NewStyle,
+} from '@/services/styles.service';
 import { attempt, type Outcome, type OverlayListStatus } from './overlay-list.model';
 
 export interface StyleApi {
@@ -55,7 +61,10 @@ export class StyleList {
   }
 
   /** Copies a style, then reloads: the server answers with the copy, not its list entry. */
-  async duplicate(path: string, copy: { newSlug: string; newName: string }): Promise<Outcome<StyleMeta>> {
+  async duplicate(
+    path: string,
+    copy: { newSlug: string; newName: string },
+  ): Promise<Outcome<StyleMeta>> {
     const outcome = await attempt(() => this.api.duplicateStyle(path, copy), NOUN);
     if (outcome.ok) await this.load();
     return outcome;

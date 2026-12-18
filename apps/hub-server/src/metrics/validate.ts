@@ -17,7 +17,8 @@ import type {
 } from './types.js';
 
 export type ValidationResult =
-  { ok: true; def: MetricDefinition } | { ok: false; errors: Record<string, string> };
+  | { ok: true; def: MetricDefinition }
+  | { ok: false; errors: Record<string, string> };
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);

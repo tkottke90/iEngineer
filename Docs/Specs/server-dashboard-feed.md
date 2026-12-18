@@ -41,6 +41,7 @@ New behaviour:
    - otherwise under `anon:<randomUUID()>`.
 
    A user's sockets share one entry, since `WebsocketGroup` already holds a set of sockets per id.
+
 3. **A socket that is no longer open** when its lookup resolves is not added, so a closed socket cannot linger in the room.
 
 A failed lookup is logged and treated as anonymous, as today.
@@ -66,12 +67,12 @@ With auth unconfigured, there is no cookie strategy and no user. Step 1 is then 
 
 **`ChannelHub`** is a new file, `src/entities/channel-hub.ts`, attached as `app.channels`:
 
-| Method | Behaviour |
-|---|---|
-| `subscribe(channel, ws)` | Adds the socket to the channel's set. A second subscribe of the same socket is a no-op. On the socket's first subscription to any channel, registers `ws.once('close')`, which removes the socket from every channel. |
-| `unsubscribe(channel, ws)` | Removes the socket. A channel with no sockets left is deleted. |
-| `publish(channel, event)` | Encodes the `WebsocketEvent` once (`WebSocketEventMessageSchema.encode`) and sends it to each subscriber whose `readyState` is `OPEN`. |
-| `subscriberCount(channel)` | Returns the number of sockets in the channel. |
+| Method                     | Behaviour                                                                                                                                                                                                             |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `subscribe(channel, ws)`   | Adds the socket to the channel's set. A second subscribe of the same socket is a no-op. On the socket's first subscription to any channel, registers `ws.once('close')`, which removes the socket from every channel. |
+| `unsubscribe(channel, ws)` | Removes the socket. A channel with no sockets left is deleted.                                                                                                                                                        |
+| `publish(channel, event)`  | Encodes the `WebsocketEvent` once (`WebSocketEventMessageSchema.encode`) and sends it to each subscriber whose `readyState` is `OPEN`.                                                                                |
+| `subscriberCount(channel)` | Returns the number of sockets in the channel.                                                                                                                                                                         |
 
 The class is not built on `WebsocketGroup`. That class carries the room's heartbeat and liveness state, groups sockets by member id, and has no unsubscribe; channel membership only needs a set of sockets that empties itself on close.
 
@@ -79,11 +80,11 @@ The class is not built on `WebsocketGroup`. That class carries the room's heartb
 
 These live in `src/events/dashboard.ts`, created by `createDashboardEvents(app)` and registered as `dashboard` in `src/events/index.ts`:
 
-| Event | Direction | Behaviour |
-|---|---|---|
-| `dashboard:subscribe` | client → server | Calls `await req.user()`. Without a user, replies `{ type: 'system:error:unauthorized', message: 'Sign in to see the dashboard' }` and does not subscribe. Otherwise subscribes this socket to `dashboard`, and replies `dashboard:subscribe:reply` with `{ details: currentDashboard(app) }`, so the client needs no separate first load. |
-| `dashboard:unsubscribe` | client → server | Unsubscribes this socket. No reply. |
-| `dashboard:update` | server → client | `{ type: 'dashboard:update', details: <DashboardDTO> }`, sent to subscribers only. |
+| Event                   | Direction       | Behaviour                                                                                                                                                                                                                                                                                                                                  |
+| ----------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `dashboard:subscribe`   | client → server | Calls `await req.user()`. Without a user, replies `{ type: 'system:error:unauthorized', message: 'Sign in to see the dashboard' }` and does not subscribe. Otherwise subscribes this socket to `dashboard`, and replies `dashboard:subscribe:reply` with `{ details: currentDashboard(app) }`, so the client needs no separate first load. |
+| `dashboard:unsubscribe` | client → server | Unsubscribes this socket. No reply.                                                                                                                                                                                                                                                                                                        |
+| `dashboard:update`      | server → client | `{ type: 'dashboard:update', details: <DashboardDTO> }`, sent to subscribers only.                                                                                                                                                                                                                                                         |
 
 The user is checked once, at subscribe. A socket cannot refresh its token, because an upgrade cannot set cookies, so a subscription outlives the access token until the socket closes. Logout closes it (see above). With auth unconfigured, nobody can subscribe, the same as `camera:set` today.
 
@@ -93,16 +94,16 @@ The user is checked once, at subscribe. A socket cannot refresh its token, becau
 
 Its inputs:
 
-| Input | Source |
-|---|---|
-| `now` | The current time |
-| `telemetry` | `app.telemetry`. The server's `TelemetryStore` has the hub's field names, `clients` included. |
-| `race` | `app.race.getSnapshot()` |
-| `strategy` | `app.pipeline.strategy.snapshot(now)` |
-| `presences` | `app.camera.getPresences()` |
-| `lastCommand` | `app.camera.getLastCommand()` |
-| `redisReady` | `app.redis.ready()` |
-| `persistence` | `app.persistence.stats()` |
+| Input         | Source                                                                                        |
+| ------------- | --------------------------------------------------------------------------------------------- |
+| `now`         | The current time                                                                              |
+| `telemetry`   | `app.telemetry`. The server's `TelemetryStore` has the hub's field names, `clients` included. |
+| `race`        | `app.race.getSnapshot()`                                                                      |
+| `strategy`    | `app.pipeline.strategy.snapshot(now)`                                                         |
+| `presences`   | `app.camera.getPresences()`                                                                   |
+| `lastCommand` | `app.camera.getLastCommand()`                                                                 |
+| `redisReady`  | `app.redis.ready()`                                                                           |
+| `persistence` | `app.persistence.stats()`                                                                     |
 
 Changes from the hub:
 
@@ -142,16 +143,16 @@ The dashboard snapshot's camera panel is a superset of `camera:status`, which ca
 
 Developer-testing rules apply: fake sockets and stubs, no real network, one scenario per `it`, tagged with `TestTypes`.
 
-| Unit | Scenarios |
-|---|---|
-| `ChannelHub` | Publishes only to that channel's subscribers. Skips sockets that are not open. Encodes once per publish. A closed socket leaves every channel. `unsubscribe` removes the socket. A second subscribe is harmless. `subscriberCount` counts the sockets. |
-| `WebsocketGroup.close` | Closes every socket under the id with the code and reason. An unknown id does nothing. |
-| `WsServer` | A socket joins the room under its user's `sub` once the lookup resolves. Without a user it joins under `anon:<uuid>`. A socket closed before its lookup resolves is not added. `disconnectUser` closes only that user's sockets, with code 4001. `req.user()` still returns the memoized lookup. |
-| `/logout` | With an identified user, ends the session and then disconnects that `sub`. With none, redirects as today and disconnects nothing. |
-| `dashboard` events | `subscribe` without a user replies `system:error:unauthorized` and does not subscribe. With a user, it subscribes and replies with the snapshot. `unsubscribe` removes the socket. |
-| `buildDashboard` | The hub's `tests/unit/dashboard/dashboard.test.ts`, ported, with "Server" in the reasons. |
-| Feed (`setupDashboard`) | Builds nothing while nobody is subscribed. With a subscriber, publishes `dashboard:update`. A pipeline change notifies; a camera change notifies. Live changes are throttled to 200 ms. `stop` ends the heartbeat. |
-| `requireUser` and `GET /api/v1/dashboard` | 401 with auth unconfigured. 401 without a session. 200 with the snapshot for a signed-in user, using a stubbed strategy. |
+| Unit                                      | Scenarios                                                                                                                                                                                                                                                                                        |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ChannelHub`                              | Publishes only to that channel's subscribers. Skips sockets that are not open. Encodes once per publish. A closed socket leaves every channel. `unsubscribe` removes the socket. A second subscribe is harmless. `subscriberCount` counts the sockets.                                           |
+| `WebsocketGroup.close`                    | Closes every socket under the id with the code and reason. An unknown id does nothing.                                                                                                                                                                                                           |
+| `WsServer`                                | A socket joins the room under its user's `sub` once the lookup resolves. Without a user it joins under `anon:<uuid>`. A socket closed before its lookup resolves is not added. `disconnectUser` closes only that user's sockets, with code 4001. `req.user()` still returns the memoized lookup. |
+| `/logout`                                 | With an identified user, ends the session and then disconnects that `sub`. With none, redirects as today and disconnects nothing.                                                                                                                                                                |
+| `dashboard` events                        | `subscribe` without a user replies `system:error:unauthorized` and does not subscribe. With a user, it subscribes and replies with the snapshot. `unsubscribe` removes the socket.                                                                                                               |
+| `buildDashboard`                          | The hub's `tests/unit/dashboard/dashboard.test.ts`, ported, with "Server" in the reasons.                                                                                                                                                                                                        |
+| Feed (`setupDashboard`)                   | Builds nothing while nobody is subscribed. With a subscriber, publishes `dashboard:update`. A pipeline change notifies; a camera change notifies. Live changes are throttled to 200 ms. `stop` ends the heartbeat.                                                                               |
+| `requireUser` and `GET /api/v1/dashboard` | 401 with auth unconfigured. 401 without a session. 200 with the snapshot for a signed-in user, using a stubbed strategy.                                                                                                                                                                         |
 
 Gates: `npm run typecheck && npm run lint && npm test` in `apps/server`. The parity script is unaffected.
 

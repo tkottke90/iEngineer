@@ -30,7 +30,11 @@ export class ClientFrames {
   }
 
   /** Records a client's latest entries, whether or not it drives a session. */
-  record(clientId: string, patch: Partial<Omit<ClientTelemetry, 'lastSeen'>>, receivedAt: number): void {
+  record(
+    clientId: string,
+    patch: Partial<Omit<ClientTelemetry, 'lastSeen'>>,
+    receivedAt: number,
+  ): void {
     const existing = this.clients.get(clientId) ?? {
       live: null,
       liveReceivedAt: null,
@@ -38,7 +42,7 @@ export class ClientFrames {
       sessionReceivedAt: null,
       sessionInfo: null,
       iracingConnected: null,
-      lastSeen: receivedAt
+      lastSeen: receivedAt,
     };
 
     this.clients.set(clientId, { ...existing, ...patch, lastSeen: receivedAt });

@@ -26,15 +26,15 @@ Content-Type: application/json
 }
 ```
 
-| Field | Type | Required | Notes |
-|-------|------|----------|-------|
-| `text` | string | yes | The alert message to synthesize |
-| `voice_mode` | `"clone"` | yes | Use a pre-uploaded reference voice (POC-0001: `"predefined"` returns 404) |
-| `reference_audio_filename` | string | yes | Filename of pre-uploaded voice WAV — configured in `engineer-config.json` (POC used `voice2.wav`) |
-| `output_format` | `"mp3"` | yes | MP3 per POC-0001 server defaults; rodio decodes MP3 via its `mp3` feature flag |
-| `stream` | `false` | yes | Return complete file; streaming adds complexity for short alert phrases |
-| `split_text` | `true` | yes | Server-recommended default for clone mode |
-| `chunk_size` | `240` | yes | Server-recommended default |
+| Field                      | Type      | Required | Notes                                                                                             |
+| -------------------------- | --------- | -------- | ------------------------------------------------------------------------------------------------- |
+| `text`                     | string    | yes      | The alert message to synthesize                                                                   |
+| `voice_mode`               | `"clone"` | yes      | Use a pre-uploaded reference voice (POC-0001: `"predefined"` returns 404)                         |
+| `reference_audio_filename` | string    | yes      | Filename of pre-uploaded voice WAV — configured in `engineer-config.json` (POC used `voice2.wav`) |
+| `output_format`            | `"mp3"`   | yes      | MP3 per POC-0001 server defaults; rodio decodes MP3 via its `mp3` feature flag                    |
+| `stream`                   | `false`   | yes      | Return complete file; streaming adds complexity for short alert phrases                           |
+| `split_text`               | `true`    | yes      | Server-recommended default for clone mode                                                         |
+| `chunk_size`               | `240`     | yes      | Server-recommended default                                                                        |
 
 **Success response**:
 

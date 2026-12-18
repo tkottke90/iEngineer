@@ -10,7 +10,7 @@ export const RECENT_EVENTS = 100;
 export async function recentEvents(
   app: Application,
   view: View,
-  count = RECENT_EVENTS
+  count = RECENT_EVENTS,
 ): Promise<{ sessionId: string | null; events: RaceEvent[] }> {
   const context = contextOf(app, view);
   const sessionId = context?.race.getSnapshot().session?.sessionId ?? null;

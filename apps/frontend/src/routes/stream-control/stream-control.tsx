@@ -22,13 +22,24 @@ interface StreamControlLayoutProps {
 }
 
 /** Stream Control's pages under one sub-header (Docs/Specs/stream-control-overview.md). */
-export function StreamControlLayout({ page, title, actions, fill, children }: StreamControlLayoutProps) {
+export function StreamControlLayout({
+  page,
+  title,
+  actions,
+  fill,
+  children,
+}: StreamControlLayoutProps) {
   const label = PAGES.find((p) => p.page === page)?.label;
   const subHeader = (
     <div class="flex w-full flex-wrap items-center gap-x-6 gap-y-2">
       <nav aria-label="Stream Control" class="flex gap-2">
         {PAGES.map((p) => (
-          <a key={p.page} href={p.path} class="ht-navkey" aria-current={p.page === page ? 'page' : undefined}>
+          <a
+            key={p.page}
+            href={p.path}
+            class="ht-navkey"
+            aria-current={p.page === page ? 'page' : undefined}
+          >
             {p.label}
           </a>
         ))}

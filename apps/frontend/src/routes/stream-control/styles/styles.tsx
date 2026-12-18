@@ -8,7 +8,15 @@ import { attempt, shown } from '@/models/overlay-list.model';
 import { StyleList } from '@/models/style-list.model';
 import { getStyle, setStyleViewers } from '@/services/styles.service';
 import { ShareDialog } from '../bundle-editor/share-dialog';
-import { BundleDialog, CardGrid, ListError, SharedBy, ShowFilter, emptyText, useShow } from '../bundle-list';
+import {
+  BundleDialog,
+  CardGrid,
+  ListError,
+  SharedBy,
+  ShowFilter,
+  emptyText,
+  useShow,
+} from '../bundle-list';
 import { freeCopySlug, sizeText, updatedLabel } from '../overlays.utils';
 import { StreamControlLayout } from '../stream-control';
 
@@ -38,10 +46,14 @@ export function StreamStyles() {
     void list.load();
   }, [list]);
 
-  const sorted = useComputed(() => [...list.items.value].sort((a, b) => a.name.localeCompare(b.name)));
+  const sorted = useComputed(() =>
+    [...list.items.value].sort((a, b) => a.name.localeCompare(b.name)),
+  );
   const visible = shown(sorted.value, show);
   // Slugs are unique per owner: a copy is the caller's, so only their own slugs are taken.
-  const taken = useComputed(() => new Set(list.items.value.filter((s) => s.access === 'owner').map((s) => s.slug)));
+  const taken = useComputed(
+    () => new Set(list.items.value.filter((s) => s.access === 'owner').map((s) => s.slug)),
+  );
   const status = list.status.value;
   const open = dialog.value;
   const close = () => {
@@ -52,16 +64,24 @@ export function StreamStyles() {
     <StreamControlLayout page="styles">
       <div class="flex flex-col gap-4">
         <ShowFilter value={show} onChange={setShow} />
-        {status === 'error' && <ListError error={list.error.value} onRetry={() => void list.load()} />}
+        {status === 'error' && (
+          <ListError error={list.error.value} onRetry={() => void list.load()} />
+        )}
         {status === 'loading' && sorted.value.length === 0 ? (
           <p class="m-0 text-sm text-text-muted">Loading styles…</p>
         ) : (
-          <CardGrid label="Styles" newLabel="New style" onNew={() => (dialog.value = { kind: 'create' })}>
+          <CardGrid
+            label="Styles"
+            newLabel="New style"
+            onNew={() => (dialog.value = { kind: 'create' })}
+          >
             {visible.map((style) => (
               <StyleCard
                 key={style.path}
                 style={style}
-                onDuplicate={() => (dialog.value = { kind: 'duplicate', style, thenOpen: style.access === 'viewer' })}
+                onDuplicate={() =>
+                  (dialog.value = { kind: 'duplicate', style, thenOpen: style.access === 'viewer' })
+                }
                 onDelete={() => (dialog.value = { kind: 'delete', style })}
                 onShare={() => (dialog.value = { kind: 'share', style })}
               />
@@ -70,7 +90,11 @@ export function StreamStyles() {
         )}
         {status === 'ready' && visible.length === 0 && (
           <p class="m-0 text-sm text-text-muted">
-            {emptyText(show, 'style', 'No styles yet: create one, then attach it to an overlay in its Settings.')}
+            {emptyText(
+              show,
+              'style',
+              'No styles yet: create one, then attach it to an overlay in its Settings.',
+            )}
           </p>
         )}
       </div>
@@ -95,10 +119,16 @@ export function StreamStyles() {
           title={open.thenOpen ? `Copy ${open.style.name}` : `Duplicate ${open.style.name}`}
           submitLabel={open.thenOpen ? 'Make a copy' : 'Duplicate'}
           pendingLabel="Copying…"
-          initial={{ name: `${open.style.name} (copy)`, slug: freeCopySlug(open.style.slug, taken.peek()) }}
+          initial={{
+            name: `${open.style.name} (copy)`,
+            slug: freeCopySlug(open.style.slug, taken.peek()),
+          }}
           onClose={close}
           onSubmit={async (v) => {
-            const outcome = await list.duplicate(open.style.path, { newSlug: v.slug, newName: v.name });
+            const outcome = await list.duplicate(open.style.path, {
+              newSlug: v.slug,
+              newName: v.name,
+            });
             if (outcome.ok && open.thenOpen) route(styleEditorPath(outcome.value.path));
             else if (outcome.ok) close();
             return outcome;
@@ -108,7 +138,9 @@ export function StreamStyles() {
       {open?.kind === 'share' && (
         <ShareDialog
           name={open.style.name}
-          current={async () => (await getStyle(open.style.path)).meta.viewers ?? { users: [], groups: [] }}
+          current={async () =>
+            (await getStyle(open.style.path)).meta.viewers ?? { users: [], groups: [] }
+          }
           save={(viewers) => attempt(() => setStyleViewers(open.style.path, viewers), 'style')}
           onClose={close}
         />
@@ -146,7 +178,10 @@ function StyleCard({ style, onDuplicate, onDelete, onShare }: StyleCardProps) {
   return (
     <li class="ht-plate flex flex-col gap-3" aria-label={style.name}>
       <div class="min-w-0">
-        <a href={styleEditorPath(style.path)} class="block truncate font-semibold text-text hover:text-brand-500">
+        <a
+          href={styleEditorPath(style.path)}
+          class="block truncate font-semibold text-text hover:text-brand-500"
+        >
           {style.name}
         </a>
         <span class="block truncate text-xs text-text-muted">{style.slug}</span>

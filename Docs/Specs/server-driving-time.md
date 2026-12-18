@@ -44,12 +44,12 @@ The overlay-metrics evaluator will call this method once overlays are ported.
 
 **`GET /api/v1/metrics/sessions/:key/cars/:carIdx/drivers`** goes in `createMetricsRouter`, next to `/sessions/:key/targets`, behind the router's `requireUser`.
 
-| Case | Response |
-|---|---|
-| Valid request | `200 { sessionKey, carIdx, drivers }`, where `drivers` is `DrivingTime[]` with the most time first |
+| Case                                 | Response                                                                                                        |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| Valid request                        | `200 { sessionKey, carIdx, drivers }`, where `drivers` is `DrivingTime[]` with the most time first              |
 | `carIdx` not an integer of 0 or more | `MetricError('invalid', 'car must be an integer')`: `400 { message, details: { code: 'invalid', errors: {} } }` |
-| No user | `401 { message: 'Sign in required' }` from `requireUser` |
-| Database unreachable | `503`, with the message shown |
+| No user                              | `401 { message: 'Sign in required' }` from `requireUser`                                                        |
+| Database unreachable                 | `503`, with the message shown                                                                                   |
 
 - A session or car with no occupancy answers `drivers: []`, not 404, as `/targets` treats an empty session.
 - `:key` is URL-decoded by Express. There is no `asOf` parameter; time counts up to now.
@@ -58,12 +58,12 @@ The overlay-metrics evaluator will call this method once overlays are ported.
 
 Developer-testing rules apply, tagged with `TestTypes`.
 
-| Unit | Type | Scenarios |
-|---|---|---|
-| `drivingTimeByDriver` (`car-queries.test.ts`) | external orchestration, stubbed `pool.query` | Sends `[sessionKey, carIdx, asOf]`. Converts `seconds`, `stints` and `laps` to numbers. Keeps a `null`-driver row. |
-| `MetricsService.drivingTime` | orchestration | Queries its own pool. A refused connection becomes `unavailable`. |
-| The route (`handlers/metrics.test.ts`) | orchestration, the existing router harness | 200 with `{ sessionKey, carIdx, drivers }`, the service called with the decoded key and the number. A `carIdx` of `-1` or `x` gives 400. A refusing `requireUser` gives 401 and the service is not called. |
-| Integration (`test/integration/persistence.test.ts`) | real PostgreSQL | The hub's driving-time case, restored. It writes occupancies, stints and laps for one car, including an open occupancy and one with no driver, and checks the per-driver seconds, stints, laps and name. It skips without `DATABASE_TEST_URL`, like the rest of that file. |
+| Unit                                                 | Type                                         | Scenarios                                                                                                                                                                                                                                                                  |
+| ---------------------------------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `drivingTimeByDriver` (`car-queries.test.ts`)        | external orchestration, stubbed `pool.query` | Sends `[sessionKey, carIdx, asOf]`. Converts `seconds`, `stints` and `laps` to numbers. Keeps a `null`-driver row.                                                                                                                                                         |
+| `MetricsService.drivingTime`                         | orchestration                                | Queries its own pool. A refused connection becomes `unavailable`.                                                                                                                                                                                                          |
+| The route (`handlers/metrics.test.ts`)               | orchestration, the existing router harness   | 200 with `{ sessionKey, carIdx, drivers }`, the service called with the decoded key and the number. A `carIdx` of `-1` or `x` gives 400. A refusing `requireUser` gives 401 and the service is not called.                                                                 |
+| Integration (`test/integration/persistence.test.ts`) | real PostgreSQL                              | The hub's driving-time case, restored. It writes occupancies, stints and laps for one car, including an open occupancy and one with no driver, and checks the per-driver seconds, stints, laps and name. It skips without `DATABASE_TEST_URL`, like the rest of that file. |
 
 Gates: `npm run typecheck && npm run lint && npm test` in `apps/server`.
 

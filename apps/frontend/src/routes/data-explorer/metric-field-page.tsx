@@ -3,7 +3,12 @@ import { useSignalEffect } from '@preact/signals';
 import { useEffect, useMemo } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
 import { INPUT } from '@/components/camera/camera-controls';
-import { MetricField, type FieldBy, type FieldRow, type FieldView } from '@/models/metric-field.model';
+import {
+  MetricField,
+  type FieldBy,
+  type FieldRow,
+  type FieldView,
+} from '@/models/metric-field.model';
 import type { EvalTarget } from '@/services/metrics.service';
 import { cn } from '@/utilities/cn';
 import { DataExplorerLayout } from './data-explorer-layout';
@@ -29,7 +34,12 @@ export function MetricFieldPage() {
   const model = useMemo(() => new MetricField(), []);
 
   useEffect(() => {
-    const carClass = url.class === 'all' ? null : url.class !== undefined && Number.isInteger(Number(url.class)) ? Number(url.class) : undefined;
+    const carClass =
+      url.class === 'all'
+        ? null
+        : url.class !== undefined && Number.isInteger(Number(url.class))
+          ? Number(url.class)
+          : undefined;
     void model.load(id, {
       session: url.session,
       target: parseTarget(url),
@@ -84,7 +94,8 @@ export function MetricFieldPage() {
   const live = result?.live && explore.status.value === 'ready';
   const field = metric?.definition.field ?? '';
   const unit = field === 'lap_time' || !metric ? '' : unitFor(metric.definition.source, field);
-  const fmt = (v: number | null) => (v === null ? 'No data' : `${formatValue(field, v)}${unit ? ` ${unit}` : ''}`);
+  const fmt = (v: number | null) =>
+    v === null ? 'No data' : `${formatValue(field, v)}${unit ? ` ${unit}` : ''}`;
 
   const title = metric ? (
     <span class="flex items-center gap-3">
@@ -96,7 +107,11 @@ export function MetricFieldPage() {
   ) : null;
 
   return (
-    <DataExplorerLayout page="metrics" title={title} actions={live ? <LivePill model={explore} /> : undefined}>
+    <DataExplorerLayout
+      page="metrics"
+      title={title}
+      actions={live ? <LivePill model={explore} /> : undefined}
+    >
       {model.error.value && (
         <p role="alert" class="m-0 mb-3 text-sm text-danger-500">
           {model.error.value}
@@ -106,7 +121,10 @@ export function MetricFieldPage() {
       {metric && (
         <div class="flex flex-col gap-4">
           <p class="m-0 text-xs text-text-muted">
-            <a href={`/data-explorer/reference#${fieldAnchor(metric.definition.source, field)}`} class="underline hover:text-text">
+            <a
+              href={`/data-explorer/reference#${fieldAnchor(metric.definition.source, field)}`}
+              class="underline hover:text-text"
+            >
               {fieldDoc(metric.definition.source, field)?.label ?? field}
             </a>
             {' · '}
@@ -191,11 +209,24 @@ export function MetricFieldPage() {
           ) : model.series.value && model.view.value === 'lines' ? (
             <FollowedLines model={model} />
           ) : (
-            <FieldTable rows={model.tableRows.value} model={model} fmt={fmt} axis={ran?.axis ?? null} />
+            <FieldTable
+              rows={model.tableRows.value}
+              model={model}
+              fmt={fmt}
+              axis={ran?.axis ?? null}
+            />
           )}
-          {result && <ResultFooter result={result} maxPoints={explore.catalogue.value?.limits.maxPoints ?? 0} />}
+          {result && (
+            <ResultFooter
+              result={result}
+              maxPoints={explore.catalogue.value?.limits.maxPoints ?? 0}
+            />
+          )}
           {ran && (
-            <a class="self-start text-xs text-text-muted underline hover:text-text" href={`/data-explorer?q=${encodeURIComponent(encodeQuery(ran))}`}>
+            <a
+              class="self-start text-xs text-text-muted underline hover:text-text"
+              href={`/data-explorer?q=${encodeURIComponent(encodeQuery(ran))}`}
+            >
               Open in Data Explorer ↗
             </a>
           )}
@@ -212,7 +243,12 @@ function FollowedLines({ model }: { model: MetricField }) {
   if (result?.shape !== 'series' || !ran) return null;
   const series = model.lines.value.map((l) =>
     model.isFollowed(l.groups)
-      ? { ...l, groups: l.groups.map((g, i) => (i === l.groups.length - 1 ? { ...g, label: `${g.label} (followed)` } : g)) }
+      ? {
+          ...l,
+          groups: l.groups.map((g, i) =>
+            i === l.groups.length - 1 ? { ...g, label: `${g.label} (followed)` } : g,
+          ),
+        }
       : l,
   );
   const shown: ExploreSeriesResult = { ...result, series };
@@ -277,7 +313,9 @@ function FieldTable({
                 {groupLabel(r.groups, '—')}
                 {r.followed && <span class="ml-2 text-xs text-text-muted">followed</span>}
               </td>
-              {series && <td class={`${CELL} tabular-nums`}>{r.x === null ? '' : formatX(axis, r.x)}</td>}
+              {series && (
+                <td class={`${CELL} tabular-nums`}>{r.x === null ? '' : formatX(axis, r.x)}</td>
+              )}
               <td class={`${CELL} tabular-nums`}>{fmt(r.value)}</td>
               {!series && <td class={`${CELL} tabular-nums`}>{r.samples ?? ''}</td>}
             </tr>

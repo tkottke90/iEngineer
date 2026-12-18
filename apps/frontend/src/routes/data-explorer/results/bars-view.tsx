@@ -17,7 +17,12 @@ export function BarsView({ result, field }: { result: ExploreRowsResult; field: 
     .range([M.l, W - M.r]);
   const h = M.t + M.b + ROW * result.rows.length;
   return (
-    <svg viewBox={`0 0 ${W} ${h}`} class="w-full" role="img" aria-label={`${humanize(field)} by group`}>
+    <svg
+      viewBox={`0 0 ${W} ${h}`}
+      class="w-full"
+      role="img"
+      aria-label={`${humanize(field)} by group`}
+    >
       {result.rows.map((row, i) => {
         const y = M.t + i * ROW;
         const label = groupLabel(row.groups, humanize(field));

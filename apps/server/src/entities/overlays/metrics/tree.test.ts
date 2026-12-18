@@ -2,12 +2,7 @@
 import { expect } from 'chai';
 import { TestTypes } from '../../../../test/helpers/test-types.js';
 import type { OverlayMetricEntry, OverlayMetricTeammate } from '@iracing-engineer/types';
-import {
-  entryKey,
-  type CachedResult,
-  type ExposedMetric,
-  type MetricsInput,
-} from './types.js';
+import { entryKey, type CachedResult, type ExposedMetric, type MetricsInput } from './types.js';
 import { buildMetricsTree } from './tree.js';
 import type { AliasTarget, StandingRow } from './aliases.js';
 import { sampleMetrics } from '../sample.js';

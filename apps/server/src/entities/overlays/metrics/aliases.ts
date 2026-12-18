@@ -1,5 +1,11 @@
 // Ported from apps/hub-server/src/overlays/metrics/aliases.ts (Docs/Specs/server-overlays-serving.md).
-import { ALL_ALIASES, CAR_ALIASES, DRIVER_ALIASES, SESSION_ALIAS, TEAMMATES } from '@iracing-engineer/types';
+import {
+  ALL_ALIASES,
+  CAR_ALIASES,
+  DRIVER_ALIASES,
+  SESSION_ALIAS,
+  TEAMMATES,
+} from '@iracing-engineer/types';
 import type { Alias, CarAlias, DriverAlias } from '@iracing-engineer/types';
 import type { MetricDefinition } from '../../../types/metrics.js';
 import { SOURCES } from '../../../utils/metrics-whitelist.utils.js';
@@ -13,9 +19,13 @@ export { ALL_ALIASES, CAR_ALIASES, DRIVER_ALIASES, SESSION_ALIAS, TEAMMATES };
 export type { Alias, CarAlias, DriverAlias };
 
 /** A car, a driver, or the whole session (no target). */
-export type AliasTarget = { kind: 'car'; id: number } | { kind: 'driver'; id: string } | { kind: 'session' };
+export type AliasTarget =
+  | { kind: 'car'; id: number }
+  | { kind: 'driver'; id: string }
+  | { kind: 'session' };
 
-export const targetKey = (t: AliasTarget): string => (t.kind === 'session' ? 'session|' : `${t.kind}|${t.id}`);
+export const targetKey = (t: AliasTarget): string =>
+  t.kind === 'session' ? 'session|' : `${t.kind}|${t.id}`;
 
 export interface StandingRow {
   carIdx: number;

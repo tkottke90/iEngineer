@@ -1,14 +1,14 @@
-import { IncomingMessage, Server } from "http";
-import { RawData, WebSocket, WebSocketServer } from "ws";
-import { WebSocketEventMessageSchema, WebsocketEvent } from "../types/websockets.js";
-import { BaseError } from "@tkottke90/js-errors";
-import { treeifyError } from "zod";
-import { ConfigManager } from "@tkottke90/config-manager";
-import { NamespacedLogger } from "@tkottke90/logger";
-import { randomUUID } from "crypto";
-import { WebsocketGroup } from "./websocket-group.js";
-import { toBaseError } from "../utils/error.utils.js";
-import type { UserDTO } from "../dto/users.dto.js";
+import { IncomingMessage, Server } from 'http';
+import { RawData, WebSocket, WebSocketServer } from 'ws';
+import { WebSocketEventMessageSchema, WebsocketEvent } from '../types/websockets.js';
+import { BaseError } from '@tkottke90/js-errors';
+import { treeifyError } from 'zod';
+import { ConfigManager } from '@tkottke90/config-manager';
+import { NamespacedLogger } from '@tkottke90/logger';
+import { randomUUID } from 'crypto';
+import { WebsocketGroup } from './websocket-group.js';
+import { toBaseError } from '../utils/error.utils.js';
+import type { UserDTO } from '../dto/users.dto.js';
 
 export type WSHandlerResult = Partial<WebsocketEvent> | void;
 
@@ -20,11 +20,11 @@ export type SocketAuthenticator = (req: IncomingMessage) => Promise<UserDTO | un
 const anonymous: SocketUser = () => Promise.resolve(undefined);
 
 export interface WSRequest {
-  reqId: string,
-  payload: WebsocketEvent,
-  isBinary: boolean,
-  config: ConfigManager
-  logger: NamespacedLogger
+  reqId: string;
+  payload: WebsocketEvent;
+  isBinary: boolean;
+  config: ConfigManager;
+  logger: NamespacedLogger;
   event: string;
   user: SocketUser;
 }
@@ -33,10 +33,13 @@ export interface WSRequest {
  * Return an event to reply to the sender; return nothing to send no reply.
  * A reply without a `type` is sent as `<event>:reply`.
  */
-export type WSHandlerFn = (this: WebSocket, req: WSRequest) => WSHandlerResult | Promise<WSHandlerResult>;
+export type WSHandlerFn = (
+  this: WebSocket,
+  req: WSRequest,
+) => WSHandlerResult | Promise<WSHandlerResult>;
 
 export class WebSocketRouter {
-  private nestedHandlers = new Map<string, WebSocketRouter>;
+  private nestedHandlers = new Map<string, WebSocketRouter>();
   private events = new Map<string, WSHandlerFn>();
 
   /**
@@ -47,7 +50,12 @@ export class WebSocketRouter {
     return new Map(this.collectEvents());
   }
 
-  register(ws: WebSocket, config: ConfigManager, logger: NamespacedLogger, user: SocketUser = anonymous) {
+  register(
+    ws: WebSocket,
+    config: ConfigManager,
+    logger: NamespacedLogger,
+    user: SocketUser = anonymous,
+  ) {
     ws.on('message', (payload, isBinary) => {
       void this.handleMessage(ws, payload, isBinary, config, logger, user);
     });
@@ -60,7 +68,7 @@ export class WebSocketRouter {
   use(event: string, handler: WSHandlerFn): void;
   use(eventOrRouter: string | WebSocketRouter, handler?: WebSocketRouter | WSHandlerFn) {
     if (eventOrRouter instanceof WebSocketRouter) {
-      eventOrRouter.collectEvents().forEach(([ name, handler]) => {
+      eventOrRouter.collectEvents().forEach(([name, handler]) => {
         this.events.set(name, handler);
       });
 
@@ -80,19 +88,25 @@ export class WebSocketRouter {
       this.events.set(eventOrRouter, handler);
     }
 
-    return this
+    return this;
   }
 
-  protected constructReqObject(payload: WebsocketEvent, isBinary: boolean, config: ConfigManager, logger: NamespacedLogger, user: SocketUser = anonymous): WSRequest {
-    return ({
+  protected constructReqObject(
+    payload: WebsocketEvent,
+    isBinary: boolean,
+    config: ConfigManager,
+    logger: NamespacedLogger,
+    user: SocketUser = anonymous,
+  ): WSRequest {
+    return {
       payload,
       isBinary,
       reqId: randomUUID(),
       event: payload.type,
       config: config,
       logger: logger,
-      user
-    });
+      user,
+    };
   }
 
   /**
@@ -103,9 +117,9 @@ export class WebSocketRouter {
    */
   private buildReplyType(type: string, responseEvent?: string) {
     if (!responseEvent) {
-      return `${type}:reply`
+      return `${type}:reply`;
     }
-    
+
     return responseEvent;
   }
 
@@ -115,60 +129,70 @@ export class WebSocketRouter {
    * @returns A Tuple of events and normalized labels
    */
   private collectEvents(): [string, WSHandlerFn][] {
-    const nestedEventList = Array.from(this.nestedHandlers.entries())
-      .flatMap(([groupName, router]) =>
-        router.collectEvents().map(([routeName, handler]): [string, WSHandlerFn] =>
-          [
-            
+    const nestedEventList = Array.from(this.nestedHandlers.entries()).flatMap(
+      ([groupName, router]) =>
+        router
+          .collectEvents()
+          .map(([routeName, handler]): [string, WSHandlerFn] => [
             groupName ? `${groupName}:${routeName}` : routeName,
-            handler
-          ]
-        )
-      );
+            handler,
+          ]),
+    );
 
     return [...this.events.entries(), ...nestedEventList];
   }
 
   private getEvent(name: string) {
     const allEvents = this.getEvents();
-    const handler = allEvents.get(name)
+    const handler = allEvents.get(name);
 
     if (handler) {
-      return handler
+      return handler;
     }
 
     return (): WSHandlerResult => ({
       type: 'system:error:not-found',
-      message: 'This is not a registered event: ' + name
+      message: 'This is not a registered event: ' + name,
     });
   }
 
-  private async handleMessage(ws: WebSocket, payload: RawData, isBinary: boolean, config: ConfigManager, logger: NamespacedLogger, user: SocketUser) {
+  private async handleMessage(
+    ws: WebSocket,
+    payload: RawData,
+    isBinary: boolean,
+    config: ConfigManager,
+    logger: NamespacedLogger,
+    user: SocketUser,
+  ) {
     // Ensure the event is correctly shaped
     const { success, data, error } = WebSocketEventMessageSchema.safeParse(payload.toString());
 
-    if (!success) { // If the event has the wrong shape, reject it
+    if (!success) {
+      // If the event has the wrong shape, reject it
       this.send(ws, {
         type: 'system:error:invalid-message',
         message: 'Validation failed',
-        details: treeifyError(error)
+        details: treeifyError(error),
       });
     } else {
       try {
         // Find and execute the handler function
-        const result = await this.getEvent(data.type).call(ws, this.constructReqObject(data, isBinary, config, logger, user));
-  
+        const result = await this.getEvent(data.type).call(
+          ws,
+          this.constructReqObject(data, isBinary, config, logger, user),
+        );
 
-        if (result) { // If a result is passed, reply back to the caller - no result simply skips responding
+        if (result) {
+          // If a result is passed, reply back to the caller - no result simply skips responding
           // Inside the try so an invalid reply is reported as the handler's error
           this.send(ws, { ...result, type: this.buildReplyType(data.type, result.type) });
         }
       } catch (err) {
         const parsedErr = toBaseError(err);
-  
+
         this.send(ws, {
           type: 'system:error:invocation-error',
-          message: parsedErr.message
+          message: parsedErr.message,
         });
       }
     }
@@ -176,13 +200,11 @@ export class WebSocketRouter {
 
   /**
    * Utility for sending an event to a specific web socket
-   * @param ws 
-   * @param event 
+   * @param ws
+   * @param event
    */
   private send(ws: WebSocket, event: WebsocketEvent) {
-    ws.send(
-      WebSocketEventMessageSchema.encode(event)
-    );
+    ws.send(WebSocketEventMessageSchema.encode(event));
   }
 }
 
@@ -196,22 +218,25 @@ export class WsServer extends WebSocketRouter {
     server: Server,
     readonly config: ConfigManager,
     readonly logger: NamespacedLogger,
-    private readonly authenticate?: SocketAuthenticator
+    private readonly authenticate?: SocketAuthenticator,
   ) {
     super();
 
     this.wss = new WebSocketServer({ server, path: '/ws' });
-    this.room = new WebsocketGroup(name, logger.createChildLogger(name))
+    this.room = new WebsocketGroup(name, logger.createChildLogger(name));
 
-    this.heartbeat = setInterval(() => this.room.heartbeat(), config.getNumber('heartbeat_interval', 30_000))
+    this.heartbeat = setInterval(
+      () => this.room.heartbeat(),
+      config.getNumber('heartbeat_interval', 30_000),
+    );
 
-    this.wss.on('connection', this.connect())
+    this.wss.on('connection', this.connect());
 
     // 'close' fires once the server has closed. Calling wss.close() here again would emit 'close' again, forever.
     this.wss.on('close', () => {
-      clearInterval(this.heartbeat)
-      this.logger.debug('Websocket Server Closed')
-    })
+      clearInterval(this.heartbeat);
+      this.logger.debug('Websocket Server Closed');
+    });
   }
 
   /** Stops accepting connections and drops the open ones. */
@@ -264,7 +289,7 @@ export class WsServer extends WebSocketRouter {
   private connect() {
     return (ws: WebSocket, req: IncomingMessage) => {
       this.logger.debug('New connection received');
-      
+
       try {
         const user = this.socketUser(req);
         // Messages are handled at once; the socket joins the room once its user is known.
@@ -275,6 +300,6 @@ export class WsServer extends WebSocketRouter {
 
         this.logger.error(parsedErr);
       }
-    }
+    };
   }
 }

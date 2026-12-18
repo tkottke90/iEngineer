@@ -56,7 +56,11 @@ export function StyleEditorPage() {
       actions={
         status === 'ready' && !readOnly ? (
           <>
-            <button type="button" class="ht-navkey cursor-pointer" onClick={() => (sharing.value = true)}>
+            <button
+              type="button"
+              class="ht-navkey cursor-pointer"
+              onClick={() => (sharing.value = true)}
+            >
               Share
             </button>
             <SaveBar editor={editor} save={save} />
@@ -84,10 +88,19 @@ export function StyleEditorPage() {
       {status === 'ready' && (
         <div class="flex flex-col gap-4 lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-6">
           <div class="flex flex-col gap-4 lg:min-h-0">
-            {readOnly && <SharedNote owner={meta?.owner ?? null} onCopy={() => (copying.value = true)} />}
+            {readOnly && (
+              <SharedNote owner={meta?.owner ?? null} onCopy={() => (copying.value = true)} />
+            )}
             <div class="ht-plate flex min-h-0 flex-col gap-2 lg:flex-1">
               <h2 class="ht-plate-title">Files</h2>
-              <FilesPanel editor={editor} label="Style files" placeholder="fonts.css" accept={ACCEPT} handle={handle} onOpen={() => undefined} />
+              <FilesPanel
+                editor={editor}
+                label="Style files"
+                placeholder="fonts.css"
+                accept={ACCEPT}
+                handle={handle}
+                onOpen={() => undefined}
+              />
             </div>
             <div class="ht-plate lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
               <StyleSettingsPanel editor={editor} />

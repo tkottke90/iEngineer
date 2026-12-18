@@ -20,11 +20,11 @@ Stream Control lets the user run the stream from the app instead of switching to
 
 Routes (`app.tsx`, `preact-iso`):
 
-| Path | Page |
-| --- | --- |
-| `/stream-control` | redirects to `/stream-control/overview` (`route(…, true)`, replacing the history entry) |
-| `/stream-control/overview` | Stream Overview (§3) |
-| `/stream-control/overlays` | a placeholder, `Overlays are coming next`, until project 2 |
+| Path                       | Page                                                                                    |
+| -------------------------- | --------------------------------------------------------------------------------------- |
+| `/stream-control`          | redirects to `/stream-control/overview` (`route(…, true)`, replacing the history entry) |
+| `/stream-control/overview` | Stream Overview (§3)                                                                    |
+| `/stream-control/overlays` | a placeholder, `Overlays are coming next`, until project 2                              |
 
 The editor will be `/stream-control/overlays/:slug`. The section's `NotFound` route for `/stream-control` goes; the other sections keep theirs.
 
@@ -40,12 +40,12 @@ The header's Stream entry already matches `/stream-control/…` (`isCurrent`).
 
 The camera code moves from `src/routes/race-control/` to `src/components/camera/`:
 
-| File | Holds |
-| --- | --- |
+| File                    | Holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `use-camera-control.ts` | `useCameraControl({ race, camera, active })`: the behaviour that is in `CameraDrawer` now. It returns the target client and its state line, the clients, the groups (stable), the cars, the current camera, Now showing, the selected group, the current car, `canSwitch`, `pressed`, the failure line and the stored preferences, plus `switchCar`, `pickClient` and `saveStream`. `active` is the drawer's `open`: closing stops the applied-but-unchanged check. Overview passes `true`; unmounting stops it. |
-| `camera-controls.tsx` | The pieces: `ClientPicker`, `NowShowing`, `FailureLine`, `QuickTargets`, `RecentGroups` (chips and the dropdown, the drawer's), `AllGroups` (a button per group, §3), `Cars` (search and list; `detail` adds gap and status) and `Stream`. |
-| `camera.utils.ts` | `camera-drawer.utils.ts`, renamed, unchanged. |
-| `hls-player.tsx` | Moved unchanged. |
+| `camera-controls.tsx`   | The pieces: `ClientPicker`, `NowShowing`, `FailureLine`, `QuickTargets`, `RecentGroups` (chips and the dropdown, the drawer's), `AllGroups` (a button per group, §3), `Cars` (search and list; `detail` adds gap and status) and `Stream`.                                                                                                                                                                                                                                                                       |
+| `camera.utils.ts`       | `camera-drawer.utils.ts`, renamed, unchanged.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `hls-player.tsx`        | Moved unchanged.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 Their tests move with them. `camera-drawer.tsx` keeps the drawer only: the `<dialog>`, its header and close button, Esc, focus return and the layout of the pieces (about 100 lines, from about 500). Behaviour does not change: the drawer's tests pass unchanged. Files in `race-control/` that use these (the `troubleCars` quick target among them) import from the new paths.
 
@@ -93,11 +93,11 @@ Branch `feat/stream-control-overview`, one commit per step, each green:
 
 Headless Chrome, Vite dev and the stand-in API (8 cars, 5 camera groups):
 
-| Window | Stream | Groups end at | Page scrolls |
-| --- | --- | --- | --- |
-| 1440×900 | 747×420 | y 757 | no |
-| 1024×768 | 512×288 | y 626 | no |
-| 375×812 | 299×168 | y 602 | yes (one column) |
+| Window   | Stream  | Groups end at | Page scrolls     |
+| -------- | ------- | ------------- | ---------------- |
+| 1440×900 | 747×420 | y 757         | no               |
+| 1024×768 | 512×288 | y 626         | no               |
+| 375×812  | 299×168 | y 602         | yes (one column) |
 
 - `/stream-control` opened `/stream-control/overview`.
 - A group button (`Chase`) and a car row (`#12`) sent `camera:set`; Now showing followed and flashed; the highlighted row followed the camera.

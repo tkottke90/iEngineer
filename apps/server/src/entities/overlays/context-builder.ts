@@ -14,7 +14,10 @@ import type { MetricsInput } from './metrics/types.js';
 import { buildMetricsTree } from './metrics/tree.js';
 
 /** The parts of the telemetry store the context reads. */
-export type OverlayTelemetry = Pick<TelemetryStore, 'live' | 'liveReceivedAt' | 'session' | 'sessionInfo' | 'sessionKey'>;
+export type OverlayTelemetry = Pick<
+  TelemetryStore,
+  'live' | 'liveReceivedAt' | 'session' | 'sessionInfo' | 'sessionKey'
+>;
 
 export interface OverlayInputs {
   now: number;
@@ -116,24 +119,26 @@ export function buildOverlayContext(i: OverlayInputs): OverlayContext {
     },
     standings,
     battles,
-    telemetry: carData && live
-      ? {
-          speedKph: live.speed !== null ? live.speed * 3.6 : null,
-          speedMph: live.speed !== null ? live.speed * 2.236936 : null,
-          gear: live.gear,
-          rpm: live.rpm,
-          throttlePct: live.throttle !== null ? live.throttle * 100 : null,
-          brakePct: live.brake !== null ? live.brake * 100 : null,
-        }
-      : null,
-    laps: carData && strategy
-      ? {
-          last: strategy.lapStats.last,
-          best: strategy.lapStats.best,
-          average: strategy.lapStats.average,
-          trendPerLap: strategy.lapStats.trendPerLap,
-        }
-      : null,
+    telemetry:
+      carData && live
+        ? {
+            speedKph: live.speed !== null ? live.speed * 3.6 : null,
+            speedMph: live.speed !== null ? live.speed * 2.236936 : null,
+            gear: live.gear,
+            rpm: live.rpm,
+            throttlePct: live.throttle !== null ? live.throttle * 100 : null,
+            brakePct: live.brake !== null ? live.brake * 100 : null,
+          }
+        : null,
+    laps:
+      carData && strategy
+        ? {
+            last: strategy.lapStats.last,
+            best: strategy.lapStats.best,
+            average: strategy.lapStats.average,
+            trendPerLap: strategy.lapStats.trendPerLap,
+          }
+        : null,
     fuel:
       carData && (strategy || sess)
         ? {

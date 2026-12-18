@@ -11,7 +11,11 @@ export function SaveBar({ editor, save }: { editor: FileBundle; save: SaveAction
   return (
     <span class="flex min-w-0 items-center gap-3">
       {save.problem.value && (
-        <span role="alert" class="max-w-[40ch] truncate text-xs text-danger-500" title={save.problem.value}>
+        <span
+          role="alert"
+          class="max-w-[40ch] truncate text-xs text-danger-500"
+          title={save.problem.value}
+        >
           {save.problem}
         </span>
       )}
@@ -32,7 +36,11 @@ export function SaveStatus({ editor, save }: { editor: FileBundle; save: SaveAct
   const count = editor.unsavedCount.value;
   return (
     <span class="ml-auto shrink-0 text-xs text-text-muted" aria-live="polite">
-      {save.saved.value ? 'Saved' : count > 0 ? `${count} unsaved ${count === 1 ? 'change' : 'changes'}` : ''}
+      {save.saved.value
+        ? 'Saved'
+        : count > 0
+          ? `${count} unsaved ${count === 1 ? 'change' : 'changes'}`
+          : ''}
     </span>
   );
 }
@@ -44,8 +52,8 @@ export function ConflictDialog({ save }: { save: SaveAction }) {
   return (
     <Modal title="Changed elsewhere" onClose={save.keepEditing}>
       <p class="mt-0 text-sm">
-        <strong>{conflicts.join(', ')}</strong> {conflicts.length === 1 ? 'was' : 'were'} changed elsewhere since you
-        opened {conflicts.length === 1 ? 'it' : 'them'}.
+        <strong>{conflicts.join(', ')}</strong> {conflicts.length === 1 ? 'was' : 'were'} changed
+        elsewhere since you opened {conflicts.length === 1 ? 'it' : 'them'}.
       </p>
       <div class="flex justify-end gap-2">
         <button type="button" class={KEY} autofocus onClick={save.keepEditing}>

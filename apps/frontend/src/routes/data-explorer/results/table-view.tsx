@@ -5,7 +5,15 @@ import { formatValue } from './chart.utils';
 const CELL = 'border-b border-border px-3 py-1.5';
 
 /** Ranked rows: a column per group, then the value and its sample count. */
-export function TableView({ result, source, field }: { result: ExploreRowsResult; source: ExploreSource; field: string }) {
+export function TableView({
+  result,
+  source,
+  field,
+}: {
+  result: ExploreRowsResult;
+  source: ExploreSource;
+  field: string;
+}) {
   const dimensions = result.rows[0]?.groups.map((g) => g.dimension) ?? [];
   const unit = unitFor(source, field);
   return (
@@ -39,7 +47,9 @@ export function TableView({ result, source, field }: { result: ExploreRowsResult
                   {g.label}
                 </td>
               ))}
-              <td class={`${CELL} text-right`}>{row.value === null ? '—' : formatValue(field, row.value)}</td>
+              <td class={`${CELL} text-right`}>
+                {row.value === null ? '—' : formatValue(field, row.value)}
+              </td>
               <td class={`${CELL} text-right text-text-muted`}>{row.samples}</td>
             </tr>
           ))}

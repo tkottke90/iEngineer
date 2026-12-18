@@ -8,18 +8,18 @@
 
 The pipeline port carried over thirteen minor items besides the seven main bugs. Three were fixed along the way; this spec settles the other ten: eight fixed, one closed as intended behaviour (made explicit), and one removed as unreachable.
 
-| Area | Item | Resolution |
-|---|---|---|
-| Strategy and fuel | `session_change` is never set | Unreachable: removed from the server's exclusion sets |
-| Strategy and fuel | `fuelAtLapStart` is tracked but never used | Deleted |
-| Strategy and fuel | The fuel-critical laps figure can be one too high | Intended (a shortfall rounds up); made explicit and pinned by tests |
-| Cars | Incidents may be counted twice | Team-mate incidents come from the running total `team - mine`, held for 1 s |
-| Field race state | The tire compound is stored as a numeric string | Names from the session YAML's `DriverTires`, carried in the session event; null when unknown |
-| Field race state | An incident with no session goes to a ring with an empty key | Not published without a session |
-| Persistence | The boundary queue limit is not configurable | `persistence.boundaryMax` |
-| Persistence | SQLSTATE `42P01` drops the batch | `42P01` and `42703` are retried |
-| Persistence | The first retention run is an hour after start | It runs at start, then hourly |
-| Persistence | The `session_start` upsert ignores identity corrections | Identity columns coalesce; `started_at` keeps the earliest |
+| Area              | Item                                                         | Resolution                                                                                   |
+| ----------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| Strategy and fuel | `session_change` is never set                                | Unreachable: removed from the server's exclusion sets                                        |
+| Strategy and fuel | `fuelAtLapStart` is tracked but never used                   | Deleted                                                                                      |
+| Strategy and fuel | The fuel-critical laps figure can be one too high            | Intended (a shortfall rounds up); made explicit and pinned by tests                          |
+| Cars              | Incidents may be counted twice                               | Team-mate incidents come from the running total `team - mine`, held for 1 s                  |
+| Field race state  | The tire compound is stored as a numeric string              | Names from the session YAML's `DriverTires`, carried in the session event; null when unknown |
+| Field race state  | An incident with no session goes to a ring with an empty key | Not published without a session                                                              |
+| Persistence       | The boundary queue limit is not configurable                 | `persistence.boundaryMax`                                                                    |
+| Persistence       | SQLSTATE `42P01` drops the batch                             | `42P01` and `42703` are retried                                                              |
+| Persistence       | The first retention run is an hour after start               | It runs at start, then hourly                                                                |
+| Persistence       | The `session_start` upsert ignores identity corrections      | Identity columns coalesce; `started_at` keeps the earliest                                   |
 
 Server paths are relative to `apps/server/src/`.
 
@@ -135,11 +135,11 @@ Tests (fake timers): one run at start and one an hour later; a failed first run 
 
 `utils/pg-writer.utils.ts`'s session insert overwrites `track_name`, `car_name` and `session_type` on conflict, even with `null`, and never updates the identity columns. The new conflict rule:
 
-| Column | On conflict |
-|---|---|
+| Column                                                                                  | On conflict                                                                                    |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `sub_session_id`, `session_id`, `session_num`, `track_name`, `car_name`, `session_type` | `COALESCE(EXCLUDED.x, sessions.x)`: a later known value wins, a `null` never wipes a known one |
-| `started_at` | `LEAST(sessions.started_at, EXCLUDED.started_at)`: a resumed session keeps its first start |
-| `ended_at` | `NULL`, as now |
+| `started_at`                                                                            | `LEAST(sessions.started_at, EXCLUDED.started_at)`: a resumed session keeps its first start     |
+| `ended_at`                                                                              | `NULL`, as now                                                                                 |
 
 Tests: the statement's conflict clause, with a stubbed client; and in `test/integration/persistence.test.ts` (gated on a `_test` database), a second `session_start` fills a missing `session_id`, keeps `started_at`, and does not wipe `track_name`.
 

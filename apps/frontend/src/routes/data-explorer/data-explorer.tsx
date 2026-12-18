@@ -65,7 +65,9 @@ export function DataExplorer() {
   const grouped = useComputed(() => refusal.value !== null);
   const saving = useSignal(false);
   const savedQuery = useSignal<string | null>(null);
-  const saved = useComputed(() => savedQuery.value !== null && savedQuery.value === encodeQuery(model.query.value));
+  const saved = useComputed(
+    () => savedQuery.value !== null && savedQuery.value === encodeQuery(model.query.value),
+  );
   const dialog = useSignal(false);
 
   useEffect(() => {
@@ -88,7 +90,8 @@ export function DataExplorer() {
     if (!ready) return;
     if (urlQuery) void model.run(decodeQuery(urlQuery) ?? DEFAULT_QUERY);
     else if (metricId === null) void model.run(DEFAULT_QUERY);
-    else if (editingId === metricId) void model.run(definitionToQuery(model.editing.peek()!.definition));
+    else if (editingId === metricId)
+      void model.run(definitionToQuery(model.editing.peek()!.definition));
   }, [urlQuery, ready, metricId, editingId, model]);
 
   useEffect(() => {
@@ -96,12 +99,20 @@ export function DataExplorer() {
   }, [urlView, model]);
 
   // The draft's one session (or the newest), for picking its cars by number.
-  const carsSession = model.query.value.sessions.length > 1 ? null : (model.query.value.sessions[0] ?? sessions?.[0]?.sessionKey ?? null);
+  const carsSession =
+    model.query.value.sessions.length > 1
+      ? null
+      : (model.query.value.sessions[0] ?? sessions?.[0]?.sessionKey ?? null);
   useEffect(() => {
     if (carsSession) void model.loadCars(carsSession);
   }, [carsSession, model]);
 
-  const href = (q: string, view: ExploreView | null, metric: number | null = metricId, flagsMode: FlagsMode = flags) => {
+  const href = (
+    q: string,
+    view: ExploreView | null,
+    metric: number | null = metricId,
+    flagsMode: FlagsMode = flags,
+  ) => {
     const params = [`q=${encodeURIComponent(q)}`];
     if (view) params.push(`view=${view}`);
     if (metric !== null) params.push(`metric=${metric}`);
@@ -122,7 +133,8 @@ export function DataExplorer() {
   };
 
   // How flagged laps are drawn is the page's, not the query's: viewers who choose differently share one result.
-  const chooseFlags = (mode: FlagsMode) => route(href(urlQuery ?? encodeQuery(model.query.value), urlView, metricId, mode), true);
+  const chooseFlags = (mode: FlagsMode) =>
+    route(href(urlQuery ?? encodeQuery(model.query.value), urlView, metricId, mode), true);
 
   const update = async () => {
     saving.value = true;
@@ -142,7 +154,10 @@ export function DataExplorer() {
         onChange={(e) => {
           const example = EXAMPLES.find((x) => x.name === e.currentTarget.value);
           e.currentTarget.value = '';
-          if (example) route(href(encodeQuery(exampleQuery(example, model.query.value.sessions, catalogue)), null));
+          if (example)
+            route(
+              href(encodeQuery(exampleQuery(example, model.query.value.sessions, catalogue)), null),
+            );
         }}
       >
         <option value="">Examples…</option>
@@ -189,15 +204,33 @@ export function DataExplorer() {
       )}
       {editing ? (
         <>
-          <button type="button" class={KEY} disabled={!ready || grouped.value || saving.value} title={saveTitle} onClick={update}>
+          <button
+            type="button"
+            class={KEY}
+            disabled={!ready || grouped.value || saving.value}
+            title={saveTitle}
+            onClick={update}
+          >
             {saving.value ? 'Saving…' : 'Update metric'}
           </button>
-          <button type="button" class={KEY} disabled={!ready || grouped.value} title={saveTitle} onClick={() => (dialog.value = true)}>
+          <button
+            type="button"
+            class={KEY}
+            disabled={!ready || grouped.value}
+            title={saveTitle}
+            onClick={() => (dialog.value = true)}
+          >
             Save as new
           </button>
         </>
       ) : (
-        <button type="button" class={KEY} disabled={!ready || grouped.value} title={saveTitle} onClick={() => (dialog.value = true)}>
+        <button
+          type="button"
+          class={KEY}
+          disabled={!ready || grouped.value}
+          title={saveTitle}
+          onClick={() => (dialog.value = true)}
+        >
           Save as metric
         </button>
       )}
@@ -261,8 +294,14 @@ function Body({
   const sessions = model.sessions.value;
   const catalogue = model.catalogue.value;
 
-  if (loadError) return <p role="alert" class="text-sm text-danger-500">{loadError}</p>;
-  if (sessions === null || catalogue === null) return <p class="text-sm text-text-muted">Loading…</p>;
+  if (loadError)
+    return (
+      <p role="alert" class="text-sm text-danger-500">
+        {loadError}
+      </p>
+    );
+  if (sessions === null || catalogue === null)
+    return <p class="text-sm text-text-muted">Loading…</p>;
   if (sessions.length === 0) {
     return (
       <p class="text-sm text-text-muted">

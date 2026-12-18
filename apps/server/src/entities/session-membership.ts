@@ -191,7 +191,9 @@ export class SessionMembership {
     for (const session of this.deps.liveSessions()) {
       const occupants = this.#occupants.get(session.key);
       const carOf = (id: string | null) =>
-        id === null || !occupants ? undefined : [...occupants].find(([, driver]) => driver === id)?.[0];
+        id === null || !occupants
+          ? undefined
+          : [...occupants].find(([, driver]) => driver === id)?.[0];
 
       const gained = carOf(after);
       if (gained !== undefined) {
@@ -258,7 +260,11 @@ export class SessionMembership {
     source: UserSessionRecord['source'],
   ): Promise<void> {
     try {
-      const added = await this.deps.redis.hsetnx(this.keyOf(sessionKey), String(userId), String(car ?? NO_CAR));
+      const added = await this.deps.redis.hsetnx(
+        this.keyOf(sessionKey),
+        String(userId),
+        String(car ?? NO_CAR),
+      );
       // A new member's open sockets move to their view at once (Docs/Specs/live-views.md §1).
       if (added === 1) await this.publishChanged(sessionKey, userId);
     } catch (err) {

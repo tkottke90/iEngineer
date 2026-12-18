@@ -13,13 +13,18 @@ const GRACE_MS = 5_000;
 
 /** A socket that records what it was sent and can be closed. */
 function socket() {
-  const ws = Object.assign(new EventEmitter(), { readyState: WebSocket.OPEN as number, send: stub() });
+  const ws = Object.assign(new EventEmitter(), {
+    readyState: WebSocket.OPEN as number,
+    send: stub(),
+  });
   return ws as typeof ws & WebSocket;
 }
 
 /** The messages a socket was sent, decoded. */
 const sent = (ws: { send: SinonStub }) =>
-  ws.send.args.map(([raw]) => JSON.parse(raw as string) as { type: string; details?: Record<string, unknown> });
+  ws.send.args.map(
+    ([raw]) => JSON.parse(raw as string) as { type: string; details?: Record<string, unknown> },
+  );
 
 /** The one live session these tests run, and its player car. */
 interface Live {
@@ -78,7 +83,10 @@ describe('LiveViewers', () => {
     it(`should put a member in their car's room ${TestTypes.ORCHESTRATION}`, async () => {
       const ws = socket();
 
-      expect(await viewers.join(JANE, ws, 'dashboard')).to.deep.equal({ sessionKey: KEY, carIdx: 3 });
+      expect(await viewers.join(JANE, ws, 'dashboard')).to.deep.equal({
+        sessionKey: KEY,
+        carIdx: 3,
+      });
       assert.calledOnceWithExactly(subscribe, 'dashboard:77:0:3', ws);
     });
 
@@ -121,13 +129,19 @@ describe('LiveViewers', () => {
     it(`should give an admin their own car in their live session ${TestTypes.ORCHESTRATION}`, async () => {
       liveCarOf.resolves(5);
 
-      expect(await viewers.join(ADMIN, socket(), 'dashboard')).to.deep.equal({ sessionKey: KEY, carIdx: 5 });
+      expect(await viewers.join(ADMIN, socket(), 'dashboard')).to.deep.equal({
+        sessionKey: KEY,
+        carIdx: 5,
+      });
     });
 
     it(`should give an admin whose car is unknown the player car ${TestTypes.ORCHESTRATION}`, async () => {
       liveCarOf.resolves(-1);
 
-      expect(await viewers.join(ADMIN, socket(), 'dashboard')).to.deep.equal({ sessionKey: KEY, carIdx: 3 });
+      expect(await viewers.join(ADMIN, socket(), 'dashboard')).to.deep.equal({
+        sessionKey: KEY,
+        carIdx: 3,
+      });
     });
 
     it(`should park an admin who is not bound to a live session ${TestTypes.ORCHESTRATION}`, async () => {
@@ -275,7 +289,11 @@ describe('LiveViewers', () => {
 
       await viewers.reconcile(JANE.id);
 
-      expect(sent(ws).map((m) => m.type)).to.deep.equal(['live:scope', 'dashboard:reset', 'events:reset']);
+      expect(sent(ws).map((m) => m.type)).to.deep.equal([
+        'live:scope',
+        'dashboard:reset',
+        'events:reset',
+      ]);
     });
 
     it(`should park a socket whose user left the session ${TestTypes.ORCHESTRATION}`, async () => {
@@ -290,7 +308,11 @@ describe('LiveViewers', () => {
       assert.calledOnceWithExactly(unsubscribe, 'race:77:0:3', ws);
       expect(sent(ws)).to.deep.equal([
         { type: 'live:scope', details: { scope: null } },
-        { type: 'system:error:not_bound', message: 'No live session for you', details: { channel: 'race' } },
+        {
+          type: 'system:error:not_bound',
+          message: 'No live session for you',
+          details: { channel: 'race' },
+        },
       ]);
     });
 
@@ -502,11 +524,15 @@ describe('LiveViewers', () => {
 
       ws.send.resetHistory();
 
-      expect(await viewers.select(ADMIN, ws, 40)).to.include({ type: 'system:error:invalid-message' });
+      expect(await viewers.select(ADMIN, ws, 40)).to.include({
+        type: 'system:error:invalid-message',
+      });
     });
 
     it(`should refuse a socket on no live feed ${TestTypes.ORCHESTRATION}`, async () => {
-      expect(await viewers.select(ADMIN, socket(), 5)).to.include({ type: 'system:error:invalid-message' });
+      expect(await viewers.select(ADMIN, socket(), 5)).to.include({
+        type: 'system:error:invalid-message',
+      });
     });
 
     it(`should drop the pick when the session changes ${TestTypes.ORCHESTRATION}`, async () => {
@@ -561,7 +587,10 @@ describe('LiveViewers', () => {
 
       ws.send.resetHistory();
 
-      await deliver('hub:session-members:changed', JSON.stringify({ sessionKey: KEY, userId: JANE.id }));
+      await deliver(
+        'hub:session-members:changed',
+        JSON.stringify({ sessionKey: KEY, userId: JANE.id }),
+      );
 
       expect(viewers.viewOf(ws)).to.deep.equal({ sessionKey: KEY, carIdx: 5 });
     });

@@ -8,7 +8,7 @@ export function setupRedis(app: Application) {
 
   app.redis = new RedisService(
     { url: process.env.REDIS_URL ?? config.url, maxRetryDelayMs: config.maxRetryDelayMs },
-    app.logger.createChildLogger('redis')
+    app.logger.createChildLogger('redis'),
   );
 
   return app.redis;

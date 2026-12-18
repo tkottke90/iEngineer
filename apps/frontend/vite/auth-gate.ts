@@ -73,9 +73,12 @@ export function authGate(apiTarget: string): Plugin {
         }
         if (check.signedIn === null && !warned) {
           warned = true;
-          server.config.logger.warn(`[auth-gate] ${apiTarget}${ME_PATH} gave no answer; serving pages ungated`, {
-            timestamp: true,
-          });
+          server.config.logger.warn(
+            `[auth-gate] ${apiTarget}${ME_PATH} gave no answer; serving pages ungated`,
+            {
+              timestamp: true,
+            },
+          );
         }
         next();
       });

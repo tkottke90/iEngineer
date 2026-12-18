@@ -2,7 +2,11 @@ import { isConnectionEvent, isSessionEvent } from '@iracing-engineer/types';
 import { ClientFrames } from '../../src/entities/telemetry-store.js';
 import type { SessionContext } from '../../src/entities/session-context.js';
 import { LEGACY_CLIENT } from '../../src/entities/session-router.js';
-import { parseRawFrame, toLiveFrame, toSessionFrame } from '../../src/utils/telemetry-decode.utils.js';
+import {
+  parseRawFrame,
+  toLiveFrame,
+  toSessionFrame,
+} from '../../src/utils/telemetry-decode.utils.js';
 
 /** Wire handlers feeding one context, as the stream consumer calls the router's. */
 export interface SessionFeed {

@@ -11,7 +11,8 @@ import { LEGACY_CLIENT, QUARANTINE_AFTER, SessionRouter } from './session-router
 // Payloads as they reach the handlers: telemetry already rebuilt by `parseEntries` (SDK names, `_client`), events
 // as the publisher's JSON (`client_id`). Shapes follow packages/types/src/redis-events.ts.
 const livePayload = (client?: string) => JSON.stringify({ _ts: 1, _client: client, Speed: 61.2 });
-const sessionPayload = (client?: string) => JSON.stringify({ _ts: 1, _client: client, FuelLevel: 42.5 });
+const sessionPayload = (client?: string) =>
+  JSON.stringify({ _ts: 1, _client: client, FuelLevel: 42.5 });
 const sessionEvent = (client = 'rig-1', over: Partial<SessionEvent> = {}): SessionEvent => ({
   active: true,
   ts: 1_000,
@@ -308,7 +309,12 @@ describe('SessionRouter', () => {
 
       await router.live(livePayload('rig-2'));
 
-      assert.calledOnceWithExactly(ctx('601').live, 'rig-2', registry.clients.get('rig-2')!.live, NOW);
+      assert.calledOnceWithExactly(
+        ctx('601').live,
+        'rig-2',
+        registry.clients.get('rig-2')!.live,
+        NOW,
+      );
     });
 
     it(`should ignore a payload that is not JSON ${TestTypes.ORCHESTRATION}`, async () => {
@@ -322,7 +328,12 @@ describe('SessionRouter', () => {
     it(`should hand a client's session frame to its session ${TestTypes.ORCHESTRATION}`, async () => {
       await router.session(sessionPayload('rig-1'));
 
-      assert.calledOnceWithExactly(ctx('601').session, 'rig-1', registry.clients.get('rig-1')!.session, NOW);
+      assert.calledOnceWithExactly(
+        ctx('601').session,
+        'rig-1',
+        registry.clients.get('rig-1')!.session,
+        NOW,
+      );
     });
 
     it(`should record an inactive event as no session info ${TestTypes.ORCHESTRATION}`, async () => {

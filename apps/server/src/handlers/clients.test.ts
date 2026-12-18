@@ -26,7 +26,14 @@ describe('clients router', () => {
 
   /** Config with `redis.clientUrl` set to `clientUrl`, or unset. */
   const configWith = (clientUrl?: string) => ({
-    getSection: () => RedisConfigSchema.parse({ url: 'redis://redis:6379', maxRetryDelayMs: 1, consumerName: 'c', keyPrefix: 'hub', clientUrl }),
+    getSection: () =>
+      RedisConfigSchema.parse({
+        url: 'redis://redis:6379',
+        maxRetryDelayMs: 1,
+        consumerName: 'c',
+        keyPrefix: 'hub',
+        clientUrl,
+      }),
   });
 
   beforeEach(() => {
@@ -87,7 +94,9 @@ describe('clients router', () => {
       const result = await callRouter(router(), app, 'PUT', `/${CLIENT}`);
 
       expect(result.status).to.equal(503);
-      expect((result.body as { message: string }).message).to.equal('Redis credentials could not be issued');
+      expect((result.body as { message: string }).message).to.equal(
+        'Redis credentials could not be issued',
+      );
     });
 
     it(`should refuse a replay's id with 400 ${TestTypes.ORCHESTRATION}`, async () => {

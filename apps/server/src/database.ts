@@ -14,7 +14,7 @@ export function setupDatabase(app: Application) {
   const db = postgres({ contract, url: connectionUrl(config) });
   app.database = db;
 
-  app.logger.info('Database Connected')
+  app.logger.info('Database Connected');
 
   return db;
 }

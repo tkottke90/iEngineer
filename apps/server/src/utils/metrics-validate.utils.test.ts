@@ -212,22 +212,33 @@ describe('validateDefinition extensions', () => {
   it(`accepts first and last on laps, stints and pit stops ${TestTypes.UNIT}`, () => {
     expect(ok({ ...base, aggregation: 'first' })).to.equal(true);
     expect(ok({ ...base, source: 'stints', field: 'laps', aggregation: 'last' })).to.equal(true);
-    expect(ok({ ...base, source: 'pit_stops', field: 'duration_s', aggregation: 'last' })).to.equal(true);
-  });
-
-  it(`rejects first and last on a sample source ${TestTypes.UNIT}`, () => {
-    expect(errorsOf({ ...base, source: 'car_samples', field: 'position', aggregation: 'first' })).to.have.property(
-      'aggregation',
+    expect(ok({ ...base, source: 'pit_stops', field: 'duration_s', aggregation: 'last' })).to.equal(
+      true,
     );
   });
 
+  it(`rejects first and last on a sample source ${TestTypes.UNIT}`, () => {
+    expect(
+      errorsOf({ ...base, source: 'car_samples', field: 'position', aggregation: 'first' }),
+    ).to.have.property('aggregation');
+  });
+
   it(`accepts a running total on a series ${TestTypes.UNIT}`, () => {
-    const r = validateDefinition({ ...base, aggregation: 'sum', shape: 'series', groupBy: 'lap', cumulative: true });
+    const r = validateDefinition({
+      ...base,
+      aggregation: 'sum',
+      shape: 'series',
+      groupBy: 'lap',
+      cumulative: true,
+    });
     expect(r.ok && r.def.cumulative).to.equal(true);
   });
 
   it(`rejects a running total on a value ${TestTypes.UNIT}`, () => {
-    expect(errorsOf({ ...base, cumulative: true })).to.have.property('cumulative', 'only valid with the series shape');
+    expect(errorsOf({ ...base, cumulative: true })).to.have.property(
+      'cumulative',
+      'only valid with the series shape',
+    );
   });
 
   it(`rejects a running total with rolling ${TestTypes.UNIT}`, () => {
@@ -237,21 +248,36 @@ describe('validateDefinition extensions', () => {
   });
 
   it(`accepts a series by lap on pit stops and samples ${TestTypes.UNIT}`, () => {
-    expect(ok({ ...base, source: 'pit_stops', field: 'duration_s', shape: 'series', groupBy: 'lap' })).to.equal(true);
-    expect(ok({ ...base, source: 'car_samples', field: 'position', shape: 'series', groupBy: 'lap' })).to.equal(true);
-    expect(ok({ ...base, source: 'telemetry_samples', field: 'speed', shape: 'series', groupBy: 'lap' })).to.equal(true);
+    expect(
+      ok({ ...base, source: 'pit_stops', field: 'duration_s', shape: 'series', groupBy: 'lap' }),
+    ).to.equal(true);
+    expect(
+      ok({ ...base, source: 'car_samples', field: 'position', shape: 'series', groupBy: 'lap' }),
+    ).to.equal(true);
+    expect(
+      ok({ ...base, source: 'telemetry_samples', field: 'speed', shape: 'series', groupBy: 'lap' }),
+    ).to.equal(true);
   });
 
   it(`rejects a series by stint on a sample source ${TestTypes.UNIT}`, () => {
-    expect(errorsOf({ ...base, source: 'car_samples', field: 'position', shape: 'series', groupBy: 'stint' })).to.have.property(
-      'groupBy',
-    );
+    expect(
+      errorsOf({
+        ...base,
+        source: 'car_samples',
+        field: 'position',
+        shape: 'series',
+        groupBy: 'stint',
+      }),
+    ).to.have.property('groupBy');
   });
 });
 
 describe('validateSlug', () => {
   it(`should keep a valid slug ${TestTypes.UNIT}`, () => {
-    expect(validateSlug('fuel_lap', 'Fuel per lap')).to.deep.equal({ slug: 'fuel_lap', errors: {} });
+    expect(validateSlug('fuel_lap', 'Fuel per lap')).to.deep.equal({
+      slug: 'fuel_lap',
+      errors: {},
+    });
   });
 
   it(`should derive the slug from the name when none is given ${TestTypes.UNIT}`, () => {
@@ -265,7 +291,9 @@ describe('validateSlug', () => {
   });
 
   it(`should reject a built-in's slug ${TestTypes.UNIT}`, () => {
-    expect(validateSlug('avg_lap', 'x').errors).to.deep.equal({ slug: "is a built-in metric's slug" });
+    expect(validateSlug('avg_lap', 'x').errors).to.deep.equal({
+      slug: "is a built-in metric's slug",
+    });
   });
 });
 
@@ -282,6 +310,8 @@ describe('validateTargetFree', () => {
   });
 
   it(`should reject a driver filter, which an alias supplies ${TestTypes.UNIT}`, () => {
-    expect(validateTargetFree(def({ driverId: 'a' }))).to.have.property('definition.filter.driverId');
+    expect(validateTargetFree(def({ driverId: 'a' }))).to.have.property(
+      'definition.filter.driverId',
+    );
   });
 });

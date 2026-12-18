@@ -22,7 +22,8 @@ describe('setupRaceEventsFeed', () => {
   let onPublish: SinonStub;
 
   /** The listener the feed registered with the publisher. */
-  const published = (event: RaceEvent) => (onPublish.firstCall.args[0] as (e: RaceEvent) => void)(event);
+  const published = (event: RaceEvent) =>
+    (onPublish.firstCall.args[0] as (e: RaceEvent) => void)(event);
 
   beforeEach(() => {
     fixture = createDashboardApp();
@@ -54,8 +55,14 @@ describe('setupRaceEventsFeed', () => {
 
     published(EVENT);
 
-    assert.calledWithExactly(fixture.channels.publish, 'events:77:0:3', { type: 'events:new', details: EVENT });
-    assert.calledWithExactly(fixture.channels.publish, 'events:77:0:5', { type: 'events:new', details: EVENT });
+    assert.calledWithExactly(fixture.channels.publish, 'events:77:0:3', {
+      type: 'events:new',
+      details: EVENT,
+    });
+    assert.calledWithExactly(fixture.channels.publish, 'events:77:0:5', {
+      type: 'events:new',
+      details: EVENT,
+    });
   });
 
   it(`should push a hero event only to the player car's view ${TestTypes.ORCHESTRATION}`, () => {
@@ -77,7 +84,10 @@ describe('setupRaceEventsFeed', () => {
 
     published(rivalHero);
 
-    assert.calledOnceWithExactly(fixture.channels.publish, 'events:77:0:5', { type: 'events:new', details: rivalHero });
+    assert.calledOnceWithExactly(fixture.channels.publish, 'events:77:0:5', {
+      type: 'events:new',
+      details: rivalHero,
+    });
   });
 
   it(`should push nothing to views of another session ${TestTypes.ORCHESTRATION}`, () => {

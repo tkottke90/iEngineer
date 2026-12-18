@@ -10,7 +10,7 @@ export function setupMetrics(app: Application) {
   app.metrics = new MetricsService(
     connectionUrl(database),
     app.logger.createChildLogger('metrics'),
-    app.config.getSection('metrics', MetricsConfigSchema)
+    app.config.getSection('metrics', MetricsConfigSchema),
   );
 
   return app.metrics;

@@ -61,7 +61,10 @@ export function IracingAccount({
               {unlinkLabel}
             </button>
           ) : (
-            <a href="/preferences/general" class="shrink-0 text-xs text-text-muted underline hover:text-text">
+            <a
+              href="/preferences/general"
+              class="shrink-0 text-xs text-text-muted underline hover:text-text"
+            >
               Manage in Preferences
             </a>
           )}

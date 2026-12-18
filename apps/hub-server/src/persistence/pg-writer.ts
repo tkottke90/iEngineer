@@ -209,7 +209,15 @@ export function createPgWriter(pool: Pool) {
       if (occupancy.length) {
         const { text, values } = multiInsert(
           'car_occupancy',
-          ['session_key', 'car_idx', 'driver_id', 'driver_name', 'started_at', 'ended_at', 'mid_stint'],
+          [
+            'session_key',
+            'car_idx',
+            'driver_id',
+            'driver_name',
+            'started_at',
+            'ended_at',
+            'mid_stint',
+          ],
           lastPerKey(occupancy, (o) => `${o.sessionKey}|${o.carIdx}|${o.startedAt}`).map((o) => [
             o.sessionKey,
             o.carIdx,
@@ -351,9 +359,10 @@ export function multiInsert(
 export async function applyRetention(pool: Pool, days: number): Promise<number> {
   let deleted = 0;
   for (const table of ['telemetry_samples', 'car_samples']) {
-    const res = await pool.query(`DELETE FROM ${table} WHERE ts < now() - make_interval(days => $1)`, [
-      days,
-    ]);
+    const res = await pool.query(
+      `DELETE FROM ${table} WHERE ts < now() - make_interval(days => $1)`,
+      [days],
+    );
     deleted += res.rowCount ?? 0;
   }
   return deleted;

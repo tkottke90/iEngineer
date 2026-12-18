@@ -8,7 +8,12 @@ import { OverlayError, kindOf } from '../entities/overlays/files.js';
 import { OverlayRenderer } from '../entities/overlays/render.js';
 import { PreviewStore } from '../entities/overlays/previews.js';
 import type { ExposedMetric } from '../entities/overlays/metrics/types.js';
-import type { OverlayBundle, OverlayFile, OverlayRecord, StyleBundle } from '../entities/overlays/store.js';
+import type {
+  OverlayBundle,
+  OverlayFile,
+  OverlayRecord,
+  StyleBundle,
+} from '../entities/overlays/store.js';
 import { MAX_UPLOAD_BYTES } from './overlay-upload.js';
 import { createOverlayEditorRouter, createStyleEditorRouter } from './overlay-editor.js';
 import { ApiConfig } from '../types/config.js';
@@ -40,7 +45,14 @@ const META: OverlayRecord = {
   createdAt: 0,
   updatedAt: 0,
 };
-const STYLE_META = { id: 9, slug: 'team', path: TEAM_PATH, name: 'Team', createdAt: 0, updatedAt: 0 };
+const STYLE_META = {
+  id: 9,
+  slug: 'team',
+  path: TEAM_PATH,
+  name: 'Team',
+  createdAt: 0,
+  updatedAt: 0,
+};
 
 const ANA = { id: 3, displayName: 'Ana', publicId: O };
 const BEN = { id: 4, displayName: 'Ben', publicId: 'b000000000000004' };
@@ -71,7 +83,8 @@ type StoreStub = Record<string, SinonStub>;
 
 /** A config whose `api` section is the default plus `api`. */
 const configWith = (api: Record<string, unknown>) => ({
-  getSection: (_name: string, schema: typeof ApiConfig) => schema.parse({ port: 3000, host: '0.0.0.0', ...api }),
+  getSection: (_name: string, schema: typeof ApiConfig) =>
+    schema.parse({ port: 3000, host: '0.0.0.0', ...api }),
 });
 
 function storeStub(): StoreStub {
@@ -163,9 +176,15 @@ describe('overlay editor routers', () => {
   });
 
   const overlays = (requireUser: RequestHandler = AS_ANA) =>
-    createOverlayEditorRouter({ requireUser, upload: upload as unknown as RequestHandler }) as unknown as RequestHandler;
+    createOverlayEditorRouter({
+      requireUser,
+      upload: upload as unknown as RequestHandler,
+    }) as unknown as RequestHandler;
   const styles = (requireUser: RequestHandler = AS_ANA) =>
-    createStyleEditorRouter({ requireUser, upload: upload as unknown as RequestHandler }) as unknown as RequestHandler;
+    createStyleEditorRouter({
+      requireUser,
+      upload: upload as unknown as RequestHandler,
+    }) as unknown as RequestHandler;
 
   describe('guards', () => {
     it(`should answer 401 and touch no store when requireUser refuses ${TestTypes.ORCHESTRATION}`, async () => {
@@ -182,18 +201,25 @@ describe('overlay editor routers', () => {
     });
 
     it(`should answer 503 while the store is loading ${TestTypes.ORCHESTRATION}`, async () => {
-      requireStore.throws(new OverlayError('unavailable', 'Overlay storage is not available (is PostgreSQL up?)'));
+      requireStore.throws(
+        new OverlayError('unavailable', 'Overlay storage is not available (is PostgreSQL up?)'),
+      );
 
       const result = await callRouter(overlays(), app, 'GET', '/');
 
       expect(result).to.deep.equal({
         status: 503,
-        body: { message: 'Overlay storage is not available (is PostgreSQL up?)', details: { code: 'unavailable' } },
+        body: {
+          message: 'Overlay storage is not available (is PostgreSQL up?)',
+          details: { code: 'unavailable' },
+        },
       });
     });
 
     it(`should answer 400 for a body of the wrong type before the store ${TestTypes.ORCHESTRATION}`, async () => {
-      const result = await callRouter(overlays(), app, 'PATCH', `/${TAG_PATH}`, { body: { pollMs: 'fast' } });
+      const result = await callRouter(overlays(), app, 'PATCH', `/${TAG_PATH}`, {
+        body: { pollMs: 'fast' },
+      });
 
       expect(result.status).to.equal(400);
       expect(result.body).to.deep.include({ details: { code: 'invalid' } });
@@ -226,23 +252,39 @@ describe('overlay editor routers', () => {
       const result = await callRouter(overlays(), app, 'GET', '/');
 
       expect(result.status).to.equal(200);
-      expect((result.body as { overlays: Array<{ path: string }> }).overlays.map((o) => o.path)).to.deep.equal([TAG_PATH]);
+      expect(
+        (result.body as { overlays: Array<{ path: string }> }).overlays.map((o) => o.path),
+      ).to.deep.equal([TAG_PATH]);
     });
 
     it(`should create an overlay with null sizes by default ${TestTypes.ORCHESTRATION}`, async () => {
-      const result = await callRouter(overlays(), app, 'POST', '/', { body: { slug: 'tag', name: 'Tag', extra: 1 } });
+      const result = await callRouter(overlays(), app, 'POST', '/', {
+        body: { slug: 'tag', name: 'Tag', extra: 1 },
+      });
 
       expect(result).to.deep.equal({ status: 201, body: { ...META, ...OWNER_VIEW } });
-      assert.calledOnceWithExactly(store.create, { slug: 'tag', name: 'Tag', width: null, height: null, owner: ANA });
+      assert.calledOnceWithExactly(store.create, {
+        slug: 'tag',
+        name: 'Tag',
+        width: null,
+        height: null,
+        owner: ANA,
+      });
     });
 
     it(`should answer an overlay's editor data ${TestTypes.ORCHESTRATION}`, async () => {
       const result = await callRouter(overlays(), app, 'GET', `/${TAG_PATH}`);
-      const body = result.body as { meta: unknown; files: Array<{ path: string }>; styles: unknown };
+      const body = result.body as {
+        meta: unknown;
+        files: Array<{ path: string }>;
+        styles: unknown;
+      };
 
       expect(body.meta).to.deep.equal({ ...META, ...OWNER_VIEW });
       expect(body.files.map((f) => f.path)).to.deep.equal(['index.njk', 'style.css']);
-      expect(body.styles).to.deep.equal([{ path: TEAM_PATH, name: 'Team', owner: ANA, access: 'owner' }]);
+      expect(body.styles).to.deep.equal([
+        { path: TEAM_PATH, name: 'Team', owner: ANA, access: 'owner' },
+      ]);
     });
 
     it(`should answer 404 for an unknown overlay ${TestTypes.ORCHESTRATION}`, async () => {
@@ -283,19 +325,38 @@ describe('overlay editor routers', () => {
     it(`should list an overlay's files ${TestTypes.ORCHESTRATION}`, async () => {
       const result = await callRouter(overlays(), app, 'GET', `/${TAG_PATH}/files`);
 
-      expect((result.body as Array<{ path: string }>).map((f) => f.path)).to.deep.equal(['index.njk', 'style.css']);
+      expect((result.body as Array<{ path: string }>).map((f) => f.path)).to.deep.equal([
+        'index.njk',
+        'style.css',
+      ]);
     });
 
     it(`should save a file with the etag the editor saw ${TestTypes.ORCHESTRATION}`, async () => {
-      await callRouter(overlays(), app, 'PUT', `/${TAG_PATH}/files/style.css`, { body: { content: 'b{}', expectedEtag: 'e1' } });
+      await callRouter(overlays(), app, 'PUT', `/${TAG_PATH}/files/style.css`, {
+        body: { content: 'b{}', expectedEtag: 'e1' },
+      });
 
-      assert.calledOnceWithExactly(store.saveFile, TAG_PATH, 'style.css', match((b: Buffer) => b.toString() === 'b{}'), 'e1');
+      assert.calledOnceWithExactly(
+        store.saveFile,
+        TAG_PATH,
+        'style.css',
+        match((b: Buffer) => b.toString() === 'b{}'),
+        'e1',
+      );
     });
 
     it(`should save a new file with a null etag ${TestTypes.ORCHESTRATION}`, async () => {
-      await callRouter(overlays(), app, 'PUT', `/${TAG_PATH}/files/a.css`, { body: { content: '', expectedEtag: null } });
+      await callRouter(overlays(), app, 'PUT', `/${TAG_PATH}/files/a.css`, {
+        body: { content: '', expectedEtag: null },
+      });
 
-      assert.calledOnceWithExactly(store.saveFile, TAG_PATH, 'a.css', match.instanceOf(Buffer), null);
+      assert.calledOnceWithExactly(
+        store.saveFile,
+        TAG_PATH,
+        'a.css',
+        match.instanceOf(Buffer),
+        null,
+      );
     });
 
     it(`should skip the etag guard when forced ${TestTypes.ORCHESTRATION}`, async () => {
@@ -303,7 +364,13 @@ describe('overlay editor routers', () => {
         body: { content: 'b{}', expectedEtag: 'e1', force: true },
       });
 
-      assert.calledOnceWithExactly(store.saveFile, TAG_PATH, 'style.css', match.instanceOf(Buffer), undefined);
+      assert.calledOnceWithExactly(
+        store.saveFile,
+        TAG_PATH,
+        'style.css',
+        match.instanceOf(Buffer),
+        undefined,
+      );
     });
 
     it(`should answer the saved file ${TestTypes.ORCHESTRATION}`, async () => {
@@ -323,7 +390,9 @@ describe('overlay editor routers', () => {
     });
 
     it(`should rename a file ${TestTypes.ORCHESTRATION}`, async () => {
-      await callRouter(overlays(), app, 'PATCH', `/${TAG_PATH}/files/style.css`, { body: { to: 'css/main.css' } });
+      await callRouter(overlays(), app, 'PATCH', `/${TAG_PATH}/files/style.css`, {
+        body: { to: 'css/main.css' },
+      });
 
       assert.calledOnceWithExactly(store.renameFile, TAG_PATH, 'style.css', 'css/main.css');
     });
@@ -340,11 +409,15 @@ describe('overlay editor routers', () => {
     it(`should list styles ${TestTypes.ORCHESTRATION}`, async () => {
       const result = await callRouter(styles(), app, 'GET', '/');
 
-      expect((result.body as { styles: Array<{ path: string }> }).styles.map((s) => s.path)).to.deep.equal([TEAM_PATH]);
+      expect(
+        (result.body as { styles: Array<{ path: string }> }).styles.map((s) => s.path),
+      ).to.deep.equal([TEAM_PATH]);
     });
 
     it(`should create a style with 201 ${TestTypes.ORCHESTRATION}`, async () => {
-      const result = await callRouter(styles(), app, 'POST', '/', { body: { slug: 'team', name: 'Team' } });
+      const result = await callRouter(styles(), app, 'POST', '/', {
+        body: { slug: 'team', name: 'Team' },
+      });
 
       expect(result).to.deep.equal({ status: 201, body: { ...STYLE_META, ...OWNER_VIEW } });
       assert.calledOnceWithExactly(store.createStyle, { slug: 'team', name: 'Team', owner: ANA });
@@ -352,7 +425,11 @@ describe('overlay editor routers', () => {
 
     it(`should answer a style's editor data ${TestTypes.ORCHESTRATION}`, async () => {
       const result = await callRouter(styles(), app, 'GET', `/${TEAM_PATH}`);
-      const body = result.body as { meta: unknown; files: Array<{ path: string }>; overlays: Array<{ path: string }> };
+      const body = result.body as {
+        meta: unknown;
+        files: Array<{ path: string }>;
+        overlays: Array<{ path: string }>;
+      };
 
       expect(body.meta).to.deep.equal({ ...STYLE_META, ...OWNER_VIEW });
       expect(body.files.map((f) => f.path)).to.deep.equal(['style.css']);
@@ -376,23 +453,38 @@ describe('overlay editor routers', () => {
 
       const result = await callRouter(styles(), app, 'DELETE', `/${TEAM_PATH}`);
 
-      expect(result).to.deep.equal({ status: 409, body: { message: 'The style is used by Tag', details: { code: 'in_use' } } });
+      expect(result).to.deep.equal({
+        status: 409,
+        body: { message: 'The style is used by Tag', details: { code: 'in_use' } },
+      });
     });
 
     it(`should duplicate a style ${TestTypes.ORCHESTRATION}`, async () => {
-      await callRouter(styles(), app, 'POST', `/${TEAM_PATH}/duplicate`, { body: { newSlug: 'team-2', newName: 'Team copy' } });
+      await callRouter(styles(), app, 'POST', `/${TEAM_PATH}/duplicate`, {
+        body: { newSlug: 'team-2', newName: 'Team copy' },
+      });
 
       assert.calledOnceWithExactly(store.duplicateStyle, TEAM_PATH, 'team-2', 'Team copy', ANA);
     });
 
     it(`should save a style file through the style store method ${TestTypes.ORCHESTRATION}`, async () => {
-      await callRouter(styles(), app, 'PUT', `/${TEAM_PATH}/files/style.css`, { body: { content: 'i{}', expectedEtag: 'e1' } });
+      await callRouter(styles(), app, 'PUT', `/${TEAM_PATH}/files/style.css`, {
+        body: { content: 'i{}', expectedEtag: 'e1' },
+      });
 
-      assert.calledOnceWithExactly(store.saveStyleFile, TEAM_PATH, 'style.css', match.instanceOf(Buffer), 'e1');
+      assert.calledOnceWithExactly(
+        store.saveStyleFile,
+        TEAM_PATH,
+        'style.css',
+        match.instanceOf(Buffer),
+        'e1',
+      );
     });
 
     it(`should rename a style file ${TestTypes.ORCHESTRATION}`, async () => {
-      await callRouter(styles(), app, 'PATCH', `/${TEAM_PATH}/files/a.svg`, { body: { to: 'b.svg' } });
+      await callRouter(styles(), app, 'PATCH', `/${TEAM_PATH}/files/a.svg`, {
+        body: { to: 'b.svg' },
+      });
 
       assert.calledOnceWithExactly(store.renameStyleFile, TEAM_PATH, 'a.svg', 'b.svg');
     });
@@ -421,7 +513,12 @@ describe('overlay editor routers', () => {
         body: { buffers: { 'style.css': 'draft{}' } },
       });
 
-      expect(previews.get((result.body as { id: string }).id)?.buffers.get('style.css')?.toString()).to.equal('draft{}');
+      expect(
+        previews
+          .get((result.body as { id: string }).id)
+          ?.buffers.get('style.css')
+          ?.toString(),
+      ).to.equal('draft{}');
     });
 
     it(`should answer 200 with the template error's file ${TestTypes.ORCHESTRATION}`, async () => {
@@ -434,10 +531,14 @@ describe('overlay editor routers', () => {
     });
 
     it(`should keep the id when the editor passes a live previewId ${TestTypes.ORCHESTRATION}`, async () => {
-      const first = await callRouter(overlays(), app, 'POST', `/${TAG_PATH}/preview`, { body: { buffers: {} } });
+      const first = await callRouter(overlays(), app, 'POST', `/${TAG_PATH}/preview`, {
+        body: { buffers: {} },
+      });
       const id = (first.body as { id: string }).id;
 
-      const second = await callRouter(overlays(), app, 'POST', `/${TAG_PATH}/preview`, { body: { buffers: {}, previewId: id } });
+      const second = await callRouter(overlays(), app, 'POST', `/${TAG_PATH}/preview`, {
+        body: { buffers: {}, previewId: id },
+      });
 
       expect((second.body as { id: string }).id).to.equal(id);
     });
@@ -448,12 +549,21 @@ describe('overlay editor routers', () => {
           id: 5,
           slug: 'avg_lap',
           name: 'Average lap',
-          definition: { source: 'laps', field: 'lap_time', aggregation: 'avg', filter: {}, window: { kind: 'all' } },
+          definition: {
+            source: 'laps',
+            field: 'lap_time',
+            aggregation: 'avg',
+            filter: {},
+            window: { kind: 'all' },
+          },
           stamp: 'u1',
         },
       ];
 
-      const render = stub((app.overlays as { renderer: OverlayRenderer }).renderer, 'render').resolves('');
+      const render = stub(
+        (app.overlays as { renderer: OverlayRenderer }).renderer,
+        'render',
+      ).resolves('');
 
       await callRouter(overlays(), app, 'POST', `/${TAG_PATH}/preview`, { body: { buffers: {} } });
 
@@ -461,13 +571,17 @@ describe('overlay editor routers', () => {
     });
 
     it(`should answer 404 when previewing an unknown overlay ${TestTypes.ORCHESTRATION}`, async () => {
-      const result = await callRouter(overlays(), app, 'POST', `/${O}/nope/preview`, { body: { buffers: {} } });
+      const result = await callRouter(overlays(), app, 'POST', `/${O}/nope/preview`, {
+        body: { buffers: {} },
+      });
 
       expect(result.status).to.equal(404);
     });
 
     it(`should answer 400 when a buffer path climbs out of the overlay ${TestTypes.ORCHESTRATION}`, async () => {
-      const result = await callRouter(overlays(), app, 'POST', `/${TAG_PATH}/preview`, { body: { buffers: { '../x.njk': 'x' } } });
+      const result = await callRouter(overlays(), app, 'POST', `/${TAG_PATH}/preview`, {
+        body: { buffers: { '../x.njk': 'x' } },
+      });
 
       expect(result.status).to.equal(400);
     });
@@ -484,7 +598,9 @@ describe('overlay editor routers', () => {
     });
 
     it(`should answer 404 when previewing a style on an unknown overlay ${TestTypes.ORCHESTRATION}`, async () => {
-      const result = await callRouter(styles(), app, 'POST', `/${TEAM_PATH}/preview`, { body: { overlay: `${O}/nope`, buffers: {} } });
+      const result = await callRouter(styles(), app, 'POST', `/${TEAM_PATH}/preview`, {
+        body: { overlay: `${O}/nope`, buffers: {} },
+      });
 
       expect(result.status).to.equal(404);
     });
@@ -496,8 +612,17 @@ describe('overlay editor routers', () => {
 
       const result = await callRouter(overlays(), app, 'POST', `/${TAG_PATH}/files`);
 
-      expect(result).to.deep.equal({ status: 200, body: { saved: [{ path: 'logo.svg', size: 6, etag: 'e-logo' }] } });
-      assert.calledOnceWithExactly(store.saveFile, TAG_PATH, 'logo.svg', uploaded.files[0].buffer, undefined);
+      expect(result).to.deep.equal({
+        status: 200,
+        body: { saved: [{ path: 'logo.svg', size: 6, etag: 'e-logo' }] },
+      });
+      assert.calledOnceWithExactly(
+        store.saveFile,
+        TAG_PATH,
+        'logo.svg',
+        uploaded.files[0].buffer,
+        undefined,
+      );
     });
 
     it(`should put files under dir with its slashes trimmed ${TestTypes.ORCHESTRATION}`, async () => {
@@ -539,7 +664,9 @@ describe('overlay editor routers', () => {
         { originalname: 'b.svg', buffer: Buffer.from('<svg/>') },
       ];
       store.saveFile.onFirstCall().resolves({ path: 'a.svg', size: 6, etag: 'e-a' });
-      store.saveFile.onSecondCall().rejects(new OverlayError('limit', 'An overlay can hold at most 25 MB'));
+      store.saveFile
+        .onSecondCall()
+        .rejects(new OverlayError('limit', 'An overlay can hold at most 25 MB'));
 
       const result = await callRouter(overlays(), app, 'POST', `/${TAG_PATH}/files`);
 
@@ -562,7 +689,9 @@ describe('overlay editor routers', () => {
     });
 
     it(`should answer 503 before parsing while the store is loading ${TestTypes.ORCHESTRATION}`, async () => {
-      requireStore.throws(new OverlayError('unavailable', 'Overlay storage is not available (is PostgreSQL up?)'));
+      requireStore.throws(
+        new OverlayError('unavailable', 'Overlay storage is not available (is PostgreSQL up?)'),
+      );
 
       const result = await callRouter(overlays(), app, 'POST', `/${TAG_PATH}/files`);
 
@@ -576,11 +705,23 @@ describe('overlay editor routers', () => {
       ['viewer', 'overlays', 'GET', `/${TAG_PATH}`],
       ['viewer', 'overlays', 'GET', `/${TAG_PATH}/files`],
       ['viewer', 'overlays', 'POST', `/${TAG_PATH}/preview`, { buffers: {} }],
-      ['viewer', 'overlays', 'POST', `/${TAG_PATH}/duplicate`, { newSlug: 'mine', newName: 'Mine' }],
+      [
+        'viewer',
+        'overlays',
+        'POST',
+        `/${TAG_PATH}/duplicate`,
+        { newSlug: 'mine', newName: 'Mine' },
+      ],
       ['owner', 'overlays', 'PATCH', `/${TAG_PATH}`, { name: 'X' }],
       ['owner', 'overlays', 'DELETE', `/${TAG_PATH}`],
       ['owner', 'overlays', 'POST', `/${TAG_PATH}/files`],
-      ['owner', 'overlays', 'PUT', `/${TAG_PATH}/files/style.css`, { content: 'x', expectedEtag: null }],
+      [
+        'owner',
+        'overlays',
+        'PUT',
+        `/${TAG_PATH}/files/style.css`,
+        { content: 'x', expectedEtag: null },
+      ],
       ['owner', 'overlays', 'PATCH', `/${TAG_PATH}/files/style.css`, { to: 'b.css' }],
       ['owner', 'overlays', 'DELETE', `/${TAG_PATH}/files/style.css`],
       ['owner', 'overlays', 'PUT', `/${TAG_PATH}/viewers`, { userIds: [], groups: [] }],
@@ -591,7 +732,13 @@ describe('overlay editor routers', () => {
       ['owner', 'styles', 'PATCH', `/${TEAM_PATH}`, { name: 'X' }],
       ['owner', 'styles', 'DELETE', `/${TEAM_PATH}`],
       ['owner', 'styles', 'POST', `/${TEAM_PATH}/files`],
-      ['owner', 'styles', 'PUT', `/${TEAM_PATH}/files/style.css`, { content: 'x', expectedEtag: null }],
+      [
+        'owner',
+        'styles',
+        'PUT',
+        `/${TEAM_PATH}/files/style.css`,
+        { content: 'x', expectedEtag: null },
+      ],
       ['owner', 'styles', 'PATCH', `/${TEAM_PATH}/files/a.svg`, { to: 'b.svg' }],
       ['owner', 'styles', 'DELETE', `/${TEAM_PATH}/files/a.svg`],
       ['owner', 'styles', 'PUT', `/${TEAM_PATH}/viewers`, { userIds: [], groups: [] }],
@@ -612,7 +759,8 @@ describe('overlay editor routers', () => {
         expect(result.status).to.equal(404);
       });
 
-      const viewerStatus = level === 'viewer' ? 'let a viewer through' : 'answer 403 forbidden to a viewer';
+      const viewerStatus =
+        level === 'viewer' ? 'let a viewer through' : 'answer 403 forbidden to a viewer';
       it(`should ${viewerStatus} on ${method} ${kind}${url} ${TestTypes.ORCHESTRATION}`, async () => {
         const result = await callRouter(router(kind, AS_BEN), app, method, url, { body });
 
@@ -632,7 +780,10 @@ describe('overlay editor routers', () => {
     it(`should answer 404 with the unknown overlay's message to a caller with no access ${TestTypes.ORCHESTRATION}`, async () => {
       const result = await callRouter(overlays(AS_CAL), app, 'GET', `/${TAG_PATH}`);
 
-      expect(result.body).to.deep.equal({ message: 'Overlay "a000000000000003/tag" not found', details: { code: 'not_found' } });
+      expect(result.body).to.deep.equal({
+        message: 'Overlay "a000000000000003/tag" not found',
+        details: { code: 'not_found' },
+      });
     });
 
     it(`should refuse a viewer's upload before parsing it ${TestTypes.ORCHESTRATION}`, async () => {
@@ -644,11 +795,17 @@ describe('overlay editor routers', () => {
     it(`should give a viewer the owner and no viewers ${TestTypes.ORCHESTRATION}`, async () => {
       const result = await callRouter(overlays(AS_BEN), app, 'GET', `/${TAG_PATH}`);
 
-      expect((result.body as { meta: unknown }).meta).to.deep.equal({ ...META, owner: ANA, access: 'viewer' });
+      expect((result.body as { meta: unknown }).meta).to.deep.equal({
+        ...META,
+        owner: ANA,
+        access: 'viewer',
+      });
     });
 
     it(`should give a viewer's copy to the viewer ${TestTypes.ORCHESTRATION}`, async () => {
-      await callRouter(overlays(AS_BEN), app, 'POST', `/${TAG_PATH}/duplicate`, { body: { newSlug: 'mine', newName: 'Mine' } });
+      await callRouter(overlays(AS_BEN), app, 'POST', `/${TAG_PATH}/duplicate`, {
+        body: { newSlug: 'mine', newName: 'Mine' },
+      });
 
       assert.calledOnceWithExactly(store.duplicate, TAG_PATH, 'mine', 'Mine', BEN);
     });
@@ -662,11 +819,16 @@ describe('overlay editor routers', () => {
     it(`should refuse attaching a style the caller cannot view ${TestTypes.ORCHESTRATION}`, async () => {
       TEAM.grants = grants(BEN);
 
-      const result = await callRouter(overlays(), app, 'PATCH', `/${TAG_PATH}`, { body: { stylePath: TEAM_PATH } });
+      const result = await callRouter(overlays(), app, 'PATCH', `/${TAG_PATH}`, {
+        body: { stylePath: TEAM_PATH },
+      });
 
       expect(result).to.deep.equal({
         status: 400,
-        body: { message: 'Style "a000000000000003/team" does not exist', details: { code: 'invalid' } },
+        body: {
+          message: 'Style "a000000000000003/team" does not exist',
+          details: { code: 'invalid' },
+        },
       });
       assert.notCalled(store.updateSettings);
     });
@@ -674,7 +836,9 @@ describe('overlay editor routers', () => {
     it(`should attach a style shared with the caller ${TestTypes.ORCHESTRATION}`, async () => {
       TEAM.grants = grants(BEN, { users: [ANA] });
 
-      await callRouter(overlays(), app, 'PATCH', `/${TAG_PATH}`, { body: { stylePath: TEAM_PATH } });
+      await callRouter(overlays(), app, 'PATCH', `/${TAG_PATH}`, {
+        body: { stylePath: TEAM_PATH },
+      });
 
       assert.calledOnceWithExactly(store.updateSettings, TAG_PATH, { stylePath: TEAM_PATH });
     });
@@ -683,7 +847,9 @@ describe('overlay editor routers', () => {
       TAG.meta = { ...META, stylePath: TEAM_PATH };
       TEAM.grants = grants(BEN);
 
-      const result = await callRouter(overlays(), app, 'PATCH', `/${TAG_PATH}`, { body: { name: 'X', stylePath: TEAM_PATH } });
+      const result = await callRouter(overlays(), app, 'PATCH', `/${TAG_PATH}`, {
+        body: { name: 'X', stylePath: TEAM_PATH },
+      });
 
       expect(result.status).to.equal(200);
     });
@@ -698,7 +864,9 @@ describe('overlay editor routers', () => {
     it(`should refuse a style preview on an overlay the caller cannot see ${TestTypes.ORCHESTRATION}`, async () => {
       TAG.grants = grants(BEN);
 
-      const result = await callRouter(styles(), app, 'POST', `/${TEAM_PATH}/preview`, { body: { overlay: TAG_PATH, buffers: {} } });
+      const result = await callRouter(styles(), app, 'POST', `/${TEAM_PATH}/preview`, {
+        body: { overlay: TAG_PATH, buffers: {} },
+      });
 
       expect(result.status).to.equal(404);
     });
@@ -711,33 +879,50 @@ describe('overlay editor routers', () => {
     it(`should replace the viewers and answer the owner's view ${TestTypes.ORCHESTRATION}`, async () => {
       const result = await put({ userIds: [4], groups: ['crew'] });
 
-      assert.calledOnceWithExactly(store.setViewers, 'overlay', TAG_PATH, { userIds: [4], groups: ['crew'] });
+      assert.calledOnceWithExactly(store.setViewers, 'overlay', TAG_PATH, {
+        userIds: [4],
+        groups: ['crew'],
+      });
       expect((result.body as { access: string }).access).to.equal('owner');
     });
 
     it(`should write a style's viewers to the style ${TestTypes.ORCHESTRATION}`, async () => {
-      await callRouter(styles(), app, 'PUT', `/${TEAM_PATH}/viewers`, { body: { userIds: [], groups: ['crew'] } });
+      await callRouter(styles(), app, 'PUT', `/${TEAM_PATH}/viewers`, {
+        body: { userIds: [], groups: ['crew'] },
+      });
 
-      assert.calledOnceWithExactly(store.setViewers, 'style', TEAM_PATH, { userIds: [], groups: ['crew'] });
+      assert.calledOnceWithExactly(store.setViewers, 'style', TEAM_PATH, {
+        userIds: [],
+        groups: ['crew'],
+      });
     });
 
     it(`should refuse the owner as a viewer ${TestTypes.ORCHESTRATION}`, async () => {
       const result = await put({ userIds: [3], groups: [] });
 
-      expect(result.body).to.deep.equal({ message: 'The owner cannot be a viewer', details: { code: 'invalid' } });
+      expect(result.body).to.deep.equal({
+        message: 'The owner cannot be a viewer',
+        details: { code: 'invalid' },
+      });
       assert.notCalled(store.setViewers);
     });
 
     it(`should refuse adding a group the owner is not in ${TestTypes.ORCHESTRATION}`, async () => {
       const result = await put({ userIds: [], groups: ['crew', 'admins'] });
 
-      expect(result.body).to.deep.equal({ message: 'You are not in group "admins"', details: { code: 'invalid' } });
+      expect(result.body).to.deep.equal({
+        message: 'You are not in group "admins"',
+        details: { code: 'invalid' },
+      });
     });
 
     it(`should keep a shared group the owner has since left ${TestTypes.ORCHESTRATION}`, async () => {
       await put({ userIds: [], groups: ['pit'] });
 
-      assert.calledOnceWithExactly(store.setViewers, 'overlay', TAG_PATH, { userIds: [], groups: ['pit'] });
+      assert.calledOnceWithExactly(store.setViewers, 'overlay', TAG_PATH, {
+        userIds: [],
+        groups: ['pit'],
+      });
     });
 
     it(`should answer 400 for a body of the wrong type ${TestTypes.ORCHESTRATION}`, async () => {
@@ -751,7 +936,10 @@ describe('overlay editor routers', () => {
 
       const result = await put({ userIds: [99], groups: [] });
 
-      expect(result.body).to.deep.equal({ message: 'No user with id 99', details: { code: 'invalid' } });
+      expect(result.body).to.deep.equal({
+        message: 'No user with id 99',
+        details: { code: 'invalid' },
+      });
     });
   });
 
@@ -759,7 +947,10 @@ describe('overlay editor routers', () => {
     it(`should give the caller their URL, making their key on first use ${TestTypes.ORCHESTRATION}`, async () => {
       const result = await callRouter(overlays(), app, 'PUT', `/${TAG_PATH}/url`);
 
-      expect(result).to.deep.equal({ status: 200, body: { path: `/o/${TAG_PATH}/${'K'.repeat(22)}/`, url: null } });
+      expect(result).to.deep.equal({
+        status: 200,
+        body: { path: `/o/${TAG_PATH}/${'K'.repeat(22)}/`, url: null },
+      });
       assert.calledOnceWithExactly(store.ensureKey, TAG_PATH, ANA.id);
     });
 
@@ -840,7 +1031,14 @@ describe('overlay editor routers', () => {
       builtin: false,
       definition: { source: 'laps', shape: 'value' },
     };
-    const BUILTIN = { ...MINE, id: 1, name: 'Best lap', slug: 'best_lap', owned: false, builtin: true };
+    const BUILTIN = {
+      ...MINE,
+      id: 1,
+      name: 'Best lap',
+      slug: 'best_lap',
+      owned: false,
+      builtin: true,
+    };
     let list: SinonStub;
 
     beforeEach(() => {
@@ -853,7 +1051,9 @@ describe('overlay editor routers', () => {
 
       expect(result).to.deep.equal({
         status: 200,
-        body: { metrics: [{ name: 'Fuel per lap', slug: 'fuel_lap', shape: 'value', playerOnly: false }] },
+        body: {
+          metrics: [{ name: 'Fuel per lap', slug: 'fuel_lap', shape: 'value', playerOnly: false }],
+        },
       });
       assert.calledOnceWithExactly(list, ANA.id);
     });
@@ -898,7 +1098,9 @@ describe('overlay editor routers', () => {
     });
 
     it(`should answer 404 for an overlay the caller may not see ${TestTypes.ORCHESTRATION}`, async () => {
-      const result = await callRouter(overlays(AS_CAL), app, 'GET', '/_data', { query: { overlay: TAG_PATH } });
+      const result = await callRouter(overlays(AS_CAL), app, 'GET', '/_data', {
+        query: { overlay: TAG_PATH },
+      });
 
       expect(result.status).to.equal(404);
       assert.notCalled(liveFeed);

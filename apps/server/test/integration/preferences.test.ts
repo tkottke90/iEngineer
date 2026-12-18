@@ -60,7 +60,10 @@ describe('Preferences (PostgreSQL)', function () {
     pool = new pg.Pool({ connectionString: DATABASE_URL });
     await dropAll(pool);
     migrate(DATABASE_URL);
-    db = postgres({ contract: contractFromJson<Contract>(contractJson), url: DATABASE_URL }) as unknown as Db;
+    db = postgres({
+      contract: contractFromJson<Contract>(contractJson),
+      url: DATABASE_URL,
+    }) as unknown as Db;
     users = UserDao.createInstance(db);
   });
 
@@ -81,7 +84,9 @@ describe('Preferences (PostgreSQL)', function () {
   });
 
   it(`should give a user no chosen name and no stored preferences ${TestTypes.EXTERNAL}`, async () => {
-    const { rows } = await pool.query('SELECT chosen_name, preferences FROM users WHERE id = $1', [jane]);
+    const { rows } = await pool.query('SELECT chosen_name, preferences FROM users WHERE id = $1', [
+      jane,
+    ]);
 
     expect(rows[0]).to.deep.equal({ chosen_name: null, preferences: {} });
   });
@@ -102,7 +107,9 @@ describe('Preferences (PostgreSQL)', function () {
     await users.updatePreferences(jane, { streaming: { enabled: false } });
 
     const { rows } = await pool.query('SELECT preferences FROM users WHERE id = $1', [jane]);
-    expect(rows[0].preferences).to.deep.equal({ streaming: { url: 'https://s.lan/live.m3u8', enabled: false } });
+    expect(rows[0].preferences).to.deep.equal({
+      streaming: { url: 'https://s.lan/live.m3u8', enabled: false },
+    });
   });
 
   it(`should keep both of two patches sent at once ${TestTypes.EXTERNAL}`, async () => {
@@ -112,7 +119,9 @@ describe('Preferences (PostgreSQL)', function () {
     ]);
 
     const { rows } = await pool.query('SELECT preferences FROM users WHERE id = $1', [jane]);
-    expect(rows[0].preferences).to.deep.equal({ streaming: { url: 'https://s.lan/live.m3u8', enabled: false } });
+    expect(rows[0].preferences).to.deep.equal({
+      streaming: { url: 'https://s.lan/live.m3u8', enabled: false },
+    });
   });
 
   it(`should reset a preference to its default with null ${TestTypes.EXTERNAL}`, async () => {

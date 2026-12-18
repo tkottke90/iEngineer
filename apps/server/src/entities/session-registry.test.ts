@@ -6,7 +6,11 @@ import type { SessionContext } from './session-context.js';
 import { SessionRegistry } from './session-registry.js';
 
 /** A context whose listeners the test can fire. */
-function fakeContext(base: string | null, key: string | null = null, driving: string | null = null) {
+function fakeContext(
+  base: string | null,
+  key: string | null = null,
+  driving: string | null = null,
+) {
   const changes: Array<(reason: string) => void> = [];
   const transitions: Array<(t: unknown) => void> = [];
   const accepted: Array<() => void> = [];
@@ -15,7 +19,10 @@ function fakeContext(base: string | null, key: string | null = null, driving: st
     key,
     fieldClient: () => driving,
     pipeline: {
-      onChange: (l: (reason: string) => void) => (changes.push(l), () => void changes.splice(changes.indexOf(l), 1)),
+      onChange: (l: (reason: string) => void) => (
+        changes.push(l),
+        () => void changes.splice(changes.indexOf(l), 1)
+      ),
       onTransition: (l: (t: unknown) => void) => (transitions.push(l), () => undefined),
       recover: stub().resolves(),
     },
@@ -27,7 +34,10 @@ function fakeContext(base: string | null, key: string | null = null, driving: st
     handlerMs: 0,
   };
   return {
-    context: context as unknown as SessionContext & { close: SinonStub; pipeline: { recover: SinonStub } },
+    context: context as unknown as SessionContext & {
+      close: SinonStub;
+      pipeline: { recover: SinonStub };
+    },
     change: (reason: string) => changes.forEach((l) => l(reason)),
     transition: (t: unknown) => transitions.forEach((l) => l(t)),
     accept: () => accepted.forEach((l) => l()),
@@ -165,7 +175,13 @@ describe('SessionRegistry', () => {
   });
 
   describe('#recover', () => {
-    const identity = (base: string) => ({ base, sessionNum: 0, key: `${base}:0`, clientId: `rig-${base}`, savedAt: 1 });
+    const identity = (base: string) => ({
+      base,
+      sessionNum: 0,
+      key: `${base}:0`,
+      clientId: `rig-${base}`,
+      savedAt: 1,
+    });
     let loadIdentities: SinonStub;
 
     function withCheckpoints(maxLive = 10) {
@@ -231,7 +247,10 @@ describe('SessionRegistry', () => {
     });
 
     it(`should end a session that has had no entry for the idle time ${TestTypes.ORCHESTRATION}`, () => {
-      specs = [['601:0', null], ['602:0', null]];
+      specs = [
+        ['601:0', null],
+        ['602:0', null],
+      ];
       registry.open('601');
       registry.open('602');
       const now = Date.now();

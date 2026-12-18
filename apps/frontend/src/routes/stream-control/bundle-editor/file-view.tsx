@@ -21,10 +21,21 @@ interface ViewButtonsProps {
 }
 
 /** Editor | Preview. */
-export function ViewButtons({ view, onShow, previewLabel = 'Preview', previewDisabled = false, previewTitle }: ViewButtonsProps) {
+export function ViewButtons({
+  view,
+  onShow,
+  previewLabel = 'Preview',
+  previewDisabled = false,
+  previewTitle,
+}: ViewButtonsProps) {
   return (
     <div role="group" aria-label="View" class="flex gap-1">
-      <button type="button" class={KEY} aria-pressed={view === 'editor'} onClick={() => onShow('editor')}>
+      <button
+        type="button"
+        class={KEY}
+        aria-pressed={view === 'editor'}
+        onClick={() => onShow('editor')}
+      >
         Editor
       </button>
       <button
@@ -60,7 +71,8 @@ export function BinaryFile({ src, path, contentType, size }: BinaryFileProps) {
   }
   return (
     <p class="m-0 p-3 text-sm text-text-muted">
-      {contentType} · {sizeText(size)}. This file cannot be edited here; upload a new version to replace it.
+      {contentType} · {sizeText(size)}. This file cannot be edited here; upload a new version to
+      replace it.
     </p>
   );
 }

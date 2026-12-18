@@ -19,6 +19,7 @@ Wire the Tauri client's existing iRacing watcher (spec 001) to publish connectio
 **Language/Version**: Rust 2021 (`apps/tauri-client/src-tauri`) + TypeScript 5.4 (`packages/types`)
 
 **Primary Dependencies**:
+
 - `redis 0.25` with `tokio-comp` and `streams` features — already in `Cargo.toml`
 - `tokio 1` full — already in `Cargo.toml`
 - `tracing 0.1`, `serde_json 1`, `serde 1` — already in `Cargo.toml`
@@ -28,6 +29,7 @@ Wire the Tauri client's existing iRacing watcher (spec 001) to publish connectio
 **Storage**: Redis Streams (telemetry bus only); no new Postgres tables in this feature
 
 **Testing**:
+
 - Rust: `cargo test -p iracing-engineer-lib` (unit + integration against local Docker Redis)
 - TypeScript: `mocha + chai` for `packages/types` validators (new test infrastructure)
 - Integration CI: `ubuntu-latest` + Docker Redis (7-alpine)
@@ -35,6 +37,7 @@ Wire the Tauri client's existing iRacing watcher (spec 001) to publish connectio
 **Target Platform**: Windows (production — iRacing runs on Windows); Linux (CI integration tests via non-Windows SDK stubs)
 
 **Performance Goals**:
+
 - Live telemetry: ≥ 60 msg/s with no inter-message gap > 50 ms (SC-002)
 - Session-rate: ≥ 15 msg/s (SC-003)
 - Connection/session events: within 2 s of state transition (SC-001, SC-006)
@@ -48,17 +51,17 @@ Wire the Tauri client's existing iRacing watcher (spec 001) to publish connectio
 
 ## Constitution Check
 
-*GATE: Must pass before Phase 0 research. Re-checked after Phase 1 design.*
+_GATE: Must pass before Phase 0 research. Re-checked after Phase 1 design._
 
-| Principle | Assessment | Status |
-|-----------|-----------|--------|
-| **I. Real-Time Reliability** | Publisher is an isolated tokio task — Redis failure cannot block the watcher std::thread or the Tauri UI. Two stream speeds (60 Hz + 15 Hz) align with the constitution's mandated dual-speed fan-out. Consumer group separation for Racing vs. Stream Engineer is downstream of this feature; out of scope here. | ✅ PASS |
-| **II. Workspace Isolation** | New TypeScript types go to `packages/types/src/redis-events.ts`. No cross-app imports. Rust types stay in `apps/tauri-client/src-tauri`. | ✅ PASS |
-| **III. Agent Autonomy Contract** | No agent code in this feature. | N/A |
-| **IV. Local-First Infrastructure** | Redis `7-alpine` service already present in `infra/docker-compose.yml` on port 6379. FR-012 is pre-satisfied; T000 verifies it as a phase gate. | ✅ PASS |
-| **V. Observability-Driven** | Telemetry flows through Redis Streams at exactly 60 Hz (live) and 15 Hz (session). FR-013 mandates structured tracing logs for all connection events. FR-014 makes all data flows inspectable via living documentation served at `/docs/data-model` and `/docs/contracts/redis-streams` on the hub server — satisfying "all data flows MUST be inspectable." | ✅ PASS |
-| **VI. Test-Backed Change** | 7 round-trip integration tests in CI (SC-007). `packages/types` validators tested with mocha+chai. Rust unit tests for downsampler, serialization, FR-009 logic. **Accepted limitation**: FR-009 path (b) branching decision (`if status == Connected` in publisher_task) validated manually in quickstart.md Scenario 7 — the CI test verifies serialization round-trip only, not the branching logic under live Redis conditions. This limitation is accepted and documented. | ✅ PASS (with documented limitation) |
-| **VII. Incremental Delivery (YAGNI)** | Feature delivers a working publisher in one branch. No hub server code written here. No speculative infra added. All complexity justified in table below. | ✅ PASS |
+| Principle                             | Assessment                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Status                               |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| **I. Real-Time Reliability**          | Publisher is an isolated tokio task — Redis failure cannot block the watcher std::thread or the Tauri UI. Two stream speeds (60 Hz + 15 Hz) align with the constitution's mandated dual-speed fan-out. Consumer group separation for Racing vs. Stream Engineer is downstream of this feature; out of scope here.                                                                                                                                                               | ✅ PASS                              |
+| **II. Workspace Isolation**           | New TypeScript types go to `packages/types/src/redis-events.ts`. No cross-app imports. Rust types stay in `apps/tauri-client/src-tauri`.                                                                                                                                                                                                                                                                                                                                        | ✅ PASS                              |
+| **III. Agent Autonomy Contract**      | No agent code in this feature.                                                                                                                                                                                                                                                                                                                                                                                                                                                  | N/A                                  |
+| **IV. Local-First Infrastructure**    | Redis `7-alpine` service already present in `infra/docker-compose.yml` on port 6379. FR-012 is pre-satisfied; T000 verifies it as a phase gate.                                                                                                                                                                                                                                                                                                                                 | ✅ PASS                              |
+| **V. Observability-Driven**           | Telemetry flows through Redis Streams at exactly 60 Hz (live) and 15 Hz (session). FR-013 mandates structured tracing logs for all connection events. FR-014 makes all data flows inspectable via living documentation served at `/docs/data-model` and `/docs/contracts/redis-streams` on the hub server — satisfying "all data flows MUST be inspectable."                                                                                                                    | ✅ PASS                              |
+| **VI. Test-Backed Change**            | 7 round-trip integration tests in CI (SC-007). `packages/types` validators tested with mocha+chai. Rust unit tests for downsampler, serialization, FR-009 logic. **Accepted limitation**: FR-009 path (b) branching decision (`if status == Connected` in publisher_task) validated manually in quickstart.md Scenario 7 — the CI test verifies serialization round-trip only, not the branching logic under live Redis conditions. This limitation is accepted and documented. | ✅ PASS (with documented limitation) |
+| **VII. Incremental Delivery (YAGNI)** | Feature delivers a working publisher in one branch. No hub server code written here. No speculative infra added. All complexity justified in table below.                                                                                                                                                                                                                                                                                                                       | ✅ PASS                              |
 
 **Post-Phase-1 re-check**: Constitution Check passes. The `publisher_task.rs` isolates all Redis I/O from the watcher thread, preserving principle I. The field classification in `data-model.md` covers all SDK fields without publisher-side filtering, preserving principle V.
 
@@ -68,14 +71,14 @@ Wire the Tauri client's existing iRacing watcher (spec 001) to publish connectio
 
 > Principle VII requires justification for added complexity.
 
-| Addition | Why Needed | Simpler Alternative Rejected Because |
-|----------|------------|-------------------------------------|
-| Separate `publisher_task` tokio async task | Redis async I/O (`redis 0.25 tokio-comp`) cannot run on the watcher's `std::thread`; backoff reconnect requires async sleep | Moving publish calls into the watcher requires `block_on` inside a `std::thread`, which would block iRacing reads for the duration of each Redis XADD |
-| `watch::Receiver<ConnectionStatus>` from AppState | Publisher must react to connection transitions without polling the Mutex every 16ms | Already exists in `AppState` — zero added complexity |
-| Watcher tick rate upgrade (100ms → 16ms) | Live telemetry requires 60 Hz SDK reads; the watcher is the only code path that opens the SDK | A second SDK-reading thread would duplicate connection detection and risk out-of-sync state between two threads observing shared memory |
-| mocha+chai test infra in `packages/types` | Constitution Principle VI is NON-NEGOTIABLE for all `packages/types` validators | Skipping is not an option; this is the correct place to invest it |
-| MDX documentation infrastructure (`@mdx-js/rollup` + `contentRoutes`) | FR-014 requires in-app stream contract documentation on the hub server; MDX composes with the existing Vite + hono-preact setup without a separate docs build | A static markdown file is insufficient — it is not served by the app and requires local filesystem access to read |
-| `redis_url_watch_tx: watch::Sender<String>` in AppState | Enables publisher_task to read the latest configured URL at the start of each reconnect attempt without holding the config Mutex across an async await point; `save_config` sends on this channel whenever the URL changes | Reading `AppState.config.lock()` directly on each reconnect attempt also works, but requires careful drop-before-await discipline to avoid deadlocking the async executor |
+| Addition                                                              | Why Needed                                                                                                                                                                                                                 | Simpler Alternative Rejected Because                                                                                                                                      |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Separate `publisher_task` tokio async task                            | Redis async I/O (`redis 0.25 tokio-comp`) cannot run on the watcher's `std::thread`; backoff reconnect requires async sleep                                                                                                | Moving publish calls into the watcher requires `block_on` inside a `std::thread`, which would block iRacing reads for the duration of each Redis XADD                     |
+| `watch::Receiver<ConnectionStatus>` from AppState                     | Publisher must react to connection transitions without polling the Mutex every 16ms                                                                                                                                        | Already exists in `AppState` — zero added complexity                                                                                                                      |
+| Watcher tick rate upgrade (100ms → 16ms)                              | Live telemetry requires 60 Hz SDK reads; the watcher is the only code path that opens the SDK                                                                                                                              | A second SDK-reading thread would duplicate connection detection and risk out-of-sync state between two threads observing shared memory                                   |
+| mocha+chai test infra in `packages/types`                             | Constitution Principle VI is NON-NEGOTIABLE for all `packages/types` validators                                                                                                                                            | Skipping is not an option; this is the correct place to invest it                                                                                                         |
+| MDX documentation infrastructure (`@mdx-js/rollup` + `contentRoutes`) | FR-014 requires in-app stream contract documentation on the hub server; MDX composes with the existing Vite + hono-preact setup without a separate docs build                                                              | A static markdown file is insufficient — it is not served by the app and requires local filesystem access to read                                                         |
+| `redis_url_watch_tx: watch::Sender<String>` in AppState               | Enables publisher_task to read the latest configured URL at the start of each reconnect attempt without holding the config Mutex across an async await point; `save_config` sends on this channel whenever the URL changes | Reading `AppState.config.lock()` directly on each reconnect attempt also works, but requires careful drop-before-await discipline to avoid deadlocking the async executor |
 
 ---
 
@@ -171,10 +174,10 @@ Build the `publisher_task` async function in `telemetry/publisher_task.rs`.
   - Path (c): `status == Connected` → publish `ConnectionEvent(Connected)` + `SessionEvent(current_session_or_none)`
 - **T008**: Inner publish loop at 60 Hz tokio interval. On each tick: open SDK, read all live-stream fields, XADD to `iracing:telemetry:live`. On Downsampler tick (every 4th): read session-rate fields, XADD to `iracing:telemetry:session`. Exit inner loop on Redis error.
 - **T009**: iRacing disconnect detection in publisher task. Watch `iracing_status` receiver. On transition to `Disconnected`: publish `ConnectionEvent(Disconnected)` + `SessionEvent(active:false)` (FR-009 path a). Stop telemetry publishing until reconnect.
-> **⚠️ T010 SUPERSEDED — do not implement.** See **tasks.md T015** instead.
-> Session change detection uses the counter-based `sdk.session_info_update()` diff (identical to `watcher.rs`). No `last_published_session` field is tracked or compared. The deep-equality approach originally described here is incorrect.
->
-> *Original (struck)*: Track `last_published_session`; compare on each tick; publish `SessionEvent` on change.
+  > **⚠️ T010 SUPERSEDED — do not implement.** See **tasks.md T015** instead.
+  > Session change detection uses the counter-based `sdk.session_info_update()` diff (identical to `watcher.rs`). No `last_published_session` field is tracked or compared. The deep-equality approach originally described here is incorrect.
+  >
+  > _Original (struck)_: Track `last_published_session`; compare on each tick; publish `SessionEvent` on change.
 
 ---
 

@@ -3,6 +3,7 @@
 **Status:** Implemented 2026-12-17 on `feat/concurrent-sessions` (results and deviations at the end).
 **Scope:** `apps/server` (session contexts, the router, the registry, membership across sessions, every live consumer, overlays). The frontend needs no change.
 **Builds on:**
+
 - `Docs/Specs/session-bindings.md`: bindings and `SessionMembership`;
 - `Docs/Specs/live-views.md`: views, rooms and `LiveViewers`;
 - `Docs/Notes/data-explorer.notes.md`: User-Session Binding, "The per-session context";
@@ -38,6 +39,7 @@ This design gives each live session its own **analysis context**. Jane at Spa an
 ### `SessionContext` (`src/entities/session-context.ts`)
 
 It holds one session's state:
+
 - its own `TelemetryStore`, `RaceState` and analysis (`SessionTracker`, `CarTracker`, the processors, `StrategyEngine` and the fuel, tire and gap engines);
 - its driving client;
 - its change listeners, which the notifiers use.
@@ -101,16 +103,16 @@ It needs no change. Rooms carry the session key, `live:scope` names the session,
 
 ## 3. Consumers read the view's context
 
-| Consumer | Change |
-| --- | --- |
+| Consumer                         | Change                                                                                                                                                                                                      |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Dashboard, race and events feeds | `activeViews(feed)` already spans sessions. Each view is built from `app.sessions.get(view.sessionKey)`: its store, race state, strategy and player car. A race event goes to the rooms of its own session. |
-| REST live reads | Use the caller's view's context. `/strategy`, `/fuel-model` and `/tire-model` stay player-car only. |
-| Camera | `camera:set` validates against the view's context: its camera groups and drivers. The allowed clients are `clientsIn(view.sessionKey, view.carIdx)`. |
-| Explorer | Superseded (`Docs/Specs/live-session-charts.md`): the Data Explorer's live results, signalled per session in `explore:<sessionKey>` after each written batch. |
-| Metrics | `/api/v1/metrics/sessions` reports the caller's live session as `live`. The overlay metrics' background evaluator runs per live context and writes that session's values. |
-| Fuel settings | Routes that read the current car and track use the caller's view's context. |
-| Session access | `sessionAccess` asks `liveViewOf`, not the one live key. |
-| Overlays | Below. |
+| REST live reads                  | Use the caller's view's context. `/strategy`, `/fuel-model` and `/tire-model` stay player-car only.                                                                                                         |
+| Camera                           | `camera:set` validates against the view's context: its camera groups and drivers. The allowed clients are `clientsIn(view.sessionKey, view.carIdx)`.                                                        |
+| Explorer                         | Superseded (`Docs/Specs/live-session-charts.md`): the Data Explorer's live results, signalled per session in `explore:<sessionKey>` after each written batch.                                               |
+| Metrics                          | `/api/v1/metrics/sessions` reports the caller's live session as `live`. The overlay metrics' background evaluator runs per live context and writes that session's values.                                   |
+| Fuel settings                    | Routes that read the current car and track use the caller's view's context.                                                                                                                                 |
+| Session access                   | `sessionAccess` asks `liveViewOf`, not the one live key.                                                                                                                                                    |
+| Overlays                         | Below.                                                                                                                                                                                                      |
 
 ### Overlays follow their key holder (sub-project 4)
 
@@ -164,6 +166,7 @@ Not affected: the history routes, the explorer's past sessions, the persistence 
 ### End to end
 
 The stub provider, the real server, a throwaway Redis and a disposable database, with two simulators in different sub-sessions as Jane's and John's registered clients:
+
 1. Jane's and John's race control and overlays each show their own session. The admin, bound to neither, is parked.
 2. With a cap of 1, the second session is recorded but not analysed until the first ends.
 3. A server restart mid-run brings both sessions back.
@@ -183,8 +186,9 @@ Branch `feat/concurrent-sessions`, one green commit per step:
 2. **The live path across sessions.**
    - the router, the registry, the cap, the identity hash, the idle timeout and the measurement;
    - membership across sessions, `LiveViewers`, the feeds, the REST reads and camera.
-   
+
    The explorer, metrics and overlays read the oldest context through a temporary `app.sessions.oldest()`, deleted in step 4.
+
 3. **Per view:** the explorer, metrics, fuel settings and session access.
 4. **Overlays follow their key holder.** `oldest()` is removed.
 5. **Docs:**
@@ -200,15 +204,15 @@ Commits on `feat/concurrent-sessions`: `dd246a5` (step 1), `eb0ce04` (step 2), `
 
 **End to end** (stub OIDC provider, the real server, Vite, Chrome, a throwaway Redis, the disposable database `iracing_engineer_concurrent_test`; simulators for Jane's client in sub-session 601 with 6 cars and John's in 602 with 4):
 
-| Check | Result |
-| --- | --- |
-| Two sessions live at once | `601:0` and `602:0` both open; Jane's dashboard and race state show `601:0` (6 cars), John's `602:0` (4 cars) |
-| An admin bound to neither | parked ("No live session for you") |
-| A shared overlay | Jane's and John's keys to Jane's `driver-tag` show field sizes 6 and 4: each key holder's session |
-| Restart mid-run | both sessions recovered with the same keys; no new `sessions` rows |
-| Idle timeout (15 s in the test) | John's session closes with `ended_at` set; Jane's runs on |
-| Cap of 1 | John's session is recorded only, with one warning; it opens on his next session event once Jane's has idled out |
-| Page errors | none |
+| Check                           | Result                                                                                                          |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Two sessions live at once       | `601:0` and `602:0` both open; Jane's dashboard and race state show `601:0` (6 cars), John's `602:0` (4 cars)   |
+| An admin bound to neither       | parked ("No live session for you")                                                                              |
+| A shared overlay                | Jane's and John's keys to Jane's `driver-tag` show field sizes 6 and 4: each key holder's session               |
+| Restart mid-run                 | both sessions recovered with the same keys; no new `sessions` rows                                              |
+| Idle timeout (15 s in the test) | John's session closes with `ended_at` set; Jane's runs on                                                       |
+| Cap of 1                        | John's session is recorded only, with one warning; it opens on his next session event once Jane's has idled out |
+| Page errors                     | none                                                                                                            |
 
 **Gates:** server typecheck, 2798 Mocha tests passing; frontend 1130 tests passing; root lint clean.
 

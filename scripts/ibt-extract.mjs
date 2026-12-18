@@ -31,15 +31,41 @@ import { once } from 'node:events';
 import { basename, dirname, join, resolve } from 'node:path';
 
 const DEFAULT_VARS = [
-  'SessionTime', 'SessionNum', 'SessionState', 'SessionFlags',
-  'Lap', 'LapCompleted', 'LapDistPct', 'Speed', 'Throttle', 'Brake', 'Gear', 'RPM',
-  'FuelLevel', 'OnPitRoad', 'IsOnTrack', 'IsOnTrackCar', 'IsInGarage',
-  'PlayerCarMyIncidentCount', 'PlayerCarTeamIncidentCount', 'PlayerCarDriverIncidentCount',
+  'SessionTime',
+  'SessionNum',
+  'SessionState',
+  'SessionFlags',
+  'Lap',
+  'LapCompleted',
+  'LapDistPct',
+  'Speed',
+  'Throttle',
+  'Brake',
+  'Gear',
+  'RPM',
+  'FuelLevel',
+  'OnPitRoad',
+  'IsOnTrack',
+  'IsOnTrackCar',
+  'IsInGarage',
+  'PlayerCarMyIncidentCount',
+  'PlayerCarTeamIncidentCount',
+  'PlayerCarDriverIncidentCount',
 ];
 const DEFAULT_WATCH = [
-  'SessionNum', 'SessionState', 'SessionFlags', 'PlayerCarIdx',
-  'IsOnTrack', 'IsOnTrackCar', 'IsInGarage', 'OnPitRoad', 'PlayerCarInPitStall', 'PitstopActive',
-  'PlayerCarMyIncidentCount', 'PlayerCarTeamIncidentCount', 'PlayerCarDriverIncidentCount',
+  'SessionNum',
+  'SessionState',
+  'SessionFlags',
+  'PlayerCarIdx',
+  'IsOnTrack',
+  'IsOnTrackCar',
+  'IsInGarage',
+  'OnPitRoad',
+  'PlayerCarInPitStall',
+  'PitstopActive',
+  'PlayerCarMyIncidentCount',
+  'PlayerCarTeamIncidentCount',
+  'PlayerCarDriverIncidentCount',
 ];
 
 // irsdk variable types
@@ -51,7 +77,15 @@ const HEADER_SIZE = 144; // irsdk_header (112) + disk sub-header (32)
 const VAR_HEADER_SIZE = 144;
 
 function parseArgs(argv) {
-  const out = { file: null, outDir: null, hz: 1, vars: null, watch: null, list: false, chunk: 4096 };
+  const out = {
+    file: null,
+    outDir: null,
+    hz: 1,
+    vars: null,
+    watch: null,
+    list: false,
+    chunk: 4096,
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => {
@@ -60,10 +94,19 @@ function parseArgs(argv) {
     };
     if (a === '--out') out.outDir = next();
     else if (a === '--hz') out.hz = Number(next());
-    else if (a === '--vars') out.vars = next().split(',').map((s) => s.trim()).filter(Boolean);
-    else if (a === '--watch') out.watch = next().split(',').map((s) => s.trim()).filter(Boolean);
+    else if (a === '--vars')
+      out.vars = next()
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    else if (a === '--watch')
+      out.watch = next()
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
     else if (a === '--list-vars') out.list = true;
-    else if (a === '--chunk-records') out.chunk = Number(next()); // test hook
+    else if (a === '--chunk-records')
+      out.chunk = Number(next()); // test hook
     else if (a === '-h' || a === '--help') usage(0);
     else if (a.startsWith('-')) fail(`unknown option ${a}`);
     else if (!out.file) out.file = a;
@@ -76,7 +119,9 @@ function parseArgs(argv) {
 }
 
 function usage(code) {
-  console.error('Usage: node scripts/ibt-extract.mjs <file.ibt> [--out DIR] [--hz 1] [--vars A,B] [--watch A,B] [--list-vars]');
+  console.error(
+    'Usage: node scripts/ibt-extract.mjs <file.ibt> [--out DIR] [--hz 1] [--vars A,B] [--watch A,B] [--list-vars]',
+  );
   process.exit(code);
 }
 
@@ -133,10 +178,16 @@ function readHeader(buf) {
     recordCount: buf.readInt32LE(140),
   };
   const sane =
-    h.tickRate > 0 && h.tickRate <= 360 &&
-    h.numVars > 0 && h.numVars < 10_000 &&
-    h.bufLen > 0 && h.bufLen < 1_000_000 &&
-    h.sessionInfoLen >= 0 && h.sessionInfoOffset > 0 && h.varHeaderOffset > 0 && h.bufOffset > 0;
+    h.tickRate > 0 &&
+    h.tickRate <= 360 &&
+    h.numVars > 0 &&
+    h.numVars < 10_000 &&
+    h.bufLen > 0 &&
+    h.bufLen < 1_000_000 &&
+    h.sessionInfoLen >= 0 &&
+    h.sessionInfoOffset > 0 &&
+    h.varHeaderOffset > 0 &&
+    h.bufOffset > 0;
   if (!sane) fail('header values are not plausible; is this an .ibt file?');
   return h;
 }
@@ -163,19 +214,27 @@ function readVars(buf, numVars) {
 
 function readValue(view, v) {
   switch (v.type) {
-    case T.bool: return view.getUint8(v.offset) ? 1 : 0;
-    case T.int: return view.getInt32(v.offset, true);
-    case T.bitfield: return view.getUint32(v.offset, true);
-    case T.float: return view.getFloat32(v.offset, true);
-    case T.double: return view.getFloat64(v.offset, true);
-    default: return null;
+    case T.bool:
+      return view.getUint8(v.offset) ? 1 : 0;
+    case T.int:
+      return view.getInt32(v.offset, true);
+    case T.bitfield:
+      return view.getUint32(v.offset, true);
+    case T.float:
+      return view.getFloat32(v.offset, true);
+    case T.double:
+      return view.getFloat64(v.offset, true);
+    default:
+      return null;
   }
 }
 
 // Floats carry ~7 significant digits; doubles (SessionTime) need more to keep ms.
 function fmt(n, type = T.float) {
   if (n === null || !Number.isFinite(n)) return '';
-  return Number.isInteger(n) ? String(n) : String(Number(n.toPrecision(type === T.double ? 12 : 7)));
+  return Number.isInteger(n)
+    ? String(n)
+    : String(Number(n.toPrecision(type === T.double ? 12 : 7)));
 }
 
 /** Pulls the Drivers entries out of the session YAML without a YAML parser. */
@@ -195,13 +254,22 @@ function parseDrivers(yaml) {
       continue;
     }
     const kv = /^\s{2,}(\w+):\s*(.*?)\s*$/.exec(line);
-    if (kv && cur && KEEP.has(kv[1])) cur[kv[1]] = /^-?\d+$/.test(kv[2]) ? Number(kv[2]) : kv[2].replace(/^"(.*)"$/, '$1');
+    if (kv && cur && KEEP.has(kv[1]))
+      cur[kv[1]] = /^-?\d+$/.test(kv[2]) ? Number(kv[2]) : kv[2].replace(/^"(.*)"$/, '$1');
   }
   return drivers;
 }
 const KEEP = new Set([
-  'UserName', 'UserID', 'TeamID', 'TeamName', 'CarNumber', 'CarClassID',
-  'CurDriverIncidentCount', 'TeamIncidentCount', 'IsSpectator', 'CarIsPaceCar',
+  'UserName',
+  'UserID',
+  'TeamID',
+  'TeamName',
+  'CarNumber',
+  'CarClassID',
+  'CurDriverIncidentCount',
+  'TeamIncidentCount',
+  'IsSpectator',
+  'CarIsPaceCar',
 ]);
 
 function rootField(yaml, key) {
@@ -212,7 +280,9 @@ function rootField(yaml, key) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const path = resolve(args.file);
-  const fh = await open(path, 'r').catch((e) => fail(`cannot open ${path}: ${e.code ?? e.message}`));
+  const fh = await open(path, 'r').catch((e) =>
+    fail(`cannot open ${path}: ${e.code ?? e.message}`),
+  );
   const size = (await fh.stat()).size;
 
   const header = readHeader(await readAt(fh, 0, HEADER_SIZE));
@@ -221,7 +291,9 @@ async function main() {
 
   if (args.list) {
     for (const v of vars.values()) {
-      console.log(`${v.name}\t${TYPE_NAME[v.type]}${v.count > 1 ? `[${v.count}]` : ''}\t${v.unit}\t${v.desc}`);
+      console.log(
+        `${v.name}\t${TYPE_NAME[v.type]}${v.count > 1 ? `[${v.count}]` : ''}\t${v.unit}\t${v.desc}`,
+      );
     }
     await fh.close();
     return;
@@ -239,8 +311,10 @@ async function main() {
     for (const n of names) {
       const v = vars.get(n);
       if (!v) console.error(`ibt-extract: ${label}: no variable "${n}" in this file, skipped`);
-      else if (v.count !== 1 || v.type === T.char) console.error(`ibt-extract: ${label}: "${n}" is not a scalar, skipped`);
-      else if (v.offset + TYPE_SIZE[v.type] > header.bufLen) console.error(`ibt-extract: ${label}: "${n}" lies outside the record, skipped`);
+      else if (v.count !== 1 || v.type === T.char)
+        console.error(`ibt-extract: ${label}: "${n}" is not a scalar, skipped`);
+      else if (v.offset + TYPE_SIZE[v.type] > header.bufLen)
+        console.error(`ibt-extract: ${label}: "${n}" lies outside the record, skipped`);
       else out.push(v);
     }
     return out;
@@ -338,15 +412,29 @@ async function main() {
     },
     drivers,
     // A team car listed once per team driver would appear here.
-    carIdxWithMultipleEntries: [...byCar].filter(([, c]) => c > 1).map(([carIdx, count]) => ({ carIdx, count })),
-    output: { sampleRows, sampleHz: header.tickRate / step, changeRows, sampledVars: sampled.map((v) => v.name), watchedVars: watched.map((v) => v.name) },
+    carIdxWithMultipleEntries: [...byCar]
+      .filter(([, c]) => c > 1)
+      .map(([carIdx, count]) => ({ carIdx, count })),
+    output: {
+      sampleRows,
+      sampleHz: header.tickRate / step,
+      changeRows,
+      sampledVars: sampled.map((v) => v.name),
+      watchedVars: watched.map((v) => v.name),
+    },
   };
   await writeFile(join(outDir, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
   await fh.close();
 
-  console.log(`ibt-extract: ${basename(path)} (${(size / 1e6).toFixed(1)} MB, ${records} records, ${(records / header.tickRate / 60).toFixed(1)} min)`);
-  console.log(`  drivers in YAML: ${drivers.length}; car_idx with several entries: ${summary.carIdxWithMultipleEntries.length}`);
-  console.log(`  ${sampleRows} sample rows at ${summary.output.sampleHz} Hz, ${changeRows} change rows`);
+  console.log(
+    `ibt-extract: ${basename(path)} (${(size / 1e6).toFixed(1)} MB, ${records} records, ${(records / header.tickRate / 60).toFixed(1)} min)`,
+  );
+  console.log(
+    `  drivers in YAML: ${drivers.length}; car_idx with several entries: ${summary.carIdxWithMultipleEntries.length}`,
+  );
+  console.log(
+    `  ${sampleRows} sample rows at ${summary.output.sampleHz} Hz, ${changeRows} change rows`,
+  );
   console.log(`  wrote ${outDir}`);
 }
 

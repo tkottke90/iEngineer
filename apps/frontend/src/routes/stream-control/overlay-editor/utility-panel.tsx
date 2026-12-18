@@ -1,14 +1,22 @@
 import { useSignal } from '@preact/signals';
-import { OVERLAY_UTILITIES, UTILITY_GROUPS, type OverlayUtility, type UtilityGroup } from '@iracing-engineer/types';
+import {
+  OVERLAY_UTILITIES,
+  UTILITY_GROUPS,
+  type OverlayUtility,
+  type UtilityGroup,
+} from '@iracing-engineer/types';
 
 const KEY = 'iengineer.overlayEditor.utilityGroups';
 
-const ROW = 'flex w-full cursor-pointer items-baseline gap-2 rounded-theme-sm px-1 py-1 text-left text-sm hover:bg-surface-alt';
+const ROW =
+  'flex w-full cursor-pointer items-baseline gap-2 rounded-theme-sm px-1 py-1 text-left text-sm hover:bg-surface-alt';
 
 function readOpen(): UtilityGroup[] {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]');
-    return Array.isArray(value) ? UTILITY_GROUPS.map((g) => g.id).filter((id) => value.includes(id)) : [];
+    return Array.isArray(value)
+      ? UTILITY_GROUPS.map((g) => g.id).filter((id) => value.includes(id))
+      : [];
   } catch {
     return [];
   }
@@ -34,7 +42,9 @@ export function UtilityPanel({ onInsert }: { onInsert: (entry: OverlayUtility) =
 
   return (
     <section aria-label="Utility" class="flex flex-col gap-2">
-      <p class="m-0 text-xs text-text-muted">Click to insert at the cursor; hover for what it does.</p>
+      <p class="m-0 text-xs text-text-muted">
+        Click to insert at the cursor; hover for what it does.
+      </p>
       {UTILITY_GROUPS.map((g) => {
         const entries = OVERLAY_UTILITIES.filter((u) => u.group === g.id);
         const expanded = open.value.includes(g.id);
@@ -59,9 +69,16 @@ export function UtilityPanel({ onInsert }: { onInsert: (entry: OverlayUtility) =
               <ul id={`utility-${g.id}`} class="m-0 list-none p-0 pl-5">
                 {entries.map((u) => (
                   <li key={u.name}>
-                    <button type="button" class={ROW} title={`${u.description} ${u.example}`} onClick={() => onInsert(u)}>
+                    <button
+                      type="button"
+                      class={ROW}
+                      title={`${u.description} ${u.example}`}
+                      onClick={() => onInsert(u)}
+                    >
                       <span>{u.name}</span>
-                      {u.signature !== u.name && <code class="truncate text-xs text-text-muted">{u.signature}</code>}
+                      {u.signature !== u.name && (
+                        <code class="truncate text-xs text-text-muted">{u.signature}</code>
+                      )}
                     </button>
                   </li>
                 ))}

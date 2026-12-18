@@ -63,7 +63,11 @@ export function buildFieldTree(fields: readonly OverlayField[]): FieldNode[] {
   const nodes = new Map<string, FieldNode>();
   for (const field of fields) {
     const name = field.path.slice(field.path.lastIndexOf('.') + 1);
-    nodes.set(field.path, { name: field.type === 'array' ? `${name}[]` : name, field, children: [] });
+    nodes.set(field.path, {
+      name: field.type === 'array' ? `${name}[]` : name,
+      field,
+      children: [],
+    });
   }
   const roots: FieldNode[] = [];
   for (const node of nodes.values()) {
@@ -81,7 +85,8 @@ export const selfMatches = (n: FieldNode, q: string) =>
   n.field.path.toLowerCase().includes(q) || n.field.description.toLowerCase().includes(q);
 
 /** Whether this field or anything under it matches. */
-export const fieldMatches = (n: FieldNode, q: string): boolean => selfMatches(n, q) || n.children.some((c) => fieldMatches(c, q));
+export const fieldMatches = (n: FieldNode, q: string): boolean =>
+  selfMatches(n, q) || n.children.some((c) => fieldMatches(c, q));
 
 /**
  * Who a metric can be about: every alias, the whole session included; a telemetry-sample metric (no car) only the
@@ -115,7 +120,9 @@ export function formatMetric(entry: unknown, series: boolean): string {
   const e = entry as { status?: string; value?: number | null; points?: unknown[] } | null;
   if (!e) return '—';
   if (series) return `${e.points?.length ?? 0} pts`;
-  return typeof e.value === 'number' ? String(Math.round(e.value * 1000) / 1000) : (e.status ?? '—');
+  return typeof e.value === 'number'
+    ? String(Math.round(e.value * 1000) / 1000)
+    : (e.status ?? '—');
 }
 
 /**
@@ -136,7 +143,8 @@ export function styleAssetSnippet(assetPath: string, targetPath: string): string
   const stem = file.includes('.') ? file.slice(0, file.lastIndexOf('.')) : file;
   const asset = extensionOf(assetPath);
   if (isPicture(assetPath)) return css ? `url("${url}")` : `<img src="${url}" alt="${stem}">`;
-  if (asset === 'css') return css ? `@import url("${url}");` : `<link rel="stylesheet" href="${url}">`;
+  if (asset === 'css')
+    return css ? `@import url("${url}");` : `<link rel="stylesheet" href="${url}">`;
   if (asset === 'woff2') {
     const face = `@font-face { font-family: "${stem}"; src: url("${url}") format("woff2"); }`;
     return css ? face : `<style>${face}</style>`;

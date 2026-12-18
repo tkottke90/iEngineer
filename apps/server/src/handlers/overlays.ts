@@ -4,7 +4,12 @@ import type { NamespacedLogger } from '@tkottke90/logger';
 import type { OverlayContext } from '@iracing-engineer/types';
 import { SLUG_RE, isTemplate, validatePath } from '../entities/overlays/files.js';
 import type { OverlayBundle, OverlayStore, StyleBundle } from '../entities/overlays/store.js';
-import { isRenderError, sourceFrom, type OverlayRenderer, type RenderSource } from '../entities/overlays/render.js';
+import {
+  isRenderError,
+  sourceFrom,
+  type OverlayRenderer,
+  type RenderSource,
+} from '../entities/overlays/render.js';
 import type { OverlayStaticAssets } from '../entities/overlays/static-assets.js';
 import type { OverlayDataFeed } from '../entities/overlays/data-feed.js';
 import { readSample } from '../entities/overlays/data-feed.js';
@@ -14,7 +19,7 @@ import {
   PREVIEW_ID_RE,
   effectiveStylePath,
   servedFromPreview,
-  type PreviewStore
+  type PreviewStore,
 } from '../entities/overlays/previews.js';
 
 // The hub's overlay routes (apps/hub-server/src/overlays/routes.ts, and /o/_data from its api.ts) on an Express router
@@ -64,7 +69,7 @@ const CSP_BASE = [
   "style-src 'self' 'unsafe-inline' https:",
   "font-src 'self' https: data:",
   "img-src 'self' https: data:",
-  "connect-src 'self'"
+  "connect-src 'self'",
 ];
 
 export function overlayCsp(extra?: string): string {
@@ -81,7 +86,10 @@ export function overlayCsp(extra?: string): string {
   return directives.join('; ');
 }
 
-const hashFiles = (h: ReturnType<typeof createHash>, files: Map<string, { path: string; etag: string }>) => {
+const hashFiles = (
+  h: ReturnType<typeof createHash>,
+  files: Map<string, { path: string; etag: string }>,
+) => {
   for (const f of [...files.values()].sort((x, y) => x.path.localeCompare(y.path))) {
     h.update(f.path).update(f.etag);
   }
@@ -107,7 +115,7 @@ export function servedFromBundle(
   b: OverlayBundle,
   key: string,
   style?: StyleBundle,
-  userId: number | null = null
+  userId: number | null = null,
 ): ServedOverlay {
   const base = `/o/${b.meta.path}/${key}/`;
   return {
@@ -120,7 +128,7 @@ export function servedFromBundle(
     file: (path) => b.files.get(path),
     styleFile: (path) => style?.files.get(path),
     userId,
-    ownerId: b.grants.ownerId
+    ownerId: b.grants.ownerId,
   };
 }
 
@@ -167,13 +175,15 @@ export async function serveData(
   req: Request,
   res: Response,
   feed: OverlayDataFeed | null,
-  metrics: () => Promise<readonly ExposedMetric[]>
+  metrics: () => Promise<readonly ExposedMetric[]>,
 ): Promise<void> {
   res.set('Cache-Control', 'no-store');
   const sinceRaw = req.query.since;
   const since = typeof sinceRaw === 'string' && /^\d+$/.test(sinceRaw) ? Number(sinceRaw) : null;
   const out =
-    req.query.source === 'sample' || !feed ? readSample(since, Date.now(), await metrics()) : feed.read(since);
+    req.query.source === 'sample' || !feed
+      ? readSample(since, Date.now(), await metrics())
+      : feed.read(since);
   if (out.body === null) return void res.status(204).end();
   res.status(200).type('application/json; charset=utf-8').send(out.body);
 }
@@ -181,14 +191,21 @@ export async function serveData(
 /** Joins and decodes an Express 5 wildcard (an array of segments); '' when it does not decode. */
 export function pathFrom(segments: unknown): string {
   try {
-    return decodeURIComponent(Array.isArray(segments) ? segments.join('/') : String(segments ?? ''));
+    return decodeURIComponent(
+      Array.isArray(segments) ? segments.join('/') : String(segments ?? ''),
+    );
   } catch {
     return '';
   }
 }
 
 /** Serve a stored file (never a template), honouring If-None-Match. */
-export function serveFile(req: Request, res: Response, lookup: (path: string) => ServedFile | undefined, path: string): void {
+export function serveFile(
+  req: Request,
+  res: Response,
+  lookup: (path: string) => ServedFile | undefined,
+  path: string,
+): void {
   try {
     validatePath(path);
   } catch {
@@ -216,7 +233,11 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
   const router = Router({ strict: true });
   const csp = overlayCsp(deps.cspExtra);
   const js = (res: Response, body: string) =>
-    void res.status(200).set('Cache-Control', 'no-cache').type('text/javascript; charset=utf-8').send(body);
+    void res
+      .status(200)
+      .set('Cache-Control', 'no-cache')
+      .type('text/javascript; charset=utf-8')
+      .send(body);
   // No Referer: a template may load external resources, and the page's URL holds its key.
   const html = (res: Response, status: number, body: string) =>
     void res
@@ -225,10 +246,11 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
       .set('Referrer-Policy', 'no-referrer')
       .type('text/html; charset=utf-8')
       .send(body);
-  const loading = (res: Response) => html(res, 503, errorPage('Overlays are loading', 'Overlay storage is not available yet.'));
+  const loading = (res: Response) =>
+    html(res, 503, errorPage('Overlays are loading', 'Overlay storage is not available yet.'));
   // The same answer whatever failed (owner, slug, key, access), so a URL never tells what exists.
   const overlayNotFound = (res: Response) =>
-    html(res, 404, errorPage('Overlay not found', 'Copy the overlay\'s URL again from iEngineer.'));
+    html(res, 404, errorPage('Overlay not found', "Copy the overlay's URL again from iEngineer."));
 
   router.use((_req, res, next) => {
     res.set('Access-Control-Allow-Origin', '*');
@@ -263,7 +285,10 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
   });
   router.get('/_preview/:id/_data', async (req, res) => {
     const served = resolvePreview(req, res);
-    if (served) await serveData(req, res, await deps.feedFor(served.userId, served.ownerId), () => deps.metricsList(served.ownerId));
+    if (served)
+      await serveData(req, res, await deps.feedFor(served.userId, served.ownerId), () =>
+        deps.metricsList(served.ownerId),
+      );
   });
   // Before the catch-all below; overlay paths never start with `_`.
   router.get('/_preview/:id/_style/*path', (req, res) => {
@@ -298,7 +323,7 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
     if (bundle.meta.stylePath && !style) {
       deps.logger.warn('Attached overlay style missing; serving without it', {
         overlay: bundle.meta.path,
-        style: bundle.meta.stylePath
+        style: bundle.meta.stylePath,
       });
     }
     return servedFromBundle(bundle, key, style, store.keyHolder(key));
@@ -311,7 +336,11 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
     // No live session for the user: the overlay shows sample data until they have one.
     const context: OverlayContext =
       feed?.current().context ??
-      sampleContext(Math.floor(Date.now() / 1000), Date.now(), await deps.metricsList(served.ownerId));
+      sampleContext(
+        Math.floor(Date.now() / 1000),
+        Date.now(),
+        await deps.metricsList(served.ownerId),
+      );
     res.set('Cache-Control', 'no-store');
     try {
       const page = await deps.renderer.render(served.source, context, {
@@ -321,9 +350,9 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
               base: served.base,
               pollMs: served.pollMs,
               dataUrl: `${served.base}_data${sample ? '?source=sample' : ''}`,
-              rev: served.rev
+              rev: served.rev,
             }
-          : undefined
+          : undefined,
       });
       html(res, 200, page);
     } catch (err) {
@@ -333,7 +362,11 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
       html(
         res,
         500,
-        errorPage('Overlay template error', `${file ?? 'template'}${line !== null ? `:${line}:${column}` : ''}\n${message}`, 'danger')
+        errorPage(
+          'Overlay template error',
+          `${file ?? 'template'}${line !== null ? `:${line}:${column}` : ''}\n${message}`,
+          'danger',
+        ),
       );
     }
   };
@@ -349,8 +382,11 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
 
   router.get('/:owner/:slug/:key', (req, res) => {
     const { owner, slug, key } = req.params;
-    if (!PUBLIC_ID_RE.test(owner) || !SLUG_RE.test(slug) || !KEY_RE.test(key)) return overlayNotFound(res);
-    const q = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
+    if (!PUBLIC_ID_RE.test(owner) || !SLUG_RE.test(slug) || !KEY_RE.test(key))
+      return overlayNotFound(res);
+    const q = req.originalUrl.includes('?')
+      ? req.originalUrl.slice(req.originalUrl.indexOf('?'))
+      : '';
     res.redirect(301, `/o/${owner}/${slug}/${key}/${q}`);
   });
 
@@ -371,7 +407,10 @@ export function createOverlayRouter(deps: OverlayRouterDeps): Router {
 
   router.get('/:owner/:slug/:key/_data', async (req, res) => {
     const served = resolve(req, res);
-    if (served) await serveData(req, res, await deps.feedFor(served.userId, served.ownerId), () => deps.metricsList(served.ownerId));
+    if (served)
+      await serveData(req, res, await deps.feedFor(served.userId, served.ownerId), () =>
+        deps.metricsList(served.ownerId),
+      );
   });
 
   // The attached style's files. Before the catch-all; overlay paths never start with `_`.

@@ -289,7 +289,10 @@ export class CarTracker {
     const entry = this.drivers.get(carIdx);
     const claimed = this.opts.claimedOccupant?.(carIdx, now) ?? null;
     if (claimed) {
-      return { id: claimed, name: entry && String(entry.user_id) === claimed ? entry.user_name : null };
+      return {
+        id: claimed,
+        name: entry && String(entry.user_id) === claimed ? entry.user_name : null,
+      };
     }
     return entry ? { id: driverKey(entry), name: entry.user_name } : null;
   }

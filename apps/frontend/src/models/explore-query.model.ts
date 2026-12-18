@@ -101,7 +101,11 @@ export class ExploreModel {
   }
 
   /** Saves the draft query as a new metric, which is then the one being edited. */
-  async saveAs(values: { name: string; slug: string; description: string | null }): Promise<Outcome<MetricSummary>> {
+  async saveAs(values: {
+    name: string;
+    slug: string;
+    description: string | null;
+  }): Promise<Outcome<MetricSummary>> {
     const t = queryToDefinition(this.query.value);
     if (!t.ok) return { ok: false, message: saveRefusal(this.query.value) ?? '' };
     try {

@@ -21,13 +21,13 @@ Everything needed is already in the race state (`session.flags`, phase, laps and
 
 `packages/types/src/race-state.ts` gives the driver-flag bits the wrong values and has no `black`. They become, per `irsdk_defines.h` (and the Tauri client's debug panel):
 
-| Name | Value |
-| --- | --- |
-| `black` | `0x10000` (new) |
-| `disqualify` | `0x20000` (was `0x10000`) |
-| `servicible` | `0x40000` (was `0x20000`) |
-| `furled` | `0x80000` (was `0x40000`) |
-| `repair` | `0x100000` (was `0x80000`) |
+| Name         | Value                      |
+| ------------ | -------------------------- |
+| `black`      | `0x10000` (new)            |
+| `disqualify` | `0x20000` (was `0x10000`)  |
+| `servicible` | `0x40000` (was `0x20000`)  |
+| `furled`     | `0x80000` (was `0x40000`)  |
+| `repair`     | `0x100000` (was `0x80000`) |
 
 Nothing reads these five today apart from a server test fixture that ORs `servicible` into a frame; it keeps passing. Rebuild the types package after the change.
 
@@ -37,15 +37,15 @@ Nothing reads these five today apart from a server test fixture that ORs `servic
 
 One at a time, the first that applies:
 
-| Order | When | Label | `data-flag` | Bar |
-| --- | --- | --- | --- | --- |
-| 1 | `red` | `Red flag` | `red` | danger tint |
-| 2 | `checkered` | `Checkered` | `checkered` | chequered chip, neutral bar |
-| 3 | `caution` or `cautionWaving` | `Caution` | `caution` | warning tint |
-| 4 | `white` | `White · last lap` | `white` | white outline |
-| 5 | `yellow` or `yellowWaving` | `Yellow · local` | `yellow` | chip only, no tint (a local yellow is not a full-course caution) |
-| 6 | `green`, or phase `Racing` | `Green` | `green` | normal |
-| 7 | none of the above | the phase: `Pre-session`, `Formation`, `Finished` (PostRace) | `none` | normal, no chip colour |
+| Order | When                         | Label                                                        | `data-flag` | Bar                                                              |
+| ----- | ---------------------------- | ------------------------------------------------------------ | ----------- | ---------------------------------------------------------------- |
+| 1     | `red`                        | `Red flag`                                                   | `red`       | danger tint                                                      |
+| 2     | `checkered`                  | `Checkered`                                                  | `checkered` | chequered chip, neutral bar                                      |
+| 3     | `caution` or `cautionWaving` | `Caution`                                                    | `caution`   | warning tint                                                     |
+| 4     | `white`                      | `White · last lap`                                           | `white`     | white outline                                                    |
+| 5     | `yellow` or `yellowWaving`   | `Yellow · local`                                             | `yellow`    | chip only, no tint (a local yellow is not a full-course caution) |
+| 6     | `green`, or phase `Racing`   | `Green`                                                      | `green`     | normal                                                           |
+| 7     | none of the above            | the phase: `Pre-session`, `Formation`, `Finished` (PostRace) | `none`      | normal, no chip colour                                           |
 
 `Caution` phase with none of bits 1–5 set (the phase machine lags a frame) shows `Caution`.
 
@@ -65,13 +65,13 @@ Small tags after the flag, in this order, each only while its bit is set: `1 to 
 
 Chips, only while the bit is set and only with a player car (`race.hero` not null; spectating, the bits do not describe our car):
 
-| Bit | Chip | Colour |
-| --- | --- | --- |
-| `blue` | `Blue flag` | blue (`chip-ring-blue`) |
-| `black` | `Black flag` | black with a light outline |
-| `furled` | `Black flag (warning)` | black with a light outline |
-| `repair` | `Meatball · repair` | black with an orange disc |
-| `disqualify` | `Disqualified` | danger |
+| Bit          | Chip                   | Colour                     |
+| ------------ | ---------------------- | -------------------------- |
+| `blue`       | `Blue flag`            | blue (`chip-ring-blue`)    |
+| `black`      | `Black flag`           | black with a light outline |
+| `furled`     | `Black flag (warning)` | black with a light outline |
+| `repair`     | `Meatball · repair`    | black with an orange disc  |
+| `disqualify` | `Disqualified`         | danger                     |
 
 ### Weather
 

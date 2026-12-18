@@ -5,7 +5,11 @@ import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
 for (const dir of ['browser', 'seeds']) {
-  cpSync(path.join(root, 'src/entities/overlays', dir), path.join(root, 'dist/entities/overlays', dir), {
-    recursive: true
-  });
+  cpSync(
+    path.join(root, 'src/entities/overlays', dir),
+    path.join(root, 'dist/entities/overlays', dir),
+    {
+      recursive: true,
+    },
+  );
 }

@@ -30,7 +30,7 @@ export const VALID_EVENT_TYPES: Set<EventType> = new Set([
   'gap:battle',
   'gap:resolved',
   'gap:pulling_away',
-  'source:upgraded'
+  'source:upgraded',
 ]);
 
 const RING_LENGTH = 100;
@@ -50,7 +50,7 @@ export class RaceEventPublisher {
     private readonly logger: NamespacedLogger,
     private readonly keyPrefix = 'hub',
     /** Keeps every event in PostgreSQL through the persistence queue (Redis keeps only the last 100). */
-    private readonly persist?: (record: PersistRecord) => void
+    private readonly persist?: (record: PersistRecord) => void,
   ) {}
 
   get channel(): string {
@@ -78,8 +78,9 @@ export class RaceEventPublisher {
       sessionTime: event.sessionTime,
       lap: event.lapNumber,
       lapDistPct: event.lapDistPct,
-      carIdx: event.carIdx ?? (typeof event.payload.carIdx === 'number' ? event.payload.carIdx : null),
-      payload: event.payload
+      carIdx:
+        event.carIdx ?? (typeof event.payload.carIdx === 'number' ? event.payload.carIdx : null),
+      payload: event.payload,
     });
     const json = JSON.stringify(event);
     const ringKey = this.ringKey(sessionId);
@@ -89,14 +90,14 @@ export class RaceEventPublisher {
       this.redis
         .lpush(ringKey, json)
         .then(() => this.redis.ltrim(ringKey, 0, RING_LENGTH - 1))
-        .then(() => this.redis.expire(ringKey, TTL_S))
+        .then(() => this.redis.expire(ringKey, TTL_S)),
     ]);
 
     this.logger.info('Race event published', {
       type: event.type,
       sessionId,
       sessionTime: event.sessionTime,
-      emitLatencyMs
+      emitLatencyMs,
     });
 
     // A listener (the browser feed) must not break the analysis that published the event.
@@ -114,7 +115,7 @@ export class RaceEventPublisher {
 
     await Promise.all([
       this.redis.setex(`${this.keyPrefix}:race-state:${sessionId}`, TTL_S, json),
-      this.redis.setex(`${this.keyPrefix}:race-state:latest`, TTL_S, json)
+      this.redis.setex(`${this.keyPrefix}:race-state:latest`, TTL_S, json),
     ]);
   }
 

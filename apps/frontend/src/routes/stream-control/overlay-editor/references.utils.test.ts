@@ -15,10 +15,19 @@ import {
   valueAt,
 } from './references.utils';
 
-const field = (path: string, type: OverlayField['type'] = 'number'): OverlayField => ({ path, type, nullable: false, description: `${path} desc` });
+const field = (path: string, type: OverlayField['type'] = 'number'): OverlayField => ({
+  path,
+  type,
+  nullable: false,
+  description: `${path} desc`,
+});
 
 describe('valueAt', () => {
-  const data = { meta: { dataVersion: 3 }, standings: [{ name: 'Hansen' }, { name: 'Kato' }], race: null };
+  const data = {
+    meta: { dataVersion: 3 },
+    standings: [{ name: 'Hansen' }, { name: 'Kato' }],
+    race: null,
+  };
 
   it('reads a nested value', () => {
     expect(valueAt(data, 'meta.dataVersion')).toBe(3);
@@ -59,11 +68,15 @@ describe('snippets', () => {
   });
 
   it('inserts a loop over the standings for a driver field', () => {
-    expect(fieldSnippet(field('standings[].name', 'string'))).toBe('{% for d in standings %}{{ d.name }}{% endfor %}');
+    expect(fieldSnippet(field('standings[].name', 'string'))).toBe(
+      '{% for d in standings %}{{ d.name }}{% endfor %}',
+    );
   });
 
   it('names a battle b', () => {
-    expect(fieldSnippet(field('battles[].gap'))).toBe('{% for b in battles %}{{ b.gap }}{% endfor %}');
+    expect(fieldSnippet(field('battles[].gap'))).toBe(
+      '{% for b in battles %}{{ b.gap }}{% endfor %}',
+    );
   });
 
   it("gives a list's own loop an empty body", () => {
@@ -90,7 +103,8 @@ describe('buildFieldTree', () => {
   });
 
   it('places every catalogue field', () => {
-    const count = (nodes: ReturnType<typeof buildFieldTree>): number => nodes.reduce((n, c) => n + 1 + count(c.children), 0);
+    const count = (nodes: ReturnType<typeof buildFieldTree>): number =>
+      nodes.reduce((n, c) => n + 1 + count(c.children), 0);
     expect(count(buildFieldTree(OVERLAY_FIELDS))).toBe(OVERLAY_FIELDS.length);
   });
 });
@@ -115,7 +129,17 @@ describe('metrics', () => {
   const metric = { slug: 'best_lap', name: 'Best lap', series: false, playerOnly: false };
 
   it('offers every car and driver alias', () => {
-    expect(aliasesFor(metric)).toEqual(['player', 'camera', 'ahead', 'behind', 'leader', 'classLeader', 'current', 'cameraDriver', 'session']);
+    expect(aliasesFor(metric)).toEqual([
+      'player',
+      'camera',
+      'ahead',
+      'behind',
+      'leader',
+      'classLeader',
+      'current',
+      'cameraDriver',
+      'session',
+    ]);
   });
 
   it('offers only the player and the current driver for a telemetry-sample metric', () => {
@@ -155,8 +179,18 @@ describe('styleAssetSnippet', () => {
   const URL = '_style/';
   it.each([
     ['an image into a template', 'logo.svg', 'index.njk', `<img src="${URL}logo.svg" alt="logo">`],
-    ['a PNG into a partial in a folder', 'img/bg.png', 'partials/row.html', `<img src="${URL}img/bg.png" alt="bg">`],
-    ['a stylesheet into a template', 'fonts.css', 'index.njk', `<link rel="stylesheet" href="${URL}fonts.css">`],
+    [
+      'a PNG into a partial in a folder',
+      'img/bg.png',
+      'partials/row.html',
+      `<img src="${URL}img/bg.png" alt="bg">`,
+    ],
+    [
+      'a stylesheet into a template',
+      'fonts.css',
+      'index.njk',
+      `<link rel="stylesheet" href="${URL}fonts.css">`,
+    ],
     [
       'a font into a template',
       'fonts/orbitron.woff2',
@@ -174,7 +208,12 @@ describe('styleAssetSnippet', () => {
       `@font-face { font-family: "orbitron"; src: url("${URL}fonts/orbitron.woff2") format("woff2"); }`,
     ],
     ['an image into a script', 'logo.svg', 'script.js', `"${URL}logo.svg"`],
-    ['an image into a script in a folder, which resolves against the page', 'logo.svg', 'js/app.js', `"${URL}logo.svg"`],
+    [
+      'an image into a script in a folder, which resolves against the page',
+      'logo.svg',
+      'js/app.js',
+      `"${URL}logo.svg"`,
+    ],
     ['a font into JSON', 'fonts/orbitron.woff2', 'data.json', `"${URL}fonts/orbitron.woff2"`],
   ])('%s', (_what, asset, target, snippet) => {
     expect(styleAssetSnippet(asset, target)).toBe(snippet);

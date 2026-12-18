@@ -1,4 +1,11 @@
-import type { CarState, CarStatus, LiveFrame, SessionEvent, SessionFrame, SessionPhase } from '@iracing-engineer/types';
+import type {
+  CarState,
+  CarStatus,
+  LiveFrame,
+  SessionEvent,
+  SessionFrame,
+  SessionPhase,
+} from '@iracing-engineer/types';
 import { SessionFlags } from '@iracing-engineer/types';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import type { RaceState } from './race-state.js';
@@ -103,13 +110,21 @@ export class SessionProcessor {
    * `live` is the fresh live frame (`TelemetryStore.freshLive`), or null when there is none: its values are then unknown.
    * `info` is the last session event; its `tire_compounds` name the compound indexes.
    */
-  async onSessionFrame(frame: SessionFrame, live: LiveFrame | null, info: SessionEvent | null = null): Promise<void> {
+  async onSessionFrame(
+    frame: SessionFrame,
+    live: LiveFrame | null,
+    info: SessionEvent | null = null,
+  ): Promise<void> {
     return withSpan('hub.session-processor.cycle', { eventCount: 0 }, () =>
       this.process(frame, live, info),
     );
   }
 
-  private async process(frame: SessionFrame, live: LiveFrame | null, info: SessionEvent | null): Promise<void> {
+  private async process(
+    frame: SessionFrame,
+    live: LiveFrame | null,
+    info: SessionEvent | null,
+  ): Promise<void> {
     const cycleStart = Date.now();
     const snapshot = this.race.getSnapshot();
     const session = snapshot.session;
@@ -287,7 +302,8 @@ export class SessionProcessor {
     const analysed = this.cars.analysed();
     for (const carIdx of analysed) {
       const analysis = this.cars.get(carIdx);
-      if (analysis && field[carIdx]) this.race.setCarState(carIdx, analysis.heroState(field[carIdx]));
+      if (analysis && field[carIdx])
+        this.race.setCarState(carIdx, analysis.heroState(field[carIdx]));
     }
 
     // Gaps / battles.

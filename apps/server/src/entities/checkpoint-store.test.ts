@@ -23,7 +23,12 @@ describe('CheckpointStore', () => {
     const r = fakeRedis();
     const s = new CheckpointStore(r);
     await s.saveIdentity({ base: '77', sessionNum: 2, key: '77:2', clientId: 'rig-1' }, 5000);
-    expect(await first(s, 6000)).to.include({ base: '77', sessionNum: 2, key: '77:2', clientId: 'rig-1' });
+    expect(await first(s, 6000)).to.include({
+      base: '77',
+      sessionNum: 2,
+      key: '77:2',
+      clientId: 'rig-1',
+    });
     await s.clearIdentity('77');
     expect(await s.loadIdentities(6000)).to.deep.equal([]);
   });
@@ -90,7 +95,9 @@ describe('CheckpointStore', () => {
     });
 
     it(`should reject an identity saved 5 minutes and 1 ms in the future ${TestTypes.EXTERNAL}`, async () => {
-      expect(await first(storeWith({ ...valid, savedAt: NOW + MINUTES_5 + 1 }), NOW)).to.equal(null);
+      expect(await first(storeWith({ ...valid, savedAt: NOW + MINUTES_5 + 1 }), NOW)).to.equal(
+        null,
+      );
     });
 
     it(`should accept an identity saved exactly 5 minutes in the future ${TestTypes.EXTERNAL}`, async () => {
@@ -112,11 +119,15 @@ describe('CheckpointStore', () => {
     });
 
     it(`should reject an identity with a negative session number ${TestTypes.EXTERNAL}`, async () => {
-      expect(await first(storeWith({ ...valid, sessionNum: -1, key: '77:-1' }), NOW)).to.equal(null);
+      expect(await first(storeWith({ ...valid, sessionNum: -1, key: '77:-1' }), NOW)).to.equal(
+        null,
+      );
     });
 
     it(`should reject an identity whose session number is not an integer ${TestTypes.EXTERNAL}`, async () => {
-      expect(await first(storeWith({ ...valid, sessionNum: 1.5, key: '77:1.5' }), NOW)).to.equal(null);
+      expect(await first(storeWith({ ...valid, sessionNum: 1.5, key: '77:1.5' }), NOW)).to.equal(
+        null,
+      );
     });
 
     it(`should reject an identity with an empty base ${TestTypes.EXTERNAL}`, async () => {
@@ -213,7 +224,13 @@ describe('CheckpointStore', () => {
       await s.saveIdentity({ base: '77', sessionNum: 2, key: '77:2', clientId: 'rig-1' }, 5000);
       await s.saveCars('77:2', new Map([[3, entry]]));
       sinon.assert.calledWithExactly(redis.hset, 'hub:session-identities', {
-        '77': JSON.stringify({ base: '77', sessionNum: 2, key: '77:2', clientId: 'rig-1', savedAt: 5000 }),
+        '77': JSON.stringify({
+          base: '77',
+          sessionNum: 2,
+          key: '77:2',
+          clientId: 'rig-1',
+          savedAt: 5000,
+        }),
       });
       sinon.assert.calledWithExactly(redis.hset, 'hub:car-state:77:2', {
         '3': JSON.stringify(entry),
@@ -221,9 +238,18 @@ describe('CheckpointStore', () => {
     });
 
     it(`should save the identity under the custom prefix ${TestTypes.EXTERNAL}`, async () => {
-      await store('srv').saveIdentity({ base: '77', sessionNum: 2, key: '77:2', clientId: null }, 5000);
+      await store('srv').saveIdentity(
+        { base: '77', sessionNum: 2, key: '77:2', clientId: null },
+        5000,
+      );
       sinon.assert.calledOnceWithExactly(redis.hset, 'srv:session-identities', {
-        '77': JSON.stringify({ base: '77', sessionNum: 2, key: '77:2', clientId: null, savedAt: 5000 }),
+        '77': JSON.stringify({
+          base: '77',
+          sessionNum: 2,
+          key: '77:2',
+          clientId: null,
+          savedAt: 5000,
+        }),
       });
     });
 

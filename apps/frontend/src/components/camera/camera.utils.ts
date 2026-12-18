@@ -27,9 +27,18 @@ export interface QuickTarget {
 /** One-tap targets: us, the cars around us in class, the leader and the first car in trouble. */
 export function quickTargets(race: RaceState | null, cameraCars: CameraCar[]): QuickTarget[] {
   const known = new Set(cameraCars.map((c) => c.carNumber));
-  const target = (id: QuickTargetId, label: string, car: CarState | null | undefined): QuickTarget => {
+  const target = (
+    id: QuickTargetId,
+    label: string,
+    car: CarState | null | undefined,
+  ): QuickTarget => {
     const ok = car && known.has(car.carNumber);
-    return { id, label, carNumber: ok ? car.carNumber : null, title: ok ? `#${car.carNumber} ${car.driverName}` : null };
+    return {
+      id,
+      label,
+      carNumber: ok ? car.carNumber : null,
+      title: ok ? `#${car.carNumber} ${car.driverName}` : null,
+    };
   };
 
   const hero = race?.hero ?? null;
@@ -56,14 +65,26 @@ export function clientName(clientId: string, clientCount: number): string {
 }
 
 /** The stored client while it is connected, else the first that can take a command, else the first. */
-export function pickClient(clients: CameraClientState[], storedId: string | null): CameraClientState | null {
-  return clients.find((c) => c.clientId === storedId) ?? clients.find((c) => c.available) ?? clients[0] ?? null;
+export function pickClient(
+  clients: CameraClientState[],
+  storedId: string | null,
+): CameraClientState | null {
+  return (
+    clients.find((c) => c.clientId === storedId) ??
+    clients.find((c) => c.available) ??
+    clients[0] ??
+    null
+  );
 }
 
 const has = (groups: CameraGroup[], group: number) => groups.some((g) => g.group_num === group);
 
 /** The group a switch uses: what the client shows now, else the most recent, else the first. */
-export function selectedGroup(current: CameraCurrent | null, recent: number[], groups: CameraGroup[]): number | null {
+export function selectedGroup(
+  current: CameraCurrent | null,
+  recent: number[],
+  groups: CameraGroup[],
+): number | null {
   if (current && has(groups, current.group)) return current.group;
   return recent.find((g) => has(groups, g)) ?? groups[0]?.group_num ?? null;
 }
@@ -72,7 +93,9 @@ const RECENT_MAX = 4;
 
 /** The recent groups with `group` first, without duplicates or groups the session no longer has. */
 export function pushRecent(recent: number[], group: number, groups: CameraGroup[]): number[] {
-  return [group, ...recent.filter((g) => g !== group)].filter((g) => has(groups, g)).slice(0, RECENT_MAX);
+  return [group, ...recent.filter((g) => g !== group)]
+    .filter((g) => has(groups, g))
+    .slice(0, RECENT_MAX);
 }
 
 export function recentChips(recent: number[], groups: CameraGroup[]): CameraGroup[] {
@@ -130,7 +153,6 @@ export function outcomeLine(switched: CameraSwitchResult, client: string): strin
   }
 }
 
-
 // ---- Per-browser preferences ----
 
 /** Where the playing stream URL comes from: this browser's own, or the account's (Docs/Specs/preferences.md §3). */
@@ -180,7 +202,9 @@ export function readCameraPrefs(storage: PrefStore | null = browserStorage()): C
   }
   return {
     streamUrl: url !== null && isStreamUrl(url) ? url : null,
-    recentGroups: Array.isArray(recent) ? recent.filter((g): g is number => Number.isInteger(g)) : [],
+    recentGroups: Array.isArray(recent)
+      ? recent.filter((g): g is number => Number.isInteger(g))
+      : [],
     clientId: read(storage, KEYS.clientId),
   };
 }

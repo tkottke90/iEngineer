@@ -518,12 +518,22 @@ describe('PostgreSQL persistence', function () {
     q.enqueue({ ...event(t0, 'session:flag_yellow', null), sessionKey: 'other:0' });
     await q.flush();
 
-    const db = postgres({ contract: contractFromJson<Contract>(contractJson), url: DATABASE_URL! }) as unknown as Db;
+    const db = postgres({
+      contract: contractFromJson<Contract>(contractJson),
+      url: DATABASE_URL!,
+    }) as unknown as Db;
     const app = { dao: { raceEvents: RaceEventsDao.createInstance(db) } };
-    const router = createSessionsRouter({ requireUser: passUser }) as unknown as Parameters<typeof callRouter>[0];
+    const router = createSessionsRouter({ requireUser: passUser }) as unknown as Parameters<
+      typeof callRouter
+    >[0];
     const get = async (query: Record<string, unknown> = {}) => {
-      const { body } = await callRouter(router, app, 'GET', `/${encodeURIComponent(key)}/events`, { query });
-      return body as { events: Array<{ type: string; carIdx: number | null; payload: unknown }>; next: string | null };
+      const { body } = await callRouter(router, app, 'GET', `/${encodeURIComponent(key)}/events`, {
+        query,
+      });
+      return body as {
+        events: Array<{ type: string; carIdx: number | null; payload: unknown }>;
+        next: string | null;
+      };
     };
 
     const all = await get();
@@ -543,7 +553,10 @@ describe('PostgreSQL persistence', function () {
     ]);
 
     const byCar = await get({ carIdx: '4' });
-    expect(byCar.events.map((e) => e.type)).to.deep.equal(['competitor:status_change', 'competitor:pit_entry']);
+    expect(byCar.events.map((e) => e.type)).to.deep.equal([
+      'competitor:status_change',
+      'competitor:pit_entry',
+    ]);
 
     const first = await get({ limit: '3' });
     const rest = await get({ limit: '3', after: first.next });
@@ -555,17 +568,36 @@ describe('PostgreSQL persistence', function () {
   });
 
   it(`should store and replace fuel settings per car and track ${TestTypes.EXTERNAL}`, async () => {
-    const db = postgres({ contract: contractFromJson<Contract>(contractJson), url: DATABASE_URL! }) as unknown as Db;
+    const db = postgres({
+      contract: contractFromJson<Contract>(contractJson),
+      url: DATABASE_URL!,
+    }) as unknown as Db;
     const dao = FuelSettingsDao.createInstance(db);
 
     expect(await dao.get('Dallara P217 LMP2', 'daytona 2011 road')).to.equal(null);
-    await dao.upsert('Dallara P217 LMP2', 'daytona 2011 road', { fuelPerLap: 2.41, stopFill: null }, 'Jane Racer');
+    await dao.upsert(
+      'Dallara P217 LMP2',
+      'daytona 2011 road',
+      { fuelPerLap: 2.41, stopFill: null },
+      'Jane Racer',
+    );
     await dao.upsert('Dallara P217 LMP2', 'spa 2024 gp', { fuelPerLap: 3.1, stopFill: 60 }, null);
-    const replaced = await dao.upsert('Dallara P217 LMP2', 'daytona 2011 road', { fuelPerLap: 2.5, stopFill: 50 }, 'Sam');
+    const replaced = await dao.upsert(
+      'Dallara P217 LMP2',
+      'daytona 2011 road',
+      { fuelPerLap: 2.5, stopFill: 50 },
+      'Sam',
+    );
 
     expect(replaced).to.deep.include({ fuelPerLap: 2.5, stopFill: 50, updatedBy: 'Sam' });
-    expect(await dao.get('Dallara P217 LMP2', 'daytona 2011 road')).to.deep.include({ fuelPerLap: 2.5, stopFill: 50 });
-    expect(await dao.get('Dallara P217 LMP2', 'spa 2024 gp')).to.deep.include({ fuelPerLap: 3.1, stopFill: 60 });
+    expect(await dao.get('Dallara P217 LMP2', 'daytona 2011 road')).to.deep.include({
+      fuelPerLap: 2.5,
+      stopFill: 50,
+    });
+    expect(await dao.get('Dallara P217 LMP2', 'spa 2024 gp')).to.deep.include({
+      fuelPerLap: 3.1,
+      stopFill: 60,
+    });
 
     await db.runtime().close();
   });

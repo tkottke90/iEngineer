@@ -47,13 +47,13 @@ A series definition gives one point per lap or per stint instead of one value.
 - `x` is the lap number, or the **car's** stint number (a driver target gets the stint numbers of the car, not a count of their own). A series by stint carries `driverId` on each point.
 - `partial` is true when the newest point comes from the open stint.
 
-| Source              | Fields                                              | Filters                                                                   |
-| ------------------- | --------------------------------------------------- | ------------------------------------------------------------------------- |
-| `laps`              | `lap_time`, `fuel_used`                             | `carClass`, `carIdx`, `driverId`, `stint`, `validForPace`, `validForFuel` |
-| `stints`            | `laps`, `duration` (an open stint counts up to now) | `carClass`, `carIdx`, `driverId`                                          |
-| `pit_stops`         | `duration_s`, `fuel_added`                          | `carClass`, `carIdx`, `driverId`                                          |
-| `car_samples`       | `position`, `class_position`, `gap_to_leader`, `gap_ahead`, `gap_behind`, `class_gap_ahead`, `class_gap_behind` | `carClass`, `carIdx`, `driverId` |
-| `telemetry_samples` | `speed`, `throttle`, `brake`, `fuel_level`          | `driverId`                                                                |
+| Source              | Fields                                                                                                          | Filters                                                                   |
+| ------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `laps`              | `lap_time`, `fuel_used`                                                                                         | `carClass`, `carIdx`, `driverId`, `stint`, `validForPace`, `validForFuel` |
+| `stints`            | `laps`, `duration` (an open stint counts up to now)                                                             | `carClass`, `carIdx`, `driverId`                                          |
+| `pit_stops`         | `duration_s`, `fuel_added`                                                                                      | `carClass`, `carIdx`, `driverId`                                          |
+| `car_samples`       | `position`, `class_position`, `gap_to_leader`, `gap_ahead`, `gap_behind`, `class_gap_ahead`, `class_gap_behind` | `carClass`, `carIdx`, `driverId`                                          |
+| `telemetry_samples` | `speed`, `throttle`, `brake`, `fuel_level`                                                                      | `driverId`                                                                |
 
 `sum` and `stddev` (the sample standard deviation, `stddev_samp`) do not apply to positions, speeds, throttle, brake or fuel level. `stddev` of one value is no data.
 
@@ -123,10 +123,14 @@ Evaluation and reads run on their own pool (2 connections, 3 s statement timeout
 - **Error body.** Errors use the server's format, with the same codes and statuses as the table above:
 
   ```jsonc
-  { "message": "the metric is not valid", "details": { "code": "invalid", "errors": { "definition.field": "..." } } }
+  {
+    "message": "the metric is not valid",
+    "details": { "code": "invalid", "errors": { "definition.field": "..." } },
+  }
   ```
 
   A `503` (`unavailable`) or `504` (`timeout`) keeps its message, so a client can show it.
+
 - **Driving time.** `GET /api/v1/metrics/sessions/:key/cars/:carIdx/drivers` returns `{ sessionKey, carIdx, drivers }`. `drivers` is `[{ driverId, driverName, seconds, stints, laps }]`, most time first, from the occupancy timeline; an open occupancy counts up to now, and time when nobody could be identified has `driverId: null`. A car with no occupancy gives `drivers: []`. A `carIdx` that is not an integer of 0 or more is a 400 (`invalid`, `car must be an integer`).
 - **Isolation.** Evaluation, reads and writes share the metrics pool: 2 connections and a 3 s statement timeout, apart from persistence.
 - **Finished sessions' samples** (Docs/Specs/data-retention.md). Once a session's samples have rolled up (`sessions.samples_rolled_up_at`), a `car_samples` or `telemetry_samples` metric reads its stats rows (`car_sample_stats`, `telemetry_sample_stats`: count, sum, min and max per car, lap, tenth of a lap and driver) instead of the raw samples, which are deleted after `pipeline.persistence.retentionDays`. Filters and the car-data restriction are unchanged.
@@ -139,6 +143,7 @@ Evaluation and reads run on their own pool (2 connections, 3 s statement timeout
 Design: `Docs/Specs/metric-builder.md`. This replaces the hub's global metrics and its `exposed` switch for `apps/server`.
 
 **Ownership.**
+
 - Every metric is a built-in (no owner, read-only, everyone reads it) or one user's own.
 - The caller lists, reads, evaluates and copies the built-ins and their own metrics, and creates, edits and deletes their own. Another user's metric is `404`, as a missing one. Admins get no special access: metrics are personal, like overlays.
 - Names (1 to 80 characters) and slugs are unique per owner; two users may each have `best`. A user's slug is required (it defaults from the name), template-safe (`^[a-z][a-z0-9_]{0,39}$`), and never a built-in's (`avg_lap`, `best_lap`, `stint_avg`, `pit_time`).
@@ -149,28 +154,29 @@ Design: `Docs/Specs/metric-builder.md`. This replaces the hub's global metrics a
 
 **Routes,** in addition to the table above:
 
-| Route | Response |
-| --- | --- |
-| `GET /api/v1/metrics/:id` | The `MetricRow`: a built-in or one of the caller's own. |
+| Route                                                   | Response                                                                                                                                                                                  |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/metrics/:id`                               | The `MetricRow`: a built-in or one of the caller's own.                                                                                                                                   |
 | `GET /api/v1/metrics/:id/evaluate?target=mine&session=` | The metric for the caller's own car in the session: the car they are bound to, else their live membership's. With no car there, `no_data` (`value: null`, or no points) and `target: {}`. |
-| `POST /api/v1/metrics/:id/clone` | `201` with the caller's copy, named `<name> (copy)`, `(copy 2)`, … with the slug `<slug>_copy`, `_copy2`, …. |
+| `POST /api/v1/metrics/:id/clone`                        | `201` with the caller's copy, named `<name> (copy)`, `(copy 2)`, … with the slug `<slug>_copy`, `_copy2`, ….                                                                              |
 
 `POST` and `PUT` take `{ name, description?, definition, slug? }`.
 
 **Errors,** in addition to the table above: `409 limit` (the owner has `maxPerUser` metrics); `409 conflict` names the field that clashed among the owner's metrics (`errors.name` or `errors.slug`).
 
 **Definition additions.**
+
 - `aggregation` may be `first` or `last` on `laps`, `stints` and `pit_stops`: the value with the earliest or latest time (`completed_at`, `started_at`, `entered_at`). Not on sample sources, where a rolled-up session would give a tenth of a lap's mean.
 - `cumulative: true` (series only, not with `rolling`): each point is the running total of the points up to it, taken over the whole series before `limit` keeps the newest, so the last point is the true total.
 - Series axes:
 
-  | Source | `groupBy` |
-  | --- | --- |
-  | `laps` | `lap`, `stint` |
-  | `stints` | `stint` |
-  | `pit_stops` | `lap` |
-  | `car_samples` | `lap` |
-  | `telemetry_samples` | `lap` |
+  | Source              | `groupBy`      |
+  | ------------------- | -------------- |
+  | `laps`              | `lap`, `stint` |
+  | `stints`            | `stint`        |
+  | `pit_stops`         | `lap`          |
+  | `car_samples`       | `lap`          |
+  | `telemetry_samples` | `lap`          |
 
   Over samples, a lap with no samples (or a rolled-up session's unknown lap) has no point; a rolled-up session reads its stats rows by lap.
 
@@ -181,6 +187,7 @@ Design: `Docs/Specs/metric-builder.md`. This replaces the hub's global metrics a
 Design: `Docs/Specs/session-bindings.md`.
 
 **Sessions.**
+
 - A user sees only the sessions they are bound to (`user_sessions`); an admin (`auth.adminGroup`) sees all of them.
 - `GET /api/v1/metrics/sessions` lists only those sessions.
 - Its `live` is the caller's own live session: the oldest live session they are bound to (an admin's too, as in `browser-feed.md`), else `null`. With several sessions live (`Docs/Specs/concurrent-sessions.md`), another user's live session is never `live`.
@@ -189,8 +196,8 @@ Design: `Docs/Specs/session-bindings.md`.
 - `/:id/evaluate` without `session` evaluates for the caller's live session, else for their newest session.
 
 **Car data.**
+
 - Car-data fields are limited to the caller's cars in the session: `laps.fuel_used`, `pit_stops.fuel_added`, and every `telemetry_samples` field.
 - Other cars' rows drop out, so their result is no data (`null`), never 0.
 - `telemetry_samples` has no car column, so a sample counts when its driver drove one of the caller's cars (`car_occupancy`).
 - Admins read every car.
-

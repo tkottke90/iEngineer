@@ -5,7 +5,18 @@ import { StyleList, type StyleApi } from './style-list.model';
 import { OWNED, mine } from '@/testing/ownership';
 
 function item(slug: string, over: Partial<StyleListItem> = {}): StyleListItem {
-  return { slug, path: mine(slug), name: slug, files: 1, bytes: 120, updatedAt: 1, usedBy: [], owner: OWNED.owner, access: 'owner', ...over };
+  return {
+    slug,
+    path: mine(slug),
+    name: slug,
+    files: 1,
+    bytes: 120,
+    updatedAt: 1,
+    usedBy: [],
+    owner: OWNED.owner,
+    access: 'owner',
+    ...over,
+  };
 }
 
 function meta(slug: string): StyleMeta {
@@ -37,7 +48,10 @@ describe('StyleList', () => {
   });
 
   it('says why the list could not be read, keeping what it had', async () => {
-    const listStyles = vi.fn().mockResolvedValueOnce([item('hex')]).mockRejectedValueOnce(new TypeError('offline'));
+    const listStyles = vi
+      .fn()
+      .mockResolvedValueOnce([item('hex')])
+      .mockRejectedValueOnce(new TypeError('offline'));
     const list = new StyleList(api({ listStyles }));
     await list.load();
     await list.load();
@@ -54,7 +68,11 @@ describe('StyleList', () => {
   });
 
   it('says a slug is taken', async () => {
-    const stub = api({ createStyle: vi.fn().mockRejectedValue(new ApiError(409, 'x', 'exists', 'Style "hex" already exists')) });
+    const stub = api({
+      createStyle: vi
+        .fn()
+        .mockRejectedValue(new ApiError(409, 'x', 'exists', 'Style "hex" already exists')),
+    });
     expect(await new StyleList(stub).create({ slug: 'hex', name: 'Hexagon' })).toEqual({
       ok: false,
       message: 'That slug is already used',
@@ -62,17 +80,26 @@ describe('StyleList', () => {
   });
 
   it('duplicates a style and reloads the list', async () => {
-    const listStyles = vi.fn().mockResolvedValueOnce([item('hex')]).mockResolvedValueOnce([item('hex'), item('hex-copy')]);
+    const listStyles = vi
+      .fn()
+      .mockResolvedValueOnce([item('hex')])
+      .mockResolvedValueOnce([item('hex'), item('hex-copy')]);
     const stub = api({ listStyles });
     const list = new StyleList(stub);
     await list.load();
     await list.duplicate(mine('hex'), { newSlug: 'hex-copy', newName: 'hex (copy)' });
-    expect(stub.duplicateStyle).toHaveBeenCalledWith(mine('hex'), { newSlug: 'hex-copy', newName: 'hex (copy)' });
+    expect(stub.duplicateStyle).toHaveBeenCalledWith(mine('hex'), {
+      newSlug: 'hex-copy',
+      newName: 'hex (copy)',
+    });
     expect(list.items.value.map((s) => s.slug)).toEqual(['hex', 'hex-copy']);
   });
 
   it('deletes a style and reloads the list', async () => {
-    const listStyles = vi.fn().mockResolvedValueOnce([item('hex')]).mockResolvedValueOnce([]);
+    const listStyles = vi
+      .fn()
+      .mockResolvedValueOnce([item('hex')])
+      .mockResolvedValueOnce([]);
     const stub = api({ listStyles });
     const list = new StyleList(stub);
     await list.load();
@@ -81,7 +108,12 @@ describe('StyleList', () => {
   });
 
   it('keeps a style an overlay uses, with the message naming the overlays', async () => {
-    const refusal = new ApiError(409, 'x', 'in_use', 'Style "hex" is used by Driver tag. Detach it from those overlays first.');
+    const refusal = new ApiError(
+      409,
+      'x',
+      'in_use',
+      'Style "hex" is used by Driver tag. Detach it from those overlays first.',
+    );
     const stub = api({ deleteStyle: vi.fn().mockRejectedValue(refusal) });
     const list = new StyleList(stub);
     await list.load();
@@ -95,6 +127,9 @@ describe('StyleList', () => {
 
   it('says a style that is gone no longer exists', async () => {
     const stub = api({ deleteStyle: vi.fn().mockRejectedValue(new ApiError(404, 'x')) });
-    expect(await new StyleList(stub).remove('gone')).toEqual({ ok: false, message: 'That style no longer exists' });
+    expect(await new StyleList(stub).remove('gone')).toEqual({
+      ok: false,
+      message: 'That style no longer exists',
+    });
   });
 });

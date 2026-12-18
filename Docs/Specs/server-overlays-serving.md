@@ -26,25 +26,25 @@ At the end of this part, OBS can show overlays stored in the database on the ser
 
 The overlay module lives under `src/entities/overlays/`. Pure files keep the hub's names so they can be diffed against the originals.
 
-| Hub (`apps/hub-server/src/overlays/`) | Server (`apps/server/src/`) | Notes |
-|---|---|---|
-| `files.ts` | `entities/overlays/files.ts` | Copied |
-| `file-rows.ts` | `entities/overlays/file-rows.ts` | Copied |
-| `store.ts` | `entities/overlays/store.ts` | Copied complete: load, reads and every write |
-| `render.ts` | `entities/overlays/render.ts` | Copied; imports `./browser/filters.js`. The hub's `getOverlayRenderer` singleton is dropped, because the service owns its renderer. |
-| `context-builder.ts` | `entities/overlays/context-builder.ts` | Reads the server's `TelemetryStore` (the same fields), and uses `LIVE_STALE_MS` in place of the hub's `STALE_AFTER_MS` (also 2,000 ms) |
-| `data-feed.ts` | `entities/overlays/data-feed.ts` | Copied |
-| `sample.ts` | `entities/overlays/sample.ts` | `sampleContext(tick, now, exposed)` takes the exposed metrics as an argument, `[]` until part 3. The hub's default read a module-level snapshot. |
-| `metrics/tree.ts`, `metrics/aliases.ts` | `entities/overlays/metrics/tree.ts`, `aliases.ts` | Pure, copied |
-| `metrics/cache.ts` (types and `entryKey` only) | `entities/overlays/metrics/types.ts` | The snapshot, `exposedMetrics` and `metricsInput` come in part 3 |
-| `filters.js`, `runtime.js` | `entities/overlays/browser/filters.js`, `runtime.js` | Copied byte for byte, with `filters.d.ts` |
-| `seeds/driver-tag.njk` | `entities/overlays/seeds/driver-tag.njk` | Copied |
-| `static-assets.ts` | `entities/overlays/static-assets.ts` | Reads from disk; see Browser files |
-| `seed.ts` | a method of `OverlayService` | See `OverlayService` |
-| `routes.ts` | `handlers/overlays.ts` | Without the preview routes; see Routes |
-| `editor-api.ts`, `previews.ts` | not in this part | Part 2 |
-| `metrics/evaluator.ts`, the rest of `metrics/cache.ts` | not in this part | Part 3 |
-| `ui/` | not ported | Frontend |
+| Hub (`apps/hub-server/src/overlays/`)                  | Server (`apps/server/src/`)                          | Notes                                                                                                                                            |
+| ------------------------------------------------------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `files.ts`                                             | `entities/overlays/files.ts`                         | Copied                                                                                                                                           |
+| `file-rows.ts`                                         | `entities/overlays/file-rows.ts`                     | Copied                                                                                                                                           |
+| `store.ts`                                             | `entities/overlays/store.ts`                         | Copied complete: load, reads and every write                                                                                                     |
+| `render.ts`                                            | `entities/overlays/render.ts`                        | Copied; imports `./browser/filters.js`. The hub's `getOverlayRenderer` singleton is dropped, because the service owns its renderer.              |
+| `context-builder.ts`                                   | `entities/overlays/context-builder.ts`               | Reads the server's `TelemetryStore` (the same fields), and uses `LIVE_STALE_MS` in place of the hub's `STALE_AFTER_MS` (also 2,000 ms)           |
+| `data-feed.ts`                                         | `entities/overlays/data-feed.ts`                     | Copied                                                                                                                                           |
+| `sample.ts`                                            | `entities/overlays/sample.ts`                        | `sampleContext(tick, now, exposed)` takes the exposed metrics as an argument, `[]` until part 3. The hub's default read a module-level snapshot. |
+| `metrics/tree.ts`, `metrics/aliases.ts`                | `entities/overlays/metrics/tree.ts`, `aliases.ts`    | Pure, copied                                                                                                                                     |
+| `metrics/cache.ts` (types and `entryKey` only)         | `entities/overlays/metrics/types.ts`                 | The snapshot, `exposedMetrics` and `metricsInput` come in part 3                                                                                 |
+| `filters.js`, `runtime.js`                             | `entities/overlays/browser/filters.js`, `runtime.js` | Copied byte for byte, with `filters.d.ts`                                                                                                        |
+| `seeds/driver-tag.njk`                                 | `entities/overlays/seeds/driver-tag.njk`             | Copied                                                                                                                                           |
+| `static-assets.ts`                                     | `entities/overlays/static-assets.ts`                 | Reads from disk; see Browser files                                                                                                               |
+| `seed.ts`                                              | a method of `OverlayService`                         | See `OverlayService`                                                                                                                             |
+| `routes.ts`                                            | `handlers/overlays.ts`                               | Without the preview routes; see Routes                                                                                                           |
+| `editor-api.ts`, `previews.ts`                         | not in this part                                     | Part 2                                                                                                                                           |
+| `metrics/evaluator.ts`, the rest of `metrics/cache.ts` | not in this part                                     | Part 3                                                                                                                                           |
+| `ui/`                                                  | not ported                                           | Frontend                                                                                                                                         |
 
 **One filter implementation per app.** `entities/overlays/browser/filters.js` is the only filter code in the server. The renderer registers it (`registerFilters`) and `/o/_filters.js` serves it to browsers. The hub keeps its own copy until it is retired; change filters in both, as with the telemetry decoder.
 
@@ -52,11 +52,11 @@ The overlay module lives under `src/entities/overlays/`. Pure files keep the hub
 
 `loadOverlayAssets()`, in `static-assets.ts`, reads four files once at startup and returns `OverlayStaticAssets` (`runtimeJs`, `filtersJs`, `nunjucksSlim`, `idiomorphEsm`):
 
-| Asset | Source |
-|---|---|
+| Asset                    | Source                                                                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `runtimeJs`, `filtersJs` | `browser/runtime.js` and `browser/filters.js`, found with `import.meta.dirname`, so the server serves the same filter bytes it renders with |
-| `nunjucksSlim` | `nunjucks/browser/nunjucks-slim.min.js` |
-| `idiomorphEsm` | `idiomorph/dist/idiomorph.esm.js` |
+| `nunjucksSlim`           | `nunjucks/browser/nunjucks-slim.min.js`                                                                                                     |
+| `idiomorphEsm`           | `idiomorph/dist/idiomorph.esm.js`                                                                                                           |
 
 The two packages are found with `createRequire(import.meta.url).resolve`.
 
@@ -72,12 +72,12 @@ A file that cannot be read throws, so startup fails loudly: overlay pages withou
 
 **Members:**
 
-| Member | What it is |
-|---|---|
-| `store` | An `OverlayStore` on the pool |
-| `renderer` | An `OverlayRenderer` |
-| `assets` | The result of `loadOverlayAssets()` |
-| `feed` | An `OverlayDataFeed` whose inputs are `{ telemetry: app.telemetry, race: app.race.getSnapshot(), strategy: app.pipeline.strategy.snapshot(), metrics: null }` |
+| Member     | What it is                                                                                                                                                    |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `store`    | An `OverlayStore` on the pool                                                                                                                                 |
+| `renderer` | An `OverlayRenderer`                                                                                                                                          |
+| `assets`   | The result of `loadOverlayAssets()`                                                                                                                           |
+| `feed`     | An `OverlayDataFeed` whose inputs are `{ telemetry: app.telemetry, race: app.race.getSnapshot(), strategy: app.pipeline.strategy.snapshot(), metrics: null }` |
 
 `data.metrics` is therefore `{}` until part 3. The contract allows that when nothing is exposed.
 
@@ -102,17 +102,17 @@ Serving reads memory only. Writes, used here only by the seed, go to PostgreSQL 
 
 `createOverlayRouter(deps)`, in `src/handlers/overlays.ts`, returns `Router({ strict: true })`. `deps` holds the store, renderer, live context, assets and CSP. `createApp` mounts it as `app.use('/o', createOverlayRouter({ … }))`, ahead of `express.static`. It needs no sign-in: OBS loads these routes without credentials.
 
-| Route | Behaviour (as the hub's) |
-|---|---|
-| `GET /o/_data` | `?since=<n>` equal to the current version answers `204`. Otherwise `200` with `{"dataVersion": n, "data": OverlayContext}`, from `feed.read`. `?source=sample` answers from `readSample` instead. |
-| `GET /o/_runtime.js`, `/o/_filters.js` | `text/javascript; charset=utf-8`, `Cache-Control: no-cache` |
-| `GET /o/_vendor/nunjucks-slim.min.js`, `/o/_vendor/idiomorph.js` | The same headers |
-| `GET /o/_styles/:slug/*path` | A file of that style. An invalid slug or unknown style answers `404`; a store not yet loaded answers `503` "Overlays are loading". |
-| `GET /o/:slug` | `301` to `/o/:slug/`, keeping the query string |
-| `GET /o/:slug/` | `index.njk` rendered with the live context, or with `sampleContext(…, [])` for `?source=sample`. A live overlay gets the runtime injected (`injectRuntime`); an attached style's `style.css` goes first (`injectStyle`). `Cache-Control: no-store`. |
-| `GET /o/:slug/_template.js` | The precompiled templates. A precompile failure is logged and served as `console.error(<message>)`. |
-| `GET /o/:slug/_version` | `{"rev": "<hash>"}` with `Cache-Control: no-store` |
-| `GET /o/:slug/*path` | A stored file, with `Content-Type` from its kind, `ETag`, `Cache-Control: no-cache`, and `304` on a matching `If-None-Match`. A `.njk` file or an invalid path answers `404`. |
+| Route                                                            | Behaviour (as the hub's)                                                                                                                                                                                                                            |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /o/_data`                                                   | `?since=<n>` equal to the current version answers `204`. Otherwise `200` with `{"dataVersion": n, "data": OverlayContext}`, from `feed.read`. `?source=sample` answers from `readSample` instead.                                                   |
+| `GET /o/_runtime.js`, `/o/_filters.js`                           | `text/javascript; charset=utf-8`, `Cache-Control: no-cache`                                                                                                                                                                                         |
+| `GET /o/_vendor/nunjucks-slim.min.js`, `/o/_vendor/idiomorph.js` | The same headers                                                                                                                                                                                                                                    |
+| `GET /o/_styles/:slug/*path`                                     | A file of that style. An invalid slug or unknown style answers `404`; a store not yet loaded answers `503` "Overlays are loading".                                                                                                                  |
+| `GET /o/:slug`                                                   | `301` to `/o/:slug/`, keeping the query string                                                                                                                                                                                                      |
+| `GET /o/:slug/`                                                  | `index.njk` rendered with the live context, or with `sampleContext(…, [])` for `?source=sample`. A live overlay gets the runtime injected (`injectRuntime`); an attached style's `style.css` goes first (`injectStyle`). `Cache-Control: no-store`. |
+| `GET /o/:slug/_template.js`                                      | The precompiled templates. A precompile failure is logged and served as `console.error(<message>)`.                                                                                                                                                 |
+| `GET /o/:slug/_version`                                          | `{"rev": "<hash>"}` with `Cache-Control: no-store`                                                                                                                                                                                                  |
+| `GET /o/:slug/*path`                                             | A stored file, with `Content-Type` from its kind, `ETag`, `Cache-Control: no-cache`, and `304` on a matching `If-None-Match`. A `.njk` file or an invalid path answers `404`.                                                                       |
 
 **Express specifics:**
 
@@ -127,12 +127,12 @@ Serving reads memory only. Writes, used here only by the seed, go to PostgreSQL 
 - **`cspExtra`** comes from a new `overlays` config section, `OverlaysConfigSchema = z.object({ cspExtra: z.string().default('') })`, registered in `ConfigSchema` with a default. It replaces the hub's `OVERLAY_CSP_EXTRA` environment variable.
 - **Error pages:**
 
-  | Case | Response |
-  |---|---|
-  | Unknown slug or file | `404` |
-  | Store not loaded | `503`, an HTML page "Overlays are loading" |
-  | No live context | `503` "Server is starting" (the hub said "Hub is starting") |
-  | Template error | `500` with the plain error page and `X-Overlay-Error: <URL-encoded JSON {file, line, column, message}>` |
+  | Case                 | Response                                                                                                |
+  | -------------------- | ------------------------------------------------------------------------------------------------------- |
+  | Unknown slug or file | `404`                                                                                                   |
+  | Store not loaded     | `503`, an HTML page "Overlays are loading"                                                              |
+  | No live context      | `503` "Server is starting" (the hub said "Hub is starting")                                             |
+  | Template error       | `500` with the plain error page and `X-Overlay-Error: <URL-encoded JSON {file, line, column, message}>` |
 
 - Overlay errors are matched with `isOverlayError` and render errors with `isRenderError`, never `instanceof`, as in the hub.
 
@@ -149,16 +149,16 @@ Nothing under `/o/` reads PostgreSQL or Redis on a request.
 
 Developer-testing rules apply, tagged with `TestTypes`.
 
-| Unit | Type | Scenarios |
-|---|---|---|
-| Context builder, data feed, sample | unit | The hub's `tests/unit/overlays/context.test.ts` (12), ported. It includes the check that `OVERLAY_FIELDS` matches what `buildOverlayContext` produces. |
-| Rendering, filters, revisions, CSP | unit | The hub's `tests/unit/overlays/render.test.ts` (23). Rendering, filter, `bundleRev` and `overlayCsp` cases are ported as they are. Its route cases drive the Express router through the shared harness in place of a Hono app. |
-| Metrics tree, aliases | unit | The hub's `tests/unit/overlays/metrics/tree.test.ts` (11) and `aliases.test.ts` (13) |
-| `loadOverlayAssets` | unit | Returns the four files' contents. Throws when one cannot be read. |
-| `OverlayService` | orchestration, stubbed store and pool, fake timers | The load retries with backoff and sets `ready` on success. Seeds `driver-tag` only into an empty store, and adds `wsu.style.css` when it exists. A pipeline change bumps the feed version, throttled. `stop` cancels a retry and ends the pool. |
-| `OverlayStore` load and create | external orchestration, stubbed pool | The SQL and transaction for `load` and `create`, the two paths used in this part. The other writes are covered by the integration test and get unit tests with the editor in part 2. |
-| Overlay router | orchestration, `test/helpers/router-harness.ts` extended to capture headers, `send`, `redirect` and `type` | Every route in the table. CORS on every response, CSP on pages. The `301` keeps the query string, and the trailing slash is strict. ETag and `304`. `.njk` files are never served. `503` while loading. `404` for an unknown slug and for an invalid path. `_data` answers `204`, `200` and the sample. A template error answers `500` with `X-Overlay-Error`. |
-| Integration | real PostgreSQL | The hub's `tests/integration/overlays.test.ts` (9): store reads and writes, styles, serving from memory with the database gone, and seeding. Ported to `test/integration/overlays.test.ts`, gated on `DATABASE_TEST_URL`, with Prisma migrations like the other integration tests. |
+| Unit                               | Type                                                                                                       | Scenarios                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Context builder, data feed, sample | unit                                                                                                       | The hub's `tests/unit/overlays/context.test.ts` (12), ported. It includes the check that `OVERLAY_FIELDS` matches what `buildOverlayContext` produces.                                                                                                                                                                                                         |
+| Rendering, filters, revisions, CSP | unit                                                                                                       | The hub's `tests/unit/overlays/render.test.ts` (23). Rendering, filter, `bundleRev` and `overlayCsp` cases are ported as they are. Its route cases drive the Express router through the shared harness in place of a Hono app.                                                                                                                                 |
+| Metrics tree, aliases              | unit                                                                                                       | The hub's `tests/unit/overlays/metrics/tree.test.ts` (11) and `aliases.test.ts` (13)                                                                                                                                                                                                                                                                           |
+| `loadOverlayAssets`                | unit                                                                                                       | Returns the four files' contents. Throws when one cannot be read.                                                                                                                                                                                                                                                                                              |
+| `OverlayService`                   | orchestration, stubbed store and pool, fake timers                                                         | The load retries with backoff and sets `ready` on success. Seeds `driver-tag` only into an empty store, and adds `wsu.style.css` when it exists. A pipeline change bumps the feed version, throttled. `stop` cancels a retry and ends the pool.                                                                                                                |
+| `OverlayStore` load and create     | external orchestration, stubbed pool                                                                       | The SQL and transaction for `load` and `create`, the two paths used in this part. The other writes are covered by the integration test and get unit tests with the editor in part 2.                                                                                                                                                                           |
+| Overlay router                     | orchestration, `test/helpers/router-harness.ts` extended to capture headers, `send`, `redirect` and `type` | Every route in the table. CORS on every response, CSP on pages. The `301` keeps the query string, and the trailing slash is strict. ETag and `304`. `.njk` files are never served. `503` while loading. `404` for an unknown slug and for an invalid path. `_data` answers `204`, `200` and the sample. A template error answers `500` with `X-Overlay-Error`. |
+| Integration                        | real PostgreSQL                                                                                            | The hub's `tests/integration/overlays.test.ts` (9): store reads and writes, styles, serving from memory with the database gone, and seeding. Ported to `test/integration/overlays.test.ts`, gated on `DATABASE_TEST_URL`, with Prisma migrations like the other integration tests.                                                                             |
 
 These hub tests are left for later parts:
 

@@ -41,18 +41,24 @@ async function bindByIracing(tx: Tx, userId: number, iracingId: string): Promise
       ) s
       ON CONFLICT (user_id, session_key, source) DO NOTHING`
       .affectedCount()
-      .build()
+      .build(),
   );
 }
 
 /** Removes the bindings the user's iRacing account made; their client's stay. */
 async function unbindIracing(tx: Tx, userId: number): Promise<void> {
   await tx.execute(
-    tx.raw.sql`DELETE FROM user_sessions WHERE user_id = ${userId} AND source = 'iracing_id'`.affectedCount().build()
+    tx.raw.sql`DELETE FROM user_sessions WHERE user_id = ${userId} AND source = 'iracing_id'`
+      .affectedCount()
+      .build(),
   );
 }
 
-const NO_PENDING = { iracingPendingId: null, iracingPendingName: null, iracingPendingReason: null } as const;
+const NO_PENDING = {
+  iracingPendingId: null,
+  iracingPendingName: null,
+  iracingPendingReason: null,
+} as const;
 
 const pending = (id: string, name: string | null, reason: PendingReason) => ({
   iracingPendingId: id,
@@ -98,7 +104,9 @@ export class UserDao extends BaseDao<UsersCollection> {
       const users = tx.orm.public.Users;
       const me = await users.where({ id }).forNoKeyUpdate().first();
       if (!me) return null;
-      return users.where({ id }).update({ preferences: mergePreferences(me.preferences, patch) as User['preferences'] });
+      return users
+        .where({ id })
+        .update({ preferences: mergePreferences(me.preferences, patch) as User['preferences'] });
     });
   }
 
@@ -113,7 +121,11 @@ export class UserDao extends BaseDao<UsersCollection> {
    * pending. The row is locked for the decision. The unique constraint is the final judge: losing a race to another
    * user's link makes the sighting `taken`.
    */
-  async noteIracing(userId: number, iracingId: string, name: string | null): Promise<IracingOutcome> {
+  async noteIracing(
+    userId: number,
+    iracingId: string,
+    name: string | null,
+  ): Promise<IracingOutcome> {
     try {
       return await this.db.transaction(async (tx) => {
         const users = tx.orm.public.Users;
@@ -121,7 +133,8 @@ export class UserDao extends BaseDao<UsersCollection> {
         if (!me) return 'no_user';
 
         if (me.iracing_id === iracingId) {
-          if (name !== null && name !== me.iracingName) await users.where({ id: userId }).update({ iracingName: name });
+          if (name !== null && name !== me.iracingName)
+            await users.where({ id: userId }).update({ iracingName: name });
           return 'same';
         }
 
@@ -131,7 +144,9 @@ export class UserDao extends BaseDao<UsersCollection> {
         }
 
         if (me.iracing_id === null) {
-          await users.where({ id: userId }).update({ iracing_id: iracingId, iracingName: name, ...NO_PENDING });
+          await users
+            .where({ id: userId })
+            .update({ iracing_id: iracingId, iracingName: name, ...NO_PENDING });
           await bindByIracing(tx, userId, iracingId);
           return 'linked';
         }
@@ -159,7 +174,8 @@ export class UserDao extends BaseDao<UsersCollection> {
       const taken = me.iracingPendingId;
 
       const owner = await users.first({ iracing_id: taken });
-      const displaced = owner && owner.id !== userId ? { userId: owner.id, iracingId: taken } : null;
+      const displaced =
+        owner && owner.id !== userId ? { userId: owner.id, iracingId: taken } : null;
       // Cleared first: the unique constraint is checked per statement.
       await users.where({ iracing_id: taken }).update({ iracing_id: null, iracingName: null });
       if (displaced) await unbindIracing(tx, displaced.userId);
@@ -181,7 +197,9 @@ export class UserDao extends BaseDao<UsersCollection> {
       const users = tx.orm.public.Users;
       const me = await users.where({ id: userId }).forNoKeyUpdate().first();
       if (!me) return null;
-      const user = await users.where({ id: userId }).update({ iracing_id: null, iracingName: null });
+      const user = await users
+        .where({ id: userId })
+        .update({ iracing_id: null, iracingName: null });
       return user ? { user, before: me.iracing_id } : null;
     });
   }

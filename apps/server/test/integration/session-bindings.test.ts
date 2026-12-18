@@ -196,7 +196,11 @@ describe('session bindings (PostgreSQL)', function () {
 
     await users.noteIracing(jane, '1000', 'Jane');
 
-    expect(await boundOf(jane)).to.deep.equal(['a:0|iracing_id|3', 'b:0|iracing_id|5', 'c:0|iracing_id|2']);
+    expect(await boundOf(jane)).to.deep.equal([
+      'a:0|iracing_id|3',
+      'b:0|iracing_id|5',
+      'c:0|iracing_id|2',
+    ]);
   });
 
   it(`should list only the sessions a user is bound to, newest first ${TestTypes.EXTERNAL}`, async () => {

@@ -9,7 +9,15 @@ import { createExploreRouter } from './explore.js';
 
 const { timeoutMs: _t, perUser: _p, live, ...rest } = ExploreConfigSchema.parse(undefined);
 const LIMITS = { ...rest, sampleRefetchMs: live.sampleRefetchMs };
-const RESULT = { shape: 'value', value: 90, samples: 3, cut: {}, carDataLimited: false, sessions: ['77:0'], ms: 4 };
+const RESULT = {
+  shape: 'value',
+  value: 90,
+  samples: 3,
+  cut: {},
+  carDataLimited: false,
+  sessions: ['77:0'],
+  ms: 4,
+};
 const QUERY = { source: 'laps', field: 'lap_time', aggregation: 'avg', sessions: ['77:0'] };
 
 let carsFor: SinonStub;
@@ -25,7 +33,12 @@ const call = (
 ): Promise<RouterResult> =>
   callRouter(
     router,
-    { explore, sessions, sessionMembership: { liveViewOf: stub().resolves(null) }, ...accessApp(carsFor) },
+    {
+      explore,
+      sessions,
+      sessionMembership: { liveViewOf: stub().resolves(null) },
+      ...accessApp(carsFor),
+    },
     method,
     url,
     init,
@@ -68,7 +81,8 @@ describe('createExploreRouter', () => {
   });
 
   it(`should answer 401 and leave the service alone when requireUser refuses ${TestTypes.ORCHESTRATION}`, async () => {
-    const refuse: RequestHandler = (_req, res) => void res.status(401).json({ message: 'Sign in required' });
+    const refuse: RequestHandler = (_req, res) =>
+      void res.status(401).json({ message: 'Sign in required' });
     const guarded = createExploreRouter({ requireUser: refuse }) as unknown as RequestHandler;
 
     const result = await call(guarded, explore, 'POST', '/', { body: { query: QUERY } });
@@ -132,7 +146,9 @@ describe('createExploreRouter', () => {
       sessions.get.withArgs('77:0').returns({ race: { getSnapshot: () => ({ field }) } });
       carsFor.resetHistory();
 
-      await call(router, explore, 'POST', '/', { body: { query: { ...QUERY, filter: { cars: ['player', 'ahead'] }, relativeTo: 5 } } });
+      await call(router, explore, 'POST', '/', {
+        body: { query: { ...QUERY, filter: { cars: ['player', 'ahead'] }, relativeTo: 5 } },
+      });
 
       expect(explore.run.firstCall.args[3].get('77:0')).to.deep.include({
         cars: [5, 3],
@@ -151,7 +167,9 @@ describe('createExploreRouter', () => {
         { carIdx: 4, position: 2, classPosition: 1, className: '2' },
       ]);
 
-      await call(router, explore, 'POST', '/', { body: { query: { ...QUERY, filter: { cars: ['ahead', 'behind'] } } } });
+      await call(router, explore, 'POST', '/', {
+        body: { query: { ...QUERY, filter: { cars: ['ahead', 'behind'] } } },
+      });
 
       assert.calledOnceWithExactly(explore.finishedStandings, '77:0');
       expect(explore.run.firstCall.args[3].get('77:0')).to.deep.include({
@@ -161,7 +179,9 @@ describe('createExploreRouter', () => {
     });
 
     it(`should not look up standings when every pick is a specific car ${TestTypes.ORCHESTRATION}`, async () => {
-      await call(router, explore, 'POST', '/', { body: { query: { ...QUERY, filter: { cars: [2, 4] } } } });
+      await call(router, explore, 'POST', '/', {
+        body: { query: { ...QUERY, filter: { cars: [2, 4] } } },
+      });
 
       assert.notCalled(explore.finishedStandings);
       expect(explore.run.firstCall.args[3].get('77:0').cars).to.deep.equal([2, 4]);
@@ -170,7 +190,9 @@ describe('createExploreRouter', () => {
     it(`should pass each session with its own cars ${TestTypes.ORCHESTRATION}`, async () => {
       carsFor.withArgs(7, '78:0').resolves([5]);
 
-      await call(router, explore, 'POST', '/', { body: { query: { ...QUERY, sessions: ['77:0', '78:0'] } } });
+      await call(router, explore, 'POST', '/', {
+        body: { query: { ...QUERY, sessions: ['77:0', '78:0'] } },
+      });
 
       expect(explore.run.firstCall.args[2]).to.deep.equal(
         new Map([
@@ -187,10 +209,14 @@ describe('createExploreRouter', () => {
     });
 
     it(`should answer 400 with each problem keyed by path ${TestTypes.ORCHESTRATION}`, async () => {
-      const result = await call(router, explore, 'POST', '/', { body: { query: { ...QUERY, groupBy: ['track'] } } });
+      const result = await call(router, explore, 'POST', '/', {
+        body: { query: { ...QUERY, groupBy: ['track'] } },
+      });
 
       expect(result.status).to.equal(400);
-      expect((result.body as { details: { errors: Record<string, string> } }).details.errors).to.have.property('groupBy.0');
+      expect(
+        (result.body as { details: { errors: Record<string, string> } }).details.errors,
+      ).to.have.property('groupBy.0');
       assert.notCalled(explore.run);
     });
 
@@ -201,7 +227,9 @@ describe('createExploreRouter', () => {
     it(`should answer 404 for a session the caller may not see ${TestTypes.ORCHESTRATION}`, async () => {
       carsFor.withArgs(7, '78:0').resolves(null);
 
-      const result = await call(router, explore, 'POST', '/', { body: { query: { ...QUERY, sessions: ['77:0', '78:0'] } } });
+      const result = await call(router, explore, 'POST', '/', {
+        body: { query: { ...QUERY, sessions: ['77:0', '78:0'] } },
+      });
 
       expect(result.status).to.equal(404);
       assert.notCalled(explore.run);
@@ -217,7 +245,9 @@ describe('createExploreRouter', () => {
     it(`should answer 404 when the caller has no sessions yet ${TestTypes.ORCHESTRATION}`, async () => {
       explore.sessions.resolves([]);
 
-      const result = await call(router, explore, 'POST', '/', { body: { query: { ...QUERY, sessions: [] } } });
+      const result = await call(router, explore, 'POST', '/', {
+        body: { query: { ...QUERY, sessions: [] } },
+      });
 
       expect(result.status).to.equal(404);
       expect((result.body as { message: string }).message).to.equal('No sessions yet');

@@ -7,7 +7,10 @@ import { ClientLastSeen } from './entities/client-last-seen.js';
  * clients are recorded as seen (Docs/Specs/preferences.md §1). Needs `app.dashboard` and `app.dao`.
  */
 export function setupCamera(app: Application) {
-  const lastSeen = new ClientLastSeen(app.dao.clients, app.logger.createChildLogger('client-last-seen'));
+  const lastSeen = new ClientLastSeen(
+    app.dao.clients,
+    app.logger.createChildLogger('client-last-seen'),
+  );
   app.clientLastSeen = lastSeen;
 
   const camera = new CameraService(
@@ -17,7 +20,7 @@ export function setupCamera(app: Application) {
     {
       onChange: () => app.dashboard.notify('camera'),
       onSeen: (clientIds, at) => lastSeen.seen(clientIds, at),
-    }
+    },
   );
 
   app.camera = camera;

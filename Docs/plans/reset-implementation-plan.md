@@ -3,12 +3,14 @@
 ## Context
 
 [Docs/plans/reset-plan.md](Docs/plans/reset-plan.md) cuts iEngineer down to two products:
+
 - a **Tauri telemetry client**: reads iRacing, shows telemetry locally, publishes it to Redis, and listens for `camera:command`;
 - a **hono-preact hub/browser app**: consumes telemetry, analyses fuel and laps, persists to Postgres, runs a realtime dashboard, and publishes camera commands.
 
 Everything for voice, LLM, agents, OBS and Discord goes. We work on branch `chore/reset`.
 
 The codebase survey turned up gaps that the reset plan doesn't mention. This plan fixes them:
+
 - **Camera control isn't wired up.** `CameraController` (`apps/tauri-client/src-tauri/src/camera/commands.rs`) is never called. It also sends the wrong args: camera goes in the group slot. And it uses `FindWindowA("IRSDK")` + `PostMessageA` instead of the SDK's `SendNotifyMessage(HWND_BROADCAST, …)`.
 - **The hub pipeline only runs in dev.** `startPipeline()` runs only from the vite dev plugin (`apps/hub-server/vite.config.ts:7-20`). `npm start` runs no consumers.
 - **Migrations break once built.** The runner resolves `migrations/` by relative path (`src/db/client.ts:10`), which breaks after `vite build`. The only tables are for the LLM audit.
@@ -22,6 +24,7 @@ The codebase survey turned up gaps that the reset plan doesn't mention. This pla
 - **Docs are stale.** AGENTS.md/ADR name the streams `telemetry:live`/`telemetry:session`; the real names are `iracing:telemetry:*`.
 
 ### Decisions (from Q&A)
+
 - **Scope:** do all phases on this branch, in slices, each ending with a green gate. I'll write the hardware-only steps (Windows/iRacing smoke test, real-telemetry measurement) as a checklist for you.
 - **Phase 0 evidence:** provisional defaults, all configurable through env and documented as provisional.
   - 1 Hz sampled history
@@ -50,6 +53,7 @@ The codebase survey turned up gaps that the reset plan doesn't mention. This pla
 ## Slice 1: Trim the Tauri client
 
 **Rust** (`apps/tauri-client/src-tauri/src`):
+
 - **First, extract the reusable code from the engineer module:**
   - Move the backoff/resubscribe/URL-watch supervisor loop (`engineer/mod.rs:29-101`) into a generic `redis/supervisor.rs`.
   - Keep `redis/pubsub.rs`.
@@ -74,6 +78,7 @@ The codebase survey turned up gaps that the reset plan doesn't mention. This pla
 - **Other files:** remove the microphone string from `Info.plist`, plus `src-tauri/models/` and the tauri capability entries for global-shortcut.
 
 **Frontend** (`apps/tauri-client/src`):
+
 - `App.tsx` gets two views: **Live** (a new compact telemetry + connection view) and **Settings** (Redis URL, connection status, the Debug panel).
 - Delete the Dashboard/Debrief/Diagnostics placeholders, `HotkeysTab.tsx` and `constants.ts`.
 - `Setup.tsx` keeps only the Connection (Redis-only) and Debug tabs.
@@ -82,6 +87,7 @@ The codebase survey turned up gaps that the reset plan doesn't mention. This pla
 **`packages/ui`:** delete `AudioDeviceTestPanel`, `PersonalityPanel`, `BroadcastPlanEditor` and `hooks/useMicLevel.ts`, plus their exports. Keep `SettingsTabs`, `FuelGauge`, `GapTable`, `TireStatus`.
 
 **Gate:**
+
 - `cargo test`
 - `cargo check --target x86_64-pc-windows-gnu`
 - `npm run build -w apps/tauri-client`
@@ -131,6 +137,7 @@ The codebase survey turned up gaps that the reset plan doesn't mention. This pla
 ## Slice 4: Lock down contracts and types (Phase 1)
 
 New `Docs/Specs/contracts/` (or a fresh `specs/007-reset/contracts/`):
+
 - **`redis-streams.md`:** carry forward `specs/002-.../contracts/redis-streams.md` unchanged (60 Hz live / 15 Hz session, separate streams).
   - Additive v1 fields as Slice 0 requires: `cameraGroups` and driver car numbers in the session event; `CamCarIdx`/`CamGroupNumber`/`CamCameraNumber` on the session stream.
   - Session identity: `sessionKey = {SessionUniqueID or SubSessionID}:{SessionNum}`, falling back to the connect timestamp.
@@ -269,19 +276,24 @@ New `Docs/Specs/contracts/` (or a fresh `specs/007-reset/contracts/`):
 ## Verification
 
 **After every slice:**
+
 ```
 npm ci && npm run build && npm run typecheck && npm run lint
 npm test -w packages/types -w packages/ui -w apps/tauri-client -w apps/hub-server
 (cd apps/tauri-client/src-tauri && cargo test -p iracing-engineer --lib -- --test-threads=1 \
   && cargo check --target x86_64-pc-windows-gnu)
 ```
+
 Also check that no removed identifiers remain:
+
 ```
 rg -i "whisper|cpal|rodio|tts|llm|personality|voice|obs_ws|discord|engineer:query"
 ```
+
 Excluded from that check: `Docs/`, `specs/`, `pocs/`, superseded banners.
 
 **End to end on Mac (as far as I can take it):**
+
 1. `docker compose up` (redis, postgres, hub). `/healthz` should show everything green.
 2. `node scripts/inject-session-telemetry.js` with fuel/lap options. The dashboard should update without reloads, fuel-per-lap should match the injected burn within 0.01 L, and a refuel injection should not skew the rolling estimate.
 3. `psql`: `sessions`, `laps` and `telemetry_samples` rows exist for the session key.
@@ -290,12 +302,14 @@ Excluded from that check: `Docs/`, `specs/`, `pocs/`, superseded banners.
 6. `redis-cli SUBSCRIBE camera:command` shows the payloads. A manual `PUBLISH camera:ack …` should resolve the pending UI state.
 
 **Your checklist for Windows/iRacing (hardware I can't reach):**
+
 - telemetry shows up in the Tauri Live view and in both streams
 - a dashboard camera click switches the iRacing camera (group and car) and acks `applied`
 - killing Redis and bringing it back recovers the publisher without restarting the reader
 - record one real session, then re-tune `PERSIST_SAMPLE_HZ`, retention and fuel tolerances, and update the "provisional" notes in the contracts doc
 
 ## Risks and notes
+
 - The hono-preact `publish()` call from the pipeline (outside an action) is supported for "server agents". If it doesn't wake loaders on the Node adapter, fall back to a `liveLoader` generator that polls in-memory state at 5 Hz.
 - The car-number padding and broadcast packing are only verifiable on Windows with iRacing. The unit tests cover the encoding against pyirsdk's algorithm.
 - Removing safe/cut-window signals changes the `DerivedSignals` type. I'll update the tire/gap tests if they touch it.
@@ -307,6 +321,7 @@ Excluded from that check: `Docs/`, `specs/`, `pocs/`, superseded banners.
 All slices are implemented on `chore/reset`, one commit per slice. The verification that ran is listed per gate below; the hardware-bound items are still open.
 
 ### Verified locally (macOS)
+
 - Workspace build, typecheck and lint are clean. Lint was failing with 27 errors before the reset.
 - Unit tests:
   - Rust 72
@@ -333,6 +348,7 @@ All slices are implemented on `chore/reset`, one commit per slice. The verificat
   - **Static assets:** served with correct content types; a missing asset returns 404.
 
 ### Deviations from the plan
+
 - **Migrations** are located on disk (`resolveMigrationsDir`: source, `dist/server`, cwd or `MIGRATIONS_DIR`). The planned `import.meta.glob` was dropped because it would not work under the mocha/tsx tests.
 - **The hub's telemetry processing was reworked, not just extended.** The pre-reset processors expected camelCase JSON, which the Rust publisher never produced, and derived a new session id on every session-info update. `telemetry/decode.ts`, `SessionTracker`, `StrategyEngine` and `HubPipeline` replace that path. `FuelModelEngine` was extended, not replaced.
 - **Session events gained v1 fields** (ids, drivers, camera groups, tank capacity), needed for the session key, field seeding and camera validation. The stream payloads are unchanged.
@@ -342,6 +358,7 @@ All slices are implemented on `chore/reset`, one commit per slice. The verificat
 - **Publisher reconnect** is covered by the shared supervisor tests and manual checks. `spawn_publisher_task` still needs a Tauri `AppHandle`, so it has no direct unit test.
 
 ### Open: needs your hardware or credentials
+
 - [ ] **Docker image:** `NPM_TOKEN=… npm run stack:up`. The private `@tkottke90` registry returns 401 without a token, so the image build could not be verified here.
 - [ ] **Windows + iRacing smoke test:**
   - telemetry appears in the Tauri Live view and reaches both streams;

@@ -18,16 +18,16 @@ A `route.liveLoader` on the `explorer` signal channel (`realtime/channels.ts`), 
 
 ## Query
 
-| Param | Values | Default |
-| --- | --- | --- |
-| `session` | a session key | the live session, else the newest stored |
-| `cars` | comma list of `car_idx`, at most 12 | the player's car (live) or the first car with laps |
-| `drivers` | comma list of driver ids, at most 12 | all |
-| `point` | `lap_time`, `fuel_used`, `position`, `class_position`, `gap_to_leader`, `gap_ahead`, `gap_behind` | `lap_time` |
-| `axis` | `session` (x is lap) or `stint` (x is lap in stint) | `session` |
-| `scope` | `overall` or `class`, for `gap_ahead` and `gap_behind` | `overall` |
-| `metric` | a metric id; offered only when its source and field match the point | none |
-| `lines` | most stint lines drawn (stint axis), up to 60 | 12, newest first |
+| Param     | Values                                                                                            | Default                                            |
+| --------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `session` | a session key                                                                                     | the live session, else the newest stored           |
+| `cars`    | comma list of `car_idx`, at most 12                                                               | the player's car (live) or the first car with laps |
+| `drivers` | comma list of driver ids, at most 12                                                              | all                                                |
+| `point`   | `lap_time`, `fuel_used`, `position`, `class_position`, `gap_to_leader`, `gap_ahead`, `gap_behind` | `lap_time`                                         |
+| `axis`    | `session` (x is lap) or `stint` (x is lap in stint)                                               | `session`                                          |
+| `scope`   | `overall` or `class`, for `gap_ahead` and `gap_behind`                                            | `overall`                                          |
+| `metric`  | a metric id; offered only when its source and field match the point                               | none                                               |
+| `lines`   | most stint lines drawn (stint axis), up to 60                                                     | 12, newest first                                   |
 
 Unknown or out-of-range values fall back to their defaults; nothing in the query is ever interpolated into SQL.
 

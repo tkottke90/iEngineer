@@ -40,12 +40,12 @@ Session-change detection: publisher tracks `last_published_session: Option<Sessi
 
 **Decision**:
 
-| Purpose | Stream key |
-|---------|-----------|
-| Live telemetry (60 Hz) | `iracing:telemetry:live` |
+| Purpose                        | Stream key                  |
+| ------------------------------ | --------------------------- |
+| Live telemetry (60 Hz)         | `iracing:telemetry:live`    |
 | Session-rate telemetry (15 Hz) | `iracing:telemetry:session` |
-| Connection events | `iracing:events:connection` |
-| Session events | `iracing:events:session` |
+| Connection events              | `iracing:events:connection` |
+| Session events                 | `iracing:events:session`    |
 
 **Rationale**: The `iracing:` namespace prefix scopes keys to this application, prevents collision with other Redis data, and supports future key pattern subscriptions (e.g. `iracing:*` for all project streams). The SC-002 acceptance criterion explicitly names `iracing:telemetry:live` in its XRANGE validation command.
 

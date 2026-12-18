@@ -13,13 +13,13 @@ The module is self-contained: about 1,400 lines in 12 files, importing nothing f
 
 The port keeps the logic and changes only these:
 
-| Change | Decision |
-|---|---|
-| Where it plugs in | Express, the server's file layout, and `app.metrics` |
-| Auth | Every route requires a signed-in user. The hub's routes were open and LAN-only. |
-| Errors | Errors use the server's format, `{ message, details }`, not the hub's `{ error, code, errors }` |
-| Paths | Routes live under `/api/v1/metrics` |
-| Pools | One dedicated pool serves reads and writes. The hub sent writes to its main pool; the server has no shared raw pool, and single-row writes fit within the 3 s timeout. |
+| Change            | Decision                                                                                                                                                               |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Where it plugs in | Express, the server's file layout, and `app.metrics`                                                                                                                   |
+| Auth              | Every route requires a signed-in user. The hub's routes were open and LAN-only.                                                                                        |
+| Errors            | Errors use the server's format, `{ message, details }`, not the hub's `{ error, code, errors }`                                                                        |
+| Paths             | Routes live under `/api/v1/metrics`                                                                                                                                    |
+| Pools             | One dedicated pool serves reads and writes. The hub sent writes to its main pool; the server has no shared raw pool, and single-row writes fit within the 3 s timeout. |
 
 The rules stay as they are:
 
@@ -32,20 +32,20 @@ The rules stay as they are:
 
 The hub's file names are kept so each file can be diffed against its original.
 
-| Hub (`apps/hub-server/src/metrics/`) | Server (`apps/server/src/`) | Notes |
-|---|---|---|
-| `types.ts` | `types/metrics.ts` | Unchanged, except that `MetricError` extends `HTTPError` (see Errors) |
-| `whitelist.ts` | `utils/metrics-whitelist.utils.ts` | Pure, copied |
-| `validate.ts` | `utils/metrics-validate.utils.ts` | Pure, copied |
-| `query.ts` | `utils/metrics-query.utils.ts` | Pure, copied |
-| `evaluate.ts` | `entities/metrics/evaluate.ts` | Takes a `Pool`, as in the hub |
-| `queries.ts` | `entities/metrics/queries.ts` | Takes a `Pool` |
-| `store.ts` | `entities/metrics/store.ts` | Takes a `Pool`, including `seedBuiltins` |
-| `builtins.ts` | `entities/metrics/builtins.ts` | Copied |
-| `pool.ts` | `entities/metrics/metrics-service.ts` | See `MetricsService` |
-| `routes.ts` | `handlers/metrics.ts` | See Routes |
-| `format.ts`, `action.ts` | not ported | Display formatting and the page-action wrapper belong to the frontend |
-| (new) | `entities/metrics/errors.ts` | `toMetricError`, from the hub's `fail()` |
+| Hub (`apps/hub-server/src/metrics/`) | Server (`apps/server/src/`)           | Notes                                                                 |
+| ------------------------------------ | ------------------------------------- | --------------------------------------------------------------------- |
+| `types.ts`                           | `types/metrics.ts`                    | Unchanged, except that `MetricError` extends `HTTPError` (see Errors) |
+| `whitelist.ts`                       | `utils/metrics-whitelist.utils.ts`    | Pure, copied                                                          |
+| `validate.ts`                        | `utils/metrics-validate.utils.ts`     | Pure, copied                                                          |
+| `query.ts`                           | `utils/metrics-query.utils.ts`        | Pure, copied                                                          |
+| `evaluate.ts`                        | `entities/metrics/evaluate.ts`        | Takes a `Pool`, as in the hub                                         |
+| `queries.ts`                         | `entities/metrics/queries.ts`         | Takes a `Pool`                                                        |
+| `store.ts`                           | `entities/metrics/store.ts`           | Takes a `Pool`, including `seedBuiltins`                              |
+| `builtins.ts`                        | `entities/metrics/builtins.ts`        | Copied                                                                |
+| `pool.ts`                            | `entities/metrics/metrics-service.ts` | See `MetricsService`                                                  |
+| `routes.ts`                          | `handlers/metrics.ts`                 | See Routes                                                            |
+| `format.ts`, `action.ts`             | not ported                            | Display formatting and the page-action wrapper belong to the frontend |
+| (new)                                | `entities/metrics/errors.ts`          | `toMetricError`, from the hub's `fail()`                              |
 
 ## `MetricsService` (`app.metrics`)
 
@@ -59,20 +59,20 @@ The hub's file names are kept so each file can be diffed against its original.
 
 **The methods** are thin wrappers that pass the pool to the ported functions:
 
-| Method | Calls |
-|---|---|
-| `list()` | `listMetrics` |
-| `get(id)` | `getMetric` |
-| `create(input)` | `createMetric` |
-| `update(id, input)` | `updateMetric` |
-| `delete(id)` | `deleteMetric` |
-| `clone(id)` | `cloneMetric` |
-| `sessions(limit)` | `listSessions` |
-| `targets(sessionKey)` | `listSessionTargets` |
+| Method                                 | Calls                                                                            |
+| -------------------------------------- | -------------------------------------------------------------------------------- |
+| `list()`                               | `listMetrics`                                                                    |
+| `get(id)`                              | `getMetric`                                                                      |
+| `create(input)`                        | `createMetric`                                                                   |
+| `update(id, input)`                    | `updateMetric`                                                                   |
+| `delete(id)`                           | `deleteMetric`                                                                   |
+| `clone(id)`                            | `cloneMetric`                                                                    |
+| `sessions(limit)`                      | `listSessions`                                                                   |
+| `targets(sessionKey)`                  | `listSessionTargets`                                                             |
 | `evaluate(metric, sessionKey, target)` | `evaluateSeries` when the definition's `shape` is `series`, otherwise `evaluate` |
-| `liveSessionKey()` | Returns `app.telemetry.sessionKey`; it does not touch the pool |
-| `seed()` | See Seeding |
-| `stop()` | Cancels a pending seed retry and ends the pool |
+| `liveSessionKey()`                     | Returns `app.telemetry.sessionKey`; it does not touch the pool                   |
+| `seed()`                               | See Seeding                                                                      |
+| `stop()`                               | Cancels a pending seed retry and ends the pool                                   |
 
 **Seeding.** `seed()` calls the ported `seedBuiltins`. That function is idempotent, keeps built-ins current, and lets a built-in reclaim its slug. A failure is logged and retried after `min(30_000, 2_000 × 2^attempt)` ms, the hub's backoff, with an unref'd timer. `start()` calls it without awaiting, so a database outage at startup never blocks the server.
 
@@ -86,16 +86,16 @@ The hub's file names are kept so each file can be diffed against its original.
 
 `createMetricsRouter({ requireUser })`, in `src/handlers/metrics.ts`, returns a router whose first handler is `requireUser`. Passing it in lets tests inject it, so they do not depend on the process-wide auth state. The v1 router mounts it as `/metrics`, with the real `requireUser` from `src/middleware/auth.ts`. Every route answers 401 without a session, and 401 to everyone while auth is unconfigured.
 
-| Route | Response |
-|---|---|
-| `GET /api/v1/metrics` | `{ metrics }`, built-ins first |
-| `GET /api/v1/metrics/sessions?limit=` | `{ live, sessions }`. `limit` is `Number(limit) \|\| 30`, as in the hub |
-| `GET /api/v1/metrics/sessions/:key/targets` | `{ cars, drivers }` |
-| `GET /api/v1/metrics/:id/evaluate?session=&car=&driver=` | `{ metricId, sessionKey, target, ...result }`. `session` defaults to `liveSessionKey()`. |
-| `POST /api/v1/metrics` | `201` and the `MetricRow`. The body is `{ name, description?, definition, exposed?, slug? }`. |
-| `PUT /api/v1/metrics/:id` | The updated `MetricRow` |
-| `DELETE /api/v1/metrics/:id` | `204` |
-| `POST /api/v1/metrics/:id/clone` | `201` and the copy |
+| Route                                                    | Response                                                                                      |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `GET /api/v1/metrics`                                    | `{ metrics }`, built-ins first                                                                |
+| `GET /api/v1/metrics/sessions?limit=`                    | `{ live, sessions }`. `limit` is `Number(limit) \|\| 30`, as in the hub                       |
+| `GET /api/v1/metrics/sessions/:key/targets`              | `{ cars, drivers }`                                                                           |
+| `GET /api/v1/metrics/:id/evaluate?session=&car=&driver=` | `{ metricId, sessionKey, target, ...result }`. `session` defaults to `liveSessionKey()`.      |
+| `POST /api/v1/metrics`                                   | `201` and the `MetricRow`. The body is `{ name, description?, definition, exposed?, slug? }`. |
+| `PUT /api/v1/metrics/:id`                                | The updated `MetricRow`                                                                       |
+| `DELETE /api/v1/metrics/:id`                             | `204`                                                                                         |
+| `POST /api/v1/metrics/:id/clone`                         | `201` and the copy                                                                            |
 
 - `/sessions` routes are registered before the `/:id` routes, so `sessions` is never read as an id.
 - The hub's input checks, each a `MetricError('invalid')` (400):
@@ -110,14 +110,14 @@ The hub's file names are kept so each file can be diffed against its original.
 
 **`MetricError`** extends `HTTPError` (`src/errors/http.ts`). The status comes from the code:
 
-| Code | Status |
-|---|---|
-| `invalid` | 400 |
-| `builtin` | 403 |
-| `not_found` | 404 |
-| `conflict` | 409 |
-| `unavailable` | 503 |
-| `timeout` | 504 |
+| Code          | Status |
+| ------------- | ------ |
+| `invalid`     | 400    |
+| `builtin`     | 403    |
+| `not_found`   | 404    |
+| `conflict`    | 409    |
+| `unavailable` | 503    |
+| `timeout`     | 504    |
 
 `code` and `errors` (field paths to messages) go in `metadata`. `error_middleware` therefore answers `{ message, details: { code, errors } }`.
 
@@ -141,15 +141,15 @@ The ported evaluator already turns SQLSTATE `57014`, a cancelled statement, into
 
 Developer-testing rules apply: tagged with `TestTypes`, Sinon stubs restored in `afterEach`.
 
-| Unit | Type | Scenarios |
-|---|---|---|
-| `metrics-validate.utils`, `metrics-query.utils` | unit | The hub's `tests/unit/metrics/validate.test.ts` (20) and `query.test.ts` (21), ported as they are and tagged |
-| `toMetricError` | unit | Each "unreachable" code or message becomes `unavailable`. A `MetricError` passes through. Any other error passes through unchanged. |
-| `store`, `evaluate`, `queries` | external orchestration, stubbed `Pool` | The SQL and parameters sent. A unique violation (`23505`) on the name becomes `conflict`; on the slug, `conflict` with the `slug` path. Updating or deleting a built-in becomes `builtin`. No row becomes `not_found`. `57014` becomes `timeout`. |
-| `MetricsService` | orchestration | Each method passes its pool. `evaluate` picks the series path by `shape`. `liveSessionKey` reads telemetry. `seed` retries after 2 s, then 4 s, capped at 30 s (fake timers), and stops once it succeeds. `stop` cancels a pending retry and ends the pool. |
-| `createMetricsRouter` | orchestration, stubbed `app.metrics` | Each route's status and body. The four 400 cases. `/sessions` is not taken as an id. A refusing `requireUser` answers 401 and the service is never called. |
-| `error_middleware` | unit | An exposed 5xx answers with its message and details. A 5xx that is not exposed still answers `Internal server error`. |
-| Integration | external, real PostgreSQL | The hub's `tests/integration/metrics.test.ts`, ported to `test/integration/metrics.test.ts`. It is gated on `DATABASE_TEST_URL` (a database ending in `_test`) and applies the Prisma migrations, like `test/integration/persistence.test.ts`; it skips otherwise. |
+| Unit                                            | Type                                   | Scenarios                                                                                                                                                                                                                                                          |
+| ----------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `metrics-validate.utils`, `metrics-query.utils` | unit                                   | The hub's `tests/unit/metrics/validate.test.ts` (20) and `query.test.ts` (21), ported as they are and tagged                                                                                                                                                       |
+| `toMetricError`                                 | unit                                   | Each "unreachable" code or message becomes `unavailable`. A `MetricError` passes through. Any other error passes through unchanged.                                                                                                                                |
+| `store`, `evaluate`, `queries`                  | external orchestration, stubbed `Pool` | The SQL and parameters sent. A unique violation (`23505`) on the name becomes `conflict`; on the slug, `conflict` with the `slug` path. Updating or deleting a built-in becomes `builtin`. No row becomes `not_found`. `57014` becomes `timeout`.                  |
+| `MetricsService`                                | orchestration                          | Each method passes its pool. `evaluate` picks the series path by `shape`. `liveSessionKey` reads telemetry. `seed` retries after 2 s, then 4 s, capped at 30 s (fake timers), and stops once it succeeds. `stop` cancels a pending retry and ends the pool.        |
+| `createMetricsRouter`                           | orchestration, stubbed `app.metrics`   | Each route's status and body. The four 400 cases. `/sessions` is not taken as an id. A refusing `requireUser` answers 401 and the service is never called.                                                                                                         |
+| `error_middleware`                              | unit                                   | An exposed 5xx answers with its message and details. A 5xx that is not exposed still answers `Internal server error`.                                                                                                                                              |
+| Integration                                     | external, real PostgreSQL              | The hub's `tests/integration/metrics.test.ts`, ported to `test/integration/metrics.test.ts`. It is gated on `DATABASE_TEST_URL` (a database ending in `_test`) and applies the Prisma migrations, like `test/integration/persistence.test.ts`; it skips otherwise. |
 
 Gates: `npm run typecheck && npm run lint && npm test` in `apps/server`.
 

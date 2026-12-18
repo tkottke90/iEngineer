@@ -15,7 +15,10 @@ describe('apiFetch', () => {
     await expect(apiFetch('/api/v1/x', {}, d)).resolves.toEqual({ ok: true });
     expect(d.fetch).toHaveBeenCalledWith(
       '/api/v1/x',
-      expect.objectContaining({ credentials: 'same-origin', headers: { Accept: 'application/json' } }),
+      expect.objectContaining({
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      }),
     );
   });
 
@@ -42,13 +45,17 @@ describe('apiFetch', () => {
 
   it("carries the server's error code from details.code", async () => {
     const body = JSON.stringify({ message: 'x', details: { code: 'schema_outdated' } });
-    const d = deps(new Response(body, { status: 503, headers: { 'Content-Type': 'application/json' } }));
+    const d = deps(
+      new Response(body, { status: 503, headers: { 'Content-Type': 'application/json' } }),
+    );
     const error = await apiFetch('/api/v1/x', {}, d).catch((e: unknown) => e);
     expect((error as ApiError).code).toBe('schema_outdated');
   });
 
   it('has no code when the error body has no details', async () => {
-    const d = deps(new Response(JSON.stringify({ message: 'Internal server error' }), { status: 500 }));
+    const d = deps(
+      new Response(JSON.stringify({ message: 'Internal server error' }), { status: 500 }),
+    );
     const error = await apiFetch('/api/v1/x', {}, d).catch((e: unknown) => e);
     expect((error as ApiError).code).toBeNull();
   });
@@ -61,7 +68,10 @@ describe('apiFetch', () => {
   });
 
   it("carries the server's message from the error body", async () => {
-    const body = JSON.stringify({ message: 'Slug "board" is already used', details: { code: 'exists' } });
+    const body = JSON.stringify({
+      message: 'Slug "board" is already used',
+      details: { code: 'exists' },
+    });
     const d = deps(new Response(body, { status: 409 }));
     const error = (await apiFetch('/api/v1/x', {}, d).catch((e: unknown) => e)) as ApiError;
     expect(error.serverMessage).toBe('Slug "board" is already used');

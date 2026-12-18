@@ -22,7 +22,8 @@ export function currentDashboard(app: Application, view: View, now = Date.now())
   return dashboardView(
     {
       now,
-      telemetry: (analysis && context?.carTelemetry(view.carIdx)) || (context?.telemetry ?? NO_TELEMETRY),
+      telemetry:
+        (analysis && context?.carTelemetry(view.carIdx)) || (context?.telemetry ?? NO_TELEMETRY),
       clients: app.sessions.clients,
       race: context?.race.getSnapshot() ?? NO_RACE,
       strategy: analysis?.strategy.snapshot(now) ?? null,
@@ -30,10 +31,10 @@ export function currentDashboard(app: Application, view: View, now = Date.now())
       presences: app.camera.getPresences().filter((p) => clients.includes(p.clientId)),
       lastCommand: app.camera.lastCommandOf(clients),
       redisReady: app.redis.ready(),
-      persistence: app.persistence.stats()
+      persistence: app.persistence.stats(),
     },
     view,
-    analysis !== null
+    analysis !== null,
   );
 }
 
@@ -50,7 +51,7 @@ export function setupDashboard(app: Application): DashboardFeed {
       try {
         app.channels.publish(roomOf('dashboard', view), {
           type: 'dashboard:update',
-          details: { ...currentDashboard(app, view) }
+          details: { ...currentDashboard(app, view) },
         });
       } catch (err) {
         logger.warn('Building a dashboard view failed', { ...view, error: String(err) });

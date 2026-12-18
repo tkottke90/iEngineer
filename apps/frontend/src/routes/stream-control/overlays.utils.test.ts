@@ -39,9 +39,12 @@ describe('SLUG_RE', () => {
     expect(SLUG_RE.test(slug)).toBe(true);
   });
 
-  it.each(['', '-board', 'Board', 'a_b', 'a b', 'a'.repeat(64), '_preview'])('refuses %j', (slug) => {
-    expect(SLUG_RE.test(slug)).toBe(false);
-  });
+  it.each(['', '-board', 'Board', 'a_b', 'a b', 'a'.repeat(64), '_preview'])(
+    'refuses %j',
+    (slug) => {
+      expect(SLUG_RE.test(slug)).toBe(false);
+    },
+  );
 });
 
 describe('freeCopySlug', () => {
@@ -50,7 +53,9 @@ describe('freeCopySlug', () => {
   });
 
   it('counts up when -copy is taken', () => {
-    expect(freeCopySlug('board', new Set(['board', 'board-copy', 'board-copy-2']))).toBe('board-copy-3');
+    expect(freeCopySlug('board', new Set(['board', 'board-copy', 'board-copy-2']))).toBe(
+      'board-copy-3',
+    );
   });
 
   it('shortens a long slug so the copy stays within 63', () => {
@@ -87,16 +92,31 @@ describe('updatedLabel', () => {
 });
 
 describe('filePathProblem', () => {
-  it.each(['index.njk', 'partials/header.njk', 'img/logo-2.png', 'a.b.css'])('accepts %s', (path) => {
-    expect(filePathProblem(path)).toBeNull();
-  });
+  it.each(['index.njk', 'partials/header.njk', 'img/logo-2.png', 'a.b.css'])(
+    'accepts %s',
+    (path) => {
+      expect(filePathProblem(path)).toBeNull();
+    },
+  );
 
   it.each([
     ['', 'Give the file a path'],
-    ['_hidden.css', 'Use letters, digits, ".", "_" and "-"; a folder or file cannot start with "_" or "."'],
-    ['.env', 'Use letters, digits, ".", "_" and "-"; a folder or file cannot start with "_" or "."'],
-    ['a/../b.css', 'Use letters, digits, ".", "_" and "-"; a folder or file cannot start with "_" or "."'],
-    ['a b.css', 'Use letters, digits, ".", "_" and "-"; a folder or file cannot start with "_" or "."'],
+    [
+      '_hidden.css',
+      'Use letters, digits, ".", "_" and "-"; a folder or file cannot start with "_" or "."',
+    ],
+    [
+      '.env',
+      'Use letters, digits, ".", "_" and "-"; a folder or file cannot start with "_" or "."',
+    ],
+    [
+      'a/../b.css',
+      'Use letters, digits, ".", "_" and "-"; a folder or file cannot start with "_" or "."',
+    ],
+    [
+      'a b.css',
+      'Use letters, digits, ".", "_" and "-"; a folder or file cannot start with "_" or "."',
+    ],
   ])('refuses %j', (path, problem) => {
     expect(filePathProblem(path)).toBe(problem);
   });
@@ -106,7 +126,9 @@ describe('filePathProblem', () => {
   });
 
   it('refuses a binary type for a file written in the editor', () => {
-    expect(filePathProblem('logo.png', true)).toMatch(/^The file type must be one of \.njk.*\.txt$/);
+    expect(filePathProblem('logo.png', true)).toMatch(
+      /^The file type must be one of \.njk.*\.txt$/,
+    );
   });
 });
 
@@ -143,7 +165,9 @@ describe('sizeText', () => {
 
 describe('maskedOverlayUrl', () => {
   it("is the overlay's OBS URL on this origin with the key masked", () => {
-    expect(maskedOverlayUrl('0123456789abcdef/board')).toBe(`${location.origin}/o/0123456789abcdef/board/••••••/`);
+    expect(maskedOverlayUrl('0123456789abcdef/board')).toBe(
+      `${location.origin}/o/0123456789abcdef/board/••••••/`,
+    );
   });
 
   it('uses the given origin, such as the configured public address', () => {
@@ -160,7 +184,9 @@ describe('style file kinds', () => {
   });
 
   it('refuses a template or script, listing the style types', () => {
-    expect(filePathProblem('row.njk', true, STYLE_KINDS)).toBe('The file type must be one of .css, .svg');
+    expect(filePathProblem('row.njk', true, STYLE_KINDS)).toBe(
+      'The file type must be one of .css, .svg',
+    );
     expect(filePathProblem('app.js', false, STYLE_KINDS)).toBe(
       'The file type must be one of .css, .svg, .png, .jpg, .jpeg, .gif, .webp, .woff2',
     );

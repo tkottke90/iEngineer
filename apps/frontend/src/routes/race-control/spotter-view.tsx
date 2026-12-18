@@ -62,10 +62,10 @@ export function SpotterView({ race, dashboard }: SpotterViewProps) {
         {state.value === 'not-bound'
           ? 'No live session for you. Sign in on the desktop app, or link your iRacing account, to see your sessions.'
           : state.value === 'connecting'
-          ? 'Connecting to the server…'
-          : state.value === 'unreachable'
-            ? "Can't reach the server. Retrying…"
-            : 'No session'}
+            ? 'Connecting to the server…'
+            : state.value === 'unreachable'
+              ? "Can't reach the server. Retrying…"
+              : 'No session'}
       </Message>
     </Plate>
   );
@@ -74,21 +74,28 @@ export function SpotterView({ race, dashboard }: SpotterViewProps) {
 /** Renders once per session: each plate below reads the race itself. */
 function SpotterPanels({ race: snapshot, dashboard }: SpotterViewProps) {
   const scope = useSignal<StandingsScope>('class');
-  const chooseScope = useCallback((next: StandingsScope) => {
-    scope.value = next;
-  }, [scope]);
+  const chooseScope = useCallback(
+    (next: StandingsScope) => {
+      scope.value = next;
+    },
+    [scope],
+  );
   const race = useComputed(() => snapshot.value.data);
   const strategy = useComputed(() => dashboard.value.data?.strategy ?? null);
   const session = useComputed(() => race.value?.session ?? null);
   const hasHero = useComputed(() => Boolean(race.value?.hero));
-  const multiClass = useComputed(() => Boolean(race.value?.hero) && hasMultipleClasses(race.value!));
+  const multiClass = useComputed(
+    () => Boolean(race.value?.hero) && hasMultipleClasses(race.value!),
+  );
   /** null: one class (or no player car), so no toggle. */
   const shownScope = useComputed(() => (multiClass.value ? scope.value : null));
   const eventScope = useComputed(() => shownScope.value ?? 'all');
   // The lists dim when either feed is in error or the telemetry has gone stale; the sub-header tag says why.
   const dim = useComputed(
     () =>
-      snapshot.value.status === 'error' || dashboard.value.status === 'error' || Boolean(dashboard.value.data?.telemetry.stale),
+      snapshot.value.status === 'error' ||
+      dashboard.value.status === 'error' ||
+      Boolean(dashboard.value.data?.telemetry.stale),
   );
   const gridClass = useComputed(() =>
     cn(
@@ -106,12 +113,21 @@ function SpotterPanels({ race: snapshot, dashboard }: SpotterViewProps) {
 
   return (
     <div class={gridClass} data-dim={dataDim}>
-      <SessionBar session={session} hasHero={hasHero} strategy={strategy} class="lg:col-span-3 lg:row-start-1" />
+      <SessionBar
+        session={session}
+        hasHero={hasHero}
+        strategy={strategy}
+        class="lg:col-span-3 lg:row-start-1"
+      />
       <div class="flex flex-col gap-4 lg:col-span-2 lg:row-start-2">
         <TrackStrip race={race} />
       </div>
       <AheadBehind race={race} class="lg:col-span-2 lg:row-start-3" />
-      <PitPlan race={race} strategy={strategy} class="lg:col-start-3 lg:row-span-4 lg:row-start-2" />
+      <PitPlan
+        race={race}
+        strategy={strategy}
+        class="lg:col-start-3 lg:row-span-4 lg:row-start-2"
+      />
       <div class="grid grid-cols-1 gap-4 md:grid-cols-[1fr_1.3fr] md:gap-6 lg:contents">
         <AroundUs race={race} class="lg:row-start-4" />
         <Standings race={race} scope={shownScope} onScope={chooseScope} class="lg:row-start-4" />
@@ -138,7 +154,11 @@ function TrackStrip({ race }: { race: Race }) {
   return (
     // From lg the title sits beside the strip, to leave the lists room.
     <Plate title="Track" class="py-3 lg:flex lg:items-center lg:gap-4">
-      <div role="img" aria-label={summary} class="relative mt-2 h-6 rounded-theme-sm bg-surface-alt lg:mt-0 lg:flex-1">
+      <div
+        role="img"
+        aria-label={summary}
+        class="relative mt-2 h-6 rounded-theme-sm bg-surface-alt lg:mt-0 lg:flex-1"
+      >
         <span aria-hidden="true" class="absolute inset-y-0 left-0 w-0.5 bg-text" />
         {dots.map((dot) => (
           <Dot key={dot.carIdx} kind={dot.kind} left={dot.left} />
@@ -153,7 +173,10 @@ function Dot({ kind, left }: { kind: DotKind; left: string }) {
   return (
     <span
       data-kind={kind}
-      class={cn('absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-void', DOT_CLASS[kind])}
+      class={cn(
+        'absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-void',
+        DOT_CLASS[kind],
+      )}
       style={{ left }}
     />
   );
@@ -165,7 +188,10 @@ function AheadBehind({ race, class: className }: { race: Race; class?: string })
   const shown = useComputed(() => Boolean(race.value?.hero && race.value.hero.classPosition > 0));
   if (!shown.value) return null;
   return (
-    <section aria-label="Ahead / Behind" class={cn('ht-plate grid gap-4 md:grid-cols-2 md:gap-6 lg:py-3', className)}>
+    <section
+      aria-label="Ahead / Behind"
+      class={cn('ht-plate grid gap-4 md:grid-cols-2 md:gap-6 lg:py-3', className)}
+    >
       <BattleSide race={race} side="ahead" />
       <BattleSide race={race} side="behind" />
     </section>
@@ -190,7 +216,9 @@ function BattleSide({ race, side }: { race: Race; side: Side }) {
     return (
       <div>
         <h2 class="ht-plate-title">{title}</h2>
-        <p class="mt-2 mb-0 text-sm text-text-muted">{side === 'ahead' ? 'Leading the class' : 'Last in class'}</p>
+        <p class="mt-2 mb-0 text-sm text-text-muted">
+          {side === 'ahead' ? 'Leading the class' : 'Last in class'}
+        </p>
       </div>
     );
   }
@@ -214,7 +242,13 @@ function BattleSide({ race, side }: { race: Race; side: Side }) {
 
 function StatusText({ status, tone }: { status: string; tone: StatusTone }) {
   if (!status) return null;
-  return <span class={cn('text-xs font-bold tracking-widest whitespace-nowrap', STATUS_TONE_CLASS[tone])}>{status}</span>;
+  return (
+    <span
+      class={cn('text-xs font-bold tracking-widest whitespace-nowrap', STATUS_TONE_CLASS[tone])}
+    >
+      {status}
+    </span>
+  );
 }
 
 function AroundUs({ race, class: className }: { race: Race; class?: string }) {
@@ -354,7 +388,10 @@ function StandingRow(v: StandingView) {
     <tr
       data-us={v.isUs || undefined}
       data-trouble={v.trouble || undefined}
-      class={cn(v.isUs && 'bg-brand-900 text-brand-400', v.trouble && 'shadow-[inset_3px_0_0_var(--color-danger-500)]')}
+      class={cn(
+        v.isUs && 'bg-brand-900 text-brand-400',
+        v.trouble && 'shadow-[inset_3px_0_0_var(--color-danger-500)]',
+      )}
     >
       <td class="px-2 py-1 font-semibold">{v.position}</td>
       <td class="w-full max-w-0 truncate px-2 py-1">
@@ -364,7 +401,14 @@ function StandingRow(v: StandingView) {
       <td class="px-2 py-1 text-right tabular-nums">{v.gap}</td>
       <td class="hidden px-2 py-1 text-right tabular-nums xl:table-cell">{v.interval}</td>
       <td class="hidden px-2 py-1 text-right tabular-nums xl:table-cell">{v.last}</td>
-      <td class={cn('hidden px-2 py-1 text-right tabular-nums xl:table-cell', v.fastest && 'text-brand-500')}>{v.best}</td>
+      <td
+        class={cn(
+          'hidden px-2 py-1 text-right tabular-nums xl:table-cell',
+          v.fastest && 'text-brand-500',
+        )}
+      >
+        {v.best}
+      </td>
       <td class="hidden px-2 py-1 text-right tabular-nums xl:table-cell">{v.pits}</td>
       <td class="px-2 py-1 text-right">
         <StatusText status={v.status} tone={v.statusTone} />
@@ -406,7 +450,8 @@ const CHIP_IDS = new Set<string>(CHIPS.map((c) => c.id));
 function readChips(): Set<EventChip> {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(FILTERS_KEY) ?? 'null');
-    if (Array.isArray(stored)) return new Set(stored.filter((id): id is EventChip => CHIP_IDS.has(id)));
+    if (Array.isArray(stored))
+      return new Set(stored.filter((id): id is EventChip => CHIP_IDS.has(id)));
   } catch {
     // Fall through to the defaults.
   }
@@ -476,11 +521,18 @@ function EventFeed({
         </div>
       }
     >
-      {!connected && <p class="mt-3 mb-0 text-sm text-text-muted">Live events need the connection to the server.</p>}
+      {!connected && (
+        <p class="mt-3 mb-0 text-sm text-text-muted">
+          Live events need the connection to the server.
+        </p>
+      )}
       {shown.length === 0 ? (
         <Message>No events yet</Message>
       ) : (
-        <ol aria-label="Race events, newest first" class={cn('mt-3 max-h-64 overflow-y-auto lg:max-h-none', LIST_SCROLL)}>
+        <ol
+          aria-label="Race events, newest first"
+          class={cn('mt-3 max-h-64 overflow-y-auto lg:max-h-none', LIST_SCROLL)}
+        >
           {shown.map((event, i) => {
             const { text, tone } = describeEvent(event, race);
             return (
@@ -488,7 +540,9 @@ function EventFeed({
                 key={`${event.sessionTime}-${event.type}-${i}`}
                 class="flex gap-4 border-b border-border-lo py-1 text-sm"
               >
-                <span class="w-28 shrink-0 text-text-muted tabular-nums">{formatEventTime(event)}</span>
+                <span class="w-28 shrink-0 text-text-muted tabular-nums">
+                  {formatEventTime(event)}
+                </span>
                 <span class={TONE_CLASS[tone]}>{text}</span>
               </li>
             );

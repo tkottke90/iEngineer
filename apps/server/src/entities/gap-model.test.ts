@@ -213,7 +213,11 @@ describe('GapModelEngine', () => {
 
       expect(result.events).to.deep.equal([]);
       expect(engine.getEntries()).to.have.length(1);
-      expect(engine.getEntries()[0]).to.include({ leadCarIdx: 0, trailCarIdx: 2, battleStatus: 'battle' });
+      expect(engine.getEntries()[0]).to.include({
+        leadCarIdx: 0,
+        trailCarIdx: 2,
+        battleStatus: 'battle',
+      });
     });
 
     it(`should track no pairs when only one car is classified ${TestTypes.UNIT}`, () => {
@@ -241,7 +245,11 @@ describe('GapModelEngine', () => {
 
       expect(result.events).to.deep.equal([]);
       expect(engine.getEntries()).to.have.length(1);
-      expect(engine.getEntries()[0]).to.include({ leadCarIdx: 1, trailCarIdx: 0, battleStatus: 'battle' });
+      expect(engine.getEntries()[0]).to.include({
+        leadCarIdx: 1,
+        trailCarIdx: 0,
+        battleStatus: 'battle',
+      });
     });
   });
 
@@ -514,11 +522,19 @@ describe('GapModelEngine', () => {
     });
 
     it(`should emit gap:closing once with the laps to contact ${TestTypes.UNIT}`, () => {
-      const results = drive(engine, [...ABOVE_CLOSING_THRESHOLD, [9_000, 3 - 18 / 1024]], LAP_102_4);
+      const results = drive(
+        engine,
+        [...ABOVE_CLOSING_THRESHOLD, [9_000, 3 - 18 / 1024]],
+        LAP_102_4,
+      );
 
       const closing = eventsOf(results).filter((e) => e.type === 'gap:closing');
       expect(closing).to.have.length(1);
-      expect(closing[0].payload).to.deep.include({ leadCarIdx: 0, trailCarIdx: 1, gapSeconds: 3 - 16 / 1024 });
+      expect(closing[0].payload).to.deep.include({
+        leadCarIdx: 0,
+        trailCarIdx: 1,
+        gapSeconds: 3 - 16 / 1024,
+      });
       expect(closing[0].payload.lapsToContact).to.be.closeTo((3 - 16 / 1024) / 0.2, 1e-9);
     });
 
@@ -536,7 +552,11 @@ describe('GapModelEngine', () => {
 
     it(`should emit gap:resolved when a pair stops closing ${TestTypes.UNIT}`, () => {
       const last = ABOVE_CLOSING_THRESHOLD[2][1];
-      const results = drive(engine, [...ABOVE_CLOSING_THRESHOLD, [12_000, last], [16_000, last]], LAP_102_4);
+      const results = drive(
+        engine,
+        [...ABOVE_CLOSING_THRESHOLD, [12_000, last], [16_000, last]],
+        LAP_102_4,
+      );
 
       expect(results[4].events).to.deep.equal([
         { type: 'gap:resolved', payload: { leadCarIdx: 0, trailCarIdx: 1 } },

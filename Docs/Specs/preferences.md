@@ -2,11 +2,13 @@
 
 **Status:** Implemented 2026-12-18 (see Results).
 **Scope:**
+
 - `packages/types`: the preferences schema and its defaults.
 - `apps/server`: three columns, the user's chosen name and preferences on the user DTO, routes for the name, the preferences and the user's clients, a client's last-seen time, and unlinking the iRacing ID without dropping its sessions.
 - `apps/frontend`: the `/preferences` page (General and Streaming), the streaming switch and the account's stream URL wherever they apply.
 
 **Builds on:**
+
 - `Docs/Notes/preferences.notes.md`, priorities 1 and 2;
 - `Docs/Specs/session-bindings.md` §3 (changed here), `iracing-account-link.md`, `desktop-identity.md`, `contracts/camera.md` (presence).
 
@@ -38,11 +40,11 @@ A signed-in user manages their own settings in one place, reached from the avata
 
 ### Schema (one migration)
 
-| Column | Type | Meaning |
-| --- | --- | --- |
-| `users.chosen_name` | `text`, nullable | The name the user picked; null is "use my sign-in name". |
-| `users.preferences` | `jsonb`, not null, default `'{}'` | Only the keys the user changed. |
-| `clients.last_seen_at` | `timestamptz`, nullable | The last time the client's presence was seen; null is never. |
+| Column                 | Type                              | Meaning                                                      |
+| ---------------------- | --------------------------------- | ------------------------------------------------------------ |
+| `users.chosen_name`    | `text`, nullable                  | The name the user picked; null is "use my sign-in name".     |
+| `users.preferences`    | `jsonb`, not null, default `'{}'` | Only the keys the user changed.                              |
+| `clients.last_seen_at` | `timestamptz`, nullable           | The last time the client's presence was seen; null is never. |
 
 ### The preferences schema (`packages/types/src/preferences.ts`)
 
@@ -51,8 +53,8 @@ A signed-in user manages their own settings in one place, reached from the avata
   ```ts
   {
     streaming: {
-      enabled: boolean;     // default true
-      url: string | null;   // default null; http(s), at most 2,048 characters
+      enabled: boolean; // default true
+      url: string | null; // default null; http(s), at most 2,048 characters
     }
   }
   ```
@@ -73,12 +75,12 @@ A signed-in user manages their own settings in one place, reached from the avata
 
 All are signed-in web routes (`requireUser`). Each change answers the updated user DTO.
 
-| Route | Body | Answer |
-| --- | --- | --- |
-| `PATCH /api/v1/users/me` | `{ "displayName": string \| null }` | The user. `null` clears the chosen name. |
-| `PATCH /api/v1/users/me/preferences` | a `PreferencesPatchSchema` object | The user. Deep-merged in one `UPDATE`. |
-| `GET /api/v1/users/me/clients` | | `{ clients: [{ clientId, registeredAt, lastSeenAt, connected }] }`, newest registration first. |
-| `DELETE /api/v1/users/me/clients/:clientId` | | `204`. Unregisters the client and revokes its Redis credentials. |
+| Route                                       | Body                                | Answer                                                                                         |
+| ------------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `PATCH /api/v1/users/me`                    | `{ "displayName": string \| null }` | The user. `null` clears the chosen name.                                                       |
+| `PATCH /api/v1/users/me/preferences`        | a `PreferencesPatchSchema` object   | The user. Deep-merged in one `UPDATE`.                                                         |
+| `GET /api/v1/users/me/clients`              |                                     | `{ clients: [{ clientId, registeredAt, lastSeenAt, connected }] }`, newest registration first. |
+| `DELETE /api/v1/users/me/clients/:clientId` |                                     | `204`. Unregisters the client and revokes its Redis credentials.                               |
 
 - **The name:** trimmed; 1 to 64 characters; control characters refused. A bad name answers `400 invalid` with the reason.
 - **Preferences:** a bad key or value answers `400 invalid` with its path (for example `streaming.url`).
@@ -100,6 +102,7 @@ All are signed-in web routes (`requireUser`). Each change answers the updated us
 ## 2. The page
 
 **Where:**
+
 - `/preferences` redirects to `/preferences/general`; `/preferences/streaming` is the other tab.
 - A `PreferencesLayout` (the pattern of `DataExplorerLayout`) holds the tabs General | Streaming.
 - It stays out of the header nav, the launcher and the phone tab bar; the user menu's Preferences item (already there) opens it.
@@ -137,11 +140,13 @@ All are signed-in web routes (`requireUser`). Each change answers the updated us
 ## 3. What the preferences change
 
 **Streaming off** (`preferences.streaming.enabled === false`):
+
 - `sections.ts` gains `visibleSections(preferences)`, which leaves out Stream Control. The Home launcher, the header nav and the phone tab bar read it.
 - Race Control renders neither the camera drawer nor its toggle.
 - `/stream-control/*` still opens if typed or bookmarked; overlay and OBS URLs are untouched.
 
 **The stream URL:**
+
 - **The URL the players use** is this browser's own (the existing `iengineer.camera.stream-url`), else the account's, else none. Nothing migrates: a browser that has one keeps it as its own.
 - **The camera drawer's form** saves to the account by default. An "Only this browser" checkbox saves to this browser instead. A "this browser" tag shows when the browser's own URL is the one playing.
 - **The Stream Control overview** reads the same value through `use-camera-control.ts`.
@@ -204,6 +209,7 @@ All are signed-in web routes (`requireUser`). Each change answers the updated us
 ## Results
 
 Implemented on `feat/preferences` in five steps:
+
 - `729d999`: the name, the preferences storage and the DTO;
 - `34fdaef`: the clients on the web and their last-seen time;
 - `c2938a6`: Clear keeps the sessions;
@@ -213,6 +219,7 @@ Implemented on `feat/preferences` in five steps:
 Then the docs: `session-bindings.md` §3, `desktop-identity.md`, both AGENTS files and the notes.
 
 **Tests.**
+
 - **Pass:** 3,194 server unit tests, 60 `packages/types` tests and 1,506 frontend tests. The PostgreSQL integration suites pass, apart from two persistence cases that failed before this work.
 - **Server:**
   - the patch schema and the merge (`null` resets, an emptied group is dropped);
@@ -239,6 +246,7 @@ Then the docs: `session-bindings.md` §3, `desktop-identity.md`, both AGENTS fil
   - the user menu's link.
 
 **End to end** (a fresh database, Redis on 6390 issuing client users, the server, the stub OIDC, Vite and headless Chrome; 28 of 28 checks):
+
 1. **The name.**
    - Jane's chosen name reached John's share list and her overlay.
    - "Use my sign-in name" restored it.
@@ -261,6 +269,7 @@ Then the docs: `session-bindings.md` §3, `desktop-identity.md`, both AGENTS fil
 **Found end to end and fixed:** the iRacing panel repeated its title; `IracingAccount` takes `titled={false}` there.
 
 **Deviations from the spec.**
+
 - **Clearing doesn't call `onIracingChange`.** For each live session the old account drives in, it removes the user from the live hash, which would contradict "a live session bound through the old ID stays the user's". Unlinking calls the new `SessionMembership.forgetIracing` instead, which only stops new bindings.
 - **The schemas are split.** `packages/types` and the frontend have no zod. `packages/types/src/preferences.ts` holds the types, the defaults, a hand-written `resolvePreferences`, `PreferencesPatch` and `isStreamUrl` (moved from the camera utils, now with the 2,048-character limit). The strict zod patch schema is on the server (`src/utils/preferences.utils.ts`).
 - **The overlay store caches names.** Its selects read `COALESCE(chosen_name, "displayName")`, and `PATCH /me` calls `overlays.renameUser` so cached owners and viewers follow without a reload. The desktop routes also answer the chosen name.
