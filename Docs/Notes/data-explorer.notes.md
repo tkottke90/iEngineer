@@ -8,6 +8,9 @@ The Data Explorer feature allows users to view the raw data out of iRacing and b
 | 2 | [x] | Data Retention - Convert live telemetry data into aggregated data for data explorer | `Docs/Specs/data-retention.md` | 2026-12-17 |
 | 3 | [x] | Data Explorer View (first spec: engine and page; live mode, a text notation, time axes and more sources still open) | `Docs/Specs/data-explorer-view.md` | 2026-12-17 |
 | 4 | [x] | Data Explorer - Metric Builder (first spec: ownership, saving from the explorer, per-owner evaluation in memory; values in Redis, the table shape and text sharing still open) | `Docs/Specs/metric-builder.md` | 2026-12-17 |
+| 5 | [ ] | Data Explorer - Live Session Charts (the hub's session explorer, which the frontend lacks) | | |
+| 6 | [ ] | Data Explorer - Metric Values Across the Field (the hub's `/metrics` page: any session, any car or driver) | | |
+| 7 | [ ] | Data Explorer - Data Reference (the hub's `/docs` pages) | | |
 
 ## Data Explorer - View
 
@@ -219,6 +222,52 @@ Triggers are merged, at most every 2 s per metric, as in the explorer's live ref
 | Saved metrics per user | e.g. **25** | every saved metric is evaluated for every live session the user is in |
 | Aliases per metric | the applicable built-in set (~8) | the alias set is fixed and built in |
 | Evaluation | the explorer's live limits: 5 s timeout, at most every 2 s | the same engine |
+
+## Hub Pages the Frontend Still Lacks
+
+`apps/server` matches `apps/hub-server` below the UI (`Docs/plans/server-backend-feature-gap.md`). Three hub pages have no full counterpart in `apps/frontend`; priorities 5 to 7 above track them. Each needs its own spec, and may land as part of a later Data Explorer View spec instead of a page of its own.
+
+### Data Explorer - Live Session Charts
+
+**The hub page:** `/explorer` (`apps/hub-server/src/pages/explorer/`; design `Docs/Specs/session-explorer.md`, contract `contracts/explorer-feed.md`). It charts one data point for the picked cars and drivers across a session:
+- **Data points:** lap time, fuel used, position, class position, and the gaps to the leader, to the car ahead and to the car behind.
+- **Axes:** the session axis by lap, and the **stint axis** (lap in stint, each stint a line from lap 1) for comparing stints over each other. Position and gaps use the fractional-lap axis (0.1-lap buckets).
+- **Markers:** stints, driver changes and pit stops on the chart.
+- **Metric reference lines:** a configured metric drawn beside the trace, e.g. a driver's average lap over their lap times.
+- **Scope:** overall or within the class, a class filter, and a toggle that shows in, out and invalid laps.
+- **Live:** the chart updates as the session runs, without a Run.
+
+**The server has its whole backend:** the snapshot cache and refresher (`src/entities/explorer/`), `GET /api/v1/explorer` and the `explorer` room (`explorer:changed`). No frontend code calls them.
+
+**The Data Explorer covers part of it.** It draws lines on the lap and stint axes with groups and metrics, but:
+- it reads the live session only when Run is pressed (live mode is a later View spec);
+- it has no lap-distance or session-time axes over samples (a later View spec);
+- it has no markers or reference lines, which no spec lists yet;
+- it can't put stints on one axis from lap 1.
+
+**To decide:** port the hub page as a fixed view inside the Data Explorer (an Explore | Live | Metrics tab), or grow the query explorer until it covers these, and retire the snapshot backend.
+
+### Data Explorer - Metric Values Across the Field
+
+**The hub page:** `/metrics` (`apps/hub-server/src/pages/metrics/index.tsx`). For one metric:
+- pick any recorded session, not only the live or newest;
+- pick any car or driver in it (`/api/metrics/sessions/:key/targets`);
+- see the whole field's values side by side;
+- refresh automatically while the session is live.
+
+**The frontend's Metrics page** (`/data-explorer/metrics`) shows each metric for the caller's own car, in the live or newest session only. The server routes for the rest exist (`/api/v1/metrics/sessions/:key/targets`, `/sessions/:key/cars/:carIdx/drivers`, `evaluate` with `car` or `driver`), and no frontend code calls them.
+
+**Access applies:** the server answers field data for any car in a session the caller is bound to, and car data only for the caller's own car (no data otherwise).
+
+**The Data Explorer covers part of it:** a query grouped by car or driver gives a field table, but not for a saved metric.
+
+### Data Explorer - Data Reference
+
+**The hub pages:** `/docs` (`apps/hub-server/src/docs/`, MDX): the data model (`data-model.mdx`) and the Redis streams contract (`contracts/redis-streams.mdx`).
+
+**The frontend has no reference pages.** The overlay field catalogue is in the overlay editor's Fields panel only. The data model behind the explorer's sources, fields and units would help users build queries and metrics.
+
+**To decide:** which content belongs in the app for users (the data model, the explorer's fields) and which stays in `Docs/` for developers (the wire contract).
 
 ## Data Retention
 
