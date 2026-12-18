@@ -170,6 +170,32 @@ export const OverlaysConfigSchema = z.object({
   cspExtra: z.string().default('')
 }).default({ cspExtra: '' })
 
+const EXPLORE_DEFAULTS = {
+  maxSessions: 3,
+  maxGroups: 2,
+  maxLines: 20,
+  defaultLines: 10,
+  maxRows: 200,
+  maxPoints: 1_000,
+  timeoutMs: 30_000,
+  perUser: 2
+};
+
+/** The Data Explorer's limits (Docs/Specs/data-explorer-view.md §2): what one query may ask for, and how long it may run. */
+export const ExploreConfigSchema = z.object({
+  maxSessions: z.number().int().positive().default(EXPLORE_DEFAULTS.maxSessions),
+  maxGroups: z.number().int().positive().default(EXPLORE_DEFAULTS.maxGroups),
+  maxLines: z.number().int().positive().default(EXPLORE_DEFAULTS.maxLines),
+  defaultLines: z.number().int().positive().default(EXPLORE_DEFAULTS.defaultLines),
+  maxRows: z.number().int().positive().default(EXPLORE_DEFAULTS.maxRows),
+  maxPoints: z.number().int().positive().default(EXPLORE_DEFAULTS.maxPoints),
+  timeoutMs: z.number().int().positive().default(EXPLORE_DEFAULTS.timeoutMs),
+  /** Queries one user may run at once; the rest wait their turn. */
+  perUser: z.number().int().positive().default(EXPLORE_DEFAULTS.perUser)
+}).default(EXPLORE_DEFAULTS)
+
+export type ExploreConfig = z.infer<typeof ExploreConfigSchema>;
+
 const ConfigSchema = z.object({
   api: ApiConfig,
   auth: AuthConfigSchema,
@@ -177,6 +203,7 @@ const ConfigSchema = z.object({
   redis: RedisConfigSchema,
   pipeline: PipelineConfigSchema,
   overlays: OverlaysConfigSchema,
+  explore: ExploreConfigSchema,
   logging: LoggerConfig
 })
 

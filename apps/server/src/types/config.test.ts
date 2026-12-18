@@ -4,6 +4,7 @@ import {
   AppUrlSchema,
   ClientRedisUrlSchema,
   DesktopAuthSchema,
+  ExploreConfigSchema,
   PipelineConfigSchema,
   PublicUrlSchema,
 } from './config.js';
@@ -138,4 +139,29 @@ describe('ClientRedisUrlSchema', () => {
       expect(ClientRedisUrlSchema.safeParse(bad).success).to.equal(false);
     });
   }
+});
+
+describe('ExploreConfigSchema', () => {
+  it(`should give the spec's limits when the section is absent ${TestTypes.UNIT}`, () => {
+    expect(ExploreConfigSchema.parse(undefined)).to.deep.equal({
+      maxSessions: 3,
+      maxGroups: 2,
+      maxLines: 20,
+      defaultLines: 10,
+      maxRows: 200,
+      maxPoints: 1_000,
+      timeoutMs: 30_000,
+      perUser: 2,
+    });
+  });
+
+  it(`should default the fields a section leaves out ${TestTypes.UNIT}`, () => {
+    const config = ExploreConfigSchema.parse({ timeoutMs: 5_000 });
+    expect(config.timeoutMs).to.equal(5_000);
+    expect(config.maxRows).to.equal(200);
+  });
+
+  it(`should refuse a limit that is not a positive whole number ${TestTypes.UNIT}`, () => {
+    expect(ExploreConfigSchema.safeParse({ maxLines: 0 }).success).to.equal(false);
+  });
 });
