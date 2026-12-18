@@ -6,6 +6,7 @@ import { metricsApi, type MetricsApi, type MetricSummary } from '@/services/metr
 import type { Outcome } from '@/models/overlay-list.model';
 import {
   DEFAULT_QUERY,
+  saveRefusal,
   shapeOf,
   viewOf,
   type ExploreView,
@@ -82,7 +83,7 @@ export class ExploreModel {
   /** Saves the draft query as a new metric, which is then the one being edited. */
   async saveAs(values: { name: string; slug: string; description: string | null }): Promise<Outcome<MetricSummary>> {
     const t = queryToDefinition(this.query.value);
-    if (!t.ok) return { ok: false, message: "Grouped queries can't be saved yet" };
+    if (!t.ok) return { ok: false, message: saveRefusal(this.query.value) ?? '' };
     try {
       const metric = await this.metrics.create({ ...values, definition: t.definition });
       this.editing.value = metric;
@@ -98,7 +99,7 @@ export class ExploreModel {
     const editing = this.editing.value;
     const t = queryToDefinition(this.query.value);
     if (!editing || !editing.slug) return { ok: false, message: 'No metric is open' };
-    if (!t.ok) return { ok: false, message: "Grouped queries can't be saved yet" };
+    if (!t.ok) return { ok: false, message: saveRefusal(this.query.value) ?? '' };
     try {
       const metric = await this.metrics.update(editing.id, {
         name: editing.name,

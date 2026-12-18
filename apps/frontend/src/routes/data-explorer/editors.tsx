@@ -3,6 +3,7 @@ import { INPUT } from '@/components/camera/camera-controls';
 import { Field } from '@/components/dialog';
 import { cn } from '@/utilities/cn';
 import {
+  axisName,
   filterName,
   groupsOf,
   humanize,
@@ -348,7 +349,8 @@ export function AxisEditor({ query, catalogue, onChange }: EditorProps) {
         onChange={(e) => {
           const v = e.currentTarget.value;
           const next = { ...query };
-          if (v === 'lap' || v === 'stint') next.axis = v;
+          const axis = axes.find((a) => a === v);
+          if (axis) next.axis = axis;
           else delete next.axis;
           onChange(prune(next, catalogue));
         }}
@@ -356,7 +358,7 @@ export function AxisEditor({ query, catalogue, onChange }: EditorProps) {
         <option value="">none</option>
         {axes.map((a) => (
           <option key={a} value={a}>
-            {a}
+            {axisName(a)}
           </option>
         ))}
       </select>

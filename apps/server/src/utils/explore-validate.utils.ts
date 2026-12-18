@@ -10,6 +10,8 @@ import { MAX_ID_LENGTH, MAX_ROLLING, SOURCES, SOURCE_NAMES } from './metrics-whi
 import { isRecord, validateFilter, validateWindow } from './metrics-validate.utils.js';
 import { DIMENSIONS, EXPLORE_SOURCES, aggregationsFor } from './explore-whitelist.utils.js';
 
+const AXES: readonly ExploreAxis[] = ['lap', 'stint', 'lapInStint', 'lapDistance'];
+
 export type ExploreValidation = { ok: true; query: ExploreQuery } | { ok: false; errors: Record<string, string> };
 
 const KEYS = [
@@ -76,10 +78,10 @@ export function validateExploreQuery(input: unknown, limits: ExploreLimits): Exp
 
   let axis: ExploreAxis | undefined;
   if (input.axis !== undefined && input.axis !== null) {
-    if (input.axis !== 'lap' && input.axis !== 'stint') errors.axis = 'must be lap or stint';
-    else if (explore && !explore.axes.includes(input.axis)) {
+    if (!AXES.includes(input.axis as ExploreAxis)) errors.axis = `must be one of ${AXES.join(', ')}`;
+    else if (explore && !explore.axes.includes(input.axis as ExploreAxis)) {
       errors.axis = `${input.axis} is not an axis of ${String(source)}`;
-    } else axis = input.axis;
+    } else axis = input.axis as ExploreAxis;
   }
 
   let rolling: number | undefined;

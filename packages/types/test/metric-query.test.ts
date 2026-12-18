@@ -56,6 +56,12 @@ describe('queryToDefinition', () => {
       reason: 'grouped',
     });
   });
+
+  for (const axis of ['lapInStint', 'lapDistance'] as const) {
+    it(`refuses a series along ${axis}`, () => {
+      expect(queryToDefinition(query({ axis }))).to.deep.equal({ ok: false, reason: 'axis' });
+    });
+  }
 });
 
 describe('definitionToQuery', () => {

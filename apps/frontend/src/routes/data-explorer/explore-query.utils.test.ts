@@ -5,6 +5,7 @@ import {
   DEFAULT_QUERY,
   EXAMPLES,
   aggregateLabel,
+  axisName,
   decodeQuery,
   encodeQuery,
   exampleQuery,
@@ -12,6 +13,7 @@ import {
   groupsOf,
   parseView,
   prune,
+  saveRefusal,
   sessionName,
   sessionNames,
   sessionsLabel,
@@ -204,5 +206,27 @@ describe('labels', () => {
     expect(unitOf('lap_time')).toBe('s');
     expect(unitOf('fuel_used')).toBe('L');
     expect(unitOf('position')).toBe('');
+  });
+});
+
+describe('saveRefusal', () => {
+  it('lets a query along the lap axis be saved', () => {
+    expect(saveRefusal(q({ axis: 'lap' }))).toBeNull();
+  });
+
+  it('refuses a grouped query', () => {
+    expect(saveRefusal(q({ groupBy: ['driver'] }))).toBe("Grouped queries can't be saved yet");
+  });
+
+  it('refuses the axes a metric does not have', () => {
+    expect(saveRefusal(q({ axis: 'lapInStint' }))).toBe("This axis can't be used in a metric yet");
+    expect(saveRefusal(q({ axis: 'lapDistance' }))).toBe("This axis can't be used in a metric yet");
+  });
+});
+
+describe('axisName', () => {
+  it('names the new axes in words', () => {
+    expect(axisName('lapInStint')).toBe('lap in stint');
+    expect(axisName('lapDistance')).toBe('lap distance');
   });
 });

@@ -1,11 +1,13 @@
-import type {
-  ExploreCatalogue,
-  ExploreCatalogueSource,
-  ExploreDimension,
-  ExploreFilter,
-  ExploreQuery,
-  ExploreShape,
-  ExploreSource,
+import {
+  queryToDefinition,
+  type ExploreAxis,
+  type ExploreCatalogue,
+  type ExploreCatalogueSource,
+  type ExploreDimension,
+  type ExploreFilter,
+  type ExploreQuery,
+  type ExploreShape,
+  type ExploreSource,
 } from '@iracing-engineer/types';
 
 // The Data Explorer's query as the page holds it (Docs/Specs/data-explorer-view.md §3). Every choice it offers comes
@@ -177,6 +179,23 @@ export const EXAMPLES: readonly Example[] = [
 export function exampleQuery(example: Example, sessions: readonly string[], catalogue: ExploreCatalogue | null): ExploreQuery {
   const query: ExploreQuery = { ...example.query, sessions: [...sessions] };
   return catalogue ? prune(query, catalogue) : query;
+}
+
+const AXIS_NAMES: Record<ExploreAxis, string> = {
+  lap: 'lap',
+  stint: 'stint',
+  lapInStint: 'lap in stint',
+  lapDistance: 'lap distance',
+};
+
+/** An axis as the page names it: `lapInStint` as "lap in stint". */
+export const axisName = (axis: ExploreAxis) => AXIS_NAMES[axis];
+
+/** Why a query can't be saved as a metric, or null when it can (Docs/Specs/live-session-charts.md §5). */
+export function saveRefusal(query: ExploreQuery): string | null {
+  const t = queryToDefinition(query);
+  if (t.ok) return null;
+  return t.reason === 'axis' ? "This axis can't be used in a metric yet" : "Grouped queries can't be saved yet";
 }
 
 /** `lap_time` as "lap time". */

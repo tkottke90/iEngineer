@@ -195,6 +195,41 @@ describe('buildExploreQuery', () => {
     it(`should draw stints along their own number ${TestTypes.UNIT}`, () => {
       expect(build({ source: 'stints', field: 'laps', axis: 'stint' }).text).to.include('SELECT t.stint_no AS x');
     });
+    it(`should draw laps along their lap in the stint through the stint join ${TestTypes.UNIT}`, () => {
+      const { text } = build({ axis: 'lapInStint', groupBy: ['stint'] });
+      expect(text).to.include('SELECT gs.stint_no AS g0, t.lap - gs.start_lap AS x, t.lap_time AS v');
+      expect(text).to.include('JOIN stints gs');
+    });
+
+    it(`should bucket raw samples by tenth of a lap and widen the buckets to the point limit ${TestTypes.UNIT}`, () => {
+      const b = build({ source: 'car_samples', field: 'position', aggregation: 'avg', axis: 'lapDistance', groupBy: ['car'] });
+      expect(b.text).to.include(
+        'base AS (SELECT u.*, floor(u.xb::numeric / u.xw)::int AS x FROM (SELECT r.*, ' +
+          'GREATEST(1, CEIL((max(r.xb) OVER () - min(r.xb) OVER () + 1)::numeric / 1000))::int AS xw FROM (' +
+          'SELECT t.car_idx AS g0, NULLIF(t.lap, -1) * 10 + floor(t.lap_dist_pct * 10)::int AS xb, (t.position)::float8 AS s, ',
+      );
+      expect(b.text).to.include(
+        'pts AS (SELECT g0, x, sum(s) / nullif(sum(n), 0) AS y, COALESCE(sum(n), 0) AS samples, max(xw) AS xw FROM base',
+      );
+      expect(b.text).to.include('shaped AS (SELECT g0, x, y AS y, samples, xw FROM pts)');
+    });
+
+    it(`should take a rolled-up session's tenth from its stats rows ${TestTypes.UNIT}`, () => {
+      const scope: ExploreScope = { ...one, rolledUp: new Set(['k1']) };
+      const { text } = build({ source: 'car_samples', field: 'position', aggregation: 'max', axis: 'lapDistance' }, scope);
+      expect(text).to.include('SELECT NULLIF(t.lap, -1) * 10 + NULLIF(t.sub, -1) AS xb, t.position_sum AS s');
+      expect(text).to.include('FROM car_sample_stats t');
+    });
+
+    it(`should carry the bucket width through a rolling window ${TestTypes.UNIT}`, () => {
+      expect(
+        build({ source: 'car_samples', field: 'gap_to_leader', aggregation: 'avg', axis: 'lapDistance', rolling: 3 }).text,
+      ).to.include('AS samples, max(w.xw) AS xw FROM (SELECT DISTINCT x FROM base WHERE x IS NOT NULL) k');
+    });
+
+    it(`should give no bucket width on the other axes ${TestTypes.UNIT}`, () => {
+      expect(build({ axis: 'lap' }).text).to.not.include('xw');
+    });
   });
 
   describe('scope', () => {

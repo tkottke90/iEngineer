@@ -16,6 +16,7 @@ import {
   exampleQuery,
   parseView,
   type ExploreView,
+  saveRefusal,
 } from './explore-query.utils';
 import { PipelineBar } from './pipeline-bar';
 import { ResultView } from './results/result-view';
@@ -53,7 +54,8 @@ export function DataExplorer() {
     const result = model.result.value;
     return result && model.status.value === 'ready' ? `${result.ms} ms` : '';
   });
-  const grouped = useComputed(() => !queryToDefinition(model.query.value).ok);
+  const refusal = useComputed(() => saveRefusal(model.query.value));
+  const grouped = useComputed(() => refusal.value !== null);
   const saving = useSignal(false);
   const savedQuery = useSignal<string | null>(null);
   const saved = useComputed(() => savedQuery.value !== null && savedQuery.value === encodeQuery(model.query.value));
@@ -150,7 +152,7 @@ export function DataExplorer() {
     </>
   );
 
-  const saveTitle = grouped.value ? "Grouped queries can't be saved yet" : undefined;
+  const saveTitle = refusal.value ?? undefined;
   const actions = (
     <>
       <span class="text-xs text-text-muted" aria-live="polite">

@@ -20,11 +20,11 @@ interface ExploreSourceSpec {
 }
 
 export const EXPLORE_SOURCES: Record<ExploreSource, ExploreSourceSpec> = {
-  laps: { dimensions: ['driver', 'car', 'class', 'stint', 'session'], axes: ['lap', 'stint'] },
+  laps: { dimensions: ['driver', 'car', 'class', 'stint', 'session'], axes: ['lap', 'stint', 'lapInStint'] },
   stints: { dimensions: ['driver', 'car', 'class', 'stint', 'session'], axes: ['stint'] },
   pit_stops: { dimensions: ['driver', 'car', 'class', 'session'], axes: ['lap'] },
-  car_samples: { dimensions: ['driver', 'car', 'class', 'session'], axes: ['lap'] },
-  telemetry_samples: { dimensions: ['driver', 'session'], axes: ['lap'] },
+  car_samples: { dimensions: ['driver', 'car', 'class', 'session'], axes: ['lap', 'lapDistance'] },
+  telemetry_samples: { dimensions: ['driver', 'session'], axes: ['lap', 'lapDistance'] },
 };
 
 export const DIMENSIONS: readonly ExploreDimension[] = ['driver', 'car', 'class', 'stint', 'session'];

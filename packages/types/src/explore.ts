@@ -6,7 +6,11 @@ import type { MetricAggregation, MetricSource } from './metrics.js';
 export type ExploreSource = MetricSource;
 export type ExploreAggregation = MetricAggregation;
 export type ExploreDimension = 'driver' | 'car' | 'class' | 'stint' | 'session';
-export type ExploreAxis = 'lap' | 'stint';
+/**
+ * `lapInStint`: laps since the stint began, each stint a line from lap 1. `lapDistance`: laps plus tenths of a lap
+ * (Docs/Specs/live-session-charts.md §1).
+ */
+export type ExploreAxis = 'lap' | 'stint' | 'lapInStint' | 'lapDistance';
 export type ExploreShape = 'value' | 'rows' | 'series';
 
 export interface ExploreFilter {

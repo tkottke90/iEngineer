@@ -197,6 +197,20 @@ describe('shapeResult', () => {
     expect(r.cut).to.deep.equal({ points: 1 });
   });
 
+  it(`should turn a lap-distance bucket's number back into laps by its width ${TestTypes.UNIT}`, () => {
+    const r = shapeResult(
+      built({ shape: 'series', dimensions: [] }),
+      [
+        { x: 23, xw: 1, y: 2, npoints: '2', groups: 1 },
+        { x: 12, xw: 2, y: 3, npoints: '2', groups: 1 },
+      ],
+      ['k1'],
+      LABELS,
+      LIMITS,
+    );
+    expect(r.shape === 'series' && r.series[0].points.map((p) => p.x)).to.deep.equal([2.3, 2.4]);
+  });
+
   it(`should give no lines for an empty series ${TestTypes.UNIT}`, () => {
     expect(shapeResult(built({ shape: 'series' }), [], ['k1'], LABELS, LIMITS)).to.deep.equal({
       shape: 'series',

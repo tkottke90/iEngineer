@@ -122,7 +122,9 @@ export function shapeResult(
       series.push({ groups: groupsOf(r), points: [] });
       if ((num(r.npoints) ?? 0) > limits.maxPoints) cutLines++;
     }
-    series[series.length - 1].points.push({ x: Number(r.x), y: num(r.y) });
+    // A lap-distance point's x is its bucket's number; its bucket is `xw` tenths of a lap wide.
+    const x = r.xw == null ? Number(r.x) : (Number(r.x) * Number(r.xw)) / 10;
+    series[series.length - 1].points.push({ x, y: num(r.y) });
   }
   const totalLines = num(rows[0]?.groups) ?? 0;
   const cut: ExploreCut = {};

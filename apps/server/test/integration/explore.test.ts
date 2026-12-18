@@ -330,6 +330,24 @@ describe('explore (PostgreSQL)', function () {
       expect(line.points[1].y).to.be.closeTo(94.6667, 1e-3);
     });
 
+    it(`draws each stint from lap 1, the in lap at the end of the stint it closes ${TestTypes.EXTERNAL}`, async () => {
+      const result = await run(
+        q({
+          source: 'laps',
+          field: 'lap_time',
+          aggregation: 'avg',
+          filter: { carIdx: 0, validForPace: null },
+          groupBy: ['stint'],
+          axis: 'lapInStint',
+        }),
+      );
+
+      expect(seriesOf(result).map((l) => [l.groups[0].label, l.points])).to.have.deep.members([
+        ['Stint 1', [1, 2, 3, 4].map((x, i) => ({ x, y: [90, 92, 94, 100][i] }))],
+        ['Stint 2', [1, 2, 3].map((x, i) => ({ x, y: [96, 93, 95][i] }))],
+      ]);
+    });
+
     it(`takes the first and last lap by completion time ${TestTypes.EXTERNAL}`, async () => {
       const first = await run(q({ source: 'laps', field: 'lap_time', aggregation: 'first', filter: { carIdx: 0 } }));
       const last = await run(q({ source: 'laps', field: 'lap_time', aggregation: 'last', filter: { carIdx: 0 } }));
@@ -476,6 +494,31 @@ describe('explore (PostgreSQL)', function () {
         expect(result.value).to.be.closeTo(want.avg, 1e-4);
       });
     }
+
+    const along = (field: string, aggregation: string, session: string) =>
+      run(
+        q({ source: 'car_samples', field, aggregation, sessions: [session], filter: { carIdx: 1 }, axis: 'lapDistance' }),
+        new Map([[session, 'all' as const]]),
+      );
+
+    for (const aggregation of ['avg', 'min', 'max']) {
+      it(`draws position by lap distance the same before and after the rollup (${aggregation}) ${TestTypes.EXTERNAL}`, async () => {
+        const raw = seriesOf(await along('position', aggregation, S3));
+        const rolled = seriesOf(await along('position', aggregation, S4));
+
+        expect(raw[0].points).to.have.length(40);
+        expect(raw[0].points[0]).to.deep.equal({ x: 1, y: 2 });
+        expect(rolled).to.deep.equal(raw);
+      });
+    }
+
+    it(`draws the gap ahead by lap distance the same before and after the rollup ${TestTypes.EXTERNAL}`, async () => {
+      const raw = seriesOf(await along('gap_ahead', 'avg', S3));
+      const rolled = seriesOf(await along('gap_ahead', 'avg', S4));
+
+      expect(rolled[0].points.map((p) => p.x)).to.deep.equal(raw[0].points.map((p) => p.x));
+      rolled[0].points.forEach((p, i) => expect(p.y).to.be.closeTo(raw[0].points[i].y as number, 1e-4));
+    });
 
     it(`gives no class gap to a car alone in its class ${TestTypes.EXTERNAL}`, async () => {
       expect(await gapOf('class_gap_ahead', 2)).to.deep.include({ value: null, samples: 0 });

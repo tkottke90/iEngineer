@@ -150,6 +150,18 @@ describe('validateExploreQuery', () => {
       expect(errorsOf({ source: 'stints', field: 'laps', aggregation: 'sum', axis: 'lap' })).to.have.property('axis');
     });
 
+    it(`should reject the lap-distance axis on laps and the lap-in-stint axis on samples ${TestTypes.UNIT}`, () => {
+      expect(errorsOf({ ...base, axis: 'lapDistance' })).to.have.property('axis');
+      expect(errorsOf({ source: 'car_samples', field: 'position', aggregation: 'avg', axis: 'lapInStint' })).to.have.property('axis');
+    });
+
+    it(`should accept the lap-in-stint axis on laps and the lap-distance axis on samples ${TestTypes.UNIT}`, () => {
+      expect(validateExploreQuery({ ...base, axis: 'lapInStint', groupBy: ['stint'] }, LIMITS).ok).to.equal(true);
+      expect(
+        validateExploreQuery({ ...base, source: 'telemetry_samples', field: 'speed', aggregation: 'avg', axis: 'lapDistance' }, LIMITS).ok,
+      ).to.equal(true);
+    });
+
     it(`should reject rolling without an axis ${TestTypes.UNIT}`, () => {
       expect(errorsOf({ ...base, rolling: 3 })).to.have.property('rolling');
     });

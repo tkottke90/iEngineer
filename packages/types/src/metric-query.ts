@@ -12,8 +12,8 @@ export type DroppedPart = 'sessions' | 'carIdx' | 'driverId';
 
 export type QueryToDefinition =
   | { ok: true; definition: MetricDefinition; dropped: DroppedPart[] }
-  /** A grouped query is a table, a shape saved metrics do not have yet. */
-  | { ok: false; reason: 'grouped' };
+  /** A grouped query is a table, a shape saved metrics do not have yet; a metric's series is by lap or stint. */
+  | { ok: false; reason: 'grouped' | 'axis' };
 
 /** The filter without the car and driver an alias supplies. */
 function aliasFree(filter: MetricFilter): MetricFilter {
@@ -23,6 +23,7 @@ function aliasFree(filter: MetricFilter): MetricFilter {
 
 export function queryToDefinition(query: ExploreQuery): QueryToDefinition {
   if (query.groupBy.length > 0) return { ok: false, reason: 'grouped' };
+  if (query.axis === 'lapInStint' || query.axis === 'lapDistance') return { ok: false, reason: 'axis' };
   const dropped: DroppedPart[] = [];
   if (query.sessions.length > 0) dropped.push('sessions');
   if (query.filter.carIdx != null) dropped.push('carIdx');
