@@ -132,6 +132,48 @@ Evaluation and reads run on their own pool (2 connections, 3 s statement timeout
   - `percentile` is taken over the stats rows' means, about one per tenth of a lap, so it can differ slightly from the raw samples'.
   - A `lastN` window counts stats rows (about a tenth of a lap each), newest first, rather than samples.
 
+## Owned metrics and the Metric Builder (`apps/server`)
+
+Design: `Docs/Specs/metric-builder.md`. This replaces the hub's global metrics and its `exposed` switch for `apps/server`.
+
+**Ownership.**
+- Every metric is a built-in (no owner, read-only, everyone reads it) or one user's own.
+- The caller lists, reads, evaluates and copies the built-ins and their own metrics, and creates, edits and deletes their own. Another user's metric is `404`, as a missing one. Admins get no special access: metrics are personal, like overlays.
+- Names (1 to 80 characters) and slugs are unique per owner; two users may each have `best`. A user's slug is required (it defaults from the name), template-safe (`^[a-z][a-z0-9_]{0,39}$`), and never a built-in's (`avg_lap`, `best_lap`, `stint_avg`, `pit_time`).
+- A user's definition names no car or driver (`filter.carIdx`, `filter.driverId`): an overlay alias picks who it is about. Error paths `definition.filter.carIdx` and `definition.filter.driverId`.
+- A user has at most `metrics.maxPerUser` metrics (25 by default); the next save is `409 limit`.
+
+**`MetricRow`** is `{ id, name, description, definition, builtin, slug, userId, owned, createdAt, updatedAt }`: `userId` is the owner (`null` for a built-in), `owned` is true for the caller's own. There is no `exposed`: every saved metric is available to its owner's overlays (`overlays.md`).
+
+**Routes,** in addition to the table above:
+
+| Route | Response |
+| --- | --- |
+| `GET /api/v1/metrics/:id` | The `MetricRow`: a built-in or one of the caller's own. |
+| `GET /api/v1/metrics/:id/evaluate?target=mine&session=` | The metric for the caller's own car in the session: the car they are bound to, else their live membership's. With no car there, `no_data` (`value: null`, or no points) and `target: {}`. |
+| `POST /api/v1/metrics/:id/clone` | `201` with the caller's copy, named `<name> (copy)`, `(copy 2)`, … with the slug `<slug>_copy`, `_copy2`, …. |
+
+`POST` and `PUT` take `{ name, description?, definition, slug? }`.
+
+**Errors,** in addition to the table above: `409 limit` (the owner has `maxPerUser` metrics); `409 conflict` names the field that clashed among the owner's metrics (`errors.name` or `errors.slug`).
+
+**Definition additions.**
+- `aggregation` may be `first` or `last` on `laps`, `stints` and `pit_stops`: the value with the earliest or latest time (`completed_at`, `started_at`, `entered_at`). Not on sample sources, where a rolled-up session would give a tenth of a lap's mean.
+- `cumulative: true` (series only, not with `rolling`): each point is the running total of the points up to it, taken over the whole series before `limit` keeps the newest, so the last point is the true total.
+- Series axes:
+
+  | Source | `groupBy` |
+  | --- | --- |
+  | `laps` | `lap`, `stint` |
+  | `stints` | `stint` |
+  | `pit_stops` | `lap` |
+  | `car_samples` | `lap` |
+  | `telemetry_samples` | `lap` |
+
+  Over samples, a lap with no samples (or a rolled-up session's unknown lap) has no point; a rolled-up session reads its stats rows by lap.
+
+**Saving from the Data Explorer.** The page turns an explorer query (`explore-api.md`) into a definition with `queryToDefinition` (`packages/types/src/metric-query.ts`): the sessions and the car and driver filters are left out, no axis is a value, an axis is a series (`limit: 60`), and a grouped query cannot be saved yet. `definitionToQuery` turns a metric back into a query over the caller's newest session.
+
 ## Who sees which session (`apps/server`)
 
 Design: `Docs/Specs/session-bindings.md`.

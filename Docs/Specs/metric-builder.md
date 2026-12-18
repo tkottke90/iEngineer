@@ -1,6 +1,6 @@
 # Design: Metric Builder (user metrics from the Data Explorer)
 
-**Status:** Approved 2026-12-17, not yet implemented.
+**Status:** Implemented 2026-12-17 (see Results).
 **Scope:**
 - `apps/server`: metric ownership, the metric definition extended by what the explorer adds, and overlay metrics evaluated per session and owner.
 - `apps/frontend`: saving and editing metrics in the Data Explorer, a Metrics page, and the overlay editor's Fields → Metrics.
@@ -261,3 +261,26 @@ Branch `feat/metric-builder`, one green commit per step:
    - the AGENTS files;
    - the notes;
    - this spec's results.
+
+## Results
+
+Implemented on `feat/metric-builder` as planned (seven steps plus two fixes), with `contracts/metrics-api.md` and `contracts/overlays.md` updated.
+
+**Tests**
+- Server: the store's ownership, limit, reserved slugs and clone naming; the slug and target rules; the routes as the caller (`?target=mine`, another user's metric `404`, `GET /:id`); exact SQL for `first`/`last`, `cumulative` (before the limit), pit-stop and sample series raw and rolled up, and rolling over parts, with the existing metrics' SQL unchanged; `OverlayService` per view, holder and owner (aliases from the holder's car, the holder's cars, reload of one owner only, the 10-minute idle stop, the owner's metric list); the evaluator's owner, car restriction, `session` alias and `reload()`; the editor's metrics route and `_data?overlay=`.
+- Integration (PostgreSQL): the migration (a user metric deleted, the built-in kept, `exposed` gone, on a database migrated to the previous ref first); two users with one slug; the limit; `first`/`last`, running totals and a pit-stop series against hand-written SQL; sample series identical before and after a rollup; the HTTP routes as two users.
+- Frontend: the save dialog (derived and checked slug, the left-out filters, refusals), saving and editing in the explorer (`?metric=`, Update, Save as new, closing), the Metrics page (sections, values, rename, delete, copy, empty state) and its model (four values at a time), the overlay editor's Fields → Metrics.
+
+**End to end** (a fresh database, the real server, Vite and Chrome; Jane in car 0 and John in car 1 of one simulated session, through their registered clients):
+- Jane saved "Best lap" as `best` from the explorer's dialog and was then editing it (`?metric=`); John saved his own `best`: both allowed.
+- Each one's overlay read its holder's car: a position metric was 1.00 on Jane's (car 0) and 2.00 on John's (car 1); `session` gave the session's value.
+- Jane changed her metric to `max` and pressed Update: her overlay showed it 262 ms later; John's did not change.
+- Jane shared her overlay with John; his own URL of it showed his car (position 2.00) with Jane's definitions, his editor listed Jane's metrics under Fields → Metrics read-only, and he could not edit hers (`404`).
+- The Metrics page showed the values for Jane's car; rename, copy (opening the copy for editing) and delete worked; no page errors; at 390 px no sideways scroll.
+
+**Deviations**
+- **Whose data:** an overlay evaluates its owner's definitions on its **key holder's** data (their session, car and car access), not the owner's live session: an overlay URL already shows its key holder's session, so the metrics now describe the same session as the rest of the overlay. The evaluator is keyed by view, holder and owner; this also fixes aliases, which came from the session's player car rather than the view's.
+- **Editor data:** `GET /api/v1/overlays/_data` takes `?overlay=<owner>/<slug>` for the owner's metrics.
+- **`GET /api/v1/metrics/:id`** was added, for opening a metric to edit.
+- **The Metrics page** shows cards below `md` instead of the table, whose value and actions sat off-screen at phone width.
+- **First read:** an overlay's evaluator starts on its first data read, so that first answer has no metrics yet (OBS polls every second, so the next has them).

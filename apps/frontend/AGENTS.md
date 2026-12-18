@@ -32,6 +32,8 @@ The hub has Preact 10 at the repo root. Signals hook Preact's internals, so they
 - A chip's editor opens in a panel placed from the chip's `getBoundingClientRect`, not with the Popover API, which jsdom lacks.
 - Charts are Preact SVG; d3 supplies `d3-scale` and `d3-shape` only. A null point is a gap, never 0. The hover lives in its own components, so a pointer move redraws only the crosshair and tooltip.
 - Series colours are `--series-1..8` in `index.css`; lines past them share `--series-other`, never cycling.
+- Saved metrics (`Docs/Specs/metric-builder.md`): Save as metric turns the draft with `queryToDefinition` (`@iracing-engineer/types`); `?metric=<id>` opens one for editing (Update metric, Save as new), and `href()` keeps it. `DataExplorerLayout` gives Explore | Metrics tabs. `/data-explorer/metrics` (`metrics-page.tsx`, `models/metric-list.model.ts`) lists them with values for the caller's car (`?target=mine`, four at a time), as a table from `md` and cards below it.
+- The overlay editor's Fields → Metrics (`overlay-editor/metric-fields.tsx`) lists the overlay owner's metrics; the Metrics tab keeps the built-ins. The editor's data read names the overlay (`?overlay=`), so its values are the owner's.
 
 ## Render tests
 
