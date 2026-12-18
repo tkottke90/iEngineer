@@ -9,7 +9,8 @@ const SIGN_IN: Record<LiveFeed, string> = {
   dashboard: 'Sign in to see the dashboard',
   race: 'Sign in to see the race',
   events: 'Sign in to see race events',
-  explorer: 'Sign in to see the explorer'
+  explorer: 'Sign in to see the explorer',
+  explore: 'Sign in to see live results',
 };
 
 /**

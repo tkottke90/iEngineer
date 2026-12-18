@@ -53,7 +53,7 @@ const VALUE: ExploreResult = {
   value: 90,
   samples: 3,
   cut: {},
-  carDataLimited: false, unresolved: [],
+  carDataLimited: false, unresolved: [], live: false, versions: {},
   sessions: ['902:0'],
   ms: 12,
 };

@@ -62,6 +62,18 @@ describe('live feed events', () => {
       assert.calledOnceWithExactly(join, USER, SOCKET, 'explorer');
     });
 
+    it(`should join a socket to the Data Explorer's live feed and give it the live session ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await send('explore', 'subscribe', USER)).to.deep.equal({ details: { liveSessionKey: '77:0' } });
+      assert.calledOnceWithExactly(join, USER, SOCKET, 'explore');
+    });
+
+    it(`should refuse an anonymous caller the Data Explorer's live feed ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await send('explore', 'subscribe', undefined)).to.deep.equal({
+        type: 'system:error:unauthorized',
+        message: 'Sign in to see live results',
+      });
+    });
+
     it(`should reply with the view's snapshot ${TestTypes.ORCHESTRATION}`, async () => {
       expect(await send('explorer', 'subscribe', USER)).to.deep.equal({ details: { liveSessionKey: '77:0' } });
     });

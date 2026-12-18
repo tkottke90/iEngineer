@@ -4,6 +4,7 @@ import { TestTypes } from '../../test/helpers/test-types.js';
 import { validateExploreQuery } from './explore-validate.utils.js';
 
 const LIMITS: ExploreLimits = {
+  sampleRefetchMs: 10_000,
   maxSessions: 3,
   maxGroups: 2,
   maxLines: 20,

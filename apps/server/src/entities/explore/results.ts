@@ -23,7 +23,7 @@ type Row = Record<string, unknown>;
 /** A result before the service adds what the query ran over. */
 export type ShapedResult = ExploreResult extends infer R
   ? R extends ExploreResult
-    ? Omit<R, 'carDataLimited' | 'sessions' | 'ms' | 'unresolved'>
+    ? Omit<R, 'carDataLimited' | 'sessions' | 'ms' | 'unresolved' | 'live' | 'versions'>
     : never
   : never;
 

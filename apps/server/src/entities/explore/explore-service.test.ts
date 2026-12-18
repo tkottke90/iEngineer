@@ -45,20 +45,28 @@ describe('ExploreService', () => {
   });
 
   describe('constructor', () => {
-    it(`should build a four-connection pool with the configured statement timeout ${TestTypes.EXTERNAL}`, () => {
+    it(`should build a four-connection pool with the configured statement timeout, and a live one ${TestTypes.EXTERNAL}`, () => {
       create();
 
-      assert.calledOnceWithExactly(factory, {
+      assert.calledTwice(factory);
+      assert.calledWithExactly(factory.firstCall, {
         connectionString: 'postgres://u:p@localhost:5432/db',
         connectionTimeoutMillis: 3_000,
         statement_timeout: 30_000,
         max: 4,
       });
+      assert.calledWithExactly(factory.secondCall, {
+        connectionString: 'postgres://u:p@localhost:5432/db',
+        connectionTimeoutMillis: 3_000,
+        statement_timeout: 5_000,
+        max: 2,
+      });
     });
 
     it(`should handle idle client errors so they cannot crash the process ${TestTypes.EXTERNAL}`, () => {
       create();
-      assert.calledOnceWithExactly(pool.on, 'error', match.func);
+      assert.calledTwice(pool.on);
+      assert.alwaysCalledWithExactly(pool.on, 'error', match.func);
     });
 
     it(`should keep the query limits without the timeout and the per-user count ${TestTypes.UNIT}`, () => {
@@ -69,6 +77,7 @@ describe('ExploreService', () => {
         defaultLines: 10,
         maxRows: 200,
         maxPoints: 1_000,
+        sampleRefetchMs: 10_000,
       });
     });
   });
@@ -202,15 +211,87 @@ describe('ExploreService', () => {
       pool.query.returns(held);
       const service = create();
 
+      // Three different queries: the same one would share a single run.
       void service.run(7, pace, ALL);
-      void service.run(7, pace, ALL);
-      const third = service.run(7, pace, ALL);
+      void service.run(7, { ...pace, aggregation: 'min' }, ALL);
+      const third = service.run(7, { ...pace, aggregation: 'max' }, ALL);
       await new Promise((r) => setImmediate(r));
       expect(pool.query.callCount).to.equal(2);
 
       release();
       await third;
       expect(pool.query.callCount).to.equal(3);
+    });
+  });
+
+  describe('live results', () => {
+    let livePool: { on: SinonStub; query: SinonStub; end: SinonStub };
+    let versions: Record<string, number>;
+
+    beforeEach(() => {
+      livePool = { on: stub(), query: stub().resolves({ rows: [{ value: 91, samples: 2 }] }), end: stub().resolves() };
+      factory.onSecondCall().returns(livePool as unknown as Pool);
+      versions = { laps: 3, car_samples: 9 };
+    });
+
+    const live = (service: ExploreService, stop = stub()) => {
+      service.attachLive({ isLive: (k) => k === 'k1', versionsOf: () => ({ ...versions }), stop });
+      return service;
+    };
+
+    it(`should say a result over no live session is not live ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await create().run(7, pace, ALL);
+
+      expect(result).to.deep.include({ live: false, versions: {} });
+    });
+
+    it(`should run a query over a live session on the live pool and give the versions of the kinds it read ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await live(create()).run(7, pace, ALL);
+
+      expect(result).to.deep.include({ live: true, versions: { k1: { laps: 3 } }, value: 91 });
+      assert.calledOnce(livePool.query);
+      assert.notCalled(pool.query);
+    });
+
+    it(`should give a viewer who asks the same the result already run ${TestTypes.ORCHESTRATION}`, async () => {
+      const service = live(create());
+
+      await service.run(7, pace, ALL);
+      await service.run(8, pace, ALL);
+
+      assert.calledOnce(livePool.query);
+    });
+
+    it(`should run again once a kind the query reads has moved on, not for another kind ${TestTypes.ORCHESTRATION}`, async () => {
+      const service = live(create());
+      await service.run(7, pace, ALL);
+
+      versions.car_samples = 10;
+      await service.run(7, pace, ALL);
+      assert.calledOnce(livePool.query);
+
+      versions.laps = 4;
+      await service.run(7, pace, ALL);
+      assert.calledTwice(livePool.query);
+    });
+
+    it(`should answer a cached result while the caller's own queries are still running ${TestTypes.ORCHESTRATION}`, async () => {
+      const service = live(create());
+      await service.run(7, pace, ALL);
+      livePool.query.returns(new Promise(() => {}));
+      void service.run(7, { ...pace, aggregation: 'min' }, ALL);
+      void service.run(7, { ...pace, aggregation: 'max' }, ALL);
+
+      const cached = await service.run(7, pace, ALL);
+
+      expect(cached).to.deep.include({ value: 91 });
+    });
+
+    it(`should stop the live signals with the service ${TestTypes.ORCHESTRATION}`, async () => {
+      const stop = stub();
+      await live(create(), stop).stop();
+
+      assert.calledOnce(stop);
     });
   });
 
@@ -228,9 +309,9 @@ describe('ExploreService', () => {
   });
 
   describe('stop', () => {
-    it(`should close the pool ${TestTypes.EXTERNAL}`, async () => {
+    it(`should close both pools ${TestTypes.EXTERNAL}`, async () => {
       await create().stop();
-      assert.calledOnce(pool.end);
+      assert.calledTwice(pool.end);
     });
   });
 });

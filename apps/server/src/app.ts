@@ -43,7 +43,6 @@ export async function createApp() {
   setupRedis(app);
   setupPersistence(app);
   setupMetrics(app);
-  setupExplore(app);
   setupClients(app);
   setupTelemetry(app);
   await setupAuth(app);
@@ -55,6 +54,7 @@ export async function createApp() {
   setupDashboard(app);
   setupRace(app);
   const stopRaceEventsFeed = setupRaceEventsFeed(app);
+  setupExplore(app);
   setupExplorer(app);
   setupRetention(app);
   setupOverlays(app);

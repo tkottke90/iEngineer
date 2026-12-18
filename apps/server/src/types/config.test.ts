@@ -153,6 +153,16 @@ describe('ExploreConfigSchema', () => {
       maxPoints: 1_000,
       timeoutMs: 30_000,
       perUser: 2,
+      live: { signalMs: 2_000, sampleRefetchMs: 10_000, timeoutMs: 5_000, cacheEntries: 200 },
+    });
+  });
+
+  it(`should default the live settings a section leaves out ${TestTypes.UNIT}`, () => {
+    expect(ExploreConfigSchema.parse({ live: { signalMs: 500 } }).live).to.deep.equal({
+      signalMs: 500,
+      sampleRefetchMs: 10_000,
+      timeoutMs: 5_000,
+      cacheEntries: 200,
     });
   });
 

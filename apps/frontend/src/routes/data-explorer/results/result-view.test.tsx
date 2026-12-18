@@ -11,7 +11,7 @@ import { LinesView } from './lines-view';
 import { footerNotes } from './result-footer';
 import { ResultView } from './result-view';
 
-const base = { cut: {}, carDataLimited: false, unresolved: [], sessions: ['902:0'], ms: 12 };
+const base = { cut: {}, carDataLimited: false, unresolved: [], live: false, versions: {}, sessions: ['902:0'], ms: 12 };
 const ALICE = { dimension: 'driver' as const, id: 'a', label: 'Alice' };
 const BOB = { dimension: 'driver' as const, id: 'b', label: 'Bob' };
 const ROWS: ExploreRowsResult = {

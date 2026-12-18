@@ -7,7 +7,8 @@ import { accessApp, ADMIN, JANE } from '../../test/helpers/session-access.js';
 import { ExploreConfigSchema } from '../types/config.js';
 import { createExploreRouter } from './explore.js';
 
-const { timeoutMs: _t, perUser: _p, ...LIMITS } = ExploreConfigSchema.parse(undefined);
+const { timeoutMs: _t, perUser: _p, live, ...rest } = ExploreConfigSchema.parse(undefined);
+const LIMITS = { ...rest, sampleRefetchMs: live.sampleRefetchMs };
 const RESULT = { shape: 'value', value: 90, samples: 3, cut: {}, carDataLimited: false, sessions: ['77:0'], ms: 4 };
 const QUERY = { source: 'laps', field: 'lap_time', aggregation: 'avg', sessions: ['77:0'] };
 

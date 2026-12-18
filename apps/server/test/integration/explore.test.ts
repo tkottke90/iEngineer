@@ -31,6 +31,8 @@ import { AuthConfigSchema, ExploreConfigSchema } from '../../src/types/config.js
 import { validateExploreQuery } from '../../src/utils/explore-validate.utils.js';
 import { computeIntervals, type RawSample } from '../../src/utils/explorer-series.utils.js';
 import { resolvePicks } from '../../src/entities/explore/picks.js';
+import { ExploreSignals } from '../../src/entities/explore/signals.js';
+import type { PersistRecord } from '../../src/types/persist-records.js';
 import { TestTypes } from '../helpers/test-types.js';
 
 const DATABASE_URL = process.env.DATABASE_TEST_URL;
@@ -39,6 +41,8 @@ const ALL_TABLES = Object.keys(contractJson.roots).join(', ');
 const S1 = 'explore-1:0';
 const S2 = 'explore-2:0';
 const CONFIG = ExploreConfigSchema.parse(undefined);
+const { timeoutMs: _timeout, perUser: _perUser, live: _live, ...LIMITS } = CONFIG;
+const QUERY_LIMITS = { ...LIMITS, sampleRefetchMs: CONFIG.live.sampleRefetchMs };
 const silentLogger = { info() {}, warn() {}, error() {}, debug() {} } as unknown as NamespacedLogger;
 
 function databaseName(url: string): string {
@@ -60,7 +64,7 @@ function migrate(url: string): void {
 
 /** A query as the page sends it, validated (and defaulted) as the route does. */
 const q = (input: Record<string, unknown>): ExploreQuery => {
-  const r = validateExploreQuery({ sessions: [S1], ...input }, CONFIG);
+  const r = validateExploreQuery({ sessions: [S1], ...input }, QUERY_LIMITS);
   if (!r.ok) throw new Error(JSON.stringify(r.errors));
   return r.query;
 };
@@ -642,6 +646,63 @@ describe('explore (PostgreSQL)', function () {
       expect(rows[0].n).to.be.greaterThan(0);
       expect(result).to.deep.include({ samples: rows[0].n });
       if (result.shape === 'value') expect(result.value).to.be.closeTo(rows[0].v, 1e-4);
+    });
+  });
+
+  describe('live results', () => {
+    const S5 = 'explore-live:0';
+    let liveService: ExploreService;
+    let signals: ExploreSignals;
+    let queue: PersistenceQueue;
+    const published: unknown[] = [];
+
+    before(async function () {
+      if (!DATABASE_URL) return this.skip();
+      await pool.query(`INSERT INTO sessions (session_key, track_name, started_at) VALUES ($1, 'Spa', now())`, [S5]);
+      signals = new ExploreSignals({ publish: (_k, e) => published.push(e), subscribers: () => 1 }, 2_000);
+      queue = new PersistenceQueue(createPgWriter(pool), { onWritten: (b) => signals.onWritten(b) });
+      liveService = new ExploreService(DATABASE_URL!, silentLogger, CONFIG);
+      liveService.attachLive({ isLive: (k) => k === S5, versionsOf: (k) => signals.versionsOf(k) });
+    });
+
+    after(async () => {
+      signals?.stop();
+      await liveService?.stop();
+    });
+
+    const lapOf = (lap: number, lapTime: number): PersistRecord => ({
+      kind: 'lap',
+      record: {
+        sessionKey: S5,
+        carIdx: 0,
+        driverId: 'A',
+        lap,
+        lapTime,
+        fuelStart: null,
+        fuelEnd: null,
+        fuelUsed: null,
+        validForFuel: false,
+        validForPace: true,
+        exclusions: [],
+        completedAt: Date.now() - 1000 + lap,
+      },
+    });
+    const best = () =>
+      liveService.run(1, q({ source: 'laps', field: 'lap_time', aggregation: 'min', sessions: [S5] }), new Map([[S5, 'all']]));
+
+    it(`gives a new lap to a rerun once its batch is written, and says so ${TestTypes.EXTERNAL}`, async () => {
+      queue.enqueue(lapOf(1, 95));
+      await queue.flush();
+      const first = await best();
+
+      queue.enqueue(lapOf(2, 91));
+      await queue.flush();
+      const second = await best();
+
+      expect(first).to.deep.include({ live: true, value: 95, versions: { [S5]: { laps: 1 } } });
+      expect(second).to.deep.include({ value: 91, versions: { [S5]: { laps: 2 } } });
+      expect(published).to.have.length(1);
+      expect(published[0]).to.deep.include({ type: 'explore:changed' });
     });
   });
 

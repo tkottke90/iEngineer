@@ -100,8 +100,42 @@ export interface ExploreUnresolved {
   reason: 'no_car' | 'none';
 }
 
+/**
+ * What a live result reads, as the persistence queue writes it (Docs/Specs/live-session-charts.md §2): each live session
+ * counts the batches of each kind, and a result is stale once a kind it reads has moved on.
+ */
+export const EXPLORE_KINDS = ['laps', 'stints', 'pit_stops', 'occupancy', 'car_samples', 'telemetry_samples'] as const;
+export type ExploreKind = (typeof EXPLORE_KINDS)[number];
+export type ExploreVersions = Partial<Record<ExploreKind, number>>;
+
+/** `explore:changed`: a live session's rows of some kinds were written. */
+export interface ExploreChanged {
+  sessionKey: string;
+  versions: ExploreVersions;
+}
+
+/** The kinds of rows a query reads: its source, and the stints and events its axis, groups and markers need. */
+export function kindsOf(query: ExploreQuery): ExploreKind[] {
+  const kinds = new Set<ExploreKind>([query.source === 'pit_stops' ? 'pit_stops' : query.source]);
+  const stintScoped =
+    query.groupBy.includes('stint') ||
+    query.axis === 'stint' ||
+    query.axis === 'lapInStint' ||
+    query.filter.stint != null ||
+    query.window.kind === 'lastStint';
+  if (query.source === 'laps' && stintScoped) kinds.add('stints');
+  for (const marker of query.markers ?? []) {
+    kinds.add(marker === 'pits' ? 'pit_stops' : marker === 'stints' ? 'stints' : 'occupancy');
+  }
+  return EXPLORE_KINDS.filter((k) => kinds.has(k));
+}
+
 interface ExploreResultBase {
   cut: ExploreCut;
+  /** A session in it is live: the result is fetched again when its kinds move on. */
+  live: boolean;
+  /** Each live session's versions the result was computed at. */
+  versions: Record<string, ExploreVersions>;
   /** Relative picks that matched no car. */
   unresolved: ExploreUnresolved[];
   /** A car-data field met a session where the caller sees only their own cars. */
@@ -172,6 +206,8 @@ export interface ExploreCatalogueSource {
 }
 
 export interface ExploreLimits {
+  /** A live result over samples is fetched again at most this often. */
+  sampleRefetchMs: number;
   maxSessions: number;
   maxGroups: number;
   maxLines: number;

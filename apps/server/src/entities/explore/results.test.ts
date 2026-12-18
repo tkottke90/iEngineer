@@ -6,6 +6,7 @@ import type { SessionTargets } from '../metrics/queries.js';
 import { groupValue, sessionLabel, shapeResult, type ExploreLabels } from './results.js';
 
 const LIMITS: ExploreLimits = {
+  sampleRefetchMs: 10_000,
   maxSessions: 3,
   maxGroups: 2,
   maxLines: 20,

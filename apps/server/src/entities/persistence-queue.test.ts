@@ -50,6 +50,57 @@ describe('isBoundary', () => {
 });
 
 describe('PersistenceQueue', () => {
+  describe('onWritten', () => {
+    it(`should hand over a batch once it is written ${TestTypes.ORCHESTRATION}`, async () => {
+      const seen: (readonly PersistRecord[])[] = [];
+      const q = new PersistenceQueue(async () => {}, { onWritten: (b) => seen.push(b) });
+      q.enqueue(start('k'));
+
+      expect(await q.flush()).to.equal('written');
+      expect(seen.map((b) => b.map((r) => r.kind))).to.deep.equal([['session_start']]);
+    });
+
+    it(`should not hand over a batch that was put back for an outage ${TestTypes.ORCHESTRATION}`, async () => {
+      let calls = 0;
+      const q = new PersistenceQueue(
+        async () => {
+          throw Object.assign(new Error('down'), { code: 'ECONNREFUSED' });
+        },
+        { onWritten: () => calls++ },
+      );
+      q.enqueue(start('k'));
+
+      expect(await q.flush()).to.equal('requeued');
+      expect(calls).to.equal(0);
+    });
+
+    it(`should not hand over a batch dropped for bad data ${TestTypes.ORCHESTRATION}`, async () => {
+      let calls = 0;
+      const q = new PersistenceQueue(
+        async () => {
+          throw Object.assign(new Error('bad'), { code: '22P02' });
+        },
+        { onWritten: () => calls++ },
+      );
+      q.enqueue(start('k'));
+
+      expect(await q.flush()).to.equal('dropped');
+      expect(calls).to.equal(0);
+    });
+
+    it(`should keep a batch written when the listener throws ${TestTypes.ORCHESTRATION}`, async () => {
+      const q = new PersistenceQueue(async () => {}, {
+        onWritten: () => {
+          throw new Error('listener');
+        },
+      });
+      q.enqueue(start('k'));
+
+      expect(await q.flush()).to.equal('written');
+      expect(q.stats()).to.include({ queued: 0, written: 1, healthy: true });
+    });
+  });
+
   it(`should write boundary records before samples ${TestTypes.UNIT}`, async () => {
     const batches: PersistRecord[][] = [];
     const q = new PersistenceQueue(async (b) => void batches.push(b));

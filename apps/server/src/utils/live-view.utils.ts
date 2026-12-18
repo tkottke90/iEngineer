@@ -17,7 +17,7 @@ export interface View {
   carIdx: number | null;
 }
 
-export type LiveFeed = 'dashboard' | 'race' | 'events' | 'explorer';
+export type LiveFeed = 'dashboard' | 'race' | 'events' | 'explorer' | 'explore';
 
 export function sameView(a: View | null, b: View | null): boolean {
   return a === b || (a !== null && b !== null && a.sessionKey === b.sessionKey && a.carIdx === b.carIdx);
@@ -28,9 +28,9 @@ export function viewKey(view: View): string {
   return `${view.sessionKey}:${view.carIdx ?? 'field'}`;
 }
 
-/** The room a feed's view publishes to. The explorer only says "changed", so its room is per session. */
+/** The room a feed's view publishes to. The explorers only say "changed", so their rooms are per session. */
 export function roomOf(feed: LiveFeed, view: View): string {
-  return feed === 'explorer' ? `explorer:${view.sessionKey}` : `${feed}:${viewKey(view)}`;
+  return feed === 'explorer' || feed === 'explore' ? `${feed}:${view.sessionKey}` : `${feed}:${viewKey(view)}`;
 }
 
 /** The live session's player car: the field client's car, the snapshot's hero. */

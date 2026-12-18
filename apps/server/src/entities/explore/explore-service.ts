@@ -9,7 +9,9 @@ import type {
   ExploreQuery,
   ExploreResult,
   ExploreSeries,
+  ExploreVersions,
 } from '@iracing-engineer/types';
+import { kindsOf } from '@iracing-engineer/types';
 import type { ExploreConfig } from '../../types/config.js';
 import { MetricError } from '../../types/metrics.js';
 import { SOURCES } from '../../utils/metrics-whitelist.utils.js';
@@ -24,6 +26,7 @@ import { shapeResult, type ExploreLabels } from './results.js';
 import { readMarkers } from './markers.js';
 import { UserLimiter } from './user-limiter.js';
 import { finishedStandings, type ResolvedPicks } from './picks.js';
+import { ResultCache, stableKey } from './result-cache.js';
 import type { StandingRow } from '../overlays/metrics/aliases.js';
 
 export type PoolFactory = (config: PoolConfig) => Pool;
@@ -39,9 +42,22 @@ export type ExplorePicks = ReadonlyMap<string, ResolvedPicks>;
  * the live path; each user runs a few at a time. A cancelled statement is MetricError('timeout'), an outage
  * MetricError('unavailable').
  */
+/** Which sessions are live and how far each kind of their rows has been written (Docs/Specs/live-session-charts.md §2). */
+export interface ExploreLive {
+  isLive: (sessionKey: string) => boolean;
+  versionsOf: (sessionKey: string) => ExploreVersions | undefined;
+  stop?: () => void;
+}
+
+const NOTHING_LIVE: ExploreLive = { isLive: () => false, versionsOf: () => undefined };
+
 export class ExploreService {
   private readonly pool: Pool;
+  /** Queries over a live session: a short timeout, as they run again and again. */
+  private readonly livePool: Pool;
   private readonly limiter: UserLimiter;
+  private readonly cache: ResultCache<ExploreResult>;
+  private live: ExploreLive = NOTHING_LIVE;
   readonly limits: ExploreLimits;
 
   constructor(
@@ -50,17 +66,31 @@ export class ExploreService {
     config: ExploreConfig,
     factory: PoolFactory = (c) => new pg.Pool(c),
   ) {
-    const { timeoutMs, perUser, ...limits } = config;
-    this.limits = limits;
+    const { timeoutMs, perUser, live, ...limits } = config;
+    this.limits = { ...limits, sampleRefetchMs: live.sampleRefetchMs };
     this.limiter = new UserLimiter(perUser);
+    this.cache = new ResultCache(live.cacheEntries);
     this.pool = factory({
       connectionString,
       connectionTimeoutMillis: 3_000,
       statement_timeout: timeoutMs,
       max: 4,
     });
+    this.livePool = factory({
+      connectionString,
+      connectionTimeoutMillis: 3_000,
+      statement_timeout: live.timeoutMs,
+      max: 2,
+    });
     // An idle client erroring (e.g. the database restarted) must not crash the server.
-    this.pool.on('error', (err) => this.logger.warn('Explore pool error', { error: String(err) }));
+    for (const pool of [this.pool, this.livePool]) {
+      pool.on('error', (err) => this.logger.warn('Explore pool error', { error: String(err) }));
+    }
+  }
+
+  /** Tells the service which sessions are live and their data versions; until then nothing is. */
+  attachLive(live: ExploreLive): void {
+    this.live = live;
   }
 
   catalogue(): ExploreCatalogue {
@@ -77,40 +107,62 @@ export class ExploreService {
     return this.guard(() => listSessions(this.pool, limit, viewer));
   }
 
-  /** Runs a validated query over sessions the caller may see, with its car picks resolved in each. */
+  /**
+   * Runs a validated query over sessions the caller may see, with its car picks resolved in each. A result over a live
+   * session says so, with the versions of the kinds it read; until one of them moves, viewers who ask the same share
+   * it, and only a run that is not shared counts against the caller's limit.
+   */
   run(userId: number, query: ExploreQuery, access: ExploreAccess, picks?: ExplorePicks): Promise<ExploreResult> {
-    return this.limiter.run(userId, () => this.guard(() => this.execute(query, access, picks)));
+    const kinds = kindsOf(query);
+    const versions: Record<string, ExploreVersions> = {};
+    for (const key of access.keys()) {
+      if (!this.live.isLive(key)) continue;
+      const all = this.live.versionsOf(key) ?? {};
+      versions[key] = Object.fromEntries(kinds.map((k) => [k, all[k] ?? 0]));
+    }
+    const key = stableKey({ query, access, picks, versions });
+    return this.cache.get(key, () =>
+      this.limiter.run(userId, () => this.guard(() => this.execute(query, access, picks, versions))),
+    );
   }
 
   async stop(): Promise<void> {
-    await this.pool.end().catch(() => {});
+    this.live.stop?.();
+    await Promise.all([this.pool.end().catch(() => {}), this.livePool.end().catch(() => {})]);
   }
 
-  private async execute(query: ExploreQuery, access: ExploreAccess, picks?: ExplorePicks): Promise<ExploreResult> {
+  private async execute(
+    query: ExploreQuery,
+    access: ExploreAccess,
+    picks: ExplorePicks | undefined,
+    versions: Record<string, ExploreVersions>,
+  ): Promise<ExploreResult> {
+    const live = Object.keys(versions).length > 0;
+    const pool = live ? this.livePool : this.pool;
     const started = Date.now();
     const sessions = [...access.keys()];
     const spec = SOURCES[query.source];
-    const rolledUp = spec.rollup ? await rolledUpSessions(this.pool, sessions) : new Set<string>();
+    const rolledUp = spec.rollup ? await rolledUpSessions(pool, sessions) : new Set<string>();
     const picked = picks ? new Map([...picks].map(([k, p]) => [k, p.cars])) : undefined;
     const built = buildExploreQuery(query, { sessions, cars: access, rolledUp, picks: picked }, this.limits);
-    const { rows } = await this.pool.query(built.text, built.values);
+    const { rows } = await pool.query(built.text, built.values);
 
     const dims = built.dimensions;
     const needTargets = dims.some((d) => d === 'driver' || d === 'car' || d === 'class');
     const [targets, sessionRows] = await Promise.all([
       needTargets
-        ? Promise.all(sessions.map(async (k) => [k, await listSessionTargets(this.pool, k)] as const))
+        ? Promise.all(sessions.map(async (k) => [k, await listSessionTargets(pool, k)] as const))
         : Promise.resolve([] as (readonly [string, SessionTargets])[]),
-      dims.includes('session') ? sessionLabelRows(this.pool, sessions) : Promise.resolve([] as SessionLabelRow[]),
+      dims.includes('session') ? sessionLabelRows(pool, sessions) : Promise.resolve([] as SessionLabelRow[]),
     ]);
 
     const labels = { targets: new Map(targets), sessions: sessionRows };
     const shaped = shapeResult(built, rows, sessions, labels, this.limits, picks);
     if (shaped.shape === 'series') {
       const scope = { sessions, cars: access, rolledUp, picks: picked };
-      if (query.reference) await this.addReference(shaped.series, query, scope, labels);
+      if (query.reference) await this.addReference(pool, shaped.series, query, scope, labels);
       if (query.markers && (query.axis === 'lap' || query.axis === 'lapDistance')) {
-        shaped.markers = await readMarkers(this.pool, query.markers, carsOfLines(shaped.series, sessions, built.dimensions, picks), query.axis);
+        shaped.markers = await readMarkers(pool, query.markers, carsOfLines(shaped.series, sessions, built.dimensions, picks), query.axis);
       }
     }
 
@@ -119,6 +171,8 @@ export class ExploreService {
     return {
       ...shaped,
       unresolved: picks ? [...picks.values()].flatMap((p) => p.unresolved) : [],
+      live,
+      versions,
       carDataLimited: carData && [...access.values()].some((cars) => cars !== 'all'),
       sessions,
       ms: Date.now() - started,
@@ -130,6 +184,7 @@ export class ExploreService {
    * grouped the same way, with the reference's aggregation. A line with no level gets null.
    */
   private async addReference(
+    pool: Pool,
     series: ExploreSeries[],
     query: ExploreQuery,
     scope: ExploreScope,
@@ -140,7 +195,7 @@ export class ExploreService {
     if (reference!.p !== undefined) ref.p = reference!.p;
     else delete ref.p;
     const built = buildExploreQuery(ref, scope, this.limits);
-    const { rows } = await this.pool.query(built.text, built.values);
+    const { rows } = await pool.query(built.text, built.values);
     const shaped = shapeResult(built, rows, scope.sessions, labels, this.limits);
     const key = (groups: readonly ExploreGroupValue[]) => JSON.stringify(groups.map((g) => g.id));
     const levels =
