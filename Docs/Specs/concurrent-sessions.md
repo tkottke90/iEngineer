@@ -106,7 +106,7 @@ It needs no change. Rooms carry the session key, `live:scope` names the session,
 | Dashboard, race and events feeds | `activeViews(feed)` already spans sessions. Each view is built from `app.sessions.get(view.sessionKey)`: its store, race state, strategy and player car. A race event goes to the rooms of its own session. |
 | REST live reads | Use the caller's view's context. `/strategy`, `/fuel-model` and `/tire-model` stay player-car only. |
 | Camera | `camera:set` validates against the view's context: its camera groups and drivers. The allowed clients are `clientsIn(view.sessionKey, view.carIdx)`. |
-| Explorer | One live cache per live session. It is rebuilt only while the session has subscribers in `explorer:<sessionKey>`, and dropped when the session closes. `GET /api/v1/explorer` slices the caller's live session. |
+| Explorer | Superseded (`Docs/Specs/live-session-charts.md`): the Data Explorer's live results, signalled per session in `explore:<sessionKey>` after each written batch. |
 | Metrics | `/api/v1/metrics/sessions` reports the caller's live session as `live`. The overlay metrics' background evaluator runs per live context and writes that session's values. |
 | Fuel settings | Routes that read the current car and track use the caller's view's context. |
 | Session access | `sessionAccess` asks `liveViewOf`, not the one live key. |

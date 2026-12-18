@@ -1,6 +1,6 @@
 # Design: Live Session Charts (the hub's session explorer, on the Data Explorer)
 
-**Status:** Approved 2026-12-18, not yet implemented.
+**Status:** Implemented 2026-12-18 (see Results).
 **Scope:**
 - `apps/server`: the explore query's new picks, axes, fields and layers; live mode (a signal from the persistence queue, a shared result cache); removing the session explorer backend.
 - `apps/frontend`: the pipeline bar's new controls, the live state, the line chart's layers, and the "Live race" examples.
@@ -392,3 +392,41 @@ Everything created is dropped afterwards.
 No migration: the gap fields read existing columns, and the rolled-up gaps already exist in `car_sample_buckets`.
 
 Old Data Explorer URLs with `filter.carIdx` no longer validate. The server refuses them as `invalid`, and the page shows the error, as for any invalid query.
+
+## Results
+
+Implemented on `feat/live-session-charts` in seven steps (`4418a4e` gap fields, `25a3d97` axes, `97c02c5` car picks, `3452214` layers and flags, `df40ccb` live results on the server, `49be44c` the page, `229fc7a` the removal), with `contracts/explore-api.md`, `metrics-api.md`, `browser-feed.md` and `explorer-feed.md` updated.
+
+**Tests.** 3,114 server unit tests, 1,365 frontend tests and 44 `packages/types` tests pass. The PostgreSQL integration suites pass, apart from two persistence cases that failed before this work.
+- **Server:** exact SQL for the gap fields (raw and rolled up, in both compilers), both axes and the widening, the picks clause, the flag columns and each marker query; validation of every new rule; `resolvePicks` and `finishedStandings`; the queue's `onWritten` (written only), `writtenKinds`, `ExploreSignals` (merge, rooms, the end, pruning), `ResultCache` and the service's live results (live pool, shared runs, the limiter on misses); `setupExplore`'s wiring.
+- **Integration (PostgreSQL):**
+  - the four gap fields against `computeIntervals` over the same ticks;
+  - position by lap distance identical before and after `SampleRollup.rollUp` for avg, min and max, and `gap_ahead` avg identical;
+  - lap-in-stint lines with the in lap at the stint's end and flags on the in and out laps;
+  - picks across a raw and a rolled-up session, and player and ahead at a session's end;
+  - a pit marker placed by time;
+  - a reference per driver;
+  - a lap written through a real `PersistenceQueue` reaching a rerun with its versions, one signal sent.
+- **Frontend:** the socket's `changed` routing; the cars service and the signal feed; the model's `onSignal` (kinds read, other sessions, the sample interval, joining) and `refresh` (one at a time, failure kept, a newer run wins); the live hook (hidden tab); the Where picker, the Layers chip and the flags switch; the chart's references, markers, hidden and hollow flags, axis labels and fractional ticks; unresolved picks in the footer; the live pill and the grouped examples on the page.
+
+**End to end** (a fresh database, the real server, Vite and Chrome; Jane's registered client in a simulated four-car session with a pit stop and a driver swap on lap 5, the rivals pitting, then the end):
+- **Gap to the car ahead** (player in P3): its line grew from 4 to 8 points with no Run (four fetches after the first, in 26 s), and the pit stop appeared as a marker (`Pit · 0.9 s`) after it was written. With the player leading it showed no data and "No car ahead: you're leading".
+- **Position battle:** the lines read "Car ahead · #11", "Your car · #7 Sim Racing Team" and "Car behind · #13", with every pit stop marked.
+- **Stints compared:** two lines from lap 1 (stint 2 starting at lap 1 after the stop at lap 4), each with its dashed average. Through the API, lap 5 of stint 1 was `in_lap, invalid` and lap 1 of stint 2 `out_lap, invalid`.
+- **Two tabs on one chart:** five of the five fetches at the same versions got the very same result (the same server `ms`): one run shared.
+- **Where, Layers, flags:** the picker showed the relative picks and the session's cars by number; Layers showed the markers and reference; `?flags=hollow` drew the two laps not valid for pace hollow.
+- **The end:** after the session ended the pill went, and the last fetch said `live: false`.
+- **Pages:** no page errors; at 390 px no sideways scroll.
+- **Not seen end to end:**
+  - A pass: the simulator gives every car a fixed position (car index + 1), so no car overtakes. That a relative pick follows the standings on every run is covered by the unit tests.
+  - A driver-change marker: the simulator's `--driver-swap-lap` split the stint but recorded no new occupant (every lap stayed with driver 1000), so there was no change to mark. Driver markers are covered by the integration test.
+
+**Deviations**
+- **An index migration** (`car_samples_session_ts_idx` on `(session_key, ts)`): the gap fields find each sample's neighbour at the same tick, which the primary key `(session_key, car_idx, ts)` cannot serve.
+- **Markers need a car's lines:** grouped by car, or the query picks its cars. A line per driver has no car to mark (§1 said car or driver).
+- **No car picks on `telemetry_samples`,** which has no car column the explorer reads (only the player's car anyway).
+- **Rolled-up gaps have no driver:** the stored points carry none, so a driver filter or group finds no rolled-up gap (`metrics-api.md` says so).
+- **`leader` resolves without a car of the caller's;** the other relative picks are `no_car` then (§7 said every relative pick).
+- **Position battle groups by car,** so each picked car is a line of its own.
+- **Kept for the hub:** `contracts/explorer-feed.md` (only its `apps/server` sections removed) and every type in `packages/types/src/explorer.ts`, which `apps/hub-server` uses. The sample rollup's fold and readers moved to `src/entities/retention/sample-series.ts`; the series helpers it uses stay in `src/utils/explorer-series.utils.ts`, and the unused ones (`assignStint(s)`, `splitSegments`) were removed.
+- **A result is live** while the session has an analysis context on this server, and its versions count from the server's start: a result over a live session with nothing written since is cached until its first write.

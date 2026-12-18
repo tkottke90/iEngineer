@@ -125,7 +125,7 @@ Race events as they happen, on the same socket (design: `Docs/Specs/race-control
 
 Design: `Docs/Specs/live-views.md`; who is bound to a session: `Docs/Specs/session-bindings.md`.
 
-**A view** is one live session and one car. Several sessions can be live at once (`Docs/Specs/concurrent-sessions.md`); a user's session is the **oldest live session they are bound to**. Each signed-in socket on a live feed (`dashboard`, `race`, `events`, `explorer`) has one view, worked out by the server:
+**A view** is one live session and one car. Several sessions can be live at once (`Docs/Specs/concurrent-sessions.md`); a user's session is the **oldest live session they are bound to**. Each signed-in socket on a live feed (`dashboard`, `race`, `events`, `explore`) has one view, worked out by the server:
 
 | Viewer | View |
 | --- | --- |
@@ -151,7 +151,7 @@ The browser never names a session or a car, except an admin's pick within their 
 | `system:error:not_bound` | server → client | For each feed, when the socket is parked (on subscribe, and when it loses its view): `{ message: 'No live session for you', details: { channel } }`. **The socket stays subscribed.** |
 | `live:select` | client → server | `{ carIdx }`. Admins only: moves the socket to that car of its session. A member gets `system:error:forbidden`; a car not in the session's field, or a parked socket or one on no live feed, gets `system:error:invalid-message`. The pick is dropped when the session changes. |
 
-**Rooms.** Each view publishes to its own rooms: `dashboard:<sessionKey>:<carIdx|field>`, `race:…` and `events:…` per view, and `explorer:<sessionKey>` per session. A feed builds its payload once per view with a subscriber.
+**Rooms.** Each view publishes to its own rooms: `dashboard:<sessionKey>:<carIdx|field>`, `race:…` and `events:…` per view, and `explore:<sessionKey>` per session (the Data Explorer's `explore:changed`, `explore-api.md`, Live results). A feed builds its payload once per view with a subscriber.
 
 **REST reads** answer the caller's view, or 404 `{ "message": "No live session" }` without one.
 

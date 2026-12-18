@@ -1,6 +1,6 @@
 # Design: D3 session explorer for per-car data (issue #8)
 
-**Status:** Approved; implementation in progress on `claude/beautiful-ramanujan-4sj8xb`. Wire contract: `contracts/explorer-feed.md`.
+**Status:** Implemented on `apps/hub-server` (wire contract `contracts/explorer-feed.md`). On `apps/server` **superseded** by `Docs/Specs/live-session-charts.md`: the same charts as Data Explorer queries.
 **Issue:** #8. Builds on #6 (`Docs/Specs/multi-driver-tracking.md`) and #7 (`Docs/Specs/configurable-metrics.md`).
 **Scope:** a new `/explorer` page, a server-side series cache with background refresh, and a live feed for it. No new tables.
 

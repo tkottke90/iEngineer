@@ -1,6 +1,6 @@
 # Contract: Session Explorer Feed
 
-**Status:** Current (explorer v1).
+**Status:** Current for `apps/hub-server` only (explorer v1). `apps/server` no longer serves this feed: its charts are Data Explorer queries (`Docs/Specs/live-session-charts.md`, contract `explore-api.md`).
 **Producer:** hub (`apps/hub-server/src/explorer/`, loader in `src/pages/explorer/index.server.ts`).
 **Consumer:** the explorer page at `/explorer` (`src/pages/explorer/`).
 **Type:** `ExplorerSlice` in `packages/types/src/explorer.ts`.
@@ -58,33 +58,3 @@ Unknown or out-of-range values fall back to their defaults; nothing in the query
 - Database down with a cached snapshot: the last good data with `stale: true`; the dashboard and ingestion are unaffected.
 - Database down with nothing cached: `state: unavailable`.
 - A metric that fails or has no data produces a `metricNote`, never a failed page.
-
-## Server (`apps/server`)
-
-`apps/server`, the hub's replacement, serves the same slices, query, semantics and degraded states (design: `Docs/Specs/server-explorer-feed.md`). Changes from the hub:
-
-- **Transport.** It is a signal followed by a fetch, over the server's WebSocket at `/ws` and HTTP:
-  1. Send `{ "type": "explorer:subscribe" }`. A signed-in socket receives `explorer:subscribe:reply` with `{ details: { liveSessionKey } }`; an anonymous one receives `system:error:unauthorized` and is not subscribed.
-  2. After each rebuild of the live session, subscribers receive `{ "type": "explorer:changed", "details": { "sessionKey", "builtAt", "stale" } }`. A client showing that session refetches; a client showing a finished session can ignore it.
-  3. `GET /api/v1/explorer?session=&cars=&drivers=&point=&axis=&scope=&metric=&lines=` returns the `ExplorerSlice`. It always answers 200: a database problem is `state: unavailable` or `stale: true`, never an error status.
-  4. Send `{ "type": "explorer:unsubscribe" }` to stop.
-- **Sign-in.** Reads need a signed-in user. Without one the GET answers `401 { "message": "Sign in required" }`; with authentication unconfigured every request gets that answer.
-- **Own pool.** The explorer pool (two connections, 3 s statement timeout) is apart from persistence and the metric routes.
-- **Several live sessions** (`Docs/Specs/concurrent-sessions.md`). Each live session has its own snapshot, rebuilt on the same triggers but **only while a socket watches it** (a subscriber in its `explorer:<sessionKey>` room); `explorer:changed` goes to that room only. Until its first rebuild a live session's slice is `state: empty`. A session that ends is read once more in full, then kept and evicted like any finished session.
-
-## Who sees which session (`apps/server`)
-
-Design: `Docs/Specs/session-bindings.md`.
-
-**Sessions.**
-- `sessions` (the picker) lists only the sessions the caller is bound to; an admin sees all of them.
-- `liveSessionKey` is the caller's own live session (the oldest live session they are bound to; an admin's too), else `null`. Another user's live session is never offered.
-- Without `session`, the slice opens the caller's live session, else their newest session.
-- `session=<key>` for a session the caller may not see answers 404 `{ "message": "Session not found" }`.
-
-**Car data.** The caller's cars keep their car data. For every other car:
-- the `fuel_used` point is a gap (`y: null`), never 0;
-- pit stops carry `fuelAdded` and `repairLeftAtEntry` as `null`.
-
-Lap times, positions, gaps and pit-stop durations stay, for every car.
-
