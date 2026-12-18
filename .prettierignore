@@ -7,3 +7,10 @@ pocs/
 .specify/
 **/src/generated/
 Docs/Specs/contracts/overlays.md
+.agents/
+# Generated: Prisma emits the contract, applied migrations are hashed, Tauri writes gen/.
+apps/server/migrations/
+apps/server/src/prisma/contract.json
+apps/server/src/prisma/contract.d.ts
+apps/tauri-client/src-tauri/gen/
+Docs/Product/endurance-schedule-mockups/
