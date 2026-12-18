@@ -1,4 +1,4 @@
-import type { ExploreAxis, ExploreSeries, ExploreSeriesResult } from '@iracing-engineer/types';
+import type { ExploreAxis, ExploreSeries, ExploreSeriesResult, RelativePick } from '@iracing-engineer/types';
 import { useSignal, type Signal } from '@preact/signals';
 import { scaleLinear, type ScaleLinear } from 'd3-scale';
 import { line as d3line } from 'd3-shape';
@@ -24,12 +24,17 @@ export interface LinesViewProps {
   axis: ExploreAxis;
   /** Flagged laps (in, out, invalid): left out as gaps, or drawn as hollow points. */
   flags?: FlagsMode;
+  /** Names for relative picks other than the explorer's ("Followed car" for `player` in Race Control). */
+  pickLabels?: PickLabels;
 }
 
+export type PickLabels = Partial<Record<RelativePick, string>>;
+
 /** A line's name: the relative picks that chose it, then its groups ("Car ahead · #23 Apex"). */
-export function lineLabel(s: ExploreSeries, field: string): string {
+export function lineLabel(s: ExploreSeries, field: string, pickLabels: PickLabels = {}): string {
   const label = groupLabel(s.groups, humanize(field));
-  return s.pick?.length ? [s.pick.map((p) => PICK_LABELS[p]).join(', '), label].join(' · ') : label;
+  const names = { ...PICK_LABELS, ...pickLabels };
+  return s.pick?.length ? [s.pick.map((p) => names[p]).join(', '), label].join(' · ') : label;
 }
 
 /**
@@ -37,7 +42,7 @@ export function lineLabel(s: ExploreSeries, field: string): string {
  * breaks there and a hatched strip marks it, never a drop to 0. The hover lives in its own component, so moving the
  * pointer redraws only the crosshair and the tooltip.
  */
-export function LinesView({ result, field, axis, flags = 'hide' }: LinesViewProps) {
+export function LinesView({ result, field, axis, flags = 'hide', pickLabels }: LinesViewProps) {
   const hover = useSignal<number | null>(null);
   const tapped = useSignal<string | null>(null);
   const { x: xd, y: yd } = domainOf(result.series);
@@ -221,7 +226,7 @@ export function LinesView({ result, field, axis, flags = 'hide' }: LinesViewProp
           {tapped.value}
         </p>
       )}
-      <Tooltip hover={hover} x={x} result={result} field={field} axis={axis} />
+      <Tooltip hover={hover} x={x} result={result} field={field} axis={axis} pickLabels={pickLabels} />
       <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Legend">
         {result.series.map((s, i) => (
           <li key={s.groups.map((g) => g.id).join('|')} class="flex items-center gap-1.5">
@@ -230,7 +235,7 @@ export function LinesView({ result, field, axis, flags = 'hide' }: LinesViewProp
               style={{ background: seriesColour(i) }}
               aria-hidden="true"
             />
-            {lineLabel(s, field)}
+            {lineLabel(s, field, pickLabels)}
           </li>
         ))}
       </ul>
@@ -261,12 +266,14 @@ function Tooltip({
   result,
   field,
   axis,
+  pickLabels,
 }: {
   hover: Signal<number | null>;
   x: Scale;
   result: ExploreSeriesResult;
   field: string;
   axis: ExploreAxis;
+  pickLabels?: PickLabels;
 }) {
   const at = hover.value;
   if (at === null) return null;
@@ -292,7 +299,7 @@ function Tooltip({
               style={{ background: seriesColour(i) }}
               aria-hidden="true"
             />
-            {lineLabel(s, field)}: {p ? formatValue(field, p.y) : 'No data'}
+            {lineLabel(s, field, pickLabels)}: {p ? formatValue(field, p.y) : 'No data'}
           </div>
         );
       })}

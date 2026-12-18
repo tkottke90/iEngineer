@@ -223,6 +223,11 @@ describe('LinesView layers', () => {
     expect(host.querySelector('[aria-label="Legend"]')?.textContent).toBe('Car ahead · #23 Apex');
   });
 
+  it("names a pick by the caller's own words when given", () => {
+    draw({ result: { ...RESULT, series: [{ ...RESULT.series[0], pick: ['player'] }] }, pickLabels: { player: 'Followed car' } });
+    expect(host.querySelector('[aria-label="Legend"]')?.textContent).toBe('Followed car · #23 Apex');
+  });
+
   it('breaks the line at a hidden flagged lap', () => {
     draw();
     const d = host.querySelector('[data-testid="series"] path')!.getAttribute('d')!;
