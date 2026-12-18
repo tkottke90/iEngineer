@@ -134,7 +134,7 @@ describe('StreamOverview', () => {
   });
 
   afterEach(() => {
-    render(null, host);
+    act(() => render(null, host));
     host.remove();
     localStorage.clear();
   });

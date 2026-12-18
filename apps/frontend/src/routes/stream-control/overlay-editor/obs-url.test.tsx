@@ -41,7 +41,7 @@ describe('ObsUrl', () => {
   });
 
   afterEach(() => {
-    render(null, host);
+    act(() => render(null, host));
     vi.useRealTimers();
   });
 
@@ -141,7 +141,7 @@ describe('Reset URL', () => {
   });
 
   afterEach(() => {
-    render(null, host);
+    act(() => render(null, host));
     host.remove();
     vi.useRealTimers();
   });

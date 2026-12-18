@@ -1,5 +1,6 @@
 import '@tkottke90/theme-hexagon-tactical';
 import { render } from 'preact';
+import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // The theme documents Preact 10. These check the behaviour the app relies on still holds on Preact 11.
@@ -7,7 +8,7 @@ describe('theme elements under Preact 11', () => {
   let host: HTMLDivElement;
 
   afterEach(() => {
-    render(null, host);
+    act(() => render(null, host));
     host.remove();
   });
 

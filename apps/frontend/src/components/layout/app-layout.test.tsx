@@ -1,4 +1,5 @@
 import { render } from 'preact';
+import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppLayout } from './app-layout';
 
@@ -7,7 +8,7 @@ vi.mock('./tab-bar', () => ({ TabBar: () => <nav /> }));
 
 describe('AppLayout', () => {
   const host = document.createElement('div');
-  afterEach(() => render(null, host));
+  afterEach(() => act(() => render(null, host)));
 
   const wrapper = () => host.querySelector('main > div');
 

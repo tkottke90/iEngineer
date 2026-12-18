@@ -68,7 +68,7 @@ const DASHBOARD: DashboardDTO = { ...samples.live, strategy: STRATEGY };
 describe('DriverView', () => {
   const host = document.createElement('div');
 
-  afterEach(() => render(null, host));
+  afterEach(() => act(() => render(null, host)));
 
   function readouts() {
     return Object.fromEntries(

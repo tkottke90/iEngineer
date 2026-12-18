@@ -163,7 +163,7 @@ describe('SpotterView', () => {
   const host = document.createElement('div');
 
   afterEach(() => {
-    render(null, host);
+    act(() => render(null, host));
     live = null;
     feed.log.events = [];
     feed.connected = true;

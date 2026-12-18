@@ -74,7 +74,7 @@ describe('RaceControl camera button', () => {
   });
 
   afterEach(() => {
-    render(null, host);
+    act(() => render(null, host));
     host.remove();
   });
 
@@ -93,7 +93,7 @@ describe('RaceControl camera button', () => {
     expect(cameraButton()).toBeDefined();
 
     loc.query = { view: 'driver' };
-    render(null, host);
+    act(() => render(null, host));
     act(() => render(<RaceControl />, host));
     expect(cameraButton()).toBeUndefined();
   });
@@ -171,7 +171,7 @@ describe('RaceControl camera button', () => {
       expect(insightsButton()?.getAttribute('aria-controls')).toBe('insights-drawer');
 
       loc.query = { view: 'driver' };
-      render(null, host);
+      act(() => render(null, host));
       act(() => render(<RaceControl />, host));
       expect(insightsButton()).toBeUndefined();
     });

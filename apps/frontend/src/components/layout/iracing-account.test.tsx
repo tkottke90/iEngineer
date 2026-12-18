@@ -30,7 +30,7 @@ describe('IracingAccount', () => {
     onUnlink = vi.fn<() => void>();
   });
 
-  afterEach(() => render(null, host));
+  afterEach(() => act(() => render(null, host)));
 
   function mount(user: User) {
     act(() => render(<IracingAccount user={user} actions={actions} onUnlink={onUnlink} />, host));

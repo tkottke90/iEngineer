@@ -24,7 +24,7 @@ describe('UserMenu', () => {
   const host = document.createElement('div');
 
   afterEach(() => {
-    render(null, host);
+    act(() => render(null, host));
     current.user.value = null;
   });
 

@@ -173,7 +173,7 @@ describe('OverlayEditorPage', () => {
   });
 
   afterEach(() => {
-    render(null, host);
+    act(() => render(null, host));
     host.remove();
     vi.useRealTimers();
     localStorage.clear();

@@ -20,7 +20,7 @@ describe('Launcher', () => {
     current.user.value = null;
   });
 
-  afterEach(() => render(null, host));
+  afterEach(() => act(() => render(null, host)));
 
   it('links every section with its icon', () => {
     render(<Launcher />, host);

@@ -117,7 +117,7 @@ describe('Stream Control overlays', () => {
   });
 
   afterEach(() => {
-    render(null, host);
+    act(() => render(null, host));
     host.remove();
     vi.unstubAllGlobals();
   });

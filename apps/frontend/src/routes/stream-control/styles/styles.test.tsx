@@ -98,7 +98,7 @@ describe('Stream Control styles', () => {
   });
 
   afterEach(() => {
-    render(null, host);
+    act(() => render(null, host));
     host.remove();
   });
 

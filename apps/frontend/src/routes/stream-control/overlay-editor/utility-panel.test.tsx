@@ -18,7 +18,7 @@ describe('UtilityPanel', () => {
   });
 
   afterEach(() => {
-    render(null, host);
+    act(() => render(null, host));
     host.remove();
   });
 

@@ -24,7 +24,7 @@ function session(over: Partial<SessionState> = {}): SessionState {
 
 describe('SessionBar', () => {
   const host = document.createElement('div');
-  afterEach(() => render(null, host));
+  afterEach(() => act(() => render(null, host)));
 
   const bar = () => host.querySelector('section[aria-label="Session"]');
   const mount = (s: SessionState, hasHero = true, strategy: StrategySnapshot | null = null) =>

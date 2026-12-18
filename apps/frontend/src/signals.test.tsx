@@ -15,7 +15,7 @@ describe('signals on this app’s Preact', () => {
   });
 
   afterEach(() => {
-    render(null, host);
+    act(() => render(null, host));
     host.remove();
     renders.restore();
   });

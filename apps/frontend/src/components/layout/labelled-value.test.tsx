@@ -7,7 +7,7 @@ describe('LabelledValue', () => {
   const host = document.createElement('div');
 
   afterEach(() => {
-    render(null, host);
+    act(() => render(null, host));
   });
 
   const parts = () => [...(host.firstElementChild?.children ?? [])] as HTMLElement[];

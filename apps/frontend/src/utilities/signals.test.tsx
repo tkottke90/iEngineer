@@ -6,7 +6,7 @@ import { useStableComputed } from './signals';
 
 describe('useStableComputed', () => {
   const host = document.createElement('div');
-  afterEach(() => render(null, host));
+  afterEach(() => act(() => render(null, host)));
 
   function capture(source: ReadonlySignal<{ n: number }>, seen: unknown[]) {
     function Probe() {

@@ -28,7 +28,7 @@ describe('useOverlayData', () => {
   });
 
   afterEach(() => {
-    render(null, host);
+    act(() => render(null, host));
     vi.useRealTimers();
   });
 

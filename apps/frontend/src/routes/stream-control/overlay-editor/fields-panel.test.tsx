@@ -28,7 +28,7 @@ describe('FieldsPanel', () => {
   });
 
   afterEach(() => {
-    render(null, host);
+    act(() => render(null, host));
     host.remove();
   });
 

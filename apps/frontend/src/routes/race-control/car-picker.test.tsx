@@ -19,7 +19,7 @@ const ADMIN: LiveScope = { sessionKey: '77:0', carIdx: 3, isAdmin: true };
 
 describe('CarPicker', () => {
   const host = document.createElement('div');
-  afterEach(() => render(null, host));
+  afterEach(() => act(() => render(null, host)));
 
   function mount(scope: LiveScope | null, onSelect = vi.fn(), race: RaceState | null = RACE) {
     render(<CarPicker race={signal(race)} scope={signal(scope)} onSelect={onSelect} />, host);
