@@ -428,6 +428,35 @@ describe('SessionMembership', () => {
     });
   });
 
+  describe('#forgetIracing', () => {
+    it(`should keep a cleared account's user in the live session it bound them to ${TestTypes.ORCHESTRATION}`, async () => {
+      await members.onOccupancy(occupancy(5, '2000'));
+
+      members.forgetIracing(9, '2000');
+
+      expect(hash()).to.deep.equal({ '9': '5' });
+      // Only the join was published: nothing was removed.
+      expect(redis.published).to.have.length(1);
+    });
+
+    it(`should stop binding the cleared account's driving ${TestTypes.ORCHESTRATION}`, async () => {
+      members.forgetIracing(9, '2000');
+
+      await members.onOccupancy(occupancy(5, '2000'));
+
+      expect(hash()).to.deep.equal({});
+    });
+
+    it(`should leave the account to a user who has since linked it ${TestTypes.ORCHESTRATION}`, async () => {
+      await members.onIracingChange(4, null, '2000');
+
+      members.forgetIracing(9, '2000');
+      await members.onOccupancy(occupancy(5, '2000'));
+
+      expect(hash()).to.deep.equal({ '4': '5' });
+    });
+  });
+
   describe('#onIracingChange', () => {
     it(`should bind a newly linked user driving in the live session ${TestTypes.ORCHESTRATION}`, async () => {
       await members.onOccupancy(occupancy(5, '3000'));

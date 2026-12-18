@@ -173,8 +173,8 @@ export class UserDao extends BaseDao<UsersCollection> {
   }
 
   /**
-   * Clears the user's iRacing account and the bindings it made. Resolves to the updated user and the account they had,
-   * or null when there is no such user.
+   * Clears the user's iRacing account. The sessions it bound stay the user's (Docs/Specs/preferences.md §1); only new
+   * ones stop. Resolves to the updated user and the account they had, or null when there is no such user.
    */
   unlinkIracing(userId: number): Promise<IracingUnlinked | null> {
     return this.db.transaction(async (tx) => {
@@ -182,7 +182,6 @@ export class UserDao extends BaseDao<UsersCollection> {
       const me = await users.where({ id: userId }).forNoKeyUpdate().first();
       if (!me) return null;
       const user = await users.where({ id: userId }).update({ iracing_id: null, iracingName: null });
-      await unbindIracing(tx, userId);
       return user ? { user, before: me.iracing_id } : null;
     });
   }

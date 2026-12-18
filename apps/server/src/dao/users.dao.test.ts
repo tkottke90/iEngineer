@@ -414,12 +414,11 @@ describe('UserDao iRacing account', () => {
       assert.calledOnceWithExactly(txUpdate, { iracing_id: null, iracingName: null });
     });
 
-    it(`should drop the bindings the account made and answer the account it was ${TestTypes.EXTERNAL}`, async () => {
+    it(`should keep the bindings the account made and answer the account it was ${TestTypes.EXTERNAL}`, async () => {
       locked.resolves(user({ iracing_id: '1000' }));
       const result = await dao.unlinkIracing(ME);
       expect(result?.before).to.equal('1000');
-      expect(statements()[0].sql).to.match(/DELETE FROM user_sessions WHERE user_id = \? AND source = 'iracing_id'/);
-      expect(statements()[0].values).to.deep.equal([ME]);
+      expect(statements()).to.deep.equal([]);
     });
 
     it(`should answer null for a user who is gone ${TestTypes.EXTERNAL}`, async () => {

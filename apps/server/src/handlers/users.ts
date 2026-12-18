@@ -107,7 +107,7 @@ export function createUsersRouter({ requireUser }: UsersRouterDeps): Router {
 
   router.delete('/me/iracing', async (req, res) => {
     const result = await req.app.dao.users.unlinkIracing(req.user!.id);
-    if (result) await req.app.sessionMembership?.onIracingChange(req.user!.id, result.before, null);
+    if (result) req.app.sessionMembership?.forgetIracing(req.user!.id, result.before);
     answer(req, res, result?.user ?? null);
   });
 

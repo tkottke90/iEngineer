@@ -84,15 +84,17 @@ describe('users router', () => {
     const linked = { ...row(7, 'Jane Doe'), iracing_id: '2000', iracingName: 'John Smith' };
 
     let onIracingChange: SinonStub;
+    let forgetIracing: SinonStub;
 
     beforeEach(() => {
       acceptIracing = stub().resolves({ user: linked, before: null, displaced: null });
       unlinkIracing = stub().resolves({ user: row(7, 'Jane Doe'), before: '2000' });
       dismissIracing = stub().resolves({ ...row(7, 'Jane Doe'), iracing_id: '1000' });
       onIracingChange = stub().resolves();
+      forgetIracing = stub();
       iracingApp = {
         dao: { users: { acceptIracing, unlinkIracing, dismissIracing } },
-        sessionMembership: { onIracingChange },
+        sessionMembership: { onIracingChange, forgetIracing },
       };
     });
 
@@ -122,10 +124,11 @@ describe('users router', () => {
       assert.calledWithExactly(onIracingChange.secondCall, 9, '2000', null);
     });
 
-    it(`should let the live session drop an unlinked account ${TestTypes.ORCHESTRATION}`, async () => {
+    it(`should stop new sessions binding a cleared account, keeping the live one ${TestTypes.ORCHESTRATION}`, async () => {
       await callRouter(mine(), iracingApp, 'DELETE', '/me/iracing');
 
-      assert.calledOnceWithExactly(onIracingChange, 7, '2000', null);
+      assert.calledOnceWithExactly(forgetIracing, 7, '2000');
+      assert.notCalled(onIracingChange);
     });
 
     it(`should answer 409 when nothing is pending ${TestTypes.ORCHESTRATION}`, async () => {

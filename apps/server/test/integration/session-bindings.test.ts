@@ -160,7 +160,7 @@ describe('session bindings (PostgreSQL)', function () {
     ]);
   });
 
-  it(`should drop the account's bindings on unlink and keep the client's ${TestTypes.EXTERNAL}`, async () => {
+  it(`should keep the account's bindings and the client's on unlink ${TestTypes.EXTERNAL}`, async () => {
     await users.noteIracing(jane, '1000', 'Jane');
     await pool.query(
       `INSERT INTO user_sessions (user_id, session_key, source, car_idx) VALUES ($1, 'a:0', 'client', 3)`,
@@ -170,8 +170,33 @@ describe('session bindings (PostgreSQL)', function () {
     const unlinked = await users.unlinkIracing(jane);
 
     expect(unlinked?.before).to.equal('1000');
-    expect(await boundOf(jane)).to.deep.equal(['a:0|client|3']);
-    expect(await bindings.carsFor(jane, 'a:0')).to.deep.equal([3]);
+    expect(await boundOf(jane)).to.deep.equal([
+      'a:0|client|3',
+      'a:0|iracing_id|3',
+      'b:0|iracing_id|5',
+      'c:0|iracing_id|2',
+    ]);
+    expect(await bindings.carsFor(jane, 'b:0')).to.deep.equal([5]);
+  });
+
+  it(`should bind another user who links an unlinked account, keeping the first user's sessions ${TestTypes.EXTERNAL}`, async () => {
+    await users.noteIracing(jane, '1000', 'Jane');
+    await users.unlinkIracing(jane);
+
+    expect(await users.noteIracing(john, '1000', 'Jane')).to.equal('linked');
+
+    const linked = ['a:0|iracing_id|3', 'b:0|iracing_id|5', 'c:0|iracing_id|2'];
+    expect(await boundOf(jane)).to.deep.equal(linked);
+    expect(await boundOf(john)).to.deep.equal(linked);
+  });
+
+  it(`should add nothing twice when the same user links the account again ${TestTypes.EXTERNAL}`, async () => {
+    await users.noteIracing(jane, '1000', 'Jane');
+    await users.unlinkIracing(jane);
+
+    await users.noteIracing(jane, '1000', 'Jane');
+
+    expect(await boundOf(jane)).to.deep.equal(['a:0|iracing_id|3', 'b:0|iracing_id|5', 'c:0|iracing_id|2']);
   });
 
   it(`should list only the sessions a user is bound to, newest first ${TestTypes.EXTERNAL}`, async () => {
