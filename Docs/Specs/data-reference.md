@@ -1,6 +1,6 @@
 # Design: Data Reference
 
-**Status:** Approved 2026-12-18, not yet implemented.
+**Status:** Implemented 2026-12-18 (see Results).
 **Scope:**
 - `packages/types`: a catalogue of what every explorer source, field and query part means, and the concepts behind the numbers.
 - `apps/frontend`: a Reference tab in the Data Explorer, one-line help in the query editors, units from the catalogue, and links from the other pages.
@@ -165,3 +165,34 @@ Opening the page with a hash scrolls to that entry; an unknown hash opens the to
 - `apps/frontend/AGENTS.md` and `apps/server/AGENTS.md`: a whitelisted field (or dimension, axis, aggregation) needs a catalogue entry, and the test says so.
 - `contracts/explore-api.md`: points to the catalogue for meanings.
 - `Docs/Notes/data-explorer.notes.md`: priority 7 done.
+
+## Results
+
+Implemented on `feat/data-reference` in four steps (`eb5fc78` the catalogue, `b9c69cf` units, `5f69d13` the Reference page and its links, `937a181` the editors' help), then the docs: `apps/frontend/AGENTS.md`, `apps/server/AGENTS.md`, `contracts/explore-api.md` and the notes.
+
+**Tests.**
+- **Pass:** 3,129 server unit tests, 52 `packages/types` tests and 1,452 frontend tests.
+- **Server:** the catalogue against `SOURCES`, `DIMENSIONS`, every source's axes, `aggregationsFor` and `MARKER_KINDS`, with each field's `carData`.
+- **`packages/types`:** the helpers for known and unknown names, unique concept ids, every axis and marker kind, and the overlay groups covering every path once.
+- **Frontend:**
+  - **The Reference page:** the index and every anchor it links, the field row (unit, the server's aggregations, data, note), "—" without the catalogue, "Try it", the "gap" search and its empty state, the overlay groups and aliases, phone cards, and a hash scrolling to its entry (an unknown one does not).
+  - **The editors:** the source and field lines, "car data", "More ↗", the ⓘ links, the aggregation, option and axis lines, the group and marker titles; the footer's car-data link.
+  - **Units and links:** speed in m/s and throttle with none; the overlay editor's, the Metrics page's and the Field page's links.
+
+**End to end** (a fresh database, the dev server and headless Chrome; 20 of 20 checks):
+- The Reference tab is marked current and lists five sources, four query parts, nine concepts and the overlay groups, with the server's aggregations.
+- "gap" leaves the five gap fields and three concepts (no data, car data, finished sessions); "zzqx" shows the empty state.
+- "Try it" on gap ahead opens the explorer with `car samples · gap ahead`. Its From panel shows the source's line and "s · Seconds to the car one overall place ahead. More ↗"; "More ↗" lands with the entry in view.
+- The Aggregate and Axis panels show their lines; lap distance links to its concept.
+- The overlay editor's "Full reference ↗" lands on the overlay fields.
+- At 390 px there is no sideways scroll and the fields are cards. No page errors.
+
+**Found end to end and fixed:** "Try it" ran on from a description with no note (it is now a line of its own), and the side index could outgrow the window (it now scrolls).
+
+**Deviations from the spec.**
+- **No session needed** held for the Reference page only. The explorer shows its pipeline once the user has a session, so the run streamed a short simulated one.
+- **Units:** throttle and brake have no unit (0 to 1), as §1 says; a first draft gave them "%".
+- **The valid-laps concept** follows the code: pace leaves out in and out laps for every car, and for your own car also pit road, caution, missing data, partial and outlier laps; fuel leaves out pit road, refuel, caution and missing data, and only your own car has fuel.
+- **Search:** a source matched only by its own words shows all its fields; otherwise only matching fields show. Without this, "gap" (in car samples' description) kept every car-samples field.
+- **`#overlay-metrics`** is the `metrics` overlay group, which also carries the `metrics.<slug>.<alias>` shape and the aliases, so the index has one entry for both.
+- **`#building-<part>`** anchors (groups, axes, aggregations, layers) were added for the query parts; the groups' ⓘ links to `#building-groups`.

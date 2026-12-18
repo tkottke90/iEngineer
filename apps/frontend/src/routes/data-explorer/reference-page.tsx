@@ -143,7 +143,7 @@ export function ReferencePage() {
           <p class="text-sm text-text-muted">Nothing matches '{search.value.trim()}'</p>
         ) : (
           <div class="grid gap-6 md:grid-cols-[14rem_1fr]">
-            <div class="md:sticky md:top-4 md:self-start">{index}</div>
+            <div class="md:sticky md:top-4 md:max-h-[calc(100vh-2rem)] md:self-start md:overflow-y-auto">{index}</div>
             <div class="flex min-w-0 flex-col gap-8">
               {sources.length > 0 && (
                 <section aria-labelledby="sources-title">
@@ -290,7 +290,7 @@ function SourceSection({
   const data = (f: ExploreFieldDoc) => (f.carData ? 'car data' : 'field data');
   const tryIt = (f: ExploreFieldDoc) => (
     <a
-      class="text-xs text-text-muted underline hover:text-text"
+      class="block w-fit text-xs text-text-muted underline hover:text-text"
       href={tryHref(source, f, aggregationsOf(source.name, f.name))}
     >
       Try it ↗
