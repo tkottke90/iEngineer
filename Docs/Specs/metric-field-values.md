@@ -1,6 +1,6 @@
 # Design: Metric values across the field
 
-**Status:** Approved 2026-12-18, not yet implemented.
+**Status:** Implemented 2026-12-18 (see Results).
 
 **Scope:**
 - `apps/frontend`: session and car-or-driver pickers on the Metrics page, live values, and a Field page per metric.
@@ -184,3 +184,59 @@ The URL holds `class=` and `by=driver` when not the default.
 - `contracts/metrics-api.md`: `yourCar` on the targets route;
 - `apps/frontend/AGENTS.md`: the pickers, the Field page and their models;
 - `Docs/Notes/data-explorer.notes.md`: priority 6 done.
+
+## Results
+
+Implemented on `feat/metric-field-values` in three steps (`74fdbc2` `yourCar`, `4aa2c18` the Metrics page, `20612dc` the Field page), with `contracts/metrics-api.md` updated.
+
+**Tests.**
+- **Pass:** 3,119 server unit tests and 1,432 frontend tests.
+- **Server:** `targets` gives `yourCar` as the bound car, the live-view car, or null.
+- **Frontend:**
+  - **The services:** `targets` parsing and `evaluateFor`'s targets.
+  - **`MetricList`:**
+    - the URL's session and target, and a session the caller lacks;
+    - a car or a driver;
+    - the target reset on a new session;
+    - live: only moved kinds, the sample interval, `joined`, another session ignored.
+  - **The pickers:** URL helpers, and `useLiveSignals` (hidden tab, then one `joined`).
+  - **`MetricField`:**
+    - the query by car or driver;
+    - the class and its default;
+    - the followed car from a car, a driver, or `yourCar`;
+    - the followed line added only when missing;
+    - ranking rows and lines' latest points, no data last;
+    - not found, and a stale session.
+  - **The pages:**
+    - the pickers and the URL;
+    - values for a car;
+    - the Field links;
+    - live re-reads;
+    - the highlighted row and flipping the order;
+    - by driver;
+    - lines with "(followed)" and the table;
+    - the error states;
+    - the Data Explorer link.
+
+**End to end.**
+- **Setup:** a fresh database, the real server, Vite and Chrome. Jane's client drove car 2 in a short session that ended (806), then in a live one (805), four cars each.
+- **The Metrics page:**
+  - the session picker listed both, the live one marked;
+  - the live values moved on without a reload (pace from 3 to 4 points, and the pit time appeared);
+  - the past session for car 0 gave its lap times, and fuel as "No data" (car data);
+  - the URL carried `session=806:0&car=0`.
+- **Best lap across the field:**
+  - ranked, with Jane's car highlighted ("followed");
+  - the order flipped;
+  - By driver regrouped the rows;
+  - the class picker was hidden (one class).
+- **Pace by lap:** four lines with "#7 Sim Racing Team (followed)". Its table ranked each car's latest lap, and moved from lap 9 to lap 11 while the session ran.
+- **Pages:** at 390 px no sideways scroll on either page; no page errors.
+- **Not shown end to end:**
+  - A class split: the simulator has one class. The class filter and its default are covered by the model tests.
+  - Separate rows for Jane and car 0 under By driver: the run gave Jane `--player-id 1000`, which the simulator also gives car 0's driver, so their laps merged into one "Sim Driver" row. That is the run's setup, not the page.
+
+**Deviations.**
+- **`MetricsApi.sessions()`** replaces `defaultSession()`: the pickers need the whole list and the live key.
+- **The pickers and the live hook are shared** (`metric-pickers.tsx`) by the Metrics page and the Field page.
+- **The Field page's state is kept in the URL:** `class=all` when every class is picked in a multi-class field, and `view=table` for a series.
