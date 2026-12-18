@@ -17,3 +17,43 @@ export function metricSlugFromName(name: string): string {
   if (s === '') return 'metric';
   return /^[a-z]/.test(s) ? s : `m_${s}`.slice(0, 40);
 }
+
+export type MetricSource = 'laps' | 'stints' | 'pit_stops' | 'car_samples' | 'telemetry_samples';
+/** `first` and `last` (by the source's time column) apply to laps, stints and pit stops only. */
+export type MetricAggregation = 'avg' | 'min' | 'max' | 'sum' | 'count' | 'percentile' | 'stddev' | 'first' | 'last';
+export type MetricShape = 'value' | 'series';
+export type MetricGroupBy = 'lap' | 'stint';
+
+export interface MetricFilter {
+  /** iRacing car class id, resolved through `session_cars`. */
+  carClass?: number | null;
+  carIdx?: number | null;
+  driverId?: string | null;
+  /** A stint number, or `'last'`: the last stint of each matched car (or of the driver). */
+  stint?: number | 'last' | null;
+  validForPace?: boolean | null;
+  validForFuel?: boolean | null;
+}
+
+export type MetricWindow = { kind: 'all' } | { kind: 'lastN'; n: number } | { kind: 'lastStint' };
+
+/** A declarative metric (contract Docs/Specs/contracts/metrics-api.md), checked against the server's whitelist. */
+export interface MetricDefinition {
+  source: MetricSource;
+  field: string;
+  aggregation: MetricAggregation;
+  /** Only with `percentile`, in [0, 1]. */
+  p?: number;
+  filter: MetricFilter;
+  window: MetricWindow;
+  /** Absent means a single value. A series is one point per lap or per stint. */
+  shape?: MetricShape;
+  /** Series only. */
+  groupBy?: MetricGroupBy;
+  /** Series by lap only: each point aggregates the laps `x - rolling + 1 … x`. */
+  rolling?: number;
+  /** Series only, not with `rolling`: each point is the running total up to it. */
+  cumulative?: boolean;
+  /** Series only: the newest N points are kept. Defaults to 60. */
+  limit?: number;
+}

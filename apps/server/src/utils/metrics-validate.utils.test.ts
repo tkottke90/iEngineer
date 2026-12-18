@@ -147,7 +147,7 @@ describe('validateDefinition series', () => {
     expect(errorsOf({ ...base, shape: 'wide' })).to.have.property('shape');
   });
 
-  it(`limits series to the laps and stints sources ${TestTypes.UNIT}`, () => {
+  it(`offers each source only its own series axes ${TestTypes.UNIT}`, () => {
     const e = errorsOf({
       source: 'pit_stops',
       field: 'duration_s',
@@ -155,7 +155,7 @@ describe('validateDefinition series', () => {
       filter: {},
       window: { kind: 'all' },
       shape: 'series',
-      groupBy: 'lap',
+      groupBy: 'stint',
     });
     expect(e).to.have.property('groupBy');
     expect(
@@ -203,6 +203,49 @@ describe('validateDefinition series', () => {
         window: { kind: 'all' },
       }),
     ).to.have.property('aggregation');
+  });
+});
+
+describe('validateDefinition extensions', () => {
+  const ok = (input: unknown) => validateDefinition(input).ok;
+
+  it(`accepts first and last on laps, stints and pit stops ${TestTypes.UNIT}`, () => {
+    expect(ok({ ...base, aggregation: 'first' })).to.equal(true);
+    expect(ok({ ...base, source: 'stints', field: 'laps', aggregation: 'last' })).to.equal(true);
+    expect(ok({ ...base, source: 'pit_stops', field: 'duration_s', aggregation: 'last' })).to.equal(true);
+  });
+
+  it(`rejects first and last on a sample source ${TestTypes.UNIT}`, () => {
+    expect(errorsOf({ ...base, source: 'car_samples', field: 'position', aggregation: 'first' })).to.have.property(
+      'aggregation',
+    );
+  });
+
+  it(`accepts a running total on a series ${TestTypes.UNIT}`, () => {
+    const r = validateDefinition({ ...base, aggregation: 'sum', shape: 'series', groupBy: 'lap', cumulative: true });
+    expect(r.ok && r.def.cumulative).to.equal(true);
+  });
+
+  it(`rejects a running total on a value ${TestTypes.UNIT}`, () => {
+    expect(errorsOf({ ...base, cumulative: true })).to.have.property('cumulative', 'only valid with the series shape');
+  });
+
+  it(`rejects a running total with rolling ${TestTypes.UNIT}`, () => {
+    expect(
+      errorsOf({ ...base, shape: 'series', groupBy: 'lap', rolling: 3, cumulative: true }),
+    ).to.have.property('cumulative', 'cannot be combined with rolling');
+  });
+
+  it(`accepts a series by lap on pit stops and samples ${TestTypes.UNIT}`, () => {
+    expect(ok({ ...base, source: 'pit_stops', field: 'duration_s', shape: 'series', groupBy: 'lap' })).to.equal(true);
+    expect(ok({ ...base, source: 'car_samples', field: 'position', shape: 'series', groupBy: 'lap' })).to.equal(true);
+    expect(ok({ ...base, source: 'telemetry_samples', field: 'speed', shape: 'series', groupBy: 'lap' })).to.equal(true);
+  });
+
+  it(`rejects a series by stint on a sample source ${TestTypes.UNIT}`, () => {
+    expect(errorsOf({ ...base, source: 'car_samples', field: 'position', shape: 'series', groupBy: 'stint' })).to.have.property(
+      'groupBy',
+    );
   });
 });
 

@@ -55,6 +55,7 @@ export function validateDefinition(input: unknown): ValidationResult {
         'shape',
         'groupBy',
         'rolling',
+        'cumulative',
         'limit',
       ].includes(k)
     ) {
@@ -77,9 +78,12 @@ export function validateDefinition(input: unknown): ValidationResult {
   if (spec && !fieldSpec) errors.field = `must be one of ${Object.keys(spec.fields).join(', ')}`;
 
   const aggregation = input.aggregation;
-  const aggOk = typeof aggregation === 'string' && (AGGREGATIONS as string[]).includes(aggregation);
-  if (!aggOk) errors.aggregation = `must be one of ${AGGREGATIONS.join(', ')}`;
-  else if (fieldSpec && !fieldSpec.aggregations.includes(aggregation as MetricAggregation)) {
+  const known = [...AGGREGATIONS, 'first', 'last'];
+  const aggOk = typeof aggregation === 'string' && known.includes(aggregation);
+  if (!aggOk) errors.aggregation = `must be one of ${known.join(', ')}`;
+  else if (aggregation === 'first' || aggregation === 'last') {
+    if (spec && !spec.firstLast) errors.aggregation = `${aggregation} does not apply to ${spec.table}`;
+  } else if (fieldSpec && !fieldSpec.aggregations.includes(aggregation as MetricAggregation)) {
     errors.aggregation = `${aggregation} does not apply to ${String(field)}`;
   }
 
@@ -129,21 +133,21 @@ function validateSeries(
   filter: MetricFilter,
   window: MetricWindow,
   errors: Record<string, string>,
-): Pick<MetricDefinition, 'shape' | 'groupBy' | 'rolling' | 'limit'> | null {
-  const { shape, groupBy, rolling, limit } = input;
+): Pick<MetricDefinition, 'shape' | 'groupBy' | 'rolling' | 'cumulative' | 'limit'> | null {
+  const { shape, groupBy, rolling, cumulative, limit } = input;
   if (shape !== undefined && shape !== 'value' && shape !== 'series') {
     errors.shape = 'must be value or series';
     return null;
   }
   if (shape !== 'series') {
-    for (const k of ['groupBy', 'rolling', 'limit'] as const) {
+    for (const k of ['groupBy', 'rolling', 'cumulative', 'limit'] as const) {
       if (input[k] !== undefined && input[k] !== null)
         errors[k] = 'only valid with the series shape';
     }
     return null;
   }
 
-  const out: Pick<MetricDefinition, 'shape' | 'groupBy' | 'rolling' | 'limit'> = {
+  const out: Pick<MetricDefinition, 'shape' | 'groupBy' | 'rolling' | 'cumulative' | 'limit'> = {
     shape: 'series',
   };
   if (groupBy !== 'lap' && groupBy !== 'stint') errors.groupBy = 'must be lap or stint';
@@ -163,6 +167,12 @@ function validateSeries(
       errors.rolling = 'cannot be combined with the lastStint window';
     else if (filter.stint != null) errors.rolling = 'cannot be combined with a stint filter';
     else out.rolling = rolling as number;
+  }
+
+  if (cumulative !== undefined && cumulative !== null) {
+    if (typeof cumulative !== 'boolean') errors.cumulative = 'must be true or false';
+    else if (cumulative && rolling !== undefined && rolling !== null) errors.cumulative = 'cannot be combined with rolling';
+    else if (cumulative) out.cumulative = true;
   }
 
   if (limit !== undefined && limit !== null) {

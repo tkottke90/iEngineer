@@ -684,6 +684,14 @@ describe('metrics (PostgreSQL)', function () {
     ];
     let raw: Array<Awaited<ReturnType<typeof evaluate>>>;
     let percentileBefore: Awaited<ReturnType<typeof evaluate>>;
+    // Series by lap over samples (Docs/Specs/metric-builder.md §3).
+    const seriesCases: Array<[string, MetricDefinition, object]> = [
+      ['avg position by lap', car({ shape: 'series', groupBy: 'lap' }), { carIdx: 1 }],
+      ['max gap by lap', car({ field: 'gap_to_leader', aggregation: 'max', shape: 'series', groupBy: 'lap' }), { carIdx: 1 }],
+      ['rolling avg speed by lap', tel({ shape: 'series', groupBy: 'lap', rolling: 2 }), { driverId: 'A' }],
+      ['count of speeds by lap', tel({ aggregation: 'count', shape: 'series', groupBy: 'lap' }), {}],
+    ];
+    let rawSeries: Array<Awaited<ReturnType<typeof evaluateSeries>>>;
     const percentile = car({ aggregation: 'percentile', p: 0.5 });
 
     before(async () => {
@@ -705,6 +713,7 @@ describe('metrics (PostgreSQL)', function () {
       }
       raw = await Promise.all(cases.map(([, d, target]) => evaluate(pool, ROLLED, d, target)));
       percentileBefore = await evaluate(pool, ROLLED, percentile, { carIdx: 1 });
+      rawSeries = await Promise.all(seriesCases.map(([, d, target]) => evaluateSeries(pool, ROLLED, d, target)));
 
       const rollupPool = new pg.Pool({ connectionString: DATABASE_URL });
       const rollup = new SampleRollup('unused', silentLogger, { liveKeys: () => [] }, {}, () => rollupPool);
@@ -729,6 +738,82 @@ describe('metrics (PostgreSQL)', function () {
       const after = await evaluate(pool, ROLLED, percentile, { carIdx: 1 });
 
       expect(after.value).to.be.closeTo(percentileBefore.value!, 1);
+    });
+
+    seriesCases.forEach(([name, d, target], i) => {
+      it(`gives the same ${name} as from the raw samples ${TestTypes.EXTERNAL}`, async () => {
+        const after = await evaluateSeries(pool, ROLLED, d, target);
+
+        expect(after.status).to.equal('ok');
+        expect(after.points.map((p) => p.x)).to.deep.equal(rawSeries[i].points.map((p) => p.x));
+        after.points.forEach((p, j) => expect(p.y).to.be.closeTo(rawSeries[i].points[j].y, 1e-9));
+      });
+    });
+  });
+
+  // Docs/Specs/metric-builder.md §3: what a saved explorer query adds to a metric, against hand-written SQL.
+  describe('metric builder extensions', () => {
+    const one = async (sql: string, values: unknown[] = [KEY]) => (await pool.query(sql, values)).rows;
+
+    it(`takes the first and last lap by completion time ${TestTypes.EXTERNAL}`, async () => {
+      const first = await evaluate(pool, KEY, def({ source: 'laps', field: 'lap_time', aggregation: 'first', filter: { validForPace: null } }), { carIdx: 0 });
+      const last = await evaluate(pool, KEY, def({ source: 'laps', field: 'lap_time', aggregation: 'last', filter: { validForPace: null } }), { carIdx: 0 });
+      const [r] = await one(
+        `SELECT (array_agg(lap_time ORDER BY completed_at))[1]::float8 AS f, (array_agg(lap_time ORDER BY completed_at DESC))[1]::float8 AS l
+           FROM laps WHERE session_key = $1 AND car_idx = 0`,
+      );
+      expect([first.value, last.value]).to.deep.equal([r.f, r.l]);
+    });
+
+    it(`takes the last pit stop's duration ${TestTypes.EXTERNAL}`, async () => {
+      const last = await evaluate(pool, KEY, def({ source: 'pit_stops', field: 'duration_s', aggregation: 'last' }), { carIdx: 0 });
+      expect(last.value).to.equal(35);
+    });
+
+    it(`runs a fuel total lap by lap, the last point the session's total ${TestTypes.EXTERNAL}`, async () => {
+      const r = await evaluateSeries(
+        pool,
+        KEY,
+        def({ source: 'laps', field: 'fuel_used', aggregation: 'sum', shape: 'series', groupBy: 'lap', cumulative: true }),
+        { carIdx: 0 },
+      );
+      const rows = await one(
+        `SELECT lap AS x, sum(sum(fuel_used)) OVER (ORDER BY lap)::float8 AS y FROM laps
+          WHERE session_key = $1 AND car_idx = 0 AND fuel_used IS NOT NULL GROUP BY lap ORDER BY lap`,
+      );
+      expect(r.points.map((p) => [p.x, p.y])).to.deep.equal(rows.map((x) => [x.x, x.y]));
+    });
+
+    it(`keeps the true total when the newest points are cut ${TestTypes.EXTERNAL}`, async () => {
+      const r = await evaluateSeries(
+        pool,
+        KEY,
+        def({ source: 'laps', field: 'fuel_used', aggregation: 'sum', shape: 'series', groupBy: 'lap', cumulative: true, limit: 2 }),
+        { carIdx: 0 },
+      );
+      expect(r.points.map((p) => [p.x, p.y])).to.deep.equal([
+        [6, 12],
+        [7, 14],
+      ]);
+    });
+
+    it(`draws pit stops by lap ${TestTypes.EXTERNAL}`, async () => {
+      const r = await evaluateSeries(
+        pool,
+        KEY,
+        def({ source: 'pit_stops', field: 'duration_s', aggregation: 'max', shape: 'series', groupBy: 'lap' }),
+        {},
+      );
+      expect(r.points.map((p) => [p.x, p.y])).to.deep.equal([
+        [3, 40],
+        [6, 35],
+      ]);
+    });
+
+    it(`evaluates a whole-session value with no target ${TestTypes.EXTERNAL}`, async () => {
+      const best = await evaluate(pool, KEY, builtin('Best lap'), {});
+      const [r] = await one('SELECT min(lap_time)::float8 AS v FROM laps WHERE session_key = $1 AND valid_for_pace');
+      expect(best.value).to.equal(r.v);
     });
   });
 
