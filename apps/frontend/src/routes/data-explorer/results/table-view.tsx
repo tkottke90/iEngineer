@@ -1,13 +1,13 @@
-import type { ExploreRowsResult } from '@iracing-engineer/types';
-import { humanize, unitOf } from '../explore-query.utils';
+import { unitFor, type ExploreRowsResult, type ExploreSource } from '@iracing-engineer/types';
+import { humanize } from '../explore-query.utils';
 import { formatValue } from './chart.utils';
 
 const CELL = 'border-b border-border px-3 py-1.5';
 
 /** Ranked rows: a column per group, then the value and its sample count. */
-export function TableView({ result, field }: { result: ExploreRowsResult; field: string }) {
+export function TableView({ result, source, field }: { result: ExploreRowsResult; source: ExploreSource; field: string }) {
   const dimensions = result.rows[0]?.groups.map((g) => g.dimension) ?? [];
-  const unit = unitOf(field);
+  const unit = unitFor(source, field);
   return (
     <div class="overflow-x-auto">
       <table class="w-full text-sm">

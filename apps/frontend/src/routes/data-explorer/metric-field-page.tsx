@@ -1,4 +1,4 @@
-import type { ExploreSeriesResult } from '@iracing-engineer/types';
+import { unitFor, type ExploreSeriesResult } from '@iracing-engineer/types';
 import { useSignalEffect } from '@preact/signals';
 import { useEffect, useMemo } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
@@ -7,7 +7,7 @@ import { MetricField, type FieldBy, type FieldRow, type FieldView } from '@/mode
 import type { EvalTarget } from '@/services/metrics.service';
 import { cn } from '@/utilities/cn';
 import { DataExplorerLayout } from './data-explorer-layout';
-import { encodeQuery, unitOf } from './explore-query.utils';
+import { encodeQuery } from './explore-query.utils';
 import { LivePill } from './live-pill';
 import { SessionForPickers, parseTarget, targetParams } from './metric-pickers';
 import { formatValue, formatX, groupLabel } from './results/chart.utils';
@@ -83,7 +83,7 @@ export function MetricFieldPage() {
   const ran = explore.ran.value;
   const live = result?.live && explore.status.value === 'ready';
   const field = metric?.definition.field ?? '';
-  const unit = field === 'lap_time' ? '' : unitOf(field);
+  const unit = field === 'lap_time' || !metric ? '' : unitFor(metric.definition.source, field);
   const fmt = (v: number | null) => (v === null ? 'No data' : `${formatValue(field, v)}${unit ? ` ${unit}` : ''}`);
 
   const title = metric ? (

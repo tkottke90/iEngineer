@@ -1,4 +1,4 @@
-import { ALL_ALIASES } from '@iracing-engineer/types';
+import { ALL_ALIASES, unitFor } from '@iracing-engineer/types';
 import { useSignal } from '@preact/signals';
 import { Copy } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
@@ -10,7 +10,6 @@ import { MetricList, type ValueState } from '@/models/metric-list.model';
 import type { EvalTarget, MetricSummary } from '@/services/metrics.service';
 import { copyText } from '@/utilities/clipboard';
 import { DataExplorerLayout } from './data-explorer-layout';
-import { unitOf } from './explore-query.utils';
 import { LiveMark, SessionForPickers, parseTarget, targetParams, useLiveSignals } from './metric-pickers';
 import { formatValue } from './results/chart.utils';
 import { SaveMetricDialog } from './save-metric-dialog';
@@ -28,7 +27,7 @@ export function valueText(metric: MetricSummary, state: ValueState | undefined):
   if (state === 'loading') return '…';
   if (state === 'error') return "Couldn't read";
   const field = metric.definition.field;
-  const unit = field === 'lap_time' ? '' : unitOf(field);
+  const unit = field === 'lap_time' ? '' : unitFor(metric.definition.source, field);
   const star = state.partial ? '*' : '';
   if (state.points) {
     const last = state.points.at(-1);

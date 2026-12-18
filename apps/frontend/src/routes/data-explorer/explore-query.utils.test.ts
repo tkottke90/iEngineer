@@ -25,7 +25,6 @@ import {
   sessionsLabel,
   shapeOf,
   sourceOf,
-  unitOf,
   viewOf,
   viewsFor,
 } from './explore-query.utils';
@@ -208,11 +207,6 @@ describe('labels', () => {
     );
   });
 
-  it('gives a field its unit', () => {
-    expect(unitOf('lap_time')).toBe('s');
-    expect(unitOf('fuel_used')).toBe('L');
-    expect(unitOf('position')).toBe('');
-  });
 });
 
 describe('saveRefusal', () => {

@@ -418,9 +418,3 @@ export function sessionsLabel(query: ExploreQuery, sessions: readonly SessionSum
 }
 
 /** The unit a field's values are in, for the stat view. */
-export function unitOf(field: string): string {
-  if (/fuel/.test(field)) return 'L';
-  if (/time|duration|gap/.test(field)) return 's';
-  if (field === 'speed') return 'm/s';
-  return '';
-}
