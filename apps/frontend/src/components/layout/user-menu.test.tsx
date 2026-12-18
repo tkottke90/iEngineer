@@ -81,24 +81,13 @@ describe('UserMenu', () => {
     expect(host.querySelector('[data-testid="iracing-attention"]')).toBeNull();
   });
 
-  it('asks before unlinking, then unlinks', async () => {
-    vi.mocked(service.iracingActions.unlink).mockResolvedValue(undefined as never);
+  it('sends the user to Preferences to manage the linked account', () => {
     current.user.value = new User({ sub: 's', displayName: 'Thomas Kottke', email: null, iracingId: '123456' });
-    document.body.append(host);
     mount();
-    const unlink = [...host.querySelectorAll('#user-menu button')].find((b) => b.textContent === 'Unlink')!;
-    act(() => (unlink as HTMLButtonElement).click());
-    const dialog = host.querySelector('dialog[open]')!;
-    expect(dialog.getAttribute('aria-label')).toBe('Unlink your iRacing account?');
-    expect(service.iracingActions.unlink).not.toHaveBeenCalled();
-    const confirm = [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Unlink')!;
-    await act(async () => {
-      confirm.click();
-      await new Promise((r) => setTimeout(r, 0));
-    });
-    expect(service.iracingActions.unlink).toHaveBeenCalledOnce();
-    expect(host.querySelector('dialog[open]')).toBeNull();
-    host.remove();
+    const manage = [...host.querySelectorAll('a')].find((a) => a.textContent === 'Manage in Preferences');
+
+    expect(manage?.getAttribute('href')).toBe('/preferences/general');
+    expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Unlink')).toBe(false);
   });
 
   it('offers Preferences and Log out', () => {

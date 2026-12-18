@@ -1,3 +1,5 @@
+import { resolvePreferences, type Preferences } from '@iracing-engineer/types';
+
 /** The avatar's tile colour: the theme's chip colours, which mark identity rather than state. */
 export type UserTile = 'grey' | 'blue' | 'rust';
 
@@ -24,6 +26,10 @@ interface UserResponse {
   iracingPending?: IracingPending | null;
   /** The OIDC groups in the user's token. */
   groups?: string[];
+  /** The name from the sign-in; `displayName` is the one the user chose, if any (Docs/Specs/preferences.md §1). */
+  signInName?: string;
+  /** Read against the defaults: an older server sends none. */
+  preferences?: unknown;
 }
 
 const optionalString = (v: unknown) => v === null || v === undefined || typeof v === 'string';
@@ -46,6 +52,7 @@ function isUserResponse(value: unknown): value is UserResponse {
     optionalString(v.iracingName) &&
     isPending(v.iracingPending) &&
     (v.id === undefined || typeof v.id === 'number') &&
+    (v.signInName === undefined || typeof v.signInName === 'string') &&
     (v.groups === undefined || (Array.isArray(v.groups) && v.groups.every((g) => typeof g === 'string')))
   );
 }
@@ -65,12 +72,29 @@ export class User {
   readonly iracingPending: IracingPending | null;
   /** The OIDC groups the user is in: who they can share overlays and styles with. */
   readonly groups: readonly string[];
+  /** The name from the sign-in; differs from `displayName` once the user chose one. */
+  readonly signInName: string;
+  /** Every preference, defaults filled in. */
+  readonly preferences: Preferences;
 
-  constructor({ id, sub, displayName, email, iracingId, iracingName, iracingPending, groups }: UserResponse) {
+  constructor({
+    id,
+    sub,
+    displayName,
+    email,
+    iracingId,
+    iracingName,
+    iracingPending,
+    groups,
+    signInName,
+    preferences,
+  }: UserResponse) {
     this.id = id ?? null;
     this.groups = groups ?? [];
     this.sub = sub;
     this.displayName = displayName.trim();
+    this.signInName = signInName?.trim() || this.displayName;
+    this.preferences = resolvePreferences(preferences);
     this.email = email ?? null;
     this.iracingId = iracingId?.trim() || null;
     this.iracingName = iracingName?.trim() || null;

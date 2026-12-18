@@ -82,3 +82,29 @@ describe('User iRacing account', () => {
     expect(() => User.from({ ...body, iracingPending: { name: null, reason: 'taken' } })).toThrow();
   });
 });
+
+describe('User account fields', () => {
+  const body = { id: 1, sub: 's', displayName: 'Speedy J', email: null };
+
+  it('reads the sign-in name beside the chosen one', () => {
+    expect(User.from({ ...body, signInName: 'Jane Doe' }).signInName).toBe('Jane Doe');
+  });
+
+  it('takes the display name as the sign-in name when the server sends none', () => {
+    expect(User.from(body).signInName).toBe('Speedy J');
+  });
+
+  it('refuses a sign-in name that is not text', () => {
+    expect(() => User.from({ ...body, signInName: 7 })).toThrow();
+  });
+
+  it('reads the preferences against the defaults', () => {
+    expect(User.from({ ...body, preferences: { streaming: { enabled: false } } }).preferences).toEqual({
+      streaming: { enabled: false, url: null },
+    });
+  });
+
+  it('gives every default when the server sends no preferences', () => {
+    expect(User.from(body).preferences).toEqual({ streaming: { enabled: true, url: null } });
+  });
+});

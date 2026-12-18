@@ -11,6 +11,11 @@ export interface Preferences {
   };
 }
 
+/** A change to the preferences: any of their keys, nested as above; null resets a key to its default. */
+export type PreferencesPatch = {
+  [G in keyof Preferences]?: { [K in keyof Preferences[G]]?: Preferences[G][K] | null };
+};
+
 export const DEFAULT_PREFERENCES: Preferences = {
   streaming: { enabled: true, url: null },
 };

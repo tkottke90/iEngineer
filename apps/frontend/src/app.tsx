@@ -3,6 +3,9 @@ import { DataExplorer } from '@/routes/data-explorer/data-explorer';
 import { MetricFieldPage } from '@/routes/data-explorer/metric-field-page';
 import { MetricsPage } from '@/routes/data-explorer/metrics-page';
 import { ReferencePage } from '@/routes/data-explorer/reference-page';
+import { GeneralPage } from '@/routes/preferences/general-page';
+import { PreferencesRedirect } from '@/routes/preferences/preferences-layout';
+import { StreamingPage } from '@/routes/preferences/streaming-page';
 import { Home } from '@/routes/home/home';
 import { NotFound } from '@/routes/not-found';
 import { RaceControl } from '@/routes/race-control/race-control';
@@ -41,7 +44,9 @@ export function App() {
           .map((section) => (
             <Route key={section.path} path={section.path} component={NotFound} />
           ))}
-        <Route path="/preferences" component={NotFound} />
+        <Route path="/preferences" component={PreferencesRedirect} />
+        <Route path="/preferences/general" component={GeneralPage} />
+        <Route path="/preferences/streaming" component={StreamingPage} />
         <Route default component={NotFound} />
       </Router>
     </LocationProvider>

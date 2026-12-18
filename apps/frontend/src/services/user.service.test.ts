@@ -104,6 +104,36 @@ describe('createUserState iRacing account', () => {
     expect(state.user.value).toBe(user);
   });
 
+  it('rename sends PATCH /me with the name and takes the answer as the user', async () => {
+    const send = vi.fn().mockResolvedValue({ ...linked, displayName: 'Speedy T', signInName: 'Thomas Kottke' });
+    const state = createUserState(createUserCache(vi.fn()), vi.fn(), send);
+
+    const user = await state.rename('Speedy T');
+
+    expect(send).toHaveBeenCalledWith('PATCH', '/api/v1/users/me', { displayName: 'Speedy T' });
+    expect(user.displayName).toBe('Speedy T');
+    expect(state.user.value).toBe(user);
+  });
+
+  it('rename sends null to go back to the sign-in name', async () => {
+    const send = vi.fn().mockResolvedValue(linked);
+    const state = createUserState(createUserCache(vi.fn()), vi.fn(), send);
+
+    await state.rename(null);
+
+    expect(send).toHaveBeenCalledWith('PATCH', '/api/v1/users/me', { displayName: null });
+  });
+
+  it('setPreferences sends the patch and takes the answer as the user', async () => {
+    const send = vi.fn().mockResolvedValue({ ...linked, preferences: { streaming: { enabled: false, url: null } } });
+    const state = createUserState(createUserCache(vi.fn()), vi.fn(), send);
+
+    const user = await state.setPreferences({ streaming: { enabled: false } });
+
+    expect(send).toHaveBeenCalledWith('PATCH', '/api/v1/users/me/preferences', { streaming: { enabled: false } });
+    expect(user.preferences.streaming.enabled).toBe(false);
+  });
+
   it('leaves the user alone when an action fails', async () => {
     const cache = createUserCache(vi.fn().mockResolvedValue(thomas));
     const state = createUserState(cache, vi.fn(), vi.fn().mockRejectedValue(new Error('409')));
