@@ -20,7 +20,7 @@
 
 ---
 
-## User Scenarios & Testing *(mandatory)*
+## User Scenarios & Testing _(mandatory)_
 
 ### User Story 1 — Connection & Session Events on the Bus (Priority: P1)
 
@@ -100,7 +100,7 @@ As a developer setting up the system for the first time, I want to configure the
 
 ---
 
-## Requirements *(mandatory)*
+## Requirements _(mandatory)_
 
 ### Functional Requirements
 
@@ -128,7 +128,7 @@ As a developer setting up the system for the first time, I want to configure the
 
 ---
 
-## Success Criteria *(mandatory)*
+## Success Criteria _(mandatory)_
 
 ### Measurable Outcomes
 

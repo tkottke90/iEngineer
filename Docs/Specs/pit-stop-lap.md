@@ -29,6 +29,7 @@ On pit entry (`!wasOn && isOn` in `trackPit`), `StrategyEngine` computes `pitEnt
    - `this.sessionReceivedAt` is within `LIVE_STALE_MS` (2,000 ms, from `telemetry-store.ts`) of the live frame's `receivedAt`, in either direction.
 
    `CarTracker` uses this counter, so the two writers agree and the merge deduplicates.
+
 3. **The last counter seen.** `this.lastLapCompleted`, the last `LapCompleted` `StrategyEngine` saw this session.
 4. **Otherwise `null`.**
 
@@ -38,10 +39,10 @@ When `pitEntryLap` is `null`, `trackPit` opens no stop: `this.pit` stays `null`,
 
 ## Outcomes
 
-| Lap source | Rows for the stop | Fuel and service details |
-|---|---|---|
-| The live frame, the session frame or the last counter | One, written by `StrategyEngine`; `CarTracker`'s copy is dropped | Kept |
-| None | One, written by `CarTracker` | None, as for a live-stream gap |
+| Lap source                                            | Rows for the stop                                                | Fuel and service details       |
+| ----------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------ |
+| The live frame, the session frame or the last counter | One, written by `StrategyEngine`; `CarTracker`'s copy is dropped | Kept                           |
+| None                                                  | One, written by `CarTracker`                                     | None, as for a live-stream gap |
 
 Unchanged:
 
@@ -53,10 +54,10 @@ Unchanged:
 
 Developer-testing rules apply: one scenario per `it`, tagged with `TestTypes`.
 
-| Unit | Scenarios |
-|---|---|
-| `StrategyEngine` (`strategy-engine.test.ts`, unit) | Uses the live `LapCompleted` when present. Uses the session frame's player lap when the live frame lacks it. Skips a session frame received more than 2,000 ms from the live frame and uses `lastLapCompleted`. Skips a session value of −1. Records no stop when no source gives a lap: `onPitStop` is not called and `lastStop` stays null. |
-| `AnalysisPipeline` (`analysis-pipeline.test.ts`, orchestration, wire format) | A player stop whose live frames lack `LapCompleted` is persisted once, with the session frame's lap and `StrategyEngine`'s fuel fields. A player stop with no lap from any source is persisted once, from `CarTracker`. |
+| Unit                                                                         | Scenarios                                                                                                                                                                                                                                                                                                                                     |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `StrategyEngine` (`strategy-engine.test.ts`, unit)                           | Uses the live `LapCompleted` when present. Uses the session frame's player lap when the live frame lacks it. Skips a session frame received more than 2,000 ms from the live frame and uses `lastLapCompleted`. Skips a session value of −1. Records no stop when no source gives a lap: `onPitStop` is not called and `lastStop` stays null. |
+| `AnalysisPipeline` (`analysis-pipeline.test.ts`, orchestration, wire format) | A player stop whose live frames lack `LapCompleted` is persisted once, with the session frame's lap and `StrategyEngine`'s fuel fields. A player stop with no lap from any source is persisted once, from `CarTracker`.                                                                                                                       |
 
 Gates:
 

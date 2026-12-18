@@ -26,7 +26,11 @@ export class FuelSettingsError extends HTTPError {
   }
 }
 
-export type FuelSettingsListener = (carName: string, trackName: string, settings: FuelSettings) => void;
+export type FuelSettingsListener = (
+  carName: string,
+  trackName: string,
+  settings: FuelSettings,
+) => void;
 
 const keyOf = (carName: string, trackName: string) => `${carName}\u0000${trackName}`;
 
@@ -61,14 +65,25 @@ export class FuelSettingsStore {
       this.#cache.set(keyOf(carName, trackName), settings);
       return settings;
     } catch (error) {
-      const reason = isSchemaNotReady(error) ? 'the database schema is behind' : 'the database failed';
-      this.logger.warn(`Fuel settings could not be read: ${reason}`, { carName, trackName, error: String(error) });
+      const reason = isSchemaNotReady(error)
+        ? 'the database schema is behind'
+        : 'the database failed';
+      this.logger.warn(`Fuel settings could not be read: ${reason}`, {
+        carName,
+        trackName,
+        error: String(error),
+      });
       return this.get(carName, trackName);
     }
   }
 
   /** Saves the setting: PostgreSQL first, then the cache, then the listeners. */
-  async save(carName: string, trackName: string, values: FuelSettings, updatedBy: string | null): Promise<FuelSettings> {
+  async save(
+    carName: string,
+    trackName: string,
+    values: FuelSettings,
+    updatedBy: string | null,
+  ): Promise<FuelSettings> {
     let saved: FuelSettings;
     try {
       const row = await this.dao.upsert(carName, trackName, values, updatedBy);
@@ -86,8 +101,15 @@ export class FuelSettingsStore {
           'Fuel settings could not be saved: the database needs a migration; restart the server to apply it',
         );
       }
-      this.logger.warn('Fuel settings could not be saved', { carName, trackName, error: String(error) });
-      throw new FuelSettingsError('unavailable', 'Fuel settings could not be saved: the database is unavailable');
+      this.logger.warn('Fuel settings could not be saved', {
+        carName,
+        trackName,
+        error: String(error),
+      });
+      throw new FuelSettingsError(
+        'unavailable',
+        'Fuel settings could not be saved: the database is unavailable',
+      );
     }
     this.#cache.set(keyOf(carName, trackName), saved);
     for (const listener of this.#listeners) {

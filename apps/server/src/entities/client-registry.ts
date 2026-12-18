@@ -63,7 +63,11 @@ export class ClientRegistry {
   }
 
   /** Registers the client to the user, moving it from anyone who had it, with its Redis password's hash, if any. */
-  async register(clientId: string, userId: number, redisPasswordHash: string | null = null): Promise<void> {
+  async register(
+    clientId: string,
+    userId: number,
+    redisPasswordHash: string | null = null,
+  ): Promise<void> {
     try {
       await this.dao.register(clientId, userId, redisPasswordHash);
     } catch (error) {

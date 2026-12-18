@@ -31,12 +31,12 @@ After the move to signals, single values update without rendering, but a list re
 
 Each list still reads the race signal and runs on every push; it maps to memoised rows.
 
-| List | Rows |
-| --- | --- |
-| Standings | `standings(race, scope).map(standingView)` → `<StandingRow key={carIdx} {...view} />` |
-| Around us | `aroundUs(race).map((r) => aroundView(r, hero))` → `<AroundRow key={carIdx} {...view} />` |
+| List            | Rows                                                                                                                                                                                                                                    |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Standings       | `standings(race, scope).map(standingView)` → `<StandingRow key={carIdx} {...view} />`                                                                                                                                                   |
+| Around us       | `aroundUs(race).map((r) => aroundView(r, hero))` → `<AroundRow key={carIdx} {...view} />`                                                                                                                                               |
 | Camera car list | `filterCars(cars, query)` → `<CarRow key={carIdx} carIdx carNumber position label isUs disabled onSwitch />`; `label` is the driver, `Us`, or `Switching…` while that row's switch is in flight; `onSwitch` is the drawer's `switchCar` |
-| Track strip | `stripDots(race)` → `<Dot key={carIdx} kind left />`; the strip keeps its summary label |
+| Track strip     | `stripDots(race)` → `<Dot key={carIdx} kind left />`; the strip keeps its summary label                                                                                                                                                 |
 
 Markup, classes and text are unchanged. A row changes on screen exactly when a shown value does: a 0.1 s step in a gap, a position, a lap time, a status, a dot moving more than about a pixel.
 
@@ -80,20 +80,20 @@ Against the stand-in API: 9 cars, race and dashboard each pushed at 5 Hz, every 
 
 Spotter, renders over 20 s (counted on `options.diffed`):
 
-| Row | Memo checks | Rendered |
-| --- | --- | --- |
-| Standings | 600 | 5 |
-| Around us | 779 | 25 |
-| Status text (was `StatusCell`, 1,366 renders) | | 30 |
-| Track dots | 779 | 760 (every car moves more than 0.1% per push) |
+| Row                                           | Memo checks | Rendered                                      |
+| --------------------------------------------- | ----------- | --------------------------------------------- |
+| Standings                                     | 600         | 5                                             |
+| Around us                                     | 779         | 25                                            |
+| Status text (was `StatusCell`, 1,366 renders) |             | 30                                            |
+| Track dots                                    | 779         | 760 (every car moves more than 0.1% per push) |
 
 Production builds, `replace-hono-preact` (`00c40a4`) against this branch (`bb6d580`), 40 s per view, read as in `frontend-signals.md`:
 
-| View | Tasks, before → after | Allocated, before → after | Kept after GC, before → after |
-| --- | --- | --- | --- |
-| Spotter (run 1) | 18.3 → 17.9 ms/s | 541 → 440 KB/s (−19%) | 2.58 → 2.67 MB |
-| Spotter (run 2) | 19.1 → 22.8 ms/s | 572 → 452 KB/s (−21%) | 2.58 → 2.69 MB |
-| Driver | 7.6 → 7.8 ms/s | 91 → 106 KB/s | 2.05 → 2.09 MB |
+| View            | Tasks, before → after | Allocated, before → after | Kept after GC, before → after |
+| --------------- | --------------------- | ------------------------- | ----------------------------- |
+| Spotter (run 1) | 18.3 → 17.9 ms/s      | 541 → 440 KB/s (−19%)     | 2.58 → 2.67 MB                |
+| Spotter (run 2) | 19.1 → 22.8 ms/s      | 572 → 452 KB/s (−21%)     | 2.58 → 2.69 MB                |
+| Driver          | 7.6 → 7.8 ms/s        | 91 → 106 KB/s             | 2.05 → 2.09 MB                |
 
 - Rows now render only when what they show changes, and allocation on Spotter is about a fifth lower.
 - CPU shows no change beyond run-to-run noise (the two Spotter runs differ by more than the effect). With 9 cars, the remaining cost is the lists still mapping every push, the memo comparisons, the dots (all of which move), and parsing the push. The saving grows with the field; this field is small.
@@ -106,18 +106,17 @@ With 40 cars whose gaps drift a few tenths (`FIELD=40 DRIFT=1` on the stand-in, 
 
 Bisected with production builds, heap after GC every 10 s for 60 s on Spotter:
 
-| Build | Heap | |
-| --- | --- | --- |
-| `replace-hono-preact` | 2.5 → 2.7 MB | flat |
-| This branch, memo rows | 2.9 → 9.3 MB | leaks |
-| No `memo` anywhere | 2.6 → 2.9 MB | flat |
-| `preact/compat` imported, no `memo` | 2.7 → 3.0 MB | flat |
-| `memo` on track dots only (render every push) | 2.7 → 3.4 MB | flat |
-| `memo` on Standings rows only (mostly skip) | 2.9 → 8.9 MB | leaks |
-| Memo rows, grid `class` not signal-bound | 3.0 → 9.5 MB | leaks |
+| Build                                         | Heap         |       |
+| --------------------------------------------- | ------------ | ----- |
+| `replace-hono-preact`                         | 2.5 → 2.7 MB | flat  |
+| This branch, memo rows                        | 2.9 → 9.3 MB | leaks |
+| No `memo` anywhere                            | 2.6 → 2.9 MB | flat  |
+| `preact/compat` imported, no `memo`           | 2.7 → 3.0 MB | flat  |
+| `memo` on track dots only (render every push) | 2.7 → 3.4 MB | flat  |
+| `memo` on Standings rows only (mostly skip)   | 2.9 → 8.9 MB | leaks |
+| Memo rows, grid `class` not signal-bound      | 3.0 → 9.5 MB | leaks |
 
 - The leak comes from `memo` rows that mostly skip, in this app's tree (Preact 11.2.0, `@preact/signals` 2.12.0, Chrome). A heap snapshot shows chains of old row vnode trees joined through `__` (parent) links, kept alive from a vnode that is never re-rendered.
 - It does not reproduce in jsdom, even with the Standings shape (a signal-driven parent, a wrapper taking `children`, a table of keyed memo rows). The root cause is not found. Closest upstream report: preactjs/preact#4909 (an earlier VNode tree retained in Preact 11).
 - Kept: the display models (`standingView`, `aroundView`, `statusTone`, `formatSigned`, `StripDot.left`) and plain row components fed by them, without `memo`; `preact/compat` is not imported. The final build's heap matches `replace-hono-preact` (2.6 → 2.9 MB against 2.5 → 2.7 MB over 60 s, 40 cars).
 - Revisit row skipping once the leak is understood or fixed upstream; a per-row signal approach goes through the same skip path in Preact and needs the same heap check.
-

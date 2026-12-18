@@ -14,19 +14,19 @@ This reverses decision 2 of the Redis parity plan: the race events (`hub:events`
 
 About 3,900 lines in the hub, plus about 2,600 lines of tests.
 
-| Component | Hub source | Lines | Input | Output | Read by today |
-|---|---|---|---|---|---|
-| Orchestrator | `pipeline/hub-pipeline.ts` | 391 | all four streams | routes entries; merges the player car's two record writers | n/a |
-| Session identity | `session/session-tracker.ts` | 88 | session events, live `SessionNum` | session key, start/end transitions | everything per-session |
-| Player strategy | `analysis/strategy-engine.ts`, `models/fuel-model.ts` | 539 + 232 | live (laps, pit state, flags), session (fuel, remaining) | `LapRecord`, `PitStopRecord`, `StrategySnapshot` | dashboard, overlays, PostgreSQL |
-| Every car | `cars/*` (car tracker, occupancy, stints, laps, incidents, checkpoint) | ~800 | session frames, session YAML, the player's incident counters | occupancy, stints, laps, pit stops, incidents, car samples, session cars, Redis checkpoints | explorer, metrics |
-| Field race state | `pipeline/session-processor.ts`, `models/gap-model.ts`, `models/tire-model.ts` | 334 + 188 + 63 | session frames, latest live frame | `RaceState` (session, field, hero, signals), race events, Redis snapshot | dashboard, overlays (`field`, `session`, `activeBattles`) |
-| Session info | `pipeline/session-event-processor.ts` | 90 | session events | `RaceState.session`, seeded field | as above |
-| Incident detector | `pipeline/live-processor.ts` | 66 | live frames | `hero:incident` event | nothing yet |
-| Race events | `pipeline/event-bus.ts` | 58 | the processors | `PUBLISH hub:events`, `hub:events:ring:<id>` | `/api/events/recent` |
-| Race state | `state/race-state.ts` | 65 | the processors | in-memory `RaceState`, `hub:race-state:*` | dashboard, overlays, `/api/race-state` |
-| Persistence | `persistence/*` (queue, records, pg-writer, sampler) | ~680 | records from every component | PostgreSQL, 1 Hz player samples, retention | explorer, metrics |
-| Change notifier | `realtime/channels.ts` | 57 | `notify(reason)` | throttled dashboard pushes | dashboard, explorer, overlay metrics |
+| Component         | Hub source                                                                     | Lines          | Input                                                        | Output                                                                                      | Read by today                                             |
+| ----------------- | ------------------------------------------------------------------------------ | -------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Orchestrator      | `pipeline/hub-pipeline.ts`                                                     | 391            | all four streams                                             | routes entries; merges the player car's two record writers                                  | n/a                                                       |
+| Session identity  | `session/session-tracker.ts`                                                   | 88             | session events, live `SessionNum`                            | session key, start/end transitions                                                          | everything per-session                                    |
+| Player strategy   | `analysis/strategy-engine.ts`, `models/fuel-model.ts`                          | 539 + 232      | live (laps, pit state, flags), session (fuel, remaining)     | `LapRecord`, `PitStopRecord`, `StrategySnapshot`                                            | dashboard, overlays, PostgreSQL                           |
+| Every car         | `cars/*` (car tracker, occupancy, stints, laps, incidents, checkpoint)         | ~800           | session frames, session YAML, the player's incident counters | occupancy, stints, laps, pit stops, incidents, car samples, session cars, Redis checkpoints | explorer, metrics                                         |
+| Field race state  | `pipeline/session-processor.ts`, `models/gap-model.ts`, `models/tire-model.ts` | 334 + 188 + 63 | session frames, latest live frame                            | `RaceState` (session, field, hero, signals), race events, Redis snapshot                    | dashboard, overlays (`field`, `session`, `activeBattles`) |
+| Session info      | `pipeline/session-event-processor.ts`                                          | 90             | session events                                               | `RaceState.session`, seeded field                                                           | as above                                                  |
+| Incident detector | `pipeline/live-processor.ts`                                                   | 66             | live frames                                                  | `hero:incident` event                                                                       | nothing yet                                               |
+| Race events       | `pipeline/event-bus.ts`                                                        | 58             | the processors                                               | `PUBLISH hub:events`, `hub:events:ring:<id>`                                                | `/api/events/recent`                                      |
+| Race state        | `state/race-state.ts`                                                          | 65             | the processors                                               | in-memory `RaceState`, `hub:race-state:*`                                                   | dashboard, overlays, `/api/race-state`                    |
+| Persistence       | `persistence/*` (queue, records, pg-writer, sampler)                           | ~680           | records from every component                                 | PostgreSQL, 1 Hz player samples, retention                                                  | explorer, metrics                                         |
+| Change notifier   | `realtime/channels.ts`                                                         | 57             | `notify(reason)`                                             | throttled dashboard pushes                                                                  | dashboard, explorer, overlay metrics                      |
 
 ## Feature map: `apps/hub-server` → `apps/server`
 
@@ -34,74 +34,74 @@ Hub paths are relative to `apps/hub-server/src`, server paths to `apps/server/sr
 
 ### Ported by this plan
 
-| Hub feature | Hub source | In `apps/server` | Phase |
-|---|---|---|---|
-| Pipeline orchestration (stream routing, client gating, player-car record merge) | `HubPipeline`, `pipeline/hub-pipeline.ts` | `AnalysisPipeline`, `entities/analysis-pipeline.ts`, on `app.pipeline`; it is the consumer's `StreamHandlers` and calls `TelemetryIngest` first | 2, 3, 5 |
-| Session identity and transitions | `SessionTracker`, `session/session-tracker.ts` | Same name, `entities/session-tracker.ts` | 2 |
-| Session restart recovery | `HubPipeline.recover()`, `CheckpointStore`, `cars/checkpoint.ts` | `AnalysisPipeline.recover()`, called in `start()` before the consumer; `CheckpointStore` with keys from `redis.keyPrefix` | 2, 5 |
-| Race state (session, field, hero, signals) | `state/race-state.ts` (a `globalThis` module) | `RaceState` class, `entities/race-state.ts`, on `app.race` | 2 |
-| Race events (`hub:events`, `hub:events:ring:<id>`) | `publishEvent`, `pipeline/event-bus.ts` | `RaceEventPublisher`, `entities/race-event-publisher.ts`, injected into the processors | 2 |
-| Race-state snapshot (`hub:race-state:*`) | `writeKvSnapshot`, `state/race-state.ts` | `RaceEventPublisher.writeRaceState` | 2 |
-| Player laps, fuel, pit stops, strategy snapshot | `StrategyEngine`, `analysis/strategy-engine.ts` | Same name, `entities/strategy-engine.ts`, at `app.pipeline.strategy` | 3 |
-| Fuel model (burn window, laps of fuel, fuel to finish) | `FuelModelEngine`, `models/fuel-model.ts` (+ `car-class-defaults.ts`) | Same name, `entities/fuel-model.ts` (+ `utils/car-class-defaults.utils.ts`) | 3 |
-| Field race state, flags and phase, hero snapshot, pit window | `SessionProcessor`, `pipeline/session-processor.ts` | Same name, `entities/session-processor.ts` | 4 |
-| Session info and field seeding | `SessionEventProcessor`, `pipeline/session-event-processor.ts` | Same name, `entities/session-event-processor.ts` | 4 |
-| Battles and gaps | `GapModelEngine`, `models/gap-model.ts` | Same name, `entities/gap-model.ts` | 4 |
-| Tire degradation | `TireModelEngine`, `models/tire-model.ts` | Same name, `entities/tire-model.ts` | 4 |
-| Incident detection (player) | `LiveProcessor`, `pipeline/live-processor.ts` | Same name, `entities/live-processor.ts` | 4 |
-| Multi-driver tracking (occupancy, stints, per-car laps and pit stops, incidents, car samples, car classes) | `CarTracker`, `OccupancyTracker`, `StintTracker`, `CarLapTracker`, `IncidentTracker`, `cars/*.ts` | Same names, `entities/car-tracker.ts`, `entities/occupancy.ts`, `entities/stints.ts`, `entities/car-lap-tracker.ts`, `entities/incidents.ts`, at `app.pipeline.cars` | 5 |
-| Persistence queue (bounded, boundary-first, drop policy) | `PersistenceQueue`, `persistence/queue.ts` | Same name, `entities/persistence-queue.ts`, on `app.persistence` | 1 |
-| Persist records | `persistence/records.ts` | Same types, `types/persist-records.ts` | 1 |
-| PostgreSQL writer (batched upserts, one transaction per batch) | `createPgWriter`, `multiInsert`, `persistence/pg-writer.ts` | Same names, `utils/pg-writer.utils.ts`, on the persistence pool | 1 |
-| Player telemetry samples (1 Hz) | `startSampler`, `buildSample`, `persistence/sampler.ts` | Same names, `utils/sampler.utils.ts`, started in `start()` | 1 |
-| Sample retention | `applyRetention`, hourly timer in `server-init.ts` | Same function; the timer is set in `start()` and cleared in `stop()` | 1 |
-| Database pool | `getPool`, `db/client.ts` (shared `pg` pool from `DATABASE_URL`) | A dedicated persistence pool (`max: 2`) built from the `database` config with `connectionUrl()`, `persistence.ts` | 1 |
-| Change notifications | `createDashboardNotifier`, `realtime/channels.ts`; the runtime's `onChange` | `ChangeNotifier`, `entities/change-notifier.ts`; `app.pipeline.onChange(listener)` | 2 |
-| Tunables | `envNumber(...)` reads in `server-init.ts` | The `pipeline` config section (see Configuration) | 1 |
-| Tracing | `withSpan`, `telemetry.ts` | Same name, `utils/tracing.utils.ts` | 2 |
-| `GET /api/strategy` | `api.ts` | `GET /api/v1/strategy`, `handlers/strategy.ts` | 3 |
-| `GET /api/fuel-model`, `GET /api/tire-model` | `api.ts` (read unwritten Redis keys) | `GET /api/v1/fuel-model`, `GET /api/v1/tire-model`, served from the models (decision 2) | 3, 4 |
-| `GET /api/race-state` | `api.ts` (Redis snapshot, else memory) | `GET /api/v1/race-state`, from `app.race` | 4 |
-| `GET /api/events/recent` | `api.ts` | `GET /api/v1/events/recent`, from the events ring | 4 |
-| `/healthz` PostgreSQL, migration and persistence status | `server/health.ts` | `postgres` and persistence `stats()` in `GET /api/health`; no migration status (Prisma owns migrations) | 1 |
+| Hub feature                                                                                                | Hub source                                                                                        | In `apps/server`                                                                                                                                                     | Phase   |
+| ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| Pipeline orchestration (stream routing, client gating, player-car record merge)                            | `HubPipeline`, `pipeline/hub-pipeline.ts`                                                         | `AnalysisPipeline`, `entities/analysis-pipeline.ts`, on `app.pipeline`; it is the consumer's `StreamHandlers` and calls `TelemetryIngest` first                      | 2, 3, 5 |
+| Session identity and transitions                                                                           | `SessionTracker`, `session/session-tracker.ts`                                                    | Same name, `entities/session-tracker.ts`                                                                                                                             | 2       |
+| Session restart recovery                                                                                   | `HubPipeline.recover()`, `CheckpointStore`, `cars/checkpoint.ts`                                  | `AnalysisPipeline.recover()`, called in `start()` before the consumer; `CheckpointStore` with keys from `redis.keyPrefix`                                            | 2, 5    |
+| Race state (session, field, hero, signals)                                                                 | `state/race-state.ts` (a `globalThis` module)                                                     | `RaceState` class, `entities/race-state.ts`, on `app.race`                                                                                                           | 2       |
+| Race events (`hub:events`, `hub:events:ring:<id>`)                                                         | `publishEvent`, `pipeline/event-bus.ts`                                                           | `RaceEventPublisher`, `entities/race-event-publisher.ts`, injected into the processors                                                                               | 2       |
+| Race-state snapshot (`hub:race-state:*`)                                                                   | `writeKvSnapshot`, `state/race-state.ts`                                                          | `RaceEventPublisher.writeRaceState`                                                                                                                                  | 2       |
+| Player laps, fuel, pit stops, strategy snapshot                                                            | `StrategyEngine`, `analysis/strategy-engine.ts`                                                   | Same name, `entities/strategy-engine.ts`, at `app.pipeline.strategy`                                                                                                 | 3       |
+| Fuel model (burn window, laps of fuel, fuel to finish)                                                     | `FuelModelEngine`, `models/fuel-model.ts` (+ `car-class-defaults.ts`)                             | Same name, `entities/fuel-model.ts` (+ `utils/car-class-defaults.utils.ts`)                                                                                          | 3       |
+| Field race state, flags and phase, hero snapshot, pit window                                               | `SessionProcessor`, `pipeline/session-processor.ts`                                               | Same name, `entities/session-processor.ts`                                                                                                                           | 4       |
+| Session info and field seeding                                                                             | `SessionEventProcessor`, `pipeline/session-event-processor.ts`                                    | Same name, `entities/session-event-processor.ts`                                                                                                                     | 4       |
+| Battles and gaps                                                                                           | `GapModelEngine`, `models/gap-model.ts`                                                           | Same name, `entities/gap-model.ts`                                                                                                                                   | 4       |
+| Tire degradation                                                                                           | `TireModelEngine`, `models/tire-model.ts`                                                         | Same name, `entities/tire-model.ts`                                                                                                                                  | 4       |
+| Incident detection (player)                                                                                | `LiveProcessor`, `pipeline/live-processor.ts`                                                     | Same name, `entities/live-processor.ts`                                                                                                                              | 4       |
+| Multi-driver tracking (occupancy, stints, per-car laps and pit stops, incidents, car samples, car classes) | `CarTracker`, `OccupancyTracker`, `StintTracker`, `CarLapTracker`, `IncidentTracker`, `cars/*.ts` | Same names, `entities/car-tracker.ts`, `entities/occupancy.ts`, `entities/stints.ts`, `entities/car-lap-tracker.ts`, `entities/incidents.ts`, at `app.pipeline.cars` | 5       |
+| Persistence queue (bounded, boundary-first, drop policy)                                                   | `PersistenceQueue`, `persistence/queue.ts`                                                        | Same name, `entities/persistence-queue.ts`, on `app.persistence`                                                                                                     | 1       |
+| Persist records                                                                                            | `persistence/records.ts`                                                                          | Same types, `types/persist-records.ts`                                                                                                                               | 1       |
+| PostgreSQL writer (batched upserts, one transaction per batch)                                             | `createPgWriter`, `multiInsert`, `persistence/pg-writer.ts`                                       | Same names, `utils/pg-writer.utils.ts`, on the persistence pool                                                                                                      | 1       |
+| Player telemetry samples (1 Hz)                                                                            | `startSampler`, `buildSample`, `persistence/sampler.ts`                                           | Same names, `utils/sampler.utils.ts`, started in `start()`                                                                                                           | 1       |
+| Sample retention                                                                                           | `applyRetention`, hourly timer in `server-init.ts`                                                | Same function; the timer is set in `start()` and cleared in `stop()`                                                                                                 | 1       |
+| Database pool                                                                                              | `getPool`, `db/client.ts` (shared `pg` pool from `DATABASE_URL`)                                  | A dedicated persistence pool (`max: 2`) built from the `database` config with `connectionUrl()`, `persistence.ts`                                                    | 1       |
+| Change notifications                                                                                       | `createDashboardNotifier`, `realtime/channels.ts`; the runtime's `onChange`                       | `ChangeNotifier`, `entities/change-notifier.ts`; `app.pipeline.onChange(listener)`                                                                                   | 2       |
+| Tunables                                                                                                   | `envNumber(...)` reads in `server-init.ts`                                                        | The `pipeline` config section (see Configuration)                                                                                                                    | 1       |
+| Tracing                                                                                                    | `withSpan`, `telemetry.ts`                                                                        | Same name, `utils/tracing.utils.ts`                                                                                                                                  | 2       |
+| `GET /api/strategy`                                                                                        | `api.ts`                                                                                          | `GET /api/v1/strategy`, `handlers/strategy.ts`                                                                                                                       | 3       |
+| `GET /api/fuel-model`, `GET /api/tire-model`                                                               | `api.ts` (read unwritten Redis keys)                                                              | `GET /api/v1/fuel-model`, `GET /api/v1/tire-model`, served from the models (decision 2)                                                                              | 3, 4    |
+| `GET /api/race-state`                                                                                      | `api.ts` (Redis snapshot, else memory)                                                            | `GET /api/v1/race-state`, from `app.race`                                                                                                                            | 4       |
+| `GET /api/events/recent`                                                                                   | `api.ts`                                                                                          | `GET /api/v1/events/recent`, from the events ring                                                                                                                    | 4       |
+| `/healthz` PostgreSQL, migration and persistence status                                                    | `server/health.ts`                                                                                | `postgres` and persistence `stats()` in `GET /api/health`; no migration status (Prisma owns migrations)                                                              | 1       |
 
 ### How hub mechanisms translate
 
 These are the hub's runtime mechanisms rather than features. Each has one equivalent in `apps/server`, used across every phase.
 
-| Hub mechanism | In `apps/server` |
-|---|---|
+| Hub mechanism                                                                                                        | In `apps/server`                                                                                                       |
+| -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `globalThis`-anchored singletons (race state, telemetry store, runtime), needed because Vite dev loads modules twice | Services attached to the Express `app` (`app.race`, `app.telemetry`, `app.pipeline`, ...), typed in `types/express.ts` |
-| `server/runtime.ts` (`getRuntime()` / `setRuntime()`) | `app` (or `req.app`) |
-| `startPipeline()` in `server-init.ts`, started by `server/bootstrap.ts` on import | `setup*` functions in `createApp()`; the work starts in `start()` and stops in `stop()` |
-| Module-level `logger` (`logger.ts`) with `[hub]` prefixes | A child of `app.logger` per service (`createChildLogger`) |
-| hono-preact signal channels (`defineChannel`, `publish`) | `WsServer.broadcast`, added by each consumer's plan on top of `app.pipeline.onChange` |
-| hono-preact loaders and actions | Express handlers under `/api/v1` and WebSocket events |
-| SQL migration runner at startup (`runMigrations`, `migrations/NNN_*.sql`) | Prisma migrations, applied with `npx prisma db migrate` |
-| Environment variables read ad hoc (`process.env`) | Config sections loaded by `@tkottke90/config-manager` |
+| `server/runtime.ts` (`getRuntime()` / `setRuntime()`)                                                                | `app` (or `req.app`)                                                                                                   |
+| `startPipeline()` in `server-init.ts`, started by `server/bootstrap.ts` on import                                    | `setup*` functions in `createApp()`; the work starts in `start()` and stops in `stop()`                                |
+| Module-level `logger` (`logger.ts`) with `[hub]` prefixes                                                            | A child of `app.logger` per service (`createChildLogger`)                                                              |
+| hono-preact signal channels (`defineChannel`, `publish`)                                                             | `WsServer.broadcast`, added by each consumer's plan on top of `app.pipeline.onChange`                                  |
+| hono-preact loaders and actions                                                                                      | Express handlers under `/api/v1` and WebSocket events                                                                  |
+| SQL migration runner at startup (`runMigrations`, `migrations/NNN_*.sql`)                                            | Prisma migrations, applied with `npx prisma db migrate`                                                                |
+| Environment variables read ad hoc (`process.env`)                                                                    | Config sections loaded by `@tkottke90/config-manager`                                                                  |
 
 ### Already ported (Redis parity plan)
 
-| Hub feature | In `apps/server` |
-|---|---|
-| Redis connections (`redis/client.ts`) | `RedisService`, on `app.redis` |
-| Stream consumer groups (`redis/consumer.ts`) | `StreamConsumer`, on `app.streams` |
-| Telemetry decode (`telemetry/decode.ts`) | `utils/telemetry-decode.utils.ts` |
-| Telemetry store and the one-client rule (`state/telemetry-store.ts`, `HubPipeline.accept`) | `TelemetryStore` (`app.telemetry`), `TelemetryIngest` |
-| Camera control (`camera/camera-service.ts`, the dashboard's camera action) | `CameraService` (`app.camera`), `camera:*` WebSocket events |
+| Hub feature                                                                                | In `apps/server`                                            |
+| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| Redis connections (`redis/client.ts`)                                                      | `RedisService`, on `app.redis`                              |
+| Stream consumer groups (`redis/consumer.ts`)                                               | `StreamConsumer`, on `app.streams`                          |
+| Telemetry decode (`telemetry/decode.ts`)                                                   | `utils/telemetry-decode.utils.ts`                           |
+| Telemetry store and the one-client rule (`state/telemetry-store.ts`, `HubPipeline.accept`) | `TelemetryStore` (`app.telemetry`), `TelemetryIngest`       |
+| Camera control (`camera/camera-service.ts`, the dashboard's camera action)                 | `CameraService` (`app.camera`), `camera:*` WebSocket events |
 
 ### Left to later plans
 
 These hub features consume the pipeline's output and are out of scope here. The second column is the expected direction, not a decision; each plan makes its own.
 
-| Hub feature | Hub source | Expected direction |
-|---|---|---|
-| Race-control dashboard and its live feed (`DashboardDTO`, `browser-feed.md`) | `pages/home.tsx`, `home.server.ts`, `dashboard/*` | An `apps/frontend` page fed over the WebSocket from `app.pipeline.onChange` |
+| Hub feature                                                                       | Hub source                                         | Expected direction                                                                      |
+| --------------------------------------------------------------------------------- | -------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Race-control dashboard and its live feed (`DashboardDTO`, `browser-feed.md`)      | `pages/home.tsx`, `home.server.ts`, `dashboard/*`  | An `apps/frontend` page fed over the WebSocket from `app.pipeline.onChange`             |
 | Stream overlays (`/o/*`, the data feed, renderer, editor, uploads, shared styles) | `overlays/*`, `pages/overlays/*`, `pages/styles/*` | Server-side rendering and the data feed in `apps/server`, the editor in `apps/frontend` |
-| Overlay metrics (background evaluator, `drivingTimeByDriver`) | `overlays/metrics/*`, `cars/queries.ts` | Ported with overlays; subscribes through `app.pipeline.onChange` |
-| Session explorer (cache, refresher, slices, metric lines) | `explorer/*`, `pages/explorer/*` | Refresher and slices in `apps/server`, charts in `apps/frontend` |
-| Configurable metrics (definitions, whitelist, evaluator, `/api/metrics`) | `metrics/*`, `pages/metrics/*` | `/api/v1/metrics` with Prisma DAOs for definitions; the evaluator keeps its own pool |
-| In-app docs | `docs/*.mdx`, `pages` route `/docs` | To be decided |
+| Overlay metrics (background evaluator, `drivingTimeByDriver`)                     | `overlays/metrics/*`, `cars/queries.ts`            | Ported with overlays; subscribes through `app.pipeline.onChange`                        |
+| Session explorer (cache, refresher, slices, metric lines)                         | `explorer/*`, `pages/explorer/*`                   | Refresher and slices in `apps/server`, charts in `apps/frontend`                        |
+| Configurable metrics (definitions, whitelist, evaluator, `/api/metrics`)          | `metrics/*`, `pages/metrics/*`                     | `/api/v1/metrics` with Prisma DAOs for definitions; the evaluator keeps its own pool    |
+| In-app docs                                                                       | `docs/*.mdx`, `pages` route `/docs`                | To be decided                                                                           |
 
 ## Starting point in `apps/server`
 
@@ -143,26 +143,26 @@ These hub features consume the pipeline's output and are out of scope here. The 
 
 A `pipeline` config section replaces the hub's environment tunables, with the same defaults:
 
-| Key | Hub variable | Default |
-|---|---|---|
-| `safetyMarginLaps` | `FUEL_SAFETY_MARGIN_LAPS` | 0.5 |
-| `carSampleIntervalS` | `CAR_SAMPLE_INTERVAL_S` | 5 |
-| `persistence.queueMax` | `PERSIST_QUEUE_MAX` | 10000 |
-| `persistence.flushMs` | `PERSIST_FLUSH_MS` | 1000 |
-| `persistence.sampleHz` | `PERSIST_SAMPLE_HZ` | 1 |
-| `persistence.retentionDays` | `TELEMETRY_RETENTION_DAYS` | 30 |
+| Key                         | Hub variable               | Default |
+| --------------------------- | -------------------------- | ------- |
+| `safetyMarginLaps`          | `FUEL_SAFETY_MARGIN_LAPS`  | 0.5     |
+| `carSampleIntervalS`        | `CAR_SAMPLE_INTERVAL_S`    | 5       |
+| `persistence.queueMax`      | `PERSIST_QUEUE_MAX`        | 10000   |
+| `persistence.flushMs`       | `PERSIST_FLUSH_MS`         | 1000    |
+| `persistence.sampleHz`      | `PERSIST_SAMPLE_HZ`        | 1       |
+| `persistence.retentionDays` | `TELEMETRY_RETENTION_DAYS` | 30      |
 
 ### HTTP routes
 
 The hub's pipeline routes move under `/api/v1` as Express handlers in `src/handlers/`:
 
-| Route | Source |
-|---|---|
-| `GET /api/v1/strategy` | `app.pipeline.strategy.snapshot()` |
-| `GET /api/v1/race-state` | `app.race` (memory; the Redis snapshot is still written for outside readers) |
-| `GET /api/v1/fuel-model` | see decision 2 |
-| `GET /api/v1/tire-model` | see decision 2 |
-| `GET /api/v1/events/recent` | the newest 20 entries of `hub:events:ring:<sessionId>` |
+| Route                       | Source                                                                       |
+| --------------------------- | ---------------------------------------------------------------------------- |
+| `GET /api/v1/strategy`      | `app.pipeline.strategy.snapshot()`                                           |
+| `GET /api/v1/race-state`    | `app.race` (memory; the Redis snapshot is still written for outside readers) |
+| `GET /api/v1/fuel-model`    | see decision 2                                                               |
+| `GET /api/v1/tire-model`    | see decision 2                                                               |
+| `GET /api/v1/events/recent` | the newest 20 entries of `hub:events:ring:<sessionId>`                       |
 
 `/api/health` gains `postgres` (a `SELECT 1` on the persistence pool, 1 s timeout) and the queue's `stats()`. Following the hub, a PostgreSQL problem reports `degraded` but does not return 503; only Redis being down does.
 
@@ -241,19 +241,20 @@ Each phase is one PR and ends with `npm run typecheck && npm run lint && npm tes
   4. Diff the race-event type sequence and the final strategy snapshot.
 
   Phases 3–5 use it for their "done" checks. This phase leaves it as a script that can be rerun.
+
 - Update `apps/server/AGENTS.md` (pipeline section; remove "the server never writes `hub:events`…"), and mark Phases 4 and 5 of the Redis parity plan as delivered here.
 
 ## Testing
 
 Tests use Mocha + Chai + Sinon, with every `it` tagged by `TestTypes`, per the `developer-testing` skill. The hub's suites are Mocha, so they port with their code:
 
-| Phase | Hub tests to port | Lines |
-|---|---|---|
-| 1 | `tests/unit/persistence/queue.test.ts`, plus new pg-writer and sampler tests | 139 |
-| 2 | `tests/unit/session/session-tracker.test.ts`, the session parts of `tests/unit/pipeline/hub-pipeline.test.ts` | 91 + part of 380 |
-| 3 | `tests/unit/analysis/strategy-engine.test.ts` (with its `sim.ts` helper), `tests/unit/models/fuel-model.test.ts` | 189 + 171 + 103 |
-| 4 | `tests/unit/pipeline/session-processor.test.ts`, `session-event-processor.test.ts`, `live-processor.test.ts`, `tests/unit/models/gap-model.test.ts`, `tire-model.test.ts` | 118 + 116 + 45 + 157 + 63 |
-| 5 | `tests/unit/cars/*` (car tracker, occupancy, stints, lap tracker, incidents, checkpoint), the rest of `hub-pipeline.test.ts` | ~560 + rest |
+| Phase | Hub tests to port                                                                                                                                                         | Lines                     |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| 1     | `tests/unit/persistence/queue.test.ts`, plus new pg-writer and sampler tests                                                                                              | 139                       |
+| 2     | `tests/unit/session/session-tracker.test.ts`, the session parts of `tests/unit/pipeline/hub-pipeline.test.ts`                                                             | 91 + part of 380          |
+| 3     | `tests/unit/analysis/strategy-engine.test.ts` (with its `sim.ts` helper), `tests/unit/models/fuel-model.test.ts`                                                          | 189 + 171 + 103           |
+| 4     | `tests/unit/pipeline/session-processor.test.ts`, `session-event-processor.test.ts`, `live-processor.test.ts`, `tests/unit/models/gap-model.test.ts`, `tire-model.test.ts` | 118 + 116 + 45 + 157 + 63 |
+| 5     | `tests/unit/cars/*` (car tracker, occupancy, stints, lap tracker, incidents, checkpoint), the rest of `hub-pipeline.test.ts`                                              | ~560 + rest               |
 
 **Integration tests on a real database.** These follow the Redis lesson from this branch: a test that writes or deletes shared data must never be able to reach live data.
 

@@ -51,7 +51,10 @@ const onTrack = (car: CarState) => inWorld(car) && car.status !== 'towing';
 const progress = (car: CarState) => car.lapCompleted + car.lapDistPct;
 
 /** On-track distance from `from` to `car` in laps, wrapped into (−0.5, 0.5]: positive is ahead. */
-export function trackOffset(car: Pick<CarState, 'lapDistPct'>, from: Pick<CarState, 'lapDistPct'>): number {
+export function trackOffset(
+  car: Pick<CarState, 'lapDistPct'>,
+  from: Pick<CarState, 'lapDistPct'>,
+): number {
   let d = car.lapDistPct - from.lapDistPct;
   if (d > 0.5) d -= 1;
   else if (d <= -0.5) d += 1;
@@ -131,8 +134,15 @@ export function aroundUs(race: RaceState, n = 5): AroundRow[] {
       };
     });
 
-  const ahead = others.filter((r) => r.offset > 0).sort((a, b) => a.offset - b.offset).slice(0, n).reverse();
-  const behind = others.filter((r) => r.offset <= 0).sort((a, b) => b.offset - a.offset).slice(0, n);
+  const ahead = others
+    .filter((r) => r.offset > 0)
+    .sort((a, b) => a.offset - b.offset)
+    .slice(0, n)
+    .reverse();
+  const behind = others
+    .filter((r) => r.offset <= 0)
+    .sort((a, b) => b.offset - a.offset)
+    .slice(0, n);
   const strip = ({ offset: _offset, ...row }: (typeof others)[number]): AroundRow => row;
 
   return [...ahead.map(strip), { car: hero, isUs: true, gapS: 0, laps: 0 }, ...behind.map(strip)];
@@ -201,7 +211,13 @@ export function gapText(lead: CarState, trail: CarState): string {
 
 /** Whether the cars in the world are of more than one class. */
 export function hasMultipleClasses(race: RaceState): boolean {
-  return new Set(Object.values(race.field ?? {}).filter(inWorld).map((car) => car.carClassId)).size > 1;
+  return (
+    new Set(
+      Object.values(race.field ?? {})
+        .filter(inWorld)
+        .map((car) => car.carClassId),
+    ).size > 1
+  );
 }
 
 const byCarNumber = (a: CarState, b: CarState) =>
@@ -216,7 +232,9 @@ export function standings(race: RaceState, scope: StandingsScope): StandingRow[]
   const byClass = scope === 'class' && hero !== null;
   const posOf = (car: CarState) => (byClass ? car.classPosition : car.position);
 
-  const cars = Object.values(race.field ?? {}).filter((car) => !byClass || car.carClassId === hero!.carClassId);
+  const cars = Object.values(race.field ?? {}).filter(
+    (car) => !byClass || car.carClassId === hero!.carClassId,
+  );
   const classified = cars.filter((car) => posOf(car) > 0).sort((a, b) => posOf(a) - posOf(b));
   const unclassified = cars.filter((car) => posOf(car) <= 0).sort(byCarNumber);
   const ordered = [...classified, ...unclassified];
@@ -295,7 +313,9 @@ export const CHIPS: ReadonlyArray<{ id: EventChip; label: string; on: boolean }>
   { id: 'laps', label: 'Laps', on: false },
 ];
 
-export const DEFAULT_CHIPS: ReadonlySet<EventChip> = new Set(CHIPS.filter((c) => c.on).map((c) => c.id));
+export const DEFAULT_CHIPS: ReadonlySet<EventChip> = new Set(
+  CHIPS.filter((c) => c.on).map((c) => c.id),
+);
 
 const OUR_CAR_TYPES = new Set([
   'hero:fuel_critical',
@@ -323,7 +343,9 @@ const numberOr = (value: unknown): number | null => (typeof value === 'number' ?
 /** The cars an event is about: `carIdx`, or a battle's `leadCarIdx` and `trailCarIdx`. */
 export function eventCarIdxs(event: RaceEvent): number[] {
   const p = event.payload;
-  return [numberOr(p.carIdx), numberOr(p.leadCarIdx), numberOr(p.trailCarIdx)].filter((i): i is number => i !== null);
+  return [numberOr(p.carIdx), numberOr(p.leadCarIdx), numberOr(p.trailCarIdx)].filter(
+    (i): i is number => i !== null,
+  );
 }
 
 /** A status change into or out of trouble. */
@@ -338,7 +360,11 @@ export function isTroubleEvent(event: RaceEvent): boolean {
  */
 export function visibleEvents(
   events: RaceEvent[],
-  { chips, scope, race }: { chips: ReadonlySet<EventChip>; scope: StandingsScope; race: RaceState | null },
+  {
+    chips,
+    scope,
+    race,
+  }: { chips: ReadonlySet<EventChip>; scope: StandingsScope; race: RaceState | null },
 ): RaceEvent[] {
   const hero = race?.hero ?? null;
   return events.filter((event) => {
@@ -423,7 +449,10 @@ export function describeEvent(event: RaceEvent, race: RaceState | null): Describ
     switch (event.type) {
       case 'gap:closing': {
         const laps = numberOr(p.lapsToContact);
-        return { text: `${trail} closing on ${lead}${gapText}${laps === null ? '' : `, ~${Math.round(laps)} laps`}`, tone: 'neutral' };
+        return {
+          text: `${trail} closing on ${lead}${gapText}${laps === null ? '' : `, ~${Math.round(laps)} laps`}`,
+          tone: 'neutral',
+        };
       }
       case 'gap:battle':
         return { text: `${trail} and ${lead} battling${gapText}`, tone: 'neutral' };
@@ -434,8 +463,10 @@ export function describeEvent(event: RaceEvent, race: RaceState | null): Describ
     }
   }
 
-  if (event.type === 'session:phase_change') return { text: `Session: ${String(p.to ?? UNKNOWN)}`, tone: 'neutral' };
-  if (event.type === 'hero:lap_complete') return { text: `Lap ${event.lapNumber ?? UNKNOWN} complete`, tone: 'us' };
+  if (event.type === 'session:phase_change')
+    return { text: `Session: ${String(p.to ?? UNKNOWN)}`, tone: 'neutral' };
+  if (event.type === 'hero:lap_complete')
+    return { text: `Lap ${event.lapNumber ?? UNKNOWN} complete`, tone: 'us' };
 
   return { text: event.type, tone: 'neutral' };
 }

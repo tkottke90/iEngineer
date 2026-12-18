@@ -52,10 +52,14 @@ export function createLiveEvents(app: Application): WebSocketRouter {
       return {
         type: 'system:error:invalid-message',
         message: 'live:select needs { carIdx }',
-        details: treeifyError(details.error)
+        details: treeifyError(details.error),
       };
     }
-    return (await app.liveViewers.select(user, this, details.data.carIdx)) ?? { details: { carIdx: details.data.carIdx } };
+    return (
+      (await app.liveViewers.select(user, this, details.data.carIdx)) ?? {
+        details: { carIdx: details.data.carIdx },
+      }
+    );
   });
 
   return router;

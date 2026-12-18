@@ -1,7 +1,12 @@
 import { expect } from 'chai';
 import { assert, createStubInstance, match, restore, stub, type SinonStub } from 'sinon';
 import type { NamespacedLogger } from '@tkottke90/logger';
-import type { ConnectionEvent, LiveFrame, SessionEvent, SessionFrame } from '@iracing-engineer/types';
+import type {
+  ConnectionEvent,
+  LiveFrame,
+  SessionEvent,
+  SessionFrame,
+} from '@iracing-engineer/types';
 import { TestTypes } from '../../test/helpers/test-types.js';
 import { CheckpointStore } from './checkpoint-store.js';
 import { RaceEventPublisher } from './race-event-publisher.js';
@@ -20,10 +25,11 @@ const event = (over: Partial<SessionEvent> = {}): SessionEvent => ({
   session_type: 'Race',
   wall_clock_time: '12:00',
   sub_session_id: 4242,
-  ...over
+  ...over,
 });
 const inactive = { active: false, ts: 2_000 } as SessionEvent;
-const live = (over: Partial<LiveFrame> = {}) => ({ playerCarIdx: 4, isOnTrack: true, sessionNum: 0, ...over }) as LiveFrame;
+const live = (over: Partial<LiveFrame> = {}) =>
+  ({ playerCarIdx: 4, isOnTrack: true, sessionNum: 0, ...over }) as LiveFrame;
 const sessionFrame = { fuelLevel: 20 } as SessionFrame;
 const disconnected: ConnectionEvent = { status: 'Disconnected', ts: 3 } as ConnectionEvent;
 
@@ -46,7 +52,7 @@ describe('SessionContext', () => {
       events,
       checkpoints,
       logger: logger as unknown as NamespacedLogger,
-      now: () => NOW
+      now: () => NOW,
     });
     onLive = stub(context.pipeline, 'onLive').resolves();
     onSession = stub(context.pipeline, 'onSession').resolves();
@@ -60,12 +66,18 @@ describe('SessionContext', () => {
 
   /** The role the context gave a client's last live frame. */
   const roleOf = (clientId: string): EntryRole =>
-    onLive.args.filter(([, , role]) => (role as EntryRole).clientId === clientId).pop()![2] as EntryRole;
+    onLive.args
+      .filter(([, , role]) => (role as EntryRole).clientId === clientId)
+      .pop()![2] as EntryRole;
 
   /** Jane (car 4, driver 1000) and John (car 7, driver 1100) in one session, Jane first. */
   async function twoCars(): Promise<void> {
     await context.sessionEvent('jane', event(), NOW);
-    await context.sessionEvent('john', event({ client_id: 'john', player_car_idx: 7, player_user_id: 1100 }), NOW);
+    await context.sessionEvent(
+      'john',
+      event({ client_id: 'john', player_car_idx: 7, player_user_id: 1100 }),
+      NOW,
+    );
   }
 
   describe('the field client', () => {
@@ -141,9 +153,11 @@ describe('SessionContext', () => {
     it(`should hand each car its client's session event ${TestTypes.ORCHESTRATION}`, async () => {
       await twoCars();
 
-      expect(onCarEvent.args.map(([carIdx, e]) => [carIdx, (e as SessionEvent).client_id])).to.deep.equal([
+      expect(
+        onCarEvent.args.map(([carIdx, e]) => [carIdx, (e as SessionEvent).client_id]),
+      ).to.deep.equal([
         [4, 'jane'],
-        [7, 'john']
+        [7, 'john'],
       ]);
     });
 
@@ -152,7 +166,12 @@ describe('SessionContext', () => {
 
       await context.session('john', sessionFrame, NOW);
 
-      assert.calledOnceWithExactly(onSession, sessionFrame, NOW, match({ clientId: 'john', field: false, carIdx: 7 }));
+      assert.calledOnceWithExactly(
+        onSession,
+        sessionFrame,
+        NOW,
+        match({ clientId: 'john', field: false, carIdx: 7 }),
+      );
     });
 
     it(`should feed a shared car from the client whose driver is in it ${TestTypes.ORCHESTRATION}`, async () => {
@@ -185,7 +204,7 @@ describe('SessionContext', () => {
 
       expect([alone, roleOf('jane').incidents]).to.deep.equal([
         { playerId: '1000', teamShare: true },
-        { playerId: '1000', teamShare: false }
+        { playerId: '1000', teamShare: false },
       ]);
     });
 
@@ -256,7 +275,9 @@ describe('SessionContext', () => {
       await context.sessionEvent('john', inactive, NOW);
 
       await context.live('john', live({ playerCarIdx: 7 }), NOW + 1);
-      expect(onLive.args.some(([, , role]) => (role as EntryRole).clientId === 'john')).to.equal(false);
+      expect(onLive.args.some(([, , role]) => (role as EntryRole).clientId === 'john')).to.equal(
+        false,
+      );
       await context.sessionEvent('john', event({ client_id: 'john', player_car_idx: 7 }), NOW + 2);
       await context.live('john', live({ playerCarIdx: 7 }), NOW + 3);
 
@@ -270,18 +291,37 @@ describe('SessionContext', () => {
     });
 
     it(`should give an analysed car its feeding client's frames and session event ${TestTypes.ORCHESTRATION}`, () => {
-      const frames = { live: null, liveReceivedAt: 5, session: sessionFrame, sessionReceivedAt: 6, sessionInfo: event({ player_car_idx: 7 }) };
+      const frames = {
+        live: null,
+        liveReceivedAt: 5,
+        session: sessionFrame,
+        sessionReceivedAt: 6,
+        sessionInfo: event({ player_car_idx: 7 }),
+      };
       stub(context.pipeline, 'analysisOf').returns({ frames: () => frames } as never);
 
-      expect(context.carTelemetry(7)).to.include({ session: sessionFrame, sessionReceivedAt: 6, sessionInfo: frames.sessionInfo });
+      expect(context.carTelemetry(7)).to.include({
+        session: sessionFrame,
+        sessionReceivedAt: 6,
+        sessionInfo: frames.sessionInfo,
+      });
     });
 
     it(`should name the car the player in the session's info until its own client's event arrives ${TestTypes.ORCHESTRATION}`, async () => {
       await context.sessionEvent('jane', event(), NOW);
-      const frames = { live: null, liveReceivedAt: null, session: null, sessionReceivedAt: null, sessionInfo: null };
+      const frames = {
+        live: null,
+        liveReceivedAt: null,
+        session: null,
+        sessionReceivedAt: null,
+        sessionInfo: null,
+      };
       stub(context.pipeline, 'analysisOf').returns({ frames: () => frames } as never);
 
-      expect(context.carTelemetry(7)?.sessionInfo).to.include({ player_car_idx: 7, track_name: 'limerock' });
+      expect(context.carTelemetry(7)?.sessionInfo).to.include({
+        player_car_idx: 7,
+        track_name: 'limerock',
+      });
     });
   });
 

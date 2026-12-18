@@ -6,7 +6,7 @@ import type {
   LiveFrame,
   PitStopRecord,
   SessionEvent,
-  SessionFrame
+  SessionFrame,
 } from '@iracing-engineer/types';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import { StrategyEngine } from './strategy-engine.js';
@@ -26,7 +26,7 @@ export type EmitEvent = (
   lapDistPct: number | null,
   payload: Record<string, unknown>,
   /** The car the event is about; default: the payload's `carIdx`. */
-  carIdx?: number | null
+  carIdx?: number | null,
 ) => Promise<unknown>;
 
 export interface CarAnalysisDeps {
@@ -74,7 +74,7 @@ export class CarAnalysis {
     this.carIdx = deps.carIdx;
     this.strategy = new StrategyEngine(
       { fuelModel: this.fuelModel, safetyMarginLaps: deps.safetyMarginLaps },
-      { onLap: (lap) => this.onLap(lap), onPitStop: (stop) => this.onPitStop(stop) }
+      { onLap: (lap) => this.onLap(lap), onPitStop: (stop) => this.onPitStop(stop) },
     );
     this.liveProcessor = new LiveProcessor(deps.race, deps.events, deps.carIdx);
   }
@@ -113,12 +113,16 @@ export class CarAnalysis {
       liveReceivedAt: this.liveReceivedAt,
       session: this.session,
       sessionReceivedAt: this.sessionReceivedAt,
-      sessionInfo: this.sourceEvent
+      sessionInfo: this.sourceEvent,
     };
   }
 
   /** A saved fuel setting reaches the strategy at once when it is this car's car and track. */
-  fuelSettingsChanged(car: string, track: string, settings: Parameters<StrategyEngine['setFuelSettings']>[0]): void {
+  fuelSettingsChanged(
+    car: string,
+    track: string,
+    settings: Parameters<StrategyEngine['setFuelSettings']>[0],
+  ): void {
     if (this.fuelSettingsKey === `${car}\u0000${track}`) this.strategy.setFuelSettings(settings);
   }
 
@@ -135,7 +139,10 @@ export class CarAnalysis {
     const s = this.session;
     const at = this.sessionReceivedAt;
     const live =
-      this.live && this.liveReceivedAt !== null && at !== null && at - this.liveReceivedAt <= LIVE_STALE_MS
+      this.live &&
+      this.liveReceivedAt !== null &&
+      at !== null &&
+      at - this.liveReceivedAt <= LIVE_STALE_MS
         ? this.live
         : null;
     return {
@@ -152,7 +159,7 @@ export class CarAnalysis {
       oilTemp: s?.oilTemp ?? null,
       incidentCount: s?.incidentCount ?? null,
       lapDeltaToBest: s?.lapDeltaToBestLap ?? null,
-      lapCurrentTime: s?.lapCurrentLapTime ?? null
+      lapCurrentTime: s?.lapCurrentLapTime ?? null,
     };
   }
 
@@ -173,7 +180,13 @@ export class CarAnalysis {
     if (pitWindowOpen && !this.prevPitWindowOpen) {
       const fuel = this.fuelModel.getSnapshot();
       const tire = this.tireModel.getSnapshot();
-      await emit('hero:pit_window_open', lap, null, { lapAge: tire.lapAge, fuelDeficit: fuel.fuelDeficit }, this.carIdx);
+      await emit(
+        'hero:pit_window_open',
+        lap,
+        null,
+        { lapAge: tire.lapAge, fuelDeficit: fuel.fuelDeficit },
+        this.carIdx,
+      );
     }
     this.prevPitWindowOpen = pitWindowOpen;
 
@@ -187,7 +200,7 @@ export class CarAnalysis {
         lap,
         null,
         { signal: tireSnap.degradationSignal, trend: tireSnap.paceDegradationTrend },
-        this.carIdx
+        this.carIdx,
       );
     }
     this.prevDegradationSignal = tireSnap.degradationSignal;
@@ -215,7 +228,8 @@ export class CarAnalysis {
     const keep: typeof this.pendingStops = [];
     for (const p of this.pendingStops) {
       if (p.due > now) keep.push(p);
-      else if (!this.stopLaps.has(p.record.lap)) this.deps.persist?.({ kind: 'pit_stop', record: p.record });
+      else if (!this.stopLaps.has(p.record.lap))
+        this.deps.persist?.({ kind: 'pit_stop', record: p.record });
     }
     this.pendingStops = keep;
   }
@@ -268,10 +282,17 @@ export class CarAnalysis {
   private onLap(lap: LapRecord): void {
     if (!lap.exclusions.includes('missing_data')) {
       this.laps.add(lap.lap);
-      this.deps.persist?.({ kind: 'lap', record: { ...lap, carIdx: this.carIdx, driverId: this.deps.driverId() } });
+      this.deps.persist?.({
+        kind: 'lap',
+        record: { ...lap, carIdx: this.carIdx, driverId: this.deps.driverId() },
+      });
     }
     if (lap.lapTime !== null) {
-      this.tireModel.onLapCompletion(lap.lapTime, lap.exclusions.includes('out_lap'), lap.exclusions.includes('in_lap'));
+      this.tireModel.onLapCompletion(
+        lap.lapTime,
+        lap.exclusions.includes('out_lap'),
+        lap.exclusions.includes('in_lap'),
+      );
     }
     const sessionId = lap.sessionKey;
     const fuel = this.strategy.snapshot().fuel;
@@ -284,10 +305,10 @@ export class CarAnalysis {
           sessionTime: null,
           lapNumber: lap.lap,
           lapDistPct: null,
-          payload: { ...lap }
+          payload: { ...lap },
         },
         sessionId,
-        Date.now()
+        Date.now(),
       )
       .catch(() => {});
     // Only a measured level raises the alarm: an estimate (no in-car fuel) is a planning aid, not a reading.
@@ -301,10 +322,10 @@ export class CarAnalysis {
             sessionTime: null,
             lapNumber: lap.lap,
             lapDistPct: null,
-            payload: { lapsOfFuel: fuel.lapsOfFuel, fuelLevel: fuel.level }
+            payload: { lapsOfFuel: fuel.lapsOfFuel, fuelLevel: fuel.level },
           },
           sessionId,
-          Date.now()
+          Date.now(),
         )
         .catch(() => {});
     }
@@ -313,7 +334,10 @@ export class CarAnalysis {
 
   private onPitStop(stop: PitStopRecord): void {
     this.stopLaps.add(stop.lap);
-    this.deps.persist?.({ kind: 'pit_stop', record: { ...stop, carIdx: this.carIdx, driverId: this.deps.driverId() } });
+    this.deps.persist?.({
+      kind: 'pit_stop',
+      record: { ...stop, carIdx: this.carIdx, driverId: this.deps.driverId() },
+    });
     this.deps.notify('pit_stop');
   }
 }

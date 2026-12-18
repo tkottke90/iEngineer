@@ -79,7 +79,9 @@ export function accessDepsOf(req: Request): SessionAccessDeps {
   return {
     config: app.config,
     carsFor: (userId, key) => app.dao.userSessions.carsFor(userId, key),
-    liveViewOf: app.sessionMembership ? (userId) => app.sessionMembership.liveViewOf(userId) : undefined,
+    liveViewOf: app.sessionMembership
+      ? (userId) => app.sessionMembership.liveViewOf(userId)
+      : undefined,
   };
 }
 
@@ -106,4 +108,3 @@ export async function callerCar(req: Request, sessionKey: string): Promise<numbe
   const live = await req.app.sessionMembership.liveViewOf(user.id).catch(() => null);
   return live?.sessionKey === sessionKey ? live.carIdx : null;
 }
-

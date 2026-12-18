@@ -36,16 +36,42 @@ const STREAMS = [
   'iracing:events:connection',
   'iracing:events:session',
   'iracing:telemetry:session',
-  'iracing:telemetry:live'
+  'iracing:telemetry:live',
 ] as const;
 type StreamKey = (typeof STREAMS)[number];
 
 const SCENARIOS: Record<string, string[]> = {
-  'pit-stop': ['--laps', '6', '--lap-time', '30', '--pit-lap', '3', '--end', '--sub-session', '4242'],
+  'pit-stop': [
+    '--laps',
+    '6',
+    '--lap-time',
+    '30',
+    '--pit-lap',
+    '3',
+    '--end',
+    '--sub-session',
+    '4242',
+  ],
   'multi-driver': [
-    '--laps', '8', '--lap-time', '30', '--pit-lap', '3', '--driver-swap-lap', '3', '--yaml-lag-s', '20',
-    '--incident-lap', '5', '--player-out-lap', '6', '--rival-pits', '--end', '--sub-session', '4343'
-  ]
+    '--laps',
+    '8',
+    '--lap-time',
+    '30',
+    '--pit-lap',
+    '3',
+    '--driver-swap-lap',
+    '3',
+    '--yaml-lag-s',
+    '20',
+    '--incident-lap',
+    '5',
+    '--player-out-lap',
+    '6',
+    '--rival-pits',
+    '--end',
+    '--sub-session',
+    '4343',
+  ],
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -57,11 +83,14 @@ const ownArgs = sep === -1 ? argv : argv.slice(0, sep);
 const simArgs = sep === -1 ? null : argv.slice(sep + 1);
 const redisUrl = ownArgs[ownArgs.indexOf('--redis') + 1];
 
-if (!ownArgs.includes('--redis') || !redisUrl) fail('Pass --redis <url> naming a database other than 0.');
+if (!ownArgs.includes('--redis') || !redisUrl)
+  fail('Pass --redis <url> naming a database other than 0.');
 const dbPath = new URL(redisUrl).pathname.slice(1);
 const db = dbPath === '' ? 0 : Number(dbPath);
 if (!Number.isInteger(db) || db < 1) {
-  fail(`--redis must name a database other than 0 (got ${db}): the capture deletes the iracing:* streams there.`);
+  fail(
+    `--redis must name a database other than 0 (got ${db}): the capture deletes the iracing:* streams there.`,
+  );
 }
 
 function fail(message: string): never {
@@ -80,26 +109,41 @@ interface Entry {
   payload: string;
 }
 
-async function capture(simulatorArgs: string[], parseEntries: (raw: [string, string[] | null][]) => { id: string; payload: string }[]): Promise<Entry[]> {
+async function capture(
+  simulatorArgs: string[],
+  parseEntries: (raw: [string, string[] | null][]) => { id: string; payload: string }[],
+): Promise<Entry[]> {
   const redis = new Redis(redisUrl);
   await redis.del(...STREAMS);
 
   const entries: Entry[] = [];
-  const last: Record<StreamKey, string> = Object.fromEntries(STREAMS.map((s) => [s, '0'])) as Record<StreamKey, string>;
+  const last: Record<StreamKey, string> = Object.fromEntries(
+    STREAMS.map((s) => [s, '0']),
+  ) as Record<StreamKey, string>;
   let simDone = false;
 
-  const sim = spawn(process.execPath, [join(ROOT, 'scripts/simulate-session.mjs'), '--speed', '10', ...simulatorArgs], {
-    env: { ...process.env, REDIS_URL: redisUrl },
-    stdio: ['ignore', 'ignore', 'inherit']
-  });
+  const sim = spawn(
+    process.execPath,
+    [join(ROOT, 'scripts/simulate-session.mjs'), '--speed', '10', ...simulatorArgs],
+    {
+      env: { ...process.env, REDIS_URL: redisUrl },
+      stdio: ['ignore', 'ignore', 'inherit'],
+    },
+  );
   const exited = new Promise<number>((res) => sim.on('exit', (code) => res(code ?? 1)));
   void exited.then(() => (simDone = true));
 
   // Keep reading until the simulator has exited and a read comes back empty.
   for (;;) {
-    const reply = (await redis.xread('COUNT', 5000, 'BLOCK', 200, 'STREAMS', ...STREAMS, ...STREAMS.map((s) => last[s]))) as
-      | Array<[StreamKey, [string, string[]][]]>
-      | null;
+    const reply = (await redis.xread(
+      'COUNT',
+      5000,
+      'BLOCK',
+      200,
+      'STREAMS',
+      ...STREAMS,
+      ...STREAMS.map((s) => last[s]),
+    )) as Array<[StreamKey, [string, string[]][]]> | null;
     if (!reply) {
       if (simDone) break;
       continue;
@@ -143,24 +187,49 @@ function recordingRedis(calls: Call[], state: RedisState) {
   const rec = (method: string, ...args: unknown[]) => calls.push([method, ...args]);
   return {
     publish: async (...a: unknown[]) => (rec('publish', ...a), 1),
-    lpush: async (k: string, v: string) => (rec('lpush', k, v), lists.set(k, [v, ...(lists.get(k) ?? [])]), 1),
-    ltrim: async (k: string, start: number, stop: number) => (rec('ltrim', k, start, stop), lists.set(k, (lists.get(k) ?? []).slice(start, stop + 1)), 'OK'),
+    lpush: async (k: string, v: string) => (
+      rec('lpush', k, v),
+      lists.set(k, [v, ...(lists.get(k) ?? [])]),
+      1
+    ),
+    ltrim: async (k: string, start: number, stop: number) => (
+      rec('ltrim', k, start, stop),
+      lists.set(k, (lists.get(k) ?? []).slice(start, stop + 1)),
+      'OK'
+    ),
     expire: async (k: string, s: number) => (rec('expire', k, s), ttl.set(k, s), 1),
-    setex: async (k: string, s: number, v: string) => (rec('setex', k, s, v), kv.set(k, v), ttl.set(k, s), 'OK'),
+    setex: async (k: string, s: number, v: string) => (
+      rec('setex', k, s, v),
+      kv.set(k, v),
+      ttl.set(k, s),
+      'OK'
+    ),
     set: async (k: string, v: string) => (rec('set', k, v), kv.set(k, v), 'OK'),
     get: async (k: string) => kv.get(k) ?? null,
     del: async (k: string) => (rec('del', k), kv.delete(k), 1),
-    hset: async (k: string, f: Record<string, string>) => (rec('hset', k, f), hashes.set(k, { ...hashes.get(k), ...f }), 1),
+    hset: async (k: string, f: Record<string, string>) => (
+      rec('hset', k, f),
+      hashes.set(k, { ...hashes.get(k), ...f }),
+      1
+    ),
     hgetall: async (k: string) => hashes.get(k) ?? {},
-    lrange: async () => []
+    lrange: async () => [],
   };
 }
 
-const emptyRedisState = (): RedisState => ({ kv: new Map(), lists: new Map(), hashes: new Map(), ttl: new Map() });
+const emptyRedisState = (): RedisState => ({
+  kv: new Map(),
+  lists: new Map(),
+  hashes: new Map(),
+  ttl: new Map(),
+});
 
 const silentLogger: any = {
-  info() {}, warn() {}, error() {}, debug() {},
-  createChildLogger: () => silentLogger
+  info() {},
+  warn() {},
+  error() {},
+  debug() {},
+  createChildLogger: () => silentLogger,
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -185,7 +254,7 @@ async function main() {
   const hub = {
     pipeline: await import(join(ROOT, 'apps/hub-server/src/pipeline/hub-pipeline.ts')),
     store: await import(join(ROOT, 'apps/hub-server/src/state/telemetry-store.ts')),
-    race: await import(join(ROOT, 'apps/hub-server/src/state/race-state.ts'))
+    race: await import(join(ROOT, 'apps/hub-server/src/state/race-state.ts')),
   };
   const S = join(ROOT, 'apps/server/src');
   const server = {
@@ -194,7 +263,7 @@ async function main() {
     router: await import(join(S, 'entities/session-router.ts')),
     events: await import(join(S, 'entities/race-event-publisher.ts')),
     checkpoints: await import(join(S, 'entities/checkpoint-store.ts')),
-    entries: await import(join(S, 'utils/stream-entries.utils.ts'))
+    entries: await import(join(S, 'utils/stream-entries.utils.ts')),
   };
 
   const scenarios = simArgs ? { custom: simArgs } : SCENARIOS;
@@ -203,7 +272,9 @@ async function main() {
   for (const [name, args] of Object.entries(scenarios)) {
     process.stdout.write(`\n== ${name}: simulating ${args.join(' ')}\n`);
     const entries = await capture(args, server.entries.parseEntries);
-    const counts = STREAMS.map((s) => `${s.split(':').pop()}=${entries.filter((e) => e.stream === s).length}`);
+    const counts = STREAMS.map(
+      (s) => `${s.split(':').pop()}=${entries.filter((e) => e.stream === s).length}`,
+    );
     process.stdout.write(`   captured ${entries.length} entries (${counts.join(', ')})\n`);
 
     const clock = sinon.useFakeTimers({ now: entries[0]?.ms ?? 0, toFake: ['Date'] });
@@ -211,23 +282,41 @@ async function main() {
       // --- hub
       hub.store.resetTelemetryStore();
       hub.race.resetRaceState();
-      const hubOut: Output = { persisted: [], reasons: [], redis: [], redisState: emptyRedisState(), strategy: null, race: null, sessionKey: null, cars: null };
+      const hubOut: Output = {
+        persisted: [],
+        reasons: [],
+        redis: [],
+        redisState: emptyRedisState(),
+        strategy: null,
+        race: null,
+        sessionKey: null,
+        cars: null,
+      };
       const hubPipeline = new hub.pipeline.HubPipeline({
         commandConn: recordingRedis(hubOut.redis, hubOut.redisState),
         persist: (r: unknown) => hubOut.persisted.push(r),
         notify: (reason: string) => hubOut.reasons.push(reason),
         safetyMarginLaps: 0.5,
-        carSampleIntervalS: 5
+        carSampleIntervalS: 5,
       });
       const hubHandlers: Record<StreamKey, (p: string) => Promise<void>> = {
         'iracing:telemetry:live': (p) => hubPipeline.onLive(p),
         'iracing:telemetry:session': (p) => hubPipeline.onSession(p),
         'iracing:events:session': (p) => hubPipeline.onSessionEvent(p),
-        'iracing:events:connection': (p) => hubPipeline.onConnectionEvent(p)
+        'iracing:events:connection': (p) => hubPipeline.onConnectionEvent(p),
       };
 
       // --- server
-      const srvOut: Output = { persisted: [], reasons: [], redis: [], redisState: emptyRedisState(), strategy: null, race: null, sessionKey: null, cars: null };
+      const srvOut: Output = {
+        persisted: [],
+        reasons: [],
+        redis: [],
+        redisState: emptyRedisState(),
+        strategy: null,
+        race: null,
+        sessionKey: null,
+        cars: null,
+      };
       const srvRedis = recordingRedis(srvOut.redis, srvOut.redisState);
       // The server's sessions, fed through its router as the stream consumer does. The scenario runs one session.
       const registry = new server.registry.SessionRegistry({
@@ -239,20 +328,22 @@ async function main() {
             logger: silentLogger,
             persist: (r: unknown) => srvOut.persisted.push(r),
             safetyMarginLaps: 0.5,
-            carSampleIntervalS: 5
+            carSampleIntervalS: 5,
           }),
-        logger: silentLogger
+        logger: silentLogger,
       });
       // The session's context, kept after it closes so its final state can be read.
       let context: InstanceType<typeof server.context.SessionContext> | null = null;
-      registry.onOpened((opened: InstanceType<typeof server.context.SessionContext>) => (context = opened));
+      registry.onOpened(
+        (opened: InstanceType<typeof server.context.SessionContext>) => (context = opened),
+      );
       registry.onChange((reason: string) => srvOut.reasons.push(reason));
       const router = new server.router.SessionRouter({ registry, logger: silentLogger });
       const srvHandlers: Record<StreamKey, (p: string) => Promise<void>> = {
         'iracing:telemetry:live': router.live,
         'iracing:telemetry:session': router.session,
         'iracing:events:session': router.sessionEvent,
-        'iracing:events:connection': router.connectionEvent
+        'iracing:events:connection': router.connectionEvent,
       };
 
       // Interleave the two so both see exactly the same clock for every entry.
@@ -290,13 +381,26 @@ async function main() {
 
 const BLANKED = '<blanked: known divergence>';
 const HERO_FIELDS = [
-  'fuelLevel', 'fuelUsePerHour', 'brake', 'throttle', 'latAccel', 'longAccel', 'speed', 'gear', 'waterTemp',
-  'oilTemp', 'incidentCount', 'lapDeltaToBest', 'lapCurrentTime', 'tireCompound'
+  'fuelLevel',
+  'fuelUsePerHour',
+  'brake',
+  'throttle',
+  'latAccel',
+  'longAccel',
+  'speed',
+  'gear',
+  'waterTemp',
+  'oilTemp',
+  'incidentCount',
+  'lapDeltaToBest',
+  'lapCurrentTime',
+  'tireCompound',
 ];
 const EVENT_FIELDS = ['sessionTime', 'lapNumber', 'lapDistPct'];
 const CAR_FIELDS = ['pitEntryTime', 'pitExitTime', 'estimatedPitDuration', 'tireCompound'];
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
 const blankFields = (o: Record<string, unknown>, fields: string[]) => {
   for (const f of fields) if (f in o) o[f] = BLANKED;
 };
@@ -307,7 +411,12 @@ function isGapEvent(value: unknown): boolean {
   if (typeof value !== 'string' || !value.includes('"gap:')) return false;
   try {
     const parsed: unknown = JSON.parse(value);
-    return isObject(parsed) && typeof parsed.type === 'string' && parsed.type.startsWith('gap:') && 'payload' in parsed;
+    return (
+      isObject(parsed) &&
+      typeof parsed.type === 'string' &&
+      parsed.type.startsWith('gap:') &&
+      'payload' in parsed
+    );
   } catch {
     return false;
   }
@@ -334,22 +443,28 @@ function blankKnownDivergences(value: unknown): unknown {
     } catch {
       return value;
     }
-    return typeof parsed === 'object' && parsed !== null ? JSON.stringify(blankKnownDivergences(parsed)) : value;
+    return typeof parsed === 'object' && parsed !== null
+      ? JSON.stringify(blankKnownDivergences(parsed))
+      : value;
   }
   if (Array.isArray(value)) return value.filter((v) => !isGapEvent(v)).map(blankKnownDivergences);
   if (!isObject(value)) return value;
 
-  const out = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, blankKnownDivergences(v)]));
+  const out = Object.fromEntries(
+    Object.entries(value).map(([k, v]) => [k, blankKnownDivergences(v)]),
+  );
   if (typeof out.type === 'string' && 'sessionId' in out && isObject(out.payload)) {
     delete out.carIdx;
     blankFields(out, EVENT_FIELDS);
     blankFields(out.payload, ['estimatedPitDuration']);
   }
-  if (out.kind === 'car_sample' && isObject(out.sample)) blankFields(out.sample, ['lapDistPct', 'trackSurface']);
+  if (out.kind === 'car_sample' && isObject(out.sample))
+    blankFields(out.sample, ['lapDistPct', 'trackSurface']);
   if ('field' in out && 'hero' in out && 'signals' in out) {
     if (isObject(out.hero)) blankFields(out.hero, HERO_FIELDS);
     if (isObject(out.signals)) blankFields(out.signals, ['activeBattles']);
-    if (isObject(out.field)) for (const car of Object.values(out.field)) if (isObject(car)) blankFields(car, CAR_FIELDS);
+    if (isObject(out.field))
+      for (const car of Object.values(out.field)) if (isObject(car)) blankFields(car, CAR_FIELDS);
   }
   return out;
 }
@@ -363,7 +478,7 @@ function report(hubRaw: Output, srvRaw: Output): boolean {
     ...o,
     persisted: blankKnownDivergences(o.persisted) as unknown[],
     redis: blankKnownDivergences(o.redis) as Call[],
-    race: blankKnownDivergences(o.race)
+    race: blankKnownDivergences(o.race),
   });
   const hub = normalize(hubRaw);
   const srv = normalize(srvRaw);
@@ -392,33 +507,55 @@ function report(hubRaw: Output, srvRaw: Output): boolean {
       kv: Object.fromEntries([...r.kv].sort()),
       lists: Object.fromEntries([...r.lists].sort()),
       hashes: Object.fromEntries([...r.hashes].sort()),
-      ttl: Object.fromEntries([...r.ttl].sort())
+      ttl: Object.fromEntries([...r.ttl].sort()),
     });
   diffList('redis published messages', published(hub.redis), published(srv.redis));
   const hubWrites = contentWrites(hub.redis);
   const srvWrites = contentWrites(srv.redis);
-  if (!summary('redis writes per key', hubWrites, srvWrites, `keys=${Object.keys(hubWrites).join(', ')}`)) {
+  if (
+    !summary(
+      'redis writes per key',
+      hubWrites,
+      srvWrites,
+      `keys=${Object.keys(hubWrites).join(', ')}`,
+    )
+  ) {
     for (const k of new Set([...Object.keys(hubWrites), ...Object.keys(srvWrites)])) {
-      if (!isDeepStrictEqual(hubWrites[k], srvWrites[k])) diffList(`  ${k}`, hubWrites[k] ?? [], srvWrites[k] ?? [], false);
+      if (!isDeepStrictEqual(hubWrites[k], srvWrites[k]))
+        diffList(`  ${k}`, hubWrites[k] ?? [], srvWrites[k] ?? [], false);
     }
   }
   if (!summary('redis final state', stateOf(hub.redisState), stateOf(srv.redisState))) {
-    process.stdout.write(`         hub:    ${clip(stateOf(hub.redisState))}\n         server: ${clip(stateOf(srv.redisState))}\n`);
+    process.stdout.write(
+      `         hub:    ${clip(stateOf(hub.redisState))}\n         server: ${clip(stateOf(srv.redisState))}\n`,
+    );
   }
 
   diffList('persisted records', hub.persisted, srv.persisted, true, (r: any) => r.kind);
   diffList('change notifications', hub.reasons, srv.reasons, true, (r) => String(r));
-  function diffList(label: string, a: unknown[], b: unknown[], counted = true, kind: (item: any) => string = (c: any) => String(c[0])) {
-    const detail = counted ? `(${a.length} vs ${b.length}) ${countBy(a, kind)}` : `(${a.length} vs ${b.length})`;
+  function diffList(
+    label: string,
+    a: unknown[],
+    b: unknown[],
+    counted = true,
+    kind: (item: any) => string = (c: any) => String(c[0]),
+  ) {
+    const detail = counted
+      ? `(${a.length} vs ${b.length}) ${countBy(a, kind)}`
+      : `(${a.length} vs ${b.length})`;
     if (summary(label, a, b, detail)) return;
     const i = a.findIndex((x, n) => !isDeepStrictEqual(x, b[n]));
     const at = i === -1 ? Math.min(a.length, b.length) : i;
-    process.stdout.write(`         first difference at #${at}\n         hub:    ${clip(a[at])}\n         server: ${clip(b[at])}\n`);
+    process.stdout.write(
+      `         first difference at #${at}\n         hub:    ${clip(a[at])}\n         server: ${clip(b[at])}\n`,
+    );
   }
 
   for (const key of ['strategy', 'race', 'sessionKey', 'cars'] as const) {
     if (!summary(key, hub[key], srv[key])) {
-      process.stdout.write(`         hub:    ${clip(hub[key])}\n         server: ${clip(srv[key])}\n`);
+      process.stdout.write(
+        `         hub:    ${clip(hub[key])}\n         server: ${clip(srv[key])}\n`,
+      );
     }
   }
   return ok;

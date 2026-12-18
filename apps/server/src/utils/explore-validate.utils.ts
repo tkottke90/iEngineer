@@ -16,7 +16,9 @@ import { DIMENSIONS, EXPLORE_SOURCES, aggregationsFor } from './explore-whitelis
 
 const AXES: readonly ExploreAxis[] = ['lap', 'stint', 'lapInStint', 'lapDistance'];
 
-export type ExploreValidation = { ok: true; query: ExploreQuery } | { ok: false; errors: Record<string, string> };
+export type ExploreValidation =
+  | { ok: true; query: ExploreQuery }
+  | { ok: false; errors: Record<string, string> };
 
 const KEYS = [
   'source',
@@ -82,7 +84,11 @@ export function validateExploreQuery(input: unknown, limits: ExploreLimits): Exp
     errors['filter.carIdx'] = 'unknown property; pick cars with cars';
     delete metricFilter.carIdx;
   }
-  const filter: ExploreFilter = validateFilter(isRecord(rawFilter) ? metricFilter : rawFilter, spec, errors);
+  const filter: ExploreFilter = validateFilter(
+    isRecord(rawFilter) ? metricFilter : rawFilter,
+    spec,
+    errors,
+  );
   const cars = validateCars(rawCars, spec, sessions.length, errors);
   if (cars) filter.cars = cars;
   const window = validateWindow(input.window ?? { kind: 'all' }, spec, errors);
@@ -94,7 +100,8 @@ export function validateExploreQuery(input: unknown, limits: ExploreLimits): Exp
 
   let axis: ExploreAxis | undefined;
   if (input.axis !== undefined && input.axis !== null) {
-    if (!AXES.includes(input.axis as ExploreAxis)) errors.axis = `must be one of ${AXES.join(', ')}`;
+    if (!AXES.includes(input.axis as ExploreAxis))
+      errors.axis = `must be one of ${AXES.join(', ')}`;
     else if (explore && !explore.axes.includes(input.axis as ExploreAxis)) {
       errors.axis = `${input.axis} is not an axis of ${String(source)}`;
     } else axis = input.axis as ExploreAxis;
@@ -103,7 +110,11 @@ export function validateExploreQuery(input: unknown, limits: ExploreLimits): Exp
   let rolling: number | undefined;
   if (input.rolling !== undefined && input.rolling !== null) {
     if (!axis) errors.rolling = 'only valid with an axis';
-    else if (!Number.isInteger(input.rolling) || (input.rolling as number) < 2 || (input.rolling as number) > MAX_ROLLING) {
+    else if (
+      !Number.isInteger(input.rolling) ||
+      (input.rolling as number) < 2 ||
+      (input.rolling as number) > MAX_ROLLING
+    ) {
       errors.rolling = `must be a whole number from 2 to ${MAX_ROLLING}`;
     } else rolling = input.rolling as number;
   }
@@ -122,9 +133,17 @@ export function validateExploreQuery(input: unknown, limits: ExploreLimits): Exp
     const max = axis ? limits.maxLines : limits.maxRows;
     if (!grouped) errors.topK = 'only valid with a group';
     else if (!isRecord(input.topK)) errors.topK = 'must be an object';
-    else if (!Number.isInteger(input.topK.k) || (input.topK.k as number) < 1 || (input.topK.k as number) > max) {
+    else if (
+      !Number.isInteger(input.topK.k) ||
+      (input.topK.k as number) < 1 ||
+      (input.topK.k as number) > max
+    ) {
       errors['topK.k'] = `must be a whole number from 1 to ${max}`;
-    } else if (input.topK.order !== undefined && input.topK.order !== 'asc' && input.topK.order !== 'desc') {
+    } else if (
+      input.topK.order !== undefined &&
+      input.topK.order !== 'asc' &&
+      input.topK.order !== 'desc'
+    ) {
       errors['topK.order'] = 'must be asc or desc';
     } else topK = { k: input.topK.k as number, order: input.topK.order === 'asc' ? 'asc' : 'desc' };
   }
@@ -136,7 +155,8 @@ export function validateExploreQuery(input: unknown, limits: ExploreLimits): Exp
   if (Object.keys(errors).length > 0 || !spec || !fieldOk) return { ok: false, errors };
 
   // Pace skips in and out laps unless the author says otherwise (explicit null), as metrics do.
-  if (source === 'laps' && field === 'lap_time' && filter.validForPace === undefined) filter.validForPace = true;
+  if (source === 'laps' && field === 'lap_time' && filter.validForPace === undefined)
+    filter.validForPace = true;
   const query: ExploreQuery = {
     source: source as ExploreSource,
     field: field as string,
@@ -157,7 +177,11 @@ export function validateExploreQuery(input: unknown, limits: ExploreLimits): Exp
   return { ok: true, query };
 }
 
-function validateSessions(raw: unknown, limits: ExploreLimits, errors: Record<string, string>): string[] {
+function validateSessions(
+  raw: unknown,
+  limits: ExploreLimits,
+  errors: Record<string, string>,
+): string[] {
   if (raw === undefined || raw === null) return [];
   if (!Array.isArray(raw)) {
     errors.sessions = 'must be a list of session keys';
@@ -192,7 +216,8 @@ function validateGroupBy(
   }
   const out: ExploreDimension[] = [];
   raw.forEach((d, i) => {
-    if (!DIMENSIONS.includes(d as ExploreDimension)) errors[`groupBy.${i}`] = `must be one of ${DIMENSIONS.join(', ')}`;
+    if (!DIMENSIONS.includes(d as ExploreDimension))
+      errors[`groupBy.${i}`] = `must be one of ${DIMENSIONS.join(', ')}`;
     else if (explore && !explore.dimensions.includes(d as ExploreDimension)) {
       errors[`groupBy.${i}`] = `cannot group by ${String(d)} here`;
     } else if (out.includes(d as ExploreDimension)) errors[`groupBy.${i}`] = 'listed twice';
@@ -233,12 +258,14 @@ function validateCars(
     const ok =
       (typeof v === 'string' && (RELATIVE_PICKS as readonly string[]).includes(v)) ||
       (Number.isInteger(v) && (v as number) >= 0 && (v as number) < 1000);
-    if (!ok) errors[`filter.cars.${i}`] = `must be a car index or one of ${RELATIVE_PICKS.join(', ')}`;
+    if (!ok)
+      errors[`filter.cars.${i}`] = `must be a car index or one of ${RELATIVE_PICKS.join(', ')}`;
     else if (picks.includes(v as CarPick)) errors[`filter.cars.${i}`] = 'duplicate';
     else picks.push(v as CarPick);
   });
   if (sessionCount > 1 && picks.some((p) => typeof p === 'number')) {
-    errors['filter.cars'] = 'specific cars need a single session; relative picks work across sessions';
+    errors['filter.cars'] =
+      'specific cars need a single session; relative picks work across sessions';
   }
   return picks.length > 0 ? picks : null;
 }
@@ -261,7 +288,8 @@ function validateMarkers(
   }
   const kinds = MARKER_KINDS.filter((k) => raw.includes(k));
   if (kinds.length === 0) return null;
-  if (axis !== 'lap' && axis !== 'lapDistance') errors.markers = 'only on the lap or lap distance axis';
+  if (axis !== 'lap' && axis !== 'lapDistance')
+    errors.markers = 'only on the lap or lap distance axis';
   else if (!groupBy.includes('car') && !(filter.cars && filter.cars.length > 0)) {
     errors.markers = "need a car's lines: group by car or pick the cars";
   }
@@ -312,7 +340,8 @@ function validateRelativeTo(
   } else if (sessionCount > 1) {
     errors.relativeTo = 'needs a single session';
   } else if (!(filter.cars ?? []).some((p) => typeof p === 'string')) {
-    errors.relativeTo = 'only with a relative car pick (player, ahead, behind, leader, classLeader)';
+    errors.relativeTo =
+      'only with a relative car pick (player, ahead, behind, leader, classLeader)';
   } else return raw as number;
   return null;
 }

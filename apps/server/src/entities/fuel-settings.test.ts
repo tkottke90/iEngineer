@@ -67,7 +67,13 @@ describe('FuelSettingsStore', () => {
     const saved = await store.save('MX-5', 'Okayama', { fuelPerLap: 2.5, stopFill: 50 }, 'Jane');
 
     expect(saved).to.deep.equal({ fuelPerLap: 2.5, stopFill: 50 });
-    assert.calledOnceWithExactly(upsert, 'MX-5', 'Okayama', { fuelPerLap: 2.5, stopFill: 50 }, 'Jane');
+    assert.calledOnceWithExactly(
+      upsert,
+      'MX-5',
+      'Okayama',
+      { fuelPerLap: 2.5, stopFill: 50 },
+      'Jane',
+    );
     expect(store.get('MX-5', 'Okayama')).to.deep.equal({ fuelPerLap: 2.5, stopFill: 50 });
     assert.calledOnceWithExactly(listener, 'MX-5', 'Okayama', { fuelPerLap: 2.5, stopFill: 50 });
   });
@@ -76,7 +82,9 @@ describe('FuelSettingsStore', () => {
     upsert.rejects(new Error('ECONNREFUSED'));
     const listener = stub();
     store.onChange(listener);
-    const err = await store.save('MX-5', 'Okayama', { fuelPerLap: 2.5, stopFill: null }, null).catch((e: unknown) => e);
+    const err = await store
+      .save('MX-5', 'Okayama', { fuelPerLap: 2.5, stopFill: null }, null)
+      .catch((e: unknown) => e);
 
     expect(err).to.be.instanceOf(FuelSettingsError);
     expect(err).to.include({ code: 'unavailable', statusCode: 503 });
@@ -86,8 +94,14 @@ describe('FuelSettingsStore', () => {
 
   it(`should refuse with schema_outdated when the table is missing ${TestTypes.EXTERNAL}`, async () => {
     // Contract: Prisma 8 SqlQueryError carries the SQLSTATE as `sqlState`.
-    upsert.rejects(Object.assign(new Error('relation "public.fuel_settings" does not exist'), { sqlState: '42P01' }));
-    const err = await store.save('MX-5', 'Okayama', { fuelPerLap: 2.5, stopFill: null }, null).catch((e: unknown) => e);
+    upsert.rejects(
+      Object.assign(new Error('relation "public.fuel_settings" does not exist'), {
+        sqlState: '42P01',
+      }),
+    );
+    const err = await store
+      .save('MX-5', 'Okayama', { fuelPerLap: 2.5, stopFill: null }, null)
+      .catch((e: unknown) => e);
 
     expect(err).to.be.instanceOf(FuelSettingsError);
     expect(err).to.include({ code: 'schema_outdated', statusCode: 503 });
@@ -98,16 +112,26 @@ describe('FuelSettingsStore', () => {
   });
 
   it(`should refuse with schema_outdated when a column is missing ${TestTypes.EXTERNAL}`, async () => {
-    upsert.rejects(Object.assign(new Error('column "stop_fill" does not exist'), { sqlState: '42703' }));
-    const err = await store.save('MX-5', 'Okayama', { fuelPerLap: 2.5, stopFill: null }, null).catch((e: unknown) => e);
+    upsert.rejects(
+      Object.assign(new Error('column "stop_fill" does not exist'), { sqlState: '42703' }),
+    );
+    const err = await store
+      .save('MX-5', 'Okayama', { fuelPerLap: 2.5, stopFill: null }, null)
+      .catch((e: unknown) => e);
 
     expect(err).to.include({ code: 'schema_outdated', statusCode: 503 });
   });
 
   it(`should log that the schema is behind when a read finds no table ${TestTypes.EXTERNAL}`, async () => {
-    get.rejects(Object.assign(new Error('relation "public.fuel_settings" does not exist'), { sqlState: '42P01' }));
+    get.rejects(
+      Object.assign(new Error('relation "public.fuel_settings" does not exist'), {
+        sqlState: '42P01',
+      }),
+    );
     expect(await store.load('MX-5', 'Okayama')).to.equal(null);
-    expect(logger.warn.firstCall.args[0]).to.equal('Fuel settings could not be read: the database schema is behind');
+    expect(logger.warn.firstCall.args[0]).to.equal(
+      'Fuel settings could not be read: the database schema is behind',
+    );
   });
 
   it(`should log a failing listener and still tell the others ${TestTypes.ORCHESTRATION}`, async () => {

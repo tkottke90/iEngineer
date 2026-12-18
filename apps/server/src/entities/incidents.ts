@@ -68,7 +68,8 @@ export class IncidentTracker {
     } else if (my !== null && team !== null) {
       // A counter going down (a reset) starts a new baseline; nothing is counted across it.
       const reset =
-        (this.prevMy !== null && my < this.prevMy) || (this.prevTeam !== null && team < this.prevTeam);
+        (this.prevMy !== null && my < this.prevMy) ||
+        (this.prevTeam !== null && team < this.prevTeam);
       if (this.base === null || reset) {
         this.base = team - my;
         this.recorded = 0;

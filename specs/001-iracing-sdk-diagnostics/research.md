@@ -21,6 +21,7 @@ and signals the async layer via a `tokio::sync::watch` channel when connection
 state changes.
 
 **Alternatives considered**:
+
 - `tokio::task::spawn_blocking` — viable but adds a thread per poll invocation;
   a persistent dedicated thread is simpler and cheaper.
 - Community crate (`irsdk-rs`) — no mature, maintained crate exists as of 2026;
@@ -52,6 +53,7 @@ side at the moment of session-change event emission — not from the iRacing SDK
 (per clarification Q1: real-world wall-clock time).
 
 **Alternatives considered**:
+
 - Typed `serde` struct for the full YAML — fragile; iRacing's YAML schema is
   undocumented and fields vary by session type.
 - `yaml-rust` crate — less ergonomic; `serde_yaml` is better supported.
@@ -70,6 +72,7 @@ between sessions (different cars expose different variables). Caching avoids
 re-parsing on every 10 Hz tick.
 
 **`IrsdkVarHeader` layout** (from `types.rs`):
+
 ```
 offset  0: i32  var_type
 offset  4: i32  offset (byte offset into the live data buffer)
@@ -83,6 +86,7 @@ total: 144 bytes
 ```
 
 **Alternatives considered**:
+
 - Re-enumerate every tick — unnecessary CPU cost given the cache is valid for the
   session lifetime.
 
@@ -110,11 +114,13 @@ frontend should never poll via `invoke()` on a timer for live data — that coup
 the JS timer to the Rust poll cycle and adds latency. Events decouple the two.
 
 **Three events**:
+
 1. `iracing://status-changed` — emitted when `is_connected()` state transitions
 2. `iracing://session-changed` — emitted when `session_info_update` counter changes
 3. `iracing://telemetry-tick` — emitted at 10 Hz with watchlist field values
 
 **Alternatives considered**:
+
 - Frontend `setInterval` + `invoke("get_watchlist_values")` — adds 1 round-trip
   latency per tick; less efficient; couples JS timer precision to Rust.
 

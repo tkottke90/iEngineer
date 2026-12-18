@@ -72,12 +72,12 @@ accessOf(user: { id: number; groups: string[] }, item: { ownerId: number | null;
 
 Every editor route, under both `/api/v1/overlays` and `/api/v1/styles`, resolves the item from the cache and checks access first:
 
-| Route | Needs |
-| --- | --- |
-| `GET /` | lists only items the caller owns or views, each with `access` |
-| `POST /` | signed in |
-| `GET /:slug`, `GET /:slug/files`, `POST /:slug/preview`, `POST /:slug/duplicate` | viewer |
-| `PATCH /:slug`, `DELETE /:slug`, `POST /:slug/files`, `PUT`/`PATCH`/`DELETE /:slug/files/*path`, `PUT /:slug/viewers` | owner |
+| Route                                                                                                                 | Needs                                                         |
+| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `GET /`                                                                                                               | lists only items the caller owns or views, each with `access` |
+| `POST /`                                                                                                              | signed in                                                     |
+| `GET /:slug`, `GET /:slug/files`, `POST /:slug/preview`, `POST /:slug/duplicate`                                      | viewer                                                        |
+| `PATCH /:slug`, `DELETE /:slug`, `POST /:slug/files`, `PUT`/`PATCH`/`DELETE /:slug/files/*path`, `PUT /:slug/viewers` | owner                                                         |
 
 - No access: `404`, as for a slug that does not exist.
 - Viewer access on an owner-only route: `403 { code: 'forbidden' }`.
@@ -272,6 +272,7 @@ Tests:
   - claim takes only unowned items.
 
   The persistence integration test's `'77' to equal 77` failure is unrelated: it fails the same way on the commit before this work.
+
 - **Frontend:** 1045 (971 before), 74 new:
   - services and the user model;
   - `readOnly` and `share` on the editor model;
@@ -291,4 +292,3 @@ Tests:
 - **Share dialog.** It offers no matches until something is typed, and at most 8.
 - **Make a copy.** On a list card it reuses the duplicate dialog, titled `Copy <name>`. In an editor it is a `CopyDialog` built on the same `BundleDialog`.
 - **AGENTS.md.** `apps/server/AGENTS.md` (Overlays) gained the ownership rules. The root `AGENTS.md` line that calls the editor unauthenticated describes the old hub (`apps/hub-server`), which is unchanged, so it stays.
-

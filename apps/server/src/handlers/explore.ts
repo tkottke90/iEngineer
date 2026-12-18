@@ -2,7 +2,13 @@ import { Router, type Request, type RequestHandler } from 'express';
 import type { CarPick } from '@iracing-engineer/types';
 import { MetricError } from '../types/metrics.js';
 import { validateExploreQuery } from '../utils/explore-validate.utils.js';
-import { callerCar, carList, requireSession, viewerOf, type Viewer } from '../entities/session-access.js';
+import {
+  callerCar,
+  carList,
+  requireSession,
+  viewerOf,
+  type Viewer,
+} from '../entities/session-access.js';
 import { resolvePicks, standingsOf, type ResolvedPicks } from '../entities/explore/picks.js';
 import type { StandingRow } from '../entities/overlays/metrics/aliases.js';
 import type { CarRestriction } from '../utils/metrics-query.utils.js';
@@ -52,9 +58,13 @@ export function createExploreRouter({ requireUser }: ExploreRouterDeps): Router 
 
   router.post('/', async (req, res) => {
     const body: unknown = req.body;
-    const raw = typeof body === 'object' && body !== null ? (body as Record<string, unknown>).query : undefined;
+    const raw =
+      typeof body === 'object' && body !== null
+        ? (body as Record<string, unknown>).query
+        : undefined;
     const validation = validateExploreQuery(raw, req.app.explore.limits);
-    if (!validation.ok) throw new MetricError('invalid', 'The query is not valid', validation.errors);
+    if (!validation.ok)
+      throw new MetricError('invalid', 'The query is not valid', validation.errors);
     const query = validation.query;
     const user = req.user as Viewer;
 
@@ -69,7 +79,9 @@ export function createExploreRouter({ requireUser }: ExploreRouterDeps): Router 
       const { cars } = await requireSession(req, key);
       access.set(key, carList(cars));
     }
-    const picks = query.filter.cars ? await picksOf(req, query.filter.cars, query.sessions, query.relativeTo) : undefined;
+    const picks = query.filter.cars
+      ? await picksOf(req, query.filter.cars, query.sessions, query.relativeTo)
+      : undefined;
     res.json(await req.app.explore.run(user.id, query, access, picks));
   });
 

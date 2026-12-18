@@ -27,14 +27,14 @@ export class RedisService {
   constructor(
     options: RedisServiceOptions,
     private readonly logger: NamespacedLogger,
-    factory: RedisFactory = (url, opts) => new Redis(url, opts)
+    factory: RedisFactory = (url, opts) => new Redis(url, opts),
   ) {
     this.command = factory(options.url, {
       retryStrategy: (attempt) => {
         const delayMs = retryDelay(attempt, options.maxRetryDelayMs);
         this.logger.warn('Redis reconnecting', { attempt, delayMs });
         return delayMs;
-      }
+      },
     });
     this.track('command', this.command);
   }
@@ -76,6 +76,8 @@ export class RedisService {
     conn.on('ready', () => this.logger.info('Redis connected', { purpose }));
     conn.on('end', () => this.logger.debug('Redis connection closed', { purpose }));
     // ioredis emits connection failures as 'error' and keeps retrying; an unhandled 'error' would crash the process.
-    conn.on('error', (err: Error) => this.logger.debug('Redis connection error', { purpose, error: err.message }));
+    conn.on('error', (err: Error) =>
+      this.logger.debug('Redis connection error', { purpose, error: err.message }),
+    );
   }
 }

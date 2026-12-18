@@ -373,7 +373,8 @@
     content: '';
     width: 12px;
     height: 12px;
-    background: repeating-conic-gradient(var(--color-text) 0 25%, var(--color-void) 0 50%) 0 0 / 6px 6px;
+    background: repeating-conic-gradient(var(--color-text) 0 25%, var(--color-void) 0 50%) 0 0 / 6px
+      6px;
   }
   .ht-flag[data-hero='meatball']::before {
     content: '';

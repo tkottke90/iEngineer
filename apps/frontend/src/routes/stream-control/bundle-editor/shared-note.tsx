@@ -12,7 +12,8 @@ export function SharedNote({ owner, onCopy }: { owner: Owner | null; onCopy: () 
   return (
     <section aria-label="Shared with you" class="ht-plate flex flex-col gap-2">
       <p class="m-0 text-sm">
-        Shared by <strong>{owner?.displayName ?? 'someone'}</strong>. You can view it and make your own copy.
+        Shared by <strong>{owner?.displayName ?? 'someone'}</strong>. You can view it and make your
+        own copy.
       </p>
       <button type="button" class={cn(KEY, 'self-start')} onClick={onCopy}>
         Make a copy

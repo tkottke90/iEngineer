@@ -12,7 +12,11 @@ describe('useExploreLive', () => {
   let leave: ReturnType<typeof vi.fn<() => void>>;
   let signals: ExploreSignals;
   let doc: EventTarget & { visibilityState: DocumentVisibilityState };
-  let model: { result: ReturnType<typeof signal<{ live: boolean } | null>>; onSignal: ReturnType<typeof vi.fn>; refresh: ReturnType<typeof vi.fn> };
+  let model: {
+    result: ReturnType<typeof signal<{ live: boolean } | null>>;
+    onSignal: ReturnType<typeof vi.fn>;
+    refresh: ReturnType<typeof vi.fn>;
+  };
 
   function Probe() {
     useExploreLive(model as unknown as ExploreModel, signals, doc as unknown as Document);
@@ -29,8 +33,14 @@ describe('useExploreLive', () => {
         return leave;
       }),
     };
-    doc = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
-    model = { result: signal({ live: true }), onSignal: vi.fn(), refresh: vi.fn().mockResolvedValue(undefined) };
+    doc = Object.assign(new EventTarget(), {
+      visibilityState: 'visible' as DocumentVisibilityState,
+    });
+    model = {
+      result: signal({ live: true }),
+      onSignal: vi.fn(),
+      refresh: vi.fn().mockResolvedValue(undefined),
+    };
   });
 
   afterEach(() => act(() => render(null, host)));

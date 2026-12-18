@@ -3,7 +3,8 @@ import { DEFAULT_QUERY } from '@/routes/data-explorer/explore-query.utils';
 import { CATALOGUE } from '@/testing/explore';
 import { fetchCatalogue, listSessions, runExplore, listSessionCars } from './explore.service';
 
-const fetcher = (body: unknown) => vi.fn().mockResolvedValue(body) as unknown as <T>(path: string) => Promise<T>;
+const fetcher = (body: unknown) =>
+  vi.fn().mockResolvedValue(body) as unknown as <T>(path: string) => Promise<T>;
 
 describe('fetchCatalogue', () => {
   it('reads the catalogue', async () => {
@@ -21,17 +22,31 @@ describe('listSessions', () => {
   it("reads the caller's sessions", async () => {
     const f = fetcher({
       live: null,
-      sessions: [{ sessionKey: '902:0', trackName: 'Spa', sessionType: 'Race', startedAt: '2026-12-17T20:00:00Z', endedAt: null }],
+      sessions: [
+        {
+          sessionKey: '902:0',
+          trackName: 'Spa',
+          sessionType: 'Race',
+          startedAt: '2026-12-17T20:00:00Z',
+          endedAt: null,
+        },
+      ],
     });
-    expect(await listSessions(f)).toEqual([{ sessionKey: '902:0', trackName: 'Spa', startedAt: '2026-12-17T20:00:00Z' }]);
+    expect(await listSessions(f)).toEqual([
+      { sessionKey: '902:0', trackName: 'Spa', startedAt: '2026-12-17T20:00:00Z' },
+    ]);
     expect(f).toHaveBeenCalledWith('/api/v1/metrics/sessions?limit=30');
   });
 
   it('skips a malformed session and reads a missing track as null', async () => {
     const sessions = await listSessions(
-      fetcher({ sessions: [{ sessionKey: 7 }, { sessionKey: 'k', startedAt: '2026-12-17T20:00:00Z' }] }),
+      fetcher({
+        sessions: [{ sessionKey: 7 }, { sessionKey: 'k', startedAt: '2026-12-17T20:00:00Z' }],
+      }),
     );
-    expect(sessions).toEqual([{ sessionKey: 'k', trackName: null, startedAt: '2026-12-17T20:00:00Z' }]);
+    expect(sessions).toEqual([
+      { sessionKey: 'k', trackName: null, startedAt: '2026-12-17T20:00:00Z' },
+    ]);
   });
 
   it('gives no sessions for a malformed answer', async () => {
@@ -45,14 +60,16 @@ describe('listSessionCars', () => {
       cars: [{ carIdx: 3, carNumber: '23', teamName: 'Apex', carClassId: 1, carClassName: 'GT3' }],
       drivers: [],
     });
-    expect(await listSessionCars('902:0', f)).toEqual([{ carIdx: 3, carNumber: '23', teamName: 'Apex', carClassName: 'GT3' }]);
+    expect(await listSessionCars('902:0', f)).toEqual([
+      { carIdx: 3, carNumber: '23', teamName: 'Apex', carClassName: 'GT3' },
+    ]);
     expect(f).toHaveBeenCalledWith('/api/v1/metrics/sessions/902%3A0/targets');
   });
 
   it('skips a car without an index and reads missing names as null', async () => {
-    expect(await listSessionCars('k', fetcher({ cars: [{ carNumber: '1' }, { carIdx: 4 }] }))).toEqual([
-      { carIdx: 4, carNumber: null, teamName: null, carClassName: null },
-    ]);
+    expect(
+      await listSessionCars('k', fetcher({ cars: [{ carNumber: '1' }, { carIdx: 4 }] })),
+    ).toEqual([{ carIdx: 4, carNumber: null, teamName: null, carClassName: null }]);
   });
 
   it('reads a malformed answer as no cars', async () => {

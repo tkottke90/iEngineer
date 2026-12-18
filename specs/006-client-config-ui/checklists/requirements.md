@@ -34,6 +34,7 @@
 All items pass. Clarification session completed 2026-07-07 (5/5 questions answered).
 
 Decisions recorded:
+
 - LLM API key field added to connection config (masked input, optional for local endpoints)
 - Voice profile upload accepts MP3 only
 - Debug panel shows a fixed variable set (fuel, lap, position, lap time delta)

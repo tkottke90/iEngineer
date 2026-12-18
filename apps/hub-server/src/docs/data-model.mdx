@@ -10,10 +10,10 @@ Published to `iracing:events:connection` on iRacing state changes and as a snaps
 { "status": "Connected", "ts": 1719619200000 }
 ```
 
-| Field | Type | Notes |
-|-------|------|-------|
+| Field    | Type                            | Notes                            |
+| -------- | ------------------------------- | -------------------------------- |
 | `status` | `"Connected" \| "Disconnected"` | Current iRacing connection state |
-| `ts` | number | Unix epoch milliseconds |
+| `ts`     | number                          | Unix epoch milliseconds          |
 
 ---
 
@@ -54,19 +54,19 @@ Wire format: flattened Redis Streams key-value pairs with one key per SDK field 
 
 **Field categories (60 Hz):**
 
-| Category | Fields |
-|----------|--------|
+| Category         | Fields                                                            |
+| ---------------- | ----------------------------------------------------------------- |
 | Vehicle dynamics | `Speed`, `RPM`, `Gear`, `Throttle`, `Brake`, `SteeringWheelAngle` |
-| Acceleration | `LatAccel`, `LongAccel`, `VertAccel` |
-| Velocity | `VelocityX`, `VelocityY`, `VelocityZ` |
-| Orientation | `Yaw`, `Pitch`, `Roll`, `YawRate`, `PitchRate`, `RollRate` |
-| Position | `LapDistPct`, `LapDist` |
-| Session state | `SessionTime`, `SessionTick`, `PlayerCarIdx`, `SessionFlags` |
-| On-track state | `IsOnTrack`, `IsInGarage`, `OnPitRoad` |
-| Camera | `CamCarIdx`, `CamGroupNumber`, `CamCameraNumber` |
-| All-car position | `CarIdxLapDistPct`, `CarIdxTrackSurface` |
-| All-car dynamics | `CarIdxGear`, `CarIdxRPM`, `CarIdxSteer` |
-| Weather | `AirTemp`, `TrackTemp`, `TrackWetness`, `WeatherDeclaredWet` |
+| Acceleration     | `LatAccel`, `LongAccel`, `VertAccel`                              |
+| Velocity         | `VelocityX`, `VelocityY`, `VelocityZ`                             |
+| Orientation      | `Yaw`, `Pitch`, `Roll`, `YawRate`, `PitchRate`, `RollRate`        |
+| Position         | `LapDistPct`, `LapDist`                                           |
+| Session state    | `SessionTime`, `SessionTick`, `PlayerCarIdx`, `SessionFlags`      |
+| On-track state   | `IsOnTrack`, `IsInGarage`, `OnPitRoad`                            |
+| Camera           | `CamCarIdx`, `CamGroupNumber`, `CamCameraNumber`                  |
+| All-car position | `CarIdxLapDistPct`, `CarIdxTrackSurface`                          |
+| All-car dynamics | `CarIdxGear`, `CarIdxRPM`, `CarIdxSteer`                          |
+| Weather          | `AirTemp`, `TrackTemp`, `TrackWetness`, `WeatherDeclaredWet`      |
 
 Array fields are serialized as JSON arrays: `"[0.12, 0.45, ...]"`.
 
@@ -78,26 +78,26 @@ Published to `iracing:telemetry:session` at ≥ 15 Hz (every 4th live tick).
 
 **Field categories (15 Hz):**
 
-| Category | Fields |
-|----------|--------|
-| Fuel | `FuelLevel`, `FuelLevelPct`, `FuelUsePerHour` |
-| Coolant / oil | `WaterTemp`, `OilTemp`, `OilPress` |
-| Tire temps LF | `LFtempCL`, `LFtempCM`, `LFtempCR` |
-| Tire temps RF | `RFtempCL`, `RFtempCM`, `RFtempCR` |
-| Tire temps LR | `LRtempCL`, `LRtempCM`, `LRtempCR` |
-| Tire temps RR | `RRtempCL`, `RRtempCM`, `RRtempCR` |
-| Tire wear LF | `LFwearL`, `LFwearM`, `LFwearR` |
-| Tire wear RF | `RFwearL`, `RFwearM`, `RFwearR` |
-| Tire wear LR | `LRwearL`, `LRwearM`, `LRwearR` |
-| Tire wear RR | `RRwearL`, `RRwearM`, `RRwearR` |
-| Lap timing | `LapCurrentLapTime`, `LapLastLapTime`, `LapBestLapTime`, `LapDeltaToBestLap`, `LapDeltaToOptimalLap` |
-| Session remaining | `SessionTimeRemain`, `SessionLapsRemain` |
-| Hero position | `PlayerCarClassPosition`, `PlayerCarPosition`, `IncidentCount` |
-| All-car positions | `CarIdxPosition`, `CarIdxClassPosition` |
-| All-car laps | `CarIdxLap`, `CarIdxLapCompleted` |
-| All-car timing | `CarIdxLastLapTime`, `CarIdxBestLapTime`, `CarIdxEstTime`, `CarIdxF2Time` |
-| All-car status | `CarIdxOnPitRoad`, `CarIdxTireCompound`, `CarIdxFastRepairsUsed` |
-| Pit service | `PitSvFlags`, `PitOptRepairLeft`, `PitRepairLeft` |
+| Category          | Fields                                                                                               |
+| ----------------- | ---------------------------------------------------------------------------------------------------- |
+| Fuel              | `FuelLevel`, `FuelLevelPct`, `FuelUsePerHour`                                                        |
+| Coolant / oil     | `WaterTemp`, `OilTemp`, `OilPress`                                                                   |
+| Tire temps LF     | `LFtempCL`, `LFtempCM`, `LFtempCR`                                                                   |
+| Tire temps RF     | `RFtempCL`, `RFtempCM`, `RFtempCR`                                                                   |
+| Tire temps LR     | `LRtempCL`, `LRtempCM`, `LRtempCR`                                                                   |
+| Tire temps RR     | `RRtempCL`, `RRtempCM`, `RRtempCR`                                                                   |
+| Tire wear LF      | `LFwearL`, `LFwearM`, `LFwearR`                                                                      |
+| Tire wear RF      | `RFwearL`, `RFwearM`, `RFwearR`                                                                      |
+| Tire wear LR      | `LRwearL`, `LRwearM`, `LRwearR`                                                                      |
+| Tire wear RR      | `RRwearL`, `RRwearM`, `RRwearR`                                                                      |
+| Lap timing        | `LapCurrentLapTime`, `LapLastLapTime`, `LapBestLapTime`, `LapDeltaToBestLap`, `LapDeltaToOptimalLap` |
+| Session remaining | `SessionTimeRemain`, `SessionLapsRemain`                                                             |
+| Hero position     | `PlayerCarClassPosition`, `PlayerCarPosition`, `IncidentCount`                                       |
+| All-car positions | `CarIdxPosition`, `CarIdxClassPosition`                                                              |
+| All-car laps      | `CarIdxLap`, `CarIdxLapCompleted`                                                                    |
+| All-car timing    | `CarIdxLastLapTime`, `CarIdxBestLapTime`, `CarIdxEstTime`, `CarIdxF2Time`                            |
+| All-car status    | `CarIdxOnPitRoad`, `CarIdxTireCompound`, `CarIdxFastRepairsUsed`                                     |
+| Pit service       | `PitSvFlags`, `PitOptRepairLeft`, `PitRepairLeft`                                                    |
 
 ---
 

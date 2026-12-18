@@ -21,7 +21,13 @@ const call = (
   url: string,
   init: { query?: Record<string, string>; body?: unknown } = {},
 ): Promise<RouterResult> =>
-  callRouter(router, { metrics, ...accessApp(carsFor), sessionMembership: { liveViewOf } }, method, url, init);
+  callRouter(
+    router,
+    { metrics, ...accessApp(carsFor), sessionMembership: { liveViewOf } },
+    method,
+    url,
+    init,
+  );
 
 const pass = asUser(JANE);
 
@@ -42,7 +48,9 @@ describe('createMetricsRouter', () => {
       sessions: stub().resolves([]),
       targets: stub().resolves({ cars: [], drivers: [] }),
       evaluate: stub().resolves({ value: 91.5, samples: 3, partial: false, status: 'ok' }),
-      drivingTime: stub().resolves([{ driverId: 'a', driverName: 'A', seconds: 600, stints: 1, laps: 5 }]),
+      drivingTime: stub().resolves([
+        { driverId: 'a', driverName: 'A', seconds: 600, stints: 1, laps: 5 },
+      ]),
     };
     router = createMetricsRouter({ requireUser: pass }) as unknown as RequestHandler;
   });
@@ -53,7 +61,8 @@ describe('createMetricsRouter', () => {
 
   describe('auth', () => {
     it(`should answer 401 and leave the service alone when requireUser refuses ${TestTypes.ORCHESTRATION}`, async () => {
-      const refuse: RequestHandler = (_req, res) => void res.status(401).json({ message: 'Sign in required' });
+      const refuse: RequestHandler = (_req, res) =>
+        void res.status(401).json({ message: 'Sign in required' });
       const guarded = createMetricsRouter({ requireUser: refuse }) as unknown as RequestHandler;
 
       const result = await call(guarded, metrics, 'GET', '/');
@@ -65,7 +74,10 @@ describe('createMetricsRouter', () => {
 
   describe('GET /', () => {
     it(`should list the built-ins and the caller's metrics ${TestTypes.ORCHESTRATION}`, async () => {
-      expect(await call(router, metrics, 'GET', '/')).to.deep.equal({ status: 200, body: { metrics: [ROW] } });
+      expect(await call(router, metrics, 'GET', '/')).to.deep.equal({
+        status: 200,
+        body: { metrics: [ROW] },
+      });
       assert.calledOnceWithExactly(metrics.list, 7);
     });
   });
@@ -88,7 +100,9 @@ describe('createMetricsRouter', () => {
     });
 
     it(`should list every session for an admin ${TestTypes.ORCHESTRATION}`, async () => {
-      const admin = createMetricsRouter({ requireUser: asUser(ADMIN) }) as unknown as RequestHandler;
+      const admin = createMetricsRouter({
+        requireUser: asUser(ADMIN),
+      }) as unknown as RequestHandler;
 
       await call(admin, metrics, 'GET', '/sessions');
 
@@ -128,7 +142,9 @@ describe('createMetricsRouter', () => {
     });
 
     it(`should give no car of the caller's to an admin with none there ${TestTypes.ORCHESTRATION}`, async () => {
-      const admin = createMetricsRouter({ requireUser: asUser(ADMIN) }) as unknown as RequestHandler;
+      const admin = createMetricsRouter({
+        requireUser: asUser(ADMIN),
+      }) as unknown as RequestHandler;
       carsFor.resolves(null);
       liveViewOf.resolves(null);
 
@@ -143,7 +159,10 @@ describe('createMetricsRouter', () => {
 
       const result = await call(router, metrics, 'GET', '/sessions/77%3A0/targets');
 
-      expect(result).to.deep.equal({ status: 404, body: { message: 'Session not found', details: {} } });
+      expect(result).to.deep.equal({
+        status: 404,
+        body: { message: 'Session not found', details: {} },
+      });
       assert.notCalled(metrics.targets);
     });
   });
@@ -175,7 +194,12 @@ describe('createMetricsRouter', () => {
 
     for (const carIdx of ['-1', 'x', '1.5']) {
       it(`should answer 400 for car ${carIdx} ${TestTypes.ORCHESTRATION}`, async () => {
-        const result = await call(router, metrics, 'GET', `/sessions/77%3A0/cars/${carIdx}/drivers`);
+        const result = await call(
+          router,
+          metrics,
+          'GET',
+          `/sessions/77%3A0/cars/${carIdx}/drivers`,
+        );
 
         expect(result.status).to.equal(400);
         expect(result.body).to.have.property('message', 'car must be an integer');
@@ -184,7 +208,8 @@ describe('createMetricsRouter', () => {
     }
 
     it(`should answer 401 and leave the service alone when requireUser refuses ${TestTypes.ORCHESTRATION}`, async () => {
-      const refuse: RequestHandler = (_req, res) => void res.status(401).json({ message: 'Sign in required' });
+      const refuse: RequestHandler = (_req, res) =>
+        void res.status(401).json({ message: 'Sign in required' });
       const guarded = createMetricsRouter({ requireUser: refuse }) as unknown as RequestHandler;
 
       const result = await call(guarded, metrics, 'GET', '/sessions/77%3A0/cars/5/drivers');
@@ -210,13 +235,23 @@ describe('createMetricsRouter', () => {
     });
 
     it(`should pass the session and the car and driver target ${TestTypes.ORCHESTRATION}`, async () => {
-      await call(router, metrics, 'GET', '/5/evaluate', { query: { session: '42:1', car: '3', driver: '841653' } });
+      await call(router, metrics, 'GET', '/5/evaluate', {
+        query: { session: '42:1', car: '3', driver: '841653' },
+      });
 
-      assert.calledOnceWithExactly(metrics.evaluate, ROW, '42:1', { carIdx: 3, driverId: '841653' }, [3]);
+      assert.calledOnceWithExactly(
+        metrics.evaluate,
+        ROW,
+        '42:1',
+        { carIdx: 3, driverId: '841653' },
+        [3],
+      );
     });
 
     it(`should evaluate over every car for an admin ${TestTypes.ORCHESTRATION}`, async () => {
-      const admin = createMetricsRouter({ requireUser: asUser(ADMIN) }) as unknown as RequestHandler;
+      const admin = createMetricsRouter({
+        requireUser: asUser(ADMIN),
+      }) as unknown as RequestHandler;
 
       await call(admin, metrics, 'GET', '/5/evaluate', { query: { session: '42:1' } });
 
@@ -226,7 +261,9 @@ describe('createMetricsRouter', () => {
     it(`should answer 404 for a session the caller is not bound to ${TestTypes.ORCHESTRATION}`, async () => {
       carsFor.resolves(null);
 
-      const result = await call(router, metrics, 'GET', '/5/evaluate', { query: { session: '42:1' } });
+      const result = await call(router, metrics, 'GET', '/5/evaluate', {
+        query: { session: '42:1' },
+      });
 
       expect(result.status).to.equal(404);
       assert.notCalled(metrics.evaluate);
@@ -262,7 +299,9 @@ describe('createMetricsRouter', () => {
     });
 
     it(`should evaluate for the caller's bound car with target=mine ${TestTypes.ORCHESTRATION}`, async () => {
-      await call(router, metrics, 'GET', '/5/evaluate', { query: { session: '42:1', target: 'mine' } });
+      await call(router, metrics, 'GET', '/5/evaluate', {
+        query: { session: '42:1', target: 'mine' },
+      });
 
       assert.calledOnceWithExactly(metrics.evaluate, ROW, '42:1', { carIdx: 3 }, [3]);
     });
@@ -271,17 +310,23 @@ describe('createMetricsRouter', () => {
       carsFor.resolves(null);
       liveViewOf.resolves({ sessionKey: '77:0', carIdx: 5 });
 
-      await call(router, metrics, 'GET', '/5/evaluate', { query: { session: '77:0', target: 'mine' } });
+      await call(router, metrics, 'GET', '/5/evaluate', {
+        query: { session: '77:0', target: 'mine' },
+      });
 
       assert.calledOnceWithMatch(metrics.evaluate, ROW, '77:0', { carIdx: 5 });
     });
 
     it(`should answer no data with target=mine when the caller has no car there ${TestTypes.ORCHESTRATION}`, async () => {
-      const admin = createMetricsRouter({ requireUser: asUser(ADMIN) }) as unknown as RequestHandler;
+      const admin = createMetricsRouter({
+        requireUser: asUser(ADMIN),
+      }) as unknown as RequestHandler;
       carsFor.resolves(null);
       liveViewOf.resolves(null);
 
-      const result = await call(admin, metrics, 'GET', '/5/evaluate', { query: { session: '42:1', target: 'mine' } });
+      const result = await call(admin, metrics, 'GET', '/5/evaluate', {
+        query: { session: '42:1', target: 'mine' },
+      });
 
       expect(result.body).to.deep.equal({
         metricId: 5,
@@ -341,7 +386,9 @@ describe('createMetricsRouter', () => {
 
   describe('PUT /:id', () => {
     it(`should update the metric by id ${TestTypes.ORCHESTRATION}`, async () => {
-      const result = await call(router, metrics, 'PUT', '/5', { body: { name: 'Renamed', definition: {} } });
+      const result = await call(router, metrics, 'PUT', '/5', {
+        body: { name: 'Renamed', definition: {} },
+      });
 
       expect(result.status).to.equal(200);
       assert.calledOnceWithMatch(metrics.update, 7, 5, { name: 'Renamed' });
@@ -381,14 +428,19 @@ describe('createMetricsRouter', () => {
 
       expect(result).to.deep.equal({
         status: 403,
-        body: { message: 'built-in metrics cannot be deleted', details: { code: 'builtin', errors: {} } },
+        body: {
+          message: 'built-in metrics cannot be deleted',
+          details: { code: 'builtin', errors: {} },
+        },
       });
     });
 
     it(`should answer the limit as 409 ${TestTypes.ORCHESTRATION}`, async () => {
       metrics.create.rejects(new MetricError('limit', 'you have 25 metrics'));
 
-      const result = await call(router, metrics, 'POST', '/', { body: { name: 'X', definition: {} } });
+      const result = await call(router, metrics, 'POST', '/', {
+        body: { name: 'X', definition: {} },
+      });
 
       expect(result).to.deep.equal({
         status: 409,
@@ -403,7 +455,10 @@ describe('createMetricsRouter', () => {
 
       expect(result).to.deep.equal({
         status: 503,
-        body: { message: 'the database is not reachable', details: { code: 'unavailable', errors: {} } },
+        body: {
+          message: 'the database is not reachable',
+          details: { code: 'unavailable', errors: {} },
+        },
       });
     });
   });

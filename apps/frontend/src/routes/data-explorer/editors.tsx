@@ -56,7 +56,11 @@ const CHECK = 'flex items-center gap-2 text-sm text-text';
 
 /** A one-line explanation under a control (Docs/Specs/data-reference.md §3). */
 function Hint({ class: className, children }: { class?: string; children: ComponentChildren }) {
-  return <p class={cn('m-0 text-xs font-normal tracking-normal text-text-muted normal-case', className)}>{children}</p>;
+  return (
+    <p class={cn('m-0 text-xs font-normal tracking-normal text-text-muted normal-case', className)}>
+      {children}
+    </p>
+  );
 }
 
 /** A link to an entry on the Reference page: "More ↗", or an ⓘ named for what it explains. */
@@ -85,7 +89,9 @@ export function SourceEditor({ query, catalogue, onChange }: EditorProps) {
         <select
           class={INPUT}
           value={query.source}
-          onChange={(e) => onChange(prune({ ...query, source: e.currentTarget.value as ExploreSource }, catalogue))}
+          onChange={(e) =>
+            onChange(prune({ ...query, source: e.currentTarget.value as ExploreSource }, catalogue))
+          }
         >
           {catalogue.sources.map((s) => (
             <option key={s.name} value={s.name}>
@@ -110,7 +116,9 @@ export function SourceEditor({ query, catalogue, onChange }: EditorProps) {
         </select>
         {field && (
           <Hint>
-            {[field.unit, field.description, field.carData ? 'car data' : ''].filter(Boolean).join(' · ')}{' '}
+            {[field.unit, field.description, field.carData ? 'car data' : '']
+              .filter(Boolean)
+              .join(' · ')}{' '}
             <RefLink anchor={fieldAnchor(query.source, query.field)} />
           </Hint>
         )}
@@ -161,7 +169,8 @@ const TRI = [
 ] as const;
 
 /** A number from an input, or null when it is empty or not a number. */
-const numberOrNull = (raw: string): number | null => (raw.trim() === '' || Number.isNaN(Number(raw)) ? null : Number(raw));
+const numberOrNull = (raw: string): number | null =>
+  raw.trim() === '' || Number.isNaN(Number(raw)) ? null : Number(raw);
 
 export function FilterEditor({ query, catalogue, onChange, cars = null }: EditorProps) {
   const source = sourceOf(catalogue, query.source);
@@ -183,7 +192,8 @@ export function FilterEditor({ query, catalogue, onChange, cars = null }: Editor
               key={key}
               label={
                 <span>
-                  {filterName(key)} <RefLink anchor={conceptAnchor('valid-laps')} label="Valid laps" />
+                  {filterName(key)}{' '}
+                  <RefLink anchor={conceptAnchor('valid-laps')} label="Valid laps" />
                 </span>
               }
             >
@@ -205,7 +215,10 @@ export function FilterEditor({ query, catalogue, onChange, cars = null }: Editor
             </Field>
           );
         }
-        if (key === 'cars') return <CarsPicker key={key} query={query} cars={cars} onPick={(next) => set('cars', next)} />;
+        if (key === 'cars')
+          return (
+            <CarsPicker key={key} query={query} cars={cars} onPick={(next) => set('cars', next)} />
+          );
         if (key === 'driverId') {
           return (
             <Field key={key} label="driver id">
@@ -246,7 +259,8 @@ export function FilterEditor({ query, catalogue, onChange, cars = null }: Editor
       </Field>
       {win.kind === 'lastStint' && (
         <Hint class="col-span-2">
-          The car's newest stint, open or not, from where it opened. <RefLink anchor={conceptAnchor('stints')} label="Stints" />
+          The car's newest stint, open or not, from where it opened.{' '}
+          <RefLink anchor={conceptAnchor('stints')} label="Stints" />
         </Hint>
       )}
       {win.kind === 'lastN' && (
@@ -257,7 +271,8 @@ export function FilterEditor({ query, catalogue, onChange, cars = null }: Editor
             value={String(win.n)}
             onChange={(e) => {
               const n = numberOrNull(e.currentTarget.value);
-              if (n !== null && n >= 1) onChange({ ...query, window: { kind: 'lastN', n: Math.trunc(n) } });
+              if (n !== null && n >= 1)
+                onChange({ ...query, window: { kind: 'lastN', n: Math.trunc(n) } });
             }}
           />
         </Field>
@@ -289,7 +304,12 @@ function CarsPicker({
     const on = picked.includes(pick);
     return (
       <label key={String(pick)} class={CHECK}>
-        <input type="checkbox" checked={on} disabled={!on && full} onChange={(e) => toggle(pick, e.currentTarget.checked)} />
+        <input
+          type="checkbox"
+          checked={on}
+          disabled={!on && full}
+          onChange={(e) => toggle(pick, e.currentTarget.checked)}
+        />
         {label}
       </label>
     );
@@ -305,7 +325,12 @@ function CarsPicker({
       ) : (
         <div class="flex max-h-40 flex-col gap-1.5 overflow-y-auto">
           {(cars ?? []).map((c) =>
-            box(c.carIdx, [c.carNumber ? `#${c.carNumber}` : `Car ${c.carIdx}`, c.teamName, c.carClassName].filter(Boolean).join(' · ')),
+            box(
+              c.carIdx,
+              [c.carNumber ? `#${c.carNumber}` : `Car ${c.carIdx}`, c.teamName, c.carClassName]
+                .filter(Boolean)
+                .join(' · '),
+            ),
           )}
         </div>
       )}
@@ -328,7 +353,8 @@ export function LayersEditor({ query, catalogue, onChange }: EditorProps) {
   const setReference = (v: string) => {
     const q = { ...query };
     const aggregation = field?.aggregations.find((a) => a === v);
-    if (aggregation) q.reference = aggregation === 'percentile' ? { aggregation, p: 0.9 } : { aggregation };
+    if (aggregation)
+      q.reference = aggregation === 'percentile' ? { aggregation, p: 0.9 } : { aggregation };
     else delete q.reference;
     onChange(prune(q, catalogue));
   };
@@ -348,11 +374,17 @@ export function LayersEditor({ query, catalogue, onChange }: EditorProps) {
           </label>
         ))}
         {!markersOk && (
-          <p class="m-0 text-xs text-text-muted">Markers need a car's lines along the lap or lap distance.</p>
+          <p class="m-0 text-xs text-text-muted">
+            Markers need a car's lines along the lap or lap distance.
+          </p>
         )}
       </fieldset>
       <Field label="Reference line">
-        <select class={INPUT} value={query.reference?.aggregation ?? ''} onChange={(e) => setReference(e.currentTarget.value)}>
+        <select
+          class={INPUT}
+          value={query.reference?.aggregation ?? ''}
+          onChange={(e) => setReference(e.currentTarget.value)}
+        >
           <option value="">none</option>
           {(field?.aggregations ?? [])
             .filter((a) => a !== 'first' && a !== 'last')
@@ -385,7 +417,8 @@ export function GroupEditor({ query, catalogue, onChange }: EditorProps) {
     <fieldset class="flex flex-col gap-2">
       <legend class="mb-1 text-xs font-semibold tracking-widest text-text-muted uppercase">
         Up to {catalogue.limits.maxGroups}
-        {comparing ? ', the session included' : ''} <RefLink anchor="building-groups" label="Groups" />
+        {comparing ? ', the session included' : ''}{' '}
+        <RefLink anchor="building-groups" label="Groups" />
       </legend>
       {source?.dimensions.map((d) => {
         // Comparing sessions makes the session a group of its own: it is shown, and cannot be taken out.
@@ -411,8 +444,14 @@ export function AggregateEditor({ query, catalogue, onChange }: EditorProps) {
   const field = sourceOf(catalogue, query.source)?.fields.find((f) => f.name === query.field);
   const grouped = groupsOf(query).length > 0;
   const maxK = query.axis ? catalogue.limits.maxLines : catalogue.limits.maxRows;
-  const options = [query.topK && 'topK', query.rolling && 'rolling', query.cumulative && 'cumulative'];
-  const optionHints = options.map((o) => docOf(QUERY_OPTION_DOCS, o || undefined)?.description).filter(Boolean);
+  const options = [
+    query.topK && 'topK',
+    query.rolling && 'rolling',
+    query.cumulative && 'cumulative',
+  ];
+  const optionHints = options
+    .map((o) => docOf(QUERY_OPTION_DOCS, o || undefined)?.description)
+    .filter(Boolean);
   return (
     <div class="grid grid-cols-2 gap-3">
       <Field label="Aggregation">
@@ -420,7 +459,12 @@ export function AggregateEditor({ query, catalogue, onChange }: EditorProps) {
           class={INPUT}
           value={query.aggregation}
           onChange={(e) =>
-            onChange(prune({ ...query, aggregation: e.currentTarget.value as ExploreQuery['aggregation'] }, catalogue))
+            onChange(
+              prune(
+                { ...query, aggregation: e.currentTarget.value as ExploreQuery['aggregation'] },
+                catalogue,
+              ),
+            )
           }
         >
           {field?.aggregations.map((a) => (
@@ -455,7 +499,8 @@ export function AggregateEditor({ query, catalogue, onChange }: EditorProps) {
               onChange={(e) => {
                 const order = e.currentTarget.value;
                 const next = { ...query };
-                if (order === 'asc' || order === 'desc') next.topK = { k: query.topK?.k ?? 10, order };
+                if (order === 'asc' || order === 'desc')
+                  next.topK = { k: query.topK?.k ?? 10, order };
                 else delete next.topK;
                 onChange(next);
               }}

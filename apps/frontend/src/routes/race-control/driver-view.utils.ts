@@ -28,12 +28,16 @@ function referenceLapTime(trail: CarState): number | null {
 export function gapBetween(lead: CarState, trail: CarState): number | 'lapped' {
   const gap = Math.abs(trail.gapToLeader - lead.gapToLeader);
   const lapTime = referenceLapTime(trail);
-  if (trail.gapToLeader < 0 || (lapTime !== null && gap > LAPPED_FRACTION * lapTime)) return 'lapped';
+  if (trail.gapToLeader < 0 || (lapTime !== null && gap > LAPPED_FRACTION * lapTime))
+    return 'lapped';
   return gap;
 }
 
 /** The cars directly ahead of and behind the player's car in its class. */
-export function classNeighbours(race: RaceState): { ahead: Neighbour | null; behind: Neighbour | null } {
+export function classNeighbours(race: RaceState): {
+  ahead: Neighbour | null;
+  behind: Neighbour | null;
+} {
   const hero = race.hero;
   if (!hero || hero.classPosition <= 0) return { ahead: null, behind: null };
 
@@ -74,11 +78,16 @@ export interface PitIn {
 
 /** Whole laps until the fuel runs out, FINISH when no stop is needed. */
 export function pitIn(strategy: StrategySnapshot | null): PitIn {
-  if (strategy?.pit.recommendation.canFinishWithoutStop) return { value: 'FINISH', unit: 'no stop needed', tone: 'good' };
+  if (strategy?.pit.recommendation.canFinishWithoutStop)
+    return { value: 'FINISH', unit: 'no stop needed', tone: 'good' };
   const laps = strategy?.fuel.lapsOfFuel ?? null;
   if (laps === null) return { value: UNKNOWN, unit: 'laps', tone: null };
   const whole = Math.max(0, Math.floor(laps));
-  return { value: String(whole), unit: whole === 1 ? 'lap' : 'laps', tone: whole <= LOW_FUEL_LAPS ? 'bad' : null };
+  return {
+    value: String(whole),
+    unit: whole === 1 ? 'lap' : 'laps',
+    tone: whole <= LOW_FUEL_LAPS ? 'bad' : null,
+  };
 }
 
 /** The message where a car without telemetry would show fuel or inputs (Docs/Specs/live-views.md §4). */

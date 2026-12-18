@@ -28,12 +28,12 @@ Signals cut render and diff work, and the short-lived objects each render alloca
 
 Each keeps its methods; its listener set becomes signals and `subscribe()` is removed.
 
-| Model | Signals | Writers |
-| --- | --- | --- |
-| `LiveState<T>` | `snapshot: ReadonlySignal<LiveSnapshot<T>>` | `update`, `fail`, `reset` |
-| `EventLog` | `snapshot: ReadonlySignal<EventLogSnapshot>` | `load`, `add` |
+| Model             | Signals                                                                      | Writers                                                  |
+| ----------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `LiveState<T>`    | `snapshot: ReadonlySignal<LiveSnapshot<T>>`                                  | `update`, `fail`, `reset`                                |
+| `EventLog`        | `snapshot: ReadonlySignal<EventLogSnapshot>`                                 | `load`, `add`                                            |
 | `RaceControlView` | `view: ReadonlySignal<RaceControlViewName>`, `auto: ReadonlySignal<boolean>` | `observe`, `choose`, `setAuto` (the Auto rule unchanged) |
-| `SocketClient` | `statusSignal: ReadonlySignal<SocketStatus>` | `#setStatus` |
+| `SocketClient`    | `statusSignal: ReadonlySignal<SocketStatus>`                                 | `#setStatus`                                             |
 
 - `RaceControlView` writes `view` and `auto` together in `batch()` when turning Auto on switches the view, so readers see one change.
 - `SocketClient.onStatus` stays for the feeds' poll and watchdog logic (not rendering); `#setStatus` sets the signal and calls the listeners, one source of truth.
@@ -41,12 +41,12 @@ Each keeps its methods; its listener set becomes signals and `subscribe()` is re
 
 ### Services
 
-| Hook | Returns |
-| --- | --- |
-| `useRaceState()`, `useDashboard()` | the feed's `ReadonlySignal<LiveSnapshot<T>>`; the ref-counted acquire/release stays in the hook |
-| `useRaceEvents()` | `{ log: ReadonlySignal<EventLogSnapshot>, connected: ReadonlySignal<boolean> }`, `connected` computed from the socket's status signal |
-| `useCurrentUser()` | `ReadonlySignal<User \| null>`: one module-level signal filled by the user cache's first `get()`, shared by every caller |
-| `useCameraSwitch()` | `{ pending, result }` as signals, and `switchTo` |
+| Hook                               | Returns                                                                                                                               |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `useRaceState()`, `useDashboard()` | the feed's `ReadonlySignal<LiveSnapshot<T>>`; the ref-counted acquire/release stays in the hook                                       |
+| `useRaceEvents()`                  | `{ log: ReadonlySignal<EventLogSnapshot>, connected: ReadonlySignal<boolean> }`, `connected` computed from the socket's status signal |
+| `useCurrentUser()`                 | `ReadonlySignal<User \| null>`: one module-level signal filled by the user cache's first `get()`, shared by every caller              |
+| `useCameraSwitch()`                | `{ pending, result }` as signals, and `switchTo`                                                                                      |
 
 ### Effects
 
@@ -61,11 +61,11 @@ Each keeps its methods; its listener set becomes signals and `subscribe()` is re
 
 ### Reading a signal
 
-| Shape | How | Re-renders |
-| --- | --- | --- |
+| Shape                                                                | How                                                                                                                                                                                                     | Re-renders                           |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
 | A single value: readouts, the clock, flags, Now showing, status tags | `useComputed` derives a primitive (`formatPosition(race.value.data?.hero?.position ?? null)`); the signal itself goes into JSX: `<p>{position}</p>`, `data-tone={tone}`, `<theme-counter value={fuel}>` | never; the text or attribute updates |
-| A structural branch: hero or not, session or not, client available | read a computed boolean or enum with `.value` | when it flips |
-| A list | read the computed array with `.value` in the plate | that plate, on each push |
+| A structural branch: hero or not, session or not, client available   | read a computed boolean or enum with `.value`                                                                                                                                                           | when it flips                        |
+| A list                                                               | read the computed array with `.value` in the plate                                                                                                                                                      | that plate, on each push             |
 
 - Both `Readout` components (Driver, Home) take `value` and `tone` as `ReadonlySignal`s. This covers the four Driver readouts, Home's Position/Lap/Fuel, the Pit plan readouts and the session bar.
 - A component reads `.value` only where a re-render is wanted; elsewhere it passes the signal on.
@@ -126,11 +126,11 @@ One commit per step, each green:
 
 Component renders over 20 s against the stand-in API (race and dashboard each pushed at 5 Hz), counted on `options.diffed`:
 
-| View | Before | After |
-| --- | --- | --- |
-| Driver | 13,060 (653/s) | 396 (20/s): the Gaps list |
-| Spotter | 17,810 (891/s) | 2,801 (140/s): the lists |
-| Home | 6,600 (330/s) | 0 |
+| View    | Before         | After                     |
+| ------- | -------------- | ------------------------- |
+| Driver  | 13,060 (653/s) | 396 (20/s): the Gaps list |
+| Spotter | 17,810 (891/s) | 2,801 (140/s): the lists  |
+| Home    | 6,600 (330/s)  | 0                         |
 
 Before, the header with its five nav icons and status tags re-rendered with every push on every page.
 
@@ -138,15 +138,14 @@ Before, the header with its five nav icons and status tags re-rendered with ever
 
 Production builds (`vite build`, served by `vite preview`) of `replace-hono-preact` (`f8b4e03`) and this branch (`4c7d3aa`), in headless Chrome at 1440 px, against the stand-in API: 40 s per view, alternating before and after, read over CDP. CPU is main-thread time per second of wall time (`Performance.getMetrics`). Allocated is every byte allocated, including objects collected since (`HeapProfiler` sampling, 8 KB interval). Kept is the JS heap after a forced GC.
 
-| View | Tasks, before → after | Script, before → after | Allocated, before → after | Kept after GC, before → after |
-| --- | --- | --- | --- | --- |
-| Driver | 16.7 → 9.6 ms/s (−43%) | 10.3 → 4.0 ms/s (−61%) | 1,211 → 86 KB/s (−93%) | 2.02 → 2.06 MB |
-| Spotter | 30.8 → 23.9 ms/s (−22%) | 16.6 → 10.1 ms/s (−39%) | 2,185 → 565 KB/s (−74%) | 2.45 → 2.65 MB |
-| Home | 10.2 → 4.4 ms/s (−57%) | 7.8 → 2.3 ms/s (−71%) | 679 → 19 KB/s (−97%) | 1.78 → 1.71 MB |
+| View    | Tasks, before → after   | Script, before → after  | Allocated, before → after | Kept after GC, before → after |
+| ------- | ----------------------- | ----------------------- | ------------------------- | ----------------------------- |
+| Driver  | 16.7 → 9.6 ms/s (−43%)  | 10.3 → 4.0 ms/s (−61%)  | 1,211 → 86 KB/s (−93%)    | 2.02 → 2.06 MB                |
+| Spotter | 30.8 → 23.9 ms/s (−22%) | 16.6 → 10.1 ms/s (−39%) | 2,185 → 565 KB/s (−74%)   | 2.45 → 2.65 MB                |
+| Home    | 10.2 → 4.4 ms/s (−57%)  | 7.8 → 2.3 ms/s (−71%)   | 679 → 19 KB/s (−97%)      | 1.78 → 1.71 MB                |
 
 - The gain is headroom, not visible speed: before, the busiest view (Spotter) used about 3% of one core. It matters most on the racing PC, beside iRacing.
 - Signals cut garbage, not retained memory. The heap kept after GC is flat; Spotter is about 0.2 MB higher, from the computed signals each component holds. The bundle is 13.8 kB larger (4.3 kB gzipped).
 - Spotter gains least because its lists still re-render on every push (a non-goal). Stable list rows are where more would come from.
 - Allocation includes parsing each pushed message, which both builds do.
 - A repeat of Driver and Spotter under Chrome's 4× CPU throttling barely moved the numbers, so it did not stand in for a slower device. It agreed with the table, and a weak-device measurement on real hardware is still open.
-

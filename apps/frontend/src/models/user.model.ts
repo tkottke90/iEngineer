@@ -38,7 +38,11 @@ function isPending(v: unknown): boolean {
   if (v === null || v === undefined) return true;
   if (typeof v !== 'object') return false;
   const p = v as Record<string, unknown>;
-  return typeof p.id === 'string' && optionalString(p.name) && (p.reason === 'different' || p.reason === 'taken');
+  return (
+    typeof p.id === 'string' &&
+    optionalString(p.name) &&
+    (p.reason === 'different' || p.reason === 'taken')
+  );
 }
 
 function isUserResponse(value: unknown): value is UserResponse {
@@ -53,7 +57,8 @@ function isUserResponse(value: unknown): value is UserResponse {
     isPending(v.iracingPending) &&
     (v.id === undefined || typeof v.id === 'number') &&
     (v.signInName === undefined || typeof v.signInName === 'string') &&
-    (v.groups === undefined || (Array.isArray(v.groups) && v.groups.every((g) => typeof g === 'string')))
+    (v.groups === undefined ||
+      (Array.isArray(v.groups) && v.groups.every((g) => typeof g === 'string')))
   );
 }
 

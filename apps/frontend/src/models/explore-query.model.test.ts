@@ -12,7 +12,10 @@ const VALUE: ExploreResult = {
   value: 90,
   samples: 3,
   cut: {},
-  carDataLimited: false, unresolved: [], live: false, versions: {},
+  carDataLimited: false,
+  unresolved: [],
+  live: false,
+  versions: {},
   sessions: ['902:0'],
   ms: 12,
 };
@@ -27,7 +30,9 @@ const api = (over: Partial<Record<keyof ExploreApi, ReturnType<typeof vi.fn>>> =
 
 describe('exploreError', () => {
   it("gives the server's message", () => {
-    expect(exploreError(new ApiError(400, 'x', 'invalid', 'The query is not valid'))).toBe('The query is not valid');
+    expect(exploreError(new ApiError(400, 'x', 'invalid', 'The query is not valid'))).toBe(
+      'The query is not valid',
+    );
   });
 
   it('names a timeout without a message', () => {
@@ -48,14 +53,18 @@ describe('ExploreModel', () => {
   });
 
   it('says why loading failed', async () => {
-    const model = new ExploreModel(api({ catalogue: vi.fn().mockRejectedValue(new ApiError(503, 'x', null, 'Down')) }));
+    const model = new ExploreModel(
+      api({ catalogue: vi.fn().mockRejectedValue(new ApiError(503, 'x', null, 'Down')) }),
+    );
     await model.load();
     expect(model.loadError.value).toBe('Down');
   });
 
   it('is running until the answer comes, then ready with the result and the query it answers', async () => {
     let resolve!: (r: ExploreResult) => void;
-    const model = new ExploreModel(api({ run: vi.fn().mockReturnValue(new Promise((r) => (resolve = r))) }));
+    const model = new ExploreModel(
+      api({ run: vi.fn().mockReturnValue(new Promise((r) => (resolve = r))) }),
+    );
     const done = model.run(DEFAULT_QUERY);
     expect(model.status.value).toBe('running');
 
@@ -67,7 +76,10 @@ describe('ExploreModel', () => {
   });
 
   it('keeps the previous result and says what went wrong when a run fails', async () => {
-    const run = vi.fn().mockResolvedValueOnce(VALUE).mockRejectedValueOnce(new ApiError(400, 'x', 'invalid', 'Bad query'));
+    const run = vi
+      .fn()
+      .mockResolvedValueOnce(VALUE)
+      .mockRejectedValueOnce(new ApiError(400, 'x', 'invalid', 'Bad query'));
     const model = new ExploreModel(api({ run }));
     await model.run(DEFAULT_QUERY);
     await model.run(DEFAULT_QUERY);
@@ -108,11 +120,22 @@ describe('ExploreModel metrics', () => {
     description: null,
     builtin: false,
     owned: true,
-    definition: { source: 'laps', field: 'lap_time', aggregation: 'min', filter: {}, window: { kind: 'all' } },
+    definition: {
+      source: 'laps',
+      field: 'lap_time',
+      aggregation: 'min',
+      filter: {},
+      window: { kind: 'all' },
+    },
   };
   const metricsApi = (over: Partial<Record<keyof MetricsApi, ReturnType<typeof vi.fn>>> = {}) =>
     ({
-      list: vi.fn().mockResolvedValue([SAVED, { ...SAVED, id: 1, slug: 'best_lap', builtin: true, owned: false }]),
+      list: vi
+        .fn()
+        .mockResolvedValue([
+          SAVED,
+          { ...SAVED, id: 1, slug: 'best_lap', builtin: true, owned: false },
+        ]),
       get: vi.fn().mockResolvedValue(SAVED),
       create: vi.fn().mockResolvedValue(SAVED),
       update: vi.fn().mockResolvedValue(SAVED),
@@ -133,7 +156,11 @@ describe('ExploreModel metrics', () => {
   it('saves the draft query as a metric, and edits it from then on', async () => {
     const metrics = metricsApi();
     const model = new ExploreModel(api(), metrics);
-    model.query.value = { ...DEFAULT_QUERY, sessions: ['902:0'], filter: { validForPace: true, cars: [3] } };
+    model.query.value = {
+      ...DEFAULT_QUERY,
+      sessions: ['902:0'],
+      filter: { validForPace: true, cars: [3] },
+    };
 
     const outcome = await model.saveAs({ name: 'Best', slug: 'best', description: null });
 
@@ -142,7 +169,13 @@ describe('ExploreModel metrics', () => {
       name: 'Best',
       slug: 'best',
       description: null,
-      definition: { source: 'laps', field: 'lap_time', aggregation: 'avg', filter: { validForPace: true }, window: { kind: 'all' } },
+      definition: {
+        source: 'laps',
+        field: 'lap_time',
+        aggregation: 'avg',
+        filter: { validForPace: true },
+        window: { kind: 'all' },
+      },
     });
     expect(model.editing.value).toEqual(SAVED);
   });
@@ -162,9 +195,14 @@ describe('ExploreModel metrics', () => {
   it("gives the server's refusal in its words", async () => {
     const model = new ExploreModel(
       api(),
-      metricsApi({ create: vi.fn().mockRejectedValue(new ApiError(409, 'x', 'limit', 'you have 25 metrics')) }),
+      metricsApi({
+        create: vi.fn().mockRejectedValue(new ApiError(409, 'x', 'limit', 'you have 25 metrics')),
+      }),
     );
-    expect(await model.saveAs({ name: 'x', slug: 'x', description: null })).toEqual({ ok: false, message: 'you have 25 metrics' });
+    expect(await model.saveAs({ name: 'x', slug: 'x', description: null })).toEqual({
+      ok: false,
+      message: 'you have 25 metrics',
+    });
   });
 
   it("updates the edited metric's definition, keeping its name and slug", async () => {
@@ -193,15 +231,24 @@ describe('ExploreModel metrics', () => {
   });
 
   it('opens a metric for editing, and says when it no longer exists', async () => {
-    const model = new ExploreModel(api(), metricsApi({ get: vi.fn().mockRejectedValue(new ApiError(404, 'x')) }));
-    expect(await model.loadMetric(9)).toEqual({ ok: false, message: 'That metric no longer exists' });
+    const model = new ExploreModel(
+      api(),
+      metricsApi({ get: vi.fn().mockRejectedValue(new ApiError(404, 'x')) }),
+    );
+    expect(await model.loadMetric(9)).toEqual({
+      ok: false,
+      message: 'That metric no longer exists',
+    });
     expect(model.editing.value).toBeNull();
   });
 });
 
 describe('ExploreModel live results', () => {
   const LIVE: ExploreResult = { ...VALUE, live: true, versions: { '902:0': { laps: 3 } } };
-  const ready = async (run = vi.fn().mockResolvedValue(LIVE), cars = vi.fn().mockResolvedValue([])) => {
+  const ready = async (
+    run = vi.fn().mockResolvedValue(LIVE),
+    cars = vi.fn().mockResolvedValue([]),
+  ) => {
     const model = new ExploreModel(api({ run, cars }), {} as MetricsApi);
     await model.load();
     await model.run(DEFAULT_QUERY);
@@ -212,7 +259,9 @@ describe('ExploreModel live results', () => {
   it('fetches a live result again when a kind it reads moved on', async () => {
     const { model, run } = await ready();
 
-    expect(model.onSignal({ kind: 'changed', sessionKey: '902:0', versions: { laps: 4 } })).toBe(true);
+    expect(model.onSignal({ kind: 'changed', sessionKey: '902:0', versions: { laps: 4 } })).toBe(
+      true,
+    );
     await flush();
 
     expect(run).toHaveBeenCalledTimes(2);
@@ -222,20 +271,38 @@ describe('ExploreModel live results', () => {
   it('ignores a kind it does not read, another session, and a result that is not live', async () => {
     const { model, run } = await ready();
 
-    expect(model.onSignal({ kind: 'changed', sessionKey: '902:0', versions: { laps: 3, car_samples: 9 } })).toBe(false);
-    expect(model.onSignal({ kind: 'changed', sessionKey: '901:0', versions: { laps: 9 } })).toBe(false);
+    expect(
+      model.onSignal({
+        kind: 'changed',
+        sessionKey: '902:0',
+        versions: { laps: 3, car_samples: 9 },
+      }),
+    ).toBe(false);
+    expect(model.onSignal({ kind: 'changed', sessionKey: '901:0', versions: { laps: 9 } })).toBe(
+      false,
+    );
     model.result.value = VALUE;
-    expect(model.onSignal({ kind: 'changed', sessionKey: '902:0', versions: { laps: 9 } })).toBe(false);
+    expect(model.onSignal({ kind: 'changed', sessionKey: '902:0', versions: { laps: 9 } })).toBe(
+      false,
+    );
     expect(run).toHaveBeenCalledTimes(1);
   });
 
   it('fetches a result over samples at most every sampleRefetchMs', async () => {
-    const samples: ExploreResult = { ...VALUE, live: true, versions: { '902:0': { telemetry_samples: 1 } } };
+    const samples: ExploreResult = {
+      ...VALUE,
+      live: true,
+      versions: { '902:0': { telemetry_samples: 1 } },
+    };
     const run = vi.fn().mockResolvedValue(samples);
     const model = new ExploreModel(api({ run }), {} as MetricsApi);
     await model.load();
     await model.run({ ...DEFAULT_QUERY, source: 'telemetry_samples', field: 'speed', filter: {} });
-    const changed = (n: number) => ({ kind: 'changed' as const, sessionKey: '902:0', versions: { telemetry_samples: n } });
+    const changed = (n: number) => ({
+      kind: 'changed' as const,
+      sessionKey: '902:0',
+      versions: { telemetry_samples: n },
+    });
 
     expect(model.onSignal(changed(2), 1_000_000)).toBe(true);
     await flush();
@@ -293,7 +360,9 @@ describe('ExploreModel live results', () => {
   });
 
   it("loads a session's cars once", async () => {
-    const cars = vi.fn().mockResolvedValue([{ carIdx: 3, carNumber: '23', teamName: null, carClassName: null }]);
+    const cars = vi
+      .fn()
+      .mockResolvedValue([{ carIdx: 3, carNumber: '23', teamName: null, carClassName: null }]);
     const { model } = await ready(undefined, cars);
 
     await model.loadCars('902:0');

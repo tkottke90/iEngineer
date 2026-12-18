@@ -50,7 +50,8 @@ export function groupValue(
   sessionKey: string,
   labels: ExploreLabels,
 ): ExploreGroupValue {
-  if (raw === null || raw === undefined) return { dimension, id: null, label: dimension === 'class' ? 'No class' : '—' };
+  if (raw === null || raw === undefined)
+    return { dimension, id: null, label: dimension === 'class' ? 'No class' : '—' };
   const id = String(raw);
   switch (dimension) {
     case 'driver': {
@@ -75,9 +76,14 @@ export function groupValue(
     case 'stint':
       return { dimension, id, label: `Stint ${id}` };
     case 'session': {
-      const label = sessionLabel(labels.sessions.find((s) => s.sessionKey === id), id);
+      const label = sessionLabel(
+        labels.sessions.find((s) => s.sessionKey === id),
+        id,
+      );
       // Two races at one track on one day read the same: the sub-session id tells them apart.
-      const clash = labels.sessions.some((s) => s.sessionKey !== id && sessionLabel(s, s.sessionKey) === label);
+      const clash = labels.sessions.some(
+        (s) => s.sessionKey !== id && sessionLabel(s, s.sessionKey) === label,
+      );
       return { dimension, id, label: clash ? `${label} · ${id.split(':')[0]}` : label };
     }
   }
@@ -101,7 +107,8 @@ export function shapeResult(
   const carOf = (row: Row): Pick<ExploreSeries, 'carIdx' | 'pick'> => {
     const sessionKey = sessionIdx >= 0 ? String(row[`g${sessionIdx}`]) : sessions[0];
     const resolved = picks?.get(sessionKey);
-    const raw = carIdxAt >= 0 ? row[`g${carIdxAt}`] : resolved?.cars.length === 1 ? resolved.cars[0] : null;
+    const raw =
+      carIdxAt >= 0 ? row[`g${carIdxAt}`] : resolved?.cars.length === 1 ? resolved.cars[0] : null;
     if (raw === null || raw === undefined) return {};
     const carIdx = Number(raw);
     const pick = resolved?.byCar.get(carIdx);
@@ -122,7 +129,11 @@ export function shapeResult(
     const cut: ExploreCut = total > rows.length ? { rows: { shown: rows.length, total } } : {};
     return {
       shape: 'rows',
-      rows: rows.map((r) => ({ groups: groupsOf(r), value: num(r.value), samples: num(r.samples) ?? 0 })),
+      rows: rows.map((r) => ({
+        groups: groupsOf(r),
+        value: num(r.value),
+        samples: num(r.samples) ?? 0,
+      })),
       cut,
     };
   }
@@ -145,7 +156,9 @@ export function shapeResult(
     if (r.fi === true) flags.push('in_lap');
     if (r.fo === true) flags.push('out_lap');
     if (r.fv === true) flags.push('invalid');
-    series[series.length - 1].points.push(flags.length > 0 ? { x, y: num(r.y), flags } : { x, y: num(r.y) });
+    series[series.length - 1].points.push(
+      flags.length > 0 ? { x, y: num(r.y), flags } : { x, y: num(r.y) },
+    );
   }
   const totalLines = num(rows[0]?.groups) ?? 0;
   const cut: ExploreCut = {};

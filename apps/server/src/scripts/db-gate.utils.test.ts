@@ -5,7 +5,11 @@ import { gateOutcome, migrateArgs, redact, runGate, type GateDeps } from './db-g
 
 // Contract: `prisma db migrate --json` output from prisma@8.0.0-rc.43, trimmed to the fields the gate reads.
 const line = (value: unknown) => JSON.stringify(value);
-const progress = line({ kind: 'step-started', step: 'Running migration plan across spaces', commandId: 'db.migrate' });
+const progress = line({
+  kind: 'step-started',
+  step: 'Running migration plan across spaces',
+  commandId: 'db.migrate',
+});
 const APPLIED = [
   progress,
   line({
@@ -42,7 +46,11 @@ const UNREACHABLE = line({
   envelope: {
     ok: false,
     commandId: 'db.migrate',
-    error: { code: 'DRIVER.CONNECTION_FAILED', summary: 'Database connection failed', why: 'connect ECONNREFUSED 127.0.0.1:1' },
+    error: {
+      code: 'DRIVER.CONNECTION_FAILED',
+      summary: 'Database connection failed',
+      why: 'connect ECONNREFUSED 127.0.0.1:1',
+    },
   },
 });
 const PATH_UNREACHABLE = line({
@@ -55,7 +63,11 @@ const PATH_UNREACHABLE = line({
       summary: 'Current contract has no planned migration path',
       why: 'No migration edge connects "4358841" to the target "f755e7e" in contract space "app".',
       nextActions: [
-        { kind: 'run-command', label: 'Apply it', command: 'prisma db migrate --db postgresql://u:secret@db:5432/app' },
+        {
+          kind: 'run-command',
+          label: 'Apply it',
+          command: 'prisma db migrate --db postgresql://u:secret@db:5432/app',
+        },
         { kind: 'user-choice', label: 'Review the destructive operations before applying' },
       ],
     },
@@ -115,13 +127,18 @@ describe('db-gate utils', () => {
     });
 
     it(`should start with one line when nothing was pending ${TestTypes.UNIT}`, () => {
-      expect(gateOutcome(UP_TO_DATE)).to.deep.equal({ action: 'start', lines: ['Database up to date at 4358841'] });
+      expect(gateOutcome(UP_TO_DATE)).to.deep.equal({
+        action: 'start',
+        lines: ['Database up to date at 4358841'],
+      });
     });
 
     it(`should warn and start when the database is unreachable ${TestTypes.UNIT}`, () => {
       expect(gateOutcome(UNREACHABLE)).to.deep.equal({
         action: 'warn',
-        lines: ['Database unreachable, starting without migrating: connect ECONNREFUSED 127.0.0.1:1'],
+        lines: [
+          'Database unreachable, starting without migrating: connect ECONNREFUSED 127.0.0.1:1',
+        ],
       });
     });
 
@@ -147,7 +164,10 @@ describe('db-gate utils', () => {
     it(`should stop when the output has no result line ${TestTypes.UNIT}`, () => {
       expect(gateOutcome(`${progress}\nSegmentation fault`)).to.deep.equal({
         action: 'stop',
-        lines: ['Migrations failed: prisma db migrate gave no result', `${progress}\nSegmentation fault`],
+        lines: [
+          'Migrations failed: prisma db migrate gave no result',
+          `${progress}\nSegmentation fault`,
+        ],
       });
     });
 
@@ -215,7 +235,10 @@ describe('db-gate utils', () => {
     it(`should resolve 1 with a redacted error when prisma cannot be run ${TestTypes.ORCHESTRATION}`, async () => {
       runPrisma.rejects(new Error('spawn failed for postgresql://u:p@h/app'));
       expect(await runGate(deps)).to.equal(1);
-      assert.calledOnceWithExactly(log.error, 'Migrations could not run: Error: spawn failed for <database url>');
+      assert.calledOnceWithExactly(
+        log.error,
+        'Migrations could not run: Error: spawn failed for <database url>',
+      );
     });
 
     it(`should resolve 1 when the database config cannot give a URL ${TestTypes.ORCHESTRATION}`, async () => {

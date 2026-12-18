@@ -55,7 +55,11 @@ export function styleFiles(store: OverlayStore, path: string): EditorFile[] {
 const ownerOf = (grants: Grants) =>
   grants.ownerId === null
     ? null
-    : { id: grants.ownerId, displayName: grants.ownerName ?? '', publicId: grants.ownerPublicId ?? '' };
+    : {
+        id: grants.ownerId,
+        displayName: grants.ownerName ?? '',
+        publicId: grants.ownerPublicId ?? '',
+      };
 
 /**
  * The caller's view of who owns an item: the owner, the caller's role, and the viewers for the owner only. Null when

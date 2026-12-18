@@ -234,7 +234,12 @@ describe('car data narrowing', () => {
   });
 
   it(`narrows pit service ${TestTypes.UNIT}`, () => {
-    const def: MetricDefinition = { ...lapAvg, source: 'pit_stops', field: 'fuel_added', filter: {} };
+    const def: MetricDefinition = {
+      ...lapAvg,
+      source: 'pit_stops',
+      field: 'fuel_added',
+      filter: {},
+    };
     expect(squash(buildQuery(def, {}, 'k', [3]).text)).to.include('t.car_idx = ANY($2::int[])');
   });
 
@@ -278,7 +283,9 @@ describe('gap fields in a metric', () => {
 
   it(`reads a live session's gap ahead from the neighbouring sample ${TestTypes.UNIT}`, () => {
     const { text } = buildQuery(gap(), { carIdx: 3 }, 'k:0');
-    expect(squash(text)).to.include('FROM car_samples a WHERE a.session_key = t.session_key AND a.ts = t.ts');
+    expect(squash(text)).to.include(
+      'FROM car_samples a WHERE a.session_key = t.session_key AND a.ts = t.ts',
+    );
     expect(squash(text)).to.include('FROM car_samples t WHERE t.session_key = $1');
   });
 
@@ -332,8 +339,16 @@ describe('buildQuery over a rolled-up session', () => {
   }
 
   it(`takes a percentile over the rows' means, its fraction a parameter ${TestTypes.UNIT}`, () => {
-    const { text, values } = buildQuery(speed({ aggregation: 'percentile', p: 0.9 }), {}, 'k:0', 'all', true);
-    expect(squash(text)).to.include('percentile_cont($2::double precision) WITHIN GROUP (ORDER BY m) AS value');
+    const { text, values } = buildQuery(
+      speed({ aggregation: 'percentile', p: 0.9 }),
+      {},
+      'k:0',
+      'all',
+      true,
+    );
+    expect(squash(text)).to.include(
+      'percentile_cont($2::double precision) WITHIN GROUP (ORDER BY m) AS value',
+    );
     expect(values).to.deep.equal(['k:0', 0.9]);
   });
 
@@ -346,15 +361,17 @@ describe('buildQuery over a rolled-up session', () => {
       window: { kind: 'all' },
     };
     const { text, values } = buildQuery(def, { carIdx: 2 }, 'k:0', 'all', true);
-    expect(squash(text)).to.include('FROM car_sample_stats t WHERE t.session_key = $1 AND t.position_n > 0 AND t.car_idx = $2 AND t.driver_id = $3');
+    expect(squash(text)).to.include(
+      'FROM car_sample_stats t WHERE t.session_key = $1 AND t.position_n > 0 AND t.car_idx = $2 AND t.driver_id = $3',
+    );
     expect(squash(text)).to.include('sc.car_class_id = $4');
     expect(values).to.deep.equal(['k:0', 2, 'A', 4]);
   });
 
   it(`orders a lastN window by the rows' first sample time ${TestTypes.UNIT}`, () => {
-    expect(squash(buildQuery(speed({ window: { kind: 'lastN', n: 20 } }), {}, 'k:0', 'all', true).text)).to.include(
-      'ORDER BY t.first_ts DESC LIMIT 20',
-    );
+    expect(
+      squash(buildQuery(speed({ window: { kind: 'lastN', n: 20 } }), {}, 'k:0', 'all', true).text),
+    ).to.include('ORDER BY t.first_ts DESC LIMIT 20');
   });
 
   it(`reads the raw samples when the session has not rolled up ${TestTypes.UNIT}`, () => {
@@ -365,7 +382,6 @@ describe('buildQuery over a rolled-up session', () => {
     expect(buildQuery(lapAvg, {}, 'k:0', 'all', true)).to.deep.equal(buildQuery(lapAvg, {}, 'k:0'));
   });
 });
-
 
 // Docs/Specs/metric-builder.md §3: what a saved explorer query adds to a metric.
 describe('metric definition extensions', () => {
@@ -387,14 +403,20 @@ describe('metric definition extensions', () => {
   });
 
   it(`takes last by the source's time column, latest first ${TestTypes.UNIT}`, () => {
-    const { text } = buildQuery(value({ source: 'pit_stops', field: 'duration_s', aggregation: 'last', filter: {} }), {}, 'k');
+    const { text } = buildQuery(
+      value({ source: 'pit_stops', field: 'duration_s', aggregation: 'last', filter: {} }),
+      {},
+      'k',
+    );
     expect(squash(text)).to.contain('(array_agg(v ORDER BY o DESC))[1] AS value');
     expect(squash(text)).to.contain('t.entered_at AS o');
   });
 
   it(`takes first per lap in a series ${TestTypes.UNIT}`, () => {
     const { text } = buildSeriesQuery(series({ aggregation: 'first' }), { carIdx: 4 }, 'k');
-    expect(squash(text)).to.contain('SELECT t.lap AS x, t.lap_time AS v, t.completed_at AS o, false AS p');
+    expect(squash(text)).to.contain(
+      'SELECT t.lap AS x, t.lap_time AS v, t.completed_at AS o, false AS p',
+    );
     expect(squash(text)).to.contain('SELECT x, (array_agg(v ORDER BY o ASC))[1] AS y');
   });
 
@@ -413,13 +435,23 @@ describe('metric definition extensions', () => {
   });
 
   it(`draws pit stops by lap ${TestTypes.UNIT}`, () => {
-    const { text } = buildSeriesQuery(series({ source: 'pit_stops', field: 'duration_s', aggregation: 'max', filter: {} }), {}, 'k');
-    expect(squash(text)).to.contain('SELECT t.lap AS x, t.duration_s AS v, false AS p, t.driver_id AS d FROM pit_stops t');
+    const { text } = buildSeriesQuery(
+      series({ source: 'pit_stops', field: 'duration_s', aggregation: 'max', filter: {} }),
+      {},
+      'k',
+    );
+    expect(squash(text)).to.contain(
+      'SELECT t.lap AS x, t.duration_s AS v, false AS p, t.driver_id AS d FROM pit_stops t',
+    );
     expect(squash(text)).to.not.contain('x IS NOT NULL');
   });
 
   it(`draws raw samples by lap, leaving out samples without a lap ${TestTypes.UNIT}`, () => {
-    const { text } = buildSeriesQuery(series({ source: 'car_samples', field: 'position', aggregation: 'avg', filter: {} }), { carIdx: 1 }, 'k');
+    const { text } = buildSeriesQuery(
+      series({ source: 'car_samples', field: 'position', aggregation: 'avg', filter: {} }),
+      { carIdx: 1 },
+      'k',
+    );
     expect(squash(text)).to.equal(
       'SELECT x, avg(v) AS y, count(v) AS samples, COALESCE(bool_or(p), false) AS partial, max(d) AS driver_id ' +
         'FROM (SELECT t.lap AS x, t.position AS v, false AS p, t.driver_id AS d FROM car_samples t ' +
@@ -447,19 +479,31 @@ describe('metric definition extensions', () => {
 
   it(`rolls a rolled-up session's parts over the window ${TestTypes.UNIT}`, () => {
     const { text } = buildSeriesQuery(
-      series({ source: 'telemetry_samples', field: 'speed', aggregation: 'avg', filter: {}, rolling: 3 }),
+      series({
+        source: 'telemetry_samples',
+        field: 'speed',
+        aggregation: 'avg',
+        filter: {},
+        rolling: 3,
+      }),
       { driverId: 'a' },
       'k',
       'all',
       true,
     );
-    expect(squash(text)).to.contain('SELECT g.x AS x, sum(w.s) / nullif(sum(w.n), 0) AS y, COALESCE(sum(w.n), 0) AS samples');
+    expect(squash(text)).to.contain(
+      'SELECT g.x AS x, sum(w.s) / nullif(sum(w.n), 0) AS y, COALESCE(sum(w.n), 0) AS samples',
+    );
     expect(squash(text)).to.contain('FROM (SELECT DISTINCT x FROM base WHERE x IS NOT NULL) g');
     expect(squash(text)).to.contain('FROM telemetry_sample_stats t');
   });
 
   it(`reads raw samples when the session has not rolled up ${TestTypes.UNIT}`, () => {
-    const { text } = buildSeriesQuery(series({ source: 'car_samples', field: 'position', aggregation: 'max', filter: {} }), {}, 'k');
+    const { text } = buildSeriesQuery(
+      series({ source: 'car_samples', field: 'position', aggregation: 'max', filter: {} }),
+      {},
+      'k',
+    );
     expect(text).to.contain('FROM car_samples t');
   });
 });

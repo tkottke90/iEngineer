@@ -12,7 +12,7 @@ import type { LiveFeed, View } from './utils/live-view.utils.js';
 export async function liveSnapshot(
   app: Application,
   feed: LiveFeed,
-  view: View
+  view: View,
 ): Promise<Record<string, unknown>> {
   switch (feed) {
     case 'dashboard':
@@ -38,12 +38,13 @@ export function setupLiveViewers(app: Application): LiveViewers {
     membership: app.sessionMembership,
     isLive: (sessionKey) => app.sessions.get(sessionKey) !== null,
     playerCar: (sessionKey) => app.sessions.get(sessionKey)?.playerCar() ?? null,
-    hasCar: (sessionKey, carIdx) => app.sessions.get(sessionKey)?.race.getSnapshot().field[carIdx] !== undefined,
+    hasCar: (sessionKey, carIdx) =>
+      app.sessions.get(sessionKey)?.race.getSnapshot().field[carIdx] !== undefined,
     channels: app.channels,
     subscriber: app.redis.duplicate('session-members'),
     keyPrefix,
     snapshot: (feed, view) => liveSnapshot(app, feed, view),
-    logger: app.logger.createChildLogger('live-viewers')
+    logger: app.logger.createChildLogger('live-viewers'),
   });
   const reconcile = () => void app.liveViewers.reconcileAll();
   app.sessions.onTransition(reconcile);
@@ -63,7 +64,7 @@ export function viewOf(res: Response): View {
  * were no live session.
  */
 export function createRequireLive(
-  viewersOf: (req: Request) => Pick<LiveViewers, 'viewFor'> = (req) => req.app.liveViewers
+  viewersOf: (req: Request) => Pick<LiveViewers, 'viewFor'> = (req) => req.app.liveViewers,
 ): RequestHandler {
   return (req, res, next) => {
     viewersOf(req)

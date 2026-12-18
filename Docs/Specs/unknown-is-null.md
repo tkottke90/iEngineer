@@ -30,11 +30,11 @@ In the server's pipeline outputs, a value the pipeline did not measure is `null`
 
 ## Type changes (`packages/types`)
 
-| Type | File | Fields that become `number \| null` |
-|---|---|---|
+| Type        | File            | Fields that become `number \| null`                                                                                                                                                          |
+| ----------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `HeroState` | `race-state.ts` | Its own 13 fields: `fuelLevel`, `fuelUsePerHour`, `brake`, `throttle`, `latAccel`, `longAccel`, `speed`, `gear`, `waterTemp`, `oilTemp`, `incidentCount`, `lapDeltaToBest`, `lapCurrentTime` |
-| `RaceEvent` | `events.ts` | `sessionTime`, `lapNumber`, `lapDistPct` |
-| `FuelModel` | `models.ts` | `burnRatePerLap`, `fuelRemaining`, `fuelToFinish`, `fuelDeficit` |
+| `RaceEvent` | `events.ts`     | `sessionTime`, `lapNumber`, `lapDistPct`                                                                                                                                                     |
+| `FuelModel` | `models.ts`     | `burnRatePerLap`, `fuelRemaining`, `fuelToFinish`, `fuelDeficit`                                                                                                                             |
 
 These stay as they are:
 
@@ -67,23 +67,23 @@ Flags are the exception: they already fall back to the last known flags when the
 
 In `SessionProcessor.process`, `setHeroState` takes each value directly, with no `?? 0` default:
 
-| Fields | Source |
-|---|---|
-| `fuelLevel`, `fuelUsePerHour`, `waterTemp`, `oilTemp`, `incidentCount`, `lapDeltaToBest` (`lapDeltaToBestLap`), `lapCurrentTime` (`lapCurrentLapTime`) | The session frame |
-| `brake`, `throttle`, `latAccel`, `longAccel`, `speed`, `gear` | The fresh live frame, else `null` |
+| Fields                                                                                                                                                 | Source                            |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| `fuelLevel`, `fuelUsePerHour`, `waterTemp`, `oilTemp`, `incidentCount`, `lapDeltaToBest` (`lapDeltaToBestLap`), `lapCurrentTime` (`lapCurrentLapTime`) | The session frame                 |
+| `brake`, `throttle`, `latAccel`, `longAccel`, `speed`, `gear`                                                                                          | The fresh live frame, else `null` |
 
 ### Event envelope
 
 `lapDistPct` is the car's position, read from a fresh live frame when the event was detected, or `null`. A lap completion arguably happens at 0, but nothing measured it there, so it is `null` too.
 
-| Producer | Event | `sessionTime` | `lapNumber` | `lapDistPct` |
-|---|---|---|---|---|
-| `SessionProcessor` | `*:pit_entry`, `*:pit_exit`, `*:position_change` | Fresh live, else `null` | The car's lap (unchanged) | Fresh live `carIdxLapDistPct[carIdx]`, else `null` |
-| `SessionProcessor` | `session:phase_change`, `session:flag_*`, `hero:pit_window_open`, `hero:pace_degradation` | Fresh live, else `null` | The player's `carIdxLapCompleted`; `null` when there is no player or no value | `null` |
-| `SessionProcessor` | `gap:*` | Fresh live, else `null` | `null` (the event is about two other cars) | `null` |
-| `SessionEventProcessor` | `session:phase_change` at session end | `null` | `null` | `null` |
-| `LiveProcessor` | `hero:incident` | Unchanged (from the frame) | `frame.lapCompleted ?? null` | `frame.lapDistPct ?? null` |
-| `AnalysisPipeline` | `hero:lap_complete`, `hero:fuel_critical` | `null` | `lap.lap` (unchanged) | `null` |
+| Producer                | Event                                                                                     | `sessionTime`              | `lapNumber`                                                                   | `lapDistPct`                                       |
+| ----------------------- | ----------------------------------------------------------------------------------------- | -------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------- |
+| `SessionProcessor`      | `*:pit_entry`, `*:pit_exit`, `*:position_change`                                          | Fresh live, else `null`    | The car's lap (unchanged)                                                     | Fresh live `carIdxLapDistPct[carIdx]`, else `null` |
+| `SessionProcessor`      | `session:phase_change`, `session:flag_*`, `hero:pit_window_open`, `hero:pace_degradation` | Fresh live, else `null`    | The player's `carIdxLapCompleted`; `null` when there is no player or no value | `null`                                             |
+| `SessionProcessor`      | `gap:*`                                                                                   | Fresh live, else `null`    | `null` (the event is about two other cars)                                    | `null`                                             |
+| `SessionEventProcessor` | `session:phase_change` at session end                                                     | `null`                     | `null`                                                                        | `null`                                             |
+| `LiveProcessor`         | `hero:incident`                                                                           | Unchanged (from the frame) | `frame.lapCompleted ?? null`                                                  | `frame.lapDistPct ?? null`                         |
+| `AnalysisPipeline`      | `hero:lap_complete`, `hero:fuel_critical`                                                 | `null`                     | `lap.lap` (unchanged)                                                         | `null`                                             |
 
 `SessionProcessor`'s internal `emit` helper takes `lapNumber: number | null` and `lapDistPct: number | null`.
 
@@ -105,22 +105,22 @@ The race length is known when `lapsRemaining` is known, or when both `timeRemain
 
 `_liveSnapshot` fields:
 
-| Field | Known when | Otherwise |
-|---|---|---|
-| `burnRatePerLap` | At least one valid lap burn | `null` |
-| `fuelRemaining` | A fuel reading exists | `null` |
-| `fuelToFinish` | Burn rate and race length are both known | `null` |
-| `fuelDeficit` | `fuelToFinish` and `fuelRemaining` are both known | `null` |
-| `lapsRemaining` (lap-based races) | Burn rate and fuel are both known | `null` |
-| `timeRemaining` (time-based races) | Burn rate, fuel and reference lap time are all known | `null` |
+| Field                              | Known when                                           | Otherwise |
+| ---------------------------------- | ---------------------------------------------------- | --------- |
+| `burnRatePerLap`                   | At least one valid lap burn                          | `null`    |
+| `fuelRemaining`                    | A fuel reading exists                                | `null`    |
+| `fuelToFinish`                     | Burn rate and race length are both known             | `null`    |
+| `fuelDeficit`                      | `fuelToFinish` and `fuelRemaining` are both known    | `null`    |
+| `lapsRemaining` (lap-based races)  | Burn rate and fuel are both known                    | `null`    |
+| `timeRemaining` (time-based races) | Burn rate, fuel and reference lap time are all known | `null`    |
 
 Summary messages: the first unknown in this order decides the message.
 
-| Unknown | Message |
-|---|---|
-| Burn rate | `Fuel status unknown — no lap data yet` (unchanged) |
-| Fuel reading | `Fuel status unknown — no fuel reading` |
-| Race length | `Fuel status unknown — race length unknown` |
+| Unknown      | Message                                             |
+| ------------ | --------------------------------------------------- |
+| Burn rate    | `Fuel status unknown — no lap data yet` (unchanged) |
+| Fuel reading | `Fuel status unknown — no fuel reading`             |
+| Race length  | `Fuel status unknown — race length unknown`         |
 
 When everything is known, the messages are unchanged. Today an unknown race length gives "Fuel tight — 0-minute buffer". This change fixes the other-items entries "FuelModelEngine reports unknowns as 0" and "Fuel tight when the race length is unknown".
 
@@ -130,12 +130,12 @@ Not in scope: the fuel-critical summary's laps figure being one too high, and th
 
 ## Readers
 
-| Reader | Change |
-|---|---|
-| `SessionProcessor.evaluatePitWindow` | `fuelDeficit !== null && fuelDeficit <= 0 && (tire condition)`. A bare `<= 0` would accept `null`, because `null <= 0` is `true`. The pit window cannot open until a fuel reading, a burn rate and the race length are all known. The `hero:pit_window_open` payload's `fuelDeficit` is therefore always a number. |
-| `hero:fuel_critical` (`AnalysisPipeline.onLap`) | None. It reads the strategy snapshot's `lapsOfFuel`, which already handles `null`. |
-| `/api/v1/race-state`, `/fuel-model`, `/events/recent` | None. They return the values as they are, so `null` reaches the client. |
-| `FuelGauge` (`packages/ui`) | Each `null` value shows "—". The bar is empty when `fuelRemaining` or `fuelToFinish` is `null`. The deficit line shows only when `fuelDeficit` is a number above 0. Nothing imports `FuelGauge` today, but it must type-check. |
+| Reader                                                | Change                                                                                                                                                                                                                                                                                                             |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `SessionProcessor.evaluatePitWindow`                  | `fuelDeficit !== null && fuelDeficit <= 0 && (tire condition)`. A bare `<= 0` would accept `null`, because `null <= 0` is `true`. The pit window cannot open until a fuel reading, a burn rate and the race length are all known. The `hero:pit_window_open` payload's `fuelDeficit` is therefore always a number. |
+| `hero:fuel_critical` (`AnalysisPipeline.onLap`)       | None. It reads the strategy snapshot's `lapsOfFuel`, which already handles `null`.                                                                                                                                                                                                                                 |
+| `/api/v1/race-state`, `/fuel-model`, `/events/recent` | None. They return the values as they are, so `null` reaches the client.                                                                                                                                                                                                                                            |
+| `FuelGauge` (`packages/ui`)                           | Each `null` value shows "—". The bar is empty when `fuelRemaining` or `fuelToFinish` is `null`. The deficit line shows only when `fuelDeficit` is a number above 0. Nothing imports `FuelGauge` today, but it must type-check.                                                                                     |
 
 ## Hub (type-only)
 
@@ -187,15 +187,15 @@ Everything else must still match, including which events are published and in wh
 
 The tests follow the developer-testing rules and are tagged with `TestTypes`.
 
-| Unit | Type | Scenarios |
-|---|---|---|
-| `TelemetryStore.freshLive` | unit | No frame gives `null`; a frame 2,000 ms old is returned; a frame 2,001 ms old gives `null` |
-| `FuelModelEngine` | unit | Each field's known and unknown cases from the table; each summary message and their order; no fuel reading; `reset()` returns `fuelRemaining` to `null`; observer mode's `null`s; unchanged messages when everything is known |
-| `SessionProcessor` | unit / orchestration | Hero fields pass `null` through; live-only hero fields are `null` without a live frame; envelopes for car, session and gap events; pit times and `estimatedPitDuration` with `sessionTime` unknown; pit window stays closed while `fuelDeficit` is `null` and opens once it is at most 0 |
-| `LiveProcessor` | unit | `hero:incident` envelope with and without lap and position |
-| `SessionEventProcessor` | external orchestration | The session-end envelope is all `null` |
-| `AnalysisPipeline` | orchestration | `SessionProcessor` receives the fresh live frame, or `null` when it is stale; lap events carry `lapDistPct: null` |
-| `FuelGauge` | unit (jsdom) | "—" for `null` values; no deficit line when it is unknown; the normal readout when everything is known |
+| Unit                       | Type                   | Scenarios                                                                                                                                                                                                                                                                                |
+| -------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TelemetryStore.freshLive` | unit                   | No frame gives `null`; a frame 2,000 ms old is returned; a frame 2,001 ms old gives `null`                                                                                                                                                                                               |
+| `FuelModelEngine`          | unit                   | Each field's known and unknown cases from the table; each summary message and their order; no fuel reading; `reset()` returns `fuelRemaining` to `null`; observer mode's `null`s; unchanged messages when everything is known                                                            |
+| `SessionProcessor`         | unit / orchestration   | Hero fields pass `null` through; live-only hero fields are `null` without a live frame; envelopes for car, session and gap events; pit times and `estimatedPitDuration` with `sessionTime` unknown; pit window stays closed while `fuelDeficit` is `null` and opens once it is at most 0 |
+| `LiveProcessor`            | unit                   | `hero:incident` envelope with and without lap and position                                                                                                                                                                                                                               |
+| `SessionEventProcessor`    | external orchestration | The session-end envelope is all `null`                                                                                                                                                                                                                                                   |
+| `AnalysisPipeline`         | orchestration          | `SessionProcessor` receives the fresh live frame, or `null` when it is stale; lap events carry `lapDistPct: null`                                                                                                                                                                        |
+| `FuelGauge`                | unit (jsdom)           | "—" for `null` values; no deficit line when it is unknown; the normal readout when everything is known                                                                                                                                                                                   |
 
 Gates: in `apps/server`, `npm run typecheck && npm run lint && npm test`; the root `npm run typecheck`; the `packages/ui` and `apps/hub-server` tests; and `npx tsx scripts/pipeline-parity.mts --redis redis://localhost:6379/15` reporting all scenarios match.
 

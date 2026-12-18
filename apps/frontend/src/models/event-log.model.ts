@@ -36,7 +36,8 @@ export class EventLog {
   /** One new event. An event from another session starts that session's log. */
   add(event: RaceEvent): void {
     const { sessionId, events } = this.#snapshot.peek();
-    if (event.sessionId !== sessionId) return this.#set({ sessionId: event.sessionId, events: [event] });
+    if (event.sessionId !== sessionId)
+      return this.#set({ sessionId: event.sessionId, events: [event] });
     if (events[0] && sameEvent(events[0], event)) return;
     this.#set({ sessionId, events: [event, ...events].slice(0, CAP) });
   }

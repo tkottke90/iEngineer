@@ -4,8 +4,20 @@ import { ApiError } from '@/services/api';
 import { StyleEditor, styleProblem, stylePatch, type StyleEditorApi } from './style-editor.model';
 import { OWNED, mine } from '@/testing/ownership';
 
-function file(path: string, content: string | null = `/* ${path} */`, etag = `e-${path}`): EditorFile {
-  return { path, contentType: content === null ? 'image/png' : 'text/css', size: 10, etag, text: content !== null, content, updatedAt: 1 };
+function file(
+  path: string,
+  content: string | null = `/* ${path} */`,
+  etag = `e-${path}`,
+): EditorFile {
+  return {
+    path,
+    contentType: content === null ? 'image/png' : 'text/css',
+    size: 10,
+    etag,
+    text: content !== null,
+    content,
+    updatedAt: 1,
+  };
 }
 
 function meta(over: Partial<StyleMeta> = {}): StyleMeta {
@@ -25,13 +37,17 @@ const DATA: StyleEditorData = {
 function api(over: Partial<StyleEditorApi> = {}): StyleEditorApi {
   return {
     getStyle: vi.fn().mockResolvedValue(DATA),
-    saveStyleFile: vi.fn().mockImplementation(async (_slug: string, path: string, save: { content: string }) =>
-      file(path, save.content, `e2-${path}`),
-    ),
+    saveStyleFile: vi
+      .fn()
+      .mockImplementation(async (_slug: string, path: string, save: { content: string }) =>
+        file(path, save.content, `e2-${path}`),
+      ),
     renameStyleFile: vi.fn(),
     deleteStyleFile: vi.fn(),
     uploadStyleFiles: vi.fn().mockResolvedValue({ saved: [] }),
-    updateStyle: vi.fn().mockImplementation(async (_slug: string, patch: Partial<StyleMeta>) => meta(patch)),
+    updateStyle: vi
+      .fn()
+      .mockImplementation(async (_slug: string, patch: Partial<StyleMeta>) => meta(patch)),
     setStyleViewers: vi.fn().mockImplementation(async () => meta()),
     ...over,
   };
@@ -78,15 +94,24 @@ describe('StyleEditor', () => {
 
   it('refuses a new template or script, listing the style types', async () => {
     const { editor } = await loaded();
-    expect(editor.newFile('row.njk')).toEqual({ ok: false, message: 'The file type must be one of .css, .svg' });
-    expect(editor.newFile('app.js')).toEqual({ ok: false, message: 'The file type must be one of .css, .svg' });
+    expect(editor.newFile('row.njk')).toEqual({
+      ok: false,
+      message: 'The file type must be one of .css, .svg',
+    });
+    expect(editor.newFile('app.js')).toEqual({
+      ok: false,
+      message: 'The file type must be one of .css, .svg',
+    });
   });
 
   it('saves an edited file through the style API', async () => {
     const { editor, stub } = await loaded();
     editor.edit('style.css', 'body { color: red }');
     await editor.save();
-    expect(stub.saveStyleFile).toHaveBeenCalledWith(mine('hex'), 'style.css', { content: 'body { color: red }', expectedEtag: 'e-style.css' });
+    expect(stub.saveStyleFile).toHaveBeenCalledWith(mine('hex'), 'style.css', {
+      content: 'body { color: red }',
+      expectedEtag: 'e-style.css',
+    });
     expect(editor.unsavedCount.value).toBe(0);
   });
 
@@ -109,14 +134,19 @@ describe('StyleEditor', () => {
   it('shares through the style API', async () => {
     const { editor, stub } = await loaded();
     await editor.share({ userIds: [], groups: ['crew'] });
-    expect(stub.setStyleViewers).toHaveBeenCalledWith(mine('hex'), { userIds: [], groups: ['crew'] });
+    expect(stub.setStyleViewers).toHaveBeenCalledWith(mine('hex'), {
+      userIds: [],
+      groups: ['crew'],
+    });
   });
 
   it('saves nothing with an invalid slug', async () => {
     const { editor, stub } = await loaded();
     editor.setSetting('slug', '-bad');
     const result = await editor.save();
-    expect(result.errors).toEqual([{ path: null, message: 'Slug: lowercase letters, digits and -, not starting with -' }]);
+    expect(result.errors).toEqual([
+      { path: null, message: 'Slug: lowercase letters, digits and -, not starting with -' },
+    ]);
     expect(stub.updateStyle).not.toHaveBeenCalled();
   });
 });
@@ -124,7 +154,10 @@ describe('StyleEditor', () => {
 describe('style settings helpers', () => {
   it('patches only what changed', () => {
     expect(stylePatch(meta(), { name: 'Hexagon', slug: 'hex' })).toEqual({});
-    expect(stylePatch(meta(), { name: 'Hex', slug: 'hex-2' })).toEqual({ name: 'Hex', slug: 'hex-2' });
+    expect(stylePatch(meta(), { name: 'Hex', slug: 'hex-2' })).toEqual({
+      name: 'Hex',
+      slug: 'hex-2',
+    });
   });
 
   it('asks for a name', () => {

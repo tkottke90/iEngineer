@@ -41,7 +41,9 @@ describe('the explore field catalogue', () => {
 
   it(`should describe every aggregation a field offers ${TestTypes.UNIT}`, () => {
     const offered = new Set(
-      SOURCE_NAMES.flatMap((s) => Object.keys(SOURCES[s].fields).flatMap((f) => aggregationsFor(s, f))),
+      SOURCE_NAMES.flatMap((s) =>
+        Object.keys(SOURCES[s].fields).flatMap((f) => aggregationsFor(s, f)),
+      ),
     );
     expect(AGGREGATION_DOCS.map((a) => a.name)).to.include.members([...offered]);
   });

@@ -21,6 +21,7 @@ const status: ConnectionStatus = await invoke('get_iracing_status');
 ```
 
 **Rust signature**:
+
 ```rust
 #[tauri::command]
 pub async fn get_iracing_status(state: State<'_, AppState>) -> Result<ConnectionStatus, String>
@@ -40,13 +41,14 @@ const session: SessionInfo | null = await invoke('get_session_data');
 
 interface SessionInfo {
   track_name: string;
-  session_type: string;   // "Race" | "Practice" | "Qualify" | ...
+  session_type: string; // "Race" | "Practice" | "Qualify" | ...
   car_name: string;
   wall_clock_time: string; // "HH:MM:SS"
 }
 ```
 
 **Rust signature**:
+
 ```rust
 #[tauri::command]
 pub async fn get_session_data(state: State<'_, AppState>) -> Result<Option<SessionInfo>, String>
@@ -66,9 +68,9 @@ their current instantaneous values. Returns an empty list if not connected.
 const fields: TelemetryField[] = await invoke('list_telemetry_fields');
 
 interface TelemetryField {
-  name: string;           // canonical SDK variable name, e.g. "Speed"
-  description: string;    // human-readable, e.g. "Velocity of car in world frame of reference"
-  unit: string;           // e.g. "m/s", "rpm", "%", ""
+  name: string; // canonical SDK variable name, e.g. "Speed"
+  description: string; // human-readable, e.g. "Velocity of car in world frame of reference"
+  unit: string; // e.g. "m/s", "rpm", "%", ""
   var_type: VarType;
   value: TelemetryValue;
 }
@@ -88,12 +90,14 @@ type TelemetryValue =
 ```
 
 **Rust signature**:
+
 ```rust
 #[tauri::command]
 pub async fn list_telemetry_fields(state: State<'_, AppState>) -> Result<Vec<TelemetryField>, String>
 ```
 
 **Notes**:
+
 - Returns the cached `field_cache`. Values are as of the last 10 Hz tick.
 - Fields not in the watchlist will have stale values — acceptable for the browser list.
 - Call once on connection; the `iracing://session-changed` event signals when to
@@ -111,6 +115,7 @@ const watchlist: string[] = await invoke('get_watchlist');
 ```
 
 **Rust signature**:
+
 ```rust
 #[tauri::command]
 pub async fn get_watchlist(state: State<'_, AppState>) -> Result<Vec<String>, String>
@@ -129,6 +134,7 @@ await invoke('set_watchlist', { fields: ['Speed', 'RPM', 'Gear'] });
 ```
 
 **Rust signature**:
+
 ```rust
 #[tauri::command]
 pub async fn set_watchlist(
@@ -138,6 +144,7 @@ pub async fn set_watchlist(
 ```
 
 **Notes**:
+
 - Replaces the entire watchlist (not incremental add/remove). The frontend manages
   the set locally and calls `set_watchlist` on any change.
 - Order of fields in the list is preserved in tick event payloads.

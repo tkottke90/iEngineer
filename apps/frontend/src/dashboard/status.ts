@@ -30,7 +30,11 @@ export function dashboardStatuses(dto: DashboardDTO): Status[] {
     { key: 'redis', label: 'Redis', state: redis ? 'on' : 'alert' },
     { key: 'iracing', label: 'iRacing', state: iracing === true ? 'on' : 'off' },
     { key: 'client', label: 'Client', state: clients.length > 0 ? 'on' : 'off' },
-    { key: 'rec', label: 'Rec', state: persistence === null ? 'off' : persistence.healthy ? 'on' : 'alert' },
+    {
+      key: 'rec',
+      label: 'Rec',
+      state: persistence === null ? 'off' : persistence.healthy ? 'on' : 'alert',
+    },
   ];
 }
 
@@ -45,7 +49,9 @@ export function statusSummary(statuses: Status[]): StatusSummary {
 }
 
 /** The one tag to show instead of the dashboard's own when there is no fresh snapshot; null when it is fresh. */
-export function connectionState(snapshot: DashboardSnapshot): { state: TagState; label: string } | null {
+export function connectionState(
+  snapshot: DashboardSnapshot,
+): { state: TagState; label: string } | null {
   if (snapshot.status === 'ready') return null;
   if (snapshot.status === 'loading') return { state: 'off', label: 'Connecting' };
   if (snapshot.error instanceof UnauthorizedError) return { state: 'alert', label: 'Signed out' };
@@ -63,4 +69,3 @@ export function viewedCarLabel(scope: LiveScope | null, dto: DashboardDTO | null
   const car = dto.camera.cars.find((c) => c.carIdx === scope.carIdx);
   return car ? `Car #${car.carNumber}` : `Car ${scope.carIdx}`;
 }
-

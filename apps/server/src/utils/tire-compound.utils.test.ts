@@ -3,7 +3,12 @@ import type { SessionEvent } from '@iracing-engineer/types';
 import { TestTypes } from '../../test/helpers/test-types.js';
 import { compoundName } from './tire-compound.utils.js';
 
-const info = { tire_compounds: [{ index: 0, name: 'Hard' }, { index: 1, name: 'Wet' }] } as unknown as SessionEvent;
+const info = {
+  tire_compounds: [
+    { index: 0, name: 'Hard' },
+    { index: 1, name: 'Wet' },
+  ],
+} as unknown as SessionEvent;
 
 describe('compoundName', () => {
   it(`should name a known index ${TestTypes.UNIT}`, () => {

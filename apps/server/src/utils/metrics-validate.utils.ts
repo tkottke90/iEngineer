@@ -19,7 +19,8 @@ import type {
 } from '../types/metrics.js';
 
 export type ValidationResult =
-  { ok: true; def: MetricDefinition } | { ok: false; errors: Record<string, string> };
+  | { ok: true; def: MetricDefinition }
+  | { ok: false; errors: Record<string, string> };
 
 export const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -82,7 +83,8 @@ export function validateDefinition(input: unknown): ValidationResult {
   const aggOk = typeof aggregation === 'string' && known.includes(aggregation);
   if (!aggOk) errors.aggregation = `must be one of ${known.join(', ')}`;
   else if (aggregation === 'first' || aggregation === 'last') {
-    if (spec && !spec.firstLast) errors.aggregation = `${aggregation} does not apply to ${spec.table}`;
+    if (spec && !spec.firstLast)
+      errors.aggregation = `${aggregation} does not apply to ${spec.table}`;
   } else if (fieldSpec && !fieldSpec.aggregations.includes(aggregation as MetricAggregation)) {
     errors.aggregation = `${aggregation} does not apply to ${String(field)}`;
   }
@@ -171,7 +173,8 @@ function validateSeries(
 
   if (cumulative !== undefined && cumulative !== null) {
     if (typeof cumulative !== 'boolean') errors.cumulative = 'must be true or false';
-    else if (cumulative && rolling !== undefined && rolling !== null) errors.cumulative = 'cannot be combined with rolling';
+    else if (cumulative && rolling !== undefined && rolling !== null)
+      errors.cumulative = 'cannot be combined with rolling';
     else if (cumulative) out.cumulative = true;
   }
 
@@ -291,18 +294,30 @@ export function validateName(name: unknown, description: unknown): Record<string
  * The slug of a user's metric: required (from the name when absent), template-safe, and not a built-in's, so
  * `metrics.<slug>` names one metric in its owner's overlays (Docs/Specs/metric-builder.md §1).
  */
-export function validateSlug(slug: unknown, name: string): { slug: string; errors: Record<string, string> } {
-  if (slug === undefined || slug === null || slug === '') return { slug: metricSlugFromName(name), errors: {} };
+export function validateSlug(
+  slug: unknown,
+  name: string,
+): { slug: string; errors: Record<string, string> } {
+  if (slug === undefined || slug === null || slug === '')
+    return { slug: metricSlugFromName(name), errors: {} };
   if (typeof slug !== 'string' || !METRIC_SLUG_PATTERN.test(slug)) {
-    return { slug: '', errors: { slug: 'use lowercase letters, digits and underscores, starting with a letter (40 at most)' } };
+    return {
+      slug: '',
+      errors: {
+        slug: 'use lowercase letters, digits and underscores, starting with a letter (40 at most)',
+      },
+    };
   }
-  if (BUILTIN_SLUGS.includes(slug)) return { slug: '', errors: { slug: 'is a built-in metric\'s slug' } };
+  if (BUILTIN_SLUGS.includes(slug))
+    return { slug: '', errors: { slug: "is a built-in metric's slug" } };
   return { slug, errors: {} };
 }
 
 /** An alias picks who a user's metric is about, so its definition names no car or driver. */
 export function validateTargetFree(def: MetricDefinition): Record<string, string> {
-  if (def.filter.carIdx != null) return { 'definition.filter.carIdx': 'remove it: an overlay alias picks the car' };
-  if (def.filter.driverId != null) return { 'definition.filter.driverId': 'remove it: an overlay alias picks the driver' };
+  if (def.filter.carIdx != null)
+    return { 'definition.filter.carIdx': 'remove it: an overlay alias picks the car' };
+  if (def.filter.driverId != null)
+    return { 'definition.filter.driverId': 'remove it: an overlay alias picks the driver' };
   return {};
 }

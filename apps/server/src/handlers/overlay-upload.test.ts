@@ -11,7 +11,9 @@ import { createUploadMiddleware } from './overlay-upload.js';
 
 const BOUNDARY = 'iengineer-test-boundary';
 
-type Part = { name: string; value: string } | { name: string; filename: string; type: string; content: Buffer };
+type Part =
+  | { name: string; value: string }
+  | { name: string; filename: string; type: string; content: Buffer };
 
 function multipart(parts: Part[]): Buffer {
   const chunks: Buffer[] = [];
@@ -20,7 +22,11 @@ function multipart(parts: Part[]): Buffer {
       'filename' in p
         ? `--${BOUNDARY}\r\nContent-Disposition: form-data; name="${p.name}"; filename="${p.filename}"\r\nContent-Type: ${p.type}\r\n\r\n`
         : `--${BOUNDARY}\r\nContent-Disposition: form-data; name="${p.name}"\r\n\r\n`;
-    chunks.push(Buffer.from(head, 'utf8'), 'filename' in p ? p.content : Buffer.from(p.value, 'utf8'), Buffer.from('\r\n'));
+    chunks.push(
+      Buffer.from(head, 'utf8'),
+      'filename' in p ? p.content : Buffer.from(p.value, 'utf8'),
+      Buffer.from('\r\n'),
+    );
   }
   chunks.push(Buffer.from(`--${BOUNDARY}--\r\n`));
   return Buffer.concat(chunks);

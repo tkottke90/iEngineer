@@ -128,7 +128,10 @@ export class ExploreSignals {
     this.#timers.delete(key);
     this.#sentAt.set(key, Date.now());
     if (this.deps.subscribers(key) === 0) return;
-    this.deps.publish(key, { type: 'explore:changed', details: { sessionKey: key, versions: this.versionsOf(key) ?? {} } });
+    this.deps.publish(key, {
+      type: 'explore:changed',
+      details: { sessionKey: key, versions: this.versionsOf(key) ?? {} },
+    });
   }
 
   #prune(): void {

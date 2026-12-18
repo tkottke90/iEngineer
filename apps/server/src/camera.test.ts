@@ -22,7 +22,10 @@ describe('setupCamera', () => {
 
     const camera = setupCamera(app);
     // A request for a client of the car that is not connected finishes and reports a change.
-    Object.assign(app.redis.command, { scan: stub().resolves(['0', []]), mget: stub().resolves([]) });
+    Object.assign(app.redis.command, {
+      scan: stub().resolves(['0', []]),
+      mget: stub().resolves([]),
+    });
     await camera.switchCamera({ carNumber: '7', group: 1, targetClientId: 'c1' }, ['c1'], null);
 
     assert.calledOnceWithExactly(notify, 'camera');

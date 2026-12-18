@@ -26,7 +26,9 @@ export function measurePitLoss(strategy: StrategySnapshot | null): MeasuredLoss 
 
   const inLap = [...strategy.laps].reverse().find((l) => l.exclusions.includes('in_lap'));
   if (!inLap) return null;
-  const outLap = strategy.laps.find((l) => l.lap === inLap.lap + 1 && l.exclusions.includes('out_lap'));
+  const outLap = strategy.laps.find(
+    (l) => l.lap === inLap.lap + 1 && l.exclusions.includes('out_lap'),
+  );
   if (!outLap || inLap.lapTime === null || outLap.lapTime === null) return null;
 
   const seconds = inLap.lapTime + outLap.lapTime - 2 * average;
@@ -55,20 +57,32 @@ export function browserStorage(): Storage | null {
   }
 }
 
-const numberOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const numberOrNull = (v: unknown): number | null =>
+  typeof v === 'number' && Number.isFinite(v) ? v : null;
 
-export function readStoredLoss(track: string, storage: KeyValueStore | null = browserStorage()): StoredLoss {
+export function readStoredLoss(
+  track: string,
+  storage: KeyValueStore | null = browserStorage(),
+): StoredLoss {
   try {
     const raw: unknown = JSON.parse(storage?.getItem(pitLossKey(track)) ?? 'null');
     if (typeof raw !== 'object' || raw === null) return NO_STORED_LOSS;
     const r = raw as Record<string, unknown>;
-    return { measured: numberOrNull(r.measured), measuredLap: numberOrNull(r.measuredLap), manual: numberOrNull(r.manual) };
+    return {
+      measured: numberOrNull(r.measured),
+      measuredLap: numberOrNull(r.measuredLap),
+      manual: numberOrNull(r.manual),
+    };
   } catch {
     return NO_STORED_LOSS;
   }
 }
 
-export function writeStoredLoss(track: string, value: StoredLoss, storage: KeyValueStore | null = browserStorage()): void {
+export function writeStoredLoss(
+  track: string,
+  value: StoredLoss,
+  storage: KeyValueStore | null = browserStorage(),
+): void {
   try {
     storage?.setItem(pitLossKey(track), JSON.stringify(value));
   } catch {
@@ -87,15 +101,20 @@ export interface PitLoss {
 
 /** The loss to use: set by hand, else measured now, else the measurement this browser kept. */
 export function resolvePitLoss(measured: MeasuredLoss | null, stored: StoredLoss): PitLoss | null {
-  if (stored.manual !== null && stored.manual > 0) return { seconds: stored.manual, source: 'manual', lap: null };
+  if (stored.manual !== null && stored.manual > 0)
+    return { seconds: stored.manual, source: 'manual', lap: null };
   if (measured) return { seconds: measured.seconds, source: 'measured', lap: measured.lap };
-  if (stored.measured !== null && stored.measured > 0) return { seconds: stored.measured, source: 'stored', lap: stored.measuredLap };
+  if (stored.measured !== null && stored.measured > 0)
+    return { seconds: stored.measured, source: 'stored', lap: stored.measuredLap };
   return null;
 }
 
 /** "Loss 54.2 s · measured lap 18" / "Loss 50 s · set by hand". */
 export function lossLine(loss: PitLoss): string {
-  const where = loss.source === 'manual' ? 'set by hand' : `measured${loss.lap === null ? '' : ` lap ${loss.lap}`}`;
+  const where =
+    loss.source === 'manual'
+      ? 'set by hand'
+      : `measured${loss.lap === null ? '' : ` lap ${loss.lap}`}`;
   return `Loss ${loss.seconds.toFixed(1)} s · ${where}`;
 }
 
@@ -128,7 +147,11 @@ export function pitRejoin(race: RaceState, lossSeconds: number): Rejoin | null {
 
   const after = hero.gapToLeader + lossSeconds;
   const classAhead = field.filter(
-    (car) => competing(car) && car.carClassId === hero.carClassId && car.classPosition > 0 && car.gapToLeader < after,
+    (car) =>
+      competing(car) &&
+      car.carClassId === hero.carClassId &&
+      car.classPosition > 0 &&
+      car.gapToLeader < after,
   );
   const classPosition = 1 + classAhead.length;
   const placesLost = hero.classPosition > 0 ? classPosition - hero.classPosition : null;
@@ -147,7 +170,12 @@ export function pitRejoin(race: RaceState, lossSeconds: number): Rejoin | null {
   const neighbour = (c: (typeof onTrack)[number] | undefined): RejoinNeighbour | null =>
     c ? { car: c.car, gapS: c.offset * lapTime } : null;
 
-  return { classPosition, placesLost, ahead: neighbour(nearestAhead), behind: neighbour(nearestBehind) };
+  return {
+    classPosition,
+    placesLost,
+    ahead: neighbour(nearestAhead),
+    behind: neighbour(nearestBehind),
+  };
 }
 
 // ---- Stop plan text (§1) ----
@@ -155,10 +183,14 @@ export function pitRejoin(race: RaceState, lossSeconds: number): Rejoin | null {
 export type PlanTone = 'good' | 'warn' | 'bad' | 'neutral';
 
 export function finishLine(rec: PitRecommendation): { text: string; tone: PlanTone } {
-  const margin = rec.marginLaps === null ? '' : ` · ${rec.marginLaps >= 0 ? '+' : '−'}${Math.abs(rec.marginLaps).toFixed(1)} laps`;
+  const margin =
+    rec.marginLaps === null
+      ? ''
+      : ` · ${rec.marginLaps >= 0 ? '+' : '−'}${Math.abs(rec.marginLaps).toFixed(1)} laps`;
   if (rec.needsAdditionalStops) return { text: 'More than one stop needed', tone: 'bad' };
   if (rec.canFinishWithoutStop === true) return { text: `Can finish${margin}`, tone: 'good' };
-  if (rec.canFinishWithoutStop === false) return { text: `Can't finish without a stop${margin}`, tone: 'warn' };
+  if (rec.canFinishWithoutStop === false)
+    return { text: `Can't finish without a stop${margin}`, tone: 'warn' };
   return { text: `Finish: ${UNKNOWN}`, tone: 'neutral' };
 }
 
@@ -188,8 +220,14 @@ export function estimateLine(fuel: FuelAnalysis): string | null {
 /** "2.40 L/lap · stops fill the tank", or null when nothing is set. */
 export function settingsLine(settings: FuelSettings | null): string | null {
   if (!settings || (settings.fuelPerLap === null && settings.stopFill === null)) return null;
-  const perLap = settings.fuelPerLap === null ? 'fuel per lap not set' : `${settings.fuelPerLap.toFixed(2)} L/lap`;
-  const fill = settings.stopFill === null ? 'stops fill the tank' : `stops leave ${settings.stopFill.toFixed(1)} L`;
+  const perLap =
+    settings.fuelPerLap === null
+      ? 'fuel per lap not set'
+      : `${settings.fuelPerLap.toFixed(2)} L/lap`;
+  const fill =
+    settings.stopFill === null
+      ? 'stops fill the tank'
+      : `stops leave ${settings.stopFill.toFixed(1)} L`;
   return `${perLap} · ${fill}`;
 }
 
@@ -199,7 +237,8 @@ export function menuLine(service: ServiceState): string {
   const t = service.tiresRequested;
   const tyres = t === null ? null : Object.values(t).filter(Boolean).length;
   const parts = [`Menu: ${fuel}`];
-  if (tyres !== null) parts.push(tyres === 0 ? 'no tyres' : `${tyres} tyre${tyres === 1 ? '' : 's'}`);
+  if (tyres !== null)
+    parts.push(tyres === 0 ? 'no tyres' : `${tyres} tyre${tyres === 1 ? '' : 's'}`);
   if (service.fastRepair) parts.push('fast repair');
   return parts.join(' · ');
 }
@@ -209,7 +248,11 @@ export function menuCheck(strategy: StrategySnapshot): string | null {
   const { recommendation: rec, service } = strategy.pit;
   const stopNeeded = rec.canFinishWithoutStop === false || rec.needsAdditionalStops;
   if (stopNeeded && service.fuelFill === false) return 'Fuel fill off';
-  if (rec.suggestedAdd !== null && service.pitSvFuel !== null && service.pitSvFuel < rec.suggestedAdd - 0.5) {
+  if (
+    rec.suggestedAdd !== null &&
+    service.pitSvFuel !== null &&
+    service.pitSvFuel < rec.suggestedAdd - 0.5
+  ) {
     return `${(rec.suggestedAdd - service.pitSvFuel).toFixed(1)} L short`;
   }
   return null;

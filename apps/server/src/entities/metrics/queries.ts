@@ -30,12 +30,17 @@ export interface SessionTargets {
 }
 
 /** The newest sessions, only those bound to the viewer unless they may see all (Docs/Specs/session-bindings.md). */
-export async function listSessions(pool: Pool, limit = 30, viewer: SessionViewer = 'all'): Promise<SessionSummary[]> {
+export async function listSessions(
+  pool: Pool,
+  limit = 30,
+  viewer: SessionViewer = 'all',
+): Promise<SessionSummary[]> {
   const values: unknown[] = [Math.min(Math.max(1, Math.trunc(limit)), 200)];
   let where = '';
   if (viewer !== 'all') {
     values.push(viewer.userId);
-    where = 'WHERE EXISTS (SELECT 1 FROM user_sessions us WHERE us.session_key = s.session_key AND us.user_id = $2) ';
+    where =
+      'WHERE EXISTS (SELECT 1 FROM user_sessions us WHERE us.session_key = s.session_key AND us.user_id = $2) ';
   }
   const { rows } = await pool.query(
     `SELECT session_key, track_name, session_type, started_at, ended_at

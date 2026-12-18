@@ -20,7 +20,12 @@ export function resolvePicks(
   player: number | null,
   standings: readonly StandingRow[],
 ): ResolvedPicks {
-  const aliases = resolveCars({ standings, playerIdx: player, cameraIdx: null, occupant: () => null });
+  const aliases = resolveCars({
+    standings,
+    playerIdx: player,
+    cameraIdx: null,
+    occupant: () => null,
+  });
   const cars: number[] = [];
   const byCar = new Map<number, RelativePick[]>();
   const unresolved: ExploreUnresolved[] = [];
@@ -34,7 +39,11 @@ export function resolvePicks(
     }
     const carIdx = aliases[pick];
     if (carIdx === null) {
-      unresolved.push({ pick, sessionKey, reason: player === null && pick !== 'leader' ? 'no_car' : 'none' });
+      unresolved.push({
+        pick,
+        sessionKey,
+        reason: player === null && pick !== 'leader' ? 'no_car' : 'none',
+      });
       continue;
     }
     add(carIdx);
@@ -44,7 +53,9 @@ export function resolvePicks(
 }
 
 /** Live race state as standings: a car without a position (0 or less) has none. */
-export function standingsOf(field: Iterable<{ carIdx: number; position: number; classPosition: number; carClassId: number }>): StandingRow[] {
+export function standingsOf(
+  field: Iterable<{ carIdx: number; position: number; classPosition: number; carClassId: number }>,
+): StandingRow[] {
   return [...field].map((c) => ({
     carIdx: c.carIdx,
     position: c.position > 0 ? c.position : null,
@@ -58,7 +69,12 @@ export function standingsOf(field: Iterable<{ carIdx: number; position: number; 
  * rolled-up session are gone. Classes compare by id.
  */
 export async function finishedStandings(pool: Pool, sessionKey: string): Promise<StandingRow[]> {
-  const toRow = (r: { car_idx: number; position: number | null; class_position: number | null; car_class_id: number | null }) => ({
+  const toRow = (r: {
+    car_idx: number;
+    position: number | null;
+    class_position: number | null;
+    car_class_id: number | null;
+  }) => ({
     carIdx: r.car_idx,
     position: r.position !== null && r.position > 0 ? r.position : null,
     classPosition: r.class_position !== null && r.class_position > 0 ? r.class_position : null,

@@ -13,9 +13,9 @@ Content-Type: multipart/form-data
 
 **Body fields**:
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `audio` | file | Yes | MP3 file (≤ 10 MB, 3–60 seconds duration) |
+| Field   | Type | Required | Description                               |
+| ------- | ---- | -------- | ----------------------------------------- |
+| `audio` | file | Yes      | MP3 file (≤ 10 MB, 3–60 seconds duration) |
 
 ---
 
@@ -36,6 +36,7 @@ Content-Type: multipart/form-data
 ## Response
 
 **200 OK**:
+
 ```json
 {
   "filename": "profile-2026-07-07T143022.mp3",
@@ -46,12 +47,14 @@ Content-Type: multipart/form-data
 ```
 
 **422 Unprocessable Entity** (validation failure):
+
 ```json
 {
   "error": "invalid-format",
   "message": "File must be an MP3 (audio/mpeg)"
 }
 ```
+
 ```json
 {
   "error": "duration-out-of-range",
@@ -60,6 +63,7 @@ Content-Type: multipart/form-data
 ```
 
 **500 Internal Server Error** (write or TTS failure):
+
 ```json
 {
   "error": "write-failed",
@@ -72,6 +76,7 @@ Content-Type: multipart/form-data
 ## Redis Persistence
 
 After successful upload, hub writes:
+
 ```
 hub:config:voice-profile = { "filename": "profile-...", "uploadedAt": "..." }
 ```
@@ -83,6 +88,7 @@ On hub restart, if `hub:config:voice-profile` exists and the file exists on disk
 ## Infrastructure Requirement
 
 `chatterboxReferenceAudioDir` must be a directory that:
+
 1. Is writable by the hub server process.
 2. Is the same directory mounted into the Chatterbox container as its reference audio source.
 

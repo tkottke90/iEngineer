@@ -321,7 +321,11 @@ describe('buildOverlayContext', () => {
         session: null,
         sessionReceivedAt: null,
       } as TelemetryFixture,
-      race: { ...base.race, field: {}, signals: { pitWindowOpen: false, activeBattles: [], gaps: [] } },
+      race: {
+        ...base.race,
+        field: {},
+        signals: { pitWindowOpen: false, activeBattles: [], gaps: [] },
+      },
     });
     expect(ctx.meta).to.include({ sessionActive: false, stale: true, ageMs: null });
     expect(ctx.player).to.equal(null);

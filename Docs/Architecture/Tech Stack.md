@@ -2,7 +2,6 @@
 
 > **Partially superseded (2026-12 reset).** Sections about voice, LLM, the Racing/Stream Engineer, OBS, overlays or Discord describe removed features. For the current system see `Docs/plans/reset-plan.md` and `Docs/Specs/contracts/`.
 
-
 ## Overview
 
 The system is composed of two primary runtime environments: a lightweight **Tauri client** that runs alongside iRacing on the racing PC, and a **Node.js hub server** that owns integrations, inference, and the primary product UI. Redis connects them as the shared data bus.

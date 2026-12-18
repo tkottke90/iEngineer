@@ -1,7 +1,15 @@
 import { expect } from 'chai';
 import type { Pool, PoolConfig } from 'pg';
 import type { NamespacedLogger } from '@tkottke90/logger';
-import { assert, match, restore, stub, useFakeTimers, type SinonFakeTimers, type SinonStub } from 'sinon';
+import {
+  assert,
+  match,
+  restore,
+  stub,
+  useFakeTimers,
+  type SinonFakeTimers,
+  type SinonStub,
+} from 'sinon';
 import { TestTypes } from '../../../test/helpers/test-types.js';
 import type { MetricRow } from '../../types/metrics.js';
 import { BUILTINS } from './builtins.js';
@@ -10,7 +18,8 @@ import { MetricsService } from './metrics-service.js';
 // Contract: pg@8.23.1 `new Pool(config)`, `on('error')`, `query(text, values)`, `end()`.
 
 const AT = new Date('2026-12-13T12:00:00.000Z');
-const OUTAGE = () => Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), { code: 'ECONNREFUSED' });
+const OUTAGE = () =>
+  Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), { code: 'ECONNREFUSED' });
 
 const metric = (o: Partial<MetricRow> = {}): MetricRow => ({
   id: 5,
@@ -31,7 +40,8 @@ describe('MetricsService', () => {
   let factory: SinonStub<[PoolConfig], Pool>;
   let logger: NamespacedLogger;
 
-  const create = () => new MetricsService('postgres://u:p@localhost:5432/db', logger, { maxPerUser: 25 }, factory);
+  const create = () =>
+    new MetricsService('postgres://u:p@localhost:5432/db', logger, { maxPerUser: 25 }, factory);
   const userRow = {
     id: '9',
     name: 'Mine',
@@ -47,7 +57,12 @@ describe('MetricsService', () => {
   beforeEach(() => {
     pool = { on: stub(), query: stub().resolves({ rows: [] }), end: stub().resolves() };
     factory = stub<[PoolConfig], Pool>().returns(pool as unknown as Pool);
-    logger = { info: stub(), warn: stub(), error: stub(), debug: stub() } as unknown as NamespacedLogger;
+    logger = {
+      info: stub(),
+      warn: stub(),
+      error: stub(),
+      debug: stub(),
+    } as unknown as NamespacedLogger;
   });
 
   afterEach(() => {
@@ -83,7 +98,9 @@ describe('MetricsService', () => {
     it(`should turn a database outage into an unavailable MetricError ${TestTypes.EXTERNAL}`, async () => {
       pool.query.rejects(OUTAGE());
 
-      const err = await create().list(7).catch((e: unknown) => e);
+      const err = await create()
+        .list(7)
+        .catch((e: unknown) => e);
 
       expect(err).to.include({ code: 'unavailable', statusCode: 503 });
     });
@@ -155,23 +172,32 @@ describe('MetricsService', () => {
 
       assert.notCalled(listener);
     });
-
   });
 
   describe('#drivingTime', () => {
     it(`should query driving time on its own pool ${TestTypes.EXTERNAL}`, async () => {
-      pool.query.resolves({ rows: [{ driver_id: 'a', driver_name: 'A', seconds: '600', stints: '1', laps: '5' }] });
+      pool.query.resolves({
+        rows: [{ driver_id: 'a', driver_name: 'A', seconds: '600', stints: '1', laps: '5' }],
+      });
 
       const rows = await create().drivingTime('77:0', 5);
 
-      expect(rows).to.deep.equal([{ driverId: 'a', driverName: 'A', seconds: 600, stints: 1, laps: 5 }]);
-      assert.calledOnceWithExactly(pool.query, match(/FROM car_occupancy/), ['77:0', 5, match.date]);
+      expect(rows).to.deep.equal([
+        { driverId: 'a', driverName: 'A', seconds: 600, stints: 1, laps: 5 },
+      ]);
+      assert.calledOnceWithExactly(pool.query, match(/FROM car_occupancy/), [
+        '77:0',
+        5,
+        match.date,
+      ]);
     });
 
     it(`should turn a database outage into an unavailable MetricError ${TestTypes.EXTERNAL}`, async () => {
       pool.query.rejects(OUTAGE());
 
-      const err = await create().drivingTime('77:0', 5).catch((e: unknown) => e);
+      const err = await create()
+        .drivingTime('77:0', 5)
+        .catch((e: unknown) => e);
 
       expect(err).to.include({ code: 'unavailable' });
     });
@@ -181,14 +207,21 @@ describe('MetricsService', () => {
     it(`should evaluate a value metric to a single value ${TestTypes.EXTERNAL}`, async () => {
       pool.query.resolves({ rows: [{ value: '91.5', samples: '3', partial: false }] });
 
-      expect(await create().evaluate(metric(), '77:0', {})).to.include({ value: 91.5, status: 'ok' });
+      expect(await create().evaluate(metric(), '77:0', {})).to.include({
+        value: 91.5,
+        status: 'ok',
+      });
     });
 
     it(`should evaluate a series metric to points ${TestTypes.EXTERNAL}`, async () => {
       pool.query.resolves({ rows: [{ x: '2', y: '90.4', partial: false }] });
-      const series = metric({ definition: { ...BUILTINS[0].definition, shape: 'series', groupBy: 'lap' } });
+      const series = metric({
+        definition: { ...BUILTINS[0].definition, shape: 'series', groupBy: 'lap' },
+      });
 
-      expect(await create().evaluate(series, '77:0', {})).to.deep.include({ points: [{ x: 2, y: 90.4 }] });
+      expect(await create().evaluate(series, '77:0', {})).to.deep.include({
+        points: [{ x: 2, y: 90.4 }],
+      });
     });
   });
 
@@ -214,7 +247,11 @@ describe('MetricsService', () => {
 
       await create().seed();
 
-      assert.calledWith(logger.warn as SinonStub, 'Seeding built-in metrics failed; retrying', match({ retryMs: 2_000 }));
+      assert.calledWith(
+        logger.warn as SinonStub,
+        'Seeding built-in metrics failed; retrying',
+        match({ retryMs: 2_000 }),
+      );
     });
 
     it(`should retry after 2 s, then 4 s ${TestTypes.ORCHESTRATION}`, async () => {
@@ -224,7 +261,9 @@ describe('MetricsService', () => {
       await clock.tickAsync(2_000);
       await clock.tickAsync(4_000);
 
-      const delays = (logger.warn as SinonStub).getCalls().map((c) => (c.args[1] as { retryMs: number }).retryMs);
+      const delays = (logger.warn as SinonStub)
+        .getCalls()
+        .map((c) => (c.args[1] as { retryMs: number }).retryMs);
       expect(delays).to.deep.equal([2_000, 4_000, 8_000]);
     });
 

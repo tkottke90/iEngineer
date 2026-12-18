@@ -33,7 +33,11 @@ describe('UserMenu', () => {
   }
 
   it('shows the avatar and short name of the signed-in user', () => {
-    current.user.value = new User({ sub: 's', displayName: 'Thomas Kottke', email: 't@example.com' });
+    current.user.value = new User({
+      sub: 's',
+      displayName: 'Thomas Kottke',
+      email: 't@example.com',
+    });
     mount();
     const button = host.querySelector('button')!;
     expect(button.querySelector('.ht-avatar')?.textContent).toBe('T');
@@ -76,23 +80,40 @@ describe('UserMenu', () => {
   });
 
   it('leaves the avatar unmarked with nothing waiting', () => {
-    current.user.value = new User({ sub: 's', displayName: 'Thomas Kottke', email: null, iracingId: '123456' });
+    current.user.value = new User({
+      sub: 's',
+      displayName: 'Thomas Kottke',
+      email: null,
+      iracingId: '123456',
+    });
     mount();
     expect(host.querySelector('[data-testid="iracing-attention"]')).toBeNull();
   });
 
   it('sends the user to Preferences to manage the linked account', () => {
-    current.user.value = new User({ sub: 's', displayName: 'Thomas Kottke', email: null, iracingId: '123456' });
+    current.user.value = new User({
+      sub: 's',
+      displayName: 'Thomas Kottke',
+      email: null,
+      iracingId: '123456',
+    });
     mount();
-    const manage = [...host.querySelectorAll('a')].find((a) => a.textContent === 'Manage in Preferences');
+    const manage = [...host.querySelectorAll('a')].find(
+      (a) => a.textContent === 'Manage in Preferences',
+    );
 
     expect(manage?.getAttribute('href')).toBe('/preferences/general');
-    expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Unlink')).toBe(false);
+    expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Unlink')).toBe(
+      false,
+    );
   });
 
   it('offers Preferences and Log out', () => {
     mount();
-    const links = [...host.querySelectorAll('#user-menu a')].map((a) => [a.textContent, a.getAttribute('href')]);
+    const links = [...host.querySelectorAll('#user-menu a')].map((a) => [
+      a.textContent,
+      a.getAttribute('href'),
+    ]);
     expect(links).toEqual([
       ['Preferences', '/preferences'],
       ['Log out', '/api/v1/auth/logout'],

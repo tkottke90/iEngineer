@@ -149,7 +149,9 @@ function PinMenu({ model }: { model: InsightsModel }) {
         ) : mine === null ? (
           <p class="m-0 text-xs text-text-muted">Loading…</p>
         ) : mine.length === 0 ? (
-          <p class="m-0 text-xs text-text-muted">No saved metrics yet: save one from the Data Explorer.</p>
+          <p class="m-0 text-xs text-text-muted">
+            No saved metrics yet: save one from the Data Explorer.
+          </p>
         ) : (
           mine.map((m) => box(`metric:${m.id}`, m.name))
         )}

@@ -2,16 +2,16 @@
 
 The Data Explorer feature allows users to view the raw data out of iRacing and build metrics for overlay graphics.
 
-| Priority | Done | Description | Spec | Date |
-| --- | --- | --- | --- | --- |
-|  1 | [x] | User-Session Binding & Concurrent Sessions | `Docs/Specs/session-bindings.md`, `live-views.md`, `concurrent-sessions.md`, `per-car-analysis.md` | 2026-12-17 |
-| 2 | [x] | Data Retention - Convert live telemetry data into aggregated data for data explorer | `Docs/Specs/data-retention.md` | 2026-12-17 |
-| 3 | [x] | Data Explorer View (first spec: engine and page; live mode, a text notation, time axes and more sources still open) | `Docs/Specs/data-explorer-view.md` | 2026-12-17 |
-| 4 | [x] | Data Explorer - Metric Builder (first spec: ownership, saving from the explorer, per-owner evaluation in memory; values in Redis, the table shape and text sharing still open) | `Docs/Specs/metric-builder.md` | 2026-12-17 |
-| 5 | [x] | Data Explorer - Live Session Charts (the hub's session explorer as Data Explorer queries: car picks, lap-in-stint and lap-distance axes, gap fields, layers, lap flags, live results; the server's session explorer backend removed) | `Docs/Specs/live-session-charts.md` | 2026-12-18 |
-| 6 | [x] | Data Explorer - Metric Values Across the Field (the hub's `/metrics` page: any session, any car or driver, the field ranked, live) | `Docs/Specs/metric-field-values.md` | 2026-12-18 |
-| 7 | [x] | Data Explorer - Data Reference (the hub's `/docs` pages, for users: sources, fields, concepts, overlay fields; the wire contracts stay in `Docs/`) | `Docs/Specs/data-reference.md` | 2026-12-18 |
-| 8 | [x] | Race Control - Insights Drawer (live Data Explorer charts beside the Spotter view, for the followed car) | `Docs/Specs/race-control-insights-drawer.md` | 2026-12-18 |
+| Priority | Done | Description                                                                                                                                                                                                                          | Spec                                                                                               | Date       |
+| -------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- | ---------- |
+| 1        | [x]  | User-Session Binding & Concurrent Sessions                                                                                                                                                                                           | `Docs/Specs/session-bindings.md`, `live-views.md`, `concurrent-sessions.md`, `per-car-analysis.md` | 2026-12-17 |
+| 2        | [x]  | Data Retention - Convert live telemetry data into aggregated data for data explorer                                                                                                                                                  | `Docs/Specs/data-retention.md`                                                                     | 2026-12-17 |
+| 3        | [x]  | Data Explorer View (first spec: engine and page; live mode, a text notation, time axes and more sources still open)                                                                                                                  | `Docs/Specs/data-explorer-view.md`                                                                 | 2026-12-17 |
+| 4        | [x]  | Data Explorer - Metric Builder (first spec: ownership, saving from the explorer, per-owner evaluation in memory; values in Redis, the table shape and text sharing still open)                                                       | `Docs/Specs/metric-builder.md`                                                                     | 2026-12-17 |
+| 5        | [x]  | Data Explorer - Live Session Charts (the hub's session explorer as Data Explorer queries: car picks, lap-in-stint and lap-distance axes, gap fields, layers, lap flags, live results; the server's session explorer backend removed) | `Docs/Specs/live-session-charts.md`                                                                | 2026-12-18 |
+| 6        | [x]  | Data Explorer - Metric Values Across the Field (the hub's `/metrics` page: any session, any car or driver, the field ranked, live)                                                                                                   | `Docs/Specs/metric-field-values.md`                                                                | 2026-12-18 |
+| 7        | [x]  | Data Explorer - Data Reference (the hub's `/docs` pages, for users: sources, fields, concepts, overlay fields; the wire contracts stay in `Docs/`)                                                                                   | `Docs/Specs/data-reference.md`                                                                     | 2026-12-18 |
+| 8        | [x]  | Race Control - Insights Drawer (live Data Explorer charts beside the Spotter view, for the followed car)                                                                                                                             | `Docs/Specs/race-control-insights-drawer.md`                                                       | 2026-12-18 |
 
 ## Data Explorer - View
 
@@ -40,6 +40,7 @@ Let users analyze their own data, both mid-race (live) and after the race (retro
 - **The overlay field catalogue** (`packages/types/src/overlay-fields.ts`): the pattern for naming and documenting fields a user can pick from.
 
 **Gaps against this goal:**
+
 - grouping only by lap or stint, not by driver, car or team, class, session or track;
 - one target per request, so no side-by-side comparison;
 - no top-K and no running totals;
@@ -73,8 +74,9 @@ A query is a pipeline of stages, like a KQL query, stored as declarative JSON. I
    - stint number;
    - session time, in buckets;
    - lap distance, on the explorer's fractional-lap buckets.
-   
+
    `rolling` applies on the axis.
+
 7. **Shape and visualization.** These follow from the stages:
    - no axis and no group: a **single value** (stat);
    - an axis: a **series** (line), with one line per group value when grouped;
@@ -82,16 +84,17 @@ A query is a pipeline of stages, like a KQL query, stored as declarative JSON. I
 
 **The comparisons asked for:**
 
-| Comparison | Query |
-| --- | --- |
-| Total value | `laps.fuel_used`, `sum`, my car, this session |
-| Total over time | the same with `cumulative` on the lap axis |
-| Average value | `laps.lap_time`, `avg`, valid for pace |
-| Average over time | the same on the lap axis with `rolling: 5` |
-| By driver | `laps.lap_time`, `avg`, grouped by driver (a table, or a line per driver on the lap axis) |
-| By team | `laps.lap_time`, `min`, grouped by team, `topK: 10` |
+| Comparison        | Query                                                                                     |
+| ----------------- | ----------------------------------------------------------------------------------------- |
+| Total value       | `laps.fuel_used`, `sum`, my car, this session                                             |
+| Total over time   | the same with `cumulative` on the lap axis                                                |
+| Average value     | `laps.lap_time`, `avg`, valid for pace                                                    |
+| Average over time | the same on the lap axis with `rolling: 5`                                                |
+| By driver         | `laps.lap_time`, `avg`, grouped by driver (a table, or a line per driver on the lap axis) |
+| By team           | `laps.lap_time`, `min`, grouped by team, `topK: 10`                                       |
 
 **Rules carried over from metrics:**
+
 - the whitelist is the only way to add a field;
 - every value is a bound parameter;
 - null is no data, never 0;
@@ -117,6 +120,7 @@ The same query runs in both modes. The mode changes where rows come from and whe
 ### Access
 
 From User-Session Binding:
+
 - **Sessions:** a query only sees sessions the user is bound to.
 - **Field data** (lap times, positions, gaps, pit-stop durations, incidents): visible for every car in those sessions, so comparisons by driver and team cover the whole field.
 - **Car data** (fuel, inputs in `telemetry_samples`, pit service): visible only for the user's own car. A rival's fuel is no data, as the metrics API already answers.
@@ -135,25 +139,25 @@ From User-Session Binding:
 
 **Data sizes:**
 
-| Data | Typical sprint (60 cars, 1 h) | 24 h endurance (60 cars) |
-| --- | --- | --- |
-| `laps` | ~1,800 | ~36,000 (≈600 per car) |
-| `car_samples` (every 5 s) | ~43,000 | ~1,040,000 |
-| `telemetry_samples` (1 Hz, your car) | 3,600 | 86,400 |
+| Data                                 | Typical sprint (60 cars, 1 h) | 24 h endurance (60 cars) |
+| ------------------------------------ | ----------------------------- | ------------------------ |
+| `laps`                               | ~1,800                        | ~36,000 (≈600 per car)   |
+| `car_samples` (every 5 s)            | ~43,000                       | ~1,040,000               |
+| `telemetry_samples` (1 Hz, your car) | 3,600                         | 86,400                   |
 
 **The limits:**
 
-| Limit | Value | Why | When it's exceeded |
-| --- | --- | --- | --- |
-| Group-by dimensions | **2** (e.g. driver × stint) | three or more dimensions rarely fit one chart | rejected when the query is built |
-| Series per chart | **20**, default top 10 | more lines can't be read | the top 20 by the aggregate are kept, with "N more not shown" |
-| Rows per table | **200** | the full field is 60 cars | truncated, marked |
-| Points per series | **1,000** | about one point per pixel; a 24 h race is ≈600 laps, so the lap axis fits | time and lap-distance axes **bucket automatically** to fit, like Grafana's max data points |
-| Points per response | **20,000** (20 × 1,000) | bounds the payload, and the browser's drawing time | follows from the two rows above |
-| Sessions per query | **3** | bounds the rows a query scans: 3 × 24 h of `car_samples` is ~3M rows; archived sessions must be loaded | rejected, asking for a narrower scope |
-| Evaluation time | **5 s** live, **30 s** retrospective | a live query is evaluated again often; a post-race query may scan more, or load an archive | a `too_slow` error that names the query |
-| Concurrent evaluations | **2 per user**, on the explorer's own small pool | one user's heavy query can't starve the others or the live feeds | further evaluations wait in a queue |
-| Live refresh | on the query's triggers (lap, stint, pit), **at most every 2 s**; sample queries every **10 s** | never per frame, as with today's metric lines | triggers are merged |
+| Limit                  | Value                                                                                           | Why                                                                                                    | When it's exceeded                                                                         |
+| ---------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| Group-by dimensions    | **2** (e.g. driver × stint)                                                                     | three or more dimensions rarely fit one chart                                                          | rejected when the query is built                                                           |
+| Series per chart       | **20**, default top 10                                                                          | more lines can't be read                                                                               | the top 20 by the aggregate are kept, with "N more not shown"                              |
+| Rows per table         | **200**                                                                                         | the full field is 60 cars                                                                              | truncated, marked                                                                          |
+| Points per series      | **1,000**                                                                                       | about one point per pixel; a 24 h race is ≈600 laps, so the lap axis fits                              | time and lap-distance axes **bucket automatically** to fit, like Grafana's max data points |
+| Points per response    | **20,000** (20 × 1,000)                                                                         | bounds the payload, and the browser's drawing time                                                     | follows from the two rows above                                                            |
+| Sessions per query     | **3**                                                                                           | bounds the rows a query scans: 3 × 24 h of `car_samples` is ~3M rows; archived sessions must be loaded | rejected, asking for a narrower scope                                                      |
+| Evaluation time        | **5 s** live, **30 s** retrospective                                                            | a live query is evaluated again often; a post-race query may scan more, or load an archive             | a `too_slow` error that names the query                                                    |
+| Concurrent evaluations | **2 per user**, on the explorer's own small pool                                                | one user's heavy query can't starve the others or the live feeds                                       | further evaluations wait in a queue                                                        |
+| Live refresh           | on the query's triggers (lap, stint, pit), **at most every 2 s**; sample queries every **10 s** | never per frame, as with today's metric lines                                                          | triggers are merged                                                                        |
 
 - **Truncate where something is still useful to show:** series, rows, points.
 - **Reject with a specific error where a partial answer would mislead:** sessions, dimensions, time.
@@ -202,6 +206,7 @@ Designs: `Docs/Specs/configurable-metrics.md` and `Docs/Specs/overlay-metrics.md
 **How it computes: background SQL.** Live values are evaluated by SQL against PostgreSQL in the background, on the evaluator's own small pool. This is today's evaluator, and the same engine as the explorer, so there is one implementation of the metric semantics. Values trail the stream by the persistence queue's flush interval (about 1 s). Accumulators inside the pipeline were considered and not chosen: they would be fresher, but they would be a second implementation needing parity tests, and percentiles would need every value kept.
 
 **Who drives it.** The analysis pipeline drives evaluation. When a session context is live, the metrics to keep are the saved metrics of every user bound to that session (`user_sessions`), each evaluated from that user's perspective: their car for `player` and `current`, and the aliases relative to it. Evaluation runs when a metric's triggers fire, not per frame:
+
 - a lap completes;
 - a stint or pit stop opens or closes;
 - positions change, for the `ahead`, `behind` and `leader` aliases;
@@ -210,6 +215,7 @@ Designs: `Docs/Specs/configurable-metrics.md` and `Docs/Specs/overlay-metrics.md
 Triggers are merged, at most every 2 s per metric, as in the explorer's live refresh.
 
 **Redis holds the live values, scoped to the session.**
+
 - One hash per session and user, e.g. `hub:metrics:<sessionKey>:<userId>`, with a field per `<metricId>:<alias>`. Each value is the result (value, points or rows), with `partial`, `status` and `updatedAt`.
 - The keys expire some time after the session ends (e.g. 1 h). They are derived data that can be rebuilt, not a system of record; PostgreSQL stays the history.
 - A change is announced to the session's room (User-Session Binding, rooms), so open overlays and the editor's Metrics tab update.
@@ -218,11 +224,11 @@ Triggers are merged, at most every 2 s per metric, as in the explorer's live ref
 
 ### Limits
 
-| Limit | Value | Why |
-| --- | --- | --- |
-| Saved metrics per user | e.g. **25** | every saved metric is evaluated for every live session the user is in |
-| Aliases per metric | the applicable built-in set (~8) | the alias set is fixed and built in |
-| Evaluation | the explorer's live limits: 5 s timeout, at most every 2 s | the same engine |
+| Limit                  | Value                                                      | Why                                                                   |
+| ---------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------- |
+| Saved metrics per user | e.g. **25**                                                | every saved metric is evaluated for every live session the user is in |
+| Aliases per metric     | the applicable built-in set (~8)                           | the alias set is fixed and built in                                   |
+| Evaluation             | the explorer's live limits: 5 s timeout, at most every 2 s | the same engine                                                       |
 
 ## Hub Pages the Frontend Still Lacks
 
@@ -233,6 +239,7 @@ Triggers are merged, at most every 2 s per metric, as in the explorer's live ref
 **Done (2026-12-18):** `Docs/Specs/live-session-charts.md`. The rest of this section is the analysis it started from.
 
 **The hub page:** `/explorer` (`apps/hub-server/src/pages/explorer/`; design `Docs/Specs/session-explorer.md`, contract `contracts/explorer-feed.md`). It charts one data point for the picked cars and drivers across a session:
+
 - **Data points:** lap time, fuel used, position, class position, and the gaps to the leader, to the car ahead and to the car behind.
 - **Axes:** the session axis by lap, and the **stint axis** (lap in stint, each stint a line from lap 1) for comparing stints over each other. Position and gaps use the fractional-lap axis (0.1-lap buckets).
 - **Markers:** stints, driver changes and pit stops on the chart.
@@ -243,12 +250,14 @@ Triggers are merged, at most every 2 s per metric, as in the explorer's live ref
 **The server has its whole backend:** the snapshot cache and refresher (`src/entities/explorer/`), `GET /api/v1/explorer` and the `explorer` room (`explorer:changed`). No frontend code calls them.
 
 **The Data Explorer covers part of it.** It draws lines on the lap and stint axes with groups and metrics, but:
+
 - it reads the live session only when Run is pressed (live mode is a later View spec);
 - it has no lap-distance or session-time axes over samples (a later View spec);
 - it has no markers or reference lines, which no spec lists yet;
 - it can't put stints on one axis from lap 1.
 
 **Decided (2026-12-18): build it on the Data Explorer.** Each hub chart becomes a ready-made query, not a separate page. The query model gains what the charts need:
+
 - live mode and the lap-distance axis (already later View specs);
 - a lap-in-stint axis (each stint a line from lap 1);
 - `gap_ahead` and `gap_behind` on `car_samples`, overall or within the class;
@@ -260,6 +269,7 @@ Live results are cached and pushed to the session's room, never evaluated per vi
 ### Race Control - Insights Drawer
 
 **The idea:** the spotter gets the live charts without leaving Race Control, in a drawer beside the Spotter view, as the camera drawer is (`routes/race-control/camera-drawer.tsx`, `Docs/Specs/race-control-camera-drawer.md`).
+
 - **Not immediate information.** The Spotter view stays the place for what matters this second (battles, events, the track). The drawer holds the trends behind it: is the gap closing, is a rival fading, how this stint compares.
 - **Built on Live Session Charts.** The drawer runs the same live Data Explorer queries, so it depends on priority 5.
 - **The camera drawer's pattern:** a non-modal `<dialog>` on the right (90% wide on a phone, 50% from `md`), so the page beside it stays live; Escape and a close button shut it.
@@ -269,6 +279,7 @@ Live results are cached and pushed to the session's room, never evaluated per vi
 ### Data Explorer - Metric Values Across the Field
 
 **The hub page:** `/metrics` (`apps/hub-server/src/pages/metrics/index.tsx`). For one metric:
+
 - pick any recorded session, not only the live or newest;
 - pick any car or driver in it (`/api/metrics/sessions/:key/targets`);
 - see the whole field's values side by side;
@@ -298,22 +309,22 @@ The server writes every session to PostgreSQL through the persistence queue (`ap
 
 **Session records**, kept indefinitely:
 
-| Table | What |
-| --- | --- |
-| `sessions` | the session: track, car, type, sub-session id, start and end |
-| `session_cars` | each car's class, number and team |
-| `laps` | every car's laps: time, fuel, valid for pace or fuel, driver |
-| `pit_stops` | entry, exit, duration, fuel added, repairs |
-| `stints`, `car_occupancy` | who drove which car, and when |
-| `car_incidents` | incident points per car and lap |
-| `race_events` | the session's full race-event history |
+| Table                     | What                                                         |
+| ------------------------- | ------------------------------------------------------------ |
+| `sessions`                | the session: track, car, type, sub-session id, start and end |
+| `session_cars`            | each car's class, number and team                            |
+| `laps`                    | every car's laps: time, fuel, valid for pace or fuel, driver |
+| `pit_stops`               | entry, exit, duration, fuel added, repairs                   |
+| `stints`, `car_occupancy` | who drove which car, and when                                |
+| `car_incidents`           | incident points per car and lap                              |
+| `race_events`             | the session's full race-event history                        |
 
 **Telemetry samples**, deleted after 30 days:
 
-| Table | Rate | What |
-| --- | --- | --- |
-| `telemetry_samples` | the player's car at 1 Hz (`pipeline.persistence.sampleHz`) | speed, gear, RPM, throttle, brake, fuel, lap and lap distance, pit road |
-| `car_samples` | every car every 5 s (`pipeline.carSampleIntervalS`) | lap, lap distance, position, class position, gap to leader, pit road, track surface |
+| Table               | Rate                                                       | What                                                                                |
+| ------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `telemetry_samples` | the player's car at 1 Hz (`pipeline.persistence.sampleHz`) | speed, gear, RPM, throttle, brake, fuel, lap and lap distance, pit road             |
+| `car_samples`       | every car every 5 s (`pipeline.carSampleIntervalS`)        | lap, lap distance, position, class position, gap to leader, pit road, track surface |
 
 - **The purge.** `applyRetention` (`src/utils/pg-writer.utils.ts`) runs at server start and then hourly. It deletes the rows of both sample tables older than `pipeline.persistence.retentionDays` (default 30). Nothing else is deleted.
 - **Volume.** One hour of a 60-car race is about 3,600 `telemetry_samples` rows and 43,200 `car_samples` rows.
@@ -335,8 +346,9 @@ What this needs:
   1. convert its samples into the long-term form;
   2. confirm the result is complete;
   3. only then delete the hot rows.
-  
+
   A failure must leave the hot rows in place, to be retried on the next run, so nothing is lost between the two stores.
+
 - **A long-term form that serves the explorer and metrics.** Two options, possibly combined:
   - **Aggregates in PostgreSQL.** Downsample to what the explorer draws, e.g. per car per lap-distance bucket (the explorer's `bucketKey` axis). This is far smaller, stays queryable with SQL and the metrics whitelist, but loses detail below the bucket size.
   - **Compressed raw archives outside the database.** Write each session's samples to a file (e.g. Parquet or gzipped NDJSON) on disk or object storage, and load it on demand when the session is opened. This keeps full fidelity at low cost, but needs a load path and a cache.
@@ -386,33 +398,37 @@ Several clients stream several concurrent sessions through one server. Each user
 
 A join table between users and sessions:
 
-| Column | Type | Note |
-| --- | --- | --- |
-| `user_id` | int, FK `users`, on delete cascade | |
-| `session_key` | text, FK `sessions`, on delete cascade | |
-| `car_idx` | int, null | the user's car in the session: the car their client streamed from, or the car they drove. Null for a future watcher who sees field data only. |
-| `source` | text | how the binding was made: `client` (an owned client streamed it) or `iracing_id` (the user drove in it) |
-| `created_at` | timestamptz | |
+| Column        | Type                                   | Note                                                                                                                                          |
+| ------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `user_id`     | int, FK `users`, on delete cascade     |                                                                                                                                               |
+| `session_key` | text, FK `sessions`, on delete cascade |                                                                                                                                               |
+| `car_idx`     | int, null                              | the user's car in the session: the car their client streamed from, or the car they drove. Null for a future watcher who sees field data only. |
+| `source`      | text                                   | how the binding was made: `client` (an owned client streamed it) or `iracing_id` (the user drove in it)                                       |
+| `created_at`  | timestamptz                            |                                                                                                                                               |
 
 The primary key is `(user_id, session_key)`. A user bound both ways keeps the first binding's `source`.
 
 It is many-to-many:
+
 - **A user has many sessions:** their history.
 - **A session can have many users.** In an endurance race, team-mates' clients stream the same `sub_session_id`, so they share one session key. Each client's owner, and each linked driver, is bound to it with the team's `car_idx`. Rivals in the same race are bound too, each with their own car. Other ways to add users (e.g. a watcher, `car_idx` null) can be added later as new `source` values.
 
 **Writing bindings.** Both paths write off the live path, as the iRacing linker does:
+
 - when a context opens for an owned client (`ClientRegistry.ownerOf`, with the client's player car);
 - when a driver with a linked `iracing_id` is recorded in a session (with the car they drove).
 
 A backfill runs when a user links their iRacing account.
 
 **Checking membership.** Live views resolve membership from memory, never from PostgreSQL, which stays off the live path. Each live context knows:
+
 - its clients, and their owners from `ClientRegistry`;
 - the linked iRacing IDs among its drivers, with their cars.
 
 `user_sessions` serves history and the API checks. A binding that lands a moment after the first frames therefore does not delay the live view.
 
 **Edge cases:**
+
 - **Offline sessions.** The `local-<ts>` base is per client, so two users' offline sessions never merge. Two clients starting in the same millisecond would collide in principle; adding the client id to the local base rules it out.
 - **Replays.** A replay client (`replay-<uuid>`) is never registered, but the `.ibt` file carries the player's iRacing ID. If the user has linked their account, the replay's session is bound to them by iRacing ID, and only by that path.
 
@@ -447,15 +463,17 @@ A backfill runs when a user links their iRacing account.
 - **Workers can't each read the streams.** Every client publishes into the same streams, interleaved, and an entry's session is only known after decoding it.
   - Workers in one consumer group get entries load-balanced arbitrarily, not by session.
   - A group per worker makes every worker decode every 60 Hz entry and discard most of them.
-  
+
   Reading stays in one consumer that routes by session. Splitting the streams per client (`iracing:telemetry:live:<clientId>`) would be the alternative, at the cost of a contract change for the Rust client.
+
 - **Threads cost more than they buy today.** Every output would cross a thread boundary as serialized messages, or each worker would open its own Redis and PostgreSQL connections:
   - race state for the feeds;
   - race events;
   - persistence records;
   - checkpoints.
-  
+
   The dashboard feed, overlays, explorer, camera service and persistence queue stay on the main thread, so they would need a message protocol.
+
 - **The realistic failures don't need threads.** Those are exceptions, bad data and slow synchronous work, rather than true hangs, and they can be contained without threads. One session barely loads a core, and nobody has measured contention.
 
 **Instead:**
@@ -463,8 +481,9 @@ A backfill runs when a user links their iRacing account.
 1. **A self-contained context with a message-shaped interface.**
    - In: decoded frames and events.
    - Out: state snapshots, race events, persistence records and checkpoints.
-   
+
    A context touches no globals and no other context. This is what keeps sessions from clobbering each other, and it is the boundary a worker would need.
+
 2. **Failure isolation per context, on the main thread.** Each context's handler is wrapped. Repeated failures reset the context from its checkpoint, or quarantine it, and are logged with the session key. One bad session never stops the others.
 3. **Measurement.** Add `perf_hooks.monitorEventLoopDelay()` and per-context handler timing to the logs or a health route.
 4. **Workers later, if the numbers ask for it.** Contexts would move into a worker pool, with the router on the main thread assigning each session key to a worker. Because of 1, that is a contained change, not a rewrite.

@@ -37,7 +37,8 @@ export const getFuelModel: RequestHandler = (req, res) => {
   const context = contextFor(req, res);
   if (!context) return;
   const analysis = context.pipeline.analysisOf(viewOf(res).carIdx);
-  if (!context.race.getSnapshot().session?.sessionId || !analysis) return void res.status(404).json(null);
+  if (!context.race.getSnapshot().session?.sessionId || !analysis)
+    return void res.status(404).json(null);
   res.json(analysis.fuelModel.getSnapshot());
 };
 
@@ -45,7 +46,8 @@ export const getTireModel: RequestHandler = (req, res) => {
   const context = contextFor(req, res);
   if (!context) return;
   const analysis = context.pipeline.analysisOf(viewOf(res).carIdx);
-  if (!context.race.getSnapshot().session?.sessionId || !analysis) return void res.status(404).json(null);
+  if (!context.race.getSnapshot().session?.sessionId || !analysis)
+    return void res.status(404).json(null);
   res.json(analysis.tireModel.getSnapshot());
 };
 

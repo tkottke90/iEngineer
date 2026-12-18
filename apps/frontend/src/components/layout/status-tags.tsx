@@ -73,7 +73,13 @@ export function StatusTags({ statuses, class: className }: { statuses: Status[];
 const POPOVER_ID = 'status-details';
 
 /** One tag summing up the five; it opens a native popover listing them. */
-export function StatusSummary({ statuses, class: className }: { statuses: Status[]; class?: string }) {
+export function StatusSummary({
+  statuses,
+  class: className,
+}: {
+  statuses: Status[];
+  class?: string;
+}) {
   const summary = statusSummary(statuses);
   return (
     <div class={className}>

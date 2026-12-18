@@ -80,7 +80,12 @@ export interface MetricRow {
 }
 
 export type MetricErrorCode =
-  'invalid' | 'not_found' | 'conflict' | 'builtin' | 'timeout' | 'unavailable';
+  | 'invalid'
+  | 'not_found'
+  | 'conflict'
+  | 'builtin'
+  | 'timeout'
+  | 'unavailable';
 
 /**
  * Matched with `isMetricError`, never `instanceof`: after a dev SSR reload a

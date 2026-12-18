@@ -16,11 +16,11 @@ The spotter sees what happens as it happens: trouble, flags, pit stops, overtake
 
 ## 1. Server: the `events` channel
 
-| Event | Direction | Behaviour |
-| --- | --- | --- |
-| `events:subscribe` | client → server | Calls `await req.user()`. Without a user, replies `{ type: 'system:error:unauthorized', message: 'Sign in to see race events' }` and does not subscribe. Otherwise subscribes the socket to `events` and replies `events:subscribe:reply` with `{ details: { sessionId, events } }`: the current session's last 100 events from the Redis ring (`RaceEventPublisher.recent`), newest first. With no session, `{ sessionId: null, events: [] }`. |
-| `events:unsubscribe` | client → server | Leaves the channel. |
-| `events:new` | server → client | `{ type: 'events:new', details: <RaceEvent> }` for each event as it is published, to subscribers only. |
+| Event                | Direction       | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| -------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `events:subscribe`   | client → server | Calls `await req.user()`. Without a user, replies `{ type: 'system:error:unauthorized', message: 'Sign in to see race events' }` and does not subscribe. Otherwise subscribes the socket to `events` and replies `events:subscribe:reply` with `{ details: { sessionId, events } }`: the current session's last 100 events from the Redis ring (`RaceEventPublisher.recent`), newest first. With no session, `{ sessionId: null, events: [] }`. |
+| `events:unsubscribe` | client → server | Leaves the channel.                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `events:new`         | server → client | `{ type: 'events:new', details: <RaceEvent> }` for each event as it is published, to subscribers only.                                                                                                                                                                                                                                                                                                                                          |
 
 - `RaceEventPublisher` (`src/entities/race-event-publisher.ts`) gains `onPublish(listener: (event: RaceEvent) => void): () => void`. Listeners run after the Redis and persistence writes; a listener that throws is logged and does not stop the others or the publish.
 - `src/race-events.ts`, `setupRaceEventsFeed(app)`: registers a listener that publishes `events:new` to the `events` channel when `app.channels.subscriberCount('events') > 0`. Called in `app.ts` after `setupRace`; the publisher exists before the channels do, so the feed attaches to it then.
@@ -44,14 +44,14 @@ The spotter sees what happens as it happens: trouble, flags, pit stops, overtake
 
 Chips in the feed's header, `aria-pressed` toggles, remembered in this browser (`localStorage` key `iengineer.race-control.event-filters`, try/catch; defaults when unavailable).
 
-| Chip | Events | Default |
-| --- | --- | --- |
-| Trouble & flags | `hero:`/`competitor:status_change`, `session:flag_*`, `session:safety_car_*`, `session:phase_change`, `hero:incident` | on |
-| Pits | `hero:`/`competitor:pit_entry`, `…pit_exit` | on |
-| Positions | `hero:`/`competitor:position_change` | on |
-| Battles | `gap:*` | on |
-| Our car | `hero:fuel_critical`, `hero:blue_flag`, `hero:blue_flag_cleared`, `hero:pit_window_open`, `hero:pace_degradation`, `hero:pit_limiter_active` | off |
-| Laps | `hero:lap_complete` | off |
+| Chip            | Events                                                                                                                                       | Default |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| Trouble & flags | `hero:`/`competitor:status_change`, `session:flag_*`, `session:safety_car_*`, `session:phase_change`, `hero:incident`                        | on      |
+| Pits            | `hero:`/`competitor:pit_entry`, `…pit_exit`                                                                                                  | on      |
+| Positions       | `hero:`/`competitor:position_change`                                                                                                         | on      |
+| Battles         | `gap:*`                                                                                                                                      | on      |
+| Our car         | `hero:fuel_critical`, `hero:blue_flag`, `hero:blue_flag_cleared`, `hero:pit_window_open`, `hero:pace_degradation`, `hero:pit_limiter_active` | off     |
+| Laps            | `hero:lap_complete`                                                                                                                          | off     |
 
 `source:upgraded` is internal and never shown.
 
@@ -67,21 +67,21 @@ The feed follows the Standings' Class/All toggle; the toggle's state moves up to
 
 `describeEvent(event, race)` in `src/routes/race-control/spotter-view.utils.ts` returns `{ text, tone }`. Car names come from `race.field[carIdx]` (`#<number> <driverName>`); our car is "Us"; a car not in the field is "Car <idx>".
 
-| Event | Text | Tone |
-| --- | --- | --- |
-| `*:status_change` into trouble | `#22 Stone stopped` / `went off track` / `is slow` / `is being towed` | trouble |
-| `*:status_change` out of trouble | `#22 Stone is moving again` (to `racing`), `… in the pits` (to `pit`), `… is out` (to `out`) | neutral |
-| `*:pit_entry` / `*:pit_exit` | `#4 Novak pits` / `#4 Novak leaves the pits` | pit |
-| `*:position_change` | `#12 Hansen up to P1` / `down to P5` (overall, as the event carries it) | neutral, `us` for our car |
-| `gap:closing` | `#88 Ruiz closing on Us · 1.2s, ~3 laps` (laps omitted when unknown) | neutral |
-| `gap:battle` | `#88 Ruiz and Us battling · 0.4s` | neutral |
-| `gap:resolved` | `#88 Ruiz and Us: battle over` | neutral |
-| `gap:pulling_away` | `#7 Us pulling away from #88 Ruiz` | neutral |
-| `session:flag_yellow` / `_green` / `_checkered` | `Yellow flag` / `Green flag` / `Checkered flag` | pit (amber) / neutral / neutral |
-| `session:safety_car_deployed` / `_cleared` | `Safety car out` / `Safety car in` | pit / neutral |
-| `session:phase_change` | `Session: Racing` | neutral |
-| `hero:incident` | `Incident` | trouble |
-| Our car chips, `hero:lap_complete` | short sentences (`Fuel critical`, `Blue flag`, `Pit window open`, `Pace dropping`, `Pit limiter on`, `Lap 21 complete`) | us |
+| Event                                           | Text                                                                                                                    | Tone                            |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| `*:status_change` into trouble                  | `#22 Stone stopped` / `went off track` / `is slow` / `is being towed`                                                   | trouble                         |
+| `*:status_change` out of trouble                | `#22 Stone is moving again` (to `racing`), `… in the pits` (to `pit`), `… is out` (to `out`)                            | neutral                         |
+| `*:pit_entry` / `*:pit_exit`                    | `#4 Novak pits` / `#4 Novak leaves the pits`                                                                            | pit                             |
+| `*:position_change`                             | `#12 Hansen up to P1` / `down to P5` (overall, as the event carries it)                                                 | neutral, `us` for our car       |
+| `gap:closing`                                   | `#88 Ruiz closing on Us · 1.2s, ~3 laps` (laps omitted when unknown)                                                    | neutral                         |
+| `gap:battle`                                    | `#88 Ruiz and Us battling · 0.4s`                                                                                       | neutral                         |
+| `gap:resolved`                                  | `#88 Ruiz and Us: battle over`                                                                                          | neutral                         |
+| `gap:pulling_away`                              | `#7 Us pulling away from #88 Ruiz`                                                                                      | neutral                         |
+| `session:flag_yellow` / `_green` / `_checkered` | `Yellow flag` / `Green flag` / `Checkered flag`                                                                         | pit (amber) / neutral / neutral |
+| `session:safety_car_deployed` / `_cleared`      | `Safety car out` / `Safety car in`                                                                                      | pit / neutral                   |
+| `session:phase_change`                          | `Session: Racing`                                                                                                       | neutral                         |
+| `hero:incident`                                 | `Incident`                                                                                                              | trouble                         |
+| Our car chips, `hero:lap_complete`              | short sentences (`Fuel critical`, `Blue flag`, `Pit window open`, `Pace dropping`, `Pit limiter on`, `Lap 21 complete`) | us                              |
 
 Tones map to colours: trouble `--color-danger-500`, pit `--color-warning-500`, us `--color-brand-500`, neutral `--color-text`. Each colour comes with words.
 

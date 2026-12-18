@@ -46,7 +46,10 @@ const SHOWS: { show: Show; label: string }[] = [
 /** The list's filter, kept in the URL as `?show=` so a reload or a link keeps it (Docs/Specs/overlay-ownership.md §3). */
 export function useShow(): [Show, (next: Show) => void] {
   const { path, query, route } = useLocation();
-  return [parseShow(query.show), (next) => route(next === 'all' ? path : `${path}?show=${next}`, true)];
+  return [
+    parseShow(query.show),
+    (next) => route(next === 'all' ? path : `${path}?show=${next}`, true),
+  ];
 }
 
 /** All | Mine | Shared with me. */
@@ -54,7 +57,13 @@ export function ShowFilter({ value, onChange }: { value: Show; onChange: (next: 
   return (
     <div role="group" aria-label="Show" class="flex flex-wrap gap-2">
       {SHOWS.map(({ show, label }) => (
-        <button key={show} type="button" class={KEY} aria-pressed={show === value} onClick={() => onChange(show)}>
+        <button
+          key={show}
+          type="button"
+          class={KEY}
+          aria-pressed={show === value}
+          onClick={() => onChange(show)}
+        >
           {label}
         </button>
       ))}
@@ -71,7 +80,11 @@ export function emptyText(show: Show, noun: string, all: string): string {
 
 /** Who shares an item with the caller, under its slug on a viewer's card. */
 export function SharedBy({ owner }: { owner: { displayName: string } | null }) {
-  return <span class="block truncate text-xs text-text-muted">Shared by {owner?.displayName ?? 'someone'}</span>;
+  return (
+    <span class="block truncate text-xs text-text-muted">
+      Shared by {owner?.displayName ?? 'someone'}
+    </span>
+  );
 }
 
 /** Why the list could not be read, with Retry. */
@@ -107,7 +120,16 @@ interface BundleDialogProps {
 }
 
 /** Name, slug (filled from the name until edited) and optional size, for a new overlay or style, or a copy. */
-export function BundleDialog({ noun, title, submitLabel, pendingLabel, initial, withSize, onSubmit, onClose }: BundleDialogProps) {
+export function BundleDialog({
+  noun,
+  title,
+  submitLabel,
+  pendingLabel,
+  initial,
+  withSize,
+  onSubmit,
+  onClose,
+}: BundleDialogProps) {
   const name = useSignal(initial?.name ?? '');
   const slug = useSignal(initial?.slug ?? '');
   const slugEdited = useSignal(initial !== undefined);
@@ -118,11 +140,14 @@ export function BundleDialog({ noun, title, submitLabel, pendingLabel, initial, 
 
   const validate = (): string | DialogValues => {
     if (!name.value.trim()) return `Give the ${noun} a name`;
-    if (!SLUG_RE.test(slug.value)) return 'Slug: lowercase letters, digits and -, not starting with -';
+    if (!SLUG_RE.test(slug.value))
+      return 'Slug: lowercase letters, digits and -, not starting with -';
     const size = (text: string, max: number, label: string): number | null | string => {
       if (!text.trim()) return null;
       const n = Number(text);
-      return Number.isInteger(n) && n >= 1 && n <= max ? n : `${label}: a whole number from 1 to ${max}`;
+      return Number.isInteger(n) && n >= 1 && n <= max
+        ? n
+        : `${label}: a whole number from 1 to ${max}`;
     };
     const w = withSize ? size(width.value, MAX_WIDTH, 'Width') : null;
     if (typeof w === 'string') return w;
@@ -186,10 +211,24 @@ export function BundleDialog({ noun, title, submitLabel, pendingLabel, initial, 
         {withSize && (
           <div class="grid grid-cols-2 gap-3">
             <Field label="Width">
-              <input name="width" class={INPUT} inputMode="numeric" placeholder="Any" value={width} onInput={(e) => (width.value = e.currentTarget.value)} />
+              <input
+                name="width"
+                class={INPUT}
+                inputMode="numeric"
+                placeholder="Any"
+                value={width}
+                onInput={(e) => (width.value = e.currentTarget.value)}
+              />
             </Field>
             <Field label="Height">
-              <input name="height" class={INPUT} inputMode="numeric" placeholder="Any" value={height} onInput={(e) => (height.value = e.currentTarget.value)} />
+              <input
+                name="height"
+                class={INPUT}
+                inputMode="numeric"
+                placeholder="Any"
+                value={height}
+                onInput={(e) => (height.value = e.currentTarget.value)}
+              />
             </Field>
           </div>
         )}

@@ -80,13 +80,17 @@ describe('UtilityPanel', () => {
     await press(heading('Filters'));
     const round = entry('Filters', 'round');
     expect(round?.textContent).toBe('roundround(precision, method)');
-    expect(round?.title).toBe('Rounds a number (method: common, floor, ceil). 3.4567 | round(2) → 3.46');
+    expect(round?.title).toBe(
+      'Rounds a number (method: common, floor, ceil). 3.4567 | round(2) → 3.46',
+    );
   });
 
   it('hands the clicked entry to onInsert', async () => {
     await mount();
     await press(heading('App filters'));
     await press(entry('App filters', 'hms'));
-    expect(onInsert).toHaveBeenCalledWith(expect.objectContaining({ group: 'app-filters', name: 'hms' }));
+    expect(onInsert).toHaveBeenCalledWith(
+      expect.objectContaining({ group: 'app-filters', name: 'hms' }),
+    );
   });
 });

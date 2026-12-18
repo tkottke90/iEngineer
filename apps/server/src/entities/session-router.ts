@@ -1,8 +1,4 @@
-import {
-  isConnectionEvent,
-  isSessionEvent,
-  type SessionEvent
-} from '@iracing-engineer/types';
+import { isConnectionEvent, isSessionEvent, type SessionEvent } from '@iracing-engineer/types';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import type { IracingLinker } from './iracing-linker.js';
 import type { SessionContext } from './session-context.js';
@@ -42,7 +38,8 @@ export class SessionRouter implements StreamHandlers {
   constructor(private readonly deps: SessionRouterDeps) {
     this.#now = deps.now ?? Date.now;
     deps.registry.onClosed((context) => {
-      for (const [clientId, c] of this.#clientContext) if (c === context) this.#clientContext.delete(clientId);
+      for (const [clientId, c] of this.#clientContext)
+        if (c === context) this.#clientContext.delete(clientId);
     });
   }
 
@@ -53,7 +50,11 @@ export class SessionRouter implements StreamHandlers {
     const frame = toLiveFrame(raw, receivedAt);
     const clientId = frame.clientId || LEGACY_CLIENT;
 
-    this.deps.registry.clients.record(clientId, { live: frame, liveReceivedAt: receivedAt }, receivedAt);
+    this.deps.registry.clients.record(
+      clientId,
+      { live: frame, liveReceivedAt: receivedAt },
+      receivedAt,
+    );
     const context = this.contextOf(clientId);
     if (!context) return;
     await this.run(context, () => context.live(clientId, frame, receivedAt));
@@ -66,7 +67,11 @@ export class SessionRouter implements StreamHandlers {
     const frame = toSessionFrame(raw, receivedAt);
     const clientId = frame.clientId || LEGACY_CLIENT;
 
-    this.deps.registry.clients.record(clientId, { session: frame, sessionReceivedAt: receivedAt }, receivedAt);
+    this.deps.registry.clients.record(
+      clientId,
+      { session: frame, sessionReceivedAt: receivedAt },
+      receivedAt,
+    );
     const context = this.contextOf(clientId);
     if (!context) return;
     await this.run(context, () => context.session(clientId, frame, receivedAt));
@@ -75,13 +80,19 @@ export class SessionRouter implements StreamHandlers {
   sessionEvent = async (payload: string): Promise<void> => {
     const event = parseJson(payload);
     if (!isSessionEvent(event)) {
-      this.deps.logger.warn('Ignoring a malformed session event', { snippet: payload.slice(0, 200) });
+      this.deps.logger.warn('Ignoring a malformed session event', {
+        snippet: payload.slice(0, 200),
+      });
       return;
     }
     const receivedAt = this.#now();
     const clientId = event.client_id || LEGACY_CLIENT;
 
-    this.deps.registry.clients.record(clientId, { sessionInfo: event.active ? event : null }, receivedAt);
+    this.deps.registry.clients.record(
+      clientId,
+      { sessionInfo: event.active ? event : null },
+      receivedAt,
+    );
     // Every client: any registered client can link its driver's iRacing account, and any registered client in a live
     // session binds its owner to it.
     void this.deps.linker?.seen(clientId, event);
@@ -94,13 +105,19 @@ export class SessionRouter implements StreamHandlers {
   connectionEvent = async (payload: string): Promise<void> => {
     const event = parseJson(payload);
     if (!isConnectionEvent(event)) {
-      this.deps.logger.warn('Ignoring a malformed connection event', { snippet: payload.slice(0, 200) });
+      this.deps.logger.warn('Ignoring a malformed connection event', {
+        snippet: payload.slice(0, 200),
+      });
       return;
     }
     const receivedAt = this.#now();
     const clientId = event.client_id || LEGACY_CLIENT;
 
-    this.deps.registry.clients.record(clientId, { iracingConnected: event.status === 'Connected' }, receivedAt);
+    this.deps.registry.clients.record(
+      clientId,
+      { iracingConnected: event.status === 'Connected' },
+      receivedAt,
+    );
     const context = this.contextOf(clientId);
     if (!context) return;
     await this.run(context, () => context.connectionEvent(clientId, event, receivedAt));
@@ -130,7 +147,7 @@ export class SessionRouter implements StreamHandlers {
           logger.warn('A session is over the cap; recording its clients without analysis', {
             base,
             clientId,
-            maxLiveSessions: registry.maxLive
+            maxLiveSessions: registry.maxLive,
           });
         }
       } else {
@@ -161,7 +178,7 @@ export class SessionRouter implements StreamHandlers {
         sessionKey: context.key,
         base: context.base,
         failures: context.failures,
-        error: String(err)
+        error: String(err),
       });
       if (context.failures >= QUARANTINE_AFTER) this.quarantine(context);
     };
@@ -173,7 +190,7 @@ export class SessionRouter implements StreamHandlers {
       }
       return result.then(
         () => settle(true),
-        (err: unknown) => settle(false, err)
+        (err: unknown) => settle(false, err),
       );
     } catch (err) {
       settle(false, err);
@@ -184,7 +201,7 @@ export class SessionRouter implements StreamHandlers {
   private quarantine(context: SessionContext): void {
     this.deps.logger.error('Quarantining a session that keeps failing', {
       sessionKey: context.key,
-      base: context.base
+      base: context.base,
     });
     try {
       context.end();

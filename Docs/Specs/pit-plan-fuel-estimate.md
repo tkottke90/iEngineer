@@ -14,12 +14,12 @@ The plan should keep working from what is still known: our car's laps and stops 
 
 Read from a team-race replay (Dallara P217 LMP2, Daytona road, 24 h timed race) with the client's driver out of the car:
 
-| Known | From |
-| --- | --- |
-| Tank capacity (`fuel_max_ltr` 75, `max_fuel_pct` 0 = no restriction) | session info |
-| Our car's laps completed, last and best lap time, on pit road | session frame field arrays at `PlayerCarIdx` |
-| Time remaining (laps remaining is 32767 in a timed race) | session frame |
-| Player `FuelLevel`, `Lap`, `OnPitRoad`, pit menu (`PitSv*`) | absent |
+| Known                                                                | From                                         |
+| -------------------------------------------------------------------- | -------------------------------------------- |
+| Tank capacity (`fuel_max_ltr` 75, `max_fuel_pct` 0 = no restriction) | session info                                 |
+| Our car's laps completed, last and best lap time, on pit road        | session frame field arrays at `PlayerCarIdx` |
+| Time remaining (laps remaining is 32767 in a timed race)             | session frame                                |
+| Player `FuelLevel`, `Lap`, `OnPitRoad`, pit menu (`PitSv*`)          | absent                                       |
 
 ## Non-goals
 
@@ -46,11 +46,11 @@ With an in-car fuel reading nothing changes. Without one, the engine fills the s
 
 ### Snapshot additions (`packages/types`, `FuelAnalysis`)
 
-| Field | Values |
-| --- | --- |
-| `source` | `live` (an in-car reading now), `estimated`, `none` |
-| `perLapSource` | `measured`, `configured`, `null` |
-| `anchor` | `{ kind: 'reading' \| 'stop' \| 'start', lap: number, litres: number } \| null` |
+| Field          | Values                                                                          |
+| -------------- | ------------------------------------------------------------------------------- |
+| `source`       | `live` (an in-car reading now), `estimated`, `none`                             |
+| `perLapSource` | `measured`, `configured`, `null`                                                |
+| `anchor`       | `{ kind: 'reading' \| 'stop' \| 'start', lap: number, litres: number } \| null` |
 
 `level`, `lapsOfFuel`, `perLapAverage` and the recommendation carry the estimated values when `source` is `estimated`. The recommendation's `assumptions` spell the estimate out, e.g. `Fuel estimated: full tank (75 L) at the stop on lap 172, 9 laps × 2.40 L/lap (set)`.
 
@@ -118,4 +118,3 @@ One commit per step, each green:
 - Browser (stand-in API, estimated strategy): Pit in and Add carry `est.`, the basis line reads `Estimated: full tank at the stop on lap 172 · 9 laps × 2.40 L/lap (set)`, the menu line is hidden, and editing the Fuel section saved 2.55 L/lap and a 50 L fill through the route.
 - Not yet run against the real hub on a team-race replay.
 - Unrelated and already failing before this work: the integration test `should fill in a session's identity from a later session_start` (`'77'` against `77`).
-

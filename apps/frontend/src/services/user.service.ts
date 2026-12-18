@@ -11,7 +11,9 @@ export async function fetchCurrentUser(fetcher = apiFetch<unknown>): Promise<Use
 }
 
 /** Everyone who has signed in, by name: who an overlay or style can be shared with. */
-export async function listUsers(fetcher = apiFetch<{ users: Viewers['users'] }>): Promise<Viewers['users']> {
+export async function listUsers(
+  fetcher = apiFetch<{ users: Viewers['users'] }>,
+): Promise<Viewers['users']> {
   return (await fetcher('/api/v1/users')).users;
 }
 
@@ -66,7 +68,9 @@ export function createUserState(
   const user = signal<User | null>(null);
   let asked = false;
   const update = async (method: string, path: string, body?: unknown) => {
-    const next = User.from(await (body === undefined ? send(method, path) : send(method, path, body)));
+    const next = User.from(
+      await (body === undefined ? send(method, path) : send(method, path, body)),
+    );
     user.value = next;
     return next;
   };

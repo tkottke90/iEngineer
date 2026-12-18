@@ -33,7 +33,10 @@ const opt = (name, def) => {
   return i === -1 ? def : args[i + 1];
 };
 const REDIS_URL = opt('redis-url', process.env.REDIS_URL ?? 'redis://localhost:6379');
-const outFile = opt('out', `session-record-${new Date().toISOString().replace(/[:.]/g, '-')}.jsonl`);
+const outFile = opt(
+  'out',
+  `session-record-${new Date().toISOString().replace(/[:.]/g, '-')}.jsonl`,
+);
 
 const STREAMS = {
   sessionEvent: 'iracing:events:session',
@@ -42,8 +45,15 @@ const STREAMS = {
   live: 'iracing:telemetry:live',
 };
 const LIVE_WATCH = [
-  'IsOnTrack', 'OnPitRoad', 'PlayerCarInPitStall', 'PitstopActive', 'SessionNum', 'PlayerCarIdx',
-  'PlayerCarMyIncidentCount', 'PlayerCarTeamIncidentCount', 'PlayerCarDriverIncidentCount',
+  'IsOnTrack',
+  'OnPitRoad',
+  'PlayerCarInPitStall',
+  'PitstopActive',
+  'SessionNum',
+  'PlayerCarIdx',
+  'PlayerCarMyIncidentCount',
+  'PlayerCarTeamIncidentCount',
+  'PlayerCarDriverIncidentCount',
 ];
 
 const out = createWriteStream(outFile, { flags: 'a' });
@@ -90,7 +100,13 @@ function onSession(id, f) {
     if (prevPit.length && prevPit[carIdx] === on) return;
     // The first frame reports the starting state only for cars already on pit road.
     if (!prevPit.length && !on) return;
-    write({ kind: 'pit_road', carIdx, onPitRoad: on, lapCompleted: laps[carIdx] ?? null, _ts: f._ts ?? null });
+    write({
+      kind: 'pit_road',
+      carIdx,
+      onPitRoad: on,
+      lapCompleted: laps[carIdx] ?? null,
+      _ts: f._ts ?? null,
+    });
   });
   prevPit = pit;
 }
@@ -102,7 +118,13 @@ function onLive(id, f) {
     if (!(name in f)) continue;
     const v = f[name];
     if (prevLive.get(name) === v) continue;
-    write({ kind: 'live_change', variable: name, from: prevLive.has(name) ? prevLive.get(name) : null, to: v, _ts: f._ts ?? null });
+    write({
+      kind: 'live_change',
+      variable: name,
+      from: prevLive.has(name) ? prevLive.get(name) : null,
+      to: v,
+      _ts: f._ts ?? null,
+    });
     prevLive.set(name, v);
   }
 }
@@ -115,7 +137,13 @@ const handlers = {
 };
 
 const heartbeat = setInterval(() => {
-  write({ kind: 'heartbeat', sessionEntries: seen.session, liveEntries: seen.live, sessionTs: lastTs.session, liveTs: lastTs.live });
+  write({
+    kind: 'heartbeat',
+    sessionEntries: seen.session,
+    liveEntries: seen.live,
+    sessionTs: lastTs.session,
+    liveTs: lastTs.live,
+  });
   seen.session = 0;
   seen.live = 0;
 }, 1000);
@@ -137,7 +165,12 @@ async function main() {
   // first driver list is on record.
   const [latest] = await redis.xrevrange(STREAMS.sessionEvent, '+', '-', 'COUNT', 1);
   if (latest) {
-    write({ kind: 'session_event', id: latest[0], snapshot: true, payload: tryJson(fieldsOf(latest[1]).payload) });
+    write({
+      kind: 'session_event',
+      id: latest[0],
+      snapshot: true,
+      payload: tryJson(fieldsOf(latest[1]).payload),
+    });
   }
 
   while (!stopping) {

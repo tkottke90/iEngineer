@@ -63,7 +63,9 @@ describe('live feed events', () => {
     });
 
     it(`should reply with the view's snapshot ${TestTypes.ORCHESTRATION}`, async () => {
-      expect(await send('explore', 'subscribe', USER)).to.deep.equal({ details: { liveSessionKey: '77:0' } });
+      expect(await send('explore', 'subscribe', USER)).to.deep.equal({
+        details: { liveSessionKey: '77:0' },
+      });
     });
 
     it(`should park a caller with no view, naming the feed ${TestTypes.ORCHESTRATION}`, async () => {

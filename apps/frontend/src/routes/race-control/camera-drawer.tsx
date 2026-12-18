@@ -73,7 +73,13 @@ export function CameraDrawer({ open, onClose, race, camera }: CameraDrawerProps)
       <NowShowing value={cam.showing} />
       <FailureLine text={cam.failure} />
 
-      <QuickTargets race={race} cars={cam.cars} canSwitch={cam.canSwitch} pressed={cam.pressed} onSwitch={cam.switchCar} />
+      <QuickTargets
+        race={race}
+        cars={cam.cars}
+        canSwitch={cam.canSwitch}
+        pressed={cam.pressed}
+        onSwitch={cam.switchCar}
+      />
       <RecentGroups
         prefs={cam.prefs}
         groups={cam.groups}
@@ -83,7 +89,13 @@ export function CameraDrawer({ open, onClose, race, camera }: CameraDrawerProps)
         pressed={cam.pressed}
         onSwitch={cam.switchCar}
       />
-      <Cars cars={cam.cars} query={cam.query} canSwitch={cam.canSwitch} pressed={cam.pressed} onSwitch={cam.switchCar} />
+      <Cars
+        cars={cam.cars}
+        query={cam.query}
+        canSwitch={cam.canSwitch}
+        pressed={cam.pressed}
+        onSwitch={cam.switchCar}
+      />
     </dialog>
   );
 }

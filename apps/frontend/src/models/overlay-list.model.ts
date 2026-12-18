@@ -23,7 +23,13 @@ export interface OverlayApi {
   setOverlayLive: typeof setOverlayLive;
 }
 
-const SERVICE: OverlayApi = { listOverlays, createOverlay, duplicateOverlay, deleteOverlay, setOverlayLive };
+const SERVICE: OverlayApi = {
+  listOverlays,
+  createOverlay,
+  duplicateOverlay,
+  deleteOverlay,
+  setOverlayLive,
+};
 
 /** Which items a list shows (Docs/Specs/overlay-ownership.md §3): kept in the URL as `?show=`. */
 export type Show = 'all' | 'mine' | 'shared';
@@ -99,7 +105,10 @@ export class OverlayList {
   }
 
   /** Copies an overlay, then reloads: the server answers with the copy, not its list entry. */
-  async duplicate(path: string, copy: { newSlug: string; newName: string }): Promise<Outcome<OverlayMeta>> {
+  async duplicate(
+    path: string,
+    copy: { newSlug: string; newName: string },
+  ): Promise<Outcome<OverlayMeta>> {
     const outcome = await attempt(() => this.api.duplicateOverlay(path, copy));
     if (outcome.ok) await this.load();
     return outcome;
@@ -116,7 +125,9 @@ export class OverlayList {
     const outcome = await attempt(() => this.api.setOverlayLive(path, live));
     if (outcome.ok) {
       const { live: saved, updatedAt } = outcome.value;
-      this.#items.value = this.#items.peek().map((o) => (o.path === path ? { ...o, live: saved, updatedAt } : o));
+      this.#items.value = this.#items
+        .peek()
+        .map((o) => (o.path === path ? { ...o, live: saved, updatedAt } : o));
     }
     return outcome;
   }

@@ -28,7 +28,11 @@ services:
       - ./redis/start.sh:/usr/local/bin/iengineer-redis.sh:ro
     command: ['sh', '/usr/local/bin/iengineer-redis.sh']
     healthcheck:
-      test: ['CMD-SHELL', 'redis-cli --no-auth-warning --user iengineer-server --pass "$$REDIS_SERVER_PASSWORD" ping | grep -q PONG']
+      test:
+        [
+          'CMD-SHELL',
+          'redis-cli --no-auth-warning --user iengineer-server --pass "$$REDIS_SERVER_PASSWORD" ping | grep -q PONG',
+        ]
       interval: 5s
       timeout: 3s
       retries: 10

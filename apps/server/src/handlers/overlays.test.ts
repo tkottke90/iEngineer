@@ -22,7 +22,13 @@ const AVG_LAP: ExposedMetric = {
   id: 5,
   slug: 'avg_lap',
   name: 'Average lap',
-  definition: { source: 'laps', field: 'lap_time', aggregation: 'avg', filter: {}, window: { kind: 'all' } },
+  definition: {
+    source: 'laps',
+    field: 'lap_time',
+    aggregation: 'avg',
+    filter: {},
+    window: { kind: 'all' },
+  },
   stamp: 'u1',
 };
 const ASSETS = {
@@ -117,7 +123,8 @@ interface FeedStub {
 function feedStub(): FeedStub {
   return {
     current: () => ({ context: ctx }),
-    read: (since) => (since === 5 ? { body: null, dataVersion: 5 } : { body: '{"dataVersion":5}', dataVersion: 5 }),
+    read: (since) =>
+      since === 5 ? { body: null, dataVersion: 5 } : { body: '{"dataVersion":5}', dataVersion: 5 },
   };
 }
 
@@ -210,7 +217,9 @@ describe('createOverlayRouter', () => {
     it(`should inject the runtime into a live overlay ${TestTypes.ORCHESTRATION}`, async () => {
       const res = await get(router(), `${BASE}/`);
 
-      expect(res.body).to.contain(`/o/_runtime.js?base=${encodeURIComponent(`/o${BASE}/`)}&amp;poll=750`);
+      expect(res.body).to.contain(
+        `/o/_runtime.js?base=${encodeURIComponent(`/o${BASE}/`)}&amp;poll=750`,
+      );
     });
 
     it(`should send the CSP with a page ${TestTypes.ORCHESTRATION}`, async () => {
@@ -271,10 +280,15 @@ describe('createOverlayRouter', () => {
     });
 
     it(`should answer 500 naming the file when the template fails ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router({ b: bundle(true, { 'index.njk': '{{ x | nope }}' }) }), `${BASE}/`);
+      const res = await get(
+        router({ b: bundle(true, { 'index.njk': '{{ x | nope }}' }) }),
+        `${BASE}/`,
+      );
 
       expect(res.status).to.equal(500);
-      expect(JSON.parse(decodeURIComponent(res.headers['x-overlay-error']))).to.include({ file: 'index.njk' });
+      expect(JSON.parse(decodeURIComponent(res.headers['x-overlay-error']))).to.include({
+        file: 'index.njk',
+      });
     });
 
     it(`should inject the attached style ahead of a live overlay's CSS ${TestTypes.ORCHESTRATION}`, async () => {
@@ -394,7 +408,9 @@ describe('createOverlayRouter', () => {
     it(`should serve the overlay's version ${TestTypes.ORCHESTRATION}`, async () => {
       const res = await get(router(), `${BASE}/_version`);
 
-      expect((res.body as { rev: string }).rev).to.be.a('string').with.length(16);
+      expect((res.body as { rev: string }).rev)
+        .to.be.a('string')
+        .with.length(16);
     });
   });
 
@@ -406,7 +422,10 @@ describe('createOverlayRouter', () => {
     });
 
     it(`should render unsaved buffers over the saved overlay ${TestTypes.ORCHESTRATION}`, async () => {
-      const s = previews.put({ path: PATH, buffers: { 'index.njk': '<html><body>draft {{ player.name }}</body></html>' } });
+      const s = previews.put({
+        path: PATH,
+        buffers: { 'index.njk': '<html><body>draft {{ player.name }}</body></html>' },
+      });
 
       const res = await get(router({ previews }), `/_preview/${s.id}/`);
 
@@ -456,7 +475,11 @@ describe('createOverlayRouter', () => {
     });
 
     it(`should serve style buffers over the saved style ${TestTypes.ORCHESTRATION}`, async () => {
-      const s = previews.put({ path: PATH, buffers: {}, style: { path: `${OWNER}/team`, buffers: { 'style.css': 'draft{}' } } });
+      const s = previews.put({
+        path: PATH,
+        buffers: {},
+        style: { path: `${OWNER}/team`, buffers: { 'style.css': 'draft{}' } },
+      });
 
       const res = await get(router({ previews }), `/_preview/${s.id}/_style/style.css`);
 
@@ -464,11 +487,17 @@ describe('createOverlayRouter', () => {
     });
 
     it(`should inject the effective style into a preview page ${TestTypes.ORCHESTRATION}`, async () => {
-      const s = previews.put({ path: PATH, buffers: {}, style: { path: `${OWNER}/team`, buffers: {} } });
+      const s = previews.put({
+        path: PATH,
+        buffers: {},
+        style: { path: `${OWNER}/team`, buffers: {} },
+      });
 
       const res = await get(router({ previews, b: styled() }), `/_preview/${s.id}/`);
 
-      expect(res.body).to.contain(`href="/o/_preview/${s.id}/_style/style.css?v=1" data-iengineer-style`);
+      expect(res.body).to.contain(
+        `href="/o/_preview/${s.id}/_style/style.css?v=1" data-iengineer-style`,
+      );
     });
 
     it(`should answer 404 for an unknown preview id ${TestTypes.ORCHESTRATION}`, async () => {
@@ -593,7 +622,9 @@ describe('createOverlayRouter', () => {
 
     it(`should answer 304 when a style file's ETag matches ${TestTypes.ORCHESTRATION}`, async () => {
       const first = await get(router({ b: styled() }), `${BASE}/_style/style.css`);
-      const res = await get(router({ b: styled() }), `${BASE}/_style/style.css`, { 'If-None-Match': first.headers.etag });
+      const res = await get(router({ b: styled() }), `${BASE}/_style/style.css`, {
+        'If-None-Match': first.headers.etag,
+      });
 
       expect(res.status).to.equal(304);
     });
@@ -645,7 +676,8 @@ describe('createOverlayRouter', () => {
     it(`should answer 404 to a wrong key on every sub-route ${TestTypes.ORCHESTRATION}`, async () => {
       const statuses = await Promise.all(
         ['_template.js', '_version', '_data', '_style/style.css', 'style.css'].map(
-          async (sub) => (await get(router({ b: styled() }), `/${OWNER}/demo/${OTHER_KEY}/${sub}`)).status,
+          async (sub) =>
+            (await get(router({ b: styled() }), `/${OWNER}/demo/${OTHER_KEY}/${sub}`)).status,
         ),
       );
 
@@ -688,7 +720,9 @@ describe('createOverlayRouter', () => {
 
       expect(res.headers['content-type']).to.contain('text/html');
       expect(res.body).to.contain('html,body{margin:0;background:transparent}');
-      expect(res.body).to.match(/<div class="plate" data-tone="normal"><h1>Overlay not found<\/h1><p>/);
+      expect(res.body).to.match(
+        /<div class="plate" data-tone="normal"><h1>Overlay not found<\/h1><p>/,
+      );
     });
 
     it(`should send the CSP and no Referer with the Overlay not found page ${TestTypes.ORCHESTRATION}`, async () => {
@@ -699,9 +733,14 @@ describe('createOverlayRouter', () => {
     });
 
     it(`should mark a template error card as danger ${TestTypes.ORCHESTRATION}`, async () => {
-      const res = await get(router({ b: bundle(true, { 'index.njk': '{{ x | nope }}' }) }), `${BASE}/`);
+      const res = await get(
+        router({ b: bundle(true, { 'index.njk': '{{ x | nope }}' }) }),
+        `${BASE}/`,
+      );
 
-      expect(res.body).to.contain('<div class="plate" data-tone="danger"><h1>Overlay template error</h1>');
+      expect(res.body).to.contain(
+        '<div class="plate" data-tone="danger"><h1>Overlay template error</h1>',
+      );
     });
 
     it(`should serve a preview's data feed ${TestTypes.ORCHESTRATION}`, async () => {

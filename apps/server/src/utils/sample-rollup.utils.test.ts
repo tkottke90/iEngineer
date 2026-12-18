@@ -1,7 +1,12 @@
 import { expect } from 'chai';
 import type { ExplorerPoint } from '@iracing-engineer/types';
 import { TestTypes } from '../../test/helpers/test-types.js';
-import { BUCKET_COLUMNS, CAR_STATS_SQL, TELEMETRY_STATS_SQL, bucketRows } from './sample-rollup.utils.js';
+import {
+  BUCKET_COLUMNS,
+  CAR_STATS_SQL,
+  TELEMETRY_STATS_SQL,
+  bucketRows,
+} from './sample-rollup.utils.js';
 
 const point = (x: number, over: Partial<ExplorerPoint> = {}): ExplorerPoint => ({
   x,
@@ -31,7 +36,9 @@ describe('bucketRows', () => {
   });
 
   it(`should keep a bucket that repeats when the car's x went back ${TestTypes.UNIT}`, () => {
-    const rows = bucketRows('601:0', [{ carIdx: 3, points: [point(2.05), point(2.15), point(2.07)] }]);
+    const rows = bucketRows('601:0', [
+      { carIdx: 3, points: [point(2.05), point(2.15), point(2.07)] },
+    ]);
 
     expect(rows.map((r) => [r[2], r[3]])).to.deep.equal([
       [0, 20],

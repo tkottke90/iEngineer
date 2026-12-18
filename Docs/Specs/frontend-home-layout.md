@@ -115,12 +115,12 @@ A column of fixed rows filling `h-dvh` (not `h-screen`, which a phone's browser 
 
 ### Breakpoints
 
-| Width | Nav | Status |
-| --- | --- | --- |
-| < `lg` (1024px), phones and tablets | bottom tab bar: icon and short label | one summary tag |
-| `lg` to < `xl` | nav keys in the header: icon and short label | one summary tag |
-| `xl` (1280px) to < `wide` | nav keys in the header: icon and full label | one summary tag |
-| ≥ `wide` (1600px, defined in `index.css`) | nav keys in the header: icon and full label | all five tags |
+| Width                                     | Nav                                          | Status          |
+| ----------------------------------------- | -------------------------------------------- | --------------- |
+| < `lg` (1024px), phones and tablets       | bottom tab bar: icon and short label         | one summary tag |
+| `lg` to < `xl`                            | nav keys in the header: icon and short label | one summary tag |
+| `xl` (1280px) to < `wide`                 | nav keys in the header: icon and full label  | one summary tag |
+| ≥ `wide` (1600px, defined in `index.css`) | nav keys in the header: icon and full label  | all five tags   |
 
 Measured with the five nav keys and the user menu ("T. Kottke"): full labels leave no room at 1024px, and full labels with the five tags overflow 1440px by 77px. Beyond the header's 24px gap, about 21px is spare at 1024px, 49px at 1280px and 63px at 1600px. The 1024px step is the tightest: a wider fallback font or a long name (the name truncates at 10rem) could overflow it.
 
@@ -143,12 +143,12 @@ Below `lg`, one tab per nav item (Home, then the sections): icon and short label
 
 `src/sections.ts` lists the four sections once, for the Home launcher. It also exports `navItems`, Home (`/`, lucide `House`) followed by the sections, which the header nav and the tab bar read so the current page is always marked. Home is current only on `/`.
 
-| Path | Label | Short label | Description |
-| --- | --- | --- | --- |
-| `/race-control` | Race Control | Race | Strategy, stints and the camera. |
-| `/stream-control` | Stream Control | Stream | What the broadcast shows. |
-| `/data-explorer` | Data Explorer | Data | Laps and series for the session. |
-| `/schedule` | Schedule | Schedule | Upcoming sessions and events. |
+| Path              | Label          | Short label | Description                      |
+| ----------------- | -------------- | ----------- | -------------------------------- |
+| `/race-control`   | Race Control   | Race        | Strategy, stints and the camera. |
+| `/stream-control` | Stream Control | Stream      | What the broadcast shows.        |
+| `/data-explorer`  | Data Explorer  | Data        | Laps and series for the session. |
+| `/schedule`       | Schedule       | Schedule    | Upcoming sessions and events.    |
 
 Each entry also names a lucide icon. Preferences (`/preferences`) is not a section: it is reached only from the user menu.
 
@@ -158,13 +158,13 @@ Until they are built, the five paths render `NotFound` inside `AppLayout`, so th
 
 `src/dashboard/status.ts` turns a `DashboardDTO` into the five tags. It is pure.
 
-| Tag | On (lime) | Alert (red) | Off (grey) |
-| --- | --- | --- | --- |
-| Live | `telemetry.liveAgeMs` not null and not `telemetry.stale` | `telemetry.stale` | `telemetry.liveAgeMs` null |
-| Redis | `connection.redis` | `connection.redis` false | never |
-| iRacing | `connection.iracing` true | never | `false` or `null` |
-| Client | `connection.clients` not empty | never | empty |
-| Rec | `connection.persistence.healthy` | `healthy` false | `persistence` null |
+| Tag     | On (lime)                                                | Alert (red)              | Off (grey)                 |
+| ------- | -------------------------------------------------------- | ------------------------ | -------------------------- |
+| Live    | `telemetry.liveAgeMs` not null and not `telemetry.stale` | `telemetry.stale`        | `telemetry.liveAgeMs` null |
+| Redis   | `connection.redis`                                       | `connection.redis` false | never                      |
+| iRacing | `connection.iracing` true                                | never                    | `false` or `null`          |
+| Client  | `connection.clients` not empty                           | never                    | empty                      |
+| Rec     | `connection.persistence.healthy`                         | `healthy` false          | `persistence` null         |
 
 Rec means persistence is writing the session.
 
@@ -186,15 +186,15 @@ A `.ht-plate` titled "Player car" (plate-title style: uppercase, muted, led by a
 - Three `theme-counter` readouts: position (`P3`, from `telemetry.position`), lap (`telemetry.lap`), and fuel in litres with its percentage (`telemetry.fuelLevel`, `telemetry.fuelPct`).
 - A value that is `null` renders "—", never 0.
 
-| State | When | Plate |
-| --- | --- | --- |
-| Live | session present, Live tag on | lime edge, readouts lit |
-| Stale | session present, `telemetry.stale` | red edge, readouts dimmed, a "Stale · 14s" alert tag (age from `liveAgeMs`) in the title row |
-| No session | `session` null | grey edge, "No session. Waiting for a racing client to publish telemetry." |
-| Connecting | no answer yet | grey edge, "Connecting to the server…" |
-| Unreachable | a poll failed, last snapshot known | the last values, red edge, readouts dimmed, a "Server unreachable" alert tag |
-| Unreachable, nothing known | a poll failed, no snapshot yet | red edge, "Can't reach the server. Retrying…" |
-| Sign-in failed | 401 after `?login=failed` | red edge, "Sign-in failed." with a "Try again" link to sign in |
+| State                      | When                               | Plate                                                                                        |
+| -------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------- |
+| Live                       | session present, Live tag on       | lime edge, readouts lit                                                                      |
+| Stale                      | session present, `telemetry.stale` | red edge, readouts dimmed, a "Stale · 14s" alert tag (age from `liveAgeMs`) in the title row |
+| No session                 | `session` null                     | grey edge, "No session. Waiting for a racing client to publish telemetry."                   |
+| Connecting                 | no answer yet                      | grey edge, "Connecting to the server…"                                                       |
+| Unreachable                | a poll failed, last snapshot known | the last values, red edge, readouts dimmed, a "Server unreachable" alert tag                 |
+| Unreachable, nothing known | a poll failed, no snapshot yet     | red edge, "Can't reach the server. Retrying…"                                                |
+| Sign-in failed             | 401 after `?login=failed`          | red edge, "Sign-in failed." with a "Try again" link to sign in                               |
 
 The header shows the five status tags only while the snapshot is fresh; otherwise one tag says Connecting, Offline or Signed out, because the server's last word is not what is true now.
 
@@ -209,12 +209,12 @@ One `.ht-plate` link per section from `sections.ts`: icon, label, description. T
 - `src/services/` holds data access: fetch functions for the API, any state they keep, and the hooks components use.
 - `src/models/` holds state as classes with helpers to read and change it.
 
-| File | Role |
-| --- | --- |
-| `services/api.ts` | `apiFetch(path)`: JSON with the session cookie. 401 sends the browser to `/api/v1/auth/login` and throws `UnauthorizedError`; other failures throw `ApiError` with the status. |
-| `services/race-control.service.ts` | `fetchDashboard()` (`GET /api/v1/dashboard`), `fetchRaceState()`, `createLiveFeed`, `useDashboard()` and `useRaceState()` |
-| `services/user.service.ts` | `fetchCurrentUser()` (`GET /api/v1/auth/me`), fetched once per page load and shared (a failure is retried on next use), `useCurrentUser()`, and `LOGOUT_URL` |
-| `models/user.model.ts` | `User`, validated from the `/auth/me` body: `iracingId` (null when not configured), `shortName`, `initial`, `tile` |
+| File                               | Role                                                                                                                                                                           |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `services/api.ts`                  | `apiFetch(path)`: JSON with the session cookie. 401 sends the browser to `/api/v1/auth/login` and throws `UnauthorizedError`; other failures throw `ApiError` with the status. |
+| `services/race-control.service.ts` | `fetchDashboard()` (`GET /api/v1/dashboard`), `fetchRaceState()`, `createLiveFeed`, `useDashboard()` and `useRaceState()`                                                      |
+| `services/user.service.ts`         | `fetchCurrentUser()` (`GET /api/v1/auth/me`), fetched once per page load and shared (a failure is retried on next use), `useCurrentUser()`, and `LOGOUT_URL`                   |
+| `models/user.model.ts`             | `User`, validated from the `/auth/me` body: `iracingId` (null when not configured), `shortName`, `initial`, `tile`                                                             |
 
 `app.tsx` scopes preact-iso's link handling to paths outside `/api` (`CLIENT_ROUTES`): links to sign in and log out are server pages, and preact-iso would otherwise route them in the browser to the not-found page.
 | `models/live-state.model.ts` | `LiveState<T>`: the last good value (`data`), `loading` / `ready` / `error`, the error, when it arrived; `update`, `fail`, `reset`, `subscribe`. Each change replaces the snapshot object. |

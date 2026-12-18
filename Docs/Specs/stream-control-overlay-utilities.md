@@ -20,14 +20,14 @@ A fourth side tab: **Files | Fields | Metrics | Utility** (remembered like the o
 
 Groups, each a collapsible section (a heading button with ▸/▾ and its count; closed at first; open sections remembered in this browser, `iengineer.overlayEditor.utilityGroups`), in this order:
 
-| Group | Entries |
-| --- | --- |
-| App filters | `laptime`, `duration`, `hms`, `gap`, `fixed`, `ordinal`, `pos`, `initials` |
-| Tags | `if` / `elif` / `else`, `for` (with `else`), `set` (and its block form), `macro`, `call`, `include`, `import`, `from … import`, `extends`, `block`, `filter`, `raw`, `verbatim`, `{# comment #}`, `{%- -%}` (whitespace control) |
-| Loop variables | `loop.index`, `loop.index0`, `loop.revindex`, `loop.revindex0`, `loop.first`, `loop.last`, `loop.length` |
-| Tests (`is …`) | `defined`, `undefined`, `none`, `number`, `string`, `odd`, `even`, `divisibleby`, `equalto`, `sameas`, `lower`, `upper`, `iterable`, `mapping`, `callable`, `truthy`, `falsy` |
-| Filters | Nunjucks' built-ins: `abs`, `batch`, `capitalize`, `center`, `default`, `dictsort`, `dump`, `escape`, `first`, `float`, `forceescape`, `groupby`, `indent`, `int`, `join`, `last`, `length`, `list`, `lower`, `nl2br`, `random`, `reject`, `rejectattr`, `replace`, `reverse`, `round`, `safe`, `select`, `selectattr`, `slice`, `sort`, `string`, `striptags`, `sum`, `title`, `trim`, `truncate`, `upper`, `urlencode`, `urlize`, `wordcount` |
-| Functions | `range`, `cycler`, `joiner` |
+| Group          | Entries                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| App filters    | `laptime`, `duration`, `hms`, `gap`, `fixed`, `ordinal`, `pos`, `initials`                                                                                                                                                                                                                                                                                                                                                                      |
+| Tags           | `if` / `elif` / `else`, `for` (with `else`), `set` (and its block form), `macro`, `call`, `include`, `import`, `from … import`, `extends`, `block`, `filter`, `raw`, `verbatim`, `{# comment #}`, `{%- -%}` (whitespace control)                                                                                                                                                                                                                |
+| Loop variables | `loop.index`, `loop.index0`, `loop.revindex`, `loop.revindex0`, `loop.first`, `loop.last`, `loop.length`                                                                                                                                                                                                                                                                                                                                        |
+| Tests (`is …`) | `defined`, `undefined`, `none`, `number`, `string`, `odd`, `even`, `divisibleby`, `equalto`, `sameas`, `lower`, `upper`, `iterable`, `mapping`, `callable`, `truthy`, `falsy`                                                                                                                                                                                                                                                                   |
+| Filters        | Nunjucks' built-ins: `abs`, `batch`, `capitalize`, `center`, `default`, `dictsort`, `dump`, `escape`, `first`, `float`, `forceescape`, `groupby`, `indent`, `int`, `join`, `last`, `length`, `list`, `lower`, `nl2br`, `random`, `reject`, `rejectattr`, `replace`, `reverse`, `round`, `safe`, `select`, `selectattr`, `slice`, `sort`, `string`, `striptags`, `sum`, `title`, `trim`, `truncate`, `upper`, `urlencode`, `urlize`, `wordcount` |
+| Functions      | `range`, `cycler`, `joiner`                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 Each entry is a button showing its name and a short signature (`round(precision, method)`); its `title` tooltip is a one-line description and an example (`Rounds a number. 3.4567 | round(2) → 3.46`). A line at the top: `Click to insert at the cursor; hover for what it does.`
 
@@ -35,14 +35,14 @@ Each entry is a button showing its name and a short signature (`round(precision,
 
 Each entry has two templates (§3): `inTag`, used when the cursor is inside `{{ … }}` or `{% … %}` (the editor's `inNunjucksTag` on the text before the cursor), and `outside`, used elsewhere. Placeholders are `[[name]]`; `[[selection]]` is the selected text.
 
-| Entry | `inTag` | `outside` |
-| --- | --- | --- |
-| filter `round` | ` \| round([[2]])` | `{{ [[value]] \| round(2) }}` |
-| app filter `hms` | ` \| hms` | `{{ [[value]] \| hms }}` |
-| tag `if` | none (tags go outside) | `{% if [[condition]] %}[[selection]]{% endif %}` |
-| test `number` | ` is number` | `{% if [[value]] is number %}[[selection]]{% endif %}` |
-| `loop.index` | `loop.index` | `{{ loop.index }}` |
-| function `range` | `range([[0]], 10)` | `{% for i in range([[0]], 10) %}[[selection]]{% endfor %}` |
+| Entry            | `inTag`                | `outside`                                                  |
+| ---------------- | ---------------------- | ---------------------------------------------------------- |
+| filter `round`   | ` \| round([[2]])`     | `{{ [[value]] \| round(2) }}`                              |
+| app filter `hms` | ` \| hms`              | `{{ [[value]] \| hms }}`                                   |
+| tag `if`         | none (tags go outside) | `{% if [[condition]] %}[[selection]]{% endif %}`           |
+| test `number`    | ` is number`           | `{% if [[value]] is number %}[[selection]]{% endif %}`     |
+| `loop.index`     | `loop.index`           | `{{ loop.index }}`                                         |
+| function `range` | `range([[0]], 10)`     | `{% for i in range([[0]], 10) %}[[selection]]{% endfor %}` |
 
 Expanding: `[[selection]]` becomes the selected text (selecting markup and clicking `if` wraps it), or an empty line with none; the first other placeholder ends up selected, so typing replaces it; with none, the cursor goes after the insert. An `inTag` template starting with a space drops it when the text before the cursor already ends in one.
 

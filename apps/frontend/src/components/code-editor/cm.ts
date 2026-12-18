@@ -1,6 +1,10 @@
 // CodeMirror 6 for the overlay editor, ported from apps/hub-server/src/overlays/ui/cm.ts. Loaded with a dynamic import
 // (code-editor.tsx), so only the editor page downloads it (Docs/Specs/stream-control-overlay-editor.md).
-import { autocompletion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
+import {
+  autocompletion,
+  type CompletionContext,
+  type CompletionResult,
+} from '@codemirror/autocomplete';
 import { css } from '@codemirror/lang-css';
 import { html } from '@codemirror/lang-html';
 import { javascript } from '@codemirror/lang-javascript';
@@ -13,7 +17,9 @@ import { expandTemplate } from './template';
 export { EditorState, EditorView };
 
 /** Every filter, the app's and Nunjucks', for completion after `|`. */
-const FILTER_OPTIONS = OVERLAY_UTILITIES.filter((u) => u.group === 'app-filters' || u.group === 'filters').map((u) => ({
+const FILTER_OPTIONS = OVERLAY_UTILITIES.filter(
+  (u) => u.group === 'app-filters' || u.group === 'filters',
+).map((u) => ({
   label: u.name,
   type: 'function',
   detail: u.signature === u.name ? undefined : u.signature,
@@ -77,19 +83,29 @@ function languageFor(path: string): Extension {
 // The app's theme tokens, so the editor sits in its panel like the rest of the page.
 const theme = EditorView.theme(
   {
-    '&': { height: '100%', fontSize: '13px', backgroundColor: 'var(--color-void)', color: 'var(--color-text)' },
+    '&': {
+      height: '100%',
+      fontSize: '13px',
+      backgroundColor: 'var(--color-void)',
+      color: 'var(--color-text)',
+    },
     '.cm-scroller': { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' },
     '.cm-gutters': {
       backgroundColor: 'var(--color-surface)',
       color: 'var(--color-text-muted)',
       borderRight: '1px solid var(--color-border-lo)',
     },
-    '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'color-mix(in srgb, var(--color-surface-alt) 60%, transparent)' },
+    '.cm-activeLine, .cm-activeLineGutter': {
+      backgroundColor: 'color-mix(in srgb, var(--color-surface-alt) 60%, transparent)',
+    },
     '&.cm-focused .cm-cursor': { borderLeftColor: 'var(--color-brand-500)' },
     '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': {
       backgroundColor: 'color-mix(in srgb, var(--color-brand-500) 30%, transparent)',
     },
-    '.cm-tooltip': { backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' },
+    '.cm-tooltip': {
+      backgroundColor: 'var(--color-surface)',
+      border: '1px solid var(--color-border)',
+    },
   },
   { dark: true },
 );
@@ -103,11 +119,21 @@ export interface EditorHandlers {
  * A file's editor state: its language, the app's theme, Mod-S to save, and changes reported. Read-only refuses edits but
  * keeps the cursor and selection, so a viewer can still find and copy text.
  */
-export function stateFor(doc: string, path: string, handlers: EditorHandlers, readOnly = false): EditorState {
+export function stateFor(
+  doc: string,
+  path: string,
+  handlers: EditorHandlers,
+  readOnly = false,
+): EditorState {
   return EditorState.create({
     doc,
     extensions: [
-      ...(readOnly ? [EditorState.readOnly.of(true), EditorView.contentAttributes.of({ 'aria-readonly': 'true' })] : []),
+      ...(readOnly
+        ? [
+            EditorState.readOnly.of(true),
+            EditorView.contentAttributes.of({ 'aria-readonly': 'true' }),
+          ]
+        : []),
       basicSetup,
       languageFor(path),
       theme,
@@ -150,7 +176,11 @@ export function insertAtCursor(view: EditorView, text: string): void {
 export function insertTemplate(view: EditorView, choose: (inTag: boolean) => string): void {
   const { from, to } = view.state.selection.main;
   const before = view.state.sliceDoc(Math.max(0, from - 400), from);
-  const { text, select } = expandTemplate(choose(inNunjucksTag(before)), view.state.sliceDoc(from, to), before);
+  const { text, select } = expandTemplate(
+    choose(inNunjucksTag(before)),
+    view.state.sliceDoc(from, to),
+    before,
+  );
   view.dispatch({
     changes: { from, to, insert: text },
     selection: { anchor: from + select[0], head: from + select[1] },

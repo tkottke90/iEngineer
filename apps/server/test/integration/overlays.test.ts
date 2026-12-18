@@ -93,11 +93,10 @@ describe('OverlayStore (PostgreSQL)', function () {
     await pool.query('DELETE FROM users');
     const publicId = publicIdOf('me');
     const { id } = (
-      await pool.query('INSERT INTO users (sub, "displayName", public_id) VALUES ($1, $2, $3) RETURNING id', [
-        'me',
-        'Me',
-        publicId,
-      ])
+      await pool.query(
+        'INSERT INTO users (sub, "displayName", public_id) VALUES ($1, $2, $3) RETURNING id',
+        ['me', 'Me', publicId],
+      )
     ).rows[0] as { id: number };
     ME = { id, displayName: 'Me', publicId };
     store = new OverlayStore(pool);
@@ -105,7 +104,13 @@ describe('OverlayStore (PostgreSQL)', function () {
   });
 
   it(`creates an overlay with starter files and lists it ${TestTypes.EXTERNAL}`, async () => {
-    const meta = await store.create({ owner: ME, slug: 'tag', name: 'Tag', width: 640, height: 120 });
+    const meta = await store.create({
+      owner: ME,
+      slug: 'tag',
+      name: 'Tag',
+      width: 640,
+      height: 120,
+    });
     expect(meta).to.include({
       slug: 'tag',
       name: 'Tag',
@@ -114,7 +119,10 @@ describe('OverlayStore (PostgreSQL)', function () {
       pollMs: 1000,
       live: true,
     });
-    expect([...store.require(P('tag')).files.keys()].sort()).to.deep.equal(['index.njk', 'style.css']);
+    expect([...store.require(P('tag')).files.keys()].sort()).to.deep.equal([
+      'index.njk',
+      'style.css',
+    ]);
     expect(store.list().map((m) => m.slug)).to.deep.equal(['tag']);
     await rejects(store.create({ owner: ME, slug: 'tag', name: 'Again' }), 'exists');
     await rejects(store.create({ owner: ME, slug: '_bad', name: 'x' }), 'invalid');
@@ -123,13 +131,21 @@ describe('OverlayStore (PostgreSQL)', function () {
   it(`saves files with an etag guard against lost updates ${TestTypes.EXTERNAL}`, async () => {
     await store.create({ owner: ME, slug: 'tag', name: 'Tag' });
     const css = store.require(P('tag')).files.get('style.css')!;
-    const saved = await store.saveFile(P('tag'), 'style.css', Buffer.from('b{color:red}'), css.etag);
+    const saved = await store.saveFile(
+      P('tag'),
+      'style.css',
+      Buffer.from('b{color:red}'),
+      css.etag,
+    );
     expect(saved.etag).to.not.equal(css.etag);
     // A second editor still holding the old etag is refused.
     await rejects(store.saveFile(P('tag'), 'style.css', Buffer.from('b{}'), css.etag), 'conflict');
     // New file: expectedEtag null means "must not exist yet".
     await store.saveFile(P('tag'), 'img/logo.svg', Buffer.from('<svg/>'), null);
-    await rejects(store.saveFile(P('tag'), 'img/logo.svg', Buffer.from('<svg/>'), null), 'conflict');
+    await rejects(
+      store.saveFile(P('tag'), 'img/logo.svg', Buffer.from('<svg/>'), null),
+      'conflict',
+    );
     // Binary content is stored byte-for-byte.
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0x10]);
     await store.saveFile(P('tag'), 'a.png', png);
@@ -189,7 +205,9 @@ describe('OverlayStore (PostgreSQL)', function () {
     await s.updateSettings(P('cached'), { stylePath: P('theme') });
     await own.end();
     expect(s.require(P('cached')).files.get('index.njk')).to.not.equal(undefined);
-    expect(s.getStyle(s.require(P('cached')).meta.stylePath)?.files.has('style.css')).to.equal(true);
+    expect(s.getStyle(s.require(P('cached')).meta.stylePath)?.files.has('style.css')).to.equal(
+      true,
+    );
     await rejects(s.saveFile(P('cached'), 'style.css', Buffer.from('x{}')), 'unavailable');
     await rejects(s.saveStyleFile(P('theme'), 'style.css', Buffer.from('x{}')), 'unavailable');
   });
@@ -232,7 +250,9 @@ describe('OverlayStore (PostgreSQL)', function () {
       store.onChange((s) => changed.push(s));
 
       await rejects(store.updateSettings(P('tag'), { stylePath: P('nope') }), 'invalid');
-      expect((await store.updateSettings(P('tag'), { stylePath: P('team') })).stylePath).to.equal(P('team'));
+      expect((await store.updateSettings(P('tag'), { stylePath: P('team') })).stylePath).to.equal(
+        P('team'),
+      );
       expect(store.overlaysUsing(P('team')).map((m) => m.slug)).to.deep.equal(['tag']);
 
       // Saving a style file notifies the overlays that use it.
@@ -286,14 +306,17 @@ describe('OverlayStore (PostgreSQL)', function () {
   describe('ownership', () => {
     const user = async (sub: string, name: string) =>
       (
-        await pool.query('INSERT INTO users (sub, "displayName", public_id) VALUES ($1, $2, $3) RETURNING id', [
-          sub,
-          name,
-          publicIdOf(sub),
-        ])
+        await pool.query(
+          'INSERT INTO users (sub, "displayName", public_id) VALUES ($1, $2, $3) RETURNING id',
+          [sub, name, publicIdOf(sub)],
+        )
       ).rows[0] as { id: number };
 
-    const owner = (u: { id: number }, sub: string, name: string) => ({ id: u.id, displayName: name, publicId: publicIdOf(sub) });
+    const owner = (u: { id: number }, sub: string, name: string) => ({
+      id: u.id,
+      displayName: name,
+      publicId: publicIdOf(sub),
+    });
     const at = (sub: string, slug: string) => `${publicIdOf(sub)}/${slug}`;
 
     it(`stores owners and viewers and reads them back with names ${TestTypes.EXTERNAL}`, async () => {
@@ -312,8 +335,14 @@ describe('OverlayStore (PostgreSQL)', function () {
         ownerPublicId: publicIdOf('ana'),
         viewers: { users: [{ id: ben.id, displayName: 'Ben' }], groups: ['crew'] },
       });
-      expect(reloaded.styleGrantsOf(at('ana', 'team')).viewers).to.deep.equal({ users: [], groups: ['crew'] });
-      await rejects(store.setViewers('overlay', at('ana', 'tag'), { userIds: [ben.id + 100], groups: [] }), 'invalid');
+      expect(reloaded.styleGrantsOf(at('ana', 'team')).viewers).to.deep.equal({
+        users: [],
+        groups: ['crew'],
+      });
+      await rejects(
+        store.setViewers('overlay', at('ana', 'tag'), { userIds: [ben.id + 100], groups: [] }),
+        'invalid',
+      );
     });
 
     it(`refuses a viewer row naming both a user and a group, or neither ${TestTypes.EXTERNAL}`, async () => {
@@ -325,7 +354,10 @@ describe('OverlayStore (PostgreSQL)', function () {
         [null, null],
       ]) {
         const err = await pool
-          .query('INSERT INTO overlay_viewers (overlay_id, user_id, group_name) VALUES ($1, $2, $3)', [id, userId, group])
+          .query(
+            'INSERT INTO overlay_viewers (overlay_id, user_id, group_name) VALUES ($1, $2, $3)',
+            [id, userId, group],
+          )
           .catch((e: { code?: string }) => e);
         expect((err as { code?: string }).code).to.equal('23514');
       }
@@ -350,7 +382,9 @@ describe('OverlayStore (PostgreSQL)', function () {
       const ana = await user('ana', 'Ana');
       const ben = await user('ben', 'Ben');
       const insert = (owner: number) =>
-        pool.query("INSERT INTO overlays (slug, name, owner_id) VALUES ('tag', 'Tag', $1)", [owner]);
+        pool.query("INSERT INTO overlays (slug, name, owner_id) VALUES ('tag', 'Tag', $1)", [
+          owner,
+        ]);
 
       await insert(ana.id);
       await insert(ben.id);
@@ -362,17 +396,28 @@ describe('OverlayStore (PostgreSQL)', function () {
     it(`keeps one key per user and overlay, dropped with either ${TestTypes.EXTERNAL}`, async () => {
       const ana = await user('ana', 'Ana');
       const ben = await user('ben', 'Ben');
-      const { id } = await store.create({ slug: 'tag', name: 'Tag', owner: owner(ana, 'ana', 'Ana') });
+      const { id } = await store.create({
+        slug: 'tag',
+        name: 'Tag',
+        owner: owner(ana, 'ana', 'Ana'),
+      });
       const key = (userId: number, value: string) =>
-        pool.query('INSERT INTO overlay_keys (overlay_id, user_id, key) VALUES ($1, $2, $3)', [id, userId, value]);
+        pool.query('INSERT INTO overlay_keys (overlay_id, user_id, key) VALUES ($1, $2, $3)', [
+          id,
+          userId,
+          value,
+        ]);
 
       await key(ana.id, 'a'.repeat(22));
       await key(ben.id, 'b'.repeat(22));
       const twice = await key(ana.id, 'c'.repeat(22)).catch((e: { code?: string }) => e);
       await pool.query('DELETE FROM users WHERE id = $1', [ben.id]);
-      const afterUser = (await pool.query('SELECT user_id FROM overlay_keys')).rows.map((r) => r.user_id);
+      const afterUser = (await pool.query('SELECT user_id FROM overlay_keys')).rows.map(
+        (r) => r.user_id,
+      );
       await pool.query('DELETE FROM overlays WHERE id = $1', [id]);
-      const afterOverlay = (await pool.query('SELECT count(*)::int AS n FROM overlay_keys')).rows[0].n;
+      const afterOverlay = (await pool.query('SELECT count(*)::int AS n FROM overlay_keys')).rows[0]
+        .n;
 
       expect((twice as { code?: string }).code).to.equal('23505');
       expect(afterUser).to.deep.equal([ana.id]);
@@ -431,7 +476,8 @@ describe('OverlayStore (PostgreSQL)', function () {
           ({
             on() {},
             end: async () => {},
-            query: (...args: unknown[]) => (pool.query as (...a: unknown[]) => Promise<unknown>)(...args),
+            query: (...args: unknown[]) =>
+              (pool.query as (...a: unknown[]) => Promise<unknown>)(...args),
             connect: () => pool.connect(),
           }) as unknown as Pool,
       );
@@ -447,9 +493,9 @@ describe('OverlayStore (PostgreSQL)', function () {
       const reloaded = new OverlayStore(pool);
       await reloaded.load();
       expect(reloaded.list().map((m) => m.slug)).to.deep.equal(['driver-tag']);
-      expect(reloaded.require(reloaded.list()[0].path).files.get('index.njk')!.content.toString()).to.equal(
-        loadDriverTagSeed(),
-      );
+      expect(
+        reloaded.require(reloaded.list()[0].path).files.get('index.njk')!.content.toString(),
+      ).to.equal(loadDriverTagSeed());
     });
   });
 });

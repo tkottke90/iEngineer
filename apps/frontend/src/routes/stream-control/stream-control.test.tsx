@@ -6,9 +6,17 @@ import { isCurrent, sections } from '@/sections';
 import { StreamControlLayout, StreamControlRedirect } from './stream-control';
 
 const nav = vi.hoisted(() => ({ route: vi.fn() }));
-vi.mock('preact-iso', () => ({ useLocation: () => ({ route: nav.route, path: '/stream-control', query: {} }) }));
+vi.mock('preact-iso', () => ({
+  useLocation: () => ({ route: nav.route, path: '/stream-control', query: {} }),
+}));
 vi.mock('@/components/layout/app-layout', () => ({
-  AppLayout: ({ subHeader, children }: { subHeader?: ComponentChildren; children?: ComponentChildren }) => (
+  AppLayout: ({
+    subHeader,
+    children,
+  }: {
+    subHeader?: ComponentChildren;
+    children?: ComponentChildren;
+  }) => (
     <div>
       <header>{subHeader}</header>
       <main>{children}</main>
@@ -52,7 +60,12 @@ describe('Stream Control', () => {
   });
 
   it("puts the page's actions in the sub-header", () => {
-    act(() => render(<StreamControlLayout page="overview" actions={<button type="button">Save</button>} />, host));
+    act(() =>
+      render(
+        <StreamControlLayout page="overview" actions={<button type="button">Save</button>} />,
+        host,
+      ),
+    );
     expect(host.querySelector('header button')?.textContent).toBe('Save');
   });
 

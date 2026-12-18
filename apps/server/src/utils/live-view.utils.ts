@@ -20,7 +20,9 @@ export interface View {
 export type LiveFeed = 'dashboard' | 'race' | 'events' | 'explore';
 
 export function sameView(a: View | null, b: View | null): boolean {
-  return a === b || (a !== null && b !== null && a.sessionKey === b.sessionKey && a.carIdx === b.carIdx);
+  return (
+    a === b || (a !== null && b !== null && a.sessionKey === b.sessionKey && a.carIdx === b.carIdx)
+  );
 }
 
 /** `<sessionKey>:<carIdx>`, or `<sessionKey>:field` without a car. */
@@ -66,7 +68,11 @@ export const CAR_DATA_NULLS = {
 export function raceView(race: RaceState, view: View, car: AnalysedCar | null): RaceState {
   const entry = view.carIdx === null ? undefined : race.field[view.carIdx];
   const hero: HeroState | null = car?.hero ?? (entry ? { ...entry, ...CAR_DATA_NULLS } : null);
-  return { ...race, hero, signals: { ...race.signals, pitWindowOpen: car?.pitWindowOpen ?? false } };
+  return {
+    ...race,
+    hero,
+    signals: { ...race.signals, pitWindowOpen: car?.pitWindowOpen ?? false },
+  };
 }
 
 /**
@@ -111,7 +117,7 @@ export function dashboardView(i: DashboardInputs, view: View, analysed: boolean)
 export function eventVisible(
   event: Pick<RaceEvent, 'type' | 'carIdx'>,
   view: View,
-  playerCar: number | null
+  playerCar: number | null,
 ): boolean {
   if (!event.type.startsWith('hero:')) return true;
   const car = event.carIdx ?? playerCar;

@@ -15,18 +15,24 @@ import {
   type MetricDefinition,
   type MetricResult,
   type MetricRow,
-  type MetricSeriesResult
+  type MetricSeriesResult,
 } from '../../../types/metrics.js';
 import { SOURCES } from '../../../utils/metrics-whitelist.utils.js';
 import type { CarRestriction } from '../../../utils/metrics-query.utils.js';
-import { neighbourCars, resolveTargets, targetKey, type AliasContext, type AliasTarget } from './aliases.js';
+import {
+  neighbourCars,
+  resolveTargets,
+  targetKey,
+  type AliasContext,
+  type AliasTarget,
+} from './aliases.js';
 import {
   entryKey,
   type CachedResult,
   type ExposedMetric,
   type MetricsInput,
   type MetricsSnapshot,
-  type TeammateRef
+  type TeammateRef,
 } from './types.js';
 
 export type PoolFactory = (config: PoolConfig) => Pool;
@@ -45,7 +51,12 @@ export interface OverlayMetricsDeps {
   cars?: () => Promise<CarRestriction>;
   loadMetrics?: () => Promise<MetricRow[]>;
   loadTeammates?: (sessionKey: string, carIdx: number) => Promise<TeammateRef[]>;
-  evalValue?: (sessionKey: string, def: MetricDefinition, t: AliasTarget, cars: CarRestriction) => Promise<MetricResult>;
+  evalValue?: (
+    sessionKey: string,
+    def: MetricDefinition,
+    t: AliasTarget,
+    cars: CarRestriction,
+  ) => Promise<MetricResult>;
   evalSeries?: (
     sessionKey: string,
     def: MetricDefinition,
@@ -72,7 +83,12 @@ const FAST: ReadonlySet<ChangeReason> = new Set(['camera']);
 const asTarget = (t: AliasTarget) =>
   t.kind === 'car' ? { carIdx: t.id } : t.kind === 'driver' ? { driverId: t.id } : {};
 
-const empty = (): MetricsSnapshot => ({ sessionKey: null, exposed: [], entries: new Map(), teammates: [] });
+const empty = (): MetricsSnapshot => ({
+  sessionKey: null,
+  exposed: [],
+  entries: new Map(),
+  teammates: [],
+});
 
 export function toExposed(m: MetricRow): ExposedMetric {
   return { id: m.id, slug: m.slug!, name: m.name, definition: m.definition, stamp: m.updatedAt };
@@ -85,7 +101,7 @@ export function toExposed(m: MetricRow): ExposedMetric {
 function warmTargets(
   ctx: AliasContext,
   def: MetricDefinition,
-  teammates: readonly TeammateRef[]
+  teammates: readonly TeammateRef[],
 ): Map<string, AliasTarget> {
   const out = new Map<string, AliasTarget>();
   const add = (t: AliasTarget | null) => t && out.set(targetKey(t), t);
@@ -107,7 +123,10 @@ export function offered(rows: readonly MetricRow[], logger?: NamespacedLogger): 
   for (const m of rows) {
     if (!m.slug) continue;
     if (seen.has(m.slug)) {
-      logger?.warn('A metric shares a built-in slug and is left out of overlays', { metric: m.id, slug: m.slug });
+      logger?.warn('A metric shares a built-in slug and is left out of overlays', {
+        metric: m.id,
+        slug: m.slug,
+      });
       continue;
     }
     seen.add(m.slug);
@@ -131,7 +150,7 @@ export class OverlayMetrics {
     connectionString: string,
     private readonly logger: NamespacedLogger,
     private readonly deps: OverlayMetricsDeps,
-    factory: PoolFactory = (config) => new pg.Pool(config)
+    factory: PoolFactory = (config) => new pg.Pool(config),
   ) {
     // Its own pool: a rebuild queues up to MAX_EVALUATIONS, two at a time, and must never hold the metric routes'
     // connections.
@@ -139,8 +158,15 @@ export class OverlayMetrics {
       this.pool = deps.sharedPool;
       return;
     }
-    this.pool = factory({ connectionString, connectionTimeoutMillis: 3_000, statement_timeout: 3_000, max: 2 });
-    this.pool.on('error', (err) => this.logger.warn('Overlay metrics pool error', { error: String(err) }));
+    this.pool = factory({
+      connectionString,
+      connectionTimeoutMillis: 3_000,
+      statement_timeout: 3_000,
+      max: 2,
+    });
+    this.pool.on('error', (err) =>
+      this.logger.warn('Overlay metrics pool error', { error: String(err) }),
+    );
   }
 
   /** The last snapshot, as a rebuild left it. */
@@ -164,7 +190,7 @@ export class OverlayMetrics {
       get: (id, target) => {
         const e = s.entries.get(entryKey(id, target));
         return e && e.stamp === stamps.get(id) ? e : undefined;
-      }
+      },
     };
   }
 
@@ -181,7 +207,7 @@ export class OverlayMetrics {
       triggers: DEFAULT_TRIGGERS,
       fast: { reasons: FAST, intervalMs: 1_000 },
       label: 'overlay-metrics',
-      logger: this.logger
+      logger: this.logger,
     });
     this.refresher.notify('session');
   }
@@ -226,7 +252,8 @@ export class OverlayMetrics {
     const d = this.deps;
     const now = (d.now ?? Date.now)();
     const prev = this.snapshot;
-    const loadMetrics = d.loadMetrics ?? (() => this.db(() => listMetrics(this.pool, d.ownerId ?? null)));
+    const loadMetrics =
+      d.loadMetrics ?? (() => this.db(() => listMetrics(this.pool, d.ownerId ?? null)));
     const loadTeammates =
       d.loadTeammates ??
       (async (key: string, carIdx: number) =>
@@ -234,9 +261,12 @@ export class OverlayMetrics {
           .filter((r) => r.driverId)
           .map((r) => ({ id: r.driverId as string, name: r.driverName ?? r.driverId! })));
     const evalValue =
-      d.evalValue ?? ((key, def, t, cars) => this.db(() => evaluate(this.pool, key, def, asTarget(t), cars)));
+      d.evalValue ??
+      ((key, def, t, cars) => this.db(() => evaluate(this.pool, key, def, asTarget(t), cars)));
     const evalSeries =
-      d.evalSeries ?? ((key, def, t, cars) => this.db(() => evaluateSeries(this.pool, key, def, asTarget(t), cars)));
+      d.evalSeries ??
+      ((key, def, t, cars) =>
+        this.db(() => evaluateSeries(this.pool, key, def, asTarget(t), cars)));
 
     let exposed: ExposedMetric[];
     try {
@@ -278,7 +308,9 @@ export class OverlayMetrics {
       for (const [key, e] of prev.entries) {
         const id = Number(key.split('|')[0]);
         if (stamps.get(id) !== e.stamp) continue;
-        const stillWanted = [...(wanted.get(id)?.values() ?? [])].some((t) => entryKey(id, t) === key);
+        const stillWanted = [...(wanted.get(id)?.values() ?? [])].some(
+          (t) => entryKey(id, t) === key,
+        );
         if (stillWanted || now - e.at < KEEP_MS) entries.set(key, e);
       }
     }
@@ -296,7 +328,7 @@ export class OverlayMetrics {
     if (jobs.length > cap) {
       this.logger.warn('Too many overlay metric evaluations; the rest wait for the next rebuild', {
         wanted: jobs.length,
-        cap
+        cap,
       });
       jobs.length = cap;
     }
@@ -318,7 +350,10 @@ export class OverlayMetrics {
           if (old) entries.set(job.key, { ...old, stale: true });
           if (isMetricError(err) && err.code === 'unavailable') unavailable = true;
           else if (!isMetricError(err)) {
-            this.logger.warn('Overlay metric evaluation failed', { metric: job.m.slug, error: String(err) });
+            this.logger.warn('Overlay metric evaluation failed', {
+              metric: job.m.slug,
+              error: String(err),
+            });
           }
         }
       }

@@ -14,14 +14,15 @@ export interface OverlayStaticAssets {
 }
 
 const require = createRequire(import.meta.url);
-const local = (...parts: string[]) => readFileSync(path.join(import.meta.dirname, ...parts), 'utf8');
+const local = (...parts: string[]) =>
+  readFileSync(path.join(import.meta.dirname, ...parts), 'utf8');
 
 export function loadOverlayAssets(): OverlayStaticAssets {
   return {
     runtimeJs: local('browser', 'runtime.js'),
     filtersJs: local('browser', 'filters.js'),
     nunjucksSlim: readFileSync(require.resolve('nunjucks/browser/nunjucks-slim.min.js'), 'utf8'),
-    idiomorphEsm: readFileSync(require.resolve('idiomorph/dist/idiomorph.esm.js'), 'utf8')
+    idiomorphEsm: readFileSync(require.resolve('idiomorph/dist/idiomorph.esm.js'), 'utf8'),
   };
 }
 

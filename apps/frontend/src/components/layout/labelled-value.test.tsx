@@ -18,7 +18,14 @@ describe('LabelledValue', () => {
   });
 
   it('puts the title on the value', () => {
-    act(() => render(<LabelledValue label="OBS URL" title="http://x/o/a/">http://x/o/a/</LabelledValue>, host));
+    act(() =>
+      render(
+        <LabelledValue label="OBS URL" title="http://x/o/a/">
+          http://x/o/a/
+        </LabelledValue>,
+        host,
+      ),
+    );
     expect(parts()[1].title).toBe('http://x/o/a/');
   });
 
@@ -28,7 +35,14 @@ describe('LabelledValue', () => {
   });
 
   it('adds the given classes to its own', () => {
-    act(() => render(<LabelledValue label="Car" class="hidden md:flex">GT3</LabelledValue>, host));
+    act(() =>
+      render(
+        <LabelledValue label="Car" class="hidden md:flex">
+          GT3
+        </LabelledValue>,
+        host,
+      ),
+    );
     expect(host.firstElementChild?.className).toContain('hidden md:flex');
     expect(host.firstElementChild?.className).toContain('flex-col');
   });

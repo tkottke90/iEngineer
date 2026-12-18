@@ -638,7 +638,11 @@ describe('CameraService', () => {
       const redis = createRedis({ [C1_KEY]: presence() });
       const service = await startService(redis);
 
-      const result = await service.switchCamera({ carNumber: '7', group: 9, targetClientId: 'c1' }, ALL, SESSION);
+      const result = await service.switchCamera(
+        { carNumber: '7', group: 9, targetClientId: 'c1' },
+        ALL,
+        SESSION,
+      );
 
       expect(service.lastCommandOf(['c1'])).to.deep.equal(result);
     });
@@ -658,7 +662,11 @@ describe('CameraService', () => {
       await service.switchCamera({ carNumber: '7', group: 9, targetClientId: 'c1' }, ALL, SESSION);
       await clock.tickAsync(10);
 
-      const second = await service.switchCamera({ carNumber: '7', group: 9, targetClientId: 'c2' }, ALL, SESSION);
+      const second = await service.switchCamera(
+        { carNumber: '7', group: 9, targetClientId: 'c2' },
+        ALL,
+        SESSION,
+      );
 
       expect(service.lastCommandOf(ALL)).to.deep.equal(second);
     });
@@ -677,7 +685,11 @@ describe('CameraService', () => {
       const redis = createRedis({ [C1_KEY]: presence(), [C2_KEY]: presence({ clientId: 'c2' }) });
       const service = await startService(redis);
 
-      const result = await service.switchCamera({ ...VALID_REQUEST, targetClientId: 'c2' }, ['c1'], SESSION);
+      const result = await service.switchCamera(
+        { ...VALID_REQUEST, targetClientId: 'c2' },
+        ['c1'],
+        SESSION,
+      );
 
       expect(result).to.include({ outcome: 'invalid', reason: 'Not a client in your car' });
       assert.notCalled(redis.cmd.publish);
@@ -707,7 +719,10 @@ describe('CameraService', () => {
 
       const result = await service.switchCamera(VALID_REQUEST, [], SESSION);
 
-      expect(result).to.include({ outcome: 'not_connected', reason: 'No racing client in your car is connected' });
+      expect(result).to.include({
+        outcome: 'not_connected',
+        reason: 'No racing client in your car is connected',
+      });
     });
   });
 
@@ -830,7 +845,11 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence() });
         const service = await startService(redis);
 
-        const result = await service.switchCamera({ ...VALID_REQUEST, targetClientId: 'nobody' }, [...ALL, 'nobody'], SESSION);
+        const result = await service.switchCamera(
+          { ...VALID_REQUEST, targetClientId: 'nobody' },
+          [...ALL, 'nobody'],
+          SESSION,
+        );
 
         expect(result).to.include({
           id: null,
@@ -1049,7 +1068,11 @@ describe('CameraService', () => {
         const onChange = stub();
         const service = await startService(redis, { onChange });
 
-        await service.switchCamera({ carNumber: '7a', group: 9, targetClientId: 'c1' }, ALL, SESSION);
+        await service.switchCamera(
+          { carNumber: '7a', group: 9, targetClientId: 'c1' },
+          ALL,
+          SESSION,
+        );
 
         assert.calledOnce(onChange);
       });
@@ -1060,7 +1083,11 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence(), [C2_KEY]: presence({ clientId: 'c2' }) });
         const service = await startService(redis);
 
-        const result = service.switchCamera({ ...VALID_REQUEST, targetClientId: 'c1' }, ALL, SESSION);
+        const result = service.switchCamera(
+          { ...VALID_REQUEST, targetClientId: 'c1' },
+          ALL,
+          SESSION,
+        );
         await clock.tickAsync(0);
         deliver(redis, 'camera:ack', ackFor(redis, { clientId: 'c2' }));
         await clock.tickAsync(2000);
@@ -1072,7 +1099,11 @@ describe('CameraService', () => {
         const redis = createRedis({ [C1_KEY]: presence(), [C2_KEY]: presence({ clientId: 'c2' }) });
         const service = await startService(redis);
 
-        const result = service.switchCamera({ ...VALID_REQUEST, targetClientId: 'c1' }, ALL, SESSION);
+        const result = service.switchCamera(
+          { ...VALID_REQUEST, targetClientId: 'c1' },
+          ALL,
+          SESSION,
+        );
         await clock.tickAsync(0);
         deliver(
           redis,

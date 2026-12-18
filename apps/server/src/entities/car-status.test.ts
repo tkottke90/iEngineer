@@ -29,7 +29,11 @@ interface Drive {
 }
 
 /** Feeds one car's frames every 250 ms and returns the last status. */
-function drive(tracker: CarStatusTracker, start: number, d: Drive): { status: CarStatus; end: number; pct: number } {
+function drive(
+  tracker: CarStatusTracker,
+  start: number,
+  d: Drive,
+): { status: CarStatus; end: number; pct: number } {
   let pct = d.from ?? 0.2;
   let status: CarStatus = 'racing';
   let ts = start;
@@ -47,7 +51,12 @@ function drive(tracker: CarStatusTracker, start: number, d: Drive): { status: Ca
   return { status, end: ts, pct };
 }
 
-function once(tracker: CarStatusTracker, ts: number, car: Partial<CarStatusInput>, phase: SessionPhase = 'Racing') {
+function once(
+  tracker: CarStatusTracker,
+  ts: number,
+  car: Partial<CarStatusInput>,
+  phase: SessionPhase = 'Racing',
+) {
   return tracker.update(0, { ...CAR, ...car }, { trackLengthMeters: TRACK_M, phase }, ts);
 }
 
@@ -68,7 +77,9 @@ describe('CarStatusTracker', () => {
     });
 
     it(`should be racing when the track length is unknown ${TestTypes.UNIT}`, () => {
-      expect(drive(tracker, T0, { seconds: 4, rate: 0, trackLengthMeters: 0 }).status).to.equal('racing');
+      expect(drive(tracker, T0, { seconds: 4, rate: 0, trackLengthMeters: 0 }).status).to.equal(
+        'racing',
+      );
     });
   });
 
@@ -82,11 +93,15 @@ describe('CarStatusTracker', () => {
     });
 
     it(`should be stopped under caution ${TestTypes.UNIT}`, () => {
-      expect(drive(tracker, T0, { seconds: 3, rate: 0, phase: 'Caution' }).status).to.equal('stopped');
+      expect(drive(tracker, T0, { seconds: 3, rate: 0, phase: 'Caution' }).status).to.equal(
+        'stopped',
+      );
     });
 
     it(`should not be stopped on the grid before the start ${TestTypes.UNIT}`, () => {
-      expect(drive(tracker, T0, { seconds: 4, rate: 0, phase: 'PreSession' }).status).to.equal('racing');
+      expect(drive(tracker, T0, { seconds: 4, rate: 0, phase: 'PreSession' }).status).to.equal(
+        'racing',
+      );
     });
 
     it(`should be stopped when crawling under 5 m in 3 s ${TestTypes.UNIT}`, () => {
@@ -111,7 +126,9 @@ describe('CarStatusTracker', () => {
     });
 
     it(`should not be slow under caution ${TestTypes.UNIT}`, () => {
-      expect(drive(tracker, T0, { seconds: 4, rate: 0.003, phase: 'Caution' }).status).to.equal('racing');
+      expect(drive(tracker, T0, { seconds: 4, rate: 0.003, phase: 'Caution' }).status).to.equal(
+        'racing',
+      );
     });
 
     it(`should measure against the best lap when there is no last lap ${TestTypes.UNIT}`, () => {
@@ -147,7 +164,9 @@ describe('CarStatusTracker', () => {
     });
 
     it(`should be off_track rather than stopped when stationary off the track ${TestTypes.UNIT}`, () => {
-      expect(drive(tracker, T0, { seconds: 4, rate: 0, car: { trackSurface: 0 } }).status).to.equal('off_track');
+      expect(drive(tracker, T0, { seconds: 4, rate: 0, car: { trackSurface: 0 } }).status).to.equal(
+        'off_track',
+      );
     });
   });
 
@@ -157,7 +176,9 @@ describe('CarStatusTracker', () => {
     });
 
     it(`should be pit rather than stopped when stationary in the pit box ${TestTypes.UNIT}`, () => {
-      expect(drive(tracker, T0, { seconds: 4, rate: 0, car: { onPitRoad: true } }).status).to.equal('pit');
+      expect(drive(tracker, T0, { seconds: 4, rate: 0, car: { onPitRoad: true } }).status).to.equal(
+        'pit',
+      );
     });
   });
 

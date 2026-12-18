@@ -34,7 +34,9 @@ describe('useLiveSignals', () => {
         return () => {};
       }),
     };
-    const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
+    const doc = Object.assign(new EventTarget(), {
+      visibilityState: 'visible' as DocumentVisibilityState,
+    });
     const onSignal = vi.fn();
     function Probe() {
       useLiveSignals(enabled, onSignal, signals, doc as unknown as Document);

@@ -34,7 +34,10 @@ describe('createAppConfigState', () => {
   });
 
   it('stays without a public URL after a failure, and asks again on the next load', async () => {
-    const fetch = vi.fn().mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue({ publicUrl: 'https://x.example' });
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue({ publicUrl: 'https://x.example' });
     const state = createAppConfigState(fetch);
     state.load();
     await settle();

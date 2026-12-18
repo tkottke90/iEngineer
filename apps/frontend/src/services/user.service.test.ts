@@ -6,7 +6,9 @@ const thomas = new User({ sub: 's', displayName: 'Thomas Kottke', email: null })
 
 describe('fetchCurrentUser', () => {
   it('reads /api/v1/auth/me into a User', async () => {
-    const fetcher = vi.fn().mockResolvedValue({ sub: 's', displayName: 'Thomas Kottke', email: null });
+    const fetcher = vi
+      .fn()
+      .mockResolvedValue({ sub: 's', displayName: 'Thomas Kottke', email: null });
     const user = await fetchCurrentUser(fetcher);
     expect(fetcher).toHaveBeenCalledWith('/api/v1/auth/me');
     expect(user.shortName).toBe('T. Kottke');
@@ -69,7 +71,13 @@ describe('createUserState', () => {
 });
 
 describe('createUserState iRacing account', () => {
-  const linked = { sub: 's', displayName: 'Thomas Kottke', email: null, iracingId: '2000', iracingName: 'T K' };
+  const linked = {
+    sub: 's',
+    displayName: 'Thomas Kottke',
+    email: null,
+    iracingId: '2000',
+    iracingName: 'T K',
+  };
 
   it('refresh asks again past the cache and replaces the user', async () => {
     const cache = createUserCache(vi.fn().mockResolvedValue(thomas));
@@ -105,7 +113,9 @@ describe('createUserState iRacing account', () => {
   });
 
   it('rename sends PATCH /me with the name and takes the answer as the user', async () => {
-    const send = vi.fn().mockResolvedValue({ ...linked, displayName: 'Speedy T', signInName: 'Thomas Kottke' });
+    const send = vi
+      .fn()
+      .mockResolvedValue({ ...linked, displayName: 'Speedy T', signInName: 'Thomas Kottke' });
     const state = createUserState(createUserCache(vi.fn()), vi.fn(), send);
 
     const user = await state.rename('Speedy T');
@@ -125,12 +135,16 @@ describe('createUserState iRacing account', () => {
   });
 
   it('setPreferences sends the patch and takes the answer as the user', async () => {
-    const send = vi.fn().mockResolvedValue({ ...linked, preferences: { streaming: { enabled: false, url: null } } });
+    const send = vi
+      .fn()
+      .mockResolvedValue({ ...linked, preferences: { streaming: { enabled: false, url: null } } });
     const state = createUserState(createUserCache(vi.fn()), vi.fn(), send);
 
     const user = await state.setPreferences({ streaming: { enabled: false } });
 
-    expect(send).toHaveBeenCalledWith('PATCH', '/api/v1/users/me/preferences', { streaming: { enabled: false } });
+    expect(send).toHaveBeenCalledWith('PATCH', '/api/v1/users/me/preferences', {
+      streaming: { enabled: false },
+    });
     expect(user.preferences.streaming.enabled).toBe(false);
   });
 

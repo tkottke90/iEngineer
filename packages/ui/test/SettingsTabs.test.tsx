@@ -54,9 +54,7 @@ describe('SettingsTabs', () => {
     fireEvent.click(getByRole('tab', { name: 'Connection' }));
     getByText('connection content');
     expect(queryByText('audio content')).to.equal(null);
-    expect(getByRole('tab', { name: 'Connection' }).getAttribute('aria-selected')).to.equal(
-      'true',
-    );
+    expect(getByRole('tab', { name: 'Connection' }).getAttribute('aria-selected')).to.equal('true');
     expect(getByRole('tab', { name: 'Audio' }).getAttribute('aria-selected')).to.equal('false');
   });
 

@@ -1,4 +1,8 @@
-import { SessionFlags as F, type SessionState, type StrategySnapshot } from '@iracing-engineer/types';
+import {
+  SessionFlags as F,
+  type SessionState,
+  type StrategySnapshot,
+} from '@iracing-engineer/types';
 import { signal } from '@preact/signals';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
@@ -24,7 +28,10 @@ describe('SessionBar', () => {
 
   const bar = () => host.querySelector('section[aria-label="Session"]');
   const mount = (s: SessionState, hasHero = true, strategy: StrategySnapshot | null = null) =>
-    render(<SessionBar session={signal(s)} hasHero={signal(hasHero)} strategy={signal(strategy)} />, host);
+    render(
+      <SessionBar session={signal(s)} hasHero={signal(hasHero)} strategy={signal(strategy)} />,
+      host,
+    );
 
   it('takes the colour of the flag out now', () => {
     mount(session({ flags: F.caution | F.cautionWaving, sessionPhase: 'Caution' }));
@@ -57,9 +64,11 @@ describe('SessionBar', () => {
     expect(bar()?.textContent).toContain('Halfway');
   });
 
-  it("shows the flags out for our car", () => {
+  it('shows the flags out for our car', () => {
     mount(session({ flags: F.green | F.blue | F.repair }));
-    const ours = [...(bar()?.querySelectorAll('[data-hero]') ?? [])].map((el) => el.getAttribute('data-hero'));
+    const ours = [...(bar()?.querySelectorAll('[data-hero]') ?? [])].map((el) =>
+      el.getAttribute('data-hero'),
+    );
     expect(ours).toEqual(['blue', 'meatball']);
   });
 
@@ -70,7 +79,9 @@ describe('SessionBar', () => {
 
   it('updates only the clock text as the laps count down', () => {
     const live = signal<SessionState | null>(session());
-    act(() => render(<SessionBar session={live} hasHero={signal(true)} strategy={signal(null)} />, host));
+    act(() =>
+      render(<SessionBar session={live} hasHero={signal(true)} strategy={signal(null)} />, host),
+    );
     const renders = countRenders();
     act(() => {
       live.value = session({ lapsRemaining: 17 });

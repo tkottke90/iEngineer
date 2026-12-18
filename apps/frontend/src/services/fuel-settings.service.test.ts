@@ -1,8 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from './api';
-import { createFuelSettings, fetchFuelSettings, saveFuelSettings, settingsError } from './fuel-settings.service';
+import {
+  createFuelSettings,
+  fetchFuelSettings,
+  saveFuelSettings,
+  settingsError,
+} from './fuel-settings.service';
 
-const DTO = { carName: 'Dallara P217 LMP2', trackName: 'daytona 2011 road', fuelPerLap: 2.41, stopFill: null };
+const DTO = {
+  carName: 'Dallara P217 LMP2',
+  trackName: 'daytona 2011 road',
+  fuelPerLap: 2.41,
+  stopFill: null,
+};
 
 describe('fuel settings requests', () => {
   it('reads the current setting', async () => {
@@ -39,7 +49,9 @@ describe('settingsError', () => {
   });
 
   it('words a 503 with another code as unavailable', () => {
-    expect(settingsError(new ApiError(503, 'x', 'unavailable'))).toBe('The database is unavailable; try again');
+    expect(settingsError(new ApiError(503, 'x', 'unavailable'))).toBe(
+      'The database is unavailable; try again',
+    );
   });
 
   it('words a network failure', () => {
@@ -74,7 +86,10 @@ describe('createFuelSettings', () => {
   });
 
   it('keeps the setting and gives the reason when the save fails', async () => {
-    const fetcher = vi.fn().mockResolvedValueOnce(DTO).mockRejectedValueOnce(new ApiError(503, 'x'));
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(DTO)
+      .mockRejectedValueOnce(new ApiError(503, 'x'));
     const state = createFuelSettings(fetcher);
     await state.reload();
     await expect(state.save({ fuelPerLap: 9, stopFill: null })).resolves.toBe(false);

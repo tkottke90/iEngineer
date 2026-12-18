@@ -1,12 +1,31 @@
-import { isStreamUrl, type CameraCar, type CameraClientState, type CameraGroup, type CarState, type RaceState } from '@iracing-engineer/types';
+import {
+  isStreamUrl,
+  type CameraCar,
+  type CameraClientState,
+  type CameraGroup,
+  type CarState,
+  type RaceState,
+} from '@iracing-engineer/types';
 import { batch, useComputed, useSignal, type ReadonlySignal, type Signal } from '@preact/signals';
 import { Settings } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
 import { UNKNOWN } from '@/routes/race-control/driver-view.utils';
-import { gapText, STATUS_LABEL, STATUS_TONE_CLASS, statusTone } from '@/routes/race-control/spotter-view.utils';
+import {
+  gapText,
+  STATUS_LABEL,
+  STATUS_TONE_CLASS,
+  statusTone,
+} from '@/routes/race-control/spotter-view.utils';
 import type { Outcome } from '@/models/overlay-list.model';
 import { cn } from '@/utilities/cn';
-import { clientName, filterCars, quickTargets, recentChips, type CameraPrefs, type StreamChoice } from './camera.utils';
+import {
+  clientName,
+  filterCars,
+  quickTargets,
+  recentChips,
+  type CameraPrefs,
+  type StreamChoice,
+} from './camera.utils';
 import { HlsPlayer } from './hls-player';
 import type { SwitchCar } from './use-camera-control';
 
@@ -14,7 +33,8 @@ import type { SwitchCar } from './use-camera-control';
 
 export const INPUT =
   'w-full rounded-theme border border-border bg-surface-alt px-2 py-1 text-sm text-text focus-visible:outline-1 focus-visible:outline-brand-500';
-export const KEY = 'ht-navkey cursor-pointer px-2.5 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-50';
+export const KEY =
+  'ht-navkey cursor-pointer px-2.5 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-50';
 
 const label = (pressed: ReadonlySignal<string | null>, control: string, text: string) =>
   pressed.value === control ? 'Switching…' : text;
@@ -33,7 +53,11 @@ export function ClientPicker({
   return (
     <label class="flex items-center gap-2 text-xs font-semibold tracking-widest text-text-muted uppercase">
       Client
-      <select class={INPUT} value={target.value?.clientId} onChange={(e) => onPick(e.currentTarget.value)}>
+      <select
+        class={INPUT}
+        value={target.value?.clientId}
+        onChange={(e) => onPick(e.currentTarget.value)}
+      >
         {list.map((c) => (
           <option key={c.clientId} value={c.clientId}>
             {clientName(c.clientId, list.length)}
@@ -193,7 +217,13 @@ export function Cars({
           query.value = e.currentTarget.value;
         }}
       />
-      <ul aria-label="Cars" class={cn('m-0 list-none overflow-y-auto p-0', fill ? 'max-h-72 lg:max-h-none lg:flex-1' : 'max-h-72')}>
+      <ul
+        aria-label="Cars"
+        class={cn(
+          'm-0 list-none overflow-y-auto p-0',
+          fill ? 'max-h-72 lg:max-h-none lg:flex-1' : 'max-h-72',
+        )}
+      >
         {filterCars(cars.value, query.value).map((car) => (
           <CarRow
             key={car.carIdx}
@@ -244,9 +274,22 @@ interface CarRowProps {
 }
 
 /** One car in the list. */
-function CarRow({ carIdx, carNumber, position, label, isUs, isCurrent, detail, disabled, onSwitch }: CarRowProps) {
+function CarRow({
+  carIdx,
+  carNumber,
+  position,
+  label,
+  isUs,
+  isCurrent,
+  detail,
+  disabled,
+  onSwitch,
+}: CarRowProps) {
   return (
-    <li class={cn('border-b border-border-lo', isCurrent && 'bg-brand-900')} data-current={isCurrent || undefined}>
+    <li
+      class={cn('border-b border-border-lo', isCurrent && 'bg-brand-900')}
+      data-current={isCurrent || undefined}
+    >
       <button
         type="button"
         class="flex w-full cursor-pointer items-baseline gap-3 px-2 py-1.5 text-left text-sm hover:bg-surface-alt disabled:cursor-not-allowed disabled:opacity-50"
@@ -255,10 +298,17 @@ function CarRow({ carIdx, carNumber, position, label, isUs, isCurrent, detail, d
       >
         <span class="w-8 shrink-0 text-text-muted">{position}</span>
         <span class="shrink-0 font-semibold">#{carNumber}</span>
-        <span class={cn('min-w-0 flex-1 truncate', isUs ? 'text-brand-500' : 'text-text-muted')}>{label}</span>
+        <span class={cn('min-w-0 flex-1 truncate', isUs ? 'text-brand-500' : 'text-text-muted')}>
+          {label}
+        </span>
         {detail && <span class="shrink-0 tabular-nums">{detail.gap}</span>}
         {detail && (
-          <span class={cn('w-8 shrink-0 text-right text-xs font-bold tracking-widest', detail.statusClass)}>
+          <span
+            class={cn(
+              'w-8 shrink-0 text-right text-xs font-bold tracking-widest',
+              detail.statusClass,
+            )}
+          >
             {detail.status}
           </span>
         )}
@@ -273,7 +323,8 @@ export function NowShowing({ value }: { value: ReadonlySignal<string> }) {
   const flashes = useRef(0);
   const now = value.value;
   // The first camera to arrive (from `—`, before the data loaded) is not a switch.
-  if (previous.current !== null && previous.current !== UNKNOWN && previous.current !== now) flashes.current++;
+  if (previous.current !== null && previous.current !== UNKNOWN && previous.current !== now)
+    flashes.current++;
   previous.current = now;
   return (
     <p class="m-0 text-sm">
@@ -410,7 +461,12 @@ export function Stream({
           Save
         </button>
         {url && (
-          <button type="button" class={KEY} disabled={busy.value} onClick={() => void run(null, false)}>
+          <button
+            type="button"
+            class={KEY}
+            disabled={busy.value}
+            onClick={() => void run(null, false)}
+          >
             Remove
           </button>
         )}

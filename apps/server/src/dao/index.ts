@@ -17,7 +17,7 @@ export function DaoList(db: Db) {
 }
 
 export function setupDao(app: Application) {
-  app.dao = DaoList(app.database)
+  app.dao = DaoList(app.database);
 }
 
 export type Daos = ReturnType<typeof DaoList>;

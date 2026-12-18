@@ -5,11 +5,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ExposedMetric } from '@/services/metrics.service';
 import { MetricFields } from './metric-fields';
 
-const FUEL: ExposedMetric = { slug: 'fuel_lap', name: 'Fuel per lap', series: false, playerOnly: false };
+const FUEL: ExposedMetric = {
+  slug: 'fuel_lap',
+  name: 'Fuel per lap',
+  series: false,
+  playerOnly: false,
+};
 const TRACE: ExposedMetric = { slug: 'trace', name: 'Speed trace', series: true, playerOnly: true };
 const DATA = {
   metrics: {
-    fuel_lap: { player: { status: 'ok', value: 2.314 }, session: { status: 'no_data', value: null } },
+    fuel_lap: {
+      player: { status: 'ok', value: 2.314 },
+      session: { status: 'no_data', value: null },
+    },
     trace: { player: { status: 'ok', points: [{ x: 1, y: 2 }] } },
   },
 };
@@ -36,22 +44,33 @@ describe('MetricFields', () => {
   const mount = async (query = '') => {
     await act(async () => {
       render(
-        <MetricFields path="abc/board" data={DATA} query={query} expanded={expanded} onInsert={onInsert} list={list} />,
+        <MetricFields
+          path="abc/board"
+          data={DATA}
+          query={query}
+          expanded={expanded}
+          onInsert={onInsert}
+          list={list}
+        />,
         host,
       );
     });
   };
   const open = (path: string) =>
-    act(() => (host.querySelector(`button[aria-label="Open ${path}"]`) as HTMLButtonElement).click());
-  const row = (path: string) => host.querySelector(`button[title="${path}"]`) as HTMLButtonElement | null;
+    act(() =>
+      (host.querySelector(`button[aria-label="Open ${path}"]`) as HTMLButtonElement).click(),
+    );
+  const row = (path: string) =>
+    host.querySelector(`button[title="${path}"]`) as HTMLButtonElement | null;
 
   it("lists the overlay owner's metrics, closed", async () => {
     await mount();
     expect(list).toHaveBeenCalledWith('abc/board');
-    expect([...host.querySelectorAll('[aria-label="Metric fields"] > li')].map((li) => li.getAttribute('aria-expanded'))).toEqual([
-      'false',
-      'false',
-    ]);
+    expect(
+      [...host.querySelectorAll('[aria-label="Metric fields"] > li')].map((li) =>
+        li.getAttribute('aria-expanded'),
+      ),
+    ).toEqual(['false', 'false']);
   });
 
   it('shows every alias with its value now when opened', async () => {
@@ -65,11 +84,9 @@ describe('MetricFields', () => {
   it('offers a telemetry metric only the player, the driver and the session', async () => {
     await mount();
     open('metrics.trace');
-    expect([...host.querySelectorAll('[role="group"] button')].map((b) => b.getAttribute('title'))).toEqual([
-      'metrics.trace.player',
-      'metrics.trace.current',
-      'metrics.trace.session',
-    ]);
+    expect(
+      [...host.querySelectorAll('[role="group"] button')].map((b) => b.getAttribute('title')),
+    ).toEqual(['metrics.trace.player', 'metrics.trace.current', 'metrics.trace.session']);
   });
 
   it('inserts the alias like any field', async () => {

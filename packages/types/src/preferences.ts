@@ -33,7 +33,8 @@ export function isStreamUrl(text: string): boolean {
   }
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /**
  * Stored preferences read against the defaults, key by key: an unknown key is dropped and an invalid value takes its

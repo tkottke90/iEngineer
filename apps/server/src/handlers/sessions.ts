@@ -32,7 +32,10 @@ export const EventsQuerySchema = z.object({
     .transform((value, ctx) => {
       const types: string[] = [];
       const prefixes: string[] = [];
-      for (const entry of (value ?? '').split(',').map((t) => t.trim()).filter(Boolean)) {
+      for (const entry of (value ?? '')
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean)) {
         if (EVENT_TYPE.test(entry)) types.push(entry);
         else if (EVENT_PREFIX.test(entry)) prefixes.push(entry);
         else ctx.addIssue({ code: 'custom', message: `Not an event type or prefix: ${entry}` });

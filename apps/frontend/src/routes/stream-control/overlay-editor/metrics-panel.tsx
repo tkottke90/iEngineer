@@ -3,7 +3,13 @@ import { useEffect } from 'preact/hooks';
 import { KEY } from '@/components/camera/camera-controls';
 import { overlayError } from '@/models/overlay-list.model';
 import { listBuiltinMetrics, type ExposedMetric } from '@/services/metrics.service';
-import { aliasesFor, comparisonSnippet, formatMetric, metricSnippet, teammatesSnippet } from './references.utils';
+import {
+  aliasesFor,
+  comparisonSnippet,
+  formatMetric,
+  metricSnippet,
+  teammatesSnippet,
+} from './references.utils';
 import { TEAMMATES } from '@iracing-engineer/types';
 
 interface MetricsPanelProps {
@@ -12,7 +18,8 @@ interface MetricsPanelProps {
   list?: typeof listBuiltinMetrics;
 }
 
-const ROW = 'flex w-full cursor-pointer items-baseline justify-between gap-2 rounded-theme-sm px-1 py-1 text-left text-sm hover:bg-surface-alt';
+const ROW =
+  'flex w-full cursor-pointer items-baseline justify-between gap-2 rounded-theme-sm px-1 py-1 text-left text-sm hover:bg-surface-alt';
 
 /** The metrics offered to overlays, by alias, with their values now (Docs/Specs/stream-control-overlay-references.md §3). */
 export function MetricsPanel({ data, onInsert, list = listBuiltinMetrics }: MetricsPanelProps) {
@@ -51,16 +58,14 @@ export function MetricsPanel({ data, onInsert, list = listBuiltinMetrics }: Metr
   if (metrics.value.length === 0) {
     return (
       <p class="m-0 text-sm text-text-muted">
-        No built-in metrics yet: the server seeds them when it can reach the database. Your own metrics are under
-        Fields.
+        No built-in metrics yet: the server seeds them when it can reach the database. Your own
+        metrics are under Fields.
       </p>
     );
   }
 
-  const values = ((data.value as { metrics?: Record<string, Record<string, unknown>> } | null)?.metrics ?? {}) as Record<
-    string,
-    Record<string, unknown>
-  >;
+  const values = ((data.value as { metrics?: Record<string, Record<string, unknown>> } | null)
+    ?.metrics ?? {}) as Record<string, Record<string, unknown>>;
 
   return (
     <section aria-label="Metrics" class="flex flex-col gap-3">
@@ -74,15 +79,25 @@ export function MetricsPanel({ data, onInsert, list = listBuiltinMetrics }: Metr
           <ul class="m-0 list-none p-0">
             {aliasesFor(m).map((alias) => (
               <li key={alias}>
-                <button type="button" class={ROW} onClick={() => onInsert(metricSnippet(m.slug, alias, m.series))}>
+                <button
+                  type="button"
+                  class={ROW}
+                  onClick={() => onInsert(metricSnippet(m.slug, alias, m.series))}
+                >
                   <span>{alias}</span>
-                  <span class="font-mono text-xs text-brand-500">{formatMetric(values[m.slug]?.[alias], m.series)}</span>
+                  <span class="font-mono text-xs text-brand-500">
+                    {formatMetric(values[m.slug]?.[alias], m.series)}
+                  </span>
                 </button>
               </li>
             ))}
             {!m.playerOnly && (
               <li>
-                <button type="button" class={ROW} onClick={() => onInsert(teammatesSnippet(m.slug, m.series))}>
+                <button
+                  type="button"
+                  class={ROW}
+                  onClick={() => onInsert(teammatesSnippet(m.slug, m.series))}
+                >
                   <span>{TEAMMATES}</span>
                   <span class="text-xs text-text-muted">each driver</span>
                 </button>
@@ -90,7 +105,11 @@ export function MetricsPanel({ data, onInsert, list = listBuiltinMetrics }: Metr
             )}
           </ul>
           {!m.series && (
-            <button type="button" class={`${KEY} self-start`} onClick={() => onInsert(comparisonSnippet(m.slug))}>
+            <button
+              type="button"
+              class={`${KEY} self-start`}
+              onClick={() => onInsert(comparisonSnippet(m.slug))}
+            >
               Insert comparison
             </button>
           )}

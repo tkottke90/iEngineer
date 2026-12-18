@@ -23,6 +23,7 @@ pub enum ConnectionStatus {
 ```
 
 **Lifecycle**:
+
 ```
 Disconnected → (iRacing starts) → Connecting → (MapViewOfFile succeeds) → Connected
 Connected    → (iRacing closes / header.status ≠ 1)                    → Disconnected
@@ -48,6 +49,7 @@ pub struct SessionInfo {
 ```
 
 **Validation rules**:
+
 - All fields are non-empty strings. If the YAML key is missing, the field falls
   back to `"unknown"` (never panics on malformed YAML).
 - `wall_clock_time` is populated by the Rust layer at event-emission time, not
@@ -109,6 +111,7 @@ pub watchlist: Mutex<Vec<String>>,
 ```
 
 **Constraints**:
+
 - Field names are the canonical `IrsdkVarHeader.name` strings (e.g. `"Speed"`).
 - No fixed maximum size; practically bounded by the ≤ 350 available fields.
 - Retained across iRacing disconnect/reconnect within the same app session (FR-010).
@@ -119,13 +122,13 @@ pub watchlist: Mutex<Vec<String>>,
 
 ## State Ownership Map
 
-| Entity | Owned by | Shared via |
-|--------|----------|------------|
-| `ConnectionStatus` | connection watcher thread | `tokio::sync::watch::Sender<ConnectionStatus>` |
-| `SessionInfo` | connection watcher thread | Tauri event `iracing://session-changed` |
-| `Vec<TelemetryField>` (full list) | `AppState.field_cache` `Mutex` | `list_telemetry_fields` command |
-| `Watchlist` | `AppState.watchlist` `Mutex` | `get_watchlist` / `set_watchlist` commands |
-| Tick values | produced each tick, not stored | Tauri event `iracing://telemetry-tick` |
+| Entity                            | Owned by                       | Shared via                                     |
+| --------------------------------- | ------------------------------ | ---------------------------------------------- |
+| `ConnectionStatus`                | connection watcher thread      | `tokio::sync::watch::Sender<ConnectionStatus>` |
+| `SessionInfo`                     | connection watcher thread      | Tauri event `iracing://session-changed`        |
+| `Vec<TelemetryField>` (full list) | `AppState.field_cache` `Mutex` | `list_telemetry_fields` command                |
+| `Watchlist`                       | `AppState.watchlist` `Mutex`   | `get_watchlist` / `set_watchlist` commands     |
+| Tick values                       | produced each tick, not stored | Tauri event `iracing://telemetry-tick`         |
 
 ---
 

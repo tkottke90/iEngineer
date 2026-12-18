@@ -16,7 +16,11 @@ export function setupExplore(app: Application) {
   const database = app.config.getSection('database', DatabaseConfigSchema);
   const explore = app.config.getSection('explore', ExploreConfigSchema);
 
-  app.explore = new ExploreService(connectionUrl(database), app.logger.createChildLogger('explore'), explore);
+  app.explore = new ExploreService(
+    connectionUrl(database),
+    app.logger.createChildLogger('explore'),
+    explore,
+  );
   const signals = new ExploreSignals(
     {
       publish: (key, event) => app.channels.publish(roomFor(key), event),

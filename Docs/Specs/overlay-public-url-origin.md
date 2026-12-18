@@ -7,6 +7,7 @@
 ## Intent
 
 Copy URL puts the browser's own address in front of the path the server returns. The copied OBS URL therefore depends on how the app was opened:
+
 - `http://localhost:5173` in dev;
 - a LAN IP;
 - the public domain.
@@ -31,11 +32,11 @@ A server-wide setting names the public address. When it is set, the masked URL a
 
 ## 2. Server
 
-| Route | Needs | Answer |
-| --- | --- | --- |
-| `GET /api/v1/app` | signed in | `{ publicUrl: string \| null }` (`handlers/app.ts`) |
-| `PUT /api/v1/overlays/<public id>/<slug>/url` | viewer | `{ path, url }` |
-| `POST /api/v1/overlays/<public id>/<slug>/url/reset` | viewer | `{ path, url }` |
+| Route                                                | Needs     | Answer                                              |
+| ---------------------------------------------------- | --------- | --------------------------------------------------- |
+| `GET /api/v1/app`                                    | signed in | `{ publicUrl: string \| null }` (`handlers/app.ts`) |
+| `PUT /api/v1/overlays/<public id>/<slug>/url`        | viewer    | `{ path, url }`                                     |
+| `POST /api/v1/overlays/<public id>/<slug>/url/reset` | viewer    | `{ path, url }`                                     |
 
 - `path` is `/o/<public id>/<slug>/<key>/`, as today.
 - `url` is `publicUrl + path`, or `null` when `api.publicUrl` is unset.
@@ -44,6 +45,7 @@ A server-wide setting names the public address. When it is set, the masked URL a
 ## 3. Types
 
 `packages/types`:
+
 - `AppConfig { publicUrl: string | null }`;
 - `OverlayUrl { path: string; url: string | null }`.
 
@@ -79,6 +81,7 @@ A server-wide setting names the public address. When it is set, the masked URL a
 ### Browser
 
 The harness with `api.publicUrl` set to an address other than the browser's:
+
 - the masked URL shows the configured address;
 - the copied URL shows the configured address;
 - with the setting unset, both use the browser's address.
@@ -115,6 +118,7 @@ The browser check ran on the overlay harness: the server's overlay, style, users
 - No page errors. Screenshot: the sub-header with the public address.
 
 Tests:
+
 - Server: 2382, up from 2366, 16 new:
   - the `publicUrl` schema and `ApiConfig`;
   - `GET /app`;
@@ -128,4 +132,3 @@ Tests:
 
 - **The URL calls changed in step 2, not step 1.** `getOverlayUrl` and `resetOverlayUrl` started returning `{ path, url }` in step 2. Step 1 stayed green because the frontend still read `path` from the new answer.
 - **The `publicUrl` check guards its own parse.** It tests whether the value parses before reading its parts, because zod runs a refine even after the `url` check has failed.
-

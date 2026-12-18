@@ -28,12 +28,12 @@ The server should bring its database to its contract before it starts, the same 
 - **Which database:** it loads the server's config as the server does (`app.config`'s `database` section) and builds the URL with `connectionUrl` (`src/database.ts`). It runs `prisma db migrate --db <url> --json --yes`, so it always migrates the database the server will use. `DATABASE_URL` in `.env` remains only for running the Prisma CLI by hand.
 - **Outcomes:** read from Prisma's JSON envelope (`{ ok, error: { code, summary, why, nextActions } }`). The CLI's exit code is 0 even when the run failed.
 
-  | Result | Gate |
-  | --- | --- |
-  | `ok`, migrations applied | logs each one (`applied 20261215T1758_fuel_settings`); exit 0 |
-  | `ok`, nothing pending | one line (`database at 4358841`); exit 0 |
-  | `DRIVER.CONNECTION_FAILED` | warns `database unreachable, starting without migrating`; exit 0. A PostgreSQL outage must not stop live telemetry (the persistence invariant). |
-  | Any other error (a failed migration, drift, a contract newer than the migrations on disk), or output that is not an envelope | prints Prisma's summary, why and next actions; exit 1, and the server does not start |
+  | Result                                                                                                                       | Gate                                                                                                                                            |
+  | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `ok`, migrations applied                                                                                                     | logs each one (`applied 20261215T1758_fuel_settings`); exit 0                                                                                   |
+  | `ok`, nothing pending                                                                                                        | one line (`database at 4358841`); exit 0                                                                                                        |
+  | `DRIVER.CONNECTION_FAILED`                                                                                                   | warns `database unreachable, starting without migrating`; exit 0. A PostgreSQL outage must not stop live telemetry (the persistence invariant). |
+  | Any other error (a failed migration, drift, a contract newer than the migrations on disk), or output that is not an envelope | prints Prisma's summary, why and next actions; exit 1, and the server does not start                                                            |
 
 - **The `db` ref** (`migrations/app/refs/db.json`, which `prisma db migrate` advances to the database's new contract):
   - Dev passes `--advance-ref db`: the ref follows the database. Every developer's database ends at the newest migration, so the file changes only when a migration package is added, and is committed with it.
@@ -108,14 +108,14 @@ One commit per step, each green:
 
 Real runs on disposable databases (`iracing_engineer_gate_test`, created and dropped), never the user's:
 
-| Case | Gate | Exit |
-| --- | --- | --- |
-| Empty database | `Applied migration …` for all four, `Database at 4358841` (about 2 s) | 0 |
-| Run again | `Database up to date at 4358841` | 0 |
-| PostgreSQL unreachable | `Database unreachable, starting without migrating: Database connection failed`; the chained command runs | 0 |
-| At `race_events` with a conflicting `fuel_settings` table | `Migrations failed (MIGRATION.SCHEMA_VERIFY_FAILED)` with Prisma's reasons and next actions; the chained command does not run | 1 |
-| The built gate (`node dist/scripts/db-gate.js`) | the same as the first three | 0 |
-| Dev mode (`--advance-ref`) | `migrations/app/refs/db.json` moves to `4358841`; no other file is written | 0 |
+| Case                                                      | Gate                                                                                                                          | Exit |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---- |
+| Empty database                                            | `Applied migration …` for all four, `Database at 4358841` (about 2 s)                                                         | 0    |
+| Run again                                                 | `Database up to date at 4358841`                                                                                              | 0    |
+| PostgreSQL unreachable                                    | `Database unreachable, starting without migrating: Database connection failed`; the chained command runs                      | 0    |
+| At `race_events` with a conflicting `fuel_settings` table | `Migrations failed (MIGRATION.SCHEMA_VERIFY_FAILED)` with Prisma's reasons and next actions; the chained command does not run | 1    |
+| The built gate (`node dist/scripts/db-gate.js`)           | the same as the first three                                                                                                   | 0    |
+| Dev mode (`--advance-ref`)                                | `migrations/app/refs/db.json` moves to `4358841`; no other file is written                                                    | 0    |
 
 No database URL appears in the gate's output: Prisma's next actions can repeat the `--db` URL with its password, so the gate redacts every `postgres://` URL.
 

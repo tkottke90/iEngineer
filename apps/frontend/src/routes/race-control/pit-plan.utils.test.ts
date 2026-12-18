@@ -28,11 +28,22 @@ import {
   settingsLine,
 } from './pit-plan.utils';
 
-function lap(n: number, lapTime: number | null, exclusions: LapRecord['exclusions'] = []): LapRecord {
+function lap(
+  n: number,
+  lapTime: number | null,
+  exclusions: LapRecord['exclusions'] = [],
+): LapRecord {
   return { lap: n, lapTime, exclusions } as LapRecord;
 }
 
-function strategy(over: { laps?: LapRecord[]; average?: number | null; rec?: Partial<PitRecommendation>; service?: Partial<ServiceState> } = {}): StrategySnapshot {
+function strategy(
+  over: {
+    laps?: LapRecord[];
+    average?: number | null;
+    rec?: Partial<PitRecommendation>;
+    service?: Partial<ServiceState>;
+  } = {},
+): StrategySnapshot {
   return {
     laps: over.laps ?? [],
     lapStats: { average: over.average === undefined ? 100 : over.average },
@@ -45,7 +56,13 @@ function strategy(over: { laps?: LapRecord[]; average?: number | null; rec?: Par
         missing: [],
         ...over.rec,
       },
-      service: { pitSvFuel: 20, fuelFill: true, fastRepair: false, tiresRequested: { lf: true, rf: true, lr: true, rr: true }, ...over.service },
+      service: {
+        pitSvFuel: 20,
+        fuelFill: true,
+        fastRepair: false,
+        tiresRequested: { lf: true, rf: true, lr: true, rr: true },
+        ...over.service,
+      },
       lastStop: null,
     },
   } as unknown as StrategySnapshot;
@@ -63,13 +80,20 @@ function memory(initial: Record<string, string> = {}) {
 
 describe('measurePitLoss', () => {
   it('is the in-lap plus the out-lap less two average laps', () => {
-    const s = strategy({ laps: [lap(17, 100), lap(18, 125, ['in_lap']), lap(19, 129.2, ['out_lap']), lap(20, 100)] });
+    const s = strategy({
+      laps: [lap(17, 100), lap(18, 125, ['in_lap']), lap(19, 129.2, ['out_lap']), lap(20, 100)],
+    });
     expect(measurePitLoss(s)).toEqual({ seconds: expect.closeTo(54.2, 5), lap: 18 });
   });
 
   it('uses the newest stop', () => {
     const s = strategy({
-      laps: [lap(5, 120, ['in_lap']), lap(6, 120, ['out_lap']), lap(18, 125, ['in_lap']), lap(19, 130, ['out_lap'])],
+      laps: [
+        lap(5, 120, ['in_lap']),
+        lap(6, 120, ['out_lap']),
+        lap(18, 125, ['in_lap']),
+        lap(19, 130, ['out_lap']),
+      ],
     });
     expect(measurePitLoss(s)?.lap).toBe(18);
   });
@@ -79,12 +103,20 @@ describe('measurePitLoss', () => {
   });
 
   it('has no measurement without a lap time or the average', () => {
-    expect(measurePitLoss(strategy({ laps: [lap(18, null, ['in_lap']), lap(19, 130, ['out_lap'])] }))).toBeNull();
-    expect(measurePitLoss(strategy({ laps: [lap(18, 125, ['in_lap']), lap(19, 130, ['out_lap'])], average: null }))).toBeNull();
+    expect(
+      measurePitLoss(strategy({ laps: [lap(18, null, ['in_lap']), lap(19, 130, ['out_lap'])] })),
+    ).toBeNull();
+    expect(
+      measurePitLoss(
+        strategy({ laps: [lap(18, 125, ['in_lap']), lap(19, 130, ['out_lap'])], average: null }),
+      ),
+    ).toBeNull();
   });
 
   it('has no measurement when the result is not positive', () => {
-    expect(measurePitLoss(strategy({ laps: [lap(18, 100, ['in_lap']), lap(19, 100, ['out_lap'])] }))).toBeNull();
+    expect(
+      measurePitLoss(strategy({ laps: [lap(18, 100, ['in_lap']), lap(19, 100, ['out_lap'])] })),
+    ).toBeNull();
   });
 
   it('has no measurement without a strategy', () => {
@@ -96,14 +128,20 @@ describe('stored pit loss', () => {
   it('round-trips per track', () => {
     const storage = memory();
     writeStoredLoss('Road Atlanta', { measured: 54.2, measuredLap: 18, manual: null }, storage);
-    expect(readStoredLoss('Road Atlanta', storage)).toEqual({ measured: 54.2, measuredLap: 18, manual: null });
+    expect(readStoredLoss('Road Atlanta', storage)).toEqual({
+      measured: 54.2,
+      measuredLap: 18,
+      manual: null,
+    });
     expect(readStoredLoss('Spa', storage)).toEqual(NO_STORED_LOSS);
     expect([...storage.data.keys()]).toEqual([pitLossKey('Road Atlanta')]);
   });
 
   it('reads nothing from bad JSON or wrong types', () => {
     expect(readStoredLoss('t', memory({ [pitLossKey('t')]: '{nope' }))).toEqual(NO_STORED_LOSS);
-    expect(readStoredLoss('t', memory({ [pitLossKey('t')]: '{"measured":"54"}' }))).toEqual(NO_STORED_LOSS);
+    expect(readStoredLoss('t', memory({ [pitLossKey('t')]: '{"measured":"54"}' }))).toEqual(
+      NO_STORED_LOSS,
+    );
   });
 
   it('carries on when storage throws', () => {
@@ -124,15 +162,27 @@ describe('resolvePitLoss', () => {
   const measured = { seconds: 54.2, lap: 18 };
 
   it('prefers a value set by hand', () => {
-    expect(resolvePitLoss(measured, { measured: 50, measuredLap: 4, manual: 48 })).toEqual({ seconds: 48, source: 'manual', lap: null });
+    expect(resolvePitLoss(measured, { measured: 50, measuredLap: 4, manual: 48 })).toEqual({
+      seconds: 48,
+      source: 'manual',
+      lap: null,
+    });
   });
 
   it('uses the measurement now before the stored one', () => {
-    expect(resolvePitLoss(measured, { measured: 50, measuredLap: 4, manual: null })).toEqual({ seconds: 54.2, source: 'measured', lap: 18 });
+    expect(resolvePitLoss(measured, { measured: 50, measuredLap: 4, manual: null })).toEqual({
+      seconds: 54.2,
+      source: 'measured',
+      lap: 18,
+    });
   });
 
   it('falls back to the stored measurement', () => {
-    expect(resolvePitLoss(null, { measured: 50, measuredLap: 4, manual: null })).toEqual({ seconds: 50, source: 'stored', lap: 4 });
+    expect(resolvePitLoss(null, { measured: 50, measuredLap: 4, manual: null })).toEqual({
+      seconds: 50,
+      source: 'stored',
+      lap: 4,
+    });
   });
 
   it('has no loss without any of them', () => {
@@ -140,22 +190,40 @@ describe('resolvePitLoss', () => {
   });
 
   it('names the source', () => {
-    expect(lossLine({ seconds: 54.24, source: 'measured', lap: 18 })).toBe('Loss 54.2 s · measured lap 18');
-    expect(lossLine({ seconds: 50, source: 'manual', lap: null })).toBe('Loss 50.0 s · set by hand');
+    expect(lossLine({ seconds: 54.24, source: 'measured', lap: 18 })).toBe(
+      'Loss 54.2 s · measured lap 18',
+    );
+    expect(lossLine({ seconds: 50, source: 'manual', lap: null })).toBe(
+      'Loss 50.0 s · set by hand',
+    );
   });
 });
 
 describe('pitRejoin', () => {
   function car(over: Partial<CarState>): CarState {
     return {
-      carIdx: 0, carNumber: '0', driverName: 'D', carClassId: 1, classPosition: 1, position: 1, gapToLeader: 0,
-      lapDistPct: 0.5, lastLapTime: 100, bestLapTime: 99, estimatedLapTime: 101, onPitRoad: false, status: 'racing',
+      carIdx: 0,
+      carNumber: '0',
+      driverName: 'D',
+      carClassId: 1,
+      classPosition: 1,
+      position: 1,
+      gapToLeader: 0,
+      lapDistPct: 0.5,
+      lastLapTime: 100,
+      bestLapTime: 99,
+      estimatedLapTime: 101,
+      onPitRoad: false,
+      status: 'racing',
       ...over,
     } as CarState;
   }
   const hero = car({ carIdx: 7, classPosition: 3, gapToLeader: 20, lapDistPct: 0.5 });
   const race = (cars: CarState[], h: CarState | null = hero) =>
-    ({ field: Object.fromEntries([...cars, ...(h ? [h] : [])].map((c) => [c.carIdx, c])), hero: h as HeroState | null }) as unknown as RaceState;
+    ({
+      field: Object.fromEntries([...cars, ...(h ? [h] : [])].map((c) => [c.carIdx, c])),
+      hero: h as HeroState | null,
+    }) as unknown as RaceState;
 
   it('counts the class cars we would fall behind', () => {
     const r = race([
@@ -180,7 +248,9 @@ describe('pitRejoin', () => {
 
   it('keeps the class leader first when no one is close', () => {
     const leader = car({ carIdx: 7, classPosition: 1, gapToLeader: 0 });
-    expect(pitRejoin(race([car({ carIdx: 2, classPosition: 2, gapToLeader: 80 })], leader), 50)).toMatchObject({
+    expect(
+      pitRejoin(race([car({ carIdx: 2, classPosition: 2, gapToLeader: 80 })], leader), 50),
+    ).toMatchObject({
       classPosition: 1,
       placesLost: 0,
     });
@@ -203,7 +273,10 @@ describe('pitRejoin', () => {
 
   it('has no cars around without a lap time', () => {
     const noLap = car({ ...hero, lastLapTime: 0, bestLapTime: 0, estimatedLapTime: 0 });
-    expect(pitRejoin(race([car({ carIdx: 9, lapDistPct: 0.1 })], noLap), 50)).toMatchObject({ ahead: null, behind: null });
+    expect(pitRejoin(race([car({ carIdx: 9, lapDistPct: 0.1 })], noLap), 50)).toMatchObject({
+      ahead: null,
+      behind: null,
+    });
   });
 
   it('has nothing to say without a player car', () => {
@@ -215,38 +288,69 @@ describe('stop plan text', () => {
   const rec = (over: Partial<PitRecommendation>) => strategy({ rec: over }).pit.recommendation;
 
   it('says whether we can finish', () => {
-    expect(finishLine(rec({ canFinishWithoutStop: true, marginLaps: 1.24 }))).toEqual({ text: 'Can finish · +1.2 laps', tone: 'good' });
+    expect(finishLine(rec({ canFinishWithoutStop: true, marginLaps: 1.24 }))).toEqual({
+      text: 'Can finish · +1.2 laps',
+      tone: 'good',
+    });
     expect(finishLine(rec({ canFinishWithoutStop: false, marginLaps: -10.6 }))).toEqual({
       text: "Can't finish without a stop · −10.6 laps",
       tone: 'warn',
     });
-    expect(finishLine(rec({ needsAdditionalStops: true }))).toEqual({ text: 'More than one stop needed', tone: 'bad' });
-    expect(finishLine(rec({ canFinishWithoutStop: null, marginLaps: null }))).toEqual({ text: 'Finish: —', tone: 'neutral' });
+    expect(finishLine(rec({ needsAdditionalStops: true }))).toEqual({
+      text: 'More than one stop needed',
+      tone: 'bad',
+    });
+    expect(finishLine(rec({ canFinishWithoutStop: null, marginLaps: null }))).toEqual({
+      text: 'Finish: —',
+      tone: 'neutral',
+    });
   });
 
   it('describes the pit menu', () => {
     expect(menuLine(strategy().pit.service)).toBe('Menu: 20.0 L · 4 tyres');
-    expect(menuLine(strategy({ service: { fastRepair: true, tiresRequested: { lf: true, rf: false, lr: false, rr: false } } }).pit.service)).toBe(
-      'Menu: 20.0 L · 1 tyre · fast repair',
-    );
-    expect(menuLine(strategy({ service: { pitSvFuel: null, tiresRequested: null } }).pit.service)).toBe('Menu: —');
+    expect(
+      menuLine(
+        strategy({
+          service: {
+            fastRepair: true,
+            tiresRequested: { lf: true, rf: false, lr: false, rr: false },
+          },
+        }).pit.service,
+      ),
+    ).toBe('Menu: 20.0 L · 1 tyre · fast repair');
+    expect(
+      menuLine(strategy({ service: { pitSvFuel: null, tiresRequested: null } }).pit.service),
+    ).toBe('Menu: —');
   });
 
   it('warns when the menu would not carry out the plan', () => {
     expect(menuCheck(strategy())).toBe('8.4 L short');
     expect(menuCheck(strategy({ service: { fuelFill: false } }))).toBe('Fuel fill off');
     expect(menuCheck(strategy({ service: { pitSvFuel: 28 } }))).toBeNull();
-    expect(menuCheck(strategy({ rec: { canFinishWithoutStop: true }, service: { fuelFill: false, pitSvFuel: 40 } }))).toBeNull();
+    expect(
+      menuCheck(
+        strategy({
+          rec: { canFinishWithoutStop: true },
+          service: { fuelFill: false, pitSvFuel: 40 },
+        }),
+      ),
+    ).toBeNull();
   });
 
   it('summarises the last stop', () => {
-    expect(lastStopLine({ lap: 18, durationS: 54.24, fuelAdded: 62 } as never)).toBe('Lap 18 · 54.2 s on pit road · +62.0 L');
-    expect(lastStopLine({ lap: 18, durationS: 54.24, fuelAdded: null } as never)).toBe('Lap 18 · 54.2 s on pit road');
+    expect(lastStopLine({ lap: 18, durationS: 54.24, fuelAdded: 62 } as never)).toBe(
+      'Lap 18 · 54.2 s on pit road · +62.0 L',
+    );
+    expect(lastStopLine({ lap: 18, durationS: 54.24, fuelAdded: null } as never)).toBe(
+      'Lap 18 · 54.2 s on pit road',
+    );
     expect(lastStopLine(null)).toBeNull();
   });
 
   it('names missing inputs', () => {
-    expect(missingLine(rec({ missing: ['fuel level', 'fuel per lap'] }))).toBe('Missing: fuel level, fuel per lap');
+    expect(missingLine(rec({ missing: ['fuel level', 'fuel per lap'] }))).toBe(
+      'Missing: fuel level, fuel per lap',
+    );
     expect(missingLine(rec({ missing: [] }))).toBeNull();
   });
 });
@@ -264,18 +368,26 @@ describe('the estimate without in-car fuel', () => {
     }) as FuelAnalysis;
 
   it('names a full tank at the stop, the laps since and the set fuel per lap', () => {
-    expect(estimateLine(fuel({}))).toBe('Estimated: full tank at the stop on lap 172 · 9 laps × 2.40 L/lap (set)');
+    expect(estimateLine(fuel({}))).toBe(
+      'Estimated: full tank at the stop on lap 172 · 9 laps × 2.40 L/lap (set)',
+    );
   });
 
   it('names the fill when a stop leaves less than a full tank', () => {
-    expect(estimateLine(fuel({ anchor: { kind: 'stop', lap: 172, litres: 50 }, level: 47.6 }))).toBe(
-      'Estimated: 50.0 L at the stop on lap 172 · 1 lap × 2.40 L/lap (set)',
-    );
+    expect(
+      estimateLine(fuel({ anchor: { kind: 'stop', lap: 172, litres: 50 }, level: 47.6 })),
+    ).toBe('Estimated: 50.0 L at the stop on lap 172 · 1 lap × 2.40 L/lap (set)');
   });
 
   it('names the last reading and measured fuel per lap', () => {
     expect(
-      estimateLine(fuel({ anchor: { kind: 'reading', lap: 40, litres: 30 }, level: 25.2, perLapSource: 'measured' })),
+      estimateLine(
+        fuel({
+          anchor: { kind: 'reading', lap: 40, litres: 30 },
+          level: 25.2,
+          perLapSource: 'measured',
+        }),
+      ),
     ).toBe('Estimated: 30.0 L read on lap 40 · 2 laps × 2.40 L/lap (measured)');
   });
 
@@ -296,7 +408,9 @@ describe('the estimate without in-car fuel', () => {
 
 describe('settingsLine', () => {
   it('names the fuel per lap and a full-tank fill', () => {
-    expect(settingsLine({ fuelPerLap: 2.4, stopFill: null })).toBe('2.40 L/lap · stops fill the tank');
+    expect(settingsLine({ fuelPerLap: 2.4, stopFill: null })).toBe(
+      '2.40 L/lap · stops fill the tank',
+    );
   });
 
   it('names a set fill', () => {
@@ -304,7 +418,9 @@ describe('settingsLine', () => {
   });
 
   it('says when only the fill is set', () => {
-    expect(settingsLine({ fuelPerLap: null, stopFill: 50 })).toBe('fuel per lap not set · stops leave 50.0 L');
+    expect(settingsLine({ fuelPerLap: null, stopFill: 50 })).toBe(
+      'fuel per lap not set · stops leave 50.0 L',
+    );
   });
 
   it('is nothing when nothing is set', () => {
@@ -332,4 +448,3 @@ describe('menuKnown', () => {
     expect(menuKnown({ ...unknown, pitSvFuel: 20 })).toBe(true);
   });
 });
-

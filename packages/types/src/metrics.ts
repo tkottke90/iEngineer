@@ -20,7 +20,16 @@ export function metricSlugFromName(name: string): string {
 
 export type MetricSource = 'laps' | 'stints' | 'pit_stops' | 'car_samples' | 'telemetry_samples';
 /** `first` and `last` (by the source's time column) apply to laps, stints and pit stops only. */
-export type MetricAggregation = 'avg' | 'min' | 'max' | 'sum' | 'count' | 'percentile' | 'stddev' | 'first' | 'last';
+export type MetricAggregation =
+  | 'avg'
+  | 'min'
+  | 'max'
+  | 'sum'
+  | 'count'
+  | 'percentile'
+  | 'stddev'
+  | 'first'
+  | 'last';
 export type MetricShape = 'value' | 'series';
 export type MetricGroupBy = 'lap' | 'stint';
 

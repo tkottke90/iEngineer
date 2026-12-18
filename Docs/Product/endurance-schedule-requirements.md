@@ -266,33 +266,34 @@ Assumptions. These come from other work that happens before this feature. This d
 - Z3. The signed-in account identifies the member. The system uses it to show a member's own preferences and duties, and which signup positions are theirs. A member cannot act as another member's account.
 - Z4. The table below is the complete list of who can do what in one schedule. Where another requirement names who can do something, it must agree with this table. The owner can do everything an invited driver can. A person who is neither cannot see the schedule (SU13). In a Completed schedule nobody can change anything (P17).
 
-  | Action | Owner | Invited driver |
-  |---|---|---|
-  | View the plan, forecast, actuals, rules, progress list and alerts | Yes | Yes |
-  | See and copy the schedule link (SU12) | Yes | Yes |
-  | Change name, event, start, duration, stint length, planned lap time (P1) | Yes | No |
-  | Change a rule's value (RL8) | Yes | No |
-  | Change the status to Draft, Signup open or Final, before it is Live (P9) | Yes | No |
-  | Go Live and End race (L5, L6) | Yes | No |
-  | Change the off-plan threshold, repair threshold or repair alert switch (A16, RT2, N15) | Yes | No |
-  | Configure Discord for the schedule (N16) | Yes | No |
-  | Link or unlink an iRacing session (L1, L3) | Yes | No |
-  | Remove an invited driver (SU16) | Yes | No |
-  | Copy or delete the schedule (P11, Z5) | Yes | No |
-  | Contribute telemetry to the linked session from their own client (T10) | Yes | Yes |
-  | Set or clear any position's driver or spotter, for any driver (SU1, SU3) | Yes | Yes |
-  | Set their own availability and preferences (R3, PF1) | Yes | Yes |
-  | Edit another member's availability or preferences | No | No |
-  | Generate candidates that fill only unnamed positions (G9) | Yes | Yes |
-  | Regenerate everything except pins, replacing named positions (G9) | Yes | No |
-  | Pin or unpin a slot (A2) | Yes | Yes |
-  | Preview and apply a suggestion (A13, A14) | Yes | Yes |
-  | Opt a driver out of the fair-share warning (F5) | Yes | Yes |
-  | Correct actuals: stint boundaries, driver, spotter (T5, T6) | Yes | Yes |
-  | Change a stop's kind, clear a repair, answer the repair confirmation (RT8, N12) | Yes | Yes |
-  | Undo or restore changes to positions, pins and plan edits (S3) | Yes | Yes |
-  | Undo or restore changes to setup, rules, status and settings (S3) | Yes | No |
-  | Acknowledge an alert addressed to them (N10) | Yes | Yes |
+  | Action                                                                                 | Owner | Invited driver |
+  | -------------------------------------------------------------------------------------- | ----- | -------------- |
+  | View the plan, forecast, actuals, rules, progress list and alerts                      | Yes   | Yes            |
+  | See and copy the schedule link (SU12)                                                  | Yes   | Yes            |
+  | Change name, event, start, duration, stint length, planned lap time (P1)               | Yes   | No             |
+  | Change a rule's value (RL8)                                                            | Yes   | No             |
+  | Change the status to Draft, Signup open or Final, before it is Live (P9)               | Yes   | No             |
+  | Go Live and End race (L5, L6)                                                          | Yes   | No             |
+  | Change the off-plan threshold, repair threshold or repair alert switch (A16, RT2, N15) | Yes   | No             |
+  | Configure Discord for the schedule (N16)                                               | Yes   | No             |
+  | Link or unlink an iRacing session (L1, L3)                                             | Yes   | No             |
+  | Remove an invited driver (SU16)                                                        | Yes   | No             |
+  | Copy or delete the schedule (P11, Z5)                                                  | Yes   | No             |
+  | Contribute telemetry to the linked session from their own client (T10)                 | Yes   | Yes            |
+  | Set or clear any position's driver or spotter, for any driver (SU1, SU3)               | Yes   | Yes            |
+  | Set their own availability and preferences (R3, PF1)                                   | Yes   | Yes            |
+  | Edit another member's availability or preferences                                      | No    | No             |
+  | Generate candidates that fill only unnamed positions (G9)                              | Yes   | Yes            |
+  | Regenerate everything except pins, replacing named positions (G9)                      | Yes   | No             |
+  | Pin or unpin a slot (A2)                                                               | Yes   | Yes            |
+  | Preview and apply a suggestion (A13, A14)                                              | Yes   | Yes            |
+  | Opt a driver out of the fair-share warning (F5)                                        | Yes   | Yes            |
+  | Correct actuals: stint boundaries, driver, spotter (T5, T6)                            | Yes   | Yes            |
+  | Change a stop's kind, clear a repair, answer the repair confirmation (RT8, N12)        | Yes   | Yes            |
+  | Undo or restore changes to positions, pins and plan edits (S3)                         | Yes   | Yes            |
+  | Undo or restore changes to setup, rules, status and settings (S3)                      | Yes   | No             |
+  | Acknowledge an alert addressed to them (N10)                                           | Yes   | Yes            |
+
 - Z5. Only the owner can delete a schedule. Deleting removes it for everyone, and the system must ask the owner to confirm first.
 
 ## 19. Open items

@@ -6,7 +6,10 @@ import type { MetricSummary } from '@/services/metrics.service';
 import { MetricsPage, valueText } from './metrics-page';
 
 const loc = vi.hoisted(() => ({ route: vi.fn(), query: {} as Record<string, string> }));
-const live = vi.hoisted(() => ({ listener: null as null | ((s: unknown) => void), subscribe: vi.fn() }));
+const live = vi.hoisted(() => ({
+  listener: null as null | ((s: unknown) => void),
+  subscribe: vi.fn(),
+}));
 const metrics = vi.hoisted(() => ({
   list: vi.fn(),
   get: vi.fn(),
@@ -22,9 +25,17 @@ const metrics = vi.hoisted(() => ({
 vi.mock('preact-iso', () => ({
   useLocation: () => ({ path: '/data-explorer/metrics', query: loc.query, route: loc.route }),
 }));
-vi.mock('@/services/explore-live.service', () => ({ exploreSignals: { subscribe: live.subscribe } }));
+vi.mock('@/services/explore-live.service', () => ({
+  exploreSignals: { subscribe: live.subscribe },
+}));
 vi.mock('@/components/layout/app-layout', () => ({
-  AppLayout: ({ subHeader, children }: { subHeader?: ComponentChildren; children?: ComponentChildren }) => (
+  AppLayout: ({
+    subHeader,
+    children,
+  }: {
+    subHeader?: ComponentChildren;
+    children?: ComponentChildren;
+  }) => (
     <div>
       {subHeader}
       {children}
@@ -40,7 +51,13 @@ const metric = (id: number, over: Partial<MetricSummary> = {}): MetricSummary =>
   description: null,
   builtin: false,
   owned: true,
-  definition: { source: 'laps', field: 'lap_time', aggregation: 'min', filter: {}, window: { kind: 'all' } },
+  definition: {
+    source: 'laps',
+    field: 'lap_time',
+    aggregation: 'min',
+    filter: {},
+    window: { kind: 'all' },
+  },
   ...over,
 });
 const BEST = metric(1, { name: 'Best lap', slug: 'best_lap', builtin: true, owned: false });
@@ -48,27 +65,49 @@ const FUEL = metric(9, {
   name: 'Fuel per lap',
   slug: 'fuel_lap',
   description: 'Average fuel',
-  definition: { source: 'laps', field: 'fuel_used', aggregation: 'avg', filter: {}, window: { kind: 'all' } },
+  definition: {
+    source: 'laps',
+    field: 'fuel_used',
+    aggregation: 'avg',
+    filter: {},
+    window: { kind: 'all' },
+  },
 });
 
 describe('valueText', () => {
   it('gives a lap time with no unit and other values with theirs', () => {
-    expect(valueText(BEST, { status: 'ok', value: 89.871, partial: false, points: null })).toBe('1:29.871');
-    expect(valueText(FUEL, { status: 'ok', value: 2.31, partial: false, points: null })).toBe('2.31 L');
-  });
-
-  it('stars an open-stint value', () => {
-    expect(valueText(BEST, { status: 'ok', value: 90, partial: true, points: null })).toBe('1:30.000*');
-  });
-
-  it("gives a series' size and last point", () => {
-    expect(valueText(BEST, { status: 'ok', value: null, partial: false, points: [{ x: 1, y: 91 }, { x: 2, y: 90.4 }] })).toBe(
-      '2 points · last 1:30.400',
+    expect(valueText(BEST, { status: 'ok', value: 89.871, partial: false, points: null })).toBe(
+      '1:29.871',
+    );
+    expect(valueText(FUEL, { status: 'ok', value: 2.31, partial: false, points: null })).toBe(
+      '2.31 L',
     );
   });
 
+  it('stars an open-stint value', () => {
+    expect(valueText(BEST, { status: 'ok', value: 90, partial: true, points: null })).toBe(
+      '1:30.000*',
+    );
+  });
+
+  it("gives a series' size and last point", () => {
+    expect(
+      valueText(BEST, {
+        status: 'ok',
+        value: null,
+        partial: false,
+        points: [
+          { x: 1, y: 91 },
+          { x: 2, y: 90.4 },
+        ],
+      }),
+    ).toBe('2 points · last 1:30.400');
+  });
+
   it('says no data, never 0', () => {
-    expect(valueText(BEST, { status: 'no_data', value: null, partial: false, points: null })).toBe('No data');
+    expect(valueText(BEST, { status: 'no_data', value: null, partial: false, points: null })).toBe(
+      'No data',
+    );
   });
 });
 
@@ -106,7 +145,12 @@ describe('MetricsPage', () => {
       drivers: [{ driverId: 'd1', driverName: 'Ann', carIdxs: [3] }],
       yourCar: 2,
     });
-    metrics.evaluateFor.mockResolvedValue({ status: 'ok', value: 90, partial: false, points: null });
+    metrics.evaluateFor.mockResolvedValue({
+      status: 'ok',
+      value: 90,
+      partial: false,
+      points: null,
+    });
     loc.query = {};
     live.subscribe.mockReset().mockImplementation((listener: (s: unknown) => void) => {
       live.listener = listener;
@@ -138,9 +182,16 @@ describe('MetricsPage', () => {
     await mount();
     const session = host.querySelector<HTMLSelectElement>('select[aria-label="Session"]')!;
     const who = host.querySelector<HTMLSelectElement>('select[aria-label="For"]')!;
-    expect([...session.options].map((o) => o.textContent)).toEqual(['Spa · 17 Dec (live)', 'Monza · 10 Dec']);
+    expect([...session.options].map((o) => o.textContent)).toEqual([
+      'Spa · 17 Dec (live)',
+      'Monza · 10 Dec',
+    ]);
     expect([...who.querySelectorAll('optgroup')].map((g) => g.label)).toEqual(['Cars', 'Drivers']);
-    expect([...who.options].map((o) => o.textContent)).toEqual(['Your car', '#23 · Apex · GT3', 'Ann']);
+    expect([...who.options].map((o) => o.textContent)).toEqual([
+      'Your car',
+      '#23 · Apex · GT3',
+      'Ann',
+    ]);
     expect(host.textContent).toContain('Live');
   });
 
@@ -153,10 +204,15 @@ describe('MetricsPage', () => {
     });
     await flush();
     expect(metrics.evaluateFor).toHaveBeenLastCalledWith(expect.any(Number), '902:0', { car: 3 });
-    expect(loc.route).toHaveBeenLastCalledWith('/data-explorer/metrics?session=902%3A0&car=3', true);
-    expect(row('Fuel per lap').querySelector('a[aria-label="Fuel per lap across the field"]')?.getAttribute('href')).toBe(
-      '/data-explorer/metrics/9?session=902%3A0&car=3',
+    expect(loc.route).toHaveBeenLastCalledWith(
+      '/data-explorer/metrics?session=902%3A0&car=3',
+      true,
     );
+    expect(
+      row('Fuel per lap')
+        .querySelector('a[aria-label="Fuel per lap across the field"]')
+        ?.getAttribute('href'),
+    ).toBe('/data-explorer/metrics/9?session=902%3A0&car=3');
   });
 
   it("opens the URL's session and car", async () => {
@@ -169,14 +225,18 @@ describe('MetricsPage', () => {
   it('reads a value again when its rows move on in the live session', async () => {
     await mount();
     metrics.evaluateFor.mockClear();
-    await act(async () => live.listener!({ kind: 'changed', sessionKey: '902:0', versions: { laps: 3 } }));
+    await act(async () =>
+      live.listener!({ kind: 'changed', sessionKey: '902:0', versions: { laps: 3 } }),
+    );
     await flush();
     expect(metrics.evaluateFor).toHaveBeenCalled();
   });
 
   it('shows each value, and no data as such', async () => {
     metrics.evaluateFor.mockImplementation(async (id: number) =>
-      id === 1 ? { status: 'ok', value: 89.871, partial: false, points: null } : { status: 'no_data', value: null, partial: false, points: null },
+      id === 1
+        ? { status: 'ok', value: 89.871, partial: false, points: null }
+        : { status: 'no_data', value: null, partial: false, points: null },
     );
     await mount();
     expect(row('Best lap').textContent).toContain('1:29.871');
@@ -186,12 +246,16 @@ describe('MetricsPage', () => {
   it('offers editing, renaming and deleting for the caller and copying for a built-in', async () => {
     await mount();
     expect(
-      [...row('Fuel per lap').querySelectorAll('a')].find((x) => x.textContent === 'Edit')?.getAttribute('href'),
+      [...row('Fuel per lap').querySelectorAll('a')]
+        .find((x) => x.textContent === 'Edit')
+        ?.getAttribute('href'),
     ).toBe('/data-explorer?metric=9');
     expect(button(row('Best lap'), 'Copy to mine')).toBeDefined();
-    expect(row('Best lap').querySelector('a[aria-label="Best lap across the field"]')?.getAttribute('href')).toBe(
-      '/data-explorer/metrics/1?session=902%3A0',
-    );
+    expect(
+      row('Best lap')
+        .querySelector('a[aria-label="Best lap across the field"]')
+        ?.getAttribute('href'),
+    ).toBe('/data-explorer/metrics/1?session=902%3A0');
     expect(button(row('Fuel per lap'), 'Rename')).toBeDefined();
     expect(button(row('Best lap'), 'Copy to mine')).toBeDefined();
     expect(button(row('Best lap'), 'Rename')).toBeUndefined();
@@ -218,7 +282,12 @@ describe('MetricsPage', () => {
     });
     await act(async () => host.querySelector<HTMLFormElement>('dialog form')!.requestSubmit());
     await flush();
-    expect(metrics.update).toHaveBeenCalledWith(9, { name: 'Fuel', slug: 'fuel_lap', description: 'Average fuel', definition: FUEL.definition });
+    expect(metrics.update).toHaveBeenCalledWith(9, {
+      name: 'Fuel',
+      slug: 'fuel_lap',
+      description: 'Average fuel',
+      definition: FUEL.definition,
+    });
     expect(host.querySelector('dialog[open]')).toBeNull();
     expect(row('Fuel')).not.toBeNull();
   });
@@ -229,7 +298,9 @@ describe('MetricsPage', () => {
     act(() => button(row('Fuel per lap'), 'Rename').click());
     await act(async () => host.querySelector<HTMLFormElement>('dialog form')!.requestSubmit());
     await flush();
-    expect(host.querySelector('dialog [role="alert"]')?.textContent).toBe("Couldn't reach the server");
+    expect(host.querySelector('dialog [role="alert"]')?.textContent).toBe(
+      "Couldn't reach the server",
+    );
   });
 
   it('deletes a metric once confirmed', async () => {

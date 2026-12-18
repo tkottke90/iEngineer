@@ -52,12 +52,12 @@ The primary use is **live, during the race**: comparing drivers and gaps, and co
 
 ## Approaches considered
 
-|                                                                       | What                                                                                                                              | Trade-off                                                                                                             |
-| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| **A. SQL series, in-memory cache, background refresh** (chosen)       | The hub queries PostgreSQL on its own pool every few seconds and on lap boundaries, keeps the computed snapshot in memory; loaders read it. | One read path for live and completed sessions. Live data lags by the persistence queue plus the refresh interval.      |
-| B. Live from `CarTracker` memory, history from SQL                    | Fastest live view.                                                                                                                | Two read paths that must agree; memory is only checkpoint-recovered, so a restart leaves holes in the live view.       |
-| C. Hybrid: SQL history plus the open stint from memory                | No lag on the current stint.                                                                                                      | Most moving parts; A already covers the open stint, because it is stored.                                              |
-| D. Snapshot stored in Redis                                           | Proposed to decouple insert and update.                                                                                           | Rejected: breaks "Redis holds recovery checkpoints only", still needs PostgreSQL for history, adds a copy to sync.     |
+|                                                                 | What                                                                                                                                        | Trade-off                                                                                                          |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| **A. SQL series, in-memory cache, background refresh** (chosen) | The hub queries PostgreSQL on its own pool every few seconds and on lap boundaries, keeps the computed snapshot in memory; loaders read it. | One read path for live and completed sessions. Live data lags by the persistence queue plus the refresh interval.  |
+| B. Live from `CarTracker` memory, history from SQL              | Fastest live view.                                                                                                                          | Two read paths that must agree; memory is only checkpoint-recovered, so a restart leaves holes in the live view.   |
+| C. Hybrid: SQL history plus the open stint from memory          | No lag on the current stint.                                                                                                                | Most moving parts; A already covers the open stint, because it is stored.                                          |
+| D. Snapshot stored in Redis                                     | Proposed to decouple insert and update.                                                                                                     | Rejected: breaks "Redis holds recovery checkpoints only", still needs PostgreSQL for history, adds a copy to sync. |
 
 The user chose A with an in-memory cache.
 
@@ -65,12 +65,12 @@ The user chose A with an in-memory cache.
 
 ### Data points (v1)
 
-| Data point | Source | Cars | Notes |
-| --- | --- | --- | --- |
-| `lap_time` | `laps` | all | in and out laps (from `exclusions`) and invalid laps (`valid_for_pace = false`) are returned flagged; the chart draws them as hollow points off the line by default, with a toggle |
-| `position`, `class_position`, `gap_to_leader` | `car_samples` | all | on the fractional-lap axis, see Series |
-| `gap_ahead`, `gap_behind` | derived from `car_samples` | all | seconds to the car one position ahead or behind, in overall or in class order (a toggle). The chart names the car ahead or behind and shows where it changes. |
-| `fuel_used` | `laps` | player's car (and drivers on it) | rivals have none: the picker greys it out for them, never plots zeros |
+| Data point                                    | Source                     | Cars                             | Notes                                                                                                                                                                              |
+| --------------------------------------------- | -------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lap_time`                                    | `laps`                     | all                              | in and out laps (from `exclusions`) and invalid laps (`valid_for_pace = false`) are returned flagged; the chart draws them as hollow points off the line by default, with a toggle |
+| `position`, `class_position`, `gap_to_leader` | `car_samples`              | all                              | on the fractional-lap axis, see Series                                                                                                                                             |
+| `gap_ahead`, `gap_behind`                     | derived from `car_samples` | all                              | seconds to the car one position ahead or behind, in overall or in class order (a toggle). The chart names the car ahead or behind and shows where it changes.                      |
+| `fuel_used`                                   | `laps`                     | player's car (and drivers on it) | rivals have none: the picker greys it out for them, never plots zeros                                                                                                              |
 
 Stints, driver changes (`car_occupancy`) and pit stops (`pit_stops`: duration, fuel added, repair left) are overlays on every chart, not selectable series.
 

@@ -72,15 +72,15 @@ Key writes go to PostgreSQL first, then to the cache. A user's `groups` are upda
 
 ## 2. Serving (`/o/*`)
 
-| URL | Serves |
-| --- | --- |
-| `/o/<public_id>/<slug>/<key>/` | the page; without the trailing slash, a redirect to it |
-| `…/<key>/_template.js`, `…/<key>/_version` | as today |
-| `…/<key>/_data` | the data feed; `?source=sample` for sample data |
-| `…/<key>/_style/<path>` | the attached style's files; the injected stylesheet is `_style/style.css` |
-| `…/<key>/<path>` | the overlay's files |
-| `/o/_runtime.js`, `/o/_filters.js`, `/o/_vendor/*` | public: generic code, no data |
-| `/o/_preview/<id>/…`, `/o/_preview/<id>/_data` | editor previews, unchanged apart from `_data`: the random id, made by a signed-in editor and valid for 10 minutes, is the capability |
+| URL                                                | Serves                                                                                                                               |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `/o/<public_id>/<slug>/<key>/`                     | the page; without the trailing slash, a redirect to it                                                                               |
+| `…/<key>/_template.js`, `…/<key>/_version`         | as today                                                                                                                             |
+| `…/<key>/_data`                                    | the data feed; `?source=sample` for sample data                                                                                      |
+| `…/<key>/_style/<path>`                            | the attached style's files; the injected stylesheet is `_style/style.css`                                                            |
+| `…/<key>/<path>`                                   | the overlay's files                                                                                                                  |
+| `/o/_runtime.js`, `/o/_filters.js`, `/o/_vendor/*` | public: generic code, no data                                                                                                        |
+| `/o/_preview/<id>/…`, `/o/_preview/<id>/_data`     | editor previews, unchanged apart from `_data`: the random id, made by a signed-in editor and valid for 10 minutes, is the capability |
 
 Removed: `/o/<slug>/…`, `/o/_data`, `/o/_styles/…`.
 
@@ -125,11 +125,11 @@ Routes take the owner:
 
 Access is as in the ownership spec (viewer, owner, else `404`), plus these new routes:
 
-| Route | Needs | Answer |
-| --- | --- | --- |
-| `PUT …/<public_id>/<slug>/url` (overlays) | viewer | `{ path: "/o/<public_id>/<slug>/<key>/" }`; creates the caller's key on the first call, the same key after |
-| `POST …/<public_id>/<slug>/url/reset` (overlays) | viewer | the same shape with a new key; the old one stops working |
-| `GET …/<public_id>/<slug>/raw/<path>` (overlays and styles) | viewer | the saved file's bytes, with its content type, for the editor's own views |
+| Route                                                       | Needs  | Answer                                                                                                     |
+| ----------------------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------- |
+| `PUT …/<public_id>/<slug>/url` (overlays)                   | viewer | `{ path: "/o/<public_id>/<slug>/<key>/" }`; creates the caller's key on the first call, the same key after |
+| `POST …/<public_id>/<slug>/url/reset` (overlays)            | viewer | the same shape with a new key; the old one stops working                                                   |
+| `GET …/<public_id>/<slug>/raw/<path>` (overlays and styles) | viewer | the saved file's bytes, with its content type, for the editor's own views                                  |
 
 ### Payloads
 
@@ -282,6 +282,7 @@ Without `?source=sample` the harness answered 500: it passes the overlay service
 The migration was also checked on a database that already had users before it ran. Each `public_id` matched `publicIdOf(sub)`, a non-ASCII `sub` included, and the same slug was allowed under two owners and refused twice for one.
 
 **Tests:**
+
 - Server: 2360, up from 2296, which is 64 new:
   - `publicIdOf`;
   - the groups snapshot;
@@ -306,4 +307,3 @@ The migration was also checked on a database that already had users before it ra
 - **Unowned items** sit in the store under `_<id>/<slug>`, a path no route can reach, until they are claimed.
 - **The cookie strategy** passes each request's user to the overlay cache (`noteUser`), which keeps only a change. The database snapshot is written only when the groups differ.
 - **A failed Copy URL** in the sub-header puts the reason (or the URL to copy by hand) in the button's tooltip. On a card it shows under the card.
-

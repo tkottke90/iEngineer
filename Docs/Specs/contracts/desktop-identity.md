@@ -5,6 +5,7 @@
 **Server:** `apps/server` (`handlers/auth.ts` `/desktop`, `handlers/clients.ts`, `entities/desktop-auth.ts`).
 **Design:** `Docs/Specs/iracing-account-link.md`.
 **Setup:**
+
 - `Docs/Engineering/authentik-desktop-provider.md`: the Authentik provider and the server config;
 - `Docs/Engineering/nginx-proxy-manager-redis.md`: Redis reached from outside the LAN.
 
@@ -13,6 +14,7 @@ The Tauri client signs in with OIDC and registers its `client_id` to the signed-
 ## Sign-in
 
 The client signs in against a **public** OIDC provider, separate from the web app's confidential one:
+
 - authorization code with PKCE (S256);
 - the system browser;
 - a loopback redirect, `http://127.0.0.1:<random port>/callback` (RFC 8252 §7.3);
@@ -24,10 +26,10 @@ The refresh token is kept in the OS keychain (service `iEngineer`, account = the
 
 No authentication: sign-in starts here.
 
-| Status | Body |
-| --- | --- |
-| 200 | `{ "issuer": "https://auth.example/application/o/iengineer-desktop/", "clientId": "iengineer-desktop" }` |
-| 404 | `{ "message": "Desktop sign-in is not configured" }` (`auth.desktop` unset) |
+| Status | Body                                                                                                     |
+| ------ | -------------------------------------------------------------------------------------------------------- |
+| 200    | `{ "issuer": "https://auth.example/application/o/iengineer-desktop/", "clientId": "iengineer-desktop" }` |
+| 404    | `{ "message": "Desktop sign-in is not configured" }` (`auth.desktop` unset)                              |
 
 `clientId` is the provider's client id. The client discovers the endpoints from `{issuer}/.well-known/openid-configuration`.
 
@@ -42,15 +44,15 @@ Registers the client to the token's user. A client belongs to at most one user; 
   - the expiry.
 - **`:clientId`:** a UUID, the Tauri client's `client_id`. A replay's `replay-<uuid>` never matches, so a replay cannot be registered.
 
-| Status | Body | Meaning |
-| --- | --- | --- |
-| 200 | `{ "clientId": "…", "user": { "displayName": "Jane Doe" }, "redis": { "url", "username", "password" } \| null }` | registered |
-| 400 | `{ "message": …, "details": [zod issues] }` | not a UUID |
-| 401 | `{ "message": "Sign in required" }` | no bearer token, or one the server refuses |
-| 403 | `{ "message": "Sign in to the web app first" }` | the token's `sub` has never signed in to the web app |
-| 404 | `{ "message": "Desktop sign-in is not configured" }` | |
-| 503 | `{ "message": … }` | the provider's JWKS or PostgreSQL is unavailable |
-| 503 | `{ "message": "Redis credentials could not be issued" }` | Redis refused to create the client's user; retry |
+| Status | Body                                                                                                             | Meaning                                              |
+| ------ | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| 200    | `{ "clientId": "…", "user": { "displayName": "Jane Doe" }, "redis": { "url", "username", "password" } \| null }` | registered                                           |
+| 400    | `{ "message": …, "details": [zod issues] }`                                                                      | not a UUID                                           |
+| 401    | `{ "message": "Sign in required" }`                                                                              | no bearer token, or one the server refuses           |
+| 403    | `{ "message": "Sign in to the web app first" }`                                                                  | the token's `sub` has never signed in to the web app |
+| 404    | `{ "message": "Desktop sign-in is not configured" }`                                                             |                                                      |
+| 503    | `{ "message": … }`                                                                                               | the provider's JWKS or PostgreSQL is unavailable     |
+| 503    | `{ "message": "Redis credentials could not be issued" }`                                                         | Redis refused to create the client's user; retry     |
 
 A desktop token only looks users up. It never creates one and never writes their groups.
 
@@ -59,7 +61,11 @@ A desktop token only looks users up. It never creates one and never writes their
 Every registration creates or replaces the Redis user `client-<clientId>` with a **new password**, so the previous one stops working:
 
 ```json
-{ "url": "redis://homelab:6379", "username": "client-6f1c…", "password": "<43 characters, base64url>" }
+{
+  "url": "redis://homelab:6379",
+  "username": "client-6f1c…",
+  "password": "<43 characters, base64url>"
+}
 ```
 
 - `url` is the server's `redis.clientUrl`, with no credentials in it. The client percent-encodes the username and password into it to connect.

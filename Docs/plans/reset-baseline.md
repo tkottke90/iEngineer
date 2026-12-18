@@ -4,17 +4,17 @@ Recorded on 2026-12-05 on branch `chore/reset` at `cb3dcfa`, before any reset ch
 
 ## Gate results
 
-| Check | Command | Result |
-| --- | --- | --- |
-| Install | `npm ci` | ✅ 875 packages, postinstall patch applied |
-| Root build | `npm run build` | ❌ fails in `pocs/0002-local-stt-latency` (whisper `cargo build --features metal`); POC workspaces are part of the root build |
-| Package build | `npm run build -w packages/types -w packages/ui` | ✅ |
-| App build | `npm run build -w apps/hub-server -w apps/tauri-client` | ✅ |
-| Typecheck | `npm run typecheck` | ✅ but `apps/hub-server` has no `typecheck` script, so the hub is not typechecked |
-| Lint | `npm run lint` | ❌ 27 errors / 17 warnings before the reset (hub models/pipeline/tests, `packages/ui` AudioDeviceTestPanel, and `.agents/skills/**` which is not product code) |
-| JS tests | `npm test -w packages/types -w packages/ui -w apps/tauri-client -w apps/hub-server` | ✅ types 12, ui 5, tauri-client 14, hub 152 passing |
-| Rust tests | `cargo test -p iracing-engineer --lib -- --test-threads=1` (needs Redis on :6379) | ✅ 70 passed |
-| Windows cross-check | `cargo check --lib --target x86_64-pc-windows-gnu` | ✅ (mingw toolchain installed) |
+| Check               | Command                                                                             | Result                                                                                                                                                         |
+| ------------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Install             | `npm ci`                                                                            | ✅ 875 packages, postinstall patch applied                                                                                                                     |
+| Root build          | `npm run build`                                                                     | ❌ fails in `pocs/0002-local-stt-latency` (whisper `cargo build --features metal`); POC workspaces are part of the root build                                  |
+| Package build       | `npm run build -w packages/types -w packages/ui`                                    | ✅                                                                                                                                                             |
+| App build           | `npm run build -w apps/hub-server -w apps/tauri-client`                             | ✅                                                                                                                                                             |
+| Typecheck           | `npm run typecheck`                                                                 | ✅ but `apps/hub-server` has no `typecheck` script, so the hub is not typechecked                                                                              |
+| Lint                | `npm run lint`                                                                      | ❌ 27 errors / 17 warnings before the reset (hub models/pipeline/tests, `packages/ui` AudioDeviceTestPanel, and `.agents/skills/**` which is not product code) |
+| JS tests            | `npm test -w packages/types -w packages/ui -w apps/tauri-client -w apps/hub-server` | ✅ types 12, ui 5, tauri-client 14, hub 152 passing                                                                                                            |
+| Rust tests          | `cargo test -p iracing-engineer --lib -- --test-threads=1` (needs Redis on :6379)   | ✅ 70 passed                                                                                                                                                   |
+| Windows cross-check | `cargo check --lib --target x86_64-pc-windows-gnu`                                  | ✅ (mingw toolchain installed)                                                                                                                                 |
 
 CI (`.github/workflows/ci.yml`) runs only build and test, not lint or typecheck, which is why the lint failures went unnoticed.
 

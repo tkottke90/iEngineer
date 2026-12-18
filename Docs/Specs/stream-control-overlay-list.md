@@ -19,9 +19,9 @@ Stream Control's Overlays page lists the overlays and lets the user open, create
 
 Routes:
 
-| Path | Page |
-| --- | --- |
-| `/stream-control/overlays` | the cards (replaces the placeholder) |
+| Path                             | Page                                                                                         |
+| -------------------------------- | -------------------------------------------------------------------------------------------- |
+| `/stream-control/overlays`       | the cards (replaces the placeholder)                                                         |
 | `/stream-control/overlays/:slug` | a holding page until project 3: the overlay's name, `The editor is coming next`, a link back |
 
 The cards page (`StreamControlLayout page="overlays"`): a grid, one column on phones, two from `sm`, three from `xl`.

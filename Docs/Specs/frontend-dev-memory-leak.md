@@ -14,22 +14,22 @@ The dev server's hot-reload runtime, Prefresh (`@prefresh/core`, through `@preac
 
 Evidence (`.notes-local`, a heap snapshot of the leaking page):
 
-| | Leaking (Prefresh on) | Prefresh off |
-| --- | --- | --- |
-| Live objects | 95.7 MB, growing | 24.3 → 25.6 MB (12 MB of it dev source maps) |
-| Preact vnodes | 373,157 | 2,069 → 5,317 (the page's current tree) |
-| JSX `__source` objects | 240,155 | 1,316 → 3,402 |
-| Old race states (car records) | ~33,000 (~460 snapshots) | none |
+|                               | Leaking (Prefresh on)    | Prefresh off                                 |
+| ----------------------------- | ------------------------ | -------------------------------------------- |
+| Live objects                  | 95.7 MB, growing         | 24.3 → 25.6 MB (12 MB of it dev source maps) |
+| Preact vnodes                 | 373,157                  | 2,069 → 5,317 (the page's current tree)      |
+| JSX `__source` objects        | 240,155                  | 1,316 → 3,402                                |
+| Old race states (car records) | ~33,000 (~460 snapshots) | none                                         |
 
 The retainer chain: `window.$RefreshSig$` → a module scope → the `lastSeen` `Map` → old vnodes → their props → click handlers → `race.field`.
 
 Measured against the hub's real race state (72 cars, 47 KB per push at 5 Hz), heap after a forced collection:
 
-| Build | Heap |
-| --- | --- |
-| Dev server, Prefresh on | 9 → 40 MB in 45 s (~690 KB/s) |
-| Dev server, Prefresh off | 6.7 → 7.4 MB |
-| Production build | ~2.7 MB, flat |
+| Build                    | Heap                          |
+| ------------------------ | ----------------------------- |
+| Dev server, Prefresh on  | 9 → 40 MB in 45 s (~690 KB/s) |
+| Dev server, Prefresh off | 6.7 → 7.4 MB                  |
+| Production build         | ~2.7 MB, flat                 |
 
 The socket and the app keep nothing extra: `#receive` parses, hands each message to its channel's listeners and lets go; race events are capped at 300; live state keeps the newest snapshot only.
 

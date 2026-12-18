@@ -52,10 +52,15 @@ describe('pipeline handlers', () => {
       race: {
         getSnapshot,
         analysedCar: (carIdx: number) =>
-          carIdx === playerCar() ? { hero: getSnapshot().hero, pitWindowOpen: getSnapshot().signals.pitWindowOpen } : null,
+          carIdx === playerCar()
+            ? { hero: getSnapshot().hero, pitWindowOpen: getSnapshot().signals.pitWindowOpen }
+            : null,
       },
       telemetry: { sessionInfo: null },
-      pipeline: { analysisOf: (carIdx: number | null) => (carIdx !== null && carIdx === playerCar() ? analysis : null) },
+      pipeline: {
+        analysisOf: (carIdx: number | null) =>
+          carIdx !== null && carIdx === playerCar() ? analysis : null,
+      },
       playerCar,
     };
   };
@@ -101,13 +106,21 @@ describe('pipeline handlers', () => {
     });
 
     it(`should give a view of another car that car as the hero, without car data ${TestTypes.ORCHESTRATION}`, () => {
-      const snapshot = { ...snapshotWithSession('4242:0'), field: { 5: { carIdx: 5, position: 2 } } };
+      const snapshot = {
+        ...snapshotWithSession('4242:0'),
+        field: { 5: { carIdx: 5, position: 2 } },
+      };
       getSnapshot.returns(snapshot);
       res.locals.view = RIVAL;
 
       getRaceState(req, res, next);
 
-      expect(json.firstCall.args[0].hero).to.include({ carIdx: 5, position: 2, fuelLevel: null, throttle: null });
+      expect(json.firstCall.args[0].hero).to.include({
+        carIdx: 5,
+        position: 2,
+        fuelLevel: null,
+        throttle: null,
+      });
     });
 
     it(`should respond with the snapshot even when there is no session ${TestTypes.ORCHESTRATION}`, () => {
@@ -217,11 +230,18 @@ describe('createPipelineRouter', () => {
     const session = {
       key: '4242:0',
       race: {
-        getSnapshot: () => ({ session: { sessionId: '4242:0', playerCarIdx: 3 }, field: {}, hero: null }),
+        getSnapshot: () => ({
+          session: { sessionId: '4242:0', playerCarIdx: 3 },
+          field: {},
+          hero: null,
+        }),
         analysedCar: () => null,
       },
       telemetry: { sessionKey: '4242:0', sessionInfo: null },
-      pipeline: { analysisOf: (carIdx: number | null) => (carIdx === 3 ? { strategy: { snapshot: () => ({ laps: [] }) } } : null) },
+      pipeline: {
+        analysisOf: (carIdx: number | null) =>
+          carIdx === 3 ? { strategy: { snapshot: () => ({ laps: [] }) } } : null,
+      },
       playerCar: () => 3,
     };
     return { sessions: { get: () => session }, raceEvents: { recent: async () => [] } };
@@ -233,16 +253,23 @@ describe('createPipelineRouter', () => {
       res.locals.view = view;
       next();
     };
-  const refuseLive: RequestHandler = (_req, res) => void res.status(404).json({ message: 'No live session' });
+  const refuseLive: RequestHandler = (_req, res) =>
+    void res.status(404).json({ message: 'No live session' });
 
   for (const path of ['/strategy', '/race-state', '/fuel-model', '/tire-model', '/events/recent']) {
     it(`should refuse an anonymous caller at ${path} ${TestTypes.ORCHESTRATION}`, async () => {
-      const router = createPipelineRouter({ requireUser: refuseUser, requireLive: allow }) as unknown as RequestHandler;
+      const router = createPipelineRouter({
+        requireUser: refuseUser,
+        requireLive: allow,
+      }) as unknown as RequestHandler;
       expect((await callRouter(router, app(), 'GET', path)).status).to.equal(401);
     });
 
     it(`should answer 404 at ${path} to a caller with no view ${TestTypes.ORCHESTRATION}`, async () => {
-      const router = createPipelineRouter({ requireUser: allow, requireLive: refuseLive }) as unknown as RequestHandler;
+      const router = createPipelineRouter({
+        requireUser: allow,
+        requireLive: refuseLive,
+      }) as unknown as RequestHandler;
       expect(await callRouter(router, app(), 'GET', path)).to.deep.equal({
         status: 404,
         body: { message: 'No live session' },
@@ -251,13 +278,22 @@ describe('createPipelineRouter', () => {
   }
 
   it(`should serve the strategy to a view of the player car ${TestTypes.ORCHESTRATION}`, async () => {
-    const router = createPipelineRouter({ requireUser: allow, requireLive: liveAs(PLAYER) }) as unknown as RequestHandler;
-    expect(await callRouter(router, app(), 'GET', '/strategy')).to.deep.equal({ status: 200, body: { laps: [] } });
+    const router = createPipelineRouter({
+      requireUser: allow,
+      requireLive: liveAs(PLAYER),
+    }) as unknown as RequestHandler;
+    expect(await callRouter(router, app(), 'GET', '/strategy')).to.deep.equal({
+      status: 200,
+      body: { laps: [] },
+    });
   });
 
   for (const path of ['/strategy', '/fuel-model', '/tire-model']) {
     it(`should answer 404 at ${path} to a view of another car ${TestTypes.ORCHESTRATION}`, async () => {
-      const router = createPipelineRouter({ requireUser: allow, requireLive: liveAs(RIVAL) }) as unknown as RequestHandler;
+      const router = createPipelineRouter({
+        requireUser: allow,
+        requireLive: liveAs(RIVAL),
+      }) as unknown as RequestHandler;
       expect(await callRouter(router, app(), 'GET', path)).to.deep.equal({
         status: 404,
         body: { message: 'No telemetry from this car' },
@@ -266,7 +302,10 @@ describe('createPipelineRouter', () => {
   }
 
   it(`should serve the race state to a view of another car ${TestTypes.ORCHESTRATION}`, async () => {
-    const router = createPipelineRouter({ requireUser: allow, requireLive: liveAs(RIVAL) }) as unknown as RequestHandler;
+    const router = createPipelineRouter({
+      requireUser: allow,
+      requireLive: liveAs(RIVAL),
+    }) as unknown as RequestHandler;
     expect((await callRouter(router, app(), 'GET', '/race-state')).status).to.equal(200);
   });
 });

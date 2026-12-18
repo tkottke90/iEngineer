@@ -100,7 +100,10 @@ export class OverlayError extends HTTPError {
 
 /** The answer for an overlay or style that does not exist, or that the caller has no access to: the same either way. */
 export function notFound(kind: 'overlay' | 'style', slug: string): OverlayError {
-  return new OverlayError('not_found', `${kind === 'overlay' ? 'Overlay' : 'Style'} "${slug}" not found`);
+  return new OverlayError(
+    'not_found',
+    `${kind === 'overlay' ? 'Overlay' : 'Style'} "${slug}" not found`,
+  );
 }
 
 /**

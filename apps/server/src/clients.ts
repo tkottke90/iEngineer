@@ -19,7 +19,7 @@ export function setupClients(app: Application) {
   app.clientCredentials = new ClientCredentials({
     redis: app.redis.command,
     hashes: () => app.dao.clients.findAllWithHashes(),
-    logger: logger.createChildLogger('client-credentials')
+    logger: logger.createChildLogger('client-credentials'),
   });
   app.sessionMembership = new SessionMembership({
     redis: app.redis.command,
@@ -27,7 +27,10 @@ export function setupClients(app: Application) {
     owners: app.clients,
     persist: (record) => app.persistence.enqueue(record),
     liveSessions: () =>
-      (app.sessions?.list() ?? []).map((context) => ({ key: context.key as string, base: context.base as string })),
+      (app.sessions?.list() ?? []).map((context) => ({
+        key: context.key as string,
+        base: context.base as string,
+      })),
     iracingAccounts: async () =>
       (await app.dao.users.findAll())
         .filter((u) => u.iracing_id !== null)

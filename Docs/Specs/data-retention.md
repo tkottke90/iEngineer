@@ -3,6 +3,7 @@
 **Status:** Implemented 2026-12-17 on `feat/data-retention` (results and deviations at the end).
 **Scope:** `apps/server`: two rollup tables and a session column, a background rollup job, the retention delete, and the session explorer's and metrics' reads of a finished session. The frontend and the Rust client need no change.
 **Builds on:**
+
 - `Docs/Notes/data-explorer.notes.md`: Data Retention;
 - `Docs/Specs/contracts/explorer-feed.md` and `Docs/Specs/server-explorer-feed.md`: the 0.1-lap cache;
 - `Docs/Specs/contracts/metrics-api.md`: sample sources and aggregations;
@@ -36,28 +37,30 @@ A bucket is `bucketKey(x, 0.1)` (`src/utils/explorer-series.utils.ts`), where x 
 
 **`car_sample_buckets`**, key `(session_key, car_idx, bucket)`:
 
-| Columns | What |
-| --- | --- |
-| `x`, `samples`, `first_ts`, `last_ts` | the bucket's last point's x; how many samples; their first and last time |
-| `position`, `class_position`, `ahead_car_idx`, `behind_car_idx`, `class_ahead_car_idx`, `class_behind_car_idx`, `driver_id`, `on_pit_road` | each the bucket's last value present |
-| `gap_to_leader`, `gap_ahead`, `gap_behind`, `class_gap_ahead`, `class_gap_behind` | each the mean of the values present |
-| `position_sum`, `_n`, `_min`, `_max`; the same for `class_position` and `gap_to_leader` | for metrics |
+| Columns                                                                                                                                    | What                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| `x`, `samples`, `first_ts`, `last_ts`                                                                                                      | the bucket's last point's x; how many samples; their first and last time |
+| `position`, `class_position`, `ahead_car_idx`, `behind_car_idx`, `class_ahead_car_idx`, `class_behind_car_idx`, `driver_id`, `on_pit_road` | each the bucket's last value present                                     |
+| `gap_to_leader`, `gap_ahead`, `gap_behind`, `class_gap_ahead`, `class_gap_behind`                                                          | each the mean of the values present                                      |
+| `position_sum`, `_n`, `_min`, `_max`; the same for `class_position` and `gap_to_leader`                                                    | for metrics                                                              |
 
 The point columns are exactly the explorer cache's `ExplorerPoint` for the bucket, built by the explorer's own `foldSamples`/`bucketPoints` (`src/entities/explorer/build.ts`; since `Docs/Specs/live-session-charts.md` in `src/entities/retention/sample-series.ts`). This includes the gaps to the cars ahead and behind, which are worked out per tick across cars and cannot be rebuilt from per-car buckets later.
 
 **`telemetry_sample_buckets`**, key `(session_key, car_idx, bucket)`:
 
-| Columns | What |
-| --- | --- |
-| `samples`, `first_ts`, `last_ts`, `driver_id` | as above (`driver_id` the last present) |
+| Columns                                                                                        | What                                                |
+| ---------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `samples`, `first_ts`, `last_ts`, `driver_id`                                                  | as above (`driver_id` the last present)             |
 | `speed_sum`, `_n`, `_min`, `_max`; the same for `throttle`, `brake`, `fuel_level`; `fuel_last` | for metrics, and the fuel level at the bucket's end |
 
 **`sessions.samples_rolled_up_at`** (timestamptz, null).
+
 - Null: the session's samples are raw (live, or not yet rolled up).
 - Set: its rollups are complete, and every reader of the session uses them.
 - It is the one record of where a session's telemetry lives.
 
 **Null is a gap, never 0.**
+
 - A sample without a lap fraction has no x and is dropped, as the explorer drops it.
 - A field with no value in a bucket has `_n = 0` and null in its other columns.
 - `telemetry_samples` rows from before per-car samples (`car_idx = -1`) roll up under -1.
@@ -69,12 +72,14 @@ The point columns are exactly the explorer cache's `ExplorerPoint` for the bucke
 `SampleRollup` (`src/entities/retention/`) runs in the background on a pool of its own (two connections, a short statement timeout), like the explorer's. It is never on the live path, the persistence queue or the metric routes' pool.
 
 **Which sessions.** A sweep runs at start and every 10 minutes. It takes up to 10 sessions with raw samples and `samples_rolled_up_at` null that are finished:
+
 - `ended_at` at least 5 minutes ago, so the persistence queue has flushed their last samples; or
 - no live context and no sample in the last hour (a session that never got its `session_end`).
 
 Live sessions are never touched. A backlog (every existing session at deploy) drains over a few runs.
 
 **How, per session:**
+
 1. Read its raw samples in time chunks that fit the statement timeout, as the explorer's build does.
 2. Bucket them in TypeScript with the explorer's code:
    - car samples through `foldSamples` (the intervals per tick, `fractionalX`, `bucketPoints`);
@@ -97,6 +102,7 @@ Live sessions are never touched. A backlog (every existing session at deploy) dr
 The live session reads raw samples. A finished session reads its rollups once `samples_rolled_up_at` is set, and raw samples until then. No reader looks at both.
 
 **Session explorer** (`ExplorerService.ensureCompleted`, the build of a finished session):
+
 - A rolled-up session's series come from `car_sample_buckets`, already in the cache's point form.
 - A session finished minutes ago and not yet rolled up is built from raw samples, as today.
 - The live session's in-memory rebuild is unchanged.
@@ -104,15 +110,16 @@ The live session reads raw samples. A finished session reads its rollups once `s
 
 **Metrics.** The whitelist's `car_samples` and `telemetry_samples` sources each gain a rollup form. The compiler uses it when the evaluated session has rolled up; the evaluator reads the session's state with its other lookups.
 
-| Aggregation | Over rollups |
-| --- | --- |
-| `avg` | `sum(x_sum) / sum(x_n)`: exact |
-| `min` / `max` | `min(x_min)` / `max(x_max)`: exact |
-| `count` | `sum(x_n)`: exact |
-| `percentile` | over bucket means (`x_sum / x_n`): approximate |
+| Aggregation   | Over rollups                                                  |
+| ------------- | ------------------------------------------------------------- |
+| `avg`         | `sum(x_sum) / sum(x_n)`: exact                                |
+| `min` / `max` | `min(x_min)` / `max(x_max)`: exact                            |
+| `count`       | `sum(x_n)`: exact                                             |
+| `percentile`  | over bucket means (`x_sum / x_n`): approximate                |
 | series by lap | the lap is `floor(bucket / 10)`, each lap aggregated as above |
 
 **Unchanged:**
+
 - Filters (`carIdx`, `carClass`, `driverId`) apply to bucket rows; `driver_id` is the bucket's last.
 - Car data stays limited to the caller's cars.
 - No data is `null`, never 0.
@@ -155,6 +162,7 @@ The live session reads raw samples. A finished session reads its rollups once `s
 ### End to end
 
 On a disposable database:
+
 1. A simulated session ends. Its explorer lines and a few sample metrics are noted while raw.
 2. The sweep rolls it up (settle time shortened for the run). The explorer and the metrics give the same answers from the buckets.
 3. Its raw rows are aged 40 days in SQL and retention runs. The raw rows are gone; the lines and metrics stay.
@@ -182,6 +190,7 @@ Branch `feat/data-retention`, one green commit per step:
 ## Results
 
 Commits on `feat/data-retention`:
+
 - `e458bfb` (tables);
 - `a68fbc6` (`SampleRollup`, the sweep and the guarded delete);
 - `f736143` (the explorer reads rollups);
@@ -191,16 +200,17 @@ Commits on `feat/data-retention`:
 
 **End to end.** A fresh disposable database, the real server, the stub OIDC provider, Vite and Chrome signed in as an admin, and a simulated session (sub-session 801, 4 cars, 6 laps, `--end`):
 
-| Check | Result |
-| --- | --- |
-| Raw, just ended | not rolled up; 32 car and 38 telemetry samples |
-| After the settle time (`ended_at` set back 10 min, restart) | the sweep rolled it up: 32 points, 32 car and 38 telemetry stats rows |
-| Explorer slices (position, gap ahead, gap to leader) | identical to the raw ones |
-| Metrics (avg position of car 1, max speed, count of gaps of car 2) | identical to the raw ones, e.g. max speed 64.98935 both ways |
-| Raw rows aged 40 days, restart | retention deleted all 70; the slices and metrics are unchanged |
-| Page errors | none |
+| Check                                                              | Result                                                                |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| Raw, just ended                                                    | not rolled up; 32 car and 38 telemetry samples                        |
+| After the settle time (`ended_at` set back 10 min, restart)        | the sweep rolled it up: 32 points, 32 car and 38 telemetry stats rows |
+| Explorer slices (position, gap ahead, gap to leader)               | identical to the raw ones                                             |
+| Metrics (avg position of car 1, max speed, count of gaps of car 2) | identical to the raw ones, e.g. max speed 64.98935 both ways          |
+| Raw rows aged 40 days, restart                                     | retention deleted all 70; the slices and metrics are unchanged        |
+| Page errors                                                        | none                                                                  |
 
 **Gates.**
+
 - Server: typecheck, 2886 Mocha tests passing.
 - Root lint: clean (warnings only in `apps/hub-server`).
 - Integration tests on a disposable database: 107 passing; 2 failing, the persistence ones that predate this work (a session id compared as a string, race-event paging), against 81 passing and 8 failing before.
@@ -228,4 +238,3 @@ Commits on `feat/data-retention`:
 - **Test fixes on the way.** Not part of the design:
   - `test/integration/explorer.test.ts` now truncates `user_sessions`, which made every explorer case fail;
   - the metrics HTTP API integration tests now run as an admin, which the session checks need.
-

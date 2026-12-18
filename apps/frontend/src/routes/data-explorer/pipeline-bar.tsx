@@ -59,7 +59,16 @@ export interface PipelineBarProps {
  * anchored under it; one panel is open at a time, and an outside click or Escape closes it. The panel is placed from the
  * chip's position rather than with the Popover API, which jsdom lacks.
  */
-export function PipelineBar({ query, catalogue, sessions, view, onView, cars = null, flags = 'hide', onFlags }: PipelineBarProps) {
+export function PipelineBar({
+  query,
+  catalogue,
+  sessions,
+  view,
+  onView,
+  cars = null,
+  flags = 'hide',
+  onFlags,
+}: PipelineBarProps) {
   const open = useSignal<Open | null>(null);
   const bar = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -132,7 +141,9 @@ export function PipelineBar({ query, catalogue, sessions, view, onView, cars = n
     aggregate: () => <AggregateEditor {...props} />,
     axis: () => <AxisEditor {...props} />,
     layers: () => <LayersEditor {...props} />,
-    show: () => <ViewEditor query={q} view={view} onView={onView} flags={flags} onFlags={onFlags} />,
+    show: () => (
+      <ViewEditor query={q} view={view} onView={onView} flags={flags} onFlags={onFlags} />
+    ),
   };
 
   return (
@@ -143,7 +154,8 @@ export function PipelineBar({ query, catalogue, sessions, view, onView, cars = n
         {filters.map((f) => chip('where', `where:${f.key}`, [stageName('where'), f.label]))}
         {chip('where', 'where:+', '+ filter', 'Add a filter')}
         {groups.map((g) => chip('group', `group:${g}`, [stageName('group'), g]))}
-        {groups.length < catalogue.limits.maxGroups && chip('group', 'group:+', '+ group', 'Add a group')}
+        {groups.length < catalogue.limits.maxGroups &&
+          chip('group', 'group:+', '+ group', 'Add a group')}
         {chip('aggregate', 'aggregate', [stageName('aggregate'), aggregateLabel(q)])}
         {chip('axis', 'axis', [stageName('axis'), q.axis ? axisName(q.axis) : 'none'])}
         {q.axis && chip('layers', 'layers', [stageName('layers'), layersLabel(q)])}

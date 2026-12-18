@@ -42,16 +42,16 @@ While writing an overlay template, the user needs the names of the data fields a
 
 ## 4. Structure
 
-| Where | Holds |
-| --- | --- |
-| `packages/types/src/overlays.ts` | `CAR_ALIASES`, `DRIVER_ALIASES`, `TEAMMATES`, `CarAlias`, `DriverAlias`, `Alias` |
-| `services/overlays.service.ts` | `readOverlayData(source, since)`: `GET /o/_data?since=&source=` → `{ kind: 'data', data, version }`, `{ kind: 'unchanged' }` (204) or `{ kind: 'no-live' }` (503) |
-| `services/metrics.service.ts` | `listExposedMetrics()`: `GET /api/v1/metrics` → `{ slug, name, series, playerOnly }[]` for the exposed ones, checked at the boundary (the full metric types stay in `apps/server`) |
-| `overlay-editor/use-overlay-data.ts` | `useOverlayData(source, active)`: polls every 2 s while `active` with `since`; starts over when `source` changes; keeps the last values when offline; state `loading`, `ready`, `no-live`, `offline` |
-| `overlay-editor/references.utils.ts` | pure, ported from the hub: `buildFieldTree`, `valueAt`, `formatValue`, `fieldSnippet`, `loopSnippet`, `filterTree`, `aliasesFor`, `metricSnippet`, `teammatesSnippet`, `comparisonSnippet` |
-| `overlay-editor/side-tabs.tsx` | Files, Fields, Metrics as tabs, remembered |
-| `overlay-editor/fields-panel.tsx`, `metrics-panel.tsx` | the two tabs |
-| `overlay-editor/overlay-editor.tsx` | Live \| Sample moves up from `EditorPanel` and is shared; `insert(text)` (switch to Editor, open the entry when needed, wait for the handle) |
+| Where                                                  | Holds                                                                                                                                                                                                |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/types/src/overlays.ts`                       | `CAR_ALIASES`, `DRIVER_ALIASES`, `TEAMMATES`, `CarAlias`, `DriverAlias`, `Alias`                                                                                                                     |
+| `services/overlays.service.ts`                         | `readOverlayData(source, since)`: `GET /o/_data?since=&source=` → `{ kind: 'data', data, version }`, `{ kind: 'unchanged' }` (204) or `{ kind: 'no-live' }` (503)                                    |
+| `services/metrics.service.ts`                          | `listExposedMetrics()`: `GET /api/v1/metrics` → `{ slug, name, series, playerOnly }[]` for the exposed ones, checked at the boundary (the full metric types stay in `apps/server`)                   |
+| `overlay-editor/use-overlay-data.ts`                   | `useOverlayData(source, active)`: polls every 2 s while `active` with `since`; starts over when `source` changes; keeps the last values when offline; state `loading`, `ready`, `no-live`, `offline` |
+| `overlay-editor/references.utils.ts`                   | pure, ported from the hub: `buildFieldTree`, `valueAt`, `formatValue`, `fieldSnippet`, `loopSnippet`, `filterTree`, `aliasesFor`, `metricSnippet`, `teammatesSnippet`, `comparisonSnippet`           |
+| `overlay-editor/side-tabs.tsx`                         | Files, Fields, Metrics as tabs, remembered                                                                                                                                                           |
+| `overlay-editor/fields-panel.tsx`, `metrics-panel.tsx` | the two tabs                                                                                                                                                                                         |
+| `overlay-editor/overlay-editor.tsx`                    | Live \| Sample moves up from `EditorPanel` and is shared; `insert(text)` (switch to Editor, open the entry when needed, wait for the handle)                                                         |
 
 ## 5. Testing
 

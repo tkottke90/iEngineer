@@ -9,7 +9,15 @@ import { getOverlay, setOverlayViewers } from '@/services/overlays.service';
 import { freeCopySlug, sizeLabel, updatedLabel } from './overlays.utils';
 import { CopyUrlButton, useCopyOverlayUrl } from './overlay-editor/obs-url';
 import { ConfirmDialog, DANGER_KEY } from '@/components/dialog';
-import { BundleDialog, CardGrid, ListError, SharedBy, ShowFilter, emptyText, useShow } from './bundle-list';
+import {
+  BundleDialog,
+  CardGrid,
+  ListError,
+  SharedBy,
+  ShowFilter,
+  emptyText,
+  useShow,
+} from './bundle-list';
 import { ShareDialog } from './bundle-editor/share-dialog';
 import { StreamControlLayout } from './stream-control';
 
@@ -36,10 +44,14 @@ export function StreamOverlays() {
     void list.load();
   }, [list]);
 
-  const sorted = useComputed(() => [...list.items.value].sort((a, b) => a.name.localeCompare(b.name)));
+  const sorted = useComputed(() =>
+    [...list.items.value].sort((a, b) => a.name.localeCompare(b.name)),
+  );
   const visible = shown(sorted.value, show);
   // Slugs are unique per owner: a copy is the caller's, so only their own slugs are taken.
-  const taken = useComputed(() => new Set(list.items.value.filter((o) => o.access === 'owner').map((o) => o.slug)));
+  const taken = useComputed(
+    () => new Set(list.items.value.filter((o) => o.access === 'owner').map((o) => o.slug)),
+  );
   const status = list.status.value;
   const open = dialog.value;
   const close = () => {
@@ -50,18 +62,28 @@ export function StreamOverlays() {
     <StreamControlLayout page="overlays">
       <div class="flex flex-col gap-4">
         <ShowFilter value={show} onChange={setShow} />
-        {status === 'error' && <ListError error={list.error.value} onRetry={() => void list.load()} />}
+        {status === 'error' && (
+          <ListError error={list.error.value} onRetry={() => void list.load()} />
+        )}
         {status === 'loading' && sorted.value.length === 0 ? (
           <p class="m-0 text-sm text-text-muted">Loading overlays…</p>
         ) : (
-          <CardGrid label="Overlays" newLabel="New overlay" onNew={() => (dialog.value = { kind: 'create' })}>
+          <CardGrid
+            label="Overlays"
+            newLabel="New overlay"
+            onNew={() => (dialog.value = { kind: 'create' })}
+          >
             {visible.map((overlay) => (
               <OverlayCard
                 key={overlay.path}
                 overlay={overlay}
                 list={list}
                 onDuplicate={() =>
-                  (dialog.value = { kind: 'duplicate', overlay, thenOpen: overlay.access === 'viewer' })
+                  (dialog.value = {
+                    kind: 'duplicate',
+                    overlay,
+                    thenOpen: overlay.access === 'viewer',
+                  })
                 }
                 onDelete={() => (dialog.value = { kind: 'delete', overlay })}
                 onShare={() => (dialog.value = { kind: 'share', overlay })}
@@ -71,7 +93,11 @@ export function StreamOverlays() {
         )}
         {status === 'ready' && visible.length === 0 && (
           <p class="m-0 text-sm text-text-muted">
-            {emptyText(show, 'overlay', 'No overlays yet: create one, then add it to OBS as a browser source.')}
+            {emptyText(
+              show,
+              'overlay',
+              'No overlays yet: create one, then add it to OBS as a browser source.',
+            )}
           </p>
         )}
       </div>
@@ -85,7 +111,12 @@ export function StreamOverlays() {
           withSize
           onClose={close}
           onSubmit={async (v) => {
-            const outcome = await list.create({ slug: v.slug, name: v.name, width: v.width, height: v.height });
+            const outcome = await list.create({
+              slug: v.slug,
+              name: v.name,
+              width: v.width,
+              height: v.height,
+            });
             if (outcome.ok) route(editorPath(outcome.value.path));
             return outcome;
           }}
@@ -97,10 +128,16 @@ export function StreamOverlays() {
           title={open.thenOpen ? `Copy ${open.overlay.name}` : `Duplicate ${open.overlay.name}`}
           submitLabel={open.thenOpen ? 'Make a copy' : 'Duplicate'}
           pendingLabel="Copying…"
-          initial={{ name: `${open.overlay.name} (copy)`, slug: freeCopySlug(open.overlay.slug, taken.peek()) }}
+          initial={{
+            name: `${open.overlay.name} (copy)`,
+            slug: freeCopySlug(open.overlay.slug, taken.peek()),
+          }}
           onClose={close}
           onSubmit={async (v) => {
-            const outcome = await list.duplicate(open.overlay.path, { newSlug: v.slug, newName: v.name });
+            const outcome = await list.duplicate(open.overlay.path, {
+              newSlug: v.slug,
+              newName: v.name,
+            });
             if (outcome.ok && open.thenOpen) route(editorPath(outcome.value.path));
             else if (outcome.ok) close();
             return outcome;
@@ -110,7 +147,9 @@ export function StreamOverlays() {
       {open?.kind === 'share' && (
         <ShareDialog
           name={open.overlay.name}
-          current={async () => (await getOverlay(open.overlay.path)).meta.viewers ?? { users: [], groups: [] }}
+          current={async () =>
+            (await getOverlay(open.overlay.path)).meta.viewers ?? { users: [], groups: [] }
+          }
           save={(viewers) => attempt(() => setOverlayViewers(open.overlay.path, viewers))}
           onClose={close}
         />
@@ -127,7 +166,8 @@ export function StreamOverlays() {
             return outcome;
           }}
         >
-          Delete <strong>{open.overlay.name}</strong> and all its files? OBS sources using its URL will stop showing it.
+          Delete <strong>{open.overlay.name}</strong> and all its files? OBS sources using its URL
+          will stop showing it.
         </ConfirmDialog>
       )}
     </StreamControlLayout>
@@ -155,7 +195,10 @@ function OverlayCard({ overlay, list, onDuplicate, onDelete, onShare }: OverlayC
   return (
     <li class="ht-plate flex flex-col gap-3" aria-label={overlay.name}>
       <div class="min-w-0">
-        <a href={editorPath(overlay.path)} class="block truncate font-semibold text-text hover:text-brand-500">
+        <a
+          href={editorPath(overlay.path)}
+          class="block truncate font-semibold text-text hover:text-brand-500"
+        >
           {overlay.name}
         </a>
         <span class="block truncate text-xs text-text-muted">{overlay.slug}</span>

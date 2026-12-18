@@ -3,10 +3,12 @@ import { CLIENT_ROUTES } from './app';
 
 describe('CLIENT_ROUTES', () => {
   it('routes app pages in the browser', () => {
-    for (const path of ['/', '/race-control', '/preferences', '/apiary']) expect(CLIENT_ROUTES.test(path)).toBe(true);
+    for (const path of ['/', '/race-control', '/preferences', '/apiary'])
+      expect(CLIENT_ROUTES.test(path)).toBe(true);
   });
 
   it('leaves server pages under /api to the browser', () => {
-    for (const path of ['/api', '/api/v1/auth/logout', '/api/v1/auth/login']) expect(CLIENT_ROUTES.test(path)).toBe(false);
+    for (const path of ['/api', '/api/v1/auth/logout', '/api/v1/auth/login'])
+      expect(CLIENT_ROUTES.test(path)).toBe(false);
   });
 });

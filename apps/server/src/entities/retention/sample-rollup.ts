@@ -3,7 +3,12 @@ import type { Pool, PoolClient, PoolConfig } from 'pg';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import { foldSessionSamples, newSampleState, readCarClasses, seriesOf } from './sample-series.js';
 import { multiInsert } from '../../utils/pg-writer.utils.js';
-import { BUCKET_COLUMNS, CAR_STATS_SQL, TELEMETRY_STATS_SQL, bucketRows } from '../../utils/sample-rollup.utils.js';
+import {
+  BUCKET_COLUMNS,
+  CAR_STATS_SQL,
+  TELEMETRY_STATS_SQL,
+  bucketRows,
+} from '../../utils/sample-rollup.utils.js';
 
 export type PoolFactory = (config: PoolConfig) => Pool;
 
@@ -35,7 +40,11 @@ const INSERT_BATCH = 1_000;
 
 /** The raw rows changed since they were read (late samples): the rollup is retried by the next sweep. */
 export class RollupMismatchError extends Error {
-  constructor(sessionKey: string, read: { car: number; telemetry: number }, now: { car: number; telemetry: number }) {
+  constructor(
+    sessionKey: string,
+    read: { car: number; telemetry: number },
+    now: { car: number; telemetry: number },
+  ) {
     super(
       `Samples of ${sessionKey} changed while rolling up (car ${read.car} → ${now.car}, telemetry ${read.telemetry} → ${now.telemetry})`,
     );
@@ -63,8 +72,15 @@ export class SampleRollup {
   ) {
     this.opts = { ...ROLLUP_DEFAULTS, ...opts };
     // A long race's GROUP BY runs in the background, so it may take longer than a page's reads.
-    this.pool = factory({ connectionString, connectionTimeoutMillis: 3_000, statement_timeout: 60_000, max: 2 });
-    this.pool.on('error', (err) => this.logger.warn('Sample rollup pool error', { error: String(err) }));
+    this.pool = factory({
+      connectionString,
+      connectionTimeoutMillis: 3_000,
+      statement_timeout: 60_000,
+      max: 2,
+    });
+    this.pool.on('error', (err) =>
+      this.logger.warn('Sample rollup pool error', { error: String(err) }),
+    );
   }
 
   /** A sweep now, then every `sweepMs`. */
@@ -103,7 +119,10 @@ export class SampleRollup {
         await this.rollUp(sessionKey);
         this.logger.info('Rolled up session samples', { sessionKey });
       } catch (err) {
-        this.logger.warn('Sample rollup failed; retried next sweep', { sessionKey, error: String(err) });
+        this.logger.warn('Sample rollup failed; retried next sweep', {
+          sessionKey,
+          error: String(err),
+        });
       }
     }
   }
@@ -154,12 +173,19 @@ export class SampleRollup {
         await client.query(`DELETE FROM ${table} WHERE session_key = $1`, [sessionKey]);
       }
       for (let i = 0; i < rows.length; i += INSERT_BATCH) {
-        const { text, values } = multiInsert('car_sample_buckets', [...BUCKET_COLUMNS], rows.slice(i, i + INSERT_BATCH));
+        const { text, values } = multiInsert(
+          'car_sample_buckets',
+          [...BUCKET_COLUMNS],
+          rows.slice(i, i + INSERT_BATCH),
+        );
         await client.query(text, values);
       }
       await client.query(CAR_STATS_SQL, [sessionKey]);
       await client.query(TELEMETRY_STATS_SQL, [sessionKey]);
-      await client.query('UPDATE sessions SET samples_rolled_up_at = now() WHERE session_key = $1', [sessionKey]);
+      await client.query(
+        'UPDATE sessions SET samples_rolled_up_at = now() WHERE session_key = $1',
+        [sessionKey],
+      );
       await client.query('COMMIT');
     } catch (err) {
       await client.query('ROLLBACK').catch(() => {});
@@ -170,7 +196,10 @@ export class SampleRollup {
   }
 
   private async count(db: Pool | PoolClient, table: string, sessionKey: string): Promise<number> {
-    const { rows } = await db.query(`SELECT count(*)::int AS n FROM ${table} WHERE session_key = $1`, [sessionKey]);
+    const { rows } = await db.query(
+      `SELECT count(*)::int AS n FROM ${table} WHERE session_key = $1`,
+      [sessionKey],
+    );
     return rows[0]?.n ?? 0;
   }
 }

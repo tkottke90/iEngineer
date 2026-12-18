@@ -181,7 +181,9 @@ describe('FuelModelEngine', () => {
       feed(engine, 5, { startFuel: 50, burn: 2.5 });
       engine.setSessionContext({ lapsRemaining: 12.3, timeRemaining: null });
 
-      expect(engine.getSnapshot().summary).to.equal('Fuel is good — 15 laps remaining on current load. 2-lap buffer');
+      expect(engine.getSnapshot().summary).to.equal(
+        'Fuel is good — 15 laps remaining on current load. 2-lap buffer',
+      );
     });
 
     it(`should report a minute buffer for a timed race with a surplus ${TestTypes.UNIT}`, () => {

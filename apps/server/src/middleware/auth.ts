@@ -14,8 +14,9 @@ export interface RequireUserDeps {
 export function createRequireUser(
   deps: RequireUserDeps = {
     isAuthConfigured,
-    authenticate: (req, res, next) => passport.authenticate(COOKIE_STRATEGY_NAME, { session: false })(req, res, next)
-  }
+    authenticate: (req, res, next) =>
+      passport.authenticate(COOKIE_STRATEGY_NAME, { session: false })(req, res, next),
+  },
 ): RequestHandler {
   return (req, res, next) => {
     if (!deps.isAuthConfigured()) {

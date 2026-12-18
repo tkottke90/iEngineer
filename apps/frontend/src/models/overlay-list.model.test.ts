@@ -5,11 +5,40 @@ import { OverlayList, overlayError, parseShow, shown, type OverlayApi } from './
 import { OWNED, mine } from '@/testing/ownership';
 
 function item(slug: string, over: Partial<OverlayListItem> = {}): OverlayListItem {
-  return { slug, name: slug, width: null, height: null, live: true, pollMs: 1000, updatedAt: 1, files: 2, stylePath: null, styleName: null, owner: OWNED.owner, access: 'owner', path: mine(slug), ...over };
+  return {
+    slug,
+    name: slug,
+    width: null,
+    height: null,
+    live: true,
+    pollMs: 1000,
+    updatedAt: 1,
+    files: 2,
+    stylePath: null,
+    styleName: null,
+    owner: OWNED.owner,
+    access: 'owner',
+    path: mine(slug),
+    ...over,
+  };
 }
 
 function meta(slug: string, over: Partial<OverlayMeta> = {}): OverlayMeta {
-  return { id: 1, slug, path: mine(slug), name: slug, width: null, height: null, pollMs: 1000, live: true, stylePath: null, createdAt: 1, updatedAt: 1, ...OWNED, ...over };
+  return {
+    id: 1,
+    slug,
+    path: mine(slug),
+    name: slug,
+    width: null,
+    height: null,
+    pollMs: 1000,
+    live: true,
+    stylePath: null,
+    createdAt: 1,
+    updatedAt: 1,
+    ...OWNED,
+    ...over,
+  };
 }
 
 function api(over: Partial<OverlayApi> = {}): OverlayApi {
@@ -45,14 +74,19 @@ describe('OverlayList', () => {
   });
 
   it('says why when the list cannot be read', async () => {
-    const list = new OverlayList(api({ listOverlays: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')) }));
+    const list = new OverlayList(
+      api({ listOverlays: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')) }),
+    );
     await list.load();
     expect(list.status.value).toBe('error');
     expect(list.error.value).toBe("Couldn't reach the server");
   });
 
   it('loads again after an error and clears it', async () => {
-    const listOverlays = vi.fn().mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue([item('board')]);
+    const listOverlays = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue([item('board')]);
     const list = new OverlayList(api({ listOverlays }));
     await list.load();
     await list.load();
@@ -62,7 +96,9 @@ describe('OverlayList', () => {
 
   it('returns the new overlay when one is created', async () => {
     const list = new OverlayList(api());
-    await expect(list.create({ slug: 'board', name: 'Board', width: null, height: null })).resolves.toEqual({
+    await expect(
+      list.create({ slug: 'board', name: 'Board', width: null, height: null }),
+    ).resolves.toEqual({
       ok: true,
       value: meta('board'),
     });
@@ -71,14 +107,19 @@ describe('OverlayList', () => {
   it('returns why a create failed', async () => {
     const error = new ApiError(409, 'x', 'exists', 'Overlay "board" already exists');
     const list = new OverlayList(api({ createOverlay: vi.fn().mockRejectedValue(error) }));
-    await expect(list.create({ slug: 'board', name: 'Board', width: null, height: null })).resolves.toEqual({
+    await expect(
+      list.create({ slug: 'board', name: 'Board', width: null, height: null }),
+    ).resolves.toEqual({
       ok: false,
       message: 'That slug is already used',
     });
   });
 
   it('reloads the list after a duplicate', async () => {
-    const listOverlays = vi.fn().mockResolvedValueOnce([item('board')]).mockResolvedValue([item('board'), item('board-copy')]);
+    const listOverlays = vi
+      .fn()
+      .mockResolvedValueOnce([item('board')])
+      .mockResolvedValue([item('board'), item('board-copy')]);
     const list = new OverlayList(api({ listOverlays }));
     await list.load();
     await list.duplicate(mine('board'), { newSlug: 'board-copy', newName: 'Board (copy)' });
@@ -86,7 +127,10 @@ describe('OverlayList', () => {
   });
 
   it('reloads the list after a delete', async () => {
-    const listOverlays = vi.fn().mockResolvedValueOnce([item('board')]).mockResolvedValue([]);
+    const listOverlays = vi
+      .fn()
+      .mockResolvedValueOnce([item('board')])
+      .mockResolvedValue([]);
     const list = new OverlayList(api({ listOverlays }));
     await list.load();
     await expect(list.remove(mine('board'))).resolves.toEqual({ ok: true, value: undefined });
@@ -95,15 +139,22 @@ describe('OverlayList', () => {
 
   it('keeps the list when a delete fails', async () => {
     const listOverlays = vi.fn().mockResolvedValue([item('board')]);
-    const deleteOverlay = vi.fn().mockRejectedValue(new ApiError(503, 'x', 'unavailable', 'The database is unavailable'));
+    const deleteOverlay = vi
+      .fn()
+      .mockRejectedValue(new ApiError(503, 'x', 'unavailable', 'The database is unavailable'));
     const list = new OverlayList(api({ listOverlays, deleteOverlay }));
     await list.load();
-    await expect(list.remove(mine('board'))).resolves.toEqual({ ok: false, message: 'The database is unavailable' });
+    await expect(list.remove(mine('board'))).resolves.toEqual({
+      ok: false,
+      message: 'The database is unavailable',
+    });
     expect(listOverlays).toHaveBeenCalledOnce();
   });
 
   it("updates one overlay's live flag in place from the answer", async () => {
-    const list = new OverlayList(api({ listOverlays: vi.fn().mockResolvedValue([item('board'), item('lower')]) }));
+    const list = new OverlayList(
+      api({ listOverlays: vi.fn().mockResolvedValue([item('board'), item('lower')]) }),
+    );
     await list.load();
     await list.setLive(mine('board'), false);
     expect(list.items.value.map((o) => [o.slug, o.live, o.updatedAt])).toEqual([
@@ -116,20 +167,25 @@ describe('OverlayList', () => {
     const setOverlayLive = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
     const list = new OverlayList(api({ setOverlayLive }));
     await list.load();
-    await expect(list.setLive(mine('board'), false)).resolves.toEqual({ ok: false, message: "Couldn't reach the server" });
+    await expect(list.setLive(mine('board'), false)).resolves.toEqual({
+      ok: false,
+      message: "Couldn't reach the server",
+    });
     expect(list.items.value[0].live).toBe(true);
   });
 });
 
 describe('overlayError', () => {
   it('words a taken slug', () => {
-    expect(overlayError(new ApiError(409, 'x', 'exists', 'Overlay "a" already exists'))).toBe('That slug is already used');
+    expect(overlayError(new ApiError(409, 'x', 'exists', 'Overlay "a" already exists'))).toBe(
+      'That slug is already used',
+    );
   });
 
   it("uses the server's message otherwise", () => {
-    expect(overlayError(new ApiError(400, 'x', 'invalid', 'width must be between 1 and 7680'))).toBe(
-      'width must be between 1 and 7680',
-    );
+    expect(
+      overlayError(new ApiError(400, 'x', 'invalid', 'width must be between 1 and 7680')),
+    ).toBe('width must be between 1 and 7680');
   });
 
   it('words a missing overlay without a message', () => {
@@ -164,6 +220,10 @@ describe('parseShow', () => {
   });
 
   it('reads anything else as all', () => {
-    expect([parseShow(undefined), parseShow('everything'), parseShow(['mine'])]).toEqual(['all', 'all', 'all']);
+    expect([parseShow(undefined), parseShow('everything'), parseShow(['mine'])]).toEqual([
+      'all',
+      'all',
+      'all',
+    ]);
   });
 });

@@ -37,7 +37,9 @@ export const readView = (): PanelView => read(VIEW_KEY, ['editor', 'preview'] as
 /** Live or sample data, for the preview and the Fields and Metrics tabs alike. */
 export const readSource = (): DataSource => read(SOURCE_KEY, ['live', 'sample'] as const, 'live');
 
-export type PendingInsert = { kind: 'text'; text: string } | { kind: 'template'; entry: OverlayUtility };
+export type PendingInsert =
+  | { kind: 'text'; text: string }
+  | { kind: 'template'; entry: OverlayUtility };
 
 function apply(h: EditorHandle, p: PendingInsert): void {
   if (p.kind === 'text') h.insert(p.text);
@@ -57,7 +59,15 @@ interface EditorPanelProps {
 }
 
 /** Editor ⇄ Preview: the open file, or the overlay rendered as edited (Docs/Specs/stream-control-overlay-editor.md §3). */
-export function EditorPanel({ editor, view, source, pendingInsert, handle, onSave, status }: EditorPanelProps) {
+export function EditorPanel({
+  editor,
+  view,
+  source,
+  pendingInsert,
+  handle,
+  onSave,
+  status,
+}: EditorPanelProps) {
   const previewShown = useComputed(() => view.value === 'preview');
   const preview = usePreview(editor, previewShown);
   const pendingJump = useRef<{ line: number; column: number | null } | null>(null);
@@ -122,9 +132,19 @@ export function EditorPanel({ editor, view, source, pendingInsert, handle, onSav
       </div>
 
       {/* The code editor stays mounted while the preview shows: each file's undo history lives in it. */}
-      <div class={cn('min-h-0 flex-1 overflow-hidden rounded-theme-sm border border-border-lo', view.value !== 'editor' && 'hidden')}>
+      <div
+        class={cn(
+          'min-h-0 flex-1 overflow-hidden rounded-theme-sm border border-border-lo',
+          view.value !== 'editor' && 'hidden',
+        )}
+      >
         {file && !file.text ? (
-          <BinaryFile src={editor.fileUrl(path)} path={path} contentType={file.contentType} size={file.size} />
+          <BinaryFile
+            src={editor.fileUrl(path)}
+            path={path}
+            contentType={file.contentType}
+            size={file.size}
+          />
         ) : (
           <CodeEditor
             key={editor.readOnly.value ? 'read-only' : 'editable'}
@@ -163,7 +183,9 @@ export function EditorPanel({ editor, view, source, pendingInsert, handle, onSav
               class="cursor-pointer rounded-theme-sm bg-danger-500/15 px-2 py-1 text-left text-sm text-danger-500 hover:bg-danger-500/25"
               onClick={jump}
             >
-              {renderError.file ? `${renderError.file}${renderError.line ? `:${renderError.line}` : ''}  ` : ''}
+              {renderError.file
+                ? `${renderError.file}${renderError.line ? `:${renderError.line}` : ''}  `
+                : ''}
               {renderError.message}
             </button>
           )}
@@ -211,7 +233,13 @@ function Stage({ url, renders, sample, width, height }: StageProps) {
   const src = url ? `${url}${sample ? '?source=sample' : ''}` : null;
 
   return (
-    <div ref={stage} class={cn('relative min-h-0 flex-1 overflow-hidden rounded-theme-sm border border-border-lo', CHECKER)}>
+    <div
+      ref={stage}
+      class={cn(
+        'relative min-h-0 flex-1 overflow-hidden rounded-theme-sm border border-border-lo',
+        CHECKER,
+      )}
+    >
       {src === null ? (
         <p class="m-0 p-3 text-sm text-text-muted">Rendering…</p>
       ) : (
@@ -223,7 +251,12 @@ function Stage({ url, renders, sample, width, height }: StageProps) {
           class="absolute top-0 left-0 border-0 bg-transparent"
           style={
             fit
-              ? { width: `${width}px`, height: `${height}px`, transformOrigin: '0 0', transform: `translate(${fit.left}px, ${fit.top}px) scale(${fit.scale})` }
+              ? {
+                  width: `${width}px`,
+                  height: `${height}px`,
+                  transformOrigin: '0 0',
+                  transform: `translate(${fit.left}px, ${fit.top}px) scale(${fit.scale})`,
+                }
               : { width: '100%', height: '100%' }
           }
         />

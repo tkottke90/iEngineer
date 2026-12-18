@@ -13,13 +13,27 @@ const FUEL: MetricSummary = {
   description: null,
   builtin: false,
   owned: true,
-  definition: { source: 'laps', field: 'fuel_used', aggregation: 'avg', filter: {}, window: { kind: 'all' } },
+  definition: {
+    source: 'laps',
+    field: 'fuel_used',
+    aggregation: 'avg',
+    filter: {},
+    window: { kind: 'all' },
+  },
 };
 const PACE: MetricSummary = {
   ...FUEL,
   id: 13,
   name: 'Pace',
-  definition: { source: 'laps', field: 'lap_time', aggregation: 'avg', filter: { validForPace: true }, window: { kind: 'all' }, shape: 'series', groupBy: 'lap' },
+  definition: {
+    source: 'laps',
+    field: 'lap_time',
+    aggregation: 'avg',
+    filter: { validForPace: true },
+    window: { kind: 'all' },
+    shape: 'series',
+    groupBy: 'lap',
+  },
 };
 const TWO_CLASSES: SessionTargets = {
   cars: [
@@ -33,8 +47,20 @@ const TWO_CLASSES: SessionTargets = {
   ],
   yourCar: 2,
 };
-const base = { cut: {}, carDataLimited: false, unresolved: [], live: true, versions: { '902:0': { laps: 1 } }, sessions: ['902:0'], ms: 3 };
-const car = (id: number, label = `#${id}`) => ({ dimension: 'car' as const, id: String(id), label });
+const base = {
+  cut: {},
+  carDataLimited: false,
+  unresolved: [],
+  live: true,
+  versions: { '902:0': { laps: 1 } },
+  sessions: ['902:0'],
+  ms: 3,
+};
+const car = (id: number, label = `#${id}`) => ({
+  dimension: 'car' as const,
+  id: String(id),
+  label,
+});
 const ROWS: ExploreResult = {
   ...base,
   shape: 'rows',
@@ -49,7 +75,11 @@ const line = (id: number, ys: (number | null)[]): ExploreSeries => ({
   carIdx: id,
   points: ys.map((y, i) => ({ x: i + 1, y })),
 });
-const SERIES: ExploreResult = { ...base, shape: 'series', series: [line(0, [91, 90]), line(5, [80, null])] };
+const SERIES: ExploreResult = {
+  ...base,
+  shape: 'series',
+  series: [line(0, [91, 90]), line(5, [80, null])],
+};
 
 const make = (
   run = vi.fn().mockResolvedValue(ROWS),
@@ -64,7 +94,10 @@ const make = (
   const metrics = {
     get: over.get ?? vi.fn().mockResolvedValue(over.metric ?? FUEL),
     sessions: vi.fn().mockResolvedValue({ sessions: SESSIONS, live: '902:0' }),
-    targets: over.targets instanceof Function ? over.targets : vi.fn().mockResolvedValue(over.targets ?? TWO_CLASSES),
+    targets:
+      over.targets instanceof Function
+        ? over.targets
+        : vi.fn().mockResolvedValue(over.targets ?? TWO_CLASSES),
   };
   return { run, metrics, field: new MetricField(api, metrics as never) };
 };
@@ -84,7 +117,9 @@ describe('MetricField', () => {
   });
 
   it('compares every class when there is one, or when asked', async () => {
-    const one = make(undefined, { targets: { ...TWO_CLASSES, cars: TWO_CLASSES.cars.slice(0, 2) } });
+    const one = make(undefined, {
+      targets: { ...TWO_CLASSES, cars: TWO_CLASSES.cars.slice(0, 2) },
+    });
     await one.field.load(12);
     expect(one.run.mock.calls[0][0].filter).not.toHaveProperty('carClass');
 
@@ -121,7 +156,10 @@ describe('MetricField', () => {
   });
 
   it("adds the followed car's line when the field's lines left it out", async () => {
-    const run = vi.fn().mockResolvedValueOnce(SERIES).mockResolvedValueOnce({ ...base, shape: 'series', series: [line(2, [92, 91])] });
+    const run = vi
+      .fn()
+      .mockResolvedValueOnce(SERIES)
+      .mockResolvedValueOnce({ ...base, shape: 'series', series: [line(2, [92, 91])] });
     const { field } = make(run, { metric: PACE });
     await field.load(13);
     expect(run.mock.calls[1][0]).toMatchObject({ axis: 'lap', filter: { cars: [2] } });
@@ -136,7 +174,10 @@ describe('MetricField', () => {
   });
 
   it("ranks a series by each line's latest point", async () => {
-    const run = vi.fn().mockResolvedValueOnce(SERIES).mockResolvedValueOnce({ ...base, shape: 'series', series: [] });
+    const run = vi
+      .fn()
+      .mockResolvedValueOnce(SERIES)
+      .mockResolvedValueOnce({ ...base, shape: 'series', series: [] });
     const { field } = make(run, { metric: PACE });
     await field.load(13);
     expect(field.tableRows.value.map((r) => [r.groups[0].id, r.x, r.value])).toEqual([
@@ -160,7 +201,10 @@ describe('MetricField', () => {
   });
 
   it('opens another session when its cars cannot be read for the caller', async () => {
-    const targets = vi.fn().mockRejectedValueOnce(new ApiError(404, 'x')).mockResolvedValue(TWO_CLASSES);
+    const targets = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(404, 'x'))
+      .mockResolvedValue(TWO_CLASSES);
     const { field } = make(undefined, { targets });
     await field.load(12, { session: '902:0' });
     expect(field.sessionError.value).toBe(true);

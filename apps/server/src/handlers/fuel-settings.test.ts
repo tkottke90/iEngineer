@@ -22,9 +22,13 @@ describe('fuel settings routes', () => {
         key === '77:0'
           ? {
               telemetry: { sessionInfo },
-              pipeline: { analysisOf: () => ({ strategy: { snapshot: () => ({ fuel: { tankCapacity } }) } }) },
+              pipeline: {
+                analysisOf: () => ({ strategy: { snapshot: () => ({ fuel: { tankCapacity } }) } }),
+              },
               carTelemetry: () => ({ sessionInfo }),
-              playerAnalysis: () => ({ strategy: { snapshot: () => ({ fuel: { tankCapacity } }) } }),
+              playerAnalysis: () => ({
+                strategy: { snapshot: () => ({ fuel: { tankCapacity } }) },
+              }),
             }
           : null,
     },
@@ -75,7 +79,10 @@ describe('fuel settings routes', () => {
       const res = await put({ fuelPerLap: 2.5, stopFill: 50 });
       expect(res.status).to.equal(200);
       expect(res.body).to.deep.equal({ ...SESSION_DTO, fuelPerLap: 2.5, stopFill: 50 });
-      assert.calledOnceWithMatch(save, 'Dallara P217 LMP2', 'daytona 2011 road', { fuelPerLap: 2.5, stopFill: 50 });
+      assert.calledOnceWithMatch(save, 'Dallara P217 LMP2', 'daytona 2011 road', {
+        fuelPerLap: 2.5,
+        stopFill: 50,
+      });
     });
 
     it(`should accept clearing both values ${TestTypes.ORCHESTRATION}`, async () => {
@@ -117,10 +124,17 @@ describe('fuel settings routes', () => {
     });
 
     it(`should answer 503 when the database cannot take the write ${TestTypes.ORCHESTRATION}`, async () => {
-      save.rejects(new FuelSettingsError('unavailable', 'Fuel settings could not be saved: the database is unavailable'));
+      save.rejects(
+        new FuelSettingsError(
+          'unavailable',
+          'Fuel settings could not be saved: the database is unavailable',
+        ),
+      );
       const res = await put({ fuelPerLap: 2, stopFill: null });
       expect(res.status).to.equal(503);
-      expect(res.body).to.deep.include({ message: 'Fuel settings could not be saved: the database is unavailable' });
+      expect(res.body).to.deep.include({
+        message: 'Fuel settings could not be saved: the database is unavailable',
+      });
     });
   });
 });

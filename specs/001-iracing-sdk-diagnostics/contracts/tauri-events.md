@@ -14,6 +14,7 @@ Emitted whenever the iRacing connection state transitions. Also emitted once on
 app startup with the initial state.
 
 **Payload**:
+
 ```typescript
 import { listen } from '@tauri-apps/api/event';
 
@@ -26,6 +27,7 @@ const unlisten = await listen<ConnectionStatus>('iracing://status-changed', (eve
 ```
 
 **Emission triggers**:
+
 - App startup (initial state)
 - `OpenFileMapping` succeeds → `Connecting` → `Connected`
 - `header.status ≠ 1` detected → `Disconnected`
@@ -41,6 +43,7 @@ Emitted when `header.session_info_update` increments, indicating iRacing has
 written a new session YAML blob (new session type, session start, session end).
 
 **Payload**:
+
 ```typescript
 import { listen } from '@tauri-apps/api/event';
 
@@ -48,7 +51,7 @@ interface SessionInfo {
   track_name: string;
   session_type: string;
   car_name: string;
-  wall_clock_time: string;  // "HH:MM:SS" — real-world time at emission
+  wall_clock_time: string; // "HH:MM:SS" — real-world time at emission
 }
 
 const unlisten = await listen<SessionInfo | null>('iracing://session-changed', (event) => {
@@ -62,6 +65,7 @@ const unlisten = await listen<SessionInfo | null>('iracing://session-changed', (
 ```
 
 **Emission triggers**:
+
 - `header.session_info_update` counter increments
 - Connection drops → emit `null`
 - Reconnection establishes a session → emit populated `SessionInfo`
@@ -76,6 +80,7 @@ Emitted at 10 Hz (every 100 ms) when connected and the watchlist is non-empty.
 Contains the current values of all watchlist fields only — not the full field list.
 
 **Payload**:
+
 ```typescript
 import { listen } from '@tauri-apps/api/event';
 
@@ -102,6 +107,7 @@ const unlisten = await listen<TelemetryTickPayload>('iracing://telemetry-tick', 
 ```
 
 **Emission rules**:
+
 - Only emitted when `ConnectionStatus == Connected` AND watchlist is non-empty.
 - Emitted even if some watchlist fields are `Unavailable` in the current car/session
   (FR-011: missing fields appear as `"Unavailable"` in the map, not omitted).

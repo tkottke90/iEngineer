@@ -30,7 +30,13 @@ describe('SaveMetricDialog', () => {
   const mount = (props: Partial<Parameters<typeof SaveMetricDialog>[0]> = {}) =>
     act(() =>
       render(
-        <SaveMetricDialog mode="save" taken={new Set(['taken'])} onSubmit={onSubmit} onClose={onClose} {...props} />,
+        <SaveMetricDialog
+          mode="save"
+          taken={new Set(['taken'])}
+          onSubmit={onSubmit}
+          onClose={onClose}
+          {...props}
+        />,
         host,
       ),
     );
@@ -47,7 +53,9 @@ describe('SaveMetricDialog', () => {
     HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
       this.open = true;
     };
-    onSubmit = vi.fn<(values: MetricFormValues) => Promise<Outcome<unknown>>>().mockResolvedValue({ ok: true, value: {} });
+    onSubmit = vi
+      .fn<(values: MetricFormValues) => Promise<Outcome<unknown>>>()
+      .mockResolvedValue({ ok: true, value: {} });
   });
 
   afterEach(() => {
@@ -93,16 +101,22 @@ describe('SaveMetricDialog', () => {
     type('slug', 'best_mine');
     type('description', 'Fastest valid lap');
     await submit();
-    expect(onSubmit).toHaveBeenCalledWith({ name: 'Best lap', slug: 'best_mine', description: 'Fastest valid lap' });
+    expect(onSubmit).toHaveBeenCalledWith({
+      name: 'Best lap',
+      slug: 'best_mine',
+      description: 'Fastest valid lap',
+    });
   });
 
-  it("refuses a taken slug without asking the server", async () => {
+  it('refuses a taken slug without asking the server', async () => {
     mount();
     type('name', 'X');
     type('slug', 'taken');
     await submit();
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(host.querySelector('[role="alert"]')?.textContent).toBe('One of your metrics has this slug');
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+      'One of your metrics has this slug',
+    );
   });
 
   it("shows the server's refusal and stays open", async () => {

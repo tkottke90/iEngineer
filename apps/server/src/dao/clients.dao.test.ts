@@ -53,7 +53,11 @@ describe('ClientDao', () => {
           registeredAt: new Date('2026-12-16T12:00:00.000Z'),
           redisPasswordHash: 'ab12',
         },
-        update: { userId: 7, registeredAt: new Date('2026-12-16T12:00:00.000Z'), redisPasswordHash: 'ab12' },
+        update: {
+          userId: 7,
+          registeredAt: new Date('2026-12-16T12:00:00.000Z'),
+          redisPasswordHash: 'ab12',
+        },
         conflictOn: { clientId: CLIENT },
       });
       clock.restore();
@@ -80,7 +84,9 @@ describe('ClientDao', () => {
       expect(where.firstCall.args[0]({ userId: { eq } })).to.equal('user = 7');
       assert.calledOnceWithExactly(eq, 7);
       const [byRegistered, byId] = orderBy.firstCall.args[0] as ((c: unknown) => unknown)[];
-      expect(byRegistered({ registeredAt: { desc: () => 'registered desc' } })).to.equal('registered desc');
+      expect(byRegistered({ registeredAt: { desc: () => 'registered desc' } })).to.equal(
+        'registered desc',
+      );
       expect(byId({ clientId: { asc: () => 'id asc' } })).to.equal('id asc');
     });
   });

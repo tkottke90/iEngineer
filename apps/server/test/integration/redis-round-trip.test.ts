@@ -13,7 +13,11 @@ import { expect } from 'chai';
 import { Redis } from 'ioredis';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import { RedisService } from '../../src/entities/redis-service.js';
-import { STREAMS, StreamConsumer, type StreamHandlers } from '../../src/entities/stream-consumer.js';
+import {
+  STREAMS,
+  StreamConsumer,
+  type StreamHandlers,
+} from '../../src/entities/stream-consumer.js';
 import { createStubInstance } from 'sinon';
 import { CheckpointStore } from '../../src/entities/checkpoint-store.js';
 import { RaceEventPublisher } from '../../src/entities/race-event-publisher.js';
@@ -130,7 +134,9 @@ describe('Redis integration (wire format → server store)', function () {
     if (!REDIS_URL) return this.skip();
     const db = databaseIndex(REDIS_URL);
     if (!Number.isInteger(db) || db < 1) {
-      throw new Error(`REDIS_TEST_URL must name a database other than 0 (got ${db}): this test deletes the iracing:* streams`);
+      throw new Error(
+        `REDIS_TEST_URL must name a database other than 0 (got ${db}): this test deletes the iracing:* streams`,
+      );
     }
     writer = new Redis(REDIS_URL);
   });

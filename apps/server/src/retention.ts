@@ -11,7 +11,7 @@ export function setupRetention(app: Application) {
   const database = app.config.getSection('database', DatabaseConfigSchema);
 
   app.rollup = new SampleRollup(connectionUrl(database), app.logger.createChildLogger('rollup'), {
-    liveKeys: () => app.sessions.all().flatMap((context) => (context.key ? [context.key] : []))
+    liveKeys: () => app.sessions.all().flatMap((context) => (context.key ? [context.key] : [])),
   });
 
   return app.rollup;

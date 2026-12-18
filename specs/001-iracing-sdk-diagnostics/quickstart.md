@@ -19,19 +19,19 @@ All commands are run from the repo root unless noted otherwise.
 
 ## Scenario-to-Requirement Traceability
 
-| Scenario | Spec Requirement(s) Verified |
-|----------|------------------------------|
-| 1 — Disconnected State on Launch | US1 AC1, FR-001, FR-004, FR-006 (no-session message) |
-| 2 — Connection Detection (iRacing Starts) | US1 AC2 + AC3, FR-002, SC-001 |
-| 3 — Session Data Appears | US2 AC1 + AC3, FR-003, FR-004, FR-006 (field browser populates), SC-002 |
-| 4 — Field Browser Populated | US3 AC1, FR-006 |
-| 5 — Watchlist Add and Live Update | US3 AC2 + AC3 + AC4, FR-007, FR-008, FR-009, SC-003 |
-| 6 — Unavailable Field | FR-011, edge case: field absent in current session |
-| 7 — Watchlist Survives Disconnect/Reconnect | FR-010, SC-005 |
-| 8 — Crash Detection | Edge case: unclean disconnect (force-kill vs. orderly exit) |
-| 9 — Full Lifecycle | SC-004; also covers US2 AC2 (session-type transition) |
+| Scenario                                    | Spec Requirement(s) Verified                                            |
+| ------------------------------------------- | ----------------------------------------------------------------------- |
+| 1 — Disconnected State on Launch            | US1 AC1, FR-001, FR-004, FR-006 (no-session message)                    |
+| 2 — Connection Detection (iRacing Starts)   | US1 AC2 + AC3, FR-002, SC-001                                           |
+| 3 — Session Data Appears                    | US2 AC1 + AC3, FR-003, FR-004, FR-006 (field browser populates), SC-002 |
+| 4 — Field Browser Populated                 | US3 AC1, FR-006                                                         |
+| 5 — Watchlist Add and Live Update           | US3 AC2 + AC3 + AC4, FR-007, FR-008, FR-009, SC-003                     |
+| 6 — Unavailable Field                       | FR-011, edge case: field absent in current session                      |
+| 7 — Watchlist Survives Disconnect/Reconnect | FR-010, SC-005                                                          |
+| 8 — Crash Detection                         | Edge case: unclean disconnect (force-kill vs. orderly exit)             |
+| 9 — Full Lifecycle                          | SC-004; also covers US2 AC2 (session-type transition)                   |
 
-*US2 AC2 (session-type transition while connected) is primarily exercised within Scenario 9 (Full Lifecycle) and the Phase 4 checkpoint, rather than as a standalone scenario.*
+_US2 AC2 (session-type transition while connected) is primarily exercised within Scenario 9 (Full Lifecycle) and the Phase 4 checkpoint, rather than as a standalone scenario._
 
 ---
 
@@ -64,11 +64,13 @@ npm run typecheck -w apps/tauri-client
 immediately on app start when iRacing is not running.
 
 **Steps**:
+
 1. Ensure iRacing is fully closed (check Task Manager for `iRacingSim64DX11.exe`).
 2. Run `npm run tauri dev -w apps/tauri-client` and wait for the window to open.
 3. Click the **Diagnostics** tab.
 
 **Expected**:
+
 - Connection badge displays "Disconnected" (red or equivalent visual indicator).
 - Session panel shows "No active session".
 - Field browser shows "No active session — enter a session to browse fields".
@@ -82,11 +84,13 @@ immediately on app start when iRacing is not running.
 refresh required.
 
 **Steps**:
+
 1. With the Diagnostics tab visible, start iRacing and wait for the main menu to load.
 2. Start a timer.
 3. Observe the connection badge.
 
 **Expected**:
+
 - Within **2 seconds** of iRacing's main menu appearing, the badge changes to
   "Connected".
 - Session panel still shows "No active session" (we're on the main menu).
@@ -100,10 +104,12 @@ refresh required.
 iRacing's own UI.
 
 **Steps**:
+
 1. From iRacing's main menu, start a practice session on any track.
 2. Once the session loads (you are in-car or in the pit), observe the Diagnostics tab.
 
 **Expected**:
+
 - Session panel shows:
   - **Track name** — matches the track name shown in iRacing's HUD.
   - **Session type** — "Practice" (or "Race" / "Qualify" as appropriate).
@@ -120,6 +126,7 @@ iRacing's own UI.
 **Goal**: Verify FR-006 — all available fields are listed with values and units.
 
 **Steps**:
+
 1. With a session active, scroll through the field browser list.
 2. Locate the following fields and note their displayed values:
    - `Speed` (expected unit: `m/s`)
@@ -129,6 +136,7 @@ iRacing's own UI.
    - `FuelLevel` (expected unit: `l` or `kg`)
 
 **Expected**:
+
 - All 5 fields are present in the list.
 - Values are plausible (Speed ≥ 0, RPM ≥ 0 in pit, Throttle 0–1, Gear ≥ 0).
 - Units match the expected strings above.
@@ -140,12 +148,14 @@ iRacing's own UI.
 **Goal**: Verify FR-007, FR-008, FR-009, SC-003 — watchlist updates at 10 Hz.
 
 **Steps**:
+
 1. From the field browser, click **Add** (or equivalent) on `Speed`, `RPM`,
    `Throttle`, `Brake`, and `Gear`.
 2. Drive the car on track (or use auto-drive if available).
 3. Observe the watchlist panel.
 
 **Expected**:
+
 - All 5 fields appear in the watchlist panel.
 - While the car is moving, `Speed` and `RPM` values change visibly without any
   manual refresh — at least one value change observed within 1 second.
@@ -159,18 +169,20 @@ iRacing's own UI.
 "Unavailable" rather than being silently dropped.
 
 **Steps**:
+
 1. If a car-specific variable is known (e.g. a variable only available in open-wheel
    cars), add it to the watchlist while driving that car.
 2. Alternatively: manually inject a non-existent field name via `set_watchlist`
    using the Tauri developer console:
    ```javascript
    window.__TAURI__.core.invoke('set_watchlist', {
-     fields: ['Speed', 'RPM', 'FieldThatDoesNotExist']
+     fields: ['Speed', 'RPM', 'FieldThatDoesNotExist'],
    });
    ```
 3. Observe the watchlist panel.
 
 **Expected**:
+
 - `Speed` and `RPM` show live values.
 - `FieldThatDoesNotExist` shows "Unavailable" in place of a value.
 - It is **not** removed from the watchlist silently.
@@ -182,12 +194,14 @@ iRacing's own UI.
 **Goal**: Verify watchlist field selections are retained across iRacing exit and re-entry.
 
 **Steps**:
+
 1. Add `Speed`, `RPM`, and `Throttle` to the watchlist.
 2. Exit iRacing completely.
 3. Observe the Diagnostics tab — badge should show "Disconnected".
 4. Restart iRacing and enter a session.
 
 **Expected**:
+
 - After reconnection, `Speed`, `RPM`, and `Throttle` are still in the watchlist.
 - Values resume updating without any user action.
 
@@ -199,6 +213,7 @@ iRacing's own UI.
 iRacing shutdown — connection badge transitions to "Disconnected" within 2 seconds.
 
 **Steps**:
+
 1. With the Diagnostics tab visible, enter an active session and add `Speed` and `RPM` to the
    watchlist. Confirm both values are updating live.
 2. Open Task Manager (`Ctrl+Shift+Esc`).
@@ -207,6 +222,7 @@ iRacing shutdown — connection badge transitions to "Disconnected" within 2 sec
 4. Return to the client window and start a timer.
 
 **Expected**:
+
 - Within **2 seconds** of the force-kill, the connection badge changes to "Disconnected".
 - The session panel shows "No active session".
 - Watchlist values stop updating — no new values are rendered after the kill.
@@ -220,6 +236,7 @@ iRacing shutdown — connection badge transitions to "Disconnected" within 2 sec
 **Goal**: Verify the complete connection lifecycle in one sitting.
 
 **Steps**:
+
 1. Launch client (Disconnected state confirmed).
 2. Start iRacing → Connected appears within 2 s.
 3. Enter a session → Session metadata and field browser populated.
@@ -240,6 +257,7 @@ RUST_LOG=info npm run tauri dev -w apps/tauri-client 2>&1 | grep -E "connection|
 ```
 
 **Expected log lines** (examples):
+
 ```
 INFO iracing_engineer_lib: connection status → Connected
 INFO iracing_engineer_lib: session changed: Practice @ Sebring International Raceway

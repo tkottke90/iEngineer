@@ -1,7 +1,14 @@
 import type { SessionState, StrategySnapshot } from '@iracing-engineer/types';
 import { useComputed, type ReadonlySignal } from '@preact/signals';
 import { cn } from '@/utilities/cn';
-import { clock, heroFlags, mainFlag, milestones, PHASE_LABEL, weatherLine } from './session-bar.utils';
+import {
+  clock,
+  heroFlags,
+  mainFlag,
+  milestones,
+  PHASE_LABEL,
+  weatherLine,
+} from './session-bar.utils';
 
 interface SessionBarProps {
   /** Null in the moment the session is gone and the view has not yet switched. */
@@ -60,7 +67,10 @@ function Milestones({ flags }: { flags: ReadonlySignal<number> }) {
   return (
     <>
       {milestones(flags.value).map((m) => (
-        <span key={m} class="text-xs font-bold tracking-widest whitespace-nowrap text-text-muted uppercase">
+        <span
+          key={m}
+          class="text-xs font-bold tracking-widest whitespace-nowrap text-text-muted uppercase"
+        >
           {m}
         </span>
       ))}
@@ -68,7 +78,13 @@ function Milestones({ flags }: { flags: ReadonlySignal<number> }) {
   );
 }
 
-function HeroFlags({ flags, hasHero }: { flags: ReadonlySignal<number>; hasHero: ReadonlySignal<boolean> }) {
+function HeroFlags({
+  flags,
+  hasHero,
+}: {
+  flags: ReadonlySignal<number>;
+  hasHero: ReadonlySignal<boolean>;
+}) {
   if (!hasHero.value) return null;
   return (
     <>

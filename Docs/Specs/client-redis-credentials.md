@@ -3,6 +3,7 @@
 **Status:** Implemented 2026-12-17 (see Results).
 **Scope:** `apps/server` (per-client Redis users, the registration reply), `apps/tauri-client` (connecting with issued credentials), `infra/redis` (unchanged rules, checked against the server's).
 **Builds on:**
+
 - `Docs/Specs/iracing-account-link.md`: desktop sign-in and `PUT /api/v1/clients/:id`;
 - `Docs/Specs/session-bindings.md`: the Redis ACL in `infra/redis/start.sh`.
 
@@ -43,6 +44,7 @@ The server's own `redis.url` is often internal (`redis://redis:6379` in Compose)
   ```
   resetkeys resetchannels -@all +ping +auth +hello +client|setinfo +client|setname ~iracing:* +xadd +setex +set +xpending (+subscribe +unsubscribe &camera:command) (+publish &camera:ack)
   ```
+
 - **Password:** 32 random bytes, base64url.
 
 ### Migration
@@ -88,8 +90,9 @@ All of it is sent in one pipeline. A failure is logged and retried on the next `
   - `apply(clientId, password)`;
   - `revoke(clientId)`;
   - `rebuild(hashes)`.
-  
+
   The Redis commands go through `app.redis.command`.
+
 - **`ClientRegistry.register`** gains the hash.
 - **`ClientDao`** gains `findAllWithHashes()` for the rebuild.
 
@@ -103,7 +106,7 @@ All of it is sent in one pipeline. A failure is logged and retried on the next `
 
 - **Signed in.** The registration reply's `redis` becomes the connection URL `redis://client-<id>:<password>@<host>:<port>`, with the user and password percent-encoded. It is sent on the existing `redis_url_watch_tx` whenever the account reaches `SignedIn`, through `restore` at launch or a fresh sign-in.
 - **Signed out.** Signing out sends an empty URL.
-- **`redis: null`.** No URL is sent. The status explains: *The server has no Redis address for clients*.
+- **`redis: null`.** No URL is sent. The status explains: _The server has no Redis address for clients_.
 - **Server unreachable at launch.** No credentials, and nothing publishes until **Retry** succeeds. A running app keeps its connection through a later server outage, since Redis keeps authenticated connections open.
 
 ### Supervisor
@@ -125,7 +128,7 @@ All of it is sent in one pipeline. A failure is logged and retried on the next `
 
 ### Replay
 
-A replay publishes through the same connection, so the Replay tab needs sign-in. Signed out, it says *Sign in on the Connection tab to publish a replay*.
+A replay publishes through the same connection, so the Replay tab needs sign-in. Signed out, it says _Sign in on the Connection tab to publish a replay_.
 
 ## 3. Development
 
@@ -153,6 +156,7 @@ A replay publishes through the same connection, so the Replay tab needs sign-in.
 ### Integration
 
 A disposable database and a throwaway `redis-server` running `start.sh`:
+
 1. Register, then connect as the client: `XADD` is allowed and `HSET hub:*` is denied.
 2. Register again: the old password fails and the new one works.
 3. Unregister: the open connection is closed.
@@ -174,6 +178,7 @@ A disposable database and a throwaway `redis-server` running `start.sh`:
 ### End to end
 
 The stub provider, a throwaway Redis running `start.sh`, and a client registered through the real route:
+
 1. connect with the issued credentials and publish;
 2. unregister and see the connection closed;
 3. restart Redis and see it recovered.
@@ -244,4 +249,3 @@ Implemented on `feat/client-redis-credentials` in the three planned commits.
 - **Setup.** The Telemetry line lives in the account section, which owns the account status. The Live view shows `redisTarget` under its pills; the Debug panel is unchanged, since it never showed the URL.
 - **Tests that need Redis.** The Rust tests read `REDIS_URL` (`redis::test_redis_url()`), which must name a Redis without ACL users.
 - **Development tools.** ioredis runs `INFO` as a ready check, which the client rules refuse. The simulator and fake camera client log a warning and work.
-

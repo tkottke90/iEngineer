@@ -45,13 +45,26 @@ vi.mock('@/services/styles.service', () => ({
   setStyleViewers: vi.fn(),
   styleFileUrl: (path: string, file: string) => `/api/v1/styles/${path}/raw/${file}`,
 }));
-const nav = vi.hoisted(() => ({ route: vi.fn(), params: { owner: '0000000000000001', slug: 'board' } as Record<string, string> }));
+const nav = vi.hoisted(() => ({
+  route: vi.fn(),
+  params: { owner: '0000000000000001', slug: 'board' } as Record<string, string>,
+}));
 vi.mock('preact-iso', () => ({
-  useLocation: () => ({ route: nav.route, path: '/stream-control/overlays/0000000000000001/board', query: {} }),
+  useLocation: () => ({
+    route: nav.route,
+    path: '/stream-control/overlays/0000000000000001/board',
+    query: {},
+  }),
   useRoute: () => ({ params: nav.params, path: '', query: {} }),
 }));
 vi.mock('@/components/layout/app-layout', () => ({
-  AppLayout: ({ subHeader, children }: { subHeader?: ComponentChildren; children?: ComponentChildren }) => (
+  AppLayout: ({
+    subHeader,
+    children,
+  }: {
+    subHeader?: ComponentChildren;
+    children?: ComponentChildren;
+  }) => (
     <div>
       <header>{subHeader}</header>
       <main>{children}</main>
@@ -112,13 +125,30 @@ function file(path: string, content: string | null = `/* ${path} */`): EditorFil
 }
 
 function meta(over: Partial<OverlayMeta> = {}): OverlayMeta {
-  const m = { id: 1, slug: 'board', name: 'Standings tower', width: 400, height: 900, pollMs: 1000, live: true, stylePath: null, createdAt: 1, updatedAt: 1, ...OWNED, ...over };
+  const m = {
+    id: 1,
+    slug: 'board',
+    name: 'Standings tower',
+    width: 400,
+    height: 900,
+    pollMs: 1000,
+    live: true,
+    stylePath: null,
+    createdAt: 1,
+    updatedAt: 1,
+    ...OWNED,
+    ...over,
+  };
   return { ...m, path: over.path ?? mine(m.slug) };
 }
 
 const DATA: EditorData = {
   meta: meta(),
-  files: [file('style.css', 'p {}'), file('index.njk', '<p>{{ race.lap }}</p>'), file('logo.png', null)],
+  files: [
+    file('style.css', 'p {}'),
+    file('index.njk', '<p>{{ race.lap }}</p>'),
+    file('logo.png', null),
+  ],
   styles: [{ path: mine('hex'), name: 'Hexagon', ...MY_STYLE }],
 };
 
@@ -132,8 +162,13 @@ describe('OverlayEditorPage', () => {
     nav.params = { owner: '0000000000000001', slug: 'board' };
     cm.handle = { jump: vi.fn(), insert: vi.fn(), insertTemplate: vi.fn(), forget: vi.fn() };
     api.getOverlay.mockResolvedValue(DATA);
-    api.saveFile.mockImplementation(async (_slug, path, save) => ({ ...file(path, save.content), etag: 'e2' }));
-    api.updateSettings.mockImplementation(async (_slug, patch) => meta(patch as Partial<OverlayMeta>));
+    api.saveFile.mockImplementation(async (_slug, path, save) => ({
+      ...file(path, save.content),
+      etag: 'e2',
+    }));
+    api.updateSettings.mockImplementation(async (_slug, patch) =>
+      meta(patch as Partial<OverlayMeta>),
+    );
     api.readOverlayData.mockResolvedValue({ kind: 'unchanged' });
   });
 
@@ -159,31 +194,41 @@ describe('OverlayEditorPage', () => {
     await settle();
   };
   const button = (scope: ParentNode, text: string) =>
-    [...scope.querySelectorAll('button')].find((b) => b.textContent?.trim() === text) as HTMLButtonElement | undefined;
+    [...scope.querySelectorAll('button')].find((b) => b.textContent?.trim() === text) as
+      | HTMLButtonElement
+      | undefined;
   const fileRow = (path: string) =>
-    [...host.querySelectorAll('ul[aria-label="Overlay files"] li')].find((li) => li.querySelector('button')?.textContent?.startsWith(path)) as HTMLLIElement;
+    [...host.querySelectorAll('ul[aria-label="Overlay files"] li')].find((li) =>
+      li.querySelector('button')?.textContent?.startsWith(path),
+    ) as HTMLLIElement;
   const code = () => host.querySelector('textarea[aria-label="Code"]') as HTMLTextAreaElement;
   const dialog = () => host.querySelector('dialog[open]') as HTMLDialogElement | null;
   const header = () => host.querySelector('header')!;
-  const saveStatus = () => host.querySelector('section[aria-label="Editor"] [aria-live]')?.textContent;
+  const saveStatus = () =>
+    host.querySelector('section[aria-label="Editor"] [aria-live]')?.textContent;
   const type = async (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
     await act(async () => {
       el.value = value;
       el.dispatchEvent(new Event('input', { bubbles: true }));
     });
   };
-  const setting = (name: string) => host.querySelector(`section[aria-label="Settings"] [name="${name}"]`) as HTMLInputElement;
+  const setting = (name: string) =>
+    host.querySelector(`section[aria-label="Settings"] [name="${name}"]`) as HTMLInputElement;
 
   describe('loading', () => {
     it('names the overlay in the sub-header with a link back', async () => {
       await mount();
-      const back = [...header().querySelectorAll('a[href="/stream-control/overlays"]')].map((a) => a.textContent);
+      const back = [...header().querySelectorAll('a[href="/stream-control/overlays"]')].map(
+        (a) => a.textContent,
+      );
       expect(back).toContain('‹ Standings tower');
     });
 
     it('lists the entry first, then the files by path, with their sizes', async () => {
       await mount();
-      const rows = [...host.querySelectorAll('ul[aria-label="Overlay files"] li > div > button:first-child')].map((b) => b.textContent);
+      const rows = [
+        ...host.querySelectorAll('ul[aria-label="Overlay files"] li > div > button:first-child'),
+      ].map((b) => b.textContent);
       expect(rows).toEqual(['index.njk1.5 KB', 'logo.png1.5 KB', 'style.css1.5 KB']);
     });
 
@@ -203,7 +248,9 @@ describe('OverlayEditorPage', () => {
     it('says why the overlay could not be read, and retries', async () => {
       api.getOverlay.mockRejectedValueOnce(new TypeError('Failed to fetch'));
       await mount();
-      expect(host.querySelector('[role="alert"]')?.textContent).toContain("Couldn't reach the server");
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+        "Couldn't reach the server",
+      );
       await press(button(host, 'Retry'));
       expect(code()).not.toBeNull();
     });
@@ -221,7 +268,9 @@ describe('OverlayEditorPage', () => {
       await mount();
       await press(fileRow('logo.png').querySelector('button'));
       expect(code()).toBeNull();
-      expect(host.querySelector('img')?.getAttribute('src')).toBe(`/api/v1/overlays/${mine('board')}/raw/logo.png`);
+      expect(host.querySelector('img')?.getAttribute('src')).toBe(
+        `/api/v1/overlays/${mine('board')}/raw/logo.png`,
+      );
     });
 
     it('counts and marks an unsaved file', async () => {
@@ -247,7 +296,10 @@ describe('OverlayEditorPage', () => {
       await mount();
       await type(code(), '<p>new</p>');
       await press(button(header(), 'Save'));
-      expect(api.saveFile).toHaveBeenCalledWith(mine('board'), 'index.njk', { content: '<p>new</p>', expectedEtag: 'e-index.njk' });
+      expect(api.saveFile).toHaveBeenCalledWith(mine('board'), 'index.njk', {
+        content: '<p>new</p>',
+        expectedEtag: 'e-index.njk',
+      });
       expect(saveStatus()).toBe('Saved');
     });
 
@@ -255,7 +307,9 @@ describe('OverlayEditorPage', () => {
       await mount();
       await type(code(), 'x');
       await act(async () => {
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', metaKey: true, cancelable: true }));
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 's', metaKey: true, cancelable: true }),
+        );
       });
       await settle();
       expect(api.saveFile).toHaveBeenCalledOnce();
@@ -266,7 +320,9 @@ describe('OverlayEditorPage', () => {
       await mount();
       await type(code(), 'x');
       await press(button(header(), 'Save'));
-      expect(header().querySelector('[role="alert"]')?.textContent).toBe('index.njk not saved: The file is too large');
+      expect(header().querySelector('[role="alert"]')?.textContent).toBe(
+        'index.njk not saved: The file is too large',
+      );
       expect(saveStatus()).toBe('1 unsaved change');
     });
 
@@ -275,9 +331,15 @@ describe('OverlayEditorPage', () => {
       await mount();
       await type(code(), 'x');
       await press(button(header(), 'Save'));
-      expect(dialog()?.textContent).toContain('index.njk was changed elsewhere since you opened it.');
+      expect(dialog()?.textContent).toContain(
+        'index.njk was changed elsewhere since you opened it.',
+      );
       await press(button(dialog()!, 'Overwrite'));
-      expect(api.saveFile).toHaveBeenLastCalledWith(mine('board'), 'index.njk', { content: 'x', expectedEtag: 'e-index.njk', force: true });
+      expect(api.saveFile).toHaveBeenLastCalledWith(mine('board'), 'index.njk', {
+        content: 'x',
+        expectedEtag: 'e-index.njk',
+        force: true,
+      });
       expect(dialog()).toBeNull();
       expect(saveStatus()).not.toContain('unsaved');
     });
@@ -309,14 +371,18 @@ describe('OverlayEditorPage', () => {
       expect((setting('stylePath') as unknown as HTMLSelectElement).value).toBe('');
       const settings = host.querySelector('section[aria-label="Settings"]')!;
       expect(settings.textContent).not.toContain(`${location.origin}/o/`);
-      expect([...settings.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Copy URL');
+      expect([...settings.querySelectorAll('button')].map((b) => b.textContent)).not.toContain(
+        'Copy URL',
+      );
     });
 
     it('shows the OBS URL and Copy URL in the sub-header, before Save', async () => {
       await mount();
       const buttons = [...header().querySelectorAll('button')].map((b) => b.textContent);
       expect(header().textContent).toContain('OBS URL');
-      expect(header().querySelector('span[title]')?.textContent).toBe(`${location.origin}/o/${mine('board')}/••••••/`);
+      expect(header().querySelector('span[title]')?.textContent).toBe(
+        `${location.origin}/o/${mine('board')}/••••••/`,
+      );
       expect(buttons.indexOf('Copy URL')).toBeGreaterThan(-1);
       expect(buttons.indexOf('Copy URL')).toBeLessThan(buttons.indexOf('Save'));
     });
@@ -324,7 +390,9 @@ describe('OverlayEditorPage', () => {
     it('keeps the saved slug in the OBS URL while a new slug is unsaved', async () => {
       await mount();
       await type(setting('slug'), 'tower');
-      expect(header().querySelector('span[title]')?.textContent).toBe(`${location.origin}/o/${mine('board')}/••••••/`);
+      expect(header().querySelector('span[title]')?.textContent).toBe(
+        `${location.origin}/o/${mine('board')}/••••••/`,
+      );
     });
 
     it('marks a changed field and counts the settings once', async () => {
@@ -332,16 +400,22 @@ describe('OverlayEditorPage', () => {
       await type(setting('name'), 'Tower');
       await type(setting('height'), '');
       expect(saveStatus()).toBe('1 unsaved change');
-      expect(setting('name').closest('label')?.querySelector('[aria-label="unsaved"]')).not.toBeNull();
+      expect(
+        setting('name').closest('label')?.querySelector('[aria-label="unsaved"]'),
+      ).not.toBeNull();
     });
 
     it('says why the settings cannot be saved, and saves nothing', async () => {
       await mount();
       await type(setting('width'), '9000');
-      expect(host.querySelector('section[aria-label="Settings"] [role="alert"]')?.textContent).toBe('Width: a whole number from 1 to 7680');
+      expect(host.querySelector('section[aria-label="Settings"] [role="alert"]')?.textContent).toBe(
+        'Width: a whole number from 1 to 7680',
+      );
       await press(button(header(), 'Save'));
       expect(api.updateSettings).not.toHaveBeenCalled();
-      expect(header().querySelector('[role="alert"]')?.textContent).toBe('Width: a whole number from 1 to 7680');
+      expect(header().querySelector('[role="alert"]')?.textContent).toBe(
+        'Width: a whole number from 1 to 7680',
+      );
     });
 
     it('sends only the changed settings', async () => {
@@ -375,13 +449,23 @@ describe('OverlayEditorPage', () => {
       await type(dialog()!.querySelector('input[name="path"]') as HTMLInputElement, '_secret.css');
       await act(async () => dialog()!.querySelector('form')!.requestSubmit());
       await settle();
-      expect(dialog()?.querySelector('[role="alert"]')?.textContent).toMatch(/cannot start with "_"/);
+      expect(dialog()?.querySelector('[role="alert"]')?.textContent).toMatch(
+        /cannot start with "_"/,
+      );
     });
 
     it('renames a file and forgets its editor state', async () => {
-      api.renameFile.mockResolvedValue([file('index.njk'), file('main.css', 'p {}'), file('logo.png', null)]);
+      api.renameFile.mockResolvedValue([
+        file('index.njk'),
+        file('main.css', 'p {}'),
+        file('logo.png', null),
+      ]);
       await mount();
-      await press(fileRow('style.css').querySelector('button[aria-label="Actions for style.css"]') as HTMLButtonElement);
+      await press(
+        fileRow('style.css').querySelector(
+          'button[aria-label="Actions for style.css"]',
+        ) as HTMLButtonElement,
+      );
       await press(button(fileRow('style.css'), 'Rename'));
       await type(dialog()!.querySelector('input[name="path"]') as HTMLInputElement, 'main.css');
       await act(async () => dialog()!.querySelector('form')!.requestSubmit());
@@ -396,7 +480,11 @@ describe('OverlayEditorPage', () => {
       await mount();
       await press(fileRow('style.css').querySelector('button') as HTMLButtonElement);
       await type(code(), 'changed');
-      await press(fileRow('style.css').querySelector('button[aria-label="Actions for style.css"]') as HTMLButtonElement);
+      await press(
+        fileRow('style.css').querySelector(
+          'button[aria-label="Actions for style.css"]',
+        ) as HTMLButtonElement,
+      );
       await press(button(fileRow('style.css'), 'Delete'));
       expect(dialog()?.textContent).toContain('Its unsaved changes will be lost too.');
       await press(button(dialog()!, 'Delete'));
@@ -455,12 +543,23 @@ describe('OverlayEditorPage', () => {
   });
 
   describe("the style's files", () => {
-    const styleRows = () => [...host.querySelectorAll('section[aria-label="Style files"] li button')] as HTMLButtonElement[];
+    const styleRows = () =>
+      [
+        ...host.querySelectorAll('section[aria-label="Style files"] li button'),
+      ] as HTMLButtonElement[];
 
     beforeEach(() => {
       api.getOverlay.mockResolvedValue({ ...DATA, meta: meta({ stylePath: mine('hex') }) });
       styleApi.getStyle.mockResolvedValue({
-        meta: { id: 1, slug: 'hex', path: mine('hex'), name: 'Hexagon', createdAt: 1, updatedAt: 1, ...OWNED },
+        meta: {
+          id: 1,
+          slug: 'hex',
+          path: mine('hex'),
+          name: 'Hexagon',
+          createdAt: 1,
+          updatedAt: 1,
+          ...OWNED,
+        },
         files: [file('style.css', 'body {}'), file('logo.svg', '<svg/>')],
         overlays: [],
       });
@@ -471,7 +570,9 @@ describe('OverlayEditorPage', () => {
       const section = host.querySelector('section[aria-label="Style files"]')!;
       expect(section.querySelector('h3')?.textContent).toBe('Style · Hexagon');
       expect(styleRows().map((b) => b.textContent?.split(/\d/)[0])).toEqual(['logo.svg']);
-      expect(host.querySelector('ul[aria-label="Overlay files"]')!.compareDocumentPosition(section)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(
+        host.querySelector('ul[aria-label="Overlay files"]')!.compareDocumentPosition(section),
+      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     });
 
     it('inserts an asset at the cursor, switching from the preview to the editor', async () => {
@@ -479,7 +580,9 @@ describe('OverlayEditorPage', () => {
       await mount();
       await press(button(host.querySelector('[aria-label="View"]')!, 'Preview'));
       await press(styleRows()[0]);
-      expect(button(host.querySelector('[aria-label="View"]')!, 'Editor')?.getAttribute('aria-pressed')).toBe('true');
+      expect(
+        button(host.querySelector('[aria-label="View"]')!, 'Editor')?.getAttribute('aria-pressed'),
+      ).toBe('true');
       expect(cm.handle.insert).toHaveBeenCalledWith('<img src="_style/logo.svg" alt="logo">');
     });
   });
@@ -488,7 +591,9 @@ describe('OverlayEditorPage', () => {
     it('asks before following a link with unsaved changes, and stays when told to', async () => {
       await mount();
       await type(code(), 'x');
-      await press(header().querySelector('a[href="/stream-control/overlays"]') as HTMLAnchorElement);
+      await press(
+        header().querySelector('a[href="/stream-control/overlays"]') as HTMLAnchorElement,
+      );
       expect(dialog()?.textContent).toContain('Leave without saving 1 change?');
       await press(button(dialog()!, 'Stay'));
       expect(dialog()).toBeNull();
@@ -498,21 +603,26 @@ describe('OverlayEditorPage', () => {
     it('follows the link when told to leave', async () => {
       await mount();
       await type(code(), 'x');
-      await press(header().querySelector('a[href="/stream-control/overlays"]') as HTMLAnchorElement);
+      await press(
+        header().querySelector('a[href="/stream-control/overlays"]') as HTMLAnchorElement,
+      );
       await press(button(dialog()!, 'Leave'));
       expect(nav.route).toHaveBeenCalledWith('/stream-control/overlays');
     });
 
     it('does not ask when nothing is unsaved', async () => {
       await mount();
-      await press(header().querySelector('a[href="/stream-control/overlays"]') as HTMLAnchorElement);
+      await press(
+        header().querySelector('a[href="/stream-control/overlays"]') as HTMLAnchorElement,
+      );
       expect(dialog()).toBeNull();
     });
   });
 
   describe('preview', () => {
     const RESULT = { id: 'p1', url: '/o/_preview/p1/', error: null };
-    const frame = () => host.querySelector('iframe[title="Overlay preview"]') as HTMLIFrameElement | null;
+    const frame = () =>
+      host.querySelector('iframe[title="Overlay preview"]') as HTMLIFrameElement | null;
     // The first render starts a tick or two after the click: wait for the request, then for its answer.
     const showPreview = async () => {
       await press(button(host.querySelector('[aria-label="View"]')!, 'Preview'));
@@ -565,7 +675,11 @@ describe('OverlayEditorPage', () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1);
       });
-      expect(api.previewOverlay).toHaveBeenLastCalledWith(mine('board'), { 'index.njk': '<p>edited</p>' }, 'p1');
+      expect(api.previewOverlay).toHaveBeenLastCalledWith(
+        mine('board'),
+        { 'index.njk': '<p>edited</p>' },
+        'p1',
+      );
     });
 
     it('shows a render error with its place, and jumps to it in the editor', async () => {
@@ -587,7 +701,9 @@ describe('OverlayEditorPage', () => {
       api.previewOverlay.mockRejectedValue(new TypeError('Failed to fetch'));
       await mount();
       await showPreview();
-      expect(host.querySelector('section[aria-label="Editor"] [role="alert"]')?.textContent).toBe("Couldn't reach the server");
+      expect(host.querySelector('section[aria-label="Editor"] [role="alert"]')?.textContent).toBe(
+        "Couldn't reach the server",
+      );
     });
 
     it('opens a file in the editor when it is chosen from the list', async () => {
@@ -595,13 +711,18 @@ describe('OverlayEditorPage', () => {
       await mount();
       await showPreview();
       await press(fileRow('style.css').querySelector('button'));
-      expect(button(host.querySelector('[aria-label="View"]')!, 'Editor')?.getAttribute('aria-pressed')).toBe('true');
+      expect(
+        button(host.querySelector('[aria-label="View"]')!, 'Editor')?.getAttribute('aria-pressed'),
+      ).toBe('true');
       expect(code().dataset.path).toBe('style.css');
     });
   });
 
   describe('side tabs', () => {
-    const tab = (name: string) => [...host.querySelectorAll('[role="tab"]')].find((t) => t.textContent === name) as HTMLButtonElement;
+    const tab = (name: string) =>
+      [...host.querySelectorAll('[role="tab"]')].find(
+        (t) => t.textContent === name,
+      ) as HTMLButtonElement;
     const insertDataVersion = async () => {
       await press(host.querySelector('button[aria-label="Open meta"]') as HTMLButtonElement);
       await press(host.querySelector('button[title="meta.dataVersion"]') as HTMLButtonElement);
@@ -609,7 +730,12 @@ describe('OverlayEditorPage', () => {
 
     it('shows Files first, with Fields, Metrics and Utility beside it', async () => {
       await mount();
-      expect([...host.querySelectorAll('[role="tab"]')].map((t) => [t.textContent, t.getAttribute('aria-selected')])).toEqual([
+      expect(
+        [...host.querySelectorAll('[role="tab"]')].map((t) => [
+          t.textContent,
+          t.getAttribute('aria-selected'),
+        ]),
+      ).toEqual([
         ['Files', 'true'],
         ['Fields', 'false'],
         ['Metrics', 'false'],
@@ -621,7 +747,9 @@ describe('OverlayEditorPage', () => {
     it('moves between tabs with the arrow keys and remembers the choice', async () => {
       await mount();
       await act(async () => {
-        tab('Files').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+        tab('Files').dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+        );
       });
       expect(tab('Fields').getAttribute('aria-selected')).toBe('true');
       expect(localStorage.getItem('iengineer.overlayEditor.sideTab')).toBe('fields');
@@ -642,9 +770,19 @@ describe('OverlayEditorPage', () => {
       await mount();
       await press(button(host.querySelector('[aria-label="View"]')!, 'Preview'));
       await press(tab('Utility'));
-      await press(host.querySelector('section[aria-label="App filters"] button[aria-expanded]') as HTMLButtonElement);
-      await press(host.querySelector('section[aria-label="App filters"] button[title^="Seconds as HH:mm:ss"]') as HTMLButtonElement);
-      expect(button(host.querySelector('[aria-label="View"]')!, 'Editor')?.getAttribute('aria-pressed')).toBe('true');
+      await press(
+        host.querySelector(
+          'section[aria-label="App filters"] button[aria-expanded]',
+        ) as HTMLButtonElement,
+      );
+      await press(
+        host.querySelector(
+          'section[aria-label="App filters"] button[title^="Seconds as HH:mm:ss"]',
+        ) as HTMLButtonElement,
+      );
+      expect(
+        button(host.querySelector('[aria-label="View"]')!, 'Editor')?.getAttribute('aria-pressed'),
+      ).toBe('true');
       const choose = cm.handle.insertTemplate.mock.calls[0]?.[0] as (inTag: boolean) => string;
       expect(choose(false)).toBe('{{ [[value]] | hms }}');
       expect(choose(true)).toBe(' | hms');
@@ -653,8 +791,14 @@ describe('OverlayEditorPage', () => {
     it('inserts a tag outside a tag even when the cursor is inside one', async () => {
       await mount();
       await press(tab('Utility'));
-      await press(host.querySelector('section[aria-label="Tags"] button[aria-expanded]') as HTMLButtonElement);
-      await press(host.querySelector('section[aria-label="Tags"] button[title^="Shows its content only"]') as HTMLButtonElement);
+      await press(
+        host.querySelector('section[aria-label="Tags"] button[aria-expanded]') as HTMLButtonElement,
+      );
+      await press(
+        host.querySelector(
+          'section[aria-label="Tags"] button[title^="Shows its content only"]',
+        ) as HTMLButtonElement,
+      );
       const choose = cm.handle.insertTemplate.mock.calls[0]?.[0] as (inTag: boolean) => string;
       expect(choose(true)).toBe('{% if [[condition]] %}[[selection]]{% endif %}');
     });
@@ -663,14 +807,18 @@ describe('OverlayEditorPage', () => {
       await mount();
       expect(api.readOverlayData).not.toHaveBeenCalled();
       await press(tab('Fields'));
-      await vi.waitFor(() => expect(api.readOverlayData).toHaveBeenCalledWith('live', null, mine('board')));
+      await vi.waitFor(() =>
+        expect(api.readOverlayData).toHaveBeenCalledWith('live', null, mine('board')),
+      );
     });
 
     it('reads sample data when the preview uses it', async () => {
       localStorage.setItem('iengineer.overlayEditor.source', 'sample');
       await mount();
       await press(tab('Fields'));
-      await vi.waitFor(() => expect(api.readOverlayData).toHaveBeenCalledWith('sample', null, mine('board')));
+      await vi.waitFor(() =>
+        expect(api.readOverlayData).toHaveBeenCalledWith('sample', null, mine('board')),
+      );
     });
 
     it('inserts a snippet at the cursor, switching from the preview to the editor', async () => {
@@ -679,7 +827,9 @@ describe('OverlayEditorPage', () => {
       await press(button(host.querySelector('[aria-label="View"]')!, 'Preview'));
       await press(tab('Fields'));
       await insertDataVersion();
-      expect(button(host.querySelector('[aria-label="View"]')!, 'Editor')?.getAttribute('aria-pressed')).toBe('true');
+      expect(
+        button(host.querySelector('[aria-label="View"]')!, 'Editor')?.getAttribute('aria-pressed'),
+      ).toBe('true');
       expect(cm.handle.insert).toHaveBeenCalledWith('{{ meta.dataVersion }}');
     });
 
@@ -694,12 +844,26 @@ describe('OverlayEditorPage', () => {
   });
 
   describe('as a viewer', () => {
-    const styleRows = () => [...host.querySelectorAll('section[aria-label="Style files"] li button')] as HTMLButtonElement[];
+    const styleRows = () =>
+      [
+        ...host.querySelectorAll('section[aria-label="Style files"] li button'),
+      ] as HTMLButtonElement[];
 
     beforeEach(() => {
-      api.getOverlay.mockResolvedValue({ ...DATA, meta: meta({ ...SHARED, stylePath: mine('hex') }) });
+      api.getOverlay.mockResolvedValue({
+        ...DATA,
+        meta: meta({ ...SHARED, stylePath: mine('hex') }),
+      });
       styleApi.getStyle.mockResolvedValue({
-        meta: { id: 1, slug: 'hex', path: mine('hex'), name: 'Hexagon', createdAt: 1, updatedAt: 1, ...SHARED },
+        meta: {
+          id: 1,
+          slug: 'hex',
+          path: mine('hex'),
+          name: 'Hexagon',
+          createdAt: 1,
+          updatedAt: 1,
+          ...SHARED,
+        },
         files: [file('style.css', 'body {}'), file('logo.svg', '<svg/>')],
         overlays: [],
       });
@@ -730,7 +894,9 @@ describe('OverlayEditorPage', () => {
 
     it('disables the settings', async () => {
       await mount();
-      expect(host.querySelector('section[aria-label="Settings"] fieldset')?.hasAttribute('disabled')).toBe(true);
+      expect(
+        host.querySelector('section[aria-label="Settings"] fieldset')?.hasAttribute('disabled'),
+      ).toBe(true);
     });
 
     it('inserts nothing from the references', async () => {
@@ -743,17 +909,24 @@ describe('OverlayEditorPage', () => {
       api.previewOverlay.mockResolvedValue({ id: 'p1', url: '/o/_preview/p1/', error: null });
       await mount();
       await press(button(host.querySelector('[aria-label="View"]')!, 'Preview'));
-      await vi.waitFor(() => expect(api.previewOverlay).toHaveBeenCalledWith(mine('board'), {}, undefined));
+      await vi.waitFor(() =>
+        expect(api.previewOverlay).toHaveBeenCalledWith(mine('board'), {}, undefined),
+      );
     });
 
     it('makes a copy and opens it', async () => {
       api.duplicateOverlay.mockResolvedValue(meta({ slug: 'board-copy' }));
       await mount();
-      await press(button(host.querySelector('section[aria-label="Shared with you"]')!, 'Make a copy'));
+      await press(
+        button(host.querySelector('section[aria-label="Shared with you"]')!, 'Make a copy'),
+      );
       expect(dialog()?.getAttribute('aria-label')).toBe('Copy Standings tower');
       await act(async () => dialog()!.querySelector('form')!.requestSubmit());
       await settle();
-      expect(api.duplicateOverlay).toHaveBeenCalledWith(mine('board'), { newSlug: 'board-copy', newName: 'Standings tower (copy)' });
+      expect(api.duplicateOverlay).toHaveBeenCalledWith(mine('board'), {
+        newSlug: 'board-copy',
+        newName: 'Standings tower (copy)',
+      });
       expect(nav.route).toHaveBeenCalledWith(`/stream-control/overlays/${mine('board-copy')}`);
     });
   });
@@ -765,7 +938,7 @@ describe('OverlayEditorPage', () => {
       expect(dialog()?.getAttribute('aria-label')).toBe('Share Standings tower');
     });
 
-    it("labels a style shared with the owner by who shares it", async () => {
+    it('labels a style shared with the owner by who shares it', async () => {
       api.getOverlay.mockResolvedValue({
         ...DATA,
         styles: [
@@ -774,7 +947,9 @@ describe('OverlayEditorPage', () => {
         ],
       });
       await mount();
-      const options = [...setting('stylePath').querySelectorAll('option')].map((o) => o.textContent);
+      const options = [...setting('stylePath').querySelectorAll('option')].map(
+        (o) => o.textContent,
+      );
       expect(options).toEqual(['No style', 'Hexagon', 'Team colours · shared by Ana']);
     });
   });

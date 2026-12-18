@@ -29,13 +29,13 @@ The port keeps the hub's rebuild, warm targets, caching rules, limits and degrad
 
 ## Layout
 
-| Hub (`apps/hub-server/src/overlays/metrics/`) | Server (`apps/server/src/entities/overlays/metrics/`) | Notes |
-|---|---|---|
-| `tree.ts`, `aliases.ts` | `tree.ts`, `aliases.ts` | Already ported, unchanged |
-| `cache.ts`: types and `entryKey` | `types.ts` | Already ported, unchanged |
-| `cache.ts`: `get/set/clearMetricsSnapshot`, `exposedMetrics`, `metricsInput` | `overlay-metrics.ts` | Instance state and methods |
-| `evaluator.ts`: `rebuildOverlayMetrics`, `warmTargets`, `markStale`, `startOverlayMetrics` | `overlay-metrics.ts` | The same class |
-| `metrics/pool.ts`, shared with the routes | The class's own pool | |
+| Hub (`apps/hub-server/src/overlays/metrics/`)                                              | Server (`apps/server/src/entities/overlays/metrics/`) | Notes                      |
+| ------------------------------------------------------------------------------------------ | ----------------------------------------------------- | -------------------------- |
+| `tree.ts`, `aliases.ts`                                                                    | `tree.ts`, `aliases.ts`                               | Already ported, unchanged  |
+| `cache.ts`: types and `entryKey`                                                           | `types.ts`                                            | Already ported, unchanged  |
+| `cache.ts`: `get/set/clearMetricsSnapshot`, `exposedMetrics`, `metricsInput`               | `overlay-metrics.ts`                                  | Instance state and methods |
+| `evaluator.ts`: `rebuildOverlayMetrics`, `warmTargets`, `markStale`, `startOverlayMetrics` | `overlay-metrics.ts`                                  | The same class             |
+| `metrics/pool.ts`, shared with the routes                                                  | The class's own pool                                  |                            |
 
 ## `OverlayMetrics` (`app.overlays.metrics`)
 
@@ -45,13 +45,13 @@ The port keeps the hub's rebuild, warm targets, caching rules, limits and degrad
 
 **`deps`** are the hub's `EvaluatorDeps`:
 
-| Dep | Meaning |
-|---|---|
-| `sessionKey()` | The live session, if any |
-| `aliases()` | The standings, player and camera the overlay context holds |
-| `occupant(carIdx)` | Who is in a car now |
-| `bump()` | Called after a rebuild so live overlays redraw |
-| `loadMetrics`, `loadTeammates`, `evalValue`, `evalSeries`, `now`, `freshMs`, `maxEvaluations`, `concurrency` | Optional test seams |
+| Dep                                                                                                          | Meaning                                                    |
+| ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| `sessionKey()`                                                                                               | The live session, if any                                   |
+| `aliases()`                                                                                                  | The standings, player and camera the overlay context holds |
+| `occupant(carIdx)`                                                                                           | Who is in a car now                                        |
+| `bump()`                                                                                                     | Called after a rebuild so live overlays redraw             |
+| `loadMetrics`, `loadTeammates`, `evalValue`, `evalSeries`, `now`, `freshMs`, `maxEvaluations`, `concurrency` | Optional test seams                                        |
 
 The default seams call `listMetrics`, `drivingTimeByDriver` (teammates: rows with a driver, named by `driverName ?? driverId`), `evaluate` and `evaluateSeries` on this pool. Each call is wrapped in `toMetricError` (`entities/metrics/errors.ts`), so a database outage is `MetricError('unavailable')`.
 
@@ -59,14 +59,14 @@ The default seams call `listMetrics`, `drivingTimeByDriver` (teammates: rows wit
 
 **Methods:**
 
-| Method | Hub source | Behaviour |
-|---|---|---|
-| `input(occupant): MetricsInput` | `metricsInput` | The context builder's view of the snapshot. A value whose stamp differs from the metric's current one (an edited metric) counts as not yet evaluated. Memory only. |
-| `exposed(): readonly ExposedMetric[]` | `exposedMetrics` | The metrics offered to overlays, as last read |
-| `rebuild(): Promise<void>` | `rebuildOverlayMetrics` | See below |
-| `start()` | `startOverlayMetrics` | Creates the refresher (below), then calls `notify('session')` for the first rebuild |
-| `notify(reason)` | the pipeline listener | Forwards to the refresher once started |
-| `stop()` | | Stops the refresher and ends the pool (`catch(() => {})`) |
+| Method                                | Hub source              | Behaviour                                                                                                                                                          |
+| ------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `input(occupant): MetricsInput`       | `metricsInput`          | The context builder's view of the snapshot. A value whose stamp differs from the metric's current one (an edited metric) counts as not yet evaluated. Memory only. |
+| `exposed(): readonly ExposedMetric[]` | `exposedMetrics`        | The metrics offered to overlays, as last read                                                                                                                      |
+| `rebuild(): Promise<void>`            | `rebuildOverlayMetrics` | See below                                                                                                                                                          |
+| `start()`                             | `startOverlayMetrics`   | Creates the refresher (below), then calls `notify('session')` for the first rebuild                                                                                |
+| `notify(reason)`                      | the pipeline listener   | Forwards to the refresher once started                                                                                                                             |
+| `stop()`                              |                         | Stops the refresher and ends the pool (`catch(() => {})`)                                                                                                          |
 
 **`rebuild()`** is unchanged from the hub:
 
@@ -108,11 +108,11 @@ The default seams call `listMetrics`, `drivingTimeByDriver` (teammates: rows wit
 
 **Sample data.** The hub's `sampleContext(tick, now, exposed = exposedMetrics())` defaulted to the evaluator's list. The server's takes `exposed` explicitly, and its callers pass the live list:
 
-| Caller | Change |
-|---|---|
-| `readSample(since, now)` (`data-feed.ts`) | Gains `exposed` |
-| `/o/_data?source=sample`, `/o/:slug/?source=sample`, `/o/_preview/:id/?source=sample` | Pass `deps.exposedMetrics()` |
-| The editor's preview check (`handlers/overlay-editor.ts`) | Passes `req.app.overlays.metrics.exposed()` |
+| Caller                                                                                | Change                                      |
+| ------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `readSample(since, now)` (`data-feed.ts`)                                             | Gains `exposed`                             |
+| `/o/_data?source=sample`, `/o/:slug/?source=sample`, `/o/_preview/:id/?source=sample` | Pass `deps.exposedMetrics()`                |
+| The editor's preview check (`handlers/overlay-editor.ts`)                             | Passes `req.app.overlays.metrics.exposed()` |
 
 `createOverlayRouter`'s deps gain `exposedMetrics: () => readonly ExposedMetric[]`, and `createApp` passes `() => app.overlays.metrics.exposed()`.
 
@@ -125,11 +125,11 @@ The default seams call `listMetrics`, `drivingTimeByDriver` (teammates: rows wit
 
 These are the hub's:
 
-| Situation | What overlays see |
-|---|---|
-| No session | The exposed metrics with no values |
-| Database down | The last values, marked `stale` |
-| A metric just edited | `pending` until it is evaluated again |
+| Situation                | What overlays see                               |
+| ------------------------ | ----------------------------------------------- |
+| No session               | The exposed metrics with no values              |
+| Database down            | The last values, marked `stale`                 |
+| A metric just edited     | `pending` until it is evaluated again           |
 | Before the first rebuild | An empty snapshot: no metrics in `data.metrics` |
 
 No data is `null`, never 0. `/o/*` never evaluates: it reads only the snapshot.
@@ -138,14 +138,14 @@ No data is `null`, never 0. `/o/*` never evaluates: it reads only the snapshot.
 
 Developer-testing rules apply, tagged with `TestTypes`.
 
-| Unit | Type | Scenarios |
-|---|---|---|
-| `OverlayMetrics.rebuild` | orchestration, the injected seams | The hub's 11 cases (`tests/unit/overlays/metrics/evaluator.test.ts`), ported onto an instance and split one scenario per `it`: the alias targets, neighbours and team evaluated once each, then a redraw; a quick second rebuild evaluating only what is new; a camera cut evaluating only the new car; the series evaluator for a series metric; unoffered metrics left out, and an unexposed one dropped; an edited metric's values dropped; a failed evaluation keeping the old value marked stale; stopping at the first `unavailable`; the 300-evaluation cap; no session clearing values but keeping the list; an unreadable list keeping old values marked stale. |
-| `OverlayMetrics.input`, `exposed` | unit | An edited metric's value reads as missing; `exposed` returns the last list. |
-| `OverlayMetrics` defaults | external orchestration, a stubbed pool | The pool's config; the defaults query this pool; a refused connection becomes `MetricError('unavailable')`. |
-| `OverlayMetrics` lifecycle | orchestration, fake timers | `start` runs a first rebuild; a `lap` triggers one; a `camera` cut triggers one within 1 s; a `live` frame triggers none; `stop` stops the refresher and ends the pool. |
-| `OverlayService` | orchestration | The feed's inputs carry `metrics` from `input(occupant)`; `notify` reaches both the feed notifier and the metrics refresher; `stop` ends both pools. |
-| Sample routes | orchestration, router harness | `/_data?source=sample`, `/:slug/?source=sample` and the editor preview include sample values for each exposed metric. |
+| Unit                              | Type                                   | Scenarios                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| --------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `OverlayMetrics.rebuild`          | orchestration, the injected seams      | The hub's 11 cases (`tests/unit/overlays/metrics/evaluator.test.ts`), ported onto an instance and split one scenario per `it`: the alias targets, neighbours and team evaluated once each, then a redraw; a quick second rebuild evaluating only what is new; a camera cut evaluating only the new car; the series evaluator for a series metric; unoffered metrics left out, and an unexposed one dropped; an edited metric's values dropped; a failed evaluation keeping the old value marked stale; stopping at the first `unavailable`; the 300-evaluation cap; no session clearing values but keeping the list; an unreadable list keeping old values marked stale. |
+| `OverlayMetrics.input`, `exposed` | unit                                   | An edited metric's value reads as missing; `exposed` returns the last list.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `OverlayMetrics` defaults         | external orchestration, a stubbed pool | The pool's config; the defaults query this pool; a refused connection becomes `MetricError('unavailable')`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `OverlayMetrics` lifecycle        | orchestration, fake timers             | `start` runs a first rebuild; a `lap` triggers one; a `camera` cut triggers one within 1 s; a `live` frame triggers none; `stop` stops the refresher and ends the pool.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `OverlayService`                  | orchestration                          | The feed's inputs carry `metrics` from `input(occupant)`; `notify` reaches both the feed notifier and the metrics refresher; `stop` ends both pools.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Sample routes                     | orchestration, router harness          | `/_data?source=sample`, `/:slug/?source=sample` and the editor preview include sample values for each exposed metric.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 There is no new integration test: the evaluation queries are covered by the metrics integration tests, and the evaluator is tested through its seams.
 
@@ -167,6 +167,7 @@ Gates: `npm run typecheck && npm run lint && npm test` in `apps/server`.
   - match errors with `isMetricError`.
 
   Also remove "metrics in overlays come later".
+
 - **`Docs/plans/server-backend-feature-gap.md`:** tick "Metrics in overlays", which completes overlays.
 - **`Docs/Specs/overlay-metrics.md`:** its status still reads "Draft… nothing here is built", though the hub built it. It becomes "Implemented (hub); ported to the server in `server-overlays-metrics.md`".
 

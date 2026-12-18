@@ -1,6 +1,10 @@
 import { definitionToQuery, type ExploreQuery, type LiveScope } from '@iracing-engineer/types';
 import { computed, signal } from '@preact/signals';
-import { EXAMPLE_GROUPS, encodeQuery, type Example } from '@/routes/data-explorer/explore-query.utils';
+import {
+  EXAMPLE_GROUPS,
+  encodeQuery,
+  type Example,
+} from '@/routes/data-explorer/explore-query.utils';
 import { exploreApi, type ExploreApi } from '@/services/explore.service';
 import { metricsApi, type MetricsApi, type MetricSummary } from '@/services/metrics.service';
 import { ExploreModel } from './explore-query.model';
@@ -49,7 +53,8 @@ function browserStorage(): Store | null {
 }
 
 const presetOf = (tab: TabId) => PRESET_TABS.find((t) => t.id === tab);
-const metricIdOf = (tab: TabId): number | null => (tab.startsWith('metric:') ? Number(tab.slice('metric:'.length)) : null);
+const metricIdOf = (tab: TabId): number | null =>
+  tab.startsWith('metric:') ? Number(tab.slice('metric:'.length)) : null;
 
 function isTabId(v: unknown): v is TabId {
   if (typeof v !== 'string') return false;
@@ -62,7 +67,11 @@ function isTabId(v: unknown): v is TabId {
  * its example, a saved metric for the followed car. Relative picks work around the followed car; with none followed,
  * around the user's own. Null for a metric not loaded (or no longer there).
  */
-export function queryFor(tab: TabId, scope: LiveScope, mine: readonly MetricSummary[] | null): ExploreQuery | null {
+export function queryFor(
+  tab: TabId,
+  scope: LiveScope,
+  mine: readonly MetricSummary[] | null,
+): ExploreQuery | null {
   const around = scope.carIdx === null ? {} : { relativeTo: scope.carIdx };
   const preset = presetOf(tab);
   if (preset) return { ...preset.example.query, sessions: [scope.sessionKey], ...around };
@@ -70,7 +79,12 @@ export function queryFor(tab: TabId, scope: LiveScope, mine: readonly MetricSumm
   const metric = mine?.find((m) => m.id === id);
   if (!metric) return null;
   const query = definitionToQuery(metric.definition);
-  return { ...query, sessions: [scope.sessionKey], filter: { ...query.filter, cars: ['player'] }, ...around };
+  return {
+    ...query,
+    sessions: [scope.sessionKey],
+    filter: { ...query.filter, cars: ['player'] },
+    ...around,
+  };
 }
 
 export class InsightsModel {
@@ -193,7 +207,10 @@ export class InsightsModel {
 
   private save(): void {
     try {
-      this.storage?.setItem(STORAGE_KEY, JSON.stringify({ pinned: this.pinned.peek(), open: this.open.peek() }));
+      this.storage?.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ pinned: this.pinned.peek(), open: this.open.peek() }),
+      );
     } catch {
       // Not remembered; the tabs still work on this page.
     }

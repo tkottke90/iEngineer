@@ -28,7 +28,11 @@ describe('drivingTimeByDriver', () => {
   });
 
   it(`should turn the seconds, stint and lap counts into numbers ${TestTypes.EXTERNAL}`, async () => {
-    query.resolves({ rows: [{ driver_id: '841653', driver_name: 'Jane', seconds: '1040.5', stints: '2', laps: '31' }] });
+    query.resolves({
+      rows: [
+        { driver_id: '841653', driver_name: 'Jane', seconds: '1040.5', stints: '2', laps: '31' },
+      ],
+    });
 
     expect(await drivingTimeByDriver(pool, '77:0', 5, AS_OF)).to.deep.equal([
       { driverId: '841653', driverName: 'Jane', seconds: 1040.5, stints: 2, laps: 31 },
@@ -36,9 +40,14 @@ describe('drivingTimeByDriver', () => {
   });
 
   it(`should keep the time when nobody could be identified as a null driver ${TestTypes.EXTERNAL}`, async () => {
-    query.resolves({ rows: [{ driver_id: null, driver_name: null, seconds: '60', stints: '0', laps: '0' }] });
+    query.resolves({
+      rows: [{ driver_id: null, driver_name: null, seconds: '60', stints: '0', laps: '0' }],
+    });
 
-    expect((await drivingTimeByDriver(pool, '77:0', 5, AS_OF))[0]).to.include({ driverId: null, seconds: 60 });
+    expect((await drivingTimeByDriver(pool, '77:0', 5, AS_OF))[0]).to.include({
+      driverId: null,
+      seconds: 60,
+    });
   });
 
   it(`should return no rows for a car with no occupancy ${TestTypes.EXTERNAL}`, async () => {

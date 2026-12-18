@@ -132,7 +132,13 @@ export function emptyInterval(): Interval {
   return { ...NONE };
 }
 
-const MEAN_FIELDS = ['gapToLeader', 'gapAhead', 'gapBehind', 'classGapAhead', 'classGapBehind'] as const;
+const MEAN_FIELDS = [
+  'gapToLeader',
+  'gapAhead',
+  'gapBehind',
+  'classGapAhead',
+  'classGapBehind',
+] as const;
 const LAST_FIELDS = [
   'position',
   'classPosition',
@@ -209,10 +215,7 @@ export function bucketPoints(points: readonly ExplorerPoint[], width: number): E
  * Split a series into drawable runs: a null value ends a run, so the chart
  * leaves a break there instead of drawing a zero.
  */
-export function splitSegments<T>(
-  points: readonly T[],
-  value: (p: T) => number | null,
-): T[][] {
+export function splitSegments<T>(points: readonly T[], value: (p: T) => number | null): T[][] {
   const runs: T[][] = [];
   let cur: T[] = [];
   for (const p of points) {

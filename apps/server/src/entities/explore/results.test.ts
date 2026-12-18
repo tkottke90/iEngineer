@@ -60,7 +60,11 @@ describe('sessionLabel', () => {
 
 describe('groupValue', () => {
   it(`should name a driver by name ${TestTypes.UNIT}`, () => {
-    expect(groupValue('driver', '101', 'k1', LABELS)).to.deep.equal({ dimension: 'driver', id: '101', label: 'Jane Doe' });
+    expect(groupValue('driver', '101', 'k1', LABELS)).to.deep.equal({
+      dimension: 'driver',
+      id: '101',
+      label: 'Jane Doe',
+    });
   });
 
   it(`should name an unknown driver by id ${TestTypes.UNIT}`, () => {
@@ -68,7 +72,11 @@ describe('groupValue', () => {
   });
 
   it(`should name a car by number and team in its own session ${TestTypes.UNIT}`, () => {
-    expect(groupValue('car', 3, 'k1', LABELS)).to.deep.equal({ dimension: 'car', id: '3', label: '#42 Apex' });
+    expect(groupValue('car', 3, 'k1', LABELS)).to.deep.equal({
+      dimension: 'car',
+      id: '3',
+      label: '#42 Apex',
+    });
     expect(groupValue('car', 3, 'k2', LABELS).label).to.equal('#9 Other');
   });
 
@@ -81,7 +89,11 @@ describe('groupValue', () => {
   });
 
   it(`should name a missing class as no class ${TestTypes.UNIT}`, () => {
-    expect(groupValue('class', null, 'k1', LABELS)).to.deep.equal({ dimension: 'class', id: null, label: 'No class' });
+    expect(groupValue('class', null, 'k1', LABELS)).to.deep.equal({
+      dimension: 'class',
+      id: null,
+      label: 'No class',
+    });
   });
 
   it(`should name a stint by its number ${TestTypes.UNIT}`, () => {
@@ -107,7 +119,9 @@ describe('groupValue', () => {
 
 describe('shapeResult', () => {
   it(`should give a value as a number from pg's numeric string ${TestTypes.UNIT}`, () => {
-    expect(shapeResult(built({}), [{ value: '12.5', samples: '4' }], ['k1'], LABELS, LIMITS)).to.deep.equal({
+    expect(
+      shapeResult(built({}), [{ value: '12.5', samples: '4' }], ['k1'], LABELS, LIMITS),
+    ).to.deep.equal({
       shape: 'value',
       value: 12.5,
       samples: 4,
@@ -116,7 +130,9 @@ describe('shapeResult', () => {
   });
 
   it(`should keep no data as null, never 0 ${TestTypes.UNIT}`, () => {
-    expect(shapeResult(built({}), [{ value: null, samples: '0' }], ['k1'], LABELS, LIMITS)).to.include({
+    expect(
+      shapeResult(built({}), [{ value: null, samples: '0' }], ['k1'], LABELS, LIMITS),
+    ).to.include({
       value: null,
       samples: 0,
     });
@@ -132,7 +148,9 @@ describe('shapeResult', () => {
     );
     expect(r).to.deep.equal({
       shape: 'rows',
-      rows: [{ groups: [{ dimension: 'car', id: '3', label: '#42 Apex' }], value: 90.1, samples: 5 }],
+      rows: [
+        { groups: [{ dimension: 'car', id: '3', label: '#42 Apex' }], value: 90.1, samples: 5 },
+      ],
       cut: { rows: { shown: 1, total: 2 } },
     });
   });
@@ -145,7 +163,10 @@ describe('shapeResult', () => {
       LABELS,
       LIMITS,
     );
-    expect(r.shape === 'rows' && r.rows[0].groups.map((g) => g.label)).to.deep.equal(['#9 Other', '3 Jan']);
+    expect(r.shape === 'rows' && r.rows[0].groups.map((g) => g.label)).to.deep.equal([
+      '#9 Other',
+      '3 Jan',
+    ]);
   });
 
   it(`should give no cut when every group is shown ${TestTypes.UNIT}`, () => {
@@ -182,7 +203,11 @@ describe('shapeResult', () => {
             { x: 2, y: null },
           ],
         },
-        { groups: [{ dimension: 'car', id: '5', label: 'Car 5' }], carIdx: 5, points: [{ x: 1, y: 91.5 }] },
+        {
+          groups: [{ dimension: 'car', id: '5', label: 'Car 5' }],
+          carIdx: 5,
+          points: [{ x: 1, y: 91.5 }],
+        },
       ],
       cut: { lines: { shown: 2, total: 3 } },
     });

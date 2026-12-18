@@ -77,6 +77,7 @@ A faithful port of the hub's configurable metrics (`Docs/Specs/server-metrics.md
 ## Sample rollups
 
 `SampleRollup` (`src/entities/retention/sample-rollup.ts`, `app.rollup`; `Docs/Specs/data-retention.md`) sweeps, on a pool of its own, every 10 minutes for finished sessions not rolled up (settled 5 min after `ended_at`, or quiet an hour and never ended; never a live one). Per session, in one repeatable-read transaction:
+
 - `car_sample_buckets`: each car's 0.1-lap points with the gaps to its neighbours, built by `foldSessionSamples` and `seriesOf` (`src/entities/retention/sample-series.ts`, on `src/utils/explorer-series.utils.ts`), keyed by `seq` because a car's x can repeat a bucket;
 - `car_sample_stats` and `telemetry_sample_stats`: count, sum (double precision), min and max (the column's own type) per car, lap, tenth of a lap and driver, from SQL over the raw rows;
 - a check that the raw counts did not change, then `sessions.samples_rolled_up_at`.

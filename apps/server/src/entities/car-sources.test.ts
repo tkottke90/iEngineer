@@ -6,7 +6,9 @@ import { CarSources } from './car-sources.js';
 const T = 100_000;
 const inCar = (carIdx = 0) => ({ playerCarIdx: carIdx, isOnTrack: true });
 const outOfCar = (carIdx = 0) => ({ playerCarIdx: carIdx, isOnTrack: false });
-const drivers = (carIdx: number, userId: number) => [{ car_idx: carIdx, user_id: userId } as SessionDriver];
+const drivers = (carIdx: number, userId: number) => [
+  { car_idx: carIdx, user_id: userId } as SessionDriver,
+];
 
 describe('CarSources', () => {
   let sources: CarSources;

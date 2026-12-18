@@ -34,7 +34,8 @@ const row = (o: Record<string, unknown> = {}) => ({
   ...o,
 });
 
-const unique = (constraint: string) => Object.assign(new Error('duplicate key'), { code: '23505', constraint });
+const unique = (constraint: string) =>
+  Object.assign(new Error('duplicate key'), { code: '23505', constraint });
 
 describe('metrics store', () => {
   let query: SinonStub;
@@ -70,7 +71,12 @@ describe('metrics store', () => {
       const [builtin, mine] = await listMetrics(pool, JANE);
 
       expect(builtin).to.include({ id: 1, owned: false, userId: null });
-      expect(mine).to.include({ id: 5, owned: true, userId: JANE, createdAt: '2026-12-13T12:00:00.000Z' });
+      expect(mine).to.include({
+        id: 5,
+        owned: true,
+        userId: JANE,
+        createdAt: '2026-12-13T12:00:00.000Z',
+      });
     });
   });
 
@@ -80,7 +86,11 @@ describe('metrics store', () => {
 
       await getMetric(pool, 5, JANE);
 
-      assert.calledOnceWithExactly(query, match(/WHERE id = \$1 AND \(user_id IS NULL OR user_id = \$2\)/), [5, JANE]);
+      assert.calledOnceWithExactly(
+        query,
+        match(/WHERE id = \$1 AND \(user_id IS NULL OR user_id = \$2\)/),
+        [5, JANE],
+      );
     });
 
     it(`should throw not_found when no row matches, another user's metric included ${TestTypes.EXTERNAL}`, async () => {
@@ -94,16 +104,18 @@ describe('metrics store', () => {
     it(`should insert the trimmed name, description, definition and slug for the owner within the limit ${TestTypes.EXTERNAL}`, async () => {
       query.resolves({ rows: [row()] });
 
-      await createMetric(pool, JANE, { name: '  Stint pace ', definition: DEFINITION, slug: 'stint_pace' }, 25);
-
-      assert.calledOnceWithExactly(query, match(/INSERT INTO metrics[\s\S]*count\(\*\)[\s\S]*< \$6/), [
-        'Stint pace',
-        null,
-        match.object,
-        'stint_pace',
+      await createMetric(
+        pool,
         JANE,
+        { name: '  Stint pace ', definition: DEFINITION, slug: 'stint_pace' },
         25,
-      ]);
+      );
+
+      assert.calledOnceWithExactly(
+        query,
+        match(/INSERT INTO metrics[\s\S]*count\(\*\)[\s\S]*< \$6/),
+        ['Stint pace', null, match.object, 'stint_pace', JANE, 25],
+      );
     });
 
     it(`should derive the slug from the name when none is given ${TestTypes.EXTERNAL}`, async () => {
@@ -115,15 +127,20 @@ describe('metrics store', () => {
     });
 
     it(`should refuse with limit when the owner has the most metrics there can be ${TestTypes.EXTERNAL}`, async () => {
-      const err = await createMetric(pool, JANE, { name: 'X', definition: DEFINITION }, 25).catch((e: unknown) => e);
+      const err = await createMetric(pool, JANE, { name: 'X', definition: DEFINITION }, 25).catch(
+        (e: unknown) => e,
+      );
 
       expect(err).to.include({ code: 'limit', statusCode: 409 });
     });
 
     it(`should reject an invalid definition with field errors and touch nothing ${TestTypes.EXTERNAL}`, async () => {
-      const err = await createMetric(pool, JANE, { name: 'Bad', definition: { source: 'nope' } }, 25).catch(
-        (e: unknown) => e,
-      );
+      const err = await createMetric(
+        pool,
+        JANE,
+        { name: 'Bad', definition: { source: 'nope' } },
+        25,
+      ).catch((e: unknown) => e);
 
       expect(err).to.include({ code: 'invalid', statusCode: 400 });
       expect(Object.keys((err as { errors: object }).errors)).to.not.be.empty;
@@ -131,9 +148,12 @@ describe('metrics store', () => {
     });
 
     it(`should reject a built-in's slug ${TestTypes.EXTERNAL}`, async () => {
-      const err = await createMetric(pool, JANE, { name: 'Mine', definition: DEFINITION, slug: 'best_lap' }, 25).catch(
-        (e: unknown) => e,
-      );
+      const err = await createMetric(
+        pool,
+        JANE,
+        { name: 'Mine', definition: DEFINITION, slug: 'best_lap' },
+        25,
+      ).catch((e: unknown) => e);
 
       expect(err).to.deep.include({ code: 'invalid' });
       expect((err as { errors: object }).errors).to.have.property('slug');
@@ -143,7 +163,9 @@ describe('metrics store', () => {
     it(`should reject a definition that names a car ${TestTypes.EXTERNAL}`, async () => {
       const def = { ...DEFINITION, filter: { carIdx: 3 } };
 
-      const err = await createMetric(pool, JANE, { name: 'Mine', definition: def }, 25).catch((e: unknown) => e);
+      const err = await createMetric(pool, JANE, { name: 'Mine', definition: def }, 25).catch(
+        (e: unknown) => e,
+      );
 
       expect((err as { errors: object }).errors).to.have.property('definition.filter.carIdx');
     });
@@ -151,9 +173,12 @@ describe('metrics store', () => {
     it(`should report a duplicate name as a conflict on the name ${TestTypes.EXTERNAL}`, async () => {
       query.rejects(unique('metrics_user_name_key'));
 
-      const err = await createMetric(pool, JANE, { name: 'Stint pace', definition: DEFINITION }, 25).catch(
-        (e: unknown) => e,
-      );
+      const err = await createMetric(
+        pool,
+        JANE,
+        { name: 'Stint pace', definition: DEFINITION },
+        25,
+      ).catch((e: unknown) => e);
 
       expect(err).to.deep.include({ code: 'conflict', errors: { name: 'already used' } });
     });
@@ -161,9 +186,12 @@ describe('metrics store', () => {
     it(`should report a duplicate slug as a conflict on the slug ${TestTypes.EXTERNAL}`, async () => {
       query.rejects(unique('metrics_user_slug_key'));
 
-      const err = await createMetric(pool, JANE, { name: 'Stint pace', definition: DEFINITION, slug: 'stint_pace' }, 25).catch(
-        (e: unknown) => e,
-      );
+      const err = await createMetric(
+        pool,
+        JANE,
+        { name: 'Stint pace', definition: DEFINITION, slug: 'stint_pace' },
+        25,
+      ).catch((e: unknown) => e);
 
       expect(err).to.deep.include({ code: 'conflict', errors: { slug: 'already used' } });
     });
@@ -173,7 +201,9 @@ describe('metrics store', () => {
     it(`should refuse to edit a built-in ${TestTypes.EXTERNAL}`, async () => {
       query.resolves({ rows: [row({ builtin: true, user_id: null })] });
 
-      const err = await updateMetric(pool, JANE, 5, { name: 'X', definition: DEFINITION }).catch((e: unknown) => e);
+      const err = await updateMetric(pool, JANE, 5, { name: 'X', definition: DEFINITION }).catch(
+        (e: unknown) => e,
+      );
 
       expect(err).to.include({ code: 'builtin', statusCode: 403 });
     });
@@ -182,7 +212,11 @@ describe('metrics store', () => {
       query.onFirstCall().resolves({ rows: [row()] });
       query.onSecondCall().resolves({ rows: [row({ name: 'Renamed' })] });
 
-      const metric = await updateMetric(pool, JANE, 5, { name: 'Renamed', definition: DEFINITION, slug: 'renamed' });
+      const metric = await updateMetric(pool, JANE, 5, {
+        name: 'Renamed',
+        definition: DEFINITION,
+        slug: 'renamed',
+      });
 
       expect(metric.name).to.equal('Renamed');
       assert.calledWith(query.secondCall, match(/UPDATE metrics SET[\s\S]*AND user_id = \$6/), [
@@ -210,20 +244,30 @@ describe('metrics store', () => {
 
       await deleteMetric(pool, JANE, 5);
 
-      assert.calledWith(query.secondCall, match(/DELETE FROM metrics WHERE id = \$1 AND user_id = \$2/), [5, JANE]);
+      assert.calledWith(
+        query.secondCall,
+        match(/DELETE FROM metrics WHERE id = \$1 AND user_id = \$2/),
+        [5, JANE],
+      );
     });
   });
 
   describe('cloneMetric', () => {
     it(`should create "<name> (copy)" with "<slug>_copy" for the caller ${TestTypes.EXTERNAL}`, async () => {
-      query.onFirstCall().resolves({ rows: [row({ builtin: true, user_id: null, name: 'Best lap', slug: 'best_lap' })] });
+      query.onFirstCall().resolves({
+        rows: [row({ builtin: true, user_id: null, name: 'Best lap', slug: 'best_lap' })],
+      });
       query.onSecondCall().resolves({ rows: [row({ name: 'Best lap (copy)' })] });
 
       await cloneMetric(pool, JANE, 5, 25);
 
       const [text, values] = query.secondCall.args;
       expect(text).to.match(/INSERT INTO metrics/);
-      expect([values[0], values[3], values[4]]).to.deep.equal(['Best lap (copy)', 'best_lap_copy', JANE]);
+      expect([values[0], values[3], values[4]]).to.deep.equal([
+        'Best lap (copy)',
+        'best_lap_copy',
+        JANE,
+      ]);
     });
 
     it(`should try "(copy 2)" and "_copy2" when the first copy is taken ${TestTypes.EXTERNAL}`, async () => {

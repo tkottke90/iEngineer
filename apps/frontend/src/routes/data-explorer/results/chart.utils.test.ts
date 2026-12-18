@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { domainOf, formatValue, gapRuns, groupLabel, nearestPoint, seriesColour } from './chart.utils';
+import {
+  domainOf,
+  formatValue,
+  gapRuns,
+  groupLabel,
+  nearestPoint,
+  seriesColour,
+} from './chart.utils';
 
-const line = (points: [number, number | null][]) => ({ groups: [], points: points.map(([x, y]) => ({ x, y })) });
+const line = (points: [number, number | null][]) => ({
+  groups: [],
+  points: points.map(([x, y]) => ({ x, y })),
+});
 
 describe('domainOf', () => {
   it('spans every point, with room above and below', () => {

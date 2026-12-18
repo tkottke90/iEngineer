@@ -2,7 +2,6 @@
 
 > **Superseded (2026-12 reset).** This document describes the pre-reset product (voice/LLM race engineer, stream director, OBS, Discord). It is kept as history. For the current system see `Docs/plans/reset-plan.md` and `Docs/Specs/contracts/`.
 
-
 **Feature Branch**: `005-llm-push-to-talk`
 
 **Created**: 2026-07-01
@@ -21,7 +20,7 @@
 - Q: How are concurrent PTT queries handled (press while one is in flight)? → A: Queue the new query and answer it after the in-flight one completes (FIFO, single in-flight query); a small configurable queue-depth cap bounds unbounded stacking, dropping excess presses with a structured log.
 - Q: What should a PTT query do when the LLM is unreachable? → A: Speak a brief canned TTS acknowledgement (e.g., "reasoning engine unavailable"), no LLM required, plus a structured log entry.
 
-## User Scenarios & Testing *(mandatory)*
+## User Scenarios & Testing _(mandatory)_
 
 ### User Story 1 — On-Demand Voice Query via Push-to-Talk (Priority: P1)
 
@@ -155,7 +154,7 @@ The LLM endpoint becomes unreachable mid-session (network drop, service down, ti
 - **Stream Deck / hardware passthrough sends the PTT signal while the client is unfocused**: Capture still begins (global hotkey / passthrough), because racing happens with focus on the sim, not the client.
 - **LLM produces unsafe / out-of-contract advice** (e.g., instructing an automatic action): The engineer only ever surfaces spoken advice; no synthesized message can trigger an automatic car/strategy action (advise-only guarantee).
 
-## Requirements *(mandatory)*
+## Requirements _(mandatory)_
 
 ### Functional Requirements
 
@@ -213,16 +212,16 @@ The LLM endpoint becomes unreachable mid-session (network drop, service down, ti
 - **LLM Tool**: A callable capability exposed to the LLM (`get_fuel_status`, `get_tire_status`, extensible). Attributes: name, input schema, output schema, availability state.
 - **Personality Config**: Driver-scoped settings, now fully active. Five OCEAN-based traits, each an integer `1–5` with every level anchored to a descriptive word, each mapped to prompt-construction effects:
   - `openness`: 1 Conventional · 2 Cautious · 3 Balanced · 4 Inquisitive · 5 Visionary
-  - `warmth`: 1 Detached · 2 Reserved · 3 Cordial · 4 Empathetic · 5 Nurturing *(brief's "Familiarity")*
-  - `energy`: 1 Tranquil · 2 Measured · 3 Steady · 4 Animated · 5 Exuberant *(brief's "Chattiness"; level 1 suppresses Tier 2/Tier 3 commentary)*
+  - `warmth`: 1 Detached · 2 Reserved · 3 Cordial · 4 Empathetic · 5 Nurturing _(brief's "Familiarity")_
+  - `energy`: 1 Tranquil · 2 Measured · 3 Steady · 4 Animated · 5 Exuberant _(brief's "Chattiness"; level 1 suppresses Tier 2/Tier 3 commentary)_
   - `conscientiousness`: 1 Spontaneous · 2 Flexible · 3 Organized · 4 Methodical · 5 Meticulous
-  - `assertiveness`: 1 Deferential · 2 Accommodating · 3 Diplomatic · 4 Confident · 5 Commanding *(brief's "Aggression")*
+  - `assertiveness`: 1 Deferential · 2 Accommodating · 3 Diplomatic · 4 Confident · 5 Commanding _(brief's "Aggression")_
 - **Recommendation Log Entry**: A recommendation the engineer made and its outcome. Attributes: recommendation type, issued-at, action window (for a pit recommendation, the recommended lap), outcome (followed | overridden | pending). A pit recommendation transitions `pending → overridden` when the car completes the recommended lap (start/finish crossing) without a pit entry, or `pending → followed` when a pit entry occurs within the window.
 - **Session Memory**: The per-session record consumed by context assembly — recommendation log, override outcomes, fuel-calibration updates, deference state.
 - **Engineer Event (audit)**: A persisted record of one LLM interaction. Attributes: prompt, response, latency, tools called, outcome, timestamp — stored in the `engineer_events` Postgres table.
 - **PTT Binding**: The configured activation control(s) — hotkey plus hardware / Stream Deck passthrough — including global (unfocused) activation behavior.
 
-## Success Criteria *(mandatory)*
+## Success Criteria _(mandatory)_
 
 ### Measurable Outcomes
 

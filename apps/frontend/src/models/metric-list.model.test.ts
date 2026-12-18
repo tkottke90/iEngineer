@@ -10,7 +10,13 @@ const metric = (id: number, over: Partial<MetricSummary> = {}): MetricSummary =>
   description: null,
   builtin: false,
   owned: true,
-  definition: { source: 'laps', field: 'lap_time', aggregation: 'min', filter: {}, window: { kind: 'all' } },
+  definition: {
+    source: 'laps',
+    field: 'lap_time',
+    aggregation: 'min',
+    filter: {},
+    window: { kind: 'all' },
+  },
   ...over,
 });
 const SESSION = { sessionKey: '902:0', trackName: 'Spa', startedAt: '2026-12-17T20:00:00Z' };
@@ -23,7 +29,9 @@ const api = (over: Partial<Record<keyof MetricsApi, ReturnType<typeof vi.fn>>> =
     list: vi.fn().mockResolvedValue([metric(1, { builtin: true, owned: false }), metric(9)]),
     get: vi.fn(),
     create: vi.fn(),
-    update: vi.fn().mockImplementation(async (id: number, input: object) => ({ ...metric(id), ...input })),
+    update: vi
+      .fn()
+      .mockImplementation(async (id: number, input: object) => ({ ...metric(id), ...input })),
     remove: vi.fn().mockResolvedValue(undefined),
     clone: vi.fn().mockResolvedValue(metric(10)),
     evaluateFor: vi.fn().mockResolvedValue(VALUE),
@@ -59,7 +67,10 @@ describe('MetricList', () => {
       return VALUE;
     });
     const list = new MetricList(
-      api({ list: vi.fn().mockResolvedValue(Array.from({ length: 10 }, (_, i) => metric(i + 1))), evaluateFor }),
+      api({
+        list: vi.fn().mockResolvedValue(Array.from({ length: 10 }, (_, i) => metric(i + 1))),
+        evaluateFor,
+      }),
     );
     await list.load();
     expect(evaluateFor).toHaveBeenCalledTimes(10);
@@ -81,7 +92,9 @@ describe('MetricList', () => {
   });
 
   it('says why the list could not be read', async () => {
-    const list = new MetricList(api({ list: vi.fn().mockRejectedValue(new ApiError(503, 'x', null, 'Down')) }));
+    const list = new MetricList(
+      api({ list: vi.fn().mockRejectedValue(new ApiError(503, 'x', null, 'Down')) }),
+    );
     await list.load();
     expect(list.error.value).toBe('Down');
   });
@@ -92,7 +105,12 @@ describe('MetricList', () => {
     await list.load();
     const outcome = await list.rename(metric(9), { name: 'Best', slug: 'best', description: null });
     expect(outcome.ok).toBe(true);
-    expect(a.update).toHaveBeenCalledWith(9, { name: 'Best', slug: 'best', description: null, definition: metric(9).definition });
+    expect(a.update).toHaveBeenCalledWith(9, {
+      name: 'Best',
+      slug: 'best',
+      description: null,
+      definition: metric(9).definition,
+    });
     expect(list.mine.value[0].name).toBe('Best');
   });
 
@@ -104,7 +122,15 @@ describe('MetricList', () => {
   });
 
   it("gives a refused rename in the server's words", async () => {
-    const list = new MetricList(api({ update: vi.fn().mockRejectedValue(new ApiError(409, 'x', 'conflict', 'one of your metrics has that slug')) }));
+    const list = new MetricList(
+      api({
+        update: vi
+          .fn()
+          .mockRejectedValue(
+            new ApiError(409, 'x', 'conflict', 'one of your metrics has that slug'),
+          ),
+      }),
+    );
     expect(await list.rename(metric(9), { name: 'x', slug: 'x', description: null })).toEqual({
       ok: false,
       message: 'one of your metrics has that slug',
@@ -114,16 +140,29 @@ describe('MetricList', () => {
 
 describe('MetricList pickers and live values', () => {
   const FUEL = metric(12, {
-    definition: { source: 'laps', field: 'fuel_used', aggregation: 'avg', filter: {}, window: { kind: 'all' } },
+    definition: {
+      source: 'laps',
+      field: 'fuel_used',
+      aggregation: 'avg',
+      filter: {},
+      window: { kind: 'all' },
+    },
   });
   const POS = metric(13, {
-    definition: { source: 'car_samples', field: 'position', aggregation: 'avg', filter: {}, window: { kind: 'all' } },
+    definition: {
+      source: 'car_samples',
+      field: 'position',
+      aggregation: 'avg',
+      filter: {},
+      window: { kind: 'all' },
+    },
   });
   const make = () => {
     const a = api({ list: vi.fn().mockResolvedValue([FUEL, POS]) });
     return { a, list: new MetricList(a) };
   };
-  const evaluated = (a: MetricsApi) => (a.evaluateFor as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0]);
+  const evaluated = (a: MetricsApi) =>
+    (a.evaluateFor as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0]);
 
   it("opens the URL's session and target when the caller has that session", async () => {
     const { a, list } = make();
@@ -160,7 +199,10 @@ describe('MetricList pickers and live values', () => {
     await new Promise((r) => setTimeout(r, 0));
     (a.evaluateFor as ReturnType<typeof vi.fn>).mockClear();
 
-    list.onSignal({ kind: 'changed', sessionKey: '902:0', versions: { laps: 2, car_samples: 1 } }, 100_000);
+    list.onSignal(
+      { kind: 'changed', sessionKey: '902:0', versions: { laps: 2, car_samples: 1 } },
+      100_000,
+    );
     expect(list.values.value.get(12)).toEqual(VALUE);
     await new Promise((r) => setTimeout(r, 0));
     expect(evaluated(a)).toEqual([12]);

@@ -4,7 +4,7 @@ import { z } from 'zod';
 export const IdTokenClaimsSchema = z.object({
   iss: z.url(),
   sub: z.string(),
-  
+
   // OIDC allows a single audience or a list.
   aud: z.union([z.string(), z.array(z.string())]),
   exp: z.number().int(),
@@ -22,7 +22,7 @@ export const IdTokenClaimsSchema = z.object({
   nickname: z.string().optional(),
 
   roles: z.array(z.string()).default([]),
-  groups: z.array(z.string()).default([])
+  groups: z.array(z.string()).default([]),
 });
 
 export type IdTokenClaims = z.infer<typeof IdTokenClaimsSchema>;

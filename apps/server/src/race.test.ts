@@ -50,9 +50,16 @@ describe('setupRace', () => {
     assert.calledWith(
       fixture.channels.publish,
       'race:77:0:3',
-      match({ type: 'race:update', details: match({ field: match.object, signals: match.object }) }),
+      match({
+        type: 'race:update',
+        details: match({ field: match.object, signals: match.object }),
+      }),
     );
-    assert.calledWith(fixture.channels.publish, 'race:77:0:field', match({ details: match({ hero: null }) }));
+    assert.calledWith(
+      fixture.channels.publish,
+      'race:77:0:field',
+      match({ details: match({ hero: null }) }),
+    );
   });
 
   it(`should publish at once on a pit stop ${TestTypes.ORCHESTRATION}`, () => {

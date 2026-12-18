@@ -10,7 +10,12 @@ export interface GateOutcome {
 interface Envelope {
   ok?: boolean;
   result?: { applied?: { dirName?: string }[]; signatureHash?: string };
-  error?: { code?: string; summary?: string; why?: string; nextActions?: { label?: string; command?: string }[] };
+  error?: {
+    code?: string;
+    summary?: string;
+    why?: string;
+    nextActions?: { label?: string; command?: string }[];
+  };
 }
 
 /** An unreachable database: the server starts anyway, since a PostgreSQL outage must not stop live telemetry. */
@@ -40,7 +45,11 @@ function resultEnvelope(stdout: string): Envelope | null {
   for (const line of stdout.trim().split('\n').reverse()) {
     try {
       const parsed = JSON.parse(line) as { kind?: unknown; envelope?: unknown };
-      if (parsed.kind === 'result' && typeof parsed.envelope === 'object' && parsed.envelope !== null) {
+      if (
+        parsed.kind === 'result' &&
+        typeof parsed.envelope === 'object' &&
+        parsed.envelope !== null
+      ) {
         return parsed.envelope as Envelope;
       }
     } catch {
@@ -56,14 +65,20 @@ export function gateOutcome(stdout: string): GateOutcome {
   const envelope = resultEnvelope(stdout);
   if (!envelope) {
     const tail = redact(stdout.trim().split('\n').slice(-5).join('\n'));
-    return { action: 'stop', lines: ['Migrations failed: prisma db migrate gave no result', ...(tail ? [tail] : [])] };
+    return {
+      action: 'stop',
+      lines: ['Migrations failed: prisma db migrate gave no result', ...(tail ? [tail] : [])],
+    };
   }
 
   if (envelope.ok === true) {
     const applied = (envelope.result?.applied ?? []).flatMap((m) => (m.dirName ? [m.dirName] : []));
     const at = shortHash(envelope.result?.signatureHash);
     if (applied.length === 0) return { action: 'start', lines: [`Database up to date at ${at}`] };
-    return { action: 'start', lines: [...applied.map((name) => `Applied migration ${name}`), `Database at ${at}`] };
+    return {
+      action: 'start',
+      lines: [...applied.map((name) => `Applied migration ${name}`), `Database at ${at}`],
+    };
   }
 
   const error = envelope.error ?? {};

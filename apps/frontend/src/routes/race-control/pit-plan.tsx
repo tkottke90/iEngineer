@@ -1,5 +1,11 @@
 import type { RaceState, StrategySnapshot } from '@iracing-engineer/types';
-import { batch, useComputed, useSignal, useSignalEffect, type ReadonlySignal } from '@preact/signals';
+import {
+  batch,
+  useComputed,
+  useSignal,
+  useSignalEffect,
+  type ReadonlySignal,
+} from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useRef } from 'preact/hooks';
 import { useFuelSettings } from '@/services/fuel-settings.service';
@@ -86,10 +92,14 @@ export function PitPlan({ race, strategy, class: className }: PitPlanProps) {
   const est = (unit: string) => (estimated.value ? `${unit} · est.` : unit);
   const pitUnit = useComputed(() => est(pit.value.unit));
   const addUnit = useComputed(() => est('litres'));
-  const basis = useComputed(() => (strategy.value ? (estimateLine(strategy.value.fuel) ?? '') : ''));
+  const basis = useComputed(() =>
+    strategy.value ? (estimateLine(strategy.value.fuel) ?? '') : '',
+  );
   const hasBasis = useComputed(() => Boolean(basis.value));
   const needsSetting = useComputed(() => strategy.value?.fuel.source === 'none');
-  const menuShown = useComputed(() => (strategy.value ? menuKnown(strategy.value.pit.service) : false));
+  const menuShown = useComputed(() =>
+    strategy.value ? menuKnown(strategy.value.pit.service) : false,
+  );
   const pitTone = useComputed(() => pit.value.tone ?? undefined);
   const add = useComputed(() => {
     const litres = rec.value?.suggestedAdd ?? null;
@@ -97,11 +107,15 @@ export function PitPlan({ race, strategy, class: className }: PitPlanProps) {
   });
   const finish = useComputed(() => (rec.value ? finishLine(rec.value) : null));
   const finishText = useComputed(() => finish.value?.text ?? '');
-  const finishClass = useComputed(() => cn('mt-4 mb-0 font-semibold', finish.value && TONE_CLASS[finish.value.tone]));
+  const finishClass = useComputed(() =>
+    cn('mt-4 mb-0 font-semibold', finish.value && TONE_CLASS[finish.value.tone]),
+  );
   const menu = useComputed(() => (strategy.value ? menuLine(strategy.value.pit.service) : ''));
   const check = useComputed(() => (strategy.value ? (menuCheck(strategy.value) ?? '') : ''));
   const missing = useComputed(() => (rec.value ? (missingLine(rec.value) ?? '') : ''));
-  const last = useComputed(() => (strategy.value ? (lastStopLine(strategy.value.pit.lastStop) ?? '') : ''));
+  const last = useComputed(() =>
+    strategy.value ? (lastStopLine(strategy.value.pit.lastStop) ?? '') : '',
+  );
   const loss = useComputed(() => resolvePitLoss(measured.value, stored.value));
   const lossSeconds = useComputed(() => loss.value?.seconds ?? null);
   const lossText = useComputed(() => (loss.value ? lossLine(loss.value) : ''));
@@ -182,8 +196,11 @@ export function PitPlan({ race, strategy, class: className }: PitPlanProps) {
               e.preventDefault();
               // Read the field itself: the draft can lag a submit that follows the last keystroke.
               const field = e.currentTarget.elements.namedItem('loss');
-              const seconds = Number.parseFloat(field instanceof HTMLInputElement ? field.value : draft.peek());
-              if (Number.isFinite(seconds) && seconds > 0) save({ ...stored.peek(), manual: seconds });
+              const seconds = Number.parseFloat(
+                field instanceof HTMLInputElement ? field.value : draft.peek(),
+              );
+              if (Number.isFinite(seconds) && seconds > 0)
+                save({ ...stored.peek(), manual: seconds });
             }}
           >
             <input
@@ -234,7 +251,8 @@ export function PitPlan({ race, strategy, class: className }: PitPlanProps) {
 
 const FIELD =
   'w-24 rounded-theme border border-border bg-surface-alt px-2 py-1 text-sm text-text focus-visible:outline-1 focus-visible:outline-brand-500';
-const KEY = 'ht-navkey cursor-pointer px-2.5 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-50';
+const KEY =
+  'ht-navkey cursor-pointer px-2.5 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-50';
 
 /** Litres from a field: empty is null (not set); anything else must be a number above 0. */
 function litres(form: HTMLFormElement, name: string): number | null | 'invalid' {
@@ -291,7 +309,9 @@ function FuelSection({
     <section aria-label="Fuel settings" class="mt-4 border-t border-border-lo pt-4">
       <h3 class="ht-plate-title">Fuel</h3>
       {prompt.value && (
-        <p class="mt-2 mb-0 text-sm text-warning-500">Set fuel per lap to plan without in-car data</p>
+        <p class="mt-2 mb-0 text-sm text-warning-500">
+          Set fuel per lap to plan without in-car data
+        </p>
       )}
       {!open.value && (
         <div class="mt-2 flex flex-wrap items-center gap-2 text-xs text-text-muted">
@@ -396,7 +416,13 @@ function FuelSection({
 }
 
 /** Where pitting now would put us: a list, re-rendered with each race push. */
-function Rejoin({ race: raceSignal, lossSeconds }: { race: ReadonlySignal<RaceState | null>; lossSeconds: ReadonlySignal<number | null> }) {
+function Rejoin({
+  race: raceSignal,
+  lossSeconds,
+}: {
+  race: ReadonlySignal<RaceState | null>;
+  lossSeconds: ReadonlySignal<number | null>;
+}) {
   const race = raceSignal.value;
   const seconds = lossSeconds.value;
   const rejoin = race?.hero && seconds !== null ? pitRejoin(race, seconds) : null;
@@ -408,7 +434,9 @@ function Rejoin({ race: raceSignal, lossSeconds }: { race: ReadonlySignal<RaceSt
         {rejoin.placesLost !== null && rejoin.placesLost > 0 && (
           <span class="font-bold text-danger-500">{`−${rejoin.placesLost}`}</span>
         )}
-        <span class="text-xs font-semibold tracking-widest text-text-muted uppercase">in class</span>
+        <span class="text-xs font-semibold tracking-widest text-text-muted uppercase">
+          in class
+        </span>
       </p>
       <table class="mt-2 w-full border-collapse text-sm">
         <tbody>
@@ -431,8 +459,11 @@ function NeighbourRow({ neighbour, hero }: { neighbour: RejoinNeighbour | null; 
   return (
     <tr>
       <td class="py-0.5">
-        <span class="font-semibold">#{car.carNumber}</span> <span class="text-text-muted">{car.driverName}</span>
-        {otherClass && <span class="ml-1 text-xs font-semibold text-chip-ring-blue">other class</span>}
+        <span class="font-semibold">#{car.carNumber}</span>{' '}
+        <span class="text-text-muted">{car.driverName}</span>
+        {otherClass && (
+          <span class="ml-1 text-xs font-semibold text-chip-ring-blue">other class</span>
+        )}
       </td>
       <td class="py-0.5 text-right tabular-nums">
         {gapS === null ? UNKNOWN : `${gapS >= 0 ? '+' : '−'}${Math.abs(gapS).toFixed(1)}s`}
@@ -469,7 +500,10 @@ function Shell({ class: className, children }: { class?: string; children: Compo
   return (
     <section
       aria-label="Pit plan"
-      class={cn('ht-plate [--edge:var(--color-brand-500)] lg:flex lg:min-h-0 lg:flex-col', className)}
+      class={cn(
+        'ht-plate [--edge:var(--color-brand-500)] lg:flex lg:min-h-0 lg:flex-col',
+        className,
+      )}
     >
       <h2 class="ht-plate-title">Pit plan</h2>
       <div class="lg:min-h-0 lg:flex-1 lg:overflow-y-auto">{children}</div>

@@ -7,7 +7,9 @@ import { useOverlayData, type OverlayData } from './use-overlay-data';
 
 describe('useOverlayData', () => {
   let host: HTMLDivElement;
-  let read: ReturnType<typeof vi.fn<(source: DataSource, since: number | null) => Promise<OverlayDataRead>>>;
+  let read: ReturnType<
+    typeof vi.fn<(source: DataSource, since: number | null) => Promise<OverlayDataRead>>
+  >;
   let out: OverlayData;
   let source: Signal<DataSource>;
   let active: Signal<boolean>;
@@ -37,7 +39,9 @@ describe('useOverlayData', () => {
     });
 
   it('reads at once, then every 2 s with the version it has', async () => {
-    read.mockResolvedValueOnce({ kind: 'data', data: { a: 1 }, version: 4 }).mockResolvedValue({ kind: 'unchanged' });
+    read
+      .mockResolvedValueOnce({ kind: 'data', data: { a: 1 }, version: 4 })
+      .mockResolvedValue({ kind: 'unchanged' });
     await mount();
     expect(read).toHaveBeenCalledWith('live', null, null);
     expect(out.data.value).toEqual({ a: 1 });
@@ -56,7 +60,9 @@ describe('useOverlayData', () => {
   });
 
   it('keeps the last values when the server cannot be reached', async () => {
-    read.mockResolvedValueOnce({ kind: 'data', data: { a: 1 }, version: 4 }).mockRejectedValue(new TypeError('Failed to fetch'));
+    read
+      .mockResolvedValueOnce({ kind: 'data', data: { a: 1 }, version: 4 })
+      .mockRejectedValue(new TypeError('Failed to fetch'));
     await mount();
     await tick(2_000);
     expect(out.state.value).toBe('offline');
@@ -82,7 +88,9 @@ describe('useOverlayData', () => {
   });
 
   it('starts over from the new source', async () => {
-    read.mockResolvedValueOnce({ kind: 'data', data: { a: 1 }, version: 4 }).mockResolvedValue({ kind: 'data', data: { s: 1 }, version: 1 });
+    read
+      .mockResolvedValueOnce({ kind: 'data', data: { a: 1 }, version: 4 })
+      .mockResolvedValue({ kind: 'data', data: { s: 1 }, version: 1 });
     await mount();
     await act(async () => {
       source.value = 'sample';

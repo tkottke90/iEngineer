@@ -83,7 +83,9 @@ describe('UserDao', () => {
     });
 
     it(`should reject with the driver error when the connection drops ${TestTypes.EXTERNAL}`, async () => {
-      const failure = new SqlConnectionError('Connection terminated unexpectedly', { transient: true });
+      const failure = new SqlConnectionError('Connection terminated unexpectedly', {
+        transient: true,
+      });
       first.rejects(failure);
 
       const result = await dao.findBySub(EXISTING_USER.sub).catch((err) => err);
@@ -124,7 +126,11 @@ describe('UserDao', () => {
       await dao.findOrCreateBySub(CREATED_USER.sub, CREATED_USER.displayName);
 
       assert.calledOnceWithExactly(upsert, {
-        create: { sub: CREATED_USER.sub, displayName: CREATED_USER.displayName, publicId: '9cb82bfb60f4311a' },
+        create: {
+          sub: CREATED_USER.sub,
+          displayName: CREATED_USER.displayName,
+          publicId: '9cb82bfb60f4311a',
+        },
         update: {},
         conflictOn: { sub: CREATED_USER.sub },
       });
@@ -140,7 +146,9 @@ describe('UserDao', () => {
     });
 
     it(`should reject without writing when the lookup fails ${TestTypes.EXTERNAL}`, async () => {
-      const failure = new SqlConnectionError('connect ECONNREFUSED 127.0.0.1:5432', { transient: true });
+      const failure = new SqlConnectionError('connect ECONNREFUSED 127.0.0.1:5432', {
+        transient: true,
+      });
       first.rejects(failure);
 
       const result = await dao
@@ -152,7 +160,9 @@ describe('UserDao', () => {
     });
 
     it(`should reject when the upsert fails ${TestTypes.EXTERNAL}`, async () => {
-      const failure = new SqlQueryError('canceling statement due to statement timeout', { sqlState: '57014' });
+      const failure = new SqlQueryError('canceling statement due to statement timeout', {
+        sqlState: '57014',
+      });
       first.resolves(null);
       upsert.rejects(failure);
 
@@ -202,9 +212,15 @@ describe('UserDao iRacing account', () => {
   let dao: UserDao;
 
   /** The raw statements the transaction ran, in order. */
-  const statements = () => execute.getCalls().map((c) => c.args[0] as { sql: string; values: unknown[] });
+  const statements = () =>
+    execute.getCalls().map((c) => c.args[0] as { sql: string; values: unknown[] });
 
-  const user = (over: Partial<User> = {}): User => ({ ...EXISTING_USER, id: ME, iracing_id: null, ...over });
+  const user = (over: Partial<User> = {}): User => ({
+    ...EXISTING_USER,
+    id: ME,
+    iracing_id: null,
+    ...over,
+  });
 
   beforeEach(() => {
     locked = stub().resolves(user());
@@ -354,9 +370,13 @@ describe('UserDao iRacing account', () => {
     });
 
     it(`should pass any other failure on ${TestTypes.EXTERNAL}`, async () => {
-      const failure = new SqlConnectionError('connect ECONNREFUSED 127.0.0.1:5432', { transient: true });
+      const failure = new SqlConnectionError('connect ECONNREFUSED 127.0.0.1:5432', {
+        transient: true,
+      });
       transaction.rejects(failure);
-      expect(await dao.noteIracing(ME, '1000', 'Jane Doe').catch((err: unknown) => err)).to.equal(failure);
+      expect(await dao.noteIracing(ME, '1000', 'Jane Doe').catch((err: unknown) => err)).to.equal(
+        failure,
+      );
       assert.notCalled(update);
     });
   });
@@ -364,7 +384,12 @@ describe('UserDao iRacing account', () => {
   describe('#acceptIracing', () => {
     it(`should take the pending account from its owner, then link it ${TestTypes.EXTERNAL}`, async () => {
       locked.resolves(
-        user({ iracing_id: '1000', iracingPendingId: '2000', iracingPendingName: 'John Smith', iracingPendingReason: 'taken' }),
+        user({
+          iracing_id: '1000',
+          iracingPendingId: '2000',
+          iracingPendingName: 'John Smith',
+          iracingPendingReason: 'taken',
+        }),
       );
       owner.resolves(user({ id: 9, iracing_id: '2000' }));
       const result = await dao.acceptIracing(ME);
@@ -384,12 +409,16 @@ describe('UserDao iRacing account', () => {
     });
 
     it(`should move the bindings: drop the old owner's and the user's, then backfill the user ${TestTypes.EXTERNAL}`, async () => {
-      locked.resolves(user({ iracing_id: '1000', iracingPendingId: '2000', iracingPendingReason: 'taken' }));
+      locked.resolves(
+        user({ iracing_id: '1000', iracingPendingId: '2000', iracingPendingReason: 'taken' }),
+      );
       owner.resolves(user({ id: 9, iracing_id: '2000' }));
       await dao.acceptIracing(ME);
       const [old, mine, backfill] = statements();
       expect(old.values).to.deep.equal([9]);
-      expect(old.sql).to.match(/DELETE FROM user_sessions WHERE user_id = \? AND source = 'iracing_id'/);
+      expect(old.sql).to.match(
+        /DELETE FROM user_sessions WHERE user_id = \? AND source = 'iracing_id'/,
+      );
       expect(mine.values).to.deep.equal([ME]);
       expect(backfill.sql).to.match(/INSERT INTO user_sessions/);
       expect(backfill.values[0]).to.equal(ME);

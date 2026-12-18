@@ -26,7 +26,8 @@ export interface SessionCar {
 /** What the page can choose from; a malformed answer reads as an empty catalogue rather than breaking the page. */
 export async function fetchCatalogue(fetcher: Fetcher = apiFetch): Promise<ExploreCatalogue> {
   const body = await fetcher<Partial<ExploreCatalogue> | null>('/api/v1/explore/catalogue');
-  if (!body || !Array.isArray(body.sources) || !body.limits) throw new Error('The catalogue is malformed');
+  if (!body || !Array.isArray(body.sources) || !body.limits)
+    throw new Error('The catalogue is malformed');
   return { sources: body.sources, limits: body.limits };
 }
 
@@ -48,12 +49,22 @@ export async function listSessions(fetcher: Fetcher = apiFetch): Promise<Session
 }
 
 /** A session's cars (`/metrics/sessions/:key/targets`); a malformed answer reads as none. */
-export async function listSessionCars(sessionKey: string, fetcher: Fetcher = apiFetch): Promise<SessionCar[]> {
-  const body = await fetcher<{ cars?: unknown } | null>(`/api/v1/metrics/sessions/${encodeURIComponent(sessionKey)}/targets`);
+export async function listSessionCars(
+  sessionKey: string,
+  fetcher: Fetcher = apiFetch,
+): Promise<SessionCar[]> {
+  const body = await fetcher<{ cars?: unknown } | null>(
+    `/api/v1/metrics/sessions/${encodeURIComponent(sessionKey)}/targets`,
+  );
   if (!Array.isArray(body?.cars)) return [];
   const text = (v: unknown) => (typeof v === 'string' ? v : null);
   return body.cars.flatMap((c: unknown) => {
-    const row = c as { carIdx?: unknown; carNumber?: unknown; teamName?: unknown; carClassName?: unknown };
+    const row = c as {
+      carIdx?: unknown;
+      carNumber?: unknown;
+      teamName?: unknown;
+      carClassName?: unknown;
+    };
     if (!Number.isInteger(row?.carIdx)) return [];
     return [
       {

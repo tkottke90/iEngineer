@@ -19,7 +19,9 @@ describe('isPageRequest', () => {
   });
 
   it('leaves overlays alone: OBS loads them without a session', () => {
-    expect(isPageRequest(request('/o/c42420ccd3e822c6/wsu-driver-tag/xWM2m8EJunUxNd-pZ4MLuA/'))).toBe(false);
+    expect(
+      isPageRequest(request('/o/c42420ccd3e822c6/wsu-driver-tag/xWM2m8EJunUxNd-pZ4MLuA/')),
+    ).toBe(false);
     expect(isPageRequest(request('/o/_preview/0123456789abcdef/'))).toBe(false);
   });
 
@@ -36,7 +38,9 @@ describe('isPageRequest', () => {
 function answer(status: number, setCookies: string[] = []) {
   const headers = new Headers();
   for (const c of setCookies) headers.append('set-cookie', c);
-  return vi.fn<typeof fetch>().mockResolvedValue({ status, ok: status >= 200 && status < 300, headers } as Response);
+  return vi
+    .fn<typeof fetch>()
+    .mockResolvedValue({ status, ok: status >= 200 && status < 300, headers } as Response);
 }
 
 describe('checkSession', () => {
@@ -50,7 +54,11 @@ describe('checkSession', () => {
   });
 
   it('is signed in on a 200, passing on refreshed cookies', async () => {
-    const check = await checkSession('http://localhost:3000', 'x', answer(200, ['access=new; Path=/']));
+    const check = await checkSession(
+      'http://localhost:3000',
+      'x',
+      answer(200, ['access=new; Path=/']),
+    );
     expect(check).toEqual({ signedIn: true, setCookies: ['access=new; Path=/'] });
   });
 

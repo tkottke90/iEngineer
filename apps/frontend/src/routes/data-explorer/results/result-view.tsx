@@ -29,7 +29,8 @@ export function ResultView({
 
   let body;
   if (isEmpty(result)) body = <p class="text-sm text-text-muted">No data</p>;
-  else if (result.shape === 'value') body = <StatView result={result} source={ran.source} field={ran.field} />;
+  else if (result.shape === 'value')
+    body = <StatView result={result} source={ran.source} field={ran.field} />;
   else if (result.shape === 'rows') {
     body =
       view === 'bars' ? (
@@ -37,7 +38,16 @@ export function ResultView({
       ) : (
         <TableView result={result} source={ran.source} field={ran.field} />
       );
-  } else body = <LinesView result={result} field={ran.field} axis={ran.axis ?? 'lap'} flags={flags} pickLabels={pickLabels} />;
+  } else
+    body = (
+      <LinesView
+        result={result}
+        field={ran.field}
+        axis={ran.axis ?? 'lap'}
+        flags={flags}
+        pickLabels={pickLabels}
+      />
+    );
 
   return (
     <section aria-label="Result" class="flex flex-col gap-3">

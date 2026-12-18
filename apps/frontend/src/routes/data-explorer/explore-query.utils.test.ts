@@ -33,7 +33,13 @@ const q = (over: Partial<ExploreQuery>): ExploreQuery => ({ ...DEFAULT_QUERY, ..
 
 describe('encodeQuery / decodeQuery', () => {
   it('round-trips a full query', () => {
-    const query = q({ sessions: ['a', 'b'], groupBy: ['driver'], axis: 'lap', rolling: 3, topK: { k: 5, order: 'asc' } });
+    const query = q({
+      sessions: ['a', 'b'],
+      groupBy: ['driver'],
+      axis: 'lap',
+      rolling: 3,
+      topK: { k: 5, order: 'asc' },
+    });
     expect(decodeQuery(encodeQuery(query))).toEqual(query);
   });
 
@@ -85,7 +91,10 @@ describe('shapes and views', () => {
 
   it('is rows when comparing sessions, the session being a group', () => {
     expect(shapeOf(q({ sessions: ['a', 'b'] }))).toBe('rows');
-    expect(groupsOf(q({ sessions: ['a', 'b'], groupBy: ['driver'] }))).toEqual(['driver', 'session']);
+    expect(groupsOf(q({ sessions: ['a', 'b'], groupBy: ['driver'] }))).toEqual([
+      'driver',
+      'session',
+    ]);
   });
 
   it('is a series with an axis', () => {
@@ -113,7 +122,13 @@ describe('prune', () => {
 
   it('drops the filters, groups and axis the new source lacks', () => {
     const next = prune(
-      q({ source: 'telemetry_samples', field: 'speed', filter: { cars: [3], driverId: 'a' }, groupBy: ['car'], axis: 'stint' }),
+      q({
+        source: 'telemetry_samples',
+        field: 'speed',
+        filter: { cars: [3], driverId: 'a' },
+        groupBy: ['car'],
+        axis: 'stint',
+      }),
       CATALOGUE,
     );
     expect(next.filter).toEqual({ driverId: 'a' });
@@ -141,22 +156,29 @@ describe('prune', () => {
   });
 
   it('drops the stint filter under the last-stint window', () => {
-    expect(prune(q({ filter: { stint: 2 }, window: { kind: 'lastStint' } }), CATALOGUE).filter).toEqual({});
+    expect(
+      prune(q({ filter: { stint: 2 }, window: { kind: 'lastStint' } }), CATALOGUE).filter,
+    ).toEqual({});
   });
 
   it('keeps an explicit null filter, which the server reads as any', () => {
-    expect(prune(q({ filter: { validForPace: null } }), CATALOGUE).filter).toEqual({ validForPace: null });
+    expect(prune(q({ filter: { validForPace: null } }), CATALOGUE).filter).toEqual({
+      validForPace: null,
+    });
   });
 });
 
 describe('EXAMPLES', () => {
-  it.each(EXAMPLES.map((e) => [e.name, e] as const))('%s uses only what the catalogue offers', (_, example) => {
-    const query = exampleQuery(example, [], CATALOGUE);
-    const source = sourceOf(CATALOGUE, query.source)!;
-    const field = source.fields.find((f) => f.name === query.field)!;
-    expect(field.aggregations).toContain(query.aggregation);
-    expect(query).toEqual(prune(query, CATALOGUE));
-  });
+  it.each(EXAMPLES.map((e) => [e.name, e] as const))(
+    '%s uses only what the catalogue offers',
+    (_, example) => {
+      const query = exampleQuery(example, [], CATALOGUE);
+      const source = sourceOf(CATALOGUE, query.source)!;
+      const field = source.fields.find((f) => f.name === query.field)!;
+      expect(field.aggregations).toContain(query.aggregation);
+      expect(query).toEqual(prune(query, CATALOGUE));
+    },
+  );
 
   it('runs an example over the sessions already chosen', () => {
     expect(exampleQuery(EXAMPLES[0], ['a'], CATALOGUE).sessions).toEqual(['a']);
@@ -165,7 +187,9 @@ describe('EXAMPLES', () => {
 
 describe('labels', () => {
   it('names a session by track and day', () => {
-    expect(sessionName({ sessionKey: 'k', trackName: 'Spa', startedAt: '2026-12-17T20:00:00Z' })).toBe('Spa · 17 Dec');
+    expect(
+      sessionName({ sessionKey: 'k', trackName: 'Spa', startedAt: '2026-12-17T20:00:00Z' }),
+    ).toBe('Spa · 17 Dec');
   });
 
   it('adds the sub-session id to sessions sharing a track and day', () => {
@@ -175,25 +199,37 @@ describe('labels', () => {
       { sessionKey: '902:0', trackName: 'Spa', startedAt: day },
       { sessionKey: '903:0', trackName: 'Monza', startedAt: day },
     ]);
-    expect([...names.values()]).toEqual(['Spa · 17 Dec · 901', 'Spa · 17 Dec · 902', 'Monza · 17 Dec']);
+    expect([...names.values()]).toEqual([
+      'Spa · 17 Dec · 901',
+      'Spa · 17 Dec · 902',
+      'Monza · 17 Dec',
+    ]);
   });
 
   it('names the sessions chip', () => {
     expect(sessionsLabel(DEFAULT_QUERY, [])).toBe('newest session');
     expect(sessionsLabel(q({ sessions: ['a', 'b'] }), [])).toBe('2 sessions');
-    expect(sessionsLabel(q({ sessions: ['k'] }), [{ sessionKey: 'k', trackName: 'Spa', startedAt: '2026-12-17T20:00:00Z' }])).toBe(
-      'Spa · 17 Dec',
-    );
+    expect(
+      sessionsLabel(q({ sessions: ['k'] }), [
+        { sessionKey: 'k', trackName: 'Spa', startedAt: '2026-12-17T20:00:00Z' },
+      ]),
+    ).toBe('Spa · 17 Dec');
   });
 
   it('names a chip per filter and the window', () => {
-    expect(filterChips(q({ filter: { validForPace: true, validForFuel: false, cars: ['player', 3] }, window: { kind: 'lastN', n: 5 } })))
-      .toEqual([
-        { key: 'validForPace', label: 'valid for pace' },
-        { key: 'validForFuel', label: 'not valid for fuel' },
-        { key: 'cars', label: 'cars: you, car 3' },
-        { key: 'window', label: 'last 5' },
-      ]);
+    expect(
+      filterChips(
+        q({
+          filter: { validForPace: true, validForFuel: false, cars: ['player', 3] },
+          window: { kind: 'lastN', n: 5 },
+        }),
+      ),
+    ).toEqual([
+      { key: 'validForPace', label: 'valid for pace' },
+      { key: 'validForFuel', label: 'not valid for fuel' },
+      { key: 'cars', label: 'cars: you, car 3' },
+      { key: 'window', label: 'last 5' },
+    ]);
   });
 
   it('shows no chip for an explicit any', () => {
@@ -202,11 +238,12 @@ describe('labels', () => {
 
   it('names the aggregate chip with what applies', () => {
     expect(aggregateLabel(q({ aggregation: 'percentile', p: 0.9 }))).toBe('p90');
-    expect(aggregateLabel(q({ axis: 'lap', rolling: 3, groupBy: ['car'], topK: { k: 5, order: 'asc' } }))).toBe(
-      'avg · rolling 3 · lowest 5',
-    );
+    expect(
+      aggregateLabel(
+        q({ axis: 'lap', rolling: 3, groupBy: ['car'], topK: { k: 5, order: 'asc' } }),
+      ),
+    ).toBe('avg · rolling 3 · lowest 5');
   });
-
 });
 
 describe('saveRefusal', () => {
@@ -243,8 +280,13 @@ describe('live charts', () => {
 
   it('keeps relativeTo with a relative pick in one session, and drops it otherwise', () => {
     expect(prune(q({ filter: { cars: ['ahead'] }, relativeTo: 7 }), CATALOGUE).relativeTo).toBe(7);
-    expect(prune(q({ filter: { cars: [3] }, relativeTo: 7 }), CATALOGUE).relativeTo).toBeUndefined();
-    expect(prune(q({ sessions: ['a', 'b'], filter: { cars: ['ahead'] }, relativeTo: 7 }), CATALOGUE).relativeTo).toBeUndefined();
+    expect(
+      prune(q({ filter: { cars: [3] }, relativeTo: 7 }), CATALOGUE).relativeTo,
+    ).toBeUndefined();
+    expect(
+      prune(q({ sessions: ['a', 'b'], filter: { cars: ['ahead'] }, relativeTo: 7 }), CATALOGUE)
+        .relativeTo,
+    ).toBeUndefined();
   });
 
   it('drops markers without car lines and a reference without an axis', () => {
@@ -254,8 +296,12 @@ describe('live charts', () => {
   });
 
   it('keeps only the relative picks over several sessions', () => {
-    expect(prune(q({ sessions: ['a', 'b'], filter: { cars: ['player', 7] } }), CATALOGUE).filter.cars).toEqual(['player']);
-    expect(prune(q({ sessions: ['a', 'b'], filter: { cars: [7] } }), CATALOGUE).filter.cars).toBeUndefined();
+    expect(
+      prune(q({ sessions: ['a', 'b'], filter: { cars: ['player', 7] } }), CATALOGUE).filter.cars,
+    ).toEqual(['player']);
+    expect(
+      prune(q({ sessions: ['a', 'b'], filter: { cars: [7] } }), CATALOGUE).filter.cars,
+    ).toBeUndefined();
   });
 
   it('puts markers on car lines along the lap or the lap distance only', () => {
@@ -286,11 +332,15 @@ describe('live charts', () => {
   });
 
   it('labels the cars chip with car numbers', () => {
-    expect(filterChips(q({ filter: { cars: ['ahead', 3] } }), () => '23')).toEqual([{ key: 'cars', label: 'cars: ahead, #23' }]);
+    expect(filterChips(q({ filter: { cars: ['ahead', 3] } }), () => '23')).toEqual([
+      { key: 'cars', label: 'cars: ahead, #23' },
+    ]);
   });
 
   it('labels the layers chip', () => {
-    expect(layersLabel(q({ markers: ['pits'], reference: { aggregation: 'avg' } }))).toBe('pits · avg line');
+    expect(layersLabel(q({ markers: ['pits'], reference: { aggregation: 'avg' } }))).toBe(
+      'pits · avg line',
+    );
     expect(layersLabel(q({}))).toBe('none');
   });
 

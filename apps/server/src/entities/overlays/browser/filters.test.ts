@@ -37,7 +37,8 @@ describe('hms', () => {
 // The editor's Utility tab and autocomplete come from the shared catalogue: it must name what the renderer has.
 describe('the overlay utilities catalogue', () => {
   const env = new nunjucks.Environment();
-  const names = (group: string) => OVERLAY_UTILITIES.filter((u) => u.group === group).map((u) => u.name);
+  const names = (group: string) =>
+    OVERLAY_UTILITIES.filter((u) => u.group === group).map((u) => u.name);
 
   it(`should list exactly the app's filters as app filters ${TestTypes.UNIT}`, () => {
     expect([...names('app-filters')].sort()).to.deep.equal(Object.keys(FILTERS).sort());
@@ -45,20 +46,29 @@ describe('the overlay utilities catalogue', () => {
 
   for (const u of OVERLAY_UTILITIES.filter((e) => e.check)) {
     it(`should give ${u.check!.output} for the ${u.name} example ${TestTypes.UNIT}`, () => {
-      const fn = FILTERS[u.name as keyof typeof FILTERS] as (v: unknown, ...args: unknown[]) => string;
+      const fn = FILTERS[u.name as keyof typeof FILTERS] as (
+        v: unknown,
+        ...args: unknown[]
+      ) => string;
       expect(fn(u.check!.input, ...(u.check!.args ?? []))).to.equal(u.check!.output);
     });
   }
 
   it(`should list only filters Nunjucks has ${TestTypes.UNIT}`, () => {
-    expect(names('filters').filter((n) => !(n in (env as unknown as { filters: object }).filters))).to.deep.equal([]);
+    expect(
+      names('filters').filter((n) => !(n in (env as unknown as { filters: object }).filters)),
+    ).to.deep.equal([]);
   });
 
   it(`should list only tests Nunjucks has ${TestTypes.UNIT}`, () => {
-    expect(names('tests').filter((n) => !(n in (env as unknown as { tests: object }).tests))).to.deep.equal([]);
+    expect(
+      names('tests').filter((n) => !(n in (env as unknown as { tests: object }).tests)),
+    ).to.deep.equal([]);
   });
 
   it(`should list only functions Nunjucks has ${TestTypes.UNIT}`, () => {
-    expect(names('functions').filter((n) => !(n in (env as unknown as { globals: object }).globals))).to.deep.equal([]);
+    expect(
+      names('functions').filter((n) => !(n in (env as unknown as { globals: object }).globals)),
+    ).to.deep.equal([]);
   });
 });

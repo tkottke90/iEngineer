@@ -66,14 +66,20 @@ export class LiveViewers {
     const view = await this.deps.membership.liveViewOf(user.id);
     if (!view || !isAdmin(user, this.deps.config)) return view;
     if (pick?.sessionKey === view.sessionKey) return pick;
-    return { sessionKey: view.sessionKey, carIdx: view.carIdx ?? this.deps.playerCar(view.sessionKey) };
+    return {
+      sessionKey: view.sessionKey,
+      carIdx: view.carIdx ?? this.deps.playerCar(view.sessionKey),
+    };
   }
 
   /** The user's view for a REST read: null when not bound, and when Redis cannot answer (fails closed). */
   async viewFor(user: Viewer | undefined): Promise<View | null> {
     if (!user) return null;
     return this.scopeOf(user, null).catch((err: unknown) => {
-      this.deps.logger.warn('Checking live membership failed', { userId: user.id, error: String(err) });
+      this.deps.logger.warn('Checking live membership failed', {
+        userId: user.id,
+        error: String(err),
+      });
       return null;
     });
   }
@@ -143,7 +149,9 @@ export class LiveViewers {
   /** Recomputes the views of one user's sockets. */
   async reconcile(userId: number): Promise<void> {
     await Promise.all(
-      [...this.#entries].filter(([, e]) => e.user.id === userId).map(([ws, e]) => this.recompute(ws, e, false)),
+      [...this.#entries]
+        .filter(([, e]) => e.user.id === userId)
+        .map(([ws, e]) => this.recompute(ws, e, false)),
     );
   }
 
@@ -175,7 +183,8 @@ export class LiveViewers {
     const entry = this.#entries.get(ws);
     if (!entry) return;
     clearTimeout(entry.grace);
-    if (entry.scope) for (const feed of entry.feeds) this.deps.channels.unsubscribe(roomOf(feed, entry.scope), ws);
+    if (entry.scope)
+      for (const feed of entry.feeds) this.deps.channels.unsubscribe(roomOf(feed, entry.scope), ws);
     this.#entries.delete(ws);
   }
 

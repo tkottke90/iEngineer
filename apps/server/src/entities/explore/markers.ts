@@ -21,9 +21,14 @@ function placeByTime(alias: string, time: string, lap: string): string {
 }
 
 /** Each session to its own cars: `(a.session_key = $1 AND a.car_idx = ANY($2::int[])) OR ...`. */
-function carsClause(alias: string, cars: ReadonlyMap<string, readonly number[]>, { param }: Params): string {
+function carsClause(
+  alias: string,
+  cars: ReadonlyMap<string, readonly number[]>,
+  { param }: Params,
+): string {
   const each = [...cars].map(
-    ([key, list]) => `(${alias}.session_key = ${param(key)} AND ${alias}.car_idx = ANY(${param([...list])}::int[]))`,
+    ([key, list]) =>
+      `(${alias}.session_key = ${param(key)} AND ${alias}.car_idx = ANY(${param([...list])}::int[]))`,
   );
   return `(${each.join(' OR ')})`;
 }
@@ -34,9 +39,14 @@ interface Built {
 }
 
 /** The SELECT for one kind of marker, giving `session_key`, `car_idx`, `x` and the label's value `v`. */
-export function markerQuery(kind: ExploreMarkerKind, cars: ReadonlyMap<string, readonly number[]>, axis: MarkerAxis): Built {
+export function markerQuery(
+  kind: ExploreMarkerKind,
+  cars: ReadonlyMap<string, readonly number[]>,
+  axis: MarkerAxis,
+): Built {
   const params = newParams();
-  const x = (alias: string, time: string, lap: string) => (axis === 'lapDistance' ? placeByTime(alias, time, lap) : lap);
+  const x = (alias: string, time: string, lap: string) =>
+    axis === 'lapDistance' ? placeByTime(alias, time, lap) : lap;
   switch (kind) {
     case 'pits':
       return {

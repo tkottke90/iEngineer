@@ -20,13 +20,13 @@ The feed uses hono-preact realtime: a `route.liveLoader` subscribed to the `dash
 
 `DashboardDTO` is a complete snapshot, not a diff; the client replaces its state on every push. Its top-level fields:
 
-| Field | Contents |
-| --- | --- |
-| `connection` | Hub Redis readiness, iRacing connection (from `iracing:events:connection`), the Tauri clients' presence (`clients`, empty when none), and persistence health (`healthy`, `queued`, `dropped`, `lastError`) |
-| `session` | Session key, track, session type, car, driver, phase, laps or time remaining. `null` when there is no active session. |
-| `telemetry` | Current hero values plus `liveAgeMs` / `sessionAgeMs` and `stale` (live data older than 2 s, or none) |
-| `strategy` | The `StrategySnapshot` from the hub analysis: laps, lap stats, fuel analysis, pit recommendation with assumptions and missing inputs, service state and last stop. In `apps/server`, `fuel` says where its figures come from (below). |
-| `camera` | `available` with a `reason`, the session's camera groups, the car list (pace car and spectators excluded, ordered by position), `clients` (each racing client as a camera target: `available` with a `reason`, `inCar`, and `current`, the selection from that client's own live `Cam*` values), and the last command result |
+| Field        | Contents                                                                                                                                                                                                                                                                                                                     |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `connection` | Hub Redis readiness, iRacing connection (from `iracing:events:connection`), the Tauri clients' presence (`clients`, empty when none), and persistence health (`healthy`, `queued`, `dropped`, `lastError`)                                                                                                                   |
+| `session`    | Session key, track, session type, car, driver, phase, laps or time remaining. `null` when there is no active session.                                                                                                                                                                                                        |
+| `telemetry`  | Current hero values plus `liveAgeMs` / `sessionAgeMs` and `stale` (live data older than 2 s, or none)                                                                                                                                                                                                                        |
+| `strategy`   | The `StrategySnapshot` from the hub analysis: laps, lap stats, fuel analysis, pit recommendation with assumptions and missing inputs, service state and last stop. In `apps/server`, `fuel` says where its figures come from (below).                                                                                        |
+| `camera`     | `available` with a `reason`, the session's camera groups, the car list (pace car and spectators excluded, ordered by position), `clients` (each racing client as a camera target: `available` with a `reason`, `inCar`, and `current`, the selection from that client's own live `Cam*` values), and the last command result |
 
 ### Freshness and degraded states
 
@@ -67,11 +67,11 @@ Files in `apps/hub-server/public/` (`/assets/*`, `/favicon.svg`) are copied to `
 
 When the client's driver is out of the car (a team race) the client publishes no `FuelLevel` or pit menu, and `apps/server` estimates the fuel (design: `Docs/Specs/pit-plan-fuel-estimate.md`). `strategy.fuel` carries the provenance:
 
-| Field | Values |
-| --- | --- |
-| `source` | `live` (an in-car reading now), `estimated` (counted down from `anchor` at `perLapAverage`), `none` (neither: `pit.recommendation.missing` says what is needed) |
-| `perLapSource` | `measured` (green laps this session), `configured` (the car and track setting), `null` |
-| `anchor` | `{ kind: 'reading' \| 'stop' \| 'start', lap, litres }`: the first reading of a lap, a stop's assumed fill (full tank or the setting), or a full tank at lap 0; `null` when none |
+| Field          | Values                                                                                                                                                                           |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `source`       | `live` (an in-car reading now), `estimated` (counted down from `anchor` at `perLapAverage`), `none` (neither: `pit.recommendation.missing` says what is needed)                  |
+| `perLapSource` | `measured` (green laps this session), `configured` (the car and track setting), `null`                                                                                           |
+| `anchor`       | `{ kind: 'reading' \| 'stop' \| 'start', lap, litres }`: the first reading of a lap, a stop's assumed fill (full tank or the setting), or a full tank at lap 0; `null` when none |
 
 - With `source: estimated`, `level`, `lapsOfFuel`, `perLapAverage` and the recommendation are estimates; the recommendation's first assumption spells the estimate out. `pit.service` is all null without in-car data.
 - `hero:fuel_critical` is published only from a measured level.
@@ -79,20 +79,20 @@ When the client's driver is out of the car (a team race) the client publishes no
 
 Fuel settings, per car and track (signed-in users only):
 
-| Route | Behaviour |
-| --- | --- |
-| `GET /api/v1/fuel-settings/current` | `FuelSettingsDTO` `{ carName, trackName, fuelPerLap, stopFill }` for the current session's car (`player_car_name`) and track (`track_name`); values null when unset (`stopFill` null = a full tank). 409 with no session. |
+| Route                               | Behaviour                                                                                                                                                                                                                                                             |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/fuel-settings/current` | `FuelSettingsDTO` `{ carName, trackName, fuelPerLap, stopFill }` for the current session's car (`player_car_name`) and track (`track_name`); values null when unset (`stopFill` null = a full tank). 409 with no session.                                             |
 | `PUT /api/v1/fuel-settings/current` | Body `{ fuelPerLap: number \| null, stopFill: number \| null }`, litres. 400 when a value is not above 0 or is more than the tank; 409 with no session; 503 when PostgreSQL cannot take the write; 200 with the saved DTO. The strategy uses a saved setting at once. |
 
 ## Race state feed (`apps/server`)
 
 The field-wide `RaceState` (`packages/types/src/race-state.ts`: the session, every car, the player's car and the derived signals) on the same socket, for pages that need the whole field at the dashboard's rate (design: `Docs/Specs/race-control-driver-view.md`).
 
-| Event | Direction | Behaviour |
-| --- | --- | --- |
-| `race:subscribe` | client → server | A signed-in socket is subscribed to `race` and receives `race:subscribe:reply` with the current race state in `details`. An anonymous socket receives `{ type: 'system:error:unauthorized', message: 'Sign in to see the race' }` and is not subscribed. |
-| `race:unsubscribe` | client → server | Leaves the feed. No reply. |
-| `race:update` | server → client | `{ type: 'race:update', details: <RaceState> }`, to subscribers only. |
+| Event              | Direction       | Behaviour                                                                                                                                                                                                                                                |
+| ------------------ | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `race:subscribe`   | client → server | A signed-in socket is subscribed to `race` and receives `race:subscribe:reply` with the current race state in `details`. An anonymous socket receives `{ type: 'system:error:unauthorized', message: 'Sign in to see the race' }` and is not subscribed. |
+| `race:unsubscribe` | client → server | Leaves the feed. No reply.                                                                                                                                                                                                                               |
+| `race:update`      | server → client | `{ type: 'race:update', details: <RaceState> }`, to subscribers only.                                                                                                                                                                                    |
 
 - `hero` is the **viewer's car**. For a car with analysis (any car with a client in the session, Docs/Specs/per-car-analysis.md) it carries that car's data (fuel, inputs, temperatures, incidents, deltas), and `signals.pitWindowOpen` is that car's pit window. For another car it is that car's field entry with every car-data field null, and the pit window is closed. A view without a car (`field`) has no hero.
 
@@ -108,11 +108,11 @@ The field-wide `RaceState` (`packages/types/src/race-state.ts`: the session, eve
 
 Race events as they happen, on the same socket (design: `Docs/Specs/race-control-event-feed.md`).
 
-| Event | Direction | Behaviour |
-| --- | --- | --- |
-| `events:subscribe` | client → server | A signed-in socket is subscribed to `events` and receives `events:subscribe:reply` with `{ sessionId, events }`: the current session's last 100 events (the Redis ring), newest first; `{ sessionId: null, events: [] }` with no session. An anonymous socket receives `{ type: 'system:error:unauthorized', message: 'Sign in to see race events' }` and is not subscribed. |
-| `events:unsubscribe` | client → server | Leaves the feed. No reply. |
-| `events:new` | server → client | `{ type: 'events:new', details: <RaceEvent> }` for each event as it is published, to subscribers only. |
+| Event                | Direction       | Behaviour                                                                                                                                                                                                                                                                                                                                                                    |
+| -------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `events:subscribe`   | client → server | A signed-in socket is subscribed to `events` and receives `events:subscribe:reply` with `{ sessionId, events }`: the current session's last 100 events (the Redis ring), newest first; `{ sessionId: null, events: [] }` with no session. An anonymous socket receives `{ type: 'system:error:unauthorized', message: 'Sign in to see race events' }` and is not subscribed. |
+| `events:unsubscribe` | client → server | Leaves the feed. No reply.                                                                                                                                                                                                                                                                                                                                                   |
+| `events:new`         | server → client | `{ type: 'events:new', details: <RaceEvent> }` for each event as it is published, to subscribers only.                                                                                                                                                                                                                                                                       |
 
 - No coalescing and no heartbeat: events are small and occasional, and a quiet feed is normal.
 - `hero:*` events are about one analysed car, named by `RaceEvent.carIdx`: only that car's view receives them, in pushes, the reply and `/events/recent`. An event without `carIdx` (from before per-car analysis) was about the player car.
@@ -127,16 +127,17 @@ Design: `Docs/Specs/live-views.md`; who is bound to a session: `Docs/Specs/sessi
 
 **A view** is one live session and one car. Several sessions can be live at once (`Docs/Specs/concurrent-sessions.md`); a user's session is the **oldest live session they are bound to**. Each signed-in socket on a live feed (`dashboard`, `race`, `events`, `explore`) has one view, worked out by the server:
 
-| Viewer | View |
-| --- | --- |
+| Viewer                                                                       | View                                                                                 |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | Admin (a member of the OIDC group `auth.adminGroup`) bound to a live session | that session: the car picked with `live:select`, else their car, else the player car |
-| Member bound with a known car | their car |
-| Member whose car is unknown | the session with no car (`field`): field data only |
-| Anyone else (an unbound admin too), or no live session | none: **parked** |
+| Member bound with a known car                                                | their car                                                                            |
+| Member whose car is unknown                                                  | the session with no car (`field`): field data only                                   |
+| Anyone else (an unbound admin too), or no live session                       | none: **parked**                                                                     |
 
 Admins see only their own session, like members: being an admin adds the car picker, not other users' sessions.
 
 The browser never names a session or a car, except an admin's pick within their session. The server moves the socket when its view changes:
+
 - a binding is added or removed;
 - a session opens or closes (the user may move to another live session they are bound to);
 - the session changes, with a 5 s grace in which a socket waits for its next session before it is parked;
@@ -144,18 +145,19 @@ The browser never names a session or a car, except an admin's pick within their 
 
 **Messages:**
 
-| Event | Direction | Behaviour |
-| --- | --- | --- |
-| `live:scope` | server → client | `{ scope: { sessionKey, carIdx, isAdmin } \| null }` (`LiveScope`). Sent when a socket subscribes to its first live feed, then on every change. `null` means parked. |
-| `<feed>:reset` | server → client | After a `live:scope` change, for each feed the socket is on: the new view's snapshot, shaped like that feed's subscribe reply. |
-| `system:error:not_bound` | server → client | For each feed, when the socket is parked (on subscribe, and when it loses its view): `{ message: 'No live session for you', details: { channel } }`. **The socket stays subscribed.** |
-| `live:select` | client → server | `{ carIdx }`. Admins only: moves the socket to that car of its session. A member gets `system:error:forbidden`; a car not in the session's field, or a parked socket or one on no live feed, gets `system:error:invalid-message`. The pick is dropped when the session changes. |
+| Event                    | Direction       | Behaviour                                                                                                                                                                                                                                                                       |
+| ------------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `live:scope`             | server → client | `{ scope: { sessionKey, carIdx, isAdmin } \| null }` (`LiveScope`). Sent when a socket subscribes to its first live feed, then on every change. `null` means parked.                                                                                                            |
+| `<feed>:reset`           | server → client | After a `live:scope` change, for each feed the socket is on: the new view's snapshot, shaped like that feed's subscribe reply.                                                                                                                                                  |
+| `system:error:not_bound` | server → client | For each feed, when the socket is parked (on subscribe, and when it loses its view): `{ message: 'No live session for you', details: { channel } }`. **The socket stays subscribed.**                                                                                           |
+| `live:select`            | client → server | `{ carIdx }`. Admins only: moves the socket to that car of its session. A member gets `system:error:forbidden`; a car not in the session's field, or a parked socket or one on no live feed, gets `system:error:invalid-message`. The pick is dropped when the session changes. |
 
 **Rooms.** Each view publishes to its own rooms: `dashboard:<sessionKey>:<carIdx|field>`, `race:…` and `events:…` per view, and `explore:<sessionKey>` per session (the Data Explorer's `explore:changed`, `explore-api.md`, Live results). A feed builds its payload once per view with a subscriber.
 
 **REST reads** answer the caller's view, or 404 `{ "message": "No live session" }` without one.
 
 **The web app's response:**
+
 - A parked feed stays on its channel and shows "No live session for you"; the header's tag reads "No session". It does not poll: the server's `:reset` brings it back.
 - The socket keeps `live:scope` as a signal. When the page shows a car other than the player's, the live tag names it (`Car #11`).
 - An admin gets a car picker in race control; the socket sends the pick again after a reconnect.

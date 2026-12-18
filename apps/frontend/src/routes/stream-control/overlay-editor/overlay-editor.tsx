@@ -8,7 +8,13 @@ import { attempt } from '@/models/overlay-list.model';
 import { duplicateOverlay, type DataSource } from '@/services/overlays.service';
 import { ENTRY } from '../overlays.utils';
 import { StreamControlLayout } from '../stream-control';
-import { EditorPanel, readSource, readView, type PanelView, type PendingInsert } from './editor-panel';
+import {
+  EditorPanel,
+  readSource,
+  readView,
+  type PanelView,
+  type PendingInsert,
+} from './editor-panel';
 import { FieldsPanel } from './fields-panel';
 import { MetricsPanel } from './metrics-panel';
 import { ObsUrl } from './obs-url';
@@ -44,7 +50,9 @@ export function OverlayEditorPage() {
   const sharing = useSignal(false);
   const copying = useSignal(false);
   const referencesShown = useComputed(
-    () => editor.status.value === 'ready' && (sideTab.value === 'fields' || sideTab.value === 'metrics'),
+    () =>
+      editor.status.value === 'ready' &&
+      (sideTab.value === 'fields' || sideTab.value === 'metrics'),
   );
   const overlayData = useOverlayData(source, referencesShown, undefined, path);
 
@@ -76,13 +84,21 @@ export function OverlayEditorPage() {
   );
 
   return (
-    <StreamControlLayout page="overlays" fill title={title} actions={
+    <StreamControlLayout
+      page="overlays"
+      fill
+      title={title}
+      actions={
         status === 'ready' ? (
           <>
             {meta && <ObsUrl path={meta.path} />}
             {!readOnly && (
               <>
-                <button type="button" class="ht-navkey cursor-pointer" onClick={() => (sharing.value = true)}>
+                <button
+                  type="button"
+                  class="ht-navkey cursor-pointer"
+                  onClick={() => (sharing.value = true)}
+                >
                   Share
                 </button>
                 <SaveBar editor={editor} save={save} />
@@ -90,7 +106,8 @@ export function OverlayEditorPage() {
             )}
           </>
         ) : null
-      }>
+      }
+    >
       {status === 'loading' && <p class="m-0 text-sm text-text-muted">Loading {name}…</p>}
       {status === 'missing' && (
         <section class="ht-plate flex flex-col gap-2">
@@ -111,7 +128,9 @@ export function OverlayEditorPage() {
       {status === 'ready' && (
         <div class="flex flex-col gap-4 lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-6">
           <div class="flex flex-col gap-4 lg:min-h-0">
-            {readOnly && <SharedNote owner={meta?.owner ?? null} onCopy={() => (copying.value = true)} />}
+            {readOnly && (
+              <SharedNote owner={meta?.owner ?? null} onCopy={() => (copying.value = true)} />
+            )}
             <div class="ht-plate flex min-h-0 flex-col lg:flex-1">
               <SideTabs
                 tab={sideTab}
@@ -127,9 +146,18 @@ export function OverlayEditorPage() {
                       <StyleAssets editor={editor} onInsert={insert} />
                     </FilesPanel>
                   ),
-                  fields: <FieldsPanel data={overlayData.data} state={overlayData.state} onInsert={insert} path={path} />,
+                  fields: (
+                    <FieldsPanel
+                      data={overlayData.data}
+                      state={overlayData.state}
+                      onInsert={insert}
+                      path={path}
+                    />
+                  ),
                   metrics: <MetricsPanel data={overlayData.data} onInsert={insert} />,
-                  utility: <UtilityPanel onInsert={(entry) => queueInsert({ kind: 'template', entry })} />,
+                  utility: (
+                    <UtilityPanel onInsert={(entry) => queueInsert({ kind: 'template', entry })} />
+                  ),
                 }}
               />
             </div>

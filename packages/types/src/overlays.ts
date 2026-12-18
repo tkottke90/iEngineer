@@ -156,7 +156,14 @@ export interface StyleEditorData {
  * Aliases say who a metric is about in an overlay (`metrics.<slug>.<alias>`; Docs/Specs/overlay-metrics.md). They are
  * resolved by the server from live standings and each car's occupancy.
  */
-export const CAR_ALIASES = ['player', 'camera', 'ahead', 'behind', 'leader', 'classLeader'] as const;
+export const CAR_ALIASES = [
+  'player',
+  'camera',
+  'ahead',
+  'behind',
+  'leader',
+  'classLeader',
+] as const;
 export const DRIVER_ALIASES = ['current', 'cameraDriver'] as const;
 /** The whole session, no car or driver (Docs/Specs/metric-builder.md §5): the session's best lap, say. */
 export const SESSION_ALIAS = 'session';

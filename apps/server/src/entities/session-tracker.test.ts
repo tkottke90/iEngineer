@@ -192,7 +192,14 @@ describe('SessionTracker', () => {
 
 describe('sessionBaseOf', () => {
   const event = (over: Record<string, unknown> = {}) =>
-    ({ active: true, ts: 5, client_id: 'rig-1', sub_session_id: 0, session_id: 0, ...over }) as never;
+    ({
+      active: true,
+      ts: 5,
+      client_id: 'rig-1',
+      sub_session_id: 0,
+      session_id: 0,
+      ...over,
+    }) as never;
 
   it(`should be the sub-session id for an official session ${TestTypes.UNIT}`, () => {
     expect(sessionBaseOf(event({ sub_session_id: 601 }), 'rig-1')).to.equal('601');
@@ -219,10 +226,11 @@ describe('SessionTracker with a fixed base', () => {
   it(`should key the session by the context's base, whatever the event says ${TestTypes.UNIT}`, () => {
     const tracker = new SessionTracker('local-rig-1-5');
 
-    expect(tracker.onSessionEvent({ active: true, ts: 99, client_id: 'rig-1' } as never)).to.deep.equal({
+    expect(
+      tracker.onSessionEvent({ active: true, ts: 99, client_id: 'rig-1' } as never),
+    ).to.deep.equal({
       ended: null,
       started: 'local-rig-1-5:0',
     });
   });
 });
-

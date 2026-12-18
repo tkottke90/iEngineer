@@ -60,7 +60,7 @@ All Technical Context unknowns are resolved below. Each item: **Decision / Ratio
 ## R10. Tier 3 queue ordering + concurrent PTT
 
 - **Decision**: Extend `PriorityMessageQueue` to three tiers: dispatch order T1 (head) > T2 > T3; within T3, on-demand driver-query ahead of proactive commentary. No clip is ever interrupted (M4 rule preserved). Concurrent PTT: single in-flight query; additional presses queue FIFO up to a configurable `queueDepthCap`, excess dropped with a `queue-cap-drop` log.
-- **Rationale**: FR-015 (Tier 3 behind pending Tier 1, no interrupt) + clarify Q4 (FIFO queue, single in-flight, bounded). A Tier 3 message is a *sequence* of per-sentence clips enqueued as they synthesize; a Tier 1 alert arriving mid-stream preempts the not-yet-played Tier 3 clips at dispatch (queue reorders pending only).
+- **Rationale**: FR-015 (Tier 3 behind pending Tier 1, no interrupt) + clarify Q4 (FIFO queue, single in-flight, bounded). A Tier 3 message is a _sequence_ of per-sentence clips enqueued as they synthesize; a Tier 1 alert arriving mid-stream preempts the not-yet-played Tier 3 clips at dispatch (queue reorders pending only).
 - **Alternatives**: Supersede newest (rejected in Q4); unbounded queue (rejected — rapid presses stack); Tauri-side reordering (M4 already dispatches FIFO post-queue — ordering is enforced hub-side).
 
 ## R11. Graceful degradation + PTT-during-outage

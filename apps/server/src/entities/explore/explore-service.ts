@@ -19,7 +19,12 @@ import { buildExploreQuery, type ExploreScope } from '../../utils/explore-query.
 import { catalogue } from '../../utils/explore-whitelist.utils.js';
 import type { CarRestriction } from '../../utils/metrics-query.utils.js';
 import { toMetricError } from '../metrics/errors.js';
-import { listSessions, listSessionTargets, type SessionSummary, type SessionTargets } from '../metrics/queries.js';
+import {
+  listSessions,
+  listSessionTargets,
+  type SessionSummary,
+  type SessionTargets,
+} from '../metrics/queries.js';
 import type { SessionViewer } from '../session-access.js';
 import { rolledUpSessions, sessionLabelRows, type SessionLabelRow } from './queries.js';
 import { shapeResult, type ExploreLabels } from './results.js';
@@ -112,7 +117,12 @@ export class ExploreService {
    * session says so, with the versions of the kinds it read; until one of them moves, viewers who ask the same share
    * it, and only a run that is not shared counts against the caller's limit.
    */
-  run(userId: number, query: ExploreQuery, access: ExploreAccess, picks?: ExplorePicks): Promise<ExploreResult> {
+  run(
+    userId: number,
+    query: ExploreQuery,
+    access: ExploreAccess,
+    picks?: ExplorePicks,
+  ): Promise<ExploreResult> {
     const kinds = kindsOf(query);
     const versions: Record<string, ExploreVersions> = {};
     for (const key of access.keys()) {
@@ -122,7 +132,9 @@ export class ExploreService {
     }
     const key = stableKey({ query, access, picks, versions });
     return this.cache.get(key, () =>
-      this.limiter.run(userId, () => this.guard(() => this.execute(query, access, picks, versions))),
+      this.limiter.run(userId, () =>
+        this.guard(() => this.execute(query, access, picks, versions)),
+      ),
     );
   }
 
@@ -144,7 +156,11 @@ export class ExploreService {
     const spec = SOURCES[query.source];
     const rolledUp = spec.rollup ? await rolledUpSessions(pool, sessions) : new Set<string>();
     const picked = picks ? new Map([...picks].map(([k, p]) => [k, p.cars])) : undefined;
-    const built = buildExploreQuery(query, { sessions, cars: access, rolledUp, picks: picked }, this.limits);
+    const built = buildExploreQuery(
+      query,
+      { sessions, cars: access, rolledUp, picks: picked },
+      this.limits,
+    );
     const { rows } = await pool.query(built.text, built.values);
 
     const dims = built.dimensions;
@@ -153,7 +169,9 @@ export class ExploreService {
       needTargets
         ? Promise.all(sessions.map(async (k) => [k, await listSessionTargets(pool, k)] as const))
         : Promise.resolve([] as (readonly [string, SessionTargets])[]),
-      dims.includes('session') ? sessionLabelRows(pool, sessions) : Promise.resolve([] as SessionLabelRow[]),
+      dims.includes('session')
+        ? sessionLabelRows(pool, sessions)
+        : Promise.resolve([] as SessionLabelRow[]),
     ]);
 
     const labels = { targets: new Map(targets), sessions: sessionRows };
@@ -162,7 +180,12 @@ export class ExploreService {
       const scope = { sessions, cars: access, rolledUp, picks: picked };
       if (query.reference) await this.addReference(pool, shaped.series, query, scope, labels);
       if (query.markers && (query.axis === 'lap' || query.axis === 'lapDistance')) {
-        shaped.markers = await readMarkers(pool, query.markers, carsOfLines(shaped.series, sessions, built.dimensions, picks), query.axis);
+        shaped.markers = await readMarkers(
+          pool,
+          query.markers,
+          carsOfLines(shaped.series, sessions, built.dimensions, picks),
+          query.axis,
+        );
       }
     }
 
@@ -190,7 +213,15 @@ export class ExploreService {
     scope: ExploreScope,
     labels: ExploreLabels,
   ): Promise<void> {
-    const { axis: _a, rolling: _r, cumulative: _c, topK: _t, markers: _m, reference, ...rest } = query;
+    const {
+      axis: _a,
+      rolling: _r,
+      cumulative: _c,
+      topK: _t,
+      markers: _m,
+      reference,
+      ...rest
+    } = query;
     const ref: ExploreQuery = { ...rest, aggregation: reference!.aggregation };
     if (reference!.p !== undefined) ref.p = reference!.p;
     else delete ref.p;
@@ -211,7 +242,10 @@ export class ExploreService {
     } catch (err) {
       // 57014 is a cancelled statement: a pool's statement timeout.
       if ((err as { code?: string }).code === '57014') {
-        throw new MetricError('timeout', 'The query took too long: narrow it to fewer sessions, groups or a shorter window');
+        throw new MetricError(
+          'timeout',
+          'The query took too long: narrow it to fewer sessions, groups or a shorter window',
+        );
       }
       throw toMetricError(err);
     }
@@ -227,7 +261,10 @@ export function carsOfLines(
   dimensions: readonly ExploreDimension[],
   picks?: ExplorePicks,
 ): Map<string, number[]> {
-  if (picks) return new Map([...picks].filter(([, p]) => p.cars.length > 0).map(([k, p]) => [k, [...p.cars]]));
+  if (picks)
+    return new Map(
+      [...picks].filter(([, p]) => p.cars.length > 0).map(([k, p]) => [k, [...p.cars]]),
+    );
   const sessionAt = dimensions.indexOf('session');
   const cars = new Map<string, number[]>();
   for (const line of series) {

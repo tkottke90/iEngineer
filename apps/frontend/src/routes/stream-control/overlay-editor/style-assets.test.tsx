@@ -7,11 +7,33 @@ import { StyleAssets } from './style-assets';
 import { MY_STYLE, OWNED, mine } from '@/testing/ownership';
 
 function file(path: string, content: string | null = `/* ${path} */`): EditorFile {
-  return { path, contentType: content === null ? 'image/png' : 'text/plain', size: 2048, etag: `e-${path}`, text: content !== null, content, updatedAt: 1 };
+  return {
+    path,
+    contentType: content === null ? 'image/png' : 'text/plain',
+    size: 2048,
+    etag: `e-${path}`,
+    text: content !== null,
+    content,
+    updatedAt: 1,
+  };
 }
 
 function meta(over: Partial<OverlayMeta> = {}): OverlayMeta {
-  return { id: 1, slug: 'board', name: 'Board', width: null, height: null, pollMs: 1000, live: true, stylePath: mine('team'), createdAt: 1, updatedAt: 1, ...OWNED, path: mine('board'), ...over };
+  return {
+    id: 1,
+    slug: 'board',
+    name: 'Board',
+    width: null,
+    height: null,
+    pollMs: 1000,
+    live: true,
+    stylePath: mine('team'),
+    createdAt: 1,
+    updatedAt: 1,
+    ...OWNED,
+    path: mine('board'),
+    ...over,
+  };
 }
 
 const DATA: EditorData = {
@@ -24,7 +46,11 @@ const DATA: EditorData = {
 };
 
 function style(slug: string, paths: string[]): StyleEditorData {
-  return { meta: { id: 1, slug, path: mine(slug), name: slug, createdAt: 1, updatedAt: 1, ...OWNED }, files: paths.map((p) => file(p)), overlays: [] };
+  return {
+    meta: { id: 1, slug, path: mine(slug), name: slug, createdAt: 1, updatedAt: 1, ...OWNED },
+    files: paths.map((p) => file(p)),
+    overlays: [],
+  };
 }
 
 async function loadedEditor(over: Partial<OverlayMeta> = {}) {
@@ -50,7 +76,11 @@ describe('StyleAssets', () => {
     host = document.createElement('div');
     document.body.append(host);
     onInsert = vi.fn<(text: string) => void>();
-    read = vi.fn().mockResolvedValue(style('team', ['style.css', 'logo.svg', 'fonts/orbitron.woff2', 'bg.png']));
+    read = vi
+      .fn()
+      .mockResolvedValue(
+        style('team', ['style.css', 'logo.svg', 'fonts/orbitron.woff2', 'bg.png']),
+      );
   });
 
   afterEach(() => {
@@ -63,7 +93,9 @@ describe('StyleAssets', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
   const mount = async (editor: OverlayEditor) => {
-    await act(async () => render(<StyleAssets editor={editor} onInsert={onInsert} read={read as never} />, host));
+    await act(async () =>
+      render(<StyleAssets editor={editor} onInsert={onInsert} read={read as never} />, host),
+    );
     await settle();
   };
   const rows = () => [...host.querySelectorAll('li button')] as HTMLButtonElement[];
@@ -103,8 +135,12 @@ describe('StyleAssets', () => {
   it('says why the files could not be read, and retries', async () => {
     read.mockRejectedValueOnce(new TypeError('offline'));
     await mount(await loadedEditor());
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Couldn't read Team colours");
-    await act(async () => (host.querySelector('[role="alert"] button') as HTMLButtonElement).click());
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      "Couldn't read Team colours",
+    );
+    await act(async () =>
+      (host.querySelector('[role="alert"] button') as HTMLButtonElement).click(),
+    );
     await settle();
     expect(names()).toEqual(['bg.png', 'fonts/orbitron.woff2', 'logo.svg']);
   });
@@ -123,7 +159,9 @@ describe('StyleAssets', () => {
   it('drops an answer for a style no longer chosen', async () => {
     let answerTeam: (data: StyleEditorData) => void = () => {};
     read.mockImplementation((path: string) =>
-      path === mine('team') ? new Promise((resolve) => (answerTeam = resolve)) : Promise.resolve(style('plain', ['mark.svg'])),
+      path === mine('team')
+        ? new Promise((resolve) => (answerTeam = resolve))
+        : Promise.resolve(style('plain', ['mark.svg'])),
     );
     const editor = await loadedEditor();
     await mount(editor);
@@ -146,7 +184,11 @@ describe('StyleAssets', () => {
     const editor = await loadedEditor();
     editor.open('style.css');
     await mount(editor);
-    await act(async () => rows().find((b) => b.textContent?.startsWith('logo.svg'))!.click());
+    await act(async () =>
+      rows()
+        .find((b) => b.textContent?.startsWith('logo.svg'))!
+        .click(),
+    );
     expect(onInsert).toHaveBeenCalledWith('url("_style/logo.svg")');
   });
 
@@ -154,14 +196,20 @@ describe('StyleAssets', () => {
     const editor = await loadedEditor();
     await mount(editor);
     await act(async () => editor.open('style.css'));
-    expect(rows().find((b) => b.textContent?.startsWith('logo.svg'))!.title).toBe('url("_style/logo.svg")');
+    expect(rows().find((b) => b.textContent?.startsWith('logo.svg'))!.title).toBe(
+      'url("_style/logo.svg")',
+    );
   });
 
   it('inserts for index.njk when an image is open, since the page opens it first', async () => {
     const editor = await loadedEditor();
     editor.open('logo.png');
     await mount(editor);
-    await act(async () => rows().find((b) => b.textContent?.startsWith('fonts/orbitron.woff2'))!.click());
+    await act(async () =>
+      rows()
+        .find((b) => b.textContent?.startsWith('fonts/orbitron.woff2'))!
+        .click(),
+    );
     expect(onInsert.mock.calls[0][0]).toMatch(/^<style>@font-face \{ font-family: "orbitron";/);
   });
 });

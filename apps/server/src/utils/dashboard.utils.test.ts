@@ -58,7 +58,14 @@ function inputs(o: Partial<DashboardInputs> = {}): DashboardInputs {
         drivers: [driver(0, 'Pace', '0', true), driver(1, 'Jane', '007'), driver(2, 'Rival', '12')],
         camera_groups: [{ group_num: 9, group_name: 'TV1' }],
       },
-      live: liveFrame({ ts: 9_900, speed: 50, camCarIdx: 2, camGroupNumber: 9, camCameraNumber: 1, lap: 4 }),
+      live: liveFrame({
+        ts: 9_900,
+        speed: 50,
+        camCarIdx: 2,
+        camGroupNumber: 9,
+        camCameraNumber: 1,
+        lap: 4,
+      }),
       liveReceivedAt: 9_900,
       session: sessionFrame({ ts: 9_800, fuelLevel: 20, sessionLapsRemain: 10 }),
       sessionReceivedAt: 9_800,
@@ -115,7 +122,13 @@ describe('buildDashboard', () => {
   it(`should report telemetry with its ages ${TestTypes.UNIT}`, () => {
     const d = buildDashboard(inputs());
 
-    expect(d.telemetry).to.include({ liveAgeMs: 100, sessionAgeMs: 200, stale: false, fuelLevel: 20, lap: 4 });
+    expect(d.telemetry).to.include({
+      liveAgeMs: 100,
+      sessionAgeMs: 200,
+      stale: false,
+      fuelLevel: 20,
+      lap: 4,
+    });
     expect(d.telemetry.speedKph).to.be.closeTo(180, 0.01);
   });
 
@@ -130,7 +143,10 @@ describe('buildDashboard', () => {
   });
 
   it(`should list the cars by position without the pace car ${TestTypes.UNIT}`, () => {
-    expect(buildDashboard(inputs()).camera.cars.map((c) => c.carNumber)).to.deep.equal(['12', '007']);
+    expect(buildDashboard(inputs()).camera.cars.map((c) => c.carNumber)).to.deep.equal([
+      '12',
+      '007',
+    ]);
   });
 
   it(`should mark the player's car ${TestTypes.UNIT}`, () => {
@@ -189,7 +205,9 @@ describe('buildDashboard', () => {
     it(`should say iRacing is not running on the racing PC ${TestTypes.UNIT}`, () => {
       const presences = [{ ...PRESENCE, iracingConnected: false }];
 
-      expect(buildDashboard(inputs({ presences })).camera.reason).to.equal('iRacing is not running on the racing PC');
+      expect(buildDashboard(inputs({ presences })).camera.reason).to.equal(
+        'iRacing is not running on the racing PC',
+      );
     });
 
     it(`should say no client can take commands when several are connected and none can ${TestTypes.UNIT}`, () => {
@@ -205,9 +223,14 @@ describe('buildDashboard', () => {
 
     it(`should say the session reports no camera groups ${TestTypes.UNIT}`, () => {
       const base = inputs();
-      const telemetry = { ...base.telemetry, sessionInfo: { ...base.telemetry.sessionInfo!, camera_groups: [] } };
+      const telemetry = {
+        ...base.telemetry,
+        sessionInfo: { ...base.telemetry.sessionInfo!, camera_groups: [] },
+      };
 
-      expect(buildDashboard({ ...base, telemetry }).camera.reason).to.equal('Session reports no camera groups');
+      expect(buildDashboard({ ...base, telemetry }).camera.reason).to.equal(
+        'Session reports no camera groups',
+      );
     });
   });
 

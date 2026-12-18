@@ -1,6 +1,11 @@
 import { ChevronDown, LogOut, Settings } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
-import { iracingActions, LOGOUT_URL, refreshCurrentUser, useCurrentUser } from '@/services/user.service';
+import {
+  iracingActions,
+  LOGOUT_URL,
+  refreshCurrentUser,
+  useCurrentUser,
+} from '@/services/user.service';
 import { IracingAccount } from './iracing-account';
 
 const MENU_ID = 'user-menu';
@@ -44,7 +49,11 @@ export function UserMenu() {
             />
           )}
         </span>
-        {user && <span class="hidden max-w-40 truncate text-sm font-semibold md:inline">{user.shortName}</span>}
+        {user && (
+          <span class="hidden max-w-40 truncate text-sm font-semibold md:inline">
+            {user.shortName}
+          </span>
+        )}
         <ChevronDown aria-hidden="true" class="size-4 text-text-muted" />
       </button>
 

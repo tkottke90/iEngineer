@@ -25,13 +25,17 @@ export const PreferencesPatchSchema = z
 
 export type PreferencesPatch = z.infer<typeof PreferencesPatchSchema>;
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /**
  * The stored preferences with a patch applied: nested objects merge, `null` deletes the key (so the default applies)
  * and an emptied group is dropped. Only what the user changed is ever stored.
  */
-export function mergePreferences(stored: unknown, patch: Record<string, unknown>): Record<string, unknown> {
+export function mergePreferences(
+  stored: unknown,
+  patch: Record<string, unknown>,
+): Record<string, unknown> {
   const next: Record<string, unknown> = isRecord(stored) ? { ...stored } : {};
   for (const [key, value] of Object.entries(patch)) {
     if (value === undefined) continue;

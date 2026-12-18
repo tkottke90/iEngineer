@@ -16,18 +16,31 @@ export const FuelSettingsBodySchema = z.object({ fuelPerLap: Litres, stopFill: L
  * The caller's live session (Docs/Specs/concurrent-sessions.md §3): its car, track and tank, from its latest session
  * info and strategy.
  */
-async function current(req: Request): Promise<{ carName: string; trackName: string; tank: number | null }> {
-  const view = await req.app.sessionMembership.liveViewOf((req.user as Viewer).id).catch(() => null);
+async function current(
+  req: Request,
+): Promise<{ carName: string; trackName: string; tank: number | null }> {
+  const view = await req.app.sessionMembership
+    .liveViewOf((req.user as Viewer).id)
+    .catch(() => null);
   const context = view ? req.app.sessions.get(view.sessionKey) : null;
   // The caller's car when it has analysis (its own car name and tank), else the session's player car.
   const analysis = context?.pipeline.analysisOf(view?.carIdx ?? null) ?? null;
-  const info = (analysis && context?.carTelemetry(view?.carIdx ?? null)?.sessionInfo) || context?.telemetry.sessionInfo;
+  const info =
+    (analysis && context?.carTelemetry(view?.carIdx ?? null)?.sessionInfo) ||
+    context?.telemetry.sessionInfo;
   const carName = info?.player_car_name;
   const trackName = info?.track_name;
   if (!context || !carName || !trackName) {
-    throw new FuelSettingsError('no_session', 'No session: fuel settings are kept per car and track');
+    throw new FuelSettingsError(
+      'no_session',
+      'No session: fuel settings are kept per car and track',
+    );
   }
-  return { carName, trackName, tank: (analysis ?? context.playerAnalysis())?.strategy.snapshot().fuel.tankCapacity ?? null };
+  return {
+    carName,
+    trackName,
+    tank: (analysis ?? context.playerAnalysis())?.strategy.snapshot().fuel.tankCapacity ?? null,
+  };
 }
 
 /**
@@ -41,7 +54,13 @@ export function createFuelSettingsRouter({ requireUser }: FuelSettingsRouterDeps
   router.get('/current', async (req, res) => {
     const { carName, trackName } = await current(req);
     const settings = await req.app.fuelSettings.load(carName, trackName);
-    const body: FuelSettingsDTO = { carName, trackName, fuelPerLap: null, stopFill: null, ...settings };
+    const body: FuelSettingsDTO = {
+      carName,
+      trackName,
+      fuelPerLap: null,
+      stopFill: null,
+      ...settings,
+    };
     res.json(body);
   });
 
@@ -51,11 +70,19 @@ export function createFuelSettingsRouter({ requireUser }: FuelSettingsRouterDeps
     if (tank !== null) {
       for (const [field, value] of Object.entries(values)) {
         if (value !== null && value > tank) {
-          throw new FuelSettingsError('invalid', `${field} is more than the tank holds (${tank} L)`);
+          throw new FuelSettingsError(
+            'invalid',
+            `${field} is more than the tank holds (${tank} L)`,
+          );
         }
       }
     }
-    const saved = await req.app.fuelSettings.save(carName, trackName, values, req.user?.displayName ?? null);
+    const saved = await req.app.fuelSettings.save(
+      carName,
+      trackName,
+      values,
+      req.user?.displayName ?? null,
+    );
     const body: FuelSettingsDTO = { carName, trackName, ...saved };
     res.json(body);
   });

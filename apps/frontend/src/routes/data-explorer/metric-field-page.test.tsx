@@ -8,15 +8,30 @@ import { CATALOGUE, SESSIONS } from '@/testing/explore';
 import { MetricFieldPage } from './metric-field-page';
 
 const loc = vi.hoisted(() => ({ route: vi.fn(), query: {} as Record<string, string>, id: '12' }));
-const api = vi.hoisted(() => ({ catalogue: vi.fn(), sessions: vi.fn(), run: vi.fn(), cars: vi.fn() }));
+const api = vi.hoisted(() => ({
+  catalogue: vi.fn(),
+  sessions: vi.fn(),
+  run: vi.fn(),
+  cars: vi.fn(),
+}));
 const metrics = vi.hoisted(() => ({ get: vi.fn(), sessions: vi.fn(), targets: vi.fn() }));
 
 vi.mock('preact-iso', () => ({
-  useLocation: () => ({ path: `/data-explorer/metrics/${loc.id}`, query: loc.query, route: loc.route }),
+  useLocation: () => ({
+    path: `/data-explorer/metrics/${loc.id}`,
+    query: loc.query,
+    route: loc.route,
+  }),
   useRoute: () => ({ params: { id: loc.id } }),
 }));
 vi.mock('@/components/layout/app-layout', () => ({
-  AppLayout: ({ subHeader, children }: { subHeader?: ComponentChildren; children?: ComponentChildren }) => (
+  AppLayout: ({
+    subHeader,
+    children,
+  }: {
+    subHeader?: ComponentChildren;
+    children?: ComponentChildren;
+  }) => (
     <div>
       {subHeader}
       {children}
@@ -25,7 +40,9 @@ vi.mock('@/components/layout/app-layout', () => ({
 }));
 vi.mock('@/services/explore.service', () => ({ exploreApi: api }));
 vi.mock('@/services/metrics.service', () => ({ metricsApi: metrics }));
-vi.mock('@/services/explore-live.service', () => ({ exploreSignals: { subscribe: () => () => {} } }));
+vi.mock('@/services/explore-live.service', () => ({
+  exploreSignals: { subscribe: () => () => {} },
+}));
 
 const FUEL = {
   id: 12,
@@ -34,13 +51,27 @@ const FUEL = {
   description: 'Average fuel',
   builtin: false,
   owned: true,
-  definition: { source: 'laps', field: 'fuel_used', aggregation: 'avg', filter: {}, window: { kind: 'all' } },
+  definition: {
+    source: 'laps',
+    field: 'fuel_used',
+    aggregation: 'avg',
+    filter: {},
+    window: { kind: 'all' },
+  },
 };
 const PACE = {
   ...FUEL,
   id: 13,
   name: 'Pace',
-  definition: { source: 'laps', field: 'lap_time', aggregation: 'avg', filter: {}, window: { kind: 'all' }, shape: 'series', groupBy: 'lap' },
+  definition: {
+    source: 'laps',
+    field: 'lap_time',
+    aggregation: 'avg',
+    filter: {},
+    window: { kind: 'all' },
+    shape: 'series',
+    groupBy: 'lap',
+  },
 };
 const TARGETS = {
   cars: [
@@ -50,7 +81,15 @@ const TARGETS = {
   drivers: [{ driverId: 'ann', driverName: 'Ann', carIdxs: [2] }],
   yourCar: 2,
 };
-const base = { cut: {}, carDataLimited: false, unresolved: [], live: true, versions: { '902:0': { laps: 1 } }, sessions: ['902:0'], ms: 3 };
+const base = {
+  cut: {},
+  carDataLimited: false,
+  unresolved: [],
+  live: true,
+  versions: { '902:0': { laps: 1 } },
+  sessions: ['902:0'],
+  ms: 3,
+};
 const car = (id: number, label: string) => ({ dimension: 'car' as const, id: String(id), label });
 const ROWS: ExploreResult = {
   ...base,
@@ -64,8 +103,22 @@ const SERIES: ExploreResult = {
   ...base,
   shape: 'series',
   series: [
-    { groups: [car(0, '#10')], carIdx: 0, points: [{ x: 1, y: 91 }, { x: 2, y: 90 }] },
-    { groups: [car(2, '#7 Apex')], carIdx: 2, points: [{ x: 1, y: 92 }, { x: 2, y: 89 }] },
+    {
+      groups: [car(0, '#10')],
+      carIdx: 0,
+      points: [
+        { x: 1, y: 91 },
+        { x: 2, y: 90 },
+      ],
+    },
+    {
+      groups: [car(2, '#7 Apex')],
+      carIdx: 2,
+      points: [
+        { x: 1, y: 92 },
+        { x: 2, y: 89 },
+      ],
+    },
   ],
 };
 
@@ -78,7 +131,8 @@ describe('MetricFieldPage', () => {
     act(() => render(<MetricFieldPage />, host));
     await flush();
   };
-  const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === text) as HTMLButtonElement;
+  const button = (text: string) =>
+    [...host.querySelectorAll('button')].find((b) => b.textContent === text) as HTMLButtonElement;
   const rows = () => [...host.querySelectorAll('table[aria-label="Field"] tbody tr')];
 
   beforeEach(() => {
@@ -117,7 +171,9 @@ describe('MetricFieldPage', () => {
 
   it('flips the order from the value header', async () => {
     await mount();
-    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Order highest first"]')!.click());
+    act(() =>
+      host.querySelector<HTMLButtonElement>('button[aria-label="Order highest first"]')!.click(),
+    );
     expect(rows()[0].textContent).toContain('#10');
   });
 
@@ -126,7 +182,10 @@ describe('MetricFieldPage', () => {
     await act(async () => button('By driver').click());
     await flush();
     expect(api.run.mock.calls.at(-1)![0]).toMatchObject({ groupBy: ['driver'] });
-    expect(loc.route).toHaveBeenLastCalledWith('/data-explorer/metrics/12?session=902%3A0&by=driver', true);
+    expect(loc.route).toHaveBeenLastCalledWith(
+      '/data-explorer/metrics/12?session=902%3A0&by=driver',
+      true,
+    );
   });
 
   it("opens the URL's car, its class picker hidden with one class", async () => {
@@ -141,17 +200,27 @@ describe('MetricFieldPage', () => {
     metrics.get.mockResolvedValue(PACE);
     api.run.mockResolvedValue(SERIES);
     await mount();
-    expect([...host.querySelectorAll('[aria-label="Legend"] li')].map((l) => l.textContent)).toEqual(['#10', '#7 Apex (followed)']);
+    expect(
+      [...host.querySelectorAll('[aria-label="Legend"] li')].map((l) => l.textContent),
+    ).toEqual(['#10', '#7 Apex (followed)']);
 
     await act(async () => button('Table').click());
-    expect(rows().map((r) => r.textContent)).toEqual(['1#7 Apexfollowed21:29.000', '2#1021:30.000']);
-    expect(loc.route).toHaveBeenLastCalledWith('/data-explorer/metrics/13?session=902%3A0&view=table', true);
+    expect(rows().map((r) => r.textContent)).toEqual([
+      '1#7 Apexfollowed21:29.000',
+      '2#1021:30.000',
+    ]);
+    expect(loc.route).toHaveBeenLastCalledWith(
+      '/data-explorer/metrics/13?session=902%3A0&view=table',
+      true,
+    );
   });
 
   it('says a metric that is gone is not found', async () => {
     metrics.get.mockRejectedValue(new ApiError(404, 'x'));
     await mount();
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain('That metric no longer exists');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      'That metric no longer exists',
+    );
   });
 
   it("says a linked session isn't the caller's and shows their newest", async () => {
@@ -169,7 +238,12 @@ describe('MetricFieldPage', () => {
 
   it('opens the same query in the Data Explorer', async () => {
     await mount();
-    const href = [...host.querySelectorAll('a')].find((a) => a.textContent?.includes('Open in Data Explorer'))!.getAttribute('href')!;
-    expect(JSON.parse(decodeURIComponent(href.split('q=')[1]))).toMatchObject({ field: 'fuel_used', groupBy: ['car'] });
+    const href = [...host.querySelectorAll('a')]
+      .find((a) => a.textContent?.includes('Open in Data Explorer'))!
+      .getAttribute('href')!;
+    expect(JSON.parse(decodeURIComponent(href.split('q=')[1]))).toMatchObject({
+      field: 'fuel_used',
+      groupBy: ['car'],
+    });
   });
 });

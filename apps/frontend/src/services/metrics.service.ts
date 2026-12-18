@@ -22,8 +22,19 @@ export async function listBuiltinMetrics(fetcher: Fetcher = apiFetch): Promise<E
   const metrics = (body as { metrics?: unknown } | null)?.metrics;
   if (!Array.isArray(metrics)) return [];
   return metrics.flatMap((m: unknown) => {
-    const row = m as { slug?: unknown; name?: unknown; builtin?: unknown; definition?: { shape?: unknown; source?: unknown } };
-    if (row?.builtin !== true || typeof row.slug !== 'string' || !row.slug || typeof row.name !== 'string') return [];
+    const row = m as {
+      slug?: unknown;
+      name?: unknown;
+      builtin?: unknown;
+      definition?: { shape?: unknown; source?: unknown };
+    };
+    if (
+      row?.builtin !== true ||
+      typeof row.slug !== 'string' ||
+      !row.slug ||
+      typeof row.name !== 'string'
+    )
+      return [];
     return [
       {
         slug: row.slug,
@@ -121,12 +132,16 @@ export function parseTargets(raw: unknown): SessionTargets {
       },
     ];
   });
-  const drivers = (Array.isArray(r?.drivers) ? r.drivers : []).flatMap((d: unknown): TargetDriver[] => {
-    const x = d as Record<string, unknown> | null;
-    if (!x || typeof x.driverId !== 'string') return [];
-    const carIdxs = Array.isArray(x.carIdxs) ? x.carIdxs.filter((n): n is number => Number.isInteger(n)) : [];
-    return [{ driverId: x.driverId, driverName: text(x.driverName), carIdxs }];
-  });
+  const drivers = (Array.isArray(r?.drivers) ? r.drivers : []).flatMap(
+    (d: unknown): TargetDriver[] => {
+      const x = d as Record<string, unknown> | null;
+      if (!x || typeof x.driverId !== 'string') return [];
+      const carIdxs = Array.isArray(x.carIdxs)
+        ? x.carIdxs.filter((n): n is number => Number.isInteger(n))
+        : [];
+      return [{ driverId: x.driverId, driverName: text(x.driverName), carIdxs }];
+    },
+  );
   return { cars, drivers, yourCar: int(r?.yourCar) };
 }
 
@@ -140,7 +155,13 @@ export function targetQuery(target: EvalTarget): string {
 /** A metric row from the server, or null when it is not one. */
 export function parseMetric(raw: unknown): MetricSummary | null {
   const r = raw as Partial<Record<keyof MetricSummary, unknown>> | null;
-  if (!r || typeof r.id !== 'number' || typeof r.name !== 'string' || typeof r.definition !== 'object' || !r.definition) {
+  if (
+    !r ||
+    typeof r.id !== 'number' ||
+    typeof r.name !== 'string' ||
+    typeof r.definition !== 'object' ||
+    !r.definition
+  ) {
     return null;
   }
   return {
@@ -161,9 +182,16 @@ const must = (raw: unknown): MetricSummary => {
 };
 
 export function parseMetricValue(raw: unknown): MetricValue {
-  const r = raw as { status?: unknown; partial?: unknown; value?: unknown; points?: unknown } | null;
+  const r = raw as {
+    status?: unknown;
+    partial?: unknown;
+    value?: unknown;
+    points?: unknown;
+  } | null;
   const points = Array.isArray(r?.points)
-    ? r.points.filter((p): p is { x: number; y: number } => typeof p?.x === 'number' && typeof p?.y === 'number')
+    ? r.points.filter(
+        (p): p is { x: number; y: number } => typeof p?.x === 'number' && typeof p?.y === 'number',
+      )
     : null;
   return {
     status: r?.status === 'ok' ? 'ok' : 'no_data',
@@ -188,7 +216,9 @@ export function createMetricsApi(fetcher: Fetcher = apiFetch, send: Sender = api
     clone: async (id) => must(await send('POST', `/api/v1/metrics/${id}/clone`)),
     evaluateFor: async (id, session, target) =>
       parseMetricValue(
-        await fetcher(`/api/v1/metrics/${id}/evaluate?${targetQuery(target)}&session=${encodeURIComponent(session)}`),
+        await fetcher(
+          `/api/v1/metrics/${id}/evaluate?${targetQuery(target)}&session=${encodeURIComponent(session)}`,
+        ),
       ),
     sessions: async () => {
       const [sessions, live] = await Promise.all([
@@ -200,7 +230,9 @@ export function createMetricsApi(fetcher: Fetcher = apiFetch, send: Sender = api
       return { sessions, live };
     },
     targets: async (session) =>
-      parseTargets(await fetcher(`/api/v1/metrics/sessions/${encodeURIComponent(session)}/targets`)),
+      parseTargets(
+        await fetcher(`/api/v1/metrics/sessions/${encodeURIComponent(session)}/targets`),
+      ),
   };
 }
 

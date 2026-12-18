@@ -35,7 +35,10 @@ export function FieldsPanel({ data, state, onInsert, path }: FieldsPanelProps) {
 
   return (
     <section aria-label="Fields" class="flex flex-col gap-2">
-      <a href="/data-explorer/reference#overlay-fields" class="self-end text-xs text-text-muted underline hover:text-text">
+      <a
+        href="/data-explorer/reference#overlay-fields"
+        class="self-end text-xs text-text-muted underline hover:text-text"
+      >
         Full reference ↗
       </a>
       <input
@@ -46,16 +49,34 @@ export function FieldsPanel({ data, state, onInsert, path }: FieldsPanelProps) {
         value={query}
         onInput={(e) => (query.value = e.currentTarget.value)}
       />
-      <p class="m-0 text-xs text-text-muted">Click a field to insert it at the cursor. Lists show their first item.</p>
+      <p class="m-0 text-xs text-text-muted">
+        Click a field to insert it at the cursor. Lists show their first item.
+      </p>
       {state.value === 'no-live' && (
         <p role="status" class="m-0 text-xs text-warning-500">
           No live data: start a session or switch the preview to Sample.
         </p>
       )}
       <ul role="tree" aria-label="Template fields" class="m-0 list-none p-0">
-        <Nodes nodes={tree} data={data.value} query={q} showAll={false} depth={0} expanded={expanded} onInsert={onInsert} />
+        <Nodes
+          nodes={tree}
+          data={data.value}
+          query={q}
+          showAll={false}
+          depth={0}
+          expanded={expanded}
+          onInsert={onInsert}
+        />
       </ul>
-      {path && <MetricFields path={path} data={data.value} query={q} expanded={expanded} onInsert={onInsert} />}
+      {path && (
+        <MetricFields
+          path={path}
+          data={data.value}
+          query={q}
+          expanded={expanded}
+          onInsert={onInsert}
+        />
+      )}
     </section>
   );
 }
@@ -89,7 +110,9 @@ function Nodes({ nodes, data, query, showAll, depth, expanded, onInsert }: Nodes
                   onClick={() => onInsert(fieldSnippet(n.field))}
                 >
                   <span class="truncate text-sm">{n.name}</span>
-                  <span class="truncate font-mono text-xs text-brand-500">{formatValue(valueAt(data, path))}</span>
+                  <span class="truncate font-mono text-xs text-brand-500">
+                    {formatValue(valueAt(data, path))}
+                  </span>
                   <span class="text-xs text-text-muted">{description}</span>
                 </button>
               </li>
@@ -111,15 +134,25 @@ function Nodes({ nodes, data, query, showAll, depth, expanded, onInsert }: Nodes
                     expanded.value = next;
                   }}
                 >
-                  {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+                  {open ? (
+                    <ChevronDown size={14} aria-hidden="true" />
+                  ) : (
+                    <ChevronRight size={14} aria-hidden="true" />
+                  )}
                   <span class="truncate">{n.name}</span>
-                  {(Array.isArray(value) || value === null) && <span class="ml-1 text-xs font-normal text-text-muted">{formatValue(value)}</span>}
+                  {(Array.isArray(value) || value === null) && (
+                    <span class="ml-1 text-xs font-normal text-text-muted">
+                      {formatValue(value)}
+                    </span>
+                  )}
                 </button>
                 {type === 'array' && (
                   <button
                     type="button"
                     title={`Loop over ${path}`}
-                    class={cn('cursor-pointer rounded-theme-sm px-1.5 py-0.5 text-xs text-text-muted hover:bg-surface-alt hover:text-text')}
+                    class={cn(
+                      'cursor-pointer rounded-theme-sm px-1.5 py-0.5 text-xs text-text-muted hover:bg-surface-alt hover:text-text',
+                    )}
                     onClick={() => onInsert(loopSnippet(path))}
                   >
                     loop

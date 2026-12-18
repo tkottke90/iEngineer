@@ -9,10 +9,13 @@ const ANNIE = { id: 4, displayName: 'Annie' };
 
 function model(
   over: {
-    viewers?: { users: typeof ANA[]; groups: string[] };
+    viewers?: { users: (typeof ANA)[]; groups: string[] };
     groups?: string[];
-    users?: () => Promise<typeof ANA[]>;
-    save?: (viewers: { userIds: number[]; groups: string[] }) => Promise<{ ok: true; value: null } | { ok: false; message: string }>;
+    users?: () => Promise<(typeof ANA)[]>;
+    save?: (viewers: {
+      userIds: number[];
+      groups: string[];
+    }) => Promise<{ ok: true; value: null } | { ok: false; message: string }>;
   } = {},
 ) {
   const save = vi.fn(over.save ?? (() => Promise.resolve({ ok: true as const, value: null })));
@@ -131,15 +134,19 @@ describe('ShareModel', () => {
   });
 
   it('keeps the error when saving fails', async () => {
-    const { share } = model({ save: () => Promise.resolve({ ok: false, message: 'You are not in group "x"' }) });
+    const { share } = model({
+      save: () => Promise.resolve({ ok: false, message: 'You are not in group "x"' }),
+    });
     await share.load();
     const outcome = await share.submit();
     expect(outcome.ok).toBe(false);
     expect(share.error.value).toBe('You are not in group "x"');
   });
 
-  it('reads a server error in the user\'s words while loading', async () => {
-    const { share } = model({ users: () => Promise.reject(new ApiError(503, 'x', 'unavailable', 'Database down')) });
+  it("reads a server error in the user's words while loading", async () => {
+    const { share } = model({
+      users: () => Promise.reject(new ApiError(503, 'x', 'unavailable', 'Database down')),
+    });
     await share.load();
     expect(share.error.value).toBe('Database down');
   });

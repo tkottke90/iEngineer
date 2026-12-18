@@ -1,4 +1,9 @@
-import type { ExploreAxis, ExploreGroupValue, ExplorePoint, ExploreSeries } from '@iracing-engineer/types';
+import type {
+  ExploreAxis,
+  ExploreGroupValue,
+  ExplorePoint,
+  ExploreSeries,
+} from '@iracing-engineer/types';
 
 // Pure helpers for the result views, ported from the hub's session explorer (apps/hub-server/src/pages/explorer/model.ts).
 
@@ -101,4 +106,5 @@ const AXIS_LABELS: Record<ExploreAxis, string> = {
 export const axisLabel = (axis: ExploreAxis) => AXIS_LABELS[axis];
 
 /** An x value as the axis reads it: tenths of a lap on the lap distance, whole numbers elsewhere. */
-export const formatX = (axis: ExploreAxis, x: number) => (axis === 'lapDistance' ? x.toFixed(1) : String(Math.round(x)));
+export const formatX = (axis: ExploreAxis, x: number) =>
+  axis === 'lapDistance' ? x.toFixed(1) : String(Math.round(x));

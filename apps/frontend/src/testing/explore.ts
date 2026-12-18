@@ -39,7 +39,15 @@ export const CATALOGUE: ExploreCatalogue = {
       stintWindow: false,
     },
   ],
-  limits: { maxSessions: 3, maxGroups: 2, maxLines: 20, defaultLines: 10, maxRows: 200, maxPoints: 1000, sampleRefetchMs: 10000 },
+  limits: {
+    maxSessions: 3,
+    maxGroups: 2,
+    maxLines: 20,
+    defaultLines: 10,
+    maxRows: 200,
+    maxPoints: 1000,
+    sampleRefetchMs: 10000,
+  },
 };
 
 export const SESSIONS: SessionSummary[] = [

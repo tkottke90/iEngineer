@@ -16,7 +16,9 @@ describe('accessOf', () => {
   });
 
   it(`should return viewer when the item is shared with one of the caller's groups ${TestTypes.UNIT}`, () => {
-    expect(accessOf({ id: 4, groups: ['pit', 'crew'] }, grants(ANA, { groups: ['crew'] }))).to.equal('viewer');
+    expect(
+      accessOf({ id: 4, groups: ['pit', 'crew'] }, grants(ANA, { groups: ['crew'] })),
+    ).to.equal('viewer');
   });
 
   it(`should return null when the caller is in none of the shared groups ${TestTypes.UNIT}`, () => {

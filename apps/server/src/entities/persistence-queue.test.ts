@@ -274,7 +274,11 @@ describe('PersistenceQueue#stop', () => {
     const result = await q.stop({ deadlineMs: 5_000 });
 
     expect(batches).to.deep.equal([500, 500, 200]);
-    expect(result).to.deep.equal({ written: 1_200, left: { boundary: 0, samples: 0 }, reason: 'drained' });
+    expect(result).to.deep.equal({
+      written: 1_200,
+      left: { boundary: 0, samples: 0 },
+      reason: 'drained',
+    });
   });
 
   it(`should wait for a running flush before draining ${TestTypes.UNIT}`, async () => {
@@ -317,7 +321,11 @@ describe('PersistenceQueue#stop', () => {
     const result = await q.stop({ deadlineMs: 5_000 });
 
     expect(calls).to.equal(2);
-    expect(result).to.deep.equal({ written: 500, left: { boundary: 0, samples: 701 }, reason: 'write_failed' });
+    expect(result).to.deep.equal({
+      written: 500,
+      left: { boundary: 0, samples: 701 },
+      reason: 'write_failed',
+    });
   });
 
   it(`should keep draining after a batch dropped for a data error ${TestTypes.UNIT}`, async () => {
@@ -333,7 +341,11 @@ describe('PersistenceQueue#stop', () => {
 
     const result = await q.stop({ deadlineMs: 5_000 });
 
-    expect(result).to.deep.equal({ written: 2, left: { boundary: 0, samples: 0 }, reason: 'drained' });
+    expect(result).to.deep.equal({
+      written: 2,
+      left: { boundary: 0, samples: 0 },
+      reason: 'drained',
+    });
   });
 
   it(`should stop once the deadline has passed and report what was left ${TestTypes.UNIT}`, async () => {
@@ -344,7 +356,11 @@ describe('PersistenceQueue#stop', () => {
 
       const result = await q.stop({ deadlineMs: 5_000 });
 
-      expect(result).to.deep.equal({ written: 1_000, left: { boundary: 0, samples: 200 }, reason: 'deadline' });
+      expect(result).to.deep.equal({
+        written: 1_000,
+        left: { boundary: 0, samples: 200 },
+        reason: 'deadline',
+      });
     } finally {
       clock.restore();
     }
@@ -355,6 +371,10 @@ describe('PersistenceQueue#stop', () => {
 
     const result = await q.stop({ deadlineMs: 5_000 });
 
-    expect(result).to.deep.equal({ written: 0, left: { boundary: 0, samples: 0 }, reason: 'drained' });
+    expect(result).to.deep.equal({
+      written: 0,
+      left: { boundary: 0, samples: 0 },
+      reason: 'drained',
+    });
   });
 });

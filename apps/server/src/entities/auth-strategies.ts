@@ -6,7 +6,7 @@ import * as client from 'openid-client';
 import {
   type AuthenticateOptions,
   Strategy as OidcStrategy,
-  type VerifyFunctionWithRequest
+  type VerifyFunctionWithRequest,
 } from 'openid-client/passport';
 import passport from 'passport';
 import { Strategy as CookieStrategy } from 'passport-cookie';
@@ -73,14 +73,16 @@ export async function setupAuth(app: Application) {
     const { secret: _secret, ...rest } = config;
 
     logger.warn('No Authentication Setup - Check config file [auth.open_id_config]', {
-      config: rest
+      config: rest,
     });
 
     return;
   }
 
   if (!config.client) {
-    throw new Error('Authentication misconfigured - [auth.client] is required when [auth.open_id_config] is set');
+    throw new Error(
+      'Authentication misconfigured - [auth.client] is required when [auth.open_id_config] is set',
+    );
   }
 
   // A URL containing /.well-known/ is fetched as-is; otherwise it is treated as the issuer and the discovery path is appended.
@@ -89,13 +91,19 @@ export async function setupAuth(app: Application) {
 
   if (discoveryUrl.protocol === 'http:') {
     logger.warn('OIDC provider is served over plain HTTP; only use this on a trusted network', {
-      url: discoveryUrl.href
+      url: discoveryUrl.href,
     });
     options.execute = [client.allowInsecureRequests];
   }
 
   logger.debug('Loading OIDC configuration', { url: discoveryUrl.href });
-  const oidcConfig = await oidc.discovery(discoveryUrl, config.client, config.secret, undefined, options);
+  const oidcConfig = await oidc.discovery(
+    discoveryUrl,
+    config.client,
+    config.secret,
+    undefined,
+    options,
+  );
 
   const cookieOptions = cookieOptionsFor(config.callbackUrl);
 
@@ -109,10 +117,10 @@ export async function setupAuth(app: Application) {
       maxAge: LOGIN_STATE_MAX_AGE_MS,
       httpOnly: cookieOptions.httpOnly,
       sameSite: cookieOptions.sameSite,
-      secure: cookieOptions.secure
-    })
+      secure: cookieOptions.secure,
+    }),
   );
-  
+
   const refreshSession = createSessionRefresher(oidcConfig, cookieOptions);
 
   app.use(createRefreshMiddleware(refreshSession, app.logger));
@@ -122,17 +130,29 @@ export async function setupAuth(app: Application) {
   const onSignIn: SignInHook = async (user) => {
     await app.overlays?.claimFor(user);
   };
-  setupOidcStrategy(oidcConfig, config.callbackUrl, cookieOptions, app.dao.users, app.logger, onSignIn);
+  setupOidcStrategy(
+    oidcConfig,
+    config.callbackUrl,
+    cookieOptions,
+    app.dao.users,
+    app.logger,
+    onSignIn,
+  );
   // Each request's user refreshes the overlay cache's groups snapshot, which OBS URL checks read.
-  setupCookieStrategy(oidcConfig, cookieOptions, refreshSession, app.dao.users, app.logger, (user) =>
-    app.overlays?.noteUser(user)
+  setupCookieStrategy(
+    oidcConfig,
+    cookieOptions,
+    refreshSession,
+    app.dao.users,
+    app.logger,
+    (user) => app.overlays?.noteUser(user),
   );
 
   activeAuth = {
     oidcConfig,
     cookieOptions,
     postLogoutRedirectUrl: postLogoutUrlFor(app.config),
-    logger: app.logger
+    logger: app.logger,
   };
 
   logger.debug('Auth Setup Complete', { issuer: oidcConfig.serverMetadata().issuer });
@@ -148,7 +168,11 @@ export function endSession(req: Request, res: Response): Promise<string> {
 }
 
 /** endSession against the given auth setup; undefined means authentication is not configured. */
-export async function endSessionFor(auth: ActiveAuth | undefined, req: Request, res: Response): Promise<string> {
+export async function endSessionFor(
+  auth: ActiveAuth | undefined,
+  req: Request,
+  res: Response,
+): Promise<string> {
   if (!auth) return '/';
 
   const { oidcConfig, cookieOptions, postLogoutRedirectUrl, logger } = auth;
@@ -168,7 +192,8 @@ export async function endSessionFor(auth: ActiveAuth | undefined, req: Request, 
 
   if (!metadata.end_session_endpoint) return postLogoutRedirectUrl;
 
-  return client.buildEndSessionUrl(oidcConfig, { post_logout_redirect_uri: postLogoutRedirectUrl }).href;
+  return client.buildEndSessionUrl(oidcConfig, { post_logout_redirect_uri: postLogoutRedirectUrl })
+    .href;
 }
 
 /**
@@ -177,7 +202,10 @@ export async function endSessionFor(auth: ActiveAuth | undefined, req: Request, 
  * login session and checks that the callback echoes it.
  */
 export class StatefulOidcStrategy extends OidcStrategy {
-  override authorizationRequestParams<TOptions extends AuthenticateOptions>(req: Request, options: TOptions) {
+  override authorizationRequestParams<TOptions extends AuthenticateOptions>(
+    req: Request,
+    options: TOptions,
+  ) {
     const params = new URLSearchParams(super.authorizationRequestParams(req, options));
     params.set('state', client.randomState());
 
@@ -191,7 +219,7 @@ function setupOidcStrategy(
   cookieOptions: CookieOptions,
   users: UserDao,
   logger: Logger,
-  onSignIn: SignInHook
+  onSignIn: SignInHook,
 ) {
   passport.use(
     new StatefulOidcStrategy(
@@ -200,10 +228,10 @@ function setupOidcStrategy(
         config: oidcConfig,
         callbackURL: callbackUrl,
         scope: scopeFor(oidcConfig),
-        passReqToCallback: true
+        passReqToCallback: true,
       },
-      createOidcVerify(cookieOptions, users, logger, onSignIn)
-    )
+      createOidcVerify(cookieOptions, users, logger, onSignIn),
+    ),
   );
 }
 
@@ -213,14 +241,14 @@ function setupCookieStrategy(
   refreshSession: SessionRefresher,
   users: UserDao,
   logger: Logger,
-  onUser: (user: UserDTO) => void
+  onUser: (user: UserDTO) => void,
 ) {
   passport.use(
     COOKIE_STRATEGY_NAME,
     new CookieStrategy(
       { cookieName: ACCESS_TOKEN_COOKIE, passReqToCallback: true },
-      createCookieVerify(oidcConfig, cookieOptions, refreshSession, users, logger, onUser)
-    )
+      createCookieVerify(oidcConfig, cookieOptions, refreshSession, users, logger, onUser),
+    ),
   );
 }
 
@@ -237,7 +265,7 @@ export function cookieOptionsFor(callbackUrl: string): CookieOptions {
     httpOnly: true,
     sameSite: 'lax',
     secure: new URL(callbackUrl).protocol === 'https:',
-    path: '/'
+    path: '/',
   };
 }
 
@@ -245,7 +273,10 @@ export function cookieOptionsFor(callbackUrl: string): CookieOptions {
  * Refreshes an expired session ahead of the cookie strategy. The browser drops the access token cookie when the token
  * expires, and passport-cookie rejects a request without the cookie before its verify runs.
  */
-export function createRefreshMiddleware(refreshSession: SessionRefresher, logger: Logger): RequestHandler {
+export function createRefreshMiddleware(
+  refreshSession: SessionRefresher,
+  logger: Logger,
+): RequestHandler {
   return async (req, _res, next) => {
     if (req.cookies[ACCESS_TOKEN_COOKIE] || !req.cookies[REFRESH_TOKEN_COOKIE]) return next();
 
@@ -264,7 +295,7 @@ export function createOidcVerify(
   cookieOptions: CookieOptions,
   users: UserDao,
   logger: Logger,
-  onSignIn: SignInHook = async () => {}
+  onSignIn: SignInHook = async () => {},
 ): VerifyFunctionWithRequest {
   return async (req, tokens, verified) => {
     // claims() is undefined only when the token response carried no ID token, which the `openid` scope prevents.
@@ -275,9 +306,12 @@ export function createOidcVerify(
     }
 
     if (!tokens.refresh_token) {
-      logger.warn('OIDC provider did not issue a refresh token; the session ends when the access token expires', {
-        sub: idToken.sub
-      });
+      logger.warn(
+        'OIDC provider did not issue a refresh token; the session ends when the access token expires',
+        {
+          sub: idToken.sub,
+        },
+      );
     }
 
     try {
@@ -285,7 +319,7 @@ export function createOidcVerify(
 
       // A failed hook never fails the login: claiming can happen at the next sign-in.
       await onSignIn(user).catch((err: unknown) =>
-        logger.warn('Sign-in hook failed', { error: String(err), sub: idToken.sub })
+        logger.warn('Sign-in hook failed', { error: String(err), sub: idToken.sub }),
       );
 
       // Written only once the user is loaded, so a failed login leaves no session behind.
@@ -305,9 +339,12 @@ export function createCookieVerify(
   refreshSession: SessionRefresher,
   users: UserDao,
   logger: Logger,
-  onUser: (user: UserDTO) => void = () => {}
+  onUser: (user: UserDTO) => void = () => {},
 ) {
-  async function resolveUser(req: Request, accessToken: string): Promise<client.UserInfoResponse | false> {
+  async function resolveUser(
+    req: Request,
+    accessToken: string,
+  ): Promise<client.UserInfoResponse | false> {
     try {
       return await oidc.fetchUserInfo(oidcConfig, accessToken, client.skipSubjectCheck);
     } catch (err) {
@@ -342,7 +379,10 @@ export function createCookieVerify(
   };
 }
 
-export function createSessionRefresher(oidcConfig: client.Configuration, cookieOptions: CookieOptions): SessionRefresher {
+export function createSessionRefresher(
+  oidcConfig: client.Configuration,
+  cookieOptions: CookieOptions,
+): SessionRefresher {
   // A page load after the access token expires sends several requests with the same refresh token. Providers that
   // rotate refresh tokens treat a second use as theft and revoke the session, so concurrent requests, and requests that
   // arrive before the browser has stored the new cookie, share one grant per refresh token.
@@ -360,13 +400,13 @@ export function createSessionRefresher(oidcConfig: client.Configuration, cookieO
 
         if (status !== undefined && status >= 400 && status < 500) return false;
         throw err;
-      }
+      },
     );
 
     grants.set(refreshToken, pending);
     pending.then(
       () => setTimeout(() => grants.delete(refreshToken), REFRESH_REUSE_WINDOW_MS).unref(),
-      () => grants.delete(refreshToken)
+      () => grants.delete(refreshToken),
     );
 
     return pending;
@@ -392,21 +432,30 @@ export function createSessionRefresher(oidcConfig: client.Configuration, cookieO
   };
 }
 
-export function writeTokenCookies(res: Response, tokens: client.TokenEndpointResponse, cookieOptions: CookieOptions) {
+export function writeTokenCookies(
+  res: Response,
+  tokens: client.TokenEndpointResponse,
+  cookieOptions: CookieOptions,
+) {
   // Without expires_in the token's lifetime is unknown: a browser-session cookie, with the 401 path as the fallback.
   const accessOptions: CookieOptions =
     tokens.expires_in === undefined
       ? cookieOptions
       : {
           ...cookieOptions,
-          maxAge: (tokens.expires_in - Math.min(ACCESS_TOKEN_EXPIRY_MARGIN_S, tokens.expires_in / 2)) * 1000
+          maxAge:
+            (tokens.expires_in - Math.min(ACCESS_TOKEN_EXPIRY_MARGIN_S, tokens.expires_in / 2)) *
+            1000,
         };
 
   res.cookie(ACCESS_TOKEN_COOKIE, tokens.access_token, accessOptions);
 
   // A refresh response may omit refresh_token when the provider does not rotate it; the existing cookie stays valid.
   if (tokens.refresh_token) {
-    res.cookie(REFRESH_TOKEN_COOKIE, tokens.refresh_token, { ...cookieOptions, maxAge: REFRESH_TOKEN_MAX_AGE_MS });
+    res.cookie(REFRESH_TOKEN_COOKIE, tokens.refresh_token, {
+      ...cookieOptions,
+      maxAge: REFRESH_TOKEN_MAX_AGE_MS,
+    });
   }
 }
 
@@ -425,7 +474,8 @@ export async function loadUser(users: UserDao, rawClaims: unknown): Promise<User
   const claims = UserClaimsSchema.parse(rawClaims);
   let user = await users.findOrCreateBySub(claims.sub, displayNameOf(claims) ?? '');
 
-  if (!sameGroups(user.groups, claims.groups)) user = (await users.setGroups(user.id, claims.groups)) ?? user;
+  if (!sameGroups(user.groups, claims.groups))
+    user = (await users.setGroups(user.id, claims.groups)) ?? user;
 
   return toUserDTO(user, claims);
 }
@@ -449,7 +499,10 @@ export function createSocketAuthenticator(users: UserDao): SocketAuthenticator {
     if (!auth || !accessToken) return undefined;
 
     try {
-      return await loadUser(users, await oidc.fetchUserInfo(auth.oidcConfig, accessToken, client.skipSubjectCheck));
+      return await loadUser(
+        users,
+        await oidc.fetchUserInfo(auth.oidcConfig, accessToken, client.skipSubjectCheck),
+      );
     } catch (err) {
       if (rejectionStatus(err) === 401) return undefined;
       throw err;
@@ -475,7 +528,10 @@ export function readCookie(header: string | undefined, name: string): string | u
 
 /** HTTP status of a provider response that rejected a request, if the error carries one. */
 export function rejectionStatus(err: unknown): number | undefined {
-  if (err instanceof client.WWWAuthenticateChallengeError || err instanceof client.ResponseBodyError) {
+  if (
+    err instanceof client.WWWAuthenticateChallengeError ||
+    err instanceof client.ResponseBodyError
+  ) {
     return err.status;
   }
 

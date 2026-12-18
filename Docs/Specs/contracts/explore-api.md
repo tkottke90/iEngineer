@@ -13,21 +13,21 @@ A superset of a metric definition (`metrics-api.md`): the same sources, fields, 
 
 ```jsonc
 {
-  "source": "laps",                    // laps | stints | pit_stops | car_samples | telemetry_samples
-  "field": "lap_time",                 // the source's fields, as metrics
-  "aggregation": "avg",                // the field's own, plus first | last on laps, stints and pit_stops
-  "p": 0.9,                            // only with percentile, 0 to 1
-  "sessions": ["902:0", "901:0"],      // 0 to maxSessions; empty: the caller's newest session
+  "source": "laps", // laps | stints | pit_stops | car_samples | telemetry_samples
+  "field": "lap_time", // the source's fields, as metrics
+  "aggregation": "avg", // the field's own, plus first | last on laps, stints and pit_stops
+  "p": 0.9, // only with percentile, 0 to 1
+  "sessions": ["902:0", "901:0"], // 0 to maxSessions; empty: the caller's newest session
   "filter": { "validForPace": true, "cars": ["player", "ahead", 7] }, // as metrics, with cars for carIdx (below)
-  "window": { "kind": "all" },         // as metrics
-  "groupBy": ["driver"],               // distinct dimensions the source offers (below)
-  "axis": "lap",                       // optional: an axis the source offers
-  "rolling": 3,                        // optional, axis only: 2..50 axis steps, per group
-  "cumulative": true,                  // optional, axis only, not with rolling: a running total per group
+  "window": { "kind": "all" }, // as metrics
+  "groupBy": ["driver"], // distinct dimensions the source offers (below)
+  "axis": "lap", // optional: an axis the source offers
+  "rolling": 3, // optional, axis only: 2..50 axis steps, per group
+  "cumulative": true, // optional, axis only, not with rolling: a running total per group
   "topK": { "k": 10, "order": "asc" }, // optional, grouped only: the k highest (desc, the default) or lowest groups
-  "markers": ["pits", "drivers"],      // optional: pits | stints | drivers, on a car's lines along lap or lapDistance
+  "markers": ["pits", "drivers"], // optional: pits | stints | drivers, on a car's lines along lap or lapDistance
   "reference": { "aggregation": "avg" }, // optional, series only: each line's level by this aggregation (p for percentile)
-  "relativeTo": 7                      // optional: relative picks around car 7 instead of the caller's (one session)
+  "relativeTo": 7, // optional: relative picks around car 7 instead of the caller's (one session)
 }
 ```
 
@@ -36,13 +36,13 @@ A superset of a metric definition (`metrics-api.md`): the same sources, fields, 
 - **Several sessions add `session` as a group** (last, unless `groupBy` names it). It counts toward `maxGroups`.
 - `first` and `last` are the value with the earliest and latest time (`completed_at`, `started_at`, `entered_at`). Sample sources do not offer them: over a rolled-up session they would be a tenth of a lap's mean.
 
-| Source | Dimensions | Axes |
-| --- | --- | --- |
-| `laps` | driver, car, class, stint, session | lap, stint, lapInStint |
-| `stints` | driver, car, class, stint, session | stint |
-| `pit_stops` | driver, car, class, session | lap |
-| `car_samples` | driver, car, class, session | lap, lapDistance |
-| `telemetry_samples` | driver, session | lap, lapDistance |
+| Source              | Dimensions                         | Axes                   |
+| ------------------- | ---------------------------------- | ---------------------- |
+| `laps`              | driver, car, class, stint, session | lap, stint, lapInStint |
+| `stints`            | driver, car, class, stint, session | stint                  |
+| `pit_stops`         | driver, car, class, session        | lap                    |
+| `car_samples`       | driver, car, class, session        | lap, lapDistance       |
+| `telemetry_samples` | driver, session                    | lap, lapDistance       |
 
 - **class** is `session_cars.car_class_id`; a car with no class is a group with a null id.
 - **stint** on laps is the stint the lap belongs to, as metrics scope a stint (the in lap is the stint it ends).
@@ -53,6 +53,7 @@ A superset of a metric definition (`metrics-api.md`): the same sources, fields, 
 ### Car picks
 
 `filter.cars` (the explorer's car filter; `carIdx` is refused) is up to 12 distinct picks, on sources with a car (not `telemetry_samples`):
+
 - **a car index** (0 to 999), only when the query covers one session;
 - **a relative pick**: `player`, `ahead`, `behind`, `leader` or `classLeader`, the overlay alias rules worked out on every run in each session: from the live standings, or a finished session's last sampling tick (else each car's last stored point), relative to the caller's car there (their binding's car, else their live view's). `leader` needs no car of the caller's.
 
@@ -68,13 +69,14 @@ Each session reads only the cars its picks named. A relative pick that matched n
 
 ## Shape
 
-| Query | Shape | Body |
-| --- | --- | --- |
-| no axis, no group | `value` | `{ value, samples }` |
-| a group, no axis | `rows` | `{ rows: [{ groups, value, samples }] }`, ranked by value (`topK.order`, else descending), nulls last |
-| an axis | `series` | `{ series: [{ groups, points: [{ x, y, flags? }], carIdx?, pick?, reference? }], markers? }`, lines ranked by their overall value, points by `x` |
+| Query             | Shape    | Body                                                                                                                                             |
+| ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| no axis, no group | `value`  | `{ value, samples }`                                                                                                                             |
+| a group, no axis  | `rows`   | `{ rows: [{ groups, value, samples }] }`, ranked by value (`topK.order`, else descending), nulls last                                            |
+| an axis           | `series` | `{ series: [{ groups, points: [{ x, y, flags? }], carIdx?, pick?, reference? }], markers? }`, lines ranked by their overall value, points by `x` |
 
 Every result also carries:
+
 - `shape`;
 - `cut`: `{ rows?: { shown, total } }`, `{ lines?: { shown, total }, points?: n }` (lines whose points were cut), present only when something was cut;
 - `carDataLimited`: a car-data field met a session where the caller sees only their own cars;
@@ -87,6 +89,7 @@ Every result also carries:
 A series line also carries `carIdx` when it is one car's (a car group, or the one car the picks name), with `pick`, the relative picks that chose it; `markers` are `[{ kind, sessionKey, carIdx, x, label }]` in `x` order.
 
 `groups` holds one `{ dimension, id, label }` per group, in `groupBy` order then `session`:
+
 - **driver:** the driver's name, else the id;
 - **car:** `#<number> <team>`, from that row's session, else `Car <idx>`;
 - **class:** the class name, `No class` for a null id;
@@ -99,21 +102,21 @@ A series line also carries `carIdx` when it is one car's (a car group, or the on
 
 From the server's `explore` config section; the catalogue repeats them.
 
-| Limit | Default | When exceeded |
-| --- | --- | --- |
-| `maxSessions` | 3 | `400 invalid` |
-| `maxGroups` (session included) | 2 | `400 invalid` |
-| `maxLines` | 20 | `topK.k` above it is `400 invalid` |
-| `defaultLines` | 10 | lines shown without `topK`; the rest are cut, reported |
-| `maxRows` | 200 | cut, reported |
-| `maxPoints` per line | 1,000 | cut, reported |
-| `timeoutMs` | 30,000 | `504 timeout` |
-| `perUser` running queries | 2 | the rest wait their turn (a shared, cached result does not count) |
-| car picks | 12 | `400 invalid` |
-| `live.timeoutMs` (a query over a live session, on its own pool of 2) | 5,000 | `504 timeout` |
-| `live.signalMs` | 2,000 | `explore:changed` merged to one per session per interval |
-| `live.sampleRefetchMs` (as `sampleRefetchMs` in the catalogue) | 10,000 | the page fetches a result over samples at most this often |
-| `live.cacheEntries` | 200 | the least recently used result is dropped |
+| Limit                                                                | Default | When exceeded                                                     |
+| -------------------------------------------------------------------- | ------- | ----------------------------------------------------------------- |
+| `maxSessions`                                                        | 3       | `400 invalid`                                                     |
+| `maxGroups` (session included)                                       | 2       | `400 invalid`                                                     |
+| `maxLines`                                                           | 20      | `topK.k` above it is `400 invalid`                                |
+| `defaultLines`                                                       | 10      | lines shown without `topK`; the rest are cut, reported            |
+| `maxRows`                                                            | 200     | cut, reported                                                     |
+| `maxPoints` per line                                                 | 1,000   | cut, reported                                                     |
+| `timeoutMs`                                                          | 30,000  | `504 timeout`                                                     |
+| `perUser` running queries                                            | 2       | the rest wait their turn (a shared, cached result does not count) |
+| car picks                                                            | 12      | `400 invalid`                                                     |
+| `live.timeoutMs` (a query over a live session, on its own pool of 2) | 5,000   | `504 timeout`                                                     |
+| `live.signalMs`                                                      | 2,000   | `explore:changed` merged to one per session per interval          |
+| `live.sampleRefetchMs` (as `sampleRefetchMs` in the catalogue)       | 10,000  | the page fetches a result over samples at most this often         |
+| `live.cacheEntries`                                                  | 200     | the least recently used result is dropped                         |
 
 ## Access
 
@@ -129,7 +132,10 @@ A result whose sessions include a live session is live (`live: true`).
 **The signal comes after the data.** After the persistence queue commits a batch, each live session it wrote moves a version per kind: `laps`, `stints`, `pit_stops`, `occupancy`, `car_samples` (the gap fields included), `telemetry_samples`. The server then sends to the session's `explore:<sessionKey>` room (`browser-feed.md`):
 
 ```jsonc
-{ "type": "explore:changed", "details": { "sessionKey": "902:0", "versions": { "laps": 12, "stints": 2, "…": 0 } } }
+{
+  "type": "explore:changed",
+  "details": { "sessionKey": "902:0", "versions": { "laps": 12, "stints": 2, "…": 0 } },
+}
 ```
 
 - At once for a session's first change, then at most every `live.signalMs`, the last change always sent; a session's end moves every kind and is sent at once. An empty room hears nothing (the versions still move). An ended session's versions are kept 10 minutes.
@@ -155,14 +161,24 @@ What the page may offer, generated from the whitelist. It carries names only: wh
   "sources": [
     {
       "name": "laps",
-      "fields": [{ "name": "fuel_used", "aggregations": ["avg", "…", "first", "last"], "carData": true }],
+      "fields": [
+        { "name": "fuel_used", "aggregations": ["avg", "…", "first", "last"], "carData": true },
+      ],
       "filters": ["carClass", "cars", "driverId", "stint", "validForPace", "validForFuel"],
       "dimensions": ["driver", "car", "class", "stint", "session"],
       "axes": ["lap", "stint", "lapInStint"],
-      "stintWindow": true // the lastStint window applies
-    }
+      "stintWindow": true, // the lastStint window applies
+    },
   ],
-  "limits": { "maxSessions": 3, "maxGroups": 2, "maxLines": 20, "defaultLines": 10, "maxRows": 200, "maxPoints": 1000, "sampleRefetchMs": 10000 }
+  "limits": {
+    "maxSessions": 3,
+    "maxGroups": 2,
+    "maxLines": 20,
+    "defaultLines": 10,
+    "maxRows": 200,
+    "maxPoints": 1000,
+    "sampleRefetchMs": 10000,
+  },
 }
 ```
 
@@ -170,9 +186,9 @@ What the page may offer, generated from the whitelist. It carries names only: wh
 
 As metrics (`MetricError`): `{ message, details: { code, errors } }`.
 
-| Status | `code` | When |
-| --- | --- | --- |
-| 400 | `invalid` | the query fails validation; `errors` names each problem by path (`groupBy.0`, `topK.k`, `sessions.1`). Among them: `filter.carIdx` (use `cars`), more than 12 picks, a specific car over several sessions, an axis the source does not offer, `markers` off `lap`/`lapDistance` or without a car's lines, a `reference` without an axis |
-| 404 | `not_found` | no sessions yet (a session the caller may not see is a plain 404, `Session not found`) |
-| 503 | `unavailable` | the database cannot be reached |
-| 504 | `timeout` | the query ran past `timeoutMs` (`live.timeoutMs` over a live session) |
+| Status | `code`        | When                                                                                                                                                                                                                                                                                                                                    |
+| ------ | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | `invalid`     | the query fails validation; `errors` names each problem by path (`groupBy.0`, `topK.k`, `sessions.1`). Among them: `filter.carIdx` (use `cars`), more than 12 picks, a specific car over several sessions, an axis the source does not offer, `markers` off `lap`/`lapDistance` or without a car's lines, a `reference` without an axis |
+| 404    | `not_found`   | no sessions yet (a session the caller may not see is a plain 404, `Session not found`)                                                                                                                                                                                                                                                  |
+| 503    | `unavailable` | the database cannot be reached                                                                                                                                                                                                                                                                                                          |
+| 504    | `timeout`     | the query ran past `timeoutMs` (`live.timeoutMs` over a live session)                                                                                                                                                                                                                                                                   |

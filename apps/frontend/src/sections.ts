@@ -57,7 +57,9 @@ const STREAM_CONTROL = '/stream-control';
  * still open by URL. Without preferences (no user yet) every section shows.
  */
 export function visibleSections(preferences: Preferences | null | undefined): Section[] {
-  return preferences?.streaming.enabled === false ? sections.filter((s) => s.path !== STREAM_CONTROL) : sections;
+  return preferences?.streaming.enabled === false
+    ? sections.filter((s) => s.path !== STREAM_CONTROL)
+    : sections;
 }
 
 /** The launcher's sections for the signed-in user. */

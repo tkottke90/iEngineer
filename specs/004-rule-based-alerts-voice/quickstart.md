@@ -45,6 +45,7 @@
 **Goal**: Verify Tier 2 alert is held during a blackout zone and released at the next safe window.
 
 **Setup**: Add a test zone to `radio-blackout-zones.json`:
+
 ```json
 { "zones": [{ "label": "Test Zone", "lapDistPctStart": 0.4, "lapDistPctEnd": 0.6 }] }
 ```

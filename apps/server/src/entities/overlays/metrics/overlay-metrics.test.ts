@@ -1,7 +1,15 @@
 import { expect } from 'chai';
 import type { Pool, PoolConfig } from 'pg';
 import type { NamespacedLogger } from '@tkottke90/logger';
-import { assert, match, restore, stub, useFakeTimers, type SinonFakeTimers, type SinonStub } from 'sinon';
+import {
+  assert,
+  match,
+  restore,
+  stub,
+  useFakeTimers,
+  type SinonFakeTimers,
+  type SinonStub,
+} from 'sinon';
 import { TestTypes } from '../../../../test/helpers/test-types.js';
 import { MetricError, type MetricDefinition, type MetricRow } from '../../../types/metrics.js';
 import type { StandingRow } from './aliases.js';
@@ -12,7 +20,8 @@ import { OverlayMetrics, type OverlayMetricsDeps } from './overlay-metrics.js';
 // and one scenario per test, plus the server's pool, defaults and lifecycle.
 // Contract: pg@8.23.1 `new Pool(config)`, `on('error')`, `query(text, values)`, `end()`.
 
-const OUTAGE = () => Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), { code: 'ECONNREFUSED' });
+const OUTAGE = () =>
+  Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), { code: 'ECONNREFUSED' });
 
 const lapDef: MetricDefinition = {
   source: 'laps',
@@ -55,7 +64,12 @@ describe('OverlayMetrics', () => {
   beforeEach(() => {
     pool = { on: stub(), query: stub().resolves({ rows: [] }), end: stub().resolves() };
     factory = stub<[PoolConfig], Pool>().returns(pool as unknown as Pool);
-    logger = { info: stub(), warn: stub(), error: stub(), debug: stub() } as unknown as NamespacedLogger;
+    logger = {
+      info: stub(),
+      warn: stub(),
+      error: stub(),
+      debug: stub(),
+    } as unknown as NamespacedLogger;
     calls = [];
     bumps = 0;
     d = {
@@ -85,15 +99,25 @@ describe('OverlayMetrics', () => {
       await create().rebuild();
 
       // player 4, ahead 3, behind 5, leader 1, camera 7, neighbours 2..6
-      expect(calls.filter((c) => c.startsWith('car')).sort()).to.deep.equal(
-        ['car:1', 'car:2', 'car:3', 'car:4', 'car:5', 'car:6', 'car:7'],
-      );
+      expect(calls.filter((c) => c.startsWith('car')).sort()).to.deep.equal([
+        'car:1',
+        'car:2',
+        'car:3',
+        'car:4',
+        'car:5',
+        'car:6',
+        'car:7',
+      ]);
     });
 
     it(`should evaluate the driver aliases and the team once each ${TestTypes.ORCHESTRATION}`, async () => {
       await create().rebuild();
 
-      expect(calls.filter((c) => c.startsWith('driver')).sort()).to.deep.equal(['driver:d4', 'driver:d7', 'driver:dX']);
+      expect(calls.filter((c) => c.startsWith('driver')).sort()).to.deep.equal([
+        'driver:d4',
+        'driver:d7',
+        'driver:dX',
+      ]);
     });
 
     it(`should evaluate no target twice ${TestTypes.ORCHESTRATION}`, async () => {
@@ -141,7 +165,10 @@ describe('OverlayMetrics', () => {
     });
 
     it(`should evaluate only the car and driver the camera just reached ${TestTypes.ORCHESTRATION}`, async () => {
-      const wide: StandingRow[] = [...standings, { carIdx: 9, position: 9, classPosition: 9, className: 'GT3' }];
+      const wide: StandingRow[] = [
+        ...standings,
+        { carIdx: 9, position: 9, classPosition: 9, className: 'GT3' },
+      ];
       d.now = () => 1_000;
       d.aliases = () => ({ standings: wide, playerIdx: 4, cameraIdx: 7 });
       const m = create();
@@ -156,7 +183,9 @@ describe('OverlayMetrics', () => {
     });
 
     it(`should use the series evaluator for a series metric ${TestTypes.ORCHESTRATION}`, async () => {
-      d.loadMetrics = async () => [row(2, 'trend', { definition: { ...lapDef, shape: 'series', groupBy: 'lap' } })];
+      d.loadMetrics = async () => [
+        row(2, 'trend', { definition: { ...lapDef, shape: 'series', groupBy: 'lap' } }),
+      ];
       const m = create();
 
       await m.rebuild();
@@ -264,7 +293,11 @@ describe('OverlayMetrics', () => {
       d.sessionKey = () => null;
       await m.rebuild();
 
-      expect([m.current.sessionKey, m.current.entries.size, m.exposed().length]).to.deep.equal([null, 0, 1]);
+      expect([m.current.sessionKey, m.current.entries.size, m.exposed().length]).to.deep.equal([
+        null,
+        0,
+        1,
+      ]);
     });
 
     it(`should reject with the error when the metric list cannot be read ${TestTypes.ORCHESTRATION}`, async () => {
@@ -342,7 +375,10 @@ describe('OverlayMetrics', () => {
     });
 
     it(`should leave out a metric whose slug a built-in already has ${TestTypes.ORCHESTRATION}`, async () => {
-      d.loadMetrics = async () => [row(1, 'best_lap', { builtin: true }), row(2, 'best_lap', { userId: 7 })];
+      d.loadMetrics = async () => [
+        row(1, 'best_lap', { builtin: true }),
+        row(2, 'best_lap', { userId: 7 }),
+      ];
 
       const m = create();
       await m.rebuild();

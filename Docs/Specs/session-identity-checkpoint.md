@@ -14,11 +14,11 @@ At startup, `AnalysisPipeline.recover()` resumes the session named by the `<pref
 
 `savedAt` itself is never checked, so JavaScript coerces whatever it holds:
 
-| `savedAt` | Result |
-|---|---|
-| Missing, or a non-numeric string | `NaN`: the age check is false and the checkpoint is accepted whatever its age |
-| A numeric string | Coerced to a number, so it works by accident |
-| In the future (a clock moved back, or another machine's clock sharing the Redis) | A negative age, so the checkpoint counts as fresh until real time catches up |
+| `savedAt`                                                                        | Result                                                                        |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Missing, or a non-numeric string                                                 | `NaN`: the age check is false and the checkpoint is accepted whatever its age |
+| A numeric string                                                                 | Coerced to a number, so it works by accident                                  |
+| In the future (a clock moved back, or another machine's clock sharing the Redis) | A negative age, so the checkpoint counts as fresh until real time catches up  |
 
 Only the server's own `saveIdentity` writes this key, and it always writes a numeric `savedAt`; the hub's copy does too. A malformed checkpoint needs a hand edit, another tool or a corrupted value, so the risk is low. The fix is still cheap. It also follows the project rule to validate Redis payloads at the boundary: the checkpoint is a Redis payload, checked today by hand with `typeof`.
 
@@ -36,7 +36,9 @@ const SessionIdentitySchema = z
     key: z.string().min(1),
     savedAt: z.number().finite(),
   })
-  .refine((id) => id.key === `${id.base}:${id.sessionNum}`, { message: 'key is not base:sessionNum' });
+  .refine((id) => id.key === `${id.base}:${id.sessionNum}`, {
+    message: 'key is not base:sessionNum',
+  });
 
 export type SessionIdentity = z.infer<typeof SessionIdentitySchema>;
 ```
@@ -46,7 +48,7 @@ The refine makes the three fields agree. `SessionTracker` always builds `key` as
 Parsing uses the existing `jsonCodec` from `apps/server/src/utils/zod.utils.ts`:
 
 ```ts
-jsonCodec(SessionIdentitySchema).safeParse(raw)
+jsonCodec(SessionIdentitySchema).safeParse(raw);
 ```
 
 That rejects malformed JSON and an invalid shape in one step. The store's private `parse` helper stays for `loadCars`.
@@ -83,12 +85,12 @@ That way, a recovery that did not happen can be explained. A missing key logs no
 
 In `apps/server/src/entities/checkpoint-store.test.ts`. These are external orchestration tests with the fake Redis; each tagged with `TestTypes`, one scenario per `it`.
 
-| Outcome | Scenarios |
-|---|---|
+| Outcome                       | Scenarios                                                                                                                                                                                          |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `loadIdentity` returns `null` | `savedAt` missing. `savedAt` a numeric string. `savedAt` 5 minutes and 1 ms in the future. `key` not equal to `base:sessionNum`. `sessionNum` negative. `sessionNum` not an integer. `base` empty. |
-| `loadIdentity` accepts | `savedAt` exactly 5 minutes in the future. `savedAt` exactly 24 h old. |
-| Logging | A rejected identity logs `'Ignoring session checkpoint'` at debug with its reason. A missing key logs nothing. |
-| Unchanged | The existing round-trip, garbage-input, age and prefix tests still pass. |
+| `loadIdentity` accepts        | `savedAt` exactly 5 minutes in the future. `savedAt` exactly 24 h old.                                                                                                                             |
+| Logging                       | A rejected identity logs `'Ignoring session checkpoint'` at debug with its reason. A missing key logs nothing.                                                                                     |
+| Unchanged                     | The existing round-trip, garbage-input, age and prefix tests still pass.                                                                                                                           |
 
 Gates: `npm run typecheck && npm run lint && npm test` in `apps/server`.
 

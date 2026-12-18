@@ -12,7 +12,8 @@ import { ExploreService, carsOfLines, type ExploreAccess } from './explore-servi
 // a cancelled statement rejects with SQLSTATE 57014.
 
 const CONFIG = ExploreConfigSchema.parse(undefined);
-const OUTAGE = () => Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), { code: 'ECONNREFUSED' });
+const OUTAGE = () =>
+  Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), { code: 'ECONNREFUSED' });
 const pace: ExploreQuery = {
   source: 'laps',
   field: 'lap_time',
@@ -29,7 +30,8 @@ describe('ExploreService', () => {
   let factory: SinonStub<[PoolConfig], Pool>;
   let logger: NamespacedLogger;
 
-  const create = () => new ExploreService('postgres://u:p@localhost:5432/db', logger, CONFIG, factory);
+  const create = () =>
+    new ExploreService('postgres://u:p@localhost:5432/db', logger, CONFIG, factory);
   /** The pool's answer to the query whose text includes `marker`. */
   const answer = (marker: string, rows: unknown[]) =>
     pool.query.withArgs(match((t: string) => t.includes(marker))).resolves({ rows });
@@ -37,7 +39,12 @@ describe('ExploreService', () => {
   beforeEach(() => {
     pool = { on: stub(), query: stub().resolves({ rows: [] }), end: stub().resolves() };
     factory = stub<[PoolConfig], Pool>().returns(pool as unknown as Pool);
-    logger = { info: stub(), warn: stub(), error: stub(), debug: stub() } as unknown as NamespacedLogger;
+    logger = {
+      info: stub(),
+      warn: stub(),
+      error: stub(),
+      debug: stub(),
+    } as unknown as NamespacedLogger;
   });
 
   afterEach(() => {
@@ -85,7 +92,13 @@ describe('ExploreService', () => {
   describe('catalogue', () => {
     it(`should list every source with the limits ${TestTypes.UNIT}`, () => {
       const c = create().catalogue();
-      expect(c.sources.map((s) => s.name)).to.deep.equal(['laps', 'stints', 'pit_stops', 'car_samples', 'telemetry_samples']);
+      expect(c.sources.map((s) => s.name)).to.deep.equal([
+        'laps',
+        'stints',
+        'pit_stops',
+        'car_samples',
+        'telemetry_samples',
+      ]);
       expect(c.limits.maxSessions).to.equal(3);
     });
 
@@ -105,9 +118,15 @@ describe('ExploreService', () => {
       ]);
       answer('min(v) AS value', [{ g0: 'a', value: '89.5', samples: 4, total: 2 }]);
 
-      const result = await create().run(7, { ...pace, groupBy: ['driver'], axis: 'lap', reference: { aggregation: 'min' } }, ALL);
+      const result = await create().run(
+        7,
+        { ...pace, groupBy: ['driver'], axis: 'lap', reference: { aggregation: 'min' } },
+        ALL,
+      );
 
-      expect(result.shape === 'series' && result.series.map((l) => [l.groups[0].id, l.reference])).to.deep.equal([
+      expect(
+        result.shape === 'series' && result.series.map((l) => [l.groups[0].id, l.reference]),
+      ).to.deep.equal([
         ['a', 89.5],
         ['b', null],
       ]);
@@ -117,12 +136,20 @@ describe('ExploreService', () => {
       answer('WITH base', [{ g0: 3, x: 1, y: 90, npoints: 1, groups: 1 }]);
       answer('FROM pit_stops p', [{ session_key: 'k1', car_idx: 3, x: 12, v: 34.25 }]);
 
-      const result = await create().run(7, { ...pace, groupBy: ['car'], axis: 'lap', markers: ['pits'] }, ALL);
+      const result = await create().run(
+        7,
+        { ...pace, groupBy: ['car'], axis: 'lap', markers: ['pits'] },
+        ALL,
+      );
 
       expect(result.shape === 'series' && result.markers).to.deep.equal([
         { kind: 'pits', sessionKey: 'k1', carIdx: 3, x: 12, label: 'Pit · 34.3 s' },
       ]);
-      assert.calledWith(pool.query, match((t: string) => t.includes('FROM pit_stops p')), ['k1', [3]]);
+      assert.calledWith(
+        pool.query,
+        match((t: string) => t.includes('FROM pit_stops p')),
+        ['k1', [3]],
+      );
     });
 
     it(`should run the built query and give the value with the sessions it ran over ${TestTypes.EXTERNAL}`, async () => {
@@ -130,7 +157,13 @@ describe('ExploreService', () => {
 
       const result = await create().run(7, pace, ALL);
 
-      expect(result).to.deep.include({ shape: 'value', value: 90.5, samples: 3, carDataLimited: false, sessions: ['k1'] });
+      expect(result).to.deep.include({
+        shape: 'value',
+        value: 90.5,
+        samples: 3,
+        carDataLimited: false,
+        sessions: ['k1'],
+      });
       expect(result.ms).to.be.a('number');
       assert.calledWithExactly(pool.query, match(/FROM laps t/), [['k1']]);
     });
@@ -173,7 +206,11 @@ describe('ExploreService', () => {
     });
 
     it(`should mark car data limited when a session shows only the caller's cars ${TestTypes.UNIT}`, async () => {
-      const result = await create().run(7, { ...pace, field: 'fuel_used', aggregation: 'sum' }, new Map([['k1', [3]]]));
+      const result = await create().run(
+        7,
+        { ...pace, field: 'fuel_used', aggregation: 'sum' },
+        new Map([['k1', [3]]]),
+      );
       expect(result.carDataLimited).to.equal(true);
     });
 
@@ -183,9 +220,13 @@ describe('ExploreService', () => {
     });
 
     it(`should answer timeout when the statement is cancelled ${TestTypes.EXTERNAL}`, async () => {
-      pool.query.rejects(Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' }));
+      pool.query.rejects(
+        Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' }),
+      );
 
-      const err = await create().run(7, pace, ALL).catch((e: unknown) => e);
+      const err = await create()
+        .run(7, pace, ALL)
+        .catch((e: unknown) => e);
 
       expect(isMetricError(err) && err.code).to.equal('timeout');
     });
@@ -193,7 +234,9 @@ describe('ExploreService', () => {
     it(`should answer unavailable when the database cannot be reached ${TestTypes.EXTERNAL}`, async () => {
       pool.query.rejects(OUTAGE());
 
-      const err = await create().run(7, pace, ALL).catch((e: unknown) => e);
+      const err = await create()
+        .run(7, pace, ALL)
+        .catch((e: unknown) => e);
 
       expect(isMetricError(err) && err.code).to.equal('unavailable');
     });
@@ -202,7 +245,11 @@ describe('ExploreService', () => {
       const boom = Object.assign(new Error('syntax error'), { code: '42601' });
       pool.query.rejects(boom);
 
-      expect(await create().run(7, pace, ALL).catch((e: unknown) => e)).to.equal(boom);
+      expect(
+        await create()
+          .run(7, pace, ALL)
+          .catch((e: unknown) => e),
+      ).to.equal(boom);
     });
 
     it(`should hold a user's third query until one of their two running ends ${TestTypes.ORCHESTRATION}`, async () => {
@@ -229,7 +276,11 @@ describe('ExploreService', () => {
     let versions: Record<string, number>;
 
     beforeEach(() => {
-      livePool = { on: stub(), query: stub().resolves({ rows: [{ value: 91, samples: 2 }] }), end: stub().resolves() };
+      livePool = {
+        on: stub(),
+        query: stub().resolves({ rows: [{ value: 91, samples: 2 }] }),
+        end: stub().resolves(),
+      };
       factory.onSecondCall().returns(livePool as unknown as Pool);
       versions = { laps: 3, car_samples: 9 };
     });
@@ -298,7 +349,13 @@ describe('ExploreService', () => {
   describe('sessions', () => {
     it(`should list the viewer's newest sessions ${TestTypes.EXTERNAL}`, async () => {
       answer('FROM sessions s', [
-        { session_key: 'k1', track_name: 'Spa', session_type: 'Race', started_at: new Date(0), ended_at: null },
+        {
+          session_key: 'k1',
+          track_name: 'Spa',
+          session_type: 'Race',
+          started_at: new Date(0),
+          ended_at: null,
+        },
       ]);
 
       const sessions = await create().sessions(1, { userId: 7 });
@@ -324,7 +381,9 @@ describe('carsOfLines', () => {
   });
 
   it(`should take the cars of the car lines, per session ${TestTypes.UNIT}`, () => {
-    expect(carsOfLines([line(3, 'b'), line(5, 'a'), line(3, 'b')], ['a', 'b'], ['session'])).to.deep.equal(
+    expect(
+      carsOfLines([line(3, 'b'), line(5, 'a'), line(3, 'b')], ['a', 'b'], ['session']),
+    ).to.deep.equal(
       new Map([
         ['b', [3]],
         ['a', [5]],
@@ -337,7 +396,9 @@ describe('carsOfLines', () => {
       ['a', { cars: [1, 2], byCar: new Map(), unresolved: [] }],
       ['b', { cars: [], byCar: new Map(), unresolved: [] }],
     ]);
-    expect(carsOfLines([line(undefined)], ['a', 'b'], [], picks)).to.deep.equal(new Map([['a', [1, 2]]]));
+    expect(carsOfLines([line(undefined)], ['a', 'b'], [], picks)).to.deep.equal(
+      new Map([['a', [1, 2]]]),
+    );
   });
 
   it(`should give no cars for lines that are no car's ${TestTypes.UNIT}`, () => {

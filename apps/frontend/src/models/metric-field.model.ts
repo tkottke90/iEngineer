@@ -9,7 +9,13 @@ import { batch, computed, signal } from '@preact/signals';
 import type { SessionSummary } from '@/routes/data-explorer/explore-query.utils';
 import { ApiError } from '@/services/api';
 import { exploreApi, type ExploreApi } from '@/services/explore.service';
-import { metricsApi, type EvalTarget, type MetricsApi, type MetricSummary, type SessionTargets } from '@/services/metrics.service';
+import {
+  metricsApi,
+  type EvalTarget,
+  type MetricsApi,
+  type MetricSummary,
+  type SessionTargets,
+} from '@/services/metrics.service';
 import { ExploreModel, exploreError } from './explore-query.model';
 
 // A metric across the field (Docs/Specs/metric-field-values.md §2-3): the metric's query grouped by car or driver for
@@ -60,7 +66,8 @@ export class MetricField {
   readonly classes = computed(() => {
     const seen = new Map<number, string>();
     for (const c of this.targets.value?.cars ?? []) {
-      if (c.carClassId !== null && !seen.has(c.carClassId)) seen.set(c.carClassId, c.carClassName ?? `Class ${c.carClassId}`);
+      if (c.carClassId !== null && !seen.has(c.carClassId))
+        seen.set(c.carClassId, c.carClassName ?? `Class ${c.carClassId}`);
     }
     return [...seen].map(([id, name]) => ({ id, name }));
   });
@@ -70,7 +77,8 @@ export class MetricField {
     const target = this.target.value;
     const targets = this.targets.value;
     if (target !== 'mine' && 'car' in target) return target.car;
-    if (target !== 'mine') return targets?.drivers.find((d) => d.driverId === target.driver)?.carIdxs[0] ?? null;
+    if (target !== 'mine')
+      return targets?.drivers.find((d) => d.driverId === target.driver)?.carIdxs[0] ?? null;
     return targets?.yourCar ?? null;
   });
 
@@ -100,16 +108,29 @@ export class MetricField {
     const result = this.explore.result.value;
     let rows: FieldRow[] = [];
     if (result?.shape === 'rows') {
-      rows = result.rows.map((r) => ({ groups: r.groups, value: r.value, samples: r.samples, x: null, followed: this.isFollowed(r.groups) }));
+      rows = result.rows.map((r) => ({
+        groups: r.groups,
+        value: r.value,
+        samples: r.samples,
+        x: null,
+        followed: this.isFollowed(r.groups),
+      }));
     } else if (result?.shape === 'series') {
       rows = this.lines.value.map((l) => {
         const last = [...l.points].reverse().find((p) => p.y !== null) ?? null;
-        return { groups: l.groups, value: last?.y ?? null, samples: null, x: last?.x ?? null, followed: this.isFollowed(l.groups) };
+        return {
+          groups: l.groups,
+          value: last?.y ?? null,
+          samples: null,
+          x: last?.x ?? null,
+          followed: this.isFollowed(l.groups),
+        };
       });
     }
     const up = this.ascending.value ? 1 : -1;
     return rows.sort((a, b) => {
-      if (a.value === null || b.value === null) return a.value === null ? (b.value === null ? 0 : 1) : -1;
+      if (a.value === null || b.value === null)
+        return a.value === null ? (b.value === null ? 0 : 1) : -1;
       return (a.value - b.value) * up;
     });
   });
@@ -135,7 +156,14 @@ export class MetricField {
     if (this.by.peek() === 'driver') {
       if (target !== 'mine' && 'driver' in target) return g.id === target.driver;
       const car = this.followedCar.peek();
-      return car !== null && (this.targets.peek()?.drivers.find((d) => d.driverId === g.id)?.carIdxs.includes(car) ?? false);
+      return (
+        car !== null &&
+        (this.targets
+          .peek()
+          ?.drivers.find((d) => d.driverId === g.id)
+          ?.carIdxs.includes(car) ??
+          false)
+      );
     }
     return g.id === String(this.followedCar.peek());
   }
@@ -143,9 +171,14 @@ export class MetricField {
   /** The metric, the sessions (the picked one if the caller has it), its cars and drivers, then the field. */
   async load(id: number, pick: FieldPick = {}): Promise<void> {
     try {
-      const [metric, { sessions, live }] = await Promise.all([this.metrics.get(id), this.metrics.sessions()]);
-      const fallback = sessions.find((x) => x.sessionKey === live)?.sessionKey ?? sessions[0]?.sessionKey ?? null;
-      const known = pick.session !== undefined && sessions.some((x) => x.sessionKey === pick.session);
+      const [metric, { sessions, live }] = await Promise.all([
+        this.metrics.get(id),
+        this.metrics.sessions(),
+      ]);
+      const fallback =
+        sessions.find((x) => x.sessionKey === live)?.sessionKey ?? sessions[0]?.sessionKey ?? null;
+      const known =
+        pick.session !== undefined && sessions.some((x) => x.sessionKey === pick.session);
       batch(() => {
         this.metric.value = metric;
         this.sessions.value = sessions;
@@ -205,7 +238,11 @@ export class MetricField {
     if (result !== null && result === this.followedFor) return;
     this.followedFor = result;
     const query = this.query.peek();
-    if (!query || result?.shape !== 'series' || result.series.some((l) => this.isFollowed(l.groups))) {
+    if (
+      !query ||
+      result?.shape !== 'series' ||
+      result.series.some((l) => this.isFollowed(l.groups))
+    ) {
       this.followedLine.value = null;
       return;
     }
@@ -237,7 +274,8 @@ export class MetricField {
       } catch (error) {
         // A session the caller cannot see: open their newest instead.
         if (error instanceof ApiError && error.status === 404) {
-          const newest = this.sessions.peek()?.find((s) => s.sessionKey !== session)?.sessionKey ?? null;
+          const newest =
+            this.sessions.peek()?.find((s) => s.sessionKey !== session)?.sessionKey ?? null;
           batch(() => {
             this.sessionError.value = true;
             this.session.value = newest;

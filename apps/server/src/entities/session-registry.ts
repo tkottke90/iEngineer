@@ -67,7 +67,9 @@ export class SessionRegistry {
   open(base: string): SessionContext {
     const context = this.deps.create(base);
     this.#contexts.push(context);
-    const offChange = context.pipeline.onChange((reason) => this.emit(this.#changeListeners, reason, context));
+    const offChange = context.pipeline.onChange((reason) =>
+      this.emit(this.#changeListeners, reason, context),
+    );
     const offTransition = context.pipeline.onTransition((t) => {
       this.emit(this.#transitionListeners, t, context);
       // A session that ended without another starting leaves its context with nothing to do.
@@ -156,11 +158,17 @@ export class SessionRegistry {
     const now = this.#now();
     for (const context of [...this.#contexts]) {
       if (now - context.lastEntryAt <= idleMs) continue;
-      this.deps.logger.info('Closing an idle session', { sessionKey: context.key, base: context.base });
+      this.deps.logger.info('Closing an idle session', {
+        sessionKey: context.key,
+        base: context.base,
+      });
       try {
         context.end();
       } catch (err) {
-        this.deps.logger.warn('Ending an idle session failed', { base: context.base, error: String(err) });
+        this.deps.logger.warn('Ending an idle session failed', {
+          base: context.base,
+          error: String(err),
+        });
       }
       // With no session to end there is no transition to close it.
       if (context.key === null) this.close(context);
@@ -173,7 +181,11 @@ export class SessionRegistry {
       live: this.list().length,
       open: this.#contexts.length,
       eventLoopP99Ms: p99 === undefined || Number.isNaN(p99) ? null : Math.round(p99 / 1e4) / 100,
-      contexts: this.#contexts.map((c) => ({ key: c.key, base: c.base ?? '', handlerMs: Math.round(c.handlerMs) }))
+      contexts: this.#contexts.map((c) => ({
+        key: c.key,
+        base: c.base ?? '',
+        handlerMs: Math.round(c.handlerMs),
+      })),
     };
   }
 
@@ -209,12 +221,19 @@ export class SessionRegistry {
     return () => this.#closedListeners.delete(listener);
   }
 
-  private emit<A>(listeners: Set<(a: A, c: SessionContext) => void>, arg: A, context: SessionContext): void {
+  private emit<A>(
+    listeners: Set<(a: A, c: SessionContext) => void>,
+    arg: A,
+    context: SessionContext,
+  ): void {
     for (const listener of listeners) {
       try {
         listener(arg, context);
       } catch (err) {
-        this.deps.logger.warn('A session listener failed', { sessionKey: context.key, error: String(err) });
+        this.deps.logger.warn('A session listener failed', {
+          sessionKey: context.key,
+          error: String(err),
+        });
       }
     }
   }
@@ -224,7 +243,10 @@ export class SessionRegistry {
       try {
         listener(context);
       } catch (err) {
-        this.deps.logger.warn('A session listener failed', { sessionKey: context.key, error: String(err) });
+        this.deps.logger.warn('A session listener failed', {
+          sessionKey: context.key,
+          error: String(err),
+        });
       }
     }
   }

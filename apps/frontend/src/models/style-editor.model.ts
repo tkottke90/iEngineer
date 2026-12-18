@@ -1,6 +1,11 @@
 import type { StyleEditorData, StyleMeta } from '@iracing-engineer/types';
 import { computed, type ReadonlySignal } from '@preact/signals';
-import { filePathProblem, SLUG_RE, STYLE_ENTRY, STYLE_KINDS } from '@/routes/stream-control/overlays.utils';
+import {
+  filePathProblem,
+  SLUG_RE,
+  STYLE_ENTRY,
+  STYLE_KINDS,
+} from '@/routes/stream-control/overlays.utils';
 import {
   deleteStyleFile,
   getStyle,
@@ -53,12 +58,15 @@ export function stylePatch(meta: StyleMeta, draft: StyleDraft): StylePatch {
 /** Why the settings cannot be saved, or null. */
 export function styleProblem(draft: StyleDraft): string | null {
   if (!draft.name.trim()) return 'Give the style a name';
-  if (!SLUG_RE.test(draft.slug)) return 'Slug: lowercase letters, digits and -, not starting with -';
+  if (!SLUG_RE.test(draft.slug))
+    return 'Slug: lowercase letters, digits and -, not starting with -';
   return null;
 }
 
 /** A style as a bundle: `style.css` first, CSS and assets only; files shown through the API. */
-export function styleKind(api: StyleEditorApi): BundleKind<StyleMeta, StyleDraft, StylePatch, StyleEditorData> {
+export function styleKind(
+  api: StyleEditorApi,
+): BundleKind<StyleMeta, StyleDraft, StylePatch, StyleEditorData> {
   return {
     noun: 'style',
     entry: STYLE_ENTRY,
@@ -83,7 +91,9 @@ export function styleKind(api: StyleEditorApi): BundleKind<StyleMeta, StyleDraft
 export class StyleEditor extends BundleEditor<StyleMeta, StyleDraft, StylePatch, StyleEditorData> {
   /** The overlays with this style attached. */
   readonly usedBy: ReadonlySignal<{ path: string; name: string }[]> = computed(() =>
-    (this.loaded.value?.overlays ?? []).filter((o) => o.attached).map(({ path, name }) => ({ path, name })),
+    (this.loaded.value?.overlays ?? [])
+      .filter((o) => o.attached)
+      .map(({ path, name }) => ({ path, name })),
   );
 
   constructor(path: string, api: StyleEditorApi = SERVICE) {

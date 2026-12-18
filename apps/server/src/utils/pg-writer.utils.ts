@@ -238,7 +238,15 @@ export function createPgWriter(pool: Pool) {
       if (occupancy.length) {
         const { text, values } = multiInsert(
           'car_occupancy',
-          ['session_key', 'car_idx', 'driver_id', 'driver_name', 'started_at', 'ended_at', 'mid_stint'],
+          [
+            'session_key',
+            'car_idx',
+            'driver_id',
+            'driver_name',
+            'started_at',
+            'ended_at',
+            'mid_stint',
+          ],
           lastPerKey(occupancy, (o) => `${o.sessionKey}|${o.carIdx}|${o.startedAt}`).map((o) => [
             o.sessionKey,
             o.carIdx,
@@ -309,7 +317,16 @@ export function createPgWriter(pool: Pool) {
       if (raceEvents.length) {
         const { text, values } = multiInsert(
           'race_events',
-          ['session_key', 'ts', 'type', 'session_time', 'lap', 'lap_dist_pct', 'car_idx', 'payload'],
+          [
+            'session_key',
+            'ts',
+            'type',
+            'session_time',
+            'lap',
+            'lap_dist_pct',
+            'car_idx',
+            'payload',
+          ],
           raceEvents.map((e) => [
             e.sessionKey,
             new Date(e.ts),

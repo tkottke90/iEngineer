@@ -5,11 +5,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ExposedMetric } from '@/services/metrics.service';
 import { MetricsPanel } from './metrics-panel';
 
-const BEST: ExposedMetric = { slug: 'best_lap', name: 'Best lap', series: false, playerOnly: false };
+const BEST: ExposedMetric = {
+  slug: 'best_lap',
+  name: 'Best lap',
+  series: false,
+  playerOnly: false,
+};
 const TRACE: ExposedMetric = { slug: 'trace', name: 'Speed trace', series: true, playerOnly: true };
 const DATA = {
   metrics: {
-    best_lap: { player: { status: 'ok', value: 92.3456 }, ahead: { status: 'no data', value: null } },
+    best_lap: {
+      player: { status: 'ok', value: 92.3456 },
+      ahead: { status: 'no data', value: null },
+    },
     trace: { player: { status: 'ok', points: [1, 2, 3] } },
   },
 };
@@ -39,12 +47,17 @@ describe('MetricsPanel', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
   const mount = async () => {
-    await act(async () => render(<MetricsPanel data={data} onInsert={onInsert} list={list} />, host));
+    await act(async () =>
+      render(<MetricsPanel data={data} onInsert={onInsert} list={list} />, host),
+    );
     await settle();
   };
-  const metric = (name: string) => host.querySelector(`section[aria-label="${name}"]`) as HTMLElement;
+  const metric = (name: string) =>
+    host.querySelector(`section[aria-label="${name}"]`) as HTMLElement;
   const row = (scope: HTMLElement, alias: string) =>
-    [...scope.querySelectorAll('li button')].find((b) => b.firstElementChild?.textContent === alias) as HTMLButtonElement;
+    [...scope.querySelectorAll('li button')].find(
+      (b) => b.firstElementChild?.textContent === alias,
+    ) as HTMLButtonElement;
 
   it('lists each metric with its slug', async () => {
     await mount();
@@ -56,7 +69,11 @@ describe('MetricsPanel', () => {
 
   it('offers every alias and teammates for a car metric', async () => {
     await mount();
-    expect([...metric('Best lap').querySelectorAll('li button > span:first-child')].map((s) => s.textContent)).toEqual([
+    expect(
+      [...metric('Best lap').querySelectorAll('li button > span:first-child')].map(
+        (s) => s.textContent,
+      ),
+    ).toEqual([
       'player',
       'camera',
       'ahead',
@@ -72,11 +89,11 @@ describe('MetricsPanel', () => {
 
   it('offers only the player, the current driver and the session for a telemetry-sample metric', async () => {
     await mount();
-    expect([...metric('Speed trace').querySelectorAll('li button > span:first-child')].map((s) => s.textContent)).toEqual([
-      'player',
-      'current',
-      'session',
-    ]);
+    expect(
+      [...metric('Speed trace').querySelectorAll('li button > span:first-child')].map(
+        (s) => s.textContent,
+      ),
+    ).toEqual(['player', 'current', 'session']);
   });
 
   it('shows each value now: a number, its status, or the points of a series', async () => {
@@ -93,7 +110,9 @@ describe('MetricsPanel', () => {
     act(() => row(metric('Speed trace'), 'player').click());
     expect(onInsert).toHaveBeenLastCalledWith('{{ metrics.trace.player.points }}');
     act(() => row(metric('Best lap'), 'teammates').click());
-    expect(onInsert).toHaveBeenLastCalledWith('{% for t in metrics.best_lap.teammates %}{{ t.driver.name }}: {{ t.value }}\n{% endfor %}');
+    expect(onInsert).toHaveBeenLastCalledWith(
+      '{% for t in metrics.best_lap.teammates %}{{ t.driver.name }}: {{ t.value }}\n{% endfor %}',
+    );
   });
 
   it('inserts a comparison for a value metric only', async () => {
@@ -112,8 +131,12 @@ describe('MetricsPanel', () => {
   it('says why the metrics could not be read, and retries', async () => {
     list.mockRejectedValueOnce(new TypeError('Failed to fetch'));
     await mount();
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Couldn't reach the server");
-    await act(async () => (host.querySelector('[role="alert"] button') as HTMLButtonElement).click());
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      "Couldn't reach the server",
+    );
+    await act(async () =>
+      (host.querySelector('[role="alert"] button') as HTMLButtonElement).click(),
+    );
     await settle();
     expect(metric('Best lap')).not.toBeNull();
   });

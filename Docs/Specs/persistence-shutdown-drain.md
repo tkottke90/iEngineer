@@ -20,12 +20,12 @@ Draining has to end in bounded time: the HTTP server, the WebSockets and Redis s
 
 `flush(): Promise<FlushOutcome>`, where `type FlushOutcome = 'idle' | 'written' | 'dropped' | 'requeued'`:
 
-| Outcome | When |
-|---|---|
-| `idle` | Nothing was queued |
-| `written` | The writer accepted the batch |
-| `dropped` | The writer failed with a data error (`isDataError`) and the batch was discarded, as today |
-| `requeued` | The writer failed with any other error and the batch was put back, as today |
+| Outcome    | When                                                                                      |
+| ---------- | ----------------------------------------------------------------------------------------- |
+| `idle`     | Nothing was queued                                                                        |
+| `written`  | The writer accepted the batch                                                             |
+| `dropped`  | The writer failed with a data error (`isDataError`) and the batch was discarded, as today |
+| `requeued` | The writer failed with any other error and the batch was put back, as today               |
 
 While a flush is running, another call returns that flush's promise instead of returning straight away. The queue keeps the running promise in a private field and clears it when the flush settles. The timer ignores the outcome, so its behaviour is unchanged.
 
@@ -90,12 +90,12 @@ The section's default object includes `shutdownDrainMs: 5_000`. The default is o
 
 Developer-testing rules apply: a stub writer, Sinon fake timers for `Date`, one scenario per `it`, tagged with `TestTypes`.
 
-| Unit | Scenarios |
-|---|---|
-| `PersistenceQueue.flush` | Returns `idle` with nothing queued; `written` on success; `dropped` on a data error; `requeued` on a connection error. A second call while one is running returns the same promise and writes once. |
-| `PersistenceQueue.stop` | Drains 1,200 samples in three batches, with `reason: 'drained'`, `written: 1200` and nothing left. It waits for a running timer flush before draining. It stops at a `requeued` failure and reports what is left (`write_failed`). It carries on past a `dropped` batch. It stops when a batch ends after the deadline and reports what is left (`deadline`). An empty queue gives `drained` with `written: 0`. |
-| `Persistence.stop` | Passes `shutdownDrainMs` to the queue. Logs info when drained. Logs a warning with the counts, reason and last error otherwise. Ends the pool after the drain. |
-| Config | The default includes `shutdownDrainMs: 5000`. A `persistence` section without it parses to 5000. |
+| Unit                     | Scenarios                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PersistenceQueue.flush` | Returns `idle` with nothing queued; `written` on success; `dropped` on a data error; `requeued` on a connection error. A second call while one is running returns the same promise and writes once.                                                                                                                                                                                                             |
+| `PersistenceQueue.stop`  | Drains 1,200 samples in three batches, with `reason: 'drained'`, `written: 1200` and nothing left. It waits for a running timer flush before draining. It stops at a `requeued` failure and reports what is left (`write_failed`). It carries on past a `dropped` batch. It stops when a batch ends after the deadline and reports what is left (`deadline`). An empty queue gives `drained` with `written: 0`. |
+| `Persistence.stop`       | Passes `shutdownDrainMs` to the queue. Logs info when drained. Logs a warning with the counts, reason and last error otherwise. Ends the pool after the drain.                                                                                                                                                                                                                                                  |
+| Config                   | The default includes `shutdownDrainMs: 5000`. A `persistence` section without it parses to 5000.                                                                                                                                                                                                                                                                                                                |
 
 Gates: `npm run typecheck && npm run lint && npm test` in `apps/server`.
 

@@ -1,6 +1,15 @@
-import type { ConnectionEvent, LiveFrame, SessionEvent, SessionFrame } from '@iracing-engineer/types';
+import type {
+  ConnectionEvent,
+  LiveFrame,
+  SessionEvent,
+  SessionFrame,
+} from '@iracing-engineer/types';
 import type { NamespacedLogger } from '@tkottke90/logger';
-import { AnalysisPipeline, type AnalysisPipelineDeps, type EntryRole } from './analysis-pipeline.js';
+import {
+  AnalysisPipeline,
+  type AnalysisPipelineDeps,
+  type EntryRole,
+} from './analysis-pipeline.js';
 import type { CarAnalysis } from './car-analysis.js';
 import { CarSources } from './car-sources.js';
 import type { SessionIdentity } from './checkpoint-store.js';
@@ -11,7 +20,13 @@ import { playerCarOf } from '../utils/live-view.utils.js';
 /** A car's own telemetry, shaped as the session's store for the dashboard and overlay builders. */
 export type CarTelemetry = Pick<
   TelemetryStore,
-  'live' | 'liveReceivedAt' | 'session' | 'sessionReceivedAt' | 'sessionInfo' | 'sessionKey' | 'iracingConnected'
+  | 'live'
+  | 'liveReceivedAt'
+  | 'session'
+  | 'sessionReceivedAt'
+  | 'sessionInfo'
+  | 'sessionKey'
+  | 'iracingConnected'
 >;
 
 /** A field client silent for this long gives way to the next client of its session that sends. */
@@ -74,7 +89,7 @@ export class SessionContext {
       race: this.race,
       base: deps.base,
       fieldClient: () => this.fieldClient(),
-      claimedOccupant: (carIdx, now) => this.sources.claimedOccupant(carIdx, now)
+      claimedOccupant: (carIdx, now) => this.sources.claimedOccupant(carIdx, now),
     });
   }
 
@@ -107,7 +122,7 @@ export class SessionContext {
       // Before its client's session event arrives, the car's view still names it as its own.
       sessionInfo: frames.sessionInfo ?? (info ? { ...info, player_car_idx: carIdx } : null),
       sessionKey: this.telemetry.sessionKey,
-      iracingConnected: this.telemetry.iracingConnected
+      iracingConnected: this.telemetry.iracingConnected,
     };
   }
 
@@ -150,7 +165,8 @@ export class SessionContext {
     this.#left.delete(clientId);
     this.#join(clientId, event, event.player_car_idx);
     this.sources.join(clientId, event.player_car_idx, event.player_user_id);
-    if (await this.#takeField(clientId, receivedAt, false)) await this.#fieldEvent(event, receivedAt);
+    if (await this.#takeField(clientId, receivedAt, false))
+      await this.#fieldEvent(event, receivedAt);
     const carIdx = this.sources.carOf(clientId);
     if (carIdx !== null && this.sources.feederOf(carIdx, receivedAt) === clientId) {
       this.#feeders.set(carIdx, clientId);
@@ -158,7 +174,11 @@ export class SessionContext {
     }
   }
 
-  async connectionEvent(clientId: string, event: ConnectionEvent, receivedAt: number): Promise<void> {
+  async connectionEvent(
+    clientId: string,
+    event: ConnectionEvent,
+    receivedAt: number,
+  ): Promise<void> {
     if (event.status !== 'Connected') {
       return this.#leave(clientId, async () => {
         this.telemetry.setConnection(false, event.ts);
@@ -202,7 +222,8 @@ export class SessionContext {
    */
   async #takeField(clientId: string, now: number, replay: boolean): Promise<boolean> {
     const current = this.#field;
-    if (current && current.id !== clientId && now - current.lastSeen <= CLIENT_STALE_MS) return false;
+    if (current && current.id !== clientId && now - current.lastSeen <= CLIENT_STALE_MS)
+      return false;
     this.#field = { id: clientId, lastSeen: now };
     if (current?.id === clientId) return true;
 
@@ -247,7 +268,8 @@ export class SessionContext {
     this.#clients.delete(clientId);
     this.#left.add(clientId);
     this.sources.leave(clientId);
-    for (const [carIdx, feeder] of this.#feeders) if (feeder === clientId) this.#feeders.delete(carIdx);
+    for (const [carIdx, feeder] of this.#feeders)
+      if (feeder === clientId) this.#feeders.delete(carIdx);
     if (this.#clients.size > 0) {
       if (this.#field?.id === clientId) {
         this.#field = null;
@@ -276,8 +298,8 @@ export class SessionContext {
       carIdx: feeds,
       incidents: {
         playerId: this.sources.userOf(clientId),
-        teamShare: carIdx === null || this.sources.clientsOf(carIdx).length <= 1
-      }
+        teamShare: carIdx === null || this.sources.clientsOf(carIdx).length <= 1,
+      },
     };
   }
 }

@@ -1,5 +1,13 @@
 import { expect } from 'chai';
-import { assert, createStubInstance, restore, stub, useFakeTimers, type SinonStub, type SinonStubbedInstance } from 'sinon';
+import {
+  assert,
+  createStubInstance,
+  restore,
+  stub,
+  useFakeTimers,
+  type SinonStub,
+  type SinonStubbedInstance,
+} from 'sinon';
 import type { CarState, LiveFrame, SessionFrame } from '@iracing-engineer/types';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import { TestTypes } from '../../test/helpers/test-types.js';
@@ -10,7 +18,16 @@ import type { PersistRecord } from '../types/persist-records.js';
 
 const NOW = Date.UTC(2026, 11, 17, 18, 0, 0);
 
-const live = (p: Partial<LiveFrame>) => ({ speed: 60, gear: 3, brake: 0.5, throttle: 0.2, latAccel: 1, longAccel: -2, ...p }) as LiveFrame;
+const live = (p: Partial<LiveFrame>) =>
+  ({
+    speed: 60,
+    gear: 3,
+    brake: 0.5,
+    throttle: 0.2,
+    latAccel: 1,
+    longAccel: -2,
+    ...p,
+  }) as LiveFrame;
 const session = (p: Partial<SessionFrame>) => p as SessionFrame;
 const field = { carIdx: 4, position: 2 } as CarState;
 
@@ -30,7 +47,7 @@ describe('CarAnalysis', () => {
       persist,
       carIdx: 4,
       driverId: () => '1000',
-      notify: stub()
+      notify: stub(),
     });
   });
 
@@ -83,8 +100,16 @@ describe('CarAnalysis', () => {
     it(`should add the car data of its session frame and the live frame fresh at it ${TestTypes.UNIT}`, () => {
       analysis.onLive(live({}), NOW - 1_000);
       analysis.onSession(
-        session({ fuelLevel: 30, fuelUsePerHour: 40, waterTemp: 90, oilTemp: 100, incidentCount: 4, lapDeltaToBestLap: 0.3, lapCurrentLapTime: 45 }),
-        NOW
+        session({
+          fuelLevel: 30,
+          fuelUsePerHour: 40,
+          waterTemp: 90,
+          oilTemp: 100,
+          incidentCount: 4,
+          lapDeltaToBestLap: 0.3,
+          lapCurrentLapTime: 45,
+        }),
+        NOW,
       );
 
       expect(analysis.heroState(field)).to.deep.equal({
@@ -101,7 +126,7 @@ describe('CarAnalysis', () => {
         oilTemp: 100,
         incidentCount: 4,
         lapDeltaToBest: 0.3,
-        lapCurrentTime: 45
+        lapCurrentTime: 45,
       });
     });
 
@@ -109,11 +134,21 @@ describe('CarAnalysis', () => {
       analysis.onLive(live({}), NOW - 2_001);
       analysis.onSession(session({ fuelLevel: 30 }), NOW);
 
-      expect(analysis.heroState(field)).to.deep.include({ fuelLevel: 30, speed: null, gear: null, throttle: null });
+      expect(analysis.heroState(field)).to.deep.include({
+        fuelLevel: 30,
+        speed: null,
+        gear: null,
+        throttle: null,
+      });
     });
 
     it(`should report every car value null before any frame ${TestTypes.UNIT}`, () => {
-      expect(analysis.heroState(field)).to.deep.include({ position: 2, fuelLevel: null, speed: null, incidentCount: null });
+      expect(analysis.heroState(field)).to.deep.include({
+        position: 2,
+        fuelLevel: null,
+        speed: null,
+        incidentCount: null,
+      });
     });
   });
 
@@ -133,7 +168,14 @@ describe('CarAnalysis', () => {
       const second = await analysis.evaluateSignals(emit, 12);
 
       expect([first, second]).to.deep.equal([true, true]);
-      assert.calledOnceWithExactly(emit, 'hero:pit_window_open', 12, null, { lapAge: 6, fuelDeficit: -22.5 }, 4);
+      assert.calledOnceWithExactly(
+        emit,
+        'hero:pit_window_open',
+        12,
+        null,
+        { lapAge: 6, fuelDeficit: -22.5 },
+        4,
+      );
     });
 
     it(`should emit hero:pace_degradation when the tyre signal turns to watch ${TestTypes.ORCHESTRATION}`, async () => {
@@ -142,7 +184,14 @@ describe('CarAnalysis', () => {
 
       await analysis.evaluateSignals(emit, 3);
 
-      assert.calledOnceWithExactly(emit, 'hero:pace_degradation', 3, null, { signal: 'watch', trend: 0.5 }, 4);
+      assert.calledOnceWithExactly(
+        emit,
+        'hero:pace_degradation',
+        3,
+        null,
+        { signal: 'watch', trend: 0.5 },
+        4,
+      );
     });
 
     it(`should emit the window again after a new session ${TestTypes.ORCHESTRATION}`, async () => {
@@ -162,8 +211,10 @@ describe('CarAnalysis', () => {
   });
 
   describe('the record merge', () => {
-    const carLap = (lap: number) => ({ kind: 'lap', record: { lap, carIdx: 4 } }) as unknown as PersistRecord;
-    const carStop = (lap: number) => ({ kind: 'pit_stop', record: { lap, carIdx: 4 } }) as unknown as PersistRecord;
+    const carLap = (lap: number) =>
+      ({ kind: 'lap', record: { lap, carIdx: 4 } }) as unknown as PersistRecord;
+    const carStop = (lap: number) =>
+      ({ kind: 'pit_stop', record: { lap, carIdx: 4 } }) as unknown as PersistRecord;
 
     it(`should pass on a lap the strategy did not write ${TestTypes.UNIT}`, () => {
       expect(analysis.takeCarRecord(carLap(3))).to.equal(false);
@@ -195,7 +246,12 @@ describe('CarAnalysis', () => {
 
   describe('#setSourceEvent', () => {
     it(`should give the strategy the car's usable tank ${TestTypes.UNIT}`, () => {
-      analysis.setSourceEvent({ active: true, fuel_max_ltr: 100, max_fuel_pct: 0.9, player_car_idx: 4 } as never);
+      analysis.setSourceEvent({
+        active: true,
+        fuel_max_ltr: 100,
+        max_fuel_pct: 0.9,
+        player_car_idx: 4,
+      } as never);
 
       expect(analysis.strategy.snapshot().fuel.tankCapacity).to.equal(90);
     });
@@ -210,10 +266,14 @@ describe('CarAnalysis', () => {
         fuelSettings: { get, load },
         carIdx: 4,
         driverId: () => null,
-        notify: stub()
+        notify: stub(),
       });
 
-      analysis.setSourceEvent({ active: true, player_car_name: 'Dallara P217', track_name: 'Daytona' } as never);
+      analysis.setSourceEvent({
+        active: true,
+        player_car_name: 'Dallara P217',
+        track_name: 'Daytona',
+      } as never);
 
       assert.calledOnceWithExactly(get, 'Dallara P217', 'Daytona');
       assert.calledOnceWithExactly(load, 'Dallara P217', 'Daytona');

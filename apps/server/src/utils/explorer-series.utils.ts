@@ -44,7 +44,6 @@ export interface Interval {
   behindCarIdx: number | null;
 }
 
-
 /**
  * Seconds to the car one position ahead and behind, per car, from the samples of
  * one tick. A missing gap or neighbour is null, never 0. Within a class the
@@ -86,7 +85,13 @@ export function computeIntervals(
   return out;
 }
 
-const MEAN_FIELDS = ['gapToLeader', 'gapAhead', 'gapBehind', 'classGapAhead', 'classGapBehind'] as const;
+const MEAN_FIELDS = [
+  'gapToLeader',
+  'gapAhead',
+  'gapBehind',
+  'classGapAhead',
+  'classGapBehind',
+] as const;
 const LAST_FIELDS = [
   'position',
   'classPosition',

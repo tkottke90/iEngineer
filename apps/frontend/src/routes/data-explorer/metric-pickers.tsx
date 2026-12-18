@@ -1,6 +1,10 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { INPUT } from '@/components/camera/camera-controls';
-import { exploreSignals as defaultSignals, type ExploreSignal, type ExploreSignals } from '@/services/explore-live.service';
+import {
+  exploreSignals as defaultSignals,
+  type ExploreSignal,
+  type ExploreSignals,
+} from '@/services/explore-live.service';
 import type { EvalTarget, SessionTargets } from '@/services/metrics.service';
 import { cn } from '@/utilities/cn';
 import { sessionNames, type SessionSummary } from './explore-query.utils';
@@ -20,12 +24,15 @@ export function parseTarget(url: Record<string, string | undefined>): EvalTarget
 export function targetParams(session: string | null, target: EvalTarget): string[] {
   const params = session ? [`session=${encodeURIComponent(session)}`] : [];
   if (target !== 'mine') {
-    params.push('car' in target ? `car=${target.car}` : `driver=${encodeURIComponent(target.driver)}`);
+    params.push(
+      'car' in target ? `car=${target.car}` : `driver=${encodeURIComponent(target.driver)}`,
+    );
   }
   return params;
 }
 
-const targetValue = (t: EvalTarget) => (t === 'mine' ? 'mine' : 'car' in t ? `car:${t.car}` : `driver:${t.driver}`);
+const targetValue = (t: EvalTarget) =>
+  t === 'mine' ? 'mine' : 'car' in t ? `car:${t.car}` : `driver:${t.driver}`;
 function targetOf(value: string): EvalTarget {
   if (value.startsWith('car:')) return { car: Number(value.slice(4)) };
   if (value.startsWith('driver:')) return { driver: value.slice(7) };
@@ -80,7 +87,9 @@ export function SessionForPickers({
             <optgroup label="Cars">
               {targets.cars.map((c) => (
                 <option key={c.carIdx} value={`car:${c.carIdx}`}>
-                  {[c.carNumber ? `#${c.carNumber}` : `Car ${c.carIdx}`, c.teamName, c.carClassName].filter(Boolean).join(' · ')}
+                  {[c.carNumber ? `#${c.carNumber}` : `Car ${c.carIdx}`, c.teamName, c.carClassName]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </option>
               ))}
             </optgroup>

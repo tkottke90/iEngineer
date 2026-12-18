@@ -15,7 +15,12 @@ const RESET_DROP = 0.1;
 const NOT_IN_WORLD = -1;
 const OFF_TRACK = 0;
 
-export const TROUBLE_STATUSES: ReadonlySet<CarStatus> = new Set(['off_track', 'stopped', 'slow', 'towing']);
+export const TROUBLE_STATUSES: ReadonlySet<CarStatus> = new Set([
+  'off_track',
+  'stopped',
+  'slow',
+  'towing',
+]);
 
 export function isTrouble(status: CarStatus): boolean {
   return TROUBLE_STATUSES.has(status);

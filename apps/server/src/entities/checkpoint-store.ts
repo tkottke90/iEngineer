@@ -20,7 +20,9 @@ const SessionIdentitySchema = z
     clientId: z.string().min(1).nullable(),
     savedAt: z.number().finite(),
   })
-  .refine((id) => id.key === `${id.base}:${id.sessionNum}`, { message: 'key is not base:sessionNum' });
+  .refine((id) => id.key === `${id.base}:${id.sessionNum}`, {
+    message: 'key is not base:sessionNum',
+  });
 
 const IdentityCodec = jsonCodec(SessionIdentitySchema);
 
@@ -57,7 +59,9 @@ export class CheckpointStore {
   }
 
   async saveIdentity(id: Omit<SessionIdentity, 'savedAt'>, now = Date.now()): Promise<void> {
-    await this.redis.hset(this.identitiesKey, { [id.base]: JSON.stringify({ ...id, savedAt: now }) });
+    await this.redis.hset(this.identitiesKey, {
+      [id.base]: JSON.stringify({ ...id, savedAt: now }),
+    });
   }
 
   /** Every saved identity, oldest first, leaving out one that is malformed, over a day old, or from the future. */
@@ -85,7 +89,8 @@ export class CheckpointStore {
       return null;
     }
     const ageMs = now - id.savedAt;
-    const reason = ageMs > MAX_AGE_MS ? 'too_old' : ageMs < -FUTURE_TOLERANCE_MS ? 'in_future' : null;
+    const reason =
+      ageMs > MAX_AGE_MS ? 'too_old' : ageMs < -FUTURE_TOLERANCE_MS ? 'in_future' : null;
     if (reason) {
       this.logger?.debug('Ignoring session checkpoint', { reason, savedAt: id.savedAt, ageMs });
       return null;

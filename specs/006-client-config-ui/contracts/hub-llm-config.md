@@ -27,10 +27,10 @@ hub:config:llm
 }
 ```
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `baseUrl` | string | OpenAI-compatible API base URL |
-| `model` | string | Model identifier passed in the `model` field of each completion request |
+| Field     | Type   | Description                                                             |
+| --------- | ------ | ----------------------------------------------------------------------- |
+| `baseUrl` | string | OpenAI-compatible API base URL                                          |
+| `model`   | string | Model identifier passed in the `model` field of each completion request |
 
 **`apiKey` is intentionally absent** from this Redis key. The API key stays in the Tauri client's local AppConfig and is not written to Redis (Redis is not a secure credential store). If an API key is needed for the configured endpoint, it is out of scope for M10 — the current Lemonade endpoint is unauthenticated. A future milestone will add secure key passing (e.g., via hub environment config or Tauri stronghold).
 
@@ -39,11 +39,13 @@ hub:config:llm
 ## Absent Key Behavior (Hub)
 
 If `hub:config:llm` does not exist in Redis:
+
 1. Hub reads `llm.baseUrl` and `llm.model` from `apps/hub-server/config/engineer-config.json`.
 2. Emits one `warn` structured log: `{ event: "llm-config-fallback", reason: "hub:config:llm absent" }`.
 3. Proceeds with defaults — no error, no crash.
 
 If the key exists but is malformed JSON:
+
 1. Hub falls back to `engineer-config.json` defaults.
 2. Emits one `warn` structured log: `{ event: "llm-config-malformed", raw: <first 200 chars> }`.
 

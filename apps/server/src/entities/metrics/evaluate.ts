@@ -1,6 +1,10 @@
 // Ported from apps/hub-server/src/metrics/evaluate.ts (Docs/Specs/server-metrics.md). The database check lives in ./errors.ts.
 import type { Pool } from 'pg';
-import { buildQuery, buildSeriesQuery, type CarRestriction } from '../../utils/metrics-query.utils.js';
+import {
+  buildQuery,
+  buildSeriesQuery,
+  type CarRestriction,
+} from '../../utils/metrics-query.utils.js';
 import { MetricError } from '../../types/metrics.js';
 import type {
   MetricDefinition,
@@ -24,7 +28,8 @@ export async function evaluate(
   cars: CarRestriction = 'all',
 ): Promise<MetricResult> {
   checkTarget(target);
-  const rolledUp = 'rollup' in SOURCES[def.source] ? await samplesRolledUp(pool, sessionKey) : false;
+  const rolledUp =
+    'rollup' in SOURCES[def.source] ? await samplesRolledUp(pool, sessionKey) : false;
   const { text, values } = buildQuery(def, target, sessionKey, cars, rolledUp);
   const rows = await run(pool, text, values);
   const row = rows[0];
@@ -47,7 +52,8 @@ export async function evaluateSeries(
   cars: CarRestriction = 'all',
 ): Promise<MetricSeriesResult> {
   checkTarget(target);
-  const rolledUp = 'rollup' in SOURCES[def.source] ? await samplesRolledUp(pool, sessionKey) : false;
+  const rolledUp =
+    'rollup' in SOURCES[def.source] ? await samplesRolledUp(pool, sessionKey) : false;
   const { text, values } = buildSeriesQuery(def, target, sessionKey, cars, rolledUp);
   const rows = (await run(pool, text, values)).filter((r) => r.y !== null);
   if (rows.length === 0) return { points: [], partial: false, status: 'no_data' };

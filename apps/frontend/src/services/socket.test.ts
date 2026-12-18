@@ -102,7 +102,10 @@ describe('SocketClient', () => {
     client.subscribe('explore', explore);
     latest().open();
 
-    latest().receive({ type: 'explore:changed', details: { sessionKey: 'k', versions: { laps: 2 } } });
+    latest().receive({
+      type: 'explore:changed',
+      details: { sessionKey: 'k', versions: { laps: 2 } },
+    });
 
     expect(explore).toHaveBeenCalledWith({ sessionKey: 'k', versions: { laps: 2 } });
   });
@@ -233,7 +236,11 @@ describe('SocketClient', () => {
 
   it('keeps a parked channel subscribed', () => {
     const client = new SocketClient(deps);
-    client.subscribe('dashboard', () => {}, () => {});
+    client.subscribe(
+      'dashboard',
+      () => {},
+      () => {},
+    );
     latest().open();
 
     latest().receive({ type: 'system:error:not_bound', details: { channel: 'dashboard' } });
@@ -303,7 +310,10 @@ describe('SocketClient', () => {
 
       latest().receive({ type: 'race:subscribe:reply', details: {} });
 
-      expect(latest().sent).toEqual([{ type: 'race:subscribe' }, { type: 'live:select', details: { carIdx: 5 } }]);
+      expect(latest().sent).toEqual([
+        { type: 'race:subscribe' },
+        { type: 'live:select', details: { carIdx: 5 } },
+      ]);
     });
 
     it('forgets the pick when the session changes', () => {
@@ -312,7 +322,10 @@ describe('SocketClient', () => {
       latest().open();
       latest().receive({ type: 'live:scope', details: { scope: SCOPE } });
       client.select(5);
-      latest().receive({ type: 'live:scope', details: { scope: { ...SCOPE, sessionKey: '78:0' } } });
+      latest().receive({
+        type: 'live:scope',
+        details: { scope: { ...SCOPE, sessionKey: '78:0' } },
+      });
       latest().drop();
       vi.advanceTimersByTime(1_000);
       latest().open();
@@ -394,7 +407,10 @@ describe('SocketClient', () => {
       const client = connected();
       const reply = client.request('camera:set', { carNumber: '7', group: 9 });
 
-      expect(latest().sent).toContainEqual({ type: 'camera:set', details: { carNumber: '7', group: 9 } });
+      expect(latest().sent).toContainEqual({
+        type: 'camera:set',
+        details: { carNumber: '7', group: 9 },
+      });
       latest().receive({ type: 'camera:set:reply', details: { outcome: 'applied' } });
       await expect(reply).resolves.toEqual({ outcome: 'applied' });
     });

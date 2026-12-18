@@ -27,7 +27,10 @@ export function setupRace(app: Application): RaceFeed {
   const feed = createChangeNotifier(() => {
     for (const view of app.liveViewers.activeViews('race')) {
       try {
-        app.channels.publish(roomOf('race', view), { type: 'race:update', details: { ...currentRace(app, view) } });
+        app.channels.publish(roomOf('race', view), {
+          type: 'race:update',
+          details: { ...currentRace(app, view) },
+        });
       } catch (err) {
         logger.warn('Building a race view failed', { ...view, error: String(err) });
       }

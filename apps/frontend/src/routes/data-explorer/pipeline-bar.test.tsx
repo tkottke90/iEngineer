@@ -44,7 +44,9 @@ describe('PipelineBar', () => {
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
   const check = (label: string) =>
-    [...host.querySelectorAll('label')].find((l) => l.textContent?.trim() === label)?.querySelector('input') as HTMLInputElement;
+    [...host.querySelectorAll('label')]
+      .find((l) => l.textContent?.trim() === label)
+      ?.querySelector('input') as HTMLInputElement;
 
   beforeEach(() => {
     document.body.appendChild(host);
@@ -140,21 +142,36 @@ describe('PipelineBar', () => {
     mount();
     click(chip('from'));
     const [source, field] = panel()!.querySelectorAll('select');
-    expect([...source.options].map((o) => o.value)).toEqual(['laps', 'car_samples', 'telemetry_samples']);
-    expect([...field.options].map((o) => o.textContent)).toEqual(['lap time', 'fuel used (your cars)']);
+    expect([...source.options].map((o) => o.value)).toEqual([
+      'laps',
+      'car_samples',
+      'telemetry_samples',
+    ]);
+    expect([...field.options].map((o) => o.textContent)).toEqual([
+      'lap time',
+      'fuel used (your cars)',
+    ]);
   });
 
   it('prunes what a new source does not allow', () => {
     mount({ ...DEFAULT_QUERY, groupBy: ['car'] });
     click(chip('from'));
     choose(panel()!.querySelector('select')!, 'telemetry_samples');
-    expect(query.value).toMatchObject({ source: 'telemetry_samples', field: 'speed', groupBy: [], filter: {} });
+    expect(query.value).toMatchObject({
+      source: 'telemetry_samples',
+      field: 'speed',
+      groupBy: [],
+      filter: {},
+    });
   });
 
   it("offers only the source's dimensions to group by", () => {
     mount({ ...DEFAULT_QUERY, source: 'telemetry_samples', field: 'speed', filter: {} });
     click(chip('+ group'));
-    expect([...panel()!.querySelectorAll('label')].map((l) => l.textContent?.trim())).toEqual(['driver', 'session']);
+    expect([...panel()!.querySelectorAll('label')].map((l) => l.textContent?.trim())).toEqual([
+      'driver',
+      'session',
+    ]);
   });
 
   it('adds a group from the group editor', () => {
@@ -182,7 +199,9 @@ describe('PipelineBar', () => {
   it('sets a filter to any as an explicit null', () => {
     mount();
     click(chip('where'));
-    const pace = [...panel()!.querySelectorAll('label')].find((l) => l.textContent?.startsWith('valid for pace'))!;
+    const pace = [...panel()!.querySelectorAll('label')].find((l) =>
+      l.textContent?.startsWith('valid for pace'),
+    )!;
     choose(pace.querySelector('select')!, '');
     expect(query.value.filter).toEqual({ validForPace: null });
   });
@@ -198,12 +217,16 @@ describe('PipelineBar', () => {
 
   describe('hints', () => {
     const hints = () => [...panel()!.querySelectorAll('p')].map((p) => p.textContent);
-    const ref = (label: string) => panel()!.querySelector<HTMLAnchorElement>(`a[aria-label="${label}"]`)?.getAttribute('href');
+    const ref = (label: string) =>
+      panel()!.querySelector<HTMLAnchorElement>(`a[aria-label="${label}"]`)?.getAttribute('href');
 
     it("describes the source and the field, with the field's unit and a link to its entry", () => {
       mount();
       click(chip('from'));
-      expect(hints()).toEqual(['One row per car per completed lap, with the driver who drove it.', 's · How long the lap took. More ↗']);
+      expect(hints()).toEqual([
+        'One row per car per completed lap, with the driver who drove it.',
+        's · How long the lap took. More ↗',
+      ]);
       const more = [...panel()!.querySelectorAll('a')].find((a) => a.textContent === 'More ↗')!;
       expect(more.getAttribute('href')).toBe('/data-explorer/reference#field-laps-lap_time');
     });
@@ -232,7 +255,13 @@ describe('PipelineBar', () => {
     });
 
     it('describes the chosen axis, and links lap distance to its concept', () => {
-      mount({ ...DEFAULT_QUERY, source: 'car_samples', field: 'gap_ahead', filter: {}, axis: 'lapDistance' });
+      mount({
+        ...DEFAULT_QUERY,
+        source: 'car_samples',
+        field: 'gap_ahead',
+        filter: {},
+        axis: 'lapDistance',
+      });
       click(chip('axis'));
       expect(hints()[0]).toContain('Along the lap in tenths');
       expect(ref('Lap distance')).toBe('/data-explorer/reference#concept-lap-distance');
@@ -241,12 +270,14 @@ describe('PipelineBar', () => {
     it('titles each group and marker with what it does', () => {
       mount({ ...DEFAULT_QUERY, axis: 'lap', groupBy: ['car'] }, 'lines');
       click(chip('group'));
-      expect([...panel()!.querySelectorAll('label')].find((l) => l.textContent === 'stint')!.title).toContain('One group per stint');
+      expect(
+        [...panel()!.querySelectorAll('label')].find((l) => l.textContent === 'stint')!.title,
+      ).toContain('One group per stint');
       expect(ref('Groups')).toBe('/data-explorer/reference#building-groups');
       click(chip('layers'));
-      expect([...panel()!.querySelectorAll('label')].find((l) => l.textContent === 'Pit stops')!.title).toBe(
-        'A tick where each car stopped, with how long it took.',
-      );
+      expect(
+        [...panel()!.querySelectorAll('label')].find((l) => l.textContent === 'Pit stops')!.title,
+      ).toBe('A tick where each car stopped, with how long it took.');
     });
   });
 
@@ -283,7 +314,9 @@ describe('PipelineBar', () => {
   it('offers the flagged-laps switch under Show when the lines are single laps of a car', () => {
     mount({ ...DEFAULT_QUERY, axis: 'lap', groupBy: ['car'] }, 'lines');
     click(chip('show'));
-    const hollow = [...panel()!.querySelectorAll('button')].find((b) => b.textContent === 'hollow')!;
+    const hollow = [...panel()!.querySelectorAll('button')].find(
+      (b) => b.textContent === 'hollow',
+    )!;
     act(() => hollow.click());
     expect(onFlags).toHaveBeenCalledWith('hollow');
   });

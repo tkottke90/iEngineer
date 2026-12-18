@@ -16,7 +16,12 @@ import pg from 'pg';
 import type { ExplorerPoint } from '@iracing-engineer/types';
 import type { NamespacedLogger } from '@tkottke90/logger';
 import contractJson from '../../src/prisma/contract.json' with { type: 'json' };
-import { foldSessionSamples, newSampleState, readCarClasses, seriesOf } from '../../src/entities/retention/sample-series.js';
+import {
+  foldSessionSamples,
+  newSampleState,
+  readCarClasses,
+  seriesOf,
+} from '../../src/entities/retention/sample-series.js';
 import { SampleRollup } from '../../src/entities/retention/sample-rollup.js';
 import { applyRetention } from '../../src/utils/pg-writer.utils.js';
 import { TestTypes } from '../helpers/test-types.js';
@@ -48,17 +53,33 @@ describe('sample rollups (PostgreSQL)', function () {
   let rollup: SampleRollup;
 
   const session = (key: string, endedMinutesAgo: number | null) =>
-    pool.query(
-      `INSERT INTO sessions (session_key, started_at, ended_at) VALUES ($1, $2, $3)`,
-      [key, new Date(T0), endedMinutesAgo === null ? null : new Date(Date.now() - endedMinutesAgo * 60_000)],
-    );
-  const carSample = (key: string, tick: number, carIdx: number, v: { lap: number | null; dist: number | null; pos: number; gap: number | null; driver?: string }) =>
+    pool.query(`INSERT INTO sessions (session_key, started_at, ended_at) VALUES ($1, $2, $3)`, [
+      key,
+      new Date(T0),
+      endedMinutesAgo === null ? null : new Date(Date.now() - endedMinutesAgo * 60_000),
+    ]);
+  const carSample = (
+    key: string,
+    tick: number,
+    carIdx: number,
+    v: {
+      lap: number | null;
+      dist: number | null;
+      pos: number;
+      gap: number | null;
+      driver?: string;
+    },
+  ) =>
     pool.query(
       `INSERT INTO car_samples (session_key, car_idx, ts, lap, lap_dist_pct, position, class_position, gap_to_leader, driver_id)
        VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $8)`,
       [key, carIdx, new Date(T0 + tick * 5000), v.lap, v.dist, v.pos, v.gap, v.driver ?? 'A'],
     );
-  const telemetrySample = (key: string, tick: number, v: { lap: number | null; dist: number | null; speed: number | null; driver?: string }) =>
+  const telemetrySample = (
+    key: string,
+    tick: number,
+    v: { lap: number | null; dist: number | null; speed: number | null; driver?: string },
+  ) =>
     pool.query(
       `INSERT INTO telemetry_samples (session_key, car_idx, ts, lap, lap_dist_pct, speed, throttle, fuel_level, driver_id)
        VALUES ($1, 0, $2, $3, $4, $5, 0.5, 20, $6)`,
@@ -98,7 +119,9 @@ describe('sample rollups (PostgreSQL)', function () {
     if (!DATABASE_URL) return this.skip();
     const name = decodeURIComponent(new URL(DATABASE_URL).pathname.slice(1));
     if (!name.endsWith('_test')) {
-      throw new Error(`DATABASE_TEST_URL must name a database ending in _test (got "${name}"): this test drops every table`);
+      throw new Error(
+        `DATABASE_TEST_URL must name a database ending in _test (got "${name}"): this test drops every table`,
+      );
     }
     pool = new pg.Pool({ connectionString: DATABASE_URL });
     await dropAll(pool);
@@ -115,7 +138,13 @@ describe('sample rollups (PostgreSQL)', function () {
       'TRUNCATE sessions, user_sessions, session_cars, car_samples, telemetry_samples, car_sample_buckets, car_sample_stats, telemetry_sample_stats',
     );
     rollupPool = new pg.Pool({ connectionString: DATABASE_URL });
-    rollup = new SampleRollup('unused', silent, { liveKeys: () => ['live-1:0'] }, {}, () => rollupPool);
+    rollup = new SampleRollup(
+      'unused',
+      silent,
+      { liveKeys: () => ['live-1:0'] },
+      {},
+      () => rollupPool,
+    );
   });
 
   afterEach(async () => {
@@ -205,7 +234,10 @@ describe('sample rollups (PostgreSQL)', function () {
     await rollup.rollUp(KEY);
     await rollup.rollUp(KEY);
 
-    const { rows } = await pool.query('SELECT samples_rolled_up_at FROM sessions WHERE session_key = $1', [KEY]);
+    const { rows } = await pool.query(
+      'SELECT samples_rolled_up_at FROM sessions WHERE session_key = $1',
+      [KEY],
+    );
     expect(rows[0].samples_rolled_up_at).to.be.instanceOf(Date);
     const counts = await pool.query(
       `SELECT (SELECT count(*)::int FROM car_sample_stats WHERE session_key = $1) AS stats,
@@ -221,7 +253,9 @@ describe('sample rollups (PostgreSQL)', function () {
     await session('just-ended:0', 1);
     await session('live-1:0', 10);
     await session('rolled:0', 10);
-    await pool.query(`UPDATE sessions SET samples_rolled_up_at = now() WHERE session_key = 'rolled:0'`);
+    await pool.query(
+      `UPDATE sessions SET samples_rolled_up_at = now() WHERE session_key = 'rolled:0'`,
+    );
 
     expect(await rollup.candidates()).to.deep.equal(['settled:0']);
   });

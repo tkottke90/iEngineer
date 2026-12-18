@@ -26,7 +26,10 @@ describe('style requests', () => {
   it("replaces a style's viewers", async () => {
     const send = requester(META);
     await setStyleViewers('hex', { userIds: [], groups: ['crew'] }, send);
-    expect(send).toHaveBeenCalledWith('PUT', '/api/v1/styles/hex/viewers', { userIds: [], groups: ['crew'] });
+    expect(send).toHaveBeenCalledWith('PUT', '/api/v1/styles/hex/viewers', {
+      userIds: [],
+      groups: ['crew'],
+    });
   });
 
   it('lists the styles', async () => {
@@ -44,7 +47,10 @@ describe('style requests', () => {
   it('duplicates a style under a new slug and name', async () => {
     const send = requester(META);
     await duplicateStyle('hex', { newSlug: 'hex-copy', newName: 'Hexagon (copy)' }, send);
-    expect(send).toHaveBeenCalledWith('POST', '/api/v1/styles/hex/duplicate', { newSlug: 'hex-copy', newName: 'Hexagon (copy)' });
+    expect(send).toHaveBeenCalledWith('POST', '/api/v1/styles/hex/duplicate', {
+      newSlug: 'hex-copy',
+      newName: 'Hexagon (copy)',
+    });
   });
 
   it('deletes a style', async () => {

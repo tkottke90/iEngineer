@@ -89,7 +89,12 @@ const unsavedFile = (path: string): EditorFile => ({
  * One bundle of files in an editor (an overlay or a style): its files, unsaved edits, settings, and Save
  * (Docs/Specs/stream-control-overlay-editor.md, Docs/Specs/stream-control-styles.md §3). The kind supplies what differs.
  */
-export class BundleEditor<Meta extends Ownership, Draft, Patch, Data extends BundleData<Meta>> implements FileBundle {
+export class BundleEditor<
+  Meta extends Ownership,
+  Draft,
+  Patch,
+  Data extends BundleData<Meta>,
+> implements FileBundle {
   #path: string;
   readonly #status = signal<EditorStatus>('loading');
   readonly #error = signal<string | null>(null);
@@ -113,10 +118,16 @@ export class BundleEditor<Meta extends Ownership, Draft, Patch, Data extends Bun
   readonly settingsChanged: ReadonlySignal<boolean> = computed(() => {
     const meta = this.#meta.value;
     const draft = this.#settings.value;
-    return meta !== null && draft !== null && Object.keys(this.kind.patchOf(meta, draft) as object).length > 0;
+    return (
+      meta !== null &&
+      draft !== null &&
+      Object.keys(this.kind.patchOf(meta, draft) as object).length > 0
+    );
   });
 
-  readonly readOnly: ReadonlySignal<boolean> = computed(() => this.#meta.value?.access === 'viewer');
+  readonly readOnly: ReadonlySignal<boolean> = computed(
+    () => this.#meta.value?.access === 'viewer',
+  );
 
   readonly unsavedCount: ReadonlySignal<number> = computed(
     () => this.unsavedFiles.value.length + (this.settingsChanged.value ? 1 : 0),
@@ -171,7 +182,8 @@ export class BundleEditor<Meta extends Ownership, Draft, Patch, Data extends Bun
       this.#accept(await this.kind.load(this.#path));
     } catch (error) {
       batch(() => {
-        this.#status.value = error instanceof ApiError && error.status === 404 ? 'missing' : 'error';
+        this.#status.value =
+          error instanceof ApiError && error.status === 404 ? 'missing' : 'error';
         this.#error.value = overlayError(error, this.kind.noun);
       });
     }
@@ -183,7 +195,9 @@ export class BundleEditor<Meta extends Ownership, Draft, Patch, Data extends Bun
       this.#settings.value = this.kind.draftOf(data.meta);
       this.#files.value = data.files;
       this.#loaded.value = data;
-      this.#active.value = data.files.some((f) => f.path === this.#active.peek()) ? this.#active.peek() : this.kind.entry;
+      this.#active.value = data.files.some((f) => f.path === this.#active.peek())
+        ? this.#active.peek()
+        : this.kind.entry;
       this.#status.value = 'ready';
       this.#error.value = null;
     });
@@ -239,7 +253,9 @@ export class BundleEditor<Meta extends Ownership, Draft, Patch, Data extends Bun
 
   /** Adds an unsaved text file with its starter content and opens it. */
   newFile(path: string): Outcome<void> {
-    const problem = this.kind.fileProblem(path, true) ?? (this.file(path) ? 'A file with that path already exists' : null);
+    const problem =
+      this.kind.fileProblem(path, true) ??
+      (this.file(path) ? 'A file with that path already exists' : null);
     if (problem) return { ok: false, message: problem };
     batch(() => {
       this.#files.value = [...this.#files.peek(), unsavedFile(path)];
@@ -253,7 +269,8 @@ export class BundleEditor<Meta extends Ownership, Draft, Patch, Data extends Bun
   /** Saves every unsaved file, then the settings; conflicts are left for Overwrite. */
   async save(): Promise<SaveResult> {
     const problem = this.validateSettings();
-    if (problem) return { conflicts: [], errors: [{ path: null, message: problem }], newPath: null };
+    if (problem)
+      return { conflicts: [], errors: [{ path: null, message: problem }], newPath: null };
 
     const result = await this.#saveFiles(this.unsavedFiles.peek(), false);
     const meta = this.#meta.peek();
@@ -271,7 +288,10 @@ export class BundleEditor<Meta extends Ownership, Draft, Patch, Data extends Bun
       this.#path = savedPath;
       return { ...result, newPath: moved };
     } catch (error) {
-      return { ...result, errors: [...result.errors, { path: null, message: overlayError(error, this.kind.noun) }] };
+      return {
+        ...result,
+        errors: [...result.errors, { path: null, message: overlayError(error, this.kind.noun) }],
+      };
     }
   }
 
@@ -316,7 +336,8 @@ export class BundleEditor<Meta extends Ownership, Draft, Patch, Data extends Bun
   /** Renames a file at once; its unsaved draft follows it. A new, unsaved file is only renamed here. */
   async rename(from: string, to: string): Promise<Outcome<void>> {
     const problem =
-      this.kind.fileProblem(to, this.file(from)?.text ?? true) ?? (this.file(to) ? 'A file with that path already exists' : null);
+      this.kind.fileProblem(to, this.file(from)?.text ?? true) ??
+      (this.file(to) ? 'A file with that path already exists' : null);
     if (problem) return { ok: false, message: problem };
     const fresh = this.#newPaths.peek().has(from);
     let files: EditorFile[];
@@ -337,7 +358,10 @@ export class BundleEditor<Meta extends Ownership, Draft, Patch, Data extends Bun
         delete drafts[from];
       }
       this.#drafts.value = drafts;
-      if (fresh) this.#newPaths.value = new Set([...this.#newPaths.peek()].map((p) => (p === from ? to : p)));
+      if (fresh)
+        this.#newPaths.value = new Set(
+          [...this.#newPaths.peek()].map((p) => (p === from ? to : p)),
+        );
       if (this.#active.peek() === from) this.#active.value = to;
     });
     return { ok: true, value: undefined };
@@ -392,6 +416,11 @@ export class BundleEditor<Meta extends Ownership, Draft, Patch, Data extends Bun
   /** The server's file list plus the new files it does not have yet. */
   #withNewFiles(server: EditorFile[]): EditorFile[] {
     const fresh = this.#newPaths.peek();
-    return [...server, ...this.#files.peek().filter((f) => fresh.has(f.path) && !server.some((s) => s.path === f.path))];
+    return [
+      ...server,
+      ...this.#files
+        .peek()
+        .filter((f) => fresh.has(f.path) && !server.some((s) => s.path === f.path)),
+    ];
   }
 }

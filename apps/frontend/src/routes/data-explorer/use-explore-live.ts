@@ -1,13 +1,20 @@
 import { useEffect } from 'preact/hooks';
 import type { ExploreModel } from '@/models/explore-query.model';
-import { exploreSignals as defaultSignals, type ExploreSignals } from '@/services/explore-live.service';
+import {
+  exploreSignals as defaultSignals,
+  type ExploreSignals,
+} from '@/services/explore-live.service';
 
 /**
  * While the result on screen is live, listens to its session's signal and lets the model fetch it again
  * (Docs/Specs/live-session-charts.md §2). A hidden tab fetches nothing; shown again, it catches up once if a signal came
  * meanwhile.
  */
-export function useExploreLive(model: ExploreModel, signals: ExploreSignals = defaultSignals, doc: Document = document): void {
+export function useExploreLive(
+  model: ExploreModel,
+  signals: ExploreSignals = defaultSignals,
+  doc: Document = document,
+): void {
   const live = model.result.value?.live === true;
   useEffect(() => {
     if (!live) return;

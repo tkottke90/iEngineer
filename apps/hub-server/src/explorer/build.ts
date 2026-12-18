@@ -1,9 +1,5 @@
 import type { Pool } from 'pg';
-import type {
-  ExplorerCarSeries,
-  ExplorerPoint,
-  ExplorerSnapshot,
-} from '@iracing-engineer/types';
+import type { ExplorerCarSeries, ExplorerPoint, ExplorerSnapshot } from '@iracing-engineer/types';
 import { listSessionTargets } from '../metrics/queries.js';
 import {
   readCarClasses,

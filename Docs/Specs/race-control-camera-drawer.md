@@ -53,13 +53,13 @@ Changed 2026-12-15 (`fix/camera-drawer-groups`, design in `Docs/Specs/camera-dra
 
 Buttons, each switching to its car with the selected group:
 
-| Button | Car |
-| --- | --- |
-| Us | the player's car (`race.hero`) |
-| Ahead | the car ahead in class (`classNeighbours`) |
-| Behind | the car behind in class (`classNeighbours`) |
-| Leader | class position 1 in our class; overall P1 without a player car |
-| `#22` (red) | the first car in trouble (`troubleCars`); hidden when none |
+| Button      | Car                                                            |
+| ----------- | -------------------------------------------------------------- |
+| Us          | the player's car (`race.hero`)                                 |
+| Ahead       | the car ahead in class (`classNeighbours`)                     |
+| Behind      | the car behind in class (`classNeighbours`)                    |
+| Leader      | class position 1 in our class; overall P1 without a player car |
+| `#22` (red) | the first car in trouble (`troubleCars`); hidden when none     |
 
 A button whose car is unknown, or not in the camera car list, is disabled.
 
@@ -81,20 +81,20 @@ A search box (number or name, case-insensitive) above the camera car list (alrea
 - The request is `{ targetClientId, carNumber, group }`.
 - Changed 2026-12-15: a success shows no line (Now showing confirms it). A failure shows in a red line directly under Now showing, cleared when the next switch starts:
 
-| Outcome | Text |
-| --- | --- |
+| Outcome                                                                | Text                                                         |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `applied`, but 3 s later the camera is not the requested car and group | `<client> applied it, but iRacing still shows <Now showing>` |
-| `rejected` | `Refused: <reason>` |
-| `disabled` | `Camera control is off on <client>` |
-| `driving` | `Driver is in the car` |
-| `unsupported` | `<client> can't switch cameras` |
-| `not_connected` | `<client> is not connected` |
-| `not_delivered` | `<client> didn't receive it` |
-| `timeout` | `No answer from <client>` |
-| `invalid` | `Invalid request: <reason>` |
-| `error` | `Error: <reason>` |
-| no reply in 5 s | `No reply from the server` |
-| socket not open | `Not connected to the server` |
+| `rejected`                                                             | `Refused: <reason>`                                          |
+| `disabled`                                                             | `Camera control is off on <client>`                          |
+| `driving`                                                              | `Driver is in the car`                                       |
+| `unsupported`                                                          | `<client> can't switch cameras`                              |
+| `not_connected`                                                        | `<client> is not connected`                                  |
+| `not_delivered`                                                        | `<client> didn't receive it`                                 |
+| `timeout`                                                              | `No answer from <client>`                                    |
+| `invalid`                                                              | `Invalid request: <reason>`                                  |
+| `error`                                                                | `Error: <reason>`                                            |
+| no reply in 5 s                                                        | `No reply from the server`                                   |
+| socket not open                                                        | `Not connected to the server`                                |
 
 - "Now showing" confirms the switch from live telemetry; the drawer never assumes it.
 - When `camera.available` is false, every switching control is disabled and the panel's `reason` shows in the red line. With no dashboard data or no client: "No racing client connected".

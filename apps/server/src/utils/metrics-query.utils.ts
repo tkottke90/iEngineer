@@ -99,13 +99,17 @@ export function whereFor(
     scope.kind === 'one'
       ? `t.session_key = ${param(scope.sessionKey)}`
       : `t.session_key = ANY(${param([...scope.sessions])}::text[])`;
-  const where = [sessionClause, rollupField ? `t.${rollupField}_n > 0` : `(${field.expr}) IS NOT NULL`];
+  const where = [
+    sessionClause,
+    rollupField ? `t.${rollupField}_n > 0` : `(${field.expr}) IS NOT NULL`,
+  ];
   if (carIdx !== null) where.push(`t.car_idx = ${param(carIdx)}`);
   if (scope.kind === 'many' && scope.picks) {
     // Each session's own cars: a relative pick is a different car from one session to the next.
     const picks = scope.picks;
     const each = scope.sessions.map(
-      (key) => `(t.session_key = ${param(key)} AND t.car_idx = ANY(${param([...(picks.get(key) ?? [])])}::int[]))`,
+      (key) =>
+        `(t.session_key = ${param(key)} AND t.car_idx = ANY(${param([...(picks.get(key) ?? [])])}::int[]))`,
     );
     where.push(`(${each.join(' OR ')})`);
   }
@@ -270,7 +274,11 @@ export function buildQuery(
  * An aggregation over a rolled-up session's stats rows (`s`, `n`, `lo`, `hi` and the mean `m`), their columns read
  * through `at` (`w.` in a rolling window).
  */
-export function rollupAggregate(def: MetricDefinition, param: (v: unknown) => string, at = ''): string {
+export function rollupAggregate(
+  def: MetricDefinition,
+  param: (v: unknown) => string,
+  at = '',
+): string {
   switch (def.aggregation) {
     case 'avg':
       return `sum(${at}s) / nullif(sum(${at}n), 0)`;
@@ -290,13 +298,18 @@ export function rollupAggregate(def: MetricDefinition, param: (v: unknown) => st
   }
 }
 
-const isFirstLast = (aggregation: MetricDefinition['aggregation']) => aggregation === 'first' || aggregation === 'last';
+const isFirstLast = (aggregation: MetricDefinition['aggregation']) =>
+  aggregation === 'first' || aggregation === 'last';
 
 /**
  * The aggregate over a column; `first` and `last` take the value with the earliest or latest `order` (the source's
  * time column). The name comes from the validated whitelist, never from input.
  */
-export function aggregate(aggregation: MetricDefinition['aggregation'], col: string, order = 'o'): string {
+export function aggregate(
+  aggregation: MetricDefinition['aggregation'],
+  col: string,
+  order = 'o',
+): string {
   if (aggregation === 'first') return `(array_agg(${col} ORDER BY ${order} ASC))[1]`;
   if (aggregation === 'last') return `(array_agg(${col} ORDER BY ${order} DESC))[1]`;
   // Postgres' `stddev` is the sample deviation; say so, and a single row is NULL (no data).
@@ -344,7 +357,10 @@ export function buildSeriesQuery(
   // The inner select exposes x (lap or stint number), v (the value) or the parts, p (partial) and d (driver).
   let inner: string;
   if (groupBy === 'lap') {
-    const rows = def.window.kind === 'lastN' ? ` ORDER BY ${orderBy} DESC LIMIT ${Math.trunc(def.window.n)}` : '';
+    const rows =
+      def.window.kind === 'lastN'
+        ? ` ORDER BY ${orderBy} DESC LIMIT ${Math.trunc(def.window.n)}`
+        : '';
     if (rollupField) {
       const f = `t.${rollupField}`;
       inner = `SELECT NULLIF(t.lap, -1) AS x, ${f}_sum AS s, ${f}_n AS n, ${f}_min AS lo, ${f}_max AS hi, ${f}_sum / nullif(${f}_n, 0) AS m, ${partial} AS p, t.driver_id AS d FROM ${table} t WHERE ${where.join(' AND ')}${rows}`;
@@ -368,7 +384,8 @@ export function buildSeriesQuery(
       ? `percentile_cont(${param(def.p)}::double precision) WITHIN GROUP (ORDER BY ${at}v)`
       : aggregate(def.aggregation, `${at}v`, `${at}o`);
   };
-  const samples = (at: string): string => (rollupField ? `COALESCE(sum(${at}n), 0)` : `count(${at}v)`);
+  const samples = (at: string): string =>
+    rollupField ? `COALESCE(sum(${at}n), 0)` : `count(${at}v)`;
 
   // A running total takes every point before the newest N are kept, so its last point is the true total.
   const cap = def.cumulative ? '' : ` ORDER BY x DESC LIMIT ${limit}`;

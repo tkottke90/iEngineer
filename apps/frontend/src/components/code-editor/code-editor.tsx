@@ -42,7 +42,14 @@ interface CodeEditorProps {
  * One CodeMirror view for every file. Each file keeps its own state (undo history, cursor, scroll) while the page is
  * open, so switching files and back loses nothing.
  */
-export function CodeEditor({ path, doc, onChange, onSave, onReady, readOnly = false }: CodeEditorProps) {
+export function CodeEditor({
+  path,
+  doc,
+  onChange,
+  onSave,
+  onReady,
+  readOnly = false,
+}: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const loading = useSignal(true);
   const view = useRef<EditorView | null>(null);

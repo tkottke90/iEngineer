@@ -1,4 +1,11 @@
-import type { EditorData, EditorFile, OverlayListItem, OverlayMeta, OverlayUrl, PreviewResult } from '@iracing-engineer/types';
+import type {
+  EditorData,
+  EditorFile,
+  OverlayListItem,
+  OverlayMeta,
+  OverlayUrl,
+  PreviewResult,
+} from '@iracing-engineer/types';
 import { apiFetch, apiSend, apiUpload } from './api';
 import type { ExposedMetric } from './metrics.service';
 
@@ -82,12 +89,20 @@ export async function deleteOverlay(slug: string, send: Requester = request): Pr
 }
 
 /** Turns an overlay's live data on or off. */
-export function setOverlayLive(slug: string, live: boolean, send: Requester = request): Promise<OverlayMeta> {
+export function setOverlayLive(
+  slug: string,
+  live: boolean,
+  send: Requester = request,
+): Promise<OverlayMeta> {
   return send<OverlayMeta>('PATCH', overlayPath(slug), { live });
 }
 
 /** Replaces who an overlay is shared with (the owner only); answers the overlay. */
-export function setOverlayViewers(slug: string, viewers: ViewerSet, send: Requester = request): Promise<OverlayMeta> {
+export function setOverlayViewers(
+  slug: string,
+  viewers: ViewerSet,
+  send: Requester = request,
+): Promise<OverlayMeta> {
   return send<OverlayMeta>('PUT', `${overlayPath(slug)}/viewers`, viewers);
 }
 
@@ -104,17 +119,31 @@ export interface FileSave {
   force?: boolean;
 }
 
-export function saveFile(slug: string, path: string, save: FileSave, send: Requester = request): Promise<EditorFile> {
+export function saveFile(
+  slug: string,
+  path: string,
+  save: FileSave,
+  send: Requester = request,
+): Promise<EditorFile> {
   return send<EditorFile>('PUT', filePath(slug, path), save);
 }
 
 /** Renames a file; answers the overlay's files. */
-export function renameFile(slug: string, from: string, to: string, send: Requester = request): Promise<EditorFile[]> {
+export function renameFile(
+  slug: string,
+  from: string,
+  to: string,
+  send: Requester = request,
+): Promise<EditorFile[]> {
   return send<EditorFile[]>('PATCH', filePath(slug, from), { to });
 }
 
 /** Deletes a file; answers the overlay's files. */
-export function deleteFile(slug: string, path: string, send: Requester = request): Promise<EditorFile[]> {
+export function deleteFile(
+  slug: string,
+  path: string,
+  send: Requester = request,
+): Promise<EditorFile[]> {
   return send<EditorFile[]>('DELETE', filePath(slug, path));
 }
 
@@ -140,7 +169,11 @@ export function previewOverlay(
   previewId?: string,
   send: Requester = request,
 ): Promise<PreviewResult> {
-  return send<PreviewResult>('POST', `${overlayPath(slug)}/preview`, previewId ? { buffers, previewId } : { buffers });
+  return send<PreviewResult>(
+    'POST',
+    `${overlayPath(slug)}/preview`,
+    previewId ? { buffers, previewId } : { buffers },
+  );
 }
 
 export interface SettingsPatch {
@@ -154,7 +187,11 @@ export interface SettingsPatch {
   stylePath?: string | null;
 }
 
-export function updateSettings(slug: string, patch: SettingsPatch, send: Requester = request): Promise<OverlayMeta> {
+export function updateSettings(
+  slug: string,
+  patch: SettingsPatch,
+  send: Requester = request,
+): Promise<OverlayMeta> {
   return send<OverlayMeta>('PATCH', overlayPath(slug), patch);
 }
 
@@ -187,19 +224,33 @@ export async function readOverlayData(
   if (response.status === 503) return { kind: 'no-live' };
   if (!response.ok) throw new Error(`${BASE}/_data answered ${response.status}`);
   const body = (await response.json()) as { dataVersion?: unknown; data?: unknown };
-  return { kind: 'data', data: body.data ?? null, version: typeof body.dataVersion === 'number' ? body.dataVersion : 0 };
+  return {
+    kind: 'data',
+    data: body.data ?? null,
+    version: typeof body.dataVersion === 'number' ? body.dataVersion : 0,
+  };
 }
 
 /**
  * The overlay owner's own metrics, which its template can read besides the built-ins (Docs/Specs/metric-builder.md §5).
  * A malformed row is left out.
  */
-export async function listOverlayMetrics(path: string, fetcher = apiFetch): Promise<ExposedMetric[]> {
+export async function listOverlayMetrics(
+  path: string,
+  fetcher = apiFetch,
+): Promise<ExposedMetric[]> {
   const body = await fetcher<{ metrics?: unknown } | null>(`${BASE}/${path}/metrics`);
   if (!Array.isArray(body?.metrics)) return [];
   return body.metrics.flatMap((m: unknown) => {
     const r = m as { name?: unknown; slug?: unknown; shape?: unknown; playerOnly?: unknown } | null;
     if (typeof r?.name !== 'string' || typeof r.slug !== 'string' || !r.slug) return [];
-    return [{ name: r.name, slug: r.slug, series: r.shape === 'series', playerOnly: r.playerOnly === true }];
+    return [
+      {
+        name: r.name,
+        slug: r.slug,
+        series: r.shape === 'series',
+        playerOnly: r.playerOnly === true,
+      },
+    ];
   });
 }

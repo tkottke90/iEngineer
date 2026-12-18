@@ -45,11 +45,26 @@ describe('explore field docs', () => {
   it('gives every concept its own id', () => {
     const ids = CONCEPTS.map((c) => c.id);
     expect(new Set(ids).size).to.equal(ids.length);
-    expect(ids).to.include.members(['no-data', 'stints', 'valid-laps', 'car-data', 'picks', 'lap-distance', 'rolled-up', 'live', 'sessions']);
+    expect(ids).to.include.members([
+      'no-data',
+      'stints',
+      'valid-laps',
+      'car-data',
+      'picks',
+      'lap-distance',
+      'rolled-up',
+      'live',
+      'sessions',
+    ]);
   });
 
   it('describes every axis and every marker kind', () => {
-    expect(AXIS_DOCS.map((a) => a.name)).to.have.members(['lap', 'stint', 'lapInStint', 'lapDistance']);
+    expect(AXIS_DOCS.map((a) => a.name)).to.have.members([
+      'lap',
+      'stint',
+      'lapInStint',
+      'lapDistance',
+    ]);
     expect(MARKER_DOCS.map((m) => m.name)).to.have.members([...MARKER_KINDS]);
   });
 
@@ -57,11 +72,13 @@ describe('explore field docs', () => {
     const groups = overlayFieldGroups();
     expect(groups.flatMap((g) => g.fields)).to.have.length(OVERLAY_FIELDS.length);
     expect(groups.map((g) => g.name)).to.include('standings');
-    expect(overlayFieldGroups([
-      { path: 'a.x', type: 'number', nullable: false, description: '' },
-      { path: 'b[].y', type: 'number', nullable: false, description: '' },
-      { path: 'a.z', type: 'number', nullable: false, description: '' },
-    ]).map((g) => [g.name, g.fields.length])).to.deep.equal([
+    expect(
+      overlayFieldGroups([
+        { path: 'a.x', type: 'number', nullable: false, description: '' },
+        { path: 'b[].y', type: 'number', nullable: false, description: '' },
+        { path: 'a.z', type: 'number', nullable: false, description: '' },
+      ]).map((g) => [g.name, g.fields.length]),
+    ).to.deep.equal([
       ['a', 2],
       ['b', 1],
     ]);

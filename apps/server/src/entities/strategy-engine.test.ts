@@ -324,8 +324,18 @@ describe('StrategyEngine', () => {
 
     it(`should take the stop's lap from the session frame when the live frame has no lap counter ${TestTypes.UNIT}`, () => {
       tick(engine, 0, { lapCompleted: null, playerCarIdx: 0 }, { carIdxLapCompleted: [7] });
-      tick(engine, 1000, { lapCompleted: null, playerCarIdx: 0, onPitRoad: true }, { carIdxLapCompleted: [7] });
-      tick(engine, 41000, { lapCompleted: null, playerCarIdx: 0, onPitRoad: false }, { carIdxLapCompleted: [7] });
+      tick(
+        engine,
+        1000,
+        { lapCompleted: null, playerCarIdx: 0, onPitRoad: true },
+        { carIdxLapCompleted: [7] },
+      );
+      tick(
+        engine,
+        41000,
+        { lapCompleted: null, playerCarIdx: 0, onPitRoad: false },
+        { carIdxLapCompleted: [7] },
+      );
 
       expect(stops).to.have.length(1);
       expect(stops[0].lap).to.equal(7);
@@ -334,16 +344,32 @@ describe('StrategyEngine', () => {
     it(`should fall back to the last lap counter when the session frame is more than 2000 ms old ${TestTypes.UNIT}`, () => {
       tick(engine, 0, { lapCompleted: 3, playerCarIdx: 0 }, { carIdxLapCompleted: [7] });
 
-      engine.onLive(liveFrame({ ts: 2001, lapCompleted: null, playerCarIdx: 0, onPitRoad: true }), 2001);
-      engine.onLive(liveFrame({ ts: 41000, lapCompleted: null, playerCarIdx: 0, onPitRoad: false }), 41000);
+      engine.onLive(
+        liveFrame({ ts: 2001, lapCompleted: null, playerCarIdx: 0, onPitRoad: true }),
+        2001,
+      );
+      engine.onLive(
+        liveFrame({ ts: 41000, lapCompleted: null, playerCarIdx: 0, onPitRoad: false }),
+        41000,
+      );
 
       expect(stops[0].lap).to.equal(3);
     });
 
     it(`should fall back to the last lap counter when the session frame has the player off the world ${TestTypes.UNIT}`, () => {
       tick(engine, 0, { lapCompleted: 3, playerCarIdx: 0 }, { carIdxLapCompleted: [-1] });
-      tick(engine, 1000, { lapCompleted: null, playerCarIdx: 0, onPitRoad: true }, { carIdxLapCompleted: [-1] });
-      tick(engine, 41000, { lapCompleted: null, playerCarIdx: 0, onPitRoad: false }, { carIdxLapCompleted: [-1] });
+      tick(
+        engine,
+        1000,
+        { lapCompleted: null, playerCarIdx: 0, onPitRoad: true },
+        { carIdxLapCompleted: [-1] },
+      );
+      tick(
+        engine,
+        41000,
+        { lapCompleted: null, playerCarIdx: 0, onPitRoad: false },
+        { carIdxLapCompleted: [-1] },
+      );
 
       expect(stops[0].lap).to.equal(3);
     });
@@ -689,7 +715,13 @@ describe('StrategyEngine', () => {
       p: { onPit?: boolean; lastLapTime?: number; timeRemain?: number; flags?: number } = {},
     ): void => {
       engine.onLive(
-        liveFrame({ ts, sessionTime: ts / 1000, lapCompleted: null, onPitRoad: null, sessionFlags: p.flags ?? 0 }),
+        liveFrame({
+          ts,
+          sessionTime: ts / 1000,
+          lapCompleted: null,
+          onPitRoad: null,
+          sessionFlags: p.flags ?? 0,
+        }),
         ts,
       );
       engine.onSession(
@@ -782,7 +814,10 @@ describe('StrategyEngine', () => {
     it(`should anchor a reading on the lap of the frame it came in, though the live frame still shows the lap before ${TestTypes.UNIT}`, () => {
       engine.setFuelSettings({ fuelPerLap: 2.5, stopFill: null });
       engine.onLive(liveFrame({ ts: 1_000_000, lapCompleted: 9 }), 1_000_000);
-      engine.onSession(sessionFrame({ ts: 1_000_000, fuelLevel: 30, carIdxLapCompleted: [10] }), 1_000_000);
+      engine.onSession(
+        sessionFrame({ ts: 1_000_000, fuelLevel: 30, carIdxLapCompleted: [10] }),
+        1_000_000,
+      );
       expect(engine.snapshot().fuel.anchor).to.deep.equal({ kind: 'reading', lap: 10, litres: 30 });
     });
 
@@ -791,7 +826,10 @@ describe('StrategyEngine', () => {
       tick(engine, 1_000_000, { lapCompleted: 10 }, { fuelLevel: 40, carIdxLapCompleted: [10] });
       tick(engine, 1_050_000, { lapCompleted: 10 }, { fuelLevel: 38.8, carIdxLapCompleted: [10] });
       laps_(11, 11);
-      expect(engine.snapshot().fuel).to.deep.include({ anchor: { kind: 'reading', lap: 10, litres: 40 }, level: 37.5 });
+      expect(engine.snapshot().fuel).to.deep.include({
+        anchor: { kind: 'reading', lap: 10, litres: 40 },
+        level: 37.5,
+      });
     });
 
     it(`should anchor again on a reading that went up within the lap ${TestTypes.UNIT}`, () => {
@@ -869,4 +907,3 @@ describe('StrategyEngine', () => {
     });
   });
 });
-

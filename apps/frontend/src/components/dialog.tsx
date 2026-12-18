@@ -10,7 +10,15 @@ import { cn } from '@/utilities/cn';
 export const DANGER_KEY = cn(KEY, 'text-danger-500');
 
 /** A modal dialog: opened with showModal(), so the browser traps focus, closes on Esc and dims the page. */
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ComponentChildren }) {
+export function Modal({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ComponentChildren;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   // The latest onClose: callers pass a new function each render, and reopening the dialog on each would lose focus.
   const closed = useRef(onClose);
@@ -37,7 +45,13 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
-export function Field({ label, children }: { label: ComponentChildren; children: ComponentChildren }) {
+export function Field({
+  label,
+  children,
+}: {
+  label: ComponentChildren;
+  children: ComponentChildren;
+}) {
   return (
     <label class="flex flex-col gap-1 text-xs font-semibold tracking-widest text-text-muted uppercase">
       {label}

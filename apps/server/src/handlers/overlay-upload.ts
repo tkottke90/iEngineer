@@ -14,7 +14,7 @@ export type SaveUpload = (
   store: OverlayStore,
   item: string,
   path: string,
-  content: Buffer
+  content: Buffer,
 ) => Promise<{ path: string; size: number; etag: string }>;
 
 /**
@@ -26,7 +26,7 @@ export function createUploadMiddleware(): RequestHandler {
   const parse = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: LIMITS.binaryBytes, files: LIMITS.filesPerOverlay },
-    defParamCharset: 'utf8'
+    defParamCharset: 'utf8',
   }).array('file');
 
   return (req, res, next) => {
@@ -51,7 +51,10 @@ export function uploadHandlers(upload: RequestHandler, save: SaveUpload): Reques
     req.app.overlays.requireStore();
     const length = Number(req.headers['content-length']);
     if (Number.isFinite(length) && length > MAX_UPLOAD_BYTES) {
-      throw new OverlayError('limit', `An upload can be at most ${MAX_UPLOAD_BYTES / 1024 / 1024} MB`);
+      throw new OverlayError(
+        'limit',
+        `An upload can be at most ${MAX_UPLOAD_BYTES / 1024 / 1024} MB`,
+      );
     }
     next();
   };

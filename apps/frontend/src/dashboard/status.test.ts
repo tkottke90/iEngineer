@@ -3,7 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { samples } from './samples';
 import type { DashboardSnapshot } from '@/models/live-state.model';
 import { NotBoundError, UnauthorizedError } from '@/services/api';
-import { connectionState, dashboardStatuses, liveState, statusSummary, viewedCarLabel, type TagState } from './status';
+import {
+  connectionState,
+  dashboardStatuses,
+  liveState,
+  statusSummary,
+  viewedCarLabel,
+  type TagState,
+} from './status';
 
 type Overrides = {
   connection?: Partial<DashboardDTO['connection']>;
@@ -68,7 +75,10 @@ describe('dashboardStatuses', () => {
     const persistence = { healthy: true, queued: 0, dropped: 0, lastError: null };
     expect(stateOf(dto({ connection: { persistence } }), 'rec')).toBe('on');
     expect(
-      stateOf(dto({ connection: { persistence: { ...persistence, healthy: false, lastError: 'down' } } }), 'rec'),
+      stateOf(
+        dto({ connection: { persistence: { ...persistence, healthy: false, lastError: 'down' } } }),
+        'rec',
+      ),
     ).toBe('alert');
     expect(stateOf(dto({ connection: { persistence: null } }), 'rec')).toBe('off');
   });
@@ -89,7 +99,10 @@ describe('statusSummary', () => {
   });
 
   it('is alert when any tag alerts', () => {
-    expect(statusSummary(dashboardStatuses(samples.stale))).toEqual({ text: '4/5 OK', state: 'alert' });
+    expect(statusSummary(dashboardStatuses(samples.stale))).toEqual({
+      text: '4/5 OK',
+      state: 'alert',
+    });
   });
 
   it('counts only Redis when no racing client is connected', () => {
@@ -98,14 +111,22 @@ describe('statusSummary', () => {
 });
 
 describe('connectionState', () => {
-  const base: DashboardSnapshot = { data: samples.live, status: 'ready', error: null, receivedAt: 0 };
+  const base: DashboardSnapshot = {
+    data: samples.live,
+    status: 'ready',
+    error: null,
+    receivedAt: 0,
+  };
 
   it('is null while the snapshot is fresh', () => {
     expect(connectionState(base)).toBeNull();
   });
 
   it('is connecting before the first answer', () => {
-    expect(connectionState({ ...base, data: null, status: 'loading' })).toEqual({ state: 'off', label: 'Connecting' });
+    expect(connectionState({ ...base, data: null, status: 'loading' })).toEqual({
+      state: 'off',
+      label: 'Connecting',
+    });
   });
 
   it('is offline when the server cannot be reached', () => {
@@ -139,7 +160,11 @@ describe('viewedCarLabel', () => {
       cars: [{ carIdx: 12, carNumber: '12', driverName: 'Hansen', position: 1, isPlayer: false }],
     },
   };
-  const scope = (carIdx: number | null) => ({ sessionKey: dto.session!.key, carIdx, isAdmin: false });
+  const scope = (carIdx: number | null) => ({
+    sessionKey: dto.session!.key,
+    carIdx,
+    isAdmin: false,
+  });
 
   it('names another car by its number', () => {
     expect(viewedCarLabel(scope(12), dto)).toBe('Car #12');
@@ -162,4 +187,3 @@ describe('viewedCarLabel', () => {
     expect(viewedCarLabel(scope(12), null)).toBe(null);
   });
 });
-

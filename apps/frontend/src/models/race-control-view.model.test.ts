@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { isUserInCar, RaceControlView } from './race-control-view.model';
 
 function race(cars: Array<Partial<CarState>>): RaceState {
-  const field = Object.fromEntries(cars.map((c, i) => [i, { carIdx: i, driverId: null, trackSurface: 3, ...c }]));
+  const field = Object.fromEntries(
+    cars.map((c, i) => [i, { carIdx: i, driverId: null, trackSurface: 3, ...c }]),
+  );
   return { field } as unknown as RaceState;
 }
 

@@ -33,7 +33,12 @@ import { CarStatusTracker } from './car-status.js';
 
 const NOW = Date.UTC(2026, 11, 12, 18, 0, 0);
 /** A session event naming the compounds `CarIdxTireCompound` indexes into. */
-const COMPOUNDS = { tire_compounds: [{ index: 0, name: 'Hard' }, { index: 2, name: 'Soft' }] } as unknown as SessionEvent;
+const COMPOUNDS = {
+  tire_compounds: [
+    { index: 0, name: 'Hard' },
+    { index: 2, name: 'Soft' },
+  ],
+} as unknown as SessionEvent;
 
 const HERO = 1;
 
@@ -143,7 +148,10 @@ function session(overrides: Partial<SessionState> = {}): SessionState {
 const NO_CARS: AnalysedCars = { analysed: () => [], get: () => null };
 
 /** The session's player car is analysed, as the pipeline wires it. */
-function playerCar(race: RaceState, analysis: NonNullable<ReturnType<AnalysedCars['get']>>): AnalysedCars {
+function playerCar(
+  race: RaceState,
+  analysis: NonNullable<ReturnType<AnalysedCars['get']>>,
+): AnalysedCars {
   const idx = () => race.getSnapshot().session?.playerCarIdx ?? null;
   return {
     analysed: () => (idx() === null ? [] : [idx()!]),
@@ -220,7 +228,12 @@ describe('SessionProcessor', () => {
       analysis = new CarAnalysis({
         race,
         events,
-        logger: { warn: stub(), info: stub(), debug: stub(), error: stub() } as unknown as NamespacedLogger,
+        logger: {
+          warn: stub(),
+          info: stub(),
+          debug: stub(),
+          error: stub(),
+        } as unknown as NamespacedLogger,
         carIdx: HERO,
         driverId: () => null,
         notify: () => {},
@@ -749,10 +762,22 @@ describe('SessionProcessor', () => {
           carIdxTireCompound: [0, 0, 0],
           ...p,
         });
-      await proc.onSessionFrame(threeCars({ carIdxPosition: [1, 2, 3], carIdxClassPosition: [1, 2, 3], carIdxF2Time: [0, 0.5, 10] }), null);
+      await proc.onSessionFrame(
+        threeCars({
+          carIdxPosition: [1, 2, 3],
+          carIdxClassPosition: [1, 2, 3],
+          carIdxF2Time: [0, 0.5, 10],
+        }),
+        null,
+      );
 
       await proc.onSessionFrame(
-        threeCars({ ts: 2, carIdxPosition: [1, 3, 2], carIdxClassPosition: [1, 3, 2], carIdxF2Time: [0, 0.6, 0.3] }),
+        threeCars({
+          ts: 2,
+          carIdxPosition: [1, 3, 2],
+          carIdxClassPosition: [1, 3, 2],
+          carIdxF2Time: [0, 0.6, 0.3],
+        }),
         null,
       );
 
@@ -838,8 +863,19 @@ describe('SessionProcessor', () => {
       useFakeTimers({ now: NOW, toFake: ['Date'] });
       tracker = createStubInstance(CarStatusTracker);
       tracker.update.returns('racing');
-      const analysis = { onPitExit: stub(), heroState: (car: CarState) => car as HeroState, evaluateSignals: stub().resolves(false) };
-      proc = new SessionProcessor(race, events, playerCar(race, analysis), new GapModelEngine(), undefined, tracker);
+      const analysis = {
+        onPitExit: stub(),
+        heroState: (car: CarState) => car as HeroState,
+        evaluateSignals: stub().resolves(false),
+      };
+      proc = new SessionProcessor(
+        race,
+        events,
+        playerCar(race, analysis),
+        new GapModelEngine(),
+        undefined,
+        tracker,
+      );
       race.setSession(session({ trackLengthMeters: 4_000, sessionPhase: 'Racing' }));
     });
 

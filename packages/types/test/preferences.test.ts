@@ -9,7 +9,9 @@ describe('resolvePreferences', () => {
   });
 
   it('keeps the keys a user changed', () => {
-    expect(resolvePreferences({ streaming: { enabled: false, url: 'https://s.lan/live.m3u8' } })).to.deep.equal({
+    expect(
+      resolvePreferences({ streaming: { enabled: false, url: 'https://s.lan/live.m3u8' } }),
+    ).to.deep.equal({
       streaming: { enabled: false, url: 'https://s.lan/live.m3u8' },
     });
   });
@@ -21,11 +23,15 @@ describe('resolvePreferences', () => {
   });
 
   it('drops unknown keys', () => {
-    expect(resolvePreferences({ streaming: { enabled: true, colour: 'red' }, other: 1 })).to.deep.equal(DEFAULT_PREFERENCES);
+    expect(
+      resolvePreferences({ streaming: { enabled: true, colour: 'red' }, other: 1 }),
+    ).to.deep.equal(DEFAULT_PREFERENCES);
   });
 
   it('gives an invalid value its default', () => {
-    expect(resolvePreferences({ streaming: { enabled: 'no', url: 'javascript:alert(1)' } })).to.deep.equal(DEFAULT_PREFERENCES);
+    expect(
+      resolvePreferences({ streaming: { enabled: 'no', url: 'javascript:alert(1)' } }),
+    ).to.deep.equal(DEFAULT_PREFERENCES);
     expect(resolvePreferences({ streaming: [] })).to.deep.equal(DEFAULT_PREFERENCES);
   });
 });

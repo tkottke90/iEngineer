@@ -16,7 +16,9 @@ export interface AppConfigState {
   load(): void;
 }
 
-export function createAppConfigState(fetch: () => Promise<AppConfig> = fetchAppConfig): AppConfigState {
+export function createAppConfigState(
+  fetch: () => Promise<AppConfig> = fetchAppConfig,
+): AppConfigState {
   const publicUrl = signal<string | null>(null);
   let asked = false;
   return {

@@ -2,10 +2,10 @@
 
 The Preferences page is where a signed-in user manages their account and the settings that follow them between browsers.
 
-| Priority | Done | Description | Spec | Date |
-| --- | --- | --- | --- | --- |
-| 1 | [x] | Preferences - The Page and General (display name, iRacing account, clients) | `Docs/Specs/preferences.md` | 2026-12-18 |
-| 2 | [x] | Preferences - Streaming (turning streaming features off, the preferred stream URL) | `Docs/Specs/preferences.md` | 2026-12-18 |
+| Priority | Done | Description                                                                        | Spec                        | Date       |
+| -------- | ---- | ---------------------------------------------------------------------------------- | --------------------------- | ---------- |
+| 1        | [x]  | Preferences - The Page and General (display name, iRacing account, clients)        | `Docs/Specs/preferences.md` | 2026-12-18 |
+| 2        | [x]  | Preferences - Streaming (turning streaming features off, the preferred stream URL) | `Docs/Specs/preferences.md` | 2026-12-18 |
 
 ## Goal
 
@@ -47,17 +47,17 @@ A dedicated page for the user's own settings, kept on their account so every bro
 
 Each lives in `localStorage` under an `iengineer.` key, so it is lost in a new browser and not shared with the user's other devices.
 
-| Setting | Key | Where |
-| --- | --- | --- |
-| Race Control's Auto opt-in | `iengineer.race-control.auto` | `routes/race-control/race-control.tsx` |
-| The spotter's event filters | `iengineer.race-control.event-filters` | `routes/race-control/spotter-view.tsx` |
-| Pit loss per track (measured and manual) | `iengineer.pit-loss.<track>` | `routes/race-control/pit-plan.utils.ts` |
-| The camera's stream URL, this browser's own (the account holds one too) | `iengineer.camera.stream-url` | `components/camera/camera.utils.ts` |
-| The camera's target client | `iengineer.camera.client` | `components/camera/camera.utils.ts` |
-| Recent camera groups | `iengineer.camera.recent-groups` | `components/camera/camera.utils.ts` |
-| The overlay editor's view and source | `iengineer.overlayEditor.view`, `.source` | `routes/stream-control/overlay-editor/editor-panel.tsx` |
-| The overlay editor's side tab and open groups | `iengineer.overlayEditor.sideTab`, `.utilityGroups` | `overlay-editor/side-tabs.tsx`, `utility-panel.tsx` |
-| Race Control's Insights drawer: pinned tabs and the open one | `iengineer.race-control.insights` | `models/insights.model.ts` |
+| Setting                                                                 | Key                                                 | Where                                                   |
+| ----------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------- |
+| Race Control's Auto opt-in                                              | `iengineer.race-control.auto`                       | `routes/race-control/race-control.tsx`                  |
+| The spotter's event filters                                             | `iengineer.race-control.event-filters`              | `routes/race-control/spotter-view.tsx`                  |
+| Pit loss per track (measured and manual)                                | `iengineer.pit-loss.<track>`                        | `routes/race-control/pit-plan.utils.ts`                 |
+| The camera's stream URL, this browser's own (the account holds one too) | `iengineer.camera.stream-url`                       | `components/camera/camera.utils.ts`                     |
+| The camera's target client                                              | `iengineer.camera.client`                           | `components/camera/camera.utils.ts`                     |
+| Recent camera groups                                                    | `iengineer.camera.recent-groups`                    | `components/camera/camera.utils.ts`                     |
+| The overlay editor's view and source                                    | `iengineer.overlayEditor.view`, `.source`           | `routes/stream-control/overlay-editor/editor-panel.tsx` |
+| The overlay editor's side tab and open groups                           | `iengineer.overlayEditor.sideTab`, `.utilityGroups` | `overlay-editor/side-tabs.tsx`, `utility-panel.tsx`     |
+| Race Control's Insights drawer: pinned tabs and the open one            | `iengineer.race-control.insights`                   | `models/insights.model.ts`                              |
 
 Some of these are preferences (Auto, the filters, the stream URL). Others are layout state that belongs in the browser (tabs, open groups, recent groups).
 

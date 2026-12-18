@@ -15,7 +15,7 @@ export interface ChangeNotifierOptions {
  */
 export function createChangeNotifier(
   fire: () => void,
-  opts: ChangeNotifierOptions = {}
+  opts: ChangeNotifierOptions = {},
 ): { notify: (reason: ChangeReason) => void; stop: () => void } {
   const minIntervalMs = opts.minIntervalMs ?? 200;
   let last = 0;
@@ -41,6 +41,6 @@ export function createChangeNotifier(
     stop() {
       clearInterval(heartbeat);
       if (timer) clearTimeout(timer);
-    }
+    },
   };
 }

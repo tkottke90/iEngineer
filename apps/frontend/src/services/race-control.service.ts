@@ -69,7 +69,11 @@ export function createLiveFeed<T>({
       state.update(await fetcher(controller.signal));
     } catch (error) {
       if (controller.signal.aborted) return;
-      if (error instanceof ApiError && error.status === 404 && !(error instanceof UnauthorizedError)) {
+      if (
+        error instanceof ApiError &&
+        error.status === 404 &&
+        !(error instanceof UnauthorizedError)
+      ) {
         state.fail(new NotBoundError());
       } else {
         state.fail(error instanceof Error ? error : new Error(String(error)));
@@ -96,7 +100,10 @@ export function createLiveFeed<T>({
 
   function armWatchdog() {
     clearTimeout(watchdog);
-    watchdog = setTimeout(() => state.fail(new Error(`No ${channel} updates from the server`)), watchdogMs);
+    watchdog = setTimeout(
+      () => state.fail(new Error(`No ${channel} updates from the server`)),
+      watchdogMs,
+    );
   }
 
   /** The server parked this feed: no view of the live session for this user. Stay on the channel and wait. */
@@ -162,7 +169,10 @@ function useLiveFeed<T>(feed: LiveFeed<T>): ReadonlySignal<LiveSnapshot<T>> {
   return feed.state.snapshot;
 }
 
-const dashboardFeed = createLiveFeed<DashboardDTO>({ channel: 'dashboard', fetcher: fetchDashboard });
+const dashboardFeed = createLiveFeed<DashboardDTO>({
+  channel: 'dashboard',
+  fetcher: fetchDashboard,
+});
 const raceFeed = createLiveFeed<RaceState>({ channel: 'race', fetcher: fetchRaceState });
 
 /** The live dashboard; fed while at least one component is mounted with it. */
@@ -183,11 +193,19 @@ export interface EventFeed {
 
 /** The subscribe reply carries the session's recent events; each push is one event. */
 function isReply(details: unknown): details is { sessionId: string | null; events: RaceEvent[] } {
-  return typeof details === 'object' && details !== null && Array.isArray((details as { events?: unknown }).events);
+  return (
+    typeof details === 'object' &&
+    details !== null &&
+    Array.isArray((details as { events?: unknown }).events)
+  );
 }
 
 function isEvent(details: unknown): details is RaceEvent {
-  return typeof details === 'object' && details !== null && typeof (details as { type?: unknown }).type === 'string';
+  return (
+    typeof details === 'object' &&
+    details !== null &&
+    typeof (details as { type?: unknown }).type === 'string'
+  );
 }
 
 /**
@@ -233,7 +251,10 @@ const eventFeed = createEventFeed();
 const connected = socketOpen(defaultSocket);
 
 /** The session's race events, newest first, and whether the socket is open to bring new ones. */
-export function useRaceEvents(): { log: ReadonlySignal<EventLogSnapshot>; connected: ReadonlySignal<boolean> } {
+export function useRaceEvents(): {
+  log: ReadonlySignal<EventLogSnapshot>;
+  connected: ReadonlySignal<boolean>;
+} {
   useEffect(() => eventFeed.acquire(), []);
   return { log: eventFeed.log.snapshot, connected };
 }

@@ -60,7 +60,13 @@ export interface MetricRow {
 }
 
 export type MetricErrorCode =
-  'invalid' | 'not_found' | 'conflict' | 'limit' | 'builtin' | 'timeout' | 'unavailable';
+  | 'invalid'
+  | 'not_found'
+  | 'conflict'
+  | 'limit'
+  | 'builtin'
+  | 'timeout'
+  | 'unavailable';
 
 const STATUS: Record<MetricErrorCode, number> = {
   invalid: 400,

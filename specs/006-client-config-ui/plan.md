@@ -2,7 +2,6 @@
 
 > **Superseded (2026-12 reset).** This document describes the pre-reset product (voice/LLM race engineer, stream director, OBS, Discord). It is kept as history. For the current system see `Docs/plans/reset-plan.md` and `Docs/Specs/contracts/`.
 
-
 **Branch**: `006-client-config-ui` | **Date**: 2026-07-07 | **Spec**: [spec.md](spec.md)
 
 **Input**: Feature specification from `specs/006-client-config-ui/spec.md`
@@ -20,10 +19,12 @@ M10 transforms the existing single-page `Setup.tsx` stub into a fully wired, 7-t
 **Language/Version**: TypeScript (Preact, Node.js 22) — UI + hub endpoints; Rust (edition 2021) — Tauri commands
 
 **Primary Dependencies**:
+
 - Hub (new): `music-metadata` (npm — MP3 duration validation in voice profile endpoint). Existing: `ioredis`, `hono`, `@tkottke90/logger`, OpenTelemetry.
 - Tauri (new): No new Rust crates required — `tauri-plugin-global-shortcut` already registered (M5/T007). Exception (F4): `scopeguard` MAY be added if T028/I3's RAII guard-release option is chosen over a hand-rolled `Drop` guard — either implementation is acceptable. Existing: `cpal` (audio), `tauri-plugin-global-shortcut` (PTT), `redis` (pub/sub).
 
 **Storage**:
+
 - `AppConfig` (Tauri local store, JSON): extended with LLM fields + telemetry logging fields
 - Redis KV `hub:config:llm` (NEW): LLM baseUrl + model for runtime hub switching
 - Redis KV `hub:config:voice-profile` (NEW): active voice profile filename + timestamp
@@ -43,20 +44,20 @@ M10 transforms the existing single-page `Setup.tsx` stub into a fully wired, 7-t
 
 ## Constitution Check
 
-*GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
+_GATE: Must pass before Phase 0 research. Re-check after Phase 1 design._
 
-| Principle | Check | Status |
-|-----------|-------|--------|
-| I. Real-Time Reliability | Config save + voice upload are async; Racing Engineer path never awaits them? | ✅ `save_config()` spawns a task for Redis sync; hub voice upload is async; telemetry logger is an isolated async task with bounded channel (frames dropped, not blocked). |
-| I. Real-Time Reliability | Telemetry logging does not increase alert latency? | ✅ Logging runs on a separate async task via bounded channel. Channel-full → drop frame + warn event; never blocks the telemetry event handler. |
-| II. Workspace Isolation | New UI components in `packages/ui`? No cross-app imports? | ✅ `SettingsTabs` added to `packages/ui`. `Setup.tsx` imports only from `packages/ui`. Hub and Tauri remain non-importing of each other. |
-| III. Agent Autonomy | No new LLM decision paths? No prompts changed? | ✅ M10 only exposes which LLM endpoint/model is used — no prompt content changes; no evals required. |
-| IV. Local-First | LLM endpoint runtime-switchable, no hardcoded provider? | ✅ This feature IS the UI surface that enables runtime switching (Constitution IV's intent). API key stays local — not written to Redis. |
-| IV. Local-First | No new cloud dependencies? | ✅ `music-metadata` is an npm package used locally in hub (no network calls). No new services. |
-| IV. Local-First | Infrastructure changes in `infra/` before code references them? | ✅ Chatterbox shared volume added to `infra/docker-compose.yml` in Phase G **before** the voice profile hub endpoint is written. |
-| V. Observability | Config changes logged? LLM synthesis write path audited? | ✅ `save_config()` emits structured log on every save (fields changed, hub sync result). Voice upload logged on hub side. ⚠️ **Pending T043/D1**: Principle V's requirement that LLM synthesis events are written to Postgres with `llm_model`/`llm_base_url` cannot be marked fully ✅ until T043's write-path unit test passes in CI — see DoD F1. |
-| VI. Test-Backed Change | Unit tests for all new commands + hub endpoints + `packages/ui` component contracts? | ✅ Required per Definition of Done — device-not-found, PTT timeout, LLM connect failure, voice format/duration validation, logger channel-full, LLM config Redis read. **C1**: `SettingsTabs` component contract tests (mocha + chai per Constitution VI's `packages/ui` clause) added as T006b — this row previously scoped the gate to commands + endpoints only and missed the ui-component requirement. |
-| VII. YAGNI | Stream Engineer config excluded? | ✅ Only Racing Engineer config exposed. `BroadcastPlanEditor` untouched. |
+| Principle                | Check                                                                                | Status                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| I. Real-Time Reliability | Config save + voice upload are async; Racing Engineer path never awaits them?        | ✅ `save_config()` spawns a task for Redis sync; hub voice upload is async; telemetry logger is an isolated async task with bounded channel (frames dropped, not blocked).                                                                                                                                                                                                                                  |
+| I. Real-Time Reliability | Telemetry logging does not increase alert latency?                                   | ✅ Logging runs on a separate async task via bounded channel. Channel-full → drop frame + warn event; never blocks the telemetry event handler.                                                                                                                                                                                                                                                             |
+| II. Workspace Isolation  | New UI components in `packages/ui`? No cross-app imports?                            | ✅ `SettingsTabs` added to `packages/ui`. `Setup.tsx` imports only from `packages/ui`. Hub and Tauri remain non-importing of each other.                                                                                                                                                                                                                                                                    |
+| III. Agent Autonomy      | No new LLM decision paths? No prompts changed?                                       | ✅ M10 only exposes which LLM endpoint/model is used — no prompt content changes; no evals required.                                                                                                                                                                                                                                                                                                        |
+| IV. Local-First          | LLM endpoint runtime-switchable, no hardcoded provider?                              | ✅ This feature IS the UI surface that enables runtime switching (Constitution IV's intent). API key stays local — not written to Redis.                                                                                                                                                                                                                                                                    |
+| IV. Local-First          | No new cloud dependencies?                                                           | ✅ `music-metadata` is an npm package used locally in hub (no network calls). No new services.                                                                                                                                                                                                                                                                                                              |
+| IV. Local-First          | Infrastructure changes in `infra/` before code references them?                      | ✅ Chatterbox shared volume added to `infra/docker-compose.yml` in Phase G **before** the voice profile hub endpoint is written.                                                                                                                                                                                                                                                                            |
+| V. Observability         | Config changes logged? LLM synthesis write path audited?                             | ✅ `save_config()` emits structured log on every save (fields changed, hub sync result). Voice upload logged on hub side. ⚠️ **Pending T043/D1**: Principle V's requirement that LLM synthesis events are written to Postgres with `llm_model`/`llm_base_url` cannot be marked fully ✅ until T043's write-path unit test passes in CI — see DoD F1.                                                        |
+| VI. Test-Backed Change   | Unit tests for all new commands + hub endpoints + `packages/ui` component contracts? | ✅ Required per Definition of Done — device-not-found, PTT timeout, LLM connect failure, voice format/duration validation, logger channel-full, LLM config Redis read. **C1**: `SettingsTabs` component contract tests (mocha + chai per Constitution VI's `packages/ui` clause) added as T006b — this row previously scoped the gate to commands + endpoints only and missed the ui-component requirement. |
+| VII. YAGNI               | Stream Engineer config excluded?                                                     | ✅ Only Racing Engineer config exposed. `BroadcastPlanEditor` untouched.                                                                                                                                                                                                                                                                                                                                    |
 
 **Constitution violations**: None. No amendments required.
 
@@ -134,10 +135,10 @@ infra/
 
 ## Complexity Tracking
 
-| Violation | Why Needed | Simpler Alternative Rejected Because |
-|-----------|------------|-------------------------------------|
-| Voice profile requires Docker shared volume coordination | Chatterbox has no file upload API; reference audio must exist on its filesystem | Direct Tauri → Chatterbox filesystem write not viable (Docker network boundary); hub-proxy is the only path within the existing stack that doesn't modify Chatterbox |
-| Per-request Redis read for LLM config | SC-002 requires next Tier 3 uses new model after save, no restart | A cached value at startup requires a restart; a Redis pub/sub watch adds a subscription with reconnect logic; per-request read is 1–2ms, well within the 5s Tier 3 budget |
+| Violation                                                | Why Needed                                                                      | Simpler Alternative Rejected Because                                                                                                                                      |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Voice profile requires Docker shared volume coordination | Chatterbox has no file upload API; reference audio must exist on its filesystem | Direct Tauri → Chatterbox filesystem write not viable (Docker network boundary); hub-proxy is the only path within the existing stack that doesn't modify Chatterbox      |
+| Per-request Redis read for LLM config                    | SC-002 requires next Tier 3 uses new model after save, no restart               | A cached value at startup requires a restart; a Redis pub/sub watch adds a subscription with reconnect logic; per-request read is 1–2ms, well within the 5s Tier 3 budget |
 
 ## Implementation Phases
 

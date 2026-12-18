@@ -4,7 +4,12 @@ import type { Pool } from 'pg';
 import { TestTypes } from '../../../test/helpers/test-types.js';
 import { finishedStandings, resolvePicks, standingsOf } from './picks.js';
 
-const row = (carIdx: number, position: number | null, classPosition: number | null = position, className = 'A') => ({
+const row = (
+  carIdx: number,
+  position: number | null,
+  classPosition: number | null = position,
+  className = 'A',
+) => ({
   carIdx,
   position,
   classPosition,
@@ -15,7 +20,12 @@ const STANDINGS = [row(1, 1, 1, 'B'), row(3, 2, 1), row(5, 3, 2), row(8, 4, 3)];
 
 describe('resolvePicks', () => {
   it(`should name the cars around the caller's car ${TestTypes.UNIT}`, () => {
-    const r = resolvePicks(['player', 'ahead', 'behind', 'leader', 'classLeader'], 'k', 5, STANDINGS);
+    const r = resolvePicks(
+      ['player', 'ahead', 'behind', 'leader', 'classLeader'],
+      'k',
+      5,
+      STANDINGS,
+    );
     expect(r.cars).to.deep.equal([5, 3, 8, 1]);
     expect(r.byCar).to.deep.equal(
       new Map([
@@ -70,22 +80,31 @@ describe('standingsOf', () => {
 
 // Contract: car_samples, car_sample_buckets and session_cars as Docs/Specs/data-retention.md and the Prisma contract.
 describe('finishedStandings', () => {
-  const sql = (pool: { query: ReturnType<typeof stub> }, i: number) => String(pool.query.getCall(i).args[0]);
+  const sql = (pool: { query: ReturnType<typeof stub> }, i: number) =>
+    String(pool.query.getCall(i).args[0]);
 
   it(`should read the session's last sampling tick ${TestTypes.EXTERNAL}`, async () => {
-    const pool = { query: stub().resolves({ rows: [{ car_idx: 2, position: 1, class_position: 1, car_class_id: 4 }] }) };
+    const pool = {
+      query: stub().resolves({
+        rows: [{ car_idx: 2, position: 1, class_position: 1, car_class_id: 4 }],
+      }),
+    };
 
     const rows = await finishedStandings(pool as unknown as Pool, 'k:0');
 
     expect(rows).to.deep.equal([{ carIdx: 2, position: 1, classPosition: 1, className: '4' }]);
-    expect(sql(pool, 0)).to.include('t.ts = (SELECT max(ts) FROM car_samples WHERE session_key = $1)');
+    expect(sql(pool, 0)).to.include(
+      't.ts = (SELECT max(ts) FROM car_samples WHERE session_key = $1)',
+    );
     expect(pool.query.firstCall.args[1]).to.deep.equal(['k:0']);
   });
 
   it(`should fall back to each car's last stored point once the raw samples are gone ${TestTypes.EXTERNAL}`, async () => {
     const pool = { query: stub() };
     pool.query.onFirstCall().resolves({ rows: [] });
-    pool.query.onSecondCall().resolves({ rows: [{ car_idx: 7, position: 3, class_position: null, car_class_id: null }] });
+    pool.query
+      .onSecondCall()
+      .resolves({ rows: [{ car_idx: 7, position: 3, class_position: null, car_class_id: null }] });
 
     const rows = await finishedStandings(pool as unknown as Pool, 'k:0');
 
@@ -95,7 +114,9 @@ describe('finishedStandings', () => {
   });
 
   it(`should reject with the database's error ${TestTypes.EXTERNAL}`, async () => {
-    const pool = { query: stub().rejects(Object.assign(new Error('down'), { code: 'ECONNREFUSED' })) };
+    const pool = {
+      query: stub().rejects(Object.assign(new Error('down'), { code: 'ECONNREFUSED' })),
+    };
     let caught: unknown;
     try {
       await finishedStandings(pool as unknown as Pool, 'k:0');

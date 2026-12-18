@@ -1,9 +1,19 @@
 import pg from 'pg';
 import type { Pool, PoolConfig } from 'pg';
 import type { NamespacedLogger } from '@tkottke90/logger';
-import type { MetricRow, MetricResult, MetricSeriesResult, MetricTarget } from '../../types/metrics.js';
+import type {
+  MetricRow,
+  MetricResult,
+  MetricSeriesResult,
+  MetricTarget,
+} from '../../types/metrics.js';
 import { evaluate, evaluateSeries } from './evaluate.js';
-import { listSessions, listSessionTargets, type SessionSummary, type SessionTargets } from './queries.js';
+import {
+  listSessions,
+  listSessionTargets,
+  type SessionSummary,
+  type SessionTargets,
+} from './queries.js';
 import {
   cloneMetric,
   createMetric,
@@ -12,7 +22,7 @@ import {
   listMetrics,
   seedBuiltins,
   updateMetric,
-  type MetricInput
+  type MetricInput,
 } from './store.js';
 import { toMetricError } from './errors.js';
 import type { SessionViewer } from '../session-access.js';
@@ -39,13 +49,13 @@ export class MetricsService {
     connectionString: string,
     private readonly logger: NamespacedLogger,
     private readonly config: MetricsConfig = MetricsConfigSchema.parse(undefined),
-    factory: PoolFactory = (config) => new pg.Pool(config)
+    factory: PoolFactory = (config) => new pg.Pool(config),
   ) {
     this.pool = factory({
       connectionString,
       connectionTimeoutMillis: 3_000,
       statement_timeout: 3_000,
-      max: 2
+      max: 2,
     });
     // An idle client erroring (e.g. the database restarted) must not crash the server.
     this.pool.on('error', (err) => this.logger.warn('Metrics pool error', { error: String(err) }));
@@ -68,7 +78,9 @@ export class MetricsService {
   }
 
   create(userId: number, input: MetricInput): Promise<MetricRow> {
-    return this.changed(userId, () => createMetric(this.pool, userId, input, this.config.maxPerUser));
+    return this.changed(userId, () =>
+      createMetric(this.pool, userId, input, this.config.maxPerUser),
+    );
   }
 
   update(userId: number, id: number, input: MetricInput): Promise<MetricRow> {
@@ -102,12 +114,12 @@ export class MetricsService {
     metric: MetricRow,
     sessionKey: string,
     target: MetricTarget,
-    cars: CarRestriction = 'all'
+    cars: CarRestriction = 'all',
   ): Promise<MetricResult | MetricSeriesResult> {
     return this.run<MetricResult | MetricSeriesResult>(() =>
       metric.definition.shape === 'series'
         ? evaluateSeries(this.pool, sessionKey, metric.definition, target, cars)
-        : evaluate(this.pool, sessionKey, metric.definition, target, cars)
+        : evaluate(this.pool, sessionKey, metric.definition, target, cars),
     );
   }
 
@@ -120,7 +132,10 @@ export class MetricsService {
     } catch (err) {
       if (this.stopped) return;
       const retryMs = Math.min(MAX_SEED_RETRY_MS, 2_000 * 2 ** attempt);
-      this.logger.warn('Seeding built-in metrics failed; retrying', { error: String(err), retryMs });
+      this.logger.warn('Seeding built-in metrics failed; retrying', {
+        error: String(err),
+        retryMs,
+      });
       this.seedTimer = setTimeout(() => void this.seed(attempt + 1), retryMs);
       this.seedTimer.unref?.();
     }

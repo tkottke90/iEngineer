@@ -49,14 +49,14 @@ The gap model already measures this for adjacent pairs, but pairs cars by overal
 - `heroGaps(race)`: from `race.signals.gaps`, the pair whose `trailCarIdx` is our car gives **ahead** (its lead car), the pair whose `leadCarIdx` is our car gives **behind** (its trail car). Each `{ car, pair } | null`: null when we lead the class, are last in it, or there is no player car.
 - `trend(side, pair)` → `{ text, tone }`:
 
-| Side | Closing rate (s/lap) | Text | Tone |
-| --- | --- | --- | --- |
-| ahead | > +0.05 | `Catching 0.2 s/lap · ~7 laps` | good (lime) |
-| ahead | < −0.05 | `Dropping 0.3 s/lap` | muted |
-| behind | > +0.05 | `Catching us 0.3 s/lap · ~2 laps` | bad (red) |
-| behind | < −0.05 | `Pulling away 0.2 s/lap` | muted |
-| either | within ±0.05 | `Steady` | muted |
-| either | null | `Measuring…` | muted |
+| Side   | Closing rate (s/lap) | Text                              | Tone        |
+| ------ | -------------------- | --------------------------------- | ----------- |
+| ahead  | > +0.05              | `Catching 0.2 s/lap · ~7 laps`    | good (lime) |
+| ahead  | < −0.05              | `Dropping 0.3 s/lap`              | muted       |
+| behind | > +0.05              | `Catching us 0.3 s/lap · ~2 laps` | bad (red)   |
+| behind | < −0.05              | `Pulling away 0.2 s/lap`          | muted       |
+| either | within ±0.05         | `Steady`                          | muted       |
+| either | null                 | `Measuring…`                      | muted       |
 
 - When `battleStatus` is `battle`, the text is prefixed `Battle · ` and the tone is good (ahead) or bad (behind), whatever the rate.
 - Laps to contact only while closing: `~N laps` (rounded), `<1 lap` below 1; omitted when `lapsToContact` is null.

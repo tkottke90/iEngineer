@@ -20,7 +20,9 @@ const SAVED_MS = 2_000;
 const describe = (result: SaveResult): string | null =>
   result.errors.length === 0
     ? null
-    : result.errors.map((e) => (e.path ? `${e.path} not saved: ${e.message}` : e.message)).join(' · ');
+    : result.errors
+        .map((e) => (e.path ? `${e.path} not saved: ${e.message}` : e.message))
+        .join(' · ');
 
 /** Save for the editor page: the sub-header's button, Cmd/Ctrl-S and CodeMirror's Mod-S all run it. */
 export function useSave(editor: FileBundle, onMoved: (path: string) => void): SaveAction {

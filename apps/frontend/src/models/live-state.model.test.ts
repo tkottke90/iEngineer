@@ -6,13 +6,23 @@ import { LiveState } from './live-state.model';
 
 describe('LiveState', () => {
   it('starts loading with nothing known', () => {
-    expect(new LiveState<DashboardDTO>().snapshot.value).toEqual({ data: null, status: 'loading', error: null, receivedAt: null });
+    expect(new LiveState<DashboardDTO>().snapshot.value).toEqual({
+      data: null,
+      status: 'loading',
+      error: null,
+      receivedAt: null,
+    });
   });
 
   it('is ready with the snapshot after an update', () => {
     const state = new LiveState<DashboardDTO>();
     state.update(samples.live, 1000);
-    expect(state.snapshot.value).toEqual({ data: samples.live, status: 'ready', error: null, receivedAt: 1000 });
+    expect(state.snapshot.value).toEqual({
+      data: samples.live,
+      status: 'ready',
+      error: null,
+      receivedAt: 1000,
+    });
   });
 
   it('keeps the last snapshot when a fetch fails', () => {
@@ -20,7 +30,12 @@ describe('LiveState', () => {
     state.update(samples.live, 1000);
     const error = new Error('offline');
     state.fail(error);
-    expect(state.snapshot.value).toEqual({ data: samples.live, status: 'error', error, receivedAt: 1000 });
+    expect(state.snapshot.value).toEqual({
+      data: samples.live,
+      status: 'error',
+      error,
+      receivedAt: 1000,
+    });
   });
 
   it('clears the error on the next update', () => {

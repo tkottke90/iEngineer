@@ -48,7 +48,7 @@ export interface Concept {
 const SAMPLES_KEPT =
   'Raw for 30 days. A finished session is then kept as 0.1-lap points and per-tenth-of-a-lap stats, which give the same answers for most queries (see "Finished sessions").';
 const GAP_NOTE =
-  'Worked out within one sampling tick from each car\'s gap to the leader; a negative difference counts as 0, and with no car in that place it is no data.';
+  "Worked out within one sampling tick from each car's gap to the leader; a negative difference counts as 0, and with no car in that place it is no data.";
 
 export const EXPLORE_SOURCE_DOCS: readonly ExploreSourceDoc[] = [
   {
@@ -78,10 +78,17 @@ export const EXPLORE_SOURCE_DOCS: readonly ExploreSourceDoc[] = [
   {
     name: 'stints',
     label: 'Stints',
-    description: "One row per stint: a car's run between pit stops (or driver changes), with its driver.",
+    description:
+      "One row per stint: a car's run between pit stops (or driver changes), with its driver.",
     written: 'When a stint opens and again when it closes.',
     fields: [
-      { name: 'laps', label: 'Laps', description: 'Laps completed in the stint.', unit: '', carData: false },
+      {
+        name: 'laps',
+        label: 'Laps',
+        description: 'Laps completed in the stint.',
+        unit: '',
+        carData: false,
+      },
       {
         name: 'duration',
         label: 'Duration',
@@ -98,7 +105,13 @@ export const EXPLORE_SOURCE_DOCS: readonly ExploreSourceDoc[] = [
     description: 'One row per pit stop: entry to exit, on the lap the car came in.',
     written: 'When the car leaves pit road.',
     fields: [
-      { name: 'duration_s', label: 'Duration', description: 'Time from pit entry to pit exit.', unit: 's', carData: false },
+      {
+        name: 'duration_s',
+        label: 'Duration',
+        description: 'Time from pit entry to pit exit.',
+        unit: 's',
+        carData: false,
+      },
       {
         name: 'fuel_added',
         label: 'Fuel added',
@@ -111,13 +124,32 @@ export const EXPLORE_SOURCE_DOCS: readonly ExploreSourceDoc[] = [
   {
     name: 'car_samples',
     label: 'Car samples',
-    description: "Every car's place and gaps, sampled together so the cars can be compared at the same moment.",
+    description:
+      "Every car's place and gaps, sampled together so the cars can be compared at the same moment.",
     written: 'Every 5 s for every car in the session.',
     kept: SAMPLES_KEPT,
     fields: [
-      { name: 'position', label: 'Position', description: 'Overall place at the sample.', unit: '', carData: false },
-      { name: 'class_position', label: 'Class position', description: 'Place within the car class.', unit: '', carData: false },
-      { name: 'gap_to_leader', label: 'Gap to leader', description: 'Seconds behind the overall leader.', unit: 's', carData: false },
+      {
+        name: 'position',
+        label: 'Position',
+        description: 'Overall place at the sample.',
+        unit: '',
+        carData: false,
+      },
+      {
+        name: 'class_position',
+        label: 'Class position',
+        description: 'Place within the car class.',
+        unit: '',
+        carData: false,
+      },
+      {
+        name: 'gap_to_leader',
+        label: 'Gap to leader',
+        description: 'Seconds behind the overall leader.',
+        unit: 's',
+        carData: false,
+      },
       {
         name: 'gap_ahead',
         label: 'Gap ahead',
@@ -160,19 +192,50 @@ export const EXPLORE_SOURCE_DOCS: readonly ExploreSourceDoc[] = [
     kept: SAMPLES_KEPT,
     fields: [
       { name: 'speed', label: 'Speed', description: 'Road speed.', unit: 'm/s', carData: true },
-      { name: 'throttle', label: 'Throttle', description: 'Throttle pedal, 0 to 1 (1 is flat out).', unit: '', carData: true },
-      { name: 'brake', label: 'Brake', description: 'Brake pedal, 0 to 1 (1 is full pressure).', unit: '', carData: true },
-      { name: 'fuel_level', label: 'Fuel level', description: 'Fuel in the tank.', unit: 'L', carData: true },
+      {
+        name: 'throttle',
+        label: 'Throttle',
+        description: 'Throttle pedal, 0 to 1 (1 is flat out).',
+        unit: '',
+        carData: true,
+      },
+      {
+        name: 'brake',
+        label: 'Brake',
+        description: 'Brake pedal, 0 to 1 (1 is full pressure).',
+        unit: '',
+        carData: true,
+      },
+      {
+        name: 'fuel_level',
+        label: 'Fuel level',
+        description: 'Fuel in the tank.',
+        unit: 'L',
+        carData: true,
+      },
     ],
   },
 ];
 
 export const DIMENSION_DOCS: readonly PartDoc<ExploreDimension>[] = [
-  { name: 'driver', label: 'Driver', description: 'One group per driver: a car shared by a team splits by who drove.' },
+  {
+    name: 'driver',
+    label: 'Driver',
+    description: 'One group per driver: a car shared by a team splits by who drove.',
+  },
   { name: 'car', label: 'Car', description: 'One group per car (number and team).' },
   { name: 'class', label: 'Class', description: 'One group per car class.' },
-  { name: 'stint', label: 'Stint', description: 'One group per stint; a lap belongs to the stint it was completed in (see "Stints").' },
-  { name: 'session', label: 'Session', description: 'One group per session, when comparing sessions.' },
+  {
+    name: 'stint',
+    label: 'Stint',
+    description:
+      'One group per stint; a lap belongs to the stint it was completed in (see "Stints").',
+  },
+  {
+    name: 'session',
+    label: 'Session',
+    description: 'One group per session, when comparing sessions.',
+  },
 ];
 
 export const AXIS_DOCS: readonly PartDoc<ExploreAxis>[] = [
@@ -181,7 +244,8 @@ export const AXIS_DOCS: readonly PartDoc<ExploreAxis>[] = [
   {
     name: 'lapInStint',
     label: 'Lap in stint',
-    description: 'Laps since the stint began: each stint starts at lap 1, so stints lie over each other.',
+    description:
+      'Laps since the stint began: each stint starts at lap 1, so stints lie over each other.',
   },
   {
     name: 'lapDistance',
@@ -196,23 +260,47 @@ export const AGGREGATION_DOCS: readonly PartDoc<MetricAggregation>[] = [
   { name: 'max', label: 'Maximum', description: 'The highest value.' },
   { name: 'sum', label: 'Sum', description: 'All the values added up.' },
   { name: 'count', label: 'Count', description: 'How many values there are.' },
-  { name: 'percentile', label: 'Percentile', description: 'The value below which that share of values falls (p 0.9: the 90th percentile).' },
-  { name: 'stddev', label: 'Spread', description: 'The standard deviation: how far values stray from the average.' },
+  {
+    name: 'percentile',
+    label: 'Percentile',
+    description: 'The value below which that share of values falls (p 0.9: the 90th percentile).',
+  },
+  {
+    name: 'stddev',
+    label: 'Spread',
+    description: 'The standard deviation: how far values stray from the average.',
+  },
   { name: 'first', label: 'First', description: 'The earliest value by time.' },
   { name: 'last', label: 'Last', description: 'The latest value by time.' },
 ];
 
 /** The query's options beside the aggregation. */
 export const QUERY_OPTION_DOCS: readonly PartDoc<'rolling' | 'cumulative' | 'topK'>[] = [
-  { name: 'rolling', label: 'Rolling', description: 'Each point aggregates the last N steps of the axis, smoothing the line.' },
-  { name: 'cumulative', label: 'Running total', description: 'Each point adds up everything before it along the axis.' },
+  {
+    name: 'rolling',
+    label: 'Rolling',
+    description: 'Each point aggregates the last N steps of the axis, smoothing the line.',
+  },
+  {
+    name: 'cumulative',
+    label: 'Running total',
+    description: 'Each point adds up everything before it along the axis.',
+  },
   { name: 'topK', label: 'Top K', description: 'Keeps only the K highest (or lowest) groups.' },
 ];
 
 export const MARKER_DOCS: readonly PartDoc<ExploreMarkerKind>[] = [
-  { name: 'pits', label: 'Pit stops', description: 'A tick where each car stopped, with how long it took.' },
+  {
+    name: 'pits',
+    label: 'Pit stops',
+    description: 'A tick where each car stopped, with how long it took.',
+  },
   { name: 'stints', label: 'Stint starts', description: 'A tick where each stint began.' },
-  { name: 'drivers', label: 'Driver changes', description: 'A tick where a new driver took the car.' },
+  {
+    name: 'drivers',
+    label: 'Driver changes',
+    description: 'A tick where a new driver took the car.',
+  },
 ];
 
 export const CONCEPTS: readonly Concept[] = [
@@ -289,13 +377,15 @@ export const CONCEPTS: readonly Concept[] = [
   },
 ];
 
-export const sourceDoc = (source: string): ExploreSourceDoc | undefined => EXPLORE_SOURCE_DOCS.find((s) => s.name === source);
+export const sourceDoc = (source: string): ExploreSourceDoc | undefined =>
+  EXPLORE_SOURCE_DOCS.find((s) => s.name === source);
 
 export const fieldDoc = (source: string, field: string): ExploreFieldDoc | undefined =>
   sourceDoc(source)?.fields.find((f) => f.name === field);
 
 /** The unit shown with a field's values; none when unknown. */
-export const unitFor = (source: string, field: string): FieldUnit => fieldDoc(source, field)?.unit ?? '';
+export const unitFor = (source: string, field: string): FieldUnit =>
+  fieldDoc(source, field)?.unit ?? '';
 
 /** Anchors on the Reference page (`/data-explorer/reference#…`). */
 export const sourceAnchor = (source: string) => `source-${source}`;
@@ -309,7 +399,9 @@ export interface OverlayFieldGroup {
 }
 
 /** The overlay fields grouped by their first path segment, in catalogue order. */
-export function overlayFieldGroups(fields: readonly OverlayField[] = OVERLAY_FIELDS): OverlayFieldGroup[] {
+export function overlayFieldGroups(
+  fields: readonly OverlayField[] = OVERLAY_FIELDS,
+): OverlayFieldGroup[] {
   const groups: OverlayFieldGroup[] = [];
   for (const f of fields) {
     const name = f.path.split(/[.[]/)[0];

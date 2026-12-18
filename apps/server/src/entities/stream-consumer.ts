@@ -6,7 +6,7 @@ import {
   parseEntries,
   payloadClient,
   type RawStreamEntry,
-  type StreamEntry
+  type StreamEntry,
 } from '../utils/stream-entries.utils.js';
 
 export type StreamHandler = (payload: string, id: string) => Promise<void> | void;
@@ -22,21 +22,21 @@ export const STREAMS = {
   live: 'iracing:telemetry:live',
   session: 'iracing:telemetry:session',
   sessionEvent: 'iracing:events:session',
-  connectionEvent: 'iracing:events:connection'
+  connectionEvent: 'iracing:events:connection',
 } as const satisfies Record<keyof StreamHandlers, string>;
 
 const GROUP_SUFFIX: Record<keyof StreamHandlers, string> = {
   live: 'live-processor',
   session: 'session-processor',
   sessionEvent: 'session-event-processor',
-  connectionEvent: 'connection-event-processor'
+  connectionEvent: 'connection-event-processor',
 };
 
 /** Groups pre-reset releases created. Nothing reads them; they are destroyed so they don't hold entries. */
 const LEGACY_GROUPS: ReadonlyArray<{ stream: string; group: string }> = [
   { stream: STREAMS.session, group: 'hub:racing-engineer' },
   { stream: STREAMS.live, group: 'hub:racing-engineer' },
-  { stream: STREAMS.live, group: 'hub:stream-engineer' }
+  { stream: STREAMS.live, group: 'hub:stream-engineer' },
 ];
 
 /** Event streams replayed at startup, newest entry per client, so a restart starts from the current session. */
@@ -83,7 +83,7 @@ export class StreamConsumer {
     private readonly redis: RedisService,
     handlers: StreamHandlers,
     options: StreamConsumerOptions,
-    private readonly logger: NamespacedLogger
+    private readonly logger: NamespacedLogger,
   ) {
     this.opts = {
       reclaimIdleMs: 30_000,
@@ -94,14 +94,14 @@ export class StreamConsumer {
       seedScan: 20,
       errorBackoffMs: 1_000,
       now: Date.now,
-      ...options
+      ...options,
     };
 
     this.pairs = (Object.keys(STREAMS) as Array<keyof StreamHandlers>).map((name) => ({
       name,
       stream: STREAMS[name],
       group: `${this.opts.keyPrefix}:${GROUP_SUFFIX[name]}`,
-      handler: handlers[name]
+      handler: handlers[name],
     }));
   }
 
@@ -117,7 +117,9 @@ export class StreamConsumer {
       for (const pair of this.pairs) await this.recoverPending(cmd, pair);
       for (const name of SEEDED) await this.seed(cmd, this.pair(name));
     } catch (err) {
-      this.logger.error('Stream consumer setup failed; the read loops will retry', { error: String(err) });
+      this.logger.error('Stream consumer setup failed; the read loops will retry', {
+        error: String(err),
+      });
     }
 
     // Setup waits for Redis, so a shutdown can land first.
@@ -125,7 +127,9 @@ export class StreamConsumer {
 
     // A blocking XREADGROUP holds its connection, so each stream reads on its own.
     this.loopConns = this.pairs.map((pair) => this.redis.duplicate(`stream:${pair.name}`));
-    this.loops = Promise.all(this.pairs.map((pair, i) => this.readLoop(this.loopConns[i], pair))).then(() => undefined);
+    this.loops = Promise.all(
+      this.pairs.map((pair, i) => this.readLoop(this.loopConns[i], pair)),
+    ).then(() => undefined);
   }
 
   /** Stops the read loops and waits for the entries in hand to finish. */
@@ -161,7 +165,16 @@ export class StreamConsumer {
 
     let cursor = '0-0';
     do {
-      const [next] = (await cmd.xautoclaim(stream, group, consumerName, reclaimIdleMs, cursor, 'COUNT', batchSize, 'JUSTID')) as [string, string[]];
+      const [next] = (await cmd.xautoclaim(
+        stream,
+        group,
+        consumerName,
+        reclaimIdleMs,
+        cursor,
+        'COUNT',
+        batchSize,
+        'JUSTID',
+      )) as [string, string[]];
       cursor = next;
     } while (cursor !== '0-0');
 
@@ -169,7 +182,16 @@ export class StreamConsumer {
     let processed = 0;
     let dropped = 0;
     for (;;) {
-      const raw = (await cmd.xreadgroup('GROUP', group, consumerName, 'COUNT', batchSize, 'STREAMS', stream, after)) as Array<[string, RawStreamEntry[]]> | null;
+      const raw = (await cmd.xreadgroup(
+        'GROUP',
+        group,
+        consumerName,
+        'COUNT',
+        batchSize,
+        'STREAMS',
+        stream,
+        after,
+      )) as Array<[string, RawStreamEntry[]]> | null;
       const rawEntries = raw?.[0]?.[1] ?? [];
       if (rawEntries.length === 0) break;
 
@@ -190,7 +212,8 @@ export class StreamConsumer {
       }
     }
 
-    if (processed || dropped) this.logger.info('Recovered pending entries', { stream, processed, dropped });
+    if (processed || dropped)
+      this.logger.info('Recovered pending entries', { stream, processed, dropped });
   }
 
   private isStale(id: string): boolean {
@@ -200,7 +223,13 @@ export class StreamConsumer {
 
   /** Replays each client's newest entry, oldest first, so the baseline does not depend on which client wrote last. */
   private async seed(cmd: Redis, pair: Pair) {
-    const raw = (await cmd.xrevrange(pair.stream, '+', '-', 'COUNT', this.opts.seedScan)) as RawStreamEntry[];
+    const raw = (await cmd.xrevrange(
+      pair.stream,
+      '+',
+      '-',
+      'COUNT',
+      this.opts.seedScan,
+    )) as RawStreamEntry[];
 
     const seen = new Set<string>();
     const newest: StreamEntry[] = [];
@@ -222,7 +251,18 @@ export class StreamConsumer {
     try {
       while (!this.aborted) {
         try {
-          const raw = (await conn.xreadgroup('GROUP', group, consumerName, 'COUNT', batchSize, 'BLOCK', blockMs, 'STREAMS', stream, '>')) as Array<[string, RawStreamEntry[]]> | null;
+          const raw = (await conn.xreadgroup(
+            'GROUP',
+            group,
+            consumerName,
+            'COUNT',
+            batchSize,
+            'BLOCK',
+            blockMs,
+            'STREAMS',
+            stream,
+            '>',
+          )) as Array<[string, RawStreamEntry[]]> | null;
           if (!raw) continue;
 
           for (const entry of parseEntries(raw[0]?.[1] ?? [])) {
@@ -239,11 +279,20 @@ export class StreamConsumer {
               this.logger.warn('Consumer group recreated', { stream, group });
               continue;
             } catch (createErr) {
-              this.logger.error('Could not recreate consumer group', { stream, group, error: String(createErr) });
+              this.logger.error('Could not recreate consumer group', {
+                stream,
+                group,
+                error: String(createErr),
+              });
             }
           }
 
-          this.logger.error('XREADGROUP failed', { stream, group, error: message, retryInMs: errorBackoffMs });
+          this.logger.error('XREADGROUP failed', {
+            stream,
+            group,
+            error: message,
+            retryInMs: errorBackoffMs,
+          });
           await new Promise((resolve) => setTimeout(resolve, errorBackoffMs));
         }
       }
@@ -269,7 +318,7 @@ export class StreamConsumer {
             stream: pair.stream,
             id: entry.id,
             attempts: attempt,
-            error: String(err)
+            error: String(err),
           });
         }
       }

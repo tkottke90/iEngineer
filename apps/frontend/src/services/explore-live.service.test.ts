@@ -22,7 +22,11 @@ describe('createExploreSignals', () => {
     push({ sessionKey: 'k', versions: { laps: 3 } });
 
     expect(socket.subscribe).toHaveBeenCalledWith('explore', expect.any(Function));
-    expect(listener).toHaveBeenCalledWith({ kind: 'changed', sessionKey: 'k', versions: { laps: 3 } });
+    expect(listener).toHaveBeenCalledWith({
+      kind: 'changed',
+      sessionKey: 'k',
+      versions: { laps: 3 },
+    });
   });
 
   it('reads a reply or reset as joining the live session', () => {

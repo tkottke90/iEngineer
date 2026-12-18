@@ -47,18 +47,27 @@ export function useCameraControl({ camera, active }: CameraControlInputs) {
   const groups = useStableComputed(() => camera.value?.groups ?? []);
   const cars = useComputed(() => camera.value?.cars ?? []);
   const target = useComputed(() => pickClient(clients.value, prefs.value.clientId));
-  const name = useComputed(() => (target.value ? clientName(target.value.clientId, clients.value.length) : 'Racing PC'));
+  const name = useComputed(() =>
+    target.value ? clientName(target.value.clientId, clients.value.length) : 'Racing PC',
+  );
   const current = useComputed(() => target.value?.current ?? null);
-  const group = useComputed(() => selectedGroup(current.value, prefs.value.recentGroups, groups.value));
+  const group = useComputed(() =>
+    selectedGroup(current.value, prefs.value.recentGroups, groups.value),
+  );
   const carNow = useComputed(() => current.value?.carNumber ?? null);
   const canSwitch = useComputed(
-    () => Boolean(camera.value?.available && target.value?.available) && pending.value === null && group.value !== null,
+    () =>
+      Boolean(camera.value?.available && target.value?.available) &&
+      pending.value === null &&
+      group.value !== null,
   );
   const state = useComputed(() => {
     const t = target.value;
     return t ? (t.available ? 'Ready' : (t.reason ?? 'Unavailable')) : 'Not connected';
   });
-  const stateClass = useComputed(() => (target.value?.available ? 'text-brand-500' : 'text-danger-500'));
+  const stateClass = useComputed(() =>
+    target.value?.available ? 'text-brand-500' : 'text-danger-500',
+  );
   const inCar = useComputed(() => (target.value?.inCar ? ' · driver in the car' : ''));
   const showing = useComputed(() => nowShowing(current.value, cars.value));
 
@@ -82,7 +91,11 @@ export function useCameraControl({ camera, active }: CameraControlInputs) {
     if (!camera.value?.available) return camera.value?.reason ?? 'Camera unavailable';
     const asked = awaited.value;
     const now = current.value;
-    if (asked && overdue.value && (now?.carNumber !== asked.carNumber || now.group !== asked.group)) {
+    if (
+      asked &&
+      overdue.value &&
+      (now?.carNumber !== asked.carNumber || now.group !== asked.group)
+    ) {
       return `${name.value} applied it, but iRacing still shows ${showing.value}`;
     }
     return result.value ? outcomeLine(result.value, name.value) : null;
@@ -94,13 +107,18 @@ export function useCameraControl({ camera, active }: CameraControlInputs) {
   };
 
   const user = useCurrentUser();
-  const stream = useComputed(() => streamOf(prefs.value.streamUrl, user.value?.preferences.streaming.url ?? null));
+  const stream = useComputed(() =>
+    streamOf(prefs.value.streamUrl, user.value?.preferences.streaming.url ?? null),
+  );
 
   /**
    * Saves the stream URL (Docs/Specs/preferences.md §3): for this browser only, or for the account, which also drops
    * this browser's own so the saved one plays. Null removes the URL that is playing.
    */
-  const saveStream = async (url: string | null, browserOnly: boolean): Promise<Outcome<unknown>> => {
+  const saveStream = async (
+    url: string | null,
+    browserOnly: boolean,
+  ): Promise<Outcome<unknown>> => {
     if (url === null && stream.peek().source === 'browser') {
       save('streamUrl', null);
       return { ok: true, value: null };
@@ -109,7 +127,10 @@ export function useCameraControl({ camera, active }: CameraControlInputs) {
       save('streamUrl', url);
       return { ok: true, value: url };
     }
-    const outcome = await attempt(() => accountActions.setPreferences({ streaming: { url } }), 'account');
+    const outcome = await attempt(
+      () => accountActions.setPreferences({ streaming: { url } }),
+      'account',
+    );
     if (outcome.ok) save('streamUrl', null);
     return outcome;
   };
@@ -121,7 +142,9 @@ export function useCameraControl({ camera, active }: CameraControlInputs) {
     pressed.value = control;
     const outcome = await switchTo({ targetClientId: t.clientId, carNumber, group: toGroup });
     const applied = outcome.kind === 'result' && outcome.result.outcome === 'applied';
-    const recentGroups = applied ? pushRecent(prefs.peek().recentGroups, toGroup, groups.peek()) : null;
+    const recentGroups = applied
+      ? pushRecent(prefs.peek().recentGroups, toGroup, groups.peek())
+      : null;
     batch(() => {
       pressed.value = null;
       if (recentGroups) prefs.value = { ...prefs.peek(), recentGroups };

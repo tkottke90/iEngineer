@@ -38,7 +38,10 @@ export class RaceEventsDao {
 
     if (q.types.length > 0 || q.prefixes.length > 0) {
       rows = rows.where((e) =>
-        or(...q.types.map((type) => e.type.eq(type)), ...q.prefixes.map((prefix) => e.type.like(`${prefix}%`)))
+        or(
+          ...q.types.map((type) => e.type.eq(type)),
+          ...q.prefixes.map((prefix) => e.type.like(`${prefix}%`)),
+        ),
       );
     }
 

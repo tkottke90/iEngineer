@@ -13,6 +13,7 @@ export const serverLoaders = {
    */
   explorer: route.liveLoader<ExplorerSlice>({
     topic: () => explorerChannel.key(),
-    load: async (ctx) => loadExplorer(ctx.location.searchParams as Record<string, string | undefined>),
+    load: async (ctx) =>
+      loadExplorer(ctx.location.searchParams as Record<string, string | undefined>),
   }),
 };

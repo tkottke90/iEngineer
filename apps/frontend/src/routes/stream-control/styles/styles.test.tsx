@@ -21,7 +21,10 @@ vi.mock('@/services/user.service', async () => {
   const { signal } = await import('@preact/signals');
   const { User } = await import('@/models/user.model');
   const me = new User({ id: 1, sub: 's', displayName: 'Me', email: null, groups: ['crew'] });
-  return { useCurrentUser: () => signal(me), listUsers: () => Promise.resolve([{ id: 2, displayName: 'Ana' }]) };
+  return {
+    useCurrentUser: () => signal(me),
+    listUsers: () => Promise.resolve([{ id: 2, displayName: 'Ana' }]),
+  };
 });
 const nav = vi.hoisted(() => ({ route: vi.fn(), query: {} as Record<string, string> }));
 vi.mock('preact-iso', () => ({
@@ -29,7 +32,13 @@ vi.mock('preact-iso', () => ({
   useRoute: () => ({ params: {}, path: '', query: {} }),
 }));
 vi.mock('@/components/layout/app-layout', () => ({
-  AppLayout: ({ subHeader, children }: { subHeader?: ComponentChildren; children?: ComponentChildren }) => (
+  AppLayout: ({
+    subHeader,
+    children,
+  }: {
+    subHeader?: ComponentChildren;
+    children?: ComponentChildren;
+  }) => (
     <div>
       <header>{subHeader}</header>
       <main>{children}</main>
@@ -41,11 +50,30 @@ const api = vi.mocked(service);
 const HOUR = 60 * 60 * 1000;
 
 function item(slug: string, name: string, over: Partial<StyleListItem> = {}): StyleListItem {
-  return { slug, name, files: 1, bytes: 512, updatedAt: Date.now() - 2 * HOUR, usedBy: [], owner: OWNED.owner, access: 'owner', path: mine(slug), ...over };
+  return {
+    slug,
+    name,
+    files: 1,
+    bytes: 512,
+    updatedAt: Date.now() - 2 * HOUR,
+    usedBy: [],
+    owner: OWNED.owner,
+    access: 'owner',
+    path: mine(slug),
+    ...over,
+  };
 }
 
 function meta(slug: string): StyleMeta {
-  return { id: 1, slug, path: mine(slug), name: slug, createdAt: 1, updatedAt: Date.now(), ...OWNED };
+  return {
+    id: 1,
+    slug,
+    path: mine(slug),
+    name: slug,
+    createdAt: 1,
+    updatedAt: Date.now(),
+    ...OWNED,
+  };
 }
 
 const HEX = item('hex', 'Hexagon', {
@@ -82,10 +110,13 @@ describe('Stream Control styles', () => {
     await act(async () => render(<StreamStyles />, host));
     await settle();
   };
-  const cards = () => [...host.querySelectorAll('ul[aria-label="Styles"] > li[aria-label]')] as HTMLLIElement[];
+  const cards = () =>
+    [...host.querySelectorAll('ul[aria-label="Styles"] > li[aria-label]')] as HTMLLIElement[];
   const card = (name: string) => cards().find((c) => c.getAttribute('aria-label') === name)!;
   const button = (scope: ParentNode, text: string) =>
-    [...scope.querySelectorAll('button')].find((b) => b.textContent?.trim() === text) as HTMLButtonElement | undefined;
+    [...scope.querySelectorAll('button')].find((b) => b.textContent?.trim() === text) as
+      | HTMLButtonElement
+      | undefined;
   const dialog = () => host.querySelector('dialog[open]') as HTMLDialogElement | null;
   const press = async (el: HTMLElement | undefined) => {
     await act(async () => el?.click());
@@ -107,7 +138,9 @@ describe('Stream Control styles', () => {
     it('lists the styles by name after the New style card', async () => {
       await mount();
       expect(cards().map((c) => c.getAttribute('aria-label'))).toEqual(['Hexagon', 'Plain']);
-      expect(host.querySelector('ul[aria-label="Styles"] > li:first-child')?.textContent).toContain('New style');
+      expect(host.querySelector('ul[aria-label="Styles"] > li:first-child')?.textContent).toContain(
+        'New style',
+      );
     });
 
     it("links a style's name to its editor and shows its slug", async () => {
@@ -120,7 +153,9 @@ describe('Stream Control styles', () => {
 
     it('links each overlay that uses the style to its editor', async () => {
       await mount();
-      const used = [...card('Hexagon').querySelectorAll('a')].slice(1).map((a) => [a.textContent, a.getAttribute('href')]);
+      const used = [...card('Hexagon').querySelectorAll('a')]
+        .slice(1)
+        .map((a) => [a.textContent, a.getAttribute('href')]);
       expect(used).toEqual([
         ['Standings tower', `/stream-control/overlays/${mine('board')}`],
         ['Lower third', `/stream-control/overlays/${mine('lower-third')}`],
@@ -141,13 +176,17 @@ describe('Stream Control styles', () => {
     it('says how to start when there are no styles', async () => {
       api.listStyles.mockResolvedValue([]);
       await mount();
-      expect(host.textContent).toContain('No styles yet: create one, then attach it to an overlay in its Settings.');
+      expect(host.textContent).toContain(
+        'No styles yet: create one, then attach it to an overlay in its Settings.',
+      );
     });
 
     it('says why the list could not be read, and retries', async () => {
       api.listStyles.mockRejectedValueOnce(new TypeError('offline'));
       await mount();
-      expect(host.querySelector('[role="alert"]')?.textContent).toContain("Couldn't reach the server");
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+        "Couldn't reach the server",
+      );
       await press(button(host, 'Retry'));
       expect(cards()).toHaveLength(2);
     });
@@ -180,11 +219,18 @@ describe('Stream Control styles', () => {
       api.duplicateStyle.mockResolvedValue(meta('hex-copy'));
       await mount();
       await press(button(card('Hexagon'), 'Duplicate'));
-      expect((dialog()!.querySelector('input[name="name"]') as HTMLInputElement).value).toBe('Hexagon (copy)');
-      expect((dialog()!.querySelector('input[name="slug"]') as HTMLInputElement).value).toBe('hex-copy');
+      expect((dialog()!.querySelector('input[name="name"]') as HTMLInputElement).value).toBe(
+        'Hexagon (copy)',
+      );
+      expect((dialog()!.querySelector('input[name="slug"]') as HTMLInputElement).value).toBe(
+        'hex-copy',
+      );
       api.listStyles.mockResolvedValue([PLAIN, HEX, item('hex-copy', 'Hexagon (copy)')]);
       await submit();
-      expect(api.duplicateStyle).toHaveBeenCalledWith(mine('hex'), { newSlug: 'hex-copy', newName: 'Hexagon (copy)' });
+      expect(api.duplicateStyle).toHaveBeenCalledWith(mine('hex'), {
+        newSlug: 'hex-copy',
+        newName: 'Hexagon (copy)',
+      });
       expect(dialog()).toBeNull();
       expect(cards()).toHaveLength(3);
     });
@@ -211,7 +257,8 @@ describe('Stream Control styles', () => {
     });
 
     it('shows the refusal when overlays use the style, keeping it', async () => {
-      const message = 'Style "hex" is used by Standings tower, Lower third. Detach it from those overlays first.';
+      const message =
+        'Style "hex" is used by Standings tower, Lower third. Detach it from those overlays first.';
       api.deleteStyle.mockRejectedValue(new ApiError(409, 'x', 'in_use', message));
       await mount();
       await press(button(card('Hexagon'), 'Delete'));
@@ -222,7 +269,11 @@ describe('Stream Control styles', () => {
   });
 
   describe('ownership', () => {
-    const THEIRS = item('team', 'Team colours', { owner: THEM, access: 'viewer', path: theirs('team') });
+    const THEIRS = item('team', 'Team colours', {
+      owner: THEM,
+      access: 'viewer',
+      path: theirs('team'),
+    });
 
     beforeEach(() => {
       api.listStyles.mockResolvedValue([HEX, THEIRS]);
@@ -245,11 +296,11 @@ describe('Stream Control styles', () => {
       await mount();
       const theirs = card('Team colours');
       expect(theirs.textContent).toContain('Shared by Ana');
-      expect([button(theirs, 'Make a copy') !== undefined, button(theirs, 'Delete'), button(theirs, 'Share')]).toEqual([
-        true,
-        undefined,
-        undefined,
-      ]);
+      expect([
+        button(theirs, 'Make a copy') !== undefined,
+        button(theirs, 'Delete'),
+        button(theirs, 'Share'),
+      ]).toEqual([true, undefined, undefined]);
     });
 
     it("opens the viewer's copy in the style editor", async () => {
@@ -265,9 +316,14 @@ describe('Stream Control styles', () => {
       api.setStyleViewers.mockResolvedValue(meta('hex'));
       await mount();
       await press(button(card('Hexagon'), 'Share'));
-      await act(async () => dialog()!.querySelector<HTMLInputElement>('input[value="crew"]')!.click());
+      await act(async () =>
+        dialog()!.querySelector<HTMLInputElement>('input[value="crew"]')!.click(),
+      );
       await submit();
-      expect(api.setStyleViewers).toHaveBeenCalledWith(mine('hex'), { userIds: [], groups: ['crew'] });
+      expect(api.setStyleViewers).toHaveBeenCalledWith(mine('hex'), {
+        userIds: [],
+        groups: ['crew'],
+      });
     });
   });
 });

@@ -11,7 +11,10 @@ const api = vi.hoisted(() => ({
   getOverlayUrl: vi.fn<(path: string) => Promise<OverlayUrl>>(),
   resetOverlayUrl: vi.fn<(path: string) => Promise<OverlayUrl>>(),
 }));
-vi.mock('@/services/overlays.service', async (original) => ({ ...(await original<object>()), ...api }));
+vi.mock('@/services/overlays.service', async (original) => ({
+  ...(await original<object>()),
+  ...api,
+}));
 const app = vi.hoisted(() => ({ publicUrl: null as unknown as Signal<string | null> }));
 vi.mock('@/services/app.service', async () => {
   const { signal } = await import('@preact/signals');
@@ -65,7 +68,10 @@ describe('ObsUrl', () => {
   });
 
   it('copies the full URL the server gives at the public address', async () => {
-    api.getOverlayUrl.mockResolvedValue({ path: KEYED, url: `https://iengineer.example.com${KEYED}` });
+    api.getOverlayUrl.mockResolvedValue({
+      path: KEYED,
+      url: `https://iengineer.example.com${KEYED}`,
+    });
     await click();
     expect(clipboard.copyText).toHaveBeenCalledWith(`https://iengineer.example.com${KEYED}`);
   });
@@ -75,7 +81,10 @@ describe('ObsUrl', () => {
   });
 
   it('puts Reset URL after Copy URL', () => {
-    expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Copy URL', 'Reset URL']);
+    expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
+      'Copy URL',
+      'Reset URL',
+    ]);
   });
 
   it('hides the URL below md, leaving the button', () => {
@@ -137,11 +146,14 @@ describe('Reset URL', () => {
     vi.useRealTimers();
   });
 
-  const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === text)!;
+  const button = (text: string) =>
+    [...host.querySelectorAll('button')].find((b) => b.textContent === text)!;
   const settle = () => act(async () => await new Promise((r) => setTimeout(r, 0)));
 
   it('explains what resetting does in its title', () => {
-    expect(button('Reset URL').title).toBe('Your URL for OBS. Resetting it stops the OBS sources that use it.');
+    expect(button('Reset URL').title).toBe(
+      'Your URL for OBS. Resetting it stops the OBS sources that use it.',
+    );
   });
 
   it('asks before resetting, and resets nothing on Cancel', async () => {
@@ -180,6 +192,8 @@ describe('Reset URL', () => {
     act(() => button('Reset URL').click());
     await act(async () => button('Reset').click());
     await settle();
-    expect(host.querySelector('dialog [role="alert"]')?.textContent).toBe("Couldn't reach the server");
+    expect(host.querySelector('dialog [role="alert"]')?.textContent).toBe(
+      "Couldn't reach the server",
+    );
   });
 });

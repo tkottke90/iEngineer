@@ -70,7 +70,10 @@ describe('CarTracker', () => {
     raceState = new RaceState();
     out = [];
     claim = null;
-    t = new CarTracker({ persist: (r) => out.push(r), sampleIntervalS: 5, claimedOccupant }, raceState);
+    t = new CarTracker(
+      { persist: (r) => out.push(r), sampleIntervalS: 5, claimedOccupant },
+      raceState,
+    );
     t.start('k:0');
     t.onSessionEvent(event([driver(0, 100, 'Player'), driver(1, 200, 'Rival')]));
   });
@@ -172,7 +175,10 @@ describe('CarTracker', () => {
   });
 
   it(`sampling can be turned off ${TestTypes.UNIT}`, () => {
-    t = new CarTracker({ persist: (r) => out.push(r), sampleIntervalS: 0, claimedOccupant }, raceState);
+    t = new CarTracker(
+      { persist: (r) => out.push(r), sampleIntervalS: 0, claimedOccupant },
+      raceState,
+    );
     t.start('k:0');
     t.onSessionEvent(event([driver(0, 100, 'P')]));
     onSession(frame([0, 0]), live(), 1000);
@@ -181,8 +187,18 @@ describe('CarTracker', () => {
 
   it(`attributes incidents and closes everything at the end ${TestTypes.UNIT}`, () => {
     onSession(frame([0, 0]), live(), 1000);
-    t.onClientLive('rig-1', live({ playerCarMyIncidentCount: 0, playerCarTeamIncidentCount: 0 }), 1000, who);
-    t.onClientLive('rig-1', live({ playerCarMyIncidentCount: 2, playerCarTeamIncidentCount: 2 }), 2000, who);
+    t.onClientLive(
+      'rig-1',
+      live({ playerCarMyIncidentCount: 0, playerCarTeamIncidentCount: 0 }),
+      1000,
+      who,
+    );
+    t.onClientLive(
+      'rig-1',
+      live({ playerCarMyIncidentCount: 2, playerCarTeamIncidentCount: 2 }),
+      2000,
+      who,
+    );
     expect(kinds('incident')[0]).to.include({
       driverId: '100',
       delta: 2,
@@ -197,8 +213,18 @@ describe('CarTracker', () => {
 
   it(`should write a team-mate's held incident when the session ends ${TestTypes.UNIT}`, () => {
     onSession(frame([0, 0]), live(), 1000);
-    t.onClientLive('rig-1', live({ playerCarMyIncidentCount: 0, playerCarTeamIncidentCount: 0 }), 1000, who);
-    t.onClientLive('rig-1', live({ playerCarMyIncidentCount: 0, playerCarTeamIncidentCount: 4 }), 1500, who);
+    t.onClientLive(
+      'rig-1',
+      live({ playerCarMyIncidentCount: 0, playerCarTeamIncidentCount: 0 }),
+      1000,
+      who,
+    );
+    t.onClientLive(
+      'rig-1',
+      live({ playerCarMyIncidentCount: 0, playerCarTeamIncidentCount: 4 }),
+      1500,
+      who,
+    );
 
     t.end(1600);
 

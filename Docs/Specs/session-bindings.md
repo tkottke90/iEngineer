@@ -3,10 +3,12 @@
 **Status:** Implemented 2026-12-17 on `feat/session-bindings` (results and deviations at the end).
 **Scope:** `apps/server` (bindings, membership, access checks), `apps/frontend` (race control's refusal state).
 **Builds on:**
+
 - `Docs/Specs/iracing-account-link.md`: clients registered to users, linked `iracing_id`;
 - `Docs/Notes/data-explorer.notes.md`: User-Session Binding.
 
 **Part of:** User-Session Binding, sub-project 1 of 4. The others:
+
 - per-session rooms and per-viewer feeds;
 - concurrent sessions;
 - overlays that follow their owner's session.
@@ -34,8 +36,8 @@ This design ties users to sessions. A user sees a session only when bound to it,
   - **By iRacing ID:** the user's linked `iracing_id` drove in the session, so the user is bound with that car. This covers new sessions as they are recorded, and past ones by a backfill when the account is linked.
 - **Bindings by iRacing ID follow the account.** Unlinking removes them. An account taken by another user moves them to that user. Bindings by client never change.
 - **Field data and car data.**
-  - *Field data* is open to every car in a visible session: lap times, positions, gaps, pit-stop durations, stints, occupancy, events and incidents.
-  - *Car data* is limited to the caller's cars: fuel, inputs (`telemetry_samples`) and pit service.
+  - _Field data_ is open to every car in a visible session: lap times, positions, gaps, pit-stop durations, stints, occupancy, events and incidents.
+  - _Car data_ is limited to the caller's cars: fuel, inputs (`telemetry_samples`) and pit service.
 - **Live views.** Race control shows one player car today, so it is open only to admins and to users bound to the live session **with the live player car**. Anyone else sees "no live session" until sub-project 2.
 - **Admins.** Members of the OIDC group named by `auth.adminGroup` see every session and every car.
 
@@ -43,13 +45,13 @@ This design ties users to sessions. A user sees a session only when bound to it,
 
 ### Migration: `user_sessions`
 
-| Column | Type | Note |
-| --- | --- | --- |
-| `user_id` | int, FK `users`, on delete cascade | |
-| `session_key` | text, FK `sessions`, on delete cascade | |
-| `source` | text, check `client` \| `iracing_id` | how the binding was made |
-| `car_idx` | int, null | the user's car in the session |
-| `created_at` | timestamptz, default now | |
+| Column        | Type                                   | Note                          |
+| ------------- | -------------------------------------- | ----------------------------- |
+| `user_id`     | int, FK `users`, on delete cascade     |                               |
+| `session_key` | text, FK `sessions`, on delete cascade |                               |
+| `source`      | text, check `client` \| `iracing_id`   | how the binding was made      |
+| `car_idx`     | int, null                              | the user's car in the session |
+| `created_at`  | timestamptz, default now               |                               |
 
 - **Primary key `(user_id, session_key, source)`.** A user bound both ways has two rows, and visibility means any row. Unlinking removes only `iracing_id` rows.
 - **An index on `session_key`.**
@@ -65,6 +67,7 @@ This design ties users to sessions. A user sees a session only when bound to it,
 ### The key
 
 `hub:session-members:<sessionKey>` is a Redis hash of `userId → car_idx` for the live session.
+
 - It expires 1 h after the session ends.
 - It is derived data that can be rebuilt; `user_sessions` is the record.
 - It lives under the server's `hub:` prefix. Clients' Redis credentials should not reach it (§6).
@@ -72,6 +75,7 @@ This design ties users to sessions. A user sees a session only when bound to it,
 ### `SessionMembership` (`src/entities/session-membership.ts`)
 
 It adds members to the live session from two sources:
+
 - **By client.**
   - On every active session event, from any client, the event's client is a member when it is registered (`ClientRegistry.ownerOf`) and one of these holds:
     - it is the accepted client;
@@ -83,10 +87,12 @@ It adds members to the live session from two sources:
   - An in-memory **`iracing_id → userId` index** maps the driver to a user. It is loaded from `users` at start and updated by the account-change hook (§3).
 
 **A new member** (not yet in the hash):
+
 - `HSETNX` on the hash;
 - a `user_session` boundary record on the persistence queue, written `INSERT … ON CONFLICT DO NOTHING` after the batch's session rows.
 
 **What it does not do:**
+
 - While the session is live, the hash has no expiry. A session transition or end sets `EXPIRE <old key> 3600`, and new members go to the new key.
 - Nothing is checkpointed: after a restart the hash is still in Redis, and new events add to it.
 - No PostgreSQL on the live path.
@@ -94,6 +100,7 @@ It adds members to the live session from two sources:
 ### The live gate: `canWatchLive(user)`
 
 True when either holds:
+
 - the user is an admin;
 - `HGET hub:session-members:<liveKey> <userId>` equals the live session's player car index.
 
@@ -103,12 +110,12 @@ If Redis is unreachable it is true for admins only, which fails closed.
 
 `UserDao`'s transactions that change an account also change its `iracing_id` bindings:
 
-| Change | Bindings, in the same transaction |
-| --- | --- |
-| `noteIracing` → `linked` | backfill U for X |
-| `acceptIracing` | delete U's `iracing_id` rows; if X was taken, delete the previous owner's `iracing_id` rows; backfill U for X |
-| `unlinkIracing` | none: the sessions stay U's (`Docs/Specs/preferences.md` §1) |
-| name refresh, pending, dismiss | none |
+| Change                         | Bindings, in the same transaction                                                                             |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `noteIracing` → `linked`       | backfill U for X                                                                                              |
+| `acceptIracing`                | delete U's `iracing_id` rows; if X was taken, delete the previous owner's `iracing_id` rows; backfill U for X |
+| `unlinkIracing`                | none: the sessions stay U's (`Docs/Specs/preferences.md` §1)                                                  |
+| name refresh, pending, dismiss | none                                                                                                          |
 
 **Unlinking keeps the sessions.** Clearing an account stops new bindings only: `SessionMembership.forgetIracing` drops it from the index and leaves the live members alone, so a live session bound through it stays U's. If another user later links the same account, its backfill binds those sessions to them too, and both see them. Linking it again to U adds only the sessions found since (`ON CONFLICT DO NOTHING`). Accepting a different account still replaces the old one's rows.
 
@@ -128,10 +135,11 @@ ON CONFLICT DO NOTHING
 - `car_idx = -1` marks pre-multi-driver laps, which have no car, so they are skipped.
 
 **After commit, the `onIracingChange(userId, before, after)` hook runs.** It is called by `IracingLinker` and by the user routes, and does two things:
+
 1. **Updates the index:** remove `before`, add `after`.
 2. **Fixes the live hash:**
-   - *Gained:* if `after` is a current occupant of the live session, `HSET` the user with that car.
-   - *Lost:* if the user no longer has access, `HDEL` them and publish `hub:session-members:changed` with `{ sessionKey, userId }`. Losing access means both:
+   - _Gained:_ if `after` is a current occupant of the live session, `HSET` the user with that car.
+   - _Lost:_ if the user no longer has access, `HDEL` them and publish `hub:session-members:changed` with `{ sessionKey, userId }`. Losing access means both:
      - `before` put them in the session and they no longer hold it;
      - they have no `client` binding to it.
 
@@ -144,16 +152,17 @@ A failure in the hook is logged. The database is already right, and the hash cat
 ### `sessionAccess(user, sessionKey)`
 
 Returns `{ visible: boolean, cars: Set<number> | 'all' }`.
+
 - **Admins:** `{ true, 'all' }`, with no query.
 - **Everyone else:** one query on `user_sessions` on the calling route's own pool. For the live session, the Redis hash also counts, so a member who joined moments ago is not refused while their row is still queued.
 
 ### Routes
 
-| Route | Rule |
-| --- | --- |
-| `GET /api/v1/metrics/sessions`; the explorer's session picker (`listSessions`) | only sessions with a `user_sessions` row for the caller (`EXISTS`); every session for admins. `live` / `liveSessionKey` is the live key only when the caller is a member, else `null`. |
-| `GET /api/v1/metrics/sessions/:key/targets`, `…/cars/:carIdx/drivers`, `/:id/evaluate?session=`, `/api/v1/explore` (each of its sessions), `/api/v1/sessions/:key/events` | not visible → **404 `Session not found`**, the same as a missing session |
-| `/api/v1/explore` without `sessions`, `/api/v1/metrics/:id/evaluate` without `session` | default to the live session if the caller is a member, else the newest visible session, else empty |
+| Route                                                                                                                                                                     | Rule                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/metrics/sessions`; the explorer's session picker (`listSessions`)                                                                                            | only sessions with a `user_sessions` row for the caller (`EXISTS`); every session for admins. `live` / `liveSessionKey` is the live key only when the caller is a member, else `null`. |
+| `GET /api/v1/metrics/sessions/:key/targets`, `…/cars/:carIdx/drivers`, `/:id/evaluate?session=`, `/api/v1/explore` (each of its sessions), `/api/v1/sessions/:key/events` | not visible → **404 `Session not found`**, the same as a missing session                                                                                                               |
+| `/api/v1/explore` without `sessions`, `/api/v1/metrics/:id/evaluate` without `session`                                                                                    | default to the live session if the caller is a member, else the newest visible session, else empty                                                                                     |
 
 ### Car data
 
@@ -173,6 +182,7 @@ The metric definitions themselves (`GET`, `POST`, `PUT /api/v1/metrics`) are unc
 ### Sockets
 
 `dashboard:subscribe`, `race:subscribe` and `events:subscribe`:
+
 - refuse a socket without a user (as today);
 - refuse a user who fails `canWatchLive`, with `{ type: 'system:error:not_bound', message: 'No live session for you' }`.
 
@@ -181,6 +191,7 @@ The server listens on `hub:session-members:changed`. For a user removed from the
 ### REST
 
 These get `requireUser` and `canWatchLive`; a caller who fails it gets **404 `No live session`**:
+
 - `GET /api/v1/dashboard`;
 - the five `PipelineRouter` routes, which have no sign-in today: `/strategy`, `/race-state`, `/fuel-model`, `/tire-model`, `/events/recent`.
 
@@ -189,7 +200,7 @@ The comment saying overlays read them goes; overlays read `/o/_data`.
 ### Web app
 
 - `socket.ts` passes `system:error:not_bound` to the subscribing feed as a terminal state, not a sign-out.
-- Race control renders **"No live session for you"**, with the hint *Sign in on the desktop app, or link your iRacing account, to see your sessions.*
+- Race control renders **"No live session for you"**, with the hint _Sign in on the desktop app, or link your iRacing account, to see your sessions._
 - A REST poll answering 404 shows the same state.
 
 ## 6. Deployment
@@ -199,7 +210,7 @@ The comment saying overlays read them goes; overlays read `/o/_data`.
   - the `iracing:*` streams (write);
   - `iracing:client:presence:*` (write);
   - `camera:*` channels (subscribe and publish).
-  
+
   Otherwise a client with the Redis URL can write `hub:` keys, including session membership.
 
 ## 7. Testing
@@ -238,6 +249,7 @@ The comment saying overlays read them goes; overlays read `/o/_data`.
 ### End to end
 
 The harness, stub issuer and throwaway Redis from `iracing-account-link.md`:
+
 1. John is refused the live session.
 2. Jane's client makes Jane a member and she sees it.
 3. John is admitted once linked as the session's driver, and removed when he unlinks.
@@ -277,6 +289,7 @@ Branch `feat/session-bindings`, one commit per step, each green:
 ### End to end
 
 The **real server** (`src/server.ts`) ran with a temporary config:
+
 - a disposable database, migrated from empty by the migration gate, then dropped;
 - a throwaway Redis on port 6390, with no persistence;
 - a stub OIDC provider serving both the web sign-in (authorize, token with a signed ID token, userinfo) and the desktop issuer;
@@ -284,16 +297,16 @@ The **real server** (`src/server.ts`) ran with a temporary config:
 
 Vite dev was proxied to it, and headless Chrome used one browser context per user. `npm run sim` streamed as Jane's registered client.
 
-| Step | Result |
-| --- | --- |
-| An anonymous `GET /api/v1/strategy` | 401 |
-| John, signed in, bound to nothing | race control: "No live session for you…"; header tag "No session"; `/race-state` 404; `/metrics/sessions` `{ live: null, sessions: [] }` |
-| Jane registers her desktop client; the simulator streams as it | Jane sees race control (P1, fuel, gaps, inputs); `/race-state` 200; `/metrics/sessions` lists the live session as `live` |
-| John meanwhile | still `/race-state` 404, no sessions |
-| The admin | race control live; every session listed |
-| Jane's client's sighting | linked Jane's iRacing account (1000) |
-| John accepts account 1000 (taken from Jane) in his user menu | `/race-state` 200 at once; his open race control recovers on its 10 s check and shows the session |
-| John unlinks | his open race control turns to "No live session for you" within 2.5 s (pushed, not polled); Jane still `/race-state` 200 through her client binding |
+| Step                                                           | Result                                                                                                                                              |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An anonymous `GET /api/v1/strategy`                            | 401                                                                                                                                                 |
+| John, signed in, bound to nothing                              | race control: "No live session for you…"; header tag "No session"; `/race-state` 404; `/metrics/sessions` `{ live: null, sessions: [] }`            |
+| Jane registers her desktop client; the simulator streams as it | Jane sees race control (P1, fuel, gaps, inputs); `/race-state` 200; `/metrics/sessions` lists the live session as `live`                            |
+| John meanwhile                                                 | still `/race-state` 404, no sessions                                                                                                                |
+| The admin                                                      | race control live; every session listed                                                                                                             |
+| Jane's client's sighting                                       | linked Jane's iRacing account (1000)                                                                                                                |
+| John accepts account 1000 (taken from Jane) in his user menu   | `/race-state` 200 at once; his open race control recovers on its 10 s check and shows the session                                                   |
+| John unlinks                                                   | his open race control turns to "No live session for you" within 2.5 s (pushed, not polled); Jane still `/race-state` 200 through her client binding |
 
 There were no page errors. Screenshots: John refused, Jane watching, John admitted, John removed.
 
@@ -318,8 +331,9 @@ There were no page errors. Screenshots: John refused, Jane watching, John admitt
   - list filtering;
   - the writer's binding in the same batch as its session;
   - cascade on user delete.
-  
+
   `iracing-link.test.ts` still passes with the DAO's new return values.
+
 - **Frontend:** 1106, up from 1094 (12 new):
   - the socket routing `not_bound` to its channel;
   - feeds leaving, polling every 10 s and recovering;
@@ -335,9 +349,9 @@ There were no page errors. Screenshots: John refused, Jane watching, John admitt
 - **The account methods return what the hook needs.**
   - `acceptIracing` returns `{ user, before, displaced }`.
   - `unlinkIracing` returns `{ user, before }` and became a locked transaction.
-  
+
   The user routes call `onIracingChange` for the user and for whoever lost the account.
+
 - **A member whose car is unknown** is stored as car `-1`, which never matches a player car.
 - **Not-bound feeds recover by polling** (replaced by `Docs/Specs/live-views.md`: the server now moves a parked socket to its view and the browser no longer polls). A refused feed leaves its channel and polls its REST read every 10 s; a success puts it back on the socket. The event feed, which has no REST read, re-subscribes every 10 s. Nothing pushes "you are bound now"; per-viewer feeds (sub-project 2) can.
 - **The header reads "No session"** for a user not bound to the live session, on every page, since the dashboard feed runs in the header.
-

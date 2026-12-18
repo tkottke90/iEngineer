@@ -12,7 +12,9 @@ describe('ClientLastSeen', () => {
   let clock: SinonFakeTimers;
 
   const create = () =>
-    new ClientLastSeen({ touchLastSeen }, logger as unknown as NamespacedLogger, { flushMs: 60_000 });
+    new ClientLastSeen({ touchLastSeen }, logger as unknown as NamespacedLogger, {
+      flushMs: 60_000,
+    });
 
   beforeEach(() => {
     clock = useFakeTimers({ now: AT });

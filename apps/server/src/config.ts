@@ -1,6 +1,11 @@
 import { loadConfig, type ConfigManager } from '@tkottke90/config-manager';
 import { config as loadEnv } from 'dotenv';
-import ConfigSchema, { ApiConfig, AuthConfigSchema, RedisConfigSchema, type DesktopAuth } from './types/config.js';
+import ConfigSchema, {
+  ApiConfig,
+  AuthConfigSchema,
+  RedisConfigSchema,
+  type DesktopAuth,
+} from './types/config.js';
 
 export const APP_NAME = 'iEngineer-Server';
 
@@ -38,7 +43,9 @@ export function loginFailedUrl(config: Config): string {
 
 /** Where logging out ends: the app, else the root of the callback's host. */
 export function postLogoutUrlFor(config: Config): string {
-  return appUrlOf(config) ?? new URL('/', config.getSection('auth', AuthConfigSchema).callbackUrl).href;
+  return (
+    appUrlOf(config) ?? new URL('/', config.getSection('auth', AuthConfigSchema).callbackUrl).href
+  );
 }
 
 /** The desktop client's provider (`auth.desktop`), or null when desktop sign-in is off. */

@@ -68,13 +68,22 @@ describe('IracingAccount', () => {
   });
 
   it('leaves out its own label where a panel names it', () => {
-    act(() => render(<IracingAccount user={new User(base)} actions={actions} titled={false} />, host));
+    act(() =>
+      render(<IracingAccount user={new User(base)} actions={actions} titled={false} />, host),
+    );
     expect(host.textContent).not.toContain('iRacing account');
   });
 
   it('links to Preferences instead of unlinking when it is not given onUnlink', () => {
-    act(() => render(<IracingAccount user={new User({ ...base, iracingId: '1000' })} actions={actions} />, host));
-    const manage = [...host.querySelectorAll('a')].find((a) => a.textContent === 'Manage in Preferences');
+    act(() =>
+      render(
+        <IracingAccount user={new User({ ...base, iracingId: '1000' })} actions={actions} />,
+        host,
+      ),
+    );
+    const manage = [...host.querySelectorAll('a')].find(
+      (a) => a.textContent === 'Manage in Preferences',
+    );
     expect(manage?.getAttribute('href')).toBe('/preferences/general');
     expect(button('Unlink')).toBeUndefined();
   });

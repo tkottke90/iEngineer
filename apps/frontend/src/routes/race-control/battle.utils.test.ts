@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { heroGaps, trend } from './battle.utils';
 
 function car(carIdx: number): CarState {
-  return { carIdx, carNumber: String(carIdx), driverName: `Driver ${carIdx}`, carClassId: 1 } as CarState;
+  return {
+    carIdx,
+    carNumber: String(carIdx),
+    driverName: `Driver ${carIdx}`,
+    carClassId: 1,
+  } as CarState;
 }
 
 function pair(over: Partial<GapPair>): GapPair {
@@ -21,7 +26,12 @@ function pair(over: Partial<GapPair>): GapPair {
 function race(gaps: GapPair[], heroIdx: number | null = 2): RaceState {
   const field = Object.fromEntries([0, 1, 2, 3, 4].map((i) => [i, car(i)]));
   const hero = heroIdx === null ? null : ({ ...field[heroIdx] } as HeroState);
-  return { session: null, field, hero, signals: { activeBattles: [], gaps, pitWindowOpen: false } } as unknown as RaceState;
+  return {
+    session: null,
+    field,
+    hero,
+    signals: { activeBattles: [], gaps, pitWindowOpen: false },
+  } as unknown as RaceState;
 }
 
 describe('heroGaps', () => {
@@ -37,7 +47,10 @@ describe('heroGaps', () => {
   });
 
   it('has nobody ahead when we lead the class', () => {
-    expect(heroGaps(race([behind]))).toEqual({ ahead: null, behind: { car: car(3), pair: behind } });
+    expect(heroGaps(race([behind]))).toEqual({
+      ahead: null,
+      behind: { car: car(3), pair: behind },
+    });
   });
 
   it('has nobody behind when we are last in the class', () => {
@@ -74,7 +87,10 @@ describe('trend', () => {
   });
 
   it('is muted dropping back from the car ahead', () => {
-    expect(trend('ahead', pair({ closingRate: -0.3 }))).toEqual({ text: 'Dropping 0.3 s/lap', tone: 'muted' });
+    expect(trend('ahead', pair({ closingRate: -0.3 }))).toEqual({
+      text: 'Dropping 0.3 s/lap',
+      tone: 'muted',
+    });
   });
 
   it('is red when the car behind is catching us', () => {
@@ -85,12 +101,18 @@ describe('trend', () => {
   });
 
   it('is muted pulling away from the car behind', () => {
-    expect(trend('behind', pair({ closingRate: -0.2 }))).toEqual({ text: 'Pulling away 0.2 s/lap', tone: 'muted' });
+    expect(trend('behind', pair({ closingRate: -0.2 }))).toEqual({
+      text: 'Pulling away 0.2 s/lap',
+      tone: 'muted',
+    });
   });
 
   it('is steady within 0.05 s/lap either way', () => {
     expect(trend('ahead', pair({ closingRate: 0.04 }))).toEqual({ text: 'Steady', tone: 'muted' });
-    expect(trend('behind', pair({ closingRate: -0.04 }))).toEqual({ text: 'Steady', tone: 'muted' });
+    expect(trend('behind', pair({ closingRate: -0.04 }))).toEqual({
+      text: 'Steady',
+      tone: 'muted',
+    });
   });
 
   it('is steady at exactly ±0.05 s/lap', () => {
@@ -99,7 +121,10 @@ describe('trend', () => {
   });
 
   it('is measuring while the rate is unknown', () => {
-    expect(trend('ahead', pair({ closingRate: null }))).toEqual({ text: 'Measuring…', tone: 'muted' });
+    expect(trend('ahead', pair({ closingRate: null }))).toEqual({
+      text: 'Measuring…',
+      tone: 'muted',
+    });
   });
 
   it('rounds the rate to one decimal', () => {
@@ -107,19 +132,27 @@ describe('trend', () => {
   });
 
   it('leaves out the laps to contact when they are unknown', () => {
-    expect(trend('behind', pair({ closingRate: 0.3, lapsToContact: null })).text).toBe('Catching us 0.3 s/lap');
+    expect(trend('behind', pair({ closingRate: 0.3, lapsToContact: null })).text).toBe(
+      'Catching us 0.3 s/lap',
+    );
   });
 
   it('rounds the laps to contact', () => {
-    expect(trend('ahead', pair({ closingRate: 0.2, lapsToContact: 6.6 })).text).toBe('Catching 0.2 s/lap · ~7 laps');
+    expect(trend('ahead', pair({ closingRate: 0.2, lapsToContact: 6.6 })).text).toBe(
+      'Catching 0.2 s/lap · ~7 laps',
+    );
   });
 
   it('says one lap in the singular', () => {
-    expect(trend('ahead', pair({ closingRate: 0.2, lapsToContact: 1.2 })).text).toBe('Catching 0.2 s/lap · ~1 lap');
+    expect(trend('ahead', pair({ closingRate: 0.2, lapsToContact: 1.2 })).text).toBe(
+      'Catching 0.2 s/lap · ~1 lap',
+    );
   });
 
   it('says under a lap below one', () => {
-    expect(trend('behind', pair({ closingRate: 0.5, lapsToContact: 0.4 })).text).toBe('Catching us 0.5 s/lap · <1 lap');
+    expect(trend('behind', pair({ closingRate: 0.5, lapsToContact: 0.4 })).text).toBe(
+      'Catching us 0.5 s/lap · <1 lap',
+    );
   });
 
   it('marks a battle with the car ahead in lime whatever the rate', () => {
