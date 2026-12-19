@@ -27,7 +27,9 @@ describe('SetupPage', () => {
   let api: ScheduleSetupApi;
 
   const mount = async () => {
-    await act(() => render(<SetupPage setup={new ScheduleSetup(4, api)} />, host));
+    // No socket in a test: the live signals are a stand-in that never fires.
+    const quiet = { subscribe: () => () => {} };
+    await act(() => render(<SetupPage setup={new ScheduleSetup(4, api, quiet)} />, host));
     await settle();
   };
   const byLabel = <T extends Element>(label: string) =>

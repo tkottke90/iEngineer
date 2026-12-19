@@ -67,13 +67,20 @@ export function removeScheduleMember(
 }
 
 /** A page of the change log, newest first; `before` is the previous page's `next`. */
+/**
+ * A page of the history by change group, newest first: older than `before` (paging back), or newer than `after` (what
+ * a live update fetches).
+ */
 export function listScheduleChanges(
   id: number,
-  before: string | null = null,
+  cursor: { before?: string; after?: string } = {},
   send: Requester = request,
 ): Promise<ScheduleChangePage> {
-  const query = before === null ? '' : `?before=${encodeURIComponent(before)}`;
-  return send('GET', `${schedulePath(id)}/changes${query}`);
+  const query = new URLSearchParams();
+  if (cursor.before !== undefined) query.set('before', cursor.before);
+  if (cursor.after !== undefined) query.set('after', cursor.after);
+  const text = query.toString();
+  return send('GET', `${schedulePath(id)}/changes${text ? `?${text}` : ''}`);
 }
 
 /** Joins the schedule a link opens, answering its id (SU13). */

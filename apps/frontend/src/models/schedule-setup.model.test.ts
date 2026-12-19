@@ -101,7 +101,7 @@ describe('ScheduleSetup', () => {
     await setup.load();
     expect(setup.hasMoreChanges.value).toBe(true);
     await setup.loadMoreChanges();
-    expect(listScheduleChanges).toHaveBeenLastCalledWith(4, '9');
+    expect(listScheduleChanges).toHaveBeenLastCalledWith(4, { before: '9' });
     expect(setup.groups.value.map((g) => g.id)).toEqual(['9', '8']);
     expect(setup.hasMoreChanges.value).toBe(false);
   });
@@ -256,6 +256,113 @@ describe('ScheduleSetup', () => {
       expect(outcome.ok).toBe(true);
       expect(updateMyScheduleSettings).toHaveBeenCalledWith(4, { alertLeadMin: 15 });
       expect(setup.detail.value?.name).toBe('Saved');
+    });
+  });
+
+  describe('live updates', () => {
+    /** Signals the test fires by hand. */
+    function signals() {
+      let listener: ((lastGroupId: string | null) => void) | null = null;
+      const stop = vi.fn();
+      return {
+        subscribe: vi.fn((_id: number, l: (lastGroupId: string | null) => void) => {
+          listener = l;
+          return stop;
+        }),
+        fire: (lastGroupId: string | null) => listener?.(lastGroupId),
+        stop,
+      };
+    }
+
+    it('fetches the schedule and only the newer history when a change arrives', async () => {
+      const live = signals();
+      const listScheduleChanges = vi
+        .fn()
+        .mockResolvedValueOnce({ groups: [group('7')], next: null })
+        .mockResolvedValueOnce({ groups: [group('9'), group('8')], next: null });
+      const getSchedule = vi
+        .fn()
+        .mockResolvedValueOnce(detail())
+        .mockResolvedValueOnce(detail({ lastGroupId: '9', name: 'Spa 24' }));
+      const setup = new ScheduleSetup(4, api({ getSchedule, listScheduleChanges }), live);
+      await setup.load();
+      const stop = setup.watch();
+      expect(live.subscribe.mock.calls[0][0]).toBe(4);
+
+      live.fire('9');
+      await vi.waitFor(() => expect(setup.groups.value.map((g) => g.id)).toEqual(['9', '8', '7']));
+      expect(listScheduleChanges).toHaveBeenLastCalledWith(4, { after: '7' });
+      expect(setup.detail.value?.name).toBe('Spa 24');
+      stop();
+      expect(live.stop).toHaveBeenCalled();
+    });
+
+    it('does not fetch for a change it already has', async () => {
+      const live = signals();
+      const getSchedule = vi.fn().mockResolvedValue(detail());
+      const setup = new ScheduleSetup(4, api({ getSchedule }), live);
+      await setup.load();
+      setup.watch();
+      live.fire('7');
+      expect(getSchedule).toHaveBeenCalledTimes(1);
+    });
+
+    it('queues exactly one more fetch for changes that arrive during one', async () => {
+      let release!: () => void;
+      const held = new Promise<void>((r) => (release = r));
+      const getSchedule = vi
+        .fn()
+        .mockResolvedValueOnce(detail())
+        .mockImplementationOnce(async () => {
+          await held;
+          return detail({ lastGroupId: '8' });
+        })
+        .mockResolvedValue(detail({ lastGroupId: '10' }));
+      const setup = new ScheduleSetup(4, api({ getSchedule }), signals());
+      await setup.load();
+      const first = setup.refresh();
+      void setup.refresh();
+      void setup.refresh();
+      release();
+      await first;
+      expect(getSchedule).toHaveBeenCalledTimes(3);
+      expect(setup.detail.value?.lastGroupId).toBe('10');
+    });
+
+    it('starts the history again when more changed than one page holds', async () => {
+      const listScheduleChanges = vi
+        .fn()
+        .mockResolvedValueOnce({ groups: [group('7')], next: null })
+        .mockResolvedValueOnce({ groups: [group('90'), group('89')], next: '89' });
+      const setup = new ScheduleSetup(4, api({ listScheduleChanges }), signals());
+      await setup.load();
+      await setup.refresh();
+      expect(setup.groups.value.map((g) => g.id)).toEqual(['90', '89']);
+      expect(setup.hasMoreChanges.value).toBe(true);
+    });
+
+    it('keeps an unanswered tap over the fetched positions', async () => {
+      const setup = new ScheduleSetup(
+        4,
+        api({ setSchedulePosition: vi.fn().mockReturnValue(new Promise(() => {})) }),
+        signals(),
+      );
+      await setup.load();
+      void setup.setPosition(2, 'driver', 1);
+      await setup.refresh();
+      expect(setup.positions.value).toEqual([{ slotNo: 2, role: 'driver', userId: 1 }]);
+    });
+
+    it('says so when the schedule is gone', async () => {
+      const getSchedule = vi
+        .fn()
+        .mockResolvedValueOnce(detail())
+        .mockRejectedValue(new ApiError(404, 'Not found', 'not_found'));
+      const setup = new ScheduleSetup(4, api({ getSchedule }), signals());
+      await setup.load();
+      await setup.refresh();
+      expect(setup.status.value).toBe('error');
+      expect(setup.error.value).toBe('That schedule no longer exists');
     });
   });
 });

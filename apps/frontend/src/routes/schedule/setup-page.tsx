@@ -25,6 +25,8 @@ export function SetupPage({ setup: given }: { setup?: ScheduleSetup }) {
   const id = Number(params.id);
   const setup = useMemo(() => given ?? new ScheduleSetup(id), [given, id]);
   useEffect(() => void setup.load(), [setup]);
+  // Changes made elsewhere arrive without a reload (M2).
+  useEffect(() => setup.watch(), [setup]);
   const detail = setup.detail.value;
 
   return (

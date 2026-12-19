@@ -2,6 +2,7 @@ import type { Application } from 'express';
 import { WebSocketRouter } from '../entities/websocket-server.js';
 import { createCameraEvents } from './camera.js';
 import { createLiveEvents, createLiveFeedEvents } from './live.js';
+import { createScheduleEvents } from './schedule.js';
 
 export function createEventsRouter(app: Application): WebSocketRouter {
   const router = new WebSocketRouter();
@@ -13,6 +14,8 @@ export function createEventsRouter(app: Application): WebSocketRouter {
   router.use('race', createLiveFeedEvents(app, 'race'));
   router.use('events', createLiveFeedEvents(app, 'events'));
   router.use('live', createLiveEvents(app));
+  // A schedule's live room (Docs/Specs/schedule-undo-live.md §2).
+  router.use('schedule', createScheduleEvents(app));
 
   return router;
 }

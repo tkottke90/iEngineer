@@ -23,6 +23,7 @@ import {
   updateMyScheduleSettings,
   updateSchedule,
 } from '@/services/schedules.service';
+import { scheduleSignals, type ScheduleSignals } from '@/services/schedule-live.service';
 import type { Outcome } from './overlay-list.model';
 import { attemptSchedule } from './schedule-list.model';
 
@@ -109,10 +110,79 @@ export class ScheduleSetup {
       : null;
   });
 
+  #refreshing: Promise<void> | null = null;
+  #again = false;
+
   constructor(
     readonly id: number,
     private readonly api: ScheduleSetupApi = SERVICE,
+    private readonly signals: ScheduleSignals = scheduleSignals,
   ) {}
+
+  /**
+   * Follows the schedule's live room (Docs/Specs/schedule-undo-live.md §3): a change elsewhere, or a tab shown again,
+   * fetches the schedule and its newer history. Returns the stop.
+   */
+  watch(): () => void {
+    const stop = this.signals.subscribe(this.id, (lastGroupId) => {
+      if (lastGroupId !== this.#detail.peek()?.lastGroupId) void this.refresh();
+    });
+    const shown = () => {
+      if (document.visibilityState === 'visible') void this.refresh();
+    };
+    document.addEventListener('visibilitychange', shown);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', shown);
+    };
+  }
+
+  /**
+   * Fetches the schedule and the history newer than the newest group shown. One fetch runs at a time; asking during
+   * one queues exactly one more, so nothing that arrived meanwhile is missed. Unanswered position taps stay laid over
+   * the fetched positions.
+   */
+  refresh(): Promise<void> {
+    if (this.#refreshing) {
+      this.#again = true;
+      return this.#refreshing;
+    }
+    this.#refreshing = (async () => {
+      do {
+        this.#again = false;
+        await this.#fetchNewer();
+      } while (this.#again);
+    })().finally(() => {
+      this.#refreshing = null;
+    });
+    return this.#refreshing;
+  }
+
+  async #fetchNewer(): Promise<void> {
+    const detail = await attemptSchedule(() => this.api.getSchedule(this.id));
+    if (!detail.ok) {
+      batch(() => {
+        this.#status.value = 'error';
+        this.#error.value = detail.message;
+      });
+      return;
+    }
+    this.#detail.value = detail.value;
+    const newest = this.#groups.peek()[0]?.id;
+    const page = await attemptSchedule(() =>
+      this.api.listScheduleChanges(this.id, newest === undefined ? {} : { after: newest }),
+    );
+    if (!page.ok) return;
+    batch(() => {
+      // More newer groups than one page: start the history again from the newest page, as on a first load.
+      if (newest === undefined || page.value.next !== null) {
+        this.#groups.value = page.value.groups;
+        this.#next.value = page.value.next;
+      } else {
+        this.#groups.value = [...page.value.groups, ...this.#groups.peek()];
+      }
+    });
+  }
 
   get detail(): ReadonlySignal<ScheduleDetail | null> {
     return this.#detail;
@@ -262,7 +332,7 @@ export class ScheduleSetup {
   async loadMoreChanges(): Promise<void> {
     const before = this.#next.peek();
     if (before === null) return;
-    const outcome = await attemptSchedule(() => this.api.listScheduleChanges(this.id, before));
+    const outcome = await attemptSchedule(() => this.api.listScheduleChanges(this.id, { before }));
     if (!outcome.ok) return;
     batch(() => {
       this.#groups.value = [...this.#groups.peek(), ...outcome.value.groups];
