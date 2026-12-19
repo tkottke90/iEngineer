@@ -18,3 +18,4 @@ export * from './metrics.js';
 export * from './metric-query.js';
 export * from './explore-fields.js';
 export * from './preferences.js';
+export * from './schedules.js';
