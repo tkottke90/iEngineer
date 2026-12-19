@@ -1,7 +1,7 @@
 /**
- * Schedules against real PostgreSQL (Docs/Specs/schedule-core.md §1, §2): what stubs cannot prove. Writes to one
- * schedule happen one at a time under its row lock, a write commits with its log entries or not at all, and deleting
- * a schedule takes its members and log with it.
+ * Schedules against real PostgreSQL (Docs/Specs/schedule-core.md §1, §2, schedule-signup.md): what stubs cannot
+ * prove. Writes to one schedule happen one at a time under its row lock, a write commits with its log entries and
+ * clears or not at all, and deleting a schedule takes its members and log with it.
  *
  * It drops every contract table and Prisma's migration record before and after, so it needs a DISPOSABLE database:
  * DATABASE_TEST_URL must name a database whose name ends in `_test`, and the test throws before connecting when it
@@ -172,5 +172,55 @@ describe('Schedules (PostgreSQL)', function () {
     const second = await service.changes(id, tom, BigInt(first.next!), 2);
     expect(second.changes.map((c) => c.kind)).to.deep.equal(['setting', 'created']);
     expect(second.next).to.equal(null);
+  });
+  it(`should land two members' writes to different positions at once ${TestTypes.EXTERNAL}`, async () => {
+    const { id, invitePath } = await service.create(tom);
+    await service.join(invitePath.split('/').pop()!, ben);
+    await service.patch(id, tom, { durationMin: 360, stintMin: 60 });
+
+    await Promise.all([
+      service.setPosition(id, tom, 1, 'driver', tom),
+      service.setPosition(id, ben, 2, 'driver', ben),
+      service.setPosition(id, ben, 1, 'spotter', ben),
+    ]);
+
+    const { positions } = await service.get(id, tom);
+    expect(positions).to.deep.equal([
+      { slotNo: 1, role: 'driver', userId: tom },
+      { slotNo: 1, role: 'spotter', userId: ben },
+      { slotNo: 2, role: 'driver', userId: ben },
+    ]);
+  });
+
+  it(`should clear the names on removed slots in the same write as the change ${TestTypes.EXTERNAL}`, async () => {
+    const { id } = await service.create(tom);
+    await service.patch(id, tom, { durationMin: 360, stintMin: 60 });
+    await service.setPosition(id, tom, 5, 'driver', tom);
+    await service.setPosition(id, tom, 6, 'spotter', tom);
+    await service.setPosition(id, tom, 2, 'driver', tom);
+
+    await service.patch(id, tom, { durationMin: 240 });
+
+    const { positions } = await service.get(id, tom);
+    expect(positions.map((p) => p.slotNo)).to.deep.equal([2]);
+    const { changes } = await service.changes(id, tom, null, 3);
+    expect(changes.map((c) => [c.kind, c.target, c.after])).to.deep.equal([
+      ['position', 'slot:6:spotter', null],
+      ['position', 'slot:5:driver', null],
+      ['setting', 'durationMin', 240],
+    ]);
+  });
+
+  it(`should copy the saved driving preferences when joining ${TestTypes.EXTERNAL}`, async () => {
+    await pool.query(`UPDATE users SET preferences = $1 WHERE id = $2`, [
+      { driving: { preferredHours: [9, 10], timeZone: 'Europe/London', targetStints: 3 } },
+      ben,
+    ]);
+    const { id, invitePath } = await service.create(tom);
+    await service.join(invitePath.split('/').pop()!, ben);
+
+    const member = (await service.get(id, ben)).members.find((m) => m.userId === ben)!;
+    expect(member).to.include({ timeZone: 'Europe/London', targetStints: 3, preferencesSet: true });
+    expect(member.preferredHours).to.deep.equal([9, 10]);
   });
 });

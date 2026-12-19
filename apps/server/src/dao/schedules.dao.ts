@@ -1,4 +1,6 @@
 import type {
+  Availability,
+  PositionRole,
   ScheduleChangeKind,
   ScheduleChangeScope,
   ScheduleStatus,
@@ -15,6 +17,21 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 export type ScheduleRow = RowOf<Collections['Schedules']>;
 export type ScheduleMemberRow = RowOf<Collections['ScheduleMembers']>;
 export type ScheduleChangeRow = RowOf<Collections['ScheduleChanges']>;
+export type SchedulePositionRow = RowOf<Collections['SchedulePositions']>;
+
+/** A member's own settings for the schedule (Docs/Specs/schedule-signup.md §1). */
+export interface MemberFields {
+  availability?: Availability;
+  availabilitySetAt?: Date;
+  preferredHours?: number[];
+  timeZone?: string | null;
+  targetStints?: number | null;
+  preferencesSetAt?: Date;
+  alertLeadMin?: number;
+}
+
+/** Which positions to clear: a member's, or every one on a slot after `afterSlot`. */
+export type PositionClear = { userId: number } | { afterSlot: number };
 
 /** A change log entry to write; the schedule is the one being written. */
 export interface NewScheduleChange {
@@ -32,9 +49,19 @@ export type ScheduleFieldsUpdate = Partial<ScheduleSettingsFields> & { status?: 
 export interface ScheduleWriter {
   readonly row: ScheduleRow;
   readonly members: readonly ScheduleMemberRow[];
+  /** The positions as the write began. */
+  readonly positions: readonly SchedulePositionRow[];
   update(fields: ScheduleFieldsUpdate): Promise<void>;
-  addMember(userId: number, colour: string): Promise<void>;
+  addMember(userId: number, colour: string, fields?: MemberFields): Promise<void>;
   removeMember(userId: number): Promise<void>;
+  updateMember(userId: number, fields: MemberFields): Promise<void>;
+  /** Puts a member on a position, or clears it with null. */
+  setPosition(slotNo: number, role: PositionRole, userId: number | null): Promise<void>;
+  clearPositions(which: PositionClear): Promise<void>;
+  /** The positions as they are now, within the write. */
+  currentPositions(): Promise<SchedulePositionRow[]>;
+  /** A user's stored app preferences (`users.preferences`), for the saved driving set. */
+  savedPreferences(userId: number): Promise<unknown>;
   log(changes: readonly NewScheduleChange[]): Promise<void>;
   remove(): Promise<void>;
 }
@@ -43,6 +70,7 @@ export interface ScheduleWriter {
 export interface ScheduleBundle {
   row: ScheduleRow;
   members: ScheduleMemberRow[];
+  positions: SchedulePositionRow[];
   last: ScheduleChangeRow | null;
   names: ReadonlyMap<number, string>;
 }
@@ -72,7 +100,7 @@ function changeRows(scheduleId: number, changes: readonly NewScheduleChange[]) {
 }
 
 /**
- * Schedules, their members and their change log (Docs/Specs/schedule-core.md §1, §2). Every write runs in one
+ * Schedules, their members, positions and change log (Docs/Specs/schedule-core.md, schedule-signup.md). Every write runs in one
  * transaction that starts by locking the schedule's row, so writes to one schedule happen one at a time and each
  * commits with its log entries.
  */
@@ -125,19 +153,51 @@ export class SchedulesDao {
   async #lock(tx: Tx, row: ScheduleRow | null): Promise<ScheduleWriter> {
     if (!row) throw new ScheduleError('not_found', 'No such schedule');
     const { id } = row;
-    const members = await tx.orm.public.ScheduleMembers.where({ scheduleId: id }).all();
+    const Positions = tx.orm.public.SchedulePositions;
+    const currentPositions = async () => await Positions.where({ scheduleId: id }).all();
+    const [members, positions] = await Promise.all([
+      tx.orm.public.ScheduleMembers.where({ scheduleId: id }).all(),
+      currentPositions(),
+    ]);
     return {
       row,
       members,
+      positions,
       update: async (fields) => {
         await tx.orm.public.Schedules.where({ id }).update({ ...fields, updatedAt: new Date() });
       },
-      addMember: async (userId, colour) => {
-        await tx.orm.public.ScheduleMembers.create({ scheduleId: id, userId, colour });
+      addMember: async (userId, colour, fields = {}) => {
+        await tx.orm.public.ScheduleMembers.create({ ...fields, scheduleId: id, userId, colour });
       },
       removeMember: async (userId) => {
         await tx.orm.public.ScheduleMembers.where({ scheduleId: id, userId }).delete();
       },
+      updateMember: async (userId, fields) => {
+        await tx.orm.public.ScheduleMembers.where({ scheduleId: id, userId }).update(fields);
+      },
+      setPosition: async (slotNo, role, userId) => {
+        if (userId === null) {
+          await Positions.where({ scheduleId: id, slotNo, role }).delete();
+          return;
+        }
+        const updatedAt = new Date();
+        await Positions.upsert({
+          create: { scheduleId: id, slotNo, role, userId, updatedAt },
+          update: { userId, updatedAt },
+          conflictOn: { scheduleId: id, slotNo, role },
+        });
+      },
+      clearPositions: async (which) => {
+        const mine = Positions.where({ scheduleId: id });
+        await (
+          'userId' in which
+            ? mine.where({ userId: which.userId })
+            : mine.where((p) => p.slotNo.gt(which.afterSlot))
+        ).delete();
+      },
+      currentPositions,
+      savedPreferences: async (userId) =>
+        (await tx.orm.public.Users.where({ id: userId }).first())?.preferences ?? null,
       log: async (changes) => {
         if (changes.length > 0) {
           await tx.orm.public.ScheduleChanges.createAll(changeRows(id, changes));
@@ -184,8 +244,9 @@ export class SchedulesDao {
   async #bundles(rows: readonly ScheduleRow[]): Promise<ScheduleBundle[]> {
     if (rows.length === 0) return [];
     const ids = rows.map((r) => r.id);
-    const [members, lasts] = await Promise.all([
+    const [members, positions, lasts] = await Promise.all([
       this.db.orm.public.ScheduleMembers.where((m) => m.scheduleId.in(ids)).all(),
+      this.db.orm.public.SchedulePositions.where((p) => p.scheduleId.in(ids)).all(),
       this.db.orm.public.ScheduleChanges.where((c) => c.scheduleId.in(ids))
         .orderBy([(c) => c.scheduleId.asc(), (c) => c.id.desc()])
         .distinctOn('scheduleId')
@@ -199,6 +260,7 @@ export class SchedulesDao {
     return rows.map((row) => ({
       row,
       members: members.filter((m) => m.scheduleId === row.id).sort(byJoined),
+      positions: positions.filter((p) => p.scheduleId === row.id),
       last: lasts.find((c) => c.scheduleId === row.id) ?? null,
       names,
     }));

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
 import { detail, MEMBER_CAN } from '@/testing/schedules';
+import type { PositionAnswer } from '@iracing-engineer/types';
 import { ScheduleSetup, type ScheduleSetupApi } from './schedule-setup.model';
 
 const change = (id: string) => ({
@@ -22,6 +23,8 @@ const api = (over: Partial<ScheduleSetupApi> = {}): ScheduleSetupApi => ({
   copySchedule: vi.fn(),
   deleteSchedule: vi.fn(),
   listScheduleChanges: vi.fn().mockResolvedValue({ changes: [change('2')], next: null }),
+  setSchedulePosition: vi.fn(),
+  updateMyScheduleSettings: vi.fn(),
   ...over,
 });
 
@@ -112,5 +115,158 @@ describe('ScheduleSetup', () => {
     expect(listScheduleChanges).toHaveBeenLastCalledWith(4, '9');
     expect(setup.changes.value.map((c) => c.id)).toEqual(['9', '8']);
     expect(setup.hasMoreChanges.value).toBe(false);
+  });
+
+  describe('positions', () => {
+    /** A promise the test resolves or rejects by hand. */
+    function deferred<T>() {
+      let resolve!: (v: T) => void;
+      let reject!: (e: unknown) => void;
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    }
+
+    it('shows a tap at once and then the server’s answer', async () => {
+      const answer = deferred<PositionAnswer>();
+      const setSchedulePosition = vi.fn().mockReturnValue(answer.promise);
+      const setup = new ScheduleSetup(4, api({ setSchedulePosition }));
+      await setup.load();
+
+      const done = setup.setPosition(2, 'driver', 1);
+      expect(setup.positions.value).toEqual([{ slotNo: 2, role: 'driver', userId: 1 }]);
+      expect(setSchedulePosition).toHaveBeenCalledWith(4, 2, 'driver', 1);
+
+      answer.resolve({
+        positions: [
+          { slotNo: 1, role: 'spotter', userId: 2 },
+          { slotNo: 2, role: 'driver', userId: 1 },
+        ],
+        replaced: null,
+      });
+      await done;
+      expect(setup.positions.value).toEqual([
+        { slotNo: 1, role: 'spotter', userId: 2 },
+        { slotNo: 2, role: 'driver', userId: 1 },
+      ]);
+    });
+
+    it('puts a refused tap back and says why', async () => {
+      const setSchedulePosition = vi
+        .fn()
+        .mockRejectedValue(
+          new ApiError(409, 'Conflict', 'read_only', 'This schedule is completed'),
+        );
+      const setup = new ScheduleSetup(
+        4,
+        api({
+          getSchedule: vi
+            .fn()
+            .mockResolvedValue(detail({ positions: [{ slotNo: 1, role: 'driver', userId: 2 }] })),
+          setSchedulePosition,
+        }),
+      );
+      await setup.load();
+      const outcome = await setup.setPosition(1, 'driver', null);
+      expect(outcome.ok).toBe(false);
+      expect(setup.positions.value).toEqual([{ slotNo: 1, role: 'driver', userId: 2 }]);
+      expect(setup.positionError.value).toBe('This schedule is completed');
+    });
+
+    it('does not let a slow answer undo a newer tap', async () => {
+      const first = deferred<PositionAnswer>();
+      const second = deferred<PositionAnswer>();
+      const setSchedulePosition = vi
+        .fn()
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise);
+      const setup = new ScheduleSetup(4, api({ setSchedulePosition }));
+      await setup.load();
+
+      const a = setup.setPosition(1, 'driver', 1);
+      const b = setup.setPosition(2, 'driver', 2);
+      second.resolve({
+        positions: [
+          { slotNo: 1, role: 'driver', userId: 1 },
+          { slotNo: 2, role: 'driver', userId: 2 },
+        ],
+        replaced: null,
+      });
+      await b;
+      // The first answer was written before the second tap reached the server.
+      first.resolve({ positions: [{ slotNo: 1, role: 'driver', userId: 1 }], replaced: null });
+      await a;
+      expect(setup.positions.value).toEqual([
+        { slotNo: 1, role: 'driver', userId: 1 },
+        { slotNo: 2, role: 'driver', userId: 2 },
+      ]);
+    });
+
+    it('keeps a second tap on the same position over the first one’s answer', async () => {
+      const first = deferred<PositionAnswer>();
+      const second = deferred<PositionAnswer>();
+      const setSchedulePosition = vi
+        .fn()
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise);
+      const setup = new ScheduleSetup(4, api({ setSchedulePosition }));
+      await setup.load();
+
+      const a = setup.setPosition(1, 'driver', 1);
+      const b = setup.setPosition(1, 'driver', null);
+      first.resolve({ positions: [{ slotNo: 1, role: 'driver', userId: 1 }], replaced: null });
+      await a;
+      expect(setup.positions.value).toEqual([]);
+      second.resolve({ positions: [], replaced: null });
+      await b;
+      expect(setup.positions.value).toEqual([]);
+    });
+
+    it('names who a tap replaced, until dismissed', async () => {
+      const setSchedulePosition = vi.fn().mockResolvedValue({
+        positions: [{ slotNo: 3, role: 'spotter', userId: 1 }],
+        replaced: 2,
+      });
+      const setup = new ScheduleSetup(4, api({ setSchedulePosition }));
+      await setup.load();
+      await setup.setPosition(3, 'spotter', 1);
+      expect(setup.replaced.value).toEqual({ slotNo: 3, role: 'spotter', userId: 2 });
+      setup.dismissReplaced();
+      expect(setup.replaced.value).toBe(null);
+    });
+
+    it('checks the plan as names go in', async () => {
+      const setSchedulePosition = vi.fn().mockReturnValue(new Promise(() => {}));
+      const setup = new ScheduleSetup(
+        4,
+        api({ getSchedule: vi.fn().mockResolvedValue(detail({ maxStintsInRow: 1 })) }),
+      );
+      await setup.load();
+      expect(setup.check.value?.openPositions).toBe(6);
+      const tapping = new ScheduleSetup(
+        4,
+        api({
+          getSchedule: vi.fn().mockResolvedValue(detail({ maxStintsInRow: 1 })),
+          setSchedulePosition,
+        }),
+      );
+      await tapping.load();
+      void tapping.setPosition(1, 'driver', 1);
+      void tapping.setPosition(2, 'driver', 1);
+      expect(tapping.check.value?.openPositions).toBe(4);
+      expect(tapping.check.value?.warnings.map((w) => w.rule)).toEqual(['maxStintsInRow']);
+    });
+
+    it('saves the caller’s own settings and takes the answer', async () => {
+      const updateMyScheduleSettings = vi.fn().mockResolvedValue(detail({ name: 'Saved' }));
+      const setup = new ScheduleSetup(4, api({ updateMyScheduleSettings }));
+      await setup.load();
+      const outcome = await setup.saveMine({ alertLeadMin: 15 });
+      expect(outcome.ok).toBe(true);
+      expect(updateMyScheduleSettings).toHaveBeenCalledWith(4, { alertLeadMin: 15 });
+      expect(setup.detail.value?.name).toBe('Saved');
+    });
   });
 });

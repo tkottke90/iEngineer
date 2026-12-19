@@ -18,6 +18,8 @@ const METHODS = [
   'removeMember',
   'changes',
   'join',
+  'setPosition',
+  'updateMine',
 ] as const;
 
 describe('schedule routes', () => {
@@ -98,6 +100,35 @@ describe('schedule routes', () => {
   it(`should remove a member by user id ${TestTypes.ORCHESTRATION}`, async () => {
     await callRouter(router(), app, 'DELETE', '/4/members/12');
     expect(schedules.removeMember.firstCall.args).to.deep.equal([4, JANE.id, 12]);
+  });
+
+  it(`should set a position from the slot, the role and the body ${TestTypes.ORCHESTRATION}`, async () => {
+    await callRouter(router(), app, 'PUT', '/4/positions/7/spotter', { body: { userId: 2 } });
+    expect(schedules.setPosition.firstCall.args).to.deep.equal([4, JANE.id, 7, 'spotter', 2]);
+    await callRouter(router(), app, 'PUT', '/4/positions/7/driver', { body: { userId: null } });
+    expect(schedules.setPosition.secondCall.args).to.deep.equal([4, JANE.id, 7, 'driver', null]);
+  });
+
+  it(`should refuse a bad role, slot or body for a position ${TestTypes.ORCHESTRATION}`, async () => {
+    for (const [path, body] of [
+      ['/4/positions/7/pilot', { userId: 2 }],
+      ['/4/positions/0/driver', { userId: 2 }],
+      ['/4/positions/7/driver', {}],
+      ['/4/positions/7/driver', { userId: '2' }],
+    ] as const) {
+      const res = await callRouter(router(), app, 'PUT', path, { body });
+      expect(res.status, `${path} ${JSON.stringify(body)}`).to.equal(400);
+    }
+    expect(schedules.setPosition.called).to.equal(false);
+  });
+
+  it(`should change only the caller's own settings ${TestTypes.ORCHESTRATION}`, async () => {
+    await callRouter(router(), app, 'PATCH', '/4/me', { body: { alertLeadMin: 15 } });
+    expect(schedules.updateMine.firstCall.args).to.deep.equal([4, JANE.id, { alertLeadMin: 15 }]);
+    const empty = await callRouter(router(), app, 'PATCH', '/4/me', { body: {} });
+    expect(empty.status).to.equal(400);
+    const other = await callRouter(router(), app, 'PATCH', '/4/me', { body: { userId: 2 } });
+    expect(other.status).to.equal(400);
   });
 
   it(`should page the change log with a bigint cursor ${TestTypes.ORCHESTRATION}`, async () => {
