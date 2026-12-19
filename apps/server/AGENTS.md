@@ -120,6 +120,17 @@ A port of the hub's overlays (`Docs/Specs/server-overlays-serving.md`, `server-o
 - Whose data (`Docs/Specs/concurrent-sessions.md` §3): a keyed URL shows its key holder's live view (`overlays.liveFeed(holderId, ownerId)`, the view cached 1 s), a preview its editor's; with none, sample data. There is one data feed per view, versioned through a change notifier on its context (at most 5 times a second, plus a 1 s heartbeat); the context and its JSON are built once per version, however many overlays poll. A view of an analysed car is built from that car's own telemetry (`carTelemetry`), so the context builder's `heroIdx` gets car data; any other car gets field data.
 - The CSP on pages comes from `overlayCsp(overlays.cspExtra)`.
 
+## Schedules
+
+Endurance race schedules (`Docs/Specs/schedule-core.md`; the sub-projects in `Docs/plans/endurance-schedule-plan.md`). `ScheduleService` (`src/entities/schedules/schedule-service.ts`, `app.schedules`) serves `/api/v1/schedules` (`src/handlers/schedules.ts`).
+
+- **Writes run under the row lock.** `SchedulesDao.write` / `writeByToken` lock the schedule (`forUpdate()`) and hand a `ScheduleWriter` to the service, which checks permission on that locked row and makes the change. A change and its `schedule_changes` entries commit together. `createAll` is lazy: await it inside the transaction.
+- **One permission check.** `refusal`/`check` in `src/utils/schedule-access.utils.ts` encode Z4, P9 and P17. A stranger gets `not_found` (404, like a missing schedule), a member without the right `forbidden` (403), a write to a Completed schedule `read_only` (409). New actions go there.
+- **Every change is logged**, one entry per changed field (`diffSettings`), so each can be undone alone. An unchanged value logs nothing.
+- **Slots are computed** with `slotsOf` (`packages/types`), not stored. The validation limits are `SCHEDULE_LIMITS` there too, shared with the setup page.
+- Change ids are `bigint`: they travel as strings, and no raw row may reach `res.json`, which throws on a bigint.
+- Match errors with `isScheduleError`; `toScheduleError` turns a database outage into `unavailable` (503).
+
 ## DAOs and DTOs
 
 - A DAO extends `BaseDao<Collection>` (`src/entities/base-dao.ts`: CRUD by numeric `id`), implements the `collection` getter, and is registered in `DaoList` (`src/dao/index.ts`) so it is reachable as `app.dao.<name>`. Derive row types with `RowOf<>` / `CreateOf<>` / `UpdateOf<>` so they track the contract.

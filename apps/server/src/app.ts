@@ -14,6 +14,7 @@ import { setupDao } from './dao/index.js';
 import { setupRedis } from './redis.js';
 import { setupPersistence } from './persistence.js';
 import { setupMetrics } from './metrics.js';
+import { setupSchedules } from './schedules.js';
 import { setupExplore } from './explore.js';
 import { setupTelemetry } from './telemetry.js';
 import { setupClients } from './clients.js';
@@ -39,6 +40,7 @@ export async function createApp() {
   setupLogger(app);
   setupDatabase(app);
   setupDao(app);
+  setupSchedules(app);
   setupRedis(app);
   setupPersistence(app);
   setupMetrics(app);

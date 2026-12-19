@@ -51,6 +51,7 @@ declare module 'express-serve-static-core' {
     rollup: import('../entities/retention/sample-rollup.js').SampleRollup;
     overlays: OverlayService;
     fuelSettings: FuelSettingsStore;
+    schedules: import('../entities/schedules/schedule-service.js').ScheduleService;
     clients: import('../entities/client-registry.js').ClientRegistry;
     /** Each registered client's Redis user (Docs/Specs/client-redis-credentials.md). */
     clientCredentials: import('../entities/client-credentials.js').ClientCredentials;

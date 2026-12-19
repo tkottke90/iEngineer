@@ -1,0 +1,101 @@
+import { Router, type RequestHandler } from 'express';
+import { HAND_SET_STATUSES, type ScheduleSettingsPatch } from '@iracing-engineer/types';
+import { z } from 'zod';
+import {
+  ZodBodyValidator,
+  ZodIdValidator,
+  ZodParamValidator,
+  ZodQueryValidator,
+} from '../middleware/validation.js';
+import { ScheduleSettingsPatchSchema } from '../utils/schedule-settings.utils.js';
+
+export interface SchedulesRouterDeps {
+  requireUser: RequestHandler;
+}
+
+export const ScheduleStatusBodySchema = z.object({ status: z.enum(HAND_SET_STATUSES) });
+const TokenParams = z.object({ token: z.string().min(1).max(64) });
+const MemberParams = z.object({
+  id: z.coerce.number().int(),
+  userId: z.coerce.number().int(),
+});
+export const ScheduleChangesQuerySchema = z.object({
+  before: z
+    .string()
+    .regex(/^\d+$/)
+    .optional()
+    .transform((v) => (v === undefined ? null : BigInt(v))),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+/**
+ * `/api/v1/schedules` (Docs/Specs/schedule-core.md §2), signed-in users only. A schedule the caller has not joined
+ * answers 404, like a missing one; a member without the right answers 403.
+ */
+export function createSchedulesRouter({ requireUser }: SchedulesRouterDeps): Router {
+  const router = Router();
+  router.use(requireUser);
+
+  router.get('/', async (req, res) => {
+    res.json(await req.app.schedules.list(req.user!.id));
+  });
+
+  router.post('/', async (req, res) => {
+    res.status(201).json(await req.app.schedules.create(req.user!.id));
+  });
+
+  // Before the /:id routes, which would take "join" as an id.
+  router.post('/join/:token', ZodParamValidator(TokenParams), async (req, res) => {
+    res.json(await req.app.schedules.join(String(req.params.token), req.user!.id));
+  });
+
+  router.get('/:id', ZodIdValidator(), async (req, res) => {
+    res.json(await req.app.schedules.get(Number(req.params.id), req.user!.id));
+  });
+
+  router.patch(
+    '/:id',
+    ZodIdValidator(),
+    ZodBodyValidator(ScheduleSettingsPatchSchema),
+    async (req, res) => {
+      const patch = req.body as ScheduleSettingsPatch;
+      res.json(await req.app.schedules.patch(Number(req.params.id), req.user!.id, patch));
+    },
+  );
+
+  router.put(
+    '/:id/status',
+    ZodIdValidator(),
+    ZodBodyValidator(ScheduleStatusBodySchema),
+    async (req, res) => {
+      const { status } = req.body as z.infer<typeof ScheduleStatusBodySchema>;
+      res.json(await req.app.schedules.setStatus(Number(req.params.id), req.user!.id, status));
+    },
+  );
+
+  router.post('/:id/copy', ZodIdValidator(), async (req, res) => {
+    res.status(201).json(await req.app.schedules.copy(Number(req.params.id), req.user!.id));
+  });
+
+  router.delete('/:id', ZodIdValidator(), async (req, res) => {
+    await req.app.schedules.remove(Number(req.params.id), req.user!.id);
+    res.status(204).end();
+  });
+
+  router.delete('/:id/members/:userId', ZodParamValidator(MemberParams), async (req, res) => {
+    const { id, userId } = req.params as unknown as z.infer<typeof MemberParams>;
+    res.json(await req.app.schedules.removeMember(id, req.user!.id, userId));
+  });
+
+  router.get(
+    '/:id/changes',
+    ZodIdValidator(),
+    ZodQueryValidator(ScheduleChangesQuerySchema),
+    async (req, res) => {
+      const { before, limit } = req.query as unknown as z.infer<typeof ScheduleChangesQuerySchema>;
+      res.json(await req.app.schedules.changes(Number(req.params.id), req.user!.id, before, limit));
+    },
+  );
+
+  return router;
+}
