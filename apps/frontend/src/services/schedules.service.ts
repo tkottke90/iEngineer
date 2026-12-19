@@ -107,3 +107,21 @@ export function updateMyScheduleSettings(
 ): Promise<ScheduleDetail> {
   return send('PATCH', `${schedulePath(id)}/me`, patch);
 }
+
+/** Reverts one change group (Docs/Specs/schedule-undo-live.md §2), answering the schedule afterwards. */
+export function undoScheduleChange(
+  id: number,
+  groupId: string,
+  send: Requester = request,
+): Promise<ScheduleDetail> {
+  return send('POST', `${schedulePath(id)}/undo`, { groupId });
+}
+
+/** Puts every position back to how it was right after group `to`. */
+export function restoreSchedulePositions(
+  id: number,
+  to: string,
+  send: Requester = request,
+): Promise<ScheduleDetail> {
+  return send('POST', `${schedulePath(id)}/restore`, { to });
+}

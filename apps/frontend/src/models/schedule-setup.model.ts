@@ -18,8 +18,10 @@ import {
   getSchedule,
   listScheduleChanges,
   removeScheduleMember,
+  restoreSchedulePositions,
   setSchedulePosition,
   setScheduleStatus,
+  undoScheduleChange,
   updateMyScheduleSettings,
   updateSchedule,
 } from '@/services/schedules.service';
@@ -37,6 +39,8 @@ export interface ScheduleSetupApi {
   listScheduleChanges: typeof listScheduleChanges;
   setSchedulePosition: typeof setSchedulePosition;
   updateMyScheduleSettings: typeof updateMyScheduleSettings;
+  undoScheduleChange: typeof undoScheduleChange;
+  restoreSchedulePositions: typeof restoreSchedulePositions;
 }
 
 const SERVICE: ScheduleSetupApi = {
@@ -49,7 +53,20 @@ const SERVICE: ScheduleSetupApi = {
   listScheduleChanges,
   setSchedulePosition,
   updateMyScheduleSettings,
+  undoScheduleChange,
+  restoreSchedulePositions,
 };
+
+/**
+ * Someone else's change that replaced one of the caller's (S5, Docs/Specs/schedule-undo-live.md §3), with why an Undo
+ * from it was refused, if it was.
+ */
+export interface OverwriteNotice {
+  group: ScheduleChangeGroup;
+  error: string | null;
+}
+
+const MAX_NOTICES = 5;
 
 /** Who a position write took off a position, for the notice (SU2). */
 export interface Replacement {
@@ -110,6 +127,7 @@ export class ScheduleSetup {
       : null;
   });
 
+  readonly #notices = signal<OverwriteNotice[]>([]);
   #refreshing: Promise<void> | null = null;
   #again = false;
 
@@ -173,6 +191,7 @@ export class ScheduleSetup {
       this.api.listScheduleChanges(this.id, newest === undefined ? {} : { after: newest }),
     );
     if (!page.ok) return;
+    this.#notice(page.value.groups, detail.value.you);
     batch(() => {
       // More newer groups than one page: start the history again from the newest page, as on a first load.
       if (newest === undefined || page.value.next !== null) {
@@ -222,6 +241,10 @@ export class ScheduleSetup {
   /** Why the last position write was refused. */
   get positionError(): ReadonlySignal<string | null> {
     return this.#positionError;
+  }
+  /** Changes by others that replaced the caller's since the page opened, newest first (S5). */
+  get notices(): ReadonlySignal<OverwriteNotice[]> {
+    return this.#notices;
   }
   /** Whether the caller may change the setup: the owner, while the schedule is not completed. */
   get editable(): ReadonlySignal<boolean> {
@@ -317,6 +340,46 @@ export class ScheduleSetup {
   /** Saves the caller's own availability, preferences or alert lead time. */
   saveMine(patch: MySchedulePatch): Promise<Outcome<ScheduleDetail>> {
     return this.#apply(() => this.api.updateMyScheduleSettings(this.id, patch));
+  }
+
+  /** Reverts one change group; the schedule and history come back as they are afterwards. */
+  undo(groupId: string): Promise<Outcome<ScheduleDetail>> {
+    return this.#apply(() => this.api.undoScheduleChange(this.id, groupId));
+  }
+
+  /** Puts every position back to how it was right after group `to`. */
+  restore(to: string): Promise<Outcome<ScheduleDetail>> {
+    return this.#apply(() => this.api.restoreSchedulePositions(this.id, to));
+  }
+
+  /** Undoes the change a notice is about; a refusal stays on the notice, a success removes it. */
+  async undoFromNotice(groupId: string): Promise<void> {
+    const outcome = await this.undo(groupId);
+    this.#notices.value = outcome.ok
+      ? this.#notices.peek().filter((n) => n.group.id !== groupId)
+      : this.#notices
+          .peek()
+          .map((n) => (n.group.id === groupId ? { ...n, error: outcome.message } : n));
+  }
+
+  dismissNotice(groupId: string): void {
+    this.#notices.value = this.#notices.peek().filter((n) => n.group.id !== groupId);
+  }
+
+  /** Raises a notice for each newly arrived group by someone else that replaced one of the caller's. */
+  #notice(arrived: readonly ScheduleChangeGroup[], you: number): void {
+    const shown = this.#notices.peek();
+    const fresh = arrived.filter(
+      (g) =>
+        g.byUserId !== you &&
+        g.overwrote.some((o) => o.userId === you) &&
+        !shown.some((n) => n.group.id === g.id),
+    );
+    if (fresh.length === 0) return;
+    this.#notices.value = [...fresh.map((group) => ({ group, error: null })), ...shown].slice(
+      0,
+      MAX_NOTICES,
+    );
   }
 
   /** A copy of this schedule, owned by the caller (P11); the page opens it. */

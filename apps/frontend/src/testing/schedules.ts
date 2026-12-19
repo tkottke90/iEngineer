@@ -101,7 +101,7 @@ export const MEMBER_CAN: ScheduleDetail['can'] = {
   editOwn: true,
 };
 
-/** A change group by Tom setting the stint length, with no undo offered. */
+/** A change group by Tom setting the stint length, which the caller may undo. */
 export function group(id: string, over: Partial<ScheduleChangeGroup> = {}): ScheduleChangeGroup {
   return {
     id,
@@ -114,7 +114,7 @@ export function group(id: string, over: Partial<ScheduleChangeGroup> = {}): Sche
     restoreTo: null,
     undoneBy: null,
     entries: [{ scope: 'setup', kind: 'setting', target: 'stintMin', before: 55, after: 60 }],
-    undo: { ok: false, reason: 'Undo is not available yet' },
+    undo: { ok: true },
     overwrote: [],
     overwrittenBy: [],
     ...over,
