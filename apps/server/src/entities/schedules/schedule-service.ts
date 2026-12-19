@@ -1,13 +1,33 @@
 import { randomBytes } from 'node:crypto';
 import {
+  HAND_SET_STATUSES,
+  slotsOf,
+  type DrivingPreferences,
   type HandSetStatus,
+  type MySchedulePatch,
+  type PositionAnswer,
+  type PositionRole,
   type ScheduleChangePage,
   type ScheduleDetail,
   type ScheduleListItem,
   type ScheduleSettingsPatch,
+  type ScheduleStatus,
 } from '@iracing-engineer/types';
-import type { NewScheduleChange, SchedulesDao, ScheduleWriter } from '../../dao/schedules.dao.js';
-import { toScheduleChange, toScheduleDetail, toScheduleListItem } from '../../dto/schedules.dto.js';
+import type {
+  MemberFields,
+  NewScheduleChange,
+  ScheduleChangeGroupRow,
+  ScheduleChangeRow,
+  SchedulesDao,
+  ScheduleWriter,
+} from '../../dao/schedules.dao.js';
+import {
+  positionsOf,
+  toScheduleChangeGroup,
+  type GroupFacts,
+  toScheduleDetail,
+  toScheduleListItem,
+} from '../../dto/schedules.dto.js';
 import { ScheduleError, toScheduleError } from '../../errors/schedule-error.js';
 import { actorOf, check, type ScheduleAction } from '../../utils/schedule-access.utils.js';
 import { pickColour } from '../../utils/schedule-colours.utils.js';
@@ -18,12 +38,66 @@ import {
   orderSchedules,
   settingsOf,
 } from '../../utils/schedule-settings.utils.js';
+import {
+  availabilityOf,
+  checkAvailability,
+  clearedEntries,
+  drivingOf,
+  memberChanges,
+  positionTarget,
+  savedDrivingOf,
+} from '../../utils/schedule-signup.utils.js';
+import {
+  overwrites,
+  parsePositionTarget,
+  restorePositions,
+  undoCheck,
+  type LogEntry,
+  type LogGroup,
+} from '../../utils/schedule-undo.utils.js';
 
 export const newInviteToken = (): string => randomBytes(16).toString('base64url');
 
+const toLogEntry = (row: ScheduleChangeRow): LogEntry => ({
+  id: row.id,
+  groupId: row.groupId,
+  userId: row.userId,
+  scope: row.scope as LogEntry['scope'],
+  kind: row.kind as LogEntry['kind'],
+  target: row.target,
+  before: row.before ?? null,
+  after: row.after ?? null,
+});
+
+const toLogGroup = (row: ScheduleChangeGroupRow): LogGroup => ({
+  id: row.id,
+  userId: row.userId,
+  scope: row.scope as LogGroup['scope'],
+  undoneById: row.undoneById,
+});
+
+/** The writer, noting the id of each change group it logs. */
+function tracking(w: ScheduleWriter, seen: { last: bigint | null }): ScheduleWriter {
+  return {
+    ...w,
+    log: async (changes, meta) => {
+      const groupId = await w.log(changes, meta);
+      if (groupId !== null) seen.last = groupId;
+      return groupId;
+    },
+  };
+}
+
+const targetsOf = (entries: readonly { target: string | null }[]): string[] => [
+  ...new Set(entries.flatMap((e) => (e.target === null ? [] : [e.target]))),
+];
+
+/** A committed change to a schedule: its id and newest change group, or null when it was deleted. */
+export type ScheduleChanged = (id: number, lastGroupId: string | null) => void;
+
 type Dao = Pick<
   SchedulesDao,
-  'create' | 'write' | 'writeByToken' | 'detail' | 'listFor' | 'changes'
+  'create' | 'write' | 'writeByToken' | 'detail' | 'listFor' | 'groups' | 'entriesOnTargets'
 >;
 
 /** A setup-scope log entry made by `userId`. */
@@ -41,6 +115,11 @@ export class ScheduleService {
   constructor(
     private readonly dao: Dao,
     private readonly newToken: () => string = newInviteToken,
+    /**
+     * Told after a write commits (Docs/Specs/schedule-undo-live.md §2, the live room): the schedule and its newest
+     * change group, or null once it is deleted. Never told about a write that failed or changed nothing.
+     */
+    private readonly onChanged: ScheduleChanged = () => {},
   ) {}
 
   /** The schedules the user has joined, in the list's order (P15). */
@@ -68,13 +147,136 @@ export class ScheduleService {
     return this.#run(() => this.#detail(id, userId));
   }
 
-  /** Changes the settings, logging one entry per changed field so each can be undone alone. */
+  /**
+   * Changes the settings, logging one entry per changed field so each can be undone alone. A change that leaves fewer
+   * slots clears the names on the slots it removes, in the same write, each clear logged.
+   */
   patch(id: number, userId: number, patch: ScheduleSettingsPatch): Promise<ScheduleDetail> {
     return this.#write(id, userId, 'editSetup', async (w) => {
-      const { changed, changes } = diffSettings(settingsOf(w.row), patch);
-      if (changes.length === 0) return;
-      await w.update(fieldsOf(changed));
-      await w.log(changes.map((c) => setup(userId, { kind: 'setting', ...c })));
+      const logged = await this.#applySettings(w, userId, patch);
+      if (logged.length > 0) await w.log(logged);
+    });
+  }
+
+  /**
+   * Reverts one change group (Docs/Specs/schedule-undo-live.md §1, Undo), refused when a later change touched what it
+   * changed. The old values go back through the same paths as any write, as one new group that can itself be undone.
+   */
+  undo(id: number, userId: number, groupId: bigint): Promise<ScheduleDetail> {
+    return this.#run(async () => {
+      await this.#locked(id, async (w) => {
+        const found = await w.group(groupId);
+        if (!found) throw new ScheduleError('invalid', 'That change is not in this schedule');
+        const { group, entries } = found;
+        const later = (await w.entriesOnTargets(targetsOf(entries))).filter(
+          (e) => e.groupId > group.id,
+        );
+        const verdict = undoCheck(
+          toLogGroup(group),
+          entries.map(toLogEntry),
+          later.map(toLogEntry),
+          this.#actor(w.row.ownerId, w.members, userId),
+          w.row.status as ScheduleStatus,
+          await w.namesOf(later.map((e) => e.userId)),
+        );
+        if (!verdict.ok) throw new ScheduleError(verdict.code, verdict.reason);
+        const logged = await this.#revert(w, userId, entries);
+        if (logged.length === 0) {
+          throw new ScheduleError('invalid', 'Nothing in this change can be put back');
+        }
+        const undoId = await w.log(logged, { action: 'undo', revertsId: group.id });
+        await w.markUndone(group.id, undoId!);
+      });
+      return this.#detail(id, userId);
+    });
+  }
+
+  /**
+   * Puts every position back to how it was right after group `to` (spec §1, Restore), as one group that can be
+   * undone. Slots that no longer exist are skipped, and names no longer on the roster become open.
+   */
+  restore(id: number, userId: number, to: bigint): Promise<ScheduleDetail> {
+    return this.#write(id, userId, 'setPosition', async (w) => {
+      if (!(await w.group(to))) {
+        throw new ScheduleError('invalid', 'That point is not in this schedule');
+      }
+      const current = new Map(
+        positionsOf(w.positions).map((p) => [positionTarget(p.slotNo, p.role), p.userId]),
+      );
+      const writes = restorePositions(
+        positionsOf(w.positions),
+        (await w.positionEntriesAfter(to)).map(toLogEntry),
+        slotsOf(w.row).length,
+        w.members.map((m) => m.userId),
+      );
+      const logged: NewScheduleChange[] = [];
+      for (const p of writes) {
+        const target = positionTarget(p.slotNo, p.role);
+        await w.setPosition(p.slotNo, p.role, p.userId);
+        logged.push({
+          userId,
+          scope: 'plan',
+          kind: 'position',
+          target,
+          before: current.get(target) ?? null,
+          after: p.userId,
+        });
+      }
+      await w.log(logged, { action: 'restore', restoreToId: to });
+    });
+  }
+
+  /**
+   * Sets, replaces or clears one position (SU1–SU3). Any member may set any position, for anyone on the roster. The
+   * answer carries every position, so the caller also sees what others changed, and who was replaced (SU2).
+   */
+  setPosition(
+    id: number,
+    userId: number,
+    slotNo: number,
+    role: PositionRole,
+    target: number | null,
+  ): Promise<PositionAnswer> {
+    return this.#run(() =>
+      this.#locked(id, async (w) => {
+        this.#check(w.row, w.members, userId, 'setPosition');
+        if (slotNo > slotsOf(w.row).length) {
+          throw new ScheduleError('invalid', `Slot ${slotNo} is not in this plan`);
+        }
+        if (target !== null && !w.members.some((m) => m.userId === target)) {
+          throw new ScheduleError('invalid', 'That driver is not on this schedule');
+        }
+        const before =
+          w.positions.find((p) => p.slotNo === slotNo && p.role === role)?.userId ?? null;
+        if (before === target) return { positions: positionsOf(w.positions), replaced: null };
+        await w.setPosition(slotNo, role, target);
+        await w.log([
+          {
+            userId,
+            scope: 'plan',
+            kind: 'position',
+            target: positionTarget(slotNo, role),
+            before,
+            after: target,
+          },
+        ]);
+        return {
+          positions: positionsOf(await w.currentPositions()),
+          replaced: before !== null && target !== null ? before : null,
+        };
+      }),
+    );
+  }
+
+  /** Changes the caller's own availability, preferences or alert lead time for this schedule (R3, R5, PF1). */
+  updateMine(id: number, userId: number, patch: MySchedulePatch): Promise<ScheduleDetail> {
+    return this.#write(id, userId, 'editOwn', async (w) => {
+      if (patch.availability) checkAvailability(w.row, patch.availability);
+      const member = w.members.find((m) => m.userId === userId)!;
+      const { fields, changes } = memberChanges(member, patch, new Date());
+      if (Object.keys(fields).length === 0) return;
+      await w.updateMember(userId, fields);
+      await w.log(changes);
     });
   }
 
@@ -89,7 +291,10 @@ export class ScheduleService {
     });
   }
 
-  /** Removes a driver (SU16). The owner cannot be removed; they can rejoin with the link. */
+  /**
+   * Removes a driver (SU16), clearing their positions. Their availability and preferences go with their member row.
+   * The owner cannot be removed; a removed driver can rejoin with the link.
+   */
   removeMember(id: number, userId: number, memberId: number): Promise<ScheduleDetail> {
     return this.#write(id, userId, 'removeMember', async (w) => {
       if (memberId === w.row.ownerId) {
@@ -97,8 +302,11 @@ export class ScheduleService {
       }
       const member = w.members.find((m) => m.userId === memberId);
       if (!member) throw new ScheduleError('not_found', 'That driver is not on this schedule');
+      const held = positionsOf(w.positions).filter((p) => p.userId === memberId);
+      if (held.length > 0) await w.clearPositions({ userId: memberId });
       await w.removeMember(memberId);
       await w.log([
+        ...clearedEntries(held, userId),
         setup(userId, {
           kind: 'member_removed',
           target: `user:${memberId}`,
@@ -135,44 +343,95 @@ export class ScheduleService {
 
   /** Deletes the schedule for everyone (Z5). */
   remove(id: number, userId: number): Promise<void> {
-    return this.#run(() =>
-      this.dao.write(id, async (w) => {
+    return this.#run(async () => {
+      await this.dao.write(id, async (w) => {
         this.#check(w.row, w.members, userId, 'delete');
         await w.remove();
-      }),
-    );
+      });
+      this.onChanged(id, null);
+    });
   }
 
-  /** A page of the change log, newest first. `before` is the last page's `next`. */
+  /**
+   * A page of the change log by change group, newest first (Docs/Specs/schedule-undo-live.md §2). `before` is the last
+   * page's `next`; `after` asks for what is newer than the page's newest group. With more than `limit` newer groups,
+   * the newest `limit` come back with `next` set, and the page starts its history again from them.
+   */
   changes(
     id: number,
     userId: number,
-    before: bigint | null,
+    page: { before: bigint | null; after: bigint | null },
     limit: number,
   ): Promise<ScheduleChangePage> {
     return this.#run(async () => {
-      await this.#detail(id, userId);
-      // One extra row says whether another page follows.
-      const { rows, names } = await this.dao.changes(id, before, limit + 1);
-      const page = rows.slice(0, limit);
+      const detail = await this.#detail(id, userId);
+      // One extra group says whether another page follows.
+      const { groups, entries, undoers, names } = await this.dao.groups(id, page, limit + 1);
+      const shown = groups.slice(0, limit);
+      const onTargets = await this.dao.entriesOnTargets(id, targetsOf(entries));
+      const allNames = new Map([...names, ...onTargets.names]);
+      const nameOf = (u: number | null) => (u === null ? null : (allNames.get(u) ?? 'Unknown'));
+      const logged = onTargets.entries.map(toLogEntry);
+      const links = overwrites(logged);
+      const actor = this.#actor(
+        detail.members.find((m) => m.owner)?.userId ?? -1,
+        detail.members,
+        userId,
+      );
+      const factsOf = (g: ScheduleChangeGroupRow): GroupFacts => {
+        const own = entries.filter((e) => e.groupId === g.id);
+        const verdict = undoCheck(
+          toLogGroup(g),
+          own.map(toLogEntry),
+          logged.filter((e) => e.groupId > g.id),
+          actor,
+          detail.status,
+          allNames,
+        );
+        return {
+          undo: verdict.ok ? verdict : { ok: false, reason: verdict.reason },
+          overwrote: (links.overwrote.get(g.id) ?? []).map((o) => ({
+            groupId: String(o.groupId),
+            userId: o.userId,
+          })),
+          overwrittenBy: (links.overwrittenBy.get(g.id) ?? []).map((o) => ({
+            groupId: String(o.groupId),
+            by: nameOf(o.userId),
+          })),
+        };
+      };
       return {
-        changes: page.map((r) => toScheduleChange(r, names)),
-        next: rows.length > limit ? String(page[page.length - 1].id) : null,
+        groups: shown.map((g) =>
+          toScheduleChangeGroup(
+            g,
+            entries.filter((e) => e.groupId === g.id),
+            undoers.find((u) => u.id === g.undoneById) ?? null,
+            names,
+            factsOf(g),
+          ),
+        ),
+        next: groups.length > limit ? String(shown[shown.length - 1].id) : null,
       };
     });
   }
 
   /**
-   * Joins the user to the schedule the token opens (SU13), resolving to its id. A member opening it again just gets
-   * the id. A Completed schedule takes nobody new (P17).
+   * Joins the user to the schedule the token opens (SU13), resolving to its id, with their saved driving preferences.
+   * A member opening it again just gets the id. A Completed schedule takes nobody new (P17).
    */
   join(token: string, userId: number): Promise<{ id: number }> {
     return this.#run(() =>
-      this.dao.writeByToken(token, async (w) => {
+      this.#lockedByToken(token, async (w) => {
         this.#check(w.row, w.members, userId, 'join');
         if (!w.members.some((m) => m.userId === userId)) {
           const colour = pickColour(w.members.map((m) => m.colour));
-          await w.addMember(userId, colour);
+          // The saved driving preferences are copied once; later edits on either side stay apart (PF7).
+          const saved = savedDrivingOf(await w.savedPreferences(userId));
+          await w.addMember(
+            userId,
+            colour,
+            saved ? { ...saved, preferencesSetAt: new Date() } : undefined,
+          );
           await w.log([
             setup(userId, {
               kind: 'member_joined',
@@ -185,6 +444,128 @@ export class ScheduleService {
         return { id: w.row.id };
       }),
     );
+  }
+
+  #actor(ownerId: number, members: readonly { userId: number }[], userId: number) {
+    return {
+      userId,
+      ...actorOf(
+        ownerId,
+        members.map((m) => m.userId),
+        userId,
+      ),
+    };
+  }
+
+  /**
+   * Changes settings within a write and answers the log entries: one per changed field, then one per name cleared on
+   * the slots a shorter race removes.
+   */
+  async #applySettings(
+    w: ScheduleWriter,
+    userId: number,
+    patch: ScheduleSettingsPatch,
+  ): Promise<NewScheduleChange[]> {
+    const before = settingsOf(w.row);
+    const { changed, changes } = diffSettings(before, patch);
+    if (changes.length === 0) return [];
+    await w.update(fieldsOf(changed));
+    const slotCount = slotsOf({ ...before, ...changed }).length;
+    const lost = positionsOf(w.positions).filter((p) => p.slotNo > slotCount);
+    if (lost.length > 0) await w.clearPositions({ afterSlot: slotCount });
+    return [
+      ...changes.map((c) => setup(userId, { kind: 'setting', ...c })),
+      ...clearedEntries(lost, userId),
+    ];
+  }
+
+  /**
+   * Writes a group's old values back and answers the entries that record it. Settings go first, so a race grown back
+   * has its slots before the names on them return; then the status, the positions, and members' own settings.
+   */
+  async #revert(
+    w: ScheduleWriter,
+    userId: number,
+    entries: readonly ScheduleChangeRow[],
+  ): Promise<NewScheduleChange[]> {
+    const reversed = [...entries].reverse();
+    const logged: NewScheduleChange[] = [];
+
+    const settings: Record<string, unknown> = {};
+    for (const e of reversed) if (e.kind === 'setting' && e.target) settings[e.target] = e.before;
+    if (Object.keys(settings).length > 0) {
+      logged.push(...(await this.#applySettings(w, userId, settings as ScheduleSettingsPatch)));
+    }
+
+    const status = reversed.find((e) => e.kind === 'status');
+    if (status) {
+      const back = status.before as HandSetStatus;
+      if (!HAND_SET_STATUSES.includes(back) || w.row.status === 'live') {
+        throw new ScheduleError('invalid', 'A live schedule changes status only with End race');
+      }
+      if (back !== w.row.status) {
+        await w.update({ status: back });
+        logged.push(
+          setup(userId, { kind: 'status', target: null, before: w.row.status, after: back }),
+        );
+      }
+    }
+
+    const slotCount = slotsOf({ ...settingsOf(w.row), ...settings }).length;
+    const roster = w.members.map((m) => m.userId);
+    const holders = new Map<string, number | null>(
+      positionsOf(await w.currentPositions()).map((p) => [
+        positionTarget(p.slotNo, p.role),
+        p.userId,
+      ]),
+    );
+    for (const e of reversed) {
+      const position = e.kind === 'position' ? parsePositionTarget(e.target) : null;
+      if (!position || position.slotNo > slotCount) continue;
+      const back = typeof e.before === 'number' && roster.includes(e.before) ? e.before : null;
+      const now = holders.get(e.target!) ?? null;
+      if (back === now) continue;
+      await w.setPosition(position.slotNo, position.role, back);
+      holders.set(e.target!, back);
+      logged.push({
+        userId,
+        scope: 'plan',
+        kind: 'position',
+        target: e.target,
+        before: now,
+        after: back,
+      });
+    }
+
+    for (const e of reversed) {
+      if (e.kind !== 'availability' && e.kind !== 'preferences' && e.kind !== 'alert_lead')
+        continue;
+      const memberId = Number(e.target?.replace('user:', ''));
+      const member = w.members.find((m) => m.userId === memberId);
+      if (!member) continue;
+      const fields: MemberFields = {};
+      let now: unknown;
+      if (e.kind === 'availability') {
+        now = availabilityOf(member.availability);
+        fields.availability = availabilityOf(e.before);
+      } else if (e.kind === 'preferences') {
+        now = drivingOf(member);
+        Object.assign(fields, e.before as unknown as DrivingPreferences);
+      } else {
+        now = member.alertLeadMin;
+        fields.alertLeadMin = e.before as number;
+      }
+      await w.updateMember(memberId, fields);
+      logged.push({
+        userId,
+        scope: 'member',
+        kind: e.kind,
+        target: e.target,
+        before: now,
+        after: e.before,
+      });
+    }
+    return logged;
   }
 
   #check(
@@ -205,6 +586,25 @@ export class ScheduleService {
   }
 
   /** A write under the schedule's lock, checked first, answering the schedule as it is afterwards. */
+  /** A write under the schedule's lock that tells `onChanged` once it commits, if it logged a change group. */
+  async #locked<T>(id: number, fn: (w: ScheduleWriter) => Promise<T>): Promise<T> {
+    const seen: { last: bigint | null } = { last: null };
+    const result = await this.dao.write(id, (w) => fn(tracking(w, seen)));
+    if (seen.last !== null) this.onChanged(id, String(seen.last));
+    return result;
+  }
+
+  /** As #locked, finding the schedule by its invite token. */
+  async #lockedByToken<T>(token: string, fn: (w: ScheduleWriter) => Promise<T>): Promise<T> {
+    const seen: { last: bigint | null; id?: number } = { last: null };
+    const result = await this.dao.writeByToken(token, (w) => {
+      seen.id = w.row.id;
+      return fn(tracking(w, seen));
+    });
+    if (seen.last !== null && seen.id !== undefined) this.onChanged(seen.id, String(seen.last));
+    return result;
+  }
+
   #write(
     id: number,
     userId: number,
@@ -212,7 +612,7 @@ export class ScheduleService {
     fn: (w: ScheduleWriter) => Promise<void>,
   ): Promise<ScheduleDetail> {
     return this.#run(async () => {
-      await this.dao.write(id, async (w) => {
+      await this.#locked(id, async (w) => {
         this.#check(w.row, w.members, userId, action);
         await fn(w);
       });

@@ -1,5 +1,8 @@
 import type {
   HandSetStatus,
+  MySchedulePatch,
+  PositionAnswer,
+  PositionRole,
   ScheduleChangePage,
   ScheduleDetail,
   ScheduleListItem,
@@ -7,7 +10,7 @@ import type {
 } from '@iracing-engineer/types';
 import { apiFetch, apiSend } from './api';
 
-// The schedule API (Docs/Specs/schedule-core.md §2).
+// The schedule API (Docs/Specs/schedule-core.md §2, schedule-signup.md §3).
 
 const BASE = '/api/v1/schedules';
 
@@ -64,16 +67,61 @@ export function removeScheduleMember(
 }
 
 /** A page of the change log, newest first; `before` is the previous page's `next`. */
+/**
+ * A page of the history by change group, newest first: older than `before` (paging back), or newer than `after` (what
+ * a live update fetches).
+ */
 export function listScheduleChanges(
   id: number,
-  before: string | null = null,
+  cursor: { before?: string; after?: string } = {},
   send: Requester = request,
 ): Promise<ScheduleChangePage> {
-  const query = before === null ? '' : `?before=${encodeURIComponent(before)}`;
-  return send('GET', `${schedulePath(id)}/changes${query}`);
+  const query = new URLSearchParams();
+  if (cursor.before !== undefined) query.set('before', cursor.before);
+  if (cursor.after !== undefined) query.set('after', cursor.after);
+  const text = query.toString();
+  return send('GET', `${schedulePath(id)}/changes${text ? `?${text}` : ''}`);
 }
 
 /** Joins the schedule a link opens, answering its id (SU13). */
 export function joinSchedule(token: string, send: Requester = request): Promise<{ id: number }> {
   return send('POST', `${BASE}/join/${encodeURIComponent(token)}`);
+}
+
+/** Sets, replaces or clears (null) one position. */
+export function setSchedulePosition(
+  id: number,
+  slotNo: number,
+  role: PositionRole,
+  userId: number | null,
+  send: Requester = request,
+): Promise<PositionAnswer> {
+  return send('PUT', `${schedulePath(id)}/positions/${slotNo}/${role}`, { userId });
+}
+
+/** Changes the caller's own availability, driving preferences or alert lead time. */
+export function updateMyScheduleSettings(
+  id: number,
+  patch: MySchedulePatch,
+  send: Requester = request,
+): Promise<ScheduleDetail> {
+  return send('PATCH', `${schedulePath(id)}/me`, patch);
+}
+
+/** Reverts one change group (Docs/Specs/schedule-undo-live.md §2), answering the schedule afterwards. */
+export function undoScheduleChange(
+  id: number,
+  groupId: string,
+  send: Requester = request,
+): Promise<ScheduleDetail> {
+  return send('POST', `${schedulePath(id)}/undo`, { groupId });
+}
+
+/** Puts every position back to how it was right after group `to`. */
+export function restoreSchedulePositions(
+  id: number,
+  to: string,
+  send: Requester = request,
+): Promise<ScheduleDetail> {
+  return send('POST', `${schedulePath(id)}/restore`, { to });
 }

@@ -1,5 +1,10 @@
 import { Router, type RequestHandler } from 'express';
-import { HAND_SET_STATUSES, type ScheduleSettingsPatch } from '@iracing-engineer/types';
+import {
+  HAND_SET_STATUSES,
+  type MySchedulePatch,
+  type PositionWrite,
+  type ScheduleSettingsPatch,
+} from '@iracing-engineer/types';
 import { z } from 'zod';
 import {
   ZodBodyValidator,
@@ -8,6 +13,11 @@ import {
   ZodQueryValidator,
 } from '../middleware/validation.js';
 import { ScheduleSettingsPatchSchema } from '../utils/schedule-settings.utils.js';
+import {
+  MySchedulePatchSchema,
+  PositionParamsSchema,
+  PositionWriteSchema,
+} from '../utils/schedule-signup.utils.js';
 
 export interface SchedulesRouterDeps {
   requireUser: RequestHandler;
@@ -19,17 +29,29 @@ const MemberParams = z.object({
   id: z.coerce.number().int(),
   userId: z.coerce.number().int(),
 });
-export const ScheduleChangesQuerySchema = z.object({
-  before: z
-    .string()
-    .regex(/^\d+$/)
-    .optional()
-    .transform((v) => (v === undefined ? null : BigInt(v))),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
-});
+const groupCursor = z
+  .string()
+  .regex(/^\d+$/)
+  .optional()
+  .transform((v) => (v === undefined ? null : BigInt(v)));
+
+const groupId = z
+  .string()
+  .regex(/^\d{1,19}$/)
+  .transform((v) => BigInt(v));
+export const UndoBodySchema = z.strictObject({ groupId });
+export const RestoreBodySchema = z.strictObject({ to: groupId });
+
+export const ScheduleChangesQuerySchema = z
+  .object({
+    before: groupCursor,
+    after: groupCursor,
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+  })
+  .refine((q) => q.before === null || q.after === null, 'Give before or after, not both');
 
 /**
- * `/api/v1/schedules` (Docs/Specs/schedule-core.md §2), signed-in users only. A schedule the caller has not joined
+ * `/api/v1/schedules` (Docs/Specs/schedule-core.md §2, schedule-signup.md §3), signed-in users only. A schedule the caller has not joined
  * answers 404, like a missing one; a member without the right answers 403.
  */
 export function createSchedulesRouter({ requireUser }: SchedulesRouterDeps): Router {
@@ -87,13 +109,59 @@ export function createSchedulesRouter({ requireUser }: SchedulesRouterDeps): Rou
     res.json(await req.app.schedules.removeMember(id, req.user!.id, userId));
   });
 
+  router.put(
+    '/:id/positions/:slotNo/:role',
+    ZodParamValidator(PositionParamsSchema),
+    ZodBodyValidator(PositionWriteSchema),
+    async (req, res) => {
+      const { id, slotNo, role } = req.params as unknown as z.infer<typeof PositionParamsSchema>;
+      const { userId } = req.body as PositionWrite;
+      res.json(await req.app.schedules.setPosition(id, req.user!.id, slotNo, role, userId));
+    },
+  );
+
+  router.patch(
+    '/:id/me',
+    ZodIdValidator(),
+    ZodBodyValidator(MySchedulePatchSchema),
+    async (req, res) => {
+      const patch = req.body as MySchedulePatch;
+      res.json(await req.app.schedules.updateMine(Number(req.params.id), req.user!.id, patch));
+    },
+  );
+
+  // Undo and restore (Docs/Specs/schedule-undo-live.md §2): each answers the schedule as it is afterwards.
+  router.post('/:id/undo', ZodIdValidator(), ZodBodyValidator(UndoBodySchema), async (req, res) => {
+    const { groupId } = req.body as z.infer<typeof UndoBodySchema>;
+    res.json(await req.app.schedules.undo(Number(req.params.id), req.user!.id, groupId));
+  });
+
+  router.post(
+    '/:id/restore',
+    ZodIdValidator(),
+    ZodBodyValidator(RestoreBodySchema),
+    async (req, res) => {
+      const { to } = req.body as z.infer<typeof RestoreBodySchema>;
+      res.json(await req.app.schedules.restore(Number(req.params.id), req.user!.id, to));
+    },
+  );
+
   router.get(
     '/:id/changes',
     ZodIdValidator(),
     ZodQueryValidator(ScheduleChangesQuerySchema),
     async (req, res) => {
-      const { before, limit } = req.query as unknown as z.infer<typeof ScheduleChangesQuerySchema>;
-      res.json(await req.app.schedules.changes(Number(req.params.id), req.user!.id, before, limit));
+      const { before, after, limit } = req.query as unknown as z.infer<
+        typeof ScheduleChangesQuerySchema
+      >;
+      res.json(
+        await req.app.schedules.changes(
+          Number(req.params.id),
+          req.user!.id,
+          { before, after },
+          limit,
+        ),
+      );
     },
   );
 

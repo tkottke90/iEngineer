@@ -2,13 +2,21 @@ import { HTTPError } from './http.js';
 import { isUnavailable } from '../entities/metrics/errors.js';
 import { sqlStateOf } from '../utils/sql-errors.utils.js';
 
-export type ScheduleErrorCode = 'not_found' | 'forbidden' | 'read_only' | 'invalid' | 'unavailable';
+export type ScheduleErrorCode =
+  | 'not_found'
+  | 'forbidden'
+  | 'read_only'
+  | 'invalid'
+  | 'conflict'
+  | 'unavailable';
 
 const STATUS: Record<ScheduleErrorCode, number> = {
   not_found: 404,
   forbidden: 403,
   read_only: 409,
   invalid: 400,
+  // An undo a later change blocks, or one already undone (Docs/Specs/schedule-undo-live.md §2).
+  conflict: 409,
   unavailable: 503,
 };
 

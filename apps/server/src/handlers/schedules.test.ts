@@ -18,6 +18,10 @@ const METHODS = [
   'removeMember',
   'changes',
   'join',
+  'setPosition',
+  'updateMine',
+  'undo',
+  'restore',
 ] as const;
 
 describe('schedule routes', () => {
@@ -100,13 +104,76 @@ describe('schedule routes', () => {
     expect(schedules.removeMember.firstCall.args).to.deep.equal([4, JANE.id, 12]);
   });
 
-  it(`should page the change log with a bigint cursor ${TestTypes.ORCHESTRATION}`, async () => {
+  it(`should set a position from the slot, the role and the body ${TestTypes.ORCHESTRATION}`, async () => {
+    await callRouter(router(), app, 'PUT', '/4/positions/7/spotter', { body: { userId: 2 } });
+    expect(schedules.setPosition.firstCall.args).to.deep.equal([4, JANE.id, 7, 'spotter', 2]);
+    await callRouter(router(), app, 'PUT', '/4/positions/7/driver', { body: { userId: null } });
+    expect(schedules.setPosition.secondCall.args).to.deep.equal([4, JANE.id, 7, 'driver', null]);
+  });
+
+  it(`should refuse a bad role, slot or body for a position ${TestTypes.ORCHESTRATION}`, async () => {
+    for (const [path, body] of [
+      ['/4/positions/7/pilot', { userId: 2 }],
+      ['/4/positions/0/driver', { userId: 2 }],
+      ['/4/positions/7/driver', {}],
+      ['/4/positions/7/driver', { userId: '2' }],
+    ] as const) {
+      const res = await callRouter(router(), app, 'PUT', path, { body });
+      expect(res.status, `${path} ${JSON.stringify(body)}`).to.equal(400);
+    }
+    expect(schedules.setPosition.called).to.equal(false);
+  });
+
+  it(`should change only the caller's own settings ${TestTypes.ORCHESTRATION}`, async () => {
+    await callRouter(router(), app, 'PATCH', '/4/me', { body: { alertLeadMin: 15 } });
+    expect(schedules.updateMine.firstCall.args).to.deep.equal([4, JANE.id, { alertLeadMin: 15 }]);
+    const empty = await callRouter(router(), app, 'PATCH', '/4/me', { body: {} });
+    expect(empty.status).to.equal(400);
+    const other = await callRouter(router(), app, 'PATCH', '/4/me', { body: { userId: 2 } });
+    expect(other.status).to.equal(400);
+  });
+
+  it(`should undo and restore by group id ${TestTypes.ORCHESTRATION}`, async () => {
+    await callRouter(router(), app, 'POST', '/4/undo', { body: { groupId: '17' } });
+    expect(schedules.undo.firstCall.args).to.deep.equal([4, JANE.id, 17n]);
+    await callRouter(router(), app, 'POST', '/4/restore', { body: { to: '12' } });
+    expect(schedules.restore.firstCall.args).to.deep.equal([4, JANE.id, 12n]);
+    for (const body of [{ groupId: 17 }, { groupId: 'x' }, {}]) {
+      const res = await callRouter(router(), app, 'POST', '/4/undo', { body });
+      expect(res.status, JSON.stringify(body)).to.equal(400);
+    }
+  });
+
+  it(`should answer a blocked undo with 409 conflict and its reason ${TestTypes.ORCHESTRATION}`, async () => {
+    schedules.undo.rejects(
+      new ScheduleError('conflict', "Ben changed slot 7's driver after this. Undo that first."),
+    );
+    const res = await callRouter(router(), app, 'POST', '/4/undo', { body: { groupId: '5' } });
+    expect(res.status).to.equal(409);
+    expect(JSON.stringify(res.body)).to.contain("Ben changed slot 7's driver after this.");
+  });
+
+  it(`should page the change log back or forward with a bigint cursor ${TestTypes.ORCHESTRATION}`, async () => {
     await callRouter(router(), app, 'GET', '/4/changes', { query: { before: '123', limit: '20' } });
-    expect(schedules.changes.firstCall.args).to.deep.equal([4, JANE.id, 123n, 20]);
-    await callRouter(router(), app, 'GET', '/4/changes', { query: {} });
-    expect(schedules.changes.secondCall.args).to.deep.equal([4, JANE.id, null, 50]);
+    expect(schedules.changes.firstCall.args).to.deep.equal([
+      4,
+      JANE.id,
+      { before: 123n, after: null },
+      20,
+    ]);
+    await callRouter(router(), app, 'GET', '/4/changes', { query: { after: '9' } });
+    expect(schedules.changes.secondCall.args).to.deep.equal([
+      4,
+      JANE.id,
+      { before: null, after: 9n },
+      50,
+    ]);
     const bad = await callRouter(router(), app, 'GET', '/4/changes', { query: { before: 'x' } });
     expect(bad.status).to.equal(400);
+    const both = await callRouter(router(), app, 'GET', '/4/changes', {
+      query: { before: '5', after: '2' },
+    });
+    expect(both.status).to.equal(400);
   });
 
   it(`should answer a schedule error with its status and code ${TestTypes.ORCHESTRATION}`, async () => {

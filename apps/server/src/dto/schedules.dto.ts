@@ -1,18 +1,31 @@
 import {
+  checkPlan,
   missingSettings,
-  slotsOf,
+  type PlanInput,
+  type PositionRole,
   type ScheduleChange,
+  type ScheduleChangeAction,
+  type ScheduleChangeGroup,
   type ScheduleChangeKind,
   type ScheduleChangeScope,
   type ScheduleDetail,
+  type ScheduleDetailMember,
   type ScheduleLastEdit,
   type ScheduleListItem,
   type ScheduleMember,
+  type SchedulePosition,
   type ScheduleStatus,
+  type ScheduleUndoState,
 } from '@iracing-engineer/types';
-import type { ScheduleBundle, ScheduleChangeRow } from '../dao/schedules.dao.js';
+import type {
+  ScheduleBundle,
+  ScheduleChangeGroupRow,
+  ScheduleChangeRow,
+  SchedulePositionRow,
+} from '../dao/schedules.dao.js';
 import { actorOf, canFlags } from '../utils/schedule-access.utils.js';
 import { settingsOf } from '../utils/schedule-settings.utils.js';
+import { availabilityOf, drivingOf } from '../utils/schedule-signup.utils.js';
 
 const UNKNOWN = 'Unknown';
 
@@ -26,6 +39,35 @@ function membersOf(b: ScheduleBundle): ScheduleMember[] {
     owner: m.userId === b.row.ownerId,
     joinedAt: m.joinedAt.toISOString(),
   }));
+}
+
+function detailMembersOf(b: ScheduleBundle): ScheduleDetailMember[] {
+  return membersOf(b).map((m, i) => {
+    const row = b.members[i];
+    return {
+      ...m,
+      ...drivingOf(row),
+      availability: availabilityOf(row.availability),
+      availabilitySet: row.availabilitySetAt !== null,
+      preferencesSet: row.preferencesSetAt !== null,
+      alertLeadMin: row.alertLeadMin,
+    };
+  });
+}
+
+export function positionsOf(rows: readonly SchedulePositionRow[]): SchedulePosition[] {
+  return rows
+    .map((p) => ({ slotNo: p.slotNo, role: p.role as PositionRole, userId: p.userId }))
+    .sort((a, b) => a.slotNo - b.slotNo || a.role.localeCompare(b.role));
+}
+
+/** What `checkPlan` needs from a schedule. */
+export function planInputOf(b: ScheduleBundle): PlanInput {
+  return {
+    settings: settingsOf(b.row),
+    members: detailMembersOf(b),
+    positions: positionsOf(b.positions),
+  };
 }
 
 function lastEditOf(b: ScheduleBundle): ScheduleLastEdit {
@@ -43,7 +85,7 @@ const actorIn = (b: ScheduleBundle, userId: number) =>
 
 export function toScheduleListItem(b: ScheduleBundle, userId: number): ScheduleListItem {
   const { row } = b;
-  const slotCount = slotsOf(row).length;
+  const check = checkPlan(planInputOf(b));
   return {
     id: row.id,
     name: row.name,
@@ -52,9 +94,9 @@ export function toScheduleListItem(b: ScheduleBundle, userId: number): ScheduleL
     startsAt: row.startsAt ? row.startsAt.toISOString() : null,
     durationMin: row.durationMin,
     stintMin: row.stintMin,
-    slotCount,
-    // A driver and a spotter position per slot; sub-project 2 subtracts the names set.
-    openPositions: 2 * slotCount,
+    slotCount: check.slots.length,
+    openPositions: check.openPositions,
+    warnings: check.warnings.length,
     missing: missingSettings(row),
     roster: membersOf(b),
     owner: { userId: row.ownerId, name: b.names.get(row.ownerId) ?? UNKNOWN },
@@ -69,26 +111,56 @@ export function toScheduleDetail(b: ScheduleBundle, userId: number): ScheduleDet
     ...settingsOf(b.row),
     id: b.row.id,
     status,
-    members: membersOf(b),
+    you: userId,
+    members: detailMembersOf(b),
+    positions: positionsOf(b.positions),
     invitePath: invitePathOf(b.row.inviteToken),
     can: canFlags(actorIn(b, userId), status),
     lastEdit: lastEditOf(b),
+    // Ids are bigints, which JSON cannot carry: they travel as strings. "0" is a schedule with no log yet.
+    lastGroupId: String(b.last?.id ?? 0n),
   };
 }
 
-// The id is a bigint, which JSON cannot carry: it travels as a string.
-export function toScheduleChange(
-  row: ScheduleChangeRow,
-  names: ReadonlyMap<number, string>,
-): ScheduleChange {
+export function toScheduleChange(row: ScheduleChangeRow): ScheduleChange {
   return {
-    id: String(row.id),
-    at: row.at.toISOString(),
-    by: row.userId === null ? null : (names.get(row.userId) ?? UNKNOWN),
     scope: row.scope as ScheduleChangeScope,
     kind: row.kind as ScheduleChangeKind,
     target: row.target,
     before: row.before ?? null,
     after: row.after ?? null,
+  };
+}
+
+const nameOf = (userId: number | null, names: ReadonlyMap<number, string>) =>
+  userId === null ? null : (names.get(userId) ?? UNKNOWN);
+
+/** What the history needs to know about who may undo a group, and what it replaced (filled in by undo's rules). */
+export interface GroupFacts {
+  undo: ScheduleUndoState;
+  overwrote: ScheduleChangeGroup['overwrote'];
+  overwrittenBy: ScheduleChangeGroup['overwrittenBy'];
+}
+
+/** One change group for the history, with its entries in the order they were written. */
+export function toScheduleChangeGroup(
+  group: ScheduleChangeGroupRow,
+  entries: readonly ScheduleChangeRow[],
+  undoer: ScheduleChangeGroupRow | null,
+  names: ReadonlyMap<number, string>,
+  facts: GroupFacts,
+): ScheduleChangeGroup {
+  return {
+    id: String(group.id),
+    at: group.at.toISOString(),
+    by: nameOf(group.userId, names),
+    byUserId: group.userId,
+    scope: group.scope as ScheduleChangeScope,
+    action: group.action as ScheduleChangeAction,
+    reverts: group.revertsId === null ? null : String(group.revertsId),
+    restoreTo: group.restoreToId === null ? null : String(group.restoreToId),
+    undoneBy: undoer ? { groupId: String(undoer.id), by: nameOf(undoer.userId, names) } : null,
+    entries: entries.map(toScheduleChange),
+    ...facts,
   };
 }

@@ -1,0 +1,36 @@
+import { socket as defaultSocket, type SocketClient } from './socket';
+
+// A schedule's live room (Docs/Specs/schedule-undo-live.md §2): the server says the schedule changed, and the page
+// fetches it again. The subscribe reply says the same, so a rejoin after a reconnect fetches only if something was
+// missed.
+
+export interface ScheduleSignals {
+  /**
+   * Listens for changes to one schedule: `lastGroupId` is its newest change group, or null once it is deleted.
+   * Returns the stop.
+   */
+  subscribe(id: number, listener: (lastGroupId: string | null) => void): () => void;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+
+export function createScheduleSignals(
+  socket: Pick<SocketClient, 'subscribe'> = defaultSocket,
+): ScheduleSignals {
+  return {
+    subscribe(id, listener) {
+      return socket.subscribe(
+        'schedule',
+        (details) => {
+          if (!isRecord(details) || details.id !== id) return;
+          const { lastGroupId } = details;
+          if (typeof lastGroupId === 'string' || lastGroupId === null) listener(lastGroupId);
+        },
+        undefined,
+        { id },
+      );
+    },
+  };
+}
+
+export const scheduleSignals = createScheduleSignals();

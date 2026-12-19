@@ -1,0 +1,99 @@
+[
+  {
+    "id": "dropCheckConstraint.schedule_changes.schedule_changes_scope_check",
+    "label": "Drop check constraint \"schedule_changes_scope_check\" on \"schedule_changes\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "schedule_changes_scope_check",
+        "table": "schedule_changes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"schedule_changes_scope_check\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "schedule_changes_scope_check",
+          "public",
+          "\"public\".\"schedule_changes\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"schedule_changes_scope_check\" on \"schedule_changes\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop check constraint \"schedule_changes_scope_check\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_changes\" DROP CONSTRAINT \"schedule_changes_scope_check\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"schedule_changes_scope_check\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "schedule_changes_scope_check",
+          "public",
+          "\"public\".\"schedule_changes\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"schedule_changes_scope_check\" on \"schedule_changes\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.schedule_changes.schedule_changes_scope_check",
+    "label": "Add check constraint \"schedule_changes_scope_check\" on \"schedule_changes\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "schedule_changes_scope_check",
+        "table": "schedule_changes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"schedule_changes_scope_check\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "schedule_changes_scope_check",
+          "public",
+          "\"public\".\"schedule_changes\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"schedule_changes_scope_check\" on \"schedule_changes\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"schedule_changes_scope_check\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_changes\" ADD CONSTRAINT \"schedule_changes_scope_check\" CHECK ((scope = ANY (ARRAY['setup'::text, 'plan'::text, 'member'::text])))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"schedule_changes_scope_check\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "schedule_changes_scope_check",
+          "public",
+          "\"public\".\"schedule_changes\"",
+          "c"
+        ]
+      }
+    ]
+  }
+]
