@@ -148,6 +148,14 @@ case "$phase" in
     echo "major=$major"
     echo "minor=$minor" ;;
 
+  updater-key)
+    # The updater refuses every update whose signature does not match this key, so a real release built while it is
+    # still the placeholder would ship a client that can never update.
+    if grep -q 'REPLACE' apps/tauri-client/src-tauri/tauri.conf.json; then
+      echo "plugins.updater.pubkey in tauri.conf.json is still the placeholder (npx tauri signer generate)" >&2
+      exit 1
+    fi
+    echo "ok: updater key set" ;;
   verify-tag-version)
     tag="${1:?usage: verify-tag-version <tag>}"
     node scripts/sync-version.mjs --check >/dev/null || { echo "the version files disagree (node scripts/sync-version.mjs)" >&2; exit 1; }
@@ -180,5 +188,5 @@ case "$phase" in
     IFS=. read -r major minor _ <<<"$v"
     echo "$v"; echo "${major}.${minor}"; echo "$major"; echo "latest" ;;
 
-  *) echo "usage: release.sh <preflight|pkg-info|build-guard|breaking-candidates|bump-version|changelog-range|publish|watch|detect-dry-run|verify-tag-version|deploy-kit|image-tags>" >&2; exit 1 ;;
+  *) echo "usage: release.sh <preflight|pkg-info|build-guard|updater-key|breaking-candidates|bump-version|changelog-range|publish|watch|detect-dry-run|verify-tag-version|deploy-kit|image-tags>" >&2; exit 1 ;;
 esac

@@ -44,6 +44,9 @@ jobs:
         run: bin/release.sh detect-dry-run "$TAG" >> "$GITHUB_OUTPUT"
       - name: The tag must name the repo's version
         run: bin/release.sh verify-tag-version "$TAG"
+      - name: The updater public key must be set (real releases)
+        if: steps.tag.outputs.is_dry_run != 'true'
+        run: bin/release.sh updater-key
       - name: Configure private npm registry auth
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}

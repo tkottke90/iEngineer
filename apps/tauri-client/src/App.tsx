@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { Live } from './pages/Live.js';
 import { Replay } from './pages/Replay.js';
 import { Setup } from './pages/Setup.js';
+import { UpdateBanner } from './pages/UpdateBanner.js';
 import { VersionMismatchBanner } from './pages/VersionMismatchBanner.js';
 
 type Page = 'live' | 'replay' | 'settings';
@@ -12,6 +13,7 @@ export function App() {
   return (
     <div class="app">
       <VersionMismatchBanner />
+      <UpdateBanner />
       <nav class="tabs">
         <button class={page === 'live' ? 'active' : ''} onClick={() => setPage('live')}>
           Live

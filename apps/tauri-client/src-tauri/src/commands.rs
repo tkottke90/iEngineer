@@ -77,6 +77,25 @@ pub async fn account_retry(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub async fn update_status(state: State<'_, AppState>) -> Result<crate::updates::UpdateStatus, String> {
+    Ok(state.updates.status())
+}
+
+/// Looks for a newer release now; the outcome arrives as `update://changed`.
+#[tauri::command]
+pub async fn update_check(app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn(crate::updates::check(app, true));
+    Ok(())
+}
+
+/// Installs the update the last check found and restarts into it. Only the user's button calls this.
+#[tauri::command]
+pub async fn update_install(app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn(crate::updates::install(app));
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn account_sign_out(app: tauri::AppHandle) -> Result<(), String> {
     crate::account::sign_out(app).await;
     Ok(())

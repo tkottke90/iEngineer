@@ -163,3 +163,9 @@ The skill creates the Release with the changelog as its notes (the updater shows
 - Zot image path and the secret names.
 - Phase order and commit boundaries. The natural order: version sync and gate, image and compose, pipeline and skill, updater and mismatch UI.
 - Test plan. The gate and the restart revoke need integration tests with Redis; the updater is checked against a real release from a `-test-` tag.
+
+## Build notes (deviations)
+
+- The release attaches one deploy kit tar (compose file + example config) instead of separate files.
+- `tauri.conf.json` holds a placeholder updater public key. `bin/release.sh updater-key` fails a real release while it is there; dry-run tags skip it.
+- Adding `tauri-plugin-updater` moved `tauri` from 2.11.3 to 2.12.7 in `Cargo.lock`. Untested on Windows.
