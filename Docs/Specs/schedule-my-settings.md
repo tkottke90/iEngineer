@@ -1,6 +1,6 @@
 # Design: one panel for a member's own settings, edited in a drawer
 
-**Status:** approved design, 2026-12-19. Not built yet.
+**Status:** implemented 2026-12-19 on `feat/schedule-my-settings`, merged into `feat/endurance-schedule`.
 **Scope:** `apps/frontend` only: the schedule page (`/schedule/:id`) and a new shared `Drawer` component. The server, the API and `/preferences/driving` are unchanged.
 **Amends:** `Docs/Specs/schedule-signup.md` §4 (Member panels).
 
@@ -95,3 +95,15 @@ Opened by Edit; titled "My availability & preferences".
 ## 6. Rollout
 
 One PR on `feat/schedule-my-settings` (from `feat/endurance-schedule`), merged back into it so it lands in #40. It adds a Deviations note to `Docs/Specs/schedule-signup.md` (§4 had two panels that saved as you go; they are now one summary panel and a drawer with Save), and updates the Schedules notes in `apps/frontend/AGENTS.md`, which describe availability as saving 500 ms after the last tap.
+
+## Results
+
+- `components/drawer.tsx` (`Drawer`), with its tests.
+- `routes/schedule/my-settings-panel.tsx` (`MySettingsPanel`) and `my-settings-drawer.tsx` (`MySettingsDrawer`), in place of the two panels; `Panel` gained an optional title-row `action`.
+- `availability-grid.tsx` is now `HourGrid`, controlled; `my-preferences.tsx` has `DrivingForm`, controlled, with `DrivingFields` (the Driving tab) built on it and unchanged in behaviour.
+- `schedule.utils.ts`: `hourRanges`, `preferredRanges`, `withinRace` and `browserZone`.
+- Tests: the drawer, the range helpers, the panel and drawer form (`my-settings.test.tsx`, replacing `member-panels.test.tsx`), and the page's right column.
+
+## Deviations
+
+- **Steppers in the drawer commit at once** (`Stepper` gained `delayMs`, 0 here). Their usual 500 ms wait could otherwise leave the last tap out of a quick Save.

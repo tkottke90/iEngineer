@@ -375,3 +375,4 @@ Four PRs, stacked on `feat/schedule-core-4-setup` (#28), each passing the gates:
 - **Availability warnings link to nothing.** Availability is a member's own setting, not a rule, so only rule warnings link to the rules panel.
 - **The fair share** is computed as one integer division, `ceil(durationMin × 60,000 ÷ (lapTimeMs × driverCount × 4))`, so floating point cannot push an exact share up.
 - **The history** describes the new kinds ("set the driver on slot 7", "changed their availability").
+- **One settings panel and a drawer** (`Docs/Specs/schedule-my-settings.md`). "My availability" and "My preferences" (§4) are now one "My availability & preferences" panel that summarises the member's choices, with Edit opening a drawer that saves availability, preferences and the alert lead time together. They no longer save as you go, and "Save as shown" is gone: Save marks both set.

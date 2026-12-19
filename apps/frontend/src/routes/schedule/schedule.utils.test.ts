@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   canEverUndo,
   changeText,
+  hourRanges,
+  preferredRanges,
   overwriteText,
   groupText,
   targetText,
@@ -281,5 +283,29 @@ describe('undo text', () => {
     expect(overwriteText({ by: null, entries: [entry('position'), entry('position')] })).toBe(
       "Someone replaced your change: slot 7's driver and 1 more",
     );
+  });
+});
+
+describe('settings summary ranges', () => {
+  const H = (day: number, hour: number) =>
+    `2027-01-${String(day).padStart(2, '0')}T${String(hour).padStart(2, '0')}:00:00.000Z`;
+
+  it('merges consecutive hours and splits at gaps, in a given zone', () => {
+    // Chicago is UTC-6 in January: 19:00 UTC is 13:00 there.
+    expect(hourRanges([H(23, 20), H(23, 19), H(23, 23)], 'America/Chicago')).toBe(
+      'Sat 13:00–15:00, Sat 17:00–18:00',
+    );
+  });
+
+  it('names the next day when a range runs past midnight', () => {
+    expect(hourRanges([H(24, 4), H(24, 5)], 'America/Chicago')).toBe('Sat 22:00–Sun 00:00');
+    expect(hourRanges([], 'America/Chicago')).toBe('');
+  });
+
+  it('merges preferred hours, joining across midnight', () => {
+    expect(preferredRanges([9, 7, 8])).toBe('07:00–10:00');
+    expect(preferredRanges([22, 23, 0, 1, 12])).toBe('12:00–13:00, 22:00–02:00');
+    expect(preferredRanges(Array.from({ length: 24 }, (_, h) => h))).toBe('All day');
+    expect(preferredRanges([])).toBe('');
   });
 });

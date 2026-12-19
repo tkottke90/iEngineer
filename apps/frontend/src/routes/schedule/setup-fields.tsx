@@ -51,6 +51,8 @@ interface StepperProps {
   error?: string;
   note?: ComponentChildren;
   onCommit: (value: number | null) => void;
+  /** How long taps wait before committing; 0 in a form with its own Save, so Save never misses the last tap. */
+  delayMs?: number;
 }
 
 const shown = (stored: number, scale: number) => String(Math.round((stored / scale) * 100) / 100);
@@ -69,9 +71,10 @@ export function Stepper({
   error,
   note,
   onCommit,
+  delayMs = 500,
 }: StepperProps) {
   const draft = useSignal(value);
-  const { schedule, flush } = useDebouncedSave(onCommit);
+  const { schedule, flush } = useDebouncedSave(onCommit, delayMs);
   const lo = Math.round(min * scale);
   const hi = Math.round(max * scale);
   const set = (next: number | null) => {

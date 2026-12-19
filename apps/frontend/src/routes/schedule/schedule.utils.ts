@@ -1,6 +1,7 @@
 import {
   SCHEDULE_STATUSES,
   type HandSetStatus,
+  type Availability,
   type PlanRule,
   type PlanWarning,
   type ProgressState,
@@ -434,4 +435,56 @@ export function overwriteText(group: Pick<ScheduleChangeGroup, 'by' | 'entries'>
   const [first, ...rest] = group.entries;
   const what = first ? targetText(first) : 'the schedule';
   return `${group.by ?? 'Someone'} replaced your change: ${what}${more(rest.length)}`;
+}
+
+/** The browser's IANA time zone, which preferred hours are saved in. */
+export const browserZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** An availability map limited to the hours of the current race window, since the server refuses the rest. */
+export const withinRace = (availability: Availability, hours: readonly string[]): Availability =>
+  Object.fromEntries(hours.flatMap((h) => (availability[h] ? [[h, availability[h]]] : [])));
+
+const HOUR_MS = 3_600_000;
+
+/**
+ * UTC hour keys as local-time ranges for the settings summary (Docs/Specs/schedule-my-settings.md §2): consecutive hours
+ * merge, and a range ends where its last hour ends. `Sat 02:00–05:00, Sat 23:00–Sun 01:00`.
+ */
+export function hourRanges(keys: readonly string[], timeZone?: string): string {
+  const times = [...new Set(keys.map((k) => Date.parse(k)))].sort((a, b) => a - b);
+  const runs: [number, number][] = [];
+  for (const t of times) {
+    const last = runs[runs.length - 1];
+    if (last && t === last[1] + HOUR_MS) last[1] = t;
+    else runs.push([t, t]);
+  }
+  return runs
+    .map(([from, to]) => {
+      const start = hourLabel(new Date(from).toISOString(), timeZone);
+      const end = hourLabel(new Date(to + HOUR_MS).toISOString(), timeZone);
+      const [startDay] = start.split(' ');
+      const [endDay, endTime] = end.split(' ');
+      return `${start}–${startDay === endDay ? endTime : end}`;
+    })
+    .join(', ');
+}
+
+const hourText = (h: number) => `${String(h).padStart(2, '0')}:00`;
+
+/** Preferred local hours as ranges, joined across midnight: `07:00–12:00, 22:00–02:00`; all 24 are `All day`. */
+export function preferredRanges(hours: readonly number[]): string {
+  const sorted = [...new Set(hours)].sort((a, b) => a - b);
+  if (sorted.length === 24) return 'All day';
+  const runs: [number, number][] = [];
+  for (const h of sorted) {
+    const last = runs[runs.length - 1];
+    if (last && h === last[1] + 1) last[1] = h;
+    else runs.push([h, h]);
+  }
+  // A run ending at 23 continues into one starting at 0.
+  if (runs.length > 1 && runs[0][0] === 0 && runs[runs.length - 1][1] === 23) {
+    const first = runs.shift()!;
+    runs[runs.length - 1][1] = first[1];
+  }
+  return runs.map(([from, to]) => `${hourText(from)}–${hourText((to + 1) % 24)}`).join(', ');
 }
