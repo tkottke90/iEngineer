@@ -1,6 +1,6 @@
 # Design: schedule pages' sub-header
 
-**Status:** approved design, 2026-12-19. Not built yet.
+**Status:** implemented 2026-12-19 on `feat/schedule-sub-header`, merged into `feat/endurance-schedule`.
 **Scope:** `apps/frontend` only: `/schedule` and `/schedule/:id`.
 **Amends:** `Docs/Specs/schedule-core.md` §3 (The list, Setup). The other specs are unchanged.
 
@@ -92,3 +92,11 @@ One PR on a branch from `feat/endurance-schedule`, merged back into it so it lan
 
 - adds a deviation note to `Docs/Specs/schedule-core.md` (its §3 put the name input and status buttons in a header, and Copy and Delete in a panel), linking this spec;
 - adds a line to the Schedules section of `apps/frontend/AGENTS.md`: the schedule pages' title, breadcrumb and page actions live in `ScheduleLayout`'s sub-header.
+
+## Results
+
+- `routes/schedule/schedule-layout.tsx` (`ScheduleLayout`) and `schedule-actions.tsx` (Copy and Delete, moved from the removed Schedule panel).
+- `setup-page.tsx`: the sub-header carries the breadcrumb, the status tag, the status buttons, Copy and Delete; the in-page header and "← Schedules" link are gone. A refused Copy reports through the page's action error line.
+- `setup-panels.tsx`: the Setup panel's first field is the name.
+- `list-page.tsx`: the count, the filters (one row that scrolls sideways) and "+ New schedule" are in the sub-header.
+- Tests: `schedule-layout.test.tsx`, and sub-header cases in the setup and list page tests, whose `AppLayout` stand-in now renders the sub-header.

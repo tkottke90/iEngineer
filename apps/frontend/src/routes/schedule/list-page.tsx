@@ -3,7 +3,6 @@ import { useComputed } from '@preact/signals';
 import { useEffect, useMemo } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { KEY } from '@/components/camera/camera-controls';
-import { AppLayout } from '@/components/layout/app-layout';
 import { ScheduleList } from '@/models/schedule-list.model';
 import { ListError } from '@/routes/stream-control/bundle-list';
 import { updatedLabel } from '@/routes/stream-control/overlays.utils';
@@ -25,6 +24,7 @@ import {
   subtitle,
   type StatusFilter,
 } from './schedule.utils';
+import { ScheduleLayout } from './schedule-layout';
 
 // The member's schedules (Docs/Specs/schedule-core.md §3; P12–P16; mockup schedules.html).
 
@@ -48,18 +48,22 @@ export function ScheduleListPage({ list: given }: { list?: ScheduleList }) {
   const summary = useComputed(() => countText(list.items.value));
 
   return (
-    <AppLayout>
-      <div class="mx-auto flex w-full max-w-7xl flex-col gap-4">
-        <section class="ht-plate flex flex-wrap items-center gap-3 p-4">
-          <h1 class="m-0 text-xl font-bold">Schedules</h1>
+    <ScheduleLayout
+      crumbs={[{ label: 'Schedules' }]}
+      actions={
+        <>
           <span class="text-sm text-text-muted">{summary}</span>
-          <span class="flex-1" />
-          <div role="group" aria-label="Status" class="flex flex-wrap gap-2">
+          {/* One row that scrolls sideways on a phone, so the sub-header stays short (M6). */}
+          <div
+            role="group"
+            aria-label="Status"
+            class="flex max-w-full flex-nowrap gap-2 overflow-x-auto"
+          >
             {STATUS_FILTERS.map((f) => (
               <button
                 key={f}
                 type="button"
-                class={KEY}
+                class={`${KEY} shrink-0`}
                 aria-pressed={f === filter}
                 onClick={() => setFilter(f)}
               >
@@ -70,14 +74,17 @@ export function ScheduleListPage({ list: given }: { list?: ScheduleList }) {
           <button type="button" class={KEY} onClick={() => void list.create()}>
             + New schedule
           </button>
-        </section>
+        </>
+      }
+    >
+      <div class="mx-auto flex w-full max-w-7xl flex-col gap-4">
         <Notice list={list} />
         {list.status.value === 'error' && (
           <ListError error={list.error.value} onRetry={() => void list.load()} />
         )}
         <Rows list={list} filter={filter} />
       </div>
-    </AppLayout>
+    </ScheduleLayout>
   );
 }
 

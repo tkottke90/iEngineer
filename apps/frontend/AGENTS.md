@@ -57,6 +57,7 @@ The hub has Preact 10 at the repo root. Signals hook Preact's internals, so they
 
 Endurance race schedules (`Docs/Specs/schedule-core.md`): `/schedule` (`routes/schedule/list-page.tsx`, `models/schedule-list.model.ts`), `/schedule/join/:token` (`join-page.tsx`), `/schedule/:id` (`setup-page.tsx`, `models/schedule-setup.model.ts`). The API is `services/schedules.service.ts`; pure helpers are in `routes/schedule/schedule.utils.ts`.
 
+- **The sub-header.** Both schedule pages render `ScheduleLayout` (`routes/schedule/schedule-layout.tsx`), which puts the breadcrumb, the status tag and the page's actions (status buttons, Copy, Delete, the list's filters and "+ New schedule") in `AppLayout`'s sub-header. Panels hold the page's content, never its title or page actions.
 - **Joining while signed out.** The join page saves the token in `sessionStorage` (`join-resume.ts`) before any API call, because a 401 sends the browser to sign in and sign-in returns to the app's root. `JoinResume` in `app.tsx` resumes it. The token is cleared on success or a real error, never on a 401.
 - **Setup fields save themselves**, each with its own PATCH. Text saves on change; stepper taps save 500 ms after the last one (`use-debounced-save.ts`, which flushes on unmount).
 - **Field keys.** Key each field on its saved value and its own failed-save count (`ScheduleSetup.failures`). A refused save resets only that field to the saved value, and another field's save never wipes a draft.
