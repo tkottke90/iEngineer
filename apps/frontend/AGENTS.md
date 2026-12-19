@@ -53,6 +53,16 @@ The hub has Preact 10 at the repo root. Signals hook Preact's internals, so they
   - Queries carry `relativeTo: scope.carIdx`, so the relative picks follow the car picker; a saved metric runs with `cars: ['player']`. The chart names `player` "Followed car" (`pickLabels`).
   - One drawer at a time with the Camera drawer, Spotter view only; both close on leaving it. `LivePill` is shared from `routes/data-explorer/live-pill.tsx`.
 
+## Schedules
+
+Endurance race schedules (`Docs/Specs/schedule-core.md`): `/schedule` (`routes/schedule/list-page.tsx`, `models/schedule-list.model.ts`), `/schedule/join/:token` (`join-page.tsx`), `/schedule/:id` (`setup-page.tsx`, `models/schedule-setup.model.ts`). The API is `services/schedules.service.ts`; pure helpers are in `routes/schedule/schedule.utils.ts`.
+
+- **Joining while signed out.** The join page saves the token in `sessionStorage` (`join-resume.ts`) before any API call, because a 401 sends the browser to sign in and sign-in returns to the app's root. `JoinResume` in `app.tsx` resumes it. The token is cleared on success or a real error, never on a 401.
+- **Setup fields save themselves**, each with its own PATCH. Text saves on change; stepper taps save 500 ms after the last one (`use-debounced-save.ts`, which flushes on unmount).
+- **Field keys.** Key each field on its saved value and its own failed-save count (`ScheduleSetup.failures`). A refused save resets only that field to the saved value, and another field's save never wipes a draft.
+- **Validation limits** come from `SCHEDULE_LIMITS` in `@iracing-engineer/types`, the same numbers the server validates against.
+- **Permissions.** What a viewer may do comes from the server's `can` flags. The page hides what will not work and never decides permission itself.
+
 ## Preferences
 
 `/preferences` (`src/routes/preferences/`, `Docs/Specs/preferences.md`): General and Streaming tabs under `PreferencesLayout`, reached from the user menu only.
