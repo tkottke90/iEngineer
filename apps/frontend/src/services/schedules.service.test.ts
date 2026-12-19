@@ -8,9 +8,11 @@ import {
   listScheduleChanges,
   listSchedules,
   removeScheduleMember,
+  restoreSchedulePositions,
   setSchedulePosition,
   setScheduleStatus,
   updateMyScheduleSettings,
+  undoScheduleChange,
   updateSchedule,
   type Requester,
 } from './schedules.service';
@@ -55,11 +57,23 @@ describe('schedules service', () => {
 
   it('pages the change log from a cursor', async () => {
     const send = sender();
-    await listScheduleChanges(4, null, send);
-    await listScheduleChanges(4, '123', send);
+    await listScheduleChanges(4, {}, send);
+    await listScheduleChanges(4, { before: '123' }, send);
+    await listScheduleChanges(4, { after: '9' }, send);
     expect(send.mock.calls).toEqual([
       ['GET', '/api/v1/schedules/4/changes'],
       ['GET', '/api/v1/schedules/4/changes?before=123'],
+      ['GET', '/api/v1/schedules/4/changes?after=9'],
+    ]);
+  });
+
+  it('undoes a change and restores the positions by group id', async () => {
+    const send = sender();
+    await undoScheduleChange(4, '17', send);
+    await restoreSchedulePositions(4, '12', send);
+    expect(send.mock.calls).toEqual([
+      ['POST', '/api/v1/schedules/4/undo', { groupId: '17' }],
+      ['POST', '/api/v1/schedules/4/restore', { to: '12' }],
     ]);
   });
 

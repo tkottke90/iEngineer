@@ -169,6 +169,8 @@ export interface ScheduleDetail extends ScheduleSettings {
   you: number;
   members: ScheduleDetailMember[];
   positions: SchedulePosition[];
+  /** The newest change group's id: how up to date this answer is. */
+  lastGroupId: string;
   /** The join link's path, e.g. `/schedule/join/<token>`. */
   invitePath: string;
   can: ScheduleCan;
@@ -189,11 +191,8 @@ export type ScheduleChangeKind =
   | 'preferences'
   | 'alert_lead';
 
+/** One changed target within a change group: the value it replaced and the value it set. */
 export interface ScheduleChange {
-  /** A bigint on the server, so a string here. */
-  id: string;
-  at: string;
-  by: string | null;
   scope: ScheduleChangeScope;
   kind: ScheduleChangeKind;
   target: string | null;
@@ -201,8 +200,39 @@ export interface ScheduleChange {
   after: unknown;
 }
 
+/** What a change group did: an ordinary write, an undo of another group, or a restore of the positions. */
+export type ScheduleChangeAction = 'edit' | 'undo' | 'restore';
+
+/** Whether the caller may undo a group now, and if not, why (Docs/Specs/schedule-undo-live.md §2). */
+export type ScheduleUndoState = { ok: true } | { ok: false; reason: string };
+
+/**
+ * One write to a schedule and every change it made: the unit of undo (Docs/Specs/schedule-undo-live.md §1). Ids are
+ * bigints on the server, so strings here.
+ */
+export interface ScheduleChangeGroup {
+  id: string;
+  at: string;
+  /** The shown name; null once that account is deleted. */
+  by: string | null;
+  byUserId: number | null;
+  scope: ScheduleChangeScope;
+  action: ScheduleChangeAction;
+  /** An undo: the group it reverts. */
+  reverts: string | null;
+  /** A restore: the group whose moment the positions went back to. */
+  restoreTo: string | null;
+  undoneBy: { groupId: string; by: string | null } | null;
+  entries: ScheduleChange[];
+  undo: ScheduleUndoState;
+  /** Groups by other people whose values this one replaced (S5). */
+  overwrote: { groupId: string; userId: number | null }[];
+  /** Groups by other people that replaced this one's values (S5). */
+  overwrittenBy: { groupId: string; by: string | null }[];
+}
+
 export interface ScheduleChangePage {
-  changes: ScheduleChange[];
+  groups: ScheduleChangeGroup[];
   /** Pass as `before` for the next page; null on the last one. */
   next: string | null;
 }

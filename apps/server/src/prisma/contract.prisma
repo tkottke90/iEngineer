@@ -478,6 +478,7 @@ model Users {
   scheduleMembers     ScheduleMembers[]
   scheduleChanges     ScheduleChanges[]
   schedulePositions   SchedulePositions[]
+  scheduleChangeGroups ScheduleChangeGroups[]
 
   createdAt   DateTime(precision: 6) @default(now()) @map("created_at")
   updatedAt   DateTime(precision: 6) @default(now()) @map("updated_at") @onUpdate(now())
@@ -509,6 +510,7 @@ model Schedules {
   members          ScheduleMembers[]
   changes          ScheduleChanges[]
   positions        SchedulePositions[]
+  changeGroups     ScheduleChangeGroups[]
 
   @@check(expression: sql`(status = ANY (ARRAY['draft'::text, 'signup_open'::text, 'final'::text, 'live'::text, 'completed'::text]))`, map: "schedules_status_check")
   @@map("schedules")
@@ -537,7 +539,8 @@ model ScheduleMembers {
   @@map("schedule_members")
 }
 
-// The change log: one entry per change, with the value it replaced, so any one change can be undone (S1, S3).
+// The change log: one entry per changed target, with the value it replaced, in the group of the write that made it
+// (S1, S3).
 model ScheduleChanges {
   id         BigInt                 @id(map: "schedule_changes_pkey") @default(autoincrement())
   scheduleId Int                    @map("schedule_id")
@@ -549,14 +552,14 @@ model ScheduleChanges {
   target     String?
   before     Json(storage: jsonb)?
   after      Json(storage: jsonb)?
-  // The entry that reversed this one (sub-project 2).
-  undoneBy   BigInt?                @map("undone_by")
+  // The write it was part of (Docs/Specs/schedule-undo-live.md §1).
+  groupId    BigInt                 @map("group_id")
+  group      ScheduleChangeGroups   @relation(fields: [groupId], references: [id], onDelete: Cascade, map: "schedule_changes_group_id_fkey", index: "schedule_changes_group_id_idx")
   schedule   Schedules              @relation(fields: [scheduleId], references: [id], onDelete: Cascade, map: "schedule_changes_schedule_id_fkey", index: "schedule_changes_schedule_id_idx")
   user       Users?                 @relation(fields: [userId], references: [id], onDelete: SetNull, map: "schedule_changes_user_id_fkey")
-  undoer     ScheduleChanges?       @relation("ScheduleChangeUndo", fields: [undoneBy], references: [id], onDelete: SetNull, map: "schedule_changes_undone_by_fkey")
-  undid      ScheduleChanges[]      @relation("ScheduleChangeUndo")
 
   @@index([scheduleId, id], map: "schedule_changes_schedule_id_idx")
+  @@index([groupId], map: "schedule_changes_group_id_idx")
   @@check(expression: sql`(scope = ANY (ARRAY['setup'::text, 'plan'::text, 'member'::text]))`, map: "schedule_changes_scope_check")
   @@map("schedule_changes")
 }
@@ -575,4 +578,33 @@ model SchedulePositions {
   @@index([userId], map: "schedule_positions_user_id_idx")
   @@check(expression: sql`(role = ANY (ARRAY['driver'::text, 'spotter'::text]))`, map: "schedule_positions_role_check")
   @@map("schedule_positions")
+}
+
+// One write to a schedule and the change log entries it made (Docs/Specs/schedule-undo-live.md §1): the unit of undo.
+model ScheduleChangeGroups {
+  id         BigInt                 @id(map: "schedule_change_groups_pkey") @default(autoincrement())
+  scheduleId Int                    @map("schedule_id")
+  // Null once the account is deleted: the log outlives it.
+  userId     Int?                   @map("user_id")
+  at         DateTime(precision: 6) @default(now())
+  // The widest scope of its entries, which decides who may undo it.
+  scope      String
+  action     String                 @default("edit")
+  revertsId  BigInt?                @map("reverts")
+  restoreToId BigInt?               @map("restore_to")
+  undoneById BigInt?                @map("undone_by")
+  schedule   Schedules              @relation(fields: [scheduleId], references: [id], onDelete: Cascade, map: "schedule_change_groups_schedule_id_fkey", index: "schedule_change_groups_schedule_id_idx")
+  user       Users?                 @relation(fields: [userId], references: [id], onDelete: SetNull, map: "schedule_change_groups_user_id_fkey")
+  reverts    ScheduleChangeGroups?  @relation("ScheduleChangeGroupReverts", fields: [revertsId], references: [id], onDelete: SetNull, map: "schedule_change_groups_reverts_fkey")
+  revertedIn ScheduleChangeGroups[] @relation("ScheduleChangeGroupReverts")
+  restoreTo  ScheduleChangeGroups?  @relation("ScheduleChangeGroupRestore", fields: [restoreToId], references: [id], onDelete: SetNull, map: "schedule_change_groups_restore_to_fkey")
+  restoredIn ScheduleChangeGroups[] @relation("ScheduleChangeGroupRestore")
+  undoneBy   ScheduleChangeGroups?  @relation("ScheduleChangeGroupUndone", fields: [undoneById], references: [id], onDelete: SetNull, map: "schedule_change_groups_undone_by_fkey")
+  undid      ScheduleChangeGroups[] @relation("ScheduleChangeGroupUndone")
+  entries    ScheduleChanges[]
+
+  @@index([scheduleId, id], map: "schedule_change_groups_schedule_id_idx")
+  @@check(expression: sql`(scope = ANY (ARRAY['setup'::text, 'plan'::text, 'member'::text]))`, map: "schedule_change_groups_scope_check")
+  @@check(expression: sql`(action = ANY (ARRAY['edit'::text, 'undo'::text, 'restore'::text]))`, map: "schedule_change_groups_action_check")
+  @@map("schedule_change_groups")
 }

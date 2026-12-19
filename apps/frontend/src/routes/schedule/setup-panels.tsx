@@ -14,18 +14,11 @@ import { useLocation } from 'preact-iso';
 import { KEY } from '@/components/camera/camera-controls';
 import { ConfirmDialog, DANGER_KEY } from '@/components/dialog';
 import type { ScheduleSetup } from '@/models/schedule-setup.model';
-import { updatedLabel } from '@/routes/stream-control/overlays.utils';
 import { copyText } from '@/utilities/clipboard';
-import {
-  changeText,
-  clearsText,
-  ruleAnchor,
-  schedulePath,
-  thresholdPercent,
-} from './schedule.utils';
+import { clearsText, ruleAnchor, schedulePath, thresholdPercent } from './schedule.utils';
 import { LapTimeField, StartField, Stepper, Switch, TextField } from './setup-fields';
 
-// The schedule page's panels for its setup, roster, sharing, rules, history and owner actions
+// The schedule page's panels for its setup, roster, sharing, rules and owner actions
 // (Docs/Specs/schedule-core.md §3, Setup; schedule-signup.md §4 for each rule's breaking slots).
 
 const PANEL = 'ht-plate flex flex-col gap-3 p-4';
@@ -358,27 +351,6 @@ export function RulesPanel({ setup, d }: { setup: ScheduleSetup; d: ScheduleDeta
         <p class="m-0 text-xs text-text-muted">Always on. A slot’s spotter is never its driver.</p>
         <Breaks d={d} warnings={breaking('spotterIsDriver')} />
       </div>
-    </Panel>
-  );
-}
-
-export function HistoryPanel({ setup }: { setup: ScheduleSetup }) {
-  const now = Date.now();
-  return (
-    <Panel title="History">
-      <ul aria-label="History" class="m-0 flex list-none flex-col gap-1.5 p-0">
-        {setup.changes.value.map((c) => (
-          <li key={c.id} class="text-sm">
-            <strong>{c.by ?? 'Someone'}</strong> {changeText(c)}{' '}
-            <span class="text-xs text-text-muted">· {updatedLabel(Date.parse(c.at), now)}</span>
-          </li>
-        ))}
-      </ul>
-      {setup.hasMoreChanges.value && (
-        <button type="button" class={KEY} onClick={() => void setup.loadMoreChanges()}>
-          Show more
-        </button>
-      )}
     </Panel>
   );
 }

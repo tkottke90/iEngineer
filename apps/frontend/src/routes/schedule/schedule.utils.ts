@@ -7,6 +7,7 @@ import {
   type Unmet,
   type RequiredSetting,
   type ScheduleChange,
+  type ScheduleChangeGroup,
   type ScheduleListItem,
   type ScheduleSettingKey,
   type ScheduleSettings,
@@ -280,6 +281,54 @@ export function changeText(change: Pick<ScheduleChange, 'kind' | 'target' | 'aft
   }
 }
 
+/** What one log entry changed, as a noun: `slot 7's driver`, `the stint length`. */
+export function targetText(change: Pick<ScheduleChange, 'kind' | 'target'>): string {
+  switch (change.kind) {
+    case 'position': {
+      const [, slot, role] = (change.target ?? '').split(':');
+      return `slot ${slot}'s ${role}`;
+    }
+    case 'setting':
+      return SETTING_NAMES[change.target as ScheduleSettingKey] ?? change.target ?? 'a setting';
+    case 'status':
+      return 'the status';
+    case 'availability':
+      return 'their availability';
+    case 'preferences':
+      return 'their preferences';
+    case 'alert_lead':
+      return 'their alert lead time';
+    default:
+      return 'the schedule';
+  }
+}
+
+const isClear = (c: ScheduleChange) => c.kind === 'position' && c.after === null;
+const more = (n: number) => (n > 0 ? ` and ${n} more` : '');
+
+/**
+ * What one change group did, for the history (Docs/Specs/schedule-undo-live.md §3): `set the duration to 4 h,
+ * clearing 3 names`, `undid a change to slot 7's driver`, `put the signup back to 14:02 (5 positions)`. `timeOf`
+ * gives a restore point's time when the history holds that group.
+ */
+export function groupText(
+  group: Pick<ScheduleChangeGroup, 'action' | 'entries' | 'restoreTo'>,
+  timeOf: (groupId: string) => string | undefined = () => undefined,
+): string {
+  const [first, ...rest] = group.entries;
+  if (!first) return 'changed nothing';
+  if (group.action === 'undo') return `undid a change to ${targetText(first)}${more(rest.length)}`;
+  if (group.action === 'restore') {
+    const when = group.restoreTo === null ? undefined : timeOf(group.restoreTo);
+    const n = group.entries.length;
+    return `put the signup back to ${when ?? 'an earlier point'} (${n} ${n === 1 ? 'position' : 'positions'})`;
+  }
+  const clears = first.kind === 'setting' ? rest.filter(isClear).length : 0;
+  const others = rest.length - clears;
+  const clearing = clears > 0 ? `, clearing ${clears} ${clears === 1 ? 'name' : 'names'}` : '';
+  return `${changeText(first)}${clearing}${more(others)}`;
+}
+
 /** Slot numbers as text, runs joined: `slot 7`, `slots 25–27`, `slots 3, 5 and 9–10`. */
 export function slotRangeText(slots: readonly number[]): string {
   const sorted = [...new Set(slots)].sort((a, b) => a - b);
@@ -367,4 +416,22 @@ export function clearsText(positions: readonly { slotNo: number }[]): string {
   const n = positions.length;
   const where = slotRangeText(positions.map((p) => p.slotNo));
   return `This clears ${n} ${n === 1 ? 'name' : 'names'} on ${where}.`;
+}
+
+const NEVER_UNDONE: readonly ScheduleChange['kind'][] = [
+  'created',
+  'copied',
+  'member_joined',
+  'member_removed',
+];
+
+/** Whether a group could ever be undone (joins, removals, creating and copying cannot), so it shows an Undo. */
+export const canEverUndo = (group: Pick<ScheduleChangeGroup, 'entries'>): boolean =>
+  group.entries.length > 0 && group.entries.every((e) => !NEVER_UNDONE.includes(e.kind));
+
+/** The S5 notice's sentence: `Ben replaced your change: slot 7's driver`. */
+export function overwriteText(group: Pick<ScheduleChangeGroup, 'by' | 'entries'>): string {
+  const [first, ...rest] = group.entries;
+  const what = first ? targetText(first) : 'the schedule';
+  return `${group.by ?? 'Someone'} replaced your change: ${what}${more(rest.length)}`;
 }

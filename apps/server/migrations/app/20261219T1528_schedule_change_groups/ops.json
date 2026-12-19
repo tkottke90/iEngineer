@@ -1,0 +1,711 @@
+[
+  {
+    "id": "table.schedule_change_groups",
+    "label": "Create table \"schedule_change_groups\"",
+    "summary": "Creates table \"schedule_change_groups\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "schedule_change_groups"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"schedule_change_groups\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_change_groups\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"schedule_change_groups\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"schedule_change_groups\"",
+        "sql": "CREATE TABLE \"public\".\"schedule_change_groups\" (\n  \"action\" text DEFAULT 'edit' NOT NULL,\n  \"at\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  \"id\" BIGSERIAL NOT NULL,\n  \"restore_to\" int8,\n  \"reverts\" int8,\n  \"schedule_id\" int4 NOT NULL,\n  \"scope\" text NOT NULL,\n  \"undone_by\" int8,\n  \"user_id\" int4,\n  CONSTRAINT \"schedule_change_groups_pkey\" PRIMARY KEY (\"id\"),\n  CONSTRAINT \"schedule_change_groups_action_check\" CHECK ((action = ANY (ARRAY['edit'::text, 'undo'::text, 'restore'::text]))),\n  CONSTRAINT \"schedule_change_groups_scope_check\" CHECK ((scope = ANY (ARRAY['setup'::text, 'plan'::text, 'member'::text])))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"schedule_change_groups\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_change_groups\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"schedule_change_groups\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.schedule_changes.group_id",
+    "label": "Add column \"group_id\" to \"schedule_changes\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "group_id",
+        "table": "schedule_changes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"group_id\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_changes",
+          "group_id"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"group_id\" on \"schedule_changes\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"group_id\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_changes\" ADD COLUMN \"group_id\" int8"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"group_id\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_changes",
+          "group_id"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"group_id\" on \"schedule_changes\""
+        }
+      },
+      {
+        "description": "verify column \"group_id\" has type \"bigint\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_changes",
+          "group_id",
+          "bigint"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.schedule_change_groups.schedule_change_groups_restore_to_idx_46f3a44c",
+    "label": "Create index \"schedule_change_groups_restore_to_idx_46f3a44c\" on \"schedule_change_groups\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "schedule_change_groups_restore_to_idx_46f3a44c",
+        "table": "schedule_change_groups"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"schedule_change_groups_restore_to_idx_46f3a44c\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_change_groups_restore_to_idx_46f3a44c\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"schedule_change_groups_restore_to_idx_46f3a44c\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"schedule_change_groups_restore_to_idx_46f3a44c\"",
+        "sql": "CREATE INDEX \"schedule_change_groups_restore_to_idx_46f3a44c\" ON \"public\".\"schedule_change_groups\" (\"restore_to\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"schedule_change_groups_restore_to_idx_46f3a44c\" exists on \"schedule_change_groups\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_change_groups_restore_to_idx_46f3a44c\"",
+          "i",
+          "I",
+          "\"public\".\"schedule_change_groups\"",
+          "btree",
+          "[\"restore_to\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.schedule_change_groups.schedule_change_groups_reverts_idx_ab720a04",
+    "label": "Create index \"schedule_change_groups_reverts_idx_ab720a04\" on \"schedule_change_groups\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "schedule_change_groups_reverts_idx_ab720a04",
+        "table": "schedule_change_groups"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"schedule_change_groups_reverts_idx_ab720a04\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_change_groups_reverts_idx_ab720a04\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"schedule_change_groups_reverts_idx_ab720a04\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"schedule_change_groups_reverts_idx_ab720a04\"",
+        "sql": "CREATE INDEX \"schedule_change_groups_reverts_idx_ab720a04\" ON \"public\".\"schedule_change_groups\" (\"reverts\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"schedule_change_groups_reverts_idx_ab720a04\" exists on \"schedule_change_groups\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_change_groups_reverts_idx_ab720a04\"",
+          "i",
+          "I",
+          "\"public\".\"schedule_change_groups\"",
+          "btree",
+          "[\"reverts\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.schedule_change_groups.schedule_change_groups_schedule_id_idx",
+    "label": "Create index \"schedule_change_groups_schedule_id_idx\" on \"schedule_change_groups\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "schedule_change_groups_schedule_id_idx",
+        "table": "schedule_change_groups"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"schedule_change_groups_schedule_id_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_change_groups_schedule_id_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"schedule_change_groups_schedule_id_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"schedule_change_groups_schedule_id_idx\"",
+        "sql": "CREATE INDEX \"schedule_change_groups_schedule_id_idx\" ON \"public\".\"schedule_change_groups\" (\"schedule_id\", \"id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"schedule_change_groups_schedule_id_idx\" exists on \"schedule_change_groups\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_change_groups_schedule_id_idx\"",
+          "i",
+          "I",
+          "\"public\".\"schedule_change_groups\"",
+          "btree",
+          "[\"schedule_id\",\"id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.schedule_change_groups.schedule_change_groups_undone_by_idx_096adb63",
+    "label": "Create index \"schedule_change_groups_undone_by_idx_096adb63\" on \"schedule_change_groups\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "schedule_change_groups_undone_by_idx_096adb63",
+        "table": "schedule_change_groups"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"schedule_change_groups_undone_by_idx_096adb63\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_change_groups_undone_by_idx_096adb63\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"schedule_change_groups_undone_by_idx_096adb63\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"schedule_change_groups_undone_by_idx_096adb63\"",
+        "sql": "CREATE INDEX \"schedule_change_groups_undone_by_idx_096adb63\" ON \"public\".\"schedule_change_groups\" (\"undone_by\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"schedule_change_groups_undone_by_idx_096adb63\" exists on \"schedule_change_groups\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_change_groups_undone_by_idx_096adb63\"",
+          "i",
+          "I",
+          "\"public\".\"schedule_change_groups\"",
+          "btree",
+          "[\"undone_by\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.schedule_change_groups.schedule_change_groups_user_id_idx_6c952402",
+    "label": "Create index \"schedule_change_groups_user_id_idx_6c952402\" on \"schedule_change_groups\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "schedule_change_groups_user_id_idx_6c952402",
+        "table": "schedule_change_groups"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"schedule_change_groups_user_id_idx_6c952402\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_change_groups_user_id_idx_6c952402\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"schedule_change_groups_user_id_idx_6c952402\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"schedule_change_groups_user_id_idx_6c952402\"",
+        "sql": "CREATE INDEX \"schedule_change_groups_user_id_idx_6c952402\" ON \"public\".\"schedule_change_groups\" (\"user_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"schedule_change_groups_user_id_idx_6c952402\" exists on \"schedule_change_groups\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_change_groups_user_id_idx_6c952402\"",
+          "i",
+          "I",
+          "\"public\".\"schedule_change_groups\"",
+          "btree",
+          "[\"user_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.schedule_changes.schedule_changes_group_id_idx",
+    "label": "Create index \"schedule_changes_group_id_idx\" on \"schedule_changes\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "schedule_changes_group_id_idx",
+        "table": "schedule_changes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"schedule_changes_group_id_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_changes_group_id_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"schedule_changes_group_id_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"schedule_changes_group_id_idx\"",
+        "sql": "CREATE INDEX \"schedule_changes_group_id_idx\" ON \"public\".\"schedule_changes\" (\"group_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"schedule_changes_group_id_idx\" exists on \"schedule_changes\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_changes_group_id_idx\"",
+          "i",
+          "I",
+          "\"public\".\"schedule_changes\"",
+          "btree",
+          "[\"group_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.schedule_change_groups.schedule_change_groups_restore_to_fkey",
+    "label": "Add foreign key \"schedule_change_groups_restore_to_fkey\" on \"schedule_change_groups\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "schedule_change_groups_restore_to_fkey",
+        "table": "schedule_change_groups"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"schedule_change_groups_restore_to_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "schedule_change_groups_restore_to_fkey",
+          "public",
+          "\"public\".\"schedule_change_groups\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"schedule_change_groups_restore_to_fkey\" on \"schedule_change_groups\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"schedule_change_groups_restore_to_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_change_groups\"\nADD CONSTRAINT \"schedule_change_groups_restore_to_fkey\"\nFOREIGN KEY (\"restore_to\")\nREFERENCES \"public\".\"schedule_change_groups\" (\"id\")\nON DELETE SET NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"schedule_change_groups_restore_to_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "schedule_change_groups_restore_to_fkey",
+          "public",
+          "\"public\".\"schedule_change_groups\"",
+          "f",
+          "[\"restore_to\"]",
+          "\"public\".\"schedule_change_groups\"",
+          "[\"id\"]",
+          "n",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.schedule_change_groups.schedule_change_groups_reverts_fkey",
+    "label": "Add foreign key \"schedule_change_groups_reverts_fkey\" on \"schedule_change_groups\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "schedule_change_groups_reverts_fkey",
+        "table": "schedule_change_groups"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"schedule_change_groups_reverts_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "schedule_change_groups_reverts_fkey",
+          "public",
+          "\"public\".\"schedule_change_groups\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"schedule_change_groups_reverts_fkey\" on \"schedule_change_groups\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"schedule_change_groups_reverts_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_change_groups\"\nADD CONSTRAINT \"schedule_change_groups_reverts_fkey\"\nFOREIGN KEY (\"reverts\")\nREFERENCES \"public\".\"schedule_change_groups\" (\"id\")\nON DELETE SET NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"schedule_change_groups_reverts_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "schedule_change_groups_reverts_fkey",
+          "public",
+          "\"public\".\"schedule_change_groups\"",
+          "f",
+          "[\"reverts\"]",
+          "\"public\".\"schedule_change_groups\"",
+          "[\"id\"]",
+          "n",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.schedule_change_groups.schedule_change_groups_schedule_id_fkey",
+    "label": "Add foreign key \"schedule_change_groups_schedule_id_fkey\" on \"schedule_change_groups\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "schedule_change_groups_schedule_id_fkey",
+        "table": "schedule_change_groups"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"schedule_change_groups_schedule_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "schedule_change_groups_schedule_id_fkey",
+          "public",
+          "\"public\".\"schedule_change_groups\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"schedule_change_groups_schedule_id_fkey\" on \"schedule_change_groups\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"schedule_change_groups_schedule_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_change_groups\"\nADD CONSTRAINT \"schedule_change_groups_schedule_id_fkey\"\nFOREIGN KEY (\"schedule_id\")\nREFERENCES \"public\".\"schedules\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"schedule_change_groups_schedule_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "schedule_change_groups_schedule_id_fkey",
+          "public",
+          "\"public\".\"schedule_change_groups\"",
+          "f",
+          "[\"schedule_id\"]",
+          "\"public\".\"schedules\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.schedule_change_groups.schedule_change_groups_undone_by_fkey",
+    "label": "Add foreign key \"schedule_change_groups_undone_by_fkey\" on \"schedule_change_groups\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "schedule_change_groups_undone_by_fkey",
+        "table": "schedule_change_groups"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"schedule_change_groups_undone_by_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "schedule_change_groups_undone_by_fkey",
+          "public",
+          "\"public\".\"schedule_change_groups\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"schedule_change_groups_undone_by_fkey\" on \"schedule_change_groups\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"schedule_change_groups_undone_by_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_change_groups\"\nADD CONSTRAINT \"schedule_change_groups_undone_by_fkey\"\nFOREIGN KEY (\"undone_by\")\nREFERENCES \"public\".\"schedule_change_groups\" (\"id\")\nON DELETE SET NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"schedule_change_groups_undone_by_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "schedule_change_groups_undone_by_fkey",
+          "public",
+          "\"public\".\"schedule_change_groups\"",
+          "f",
+          "[\"undone_by\"]",
+          "\"public\".\"schedule_change_groups\"",
+          "[\"id\"]",
+          "n",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.schedule_change_groups.schedule_change_groups_user_id_fkey",
+    "label": "Add foreign key \"schedule_change_groups_user_id_fkey\" on \"schedule_change_groups\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "schedule_change_groups_user_id_fkey",
+        "table": "schedule_change_groups"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"schedule_change_groups_user_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "schedule_change_groups_user_id_fkey",
+          "public",
+          "\"public\".\"schedule_change_groups\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"schedule_change_groups_user_id_fkey\" on \"schedule_change_groups\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"schedule_change_groups_user_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_change_groups\"\nADD CONSTRAINT \"schedule_change_groups_user_id_fkey\"\nFOREIGN KEY (\"user_id\")\nREFERENCES \"public\".\"users\" (\"id\")\nON DELETE SET NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"schedule_change_groups_user_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "schedule_change_groups_user_id_fkey",
+          "public",
+          "\"public\".\"schedule_change_groups\"",
+          "f",
+          "[\"user_id\"]",
+          "\"public\".\"users\"",
+          "[\"id\"]",
+          "n",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.schedule_changes.schedule_changes_group_id_fkey",
+    "label": "Add foreign key \"schedule_changes_group_id_fkey\" on \"schedule_changes\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "schedule_changes_group_id_fkey",
+        "table": "schedule_changes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"schedule_changes_group_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "schedule_changes_group_id_fkey",
+          "public",
+          "\"public\".\"schedule_changes\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"schedule_changes_group_id_fkey\" on \"schedule_changes\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"schedule_changes_group_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_changes\"\nADD CONSTRAINT \"schedule_changes_group_id_fkey\"\nFOREIGN KEY (\"group_id\")\nREFERENCES \"public\".\"schedule_change_groups\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"schedule_changes_group_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "schedule_changes_group_id_fkey",
+          "public",
+          "\"public\".\"schedule_changes\"",
+          "f",
+          "[\"group_id\"]",
+          "\"public\".\"schedule_change_groups\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  }
+]
