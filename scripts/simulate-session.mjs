@@ -70,7 +70,10 @@ const opt = (name, def) => {
 };
 const has = (name) => args.includes(`--${name}`);
 
-const REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
+// Redis's default user is off (infra/redis/start.sh), so this signs in as the shared dev client user, with a racing
+// PC's permissions. Set REDIS_URL to use another.
+const REDIS_URL =
+  process.env.REDIS_URL ?? 'redis://iracing-client:iracing-client-dev@localhost:6379';
 const lapTime = Number(opt('lap-time', 90));
 const burn = Number(opt('burn', 2.5));
 const tank = Number(opt('tank', 60));
