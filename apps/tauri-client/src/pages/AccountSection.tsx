@@ -136,6 +136,10 @@ function TelemetryLine({ status }: { status: AccountStatus | null }) {
     };
   }, [target]);
 
+  if (status?.state === 'versionMismatch')
+    return (
+      <span style={MUTED}>Not sending: the app and the server are on different versions.</span>
+    );
   if (status?.state !== 'signedIn') return <span style={MUTED}>Sign in to publish telemetry.</span>;
   if (!target) return <span style={MUTED}>The server has no Redis address for clients.</span>;
   return (
@@ -199,5 +203,15 @@ function StatusLine({
       );
     case 'unsupported':
       return <span style={MUTED}>This server doesn't support desktop sign-in.</span>;
+    case 'versionMismatch':
+      return (
+        <>
+          <span style={{ color: '#ef4444' }}>
+            Version mismatch: this app is {status.clientVersion}, the server is{' '}
+            {status.serverVersion}.
+          </span>
+          <button onClick={run('account_retry')}>Check again</button>
+        </>
+      );
   }
 }

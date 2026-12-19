@@ -14,7 +14,7 @@ use crate::contracts::camera::{
     CAMERA_COMMAND_CHANNEL, CAMERA_PROTOCOL_VERSION, REASON_DISABLED, REASON_DRIVING,
 };
 use crate::iracing::types::{ConnectionStatus, SessionInfo};
-use crate::redis::supervisor::supervise;
+use crate::redis::supervisor::supervise_with;
 use crate::state::AppState;
 use crate::telemetry::publisher_task::unix_ms;
 
@@ -218,7 +218,11 @@ where
 /// Run the supervised `camera:command` subscriber for the app lifetime.
 pub async fn spawn_camera_listener(app: AppHandle) {
     let url_rx = app.state::<AppState>().redis_url_watch_tx.subscribe();
-    supervise("camera-listener", url_rx, move |url| {
+    let on_auth_failed = {
+        let app = app.clone();
+        move || crate::account::reregister_after_auth_failure(&app)
+    };
+    supervise_with("camera-listener", url_rx, on_auth_failed, move |url| {
         let app = app.clone();
         start_listener_with(url, move |raw| handle_message(&app, raw))
     })

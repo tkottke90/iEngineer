@@ -16,9 +16,13 @@ import { createAppRouter } from '../../handlers/app.js';
 import { createUsersRouter } from '../../handlers/users.js';
 import { requireUser } from '../../middleware/auth.js';
 import { createClientsRouter } from '../../handlers/clients.js';
+import { getVersion } from '../../handlers/version.js';
 import { requireDesktopUser } from '../../entities/desktop-auth.js';
 
 export const v1_Router = Router();
+
+// The server's version, for the desktop client's mismatch check (Docs/Specs/release-deployment.md §2): unauthenticated.
+v1_Router.get('/version', getVersion);
 
 v1_Router.use('/auth', AuthRouter);
 // The live session's race data and dashboard: signed-in users who may watch it (Docs/Specs/session-bindings.md §5).

@@ -58,6 +58,12 @@ export interface ClientCredentialsDeps {
   /** Every registered client's password hash (`ClientDao.findAllWithHashes`). */
   hashes: () => Promise<{ clientId: string; hash: string }[]>;
   logger: NamespacedLogger;
+  /**
+   * The server's version and where Redis keeps the one it last ran (Docs/Specs/release-deployment.md §2). When they
+   * differ, every client's stored password is cleared before the first rebuild, so each client's user is deleted, its
+   * connection closed, and it must register again, which tells it this server's version.
+   */
+  version?: { current: string; key: string; clearHashes: () => Promise<number> };
 }
 
 /**
@@ -68,6 +74,7 @@ export interface ClientCredentialsDeps {
 export class ClientCredentials {
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private stopped = false;
+  private versionChecked = false;
   private readonly onReady = () => void this.rebuild().catch(() => undefined);
 
   constructor(private readonly deps: ClientCredentialsDeps) {}
@@ -105,9 +112,31 @@ export class ClientCredentials {
     }
   }
 
+  /**
+   * Runs once, before the first rebuild. A key that is missing is a first start (nothing is connected), so the version is
+   * recorded and nothing else happens. The new version is recorded only after the hashes are cleared, so a failure
+   * here runs the check again on the next attempt.
+   */
+  private async checkVersion(): Promise<void> {
+    const version = this.deps.version;
+    if (!version || this.versionChecked) return;
+    const stored = (await this.deps.redis.call('GET', version.key)) as string | null;
+    if (stored !== null && stored !== version.current) {
+      const cleared = await version.clearHashes();
+      this.deps.logger.info('Server version changed; clients must register again', {
+        from: stored,
+        to: version.current,
+        clients: cleared,
+      });
+    }
+    if (stored !== version.current) await this.deps.redis.call('SET', version.key, version.current);
+    this.versionChecked = true;
+  }
+
   /** Restores every registered client's user from its hash, then deletes `client-*` users with no registration. */
   async rebuild(): Promise<void> {
     try {
+      await this.checkVersion();
       const hashes = await this.deps.hashes();
       const restore: Command[] = hashes.map(({ clientId, hash }) => [
         'acl',

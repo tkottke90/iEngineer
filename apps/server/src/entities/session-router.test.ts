@@ -369,4 +369,64 @@ describe('SessionRouter', () => {
       assert.calledOnce(logger.warn);
     });
   });
+  describe('client versions', () => {
+    const framed = (client: string, version?: string) =>
+      JSON.stringify({ _ts: 1, _client: client, _client_version: version, Speed: 61.2 });
+
+    beforeEach(() => {
+      router = new SessionRouter({
+        registry: registry as unknown as SessionRegistry,
+        logger: logger as unknown as NamespacedLogger,
+        now: () => NOW,
+        linker,
+        membership,
+        compatibleVersion: (v) => v !== null && v.startsWith('1.'),
+      });
+    });
+
+    it(`should pass a compatible client's frames on ${TestTypes.ORCHESTRATION}`, async () => {
+      await event();
+      await router.live(framed('rig-1', '1.4.2'));
+
+      assert.calledOnce(ctx('601').live);
+      expect(router.refusedClients().size).to.equal(0);
+    });
+
+    it(`should drop an incompatible client's frames, record nothing and warn once ${TestTypes.ORCHESTRATION}`, async () => {
+      await event();
+      await router.live(framed('rig-1', '2.0.0'));
+      await router.session(framed('rig-1', '2.0.0'));
+      await router.live(framed('rig-1', '2.0.0'));
+
+      assert.notCalled(ctx('601').live);
+      assert.notCalled(ctx('601').session);
+      expect(registry.clients.get('rig-1')?.live ?? null).to.equal(null);
+      assert.calledOnce(logger.warn);
+      expect(router.refusedClients().get('rig-1')).to.deep.equal({ version: '2.0.0', dropped: 3 });
+    });
+
+    it(`should refuse a client that sends no version ${TestTypes.ORCHESTRATION}`, async () => {
+      await router.live(framed('rig-1'));
+
+      expect(router.refusedClients().get('rig-1')).to.deep.equal({ version: null, dropped: 1 });
+    });
+
+    it(`should drop a refused client's events too ${TestTypes.ORCHESTRATION}`, async () => {
+      await router.live(framed('rig-1', '2.0.0'));
+      await event();
+      await router.connectionEvent(connectionPayload('Disconnected'));
+
+      expect(contexts.size).to.equal(0);
+      assert.notCalled(membership.onClientEvent);
+    });
+
+    it(`should accept the client again once it sends a compatible version ${TestTypes.ORCHESTRATION}`, async () => {
+      await router.live(framed('rig-1', '2.0.0'));
+      await router.live(framed('rig-1', '1.9.0'));
+      await event();
+
+      expect(router.refusedClients().size).to.equal(0);
+      assert.calledOnce(registry.open);
+    });
+  });
 });

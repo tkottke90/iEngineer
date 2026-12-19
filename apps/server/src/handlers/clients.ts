@@ -4,6 +4,8 @@ import { desktopUserOf } from '../entities/desktop-auth.js';
 import { clientRedisUrlOf } from '../config.js';
 import { issue, usernameOf } from '../entities/client-credentials.js';
 import { ZodParamValidator } from '../middleware/validation.js';
+import { HTTPError } from '../errors/http.js';
+import { CLIENT_VERSION_HEADER, SERVER_VERSION, isCompatibleClient } from '../version.js';
 
 export interface ClientsRouterDeps {
   requireDesktopUser: RequestHandler;
@@ -13,6 +15,23 @@ export interface ClientsRouterDeps {
 // never be registered (Docs/Specs/iracing-account-link.md §1).
 const ClientParams = z.object({ clientId: z.uuid() });
 
+/** The client is on another major than the server: it gets no credentials and is not registered. */
+export class VersionMismatchError extends HTTPError {
+  override readonly expose = true;
+  constructor(clientVersion: string | undefined) {
+    super(
+      `This app (${clientVersion ?? 'unknown version'}) and the server (${SERVER_VERSION}) are on different major versions`,
+      409,
+    );
+    this.name = 'VersionMismatchError';
+    this.metadata = {
+      code: 'version_mismatch',
+      serverVersion: SERVER_VERSION,
+      clientVersion: clientVersion ?? null,
+    };
+  }
+}
+
 /** Registers desktop clients to the user signed in on them (Docs/Specs/contracts/desktop-identity.md). */
 export function createClientsRouter({ requireDesktopUser }: ClientsRouterDeps) {
   const router = Router();
@@ -21,6 +40,9 @@ export function createClientsRouter({ requireDesktopUser }: ClientsRouterDeps) {
   // Each registration gives the client a fresh Redis password (Docs/Specs/client-redis-credentials.md): its hash is
   // stored first, so a failed ACL command is repaired by the next rebuild.
   router.put('/:clientId', ZodParamValidator(ClientParams), async (req, res) => {
+    const header = req.headers[CLIENT_VERSION_HEADER.toLowerCase()];
+    const clientVersion = Array.isArray(header) ? header[0] : header;
+    if (!isCompatibleClient(clientVersion)) throw new VersionMismatchError(clientVersion);
     const user = desktopUserOf(res);
     const clientId = String(req.params.clientId);
     const url = clientRedisUrlOf(req.app.config);

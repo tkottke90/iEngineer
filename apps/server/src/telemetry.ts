@@ -7,6 +7,7 @@ import { SessionRouter } from './entities/session-router.js';
 import { StreamConsumer } from './entities/stream-consumer.js';
 import { FuelSettingsStore } from './entities/fuel-settings.js';
 import { PipelineConfigSchema, RedisConfigSchema } from './types/config.js';
+import { isCompatibleClient } from './version.js';
 
 /**
  * Attaches the live sessions (`app.sessions`, one `SessionContext` each), the router that feeds them and the stream
@@ -61,6 +62,7 @@ export function setupTelemetry(app: Application) {
     logger,
     linker: app.iracingLinker,
     membership: app.sessionMembership,
+    compatibleVersion: isCompatibleClient,
   });
   app.streams = new StreamConsumer(
     app.redis,

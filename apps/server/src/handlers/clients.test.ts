@@ -8,8 +8,13 @@ import { RedisConfigSchema } from '../types/config.js';
 import { CredentialsError } from '../entities/client-credentials.js';
 import { ClientError } from '../entities/client-registry.js';
 import { createClientsRouter } from './clients.js';
+import { CLIENT_VERSION_HEADER, SERVER_MAJOR, SERVER_VERSION } from '../version.js';
 
 const CLIENT = '6f1c2d4e-8a7b-4c3d-9e2f-1a2b3c4d5e6f';
+
+/** A client on the server's major, with a different minor and patch: compatible by the versioning policy. */
+const SAME_MAJOR = { [CLIENT_VERSION_HEADER]: `${SERVER_MAJOR}.99.99` };
+const OTHER_MAJOR = { [CLIENT_VERSION_HEADER]: `${SERVER_MAJOR + 1}.0.0` };
 
 /** Stands in for requireDesktopUser, signing every request in as Jane. */
 const asDesktopUser: RequestHandler = (_req, res, next) => {
@@ -53,7 +58,7 @@ describe('clients router', () => {
 
   describe('PUT /:clientId', () => {
     it(`should register the client and answer its fresh Redis credentials ${TestTypes.ORCHESTRATION}`, async () => {
-      const result = await callRouter(router(), app, 'PUT', `/${CLIENT}`);
+      const result = await callRouter(router(), app, 'PUT', `/${CLIENT}`, { headers: SAME_MAJOR });
       const body = result.body as { redis: { url: string; username: string; password: string } };
       expect(result.status).to.equal(200);
       expect(body).to.deep.include({ clientId: CLIENT, user: { displayName: 'Jane Doe' } });
@@ -63,7 +68,7 @@ describe('clients router', () => {
     });
 
     it(`should store the password's hash before creating the Redis user ${TestTypes.ORCHESTRATION}`, async () => {
-      const result = await callRouter(router(), app, 'PUT', `/${CLIENT}`);
+      const result = await callRouter(router(), app, 'PUT', `/${CLIENT}`, { headers: SAME_MAJOR });
       const { password } = (result.body as { redis: { password: string } }).redis;
       const hash = createHash('sha256').update(password).digest('hex');
       assert.calledOnceWithExactly(register, CLIENT, 7, hash);
@@ -72,8 +77,8 @@ describe('clients router', () => {
     });
 
     it(`should give a new password at every registration ${TestTypes.ORCHESTRATION}`, async () => {
-      const first = await callRouter(router(), app, 'PUT', `/${CLIENT}`);
-      const second = await callRouter(router(), app, 'PUT', `/${CLIENT}`);
+      const first = await callRouter(router(), app, 'PUT', `/${CLIENT}`, { headers: SAME_MAJOR });
+      const second = await callRouter(router(), app, 'PUT', `/${CLIENT}`, { headers: SAME_MAJOR });
       const pw = (r: typeof first) => (r.body as { redis: { password: string } }).redis.password;
       expect(pw(first)).to.not.equal(pw(second));
     });
@@ -81,7 +86,7 @@ describe('clients router', () => {
     it(`should issue no credentials when no client Redis address is configured ${TestTypes.ORCHESTRATION}`, async () => {
       app.config = configWith(undefined);
 
-      const result = await callRouter(router(), app, 'PUT', `/${CLIENT}`);
+      const result = await callRouter(router(), app, 'PUT', `/${CLIENT}`, { headers: SAME_MAJOR });
 
       expect((result.body as { redis: unknown }).redis).to.equal(null);
       assert.calledOnceWithExactly(register, CLIENT, 7, null);
@@ -91,7 +96,7 @@ describe('clients router', () => {
     it(`should answer 503 when Redis will not create the user ${TestTypes.ORCHESTRATION}`, async () => {
       apply.rejects(new CredentialsError());
 
-      const result = await callRouter(router(), app, 'PUT', `/${CLIENT}`);
+      const result = await callRouter(router(), app, 'PUT', `/${CLIENT}`, { headers: SAME_MAJOR });
 
       expect(result.status).to.equal(503);
       expect((result.body as { message: string }).message).to.equal(
@@ -100,13 +105,45 @@ describe('clients router', () => {
     });
 
     it(`should refuse a replay's id with 400 ${TestTypes.ORCHESTRATION}`, async () => {
-      const result = await callRouter(router(), app, 'PUT', `/replay-${CLIENT}`);
+      const result = await callRouter(router(), app, 'PUT', `/replay-${CLIENT}`, {
+        headers: SAME_MAJOR,
+      });
       expect(result.status).to.equal(400);
       assert.notCalled(register);
     });
 
+    it(`should accept a client on the server's major with another minor and patch ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(router(), app, 'PUT', `/${CLIENT}`, { headers: SAME_MAJOR });
+      expect(result.status).to.equal(200);
+    });
+
+    it(`should refuse a client on another major with 409, no credentials and no registration ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(router(), app, 'PUT', `/${CLIENT}`, {
+        headers: OTHER_MAJOR,
+      });
+      expect(result.status).to.equal(409);
+      expect(result.body).to.deep.include({
+        details: {
+          code: 'version_mismatch',
+          serverVersion: SERVER_VERSION,
+          clientVersion: `${SERVER_MAJOR + 1}.0.0`,
+        },
+      });
+      assert.notCalled(register);
+      assert.notCalled(apply);
+    });
+
+    it(`should refuse a client that sends no version ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await callRouter(router(), app, 'PUT', `/${CLIENT}`);
+      expect(result.status).to.equal(409);
+      expect((result.body as { details: { clientVersion: null } }).details.clientVersion).to.equal(
+        null,
+      );
+      assert.notCalled(register);
+    });
+
     it(`should refuse an id that is not a UUID with 400 ${TestTypes.ORCHESTRATION}`, async () => {
-      const result = await callRouter(router(), app, 'PUT', '/sim-client');
+      const result = await callRouter(router(), app, 'PUT', '/sim-client', { headers: SAME_MAJOR });
       expect(result.status).to.equal(400);
     });
 
@@ -114,7 +151,7 @@ describe('clients router', () => {
       register.rejects(
         new ClientError('The client could not be registered: the database is unavailable'),
       );
-      const result = await callRouter(router(), app, 'PUT', `/${CLIENT}`);
+      const result = await callRouter(router(), app, 'PUT', `/${CLIENT}`, { headers: SAME_MAJOR });
       expect(result.status).to.equal(503);
       expect((result.body as { message: string }).message).to.equal(
         'The client could not be registered: the database is unavailable',
@@ -122,7 +159,9 @@ describe('clients router', () => {
     });
 
     it(`should not register without a desktop user ${TestTypes.ORCHESTRATION}`, async () => {
-      const result = await callRouter(router(refuseUser), app, 'PUT', `/${CLIENT}`);
+      const result = await callRouter(router(refuseUser), app, 'PUT', `/${CLIENT}`, {
+        headers: SAME_MAJOR,
+      });
       expect(result.status).to.equal(401);
       assert.notCalled(register);
     });

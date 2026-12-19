@@ -8,4 +8,4 @@ export type AccountStatus = { "state": "noServer" } | { "state": "signedOut", me
  * `host:port as <user>` of the Redis credentials the server issued; null when it has no Redis address for
  * clients, so nothing publishes.
  */
-redisTarget: string | null, } | { "state": "unreachable", message: string, } | { "state": "unsupported" };
+redisTarget: string | null, } | { "state": "unreachable", message: string, } | { "state": "unsupported" } | { "state": "versionMismatch", serverVersion: string, clientVersion: string, };

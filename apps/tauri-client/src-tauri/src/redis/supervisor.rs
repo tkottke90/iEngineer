@@ -19,13 +19,35 @@ pub const MAX_BACKOFF: Duration = Duration::from_secs(5);
 
 /// Run `start(url)` forever under the policy described in the module docs.
 /// Returns only when the URL watch sender is dropped (app shutdown).
-pub async fn supervise<F, Fut>(
+pub async fn supervise<F, Fut>(label: &'static str, url_rx: watch::Receiver<String>, start: F)
+where
+    F: FnMut(String) -> Fut,
+    Fut: Future<Output = anyhow::Result<JoinHandle<()>>>,
+{
+    supervise_with(label, url_rx, || {}, start).await;
+}
+
+/// True when Redis refused the credentials (wrong password, or the user was deleted).
+pub fn is_auth_failure(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        cause
+            .downcast_ref::<::redis::RedisError>()
+            .is_some_and(|e| e.kind() == ::redis::ErrorKind::AuthenticationFailed)
+    })
+}
+
+/// As [`supervise`], and calls `on_auth_failed` each time a connect attempt is refused for its credentials: the
+/// server revokes them when it starts on a new version, and only registering again issues new ones
+/// (Docs/Specs/release-deployment.md §2). The caller limits how often it acts on it.
+pub async fn supervise_with<F, Fut, A>(
     label: &'static str,
     mut url_rx: watch::Receiver<String>,
+    on_auth_failed: A,
     mut start: F,
 ) where
     F: FnMut(String) -> Fut,
     Fut: Future<Output = anyhow::Result<JoinHandle<()>>>,
+    A: Fn(),
 {
     let mut backoff = MIN_BACKOFF;
     loop {
@@ -65,6 +87,9 @@ pub async fn supervise<F, Fut>(
             }
             Err(e) => {
                 tracing::warn!(task = label, error = %e, redis = %host, "redis task failed to start — retrying");
+                if is_auth_failure(&e) {
+                    on_auth_failed();
+                }
                 if !interruptible_sleep(backoff, &mut url_rx).await {
                     return;
                 }
@@ -87,6 +112,53 @@ async fn interruptible_sleep(dur: Duration, url_rx: &mut watch::Receiver<String>
 mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn auth_failure_is_recognised_through_context() {
+        use anyhow::Context;
+        let refused: ::redis::RedisError = (
+            ::redis::ErrorKind::AuthenticationFailed,
+            "invalid username-password pair",
+        )
+            .into();
+        let wrapped = Err::<(), _>(refused).context("connect").unwrap_err();
+        assert!(is_auth_failure(&wrapped));
+
+        let io: ::redis::RedisError = (::redis::ErrorKind::IoError, "refused").into();
+        assert!(!is_auth_failure(&anyhow::Error::new(io)));
+        assert!(!is_auth_failure(&anyhow::anyhow!("something else")));
+    }
+
+    /// A refused login is reported on every attempt, and a plain failure is not.
+    #[tokio::test(start_paused = true)]
+    async fn reports_auth_failures_only() {
+        let (_tx, rx) = watch::channel("redis://a".to_string());
+        let reported = Arc::new(Mutex::new(0u32));
+        let reported2 = reported.clone();
+        let attempts = Arc::new(Mutex::new(0u32));
+        let _sup = tokio::spawn(supervise_with(
+            "test",
+            rx,
+            move || *reported2.lock().unwrap() += 1,
+            move |_| {
+                let attempts = attempts.clone();
+                async move {
+                    let mut n = attempts.lock().unwrap();
+                    *n += 1;
+                    if *n % 2 == 1 {
+                        let refused: ::redis::RedisError =
+                            (::redis::ErrorKind::AuthenticationFailed, "no").into();
+                        Err(anyhow::Error::new(refused))
+                    } else {
+                        Err(anyhow::anyhow!("unreachable"))
+                    }
+                }
+            },
+        ));
+        tokio::time::sleep(Duration::from_secs(30)).await;
+        let count = *reported.lock().unwrap();
+        assert!(count >= 2, "the refused attempts were reported");
+    }
 
     /// Signed out (an empty URL): nothing starts, and nothing retries, until a URL arrives.
     #[tokio::test(start_paused = true)]

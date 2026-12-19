@@ -4,6 +4,7 @@ import { IracingLinker } from './entities/iracing-linker.js';
 import { SessionMembership } from './entities/session-membership.js';
 import { ClientCredentials } from './entities/client-credentials.js';
 import { RedisConfigSchema } from './types/config.js';
+import { SERVER_VERSION } from './version.js';
 
 /**
  * Desktop clients, the users they are registered to, the linker that ties their drivers' iRacing accounts to those
@@ -20,6 +21,11 @@ export function setupClients(app: Application) {
     redis: app.redis.command,
     hashes: () => app.dao.clients.findAllWithHashes(),
     logger: logger.createChildLogger('client-credentials'),
+    version: {
+      current: SERVER_VERSION,
+      key: `${keyPrefix}:server-version`,
+      clearHashes: () => app.dao.clients.clearRedisPasswordHashes(),
+    },
   });
   app.sessionMembership = new SessionMembership({
     redis: app.redis.command,

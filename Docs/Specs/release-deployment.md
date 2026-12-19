@@ -40,11 +40,11 @@ The owner runs the server on a homelab (pulling from a private Zot registry) and
 
 One version covers the server, the frontend and the client (**lockstep**). Format `MAJOR.MINOR.PATCH`.
 
-| Part      | Use                                                                                                    | Compatibility                    |
-| --------- | ------------------------------------------------------------------------------------------------------ | -------------------------------- |
-| **MAJOR** | A breaking change: an older client or server cannot work with this one, or an upgrade needs user action | Enforced: a mismatch is refused  |
-| **MINOR** | Features and changes that break nothing                                                                | Not enforced                     |
-| **PATCH** | A quick fix to the same version: a missing dependency, an unexpected failure                           | Not enforced                     |
+| Part      | Use                                                                                                     | Compatibility                   |
+| --------- | ------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| **MAJOR** | A breaking change: an older client or server cannot work with this one, or an upgrade needs user action | Enforced: a mismatch is refused |
+| **MINOR** | Features and changes that break nothing                                                                 | Not enforced                    |
+| **PATCH** | A quick fix to the same version: a missing dependency, an unexpected failure                            | Not enforced                    |
 
 Breaking means any of: a non-additive change to a contract in `Docs/Specs/contracts/` (Redis payloads, camera, browser feed, APIs); a migration that drops or renames something an older server version reads; a removed or renamed key in the server config (which the user edits by hand now); a change to the client's Redis ACL that the old client cannot meet.
 
@@ -61,7 +61,9 @@ The first release is **1.0.0**. Under `0.x` the major is always 0, so the gate c
 
 All of this keys on the **major** number.
 
-**Wire.** Rust is the source of truth for Redis payloads (`AGENTS.md`). Add `client_version` (the client's full version string) to the stream entries and to the presence value. Edit the struct, run `npm run types:generate`, commit `packages/types/src/generated/`, and update `redis-streams.md` and `camera.md`. The decode in `apps/server` reads it; an entry with no `client_version` is treated as major 0 and refused.
+**Wire.** Add `_client_version` (the client's full version string) to every live and session telemetry entry, beside `_client` (`redis-streams.md`). Those entries are free-form columns, so no generated type changes. A telemetry entry with none is treated as major 0 and refused.
+
+> **Built differently (2026-12-19):** the events (`client_id` payloads) and the presence value do not carry a version. The router keeps the verdict of a client's latest telemetry frame and drops that client's events while it is refused, so nothing needed a generated-type change. Presence is unchanged.
 
 **Endpoint.** `GET /api/v1/version`, unauthenticated: `{ "version": "1.4.2", "major": 1 }`. The frontend and the client both use it.
 
@@ -80,6 +82,8 @@ The version in `package.json` changes only when a release is cut, so a developer
 **Client behaviour on losing its Redis credentials.** New: when the Redis supervisor's connection is refused for authentication (wrong password, user gone), the client re-runs registration instead of retrying forever with dead credentials. Registration then either succeeds (new credentials, reconnect) or answers 409 (show the mismatch).
 
 **Mismatch display (client).** A banner, and the status area, say: this app is `X`, the server is `Y`, telemetry is not being sent, and which side to update. If the client's major is older, the update button (section 4) is the offered action. If the server's is older, the message says the server needs updating. While mismatched, the client publishes nothing.
+
+> **Built differently:** the client does not poll `/api/v1/version`. A server restart on a new version revokes the credentials, the client re-registers, and registration answers 409 with the server's version, so the banner needs no polling. `/version` stays for the web app and for the updater's major warning.
 
 **Frontend.** The web app reads `/api/v1/version` only for its footer/about; the web app and server are one image, so they cannot mismatch.
 
@@ -135,13 +139,13 @@ The skill creates the Release with the changelog as its notes (the updater shows
 
 ## 6. Approaches considered
 
-| Decision           | Chosen                                                          | Rejected, and why                                                                                                               |
-| ------------------ | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Version gate       | Registration refusal, consumer drop, `/version`, restart revoke | Registration only (misses a client already connected); wire only (the client cannot learn why, so it cannot show the mismatch)  |
-| Update feed        | GitHub Release `latest.json`, signed                            | Proxy through the server: more to maintain for no gain on a public repo                                                          |
-| Update behaviour   | Notify, install on a button press                               | Automatic: would move a client ahead of its server into a mismatch                                                               |
-| Version scope      | One lockstep version                                            | Per-app versions: a skew matrix nobody wants to test                                                                             |
-| Restart disconnect | On any version change, revoke credentials and kill connections  | Kill connections only: the client reconnects with the old credentials and never re-checks                                        |
+| Decision           | Chosen                                                          | Rejected, and why                                                                                                              |
+| ------------------ | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Version gate       | Registration refusal, consumer drop, `/version`, restart revoke | Registration only (misses a client already connected); wire only (the client cannot learn why, so it cannot show the mismatch) |
+| Update feed        | GitHub Release `latest.json`, signed                            | Proxy through the server: more to maintain for no gain on a public repo                                                        |
+| Update behaviour   | Notify, install on a button press                               | Automatic: would move a client ahead of its server into a mismatch                                                             |
+| Version scope      | One lockstep version                                            | Per-app versions: a skew matrix nobody wants to test                                                                           |
+| Restart disconnect | On any version change, revoke credentials and kill connections  | Kill connections only: the client reconnects with the old credentials and never re-checks                                      |
 
 ## Calls made without being asked
 
