@@ -96,6 +96,7 @@ function Setup({
       <div class="grid items-start gap-4 lg:grid-cols-[22rem_minmax(0,1fr)_22rem]">
         <div class="flex flex-col gap-4">
           <SetupPanel setup={setup} d={d} />
+          <SharePanel d={d} />
           <RosterPanel setup={setup} d={d} />
         </div>
         <SignupList setup={setup} d={d} />
@@ -103,7 +104,6 @@ function Setup({
           <AvailabilityGrid setup={setup} d={d} />
           {setup.check.value && <MyPreferences setup={setup} d={d} check={setup.check.value} />}
           <TeamPanels setup={setup} d={d} />
-          <SharePanel d={d} />
           <RulesPanel setup={setup} d={d} />
           <HistoryPanel setup={setup} d={d} />
         </div>
