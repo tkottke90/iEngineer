@@ -16,6 +16,7 @@ import { createAppRouter } from '../../handlers/app.js';
 import { createUsersRouter } from '../../handlers/users.js';
 import { requireUser } from '../../middleware/auth.js';
 import { createClientsRouter } from '../../handlers/clients.js';
+import { createSchedulesRouter } from '../../handlers/schedules.js';
 import { requireDesktopUser } from '../../entities/desktop-auth.js';
 
 export const v1_Router = Router();
@@ -37,6 +38,8 @@ v1_Router.use('/fuel-settings', createFuelSettingsRouter({ requireUser }));
 const upload = createUploadMiddleware();
 v1_Router.use('/overlays', createOverlayEditorRouter({ requireUser, upload }));
 v1_Router.use('/styles', createStyleEditorRouter({ requireUser, upload }));
+// Endurance race schedules: signed-in users, each schedule to its members (Docs/Specs/schedule-core.md).
+v1_Router.use('/schedules', createSchedulesRouter({ requireUser }));
 // Everyone who has signed in, for sharing overlays and styles: signed-in users only.
 v1_Router.use('/users', createUsersRouter({ requireUser }));
 // App-wide settings the browser needs, such as the public address for overlay URLs: signed-in users only.
