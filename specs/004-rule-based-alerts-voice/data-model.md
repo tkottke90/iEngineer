@@ -18,7 +18,7 @@ export type AlertEventType =
   | 'hero:fuel_critical'
   | 'hero:blue_flag'
   | 'session:safety_car_deployed'
-  | 'hero:pit_limiter_active'   // new event type — added to EventType
+  | 'hero:pit_limiter_active' // new event type — added to EventType
   | 'hero:pit_window_open'
   | 'competitor:pit_entry'
   | 'competitor:pit_exit'
@@ -30,36 +30,36 @@ export type AlertEventType =
 export interface QueuedAlert {
   tier: AlertTier;
   eventType: AlertEventType;
-  messageText: string;          // pre-rendered string, e.g. "Fuel critical — 2 laps remaining"
+  messageText: string; // pre-rendered string, e.g. "Fuel critical — 2 laps remaining"
   lapNumber: number;
   sessionTime: number;
-  dedupKey: string;             // two strategies (FR-006): per-lap alerts (hero:fuel_critical) → `${eventType}:${lapNumber}`; event-cleared alerts (blue flag, safety car, pit limiter, pit window) → `${eventType}` (no lap number; reset via recordCleared)
+  dedupKey: string; // two strategies (FR-006): per-lap alerts (hero:fuel_critical) → `${eventType}:${lapNumber}`; event-cleared alerts (blue flag, safety car, pit limiter, pit window) → `${eventType}` (no lap number; reset via recordCleared)
 }
 
 // Reference pushed to Tauri over pub/sub
 export interface AudioClipRef {
-  audioId: string;              // UUID
-  clipUrl: string;              // RELATIVE path `/api/audio/${audioId}` — Tauri subscriber (T024) prepends its configured hub_url before fetching
+  audioId: string; // UUID
+  clipUrl: string; // RELATIVE path `/api/audio/${audioId}` — Tauri subscriber (T024) prepends its configured hub_url before fetching
   tier: AlertTier;
   eventType: AlertEventType;
-  generatedAt: number;          // epoch ms
+  generatedAt: number; // epoch ms
 }
 
 // Failure log payload (emitted to structured console log)
 export interface EngineerFailureLog {
-  msg: string;                  // always "[engineer] TTS failure"
+  msg: string; // always "[engineer] TTS failure"
   alertType: AlertEventType;
   tier: AlertTier;
   lapNumber: number;
   failureReason: string;
-  timestamp: number;            // epoch ms
+  timestamp: number; // epoch ms
 }
 
 // Radio blackout zone (from static config)
 export interface RadioBlackoutZone {
-  lapDistPctStart: number;      // 0.0–1.0
-  lapDistPctEnd: number;        // 0.0–1.0, must be > lapDistPctStart
-  label?: string;               // optional human-readable name (e.g. "T1 Complex"); not required by FR-010 config format
+  lapDistPctStart: number; // 0.0–1.0
+  lapDistPctEnd: number; // 0.0–1.0, must be > lapDistPctStart
+  label?: string; // optional human-readable name (e.g. "T1 Complex"); not required by FR-010 config format
 }
 
 // Personality configuration (driver preference)
@@ -67,8 +67,8 @@ export type Chattiness = 'Low' | 'Default';
 
 export interface PersonalityConfig {
   chattiness: Chattiness;
-  familiarity: 'Default';       // placeholder — no effect in M4
-  aggression: 'Default';        // placeholder — no effect in M4
+  familiarity: 'Default'; // placeholder — no effect in M4
+  aggression: 'Default'; // placeholder — no effect in M4
 }
 ```
 
@@ -136,6 +136,7 @@ Two key strategies (per FR-006 / T011), selected by a `PER_LAP_ALERTS = new Set(
 - **Event-cleared alerts** (`hero:blue_flag`, `session:safety_car_deployed`, `hero:pit_limiter_active`, `hero:pit_window_open`): key is `${eventType}` (no lap number). Fires once, stays suppressed across laps until `recordCleared(eventType)` deletes the key.
 
 Lifecycle:
+
 - `shouldFire(eventType, lapNumber)`: compute key per strategy; return `!map.has(key)`
 - `recordFired(eventType, lapNumber)`: `map.set(key, true)`
 - `recordCleared(eventType)`: delete every entry whose key starts with `eventType` (clears both `eventType` and any `eventType:lap` variants)
@@ -150,7 +151,7 @@ Clearing events: blue flag → `hero:blue_flag_cleared`; safety car → `session
 // Internal to AudioStore — not persisted to Redis
 interface AudioClipEntry {
   buffer: Buffer;
-  storedAt: number;             // epoch ms — same Date.now() value used for AudioClipRef.generatedAt (T018)
+  storedAt: number; // epoch ms — same Date.now() value used for AudioClipRef.generatedAt (T018)
 }
 
 // Map key: audioId (UUID)
@@ -158,6 +159,7 @@ type AudioClipMap = Map<string, AudioClipEntry>;
 ```
 
 Lifecycle:
+
 - Created on successful TTS generation
 - Retrievable via `GET /api/audio/:audioId` — the clip is NOT deleted on fetch (no GETDEL); it stays available so a client can re-fetch after a brief disconnect and so deep queues still resolve
 - Evicted only by the TTL cleanup interval: an entry is removed once `Date.now() - storedAt > AUDIO_CLIP_TTL_MS` (60_000, module constant in `audio-store.ts`, T018)
@@ -166,8 +168,8 @@ Lifecycle:
 
 ## Redis Pub/Sub Channel
 
-| Channel | Publisher | Subscriber | Message Schema |
-|---------|-----------|------------|----------------|
+| Channel       | Publisher                          | Subscriber                   | Message Schema        |
+| ------------- | ---------------------------------- | ---------------------------- | --------------------- |
 | `voice:audio` | hub-server `RacingEngineerService` | Tauri `engineer::subscriber` | `AudioClipRef` (JSON) |
 
 ---

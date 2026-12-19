@@ -1,3 +1,5 @@
+import type { BattleStatus } from './models.js';
+
 export const SessionFlags = {
   checkered: 0x0001,
   white: 0x0002,
@@ -15,10 +17,12 @@ export const SessionFlags = {
   randomWaving: 0x2000,
   caution: 0x4000,
   cautionWaving: 0x8000,
-  disqualify: 0x10000,
-  servicible: 0x20000,
-  furled: 0x40000,
-  repair: 0x80000,
+  // Driver flags, per irsdk_defines.h.
+  black: 0x10000,
+  disqualify: 0x20000,
+  servicible: 0x40000,
+  furled: 0x80000,
+  repair: 0x100000,
   startHidden: 0x10000000,
   startReady: 0x20000000,
   startSet: 0x40000000,
@@ -50,6 +54,12 @@ export interface SessionState {
   playerCarIdx: number | null;
 }
 
+/**
+ * What a car is doing, worked out by the server each session frame (`Docs/Specs/race-control-spotter-view.md`).
+ * `off_track`, `stopped`, `slow` and `towing` are trouble; `pit` and `out` are normal.
+ */
+export type CarStatus = 'racing' | 'pit' | 'off_track' | 'stopped' | 'slow' | 'towing' | 'out';
+
 export interface CarState {
   carIdx: number;
   driverName: string;
@@ -66,7 +76,8 @@ export interface CarState {
   estimatedLapTime: number;
   gapToLeader: number;
   onPitRoad: boolean;
-  tireCompound: string;
+  /** The compound name from the session's DriverTires, or null when unknown. */
+  tireCompound: string | null;
   fastRepairsUsed: number;
   pitEntryTime: number | null;
   pitExitTime: number | null;
@@ -80,22 +91,23 @@ export interface CarState {
   /** The current stint (1-based) and when it began (Unix ms); null before the car is tracked. */
   stintNo: number | null;
   stintStartedAt: number | null;
+  status: CarStatus;
 }
 
 export interface HeroState extends CarState {
-  fuelLevel: number;
-  fuelUsePerHour: number;
-  brake: number;
-  throttle: number;
-  latAccel: number;
-  longAccel: number;
-  speed: number;
-  gear: number;
-  waterTemp: number;
-  oilTemp: number;
-  incidentCount: number;
-  lapDeltaToBest: number;
-  lapCurrentTime: number;
+  fuelLevel: number | null;
+  fuelUsePerHour: number | null;
+  brake: number | null;
+  throttle: number | null;
+  latAccel: number | null;
+  longAccel: number | null;
+  speed: number | null;
+  gear: number | null;
+  waterTemp: number | null;
+  oilTemp: number | null;
+  incidentCount: number | null;
+  lapDeltaToBest: number | null;
+  lapCurrentTime: number | null;
 }
 
 export interface ActiveBattle {
@@ -103,8 +115,21 @@ export interface ActiveBattle {
   trailCarIdx: number;
 }
 
+/** One pair of adjacent cars in a class, as the gap model sees it (`Docs/Specs/gap-model-battles.md`). */
+export interface GapPair {
+  leadCarIdx: number;
+  trailCarIdx: number;
+  gapSeconds: number;
+  /** Seconds per lap, positive while the gap shrinks; null until the rate window and a lap time are known. */
+  closingRate: number | null;
+  lapsToContact: number | null;
+  battleStatus: BattleStatus;
+}
+
 export interface DerivedSignals {
   activeBattles: ActiveBattle[];
+  /** Every pair of adjacent cars within a class. */
+  gaps: GapPair[];
   pitWindowOpen: boolean;
 }
 

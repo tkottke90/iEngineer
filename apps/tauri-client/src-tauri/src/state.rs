@@ -13,8 +13,6 @@ use crate::iracing::types::{ConnectionStatus, SessionInfo, TelemetryField};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "apps/tauri-client/src/generated/")]
 pub struct AppConfig {
-    #[serde(default = "default_redis_url")]
-    pub redis_url: String,
     /// Stable identity for presence and camera acks. Generated on first launch
     /// (`ensure_client_id`); not user-editable.
     #[serde(default)]
@@ -26,25 +24,41 @@ pub struct AppConfig {
     /// While the driver is in the car, refuse camera commands even when enabled.
     #[serde(default = "default_true")]
     pub camera_refuse_while_driving: bool,
+    /// The iEngineer server's address (its `api.publicUrl`), for desktop sign-in. Empty until the user enters it.
+    #[serde(default)]
+    pub server_url: String,
 }
 
 fn default_true() -> bool {
     true
 }
 
-fn default_redis_url() -> String {
-    "redis://localhost:6379".into()
-}
-
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
-            redis_url: default_redis_url(),
             client_id: String::new(),
             camera_control_enabled: false,
             camera_refuse_while_driving: true,
+            server_url: String::new(),
         }
     }
+}
+
+/// The server address as an origin (`https://iengineer.example`), or empty when none is given. Error strings are
+/// user-facing.
+pub fn normalize_server_url(raw: &str) -> Result<String, String> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Ok(String::new());
+    }
+    let url = url::Url::parse(raw).map_err(|_| "Server URL must be an address like https://iengineer.example".to_string())?;
+    if url.scheme() != "http" && url.scheme() != "https" {
+        return Err("Server URL must start with http:// or https://".into());
+    }
+    if url.path() != "/" || url.query().is_some() || url.fragment().is_some() {
+        return Err("Server URL must be just the address, with no path".into());
+    }
+    Ok(url.origin().ascii_serialization())
 }
 
 impl AppConfig {
@@ -91,9 +105,10 @@ impl AppConfig {
 #[ts(export, export_to = "apps/tauri-client/src/generated/")]
 #[serde(rename_all = "camelCase")]
 pub struct PublisherStatus {
-    /// "connecting" | "connected" | "backoff"
+    /// "idle" (not signed in) | "connecting" | "connected" | "backoff"
     pub state: String,
-    pub redis_url: String,
+    /// `host:port as <user>`, never the password; empty while idle.
+    pub redis_target: String,
     pub last_error: Option<String>,
     /// Consecutive failed connect attempts (0 when connected).
     pub attempt: u32,
@@ -104,8 +119,8 @@ pub struct PublisherStatus {
 impl Default for PublisherStatus {
     fn default() -> Self {
         Self {
-            state: "connecting".into(),
-            redis_url: String::new(),
+            state: "idle".into(),
+            redis_target: String::new(),
             last_error: None,
             attempt: 0,
             since_ms: 0,
@@ -134,8 +149,8 @@ pub struct AppState {
     /// Notifies subscribers when the session changes (watcher.rs sends here).
     pub session_watch_tx: watch::Sender<Option<SessionInfo>>,
     _session_watch_rx: watch::Receiver<Option<SessionInfo>>,
-    /// Carries the Redis URL whenever it is saved. Redis-backed tasks subscribe
-    /// and reconnect to the new URL without an app restart.
+    /// The Redis connection URL built from the server-issued credentials (with the password: never log it), or empty
+    /// while signed out. Redis-backed tasks subscribe, idle while it is empty and reconnect when it changes.
     pub redis_url_watch_tx: watch::Sender<String>,
     _redis_url_rx: watch::Receiver<String>,
     /// Debug-panel observability state, written by the 1 Hz debug loop.
@@ -153,6 +168,8 @@ pub struct AppState {
     _replay_watch_rx: watch::Receiver<u64>,
     /// How the most recent replay ended; cleared when the next one starts.
     pub replay_outcome: Mutex<Option<crate::replay::ReplayOutcome>>,
+    /// Desktop sign-in: the status the Setup page shows.
+    pub account: crate::account::AccountRuntime,
 }
 
 impl AppState {
@@ -181,7 +198,8 @@ impl Default for AppState {
     fn default() -> Self {
         let (iracing_tx, iracing_rx) = watch::channel(ConnectionStatus::Disconnected);
         let (session_tx, session_rx) = watch::channel(None);
-        let (redis_url_tx, redis_url_rx) = watch::channel(AppConfig::default().redis_url);
+        // Empty until sign-in issues Redis credentials (Docs/Specs/client-redis-credentials.md): nothing connects.
+        let (redis_url_tx, redis_url_rx) = watch::channel(String::new());
         let (replay_tx, replay_rx) = watch::channel(0u64);
         Self {
             config: Mutex::new(AppConfig::default()),
@@ -201,6 +219,7 @@ impl Default for AppState {
             replay_watch_tx: replay_tx,
             _replay_watch_rx: replay_rx,
             replay_outcome: Mutex::new(None),
+            account: Default::default(),
         }
     }
 }
@@ -220,18 +239,18 @@ mod tests {
     #[test]
     fn round_trip_preserves_fields() {
         let config = AppConfig {
-            redis_url: "redis://race-box:6380".into(),
             client_id: "c1".into(),
             camera_control_enabled: true,
             camera_refuse_while_driving: false,
+            server_url: "https://iengineer.example".into(),
         };
         let json = serde_json::to_string(&config).unwrap();
         let back: AppConfig = serde_json::from_str(&json).unwrap();
         assert_eq!(config, back);
     }
 
-    /// A config saved by the pre-reset client (voice/LLM/hotkey fields) still
-    /// loads; the retained Redis URL survives and removed keys are ignored.
+    /// A config saved by an older client (voice/LLM/hotkey fields, and the Redis URL the server now issues) still
+    /// loads; removed keys are ignored and dropped on the next save.
     #[test]
     fn legacy_config_json_still_loads() {
         let old = r#"{
@@ -245,9 +264,34 @@ mod tests {
             "telemetry_logging_enabled": true
         }"#;
         let config: AppConfig = serde_json::from_str(old).unwrap();
-        assert_eq!(config.redis_url, "redis://saved:6379");
         let resaved = serde_json::to_string(&config).unwrap();
         assert!(!resaved.contains("llm_api_key"), "removed keys are dropped on save");
+        assert!(!resaved.contains("redis_url"), "the Redis URL comes from sign-in now");
+    }
+
+    #[test]
+    fn a_config_from_before_desktop_sign_in_has_no_server() {
+        let old: AppConfig = serde_json::from_str(r#"{"redis_url":"redis://x:1","client_id":"c"}"#).unwrap();
+        assert_eq!(old.server_url, "");
+    }
+
+    #[test]
+    fn server_url_is_kept_as_its_origin() {
+        assert_eq!(normalize_server_url(" https://iengineer.example/ ").unwrap(), "https://iengineer.example");
+        assert_eq!(normalize_server_url("http://192.168.1.20:3000").unwrap(), "http://192.168.1.20:3000");
+    }
+
+    #[test]
+    fn an_empty_server_url_is_allowed() {
+        assert_eq!(normalize_server_url("  ").unwrap(), "");
+    }
+
+    #[test]
+    fn server_url_refuses_another_scheme_a_path_or_a_non_url() {
+        assert!(normalize_server_url("redis://iengineer.example").is_err());
+        assert!(normalize_server_url("https://iengineer.example/app").is_err());
+        assert!(normalize_server_url("https://iengineer.example/?x=1").is_err());
+        assert!(normalize_server_url("iengineer.example").is_err());
     }
 
     #[test]
@@ -276,10 +320,10 @@ mod tests {
         assert_eq!(AppConfig::load_from(&dir), AppConfig::default());
 
         let config = AppConfig {
-            redis_url: "redis://elsewhere:6379".into(),
             client_id: "c2".into(),
             camera_control_enabled: true,
             camera_refuse_while_driving: true,
+            server_url: String::new(),
         };
         config.save_to(&dir).expect("save should succeed");
         assert_eq!(AppConfig::load_from(&dir), config);

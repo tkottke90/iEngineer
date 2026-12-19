@@ -1,0 +1,184 @@
+import path from 'node:path';
+import express, { type Application } from 'express';
+import { apiRouter } from './routes/index.js';
+import { configureFromSchema, LoggerConfigSchema } from '@tkottke90/logger';
+import { ApiConfig, OverlaysConfigSchema, PipelineConfigSchema } from './types/config.js';
+import { APP_NAME, loadServerConfig } from './config.js';
+import http from 'http';
+import { setupWebSockets } from './websockets.js';
+import { createEventsRouter } from './events/index.js';
+import cookieParser from 'cookie-parser';
+import { setupAuth } from './entities/auth-strategies.js';
+import { setupDatabase } from './database.js';
+import { setupDao } from './dao/index.js';
+import { setupRedis } from './redis.js';
+import { setupPersistence } from './persistence.js';
+import { setupMetrics } from './metrics.js';
+import { setupExplore } from './explore.js';
+import { setupTelemetry } from './telemetry.js';
+import { setupClients } from './clients.js';
+import { setupLiveViewers } from './live-viewers.js';
+import { setupCamera } from './camera.js';
+import { setupDashboard } from './dashboard.js';
+import { setupRetention } from './retention.js';
+import { setupRace } from './race.js';
+import { setupRaceEventsFeed } from './race-events.js';
+import { setupOverlays } from './overlays.js';
+import { createOverlayRouter } from './handlers/overlays.js';
+import { ChannelHub } from './entities/channel-hub.js';
+import { error_middleware } from './middleware/error_handler.js';
+
+// backend/public, resolved relative to src/ (tsx) or dist/ (compiled)
+const publicDir = path.resolve(import.meta.dirname, '..', 'public');
+
+export async function createApp() {
+  const app = express();
+  const server = http.createServer(app);
+
+  setupConfig(app);
+  setupLogger(app);
+  setupDatabase(app);
+  setupDao(app);
+  setupRedis(app);
+  setupPersistence(app);
+  setupMetrics(app);
+  setupClients(app);
+  setupTelemetry(app);
+  await setupAuth(app);
+
+  const wss = setupWebSockets(app, server);
+  app.wss = wss;
+  app.channels = new ChannelHub();
+  setupLiveViewers(app);
+  setupDashboard(app);
+  setupRace(app);
+  const stopRaceEventsFeed = setupRaceEventsFeed(app);
+  setupExplore(app);
+  setupRetention(app);
+  setupOverlays(app);
+  // A saved metric reaches its owner's overlays at once (Docs/Specs/metric-builder.md §5).
+  app.metrics.onChange((ownerId) => app.overlays.metricsChanged(ownerId));
+  setupCamera(app);
+
+  wss.use(createEventsRouter(app));
+
+  // The overlay editor saves text files up to 1 MB and previews carry every unsaved buffer. Mounted first: a body is
+  // parsed once, so the global parser below skips these requests.
+  app.use(['/api/v1/overlays', '/api/v1/styles'], express.json({ limit: '10mb' }));
+  app.use(express.json());
+  app.use('/api', apiRouter);
+  // Overlays for OBS: public, cache-first, outside /api (Docs/Specs/contracts/overlays.md).
+  app.use(
+    '/o',
+    createOverlayRouter({
+      store: () => app.overlays.store,
+      renderer: app.overlays.renderer,
+      feedFor: (holderId, ownerId) => app.overlays.liveFeed(holderId, ownerId),
+      previews: app.overlays.previews,
+      metricsList: (ownerId) => app.overlays.metricsList(ownerId),
+      assets: app.overlays.assets,
+      cspExtra: app.config.getSection('overlays', OverlaysConfigSchema).cspExtra,
+      logger: app.logger.createChildLogger('overlay-routes'),
+    }),
+  );
+  app.use(express.static(publicDir));
+  app.use(cookieParser());
+
+  app.use(error_middleware);
+
+  app.disable('x-powered-by');
+
+  return {
+    app,
+    start: async () => {
+      const { port, host } = app.config.getSection('api', ApiConfig);
+
+      server.listen(port, host, () => {
+        app.logger.info(`Http Server Started, listening for requests at http://${host}:${port}`);
+        app.logger.info(
+          `Websocket Server Started, listening for clients on http://${host}:${port}/ws`,
+        );
+      });
+
+      // Built-ins are seeded in the background, retrying while PostgreSQL is down; startup never waits for it.
+      void app.metrics.seed();
+      app.rollup.start();
+      void app.overlays.start();
+
+      app.persistence.start({
+        sources: () =>
+          app.sessions.list().flatMap((context) =>
+            [...context.pipeline.analyses.keys()].flatMap((carIdx) => {
+              const telemetry = context.carTelemetry(carIdx);
+              return telemetry
+                ? [{ telemetry, carIdx, driverId: () => context.pipeline.cars.occupantId(carIdx) }]
+                : [];
+            }),
+          ),
+      });
+
+      app.clientLastSeen.start();
+      app.camera
+        .start()
+        .catch((err: unknown) =>
+          app.logger.error('Camera service failed to start', { error: String(err) }),
+        );
+
+      // Until the registry loads no client is known, so nothing links; it retries while PostgreSQL is down.
+      void app.clients.start();
+      void app.clientCredentials.start();
+      void app.sessionMembership.start();
+      app.liveViewers
+        .start()
+        .catch((err: unknown) =>
+          app.logger.error('Live viewers failed to start', { error: String(err) }),
+        );
+
+      // Resume the sessions this server was in before the consumers replay into them. Both wait for Redis.
+      await app.sessions.recover();
+      app.sessions.start({
+        idleMs: app.config.getSection('pipeline', PipelineConfigSchema).idleSessionMs,
+      });
+      void app.streams.start();
+    },
+    stop: async () => {
+      app.logger.info('Shutting down');
+
+      app.camera.stop();
+      await app.clientLastSeen.stop();
+      app.clients.stop();
+      app.clientCredentials.stop();
+      app.sessionMembership.stop();
+      app.liveViewers.stop();
+      app.sessions.stop();
+      stopRaceEventsFeed();
+      app.dashboard.stop();
+      app.raceFeed.stop();
+      await app.streams.stop();
+      await app.persistence.stop();
+      await app.metrics.stop();
+      await app.explore.stop();
+      await app.rollup.stop();
+      await app.overlays.stop();
+      await wss.close();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await app.redis.close();
+    },
+  };
+}
+
+/**
+ * Sets up and attaches the config service to the application
+ * @param app
+ */
+function setupConfig(app: Application) {
+  app.config = loadServerConfig();
+}
+
+/**
+ * Sets up the global logger and attaches it to the application
+ * @param app
+ */
+function setupLogger(app: Application) {
+  app.logger = configureFromSchema(APP_NAME, app.config.getSection('logging', LoggerConfigSchema));
+}

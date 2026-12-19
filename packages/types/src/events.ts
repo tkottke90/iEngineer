@@ -16,9 +16,12 @@ export type EventType =
   | 'hero:pit_window_open'
   | 'hero:pace_degradation'
   | 'hero:lap_complete'
+  /** A car's status entered or left trouble (`CarStatus`): payload `{ carIdx, from, to }`. */
+  | 'hero:status_change'
   | 'competitor:pit_entry'
   | 'competitor:pit_exit'
   | 'competitor:position_change'
+  | 'competitor:status_change'
   | 'gap:closing'
   | 'gap:battle'
   | 'gap:resolved'
@@ -28,8 +31,13 @@ export type EventType =
 export interface RaceEvent {
   type: EventType;
   sessionId: string;
-  sessionTime: number;
-  lapNumber: number;
-  lapDistPct: number;
+  /**
+   * The car the event is about: a `hero:*` event's analysed car, a competitor's car; null for session-wide events.
+   * Absent on events from before per-car analysis (Docs/Specs/per-car-analysis.md §2).
+   */
+  carIdx?: number | null;
+  sessionTime: number | null;
+  lapNumber: number | null;
+  lapDistPct: number | null;
   payload: Record<string, unknown>;
 }

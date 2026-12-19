@@ -3,6 +3,7 @@
 Satisfies Constitution III/V (LLM interactions logged to Postgres before acting) and closes the constitution's M5 follow-up TODO.
 
 ## Schema (`apps/hub-server/migrations/001_engineer_events.sql`)
+
 ```sql
 CREATE TABLE IF NOT EXISTS engineer_events (
   id           UUID PRIMARY KEY,
@@ -19,11 +20,13 @@ CREATE INDEX IF NOT EXISTS idx_engineer_events_session ON engineer_events (sessi
 ```
 
 ## Write contract (`engineer-events.ts`)
+
 - `recordEvent(partial): Promise<id>` — INSERT a provisional row **before** the LLM response is acted upon (before any clip is spoken). (FR-022)
 - `finalizeEvent(id, { response, latencyMs, toolsCalled, outcome })` — UPDATE after synthesis/skip.
-- On a DB write failure: emit a structured error log; the audit failure MUST NOT crash the engineer, but the interaction MUST NOT silently proceed unlogged — degrade to skip-with-log if the pre-write fails (fail-closed on audit). 
+- On a DB write failure: emit a structured error log; the audit failure MUST NOT crash the engineer, but the interaction MUST NOT silently proceed unlogged — degrade to skip-with-log if the pre-write fails (fail-closed on audit).
 - Connection: `db/client.ts` pg `Pool` from env (`DATABASE_URL` or discrete vars). Migration run once on startup.
 
 ## Coverage (SC-008)
+
 - Every LLM interaction (driver-query, pit-entry, safety-car, post-sector — synthesized or skipped) produces exactly one `engineer_events` row.
 - Canned "reasoning unavailable" responses are recorded with `outcome = skipped-llm-unreachable`.

@@ -1,0 +1,482 @@
+// use prisma-8
+// Contract inferred from the live database schema. Edit as needed, then run `prisma contract emit`.
+model CarIncidents {
+  sessionKey String                 @map("session_key")
+  carIdx     Int                    @map("car_idx")
+  driverId   String?                @map("driver_id")
+  ts         DateTime(precision: 6)
+  lap        Int?
+  delta      Int
+  source     String
+
+  @@id([sessionKey, carIdx, ts, source], map: "car_incidents_pkey")
+  @@map("car_incidents")
+}
+
+model CarOccupancy {
+  sessionKey String                  @map("session_key")
+  carIdx     Int                     @map("car_idx")
+  driverId   String?                 @map("driver_id")
+  driverName String?                 @map("driver_name")
+  startedAt  DateTime(precision: 6)  @map("started_at")
+  endedAt    DateTime(precision: 6)? @map("ended_at")
+  midStint   Boolean                 @default(false) @map("mid_stint")
+
+  @@id([sessionKey, carIdx, startedAt], map: "car_occupancy_pkey")
+  @@map("car_occupancy")
+}
+
+model CarSamples {
+  sessionKey    String                  @map("session_key")
+  carIdx        Int                     @map("car_idx")
+  ts            DateTime(precision: 6)
+  driverId      String?                 @map("driver_id")
+  lap           Int?
+  lapDistPct    Float(storage: float4)? @map("lap_dist_pct")
+  position      Int(storage: int2)?
+  classPosition Int(storage: int2)?     @map("class_position")
+  gapToLeader   Float(storage: float4)? @map("gap_to_leader")
+  onPitRoad     Boolean?                @map("on_pit_road")
+  trackSurface  Int(storage: int2)?     @map("track_surface")
+
+  @@id([sessionKey, carIdx, ts], map: "car_samples_pkey")
+  @@index([ts], map: "car_samples_ts_brin", type: "brin")
+  // The gap fields find each sample's neighbour at the same tick (Docs/Specs/live-session-charts.md §1).
+  @@index([sessionKey, ts], map: "car_samples_session_ts_idx")
+  @@map("car_samples")
+}
+
+// A finished session's car samples as the rollup folds them (entities/retention/sample-series.ts): one row per 0.1-lap point of a car, in order
+// (Docs/Specs/data-retention.md). A car's x can go back, so a bucket can repeat: `seq` orders the points.
+model CarSampleBuckets {
+  sessionKey       String  @map("session_key")
+  carIdx           Int     @map("car_idx")
+  seq              Int
+  bucket           Int
+  x                Float
+  position         Int?
+  classPosition    Int?    @map("class_position")
+  gapToLeader      Float?  @map("gap_to_leader")
+  gapAhead         Float?  @map("gap_ahead")
+  gapBehind        Float?  @map("gap_behind")
+  aheadCarIdx      Int?    @map("ahead_car_idx")
+  behindCarIdx     Int?    @map("behind_car_idx")
+  classGapAhead    Float?  @map("class_gap_ahead")
+  classGapBehind   Float?  @map("class_gap_behind")
+  classAheadCarIdx Int?    @map("class_ahead_car_idx")
+  classBehindCarIdx Int?   @map("class_behind_car_idx")
+
+  @@id([sessionKey, carIdx, seq], map: "car_sample_buckets_pkey")
+  @@map("car_sample_buckets")
+}
+
+// A finished session's car samples for metrics: count, sum, min and max per field, per car, lap, tenth of a lap
+// (`sub`) and driver. -1 is an unknown lap or tenth; `driver_key` is '' for an unknown driver. Sums are double
+// precision; minimums and maximums keep their sample column's type, so they read back as the raw samples' do.
+model CarSampleStats {
+  sessionKey         String                 @map("session_key")
+  carIdx             Int                    @map("car_idx")
+  lap                Int
+  sub                Int
+  driverKey          String                 @map("driver_key")
+  driverId           String?                @map("driver_id")
+  firstTs            DateTime(precision: 6) @map("first_ts")
+  positionSum        Float?                 @map("position_sum")
+  positionN          Int                    @map("position_n")
+  positionMin        Int?                 @map("position_min")
+  positionMax        Int?                 @map("position_max")
+  classPositionSum   Float?                 @map("class_position_sum")
+  classPositionN     Int                    @map("class_position_n")
+  classPositionMin   Int?                 @map("class_position_min")
+  classPositionMax   Int?                 @map("class_position_max")
+  gapToLeaderSum     Float?                 @map("gap_to_leader_sum")
+  gapToLeaderN       Int                    @map("gap_to_leader_n")
+  gapToLeaderMin     Float(storage: float4)?                 @map("gap_to_leader_min")
+  gapToLeaderMax     Float(storage: float4)?                 @map("gap_to_leader_max")
+
+  @@id([sessionKey, carIdx, lap, sub, driverKey], map: "car_sample_stats_pkey")
+  @@map("car_sample_stats")
+}
+
+// A finished session's telemetry samples for metrics, as `car_sample_stats`.
+model TelemetrySampleStats {
+  sessionKey   String                 @map("session_key")
+  carIdx       Int                    @map("car_idx")
+  lap          Int
+  sub          Int
+  driverKey    String                 @map("driver_key")
+  driverId     String?                @map("driver_id")
+  firstTs      DateTime(precision: 6) @map("first_ts")
+  speedSum     Float?                 @map("speed_sum")
+  speedN       Int                    @map("speed_n")
+  speedMin     Float(storage: float4)?                 @map("speed_min")
+  speedMax     Float(storage: float4)?                 @map("speed_max")
+  throttleSum  Float?                 @map("throttle_sum")
+  throttleN    Int                    @map("throttle_n")
+  throttleMin  Float(storage: float4)?                 @map("throttle_min")
+  throttleMax  Float(storage: float4)?                 @map("throttle_max")
+  brakeSum     Float?                 @map("brake_sum")
+  brakeN       Int                    @map("brake_n")
+  brakeMin     Float(storage: float4)?                 @map("brake_min")
+  brakeMax     Float(storage: float4)?                 @map("brake_max")
+  fuelLevelSum Float?                 @map("fuel_level_sum")
+  fuelLevelN   Int                    @map("fuel_level_n")
+  fuelLevelMin Float(storage: float4)?                 @map("fuel_level_min")
+  fuelLevelMax Float(storage: float4)?                 @map("fuel_level_max")
+
+  @@id([sessionKey, carIdx, lap, sub, driverKey], map: "telemetry_sample_stats_pkey")
+  @@map("telemetry_sample_stats")
+}
+
+model Laps {
+  sessionKey   String                  @map("session_key")
+  lap          Int
+  lapTime      Float?                  @map("lap_time")
+  fuelStart    Float(storage: float4)? @map("fuel_start")
+  fuelEnd      Float(storage: float4)? @map("fuel_end")
+  fuelUsed     Float(storage: float4)? @map("fuel_used")
+  validForFuel Boolean                 @map("valid_for_fuel")
+  validForPace Boolean                 @map("valid_for_pace")
+  exclusions   String?[]               @default([])
+  completedAt  DateTime(precision: 6)  @map("completed_at")
+  carIdx       Int                     @map("car_idx")
+  driverId     String?                 @map("driver_id")
+
+  @@id([sessionKey, carIdx, lap], map: "laps_pkey")
+  @@map("laps")
+}
+
+model Metrics {
+  id          BigInt                 @id(map: "metrics_pkey") @default(autoincrement())
+  name        String
+  description String?
+  definition  Json(storage: jsonb)
+  builtin     Boolean                @default(false)
+  createdAt   DateTime(precision: 6) @default(now()) @map("created_at")
+  updatedAt   DateTime(precision: 6) @default(now()) @map("updated_at")
+  slug        String?
+  // The owner (Docs/Specs/metric-builder.md §1); null is a built-in, which everyone can read.
+  userId      Int?                   @map("user_id")
+  user        Users?                 @relation(fields: [userId], references: [id], onDelete: Cascade, map: "metrics_user_id_fkey")
+
+  // Names and slugs are unique among the built-ins, and per owner among user metrics.
+  @@index([name], map: "metrics_builtin_name_key", where: sql`(user_id IS NULL)`, unique: true)
+  @@index([slug], map: "metrics_builtin_slug_key", where: sql`((user_id IS NULL) AND (slug IS NOT NULL))`, unique: true)
+  @@index([userId, name], map: "metrics_user_name_key", where: sql`(user_id IS NOT NULL)`, unique: true)
+  @@index([userId, slug], map: "metrics_user_slug_key", where: sql`(user_id IS NOT NULL)`, unique: true)
+  @@check(expression: sql`((slug IS NULL) OR (slug ~ '^[a-z][a-z0-9_]{0,39}$'::text))`, map: "metrics_slug_format")
+  @@check(expression: sql`((user_id IS NULL) OR (slug IS NOT NULL))`, map: "metrics_user_slug_required")
+  @@map("metrics")
+}
+
+model Migrations {
+  filename  String                 @id(map: "_migrations_pkey")
+  appliedAt DateTime(precision: 6) @default(now()) @map("applied_at")
+
+  @@map("_migrations")
+}
+
+model OverlayStyles {
+  id                BigInt                 @id(map: "overlay_styles_pkey") @default(autoincrement())
+  slug              String
+  name              String
+  createdAt         DateTime(precision: 6) @default(now()) @map("created_at")
+  updatedAt         DateTime(precision: 6) @default(now()) @map("updated_at")
+  ownerId           Int?                   @map("owner_id")
+  overlayStyleFiles OverlayStyleFiles[]
+  overlays          Overlays[]
+  viewers           OverlayStyleViewers[]
+  owner             Users?                 @relation(fields: [ownerId], references: [id], onDelete: SetNull, map: "overlay_styles_owner_id_fkey")
+
+  // Slugs are unique per owner (Docs/Specs/overlay-public-urls.md): two users may each have a "team".
+  @@unique([ownerId, slug], map: "overlay_styles_owner_slug_key")
+  @@check(expression: sql`(slug ~ '^[a-z0-9][a-z0-9-]{0,62}$'::text)`, map: "overlay_styles_slug_check")
+  @@map("overlay_styles")
+}
+
+model Overlays {
+  id           BigInt                 @id(map: "overlays_pkey") @default(autoincrement())
+  slug         String
+  name         String
+  width        Int?
+  height       Int?
+  pollMs       Int                    @default(1000) @map("poll_ms")
+  live         Boolean                @default(true)
+  createdAt    DateTime(precision: 6) @default(now()) @map("created_at")
+  updatedAt    DateTime(precision: 6) @default(now()) @map("updated_at")
+  styleId      BigInt?                @map("style_id")
+  ownerId      Int?                   @map("owner_id")
+  overlayFiles OverlayFiles[]
+  viewers      OverlayViewers[]
+  keys         OverlayKeys[]
+  style        OverlayStyles?         @relation(fields: [styleId], references: [id], onDelete: Restrict, map: "overlays_style_id_fkey", index: false)
+  owner        Users?                 @relation(fields: [ownerId], references: [id], onDelete: SetNull, map: "overlays_owner_id_fkey")
+
+  @@check(expression: sql`((height >= 1) AND (height <= 4320))`, map: "overlays_height_check")
+  @@check(expression: sql`(poll_ms >= 250)`, map: "overlays_poll_ms_check")
+  @@unique([ownerId, slug], map: "overlays_owner_slug_key")
+  @@check(expression: sql`(slug ~ '^[a-z0-9][a-z0-9-]{0,62}$'::text)`, map: "overlays_slug_check")
+  @@check(expression: sql`((width >= 1) AND (width <= 7680))`, map: "overlays_width_check")
+  @@map("overlays")
+}
+
+model OverlayFiles {
+  overlayId   BigInt                 @map("overlay_id")
+  path        String
+  content     Bytes
+  contentType String                 @map("content_type")
+  size        Int
+  etag        String
+  updatedAt   DateTime(precision: 6) @default(now()) @map("updated_at")
+  overlay     Overlays               @relation(fields: [overlayId], references: [id], onDelete: Cascade, map: "overlay_files_overlay_id_fkey", index: "overlay_files_pkey")
+
+  @@id([overlayId, path], map: "overlay_files_pkey")
+  @@check(expression: sql`(path ~ '^[A-Za-z0-9-][A-Za-z0-9._-]*(/[A-Za-z0-9-][A-Za-z0-9._-]*)*$'::text)`, map: "overlay_files_path_check")
+  @@map("overlay_files")
+}
+
+// One user's key to an overlay's OBS URL (Docs/Specs/overlay-public-urls.md): stored, so Copy URL can show it again.
+model OverlayKeys {
+  id        BigInt                 @id(map: "overlay_keys_pkey") @default(autoincrement())
+  overlayId BigInt                 @map("overlay_id")
+  userId    Int                    @map("user_id")
+  key       String                 @unique(map: "overlay_keys_key_key")
+  createdAt DateTime(precision: 6) @default(now()) @map("created_at")
+  overlay   Overlays               @relation(fields: [overlayId], references: [id], onDelete: Cascade, map: "overlay_keys_overlay_id_fkey")
+  user      Users                  @relation(fields: [userId], references: [id], onDelete: Cascade, map: "overlay_keys_user_id_fkey")
+
+  @@unique([overlayId, userId], map: "overlay_keys_overlay_user_key")
+  @@map("overlay_keys")
+}
+
+// One viewer of an overlay: a user or an OIDC group, never both (Docs/Specs/overlay-ownership.md).
+model OverlayViewers {
+  id        BigInt   @id(map: "overlay_viewers_pkey") @default(autoincrement())
+  overlayId BigInt   @map("overlay_id")
+  userId    Int?     @map("user_id")
+  groupName String?  @map("group_name")
+  overlay   Overlays @relation(fields: [overlayId], references: [id], onDelete: Cascade, map: "overlay_viewers_overlay_id_fkey")
+  user      Users?   @relation(fields: [userId], references: [id], onDelete: Cascade, map: "overlay_viewers_user_id_fkey")
+
+  @@index([overlayId, userId], map: "overlay_viewers_user_key", where: sql`(user_id IS NOT NULL)`, unique: true)
+  @@index([overlayId, groupName], map: "overlay_viewers_group_key", where: sql`(group_name IS NOT NULL)`, unique: true)
+  @@check(expression: sql`(num_nonnulls(user_id, group_name) = 1)`, map: "overlay_viewers_one_principal")
+  @@map("overlay_viewers")
+}
+
+// One viewer of a style: a user or an OIDC group, never both.
+model OverlayStyleViewers {
+  id        BigInt        @id(map: "overlay_style_viewers_pkey") @default(autoincrement())
+  styleId   BigInt        @map("style_id")
+  userId    Int?          @map("user_id")
+  groupName String?       @map("group_name")
+  style     OverlayStyles @relation(fields: [styleId], references: [id], onDelete: Cascade, map: "overlay_style_viewers_style_id_fkey")
+  user      Users?        @relation(fields: [userId], references: [id], onDelete: Cascade, map: "overlay_style_viewers_user_id_fkey")
+
+  @@index([styleId, userId], map: "overlay_style_viewers_user_key", where: sql`(user_id IS NOT NULL)`, unique: true)
+  @@index([styleId, groupName], map: "overlay_style_viewers_group_key", where: sql`(group_name IS NOT NULL)`, unique: true)
+  @@check(expression: sql`(num_nonnulls(user_id, group_name) = 1)`, map: "overlay_style_viewers_one_principal")
+  @@map("overlay_style_viewers")
+}
+
+model OverlayStyleFiles {
+  styleId     BigInt                 @map("style_id")
+  path        String
+  content     Bytes
+  contentType String                 @map("content_type")
+  size        Int
+  etag        String
+  updatedAt   DateTime(precision: 6) @default(now()) @map("updated_at")
+  style       OverlayStyles          @relation(fields: [styleId], references: [id], onDelete: Cascade, map: "overlay_style_files_style_id_fkey", index: "overlay_style_files_pkey")
+
+  @@id([styleId, path], map: "overlay_style_files_pkey")
+  @@check(expression: sql`(path ~ '^[A-Za-z0-9-][A-Za-z0-9._-]*(/[A-Za-z0-9-][A-Za-z0-9._-]*)*$'::text)`, map: "overlay_style_files_path_check")
+  @@map("overlay_style_files")
+}
+
+model PitStops {
+  id                   BigInt                  @id(map: "pit_stops_pkey") @default(autoincrement())
+  sessionKey           String                  @map("session_key")
+  lap                  Int
+  enteredAt            DateTime(precision: 6)  @map("entered_at")
+  exitedAt             DateTime(precision: 6)  @map("exited_at")
+  durationS            Float(storage: float4)  @map("duration_s")
+  fuelBefore           Float(storage: float4)? @map("fuel_before")
+  fuelAfter            Float(storage: float4)? @map("fuel_after")
+  fuelAdded            Float(storage: float4)? @map("fuel_added")
+  serviced             Boolean?
+  repairLeftAtEntry    Float(storage: float4)? @map("repair_left_at_entry")
+  optRepairLeftAtEntry Float(storage: float4)? @map("opt_repair_left_at_entry")
+  carIdx               Int                     @map("car_idx")
+  driverId             String?                 @map("driver_id")
+
+  @@unique([sessionKey, carIdx, enteredAt], map: "pit_stops_session_key_car_idx_entered_at_key")
+  @@index([sessionKey], map: "pit_stops_session_idx")
+  @@map("pit_stops")
+}
+
+/// What the hub assumes for a car and track when no in-car fuel data arrives (Docs/Specs/pit-plan-fuel-estimate.md).
+model FuelSettings {
+  carName    String                 @map("car_name")
+  trackName  String                 @map("track_name")
+  fuelPerLap Float?                 @map("fuel_per_lap")
+  stopFill   Float?                 @map("stop_fill")
+  updatedAt  DateTime(precision: 6) @default(now()) @map("updated_at")
+  updatedBy  String?                @map("updated_by")
+
+  @@id([carName, trackName], map: "fuel_settings_pkey")
+  @@map("fuel_settings")
+}
+
+model RaceEvents {
+  id          BigInt                 @id(map: "race_events_pkey") @default(autoincrement())
+  sessionKey  String                 @map("session_key")
+  ts          DateTime(precision: 6)
+  type        String
+  sessionTime Float?                 @map("session_time")
+  lap         Int?
+  lapDistPct  Float?                 @map("lap_dist_pct")
+  carIdx      Int?                   @map("car_idx")
+  payload     Json(storage: jsonb)
+
+  @@index([sessionKey, ts, id], map: "race_events_session_ts_idx")
+  @@index([sessionKey, type], map: "race_events_session_type_idx")
+  @@map("race_events")
+}
+
+model SessionCars {
+  sessionKey   String  @map("session_key")
+  carIdx       Int     @map("car_idx")
+  carClassId   Int?    @map("car_class_id")
+  carClassName String? @map("car_class_name")
+  carNumber    String? @map("car_number")
+  teamName     String? @map("team_name")
+
+  @@id([sessionKey, carIdx], map: "session_cars_pkey")
+  @@map("session_cars")
+}
+
+model Sessions {
+  sessionKey   String                  @id(map: "sessions_pkey") @map("session_key")
+  subSessionId BigInt?                 @map("sub_session_id")
+  sessionId    BigInt?                 @map("session_id")
+  sessionNum   Int?                    @map("session_num")
+  trackName    String?                 @map("track_name")
+  carName      String?                 @map("car_name")
+  sessionType  String?                 @map("session_type")
+  startedAt    DateTime(precision: 6)  @map("started_at")
+  endedAt      DateTime(precision: 6)? @map("ended_at")
+  // Set once the session's samples are rolled up (Docs/Specs/data-retention.md): its readers use the rollups.
+  samplesRolledUpAt DateTime(precision: 6)? @map("samples_rolled_up_at")
+
+  userSessions UserSessions[]
+
+  @@index([startedAt], map: "sessions_started_at_idx")
+  @@map("sessions")
+}
+
+// Which users may see a session, and their car in it (Docs/Specs/session-bindings.md): bound by the client that
+// streamed it, or by the iRacing account that drove in it.
+model UserSessions {
+  userId     Int                    @map("user_id")
+  sessionKey String                 @map("session_key")
+  source     String
+  carIdx     Int?                   @map("car_idx")
+  createdAt  DateTime(precision: 6) @default(now()) @map("created_at")
+  user       Users                  @relation(fields: [userId], references: [id], onDelete: Cascade, map: "user_sessions_user_id_fkey")
+  session    Sessions               @relation(fields: [sessionKey], references: [sessionKey], onDelete: Cascade, map: "user_sessions_session_key_fkey")
+
+  @@id([userId, sessionKey, source], map: "user_sessions_pkey")
+  @@index([sessionKey], map: "user_sessions_session_key_idx")
+  @@check(expression: sql`(source = ANY (ARRAY['client'::text, 'iracing_id'::text]))`, map: "user_sessions_source_check")
+  @@map("user_sessions")
+}
+
+model Stints {
+  sessionKey   String                  @map("session_key")
+  carIdx       Int                     @map("car_idx")
+  stintNo      Int                     @map("stint_no")
+  driverId     String?                 @map("driver_id")
+  startedAt    DateTime(precision: 6)  @map("started_at")
+  endedAt      DateTime(precision: 6)? @map("ended_at")
+  startLap     Int?                    @map("start_lap")
+  endLap       Int?                    @map("end_lap")
+  laps         Int?
+  closedReason String?                 @map("closed_reason")
+
+  @@id([sessionKey, carIdx, stintNo], map: "stints_pkey")
+  @@map("stints")
+}
+
+model TelemetrySamples {
+  sessionKey  String                  @map("session_key")
+  // -1: written before samples were per car (Docs/Specs/per-car-analysis.md §2).
+  carIdx      Int                     @map("car_idx")
+  ts          DateTime(precision: 6)
+  sessionTime Float?                  @map("session_time")
+  lap         Int?
+  lapDistPct  Float(storage: float4)? @map("lap_dist_pct")
+  speed       Float(storage: float4)?
+  gear        Int(storage: int2)?
+  rpm         Float(storage: float4)?
+  throttle    Float(storage: float4)?
+  brake       Float(storage: float4)?
+  fuelLevel   Float(storage: float4)? @map("fuel_level")
+  onPitRoad   Boolean?                @map("on_pit_road")
+  driverId    String?                 @map("driver_id")
+
+  @@id([sessionKey, carIdx, ts], map: "telemetry_samples_pkey")
+  @@index([ts], map: "telemetry_samples_ts_brin", type: "brin")
+  @@map("telemetry_samples")
+}
+
+// A desktop client registered to the user who signed in on it (Docs/Specs/iracing-account-link.md).
+model Clients {
+  clientId     String                 @id(map: "clients_pkey") @map("client_id")
+  userId       Int                    @map("user_id")
+  registeredAt DateTime(precision: 6) @default(now()) @map("registered_at")
+  // SHA-256 (hex) of the client's current Redis password (Docs/Specs/client-redis-credentials.md); the server keeps
+  // only this, and rebuilds the client's Redis user from it after Redis restarts.
+  redisPasswordHash String?           @map("redis_password_hash")
+  // The last time the client's camera presence was seen (Docs/Specs/preferences.md §1); null is never.
+  lastSeenAt   DateTime(precision: 6)? @map("last_seen_at")
+  user         Users                  @relation(fields: [userId], references: [id], onDelete: Cascade, map: "clients_user_id_fkey")
+
+  @@index([userId], map: "clients_user_id_idx")
+  @@map("clients")
+}
+
+model Users {
+  id          Int                    @id @default(autoincrement())
+  displayName String                 @default("")
+  sub         String                 @unique
+  iracing_id  String?                @unique
+  // The driver name seen with iracing_id, and the last sighting that could not be linked on its own
+  // (Docs/Specs/iracing-account-link.md): reason is 'different' or 'taken'.
+  iracingName          String? @map("iracing_name")
+  iracingPendingId     String? @map("iracing_pending_id")
+  iracingPendingName   String? @map("iracing_pending_name")
+  iracingPendingReason String? @map("iracing_pending_reason")
+  // SHA-256(sub), 16 hex characters: names the user in overlay URLs without publishing the sub. Never changes.
+  publicId    String                 @unique @map("public_id")
+  // The OIDC groups at the last sign-in, for checking OBS URLs, which carry no token.
+  groups      String[]               @default([])
+  // The name the user picked (Docs/Specs/preferences.md §1); null is "use my sign-in name".
+  chosenName  String?                @map("chosen_name")
+  // Only the preferences the user changed; read against the defaults in packages/types/src/preferences.ts.
+  preferences Json(storage: jsonb)   @default(json`{}`)
+
+  overlays            Overlays[]
+  overlayStyles       OverlayStyles[]
+  overlayViewers      OverlayViewers[]
+  overlayStyleViewers OverlayStyleViewers[]
+  overlayKeys         OverlayKeys[]
+  clients             Clients[]
+  userSessions        UserSessions[]
+  metrics             Metrics[]
+
+  createdAt   DateTime(precision: 6) @default(now()) @map("created_at")
+  updatedAt   DateTime(precision: 6) @default(now()) @map("updated_at") @onUpdate(now())
+
+  @@map("users")
+}

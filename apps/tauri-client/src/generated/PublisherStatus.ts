@@ -6,9 +6,13 @@
  */
 export type PublisherStatus = { 
 /**
- * "connecting" | "connected" | "backoff"
+ * "idle" (not signed in) | "connecting" | "connected" | "backoff"
  */
-state: string, redisUrl: string, lastError: string | null, 
+state: string, 
+/**
+ * `host:port as <user>`, never the password; empty while idle.
+ */
+redisTarget: string, lastError: string | null, 
 /**
  * Consecutive failed connect attempts (0 when connected).
  */

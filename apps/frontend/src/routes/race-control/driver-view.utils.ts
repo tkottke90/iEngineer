@@ -1,0 +1,148 @@
+import type { CarState, HeroState, RaceState, StrategySnapshot } from '@iracing-engineer/types';
+
+export const UNKNOWN = '—';
+
+/** As the server's gap model (`apps/server/src/entities/gap-model.ts`): beyond this share of a lap, a pair is lapped. */
+const LAPPED_FRACTION = 0.8;
+/** A delta this close to zero is neither gaining nor losing. */
+const DELTA_DEADBAND = 0.05;
+/** At or below this many laps of fuel, Pit in turns red. */
+const LOW_FUEL_LAPS = 2;
+
+export type Tone = 'good' | 'bad' | 'neutral';
+
+export interface Neighbour {
+  car: CarState;
+  /** Seconds between the two cars, or 'lapped'. */
+  gap: number | 'lapped';
+}
+
+/** The trailing car's lap time the gap is measured against, as the server's gap model picks it. */
+function referenceLapTime(trail: CarState): number | null {
+  if (trail.lastLapTime > 0) return trail.lastLapTime;
+  if (trail.bestLapTime > 0) return trail.bestLapTime;
+  return null;
+}
+
+/** Seconds between two cars from iRacing's time behind the leader (`CarIdxF2Time`), or 'lapped'. */
+export function gapBetween(lead: CarState, trail: CarState): number | 'lapped' {
+  const gap = Math.abs(trail.gapToLeader - lead.gapToLeader);
+  const lapTime = referenceLapTime(trail);
+  if (trail.gapToLeader < 0 || (lapTime !== null && gap > LAPPED_FRACTION * lapTime))
+    return 'lapped';
+  return gap;
+}
+
+/** The cars directly ahead of and behind the player's car in its class. */
+export function classNeighbours(race: RaceState): {
+  ahead: Neighbour | null;
+  behind: Neighbour | null;
+} {
+  const hero = race.hero;
+  if (!hero || hero.classPosition <= 0) return { ahead: null, behind: null };
+
+  const rivals = Object.values(race.field ?? {}).filter(
+    (car) => car.carClassId === hero.carClassId && car.carIdx !== hero.carIdx,
+  );
+  const ahead = rivals.find((car) => car.classPosition === hero.classPosition - 1);
+  const behind = rivals.find((car) => car.classPosition === hero.classPosition + 1);
+
+  return {
+    ahead: ahead ? { car: ahead, gap: gapBetween(ahead, hero) } : null,
+    behind: behind ? { car: behind, gap: gapBetween(hero, behind) } : null,
+  };
+}
+
+export function formatPosition(position: number | null | undefined): string {
+  return position && position > 0 ? `P${position}` : UNKNOWN;
+}
+
+/** "−0.31" / "+0.12", with a true minus sign. */
+export function formatDelta(delta: number | null): string {
+  if (delta === null) return UNKNOWN;
+  const sign = delta < 0 ? '−' : '+';
+  return `${sign}${Math.abs(delta).toFixed(2)}`;
+}
+
+/** Faster than best is good, slower is bad; within the deadband it is neither. */
+export function deltaTone(delta: number | null): Tone {
+  if (delta === null || Math.abs(delta) <= DELTA_DEADBAND) return 'neutral';
+  return delta < 0 ? 'good' : 'bad';
+}
+
+export interface PitIn {
+  value: string;
+  unit: string;
+  tone: Tone | null;
+}
+
+/** Whole laps until the fuel runs out, FINISH when no stop is needed. */
+export function pitIn(strategy: StrategySnapshot | null): PitIn {
+  if (strategy?.pit.recommendation.canFinishWithoutStop)
+    return { value: 'FINISH', unit: 'no stop needed', tone: 'good' };
+  const laps = strategy?.fuel.lapsOfFuel ?? null;
+  if (laps === null) return { value: UNKNOWN, unit: 'laps', tone: null };
+  const whole = Math.max(0, Math.floor(laps));
+  return {
+    value: String(whole),
+    unit: whole === 1 ? 'lap' : 'laps',
+    tone: whole <= LOW_FUEL_LAPS ? 'bad' : null,
+  };
+}
+
+/** The message where a car without telemetry would show fuel or inputs (Docs/Specs/live-views.md §4). */
+export const NO_TELEMETRY = 'No telemetry from this car';
+
+/**
+ * Whether the car has car data: only the player car's client streams fuel and inputs. Another car's hero is its field
+ * entry with those null.
+ */
+export function hasTelemetry(hero: HeroState): boolean {
+  return hero.fuelLevel !== null || hero.throttle !== null || hero.brake !== null;
+}
+
+export function gearLabel(gear: number | null): string {
+  if (gear === null) return UNKNOWN;
+  if (gear < 0) return 'R';
+  if (gear === 0) return 'N';
+  return String(gear);
+}
+
+/** iRacing's speed is m/s. */
+export function kph(metresPerSecond: number | null): number | null {
+  return metresPerSecond === null ? null : Math.round(metresPerSecond * 3.6);
+}
+
+/** 102.3 → "1:42.3". */
+export function formatLapTime(seconds: number | null): string {
+  if (seconds === null || seconds <= 0) return UNKNOWN;
+  const minutes = Math.floor(seconds / 60);
+  const rest = (seconds - minutes * 60).toFixed(1).padStart(4, '0');
+  return `${minutes}:${rest}`;
+}
+
+/** 2_292_000 → "38:12"; an hour or more → "1:02:03". */
+export function formatElapsed(ms: number | null): string {
+  if (ms === null || ms < 0) return UNKNOWN;
+  const total = Math.floor(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = String(total % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+}
+
+export interface StintProgress {
+  done: number | null;
+  /** Laps this stint plus the laps the fuel allows. */
+  total: number | null;
+  /** 0–1, for the bar. */
+  fraction: number | null;
+}
+
+export function stintProgress(hero: HeroState, strategy: StrategySnapshot | null): StintProgress {
+  const done = hero.lapsSinceLastPit;
+  const left = strategy?.fuel.lapsOfFuel ?? null;
+  if (done === null || left === null) return { done, total: null, fraction: null };
+  const total = done + Math.floor(left);
+  return { done, total, fraction: total > 0 ? Math.min(1, done / total) : null };
+}

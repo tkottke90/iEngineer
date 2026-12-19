@@ -1,0 +1,45 @@
+import { Router } from 'express';
+import { AuthRouter } from '../../handlers/auth.js';
+import { createPipelineRouter } from '../../handlers/pipeline.js';
+import { createDashboardRouter } from '../../handlers/dashboard.js';
+import { createRequireLive } from '../../live-viewers.js';
+import { createMetricsRouter } from '../../handlers/metrics.js';
+import { createExploreRouter } from '../../handlers/explore.js';
+import { createSessionsRouter } from '../../handlers/sessions.js';
+import { createFuelSettingsRouter } from '../../handlers/fuel-settings.js';
+import {
+  createOverlayEditorRouter,
+  createStyleEditorRouter,
+} from '../../handlers/overlay-editor.js';
+import { createUploadMiddleware } from '../../handlers/overlay-upload.js';
+import { createAppRouter } from '../../handlers/app.js';
+import { createUsersRouter } from '../../handlers/users.js';
+import { requireUser } from '../../middleware/auth.js';
+import { createClientsRouter } from '../../handlers/clients.js';
+import { requireDesktopUser } from '../../entities/desktop-auth.js';
+
+export const v1_Router = Router();
+
+v1_Router.use('/auth', AuthRouter);
+// The live session's race data and dashboard: signed-in users who may watch it (Docs/Specs/session-bindings.md §5).
+const requireLive = createRequireLive();
+v1_Router.use(createPipelineRouter({ requireUser, requireLive }));
+v1_Router.use(createDashboardRouter({ requireUser, requireLive }));
+// Configurable metrics: signed-in users only.
+v1_Router.use('/metrics', createMetricsRouter({ requireUser }));
+// The Data Explorer's ad-hoc queries: signed-in users only, over sessions they may see.
+v1_Router.use('/explore', createExploreRouter({ requireUser }));
+// A session's race event history: signed-in users only.
+v1_Router.use('/sessions', createSessionsRouter({ requireUser }));
+// Fuel settings per car and track, for the estimate without in-car fuel: signed-in users only.
+v1_Router.use('/fuel-settings', createFuelSettingsRouter({ requireUser }));
+// The overlay and style editor: signed-in users, each item to its owner and viewers (Docs/Specs/overlay-ownership.md).
+const upload = createUploadMiddleware();
+v1_Router.use('/overlays', createOverlayEditorRouter({ requireUser, upload }));
+v1_Router.use('/styles', createStyleEditorRouter({ requireUser, upload }));
+// Everyone who has signed in, for sharing overlays and styles: signed-in users only.
+v1_Router.use('/users', createUsersRouter({ requireUser }));
+// App-wide settings the browser needs, such as the public address for overlay URLs: signed-in users only.
+v1_Router.use('/app', createAppRouter({ requireUser }));
+// Desktop clients registering to the user signed in on them: desktop access tokens only (Docs/Specs/iracing-account-link.md).
+v1_Router.use('/clients', createClientsRouter({ requireDesktopUser }));

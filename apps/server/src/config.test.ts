@@ -1,0 +1,98 @@
+import { expect } from 'chai';
+import { TestTypes } from '../test/helpers/test-types.js';
+import {
+  adminGroupOf,
+  appUrlOf,
+  desktopAuthOf,
+  loginFailedUrl,
+  postLogoutUrlFor,
+} from './config.js';
+import { ApiConfig, AuthConfigSchema } from './types/config.js';
+
+const CALLBACK = 'http://localhost:3000/api/v1/auth/code';
+
+/** A config with these `auth` and `api` sections, parsed by the real schemas. */
+function configWith(auth: Record<string, unknown> = {}, api: Record<string, unknown> = {}) {
+  return {
+    getSection: (name: string) =>
+      name === 'auth'
+        ? AuthConfigSchema.parse({ callbackUrl: CALLBACK, ...auth })
+        : ApiConfig.parse({ port: 3000, host: '127.0.0.1', ...api }),
+  } as never;
+}
+
+describe('appUrlOf', () => {
+  it(`should be auth.redirectUrl when it is set ${TestTypes.UNIT}`, () => {
+    expect(
+      appUrlOf(
+        configWith({ redirectUrl: 'http://localhost:5173' }, { publicUrl: 'https://x.example' }),
+      ),
+    ).to.equal('http://localhost:5173');
+  });
+
+  it(`should be api.publicUrl without a redirect URL ${TestTypes.UNIT}`, () => {
+    expect(appUrlOf(configWith({}, { publicUrl: 'https://x.example' }))).to.equal(
+      'https://x.example',
+    );
+  });
+
+  it(`should be null with neither ${TestTypes.UNIT}`, () => {
+    expect(appUrlOf(configWith())).to.equal(null);
+  });
+});
+
+describe('loginFailedUrl', () => {
+  it(`should be the app with ?login=failed ${TestTypes.UNIT}`, () => {
+    expect(loginFailedUrl(configWith({ redirectUrl: 'http://localhost:5173' }))).to.equal(
+      'http://localhost:5173/?login=failed',
+    );
+  });
+
+  it(`should keep the app's path ${TestTypes.UNIT}`, () => {
+    expect(loginFailedUrl(configWith({ redirectUrl: 'https://x.example/app' }))).to.equal(
+      'https://x.example/app?login=failed',
+    );
+  });
+
+  it(`should be /?login=failed without an app URL ${TestTypes.UNIT}`, () => {
+    expect(loginFailedUrl(configWith())).to.equal('/?login=failed');
+  });
+});
+
+describe('postLogoutUrlFor', () => {
+  it(`should be the app URL ${TestTypes.UNIT}`, () => {
+    expect(postLogoutUrlFor(configWith({ redirectUrl: 'http://localhost:5173' }))).to.equal(
+      'http://localhost:5173',
+    );
+  });
+
+  it(`should be the root of the callback's host without an app URL ${TestTypes.UNIT}`, () => {
+    expect(postLogoutUrlFor(configWith())).to.equal('http://localhost:3000/');
+  });
+});
+
+describe('desktopAuthOf', () => {
+  it(`should be the desktop provider when configured ${TestTypes.UNIT}`, () => {
+    const desktop = {
+      issuer: 'https://auth.example/application/o/iengineer-desktop/',
+      clientId: 'desk',
+    };
+    expect(desktopAuthOf(configWith({ desktop }))).to.deep.equal(desktop);
+  });
+
+  it(`should be null when desktop sign-in is off ${TestTypes.UNIT}`, () => {
+    expect(desktopAuthOf(configWith())).to.equal(null);
+  });
+});
+
+describe('adminGroupOf', () => {
+  it(`should be the configured admin group ${TestTypes.UNIT}`, () => {
+    expect(adminGroupOf(configWith({ adminGroup: 'iengineer-admins' }))).to.equal(
+      'iengineer-admins',
+    );
+  });
+
+  it(`should be null when no admin group is set ${TestTypes.UNIT}`, () => {
+    expect(adminGroupOf(configWith())).to.equal(null);
+  });
+});

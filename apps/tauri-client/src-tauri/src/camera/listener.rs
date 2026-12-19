@@ -260,6 +260,7 @@ mod tests {
                 group_num: 9,
                 group_name: "TV1".into(),
             }],
+            tire_compounds: vec![],
         }
     }
 

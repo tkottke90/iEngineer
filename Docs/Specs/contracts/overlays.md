@@ -88,6 +88,111 @@ It goes right after the opening `<head>` tag, else after `<html>`, else after th
 
 The runtime keeps its own `<script>` tags across morphs.
 
+## Server (`apps/server`)
+
+`apps/server`, the hub's replacement, delivers overlays in three parts, all in place: serving (design: `Docs/Specs/server-overlays-serving.md`), the editor API with previews (design: `Docs/Specs/server-overlays-editor.md`), and metrics in overlays (design: `Docs/Specs/server-overlays-metrics.md`).
+
+- **What is served.** The same pages, files, data feed, runtime protocol and shared-style injection as the URL table, but only at an overlay's keyed URL (next section). `?source=sample` renders and polls sample data, with a sample value for every exposed metric.
+- **Whose session.** Several sessions can be live at once (`Docs/Specs/concurrent-sessions.md`). A keyed URL shows the live session of its **key holder** (the owner for the owner's key, a viewer for theirs): the oldest live session they are bound to, from their car (their car's data when it has analysis, that is a client in the session; field data otherwise, Docs/Specs/per-car-analysis.md §3). A preview shows the session of the user who opened it. With no live session for that user, pages and `_data` serve sample data, as `?source=sample` does; they never answer `503` for want of a session. The user's view is cached for 1 s, so a polling OBS source costs Redis little.
+- **Whose metrics** (Docs/Specs/metric-builder.md §5). An overlay reads the built-ins and its **owner's** saved metrics, evaluated on the data it already shows: the URL key holder's live session and car (or the previewing user's). `player` is that holder's car, and car data follows the holder's access (`Docs/Specs/session-bindings.md`). A viewer with their own URL for a shared overlay sees their session with the owner's definitions. A saved, edited, renamed or deleted metric reaches the owner's open overlays at once. `session` reads a metric over the whole session.
+- **`data.metrics`.** Filled as on the hub, by a background evaluator on a pool of its own (two connections, 3 s timeouts), apart from the `/api/v1/metrics` routes, one snapshot per view, key holder and overlay owner; one nobody has read for 10 minutes stops, and the next read starts it again. It rebuilds after laps, pit stops and session changes (at most every 5 s), within about 1 s of a camera cut, and every 10 s. `/o/*` only reads its snapshot. With no session the feed is sample data, with a sample value for each exposed metric; with the database down the last values stay, marked stale; an edited metric is `pending` until its next evaluation; before the first rebuild `data.metrics` is `{}`. No data is `null`, never 0.
+- **Headers.** Every `/o/` response carries `Access-Control-Allow-Origin: *`. Rendered pages and error pages carry the overlay CSP; files, scripts and the feed do not.
+- **CSP sources.** The `overlays.cspExtra` config value (same syntax) replaces `OVERLAY_CSP_EXTRA`.
+- **Startup.** Overlays load into memory on a pool of their own (two connections, 3 s timeouts), retrying with backoff while PostgreSQL is down. Until the load succeeds, pages and style files answer `503` "Overlays are loading"; the runtime, filters, vendored libraries and data feed are served from the start. On first run with no overlays, `driver-tag` is seeded, with `wsu.style.css` when the server's `public/assets/` holds it.
+- **Sign-in.** None for `/o/*`, previews included: OBS loads it without credentials. The key in the URL is what lets it in. The editor API below needs a signed-in user.
+
+### Overlay URLs (server)
+
+On `apps/server` an overlay is served only at its keyed URL (design: `Docs/Specs/overlay-public-urls.md`), `/o/<public id>/<slug>/<key>/`:
+- `<public id>` is the owner's: the first 16 hex characters of SHA-256 of their OIDC `sub`.
+- `<slug>` is unique per owner.
+- `<key>` is one user's key to that overlay: 22 base64url characters, made on their first Copy URL and kept until they reset it.
+
+The owner and each viewer have their own key.
+
+| Route (under `/o/<public id>/<slug>/<key>`) | Response |
+| --- | --- |
+| `GET ` (no slash) | `301` to the trailing-slash URL, query string kept |
+| `GET /` | the page, as on the hub; the runtime's `base` is this URL and its `data` is `<base>_data` |
+| `GET /_template.js`, `GET /_version` | as on the hub |
+| `GET /_data` | the data feed (above), `?since=` and `?source=sample` included |
+| `GET /_style/<path>` | the attached style's files; the injected stylesheet is `_style/style.css?v=<style rev>` |
+| `GET /<path>` | the overlay's files |
+
+**What stays public:**
+- `/o/_runtime.js`, `/o/_filters.js` and `/o/_vendor/*`: code, no data.
+- `/o/_preview/<id>/…`, plus `/o/_preview/<id>/_data`. A preview's random id, made by a signed-in editor and valid for 10 minutes, is its capability.
+
+**Removed:** `/o/<slug>/…`, `/o/_data` and `/o/_styles/<slug>/…`. Those, and any other URL under `/o/` no route matches, answer the same `404` "Overlay not found" page as a bad key.
+
+**The check.** Every keyed request is checked in memory:
+1. Find the overlay at the path.
+2. Find the key.
+3. Confirm the key belongs to that overlay.
+4. Confirm the key's user still has access: the owner, a viewer by user, or a viewer through their groups.
+
+Groups come from a snapshot written when the user signs in and refreshed by each request they make, because OBS carries no token. Every failure is the same `404` page, "Overlay not found", whichever step failed, and it never echoes the key.
+
+**Error pages.** "Overlay not found", "Overlays are loading", "Server is starting" and a template error are each a small card in the app's panel style, on a transparent page, so in OBS only the card shows over the stream. A template error's card has a red edge.
+
+**What revokes a URL:**
+- Unsharing: the viewer's URL stops at once.
+- Reset URL: the caller's old URL stops.
+- Deleting the overlay.
+- Leaving an OIDC group: takes effect at the user's next sign-in or request.
+
+Pages send `Referrer-Policy: no-referrer`, so external resources a template loads never receive the key.
+
+Existing OBS sources from before keyed URLs stop working; each user copies their URL again.
+
+### Editor API (server)
+
+Unlike the hub's unauthenticated editor actions, these routes need a signed-in user: without one they answer `401 { "message": "Sign in required" }`, and with authentication unconfigured every request gets that answer.
+
+Overlays and styles are named by path, `<owner public id>/<slug>` (`Docs/Specs/overlay-public-urls.md`): every route below that names one takes `/:owner/:slug`, as `/api/v1/overlays/0123456789abcdef/driver-tag`. Create and duplicate check the slug among the caller's own items (`409 exists`). Metas and list items carry `path`, and `owner` carries `publicId`.
+
+Each overlay and style has one owner and may be shared with users and OIDC groups as viewers (`Docs/Specs/overlay-ownership.md`). The caller's role comes from their user id and their token's current `groups`:
+
+- **Viewer** (the owner too): `GET /:owner/:slug`, `GET …/files`, `GET …/raw/<path>`, `POST …/preview`, `POST …/duplicate` (the copy belongs to the caller, with no viewers), `PUT …/url` and `POST …/url/reset` (the caller's own URL).
+- **Owner only**: `PATCH /:owner/:slug`, `DELETE /:owner/:slug`, the file `PUT`, `PATCH`, `DELETE` and upload, `PUT …/viewers`. A viewer gets `403 forbidden`; an upload is refused before it is parsed.
+- **No access**: `404 not_found`, the same answer as an unknown path. `GET /` lists only what the caller owns or views.
+- Every meta (`OverlayMeta`, `StyleMeta`) and list item carries `owner: { id, displayName } | null` and the caller's `access: 'owner' | 'viewer'`; the owner's meta also carries `viewers: { users: [{ id, displayName }], groups }`.
+- Attaching a style (`PATCH { stylePath }`) needs viewer access to it (else `400 invalid`, as for a missing style); keeping the attached one does not. The overlay editor's `styles` are the styles the caller can view, plus the attached one (`access: null` when the caller cannot view it). A style's `overlays` (preview targets) and a list item's `usedBy` hold only overlays the caller can see; a refused style delete names those and counts the rest.
+- Unowned overlays and styles (those from before ownership, or whose owner was deleted) are claimed by the next user to sign in through OIDC.
+
+`/api/v1/overlays`:
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /` | | `200 { overlays: OverlayListItem[] }` |
+| `POST /` | `{ slug, name, width?, height? }` | `201 OverlayMeta`, with the starter `index.njk` and `style.css` |
+| `GET /_data?overlay=<owner>/<slug>` | | the data feed (as `/o/<…>/<key>/_data`) of the caller's live session, else sample data, for the editor's Fields, Metrics and preview panels, with the named overlay owner's metrics (the built-ins only without `overlay`; `404` for an overlay the caller may not see) |
+| `GET /:owner/:slug` | | `200 { meta, files: EditorFile[], styles: [{ path, name, owner, access }] }` |
+| `GET /:owner/:slug/metrics` | | `200 { metrics: [{ name, slug, shape, playerOnly }] }`: the owner's own saved metrics (not the built-ins), for the editor's Fields → Metrics; viewers read them too |
+| `PATCH /:owner/:slug` | `{ slug?, name?, width?, height?, pollMs?, live?, stylePath? }` | `200 OverlayMeta` (a new slug moves its path) |
+| `DELETE /:owner/:slug` | | `204` |
+| `POST /:owner/:slug/duplicate` | `{ newSlug, newName }` | `201 OverlayMeta` |
+| `GET /:owner/:slug/files` | | `200 EditorFile[]`, the entry file first |
+| `PUT /:owner/:slug/files/<path>` | `{ content, expectedEtag: string \| null, force? }` | `200 EditorFile` |
+| `PATCH /:owner/:slug/files/<path>` | `{ to }` | `200 EditorFile[]` |
+| `DELETE /:owner/:slug/files/<path>` | | `200 EditorFile[]` |
+| `POST /:owner/:slug/files` | multipart: `file` (repeatable), optional `dir` | `200 { saved: [{ path, size, etag }] }` |
+| `POST /:owner/:slug/preview` | `{ buffers: { <path>: <text> }, previewId? }` | `200 { id, url, error }` |
+| `PUT /:owner/:slug/url` | | `200 { path: "/o/<public id>/<slug>/<key>/", url }`, the caller's own URL; makes their key on the first call. `url` is the full URL at `api.publicUrl`, or `null` when that is unset (the browser then uses its own address) |
+| `POST /:owner/:slug/url/reset` | | the same, with a new key: the caller's old URL stops working |
+| `GET /:owner/:slug/raw/<path>` | | the saved file's bytes and content type (never a template), for the editor's own views |
+| `PUT /:owner/:slug/viewers` | `{ userIds: number[], groups: string[] }` | `200 OverlayMeta` with `viewers`; replaces the set. `400 invalid` for an unknown user, the owner's own id, or an added group the owner is not in (a group already shared may stay) |
+
+`/api/v1/styles` has the same routes for styles (without `/url` and `/_data`): `GET /` answers `{ styles: StyleListItem[] }`, `POST /` takes `{ slug, name }`, `GET /:owner/:slug` answers `{ meta, files, overlays: PreviewTarget[] }` (overlays using the style first, each with its `path`), `PATCH /:owner/:slug` takes `{ slug?, name? }`, `GET …/raw/<path>` serves a saved file, and `POST /:owner/:slug/preview` takes `{ overlay: <overlay path>, buffers, previewId? }` and renders the style's unsaved buffers on that overlay. Style files are CSS and assets only, and a style in use cannot be deleted (`409 in_use`).
+
+- **Saves.** `expectedEtag` is the last etag the editor saw; a mismatch is `409 conflict`. `null` means the file must not exist yet. `force: true` skips the check. Uploads overwrite without a check.
+- **Uploads.** At most 5 MB a file (1 MB for text), 200 files, and 26 MB a request (refused before parsing). File names are UTF-8. A file's path is `<dir>/<name>`, with slashes trimmed from `dir`. When a save fails partway, the error's `details.saved` lists the files already saved.
+- **Previews.** A preview stores the unsaved buffers in memory (10 minutes after the last update, 50 sessions at most) and renders once with sample data. `url` is `/o/_preview/<id>/`, and `error` is `{ file, line, column, message }` or `null`: a template error still answers 200. Passing the last `previewId` back for the same overlay keeps the id.
+- **App settings.** `GET /api/v1/app` (signed in) answers `{ publicUrl: string | null }`: the configured `api.publicUrl` (an http(s) origin), which the app shows in the masked OBS URL (`Docs/Specs/overlay-public-url-origin.md`).
+- **Users.** `GET /api/v1/users` (signed in) answers `{ users: [{ id, displayName }] }`, everyone who has signed in, by name: who an item can be shared with.
+- **Errors.** `{ message, details: { code } }`, with the status from the code: `invalid` 400, `forbidden` 403, `not_found` 404, `exists`, `conflict` and `in_use` 409, `limit` 413, `unavailable` 503 (storage not loaded yet). A body of the wrong type is `400 invalid` naming the field.
+- **Body size.** JSON bodies on these routes may be up to 10 MB.
+
 ## Template filters
 
 `apps/hub-server/src/overlays/filters.js` is one ESM module registered on the server and in the browser, so both render the same. Display helpers only (no enum translation). Missing or invalid input renders as `—`.
@@ -186,7 +291,7 @@ Used by `player`, `camera.driver`, `standings[]`, `battles[].ahead`, `battles[].
 
 ### Metrics
 
-Metrics marked "expose to overlays" appear at `metrics.<slug>.<alias>`. The slugs come from the metric definitions, so they are not listed above. Car aliases: `player`, `camera`, `ahead`, `behind`, `leader`, `classLeader`. Driver aliases: `current`, `cameraDriver`. `teammates` is a list of `{ driver: { id, name }, ... }`.
+The built-in metrics and the overlay owner's own metrics appear at `metrics.<slug>.<alias>`. The slugs come from the metric definitions, so they are not listed above. Car aliases: `player`, `camera`, `ahead`, `behind`, `leader`, `classLeader`. Driver aliases: `current`, `cameraDriver`. `session` is the whole session (no car or driver). `teammates` is a list of `{ driver: { id, name }, ... }`.
 
 A value metric is `{ status, value, display, unit, samples, partial }`; a series metric is `{ status, points: [{ x, y, driverId? }], partial }`. `status` is `ok`, `no_data`, `pending` or `stale`. `no_data` has a null value (never 0). Guard before comparing: `{% if metrics.avg_lap.player.value and metrics.avg_lap.ahead.value %}{{ metrics.avg_lap.player.value - metrics.avg_lap.ahead.value }}{% endif %}`.
 

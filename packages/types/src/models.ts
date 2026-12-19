@@ -2,12 +2,12 @@ export type FuelDataSource = 'live' | 'blended' | 'estimated';
 export type ConfidenceLevel = 'high' | 'medium' | 'low';
 
 export interface FuelModel {
-  burnRatePerLap: number;
+  burnRatePerLap: number | null;
   burnRateConfidence: number;
-  fuelRemaining: number;
+  fuelRemaining: number | null;
   lapsRemaining: number | null;
-  fuelToFinish: number;
-  fuelDeficit: number;
+  fuelToFinish: number | null;
+  fuelDeficit: number | null;
   confidenceLevel: ConfidenceLevel;
   dataSource: FuelDataSource;
   lapsSinceCalibration: number;
@@ -18,7 +18,8 @@ export interface FuelModel {
 export type DegradationSignal = 'nominal' | 'watch' | 'critical';
 
 export interface TireModel {
-  compound: string;
+  /** The compound name from the session's DriverTires, or null when unknown. */
+  compound: string | null;
   lapAge: number;
   setsRemaining: number;
   paceDegradationTrend: number;

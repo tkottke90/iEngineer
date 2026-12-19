@@ -34,12 +34,14 @@
 All items pass. Spec is ready for `/speckit-plan`.
 
 Key scope boundaries to carry forward:
+
 - Hub server subscriber is explicitly out of scope
 - `packages/types` schema definitions are in scope (prerequisite for consumers)
 - Docker Compose Redis service is in scope (constitution gate)
 - Watcher tick-rate upgrade (10 Hz → 60 Hz) is in scope but framed as a behavioral requirement, not an implementation detail
 
 Clarification session 2026-06-28 resolved:
+
 - Field scope: all available SDK fields published (no publisher-side filtering)
 - Reconnect behavior: snapshot-only, no frame replay (best-effort / UDP-like semantics)
 - Redis auth: no authentication in v1 (local-first, localhost/LAN only)

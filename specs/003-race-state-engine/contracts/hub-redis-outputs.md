@@ -21,6 +21,7 @@ Full `RaceState` snapshot. Shape: `packages/types/src/race-state.ts → RaceStat
 **Written**: Every 15 Hz Session Processor tick (≤ 67ms latency from telemetry receipt).
 
 **Example** (abbreviated):
+
 ```json
 {
   "session": {
@@ -55,9 +56,7 @@ Full `RaceState` snapshot. Shape: `packages/types/src/race-state.ts → RaceStat
     "safeWindowOpen": true,
     "cutWindowOpen": true,
     "pitWindowOpen": false,
-    "activeBattles": [
-      { "leadCarIdx": 7, "trailCarIdx": 3 }
-    ]
+    "activeBattles": [{ "leadCarIdx": 7, "trailCarIdx": 3 }]
   }
 }
 ```
@@ -73,6 +72,7 @@ Current `FuelModel` snapshot. Shape: `packages/types/src/models.ts → FuelModel
 **Written**: On each lap completion event.
 
 **Example**:
+
 ```json
 {
   "burnRatePerLap": 2.8,
@@ -100,6 +100,7 @@ Current `TireModel` snapshot. Shape: `packages/types/src/models.ts → TireModel
 **Written**: On each lap completion event.
 
 **Example**:
+
 ```json
 {
   "compound": "Soft",
@@ -126,6 +127,7 @@ A capped list of the last 100 `RaceEvent` JSON entries. Used by late-joining con
 **Structure**: Each element is a JSON-serialized `RaceEvent` (see `packages/types/src/events.ts`). Index 0 is the most recent.
 
 **Read with**:
+
 ```
 LRANGE hub:events:ring:{sessionId} 0 99
 ```
@@ -143,6 +145,7 @@ All `RaceEvent` structs are published here as JSON strings. Consumers subscribe 
 **Published by**: Session Processor and Live Processor on each detected state transition.
 
 **Message format**: JSON-serialized `RaceEvent`:
+
 ```json
 {
   "type": "hero:pit_entry",
@@ -157,6 +160,7 @@ All `RaceEvent` structs are published here as JSON strings. Consumers subscribe 
 ```
 
 **Consumer pattern** (ioredis):
+
 ```javascript
 const sub = new Redis(config);
 sub.subscribe('hub:events');
@@ -174,14 +178,14 @@ sub.on('message', (channel, message) => {
 
 The hub server creates these consumer groups at startup (XGROUP CREATE ... MKSTREAM):
 
-| Stream | Group | Consumer | Starting offset |
-|--------|-------|----------|-----------------|
-| `iracing:telemetry:live` | `hub:live-processor` | `hub-server-1` | `$` (new entries only) |
-| `iracing:telemetry:session` | `hub:session-processor` | `hub-server-1` | `$` (new entries only) |
-| `iracing:events:session` | `hub:session-event-processor` | `hub-server-1` | `$` (new entries only) |
-| `iracing:telemetry:session` | `hub:racing-engineer` | _(none in M3)_ | `$` (created for M4 — Racing Engineer reads session telemetry) |
-| `iracing:telemetry:live` | `hub:stream-engineer` | _(none in M3)_ | `$` (created for M6 — Stream Engineer reads live 60 Hz data) |
-| `iracing:telemetry:live` | `hub:racing-engineer` | _(none in M3)_ | `$` (created for M4 — Racing Engineer also reads live data for safe window) |
+| Stream                      | Group                         | Consumer       | Starting offset                                                             |
+| --------------------------- | ----------------------------- | -------------- | --------------------------------------------------------------------------- |
+| `iracing:telemetry:live`    | `hub:live-processor`          | `hub-server-1` | `$` (new entries only)                                                      |
+| `iracing:telemetry:session` | `hub:session-processor`       | `hub-server-1` | `$` (new entries only)                                                      |
+| `iracing:events:session`    | `hub:session-event-processor` | `hub-server-1` | `$` (new entries only)                                                      |
+| `iracing:telemetry:session` | `hub:racing-engineer`         | _(none in M3)_ | `$` (created for M4 — Racing Engineer reads session telemetry)              |
+| `iracing:telemetry:live`    | `hub:stream-engineer`         | _(none in M3)_ | `$` (created for M6 — Stream Engineer reads live 60 Hz data)                |
+| `iracing:telemetry:live`    | `hub:racing-engineer`         | _(none in M3)_ | `$` (created for M4 — Racing Engineer also reads live data for safe window) |
 
 On restart, XAUTOCLAIM reclaims pending messages with idle time > `idleMs` (default **30,000ms / 30s**, configurable) before switching to `>` for live consumption. The 30s default ensures a quick crash-and-restart reclaims unacknowledged messages within seconds (SC-006 "no gap" guarantee). The `idleMs` parameter is exposed for unit testing (T041). On startup, the session-event-processor seeds initial `SessionState` via `XREVRANGE iracing:events:session + - COUNT 1` (FR-002).
 
@@ -193,34 +197,34 @@ All events published to `hub:events` use the `RaceEvent` envelope from `packages
 
 ### Emitted by Session Processor (15 Hz evaluation)
 
-| Event type | Trigger | Key payload fields |
-|---|---|---|
-| `session:phase_change` | SessionPhase state machine transition | `from`, `to` |
-| `session:flag_yellow` | `caution` or `cautionWaving` flag set | — |
-| `session:flag_green` | `green` flag set after caution cleared | — |
-| `session:flag_checkered` | `checkered` flag set | — |
-| `session:safety_car_deployed` | Pace car on track | — |
-| `session:safety_car_cleared` | Pace car off track after caution | — |
-| `hero:pit_entry` | `onPitRoad[heroIdx]` flips true | `lapNumber`, `lapDistPct` |
-| `hero:pit_exit` | `onPitRoad[heroIdx]` flips false | `lapNumber`, `estimatedPitDuration` |
-| `hero:position_change` | `position[heroIdx]` changes | `from`, `to` |
-| `hero:blue_flag` | `blue` flag in `sessionFlags` | — |
-| `hero:fuel_critical` | `FuelModel.lapsRemaining < 1.0` | `lapsRemaining`, `fuelRemaining` |
-| `hero:pit_window_open` | `DerivedSignals.pitWindowOpen` transitions false→true | `lapAge`, `fuelDeficit` |
-| `hero:pace_degradation` | `TireModel.degradationSignal` transitions to `watch` or `critical` | `signal`, `trend` |
-| `competitor:pit_entry` | `onPitRoad[carIdx]` flips true (non-hero) | `carIdx`, `lapNumber` |
-| `competitor:pit_exit` | `onPitRoad[carIdx]` flips false (non-hero) | `carIdx`, `lapNumber`, `estimatedPitDuration` |
-| `competitor:position_change` | `position[carIdx]` changes (non-hero) | `carIdx`, `from`, `to` |
-| `gap:closing` | `battleStatus` transitions to `closing` | `leadCarIdx`, `trailCarIdx`, `gapSeconds`, `lapsToContact` |
-| `gap:battle` | `battleStatus` transitions to `battle` | `leadCarIdx`, `trailCarIdx`, `gapSeconds` |
-| `gap:resolved` | `battleStatus` transitions to `resolved` | `leadCarIdx`, `trailCarIdx` |
-| `gap:pulling_away` | Gap `closingRate > +0.3 s/lap` for 2+ ticks in `battle`/`closing` state | `leadCarIdx`, `trailCarIdx`, `gapDelta` |
-| `source:upgraded` | FuelModel data source transitions Level 3 → Level 1 (FR-030) | `previousSource`, `newSource`, `lapNumber`, `sessionTime` |
+| Event type                    | Trigger                                                                 | Key payload fields                                         |
+| ----------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `session:phase_change`        | SessionPhase state machine transition                                   | `from`, `to`                                               |
+| `session:flag_yellow`         | `caution` or `cautionWaving` flag set                                   | —                                                          |
+| `session:flag_green`          | `green` flag set after caution cleared                                  | —                                                          |
+| `session:flag_checkered`      | `checkered` flag set                                                    | —                                                          |
+| `session:safety_car_deployed` | Pace car on track                                                       | —                                                          |
+| `session:safety_car_cleared`  | Pace car off track after caution                                        | —                                                          |
+| `hero:pit_entry`              | `onPitRoad[heroIdx]` flips true                                         | `lapNumber`, `lapDistPct`                                  |
+| `hero:pit_exit`               | `onPitRoad[heroIdx]` flips false                                        | `lapNumber`, `estimatedPitDuration`                        |
+| `hero:position_change`        | `position[heroIdx]` changes                                             | `from`, `to`                                               |
+| `hero:blue_flag`              | `blue` flag in `sessionFlags`                                           | —                                                          |
+| `hero:fuel_critical`          | `FuelModel.lapsRemaining < 1.0`                                         | `lapsRemaining`, `fuelRemaining`                           |
+| `hero:pit_window_open`        | `DerivedSignals.pitWindowOpen` transitions false→true                   | `lapAge`, `fuelDeficit`                                    |
+| `hero:pace_degradation`       | `TireModel.degradationSignal` transitions to `watch` or `critical`      | `signal`, `trend`                                          |
+| `competitor:pit_entry`        | `onPitRoad[carIdx]` flips true (non-hero)                               | `carIdx`, `lapNumber`                                      |
+| `competitor:pit_exit`         | `onPitRoad[carIdx]` flips false (non-hero)                              | `carIdx`, `lapNumber`, `estimatedPitDuration`              |
+| `competitor:position_change`  | `position[carIdx]` changes (non-hero)                                   | `carIdx`, `from`, `to`                                     |
+| `gap:closing`                 | `battleStatus` transitions to `closing`                                 | `leadCarIdx`, `trailCarIdx`, `gapSeconds`, `lapsToContact` |
+| `gap:battle`                  | `battleStatus` transitions to `battle`                                  | `leadCarIdx`, `trailCarIdx`, `gapSeconds`                  |
+| `gap:resolved`                | `battleStatus` transitions to `resolved`                                | `leadCarIdx`, `trailCarIdx`                                |
+| `gap:pulling_away`            | Gap `closingRate > +0.3 s/lap` for 2+ ticks in `battle`/`closing` state | `leadCarIdx`, `trailCarIdx`, `gapDelta`                    |
+| `source:upgraded`             | FuelModel data source transitions Level 3 → Level 1 (FR-030)            | `previousSource`, `newSource`, `lapNumber`, `sessionTime`  |
 
 ### Emitted by Live Processor (60 Hz evaluation)
 
-| Event type | Trigger | Key payload fields |
-|---|---|---|
+| Event type      | Trigger                                                                        | Key payload fields                      |
+| --------------- | ------------------------------------------------------------------------------ | --------------------------------------- |
 | `hero:incident` | `\|longAccel\| > 3g` followed by speed drop > 20 m/s within 0.5s (FR-031 stub) | `longAccel`, `speedDrop`, `sessionTime` |
 
 ---
@@ -229,11 +233,11 @@ All events published to `hub:events` use the `RaceEvent` envelope from `packages
 
 The hub server exposes these routes for consumers that prefer HTTP over Redis direct access.
 
-| Method | Path | Response | Description |
-|--------|------|----------|-------------|
-| `GET` | `/api/race-state` | `RaceState` JSON | Latest in-memory Race State (no Redis round-trip) |
-| `GET` | `/api/fuel-model` | `FuelModel` JSON | Latest Fuel Model |
-| `GET` | `/api/tire-model` | `TireModel` JSON | Latest Tire Model |
-| `GET` | `/api/events/recent` | `RaceEvent[]` JSON | Last 20 events from ring buffer |
+| Method | Path                 | Response           | Description                                       |
+| ------ | -------------------- | ------------------ | ------------------------------------------------- |
+| `GET`  | `/api/race-state`    | `RaceState` JSON   | Latest in-memory Race State (no Redis round-trip) |
+| `GET`  | `/api/fuel-model`    | `FuelModel` JSON   | Latest Fuel Model                                 |
+| `GET`  | `/api/tire-model`    | `TireModel` JSON   | Latest Tire Model                                 |
+| `GET`  | `/api/events/recent` | `RaceEvent[]` JSON | Last 20 events from ring buffer                   |
 
 These endpoints serve the Overlay Server (M8) and Race Control Center (M7) which may prefer HTTP over direct Redis access. They are read-only projections of in-memory state — no database round-trips.

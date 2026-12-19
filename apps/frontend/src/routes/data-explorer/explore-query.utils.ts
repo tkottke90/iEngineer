@@ -1,0 +1,494 @@
+import {
+  queryToDefinition,
+  type CarPick,
+  type ExploreAxis,
+  type ExploreCatalogue,
+  type ExploreCatalogueSource,
+  type ExploreDimension,
+  type ExploreFilter,
+  type ExploreQuery,
+  type ExploreShape,
+  type ExploreSource,
+  type RelativePick,
+} from '@iracing-engineer/types';
+
+// The Data Explorer's query as the page holds it (Docs/Specs/data-explorer-view.md §3). Every choice it offers comes
+// from the server's catalogue; these helpers only move between them.
+
+export type ExploreView = 'stat' | 'table' | 'bars' | 'lines';
+
+/** A session as the session list gives it. */
+export interface SessionSummary {
+  sessionKey: string;
+  trackName: string | null;
+  startedAt: string;
+}
+
+export const DEFAULT_QUERY: ExploreQuery = {
+  source: 'laps',
+  field: 'lap_time',
+  aggregation: 'avg',
+  sessions: [],
+  filter: { validForPace: true },
+  window: { kind: 'all' },
+  groupBy: [],
+};
+
+const SOURCES: readonly ExploreSource[] = [
+  'laps',
+  'stints',
+  'pit_stops',
+  'car_samples',
+  'telemetry_samples',
+];
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+export function encodeQuery(query: ExploreQuery): string {
+  return JSON.stringify(query);
+}
+
+/**
+ * A query from `?q=`, or null when it is not one. Only the outline is checked here: the server validates every name and
+ * answers a bad one with its own message.
+ */
+export function decodeQuery(raw: string | undefined): ExploreQuery | null {
+  if (!raw) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isRecord(parsed)) return null;
+  const { source, field, aggregation } = parsed;
+  if (
+    !SOURCES.includes(source as ExploreSource) ||
+    typeof field !== 'string' ||
+    typeof aggregation !== 'string'
+  ) {
+    return null;
+  }
+  return {
+    ...(parsed as unknown as ExploreQuery),
+    sessions: Array.isArray(parsed.sessions)
+      ? parsed.sessions.filter((s): s is string => typeof s === 'string')
+      : [],
+    filter: isRecord(parsed.filter) ? (parsed.filter as ExploreFilter) : {},
+    window: isRecord(parsed.window) ? (parsed.window as ExploreQuery['window']) : { kind: 'all' },
+    groupBy: Array.isArray(parsed.groupBy) ? (parsed.groupBy as ExploreDimension[]) : [],
+  };
+}
+
+/** The view a URL names, when it is one. */
+export function parseView(raw: string | undefined): ExploreView | null {
+  return raw === 'stat' || raw === 'table' || raw === 'bars' || raw === 'lines' ? raw : null;
+}
+
+/** The query's groups as the server counts them: several sessions add the session. */
+export function groupsOf(query: Pick<ExploreQuery, 'groupBy' | 'sessions'>): ExploreDimension[] {
+  return query.sessions.length > 1 && !query.groupBy.includes('session')
+    ? [...query.groupBy, 'session']
+    : query.groupBy;
+}
+
+export function shapeOf(query: ExploreQuery): ExploreShape {
+  if (query.axis) return 'series';
+  return groupsOf(query).length > 0 ? 'rows' : 'value';
+}
+
+/** The views a shape can be shown as, the default first. */
+export function viewsFor(shape: ExploreShape): ExploreView[] {
+  if (shape === 'value') return ['stat'];
+  if (shape === 'rows') return ['table', 'bars'];
+  return ['lines'];
+}
+
+/** The view to show: the one chosen when the shape allows it, else the shape's default. */
+export function viewOf(shape: ExploreShape, chosen: ExploreView | null): ExploreView {
+  const views = viewsFor(shape);
+  return chosen && views.includes(chosen) ? chosen : views[0];
+}
+
+export function sourceOf(
+  catalogue: ExploreCatalogue,
+  source: ExploreSource,
+): ExploreCatalogueSource | undefined {
+  return catalogue.sources.find((s) => s.name === source);
+}
+
+/**
+ * The query with whatever the source, field, axis or groups no longer allow taken out: a field or aggregation the
+ * source lacks falls back to its first, a filter, group or axis it does not offer is dropped, and the options that
+ * need an axis, a group or a percentile go with them.
+ */
+export function prune(query: ExploreQuery, catalogue: ExploreCatalogue): ExploreQuery {
+  const source = sourceOf(catalogue, query.source);
+  if (!source) return query;
+  const field = source.fields.find((f) => f.name === query.field) ?? source.fields[0];
+  const aggregation = field.aggregations.includes(query.aggregation)
+    ? query.aggregation
+    : field.aggregations[0];
+  const filter: ExploreFilter = {};
+  for (const [k, v] of Object.entries(query.filter) as [keyof ExploreFilter, never][]) {
+    if (source.filters.includes(k) && v !== undefined) filter[k] = v;
+  }
+  // A car by its index is a car of one session (Docs/Specs/live-session-charts.md §1).
+  if (filter.cars && query.sessions.length > 1) {
+    const relative = filter.cars.filter((p) => typeof p === 'string');
+    if (relative.length > 0) filter.cars = relative;
+    else delete filter.cars;
+  }
+  const window =
+    query.window.kind === 'lastStint' && !source.stintWindow
+      ? { kind: 'all' as const }
+      : query.window;
+  if (window.kind === 'lastStint') delete filter.stint;
+  // The session's own group counts once several sessions are compared, so the other groups make room for it.
+  const room =
+    catalogue.limits.maxGroups -
+    (query.sessions.length > 1 && !query.groupBy.includes('session') ? 1 : 0);
+  const groupBy = query.groupBy
+    .filter((d) => source.dimensions.includes(d))
+    .slice(0, Math.max(0, room));
+  const axis = query.axis && source.axes.includes(query.axis) ? query.axis : undefined;
+
+  const next: ExploreQuery = {
+    source: query.source,
+    field: field.name,
+    aggregation,
+    sessions: query.sessions.slice(0, catalogue.limits.maxSessions),
+    filter,
+    window,
+    groupBy,
+  };
+  if (aggregation === 'percentile') next.p = query.p ?? 0.9;
+  if (axis) {
+    next.axis = axis;
+    if (query.rolling) next.rolling = query.rolling;
+    else if (query.cumulative) next.cumulative = true;
+  }
+  if (query.topK && groupsOf(next).length > 0) {
+    const max = axis ? catalogue.limits.maxLines : catalogue.limits.maxRows;
+    next.topK = { k: Math.min(query.topK.k, max), order: query.topK.order };
+  }
+  if (query.markers?.length && markersApply(next)) next.markers = [...query.markers];
+  // The car relative picks work around: kept while there is a relative pick in one session.
+  if (
+    query.relativeTo !== undefined &&
+    next.sessions.length <= 1 &&
+    next.filter.cars?.some((p) => typeof p === 'string')
+  ) {
+    next.relativeTo = query.relativeTo;
+  }
+  if (query.reference && axis && field.aggregations.includes(query.reference.aggregation)) {
+    next.reference =
+      query.reference.aggregation === 'percentile'
+        ? { aggregation: 'percentile', p: query.reference.p ?? 0.9 }
+        : { aggregation: query.reference.aggregation };
+  }
+  return next;
+}
+
+/** Markers go on a car's lines along the lap or the lap distance (Docs/Specs/live-session-charts.md §1). */
+export function markersApply(query: ExploreQuery): boolean {
+  if (query.axis !== 'lap' && query.axis !== 'lapDistance') return false;
+  return query.groupBy.includes('car') || (query.filter.cars?.length ?? 0) > 0;
+}
+
+/** A line's points are single laps of one car, so the server says which were in, out or invalid laps. */
+export function flagsApply(query: ExploreQuery): boolean {
+  if (query.source !== 'laps' || (query.axis !== 'lap' && query.axis !== 'lapInStint'))
+    return false;
+  if (query.rolling || query.cumulative) return false;
+  return (
+    query.groupBy.some((d) => d === 'car' || d === 'driver' || d === 'stint') ||
+    query.filter.cars?.length === 1
+  );
+}
+
+/** How flagged laps are drawn: left out (a gap in the line), or as hollow points. */
+export type FlagsMode = 'hide' | 'hollow';
+
+/** `?flags=` from the URL: hollow, else hide. */
+export const parseFlags = (raw: string | undefined): FlagsMode =>
+  raw === 'hollow' ? 'hollow' : 'hide';
+
+export interface Example {
+  name: string;
+  query: Omit<ExploreQuery, 'sessions'>;
+}
+
+const base = { filter: {}, window: { kind: 'all' as const }, groupBy: [] as ExploreDimension[] };
+// Pace reads valid laps only; the chip says so rather than leaving it to the server's default.
+const pace = { ...base, filter: { validForPace: true } };
+
+/** The comparisons the notes start from (Docs/Notes/data-explorer.notes.md). */
+const COMPARISONS: readonly Example[] = [
+  {
+    name: 'Total fuel',
+    query: { ...base, source: 'laps', field: 'fuel_used', aggregation: 'sum' },
+  },
+  {
+    name: 'Fuel over time',
+    query: {
+      ...base,
+      source: 'laps',
+      field: 'fuel_used',
+      aggregation: 'sum',
+      axis: 'lap',
+      cumulative: true,
+    },
+  },
+  {
+    name: 'Average pace',
+    query: { ...pace, source: 'laps', field: 'lap_time', aggregation: 'avg' },
+  },
+  {
+    name: 'Pace over time',
+    query: {
+      ...pace,
+      source: 'laps',
+      field: 'lap_time',
+      aggregation: 'avg',
+      axis: 'lap',
+      rolling: 3,
+    },
+  },
+  {
+    name: 'Pace by driver',
+    query: { ...pace, source: 'laps', field: 'lap_time', aggregation: 'avg', groupBy: ['driver'] },
+  },
+  {
+    name: 'Best lap by team (top 10)',
+    query: {
+      ...pace,
+      source: 'laps',
+      field: 'lap_time',
+      aggregation: 'min',
+      groupBy: ['car'],
+      topK: { k: 10, order: 'asc' },
+    },
+  },
+];
+
+/** The hub session explorer's charts, as queries (Docs/Specs/live-session-charts.md §4). */
+const LIVE_RACE: readonly Example[] = [
+  {
+    name: 'Gap to the car ahead',
+    query: {
+      ...base,
+      source: 'car_samples',
+      field: 'gap_ahead',
+      aggregation: 'avg',
+      filter: { cars: ['player'] },
+      axis: 'lapDistance',
+      markers: ['pits'],
+    },
+  },
+  {
+    name: 'Position battle',
+    query: {
+      ...base,
+      source: 'car_samples',
+      field: 'position',
+      aggregation: 'avg',
+      filter: { cars: ['player', 'ahead', 'behind'] },
+      groupBy: ['car'],
+      axis: 'lapDistance',
+      markers: ['pits', 'drivers'],
+    },
+  },
+  {
+    name: 'Stints compared',
+    query: {
+      ...pace,
+      source: 'laps',
+      field: 'lap_time',
+      aggregation: 'avg',
+      filter: { ...pace.filter, cars: ['player'] },
+      groupBy: ['stint'],
+      axis: 'lapInStint',
+      reference: { aggregation: 'avg' },
+    },
+  },
+  {
+    name: "Who's fading",
+    query: {
+      ...pace,
+      source: 'laps',
+      field: 'lap_time',
+      aggregation: 'avg',
+      filter: { ...pace.filter, cars: ['player', 'ahead', 'behind', 'leader'] },
+      groupBy: ['car'],
+      axis: 'lap',
+      rolling: 3,
+    },
+  },
+  {
+    name: 'Driver pace',
+    query: {
+      ...pace,
+      source: 'laps',
+      field: 'lap_time',
+      aggregation: 'avg',
+      filter: { ...pace.filter, cars: ['player'] },
+      groupBy: ['driver'],
+      axis: 'lap',
+      reference: { aggregation: 'avg' },
+      markers: ['drivers'],
+    },
+  },
+];
+
+/** The Examples menu, in its groups. */
+export const EXAMPLE_GROUPS: readonly { label: string; examples: readonly Example[] }[] = [
+  { label: 'Comparisons', examples: COMPARISONS },
+  { label: 'Live race', examples: LIVE_RACE },
+];
+
+export const EXAMPLES: readonly Example[] = EXAMPLE_GROUPS.flatMap((g) => g.examples);
+
+/** An example over the sessions already chosen, fitted to the limits. */
+export function exampleQuery(
+  example: Example,
+  sessions: readonly string[],
+  catalogue: ExploreCatalogue | null,
+): ExploreQuery {
+  const query: ExploreQuery = { ...example.query, sessions: [...sessions] };
+  return catalogue ? prune(query, catalogue) : query;
+}
+
+const AXIS_NAMES: Record<ExploreAxis, string> = {
+  lap: 'lap',
+  stint: 'stint',
+  lapInStint: 'lap in stint',
+  lapDistance: 'lap distance',
+};
+
+/** An axis as the page names it: `lapInStint` as "lap in stint". */
+export const axisName = (axis: ExploreAxis) => AXIS_NAMES[axis];
+
+/** Why a query can't be saved as a metric, or null when it can (Docs/Specs/live-session-charts.md §5). */
+export function saveRefusal(query: ExploreQuery): string | null {
+  const t = queryToDefinition(query);
+  if (t.ok) return null;
+  return t.reason === 'axis'
+    ? "This axis can't be used in a metric yet"
+    : "Grouped queries can't be saved yet";
+}
+
+/** `lap_time` as "lap time". */
+export const humanize = (name: string) => name.replace(/_/g, ' ');
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "Spa · 17 Dec", as the server labels a session group. */
+export function sessionName(session: SessionSummary): string {
+  const d = new Date(session.startedAt);
+  const date = Number.isNaN(d.getTime())
+    ? session.sessionKey
+    : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+  return session.trackName ? `${session.trackName} · ${date}` : date;
+}
+
+const FILTER_NAMES: Record<keyof ExploreFilter, string> = {
+  carClass: 'class',
+  cars: 'cars',
+  driverId: 'driver',
+  stint: 'stint',
+  validForPace: 'valid for pace',
+  validForFuel: 'valid for fuel',
+};
+
+export const filterName = (key: keyof ExploreFilter) => FILTER_NAMES[key];
+
+/** A relative pick as a line or a picker names it. */
+export const PICK_LABELS: Record<RelativePick, string> = {
+  player: 'Your car',
+  ahead: 'Car ahead',
+  behind: 'Car behind',
+  leader: 'Leader',
+  classLeader: 'Class leader',
+};
+
+const PICK_NAMES: Record<RelativePick, string> = {
+  player: 'you',
+  ahead: 'ahead',
+  behind: 'behind',
+  leader: 'leader',
+  classLeader: 'class leader',
+};
+
+/** A car pick as a chip reads it: `you`, `ahead`, or a car by its number when known (`#23`), else its index. */
+export function pickName(pick: CarPick, carNumber?: (carIdx: number) => string | null): string {
+  if (typeof pick === 'string') return PICK_NAMES[pick];
+  const n = carNumber?.(pick);
+  return n ? `#${n}` : `car ${pick}`;
+}
+
+/** One chip per filter and window that applies: `valid for pace`, `not valid for fuel`, `car 3`, `last 5`. */
+export function filterChips(
+  query: ExploreQuery,
+  carNumber?: (carIdx: number) => string | null,
+): { key: string; label: string }[] {
+  const chips: { key: string; label: string }[] = [];
+  for (const [key, value] of Object.entries(query.filter) as [keyof ExploreFilter, unknown][]) {
+    if (value === null || value === undefined) continue;
+    const name = FILTER_NAMES[key];
+    const label =
+      typeof value === 'boolean'
+        ? value
+          ? name
+          : `not ${name}`
+        : Array.isArray(value)
+          ? `${name}: ${(value as CarPick[]).map((p) => pickName(p, carNumber)).join(', ')}`
+          : `${name} ${String(value)}`;
+    chips.push({ key, label });
+  }
+  if (query.window.kind === 'lastN') chips.push({ key: 'window', label: `last ${query.window.n}` });
+  if (query.window.kind === 'lastStint') chips.push({ key: 'window', label: 'last stint' });
+  return chips;
+}
+
+/** The Layers chip: `pits · avg line`, or `none`. */
+export function layersLabel(query: ExploreQuery): string {
+  const parts: string[] = [...(query.markers ?? [])];
+  if (query.reference) parts.push(`${query.reference.aggregation} line`);
+  return parts.length > 0 ? parts.join(' · ') : 'none';
+}
+
+export function aggregateLabel(query: ExploreQuery): string {
+  const parts = [
+    query.aggregation === 'percentile' ? `p${Math.round((query.p ?? 0) * 100)}` : query.aggregation,
+  ];
+  if (query.rolling) parts.push(`rolling ${query.rolling}`);
+  if (query.cumulative) parts.push('running total');
+  if (query.topK)
+    parts.push(`${query.topK.order === 'asc' ? 'lowest' : 'highest'} ${query.topK.k}`);
+  return parts.join(' · ');
+}
+
+/**
+ * Each session's name; two races at one track on one day read the same, so those also get their sub-session id, as
+ * the server labels them in a result.
+ */
+export function sessionNames(sessions: readonly SessionSummary[]): Map<string, string> {
+  const names = new Map(sessions.map((s) => [s.sessionKey, sessionName(s)]));
+  const counts = new Map<string, number>();
+  for (const name of names.values()) counts.set(name, (counts.get(name) ?? 0) + 1);
+  for (const [key, name] of names)
+    if ((counts.get(name) ?? 0) > 1) names.set(key, `${name} · ${key.split(':')[0]}`);
+  return names;
+}
+
+export function sessionsLabel(
+  query: ExploreQuery,
+  sessions: readonly SessionSummary[] | null,
+): string {
+  if (query.sessions.length === 0) return 'newest session';
+  if (query.sessions.length > 1) return `${query.sessions.length} sessions`;
+  return sessionNames(sessions ?? []).get(query.sessions[0]) ?? query.sessions[0];
+}
+
+/** The unit a field's values are in, for the stat view. */

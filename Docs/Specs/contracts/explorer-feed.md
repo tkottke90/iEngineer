@@ -1,6 +1,6 @@
 # Contract: Session Explorer Feed
 
-**Status:** Current (explorer v1).
+**Status:** Current for `apps/hub-server` only (explorer v1). `apps/server` no longer serves this feed: its charts are Data Explorer queries (`Docs/Specs/live-session-charts.md`, contract `explore-api.md`).
 **Producer:** hub (`apps/hub-server/src/explorer/`, loader in `src/pages/explorer/index.server.ts`).
 **Consumer:** the explorer page at `/explorer` (`src/pages/explorer/`).
 **Type:** `ExplorerSlice` in `packages/types/src/explorer.ts`.
@@ -13,21 +13,21 @@ Reads are open, like the dashboard. Redis is not involved.
 A `route.liveLoader` on the `explorer` signal channel (`realtime/channels.ts`), delivered over SSE like the dashboard feed. The loader reads `ctx.location.searchParams`, so a change of query string (a new car, point or axis) re-runs it, and every publish to the channel re-runs it with the current query. The page needs no second request or action.
 
 - **Publishing.** A background refresher rebuilds the live session's snapshot and then publishes once. It rebuilds at most every **5 s**, on a lap, pit stop, session or session-event change, and at least every **10 s** while the hub runs. Telemetry frames never trigger it.
-- **Loading.** The loader slices the in-memory snapshot. It never queries PostgreSQL for the live session. A finished session is built once from PostgreSQL on first request, kept (the three most recent), and never refreshed. Metric reference lines are evaluated through a cache (10 s live, none once the session is complete); a stale value is served while one refresh runs, so a push never waits on the database after the first read.
+- **Loading.** The loader slices the in-memory snapshot. It never queries PostgreSQL for the live session. A finished session is built once from PostgreSQL on first request, kept (the three most recent), and never refreshed. Once its samples have rolled up (`sessions.samples_rolled_up_at`, Docs/Specs/data-retention.md), its series come from its stored 0.1-lap points (`car_sample_buckets`), which are the points the raw samples gave, so its slices do not change when the raw samples are deleted after `pipeline.persistence.retentionDays`. Metric reference lines are evaluated through a cache (10 s live, none once the session is complete); a stale value is served while one refresh runs, so a push never waits on the database after the first read.
 - **Own pool.** All reads use `explorer/pool.ts` (two connections, 3 s statement timeout), apart from the persistence queue, the overlay store and the metrics page.
 
 ## Query
 
-| Param | Values | Default |
-| --- | --- | --- |
-| `session` | a session key | the live session, else the newest stored |
-| `cars` | comma list of `car_idx`, at most 12 | the player's car (live) or the first car with laps |
-| `drivers` | comma list of driver ids, at most 12 | all |
-| `point` | `lap_time`, `fuel_used`, `position`, `class_position`, `gap_to_leader`, `gap_ahead`, `gap_behind` | `lap_time` |
-| `axis` | `session` (x is lap) or `stint` (x is lap in stint) | `session` |
-| `scope` | `overall` or `class`, for `gap_ahead` and `gap_behind` | `overall` |
-| `metric` | a metric id; offered only when its source and field match the point | none |
-| `lines` | most stint lines drawn (stint axis), up to 60 | 12, newest first |
+| Param     | Values                                                                                            | Default                                            |
+| --------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `session` | a session key                                                                                     | the live session, else the newest stored           |
+| `cars`    | comma list of `car_idx`, at most 12                                                               | the player's car (live) or the first car with laps |
+| `drivers` | comma list of driver ids, at most 12                                                              | all                                                |
+| `point`   | `lap_time`, `fuel_used`, `position`, `class_position`, `gap_to_leader`, `gap_ahead`, `gap_behind` | `lap_time`                                         |
+| `axis`    | `session` (x is lap) or `stint` (x is lap in stint)                                               | `session`                                          |
+| `scope`   | `overall` or `class`, for `gap_ahead` and `gap_behind`                                            | `overall`                                          |
+| `metric`  | a metric id; offered only when its source and field match the point                               | none                                               |
+| `lines`   | most stint lines drawn (stint axis), up to 60                                                     | 12, newest first                                   |
 
 Unknown or out-of-range values fall back to their defaults; nothing in the query is ever interpolated into SQL.
 

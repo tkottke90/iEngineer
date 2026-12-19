@@ -12,6 +12,7 @@
 **Rationale**: The Tauri `AudioPlayback::play_url(url)` method already exists and uses `reqwest` — passing an HTTP URL is zero additional Rust code. Redis pub/sub is already wired in Rust (`PubSubListener`). Storing audio bytes in Redis requires binary serialization on both ends and introduces a TTL race condition (pub/sub notification arrives before Redis SETEX commits, or key expires before GET). HTTP delivery sidesteps both issues cleanly.
 
 **Alternatives considered**:
+
 - Redis binary storage (SETEX + GET): Race-condition prone, binary serialization friction, Redis not intended for binary blobs in this codebase.
 - WebSocket/SSE streaming: No existing WebSocket on hub; adds more infrastructure than the problem warrants.
 - In-memory Map only (no disk): Acceptable for M4; audio clips are <300KB, session lifetime is bounded. If memory becomes a concern, swap to disk without changing the HTTP interface.
@@ -25,6 +26,7 @@
 **Rationale**: POC-0001 confirmed `voice_mode: "predefined"` returns 404 — clone mode with a pre-uploaded reference voice file is the correct API. MP3 is the server-recommended output format; rodio supports it via the `mp3` feature flag in `Cargo.toml`. Non-streaming is simpler for short alert phrases (~3–8 words). No authentication required for self-hosted instance. POC-0001 measured TTS first-byte latency at ~1.58 seconds — within the 3-second SLA when combined with ~0.1s hub processing + ~0.1s pub/sub + fetch.
 
 **Alternatives considered**:
+
 - `stream: true`: Useful for long narration; adds chunked-transfer complexity for 5-word alerts.
 - `/v1/audio/speech` (OpenAI-compatible): Not correctly implemented on this server version (POC finding).
 - WAV output: Not the server default in clone mode; MP3 file size is smaller for network transfer.
@@ -42,6 +44,7 @@
 **Rationale**: No clip ever interrupts another (clarified in spec). Serializing at the hub (before TTS call) is simpler than serializing in Rust after playback. The Tauri side just plays clips sequentially as they arrive. Hub queue is in-process (no Redis queue needed) since Racing Engineer is single-instance.
 
 **Alternatives considered**:
+
 - Redis List as queue: Adds Redis dependency for in-process logic; unnecessary.
 - Rust-side playback queue: Would require shared state between the pub/sub listener and the audio playback task; more complex than hub-side serialization.
 
@@ -72,6 +75,7 @@
 **Rationale**: `AppConfig` is already the source of truth for driver preferences (audio device, PTT key, Redis URL). Adding `chattiness` here is consistent. The hub receives it via the existing connection/config channel.
 
 **Alternatives considered**:
+
 - Hub-side config file: Splits personality across two places; harder to surface in Tauri settings UI.
 
 ---

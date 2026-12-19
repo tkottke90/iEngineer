@@ -17,7 +17,7 @@ vi.mock('@tauri-apps/api/core', () => ({
       case 'get_publisher_status':
         return Promise.resolve({
           state: 'backoff',
-          redisUrl: 'redis://x:6379',
+          redisTarget: 'x:6379 as client-c1',
           lastError: 'connection refused',
           attempt: 3,
           sinceMs: 0,
@@ -61,8 +61,18 @@ describe('Live view', () => {
 
   it('labels publisher states', () => {
     expect(publisherLabel(null)).toBe('Checking…');
-    const base = { redisUrl: '', lastError: null, attempt: 0, sinceMs: 0 };
+    const base = { redisTarget: '', lastError: null, attempt: 0, sinceMs: 0 };
+    expect(publisherLabel({ ...base, state: 'idle' })).toBe('Not signed in');
     expect(publisherLabel({ ...base, state: 'connected' })).toBe('Publishing');
     expect(publisherLabel({ ...base, state: 'connecting' })).toBe('Connecting…');
+  });
+
+  it('names where the publisher sends telemetry', async () => {
+    const view = render(<Live />);
+    await waitFor(() =>
+      expect(view.getByTestId('publisher-target').textContent).toBe(
+        'Publishing to x:6379 as client-c1',
+      ),
+    );
   });
 });

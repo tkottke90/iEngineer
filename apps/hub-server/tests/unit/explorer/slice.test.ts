@@ -25,7 +25,12 @@ const pt = (x: number, over: Partial<ExplorerPoint> = {}): ExplorerPoint => ({
   ...over,
 });
 
-const stint = (stintNo: number, startLap: number, endLap: number | null, driver = 'A'): ExplorerStint => ({
+const stint = (
+  stintNo: number,
+  startLap: number,
+  endLap: number | null,
+  driver = 'A',
+): ExplorerStint => ({
   carIdx: 0,
   stintNo,
   driverId: driver,
@@ -35,7 +40,12 @@ const stint = (stintNo: number, startLap: number, endLap: number | null, driver 
   endLap,
 });
 
-const lap = (n: number, stintNo: number, lapInStint: number, over: Partial<ExplorerLap> = {}): ExplorerLap => ({
+const lap = (
+  n: number,
+  stintNo: number,
+  lapInStint: number,
+  over: Partial<ExplorerLap> = {},
+): ExplorerLap => ({
   carIdx: 0,
   lap: n,
   stintNo,
@@ -67,11 +77,26 @@ const snap = (over: Partial<ExplorerSnapshot> = {}): ExplorerSnapshot => ({
     lap(4, 1, 4, { flags: ['in_lap'] }),
     lap(5, 2, 1, { driverId: 'B' }),
   ],
-  series: [{ carIdx: 0, points: [pt(0.5, { gapAhead: 2 }), pt(1.5, { gapAhead: null }), pt(4.5, { gapAhead: 3, aheadCarIdx: 1 })] }],
+  series: [
+    {
+      carIdx: 0,
+      points: [
+        pt(0.5, { gapAhead: 2 }),
+        pt(1.5, { gapAhead: null }),
+        pt(4.5, { gapAhead: 3, aheadCarIdx: 1 }),
+      ],
+    },
+  ],
   ...over,
 });
 
-const req = { cars: [0], drivers: [] as string[], point: 'lap_time' as const, axis: 'session' as const, scope: 'overall' as const };
+const req = {
+  cars: [0],
+  drivers: [] as string[],
+  point: 'lap_time' as const,
+  axis: 'session' as const,
+  scope: 'overall' as const,
+};
 
 describe('sliceSnapshot', () => {
   it('draws a lap with no time as a null, not zero', () => {
@@ -134,12 +159,26 @@ describe('sliceSnapshot', () => {
 
 describe('parseParams', () => {
   it('falls back to defaults for anything unknown or out of range', () => {
-    const p = parseParams({ point: 'nonsense', axis: 'x', cars: 'a,-1,3,1000', metric: '-4', lines: '9999' });
+    const p = parseParams({
+      point: 'nonsense',
+      axis: 'x',
+      cars: 'a,-1,3,1000',
+      metric: '-4',
+      lines: '9999',
+    });
     expect(p).to.deep.include({ point: 'lap_time', axis: 'session', metric: null, maxLines: 60 });
     expect(p.cars).to.deep.equal([3]);
   });
   it('reads a full selection', () => {
-    const p = parseParams({ session: 'k:1', cars: '0,2', drivers: 'A,B', point: 'gap_behind', axis: 'stint', scope: 'class', metric: '7' });
+    const p = parseParams({
+      session: 'k:1',
+      cars: '0,2',
+      drivers: 'A,B',
+      point: 'gap_behind',
+      axis: 'stint',
+      scope: 'class',
+      metric: '7',
+    });
     expect(p).to.deep.equal({
       session: 'k:1',
       cars: [0, 2],

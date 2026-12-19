@@ -61,6 +61,7 @@ redis-cli XREAD COUNT 10 BLOCK 5000 STREAMS iracing:events:connection 0
 ```
 
 **Expected**:
+
 - A `{"status":"Disconnected",...}` entry appears within 2 seconds of closing iRacing
 - A `{"status":"Connected",...}` entry appears within 2 seconds of iRacing opening
 - Both entries have a `payload` field containing valid JSON (see `contracts/redis-streams.md`)
@@ -80,6 +81,7 @@ redis-cli XREAD COUNT 10 BLOCK 5000 STREAMS iracing:events:session 0
 ```
 
 **Expected**:
+
 - An `{"active":true,"track_name":"...","car_name":"...","session_type":"Practice",...}` entry within 2 seconds of entering practice
 - An updated entry with `session_type: "Qualify"` within 2 seconds of switching, without a preceding `active:false` entry
 - When leaving the session: `{"active":false,...}` appears within 2 seconds
@@ -96,12 +98,14 @@ redis-cli XRANGE iracing:telemetry:live - + COUNT 20
 ```
 
 **Expected**:
+
 - At least 20 entries appear
 - Each entry contains `Speed`, `RPM`, `Throttle`, `Brake`, `Gear`, `SteeringWheelAngle` fields
 - Adjacent `_ts` values differ by ≤ 50 ms (typically 15–17 ms at 60 Hz)
 - **SC-002 gate**: The XRANGE output showing ≤ 50 ms gaps MUST be posted as a PR comment before merge
 
 For rate validation:
+
 ```bash
 # Count entries produced in 1 second:
 START=$(redis-cli TIME | tr '\n' '.')
@@ -121,6 +125,7 @@ redis-cli XRANGE iracing:telemetry:session - + COUNT 20
 ```
 
 **Expected**:
+
 - Entries contain `FuelLevel`, `LapLastLapTime`, `CarIdxPosition` fields
 - Adjacent `_ts` values differ by ≤ 100 ms (typically ~67 ms at 15 Hz)
 - `FuelLevel` decreases across entries as fuel is consumed
@@ -143,6 +148,7 @@ redis-cli XREVRANGE iracing:events:session + - COUNT 1
 ```
 
 **Expected**:
+
 - `iracing:events:connection` latest entry: `{"status":"Connected",...}` (FR-009 path c)
 - `iracing:events:session` latest entry: `{"active":true,...}` with current session data (FR-009 path c)
 - Both appear within 10 seconds of Redis becoming available again (SC-004)
@@ -190,17 +196,18 @@ redis-cli XLEN iracing:telemetry:live
 
 Seven round-trip tests run automatically on every PR via `cargo test`:
 
-| Test | Validates |
-|------|-----------|
-| `test_connection_event_roundtrip` | ConnectionEvent serializes/deserializes correctly via Redis Streams XADD/XRANGE |
-| `test_live_frame_roundtrip` | LiveTelemetryFrame fields survive XADD/XRANGE round-trip |
-| `test_session_rate_frame_roundtrip` | SessionTelemetryFrame fields survive XADD/XRANGE round-trip |
-| `test_fr009_path_a_dual_event` | iRacing disconnect emits ConnectionEvent(Disconnected) + SessionEvent(None) |
-| `test_fr009_path_b_negative` | Redis reconnect while disconnected emits only ConnectionEvent(Disconnected), no SessionEvent |
-| `test_fr009_path_c_none` | Redis reconnect while connected + no session emits ConnectionEvent(Connected) + SessionEvent(active:false) |
-| `test_fr009_path_c_some` | Redis reconnect while connected + active session emits ConnectionEvent(Connected) + full SessionEvent |
+| Test                                | Validates                                                                                                  |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `test_connection_event_roundtrip`   | ConnectionEvent serializes/deserializes correctly via Redis Streams XADD/XRANGE                            |
+| `test_live_frame_roundtrip`         | LiveTelemetryFrame fields survive XADD/XRANGE round-trip                                                   |
+| `test_session_rate_frame_roundtrip` | SessionTelemetryFrame fields survive XADD/XRANGE round-trip                                                |
+| `test_fr009_path_a_dual_event`      | iRacing disconnect emits ConnectionEvent(Disconnected) + SessionEvent(None)                                |
+| `test_fr009_path_b_negative`        | Redis reconnect while disconnected emits only ConnectionEvent(Disconnected), no SessionEvent               |
+| `test_fr009_path_c_none`            | Redis reconnect while connected + no session emits ConnectionEvent(Connected) + SessionEvent(active:false) |
+| `test_fr009_path_c_some`            | Redis reconnect while connected + active session emits ConnectionEvent(Connected) + full SessionEvent      |
 
 Run with:
+
 ```bash
 cargo test -p iracing-engineer-lib -- --test-threads=1
 ```

@@ -5,14 +5,26 @@
 **Consumer:** Hub (`apps/hub-server/src/redis/consumer.ts`).
 **Source of truth for event payloads:** the Rust structs in `src-tauri/src/contracts/events.rs`. TypeScript types are generated into `packages/types/src/generated/` (`npm run types:generate`); do not hand-edit them.
 
+## Who may connect
+
+Redis requires a user (`infra/redis/start.sh`; the default user is off):
+
+- **The server** connects as `iengineer-server`, which may do everything.
+- **A racing client** connects as `client-<clientId>`, with the password the server issued at registration (`desktop-identity.md`). A signed-out client does not connect at all.
+- **Development tools** (the simulator, `scripts/fake-camera-client.mjs`) connect as the shared `iracing-client` user, which exists only while `REDIS_CLIENT_PASSWORD` is set.
+
+Racing PCs outside the LAN reach Redis over TLS on a second port of the app's hostname (`Docs/Engineering/nginx-proxy-manager-redis.md`).
+
+Both client users have the same rules (`CLIENT_ACL_RULES` in `apps/server/src/entities/client-credentials.ts`). They may `XADD` and `SET`/`SETEX` under `iracing:*`, read the live stream's pending list, `SUBSCRIBE camera:command` and `PUBLISH camera:ack`. A new command a client sends must be added to both.
+
 ## Streams
 
-| Stream key | Rate | MAXLEN (~) | Encoding | Content |
-| --- | --- | --- | --- | --- |
-| `iracing:events:connection` | On change | 100 | `payload` JSON | `ConnectionEventPayload` |
-| `iracing:events:session` | On change | 100 | `payload` JSON | `SessionEventPayload` |
-| `iracing:telemetry:live` | 60 Hz | 3600 | Field per column | Every SDK variable **not** in the session set |
-| `iracing:telemetry:session` | 15 Hz | 900 | Field per column | The session-rate variable set (`SESSION_RATE_FIELDS`) |
+| Stream key                  | Rate      | MAXLEN (~) | Encoding         | Content                                               |
+| --------------------------- | --------- | ---------- | ---------------- | ----------------------------------------------------- |
+| `iracing:events:connection` | On change | 100        | `payload` JSON   | `ConnectionEventPayload`                              |
+| `iracing:events:session`    | On change | 100        | `payload` JSON   | `SessionEventPayload`                                 |
+| `iracing:telemetry:live`    | 60 Hz     | 3600       | Field per column | Every SDK variable **not** in the session set         |
+| `iracing:telemetry:session` | 15 Hz     | 900        | Field per column | The session-rate variable set (`SESSION_RATE_FIELDS`) |
 
 The live and session streams are separate inputs with separate rates. Do not merge them, and do not change which fields go where without a versioned contract change. Consumers keep the latest value from each stream and combine them in memory.
 
@@ -24,34 +36,34 @@ Each entry is one SDK snapshot:
 XADD iracing:telemetry:live MAXLEN ~ 3600 * _ts 1733400000123 Speed 42.37 Gear 4 CarIdxLapDistPct [0.12,0.45] ...
 ```
 
-| Field | Encoding |
-| --- | --- |
-| `_ts` | Publisher wall clock, Unix ms, decimal string |
-| `_client` | The publishing client's id (`AppConfig.client_id`, a UUID). Absent from a client that predates it; the hub then treats the entries as one legacy client. A decoder must read it as a string even if it looks numeric. |
-| `<SdkName>` | The iRacing variable name **exactly as the SDK names it** (PascalCase, e.g. `FuelLevel`, `CarIdxLapCompleted`, `LapDeltaToBestLap`) |
-| Numbers | Decimal string (`"42.37"`, `"-1"`) |
-| Booleans | `"true"` / `"false"` |
-| Arrays (`CarIdx*`) | JSON array string (`"[0.12,0.45]"`). Boolean arrays (`CarIdxOnPitRoad`) are `0`/`1` elements (`"[0,1,0]"`), never `"true"`/`"false"`. |
-| Unavailable value | Empty string `""`. Consumers MUST treat it as missing, not as 0. |
+| Field              | Encoding                                                                                                                                                                                                              |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `_ts`              | Publisher wall clock, Unix ms, decimal string                                                                                                                                                                         |
+| `_client`          | The publishing client's id (`AppConfig.client_id`, a UUID). Absent from a client that predates it; the hub then treats the entries as one legacy client. A decoder must read it as a string even if it looks numeric. |
+| `<SdkName>`        | The iRacing variable name **exactly as the SDK names it** (PascalCase, e.g. `FuelLevel`, `CarIdxLapCompleted`, `LapDeltaToBestLap`)                                                                                   |
+| Numbers            | Decimal string (`"42.37"`, `"-1"`)                                                                                                                                                                                    |
+| Booleans           | `"true"` / `"false"`                                                                                                                                                                                                  |
+| Arrays (`CarIdx*`) | JSON array string (`"[0.12,0.45]"`). Boolean arrays (`CarIdxOnPitRoad`) are `0`/`1` elements (`"[0,1,0]"`), never `"true"`/`"false"`.                                                                                 |
+| Unavailable value  | Empty string `""`. Consumers MUST treat it as missing, not as 0.                                                                                                                                                      |
 
 Consumers must decode by SDK name. Hub code converts to its own camelCase domain types in one place (`apps/hub-server/src/telemetry/decode.ts`). The test injectors in `scripts/` write this same encoding.
 
 ### Field placement relevant to analysis
 
-| Need | Variables | Stream |
-| --- | --- | --- |
-| Fuel | `FuelLevel`, `FuelLevelPct`, `FuelUsePerHour` | session |
-| Lap times | `LapLastLapTime`, `LapBestLapTime`, `LapCurrentLapTime`, `LapDeltaToBestLap` | session |
-| Session remaining | `SessionLapsRemain`, `SessionTimeRemain` | session |
-| Field timing | `CarIdxLapCompleted`, `CarIdxPosition`, `CarIdxLastLapTime`, `CarIdxBestLapTime`, `CarIdxF2Time`, `CarIdxOnPitRoad` | session |
-| Pit service | `PitSvFlags`, `PitRepairLeft`, `PitOptRepairLeft` | session |
-| Lap boundary | `LapCompleted`, `Lap`, `LapDistPct` | live |
-| Pit state | `OnPitRoad`, `PlayerCarInPitStall`, `PitstopActive`, `PitSvFuel` | live |
-| Session state | `SessionNum`, `SessionState`, `SessionFlags`, `SessionTime` | live |
-| Camera selection | `CamCarIdx`, `CamGroupNumber`, `CamCameraNumber` | live |
-| Car | `Speed`, `Gear`, `RPM`, `Throttle`, `Brake` | live |
-| Player in the car | `IsOnTrack` (true in the pit stall too; its value after the player leaves the car is unverified) | live |
-| Player and team incidents | `PlayerCarMyIncidentCount`, `PlayerCarTeamIncidentCount`, `PlayerCarDriverIncidentCount` (only the player's car reports them) | live |
+| Need                      | Variables                                                                                                                     | Stream  |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------- |
+| Fuel                      | `FuelLevel`, `FuelLevelPct`, `FuelUsePerHour`                                                                                 | session |
+| Lap times                 | `LapLastLapTime`, `LapBestLapTime`, `LapCurrentLapTime`, `LapDeltaToBestLap`                                                  | session |
+| Session remaining         | `SessionLapsRemain`, `SessionTimeRemain`                                                                                      | session |
+| Field timing              | `CarIdxLapCompleted`, `CarIdxPosition`, `CarIdxLastLapTime`, `CarIdxBestLapTime`, `CarIdxF2Time`, `CarIdxOnPitRoad`           | session |
+| Pit service               | `PitSvFlags`, `PitRepairLeft`, `PitOptRepairLeft`                                                                             | session |
+| Lap boundary              | `LapCompleted`, `Lap`, `LapDistPct`                                                                                           | live    |
+| Pit state                 | `OnPitRoad`, `PlayerCarInPitStall`, `PitstopActive`, `PitSvFuel`                                                              | live    |
+| Session state             | `SessionNum`, `SessionState`, `SessionFlags`, `SessionTime`                                                                   | live    |
+| Camera selection          | `CamCarIdx`, `CamGroupNumber`, `CamCameraNumber`                                                                              | live    |
+| Car                       | `Speed`, `Gear`, `RPM`, `Throttle`, `Brake`                                                                                   | live    |
+| Player in the car         | `IsOnTrack` (true in the pit stall too; its value after the player leaves the car is unverified)                              | live    |
+| Player and team incidents | `PlayerCarMyIncidentCount`, `PlayerCarTeamIncidentCount`, `PlayerCarDriverIncidentCount` (only the player's car reports them) | live    |
 
 Lap boundaries come from the 60 Hz `LapCompleted`. The fuel at a boundary is the latest 15 Hz `FuelLevel`, which is at most ~67 ms old. Measure this against real sessions before promoting any fuel field to the live stream (see `Docs/plans/reset-baseline.md`).
 
@@ -85,14 +97,27 @@ It is emitted whenever iRacing's session-info update counter changes, which can 
   "player_user_id": 841653,
   "drivers": [
     {
-      "car_idx": 1, "user_name": "Jane Driver", "car_number": "007", "team_name": "Jane Driver",
-      "car_class_id": 4029, "car_class_short_name": "GT3", "car_screen_name": "Porsche 911 GT3 R",
-      "is_spectator": false, "is_pace_car": false,
-      "abbrev_name": "Driver, J", "irating": 2350, "license_string": "A 3.41", "license_sub_level": 341,
+      "car_idx": 1,
+      "user_name": "Jane Driver",
+      "car_number": "007",
+      "team_name": "Jane Driver",
+      "car_class_id": 4029,
+      "car_class_short_name": "GT3",
+      "car_screen_name": "Porsche 911 GT3 R",
+      "is_spectator": false,
+      "is_pace_car": false,
+      "abbrev_name": "Driver, J",
+      "irating": 2350,
+      "license_string": "A 3.41",
+      "license_sub_level": 341,
       "user_id": 841653
     }
   ],
-  "camera_groups": [{ "group_num": 9, "group_name": "TV1" }]
+  "camera_groups": [{ "group_num": 9, "group_name": "TV1" }],
+  "tire_compounds": [
+    { "index": 0, "name": "Hard" },
+    { "index": 1, "name": "Wet" }
+  ]
 }
 ```
 
@@ -103,12 +128,15 @@ It is emitted whenever iRacing's session-info update counter changes, which can 
   - `abbrev_name`, `irating`, `license_string` and `license_sub_level` on each driver.
 
   All come from the session YAML and are omitted when iRacing doesn't report them (e.g. pace car, AI). `license_sub_level` is the safety rating × 100 (`341` = 3.41). `license_string` is display-ready.
+
 - **v1.2 additions (additive, 2026-12):**
   - `user_id` on each driver: the iRacing customer id (`UserID`), positive only. The pace car's -1 and a missing or 0 id are omitted.
   - `player_user_id` on the event: `DriverInfo.DriverUserID`, the player's customer id. Omitted when not reported.
 
   **One entry per car.** In a team event the YAML lists a single `Drivers` entry per `car_idx`, naming the current driver. It lags a driver swap: when a team-mate hands over, the entry still names the previous driver for some time (by the player's recollection under about a minute; not yet measured). The player's own identity in their car is therefore `player_user_id`, not the entry for `player_car_idx`. `CurDriverIncidentCount` and `TeamIncidentCount` in the YAML are -1 for every car but the player's, so the contract does not carry them.
+
 - **v1.3 addition (additive):** `client_id` on both event payloads, the publishing client's id. Every event of a client carries it, including the inactive one.
+- **v1.4 addition (additive, 2026-12):** `tire_compounds` on the event: `DriverInfo.DriverTires`, one `{ index, name }` per compound (`TireIndex`, `TireCompoundType`). `CarIdxTireCompound` on the session stream holds the index. An entry without an index or a name is left out. Consumers must tolerate its absence (an older client); without it a compound has no name, which the server reports as `null`.
 - When `active` is false, the payload is exactly `{ "active": false, "ts": …, "client_id": … }`.
 - `player_car_name` is the player's car (`DriverCarIdx`), not `Drivers[0]`.
 - `session_type` is the type of the session that is running (`Practice`, `Open Qualify`, `Race`, ...), taken from `SessionInfo.Sessions[]` for the live `SessionNum`. It falls back to the event type (`WeekendInfo.EventType`), then `unknown`. Clients before 2026-12 sent the event type only, so a practice or qualifying session in a race weekend read "Race".
@@ -124,11 +152,12 @@ The hub derives a stable **session key** and uses it for all per-session state, 
 sessionKey = "<base>:<SessionNum>"
 base       = sub_session_id  if > 0
            | "s" + session_id  if > 0
-           | "local-" + ts of the first active session event after a connect or inactive event
+           | "local-" + client_id + "-" + ts of the client's first active session event after a connect or inactive event
 SessionNum = latest live `SessionNum` (0 until the first live frame)
 ```
 
 - Repeated session events with the same base do not create a new session.
+- An offline base carries the client's id, so two clients' offline sessions never share a key. Keys recorded before 2026-12-17 (`local-<ts>`) keep their old form.
 - A change of base, a change of `SessionNum` (practice → qualify → race), `active: false`, or an iRacing disconnect ends the current session. Per-session analysis state is then reset.
 - **Freshness:** for any value, `ageMs = now − _ts` of the frame it came from. The hub publishes ages, not just values, so the UI can show stale data.
 
@@ -136,26 +165,33 @@ SessionNum = latest live `SessionNum` (0 until the first live frame)
 
 Each variable has one scope, set by the client (`scope_of` in `publisher_task.rs`). The stream a variable lands on (live or session) is unchanged; scope decides whether this client sends it.
 
-| Scope | Variables | Sent when |
-|---|---|---|
-| Client | `IsOnTrack`, `PlayerCarIdx`, `SessionTime`, `SessionNum`, `SessionTick`, `PlayerCarMyIncidentCount`, `PlayerCarTeamIncidentCount`, `Cam*` | Always. The incident counters are provisional: they move to Car if they freeze out of the car. |
-| Field | `CarIdx*`, `SessionFlags`, `SessionState`, `SessionTimeRemain`, `SessionLapsRemain`, `SessionTimeTotal`, `SessionLapsTotal`, `SessionUniqueID`, weather and track temperature variables | The client holds the field lease. Until the lease exists every client sends them. |
-| Car | Every other variable (fuel, tires, lap timing, `LapCompleted`, `OnPitRoad`, speed, inputs, pit service, ...) | The in-car gate is open. |
+| Scope  | Variables                                                                                                                                                                               | Sent when                                                                                      |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Client | `IsOnTrack`, `PlayerCarIdx`, `SessionTime`, `SessionNum`, `SessionTick`, `PlayerCarMyIncidentCount`, `PlayerCarTeamIncidentCount`, `Cam*`                                               | Always. The incident counters are provisional: they move to Car if they freeze out of the car. |
+| Field  | `CarIdx*`, `SessionFlags`, `SessionState`, `SessionTimeRemain`, `SessionLapsRemain`, `SessionTimeTotal`, `SessionLapsTotal`, `SessionUniqueID`, weather and track temperature variables | The client holds the field lease. Until the lease exists every client sends them.              |
+| Car    | Every other variable (fuel, tires, lap timing, `LapCompleted`, `OnPitRoad`, speed, inputs, pit service, ...)                                                                            | The in-car gate is open.                                                                       |
 
 A variable not listed is Car scope, so a new SDK variable is never sent by every client.
 
 The in-car gate reads `IsOnTrack` and is provisional. It fails open: a missing or unreadable `IsOnTrack` sends everything. It closes only after `IsOnTrack` has been false for 1 s, and opens at once when it is true. A gated entry simply lacks the Car fields; a consumer reads them as absent (`null`), never 0.
 
-## Several clients
+## Several clients and several sessions
 
-More than one client can publish into the same streams. Entries are told apart by `_client` (telemetry) and `client_id` (events). This is the first step of `Docs/Specs/multi-client-telemetry.md`; the rest of that design is not implemented yet.
+More than one client can publish into the same streams. Entries are told apart by `_client` (telemetry) and `client_id` (events).
 
-Until it is, the hub follows **one client at a time**:
+`apps/server` analyses **every live session at once**, each in its own context (Docs/Specs/concurrent-sessions.md):
 
-- The first client to send is accepted and stays accepted. Its entries drive the session, analysis and persistence.
-- Every other client's latest entries are recorded in the hub's per-client store and nothing else. Its inactive or disconnect event does not end the session.
-- An accepted client silent for 5 s gives way to the next client that sends, with no reset of session state.
-- After a restart, the hub seeds from the newest event of each client, not only the newest event overall.
+- **One context per session base.** A client's active session event puts it in the context for its base, opening one if needed. Its later entries go there. A client with no context yet (no session event, or over the cap) is recorded and nothing else.
+- **The field client.** The first client of a session to send is its field client: only its entries drive the field (positions, gaps, flags, every car's laps and stints), the session's identity and its `SessionNum`. Other clients' field arrays are ignored. A field client silent for 5 s, or leaving, gives way to the next client of the session that sends, whose latest session event then becomes the session's; field state is not reset.
+- **Every client feeds its own car** (Docs/Specs/per-car-analysis.md). Each car with a client has its own analysis (laps, fuel, tyres, pit window, incidents), fed by one client at a time:
+  - A client's driver **claims** its car when the client's in-car gate opens (a live frame with `IsOnTrack` not false, at most 2 s old). The newest claim holds the car; the field client's `Drivers` entry, once it changes after a claim, settles between two candidates but never takes a car from a lone one.
+  - The client whose driver holds the car feeds it. With no driver of a client in the car, the car's last feeder (or any of its clients) keeps feeding it the lean stream, so the fuel estimate goes on.
+  - The analysis stays with the car across a driver swap: its laps, fuel per lap and tyre model carry over.
+  - A client's incident counters are its own driver's; the team counter's share above them counts as a team-mate's only while the car has no other client.
+- **A session ends** when its last client sends an inactive or disconnect event or moves to another base, when the field client's `SessionNum` changes (the next key opens in the same context), or after `pipeline.idleSessionMs` (default 120 s) with no entry from any of its clients. Any other client leaving just leaves.
+- **The cap.** `pipeline.maxLiveSessions` (default 100) sessions are analysed at once. A session beyond it is recorded only, with one warning, and opens on its client's next session event once a slot is free.
+- **Recovery.** Each live session's identity is checkpointed in `<prefix>:session-identities` (base → `{ sessionNum, key, clientId, savedAt }`). A restarted server restores every one, up to the cap, before reading the streams.
+- After a restart, the server seeds from the newest event of each client, not only the newest event overall.
 
 ## Publisher guarantees
 
@@ -168,10 +204,11 @@ These are unchanged from v0.
 
 ## Consumer groups (hub)
 
-| Group | Stream |
-| --- | --- |
-| `hub:live-processor` | `iracing:telemetry:live` |
-| `hub:session-processor` | `iracing:telemetry:session` |
-| `hub:session-event-processor` | `iracing:events:session` |
+| Group                            | Stream                      |
+| -------------------------------- | --------------------------- |
+| `hub:live-processor`             | `iracing:telemetry:live`    |
+| `hub:session-processor`          | `iracing:telemetry:session` |
+| `hub:session-event-processor`    | `iracing:events:session`    |
+| `hub:connection-event-processor` | `iracing:events:connection` |
 
 Pre-reset groups `hub:racing-engineer` and `hub:stream-engineer` are destroyed on hub startup.

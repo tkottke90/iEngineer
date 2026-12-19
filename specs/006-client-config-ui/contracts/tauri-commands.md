@@ -23,6 +23,7 @@
 ## Extended: `set_audio_device(device_name: String, device_type: String) → Result<(), String>`
 
 **Change from M5**: Was a no-op stub. Now:
+
 1. Validates `device_type` is `"input"` or `"output"`.
 2. Checks the named device exists in the current `cpal` device list.
 3. Signals the running `AudioCapture` or `AudioPlayback` task to switch devices (via a tokio watch channel).
@@ -37,12 +38,13 @@
 **Purpose**: Enter "listening" mode — registers a one-shot global keypress listener, captures the next non-modifier keypress, registers it as the PTT hotkey, and returns the captured key name.
 
 **Flow**:
+
 1. Temporarily registers a catch-all listener via `tauri-plugin-global-shortcut`.
 2. Waits for the first non-modifier keypress (timeout: 10 seconds).
 3. Unregisters the catch-all.
 4. Calls `register(capturedKey, ptt_handler)`.
 5. On success: persists to `AppConfig.ptt_hotkey` AND saves the config immediately (auto-save — see T022/C5; no Save-button press required), then returns `Ok(key_name)`. This auto-save does NOT set `first_launch_seen` (T022/A2 — the first-launch LLM hint is suppressed only by an explicit Save-button save).
-5a. If registration succeeds but the auto-save fails (disk error): still returns `Ok(key_name)` — the binding is active for the current session and is NOT rolled back; emits a `ptt:save-failed` Tauri event + structured warn `{ event: "ptt-save-failed", reason }`. The frontend shows a dismissable warning ("binding will revert on restart"); persistence recovers on the next explicit Save (T022/U2).
+   5a. If registration succeeds but the auto-save fails (disk error): still returns `Ok(key_name)` — the binding is active for the current session and is NOT rolled back; emits a `ptt:save-failed` Tauri event + structured warn `{ event: "ptt-save-failed", reason }`. The frontend shows a dismissable warning ("binding will revert on restart"); persistence recovers on the next explicit Save (T022/U2).
 6. On timeout: returns `Err("ptt:timeout")`.
 7. On register failure (OS key conflict): returns `Err("ptt:key-conflict")`.
 8. On permission denied (macOS Accessibility): returns `Err("ptt:accessibility-denied")`.
@@ -86,6 +88,7 @@ interface ConnectionTestResult {
 **Input**: `file_path` — absolute path on the local filesystem to the MP3 file the driver selected.
 
 **Flow**:
+
 1. Reads file bytes from `file_path`.
 2. Validates file header is MPEG (magic bytes `FF FB` or `FF F3` or `FF F2` or `49 44 33`).
 3. POSTs as `multipart/form-data` with field `audio` to `{hub_url}/api/voice-profile`, with a **90-second client-side timeout** (hub processing budget is 50s per T034/C4b; SC-006's 60s is the user-side budget; the 90s client timeout covers hub budget plus network transfer margin — see T036/I3).
@@ -93,10 +96,10 @@ interface ConnectionTestResult {
 
 ```typescript
 interface VoiceProfileResult {
-  filename: string;       // server-assigned filename (e.g., "profile-2026-07-07.mp3")
-  uploadedAt: string;     // ISO 8601
+  filename: string; // server-assigned filename (e.g., "profile-2026-07-07.mp3")
+  uploadedAt: string; // ISO 8601
   durationSeconds: number;
-  testClipUrl: string;    // URL to a short test clip using the new voice
+  testClipUrl: string; // URL to a short test clip using the new voice
 }
 ```
 
@@ -112,14 +115,15 @@ interface VoiceProfileResult {
 
 ```typescript
 interface VoiceProfileState {
-  status: 'uploading' | 'active';   // 'none' is never stored — key absence = no profile
+  status: 'uploading' | 'active'; // 'none' is never stored — key absence = no profile
   filename: string;
-  uploadedAt: string;               // ISO 8601
+  uploadedAt: string; // ISO 8601
   durationSeconds: number;
 }
 ```
 
 **Returns (I1 — three distinct states, do NOT collapse)**:
+
 - `Ok(Some(state))` — profile exists; Voice tab shows filename + timestamp + duration.
 - `Ok(None)` — Redis reachable but the key is absent (no profile uploaded); Voice tab shows "Default voice (no profile uploaded)" (FR-024).
 - `Err(reason)` — Redis unreachable; Voice tab shows "Redis unreachable — profile status unavailable" and emits a structured warn `{ event: "voice-profile-read-failed", reason }`. (Renamed from an earlier "Hub offline" draft — the failing dependency is Redis, not the hub process.)
@@ -131,6 +135,7 @@ interface VoiceProfileState {
 **Purpose**: Enable or disable raw telemetry frame logging.
 
 **Flow**:
+
 - `enabled: true`: Starts a new log file in `AppConfig.telemetry_log_dir` for the current session (or on next session start if no session is active). Returns `Ok(())` immediately; logging begins asynchronously.
 - `enabled: false`: Signals the log writer to stop after the current write (graceful — no partial frames). Returns `Ok(())`.
 - Persists `AppConfig.telemetry_logging_enabled`.

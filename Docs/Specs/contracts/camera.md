@@ -9,7 +9,7 @@
 
 Several racing clients can be connected to one hub. Every subscriber to `camera:command` receives every command, but a command names its target in `targetClientId`, and **only that client acts on and acks it**. A client ignores a command addressed to another client and sends no ack for it.
 
-**Camera control is opt-in on each client.** It is off until the user turns it on (`camera_control_enabled` in the client's `config.json`, a checkbox in Settings). The client enforces this itself when a command arrives: anything that can write to Redis can publish a command, so the hub's own check is a courtesy, not a guard. A second setting, **refuse while driving** (on by default), makes a client refuse commands while its driver is in the car (`IsOnTrack`), so a dashboard operator cannot move a driver's view mid-stint.
+**Camera control is opt-in on each client.** It is off until the user turns it on (`camera_control_enabled` in the client's `config.json`, a checkbox in Settings). The client enforces this itself when a command arrives, so the hub's own check is a courtesy, not a guard. A racing client's Redis user may only subscribe to `camera:command` and publish `camera:ack` (`redis-streams.md`, Who may connect), so another client cannot send commands; anything with the server's Redis user still can. A second setting, **refuse while driving** (on by default), makes a client refuse commands while its driver is in the car (`IsOnTrack`), so a dashboard operator cannot move a driver's view mid-stint.
 
 An existing client that is upgraded starts with camera control off.
 
@@ -17,11 +17,11 @@ Redis Pub/Sub does not queue messages. A command published while no client is su
 
 ## Keys and channels
 
-| Name | Kind | Written by | Purpose |
-| --- | --- | --- | --- |
-| `camera:command` | Pub/Sub channel | Hub | Camera switch requests |
-| `camera:ack` | Pub/Sub channel | Tauri | One ack per received command |
-| `iracing:client:presence:<clientId>` | String key, JSON, `EX 6` | Tauri | Heartbeat refreshed every 2 s, one key per client |
+| Name                                 | Kind                     | Written by | Purpose                                           |
+| ------------------------------------ | ------------------------ | ---------- | ------------------------------------------------- |
+| `camera:command`                     | Pub/Sub channel          | Hub        | Camera switch requests                            |
+| `camera:ack`                         | Pub/Sub channel          | Tauri      | One ack per received command                      |
+| `iracing:client:presence:<clientId>` | String key, JSON, `EX 6` | Tauri      | Heartbeat refreshed every 2 s, one key per client |
 
 ## `camera:command` → `CameraCommand`
 
@@ -38,16 +38,16 @@ Redis Pub/Sub does not queue messages. A command published while no client is su
 }
 ```
 
-| Field | Rule |
-| --- | --- |
-| `v` | Must be `1` |
-| `id` | 1–64 characters, unique per command (UUID) |
+| Field            | Rule                                                                                                                                                   |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `v`              | Must be `1`                                                                                                                                            |
+| `id`             | 1–64 characters, unique per command (UUID)                                                                                                             |
 | `targetClientId` | 1–64 characters. The one client that acts on the command: a `ClientPresence.clientId`. A command without it is rejected by every client that reads it. |
-| `issuedAt` | Hub wall clock in Unix ms. Informational only, because the hub and racing PC clocks may differ. Not used to reject commands. |
-| `action` | `"switch_num"`, which is iRacing `CamSwitchNum` (follow a car by its displayed number) |
-| `carNumber` | 1–3 ASCII digits. Leading zeros are significant. Must belong to a driver in the current session. |
-| `group` | 1–65535. Must be a `CameraInfo` group in the current session. |
-| `camera` | 0–65535. `0` lets iRacing choose the active camera in the group. |
+| `issuedAt`       | Hub wall clock in Unix ms. Informational only, because the hub and racing PC clocks may differ. Not used to reject commands.                           |
+| `action`         | `"switch_num"`, which is iRacing `CamSwitchNum` (follow a car by its displayed number)                                                                 |
+| `carNumber`      | 1–3 ASCII digits. Leading zeros are significant. Must belong to a driver in the current session.                                                       |
+| `group`          | 1–65535. Must be a `CameraInfo` group in the current session.                                                                                          |
+| `camera`         | 0–65535. `0` lets iRacing choose the active camera in the group.                                                                                       |
 
 **Validation happens twice.** The hub validates shape and ranges before publishing. The Tauri client validates again, together with the session-dependent checks below, before it sends anything to iRacing.
 
@@ -57,19 +57,28 @@ Redis Pub/Sub does not queue messages. A command published while no client is su
 { "v": 1, "id": "6f1d…", "status": "applied", "clientId": "c0ffee…", "ts": 1733400000150 }
 ```
 
-| `status` | Meaning |
-| --- | --- |
-| `applied` | The broadcast message was sent to iRacing. iRacing gives no confirmation, so the dashboard confirms the switch from the live `CamCarIdx` / `CamGroupNumber` values. |
-| `rejected` | The client refused. `reason` says why: bad shape or range, unknown car or group, no active session, iRacing not connected, **`disabled`** (the user has not turned camera control on) or **`driving`** (the driver is in the car and the client is set to refuse). |
-| `unsupported` | This client cannot switch cameras. Only Windows builds can. |
-| `error` | Sending the broadcast message failed. `reason` carries the OS error. |
+| `status`      | Meaning                                                                                                                                                                                                                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `applied`     | The broadcast message was sent to iRacing. iRacing gives no confirmation, so the dashboard confirms the switch from the live `CamCarIdx` / `CamGroupNumber` values.                                                                                                |
+| `rejected`    | The client refused. `reason` says why: bad shape or range, unknown car or group, no active session, iRacing not connected, **`disabled`** (the user has not turned camera control on) or **`driving`** (the driver is in the car and the client is set to refuse). |
+| `unsupported` | This client cannot switch cameras. Only Windows builds can.                                                                                                                                                                                                        |
+| `error`       | Sending the broadcast message failed. `reason` carries the OS error.                                                                                                                                                                                               |
 
 For a command too malformed to read, the ack has `id: ""` and the hub ignores it.
 
 ## `iracing:client:presence:<clientId>` → `ClientPresence`
 
 ```json
-{ "v": 1, "clientId": "c0ffee…", "platform": "windows", "cameraSupported": true, "cameraEnabled": true, "inCar": false, "iracingConnected": true, "ts": 1733400000000 }
+{
+  "v": 1,
+  "clientId": "c0ffee…",
+  "platform": "windows",
+  "cameraSupported": true,
+  "cameraEnabled": true,
+  "inCar": false,
+  "iracingConnected": true,
+  "ts": 1733400000000
+}
 ```
 
 - The client writes its own key with `SET … EX 6` every 2 s, while its Redis connection is up. The hub lists clients with `SCAN iracing:client:presence:*`; a key that is missing or expired means that client is gone.
@@ -78,20 +87,30 @@ For a command too malformed to read, the ack has `id: ""` and the hub ignores it
 
 ## Hub outcomes
 
-The browser action that requests a switch names a target client (optional while exactly one client is connected) and resolves to exactly one of these, always about that target:
+The browser action that requests a switch names a target client (optional while exactly one client in the caller's car is connected) and resolves to exactly one of these, always about that target:
 
-| Outcome | When |
-| --- | --- |
-| `invalid` | The hub-side validation failed. Nothing was published. |
-| `not_connected` | The target has no presence key, or none is connected. Nothing was published. |
-| `unsupported` | Presence reports `cameraSupported: false`. Nothing was published. |
-| `disabled` | Presence reports `cameraEnabled: false`, or the client acked `rejected` with reason `disabled`. |
-| `driving` | The client acked `rejected` with reason `driving`. |
-| `not_delivered` | `PUBLISH` returned 0 subscribers. |
-| `timeout` | No ack with this `id` from the target arrived within 2 s. An ack for the same `id` from any other client is ignored. |
-| `applied` / `rejected` / `error` | Taken from the ack (`reason` passed through) |
+| Outcome                          | When                                                                                                                                                                                                           |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `invalid`                        | The hub-side validation failed, the target is not a client in the caller's car (`Not a client in your car`), or the caller has no view of the live session (`No live session for you`). Nothing was published. |
+| `not_connected`                  | The target has no presence key, or no client in the caller's car is connected. Nothing was published.                                                                                                          |
+| `unsupported`                    | Presence reports `cameraSupported: false`. Nothing was published.                                                                                                                                              |
+| `disabled`                       | Presence reports `cameraEnabled: false`, or the client acked `rejected` with reason `disabled`.                                                                                                                |
+| `driving`                        | The client acked `rejected` with reason `driving`.                                                                                                                                                             |
+| `not_delivered`                  | `PUBLISH` returned 0 subscribers.                                                                                                                                                                              |
+| `timeout`                        | No ack with this `id` from the target arrived within 2 s. An ack for the same `id` from any other client is ignored.                                                                                           |
+| `applied` / `rejected` / `error` | Taken from the ack (`reason` passed through)                                                                                                                                                                   |
 
-With several clients connected and no target given, the request is `invalid`.
+With several clients in the caller's car connected and no target given, the request is `invalid`.
+
+## Who may command a client (`apps/server`)
+
+Design: `Docs/Specs/live-views.md` §3.
+
+A browser socket sees and commands only the **clients in the car it views**: clients whose player car it is and that are in the live session (the accepted client, or one sharing its real base). A member views their own car, so they reach their own client and their team-mates' clients in that car. An admin reaches any car's clients through the car picker. A client with no known car, in the menus or in another session, is in no car.
+
+- The dashboard's camera panel and `connection.clients` list only the viewed car's clients.
+- The last command is kept per client; a panel shows the newest among its car's clients, so one car's commands never show on another's panel.
+- The client's own opt-in and refuse-while-driving setting stay the final guard.
 
 ## Platform
 

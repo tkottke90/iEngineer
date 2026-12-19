@@ -1,6 +1,7 @@
 /**
- * Session explorer feed (Docs/Specs/session-explorer.md). Hand-written: nothing
- * here crosses Redis. Every measured value is nullable, and null is a gap in
+ * Session explorer feed (Docs/Specs/session-explorer.md), served by apps/hub-server only: apps/server draws these
+ * charts through the Data Explorer (Docs/Specs/live-session-charts.md), and its sample rollup still folds samples into
+ * `ExplorerPoint`s. Hand-written: nothing here crosses Redis. Every measured value is nullable, and null is a gap in
  * the chart, never zero.
  */
 

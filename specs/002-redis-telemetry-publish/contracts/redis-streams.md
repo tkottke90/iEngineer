@@ -2,19 +2,18 @@
 
 > **Superseded by `Docs/Specs/contracts/redis-streams.md` (2026-12 reset)**, which carries this contract forward with the v1 session-event fields and session identity.
 
-
 _Defines the publisher/consumer boundary for all four Redis Streams produced by the Tauri client._
 
 ---
 
 ## Streams Summary
 
-| Stream key | Rate | MAXLEN | Content |
-|-----------|------|--------|---------|
-| `iracing:events:connection` | On-change | 100 | `ConnectionEvent` JSON payloads |
-| `iracing:events:session` | On-change | 100 | `SessionEvent` JSON payloads |
-| `iracing:telemetry:live` | 60 Hz | 3600 | Flattened iRacing SDK fields (dynamics + position) |
-| `iracing:telemetry:session` | 15 Hz | 900 | Flattened iRacing SDK fields (strategy + condition) |
+| Stream key                  | Rate      | MAXLEN | Content                                             |
+| --------------------------- | --------- | ------ | --------------------------------------------------- |
+| `iracing:events:connection` | On-change | 100    | `ConnectionEvent` JSON payloads                     |
+| `iracing:events:session`    | On-change | 100    | `SessionEvent` JSON payloads                        |
+| `iracing:telemetry:live`    | 60 Hz     | 3600   | Flattened iRacing SDK fields (dynamics + position)  |
+| `iracing:telemetry:session` | 15 Hz     | 900    | Flattened iRacing SDK fields (strategy + condition) |
 
 ---
 
@@ -27,6 +26,7 @@ _Defines the publisher/consumer boundary for all four Redis Streams produced by 
 **Trigger**: iRacing connection state transitions; also emitted as a snapshot on Redis connect/reconnect (FR-009 paths b/c).
 
 **Entry format**:
+
 ```
 Entry ID: auto-generated (XADD *)
 Fields:
@@ -34,6 +34,7 @@ Fields:
 ```
 
 **ConnectionEvent JSON schema**:
+
 ```json
 {
   "status": "Connected" | "Disconnected",
@@ -42,6 +43,7 @@ Fields:
 ```
 
 **Example entry** (from `XRANGE iracing:events:connection - + COUNT 1`):
+
 ```
 1) 1719619200000-0
 2) 1) "payload"
@@ -57,6 +59,7 @@ Fields:
 **Trigger**: Session starts, session type changes, session ends, iRacing disconnects. Also emitted as snapshot on Redis connect/reconnect when iRacing is Connected (FR-009 path c).
 
 **Entry format**:
+
 ```
 Entry ID: auto-generated (XADD *)
 Fields:
@@ -64,6 +67,7 @@ Fields:
 ```
 
 **SessionEvent JSON schema** (active session):
+
 ```json
 {
   "active": true,
@@ -77,6 +81,7 @@ Fields:
 ```
 
 **SessionEvent JSON schema** (no session / ended):
+
 ```json
 {
   "active": false,
@@ -101,6 +106,7 @@ Fields:
 **Active condition**: Published only while iRacing is Connected AND `current_session` is `Some` (active session YAML present)
 
 **Entry format**:
+
 ```
 Entry ID: auto-generated (XADD *)
 Fields:
@@ -116,6 +122,7 @@ Fields:
 **Array fields**: JSON array string (e.g. `"[0.12, 0.45, 0.0, ...]"` for CarIdxLapDistPct).
 
 **Example** (partial entry):
+
 ```
 1) 1719619200123-0
 2)  1) "_ts"

@@ -56,6 +56,7 @@ pub struct AppConfig {
 ```
 
 **Validation rules**:
+
 - `redis_url`, `hub_url`, `llm_base_url`: Must parse as a valid URL before save is allowed (FR-026).
 - **MP3 magic byte sequences (D3 — shared reference)**: Valid MP3 files begin with one of: `FF FB`, `FF F3`, `FF F2` (raw MP3 frame sync), or `49 44 33` (ID3 header). Both T034 (hub second gate) and T036 (Tauri client first gate) MUST validate against this same set. The constant is defined once in this document to prevent the two implementations from diverging.
 - `openness`, `warmth`, `energy`, `conscientiousness`, `assertiveness`: Clamped to 1–5; out-of-range values from corrupted config are silently clamped on load, logged once.
@@ -101,18 +102,18 @@ Not persisted to a dedicated table; the active profile is represented by the fil
 // Err(reason) = Redis unreachable (render "Redis unreachable — profile status unavailable").
 // The two non-profile states are DISTINCT and must not be collapsed into a single null.
 interface VoiceProfileState {
-  status: 'uploading' | 'active';  // 'none' is never stored — key absence = no profile
+  status: 'uploading' | 'active'; // 'none' is never stored — key absence = no profile
   filename: string;
-  uploadedAt: string;          // ISO 8601
-  durationSeconds: number;     // shown in Voice tab as "Uploaded: 15s" (F2)
+  uploadedAt: string; // ISO 8601
+  durationSeconds: number; // shown in Voice tab as "Uploaded: 15s" (F2)
 }
 
 // VoiceProfileResult — transient response from POST /api/voice-profile; NOT persisted
 interface VoiceProfileResult {
   filename: string;
-  uploadedAt: string;             // ISO 8601
+  uploadedAt: string; // ISO 8601
   durationSeconds: number;
-  testClipUrl: string;            // ephemeral; use test_audio_playback() for on-demand playback
+  testClipUrl: string; // ephemeral; use test_audio_playback() for on-demand playback
 }
 ```
 
@@ -141,18 +142,18 @@ Each frame appended to the active log file when telemetry logging is enabled.
 
 ```typescript
 interface TelemetryLogFrame {
-  ts: number;           // Unix timestamp ms (Tauri system time)
+  ts: number; // Unix timestamp ms (Tauri system time)
   sessionId: string;
-  fuel: number;         // FuelLevel (liters)
-  lapDistPct: number;   // LapDistPct (0.0–1.0)
-  lap: number;          // Lap (integer)
-  speed: number;        // Speed (m/s)
-  gear: number;         // Gear
-  rpm: number;          // RPM
-  throttle: number;     // Throttle (0.0–1.0)
-  brake: number;        // Brake (0.0–1.0)
-  latAccel: number;     // LatAccel (m/s²)
-  lonAccel: number;     // LonAccel (m/s²)
+  fuel: number; // FuelLevel (liters)
+  lapDistPct: number; // LapDistPct (0.0–1.0)
+  lap: number; // Lap (integer)
+  speed: number; // Speed (m/s)
+  gear: number; // Gear
+  rpm: number; // RPM
+  throttle: number; // Throttle (0.0–1.0)
+  brake: number; // Brake (0.0–1.0)
+  latAccel: number; // LatAccel (m/s²)
+  lonAccel: number; // LonAccel (m/s²)
 }
 ```
 
@@ -171,15 +172,15 @@ interface DebugSnapshot {
   sessionActive: boolean;
   sessionId: string | null;
   // Fixed variable set (R3 — FR-016)
-  fuelRemaining: number | null;      // liters
+  fuelRemaining: number | null; // liters
   currentLap: number | null;
-  trackPosition: number | null;      // 0.0–1.0
-  lapTimeDelta: number | null;       // seconds vs personal best
+  trackPosition: number | null; // 0.0–1.0
+  lapTimeDelta: number | null; // seconds vs personal best
   // Infrastructure
   redisStreamLagMs: number | null;
-  hubConnected: boolean | null;       // Wire type: Rust Option<bool> serializes None → JSON null; frontend maps null → display string "unknown" (I3 — do not use "unknown" as the interface type; null is the actual wire value at the Tauri IPC boundary)
-  redisConnected: boolean;            // true if last Redis command on this connection succeeded; false on RedisError from the crate's connection pool
-  whisperModelLoaded: boolean | null;  // Wire type: null = loading/pending, true = ready, false = load failed. Frontend maps: null → "Loading…", true → "Ready", false → "Load failed." (C2 — AtomicBool cannot represent failure; use Option<bool> in Rust: None → null, Some(true) → true, Some(false) → false)
+  hubConnected: boolean | null; // Wire type: Rust Option<bool> serializes None → JSON null; frontend maps null → display string "unknown" (I3 — do not use "unknown" as the interface type; null is the actual wire value at the Tauri IPC boundary)
+  redisConnected: boolean; // true if last Redis command on this connection succeeded; false on RedisError from the crate's connection pool
+  whisperModelLoaded: boolean | null; // Wire type: null = loading/pending, true = ready, false = load failed. Frontend maps: null → "Loading…", true → "Ready", false → "Load failed." (C2 — AtomicBool cannot represent failure; use Option<bool> in Rust: None → null, Some(true) → true, Some(false) → false)
 }
 ```
 
@@ -202,7 +203,7 @@ interface ConnectionTestResult {
   service: 'redis' | 'hub' | 'llm';
   ok: boolean;
   latencyMs: number | null;
-  error: string | null;   // human-readable reason on failure
+  error: string | null; // human-readable reason on failure
 }
 ```
 

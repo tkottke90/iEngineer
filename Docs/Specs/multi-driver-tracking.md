@@ -60,11 +60,11 @@ From `AGENTS.md` and the contracts:
 
 ## Approaches considered
 
-| | Approach | Trade-off |
-|---|---|---|
-| A | **Event records only.** Laps, stints and pit stops per car and driver. | Small and fits the hub today. Inspection stops at lap or stint resolution. |
-| B | **Generic time series for everything.** One `(session, car, driver, ts, field, value)` table at about 1 Hz for all cars. | Most flexible. About 5M rows per 24 h for a full field, most of low value. |
-| C | **Hybrid (chosen).** A as the durable base, plus a lower-rate per-car series of the `CarIdx*` fields. | More work than A. Gives the rival tracking and in-session inspection that A can't. |
+|     | Approach                                                                                                                 | Trade-off                                                                          |
+| --- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| A   | **Event records only.** Laps, stints and pit stops per car and driver.                                                   | Small and fits the hub today. Inspection stops at lap or stint resolution.         |
+| B   | **Generic time series for everything.** One `(session, car, driver, ts, field, value)` table at about 1 Hz for all cars. | Most flexible. About 5M rows per 24 h for a full field, most of low value.         |
+| C   | **Hybrid (chosen).** A as the durable base, plus a lower-rate per-car series of the `CarIdx*` fields.                    | More work than A. Gives the rival tracking and in-session inspection that A can't. |
 
 **Correction to the earlier summary.** C was first described with a 1 Hz series for all cars. At 60 cars that is the same ~5M rows per 24 h as B. This design keeps C's shape but samples **non-player cars every 5 seconds** (about 1M rows per 24 h) and the player's car at 1 Hz as today. The interval is configurable. See "Series".
 

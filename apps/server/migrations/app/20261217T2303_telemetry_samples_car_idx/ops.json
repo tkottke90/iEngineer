@@ -1,0 +1,247 @@
+[
+  {
+    "id": "dropConstraint.telemetry_samples.telemetry_samples_pkey",
+    "label": "Drop constraint \"telemetry_samples_pkey\" on \"telemetry_samples\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "primaryKey",
+        "name": "telemetry_samples_pkey",
+        "table": "telemetry_samples"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"telemetry_samples_pkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "telemetry_samples_pkey",
+          "public",
+          "\"public\".\"telemetry_samples\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"telemetry_samples_pkey\" on \"telemetry_samples\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop constraint \"telemetry_samples_pkey\"",
+        "sql": "ALTER TABLE \"public\".\"telemetry_samples\" DROP CONSTRAINT \"telemetry_samples_pkey\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"telemetry_samples_pkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "telemetry_samples_pkey",
+          "public",
+          "\"public\".\"telemetry_samples\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"telemetry_samples_pkey\" on \"telemetry_samples\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.telemetry_samples.car_idx",
+    "label": "Add column \"car_idx\" to \"telemetry_samples\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "car_idx",
+        "table": "telemetry_samples"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"car_idx\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "telemetry_samples",
+          "car_idx"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"car_idx\" on \"telemetry_samples\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"car_idx\"",
+        "sql": "ALTER TABLE \"public\".\"telemetry_samples\" ADD COLUMN \"car_idx\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"car_idx\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "telemetry_samples",
+          "car_idx"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"car_idx\" on \"telemetry_samples\""
+        }
+      },
+      {
+        "description": "verify column \"car_idx\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "telemetry_samples",
+          "car_idx",
+          "integer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data.telemetry_samples.car_idx",
+    "label": "Mark existing telemetry samples as from no known car",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "car_idx",
+        "table": "telemetry_samples"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "set car_idx to -1 on every existing sample",
+        "sql": "UPDATE \"public\".\"telemetry_samples\" SET \"car_idx\" = -1 WHERE \"car_idx\" IS NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify every sample has a car_idx",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"telemetry_samples\" WHERE \"car_idx\" IS NULL) AS \"result\"",
+        "params": []
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.setNotNull.telemetry_samples.car_idx",
+    "label": "Set NOT NULL on \"telemetry_samples\".\"car_idx\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "car_idx",
+        "table": "telemetry_samples"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"car_idx\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "telemetry_samples",
+          "car_idx"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"car_idx\" on \"telemetry_samples\""
+        }
+      },
+      {
+        "description": "ensure no NULL values in \"car_idx\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"telemetry_samples\" WHERE \"car_idx\" IS NULL) AS \"result\"",
+        "params": [],
+        "meta": {
+          "requiredColumn": {
+            "table": "telemetry_samples",
+            "column": "car_idx",
+            "reason": "nullValues"
+          }
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "set NOT NULL on \"car_idx\"",
+        "sql": "ALTER TABLE \"public\".\"telemetry_samples\" ALTER COLUMN \"car_idx\" SET NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"car_idx\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "telemetry_samples",
+          "car_idx",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "primaryKey.telemetry_samples.telemetry_samples_pkey",
+    "label": "Add primary key on \"telemetry_samples\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "primaryKey",
+        "name": "telemetry_samples_pkey",
+        "table": "telemetry_samples"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure primary key \"telemetry_samples_pkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "telemetry_samples_pkey",
+          "public",
+          "\"public\".\"telemetry_samples\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "primary key \"telemetry_samples_pkey\" on \"telemetry_samples\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add primary key \"telemetry_samples_pkey\"",
+        "sql": "ALTER TABLE \"public\".\"telemetry_samples\" ADD CONSTRAINT \"telemetry_samples_pkey\" PRIMARY KEY (\"session_key\", \"car_idx\", \"ts\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify primary key \"telemetry_samples_pkey\" exists on (session_key, car_idx, ts)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "telemetry_samples_pkey",
+          "public",
+          "\"public\".\"telemetry_samples\"",
+          "p",
+          "[\"session_key\",\"car_idx\",\"ts\"]"
+        ]
+      }
+    ]
+  }
+]

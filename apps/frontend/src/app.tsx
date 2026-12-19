@@ -1,0 +1,54 @@
+import { LocationProvider, Route, Router } from 'preact-iso';
+import { DataExplorer } from '@/routes/data-explorer/data-explorer';
+import { MetricFieldPage } from '@/routes/data-explorer/metric-field-page';
+import { MetricsPage } from '@/routes/data-explorer/metrics-page';
+import { ReferencePage } from '@/routes/data-explorer/reference-page';
+import { GeneralPage } from '@/routes/preferences/general-page';
+import { PreferencesRedirect } from '@/routes/preferences/preferences-layout';
+import { StreamingPage } from '@/routes/preferences/streaming-page';
+import { Home } from '@/routes/home/home';
+import { NotFound } from '@/routes/not-found';
+import { RaceControl } from '@/routes/race-control/race-control';
+import { StreamOverview } from '@/routes/stream-control/overview';
+import { OverlayEditorPage } from '@/routes/stream-control/overlay-editor/overlay-editor';
+import { StreamOverlays } from '@/routes/stream-control/overlays';
+import { StreamControlRedirect } from '@/routes/stream-control/stream-control';
+import { StyleEditorPage } from '@/routes/stream-control/styles/style-editor';
+import { StreamStyles } from '@/routes/stream-control/styles/styles';
+import { sections } from '@/sections';
+
+// Links under /api (sign in, log out) are server pages: preact-iso must let the browser navigate to them.
+export const CLIENT_ROUTES = /^\/(?!api(\/|$))/;
+
+/** Sections with pages of their own; the others render NotFound inside the shell. */
+const BUILT = ['/race-control', '/stream-control', '/data-explorer'];
+
+export function App() {
+  return (
+    <LocationProvider scope={CLIENT_ROUTES}>
+      <Router>
+        <Route path="/" component={Home} />
+        <Route path="/race-control" component={RaceControl} />
+        <Route path="/data-explorer" component={DataExplorer} />
+        <Route path="/data-explorer/metrics" component={MetricsPage} />
+        <Route path="/data-explorer/metrics/:id" component={MetricFieldPage} />
+        <Route path="/data-explorer/reference" component={ReferencePage} />
+        <Route path="/stream-control" component={StreamControlRedirect} />
+        <Route path="/stream-control/overview" component={StreamOverview} />
+        <Route path="/stream-control/overlays" component={StreamOverlays} />
+        <Route path="/stream-control/overlays/:owner/:slug" component={OverlayEditorPage} />
+        <Route path="/stream-control/styles" component={StreamStyles} />
+        <Route path="/stream-control/styles/:owner/:slug" component={StyleEditorPage} />
+        {sections
+          .filter((section) => !BUILT.includes(section.path))
+          .map((section) => (
+            <Route key={section.path} path={section.path} component={NotFound} />
+          ))}
+        <Route path="/preferences" component={PreferencesRedirect} />
+        <Route path="/preferences/general" component={GeneralPage} />
+        <Route path="/preferences/streaming" component={StreamingPage} />
+        <Route default component={NotFound} />
+      </Router>
+    </LocationProvider>
+  );
+}

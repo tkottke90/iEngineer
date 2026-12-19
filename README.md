@@ -12,6 +12,7 @@ iRacing ──► Tauri client ──60 Hz live / 15 Hz session streams──►
 ```
 
 What the dashboard shows:
+
 - **Connection and freshness:** the status of Redis, iRacing, the racing client and recording, and how old each piece of data is.
 - **Session:** track, car and driver, with laps or time remaining.
 - **Fuel:** fuel per lap, laps of fuel and laps to the finish, each with a confidence level. Pit-lane, refuel, caution and outlier laps are excluded.
@@ -60,7 +61,7 @@ Set the Redis URL in **Settings → Connection**; it must reach the hub machine'
 
 - Develop: `npm run dev:tauri`
 - Windows exe from macOS: `./scripts/build-windows-push.sh` (MinGW cross-compile)
-- Native Windows build: `scripts\build-windows.cmd`, or the *Build Windows client* GitHub workflow
+- Native Windows build: `scripts\build-windows.cmd`, or the _Build Windows client_ GitHub workflow
 
 ## Configuration
 

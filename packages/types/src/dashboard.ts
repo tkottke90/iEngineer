@@ -131,3 +131,14 @@ export interface CameraActionResult {
   camera: number;
   at: number;
 }
+
+/**
+ * A socket's view of the live session, pushed as `live:scope` (Docs/Specs/live-views.md): the session and the car it
+ * shows, or no car (`carIdx` null) for a member whose car is unknown. `null` in place of a scope means parked.
+ */
+export interface LiveScope {
+  sessionKey: string;
+  carIdx: number | null;
+  /** Admins may pick any car with `live:select`. */
+  isAdmin: boolean;
+}

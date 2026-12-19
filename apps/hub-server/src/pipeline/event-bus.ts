@@ -42,11 +42,10 @@ export async function publishEvent(
 
   await Promise.all([
     commandConn.publish('hub:events', json),
-    commandConn.lpush(ringKey, json).then(() =>
-      commandConn.ltrim(ringKey, 0, 99)
-    ).then(() =>
-      commandConn.expire(ringKey, 7200)
-    ),
+    commandConn
+      .lpush(ringKey, json)
+      .then(() => commandConn.ltrim(ringKey, 0, 99))
+      .then(() => commandConn.expire(ringKey, 7200)),
   ]);
 
   logger.info('[hub] Event published', {

@@ -21,7 +21,7 @@ serde_json = "1"
 serde_yaml = "0.9"
 tokio = { version = "1", features = ["full"] }
 futures = "0.3"
-redis = { version = "0.25", features = ["tokio-comp", "streams"] }
+redis = { version = "0.25", features = ["tokio-comp", "streams", "tokio-native-tls-comp"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # Daily-rolling file log target (RUST_LOG-filterable) so diagnostics are
@@ -30,6 +30,17 @@ tracing-appender = "0.2"
 anyhow = "1"
 uuid = { version = "1", features = ["v4"] }
 dirs = "6"
+
+# Desktop sign-in (Docs/Specs/iracing-account-link.md §6). native-tls is SChannel on Windows and the Security framework
+# on macOS: no C toolchain for the MinGW cross-build, unlike rustls' aws-lc or ring providers.
+reqwest = { version = "0.13", default-features = false, features = ["json", "form", "native-tls"] }
+keyring = { version = "3", features = ["apple-native", "windows-native"] }
+open = "5"
+url = "2"
+percent-encoding = "2"
+sha2 = "0.10"
+base64 = "0.22"
+getrandom = "0.3"
 
 # Native file picker for the replay import. The dialog plugin is built on rfd but
 # pulls a newer tauri than this lockfile; rfd alone does not.

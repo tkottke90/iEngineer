@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>iEngineer</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f6f7f9;
+        --panel: #ffffff;
+        --text: #1b1f24;
+        --muted: #5b6470;
+        --border: #d7dbe0;
+        --accent: #2563eb;
+        --ok: #15803d;
+        --warn: #b45309;
+        --err: #b91c1c;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #111418;
+          --panel: #1a1f25;
+          --text: #e6e9ed;
+          --muted: #9aa4b0;
+          --border: #2c333b;
+          --accent: #60a5fa;
+          --ok: #4ade80;
+          --warn: #fbbf24;
+          --err: #f87171;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 32px 16px;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          15px/1.5 system-ui,
+          -apple-system,
+          'Segoe UI',
+          sans-serif;
+      }
+      main {
+        max-width: 640px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0 0 4px;
+      }
+      .sub {
+        color: var(--muted);
+        margin: 0 0 24px;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 20px;
+      }
+      .status {
+        font-weight: 600;
+        margin: 0 0 16px;
+      }
+      .status[data-state='in'] {
+        color: var(--ok);
+      }
+      .status[data-state='out'] {
+        color: var(--muted);
+      }
+      .status[data-state='error'] {
+        color: var(--err);
+      }
+      .notice {
+        color: var(--warn);
+        margin: 0 0 16px;
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+      }
+      .button {
+        display: inline-block;
+        padding: 8px 14px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: transparent;
+        color: var(--text);
+        font: inherit;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .button.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+      }
+      pre {
+        margin: 0;
+        padding: 12px;
+        border-radius: 6px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        overflow-x: auto;
+        font:
+          13px/1.45 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>iEngineer</h1>
+      <p class="sub">OIDC login test page</p>
+
+      <section class="panel">
+        <p class="notice" id="notice" hidden></p>
+        <p class="status" id="status" data-state="out">Checking session…</p>
+
+        <div class="actions">
+          <a class="button primary" id="login" href="/api/v1/auth/login" hidden>Log in</a>
+          <a class="button" id="logout" href="/api/v1/auth/logout" hidden>Log out</a>
+          <button class="button" id="refresh" type="button">Check session again</button>
+        </div>
+
+        <pre id="output" hidden></pre>
+      </section>
+    </main>
+
+    <script>
+      const ME_URL = '/api/v1/auth/me';
+
+      const els = {
+        notice: document.getElementById('notice'),
+        status: document.getElementById('status'),
+        login: document.getElementById('login'),
+        logout: document.getElementById('logout'),
+        refresh: document.getElementById('refresh'),
+        output: document.getElementById('output'),
+      };
+
+      function show(state, message, details) {
+        els.status.dataset.state = state;
+        els.status.textContent = message;
+        els.login.hidden = state === 'in';
+        els.logout.hidden = state !== 'in';
+        els.output.hidden = details === undefined;
+        els.output.textContent = details ?? '';
+      }
+
+      async function checkSession() {
+        show('out', 'Checking session…');
+
+        try {
+          const res = await fetch(ME_URL, { credentials: 'same-origin' });
+          const body = await res.text();
+
+          if (res.ok) {
+            show('in', 'Signed in', JSON.stringify(JSON.parse(body), null, 2));
+          } else if (res.status === 401) {
+            show('out', 'Not signed in');
+          } else {
+            show('error', `Session check failed: HTTP ${res.status}`, body || undefined);
+          }
+        } catch (err) {
+          show('error', 'Session check failed: the server could not be reached', String(err));
+        }
+      }
+
+      if (new URLSearchParams(location.search).get('login') === 'failed') {
+        els.notice.textContent = 'The login did not complete. Check the server log for the reason.';
+        els.notice.hidden = false;
+        history.replaceState(null, '', location.pathname);
+      }
+
+      els.refresh.addEventListener('click', checkSession);
+      checkSession();
+    </script>
+  </body>
+</html>

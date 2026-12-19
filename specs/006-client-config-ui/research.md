@@ -10,24 +10,24 @@
 
 **Rationale**: The Explore audit confirmed that ~60% of the required functionality exists in some form:
 
-| Requirement | Status | Location |
-|-------------|--------|----------|
-| AppConfig struct (all OCEAN traits, PTT hotkey, audio device fields) | ✅ Complete | `state.rs` |
-| `save_config()` → local persist + personality Redis sync | ✅ Complete | `commands.rs` |
-| `list_audio_devices()`, `check_redis()`, `check_hub()` | ✅ Complete | `commands.rs` |
-| `test_audio_playback()` → hub `/api/audio/test` | ✅ Complete | `commands.rs` |
-| PersonalityPanel (5 sliders, word anchors) | ✅ Complete | `packages/ui` |
-| AudioDeviceTestPanel (mic meter, playback test, PTT detection) | ✅ Complete | `packages/ui` |
-| Setup.tsx (connection + audio + personality sections, single page) | ✅ Mostly done | `Setup.tsx` |
-| Diagnostics.tsx (telemetry debug readout, stub wiring) | Stub | `Diagnostics.tsx` |
-| `set_audio_device()` command | Stub (no-op) | `commands.rs` |
-| PTT hotkey binding (interactive capture) | Stub | `hotkeys/ptt.rs` |
-| LLM config fields in AppConfig | ❌ Missing | — |
-| LLM config runtime update (hub) | ❌ Missing | — |
-| Telemetry logging toggle | ❌ Missing | — |
-| Voice profile upload | ❌ Missing | — |
-| Tabbed settings UI | ❌ Missing (single-page currently) | — |
-| Save failure handling (FR-027) | ❌ Missing (fire-and-forget) | — |
+| Requirement                                                          | Status                             | Location          |
+| -------------------------------------------------------------------- | ---------------------------------- | ----------------- |
+| AppConfig struct (all OCEAN traits, PTT hotkey, audio device fields) | ✅ Complete                        | `state.rs`        |
+| `save_config()` → local persist + personality Redis sync             | ✅ Complete                        | `commands.rs`     |
+| `list_audio_devices()`, `check_redis()`, `check_hub()`               | ✅ Complete                        | `commands.rs`     |
+| `test_audio_playback()` → hub `/api/audio/test`                      | ✅ Complete                        | `commands.rs`     |
+| PersonalityPanel (5 sliders, word anchors)                           | ✅ Complete                        | `packages/ui`     |
+| AudioDeviceTestPanel (mic meter, playback test, PTT detection)       | ✅ Complete                        | `packages/ui`     |
+| Setup.tsx (connection + audio + personality sections, single page)   | ✅ Mostly done                     | `Setup.tsx`       |
+| Diagnostics.tsx (telemetry debug readout, stub wiring)               | Stub                               | `Diagnostics.tsx` |
+| `set_audio_device()` command                                         | Stub (no-op)                       | `commands.rs`     |
+| PTT hotkey binding (interactive capture)                             | Stub                               | `hotkeys/ptt.rs`  |
+| LLM config fields in AppConfig                                       | ❌ Missing                         | —                 |
+| LLM config runtime update (hub)                                      | ❌ Missing                         | —                 |
+| Telemetry logging toggle                                             | ❌ Missing                         | —                 |
+| Voice profile upload                                                 | ❌ Missing                         | —                 |
+| Tabbed settings UI                                                   | ❌ Missing (single-page currently) | —                 |
+| Save failure handling (FR-027)                                       | ❌ Missing (fire-and-forget)       | —                 |
 
 **Alternatives considered**: Rewriting Setup.tsx from scratch. Rejected — the existing page has the
 right Tauri command wiring; a tab wrapper is additive, not a rewrite.
@@ -41,6 +41,7 @@ right Tauri command wiring; a tab wrapper is additive, not a rewrite.
 **Rationale**: The hub server already loads `hub:config:personality` from Redis on each request (via `parsePersonality()` in `personality-config.ts`). The same read-per-request pattern for `hub:config:llm` gives free runtime switching with zero new infra. The Tauri `save_config()` command already writes to Redis for personality — extending it to also write `hub:config:llm` is two extra lines.
 
 **Format** (matches personality pattern):
+
 ```json
 {
   "baseUrl": "https://lemonade.tdkottke.com/v1",
@@ -52,6 +53,7 @@ right Tauri command wiring; a tab wrapper is additive, not a rewrite.
 **API key security**: For a local-only desktop app, storing the API key in the OS credential store (Tauri stronghold or system keychain) is the ideal approach. However, `tauri-plugin-stronghold` requires additional setup. For M10, the API key is stored in AppConfig (local Tauri config file, not synced to hub or Redis — only the base URL and model are written to `hub:config:llm`). The key is passed to the hub at request time via a Tauri command that the hub invokes, or stored in the hub's own config. See contract: `hub-llm-config.md`.
 
 **Alternatives considered**:
+
 - New HTTP `POST /api/config/llm` endpoint on hub. Rejected — Redis is already the config channel; a second channel adds complexity with no benefit.
 - Restart the hub when LLM config changes. Rejected — M10 SC-002 requires no restart.
 
@@ -62,6 +64,7 @@ right Tauri command wiring; a tab wrapper is additive, not a rewrite.
 **Decision**: Use `tauri-plugin-global-shortcut` (already registered in M5/T007) to implement the "press a key to record binding" flow. The plugin's `register()` API can be called dynamically after the user presses a key.
 
 **Rationale**: `tauri-plugin-global-shortcut` exposes a `register(shortcut, handler)` API that returns an error if the binding fails (OS conflict or permission denied). The "listening" mode is implemented by:
+
 1. Registering a catch-all keyboard listener temporarily using the plugin's `isRegistered` and `unregister` helpers.
 2. Capturing the first non-modifier keypress.
 3. Unregistering the catch-all and registering the captured key as the PTT binding.
@@ -87,6 +90,7 @@ On macOS, the Accessibility permission must be granted; `tauri-plugin-global-sho
 ## R5 — Voice Profile Upload (P3)
 
 **Decision**: Tauri sends the MP3 to the hub server `POST /api/voice-profile` (multipart). The hub:
+
 1. Validates format (must be MIME type `audio/mpeg`) and duration (3–60 seconds).
 2. Writes the file to the configured Chatterbox reference audio directory (Docker volume path, configurable in `engineer-config.json`).
 3. Updates `chatterboxVoiceFile` in the hub's runtime config.
@@ -97,6 +101,7 @@ On macOS, the Accessibility permission must be granted; `tauri-plugin-global-sho
 **Duration validation**: `ffprobe` (available in the hub server container) or the Node.js `music-metadata` package can extract MP3 duration. `music-metadata` is preferred (no subprocess).
 
 **Alternatives considered**:
+
 - Direct Tauri-to-Chatterbox upload: Rejected — Chatterbox has no upload API and may not be network-accessible from the Tauri client (host network vs. Docker network).
 - Allow WAV in addition to MP3: Rejected (spec clarification Q2 — MP3 only).
 
@@ -120,15 +125,15 @@ On macOS, the Accessibility permission must be granted; `tauri-plugin-global-sho
 
 **Tabs and content mapping**:
 
-| Tab | Content | Primary FR |
-|-----|---------|------------|
-| Audio | Device dropdowns, mic meter, playback test | FR-001–006 |
-| Connection | Redis URL, hub URL, LLM URL, model, API key, test buttons | FR-007–009 |
-| Hotkeys | PTT binding capture, Stream Deck note | FR-010–012 |
-| Personality | PersonalityPanel (5 sliders) | FR-013–015 |
-| Debug | Live telemetry vars, stream lag, connection status | FR-016–018 |
-| Voice | MP3 upload, duration validation, test voice | FR-021–024 |
-| Logging | Toggle + log directory path | FR-019–020 |
+| Tab         | Content                                                   | Primary FR |
+| ----------- | --------------------------------------------------------- | ---------- |
+| Audio       | Device dropdowns, mic meter, playback test                | FR-001–006 |
+| Connection  | Redis URL, hub URL, LLM URL, model, API key, test buttons | FR-007–009 |
+| Hotkeys     | PTT binding capture, Stream Deck note                     | FR-010–012 |
+| Personality | PersonalityPanel (5 sliders)                              | FR-013–015 |
+| Debug       | Live telemetry vars, stream lag, connection status        | FR-016–018 |
+| Voice       | MP3 upload, duration validation, test voice               | FR-021–024 |
+| Logging     | Toggle + log directory path                               | FR-019–020 |
 
 **Deferred from Diagnostics.tsx**: The existing `Diagnostics.tsx` page content overlaps with the Debug tab. In M10 it is refactored into the Debug tab; `Diagnostics.tsx` becomes a thin wrapper or redirect.
 
@@ -137,6 +142,7 @@ On macOS, the Accessibility permission must be granted; `tauri-plugin-global-sho
 ## R8 — Save Failure Handling (FR-027)
 
 **Decision**: The `save_config()` Tauri command is split into two sub-operations:
+
 1. **Local save** (AppConfig to disk) — synchronous; if this fails, the entire save is aborted with a clear error.
 2. **Hub sync** (personality + LLM config → Redis) — async; if this fails, the local save is already committed but the hub sync failure is surfaced as a non-blocking warning: "Settings saved locally. Could not sync to hub: [reason]."
 

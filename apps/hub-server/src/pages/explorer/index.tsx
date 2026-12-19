@@ -2,7 +2,15 @@ import { useLocation } from 'preact-iso';
 import { useState } from 'preact/hooks';
 import type { ExplorerPointKey, ExplorerSlice } from '@iracing-engineer/types';
 import { Chart } from './Chart.js';
-import { emptyLines, entitiesOf, entityOf, formatPoint, lineLabel, POINT_LABELS, visiblePoints } from './model.js';
+import {
+  emptyLines,
+  entitiesOf,
+  entityOf,
+  formatPoint,
+  lineLabel,
+  POINT_LABELS,
+  visiblePoints,
+} from './model.js';
 import { serverLoaders } from './index.server.js';
 
 const POINT_ORDER: ExplorerPointKey[] = [
@@ -41,7 +49,9 @@ function Explorer({ slice, status }: { slice: ExplorerSlice | null; status: stri
   ];
   const cars = slice.cars.filter((c) => !classFilter || String(c.carClassId) === classFilter);
   const selectedDrivers = new Set(q.drivers?.split(',') ?? []);
-  const driverChoices = slice.drivers.filter((d) => d.carIdxs.some((i) => slice.selectedCars.includes(i)));
+  const driverChoices = slice.drivers.filter((d) =>
+    d.carIdxs.some((i) => slice.selectedCars.includes(i)),
+  );
   const isGap = slice.point === 'gap_ahead' || slice.point === 'gap_behind';
   const entities = entitiesOf(slice);
 
@@ -50,7 +60,12 @@ function Explorer({ slice, status }: { slice: ExplorerSlice | null; status: stri
       <div class="overlay-create explorer__controls">
         <label>
           Session
-          <select value={sessionKey} onChange={(e) => go({ session: e.currentTarget.value, cars: null, drivers: null, metric: null })}>
+          <select
+            value={sessionKey}
+            onChange={(e) =>
+              go({ session: e.currentTarget.value, cars: null, drivers: null, metric: null })
+            }
+          >
             {slice.sessions.map((s) => (
               <option key={s.sessionKey} value={s.sessionKey}>
                 {s.sessionKey === slice.liveSessionKey ? 'LIVE · ' : ''}
@@ -64,7 +79,10 @@ function Explorer({ slice, status }: { slice: ExplorerSlice | null; status: stri
         </label>
         <label>
           Data point
-          <select value={slice.point} onChange={(e) => go({ point: e.currentTarget.value, metric: null })}>
+          <select
+            value={slice.point}
+            onChange={(e) => go({ point: e.currentTarget.value, metric: null })}
+          >
             {POINT_ORDER.map((p) => (
               <option key={p} value={p}>
                 {POINT_LABELS[p]}
@@ -91,7 +109,10 @@ function Explorer({ slice, status }: { slice: ExplorerSlice | null; status: stri
         {slice.metrics.length > 0 && (
           <label>
             Metric line
-            <select value={q.metric ?? ''} onChange={(e) => go({ metric: e.currentTarget.value || null })}>
+            <select
+              value={q.metric ?? ''}
+              onChange={(e) => go({ metric: e.currentTarget.value || null })}
+            >
               <option value="">None</option>
               {slice.metrics.map((m) => (
                 <option key={m.id} value={String(m.id)}>
@@ -102,7 +123,11 @@ function Explorer({ slice, status }: { slice: ExplorerSlice | null; status: stri
           </label>
         )}
         <label class="explorer__check">
-          <input type="checkbox" checked={showFlagged} onChange={(e) => setShowFlagged(e.currentTarget.checked)} />
+          <input
+            type="checkbox"
+            checked={showFlagged}
+            onChange={(e) => setShowFlagged(e.currentTarget.checked)}
+          />
           Show in, out and invalid laps
         </label>
       </div>
@@ -127,12 +152,19 @@ function Explorer({ slice, status }: { slice: ExplorerSlice | null; status: stri
             multiple
             size={6}
             onChange={(e) =>
-              go({ cars: Array.from(e.currentTarget.selectedOptions, (o) => o.value).join(',') || null })
+              go({
+                cars: Array.from(e.currentTarget.selectedOptions, (o) => o.value).join(',') || null,
+              })
             }
           >
             {cars.map((c) => (
-              <option key={c.carIdx} value={String(c.carIdx)} selected={slice.selectedCars.includes(c.carIdx)}>
-                #{c.carNumber ?? c.carIdx} {c.teamName ?? ''} {c.carClassName ? `(${c.carClassName})` : ''}
+              <option
+                key={c.carIdx}
+                value={String(c.carIdx)}
+                selected={slice.selectedCars.includes(c.carIdx)}
+              >
+                #{c.carNumber ?? c.carIdx} {c.teamName ?? ''}{' '}
+                {c.carClassName ? `(${c.carClassName})` : ''}
               </option>
             ))}
           </select>
@@ -144,11 +176,18 @@ function Explorer({ slice, status }: { slice: ExplorerSlice | null; status: stri
               multiple
               size={6}
               onChange={(e) =>
-                go({ drivers: Array.from(e.currentTarget.selectedOptions, (o) => o.value).join(',') || null })
+                go({
+                  drivers:
+                    Array.from(e.currentTarget.selectedOptions, (o) => o.value).join(',') || null,
+                })
               }
             >
               {driverChoices.map((d) => (
-                <option key={d.driverId} value={d.driverId} selected={selectedDrivers.has(d.driverId)}>
+                <option
+                  key={d.driverId}
+                  value={d.driverId}
+                  selected={selectedDrivers.has(d.driverId)}
+                >
                   {d.driverName ?? d.driverId}
                 </option>
               ))}
@@ -160,8 +199,16 @@ function Explorer({ slice, status }: { slice: ExplorerSlice | null; status: stri
       <p class="explorer__status">
         {slice.live ? 'Live' : 'Completed session'}
         {slice.live && status !== 'open' && ' · reconnecting'}
-        {slice.stale && <span class="pill pill--warn"> Stale: last good data from {slice.builtAt && new Date(slice.builtAt).toLocaleTimeString()}</span>}
-        {slice.builtAt && !slice.stale && ` · updated ${new Date(slice.builtAt).toLocaleTimeString()}`}
+        {slice.stale && (
+          <span class="pill pill--warn">
+            {' '}
+            Stale: last good data from{' '}
+            {slice.builtAt && new Date(slice.builtAt).toLocaleTimeString()}
+          </span>
+        )}
+        {slice.builtAt &&
+          !slice.stale &&
+          ` · updated ${new Date(slice.builtAt).toLocaleTimeString()}`}
       </p>
 
       {slice.state === 'unavailable' && (
@@ -175,20 +222,33 @@ function Explorer({ slice, status }: { slice: ExplorerSlice | null; status: stri
           <ul class="explorer__legend">
             {[...entities.values()].map((e) => (
               <li key={e.key}>
-                <span class="explorer__swatch" style={{ background: e.slot === null ? 'var(--series-other)' : `var(--series-${e.slot + 1})` }} />
+                <span
+                  class="explorer__swatch"
+                  style={{
+                    background:
+                      e.slot === null ? 'var(--series-other)' : `var(--series-${e.slot + 1})`,
+                  }}
+                />
                 {e.label}
               </li>
             ))}
           </ul>
           {emptyLines(slice, showFlagged).length > 0 && (
             <p class="note">
-              No data: {emptyLines(slice, showFlagged).map((l) => lineLabel(slice, l)).join(', ')}.
+              No data:{' '}
+              {emptyLines(slice, showFlagged)
+                .map((l) => lineLabel(slice, l))
+                .join(', ')}
+              .
             </p>
           )}
           {slice.hiddenLines > 0 && (
             <p class="note">
               {slice.hiddenLines} older stint lines hidden.{' '}
-              <button class="btn" onClick={() => go({ lines: String(slice.lines.length + slice.hiddenLines) })}>
+              <button
+                class="btn"
+                onClick={() => go({ lines: String(slice.lines.length + slice.hiddenLines) })}
+              >
                 Show all
               </button>
             </p>

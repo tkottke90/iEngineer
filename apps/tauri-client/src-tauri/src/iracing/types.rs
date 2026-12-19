@@ -43,6 +43,8 @@ pub struct SessionInfo {
     pub player_user_id: Option<i32>,
     pub drivers: Vec<SessionDriver>,
     pub camera_groups: Vec<CameraGroup>,
+    /// DriverInfo.DriverTires — the compounds `CarIdxTireCompound` indexes into.
+    pub tire_compounds: Vec<TireCompound>,
 }
 
 /// One entry of DriverInfo.Drivers.
@@ -87,6 +89,14 @@ pub struct SessionDriver {
 pub struct CameraGroup {
     pub group_num: u32,
     pub group_name: String,
+}
+
+/// One entry of DriverInfo.DriverTires: `CarIdxTireCompound` holds the index.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "packages/types/src/generated/")]
+pub struct TireCompound {
+    pub index: u32,
+    pub name: String,
 }
 
 // ── Telemetry types ───────────────────────────────────────────────────────────

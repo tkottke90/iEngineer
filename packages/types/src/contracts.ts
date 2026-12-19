@@ -6,6 +6,7 @@ export type { CameraAckStatus } from './generated/CameraAckStatus.js';
 export type { CameraAction } from './generated/CameraAction.js';
 export type { CameraCommand } from './generated/CameraCommand.js';
 export type { CameraGroup } from './generated/CameraGroup.js';
+export type { TireCompound } from './generated/TireCompound.js';
 export type { ClientPresence } from './generated/ClientPresence.js';
 export type { ConnectionEventPayload } from './generated/ConnectionEventPayload.js';
 export type { IracingConnectionState } from './generated/IracingConnectionState.js';

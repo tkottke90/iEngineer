@@ -6,10 +6,10 @@ This file is authoritative. When an instruction here conflicts with a user reque
 
 Two cooperating products in an npm-workspaces monorepo (TypeScript + Rust):
 
-- **Tauri client** (`apps/tauri-client`, racing PC): reads iRacing shared memory, shows a compact local view, publishes telemetry to Redis, and executes camera commands it receives over Redis Pub/Sub.
+- **Tauri client** (`apps/tauri-client`, racing PC): reads iRacing shared memory, shows a compact local view, publishes telemetry to Redis, and executes camera commands it receives over Redis Pub/Sub. Signed in to the server, it links its driver's iRacing account to the user.
 - **Hub** (`apps/hub-server`, homelab): consumes telemetry, runs fuel/lap/pit analysis, persists sessions to PostgreSQL, and serves the live race-control dashboard that sends camera commands, plus stream overlays (Nunjucks templates over live data) for OBS.
 
-Redis is the only boundary between them. The browser never talks to Redis directly.
+Redis carries telemetry and camera control between them. The client's identity calls (desktop sign-in, client registration) use the server's HTTPS API, and a token never goes into a Redis payload. The browser never talks to Redis directly.
 
 The reset that produced this scope (voice, LLM, agent, OBS and Discord features removed) is described in `Docs/plans/reset-plan.md`. One part has since returned: Discord, narrowly, as one-way alerts from a bot for the endurance schedule (`Docs/Product/endurance-schedule-requirements.md`, section 16). It has no voice, no LLM and no agent, and the removed pre-reset Discord code stays removed. Docs marked **Superseded** describe the pre-reset product. Read them for history only.
 
@@ -29,10 +29,13 @@ Cross-boundary behaviour is specified in `Docs/Specs/contracts/`. Read the relev
 
 - `redis-streams.md`: the telemetry streams, event payloads, wire encoding (SDK names, field per column), session key, freshness.
 - `camera.md`: `camera:command` / `camera:ack` / per-client presence, targeting and the opt-in, hub outcomes.
-- `browser-feed.md`: the dashboard live loader, `DashboardDTO`, the camera action, static assets.
-- `metrics-api.md`: metric definitions, evaluation semantics (no data vs zero, car vs driver targets, the open stint), the `/api/metrics` routes and errors. Design: `Docs/Specs/configurable-metrics.md`.
-- `explorer-feed.md`: the session explorer's live loader, `ExplorerSlice`, the fractional-lap axis, null as a gap. Design: `Docs/Specs/session-explorer.md`.
+- `browser-feed.md`: the dashboard live loader, `DashboardDTO`, the camera action, static assets, and live views (each socket's session and car, `live:scope`, `live:select`, parking). Design: `Docs/Specs/live-views.md`.
+- `metrics-api.md`: metric definitions, evaluation semantics (no data vs zero, car vs driver targets, the open stint), the `/api/metrics` routes and errors, and on `apps/server` metrics owned per user (the Metric Builder). Design: `Docs/Specs/configurable-metrics.md`, `Docs/Specs/metric-builder.md`.
+- `explorer-feed.md`: the hub's session explorer live loader, `ExplorerSlice`, the fractional-lap axis, null as a gap. Design: `Docs/Specs/session-explorer.md`. `apps/server` draws these charts as Data Explorer queries.
+- `explore-api.md`: the Data Explorer's query (a superset of a metric definition), its shapes, limits and cuts, car picks, layers and lap flags, live results (`explore:changed`, refetch rules, the shared cache), the `/api/v1/explore` routes and errors. Design: `Docs/Specs/data-explorer-view.md`, `Docs/Specs/live-session-charts.md`.
 - `overlays.md`: overlay URLs, the `/o/_data` feed, the browser runtime and its page API, the generated field reference. Design: `Docs/Specs/overlays.md`.
+- Who sees which session (`Docs/Specs/session-bindings.md`): users are bound to sessions in `user_sessions`, by their registered client or by their linked iRacing account. The history APIs, the explorer and the live feeds check it. `browser-feed.md`, `metrics-api.md`, `explorer-feed.md` and `explore-api.md` each say what a caller sees.
+- `desktop-identity.md`: desktop sign-in, `GET /api/v1/auth/desktop`, registering a client to its user (`/api/v1/clients/:clientId`) and the Redis credentials that registration issues. Design: `Docs/Specs/iracing-account-link.md`.
 
 Invariants:
 
@@ -54,7 +57,7 @@ Project specifics:
   - the virtual client entry's deps are pre-bundled;
   - HMR runs on its own port (`HUB_HMR_PORT`, default 24678).
 - Overlays (`src/overlays/`, `src/pages/overlays/`):
-  - Serving is cache-first: `/o/*` reads the in-memory `OverlayStore` and race state, never PostgreSQL. Writes go to PostgreSQL first, then update the cache.
+  - Serving is cache-first: `/o/*` reads the in-memory `OverlayStore` and race state, and may read live metric values from Redis. It never reads PostgreSQL. Writes go to PostgreSQL first, then update the cache.
   - Overlay routes live under the fixed `/o/` prefix; `_`-prefixed names are system routes, and slugs and paths can never start with `_`.
   - `overlays/filters.js` is the one filter implementation, imported by the server renderer and served to the browser runtime. Change filters there only.
   - The field catalogue in `packages/types/src/overlay-fields.ts` must match what `context-builder.ts` produces (a unit test checks). After changing it, run `npm run overlays:fields-doc`; CI fails on drift.
@@ -70,7 +73,7 @@ Project specifics:
 - Metrics (`src/metrics/`, design in `Docs/Specs/configurable-metrics.md`):
   - Definitions are declarative JSON, validated against the whitelist in `whitelist.ts` and compiled by `query.ts` to one parameterized SELECT. Never build SQL from user input and never add free-form expressions; a new field is a whitelist edit.
   - Evaluation is on request, on its own small pool (`metrics/pool.ts`, short statement timeout). Keep it off the ingestion path and off the shared pool. No data is `null`, never 0.
-  - Overlays must not call the evaluator per request: `/o/*` stays memory-only. Showing metrics there needs a background evaluator and cache (a separate issue).
+  - Overlays never call the evaluator per request. A background evaluator, triggered by the analysis pipeline, writes each live session's metric values to Redis, and `/o/*` reads them there (`Docs/Notes/data-explorer.notes.md`, Metric Builder).
   - Class is stored per car in `session_cars`, written by `CarTracker` from the session YAML; keep that write path.
   - Match errors with `isMetricError`, never `instanceof`. Built-ins are seeded at startup and are read-only.
 - Session explorer (`src/explorer/`, `src/pages/explorer/`, design in `Docs/Specs/session-explorer.md`):
@@ -86,18 +89,25 @@ Project specifics:
 
 - The iRacing SDK integration is custom Rust against `irsdk_defines.h`. Use it rather than community SDK crates.
 - Camera switching sends `IRSDK_BROADCASTMSG` via `SendNotifyMessage(HWND_BROADCAST, …)`. It is Windows-only by design; other platforms report `unsupported`.
-- Redis-backed tasks (camera listener, presence) run under `redis/supervisor.rs`, so they reconnect with backoff and restart when the Redis URL is saved.
+- The app connects to Redis only with the credentials registration issues (`Docs/Specs/client-redis-credentials.md`). They live in memory, never in config or logs (show `redis::credentials::target_of`), and there is no Redis URL setting. Account changes send the connection URL on `redis_url_watch_tx`; an empty URL means signed out, and everything that uses Redis idles on it.
+- Redis-backed tasks (camera listener, presence) run under `redis/supervisor.rs`, so they reconnect with backoff and restart when the connection URL changes.
+- Rust tests that need Redis read `REDIS_URL` (`redis::test_redis_url()`, default `redis://localhost:6379`), which must be a Redis without ACL users.
 - Gate Rust changes with `cargo check --lib --target x86_64-pc-windows-gnu`, since `cfg(windows)` code is not compiled on macOS.
 - `.ibt` replay (`src-tauri/src/replay/`, design in `Docs/Specs/ibt-replay.md`): the Replay tab publishes a telemetry file through the real publisher, so the hub runs on recorded data with no iRacing.
   - The watcher and publisher get their snapshots from `replay::source` (replay, else live). Do not add a second encoder for replay; it must go through `publish_tick`.
   - The file holds only the player's car. `replay/image.rs` synthesises the `CarIdx*` arrays for the player's slot (others -1) because `CarTracker` only records cars it finds there. A variable the file cannot source is omitted, never zero.
   - A replay publishes under its own `replay-<uuid>` client id with `session_id` and `sub_session_id` forced to 0, so each run is a new `local-<ts>` session. It is refused while iRacing is running, and a replay ends if iRacing starts.
   - `session_type` is the running session's type (`SessionInfo.Sessions[SessionNum]`), not `WeekendInfo.EventType`.
+- Desktop sign-in (`src-tauri/src/account/`, design in `Docs/Specs/iracing-account-link.md`): OIDC with PKCE through the system browser and a loopback redirect, against the server's public provider (`auth.desktop`).
+  - The refresh token lives in the OS keychain, one entry per server origin; the access token stays in memory and is used only on the identity calls, never on the telemetry path.
+  - `AccountService` (`service.rs`) is the state machine, behind the `Identity` (HTTP) and `TokenStore` (keychain) traits; test it with fakes. The browser, the listener and the `account://changed` event are the runtime's (`mod.rs`).
+  - HTTP is `reqwest` with `native-tls`: SChannel on Windows needs no C toolchain under MinGW, unlike rustls' providers.
+  - Its loopback tests bind `127.0.0.1`, so they fail where local binding is blocked (e.g. a sandbox).
 
 ## Local development
 
 ```bash
-npm run setup:hub     # .env, npm install, redis + postgres containers
+npm run setup:hub     # .env, npm install, redis + postgres containers (Redis with ACL users, infra/redis/start.sh)
 npm run dev:hub       # hub on Vite (pipeline included)
 npm run sim -- --laps 10 --pit-lap 4    # synthetic session in the real wire format
 npm run sim:camera-client               # stands in for the Windows camera client
@@ -107,7 +117,7 @@ npm run stack:up      # whole stack in Docker (needs NPM_TOKEN for the private r
 Gates (as in CI):
 
 - `npm run build && npm run typecheck && npm run lint`
-- Workspace tests.
+- `npm test`: every workspace's tests; the server's integration suites skip without `DATABASE_TEST_URL`.
 - `cargo test --lib -- --test-threads=1` with Redis.
 - Hub integration tests, with `REDIS_URL` and a disposable `DATABASE_URL`.
 

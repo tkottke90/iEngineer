@@ -34,7 +34,9 @@ export function Chart({ slice, showFlagged }: ChartProps) {
   const [hover, setHover] = useState<number | null>(null);
   const entities = entitiesOf(slice);
   const { x: xd, y: yd } = domainOf(slice, showFlagged);
-  const x = scaleLinear().domain(xd).range([M.l, W - M.r]);
+  const x = scaleLinear()
+    .domain(xd)
+    .range([M.l, W - M.r]);
   const y = scaleLinear()
     .domain(yd)
     .range(flipsY(slice.point) ? [M.t, H - M.b] : [H - M.b, M.t]);
@@ -72,7 +74,10 @@ export function Chart({ slice, showFlagged }: ChartProps) {
         .filter((b) => b.b > b.a)
     : [];
 
-  const hovered = hover === null ? [] : slice.lines.map((l) => ({ l, p: nearestPoint(visiblePoints(l, showFlagged), hover) }));
+  const hovered =
+    hover === null
+      ? []
+      : slice.lines.map((l) => ({ l, p: nearestPoint(visiblePoints(l, showFlagged), hover) }));
   const hx = hover === null ? null : x(hover);
 
   return (
@@ -83,8 +88,22 @@ export function Chart({ slice, showFlagged }: ChartProps) {
         aria-label={`${slice.point} by ${stintAxis ? 'lap in stint' : 'lap'}`}
       >
         <defs>
-          <pattern id="nodata" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <line x1="0" y1="0" x2="0" y2="6" stroke="var(--muted)" stroke-width="1" opacity="0.5" />
+          <pattern
+            id="nodata"
+            width="6"
+            height="6"
+            patternUnits="userSpaceOnUse"
+            patternTransform="rotate(45)"
+          >
+            <line
+              x1="0"
+              y1="0"
+              x2="0"
+              y2="6"
+              stroke="var(--muted)"
+              stroke-width="1"
+              opacity="0.5"
+            />
           </pattern>
         </defs>
 
@@ -214,9 +233,7 @@ export function Chart({ slice, showFlagged }: ChartProps) {
             </path>
           ))}
 
-        {hx !== null && (
-          <line x1={hx} x2={hx} y1={M.t} y2={H - M.b} class="explorer__cross" />
-        )}
+        {hx !== null && <line x1={hx} x2={hx} y1={M.t} y2={H - M.b} class="explorer__cross" />}
         <rect
           x={M.l}
           y={M.t}
@@ -231,9 +248,14 @@ export function Chart({ slice, showFlagged }: ChartProps) {
       {hx !== null && hovered.length > 0 && (
         <div
           class="explorer__tip"
-          style={{ left: `${(hx / W) * 100}%`, transform: hx > W * 0.6 ? 'translateX(-105%)' : 'translateX(8px)' }}
+          style={{
+            left: `${(hx / W) * 100}%`,
+            transform: hx > W * 0.6 ? 'translateX(-105%)' : 'translateX(8px)',
+          }}
         >
-          <strong>{stintAxis ? `lap ${Math.round(hover!)} of the stint` : `lap ${hover!.toFixed(1)}`}</strong>
+          <strong>
+            {stintAxis ? `lap ${Math.round(hover!)} of the stint` : `lap ${hover!.toFixed(1)}`}
+          </strong>
           {hovered.map(({ l, p }) => (
             <div key={l.id}>
               <span

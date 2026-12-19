@@ -92,7 +92,8 @@ export function sliceSnapshot(snap: ExplorerSnapshot, req: SliceRequest): Explor
   const wanted = new Set(req.cars);
   const selected = snap.cars.map((c) => c.carIdx).filter((i) => wanted.has(i));
   const driverFilter = new Set(req.drivers);
-  const keep = (id: string | null) => driverFilter.size === 0 || (id !== null && driverFilter.has(id));
+  const keep = (id: string | null) =>
+    driverFilter.size === 0 || (id !== null && driverFilter.has(id));
   const isLapPoint = LAP_POINTS.includes(req.point);
   const stintsBy = (carIdx: number) => snap.stints.filter((s) => s.carIdx === carIdx);
 

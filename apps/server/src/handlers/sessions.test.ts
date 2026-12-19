@@ -1,0 +1,143 @@
+import { expect } from 'chai';
+import type { RequestHandler } from 'express';
+import { assert, restore, stub, type SinonStub } from 'sinon';
+import { TestTypes } from '../../test/helpers/test-types.js';
+import { asUser, callRouter, refuseUser } from '../../test/helpers/router-harness.js';
+import { accessApp, JANE } from '../../test/helpers/session-access.js';
+import { createSessionsRouter, decodeCursor, encodeCursor } from './sessions.js';
+
+const ROW = {
+  id: 41n,
+  sessionKey: '77:0',
+  ts: new Date(1_797_098_400_000),
+  type: 'competitor:status_change',
+  sessionTime: 812.4,
+  lap: 3,
+  lapDistPct: 0.42,
+  carIdx: 7,
+  payload: { carIdx: 7, from: 'racing', to: 'stopped' },
+};
+
+const EVENT = {
+  id: '41',
+  ts: 1_797_098_400_000,
+  type: 'competitor:status_change',
+  sessionTime: 812.4,
+  lap: 3,
+  lapDistPct: 0.42,
+  carIdx: 7,
+  payload: { carIdx: 7, from: 'racing', to: 'stopped' },
+};
+
+describe('encodeCursor / decodeCursor', () => {
+  it(`should round-trip a row's time and id ${TestTypes.UNIT}`, () => {
+    expect(decodeCursor(encodeCursor(ROW))).to.deep.equal({ ts: ROW.ts, id: 41n });
+  });
+
+  it(`should reject a value that is not a cursor ${TestTypes.UNIT}`, () => {
+    expect(decodeCursor('not-a-cursor')).to.equal(null);
+  });
+});
+
+describe('createSessionsRouter', () => {
+  let page: SinonStub;
+  let carsFor: SinonStub;
+  let app: Record<string, unknown>;
+
+  beforeEach(() => {
+    page = stub().resolves([ROW]);
+    carsFor = stub().resolves([3]);
+    const access = accessApp(carsFor);
+    app = { ...access, dao: { ...access.dao, raceEvents: { page } } };
+  });
+
+  afterEach(() => {
+    restore();
+  });
+
+  const router = (requireUser: RequestHandler = asUser(JANE)) =>
+    createSessionsRouter({ requireUser }) as unknown as RequestHandler;
+
+  const get = (query: Record<string, unknown> = {}, requireUser?: RequestHandler) =>
+    callRouter(router(requireUser), app, 'GET', '/77%3A0/events', { query });
+
+  it(`should answer the session's events with no next page when the page is not full ${TestTypes.ORCHESTRATION}`, async () => {
+    const result = await get();
+
+    expect(result).to.deep.equal({ status: 200, body: { events: [EVENT], next: null } });
+  });
+
+  it(`should ask for the session with the defaults ${TestTypes.ORCHESTRATION}`, async () => {
+    await get();
+
+    assert.calledOnceWithExactly(page, {
+      sessionKey: '77:0',
+      types: [],
+      prefixes: [],
+      carIdx: undefined,
+      after: undefined,
+      limit: 200,
+    });
+  });
+
+  it(`should split type into exact types and prefixes ${TestTypes.ORCHESTRATION}`, async () => {
+    await get({ type: 'competitor:status_change, hero:' });
+
+    assert.calledWithMatch(page, { types: ['competitor:status_change'], prefixes: ['hero:'] });
+  });
+
+  it(`should pass the car and limit as numbers ${TestTypes.ORCHESTRATION}`, async () => {
+    await get({ carIdx: '7', limit: '50' });
+
+    assert.calledWithMatch(page, { carIdx: 7, limit: 50 });
+  });
+
+  it(`should resume after the cursor ${TestTypes.ORCHESTRATION}`, async () => {
+    await get({ after: encodeCursor(ROW) });
+
+    assert.calledWithMatch(page, { after: { ts: ROW.ts, id: 41n } });
+  });
+
+  it(`should give a next cursor when the page is full ${TestTypes.ORCHESTRATION}`, async () => {
+    const result = await get({ limit: '1' });
+
+    expect(result.body).to.have.property('next', encodeCursor(ROW));
+  });
+
+  const bad: Array<[string, Record<string, unknown>]> = [
+    ['a limit of 0', { limit: '0' }],
+    ['a limit over 1000', { limit: '1001' }],
+    ['a negative carIdx', { carIdx: '-1' }],
+    ['a carIdx that is not a number', { carIdx: 'seven' }],
+    ['a cursor that is not ours', { after: 'nope' }],
+    ['a type with a LIKE wildcard', { type: 'hero:%' }],
+  ];
+
+  bad.forEach(([label, query]) => {
+    it(`should answer 400 and not query for ${label} ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await get(query);
+
+      expect(result.status).to.equal(400);
+      assert.notCalled(page);
+    });
+  });
+
+  it(`should answer 401 and not query when requireUser refuses ${TestTypes.ORCHESTRATION}`, async () => {
+    const result = await get({}, refuseUser);
+
+    expect(result.status).to.equal(401);
+    assert.notCalled(page);
+  });
+
+  it(`should answer 404 and read no events for a session the caller is not bound to ${TestTypes.ORCHESTRATION}`, async () => {
+    carsFor.resolves(null);
+
+    const result = await get();
+
+    expect(result).to.deep.equal({
+      status: 404,
+      body: { message: 'Session not found', details: {} },
+    });
+    assert.notCalled(page);
+  });
+});

@@ -1,0 +1,68 @@
+import type { ConfigManager } from '@tkottke90/config-manager';
+import type { NamespacedLogger } from '@tkottke90/logger';
+import { Db } from '../database';
+import { Daos } from '../dao';
+import type { UserDTO } from '../dto/users.dto.js';
+import type { RedisService } from '../entities/redis-service.js';
+import type { StreamConsumer } from '../entities/stream-consumer.js';
+import type { CameraService } from '../entities/camera-service.js';
+import type { RaceEventPublisher } from '../entities/race-event-publisher.js';
+import type { SessionRegistry } from '../entities/session-registry.js';
+import type { WsServer } from '../entities/websocket-server.js';
+import type { ChannelHub } from '../entities/channel-hub.js';
+import type { DashboardFeed } from '../dashboard.js';
+import type { RaceFeed } from '../race.js';
+import type { MetricsService } from '../entities/metrics/metrics-service.js';
+import type { ExploreService } from '../entities/explore/explore-service.js';
+import type { OverlayService } from '../entities/overlays/overlay-service.js';
+import type { FuelSettingsStore } from '../entities/fuel-settings.js';
+
+// passport types req.user as the global Express.User, which can only be augmented through its namespace. The auth
+// strategies always authenticate a UserDTO.
+declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace Express {
+    // eslint-disable-next-line @typescript-eslint/no-empty-object-type
+    interface User extends UserDTO {}
+  }
+}
+
+declare module 'express-serve-static-core' {
+  interface Application {
+    logger: NamespacedLogger;
+    config: ConfigManager;
+    database: Db;
+    dao: Daos;
+    redis: RedisService;
+    /** The live sessions, one context each (Docs/Specs/concurrent-sessions.md). */
+    sessions: SessionRegistry;
+    streams: StreamConsumer;
+    camera: CameraService;
+    /** When each desktop client was last seen (Docs/Specs/preferences.md §1). */
+    clientLastSeen: import('../entities/client-last-seen.js').ClientLastSeen;
+    raceEvents: RaceEventPublisher;
+    persistence: import('../entities/persistence.js').Persistence;
+    wss: WsServer;
+    channels: ChannelHub;
+    dashboard: DashboardFeed;
+    raceFeed: RaceFeed;
+    metrics: MetricsService;
+    explore: ExploreService;
+    rollup: import('../entities/retention/sample-rollup.js').SampleRollup;
+    overlays: OverlayService;
+    fuelSettings: FuelSettingsStore;
+    clients: import('../entities/client-registry.js').ClientRegistry;
+    /** Each registered client's Redis user (Docs/Specs/client-redis-credentials.md). */
+    clientCredentials: import('../entities/client-credentials.js').ClientCredentials;
+    iracingLinker: import('../entities/iracing-linker.js').IracingLinker;
+    /** Live session membership (Docs/Specs/session-bindings.md §2). */
+    sessionMembership: import('../entities/session-membership.js').SessionMembership;
+    /** Each live socket's view of the live session (Docs/Specs/live-views.md). */
+    liveViewers: import('../entities/live-viewers.js').LiveViewers;
+    start: () => void;
+  }
+
+  interface Request {
+    logger: NamespacedLogger;
+  }
+}

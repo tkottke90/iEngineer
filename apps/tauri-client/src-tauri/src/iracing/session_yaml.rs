@@ -6,7 +6,7 @@
 
 use serde_yaml::Value;
 
-use crate::iracing::types::{CameraGroup, SessionDriver, SessionInfo};
+use crate::iracing::types::{CameraGroup, SessionDriver, SessionInfo, TireCompound};
 
 fn get<'a>(v: &'a Value, path: &[&str]) -> Option<&'a Value> {
     path.iter().try_fold(v, |cur, k| cur.get(*k))
@@ -136,6 +136,21 @@ pub fn parse_session_info(
         })
         .unwrap_or_default();
 
+    // An entry without an index or a name cannot be looked up, so it is left out.
+    let tire_compounds: Vec<TireCompound> = get(&doc, &["DriverInfo", "DriverTires"])
+        .and_then(Value::as_sequence)
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|t| {
+                    Some(TireCompound {
+                        index: as_u32(t.get("TireIndex"))?,
+                        name: as_string(t.get("TireCompoundType")).filter(|n| !n.is_empty())?,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
     SessionInfo {
         track_name: as_string(get(&doc, &["WeekendInfo", "TrackName"])).unwrap_or_else(unknown),
         track_display_name: as_text(get(&doc, &["WeekendInfo", "TrackDisplayName"])),
@@ -153,6 +168,7 @@ pub fn parse_session_info(
         player_user_id,
         drivers,
         camera_groups,
+        tire_compounds,
     }
 }
 
@@ -173,6 +189,12 @@ DriverInfo:
  DriverUserID: 841653
  DriverCarFuelMaxLtr: 58.000
  DriverCarMaxFuelPct: 1.000
+ DriverTires:
+ - TireIndex: 0
+   TireCompoundType: "Hard"
+ - TireIndex: 1
+   TireCompoundType: "Wet"
+ - TireCompoundType: "No index"
  Drivers:
  - CarIdx: 0
    UserName: Pace Car
@@ -233,6 +255,18 @@ CameraInfo:
     }
 
     #[test]
+    fn parses_tire_compounds_skipping_entries_without_an_index() {
+        let s = parse_session_info(YAML, "12:00:00".into(), None);
+        assert_eq!(
+            s.tire_compounds,
+            vec![
+                TireCompound { index: 0, name: "Hard".into() },
+                TireCompound { index: 1, name: "Wet".into() },
+            ]
+        );
+    }
+
+    #[test]
     fn parses_v1_1_driver_and_track_fields() {
         let s = parse_session_info(YAML, "12:00:00".into(), None);
         assert_eq!(s.track_display_name.as_deref(), Some("Sebring International Raceway"));
@@ -275,6 +309,7 @@ CameraInfo:
         assert_eq!(s.fuel_max_ltr, None);
         assert!(s.drivers.is_empty());
         assert!(s.camera_groups.is_empty());
+        assert!(s.tire_compounds.is_empty());
     }
 
     #[test]

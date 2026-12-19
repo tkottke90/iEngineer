@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, waitFor, fireEvent, cleanup } from '@testing-library/preact';
-import { Setup, validateRedisUrl } from './Setup.js';
+import { Setup } from './Setup.js';
 
 // No Vitest globals in this project → testing-library's auto-cleanup does not
 // register; without this, renders accumulate across tests.
@@ -11,11 +11,13 @@ const invokeMock = vi.hoisted(() =>
     switch (cmd) {
       case 'get_config':
         return Promise.resolve({
-          redis_url: 'redis://localhost:6379',
           client_id: 'c1',
           camera_control_enabled: false,
           camera_refuse_while_driving: true,
+          server_url: 'https://iengineer.example',
         });
+      case 'account_status':
+        return Promise.resolve({ state: 'signedOut', message: null });
       case 'check_redis':
         return Promise.resolve(true);
       case 'list_telemetry_fields':
@@ -43,15 +45,6 @@ describe('Settings', () => {
     expect(getAllByRole('tab').map((t) => t.textContent)).toEqual(['Connection', 'Debug']);
   });
 
-  it('Test Redis shows a visible result after clicking', async () => {
-    const { getByRole, getByTestId } = render(<Setup initialTab="connection" />);
-    await waitFor(() => getByRole('button', { name: 'Test Redis' }));
-    fireEvent.click(getByRole('button', { name: 'Test Redis' }));
-    await waitFor(() => {
-      expect(getByTestId('test-result-redis').textContent).toContain('✓');
-    });
-  });
-
   it('Save sends the config unchanged apart from edits (client id preserved)', async () => {
     const { getByRole } = render(<Setup initialTab="connection" />);
     await waitFor(() => getByRole('button', { name: 'Save' }));
@@ -59,10 +52,10 @@ describe('Settings', () => {
     await waitFor(() =>
       expect(invokeMock).toHaveBeenCalledWith('save_config', {
         config: {
-          redis_url: 'redis://localhost:6379',
           client_id: 'c1',
           camera_control_enabled: false,
           camera_refuse_while_driving: true,
+          server_url: 'https://iengineer.example',
         },
       }),
     );
@@ -88,10 +81,10 @@ describe('Settings', () => {
     );
   });
 
-  it('validates the Redis URL', () => {
-    expect(validateRedisUrl('redis://host:6379')).toBeNull();
-    expect(validateRedisUrl('rediss://host:6380')).toBeNull();
-    expect(validateRedisUrl('')).toMatch(/required/);
-    expect(validateRedisUrl('http://host')).toMatch(/redis:\/\//);
+  it('has no Redis address to edit: the connection comes from signing in', async () => {
+    const { getByRole, queryByLabelText, queryByRole } = render(<Setup initialTab="connection" />);
+    await waitFor(() => getByRole('button', { name: 'Save' }));
+    expect(queryByLabelText('Redis URL')).toBeNull();
+    expect(queryByRole('button', { name: 'Test Redis' })).toBeNull();
   });
 });

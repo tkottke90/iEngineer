@@ -1,0 +1,62 @@
+[
+  {
+    "id": "column.public.clients.redis_password_hash",
+    "label": "Add column \"redis_password_hash\" to \"clients\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "redis_password_hash",
+        "table": "clients"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"redis_password_hash\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "clients",
+          "redis_password_hash"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"redis_password_hash\" on \"clients\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"redis_password_hash\"",
+        "sql": "ALTER TABLE \"public\".\"clients\" ADD COLUMN \"redis_password_hash\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"redis_password_hash\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "clients",
+          "redis_password_hash"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"redis_password_hash\" on \"clients\""
+        }
+      },
+      {
+        "description": "verify column \"redis_password_hash\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "clients",
+          "redis_password_hash",
+          "text"
+        ]
+      }
+    ]
+  }
+]

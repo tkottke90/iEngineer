@@ -2,7 +2,6 @@
 
 > **Superseded (2026-12 reset).** This document describes the pre-reset product (voice/LLM race engineer, stream director, OBS, Discord). It is kept as history. For the current system see `Docs/plans/reset-plan.md` and `Docs/Specs/contracts/`.
 
-
 **Feature Branch**: `006-client-config-ui`
 
 **Created**: 2026-07-07
@@ -13,7 +12,7 @@
 
 ---
 
-## User Scenarios & Testing *(mandatory)*
+## User Scenarios & Testing _(mandatory)_
 
 ### User Story 1 — Audio Device Configuration (Priority: P1)
 
@@ -63,7 +62,7 @@ A driver assigns a key or button as their push-to-talk trigger. The binding work
 
 1. **Given** the driver clicks "Set PTT Key" and presses a key, **Then** the binding updates and displays the key name.
 2. **Given** a PTT key is bound and iRacing is running in windowed or borderless-windowed mode, **When** the driver holds the PTT key with the sim window focused, **Then** the PTT-active indicator in the Hotkeys tab lights up for the duration of the hold (confirming the global shortcut fired without app focus). **A1 (why the indicator, not the mic meter)**: the mic level meter is NOT a valid confirmation signal for the global shortcut — the M5 capture stream runs continuously, so the meter responds to voice at all times regardless of PTT state. The PTT-active indicator is driven by the PTT press/release events and reflects shortcut firing directly (see T023/A1). See FR-011 for scope — fullscreen DirectX mode on Windows is explicitly out of scope. (B2 — test note: this scenario requires iRacing in borderless-windowed mode so both the settings page and sim window are simultaneously visible, or a secondary screen for observing the indicator while the sim has focus. The test cannot be performed in fullscreen mode.)
-3. **Given** no PTT key has ever been configured (never-set state, distinct from a failed binding), **Then** a soft dismissable prompt is shown: "No PTT key set — click 'Set PTT Key' to bind one." (I3 — string aligned with FR-012/A2 and T023/F4; an earlier draft read "to enable voice queries.") This is NOT the FR-012 persistent error banner — that banner is reserved for cases where a binding *failed* (accessibility denied, key conflict). Never-configured and failed-to-register are two distinct states with different affordances: one is a first-time setup prompt, the other is a non-dismissable error until the condition is resolved.
+3. **Given** no PTT key has ever been configured (never-set state, distinct from a failed binding), **Then** a soft dismissable prompt is shown: "No PTT key set — click 'Set PTT Key' to bind one." (I3 — string aligned with FR-012/A2 and T023/F4; an earlier draft read "to enable voice queries.") This is NOT the FR-012 persistent error banner — that banner is reserved for cases where a binding _failed_ (accessibility denied, key conflict). Never-configured and failed-to-register are two distinct states with different affordances: one is a first-time setup prompt, the other is a non-dismissable error until the condition is resolved.
 4. **Given** the driver presses a key already reserved by the OS, **Then** the app informs them the binding could not be registered with a specific message (e.g., "This key is already bound by the OS — try a different key") and the driver may try again.
 
 ---
@@ -150,14 +149,14 @@ A driver enables raw session telemetry logging from the settings page. After a s
 
 ---
 
-## Requirements *(mandatory)*
+## Requirements _(mandatory)_
 
 ### Functional Requirements
 
 - **FR-001**: The app MUST provide a settings panel accessible from the main navigation without starting a session.
 - **FR-002**: The settings panel MUST enumerate all available system audio input devices and allow the driver to designate one as the PTT microphone source. If enumeration returns an empty list (no audio hardware present), the app MUST display a "No audio input devices found" message and disable the input selection (see Edge Cases and T014). (B1 — device scope: All devices returned by the OS audio device enumeration API are listed without filtering — virtual audio devices such as VoiceMeeter or BlackHole appear as regular entries; it is the driver's responsibility to select the correct device.)
 - **FR-003**: The settings panel MUST enumerate all available system audio output devices and allow the driver to designate one as the engineer voice output. If enumeration returns an empty list, the app MUST display "No audio output devices found" and disable the output selection (B1 — mirrors FR-002's empty-enumeration clause; behavior detailed in Edge Cases and T015/C2-U1).
-- **FR-004** *(traceability alias for FR-025)*: Audio device selections MUST persist across app restarts. This requirement is a display alias — a specific application of FR-025 to audio device configuration, retained as a separate ID only for task-assignment and traceability clarity. It defines NO new behavior and requires NO separate implementation: do not implement audio persistence twice. T015's `save_config()` call satisfies FR-004 and FR-025 simultaneously. (T039 handles save-failure surface display, not audio persistence, and is not a co-implementer of FR-004.)
+- **FR-004** _(traceability alias for FR-025)_: Audio device selections MUST persist across app restarts. This requirement is a display alias — a specific application of FR-025 to audio device configuration, retained as a separate ID only for task-assignment and traceability clarity. It defines NO new behavior and requires NO separate implementation: do not implement audio persistence twice. T015's `save_config()` call satisfies FR-004 and FR-025 simultaneously. (T039 handles save-failure surface display, not audio persistence, and is not a co-implementer of FR-004.)
 - **FR-005**: A microphone level meter MUST be visible when an input device is selected, updating in real time to confirm the device is active. The meter MUST update at a minimum rate of 10Hz (~100ms intervals) — sufficient for visible responsiveness to voice input. (A1 — rate is an implementation target defined in T012/E2; the 10Hz floor is the spec-level requirement.)
 - **FR-006**: An audio output test button MUST play a short sample through the currently selected output device without starting a session.
 - **FR-007**: The settings panel MUST provide editable fields for: Redis URL, hub server URL, LLM API base URL, LLM model name, and LLM API key (displayed as a masked password field; may be left empty for local endpoints that do not require authentication). **Note (E4)**: The `connection_token` field in `AppConfig` (existing M4 field) is intentionally not exposed in the Connection tab in M10 — it is unused in the current milestone and hidden from the UI. It remains in `AppConfig` for backward compatibility. **Note (C1 — default value UX)**: The LLM API base URL and model name fields are pre-filled with developer-specific homelab defaults (`https://lemonade.tdkottke.com/v1`, `user.Ornith-1.0-35B-GGUF`). On first launch, the UI SHOULD display a one-time hint adjacent to these fields (e.g., a muted annotation: "Default — update for your setup") so a first-time user understands the pre-filled values are not universally applicable. The hint reappears on every launch until the first successful Save sets `first_launch_seen = true` in `AppConfig` — a failed first Save does NOT suppress the hint (the driver must successfully save at least once to dismiss it permanently). **U1 clarification**: The hint is suppressed after any first successful Save — whether or not the LLM fields were modified from their defaults. The hint's purpose is to notify the driver on first launch that defaults exist, not to force modification; saving the defaults unchanged is a valid way to dismiss the hint. **A2 scope note**: "Save" here means the explicit settings-form Save button. The internal PTT auto-save performed by `bind_ptt_hotkey()` (T022/C5) does NOT set `first_launch_seen` and does NOT suppress the hint — a driver who binds PTT before ever visiting the Connection tab keeps the hint.
@@ -196,7 +195,7 @@ A driver enables raw session telemetry logging from the settings page. After a s
 
 ---
 
-## Success Criteria *(mandatory)*
+## Success Criteria _(mandatory)_
 
 > **Numbering note**: These success criteria use SC-001 through SC-008. The `quickstart.md` validation scenarios also use SC-1 through SC-8 but are a separate numbering sequence for end-to-end test scenarios. To avoid ambiguity, spec criteria are always written as three-digit (SC-001) and quickstart scenarios as single-digit (SC-1).
 

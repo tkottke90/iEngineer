@@ -1,0 +1,1012 @@
+[
+  {
+    "id": "table.overlay_style_viewers",
+    "label": "Create table \"overlay_style_viewers\"",
+    "summary": "Creates table \"overlay_style_viewers\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "overlay_style_viewers"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"overlay_style_viewers\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_style_viewers\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"overlay_style_viewers\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"overlay_style_viewers\"",
+        "sql": "CREATE TABLE \"public\".\"overlay_style_viewers\" (\n  \"group_name\" text,\n  \"id\" BIGSERIAL NOT NULL,\n  \"style_id\" int8 NOT NULL,\n  \"user_id\" int4,\n  CONSTRAINT \"overlay_style_viewers_pkey\" PRIMARY KEY (\"id\"),\n  CONSTRAINT \"overlay_style_viewers_one_principal\" CHECK ((num_nonnulls(user_id, group_name) = 1))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"overlay_style_viewers\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_style_viewers\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"overlay_style_viewers\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.overlay_viewers",
+    "label": "Create table \"overlay_viewers\"",
+    "summary": "Creates table \"overlay_viewers\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "overlay_viewers"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"overlay_viewers\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_viewers\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"overlay_viewers\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"overlay_viewers\"",
+        "sql": "CREATE TABLE \"public\".\"overlay_viewers\" (\n  \"group_name\" text,\n  \"id\" BIGSERIAL NOT NULL,\n  \"overlay_id\" int8 NOT NULL,\n  \"user_id\" int4,\n  CONSTRAINT \"overlay_viewers_pkey\" PRIMARY KEY (\"id\"),\n  CONSTRAINT \"overlay_viewers_one_principal\" CHECK ((num_nonnulls(user_id, group_name) = 1))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"overlay_viewers\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_viewers\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"overlay_viewers\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.overlay_styles.owner_id",
+    "label": "Add column \"owner_id\" to \"overlay_styles\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "owner_id",
+        "table": "overlay_styles"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"owner_id\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "overlay_styles",
+          "owner_id"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"owner_id\" on \"overlay_styles\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"owner_id\"",
+        "sql": "ALTER TABLE \"public\".\"overlay_styles\" ADD COLUMN \"owner_id\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"owner_id\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "overlay_styles",
+          "owner_id"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"owner_id\" on \"overlay_styles\""
+        }
+      },
+      {
+        "description": "verify column \"owner_id\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "overlay_styles",
+          "owner_id",
+          "integer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.overlays.owner_id",
+    "label": "Add column \"owner_id\" to \"overlays\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "owner_id",
+        "table": "overlays"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"owner_id\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "overlays",
+          "owner_id"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"owner_id\" on \"overlays\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"owner_id\"",
+        "sql": "ALTER TABLE \"public\".\"overlays\" ADD COLUMN \"owner_id\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"owner_id\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "overlays",
+          "owner_id"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"owner_id\" on \"overlays\""
+        }
+      },
+      {
+        "description": "verify column \"owner_id\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "overlays",
+          "owner_id",
+          "integer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.overlay_style_viewers.overlay_style_viewers_group_key",
+    "label": "Create index \"overlay_style_viewers_group_key\" on \"overlay_style_viewers\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "overlay_style_viewers_group_key",
+        "table": "overlay_style_viewers"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"overlay_style_viewers_group_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_style_viewers_group_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"overlay_style_viewers_group_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"overlay_style_viewers_group_key\"",
+        "sql": "CREATE UNIQUE INDEX \"overlay_style_viewers_group_key\" ON \"public\".\"overlay_style_viewers\" (\"style_id\", \"group_name\") WHERE ((group_name IS NOT NULL))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"overlay_style_viewers_group_key\" exists on \"overlay_style_viewers\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_style_viewers_group_key\"",
+          "i",
+          "I",
+          "\"public\".\"overlay_style_viewers\"",
+          "btree",
+          "[\"style_id\",\"group_name\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.overlay_style_viewers.overlay_style_viewers_style_id_idx_cc3dbe7b",
+    "label": "Create index \"overlay_style_viewers_style_id_idx_cc3dbe7b\" on \"overlay_style_viewers\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "overlay_style_viewers_style_id_idx_cc3dbe7b",
+        "table": "overlay_style_viewers"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"overlay_style_viewers_style_id_idx_cc3dbe7b\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_style_viewers_style_id_idx_cc3dbe7b\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"overlay_style_viewers_style_id_idx_cc3dbe7b\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"overlay_style_viewers_style_id_idx_cc3dbe7b\"",
+        "sql": "CREATE INDEX \"overlay_style_viewers_style_id_idx_cc3dbe7b\" ON \"public\".\"overlay_style_viewers\" (\"style_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"overlay_style_viewers_style_id_idx_cc3dbe7b\" exists on \"overlay_style_viewers\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_style_viewers_style_id_idx_cc3dbe7b\"",
+          "i",
+          "I",
+          "\"public\".\"overlay_style_viewers\"",
+          "btree",
+          "[\"style_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.overlay_style_viewers.overlay_style_viewers_user_id_idx_6c952402",
+    "label": "Create index \"overlay_style_viewers_user_id_idx_6c952402\" on \"overlay_style_viewers\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "overlay_style_viewers_user_id_idx_6c952402",
+        "table": "overlay_style_viewers"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"overlay_style_viewers_user_id_idx_6c952402\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_style_viewers_user_id_idx_6c952402\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"overlay_style_viewers_user_id_idx_6c952402\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"overlay_style_viewers_user_id_idx_6c952402\"",
+        "sql": "CREATE INDEX \"overlay_style_viewers_user_id_idx_6c952402\" ON \"public\".\"overlay_style_viewers\" (\"user_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"overlay_style_viewers_user_id_idx_6c952402\" exists on \"overlay_style_viewers\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_style_viewers_user_id_idx_6c952402\"",
+          "i",
+          "I",
+          "\"public\".\"overlay_style_viewers\"",
+          "btree",
+          "[\"user_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.overlay_style_viewers.overlay_style_viewers_user_key",
+    "label": "Create index \"overlay_style_viewers_user_key\" on \"overlay_style_viewers\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "overlay_style_viewers_user_key",
+        "table": "overlay_style_viewers"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"overlay_style_viewers_user_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_style_viewers_user_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"overlay_style_viewers_user_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"overlay_style_viewers_user_key\"",
+        "sql": "CREATE UNIQUE INDEX \"overlay_style_viewers_user_key\" ON \"public\".\"overlay_style_viewers\" (\"style_id\", \"user_id\") WHERE ((user_id IS NOT NULL))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"overlay_style_viewers_user_key\" exists on \"overlay_style_viewers\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_style_viewers_user_key\"",
+          "i",
+          "I",
+          "\"public\".\"overlay_style_viewers\"",
+          "btree",
+          "[\"style_id\",\"user_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.overlay_styles.overlay_styles_owner_id_idx_ade9f347",
+    "label": "Create index \"overlay_styles_owner_id_idx_ade9f347\" on \"overlay_styles\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "overlay_styles_owner_id_idx_ade9f347",
+        "table": "overlay_styles"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"overlay_styles_owner_id_idx_ade9f347\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_styles_owner_id_idx_ade9f347\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"overlay_styles_owner_id_idx_ade9f347\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"overlay_styles_owner_id_idx_ade9f347\"",
+        "sql": "CREATE INDEX \"overlay_styles_owner_id_idx_ade9f347\" ON \"public\".\"overlay_styles\" (\"owner_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"overlay_styles_owner_id_idx_ade9f347\" exists on \"overlay_styles\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_styles_owner_id_idx_ade9f347\"",
+          "i",
+          "I",
+          "\"public\".\"overlay_styles\"",
+          "btree",
+          "[\"owner_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.overlay_viewers.overlay_viewers_group_key",
+    "label": "Create index \"overlay_viewers_group_key\" on \"overlay_viewers\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "overlay_viewers_group_key",
+        "table": "overlay_viewers"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"overlay_viewers_group_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_viewers_group_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"overlay_viewers_group_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"overlay_viewers_group_key\"",
+        "sql": "CREATE UNIQUE INDEX \"overlay_viewers_group_key\" ON \"public\".\"overlay_viewers\" (\"overlay_id\", \"group_name\") WHERE ((group_name IS NOT NULL))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"overlay_viewers_group_key\" exists on \"overlay_viewers\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_viewers_group_key\"",
+          "i",
+          "I",
+          "\"public\".\"overlay_viewers\"",
+          "btree",
+          "[\"overlay_id\",\"group_name\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.overlay_viewers.overlay_viewers_overlay_id_idx_eaa8810d",
+    "label": "Create index \"overlay_viewers_overlay_id_idx_eaa8810d\" on \"overlay_viewers\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "overlay_viewers_overlay_id_idx_eaa8810d",
+        "table": "overlay_viewers"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"overlay_viewers_overlay_id_idx_eaa8810d\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_viewers_overlay_id_idx_eaa8810d\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"overlay_viewers_overlay_id_idx_eaa8810d\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"overlay_viewers_overlay_id_idx_eaa8810d\"",
+        "sql": "CREATE INDEX \"overlay_viewers_overlay_id_idx_eaa8810d\" ON \"public\".\"overlay_viewers\" (\"overlay_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"overlay_viewers_overlay_id_idx_eaa8810d\" exists on \"overlay_viewers\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_viewers_overlay_id_idx_eaa8810d\"",
+          "i",
+          "I",
+          "\"public\".\"overlay_viewers\"",
+          "btree",
+          "[\"overlay_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.overlay_viewers.overlay_viewers_user_id_idx_6c952402",
+    "label": "Create index \"overlay_viewers_user_id_idx_6c952402\" on \"overlay_viewers\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "overlay_viewers_user_id_idx_6c952402",
+        "table": "overlay_viewers"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"overlay_viewers_user_id_idx_6c952402\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_viewers_user_id_idx_6c952402\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"overlay_viewers_user_id_idx_6c952402\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"overlay_viewers_user_id_idx_6c952402\"",
+        "sql": "CREATE INDEX \"overlay_viewers_user_id_idx_6c952402\" ON \"public\".\"overlay_viewers\" (\"user_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"overlay_viewers_user_id_idx_6c952402\" exists on \"overlay_viewers\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_viewers_user_id_idx_6c952402\"",
+          "i",
+          "I",
+          "\"public\".\"overlay_viewers\"",
+          "btree",
+          "[\"user_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.overlay_viewers.overlay_viewers_user_key",
+    "label": "Create index \"overlay_viewers_user_key\" on \"overlay_viewers\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "overlay_viewers_user_key",
+        "table": "overlay_viewers"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"overlay_viewers_user_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_viewers_user_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"overlay_viewers_user_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"overlay_viewers_user_key\"",
+        "sql": "CREATE UNIQUE INDEX \"overlay_viewers_user_key\" ON \"public\".\"overlay_viewers\" (\"overlay_id\", \"user_id\") WHERE ((user_id IS NOT NULL))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"overlay_viewers_user_key\" exists on \"overlay_viewers\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"overlay_viewers_user_key\"",
+          "i",
+          "I",
+          "\"public\".\"overlay_viewers\"",
+          "btree",
+          "[\"overlay_id\",\"user_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.overlays.overlays_owner_id_idx_ade9f347",
+    "label": "Create index \"overlays_owner_id_idx_ade9f347\" on \"overlays\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "overlays_owner_id_idx_ade9f347",
+        "table": "overlays"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"overlays_owner_id_idx_ade9f347\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"overlays_owner_id_idx_ade9f347\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"overlays_owner_id_idx_ade9f347\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"overlays_owner_id_idx_ade9f347\"",
+        "sql": "CREATE INDEX \"overlays_owner_id_idx_ade9f347\" ON \"public\".\"overlays\" (\"owner_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"overlays_owner_id_idx_ade9f347\" exists on \"overlays\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"overlays_owner_id_idx_ade9f347\"",
+          "i",
+          "I",
+          "\"public\".\"overlays\"",
+          "btree",
+          "[\"owner_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.overlay_style_viewers.overlay_style_viewers_style_id_fkey",
+    "label": "Add foreign key \"overlay_style_viewers_style_id_fkey\" on \"overlay_style_viewers\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "overlay_style_viewers_style_id_fkey",
+        "table": "overlay_style_viewers"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"overlay_style_viewers_style_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "overlay_style_viewers_style_id_fkey",
+          "public",
+          "\"public\".\"overlay_style_viewers\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"overlay_style_viewers_style_id_fkey\" on \"overlay_style_viewers\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"overlay_style_viewers_style_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"overlay_style_viewers\"\nADD CONSTRAINT \"overlay_style_viewers_style_id_fkey\"\nFOREIGN KEY (\"style_id\")\nREFERENCES \"public\".\"overlay_styles\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"overlay_style_viewers_style_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "overlay_style_viewers_style_id_fkey",
+          "public",
+          "\"public\".\"overlay_style_viewers\"",
+          "f",
+          "[\"style_id\"]",
+          "\"public\".\"overlay_styles\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.overlay_style_viewers.overlay_style_viewers_user_id_fkey",
+    "label": "Add foreign key \"overlay_style_viewers_user_id_fkey\" on \"overlay_style_viewers\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "overlay_style_viewers_user_id_fkey",
+        "table": "overlay_style_viewers"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"overlay_style_viewers_user_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "overlay_style_viewers_user_id_fkey",
+          "public",
+          "\"public\".\"overlay_style_viewers\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"overlay_style_viewers_user_id_fkey\" on \"overlay_style_viewers\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"overlay_style_viewers_user_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"overlay_style_viewers\"\nADD CONSTRAINT \"overlay_style_viewers_user_id_fkey\"\nFOREIGN KEY (\"user_id\")\nREFERENCES \"public\".\"users\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"overlay_style_viewers_user_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "overlay_style_viewers_user_id_fkey",
+          "public",
+          "\"public\".\"overlay_style_viewers\"",
+          "f",
+          "[\"user_id\"]",
+          "\"public\".\"users\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.overlay_styles.overlay_styles_owner_id_fkey",
+    "label": "Add foreign key \"overlay_styles_owner_id_fkey\" on \"overlay_styles\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "overlay_styles_owner_id_fkey",
+        "table": "overlay_styles"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"overlay_styles_owner_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "overlay_styles_owner_id_fkey",
+          "public",
+          "\"public\".\"overlay_styles\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"overlay_styles_owner_id_fkey\" on \"overlay_styles\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"overlay_styles_owner_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"overlay_styles\"\nADD CONSTRAINT \"overlay_styles_owner_id_fkey\"\nFOREIGN KEY (\"owner_id\")\nREFERENCES \"public\".\"users\" (\"id\")\nON DELETE SET NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"overlay_styles_owner_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "overlay_styles_owner_id_fkey",
+          "public",
+          "\"public\".\"overlay_styles\"",
+          "f",
+          "[\"owner_id\"]",
+          "\"public\".\"users\"",
+          "[\"id\"]",
+          "n",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.overlay_viewers.overlay_viewers_overlay_id_fkey",
+    "label": "Add foreign key \"overlay_viewers_overlay_id_fkey\" on \"overlay_viewers\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "overlay_viewers_overlay_id_fkey",
+        "table": "overlay_viewers"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"overlay_viewers_overlay_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "overlay_viewers_overlay_id_fkey",
+          "public",
+          "\"public\".\"overlay_viewers\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"overlay_viewers_overlay_id_fkey\" on \"overlay_viewers\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"overlay_viewers_overlay_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"overlay_viewers\"\nADD CONSTRAINT \"overlay_viewers_overlay_id_fkey\"\nFOREIGN KEY (\"overlay_id\")\nREFERENCES \"public\".\"overlays\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"overlay_viewers_overlay_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "overlay_viewers_overlay_id_fkey",
+          "public",
+          "\"public\".\"overlay_viewers\"",
+          "f",
+          "[\"overlay_id\"]",
+          "\"public\".\"overlays\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.overlay_viewers.overlay_viewers_user_id_fkey",
+    "label": "Add foreign key \"overlay_viewers_user_id_fkey\" on \"overlay_viewers\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "overlay_viewers_user_id_fkey",
+        "table": "overlay_viewers"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"overlay_viewers_user_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "overlay_viewers_user_id_fkey",
+          "public",
+          "\"public\".\"overlay_viewers\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"overlay_viewers_user_id_fkey\" on \"overlay_viewers\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"overlay_viewers_user_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"overlay_viewers\"\nADD CONSTRAINT \"overlay_viewers_user_id_fkey\"\nFOREIGN KEY (\"user_id\")\nREFERENCES \"public\".\"users\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"overlay_viewers_user_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "overlay_viewers_user_id_fkey",
+          "public",
+          "\"public\".\"overlay_viewers\"",
+          "f",
+          "[\"user_id\"]",
+          "\"public\".\"users\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.overlays.overlays_owner_id_fkey",
+    "label": "Add foreign key \"overlays_owner_id_fkey\" on \"overlays\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "overlays_owner_id_fkey",
+        "table": "overlays"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"overlays_owner_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "overlays_owner_id_fkey",
+          "public",
+          "\"public\".\"overlays\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"overlays_owner_id_fkey\" on \"overlays\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"overlays_owner_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"overlays\"\nADD CONSTRAINT \"overlays_owner_id_fkey\"\nFOREIGN KEY (\"owner_id\")\nREFERENCES \"public\".\"users\" (\"id\")\nON DELETE SET NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"overlays_owner_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "overlays_owner_id_fkey",
+          "public",
+          "\"public\".\"overlays\"",
+          "f",
+          "[\"owner_id\"]",
+          "\"public\".\"users\"",
+          "[\"id\"]",
+          "n",
+          "a"
+        ]
+      }
+    ]
+  }
+]

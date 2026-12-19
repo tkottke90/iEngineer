@@ -1,0 +1,50 @@
+[
+  {
+    "id": "index.car_samples.car_samples_session_ts_idx",
+    "label": "Create index \"car_samples_session_ts_idx\" on \"car_samples\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "car_samples_session_ts_idx",
+        "table": "car_samples"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"car_samples_session_ts_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"car_samples_session_ts_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"car_samples_session_ts_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"car_samples_session_ts_idx\"",
+        "sql": "CREATE INDEX \"car_samples_session_ts_idx\" ON \"public\".\"car_samples\" (\"session_key\", \"ts\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"car_samples_session_ts_idx\" exists on \"car_samples\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"car_samples_session_ts_idx\"",
+          "i",
+          "I",
+          "\"public\".\"car_samples\"",
+          "btree",
+          "[\"session_key\",\"ts\"]"
+        ]
+      }
+    ]
+  }
+]
