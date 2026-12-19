@@ -145,13 +145,16 @@ export class ScheduleSetup {
     const stop = this.signals.subscribe(this.id, (lastGroupId) => {
       if (lastGroupId !== this.#detail.peek()?.lastGroupId) void this.refresh();
     });
+    // Kept rather than looked up again: Preact runs an unmount's cleanup on a timer, which can fire after the
+    // document is gone (a test environment torn down).
+    const doc = document;
     const shown = () => {
-      if (document.visibilityState === 'visible') void this.refresh();
+      if (doc.visibilityState === 'visible') void this.refresh();
     };
-    document.addEventListener('visibilitychange', shown);
+    doc.addEventListener('visibilitychange', shown);
     return () => {
       stop();
-      document.removeEventListener('visibilitychange', shown);
+      doc.removeEventListener('visibilitychange', shown);
     };
   }
 

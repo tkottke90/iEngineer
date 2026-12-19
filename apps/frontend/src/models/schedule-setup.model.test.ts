@@ -299,6 +299,20 @@ describe('ScheduleSetup', () => {
       expect(live.stop).toHaveBeenCalled();
     });
 
+    it('stops cleanly even after the document is gone', async () => {
+      const live = signals();
+      const setup = new ScheduleSetup(4, api(), live);
+      await setup.load();
+      const stop = setup.watch();
+      vi.stubGlobal('document', undefined);
+      try {
+        expect(stop).not.toThrow();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+      expect(live.stop).toHaveBeenCalled();
+    });
+
     it('does not fetch for a change it already has', async () => {
       const live = signals();
       const getSchedule = vi.fn().mockResolvedValue(detail());
