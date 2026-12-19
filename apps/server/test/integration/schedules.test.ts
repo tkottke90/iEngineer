@@ -161,17 +161,30 @@ describe('Schedules (PostgreSQL)', function () {
     expect(await service.list(ben)).to.deep.equal([]);
   });
 
-  it(`should page the change log newest first ${TestTypes.EXTERNAL}`, async () => {
+  it(`should page the change log by group, newest first ${TestTypes.EXTERNAL}`, async () => {
     const { id } = await service.create(tom);
     await service.patch(id, tom, { durationMin: 1440, stintMin: 55, lapTimeMs: 105_000 });
+    await service.patch(id, tom, { name: 'Spa 24' });
 
-    const first = await service.changes(id, tom, null, 2);
-    expect(first.changes.map((c) => c.target)).to.deep.equal(['lapTimeMs', 'stintMin']);
+    const first = await service.changes(id, tom, { before: null, after: null }, 2);
+    expect(first.groups.map((g) => g.entries.map((e) => e.target))).to.deep.equal([
+      ['name'],
+      ['durationMin', 'stintMin', 'lapTimeMs'],
+    ]);
     expect(first.next).to.be.a('string');
 
-    const second = await service.changes(id, tom, BigInt(first.next!), 2);
-    expect(second.changes.map((c) => c.kind)).to.deep.equal(['setting', 'created']);
+    const second = await service.changes(id, tom, { before: BigInt(first.next!), after: null }, 2);
+    expect(second.groups.map((g) => g.entries[0].kind)).to.deep.equal(['created']);
     expect(second.next).to.equal(null);
+
+    const newer = await service.changes(
+      id,
+      tom,
+      { before: null, after: BigInt(second.groups[0].id) },
+      5,
+    );
+    expect(newer.groups).to.have.length(2);
+    expect((await service.get(id, tom)).lastGroupId).to.equal(first.groups[0].id);
   });
   it(`should land two members' writes to different positions at once ${TestTypes.EXTERNAL}`, async () => {
     const { id, invitePath } = await service.create(tom);
@@ -203,11 +216,13 @@ describe('Schedules (PostgreSQL)', function () {
 
     const { positions } = await service.get(id, tom);
     expect(positions.map((p) => p.slotNo)).to.deep.equal([2]);
-    const { changes } = await service.changes(id, tom, null, 3);
-    expect(changes.map((c) => [c.kind, c.target, c.after])).to.deep.equal([
-      ['position', 'slot:6:spotter', null],
-      ['position', 'slot:5:driver', null],
+    // The change and the names it cleared are one group, so one undo puts them all back.
+    const [shrink] = (await service.changes(id, tom, { before: null, after: null }, 1)).groups;
+    expect(shrink.scope).to.equal('setup');
+    expect(shrink.entries.map((e) => [e.kind, e.target, e.after])).to.deep.equal([
       ['setting', 'durationMin', 240],
+      ['position', 'slot:5:driver', null],
+      ['position', 'slot:6:spotter', null],
     ]);
   });
 
@@ -222,5 +237,51 @@ describe('Schedules (PostgreSQL)', function () {
     const member = (await service.get(id, ben)).members.find((m) => m.userId === ben)!;
     expect(member).to.include({ timeZone: 'Europe/London', targetStints: 3, preferencesSet: true });
     expect(member.preferredHours).to.deep.equal([9, 10]);
+  });
+  it(`should undo a change with its undo group and undone_by committed together ${TestTypes.EXTERNAL}`, async () => {
+    const { id } = await service.create(tom);
+    await service.patch(id, tom, { durationMin: 360, stintMin: 60 });
+    await service.setPosition(id, tom, 3, 'driver', tom);
+    await service.setPosition(id, tom, 6, 'driver', tom);
+    await service.patch(id, tom, { durationMin: 240 });
+    const [shrink] = (await service.changes(id, tom, { before: null, after: null }, 1)).groups;
+
+    await service.undo(id, tom, BigInt(shrink.id));
+
+    const detail = await service.get(id, tom);
+    expect(detail.durationMin).to.equal(360);
+    expect(detail.positions.map((p) => p.slotNo)).to.deep.equal([3, 6]);
+    const [undo, undone] = (await service.changes(id, tom, { before: null, after: null }, 2))
+      .groups;
+    expect(undo).to.include({ action: 'undo', reverts: shrink.id });
+    expect(undone.undoneBy?.groupId).to.equal(undo.id);
+  });
+
+  it(`should let one of an undo and an edit to the same position win, and refuse the other cleanly ${TestTypes.EXTERNAL}`, async () => {
+    const { id, invitePath } = await service.create(tom);
+    await service.join(invitePath.split('/').pop()!, ben);
+    await service.patch(id, tom, { durationMin: 360, stintMin: 60 });
+    await service.setPosition(id, tom, 1, 'driver', tom);
+    const [set] = (await service.changes(id, tom, { before: null, after: null }, 1)).groups;
+
+    const results = await Promise.allSettled([
+      service.undo(id, tom, BigInt(set.id)),
+      service.setPosition(id, ben, 1, 'driver', ben),
+    ]);
+
+    const [undo, edit] = results;
+    expect(edit.status).to.equal('fulfilled');
+    if (undo.status === 'rejected') {
+      // The edit committed first, so the undo was refused for it.
+      expect((undo.reason as { code?: string }).code).to.equal('conflict');
+      expect((await service.get(id, tom)).positions).to.deep.equal([
+        { slotNo: 1, role: 'driver', userId: ben },
+      ]);
+    } else {
+      // The undo committed first; the edit then set Ben on the empty position.
+      expect((await service.get(id, tom)).positions).to.deep.equal([
+        { slotNo: 1, role: 'driver', userId: ben },
+      ]);
+    }
   });
 });

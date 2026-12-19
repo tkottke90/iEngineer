@@ -5,7 +5,7 @@ import {
   type PlanCheck,
   type PositionAnswer,
   type PositionRole,
-  type ScheduleChange,
+  type ScheduleChangeGroup,
   type ScheduleDetail,
   type SchedulePosition,
   type ScheduleSettingKey,
@@ -18,11 +18,14 @@ import {
   getSchedule,
   listScheduleChanges,
   removeScheduleMember,
+  restoreSchedulePositions,
   setSchedulePosition,
   setScheduleStatus,
+  undoScheduleChange,
   updateMyScheduleSettings,
   updateSchedule,
 } from '@/services/schedules.service';
+import { scheduleSignals, type ScheduleSignals } from '@/services/schedule-live.service';
 import type { Outcome } from './overlay-list.model';
 import { attemptSchedule } from './schedule-list.model';
 
@@ -36,6 +39,8 @@ export interface ScheduleSetupApi {
   listScheduleChanges: typeof listScheduleChanges;
   setSchedulePosition: typeof setSchedulePosition;
   updateMyScheduleSettings: typeof updateMyScheduleSettings;
+  undoScheduleChange: typeof undoScheduleChange;
+  restoreSchedulePositions: typeof restoreSchedulePositions;
 }
 
 const SERVICE: ScheduleSetupApi = {
@@ -48,7 +53,20 @@ const SERVICE: ScheduleSetupApi = {
   listScheduleChanges,
   setSchedulePosition,
   updateMyScheduleSettings,
+  undoScheduleChange,
+  restoreSchedulePositions,
 };
+
+/**
+ * Someone else's change that replaced one of the caller's (S5, Docs/Specs/schedule-undo-live.md §3), with why an Undo
+ * from it was refused, if it was.
+ */
+export interface OverwriteNotice {
+  group: ScheduleChangeGroup;
+  error: string | null;
+}
+
+const MAX_NOTICES = 5;
 
 /** Who a position write took off a position, for the notice (SU2). */
 export interface Replacement {
@@ -80,7 +98,7 @@ export class ScheduleSetup {
   readonly #error = signal<string | null>(null);
   readonly #fieldErrors = signal<Partial<Record<ScheduleSettingKey, string>>>({});
   readonly #failures = signal<Partial<Record<ScheduleSettingKey, number>>>({});
-  readonly #changes = signal<ScheduleChange[]>([]);
+  readonly #groups = signal<ScheduleChangeGroup[]>([]);
   readonly #next = signal<string | null>(null);
   readonly #editable = computed(() => this.#detail.value?.can.editSetup ?? false);
   readonly #hasMore = computed(() => this.#next.value !== null);
@@ -109,10 +127,81 @@ export class ScheduleSetup {
       : null;
   });
 
+  readonly #notices = signal<OverwriteNotice[]>([]);
+  #refreshing: Promise<void> | null = null;
+  #again = false;
+
   constructor(
     readonly id: number,
     private readonly api: ScheduleSetupApi = SERVICE,
+    private readonly signals: ScheduleSignals = scheduleSignals,
   ) {}
+
+  /**
+   * Follows the schedule's live room (Docs/Specs/schedule-undo-live.md §3): a change elsewhere, or a tab shown again,
+   * fetches the schedule and its newer history. Returns the stop.
+   */
+  watch(): () => void {
+    const stop = this.signals.subscribe(this.id, (lastGroupId) => {
+      if (lastGroupId !== this.#detail.peek()?.lastGroupId) void this.refresh();
+    });
+    const shown = () => {
+      if (document.visibilityState === 'visible') void this.refresh();
+    };
+    document.addEventListener('visibilitychange', shown);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', shown);
+    };
+  }
+
+  /**
+   * Fetches the schedule and the history newer than the newest group shown. One fetch runs at a time; asking during
+   * one queues exactly one more, so nothing that arrived meanwhile is missed. Unanswered position taps stay laid over
+   * the fetched positions.
+   */
+  refresh(): Promise<void> {
+    if (this.#refreshing) {
+      this.#again = true;
+      return this.#refreshing;
+    }
+    this.#refreshing = (async () => {
+      do {
+        this.#again = false;
+        await this.#fetchNewer();
+      } while (this.#again);
+    })().finally(() => {
+      this.#refreshing = null;
+    });
+    return this.#refreshing;
+  }
+
+  async #fetchNewer(): Promise<void> {
+    const detail = await attemptSchedule(() => this.api.getSchedule(this.id));
+    if (!detail.ok) {
+      batch(() => {
+        this.#status.value = 'error';
+        this.#error.value = detail.message;
+      });
+      return;
+    }
+    this.#detail.value = detail.value;
+    const newest = this.#groups.peek()[0]?.id;
+    const page = await attemptSchedule(() =>
+      this.api.listScheduleChanges(this.id, newest === undefined ? {} : { after: newest }),
+    );
+    if (!page.ok) return;
+    this.#notice(page.value.groups, detail.value.you);
+    batch(() => {
+      // More newer groups than one page: start the history again from the newest page, as on a first load.
+      if (newest === undefined || page.value.next !== null) {
+        this.#groups.value = page.value.groups;
+        this.#next.value = page.value.next;
+      } else {
+        this.#groups.value = [...page.value.groups, ...this.#groups.peek()];
+      }
+    });
+  }
 
   get detail(): ReadonlySignal<ScheduleDetail | null> {
     return this.#detail;
@@ -130,8 +219,9 @@ export class ScheduleSetup {
   get failures(): ReadonlySignal<Partial<Record<ScheduleSettingKey, number>>> {
     return this.#failures;
   }
-  get changes(): ReadonlySignal<ScheduleChange[]> {
-    return this.#changes;
+  /** The history by change group, newest first. */
+  get groups(): ReadonlySignal<ScheduleChangeGroup[]> {
+    return this.#groups;
   }
   get hasMoreChanges(): ReadonlySignal<boolean> {
     return this.#hasMore;
@@ -151,6 +241,10 @@ export class ScheduleSetup {
   /** Why the last position write was refused. */
   get positionError(): ReadonlySignal<string | null> {
     return this.#positionError;
+  }
+  /** Changes by others that replaced the caller's since the page opened, newest first (S5). */
+  get notices(): ReadonlySignal<OverwriteNotice[]> {
+    return this.#notices;
   }
   /** Whether the caller may change the setup: the owner, while the schedule is not completed. */
   get editable(): ReadonlySignal<boolean> {
@@ -248,6 +342,46 @@ export class ScheduleSetup {
     return this.#apply(() => this.api.updateMyScheduleSettings(this.id, patch));
   }
 
+  /** Reverts one change group; the schedule and history come back as they are afterwards. */
+  undo(groupId: string): Promise<Outcome<ScheduleDetail>> {
+    return this.#apply(() => this.api.undoScheduleChange(this.id, groupId));
+  }
+
+  /** Puts every position back to how it was right after group `to`. */
+  restore(to: string): Promise<Outcome<ScheduleDetail>> {
+    return this.#apply(() => this.api.restoreSchedulePositions(this.id, to));
+  }
+
+  /** Undoes the change a notice is about; a refusal stays on the notice, a success removes it. */
+  async undoFromNotice(groupId: string): Promise<void> {
+    const outcome = await this.undo(groupId);
+    this.#notices.value = outcome.ok
+      ? this.#notices.peek().filter((n) => n.group.id !== groupId)
+      : this.#notices
+          .peek()
+          .map((n) => (n.group.id === groupId ? { ...n, error: outcome.message } : n));
+  }
+
+  dismissNotice(groupId: string): void {
+    this.#notices.value = this.#notices.peek().filter((n) => n.group.id !== groupId);
+  }
+
+  /** Raises a notice for each newly arrived group by someone else that replaced one of the caller's. */
+  #notice(arrived: readonly ScheduleChangeGroup[], you: number): void {
+    const shown = this.#notices.peek();
+    const fresh = arrived.filter(
+      (g) =>
+        g.byUserId !== you &&
+        g.overwrote.some((o) => o.userId === you) &&
+        !shown.some((n) => n.group.id === g.id),
+    );
+    if (fresh.length === 0) return;
+    this.#notices.value = [...fresh.map((group) => ({ group, error: null })), ...shown].slice(
+      0,
+      MAX_NOTICES,
+    );
+  }
+
   /** A copy of this schedule, owned by the caller (P11); the page opens it. */
   copy(): Promise<Outcome<ScheduleDetail>> {
     return attemptSchedule(() => this.api.copySchedule(this.id));
@@ -261,10 +395,10 @@ export class ScheduleSetup {
   async loadMoreChanges(): Promise<void> {
     const before = this.#next.peek();
     if (before === null) return;
-    const outcome = await attemptSchedule(() => this.api.listScheduleChanges(this.id, before));
+    const outcome = await attemptSchedule(() => this.api.listScheduleChanges(this.id, { before }));
     if (!outcome.ok) return;
     batch(() => {
-      this.#changes.value = [...this.#changes.peek(), ...outcome.value.changes];
+      this.#groups.value = [...this.#groups.peek(), ...outcome.value.groups];
       this.#next.value = outcome.value.next;
     });
   }
@@ -300,7 +434,7 @@ export class ScheduleSetup {
     const outcome = await attemptSchedule(() => this.api.listScheduleChanges(this.id));
     if (!outcome.ok) return;
     batch(() => {
-      this.#changes.value = outcome.value.changes;
+      this.#groups.value = outcome.value.groups;
       this.#next.value = outcome.value.next;
     });
   }

@@ -67,6 +67,11 @@ Endurance race schedules (`Docs/Specs/schedule-core.md`): `/schedule` (`routes/s
   - **`checkPlan` runs in the browser** (`ScheduleSetup.check`) on every tap. Warnings, notes, totals, the fair share, unmet preferences and progress all come from it; never re-derive a rule on the page.
   - **Availability saves the whole map**, 500 ms after the last tap, limited to the hours of the current race window (the server refuses the rest). Driving preferences save whole, with the browser's time zone.
   - **A change that clears names asks first** (`ConfirmDialog`); Cancel calls `resetField` so the field returns to its saved value.
+- **Undo and live updates** (`Docs/Specs/schedule-undo-live.md`):
+  - **The page watches its schedule's room** (`ScheduleSetup.watch`, `services/schedule-live.service.ts`). A `schedule:changed` whose `lastGroupId` differs from the page's, or the tab shown again, runs `refresh`: the schedule, then only the history `after` the newest group. One refresh runs at a time and a signal mid-refresh queues exactly one more. Tests pass a stand-in for the signals; never let a page test open the real socket.
+  - **Socket channels can take params** (`socket.subscribe(channel, listener, onRefused, params)`): sent with the subscribe and every re-subscribe, and a push reaches only the listeners whose params its details match.
+  - **The history is by change group** (`history-panel.tsx`, `groupText`). Undo never asks first (an undo can itself be undone); it shows only on groups that can ever be undone, disabled with the server's `undo.reason` when not now. Restore to here asks first.
+  - **S5 notices** (`notices.tsx`) come only from a live refresh: a newly arrived group by someone else whose `overwrote` names one of the caller's groups. Changes before the page loaded show as "Overwritten by" tags instead.
 
 ## Preferences
 

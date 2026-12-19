@@ -4,6 +4,8 @@ import {
   type PlanInput,
   type PositionRole,
   type ScheduleChange,
+  type ScheduleChangeAction,
+  type ScheduleChangeGroup,
   type ScheduleChangeKind,
   type ScheduleChangeScope,
   type ScheduleDetail,
@@ -13,9 +15,11 @@ import {
   type ScheduleMember,
   type SchedulePosition,
   type ScheduleStatus,
+  type ScheduleUndoState,
 } from '@iracing-engineer/types';
 import type {
   ScheduleBundle,
+  ScheduleChangeGroupRow,
   ScheduleChangeRow,
   SchedulePositionRow,
 } from '../dao/schedules.dao.js';
@@ -113,22 +117,50 @@ export function toScheduleDetail(b: ScheduleBundle, userId: number): ScheduleDet
     invitePath: invitePathOf(b.row.inviteToken),
     can: canFlags(actorIn(b, userId), status),
     lastEdit: lastEditOf(b),
+    // Ids are bigints, which JSON cannot carry: they travel as strings. "0" is a schedule with no log yet.
+    lastGroupId: String(b.last?.id ?? 0n),
   };
 }
 
-// The id is a bigint, which JSON cannot carry: it travels as a string.
-export function toScheduleChange(
-  row: ScheduleChangeRow,
-  names: ReadonlyMap<number, string>,
-): ScheduleChange {
+export function toScheduleChange(row: ScheduleChangeRow): ScheduleChange {
   return {
-    id: String(row.id),
-    at: row.at.toISOString(),
-    by: row.userId === null ? null : (names.get(row.userId) ?? UNKNOWN),
     scope: row.scope as ScheduleChangeScope,
     kind: row.kind as ScheduleChangeKind,
     target: row.target,
     before: row.before ?? null,
     after: row.after ?? null,
+  };
+}
+
+const nameOf = (userId: number | null, names: ReadonlyMap<number, string>) =>
+  userId === null ? null : (names.get(userId) ?? UNKNOWN);
+
+/** What the history needs to know about who may undo a group, and what it replaced (filled in by undo's rules). */
+export interface GroupFacts {
+  undo: ScheduleUndoState;
+  overwrote: ScheduleChangeGroup['overwrote'];
+  overwrittenBy: ScheduleChangeGroup['overwrittenBy'];
+}
+
+/** One change group for the history, with its entries in the order they were written. */
+export function toScheduleChangeGroup(
+  group: ScheduleChangeGroupRow,
+  entries: readonly ScheduleChangeRow[],
+  undoer: ScheduleChangeGroupRow | null,
+  names: ReadonlyMap<number, string>,
+  facts: GroupFacts,
+): ScheduleChangeGroup {
+  return {
+    id: String(group.id),
+    at: group.at.toISOString(),
+    by: nameOf(group.userId, names),
+    byUserId: group.userId,
+    scope: group.scope as ScheduleChangeScope,
+    action: group.action as ScheduleChangeAction,
+    reverts: group.revertsId === null ? null : String(group.revertsId),
+    restoreTo: group.restoreToId === null ? null : String(group.restoreToId),
+    undoneBy: undoer ? { groupId: String(undoer.id), by: nameOf(undoer.userId, names) } : null,
+    entries: entries.map(toScheduleChange),
+    ...facts,
   };
 }

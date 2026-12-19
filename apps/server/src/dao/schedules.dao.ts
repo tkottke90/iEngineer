@@ -1,6 +1,7 @@
 import type {
   Availability,
   PositionRole,
+  ScheduleChangeAction,
   ScheduleChangeKind,
   ScheduleChangeScope,
   ScheduleStatus,
@@ -10,6 +11,7 @@ import type { Db } from '../prisma/db.js';
 import { shownNameOf } from '../dto/users.dto.js';
 import { ScheduleError } from '../errors/schedule-error.js';
 import type { ScheduleSettingsFields } from '../utils/schedule-settings.utils.js';
+import { groupScope } from '../utils/schedule-undo.utils.js';
 
 type Collections = Db['orm']['public'];
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -18,6 +20,23 @@ export type ScheduleRow = RowOf<Collections['Schedules']>;
 export type ScheduleMemberRow = RowOf<Collections['ScheduleMembers']>;
 export type ScheduleChangeRow = RowOf<Collections['ScheduleChanges']>;
 export type SchedulePositionRow = RowOf<Collections['SchedulePositions']>;
+export type ScheduleChangeGroupRow = RowOf<Collections['ScheduleChangeGroups']>;
+
+/** What kind of write a group records: an edit unless it undoes another group or restores the positions. */
+export interface GroupMeta {
+  action?: ScheduleChangeAction;
+  revertsId?: bigint;
+  restoreToId?: bigint;
+}
+
+/** A page of the change log: its groups, newest first, their entries, and the names of the users in them. */
+export interface ScheduleGroupPage {
+  groups: ScheduleChangeGroupRow[];
+  entries: ScheduleChangeRow[];
+  /** The groups that undid groups on the page, for "Undone by". */
+  undoers: ScheduleChangeGroupRow[];
+  names: ReadonlyMap<number, string>;
+}
 
 /** A member's own settings for the schedule (Docs/Specs/schedule-signup.md §1). */
 export interface MemberFields {
@@ -62,16 +81,29 @@ export interface ScheduleWriter {
   currentPositions(): Promise<SchedulePositionRow[]>;
   /** A user's stored app preferences (`users.preferences`), for the saved driving set. */
   savedPreferences(userId: number): Promise<unknown>;
-  log(changes: readonly NewScheduleChange[]): Promise<void>;
+  /** Writes one change group with its entries (one write is one group), resolving to its id; nothing for none. */
+  log(changes: readonly NewScheduleChange[], meta?: GroupMeta): Promise<bigint | null>;
+  /** One of this schedule's change groups with its entries, or null. */
+  group(
+    groupId: bigint,
+  ): Promise<{ group: ScheduleChangeGroupRow; entries: ScheduleChangeRow[] } | null>;
+  /** Every entry of this schedule on any of `targets`, oldest first. */
+  entriesOnTargets(targets: readonly string[]): Promise<ScheduleChangeRow[]>;
+  /** Every position entry written after group `groupId`, oldest first. */
+  positionEntriesAfter(groupId: bigint): Promise<ScheduleChangeRow[]>;
+  /** Marks a group undone by the group that reverted it. */
+  markUndone(groupId: bigint, by: bigint): Promise<void>;
+  /** The shown names of some users, for a refusal that names who made a change. */
+  namesOf(ids: readonly (number | null)[]): Promise<ReadonlyMap<number, string>>;
   remove(): Promise<void>;
 }
 
-/** A schedule with what its DTOs need: members by join time, its newest change, and the names of those users. */
+/** A schedule with what its DTOs need: members by join time, its newest change group, and the names of those users. */
 export interface ScheduleBundle {
   row: ScheduleRow;
   members: ScheduleMemberRow[];
   positions: SchedulePositionRow[];
-  last: ScheduleChangeRow | null;
+  last: ScheduleChangeGroupRow | null;
   names: ReadonlyMap<number, string>;
 }
 
@@ -87,9 +119,10 @@ const byJoined = (a: ScheduleMemberRow, b: ScheduleMemberRow) =>
   a.joinedAt.getTime() - b.joinedAt.getTime();
 
 /** The insert values of a log entry. `createAll` is lazy, so the caller must await what this feeds. */
-function changeRows(scheduleId: number, changes: readonly NewScheduleChange[]) {
+function changeRows(scheduleId: number, groupId: bigint, changes: readonly NewScheduleChange[]) {
   return changes.map((c) => ({
     scheduleId,
+    groupId,
     userId: c.userId,
     scope: c.scope,
     kind: c.kind,
@@ -99,10 +132,54 @@ function changeRows(scheduleId: number, changes: readonly NewScheduleChange[]) {
   }));
 }
 
+/** Writes a change group and its entries in the transaction `tx`; resolves to the group's id, or null for none. */
+async function insertGroup(
+  tx: Tx,
+  scheduleId: number,
+  changes: readonly NewScheduleChange[],
+  meta: GroupMeta = {},
+): Promise<bigint | null> {
+  if (changes.length === 0) return null;
+  const group = await tx.orm.public.ScheduleChangeGroups.create({
+    scheduleId,
+    userId: changes[0].userId,
+    scope: groupScope(changes),
+    action: meta.action ?? 'edit',
+    revertsId: meta.revertsId ?? null,
+    restoreToId: meta.restoreToId ?? null,
+  });
+  await tx.orm.public.ScheduleChanges.createAll(changeRows(scheduleId, group.id, changes));
+  return group.id;
+}
+
+/** The shown names of some users. */
+async function namesOf(
+  db: Pick<Tx, 'orm'>,
+  ids: readonly (number | null)[],
+): Promise<Map<number, string>> {
+  const unique = [...new Set(ids.filter((id): id is number => id !== null))];
+  if (unique.length === 0) return new Map();
+  const users = await db.orm.public.Users.where((u) => u.id.in(unique)).all();
+  return new Map(users.map((u) => [u.id, shownNameOf(u)]));
+}
+
+/** Every entry of a schedule on any of `targets`, oldest first: what undo and the history's S5 links read. */
+async function entriesOnTargets(
+  db: Pick<Tx, 'orm'>,
+  scheduleId: number,
+  targets: readonly string[],
+): Promise<ScheduleChangeRow[]> {
+  if (targets.length === 0) return [];
+  return await db.orm.public.ScheduleChanges.where({ scheduleId })
+    .where((c) => c.target.in([...targets]))
+    .orderBy([(c) => c.id.asc()])
+    .all();
+}
+
 /**
- * Schedules, their members, positions and change log (Docs/Specs/schedule-core.md, schedule-signup.md). Every write runs in one
- * transaction that starts by locking the schedule's row, so writes to one schedule happen one at a time and each
- * commits with its log entries.
+ * Schedules, their members, positions and change log (Docs/Specs/schedule-core.md, schedule-signup.md,
+ * schedule-undo-live.md). Every write runs in one transaction that starts by locking the schedule's row, so writes to
+ * one schedule happen one at a time and each commits with its change group.
  */
 export class SchedulesDao {
   constructor(private readonly db: Db) {}
@@ -124,9 +201,7 @@ export class SchedulesDao {
         userId: s.ownerId,
         colour: s.colour,
       });
-      if (s.changes.length > 0) {
-        await tx.orm.public.ScheduleChanges.createAll(changeRows(row.id, s.changes));
-      }
+      await insertGroup(tx, row.id, s.changes);
       return row.id;
     });
   }
@@ -198,10 +273,29 @@ export class SchedulesDao {
       currentPositions,
       savedPreferences: async (userId) =>
         (await tx.orm.public.Users.where({ id: userId }).first())?.preferences ?? null,
-      log: async (changes) => {
-        if (changes.length > 0) {
-          await tx.orm.public.ScheduleChanges.createAll(changeRows(id, changes));
-        }
+      log: (changes, meta) => insertGroup(tx, id, changes, meta),
+      group: async (groupId) => {
+        const group = await tx.orm.public.ScheduleChangeGroups.where({
+          id: groupId,
+          scheduleId: id,
+        }).first();
+        if (!group) return null;
+        const entries = await tx.orm.public.ScheduleChanges.where({ groupId })
+          .orderBy([(c) => c.id.asc()])
+          .all();
+        return { group, entries };
+      },
+      entriesOnTargets: (targets) => entriesOnTargets(tx, id, targets),
+      positionEntriesAfter: async (groupId) =>
+        await tx.orm.public.ScheduleChanges.where({ scheduleId: id, kind: 'position' })
+          .where((c) => c.groupId.gt(groupId))
+          .orderBy([(c) => c.id.asc()])
+          .all(),
+      namesOf: (ids) => namesOf(tx, ids),
+      markUndone: async (groupId, by) => {
+        await tx.orm.public.ScheduleChangeGroups.where({ id: groupId, scheduleId: id }).update({
+          undoneById: by,
+        });
       },
       remove: async () => {
         await tx.orm.public.Schedules.where({ id }).delete();
@@ -226,19 +320,42 @@ export class SchedulesDao {
     return this.#bundles(rows);
   }
 
-  /** A page of the change log, newest first, older than `before` when given. */
-  async changes(
+  /** A page of change groups, newest first: older than `before`, or newer than `after`, when given. */
+  async groups(
     scheduleId: number,
-    before: bigint | null,
+    page: { before: bigint | null; after: bigint | null },
     limit: number,
-  ): Promise<{ rows: ScheduleChangeRow[]; names: ReadonlyMap<number, string> }> {
-    let query = this.db.orm.public.ScheduleChanges.where({ scheduleId });
-    if (before !== null) query = query.where((c) => c.id.lt(before));
-    const rows = await query
-      .orderBy([(c) => c.id.desc()])
+  ): Promise<ScheduleGroupPage> {
+    const { before, after } = page;
+    let query = this.db.orm.public.ScheduleChangeGroups.where({ scheduleId });
+    if (before !== null) query = query.where((g) => g.id.lt(before));
+    if (after !== null) query = query.where((g) => g.id.gt(after));
+    const groups = await query
+      .orderBy([(g) => g.id.desc()])
       .limit(limit)
       .all();
-    return { rows, names: await this.#namesOf(rows.map((r) => r.userId)) };
+    if (groups.length === 0) return { groups, entries: [], undoers: [], names: new Map() };
+    const ids = groups.map((g) => g.id);
+    const undoerIds = groups.flatMap((g) => (g.undoneById === null ? [] : [g.undoneById]));
+    const [entries, undoers] = await Promise.all([
+      this.db.orm.public.ScheduleChanges.where((c) => c.groupId.in(ids))
+        .orderBy([(c) => c.id.asc()])
+        .all(),
+      undoerIds.length === 0
+        ? Promise.resolve([])
+        : this.db.orm.public.ScheduleChangeGroups.where((g) => g.id.in(undoerIds)).all(),
+    ]);
+    const names = await this.#namesOf([...groups, ...undoers].map((g) => g.userId));
+    return { groups, entries, undoers, names };
+  }
+
+  /** Every entry of the schedule on any of `targets`, oldest first, with the names of their authors. */
+  async entriesOnTargets(
+    scheduleId: number,
+    targets: readonly string[],
+  ): Promise<{ entries: ScheduleChangeRow[]; names: ReadonlyMap<number, string> }> {
+    const entries = await entriesOnTargets(this.db, scheduleId, targets);
+    return { entries, names: await this.#namesOf(entries.map((e) => e.userId)) };
   }
 
   async #bundles(rows: readonly ScheduleRow[]): Promise<ScheduleBundle[]> {
@@ -247,8 +364,8 @@ export class SchedulesDao {
     const [members, positions, lasts] = await Promise.all([
       this.db.orm.public.ScheduleMembers.where((m) => m.scheduleId.in(ids)).all(),
       this.db.orm.public.SchedulePositions.where((p) => p.scheduleId.in(ids)).all(),
-      this.db.orm.public.ScheduleChanges.where((c) => c.scheduleId.in(ids))
-        .orderBy([(c) => c.scheduleId.asc(), (c) => c.id.desc()])
+      this.db.orm.public.ScheduleChangeGroups.where((g) => g.scheduleId.in(ids))
+        .orderBy([(g) => g.scheduleId.asc(), (g) => g.id.desc()])
         .distinctOn('scheduleId')
         .all(),
     ]);
@@ -266,10 +383,7 @@ export class SchedulesDao {
     }));
   }
 
-  async #namesOf(ids: readonly (number | null)[]): Promise<Map<number, string>> {
-    const unique = [...new Set(ids.filter((id): id is number => id !== null))];
-    if (unique.length === 0) return new Map();
-    const users = await this.db.orm.public.Users.where((u) => u.id.in(unique)).all();
-    return new Map(users.map((u) => [u.id, shownNameOf(u)]));
+  #namesOf(ids: readonly (number | null)[]): Promise<Map<number, string>> {
+    return namesOf(this.db, ids);
   }
 }

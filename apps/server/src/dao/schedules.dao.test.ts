@@ -62,6 +62,7 @@ describe('SchedulesDao', () => {
   let schedules: ReturnType<typeof collection>;
   let members: ReturnType<typeof collection>;
   let changes: ReturnType<typeof collection>;
+  let groups: ReturnType<typeof collection>;
   let positions: ReturnType<typeof collection>;
   let users: ReturnType<typeof collection>;
   let transaction: SinonStub;
@@ -73,6 +74,7 @@ describe('SchedulesDao', () => {
         Schedules: schedules,
         ScheduleMembers: members,
         ScheduleChanges: changes,
+        ScheduleChangeGroups: groups,
         SchedulePositions: positions,
         Users: users,
       },
@@ -85,6 +87,8 @@ describe('SchedulesDao', () => {
     schedules = collection({ first: ROW });
     members = collection({ all: [{ scheduleId: 4, userId: 1, colour: '#60a5fa' }] });
     changes = collection();
+    groups = collection();
+    groups.create.resolves({ id: 31n });
     positions = collection({ all: [{ scheduleId: 4, slotNo: 1, role: 'driver', userId: 1 }] });
     users = collection();
     build();
@@ -116,9 +120,18 @@ describe('SchedulesDao', () => {
         userId: 1,
         colour: '#60a5fa',
       });
+      expect(groups.create.firstCall.args[0]).to.deep.equal({
+        scheduleId: 9,
+        userId: 1,
+        scope: 'setup',
+        action: 'edit',
+        revertsId: null,
+        restoreToId: null,
+      });
       expect(changes.createAll.firstCall.args[0]).to.deep.equal([
         {
           scheduleId: 9,
+          groupId: 31n,
           userId: 1,
           scope: 'setup',
           kind: 'created',
@@ -159,10 +172,11 @@ describe('SchedulesDao', () => {
       expect(data.updatedAt).to.be.instanceOf(Date);
     });
 
-    it(`should write log entries for this schedule, and nothing for none ${TestTypes.EXTERNAL}`, async () => {
-      await dao.write(4, (w) => w.log([]));
+    it(`should write one group with its entries, and nothing for none ${TestTypes.EXTERNAL}`, async () => {
+      expect(await dao.write(4, (w) => w.log([]))).to.equal(null);
+      expect(groups.create.called).to.equal(false);
       expect(changes.createAll.called).to.equal(false);
-      await dao.write(4, (w) =>
+      const groupId = await dao.write(4, (w) =>
         w.log([
           {
             userId: 2,
@@ -174,9 +188,16 @@ describe('SchedulesDao', () => {
           },
         ]),
       );
+      expect(groupId).to.equal(31n);
+      expect(groups.create.firstCall.args[0]).to.include({
+        scheduleId: 4,
+        userId: 2,
+        scope: 'setup',
+      });
       expect(changes.createAll.firstCall.args[0]).to.deep.equal([
         {
           scheduleId: 4,
+          groupId: 31n,
           userId: 2,
           scope: 'setup',
           kind: 'status',
@@ -185,6 +206,26 @@ describe('SchedulesDao', () => {
           after: 'final',
         },
       ]);
+    });
+
+    it(`should take a group's scope from its widest entry, and its action from the meta ${TestTypes.EXTERNAL}`, async () => {
+      const entry = (scope: 'plan' | 'setup') => ({
+        userId: 1,
+        scope,
+        kind: 'position' as const,
+        target: 'slot:1:driver',
+        before: null,
+        after: 2,
+      });
+      await dao.write(4, (w) =>
+        w.log([entry('plan'), entry('setup')], { action: 'undo', revertsId: 7n }),
+      );
+      expect(groups.create.firstCall.args[0]).to.include({
+        scope: 'setup',
+        action: 'undo',
+        revertsId: 7n,
+        restoreToId: null,
+      });
     });
 
     it(`should add, remove and delete within the schedule ${TestTypes.EXTERNAL}`, async () => {
@@ -275,6 +316,53 @@ describe('SchedulesDao', () => {
     });
   });
 
+  describe('undo reads and writes within a write', () => {
+    it(`should read one of this schedule's groups with its entries, or null ${TestTypes.EXTERNAL}`, async () => {
+      groups.q.first.resolves({ id: 5n, scheduleId: 4 });
+      changes.q.all.resolves([{ id: 50n }]);
+      const found = await dao.write(4, (w) => w.group(5n));
+      expect(groups.where.firstCall.args[0]).to.deep.equal({ id: 5n, scheduleId: 4 });
+      expect(changes.where.firstCall.args[0]).to.deep.equal({ groupId: 5n });
+      expect(found?.entries).to.have.length(1);
+      groups.q.first.resolves(null);
+      expect(await dao.write(4, (w) => w.group(6n))).to.equal(null);
+    });
+
+    it(`should read the entries on some targets, and nothing for none ${TestTypes.EXTERNAL}`, async () => {
+      expect(await dao.write(4, (w) => w.entriesOnTargets([]))).to.deep.equal([]);
+      expect(changes.where.called).to.equal(false);
+      await dao.write(4, (w) => w.entriesOnTargets(['slot:7:driver']));
+      expect(changes.where.firstCall.args[0]).to.deep.equal({ scheduleId: 4 });
+      expect(asked(changes.q.where.firstCall.args[0])).to.deep.equal({
+        field: 'target',
+        op: 'in',
+        value: ['slot:7:driver'],
+      });
+    });
+
+    it(`should read the position entries after a group, and mark a group undone ${TestTypes.EXTERNAL}`, async () => {
+      await dao.write(4, (w) => w.positionEntriesAfter(8n));
+      expect(changes.where.firstCall.args[0]).to.deep.equal({ scheduleId: 4, kind: 'position' });
+      expect(asked(changes.q.where.firstCall.args[0])).to.deep.equal({
+        field: 'groupId',
+        op: 'gt',
+        value: 8n,
+      });
+      await dao.write(4, (w) => w.markUndone(5n, 9n));
+      expect(groups.where.lastCall.args[0]).to.deep.equal({ id: 5n, scheduleId: 4 });
+      expect(groups.q.update.firstCall.args[0]).to.deep.equal({ undoneById: 9n });
+    });
+
+    it(`should read the entries on some targets with their authors' names ${TestTypes.EXTERNAL}`, async () => {
+      changes = collection({ all: [{ id: 50n, userId: 2 }] });
+      users = collection({ all: [{ id: 2, displayName: 'Ben', chosenName: null }] });
+      build();
+      const { entries, names } = await dao.entriesOnTargets(4, ['slot:7:driver']);
+      expect(entries).to.have.length(1);
+      expect([...names]).to.deep.equal([[2, 'Ben']]);
+    });
+  });
+
   describe('#listFor', () => {
     it(`should ask nothing more when the user has joined no schedule ${TestTypes.EXTERNAL}`, async () => {
       members = collection({ all: [] });
@@ -299,7 +387,7 @@ describe('SchedulesDao', () => {
       const last = { scheduleId: 4, id: 12n, userId: 2, at: at('2026-12-18T12:00:00Z') };
       members = collection({ all: [ben, tom] });
       schedules = collection({ all: [ROW] });
-      changes = collection({ all: [last] });
+      groups = collection({ all: [last] });
       users = collection({
         all: [
           { id: 1, displayName: 'Tom', chosenName: null },
@@ -318,16 +406,16 @@ describe('SchedulesDao', () => {
         op: 'in',
         value: [4],
       });
-      expect(asked(changes.where.firstCall.args[0])).to.deep.equal({
+      expect(asked(groups.where.firstCall.args[0])).to.deep.equal({
         field: 'scheduleId',
         op: 'in',
         value: [4],
       });
-      expect((changes.q.orderBy.firstCall.args[0] as unknown[]).map(asked)).to.deep.equal([
+      expect((groups.q.orderBy.firstCall.args[0] as unknown[]).map(asked)).to.deep.equal([
         { field: 'scheduleId', dir: 'asc' },
         { field: 'id', dir: 'desc' },
       ]);
-      expect(changes.q.distinctOn.firstCall.args).to.deep.equal(['scheduleId']);
+      expect(groups.q.distinctOn.firstCall.args).to.deep.equal(['scheduleId']);
       expect(asked(positions.where.firstCall.args[0])).to.deep.equal({
         field: 'scheduleId',
         op: 'in',
@@ -343,28 +431,55 @@ describe('SchedulesDao', () => {
     });
   });
 
-  describe('#changes', () => {
-    it(`should page newest first, older than the cursor ${TestTypes.EXTERNAL}`, async () => {
-      changes = collection({ all: [{ id: 5n, userId: null }] });
+  describe('#groups', () => {
+    it(`should page groups newest first, older than the cursor, with their entries ${TestTypes.EXTERNAL}`, async () => {
+      groups = collection({ all: [{ id: 5n, userId: 2, undoneById: null }] });
+      changes = collection({ all: [{ id: 50n, groupId: 5n }] });
+      users = collection({ all: [{ id: 2, displayName: 'Ben', chosenName: null }] });
       build();
-      const page = await dao.changes(4, 9n, 21);
-      expect(changes.where.firstCall.args[0]).to.deep.equal({ scheduleId: 4 });
-      expect(asked(changes.q.where.firstCall.args[0])).to.deep.equal({
+      const page = await dao.groups(4, { before: 9n, after: null }, 21);
+      expect(groups.where.firstCall.args[0]).to.deep.equal({ scheduleId: 4 });
+      expect(asked(groups.q.where.firstCall.args[0])).to.deep.equal({
         field: 'id',
         op: 'lt',
         value: 9n,
       });
-      expect((changes.q.orderBy.firstCall.args[0] as unknown[]).map(asked)).to.deep.equal([
+      expect((groups.q.orderBy.firstCall.args[0] as unknown[]).map(asked)).to.deep.equal([
         { field: 'id', dir: 'desc' },
       ]);
-      expect(changes.q.limit.firstCall.args).to.deep.equal([21]);
-      expect(page.rows).to.have.length(1);
-      expect(users.where.called).to.equal(false);
+      expect(groups.q.limit.firstCall.args).to.deep.equal([21]);
+      expect(asked(changes.where.firstCall.args[0])).to.deep.equal({
+        field: 'groupId',
+        op: 'in',
+        value: [5n],
+      });
+      expect(page.groups).to.have.length(1);
+      expect(page.entries).to.have.length(1);
+      expect([...page.names]).to.deep.equal([[2, 'Ben']]);
     });
 
-    it(`should start from the newest without a cursor ${TestTypes.EXTERNAL}`, async () => {
-      await dao.changes(4, null, 51);
-      expect(changes.q.where.called).to.equal(false);
+    it(`should read only newer groups after a cursor, and the groups that undid them ${TestTypes.EXTERNAL}`, async () => {
+      groups = collection({ all: [{ id: 5n, userId: null, undoneById: 8n }] });
+      build();
+      const page = await dao.groups(4, { before: null, after: 3n }, 51);
+      expect(asked(groups.q.where.firstCall.args[0])).to.deep.equal({
+        field: 'id',
+        op: 'gt',
+        value: 3n,
+      });
+      expect(asked(groups.where.secondCall.args[0])).to.deep.equal({
+        field: 'id',
+        op: 'in',
+        value: [8n],
+      });
+      expect(page.undoers).to.have.length(1);
+    });
+
+    it(`should read nothing more for an empty page ${TestTypes.EXTERNAL}`, async () => {
+      const page = await dao.groups(4, { before: null, after: null }, 51);
+      expect(groups.q.where.called).to.equal(false);
+      expect(changes.where.called).to.equal(false);
+      expect(page.groups).to.deep.equal([]);
     });
   });
 });
