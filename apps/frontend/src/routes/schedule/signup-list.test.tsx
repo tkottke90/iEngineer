@@ -1,0 +1,208 @@
+import '@tkottke90/theme-hexagon-tactical';
+import type { ScheduleDetail } from '@iracing-engineer/types';
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ScheduleSetup, type ScheduleSetupApi } from '@/models/schedule-setup.model';
+import { detail, member, MEMBER_CAN } from '@/testing/schedules';
+import { SignupList } from './signup-list';
+import { TeamPanels } from './team-panels';
+
+const settle = () =>
+  act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
+
+describe('SignupList', () => {
+  let host: HTMLDivElement;
+  let api: ScheduleSetupApi;
+  let setup: ScheduleSetup;
+
+  const mount = async (d: ScheduleDetail = detail()) => {
+    api.getSchedule = vi.fn().mockResolvedValue(d);
+    setup = new ScheduleSetup(4, api);
+    await setup.load();
+    await act(() =>
+      render(
+        <>
+          <SignupList setup={setup} d={setup.detail.value!} />
+          <TeamPanels setup={setup} d={setup.detail.value!} />
+        </>,
+        host,
+      ),
+    );
+  };
+  const rerender = () =>
+    act(() =>
+      render(
+        <>
+          <SignupList setup={setup} d={setup.detail.value!} />
+          <TeamPanels setup={setup} d={setup.detail.value!} />
+        </>,
+        host,
+      ),
+    );
+  const chip = (group: string, name: string) =>
+    [...host.querySelectorAll<HTMLButtonElement>(`[aria-label="${group}"] button`)].find(
+      (b) => b.textContent === name,
+    )!;
+  const slotNumbers = () =>
+    [...host.querySelectorAll('ol[aria-label="Slots"] > li')].map((li) =>
+      li.getAttribute('aria-label'),
+    );
+  const button = (text: string) =>
+    [...host.querySelectorAll('button')].find((b) => b.textContent === text)!;
+
+  beforeEach(() => {
+    host = document.createElement('div');
+    document.body.append(host);
+    api = {
+      getSchedule: vi.fn(),
+      updateSchedule: vi.fn(),
+      setScheduleStatus: vi.fn(),
+      removeScheduleMember: vi.fn(),
+      copySchedule: vi.fn(),
+      deleteSchedule: vi.fn(),
+      listScheduleChanges: vi.fn().mockResolvedValue({ groups: [], next: null }),
+      setSchedulePosition: vi.fn().mockResolvedValue({ positions: [], replaced: null }),
+      updateMyScheduleSettings: vi.fn(),
+      undoScheduleChange: vi.fn().mockResolvedValue(detail()),
+      restoreSchedulePositions: vi.fn().mockResolvedValue(detail()),
+    };
+  });
+
+  afterEach(() => {
+    render(null, host);
+    host.remove();
+  });
+
+  it('sets a name with one tap and shows it at once', async () => {
+    api.setSchedulePosition = vi.fn().mockReturnValue(new Promise(() => {}));
+    await mount();
+    await act(async () => chip('Driver, slot 2', 'Tom').click());
+    expect(api.setSchedulePosition).toHaveBeenCalledWith(4, 2, 'driver', 1);
+    expect(chip('Driver, slot 2', 'Tom').getAttribute('aria-pressed')).toBe('true');
+    expect(host.querySelector('[aria-label="Slot 2"]')?.className).toContain('bg-brand-500/15');
+  });
+
+  it('clears a position by tapping the name set on it', async () => {
+    await mount(detail({ positions: [{ slotNo: 1, role: 'spotter', userId: 2 }] }));
+    expect(chip('Spotter, slot 1', 'Ben').getAttribute('aria-pressed')).toBe('true');
+    await act(async () => chip('Spotter, slot 1', 'Ben').click());
+    expect(api.setSchedulePosition).toHaveBeenCalledWith(4, 1, 'spotter', null);
+  });
+
+  it('says who a tap replaced', async () => {
+    api.setSchedulePosition = vi.fn().mockResolvedValue({
+      positions: [{ slotNo: 1, role: 'driver', userId: 1 }],
+      replaced: 2,
+    });
+    await mount(detail({ positions: [{ slotNo: 1, role: 'driver', userId: 2 }] }));
+    await act(async () => chip('Driver, slot 1', 'Tom').click());
+    await settle();
+    expect(host.querySelector('[role="status"]')?.textContent).toContain(
+      'You replaced Ben as driver on slot 1.',
+    );
+    await act(async () => button('OK').click());
+    expect(host.querySelector('[role="status"]')).toBe(null);
+  });
+
+  it('filters to open slots and to the caller’s own', async () => {
+    await mount(
+      detail({
+        positions: [
+          { slotNo: 1, role: 'driver', userId: 1 },
+          { slotNo: 1, role: 'spotter', userId: 2 },
+          { slotNo: 2, role: 'spotter', userId: 1 },
+        ],
+      }),
+    );
+    expect(slotNumbers()).toEqual(['Slot 1', 'Slot 2', 'Slot 3']);
+    await act(async () => button('Open').click());
+    expect(slotNumbers()).toEqual(['Slot 2', 'Slot 3']);
+    await act(async () => button('Mine').click());
+    expect(slotNumbers()).toEqual(['Slot 1', 'Slot 2']);
+  });
+
+  it('marks where a turn starts', async () => {
+    await mount(
+      detail({
+        positions: [
+          { slotNo: 1, role: 'driver', userId: 1 },
+          { slotNo: 2, role: 'driver', userId: 1 },
+          { slotNo: 3, role: 'driver', userId: 2 },
+        ],
+      }),
+    );
+    const starts = [...host.querySelectorAll('li[data-turn-start]')].map((li) =>
+      li.getAttribute('aria-label'),
+    );
+    expect(starts).toEqual(['Slot 3']);
+  });
+
+  it('marks a hard conflict in red and a soft one in amber', async () => {
+    await mount(
+      detail({
+        startsAt: '2027-01-23T12:00:00Z',
+        members: [
+          member({ userId: 1, name: 'Tom', colour: '#60a5fa', owner: true }),
+          member({
+            userId: 2,
+            name: 'Ben',
+            colour: '#fb923c',
+            availability: {
+              '2027-01-23T12:00:00.000Z': 'hard',
+              '2027-01-23T14:00:00.000Z': 'soft',
+            },
+          }),
+        ],
+        positions: [
+          { slotNo: 1, role: 'driver', userId: 2 },
+          { slotNo: 2, role: 'spotter', userId: 2 },
+        ],
+      }),
+    );
+    const slot = (n: number) => host.querySelector(`[aria-label="Slot ${n}"]`)!;
+    expect(slot(1).querySelector('.text-danger-500')?.textContent).toBe(
+      'Ben can’t make this slot.',
+    );
+    expect(slot(2).querySelector('.text-warning-500')?.textContent).toBe(
+      'Ben would rather not spot this slot.',
+    );
+  });
+
+  it('shows names without chips to a member who cannot sign up', async () => {
+    await mount(
+      detail({
+        can: { ...MEMBER_CAN, setPosition: false },
+        positions: [{ slotNo: 1, role: 'driver', userId: 2 }],
+      }),
+    );
+    expect(host.querySelector('[aria-label="Driver, slot 1"]')).toBe(null);
+    expect(host.querySelector('[aria-label="Slot 1"]')?.textContent).toContain('Driver Ben');
+  });
+
+  it('updates the totals, warnings and progress as names go in', async () => {
+    api.setSchedulePosition = vi.fn().mockReturnValue(new Promise(() => {}));
+    await mount(detail({ maxStintsInRow: 1 }));
+    expect(host.textContent).toContain('The plan breaks no rule.');
+    await act(async () => chip('Driver, slot 1', 'Ben').click());
+    await act(async () => chip('Driver, slot 2', 'Ben').click());
+    await rerender();
+    const warning = host.querySelector('[aria-label="Warnings"] li')!;
+    expect(warning.querySelector('a')?.getAttribute('href')).toBe('#rule-maxStintsInRow');
+    expect(warning.textContent).toContain(
+      'Ben drives 2 stints in a row (slots 1–2); the limit is 1.',
+    );
+    const ben = [...host.querySelectorAll('[aria-label="Team totals"] tbody tr')][1];
+    expect([...ben.querySelectorAll('td')].slice(1).map((td) => td.textContent)).toEqual([
+      '2',
+      '0',
+      '136',
+      '—',
+    ]);
+    // 360 minutes at 105.3 s is 205.1 laps; 205.1 / 2 × 0.25 = 25.6, so 26.
+    expect(host.textContent).toContain('Fair share: 26 laps each.');
+    expect(host.querySelector('[aria-label="Progress"]')?.textContent).toContain('Partly');
+  });
+});

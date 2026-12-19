@@ -1,0 +1,287 @@
+/**
+ * Schedules against real PostgreSQL (Docs/Specs/schedule-core.md §1, §2, schedule-signup.md): what stubs cannot
+ * prove. Writes to one schedule happen one at a time under its row lock, a write commits with its log entries and
+ * clears or not at all, and deleting a schedule takes its members and log with it.
+ *
+ * It drops every contract table and Prisma's migration record before and after, so it needs a DISPOSABLE database:
+ * DATABASE_TEST_URL must name a database whose name ends in `_test`, and the test throws before connecting when it
+ * does not. It is skipped when DATABASE_TEST_URL is unset.
+ *
+ *   DATABASE_TEST_URL=postgresql://user:password@localhost:5432/iracing_engineer_test \
+ *     npx mocha test/integration/schedules.test.ts
+ */
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { expect } from 'chai';
+import pg from 'pg';
+import postgres from '@prisma/orm-postgres/runtime';
+import { contractFromJson } from '@prisma/orm-postgres/static';
+import contractJson from '../../src/prisma/contract.json' with { type: 'json' };
+import type { Contract } from '../../src/prisma/contract.js';
+import type { Db } from '../../src/prisma/db.js';
+import { SchedulesDao } from '../../src/dao/schedules.dao.js';
+import { ScheduleService } from '../../src/entities/schedules/schedule-service.js';
+import { TestTypes } from '../helpers/test-types.js';
+
+const DATABASE_URL = process.env.DATABASE_TEST_URL;
+const SERVER_ROOT = path.resolve(import.meta.dirname, '..', '..');
+const ALL_TABLES = Object.keys(contractJson.roots).join(', ');
+
+async function dropAll(pool: pg.Pool): Promise<void> {
+  await pool.query(`DROP TABLE IF EXISTS ${ALL_TABLES} CASCADE`);
+  await pool.query('DROP SCHEMA IF EXISTS prisma, prisma_contract CASCADE');
+}
+
+function migrate(url: string): void {
+  execFileSync('npx', ['prisma', 'db', 'migrate', '--db', url, '--no-advance-ref', '--yes'], {
+    cwd: SERVER_ROOT,
+    env: { ...process.env, DATABASE_URL: url },
+    stdio: 'inherit',
+  });
+}
+
+describe('Schedules (PostgreSQL)', function () {
+  this.timeout(60_000);
+  let pool: pg.Pool;
+  let db: Db;
+  let dao: SchedulesDao;
+  let service: ScheduleService;
+  let tom: number;
+  let ben: number;
+  let eric: number;
+
+  const addUser = async (sub: string, name: string): Promise<number> =>
+    (
+      await pool.query<{ id: number }>(
+        `INSERT INTO users (sub, "displayName", public_id) VALUES ($1, $2, $3) RETURNING id`,
+        [sub, name, sub.padEnd(16, '0')],
+      )
+    ).rows[0].id;
+
+  const count = async (table: string, scheduleId: number): Promise<number> =>
+    Number(
+      (await pool.query(`SELECT count(*) AS n FROM ${table} WHERE schedule_id = $1`, [scheduleId]))
+        .rows[0].n,
+    );
+
+  before(async function () {
+    if (!DATABASE_URL) return this.skip();
+    const name = decodeURIComponent(new URL(DATABASE_URL).pathname.slice(1));
+    if (!name.endsWith('_test')) {
+      throw new Error(
+        `DATABASE_TEST_URL must name a database ending in _test (got "${name}"): this test drops every table`,
+      );
+    }
+    pool = new pg.Pool({ connectionString: DATABASE_URL });
+    await dropAll(pool);
+    migrate(DATABASE_URL);
+    db = postgres({
+      contract: contractFromJson<Contract>(contractJson),
+      url: DATABASE_URL,
+    }) as unknown as Db;
+    dao = SchedulesDao.createInstance(db);
+    service = new ScheduleService(dao);
+  });
+
+  after(async () => {
+    await db?.runtime().close();
+    if (pool) await dropAll(pool);
+    await pool?.end();
+  });
+
+  beforeEach(async () => {
+    await pool.query('DELETE FROM schedules');
+    await pool.query('DELETE FROM users');
+    tom = await addUser('tom', 'Tom');
+    ben = await addUser('ben', 'Ben');
+    eric = await addUser('eric', 'Eric');
+  });
+
+  it(`should give two people joining at once different colours ${TestTypes.EXTERNAL}`, async () => {
+    const { id, invitePath } = await service.create(tom);
+    const token = invitePath.split('/').pop()!;
+
+    await Promise.all([service.join(token, ben), service.join(token, eric)]);
+
+    const { members } = await service.get(id, tom);
+    expect(members).to.have.length(3);
+    expect(new Set(members.map((m) => m.colour)).size).to.equal(3);
+    expect(await count('schedule_changes', id)).to.equal(3);
+  });
+
+  it(`should roll a change back when its log entry cannot be written ${TestTypes.EXTERNAL}`, async () => {
+    const { id } = await service.create(tom);
+
+    const failed = await dao
+      .write(id, async (w) => {
+        await w.update({ stintMin: 60 });
+        // The scope check refuses this entry, so the update must not land either.
+        await w.log([
+          {
+            userId: tom,
+            scope: 'nonsense' as 'setup',
+            kind: 'setting',
+            target: 'stintMin',
+            before: null,
+            after: 60,
+          },
+        ]);
+      })
+      .then(
+        () => null,
+        (err: unknown) => err,
+      );
+
+    expect(failed).to.be.instanceOf(Error);
+    expect((await service.get(id, tom)).stintMin).to.equal(null);
+  });
+
+  it(`should delete a schedule's members and log with it ${TestTypes.EXTERNAL}`, async () => {
+    const { id, invitePath } = await service.create(tom);
+    await service.join(invitePath.split('/').pop()!, ben);
+    await service.patch(id, tom, { stintMin: 55 });
+
+    await service.remove(id, tom);
+
+    expect(await count('schedule_members', id)).to.equal(0);
+    expect(await count('schedule_changes', id)).to.equal(0);
+  });
+
+  it(`should list by status, then the latest edit, with who made it ${TestTypes.EXTERNAL}`, async () => {
+    const older = await service.create(tom);
+    const newer = await service.create(tom);
+    const signup = await service.create(tom);
+    await service.setStatus(signup.id, tom, 'signup_open');
+    await service.patch(older.id, tom, { name: 'Spa 24' });
+
+    const list = await service.list(tom);
+
+    expect(list.map((s) => s.id)).to.deep.equal([signup.id, older.id, newer.id]);
+    expect(list[1].lastEdit.by).to.equal('Tom');
+    expect(await service.list(ben)).to.deep.equal([]);
+  });
+
+  it(`should page the change log by group, newest first ${TestTypes.EXTERNAL}`, async () => {
+    const { id } = await service.create(tom);
+    await service.patch(id, tom, { durationMin: 1440, stintMin: 55, lapTimeMs: 105_000 });
+    await service.patch(id, tom, { name: 'Spa 24' });
+
+    const first = await service.changes(id, tom, { before: null, after: null }, 2);
+    expect(first.groups.map((g) => g.entries.map((e) => e.target))).to.deep.equal([
+      ['name'],
+      ['durationMin', 'stintMin', 'lapTimeMs'],
+    ]);
+    expect(first.next).to.be.a('string');
+
+    const second = await service.changes(id, tom, { before: BigInt(first.next!), after: null }, 2);
+    expect(second.groups.map((g) => g.entries[0].kind)).to.deep.equal(['created']);
+    expect(second.next).to.equal(null);
+
+    const newer = await service.changes(
+      id,
+      tom,
+      { before: null, after: BigInt(second.groups[0].id) },
+      5,
+    );
+    expect(newer.groups).to.have.length(2);
+    expect((await service.get(id, tom)).lastGroupId).to.equal(first.groups[0].id);
+  });
+  it(`should land two members' writes to different positions at once ${TestTypes.EXTERNAL}`, async () => {
+    const { id, invitePath } = await service.create(tom);
+    await service.join(invitePath.split('/').pop()!, ben);
+    await service.patch(id, tom, { durationMin: 360, stintMin: 60 });
+
+    await Promise.all([
+      service.setPosition(id, tom, 1, 'driver', tom),
+      service.setPosition(id, ben, 2, 'driver', ben),
+      service.setPosition(id, ben, 1, 'spotter', ben),
+    ]);
+
+    const { positions } = await service.get(id, tom);
+    expect(positions).to.deep.equal([
+      { slotNo: 1, role: 'driver', userId: tom },
+      { slotNo: 1, role: 'spotter', userId: ben },
+      { slotNo: 2, role: 'driver', userId: ben },
+    ]);
+  });
+
+  it(`should clear the names on removed slots in the same write as the change ${TestTypes.EXTERNAL}`, async () => {
+    const { id } = await service.create(tom);
+    await service.patch(id, tom, { durationMin: 360, stintMin: 60 });
+    await service.setPosition(id, tom, 5, 'driver', tom);
+    await service.setPosition(id, tom, 6, 'spotter', tom);
+    await service.setPosition(id, tom, 2, 'driver', tom);
+
+    await service.patch(id, tom, { durationMin: 240 });
+
+    const { positions } = await service.get(id, tom);
+    expect(positions.map((p) => p.slotNo)).to.deep.equal([2]);
+    // The change and the names it cleared are one group, so one undo puts them all back.
+    const [shrink] = (await service.changes(id, tom, { before: null, after: null }, 1)).groups;
+    expect(shrink.scope).to.equal('setup');
+    expect(shrink.entries.map((e) => [e.kind, e.target, e.after])).to.deep.equal([
+      ['setting', 'durationMin', 240],
+      ['position', 'slot:5:driver', null],
+      ['position', 'slot:6:spotter', null],
+    ]);
+  });
+
+  it(`should copy the saved driving preferences when joining ${TestTypes.EXTERNAL}`, async () => {
+    await pool.query(`UPDATE users SET preferences = $1 WHERE id = $2`, [
+      { driving: { preferredHours: [9, 10], timeZone: 'Europe/London', targetStints: 3 } },
+      ben,
+    ]);
+    const { id, invitePath } = await service.create(tom);
+    await service.join(invitePath.split('/').pop()!, ben);
+
+    const member = (await service.get(id, ben)).members.find((m) => m.userId === ben)!;
+    expect(member).to.include({ timeZone: 'Europe/London', targetStints: 3, preferencesSet: true });
+    expect(member.preferredHours).to.deep.equal([9, 10]);
+  });
+  it(`should undo a change with its undo group and undone_by committed together ${TestTypes.EXTERNAL}`, async () => {
+    const { id } = await service.create(tom);
+    await service.patch(id, tom, { durationMin: 360, stintMin: 60 });
+    await service.setPosition(id, tom, 3, 'driver', tom);
+    await service.setPosition(id, tom, 6, 'driver', tom);
+    await service.patch(id, tom, { durationMin: 240 });
+    const [shrink] = (await service.changes(id, tom, { before: null, after: null }, 1)).groups;
+
+    await service.undo(id, tom, BigInt(shrink.id));
+
+    const detail = await service.get(id, tom);
+    expect(detail.durationMin).to.equal(360);
+    expect(detail.positions.map((p) => p.slotNo)).to.deep.equal([3, 6]);
+    const [undo, undone] = (await service.changes(id, tom, { before: null, after: null }, 2))
+      .groups;
+    expect(undo).to.include({ action: 'undo', reverts: shrink.id });
+    expect(undone.undoneBy?.groupId).to.equal(undo.id);
+  });
+
+  it(`should let one of an undo and an edit to the same position win, and refuse the other cleanly ${TestTypes.EXTERNAL}`, async () => {
+    const { id, invitePath } = await service.create(tom);
+    await service.join(invitePath.split('/').pop()!, ben);
+    await service.patch(id, tom, { durationMin: 360, stintMin: 60 });
+    await service.setPosition(id, tom, 1, 'driver', tom);
+    const [set] = (await service.changes(id, tom, { before: null, after: null }, 1)).groups;
+
+    const results = await Promise.allSettled([
+      service.undo(id, tom, BigInt(set.id)),
+      service.setPosition(id, ben, 1, 'driver', ben),
+    ]);
+
+    const [undo, edit] = results;
+    expect(edit.status).to.equal('fulfilled');
+    if (undo.status === 'rejected') {
+      // The edit committed first, so the undo was refused for it.
+      expect((undo.reason as { code?: string }).code).to.equal('conflict');
+      expect((await service.get(id, tom)).positions).to.deep.equal([
+        { slotNo: 1, role: 'driver', userId: ben },
+      ]);
+    } else {
+      // The undo committed first; the edit then set Ben on the empty position.
+      expect((await service.get(id, tom)).positions).to.deep.equal([
+        { slotNo: 1, role: 'driver', userId: ben },
+      ]);
+    }
+  });
+});

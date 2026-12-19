@@ -1,5 +1,6 @@
 import { isStreamUrl, MAX_STREAM_URL } from '@iracing-engineer/types';
 import { z } from 'zod';
+import { drivingFields } from './schedule-signup.utils.js';
 
 /**
  * A change to the user's preferences (Docs/Specs/preferences.md §1): any of the keys in
@@ -16,6 +17,15 @@ export const PreferencesPatchSchema = z
           .max(MAX_STREAM_URL)
           .refine(isStreamUrl, 'Must be an http or https URL')
           .nullable(),
+      })
+      .partial()
+      .strict(),
+    // The saved driving preferences (PF6), copied into each schedule on joining it.
+    driving: z
+      .object({
+        preferredHours: drivingFields.preferredHours.nullable(),
+        timeZone: drivingFields.timeZone,
+        targetStints: drivingFields.targetStints,
       })
       .partial()
       .strict(),

@@ -1,3 +1,4 @@
+import { DEFAULT_PREFERENCES } from '@iracing-engineer/types';
 import type { IncomingMessage } from 'node:http';
 import { expect } from 'chai';
 import type { Application, CookieOptions, NextFunction, Request, Response } from 'express';
@@ -1411,7 +1412,7 @@ describe('auth-strategies', () => {
         iracingId: null,
         iracingName: null,
         iracingPending: null,
-        preferences: { streaming: { enabled: true, url: null } },
+        preferences: DEFAULT_PREFERENCES,
         createdAt: USER_ROW.createdAt,
         updatedAt: USER_ROW.updatedAt,
       });

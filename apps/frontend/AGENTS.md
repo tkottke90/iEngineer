@@ -53,9 +53,29 @@ The hub has Preact 10 at the repo root. Signals hook Preact's internals, so they
   - Queries carry `relativeTo: scope.carIdx`, so the relative picks follow the car picker; a saved metric runs with `cars: ['player']`. The chart names `player` "Followed car" (`pickLabels`).
   - One drawer at a time with the Camera drawer, Spotter view only; both close on leaving it. `LivePill` is shared from `routes/data-explorer/live-pill.tsx`.
 
+## Schedules
+
+Endurance race schedules (`Docs/Specs/schedule-core.md`): `/schedule` (`routes/schedule/list-page.tsx`, `models/schedule-list.model.ts`), `/schedule/join/:token` (`join-page.tsx`), `/schedule/:id` (`setup-page.tsx`, `models/schedule-setup.model.ts`). The API is `services/schedules.service.ts`; pure helpers are in `routes/schedule/schedule.utils.ts`.
+
+- **Joining while signed out.** The join page saves the token in `sessionStorage` (`join-resume.ts`) before any API call, because a 401 sends the browser to sign in and sign-in returns to the app's root. `JoinResume` in `app.tsx` resumes it. The token is cleared on success or a real error, never on a 401.
+- **Setup fields save themselves**, each with its own PATCH. Text saves on change; stepper taps save 500 ms after the last one (`use-debounced-save.ts`, which flushes on unmount).
+- **Field keys.** Key each field on its saved value and its own failed-save count (`ScheduleSetup.failures`). A refused save resets only that field to the saved value, and another field's save never wipes a draft.
+- **Validation limits** come from `SCHEDULE_LIMITS` in `@iracing-engineer/types`, the same numbers the server validates against.
+- **Permissions.** What a viewer may do comes from the server's `can` flags. The page hides what will not work and never decides permission itself.
+- **Signup** (`Docs/Specs/schedule-signup.md`): `signup-list.tsx`, `team-panels.tsx`, `availability-grid.tsx`, `my-preferences.tsx`; the setup panels are in `setup-panels.tsx`, and `setup-page.tsx` is only the layout.
+  - **Positions are optimistic.** `ScheduleSetup.positions` is the server's last answer with the caller's unanswered taps laid over it. A refused tap falls back to the server's value; an answer older than one already taken supplies only its own position.
+  - **`checkPlan` runs in the browser** (`ScheduleSetup.check`) on every tap. Warnings, notes, totals, the fair share, unmet preferences and progress all come from it; never re-derive a rule on the page.
+  - **Availability saves the whole map**, 500 ms after the last tap, limited to the hours of the current race window (the server refuses the rest). Driving preferences save whole, with the browser's time zone.
+  - **A change that clears names asks first** (`ConfirmDialog`); Cancel calls `resetField` so the field returns to its saved value.
+- **Undo and live updates** (`Docs/Specs/schedule-undo-live.md`):
+  - **The page watches its schedule's room** (`ScheduleSetup.watch`, `services/schedule-live.service.ts`). A `schedule:changed` whose `lastGroupId` differs from the page's, or the tab shown again, runs `refresh`: the schedule, then only the history `after` the newest group. One refresh runs at a time and a signal mid-refresh queues exactly one more. Tests pass a stand-in for the signals; never let a page test open the real socket.
+  - **Socket channels can take params** (`socket.subscribe(channel, listener, onRefused, params)`): sent with the subscribe and every re-subscribe, and a push reaches only the listeners whose params its details match.
+  - **The history is by change group** (`history-panel.tsx`, `groupText`). Undo never asks first (an undo can itself be undone); it shows only on groups that can ever be undone, disabled with the server's `undo.reason` when not now. Restore to here asks first.
+  - **S5 notices** (`notices.tsx`) come only from a live refresh: a newly arrived group by someone else whose `overwrote` names one of the caller's groups. Changes before the page loaded show as "Overwritten by" tags instead.
+
 ## Preferences
 
-`/preferences` (`src/routes/preferences/`, `Docs/Specs/preferences.md`): General and Streaming tabs under `PreferencesLayout`, reached from the user menu only.
+`/preferences` (`src/routes/preferences/`, `Docs/Specs/preferences.md`): General, Streaming and Driving tabs under `PreferencesLayout`, reached from the user menu only. Driving holds the saved driving preferences that joining a schedule copies (`Docs/Specs/schedule-signup.md`).
 
 - **Account changes go through the shared user.** `accountActions.rename` and `.setPreferences` (`services/user.service.ts`) answer the updated user and replace the one `useCurrentUser()` gives, so the header, the menus and the drawer follow at once. `User.preferences` is always complete (`resolvePreferences`); `signInName` is the name behind a chosen one.
 - **Streaming off** (`preferences.streaming.enabled === false`) hides; it never blocks. The launcher, the header and the tab bar read `useVisibleSections()` / `useVisibleNavItems()` (`sections.ts`), and Race Control drops the Camera toggle and drawer. `/stream-control/*` still opens; `app.tsx` keeps the static `sections`.

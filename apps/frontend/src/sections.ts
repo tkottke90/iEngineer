@@ -41,7 +41,7 @@ export const sections: Section[] = [
     path: '/schedule',
     label: 'Schedule',
     shortLabel: 'Schedule',
-    description: 'Upcoming sessions and events.',
+    description: 'Plan who drives and spots in endurance races.',
     icon: CalendarDays,
   },
 ];

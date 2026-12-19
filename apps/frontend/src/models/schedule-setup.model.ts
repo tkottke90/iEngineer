@@ -1,0 +1,441 @@
+import {
+  checkPlan,
+  type HandSetStatus,
+  type MySchedulePatch,
+  type PlanCheck,
+  type PositionAnswer,
+  type PositionRole,
+  type ScheduleChangeGroup,
+  type ScheduleDetail,
+  type SchedulePosition,
+  type ScheduleSettingKey,
+  type ScheduleSettingsPatch,
+} from '@iracing-engineer/types';
+import { batch, computed, signal, type ReadonlySignal } from '@preact/signals';
+import {
+  copySchedule,
+  deleteSchedule,
+  getSchedule,
+  listScheduleChanges,
+  removeScheduleMember,
+  restoreSchedulePositions,
+  setSchedulePosition,
+  setScheduleStatus,
+  undoScheduleChange,
+  updateMyScheduleSettings,
+  updateSchedule,
+} from '@/services/schedules.service';
+import { scheduleSignals, type ScheduleSignals } from '@/services/schedule-live.service';
+import type { Outcome } from './overlay-list.model';
+import { attemptSchedule } from './schedule-list.model';
+
+export interface ScheduleSetupApi {
+  getSchedule: typeof getSchedule;
+  updateSchedule: typeof updateSchedule;
+  setScheduleStatus: typeof setScheduleStatus;
+  removeScheduleMember: typeof removeScheduleMember;
+  copySchedule: typeof copySchedule;
+  deleteSchedule: typeof deleteSchedule;
+  listScheduleChanges: typeof listScheduleChanges;
+  setSchedulePosition: typeof setSchedulePosition;
+  updateMyScheduleSettings: typeof updateMyScheduleSettings;
+  undoScheduleChange: typeof undoScheduleChange;
+  restoreSchedulePositions: typeof restoreSchedulePositions;
+}
+
+const SERVICE: ScheduleSetupApi = {
+  getSchedule,
+  updateSchedule,
+  setScheduleStatus,
+  removeScheduleMember,
+  copySchedule,
+  deleteSchedule,
+  listScheduleChanges,
+  setSchedulePosition,
+  updateMyScheduleSettings,
+  undoScheduleChange,
+  restoreSchedulePositions,
+};
+
+/**
+ * Someone else's change that replaced one of the caller's (S5, Docs/Specs/schedule-undo-live.md §3), with why an Undo
+ * from it was refused, if it was.
+ */
+export interface OverwriteNotice {
+  group: ScheduleChangeGroup;
+  error: string | null;
+}
+
+const MAX_NOTICES = 5;
+
+/** Who a position write took off a position, for the notice (SU2). */
+export interface Replacement {
+  slotNo: number;
+  role: PositionRole;
+  userId: number;
+}
+
+interface PendingWrite {
+  seq: number;
+  userId: number | null;
+}
+
+const positionKey = (slotNo: number, role: PositionRole) => `${slotNo}:${role}`;
+
+export type ScheduleSetupStatus = 'loading' | 'ready' | 'error';
+
+/**
+ * One schedule's page (Docs/Specs/schedule-core.md §3, schedule-signup.md §4): the schedule as last saved, its change
+ * log, signup and the owner's actions. A failed save keeps the saved schedule and puts the server's message on that
+ * field, and counts the failure in `failures`, so that field (and no other) drops the draft the server did not take.
+ *
+ * Positions show the server's last answer with the caller's unanswered taps laid over it, so a tap shows at once, a
+ * refused one falls back to the server's value, and a slow answer never undoes a newer tap.
+ */
+export class ScheduleSetup {
+  readonly #detail = signal<ScheduleDetail | null>(null);
+  readonly #status = signal<ScheduleSetupStatus>('loading');
+  readonly #error = signal<string | null>(null);
+  readonly #fieldErrors = signal<Partial<Record<ScheduleSettingKey, string>>>({});
+  readonly #failures = signal<Partial<Record<ScheduleSettingKey, number>>>({});
+  readonly #groups = signal<ScheduleChangeGroup[]>([]);
+  readonly #next = signal<string | null>(null);
+  readonly #editable = computed(() => this.#detail.value?.can.editSetup ?? false);
+  readonly #hasMore = computed(() => this.#next.value !== null);
+  readonly #pending = signal<ReadonlyMap<string, PendingWrite>>(new Map());
+  readonly #replaced = signal<Replacement | null>(null);
+  readonly #positionError = signal<string | null>(null);
+  #seq = 0;
+  #appliedSeq = 0;
+  readonly #positions = computed(() => {
+    const d = this.#detail.value;
+    if (!d) return [];
+    const byKey = new Map(d.positions.map((p) => [positionKey(p.slotNo, p.role), p]));
+    for (const [key, write] of this.#pending.value) {
+      const [slot, role] = key.split(':');
+      if (write.userId === null) byKey.delete(key);
+      else {
+        byKey.set(key, { slotNo: Number(slot), role: role as PositionRole, userId: write.userId });
+      }
+    }
+    return [...byKey.values()].sort((a, b) => a.slotNo - b.slotNo || a.role.localeCompare(b.role));
+  });
+  readonly #check = computed(() => {
+    const d = this.#detail.value;
+    return d
+      ? checkPlan({ settings: d, members: d.members, positions: this.#positions.value })
+      : null;
+  });
+
+  readonly #notices = signal<OverwriteNotice[]>([]);
+  #refreshing: Promise<void> | null = null;
+  #again = false;
+
+  constructor(
+    readonly id: number,
+    private readonly api: ScheduleSetupApi = SERVICE,
+    private readonly signals: ScheduleSignals = scheduleSignals,
+  ) {}
+
+  /**
+   * Follows the schedule's live room (Docs/Specs/schedule-undo-live.md §3): a change elsewhere, or a tab shown again,
+   * fetches the schedule and its newer history. Returns the stop.
+   */
+  watch(): () => void {
+    const stop = this.signals.subscribe(this.id, (lastGroupId) => {
+      if (lastGroupId !== this.#detail.peek()?.lastGroupId) void this.refresh();
+    });
+    const shown = () => {
+      if (document.visibilityState === 'visible') void this.refresh();
+    };
+    document.addEventListener('visibilitychange', shown);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', shown);
+    };
+  }
+
+  /**
+   * Fetches the schedule and the history newer than the newest group shown. One fetch runs at a time; asking during
+   * one queues exactly one more, so nothing that arrived meanwhile is missed. Unanswered position taps stay laid over
+   * the fetched positions.
+   */
+  refresh(): Promise<void> {
+    if (this.#refreshing) {
+      this.#again = true;
+      return this.#refreshing;
+    }
+    this.#refreshing = (async () => {
+      do {
+        this.#again = false;
+        await this.#fetchNewer();
+      } while (this.#again);
+    })().finally(() => {
+      this.#refreshing = null;
+    });
+    return this.#refreshing;
+  }
+
+  async #fetchNewer(): Promise<void> {
+    const detail = await attemptSchedule(() => this.api.getSchedule(this.id));
+    if (!detail.ok) {
+      batch(() => {
+        this.#status.value = 'error';
+        this.#error.value = detail.message;
+      });
+      return;
+    }
+    this.#detail.value = detail.value;
+    const newest = this.#groups.peek()[0]?.id;
+    const page = await attemptSchedule(() =>
+      this.api.listScheduleChanges(this.id, newest === undefined ? {} : { after: newest }),
+    );
+    if (!page.ok) return;
+    this.#notice(page.value.groups, detail.value.you);
+    batch(() => {
+      // More newer groups than one page: start the history again from the newest page, as on a first load.
+      if (newest === undefined || page.value.next !== null) {
+        this.#groups.value = page.value.groups;
+        this.#next.value = page.value.next;
+      } else {
+        this.#groups.value = [...page.value.groups, ...this.#groups.peek()];
+      }
+    });
+  }
+
+  get detail(): ReadonlySignal<ScheduleDetail | null> {
+    return this.#detail;
+  }
+  get status(): ReadonlySignal<ScheduleSetupStatus> {
+    return this.#status;
+  }
+  get error(): ReadonlySignal<string | null> {
+    return this.#error;
+  }
+  get fieldErrors(): ReadonlySignal<Partial<Record<ScheduleSettingKey, string>>> {
+    return this.#fieldErrors;
+  }
+  /** Failed saves per field, for a field to reset to the saved value (its key). */
+  get failures(): ReadonlySignal<Partial<Record<ScheduleSettingKey, number>>> {
+    return this.#failures;
+  }
+  /** The history by change group, newest first. */
+  get groups(): ReadonlySignal<ScheduleChangeGroup[]> {
+    return this.#groups;
+  }
+  get hasMoreChanges(): ReadonlySignal<boolean> {
+    return this.#hasMore;
+  }
+  /** The positions as the caller sees them: the server's, with their own unanswered taps applied. */
+  get positions(): ReadonlySignal<SchedulePosition[]> {
+    return this.#positions;
+  }
+  /** What the plan breaks and misses, its totals and progress (`checkPlan`), updated on every tap. */
+  get check(): ReadonlySignal<PlanCheck | null> {
+    return this.#check;
+  }
+  /** The member the caller's last position write replaced, until dismissed. */
+  get replaced(): ReadonlySignal<Replacement | null> {
+    return this.#replaced;
+  }
+  /** Why the last position write was refused. */
+  get positionError(): ReadonlySignal<string | null> {
+    return this.#positionError;
+  }
+  /** Changes by others that replaced the caller's since the page opened, newest first (S5). */
+  get notices(): ReadonlySignal<OverwriteNotice[]> {
+    return this.#notices;
+  }
+  /** Whether the caller may change the setup: the owner, while the schedule is not completed. */
+  get editable(): ReadonlySignal<boolean> {
+    return this.#editable;
+  }
+
+  async load(): Promise<void> {
+    const outcome = await attemptSchedule(() => this.api.getSchedule(this.id));
+    batch(() => {
+      if (outcome.ok) {
+        this.#detail.value = outcome.value;
+        this.#status.value = 'ready';
+        this.#error.value = null;
+      } else {
+        this.#status.value = 'error';
+        this.#error.value = outcome.message;
+      }
+    });
+    if (outcome.ok) await this.#loadChanges();
+  }
+
+  /** Saves settings. On failure the saved values stay and each field in the patch shows why. */
+  async save(patch: ScheduleSettingsPatch): Promise<Outcome<ScheduleDetail>> {
+    const keys = Object.keys(patch) as ScheduleSettingKey[];
+    const outcome = await attemptSchedule(() => this.api.updateSchedule(this.id, patch));
+    batch(() => {
+      const errors = { ...this.#fieldErrors.peek() };
+      for (const key of keys) {
+        if (outcome.ok) delete errors[key];
+        else errors[key] = outcome.message;
+      }
+      this.#fieldErrors.value = errors;
+      if (outcome.ok) {
+        this.#detail.value = outcome.value;
+      } else {
+        const failures = { ...this.#failures.peek() };
+        for (const key of keys) failures[key] = (failures[key] ?? 0) + 1;
+        this.#failures.value = failures;
+      }
+    });
+    if (outcome.ok) await this.#loadChanges();
+    return outcome;
+  }
+
+  /** Puts a field back to its saved value without saving, as a refused save would (a cancelled confirmation). */
+  resetField(key: ScheduleSettingKey): void {
+    const failures = { ...this.#failures.peek() };
+    failures[key] = (failures[key] ?? 0) + 1;
+    this.#failures.value = failures;
+  }
+
+  async setStatus(status: HandSetStatus): Promise<Outcome<ScheduleDetail>> {
+    return this.#apply(() => this.api.setScheduleStatus(this.id, status));
+  }
+
+  async removeMember(userId: number): Promise<Outcome<ScheduleDetail>> {
+    return this.#apply(() => this.api.removeScheduleMember(this.id, userId));
+  }
+
+  /** Sets (or, with null, clears) one position, showing it at once. A refusal puts the position back. */
+  async setPosition(
+    slotNo: number,
+    role: PositionRole,
+    userId: number | null,
+  ): Promise<Outcome<PositionAnswer>> {
+    const key = positionKey(slotNo, role);
+    const seq = ++this.#seq;
+    this.#pending.value = new Map(this.#pending.peek()).set(key, { seq, userId });
+    const outcome = await attemptSchedule(() =>
+      this.api.setSchedulePosition(this.id, slotNo, role, userId),
+    );
+    batch(() => {
+      const pending = new Map(this.#pending.peek());
+      if (pending.get(key)?.seq === seq) pending.delete(key);
+      this.#pending.value = pending;
+      if (!outcome.ok) {
+        this.#positionError.value = outcome.message;
+        return;
+      }
+      this.#positionError.value = null;
+      this.#takePositions(key, seq, outcome.value.positions);
+      const { replaced } = outcome.value;
+      this.#replaced.value = replaced === null ? null : { slotNo, role, userId: replaced };
+    });
+    if (outcome.ok) await this.#loadChanges();
+    return outcome;
+  }
+
+  dismissReplaced(): void {
+    this.#replaced.value = null;
+  }
+
+  /** Saves the caller's own availability, preferences or alert lead time. */
+  saveMine(patch: MySchedulePatch): Promise<Outcome<ScheduleDetail>> {
+    return this.#apply(() => this.api.updateMyScheduleSettings(this.id, patch));
+  }
+
+  /** Reverts one change group; the schedule and history come back as they are afterwards. */
+  undo(groupId: string): Promise<Outcome<ScheduleDetail>> {
+    return this.#apply(() => this.api.undoScheduleChange(this.id, groupId));
+  }
+
+  /** Puts every position back to how it was right after group `to`. */
+  restore(to: string): Promise<Outcome<ScheduleDetail>> {
+    return this.#apply(() => this.api.restoreSchedulePositions(this.id, to));
+  }
+
+  /** Undoes the change a notice is about; a refusal stays on the notice, a success removes it. */
+  async undoFromNotice(groupId: string): Promise<void> {
+    const outcome = await this.undo(groupId);
+    this.#notices.value = outcome.ok
+      ? this.#notices.peek().filter((n) => n.group.id !== groupId)
+      : this.#notices
+          .peek()
+          .map((n) => (n.group.id === groupId ? { ...n, error: outcome.message } : n));
+  }
+
+  dismissNotice(groupId: string): void {
+    this.#notices.value = this.#notices.peek().filter((n) => n.group.id !== groupId);
+  }
+
+  /** Raises a notice for each newly arrived group by someone else that replaced one of the caller's. */
+  #notice(arrived: readonly ScheduleChangeGroup[], you: number): void {
+    const shown = this.#notices.peek();
+    const fresh = arrived.filter(
+      (g) =>
+        g.byUserId !== you &&
+        g.overwrote.some((o) => o.userId === you) &&
+        !shown.some((n) => n.group.id === g.id),
+    );
+    if (fresh.length === 0) return;
+    this.#notices.value = [...fresh.map((group) => ({ group, error: null })), ...shown].slice(
+      0,
+      MAX_NOTICES,
+    );
+  }
+
+  /** A copy of this schedule, owned by the caller (P11); the page opens it. */
+  copy(): Promise<Outcome<ScheduleDetail>> {
+    return attemptSchedule(() => this.api.copySchedule(this.id));
+  }
+
+  remove(): Promise<Outcome<void>> {
+    return attemptSchedule(() => this.api.deleteSchedule(this.id));
+  }
+
+  /** The next, older page of the change log. */
+  async loadMoreChanges(): Promise<void> {
+    const before = this.#next.peek();
+    if (before === null) return;
+    const outcome = await attemptSchedule(() => this.api.listScheduleChanges(this.id, { before }));
+    if (!outcome.ok) return;
+    batch(() => {
+      this.#groups.value = [...this.#groups.peek(), ...outcome.value.groups];
+      this.#next.value = outcome.value.next;
+    });
+  }
+
+  /**
+   * Takes the positions a write answered with. An answer older than one already taken is out of date for every
+   * position but its own, so only that one is taken from it.
+   */
+  #takePositions(key: string, seq: number, answered: SchedulePosition[]): void {
+    const d = this.#detail.peek();
+    if (!d) return;
+    let positions = answered;
+    if (seq < this.#appliedSeq) {
+      const own = answered.filter((p) => positionKey(p.slotNo, p.role) === key);
+      positions = [...d.positions.filter((p) => positionKey(p.slotNo, p.role) !== key), ...own];
+    } else {
+      this.#appliedSeq = seq;
+    }
+    this.#detail.value = { ...d, positions };
+  }
+
+  async #apply(run: () => Promise<ScheduleDetail>): Promise<Outcome<ScheduleDetail>> {
+    const outcome = await attemptSchedule(run);
+    if (outcome.ok) {
+      this.#detail.value = outcome.value;
+      await this.#loadChanges();
+    }
+    return outcome;
+  }
+
+  // The newest page; a failure keeps the history shown, which is only a record.
+  async #loadChanges(): Promise<void> {
+    const outcome = await attemptSchedule(() => this.api.listScheduleChanges(this.id));
+    if (!outcome.ok) return;
+    batch(() => {
+      this.#groups.value = outcome.value.groups;
+      this.#next.value = outcome.value.next;
+    });
+  }
+}

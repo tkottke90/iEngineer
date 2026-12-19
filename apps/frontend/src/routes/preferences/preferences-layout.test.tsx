@@ -28,7 +28,7 @@ describe('PreferencesLayout', () => {
   const host = document.createElement('div');
   afterEach(() => act(() => render(null, host)));
 
-  it('links General and Streaming, marking the current one', () => {
+  it('links each tab, marking the current one', () => {
     act(() => render(<PreferencesLayout page="streaming">body</PreferencesLayout>, host));
     const links = [...host.querySelectorAll('nav[aria-label="Preferences"] a')];
 
@@ -37,6 +37,7 @@ describe('PreferencesLayout', () => {
     ).toEqual([
       ['General', '/preferences/general', null],
       ['Streaming', '/preferences/streaming', 'page'],
+      ['Driving', '/preferences/driving', null],
     ]);
     expect(host.querySelector('h1')?.textContent).toBe('Preferences · Streaming');
   });

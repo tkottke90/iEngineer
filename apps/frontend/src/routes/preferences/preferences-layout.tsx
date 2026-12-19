@@ -3,11 +3,12 @@ import { useEffect } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { AppLayout } from '@/components/layout/app-layout';
 
-export type PreferencesPage = 'general' | 'streaming';
+export type PreferencesPage = 'general' | 'streaming' | 'driving';
 
 const PAGES: { page: PreferencesPage; label: string; path: string }[] = [
   { page: 'general', label: 'General', path: '/preferences/general' },
   { page: 'streaming', label: 'Streaming', path: '/preferences/streaming' },
+  { page: 'driving', label: 'Driving', path: '/preferences/driving' },
 ];
 
 /** The user's preferences (Docs/Specs/preferences.md §2), one section per tab. Reached from the user menu only. */

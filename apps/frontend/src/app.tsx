@@ -3,12 +3,17 @@ import { DataExplorer } from '@/routes/data-explorer/data-explorer';
 import { MetricFieldPage } from '@/routes/data-explorer/metric-field-page';
 import { MetricsPage } from '@/routes/data-explorer/metrics-page';
 import { ReferencePage } from '@/routes/data-explorer/reference-page';
+import { DrivingPage } from '@/routes/preferences/driving-page';
 import { GeneralPage } from '@/routes/preferences/general-page';
 import { PreferencesRedirect } from '@/routes/preferences/preferences-layout';
 import { StreamingPage } from '@/routes/preferences/streaming-page';
 import { Home } from '@/routes/home/home';
 import { NotFound } from '@/routes/not-found';
 import { RaceControl } from '@/routes/race-control/race-control';
+import { JoinPage } from '@/routes/schedule/join-page';
+import { JoinResume } from '@/routes/schedule/join-resume';
+import { ScheduleListPage } from '@/routes/schedule/list-page';
+import { SetupPage } from '@/routes/schedule/setup-page';
 import { StreamOverview } from '@/routes/stream-control/overview';
 import { OverlayEditorPage } from '@/routes/stream-control/overlay-editor/overlay-editor';
 import { StreamOverlays } from '@/routes/stream-control/overlays';
@@ -21,11 +26,12 @@ import { sections } from '@/sections';
 export const CLIENT_ROUTES = /^\/(?!api(\/|$))/;
 
 /** Sections with pages of their own; the others render NotFound inside the shell. */
-const BUILT = ['/race-control', '/stream-control', '/data-explorer'];
+const BUILT = ['/race-control', '/stream-control', '/data-explorer', '/schedule'];
 
 export function App() {
   return (
     <LocationProvider scope={CLIENT_ROUTES}>
+      <JoinResume />
       <Router>
         <Route path="/" component={Home} />
         <Route path="/race-control" component={RaceControl} />
@@ -39,6 +45,10 @@ export function App() {
         <Route path="/stream-control/overlays/:owner/:slug" component={OverlayEditorPage} />
         <Route path="/stream-control/styles" component={StreamStyles} />
         <Route path="/stream-control/styles/:owner/:slug" component={StyleEditorPage} />
+        <Route path="/schedule" component={ScheduleListPage} />
+        {/* Before /schedule/:id, which would take "join" as an id. */}
+        <Route path="/schedule/join/:token" component={JoinPage} />
+        <Route path="/schedule/:id" component={SetupPage} />
         {sections
           .filter((section) => !BUILT.includes(section.path))
           .map((section) => (
@@ -47,6 +57,7 @@ export function App() {
         <Route path="/preferences" component={PreferencesRedirect} />
         <Route path="/preferences/general" component={GeneralPage} />
         <Route path="/preferences/streaming" component={StreamingPage} />
+        <Route path="/preferences/driving" component={DrivingPage} />
         <Route default component={NotFound} />
       </Router>
     </LocationProvider>

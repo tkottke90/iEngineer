@@ -1,0 +1,285 @@
+import type { PlanWarning } from '@iracing-engineer/types';
+import { describe, expect, it } from 'vitest';
+import {
+  canEverUndo,
+  changeText,
+  overwriteText,
+  groupText,
+  targetText,
+  clearsText,
+  hourLabel,
+  unmetText,
+  lapsText,
+  PROGRESS_LABELS,
+  progressState,
+  slotRangeText,
+  warningText,
+  countText,
+  fromLocalInput,
+  lapTimeText,
+  parseLapTime,
+  slotTimeText,
+  thresholdPercent,
+  toLocalInput,
+  durationText,
+  filterCounts,
+  filtered,
+  initials,
+  mainAction,
+  parseStatusFilter,
+  standingText,
+  startText,
+  subtitle,
+} from './schedule.utils';
+
+describe('schedule utils', () => {
+  it('reads the status filter from the URL, anything unknown as all', () => {
+    expect(parseStatusFilter('signup_open')).toBe('signup_open');
+    expect(parseStatusFilter('nonsense')).toBe('all');
+    expect(parseStatusFilter(undefined)).toBe('all');
+  });
+
+  it('counts and filters by status', () => {
+    const items = [{ status: 'draft' }, { status: 'draft' }, { status: 'completed' }] as const;
+    expect(filterCounts(items)).toEqual({
+      all: 3,
+      live: 0,
+      signup_open: 0,
+      final: 0,
+      draft: 2,
+      completed: 1,
+    });
+    expect(filtered(items, 'completed')).toEqual([{ status: 'completed' }]);
+    expect(filtered(items, 'all')).toHaveLength(3);
+    expect(countText(items)).toBe('2 in use or planned · 1 completed');
+  });
+
+  it('says what a schedule still needs, else its open positions', () => {
+    expect(
+      standingText({ missing: ['stintMin', 'lapTimeMs'], openPositions: 0, slotCount: 0 }),
+    ).toBe('Stint length not set');
+    expect(standingText({ missing: [], openPositions: 52, slotCount: 26 })).toBe(
+      '52 of 52 positions open',
+    );
+  });
+
+  it('writes durations in hours and minutes', () => {
+    expect(durationText(1440)).toBe('24 h');
+    expect(durationText(390)).toBe('6 h 30 min');
+    expect(durationText(45)).toBe('45 min');
+    expect(durationText(null)).toBe('—');
+  });
+
+  it('describes the event and the stints', () => {
+    expect(subtitle({ event: 'Daytona road course', slotCount: 27, stintMin: 55 })).toBe(
+      'Daytona road course · 27 stints of 55 min',
+    );
+    expect(subtitle({ event: null, slotCount: 0, stintMin: null })).toBe(
+      'No event chosen · stint length not set',
+    );
+  });
+
+  it("shows the start in the viewer's time zone", () => {
+    expect(startText('2027-01-23T19:00:00Z', 'America/Chicago')).toBe('Sat, 23 Jan 2027, 13:00');
+    expect(startText(null)).toBe('Not set');
+  });
+
+  it('makes chip initials and picks the main action', () => {
+    expect(initials('ben')).toBe('BE');
+    expect(initials('  ')).toBe('?');
+    expect(mainAction('live')).toBe('Open live');
+    expect(mainAction('completed')).toBe('View');
+    expect(mainAction('final')).toBe('Manage');
+  });
+
+  it('writes and reads lap times as m:ss.s', () => {
+    expect(lapTimeText(105_300)).toBe('1:45.3');
+    expect(lapTimeText(65_000)).toBe('1:05.0');
+    expect(lapTimeText(null)).toBe('');
+    expect(parseLapTime('1:45.3')).toBe(105_300);
+    expect(parseLapTime('105.3')).toBe(105_300);
+    expect(parseLapTime(' 1:45 ')).toBe(105_000);
+    expect(parseLapTime('')).toBe(null);
+    expect(parseLapTime('1:75')).toBe(undefined);
+    expect(parseLapTime('fast')).toBe(undefined);
+  });
+
+  it('gives the off-plan threshold as a share of the stint', () => {
+    expect(thresholdPercent(10, 55)).toBe(18);
+    expect(thresholdPercent(10, null)).toBe(null);
+  });
+
+  it('turns a start between UTC and the local datetime field', () => {
+    const local = toLocalInput('2027-01-23T19:00:00.000Z');
+    expect(local).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+    expect(fromLocalInput(local)).toBe('2027-01-23T19:00:00.000Z');
+    expect(toLocalInput(null)).toBe('');
+    expect(fromLocalInput('')).toBe(null);
+  });
+
+  it('labels slot times by the clock, else by the race clock', () => {
+    expect(slotTimeText('2027-01-23T19:00:00Z', 55, 'America/Chicago')).toBe('Sat 13:55');
+    expect(slotTimeText(null, 55)).toBe('+0:55');
+    expect(slotTimeText(null, 1430)).toBe('+23:50');
+  });
+
+  it('describes each kind of change for the history', () => {
+    expect(changeText({ kind: 'created', target: null, after: null })).toBe('created the schedule');
+    expect(changeText({ kind: 'status', target: null, after: 'signup_open' })).toBe(
+      'set the status to Signup open',
+    );
+    expect(changeText({ kind: 'setting', target: 'stintMin', after: 55 })).toBe(
+      'set the stint length to 55 min',
+    );
+    expect(changeText({ kind: 'setting', target: 'lapTimeMs', after: 105_300 })).toBe(
+      'set the planned lap time to 1:45.3',
+    );
+    expect(changeText({ kind: 'setting', target: 'repairThresholdS', after: 180 })).toBe(
+      'set the repair threshold to 3 min',
+    );
+    expect(changeText({ kind: 'setting', target: 'event', after: null })).toBe('cleared the event');
+    expect(changeText({ kind: 'setting', target: 'repairAlerts', after: false })).toBe(
+      'set repair alerts to off',
+    );
+    expect(changeText({ kind: 'member_joined', target: 'user:2', after: null })).toBe('joined');
+    expect(changeText({ kind: 'position', target: 'slot:7:driver', after: 2 })).toBe(
+      'set the driver on slot 7',
+    );
+    expect(changeText({ kind: 'position', target: 'slot:7:spotter', after: null })).toBe(
+      'cleared the spotter on slot 7',
+    );
+    expect(changeText({ kind: 'availability', target: 'user:2', after: {} })).toBe(
+      'changed their availability',
+    );
+    expect(changeText({ kind: 'alert_lead', target: 'user:2', after: 15 })).toBe(
+      'set their alert lead time to 15 min',
+    );
+  });
+});
+
+describe('signup text', () => {
+  it('names slots, joining runs', () => {
+    expect(slotRangeText([7])).toBe('slot 7');
+    expect(slotRangeText([27, 25, 26])).toBe('slots 25–27');
+    expect(slotRangeText([3, 5, 9, 10])).toBe('slots 3, 5 and 9–10');
+    expect(slotRangeText([])).toBe('no slots');
+  });
+
+  it('writes each warning as a sentence with its limit', () => {
+    const rules = { maxStintsInRow: 2, minRestMin: 90, minStints: 1 };
+    const text = (rule: PlanWarning['rule'], slots: number[]) =>
+      warningText({ rule, userId: 2, slots }, 'Ben', rules);
+    expect(text('availability', [3, 4])).toBe(
+      'Ben is on slots 3–4 but marked those hours as can’t.',
+    );
+    expect(text('spotterIsDriver', [5])).toBe('Ben drives and spots slot 5.');
+    expect(text('maxStintsInRow', [1, 2, 3])).toBe(
+      'Ben drives 3 stints in a row (slots 1–3); the limit is 2.',
+    );
+    expect(text('minRest', [6])).toBe('Ben rests less than 1 h 30 min before slot 6.');
+    expect(text('minStints', [])).toBe('Ben drives fewer than 1 stint.');
+  });
+
+  it('labels progress and laps', () => {
+    expect(PROGRESS_LABELS.not_started).toBe('Not started');
+    expect(progressState('done')).toBe('on');
+    expect(lapsText(36.9)).toBe('36');
+    expect(lapsText(null)).toBe('—');
+  });
+});
+
+describe('member settings text', () => {
+  it('says what the plan misses of a member’s preferences', () => {
+    expect(unmetText(undefined)).toEqual([]);
+    expect(
+      unmetText({ userId: 1, target: { driving: 1, target: 3 }, outsideHours: [12, 13] }),
+    ).toEqual([
+      'You drive 1 stint; your target is 3.',
+      'Slots 12–13 are outside your preferred hours.',
+    ]);
+    expect(unmetText({ userId: 1, target: null, outsideHours: [4] })).toEqual([
+      'Slot 4 is outside your preferred hours.',
+    ]);
+  });
+
+  it('counts the names a change clears', () => {
+    expect(clearsText([{ slotNo: 25 }, { slotNo: 26 }, { slotNo: 26 }])).toBe(
+      'This clears 3 names on slots 25–26.',
+    );
+    expect(clearsText([{ slotNo: 3 }])).toBe('This clears 1 name on slot 3.');
+  });
+
+  it('labels an availability hour in a time zone', () => {
+    expect(hourLabel('2027-01-23T19:00:00.000Z', 'America/Chicago')).toBe('Sat 13:00');
+  });
+});
+
+describe('change group text', () => {
+  const position = (slot: number, after: number | null) => ({
+    scope: 'plan' as const,
+    kind: 'position' as const,
+    target: `slot:${slot}:driver`,
+    before: 2,
+    after,
+  });
+  const duration = {
+    scope: 'setup' as const,
+    kind: 'setting' as const,
+    target: 'durationMin',
+    before: 360,
+    after: 240,
+  };
+  const edit = { action: 'edit' as const, restoreTo: null };
+
+  it('names what an entry changed', () => {
+    expect(targetText(position(7, 1))).toBe("slot 7's driver");
+    expect(targetText(duration)).toBe('the duration');
+    expect(targetText({ kind: 'alert_lead', target: 'user:2' })).toBe('their alert lead time');
+  });
+
+  it('describes an edit, with the names a shrink cleared or the entries beyond the first', () => {
+    expect(groupText({ ...edit, entries: [position(7, 1)] })).toBe('set the driver on slot 7');
+    expect(groupText({ ...edit, entries: [duration, position(5, null), position(6, null)] })).toBe(
+      'set the duration to 4 h, clearing 2 names',
+    );
+    expect(groupText({ ...edit, entries: [position(1, 1), position(2, 1)] })).toBe(
+      'set the driver on slot 1 and 1 more',
+    );
+  });
+
+  it('describes an undo and a restore', () => {
+    expect(groupText({ action: 'undo', restoreTo: null, entries: [position(7, 2)] })).toBe(
+      "undid a change to slot 7's driver",
+    );
+    const restore = { action: 'restore' as const, restoreTo: '12', entries: [position(1, 1)] };
+    expect(groupText(restore, (id) => (id === '12' ? '14:02' : undefined))).toBe(
+      'put the signup back to 14:02 (1 position)',
+    );
+    expect(groupText(restore)).toBe('put the signup back to an earlier point (1 position)');
+  });
+});
+
+describe('undo text', () => {
+  const entry = (kind: 'position' | 'member_joined') => ({
+    scope: 'plan' as const,
+    kind,
+    target: kind === 'position' ? 'slot:7:driver' : 'user:2',
+    before: null,
+    after: 2,
+  });
+
+  it('offers Undo only on groups that can ever be undone', () => {
+    expect(canEverUndo({ entries: [entry('position')] })).toBe(true);
+    expect(canEverUndo({ entries: [entry('member_joined')] })).toBe(false);
+    expect(canEverUndo({ entries: [] })).toBe(false);
+  });
+
+  it('says whose change replaced yours', () => {
+    expect(overwriteText({ by: 'Ben', entries: [entry('position')] })).toBe(
+      "Ben replaced your change: slot 7's driver",
+    );
+    expect(overwriteText({ by: null, entries: [entry('position'), entry('position')] })).toBe(
+      "Someone replaced your change: slot 7's driver and 1 more",
+    );
+  });
+});

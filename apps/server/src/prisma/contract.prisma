@@ -474,9 +474,137 @@ model Users {
   clients             Clients[]
   userSessions        UserSessions[]
   metrics             Metrics[]
+  schedules           Schedules[]
+  scheduleMembers     ScheduleMembers[]
+  scheduleChanges     ScheduleChanges[]
+  schedulePositions   SchedulePositions[]
+  scheduleChangeGroups ScheduleChangeGroups[]
 
   createdAt   DateTime(precision: 6) @default(now()) @map("created_at")
   updatedAt   DateTime(precision: 6) @default(now()) @map("updated_at") @onUpdate(now())
 
   @@map("users")
+}
+
+// An endurance race schedule (Docs/Specs/schedule-core.md §1). Rules are null when off (their default value).
+model Schedules {
+  id               Int                    @id(map: "schedules_pkey") @default(autoincrement())
+  ownerId          Int                    @map("owner_id")
+  name             String                 @default("Untitled schedule")
+  event            String?
+  status           String                 @default("draft")
+  startsAt         DateTime(precision: 6)? @map("starts_at")
+  durationMin      Int?                   @map("duration_min")
+  stintMin         Int?                   @map("stint_min")
+  lapTimeMs        Int?                   @map("lap_time_ms")
+  maxStintsInRow   Int?                   @map("max_stints_in_row")
+  minRestMin       Int?                   @map("min_rest_min")
+  minStints        Int?                   @map("min_stints")
+  offPlanMin       Int                    @default(10) @map("off_plan_min")
+  repairThresholdS Int                    @default(180) @map("repair_threshold_s")
+  repairAlerts     Boolean                @default(true) @map("repair_alerts")
+  inviteToken      String                 @unique(map: "schedules_invite_token_key") @map("invite_token")
+  createdAt        DateTime(precision: 6) @default(now()) @map("created_at")
+  updatedAt        DateTime(precision: 6) @default(now()) @map("updated_at")
+  owner            Users                  @relation(fields: [ownerId], references: [id], onDelete: Cascade, map: "schedules_owner_id_fkey")
+  members          ScheduleMembers[]
+  changes          ScheduleChanges[]
+  positions        SchedulePositions[]
+  changeGroups     ScheduleChangeGroups[]
+
+  @@check(expression: sql`(status = ANY (ARRAY['draft'::text, 'signup_open'::text, 'final'::text, 'live'::text, 'completed'::text]))`, map: "schedules_status_check")
+  @@map("schedules")
+}
+
+// A schedule's roster. The owner has a row too; the role is not stored (owner = schedules.owner_id).
+model ScheduleMembers {
+  scheduleId Int                    @map("schedule_id")
+  userId     Int                    @map("user_id")
+  colour     String
+  joinedAt   DateTime(precision: 6) @default(now()) @map("joined_at")
+  // The member's own settings for this schedule (Docs/Specs/schedule-signup.md §1). Availability maps a UTC hour
+  // (ISO string) to soft or hard; a missing hour is open. Preferred hours are local hours in time_zone.
+  availability      Json(storage: jsonb)    @default(json`{}`)
+  availabilitySetAt DateTime(precision: 6)? @map("availability_set_at")
+  preferredHours    Int(storage: int2)[]    @default([]) @map("preferred_hours")
+  timeZone          String?                 @map("time_zone")
+  targetStints      Int?                    @map("target_stints")
+  preferencesSetAt  DateTime(precision: 6)? @map("preferences_set_at")
+  alertLeadMin      Int                     @default(10) @map("alert_lead_min")
+  schedule   Schedules              @relation(fields: [scheduleId], references: [id], onDelete: Cascade, map: "schedule_members_schedule_id_fkey", index: "schedule_members_pkey")
+  user       Users                  @relation(fields: [userId], references: [id], onDelete: Cascade, map: "schedule_members_user_id_fkey", index: "schedule_members_user_id_idx")
+
+  @@id([scheduleId, userId], map: "schedule_members_pkey")
+  @@index([userId], map: "schedule_members_user_id_idx")
+  @@map("schedule_members")
+}
+
+// The change log: one entry per changed target, with the value it replaced, in the group of the write that made it
+// (S1, S3).
+model ScheduleChanges {
+  id         BigInt                 @id(map: "schedule_changes_pkey") @default(autoincrement())
+  scheduleId Int                    @map("schedule_id")
+  // Null once the account is deleted: the log outlives it.
+  userId     Int?                   @map("user_id")
+  at         DateTime(precision: 6) @default(now())
+  scope      String
+  kind       String
+  target     String?
+  before     Json(storage: jsonb)?
+  after      Json(storage: jsonb)?
+  // The write it was part of (Docs/Specs/schedule-undo-live.md §1).
+  groupId    BigInt                 @map("group_id")
+  group      ScheduleChangeGroups   @relation(fields: [groupId], references: [id], onDelete: Cascade, map: "schedule_changes_group_id_fkey", index: "schedule_changes_group_id_idx")
+  schedule   Schedules              @relation(fields: [scheduleId], references: [id], onDelete: Cascade, map: "schedule_changes_schedule_id_fkey", index: "schedule_changes_schedule_id_idx")
+  user       Users?                 @relation(fields: [userId], references: [id], onDelete: SetNull, map: "schedule_changes_user_id_fkey")
+
+  @@index([scheduleId, id], map: "schedule_changes_schedule_id_idx")
+  @@index([groupId], map: "schedule_changes_group_id_idx")
+  @@check(expression: sql`(scope = ANY (ARRAY['setup'::text, 'plan'::text, 'member'::text]))`, map: "schedule_changes_scope_check")
+  @@map("schedule_changes")
+}
+
+// One name on one position of a slot (Docs/Specs/schedule-signup.md §1). An empty position has no row.
+model SchedulePositions {
+  scheduleId Int                    @map("schedule_id")
+  slotNo     Int                    @map("slot_no")
+  role       String
+  userId     Int                    @map("user_id")
+  updatedAt  DateTime(precision: 6) @default(now()) @map("updated_at")
+  schedule   Schedules              @relation(fields: [scheduleId], references: [id], onDelete: Cascade, map: "schedule_positions_schedule_id_fkey", index: "schedule_positions_pkey")
+  user       Users                  @relation(fields: [userId], references: [id], onDelete: Cascade, map: "schedule_positions_user_id_fkey", index: "schedule_positions_user_id_idx")
+
+  @@id([scheduleId, slotNo, role], map: "schedule_positions_pkey")
+  @@index([userId], map: "schedule_positions_user_id_idx")
+  @@check(expression: sql`(role = ANY (ARRAY['driver'::text, 'spotter'::text]))`, map: "schedule_positions_role_check")
+  @@map("schedule_positions")
+}
+
+// One write to a schedule and the change log entries it made (Docs/Specs/schedule-undo-live.md §1): the unit of undo.
+model ScheduleChangeGroups {
+  id         BigInt                 @id(map: "schedule_change_groups_pkey") @default(autoincrement())
+  scheduleId Int                    @map("schedule_id")
+  // Null once the account is deleted: the log outlives it.
+  userId     Int?                   @map("user_id")
+  at         DateTime(precision: 6) @default(now())
+  // The widest scope of its entries, which decides who may undo it.
+  scope      String
+  action     String                 @default("edit")
+  revertsId  BigInt?                @map("reverts")
+  restoreToId BigInt?               @map("restore_to")
+  undoneById BigInt?                @map("undone_by")
+  schedule   Schedules              @relation(fields: [scheduleId], references: [id], onDelete: Cascade, map: "schedule_change_groups_schedule_id_fkey", index: "schedule_change_groups_schedule_id_idx")
+  user       Users?                 @relation(fields: [userId], references: [id], onDelete: SetNull, map: "schedule_change_groups_user_id_fkey")
+  reverts    ScheduleChangeGroups?  @relation("ScheduleChangeGroupReverts", fields: [revertsId], references: [id], onDelete: SetNull, map: "schedule_change_groups_reverts_fkey")
+  revertedIn ScheduleChangeGroups[] @relation("ScheduleChangeGroupReverts")
+  restoreTo  ScheduleChangeGroups?  @relation("ScheduleChangeGroupRestore", fields: [restoreToId], references: [id], onDelete: SetNull, map: "schedule_change_groups_restore_to_fkey")
+  restoredIn ScheduleChangeGroups[] @relation("ScheduleChangeGroupRestore")
+  undoneBy   ScheduleChangeGroups?  @relation("ScheduleChangeGroupUndone", fields: [undoneById], references: [id], onDelete: SetNull, map: "schedule_change_groups_undone_by_fkey")
+  undid      ScheduleChangeGroups[] @relation("ScheduleChangeGroupUndone")
+  entries    ScheduleChanges[]
+
+  @@index([scheduleId, id], map: "schedule_change_groups_schedule_id_idx")
+  @@check(expression: sql`(scope = ANY (ARRAY['setup'::text, 'plan'::text, 'member'::text]))`, map: "schedule_change_groups_scope_check")
+  @@check(expression: sql`(action = ANY (ARRAY['edit'::text, 'undo'::text, 'restore'::text]))`, map: "schedule_change_groups_action_check")
+  @@map("schedule_change_groups")
 }
