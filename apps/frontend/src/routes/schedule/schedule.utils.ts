@@ -260,5 +260,17 @@ export function changeText(change: Pick<ScheduleChange, 'kind' | 'target' | 'aft
       if (key === 'startsAt') return `set the start to ${startText(change.after as string)}`;
       return `set ${name} to ${settingValueText(key, change.after)}`;
     }
+    case 'position': {
+      const [, slot, role] = (change.target ?? '').split(':');
+      return change.after === null
+        ? `cleared the ${role} on slot ${slot}`
+        : `set the ${role} on slot ${slot}`;
+    }
+    case 'availability':
+      return 'changed their availability';
+    case 'preferences':
+      return 'changed their preferences';
+    case 'alert_lead':
+      return `set their alert lead time to ${durationText(change.after as number)}`;
   }
 }

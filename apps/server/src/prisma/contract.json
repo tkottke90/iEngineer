@@ -88,6 +88,10 @@
       "model": "ScheduleMembers",
       "namespace": "public"
     },
+    "schedule_positions": {
+      "model": "SchedulePositions",
+      "namespace": "public"
+    },
     "schedules": {
       "model": "Schedules",
       "namespace": "public"
@@ -2500,6 +2504,30 @@
           },
           "ScheduleMembers": {
             "fields": {
+              "alertLeadMin": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "availability": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/jsonb@1",
+                  "kind": "scalar"
+                }
+              },
+              "availabilitySetAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
               "colour": {
                 "nullable": false,
                 "type": {
@@ -2517,10 +2545,44 @@
                   }
                 }
               },
+              "preferencesSetAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "preferredHours": {
+                "many": {
+                  "elementNullable": false
+                },
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int2@1",
+                  "kind": "scalar"
+                }
+              },
               "scheduleId": {
                 "nullable": false,
                 "type": {
                   "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "targetStints": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "timeZone": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
               },
@@ -2568,14 +2630,35 @@
             },
             "storage": {
               "fields": {
+                "alertLeadMin": {
+                  "column": "alert_lead_min"
+                },
+                "availability": {
+                  "column": "availability"
+                },
+                "availabilitySetAt": {
+                  "column": "availability_set_at"
+                },
                 "colour": {
                   "column": "colour"
                 },
                 "joinedAt": {
                   "column": "joined_at"
                 },
+                "preferencesSetAt": {
+                  "column": "preferences_set_at"
+                },
+                "preferredHours": {
+                  "column": "preferred_hours"
+                },
                 "scheduleId": {
                   "column": "schedule_id"
+                },
+                "targetStints": {
+                  "column": "target_stints"
+                },
+                "timeZone": {
+                  "column": "time_zone"
                 },
                 "userId": {
                   "column": "user_id"
@@ -2583,6 +2666,103 @@
               },
               "namespaceId": "public",
               "table": "schedule_members"
+            }
+          },
+          "SchedulePositions": {
+            "fields": {
+              "role": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "scheduleId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "slotNo": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "updatedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "schedule": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "scheduleId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Schedules",
+                  "namespace": "public"
+                }
+              },
+              "user": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Users",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "role": {
+                  "column": "role"
+                },
+                "scheduleId": {
+                  "column": "schedule_id"
+                },
+                "slotNo": {
+                  "column": "slot_no"
+                },
+                "updatedAt": {
+                  "column": "updated_at"
+                },
+                "userId": {
+                  "column": "user_id"
+                }
+              },
+              "namespaceId": "public",
+              "table": "schedule_positions"
             }
           },
           "Schedules": {
@@ -2767,6 +2947,21 @@
                 },
                 "to": {
                   "model": "Users",
+                  "namespace": "public"
+                }
+              },
+              "positions": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "scheduleId"
+                  ]
+                },
+                "to": {
+                  "model": "SchedulePositions",
                   "namespace": "public"
                 }
               }
@@ -3894,6 +4089,21 @@
                 },
                 "to": {
                   "model": "ScheduleMembers",
+                  "namespace": "public"
+                }
+              },
+              "schedulePositions": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
+                },
+                "to": {
+                  "model": "SchedulePositions",
                   "namespace": "public"
                 }
               },
@@ -5803,7 +6013,7 @@
             "schedule_changes": {
               "checks": [
                 {
-                  "expression": "(scope = ANY (ARRAY['setup'::text, 'plan'::text]))",
+                  "expression": "(scope = ANY (ARRAY['setup'::text, 'plan'::text, 'member'::text]))",
                   "name": "schedule_changes_scope_check"
                 }
               ],
@@ -5970,7 +6180,40 @@
               "uniques": []
             },
             "schedule_members": {
+              "checks": [
+                {
+                  "expression": "array_position(\"preferred_hours\", NULL) IS NULL",
+                  "name": "schedule_members_preferred_hours_elem_not_null_8a8a45fb",
+                  "prefix": "schedule_members_preferred_hours_elem_not_null"
+                }
+              ],
               "columns": {
+                "alert_lead_min": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "kind": "literal",
+                    "value": 10
+                  },
+                  "nullable": false
+                },
+                "availability": {
+                  "codecId": "pg/jsonb@1",
+                  "dataType": "pg/jsonb",
+                  "default": {
+                    "kind": "literal",
+                    "value": {}
+                  },
+                  "nullable": false
+                },
+                "availability_set_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
                 "colour": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -5988,10 +6231,40 @@
                     "precision": 6
                   }
                 },
+                "preferences_set_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "preferred_hours": {
+                  "codecId": "pg/int2@1",
+                  "dataType": "pg/int2",
+                  "default": {
+                    "kind": "literal",
+                    "value": []
+                  },
+                  "many": {
+                    "elementNullable": false
+                  },
+                  "nullable": false
+                },
                 "schedule_id": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
                   "nullable": false
+                },
+                "target_stints": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
+                "time_zone": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
                 },
                 "user_id": {
                   "codecId": "pg/int4@1",
@@ -6058,6 +6331,110 @@
                   "user_id"
                 ],
                 "name": "schedule_members_pkey"
+              },
+              "uniques": []
+            },
+            "schedule_positions": {
+              "checks": [
+                {
+                  "expression": "(role = ANY (ARRAY['driver'::text, 'spotter'::text]))",
+                  "name": "schedule_positions_role_check"
+                }
+              ],
+              "columns": {
+                "role": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "schedule_id": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "slot_no": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "updated_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "user_id": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "primaryKey": true
+                  },
+                  "name": "schedule_positions_schedule_id_fkey",
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "schedule_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "schedule_positions"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "schedules"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "schedule_positions_user_id_idx"
+                  },
+                  "name": "schedule_positions_user_id_fkey",
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "user_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "schedule_positions"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "users"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "user_id"
+                  ],
+                  "name": "schedule_positions_user_id_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "schedule_id",
+                  "slot_no",
+                  "role"
+                ],
+                "name": "schedule_positions_pkey"
               },
               "uniques": []
             },
@@ -6932,7 +7309,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "14e47a2fa6a683aa12074437288e16cc0c83aa83851fa43b5348b38d06838017"
+    "storageHash": "bb6bdb6a6a53ec85edebde3102221499d469781b5028f28c62ce0015e7b0f352"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

@@ -129,5 +129,17 @@ describe('schedule utils', () => {
       'set repair alerts to off',
     );
     expect(changeText({ kind: 'member_joined', target: 'user:2', after: null })).toBe('joined');
+    expect(changeText({ kind: 'position', target: 'slot:7:driver', after: 2 })).toBe(
+      'set the driver on slot 7',
+    );
+    expect(changeText({ kind: 'position', target: 'slot:7:spotter', after: null })).toBe(
+      'cleared the spotter on slot 7',
+    );
+    expect(changeText({ kind: 'availability', target: 'user:2', after: {} })).toBe(
+      'changed their availability',
+    );
+    expect(changeText({ kind: 'alert_lead', target: 'user:2', after: 15 })).toBe(
+      'set their alert lead time to 15 min',
+    );
   });
 });

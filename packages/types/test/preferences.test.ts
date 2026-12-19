@@ -1,5 +1,14 @@
 import { expect } from 'chai';
-import { DEFAULT_PREFERENCES, isStreamUrl, resolvePreferences } from '../src/preferences.js';
+import {
+  cleanHours,
+  DEFAULT_PREFERENCES,
+  isDefaultDriving,
+  isStreamUrl,
+  isTimeZone,
+  resolvePreferences,
+} from '../src/preferences.js';
+
+const NO_DRIVING = DEFAULT_PREFERENCES.driving;
 
 describe('resolvePreferences', () => {
   it('gives the defaults for nothing stored', () => {
@@ -13,12 +22,14 @@ describe('resolvePreferences', () => {
       resolvePreferences({ streaming: { enabled: false, url: 'https://s.lan/live.m3u8' } }),
     ).to.deep.equal({
       streaming: { enabled: false, url: 'https://s.lan/live.m3u8' },
+      driving: NO_DRIVING,
     });
   });
 
   it('fills a key the user left alone', () => {
     expect(resolvePreferences({ streaming: { enabled: false } })).to.deep.equal({
       streaming: { enabled: false, url: null },
+      driving: NO_DRIVING,
     });
   });
 
@@ -33,6 +44,45 @@ describe('resolvePreferences', () => {
       resolvePreferences({ streaming: { enabled: 'no', url: 'javascript:alert(1)' } }),
     ).to.deep.equal(DEFAULT_PREFERENCES);
     expect(resolvePreferences({ streaming: [] })).to.deep.equal(DEFAULT_PREFERENCES);
+  });
+
+  it('keeps saved driving preferences, cleaning the hours', () => {
+    const { driving } = resolvePreferences({
+      driving: { preferredHours: [20, 7, 7, 8], timeZone: 'Europe/London', targetStints: 4 },
+    });
+    expect(driving).to.deep.equal({
+      preferredHours: [7, 8, 20],
+      timeZone: 'Europe/London',
+      targetStints: 4,
+    });
+  });
+
+  it('gives each invalid driving key its default', () => {
+    const { driving } = resolvePreferences({
+      driving: { preferredHours: [24, -1, 1.5, 'x', 6], timeZone: 'Mars/Base', targetStints: 51 },
+    });
+    expect(driving).to.deep.equal({ preferredHours: [6], timeZone: null, targetStints: null });
+    expect(resolvePreferences({ driving: { preferredHours: 'all' } }).driving).to.deep.equal(
+      NO_DRIVING,
+    );
+  });
+});
+
+describe('driving preference helpers', () => {
+  it('knows IANA zones', () => {
+    expect(isTimeZone('America/New_York')).to.equal(true);
+    expect(isTimeZone('UTC')).to.equal(true);
+    expect(isTimeZone('Mars/Base')).to.equal(false);
+    expect(isTimeZone('')).to.equal(false);
+  });
+
+  it('cleans hours to whole, unique, sorted values in 0–23', () => {
+    expect(cleanHours([23, 0, 23, 12, 24, 3.5])).to.deep.equal([0, 12, 23]);
+  });
+
+  it('tells the default set apart', () => {
+    expect(isDefaultDriving(NO_DRIVING)).to.equal(true);
+    expect(isDefaultDriving({ ...NO_DRIVING, targetStints: 3 })).to.equal(false);
   });
 });
 
