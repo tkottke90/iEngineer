@@ -142,6 +142,8 @@ export interface ScheduleListItem {
   slotCount: number;
   /** Driver and spotter positions with no name set. */
   openPositions: number;
+  /** How many warnings `checkPlan` finds (P14). */
+  warnings: number;
   missing: RequiredSetting[];
   roster: ScheduleMember[];
   owner: { userId: number; name: string };
@@ -156,12 +158,17 @@ export interface ScheduleCan {
   removeMember: boolean;
   copy: boolean;
   delete: boolean;
+  setPosition: boolean;
+  editOwn: boolean;
 }
 
 export interface ScheduleDetail extends ScheduleSettings {
   id: number;
   status: ScheduleStatus;
-  members: ScheduleMember[];
+  /** The caller's user id: the member whose own settings this page edits (SU11). */
+  you: number;
+  members: ScheduleDetailMember[];
+  positions: SchedulePosition[];
   /** The join link's path, e.g. `/schedule/join/<token>`. */
   invitePath: string;
   can: ScheduleCan;

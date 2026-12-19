@@ -1,13 +1,22 @@
 import { randomBytes } from 'node:crypto';
 import {
+  slotsOf,
   type HandSetStatus,
+  type MySchedulePatch,
+  type PositionAnswer,
+  type PositionRole,
   type ScheduleChangePage,
   type ScheduleDetail,
   type ScheduleListItem,
   type ScheduleSettingsPatch,
 } from '@iracing-engineer/types';
 import type { NewScheduleChange, SchedulesDao, ScheduleWriter } from '../../dao/schedules.dao.js';
-import { toScheduleChange, toScheduleDetail, toScheduleListItem } from '../../dto/schedules.dto.js';
+import {
+  positionsOf,
+  toScheduleChange,
+  toScheduleDetail,
+  toScheduleListItem,
+} from '../../dto/schedules.dto.js';
 import { ScheduleError, toScheduleError } from '../../errors/schedule-error.js';
 import { actorOf, check, type ScheduleAction } from '../../utils/schedule-access.utils.js';
 import { pickColour } from '../../utils/schedule-colours.utils.js';
@@ -18,6 +27,13 @@ import {
   orderSchedules,
   settingsOf,
 } from '../../utils/schedule-settings.utils.js';
+import {
+  checkAvailability,
+  clearedEntries,
+  memberChanges,
+  positionTarget,
+  savedDrivingOf,
+} from '../../utils/schedule-signup.utils.js';
 
 export const newInviteToken = (): string => randomBytes(16).toString('base64url');
 
@@ -68,13 +84,77 @@ export class ScheduleService {
     return this.#run(() => this.#detail(id, userId));
   }
 
-  /** Changes the settings, logging one entry per changed field so each can be undone alone. */
+  /**
+   * Changes the settings, logging one entry per changed field so each can be undone alone. A change that leaves fewer
+   * slots clears the names on the slots it removes, in the same write, each clear logged.
+   */
   patch(id: number, userId: number, patch: ScheduleSettingsPatch): Promise<ScheduleDetail> {
     return this.#write(id, userId, 'editSetup', async (w) => {
-      const { changed, changes } = diffSettings(settingsOf(w.row), patch);
+      const before = settingsOf(w.row);
+      const { changed, changes } = diffSettings(before, patch);
       if (changes.length === 0) return;
       await w.update(fieldsOf(changed));
-      await w.log(changes.map((c) => setup(userId, { kind: 'setting', ...c })));
+      const slotCount = slotsOf({ ...before, ...changed }).length;
+      const lost = positionsOf(w.positions).filter((p) => p.slotNo > slotCount);
+      if (lost.length > 0) await w.clearPositions({ afterSlot: slotCount });
+      await w.log([
+        ...changes.map((c) => setup(userId, { kind: 'setting', ...c })),
+        ...clearedEntries(lost, userId),
+      ]);
+    });
+  }
+
+  /**
+   * Sets, replaces or clears one position (SU1–SU3). Any member may set any position, for anyone on the roster. The
+   * answer carries every position, so the caller also sees what others changed, and who was replaced (SU2).
+   */
+  setPosition(
+    id: number,
+    userId: number,
+    slotNo: number,
+    role: PositionRole,
+    target: number | null,
+  ): Promise<PositionAnswer> {
+    return this.#run(() =>
+      this.dao.write(id, async (w) => {
+        this.#check(w.row, w.members, userId, 'setPosition');
+        if (slotNo > slotsOf(w.row).length) {
+          throw new ScheduleError('invalid', `Slot ${slotNo} is not in this plan`);
+        }
+        if (target !== null && !w.members.some((m) => m.userId === target)) {
+          throw new ScheduleError('invalid', 'That driver is not on this schedule');
+        }
+        const before =
+          w.positions.find((p) => p.slotNo === slotNo && p.role === role)?.userId ?? null;
+        if (before === target) return { positions: positionsOf(w.positions), replaced: null };
+        await w.setPosition(slotNo, role, target);
+        await w.log([
+          {
+            userId,
+            scope: 'plan',
+            kind: 'position',
+            target: positionTarget(slotNo, role),
+            before,
+            after: target,
+          },
+        ]);
+        return {
+          positions: positionsOf(await w.currentPositions()),
+          replaced: before !== null && target !== null ? before : null,
+        };
+      }),
+    );
+  }
+
+  /** Changes the caller's own availability, preferences or alert lead time for this schedule (R3, R5, PF1). */
+  updateMine(id: number, userId: number, patch: MySchedulePatch): Promise<ScheduleDetail> {
+    return this.#write(id, userId, 'editOwn', async (w) => {
+      if (patch.availability) checkAvailability(w.row, patch.availability);
+      const member = w.members.find((m) => m.userId === userId)!;
+      const { fields, changes } = memberChanges(member, patch, new Date());
+      if (Object.keys(fields).length === 0) return;
+      await w.updateMember(userId, fields);
+      await w.log(changes);
     });
   }
 
@@ -89,7 +169,10 @@ export class ScheduleService {
     });
   }
 
-  /** Removes a driver (SU16). The owner cannot be removed; they can rejoin with the link. */
+  /**
+   * Removes a driver (SU16), clearing their positions. Their availability and preferences go with their member row.
+   * The owner cannot be removed; a removed driver can rejoin with the link.
+   */
   removeMember(id: number, userId: number, memberId: number): Promise<ScheduleDetail> {
     return this.#write(id, userId, 'removeMember', async (w) => {
       if (memberId === w.row.ownerId) {
@@ -97,8 +180,11 @@ export class ScheduleService {
       }
       const member = w.members.find((m) => m.userId === memberId);
       if (!member) throw new ScheduleError('not_found', 'That driver is not on this schedule');
+      const held = positionsOf(w.positions).filter((p) => p.userId === memberId);
+      if (held.length > 0) await w.clearPositions({ userId: memberId });
       await w.removeMember(memberId);
       await w.log([
+        ...clearedEntries(held, userId),
         setup(userId, {
           kind: 'member_removed',
           target: `user:${memberId}`,
@@ -163,8 +249,8 @@ export class ScheduleService {
   }
 
   /**
-   * Joins the user to the schedule the token opens (SU13), resolving to its id. A member opening it again just gets
-   * the id. A Completed schedule takes nobody new (P17).
+   * Joins the user to the schedule the token opens (SU13), resolving to its id, with their saved driving preferences.
+   * A member opening it again just gets the id. A Completed schedule takes nobody new (P17).
    */
   join(token: string, userId: number): Promise<{ id: number }> {
     return this.#run(() =>
@@ -172,7 +258,13 @@ export class ScheduleService {
         this.#check(w.row, w.members, userId, 'join');
         if (!w.members.some((m) => m.userId === userId)) {
           const colour = pickColour(w.members.map((m) => m.colour));
-          await w.addMember(userId, colour);
+          // The saved driving preferences are copied once; later edits on either side stay apart (PF7).
+          const saved = savedDrivingOf(await w.savedPreferences(userId));
+          await w.addMember(
+            userId,
+            colour,
+            saved ? { ...saved, preferencesSetAt: new Date() } : undefined,
+          );
           await w.log([
             setup(userId, {
               kind: 'member_joined',
