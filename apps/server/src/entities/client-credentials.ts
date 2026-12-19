@@ -74,7 +74,7 @@ export interface ClientCredentialsDeps {
 export class ClientCredentials {
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private stopped = false;
-  private versionChecked = false;
+  private versionCheck: Promise<void> | undefined;
   private readonly onReady = () => void this.rebuild().catch(() => undefined);
 
   constructor(private readonly deps: ClientCredentialsDeps) {}
@@ -117,9 +117,19 @@ export class ClientCredentials {
    * recorded and nothing else happens. The new version is recorded only after the hashes are cleared, so a failure
    * here runs the check again on the next attempt.
    */
-  private async checkVersion(): Promise<void> {
+  private checkVersion(): Promise<void> {
+    // `start` and the first `ready` both rebuild at once; they share one check. A failure is not kept, so the next
+    // attempt checks again.
+    this.versionCheck ??= this.runVersionCheck().catch((error: unknown) => {
+      this.versionCheck = undefined;
+      throw error;
+    });
+    return this.versionCheck;
+  }
+
+  private async runVersionCheck(): Promise<void> {
     const version = this.deps.version;
-    if (!version || this.versionChecked) return;
+    if (!version) return;
     const stored = (await this.deps.redis.call('GET', version.key)) as string | null;
     if (stored !== null && stored !== version.current) {
       const cleared = await version.clearHashes();
@@ -130,7 +140,6 @@ export class ClientCredentials {
       });
     }
     if (stored !== version.current) await this.deps.redis.call('SET', version.key, version.current);
-    this.versionChecked = true;
   }
 
   /** Restores every registered client's user from its hash, then deletes `client-*` users with no registration. */

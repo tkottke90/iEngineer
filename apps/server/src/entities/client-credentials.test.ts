@@ -211,6 +211,12 @@ describe('ClientCredentials', () => {
       assert.calledWith(call, 'SET', 'hub:server-version', '2.0.0');
     });
 
+    it(`should check once when two rebuilds start together ${TestTypes.ORCHESTRATION}`, async () => {
+      call.withArgs('GET', 'hub:server-version').resolves('1.4.2');
+      await Promise.all([credentials.rebuild(), credentials.rebuild()]);
+      assert.calledOnce(clearHashes);
+    });
+
     it(`should check only once, not on every reconnect ${TestTypes.ORCHESTRATION}`, async () => {
       await credentials.rebuild();
       await credentials.rebuild();

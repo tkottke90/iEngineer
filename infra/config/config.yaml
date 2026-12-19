@@ -1,0 +1,62 @@
+# iEngineer server configuration. The container reads this file and never changes it (it is mounted read-only), so
+# edit it here and restart the server: docker compose restart server. A value it cannot accept stops the server with
+# a message in `docker compose logs server`. Anything left out takes the server's default.
+#
+# Passwords and tokens are not written here: ${NAME} is replaced from the container's environment (compose sets
+# DATABASE_USERNAME and DATABASE_PASSWORD from .env), and REDIS_URL from .env overrides redis.url.
+
+api:
+  port: 3000
+  # Listen on every interface inside the container; the compose file decides what is published.
+  host: 0.0.0.0
+  # Where people reach the app, used for overlay URLs, e.g. https://iengineer.example.com. Leave it out to use the
+  # address in the browser.
+  # publicUrl: https://iengineer.example.com
+
+auth:
+  # Sign-in is OpenID Connect (Docs/Engineering/authentik-desktop-provider.md). Without open_id_config the server
+  # starts with no sign-in, which is for trying it out only.
+  # open_id_config: https://auth.example.com/application/o/iengineer/.well-known/openid-configuration
+  client: ''
+  secret: ''
+  # Must be an address your browser reaches; add it to the provider's allowed redirect URIs.
+  callbackUrl: http://localhost:3000/api/v1/auth/code
+  # redirectUrl: https://iengineer.example.com
+  # The group whose members see every session and car.
+  # adminGroup: iengineer-admins
+  # The public provider the Windows app signs in with.
+  # desktop:
+  #   issuer: https://auth.example.com/application/o/iengineer-desktop/
+  #   clientId: iengineer-desktop
+
+database:
+  # The compose file's service name. The database is created by the compose file; the server creates its tables.
+  url: postgres://postgres:5432
+  name: iracing_engineer
+  username: ${DATABASE_USERNAME}
+  password: ${DATABASE_PASSWORD}
+
+redis:
+  # Overridden by REDIS_URL, which the compose file sets for the server's own Redis user.
+  url: redis://redis:6379
+  maxRetryDelayMs: 15000
+  consumerName: hub-server-1
+  keyPrefix: hub
+  # Where racing PCs reach Redis, e.g. redis://192.168.1.20:6379. Without it the server issues no Redis credentials and
+  # signed-in apps publish nothing (Docs/Specs/client-redis-credentials.md).
+  # clientUrl: redis://192.168.1.20:6379
+
+pipeline:
+  safetyMarginLaps: 0.5
+  carSampleIntervalS: 5
+  persistence:
+    retentionDays: 30
+    sampleHz: 1
+    queueMax: 10000
+    flushMs: 1000
+
+logging:
+  level: info
+  console:
+    enabled: true
+    level: info
