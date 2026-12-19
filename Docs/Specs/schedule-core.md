@@ -335,3 +335,4 @@ Four PRs, stacked onto `feat/endurance-schedule`, each passing the gates:
 - **Units.** Duration, rest, and the repair threshold are shown in hours or minutes and stored in minutes or seconds.
 - **Join errors** that are not `not_found` show the server's message. A 401 keeps the token for the resume after sign-in.
 - **The pages' header moved to the sub-header** (`Docs/Specs/schedule-sub-header.md`). The setup page's "← Schedules", name, status tag and status buttons, and the owner's Copy and Delete panel, are now in `ScheduleLayout`'s sub-header, with the name edited in the Setup panel. The list's title, count, filters and "+ New schedule" moved there too.
+- **Share sits under Setup.** The Share panel is in the left column between Setup and Roster, rather than after Roster (§3, Setup), so the join link comes right after the setup and, on a phone, before the signup list.

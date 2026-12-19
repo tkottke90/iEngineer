@@ -119,6 +119,17 @@ describe('SetupPage', () => {
     });
   });
 
+  it('puts the join link between Setup and the roster', async () => {
+    await mount();
+    const [left, , right] = [...host.querySelectorAll('main .grid > *')];
+    const titles = (column: Element) =>
+      [...column.querySelectorAll(':scope > section[aria-label]')].map((s) =>
+        s.getAttribute('aria-label'),
+      );
+    expect(titles(left)).toEqual(['Setup', 'Share with the team', 'Roster']);
+    expect(titles(right)).not.toContain('Share with the team');
+  });
+
   it('lets the owner edit the setup, the status and the roster', async () => {
     await mount();
     expect(byLabel<HTMLInputElement>('Schedule name').value).toBe('Daytona 24');
