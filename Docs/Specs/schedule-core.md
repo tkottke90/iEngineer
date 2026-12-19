@@ -27,14 +27,14 @@ Not planned at all:
 
 ## Decisions
 
-| Question                                          | Decision                                                                                                                            |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| How a schedule is created                         | "+ New schedule" creates an empty Draft at once. The setup page is the form, and its stint count and slot list are the preview (P2). |
-| The invite link                                   | A random token, `/schedule/join/<token>`. It cannot be guessed and is never rotated.                                                |
-| Stint length or duration changes after names set | Names stay on their slot number. Sub-project 2 clears names on slots that no longer exist, with a warning first.                    |
-| Undo                                              | Any single change can be undone, even with later changes after it. The log stores one entry per change with before and after values. |
-| The event                                         | Free text.                                                                                                                          |
-| Storage                                           | Relational tables and a change log (approach A). Slots are computed, not stored, until re-planning needs them.                      |
+| Question                                         | Decision                                                                                                                             |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| How a schedule is created                        | "+ New schedule" creates an empty Draft at once. The setup page is the form, and its stint count and slot list are the preview (P2). |
+| The invite link                                  | A random token, `/schedule/join/<token>`. It cannot be guessed and is never rotated.                                                 |
+| Stint length or duration changes after names set | Names stay on their slot number. Sub-project 2 clears names on slots that no longer exist, with a warning first.                     |
+| Undo                                             | Any single change can be undone, even with later changes after it. The log stores one entry per change with before and after values. |
+| The event                                        | Free text.                                                                                                                           |
+| Storage                                          | Relational tables and a change log (approach A). Slots are computed, not stored, until re-planning needs them.                       |
 
 ## 1. Data model
 
@@ -42,37 +42,37 @@ One migration package under `apps/server/migrations/app/`, planned from `src/pri
 
 ### `schedules`
 
-| Column               | Type                       | Notes                                                                          |
-| -------------------- | -------------------------- | ------------------------------------------------------------------------------ |
-| `id`                 | serial PK                  |                                                                                |
-| `owner_id`           | int, FK `users` cascade    | Fixed (Z2).                                                                    |
-| `name`               | text, not null             | Default `Untitled schedule`.                                                   |
-| `event`              | text, null                 | Free text.                                                                     |
-| `status`             | text, not null             | Check: `draft`, `signup_open`, `final`, `live`, `completed`. Default `draft`. |
-| `starts_at`          | timestamptz, null          | UTC (X1).                                                                      |
-| `duration_min`       | int, null                  |                                                                                |
-| `stint_min`          | int, null                  | Estimated stint length.                                                        |
-| `lap_time_ms`        | int, null                  | Planned lap time.                                                              |
-| `max_stints_in_row`  | int, null                  | Rule. Null is the default (unlimited), so the rule is off (RL1).               |
-| `min_rest_min`       | int, null                  | Rule, stored in minutes, shown in hours. Null is zero, so off.                 |
-| `min_stints`         | int, null                  | Rule. Null is none, so off.                                                    |
-| `off_plan_min`       | int, not null              | Default 10 (A16).                                                              |
-| `repair_threshold_s` | int, not null              | Default 180 (RT2).                                                             |
-| `repair_alerts`      | boolean, not null          | Default true (N15).                                                            |
-| `invite_token`       | text, unique, not null     | `randomBytes(16).toString('base64url')`.                                       |
-| `created_at`         | timestamptz                | Default now.                                                                   |
-| `updated_at`         | timestamptz                | Default now, on update now.                                                    |
+| Column               | Type                    | Notes                                                                         |
+| -------------------- | ----------------------- | ----------------------------------------------------------------------------- |
+| `id`                 | serial PK               |                                                                               |
+| `owner_id`           | int, FK `users` cascade | Fixed (Z2).                                                                   |
+| `name`               | text, not null          | Default `Untitled schedule`.                                                  |
+| `event`              | text, null              | Free text.                                                                    |
+| `status`             | text, not null          | Check: `draft`, `signup_open`, `final`, `live`, `completed`. Default `draft`. |
+| `starts_at`          | timestamptz, null       | UTC (X1).                                                                     |
+| `duration_min`       | int, null               |                                                                               |
+| `stint_min`          | int, null               | Estimated stint length.                                                       |
+| `lap_time_ms`        | int, null               | Planned lap time.                                                             |
+| `max_stints_in_row`  | int, null               | Rule. Null is the default (unlimited), so the rule is off (RL1).              |
+| `min_rest_min`       | int, null               | Rule, stored in minutes, shown in hours. Null is zero, so off.                |
+| `min_stints`         | int, null               | Rule. Null is none, so off.                                                   |
+| `off_plan_min`       | int, not null           | Default 10 (A16).                                                             |
+| `repair_threshold_s` | int, not null           | Default 180 (RT2).                                                            |
+| `repair_alerts`      | boolean, not null       | Default true (N15).                                                           |
+| `invite_token`       | text, unique, not null  | `randomBytes(16).toString('base64url')`.                                      |
+| `created_at`         | timestamptz             | Default now.                                                                  |
+| `updated_at`         | timestamptz             | Default now, on update now.                                                   |
 
 The fourth rule, "a spotter is never the driver of the same slot", is always on and has no value, so it has no column.
 
 ### `schedule_members`
 
-| Column        | Type                                   | Notes                     |
-| ------------- | -------------------------------------- | ------------------------- |
-| `schedule_id` | int, FK `schedules` cascade            | PK with `user_id`.        |
-| `user_id`     | int, FK `users` cascade                | Indexed, for the list.    |
-| `colour`      | text, not null                         | A hex colour, see below.  |
-| `joined_at`   | timestamptz, not null                  | Default now.              |
+| Column        | Type                        | Notes                    |
+| ------------- | --------------------------- | ------------------------ |
+| `schedule_id` | int, FK `schedules` cascade | PK with `user_id`.       |
+| `user_id`     | int, FK `users` cascade     | Indexed, for the list.   |
+| `colour`      | text, not null              | A hex colour, see below. |
+| `joined_at`   | timestamptz, not null       | Default now.             |
 
 - The owner has a row: they are the first invited driver (Z2).
 - The role is not stored. A member is the owner when `user_id = schedules.owner_id`.
@@ -81,29 +81,29 @@ The fourth rule, "a spotter is never the driver of the same slot", is always on 
 
 ### `schedule_changes`
 
-| Column        | Type                                 | Notes                                                        |
-| ------------- | ------------------------------------ | ------------------------------------------------------------ |
-| `id`          | bigserial PK                         |                                                              |
-| `schedule_id` | int, FK `schedules` cascade          | Index `(schedule_id, id DESC)`.                              |
-| `user_id`     | int, null, FK `users` set null       | The log outlives a deleted account.                          |
-| `at`          | timestamptz, not null                | Default now.                                                 |
-| `scope`       | text, not null                       | Check: `setup`, `plan` (S3's two permission groups).         |
-| `kind`        | text, not null                       | See below.                                                   |
-| `target`      | text, null                           | What changed, within the kind.                               |
-| `before`      | jsonb, null                          | The value it replaced, in API form.                          |
-| `after`       | jsonb, null                          | The value it set, in API form.                               |
-| `undone_by`   | bigint, null, FK `schedule_changes`  | The entry that reversed this one. Unused until sub-project 2. |
+| Column        | Type                                | Notes                                                         |
+| ------------- | ----------------------------------- | ------------------------------------------------------------- |
+| `id`          | bigserial PK                        |                                                               |
+| `schedule_id` | int, FK `schedules` cascade         | Index `(schedule_id, id DESC)`.                               |
+| `user_id`     | int, null, FK `users` set null      | The log outlives a deleted account.                           |
+| `at`          | timestamptz, not null               | Default now.                                                  |
+| `scope`       | text, not null                      | Check: `setup`, `plan` (S3's two permission groups).          |
+| `kind`        | text, not null                      | See below.                                                    |
+| `target`      | text, null                          | What changed, within the kind.                                |
+| `before`      | jsonb, null                         | The value it replaced, in API form.                           |
+| `after`       | jsonb, null                         | The value it set, in API form.                                |
+| `undone_by`   | bigint, null, FK `schedule_changes` | The entry that reversed this one. Unused until sub-project 2. |
 
 Kinds written by this sub-project, all `setup` scope:
 
-| `kind`           | `target`                         | `before` / `after`                 | Undoable |
-| ---------------- | -------------------------------- | ---------------------------------- | -------- |
-| `created`        | null                             | null / null                        | no       |
-| `copied`         | null                             | null / `{ "fromId": 12 }`          | no       |
-| `setting`        | the field name, e.g. `stintMin`  | the field's old / new value        | yes      |
-| `status`         | null                             | old / new status                   | yes      |
-| `member_joined`  | `user:<id>`                      | null / `{ "colour": "#60a5fa" }`   | no       |
-| `member_removed` | `user:<id>`                      | `{ "colour": … }` / null           | no       |
+| `kind`           | `target`                        | `before` / `after`               | Undoable |
+| ---------------- | ------------------------------- | -------------------------------- | -------- |
+| `created`        | null                            | null / null                      | no       |
+| `copied`         | null                            | null / `{ "fromId": 12 }`        | no       |
+| `setting`        | the field name, e.g. `stintMin` | the field's old / new value      | yes      |
+| `status`         | null                            | old / new status                 | yes      |
+| `member_joined`  | `user:<id>`                     | null / `{ "colour": "#60a5fa" }` | no       |
+| `member_removed` | `user:<id>`                     | `{ "colour": … }` / null         | no       |
 
 One PATCH that changes three fields writes three `setting` entries, so each can be undone on its own. Sub-project 2 adds the `plan` scope kinds (positions, pins).
 
@@ -112,7 +112,11 @@ One PATCH that changes three fields writes three `setting` entries, so each can 
 Slots are not stored before re-planning (sub-project 5) needs explicit times. `slotsOf` in `packages/types/src/schedules.ts` computes them:
 
 ```ts
-interface Slot { n: number; startMin: number; endMin: number } // minutes from the race start, n from 1
+interface Slot {
+  n: number;
+  startMin: number;
+  endMin: number;
+} // minutes from the race start, n from 1
 function slotsOf(s: { durationMin: number | null; stintMin: number | null }): Slot[];
 ```
 
@@ -132,27 +136,27 @@ Turns (consecutive slots with one driver) need positions, so `turnsOf` arrives w
 
 ### Actions in this sub-project
 
-| Action          | Who    | Also refused when                                     | Requirement   |
-| --------------- | ------ | ----------------------------------------------------- | ------------- |
-| `view`          | member |                                                       | Z4            |
-| `editSetup`     | owner  | Completed                                             | P1, RL8, A16  |
-| `setStatus`     | owner  | Live or Completed; target not Draft, Signup open, Final | P9          |
-| `removeMember`  | owner  | Completed; the target is the owner                    | SU16          |
-| `copy`          | owner  | (never: a Completed schedule can be copied)           | P11, P17      |
-| `delete`        | owner  | (never: a Completed schedule can be deleted)          | Z5, P17       |
-| `join`          | anyone with the token | Completed, unless already a member     | SU13, P17     |
+| Action         | Who                   | Also refused when                                       | Requirement  |
+| -------------- | --------------------- | ------------------------------------------------------- | ------------ |
+| `view`         | member                |                                                         | Z4           |
+| `editSetup`    | owner                 | Completed                                               | P1, RL8, A16 |
+| `setStatus`    | owner                 | Live or Completed; target not Draft, Signup open, Final | P9           |
+| `removeMember` | owner                 | Completed; the target is the owner                      | SU16         |
+| `copy`         | owner                 | (never: a Completed schedule can be copied)             | P11, P17     |
+| `delete`       | owner                 | (never: a Completed schedule can be deleted)            | Z5, P17      |
+| `join`         | anyone with the token | Completed, unless already a member                      | SU13, P17    |
 
 ### Errors
 
 `ScheduleError` (`src/errors/schedule-error.ts`) is an `HTTPError` with `expose` set and a code that fixes its status. Match it with `isScheduleError`, never `instanceof`.
 
-| Code          | Status | When                                                                 |
-| ------------- | ------ | -------------------------------------------------------------------- |
-| `not_found`   | 404    | No such schedule, or the caller is not a member. An unknown token.   |
-| `forbidden`   | 403    | A member without the right (Z4).                                     |
+| Code          | Status | When                                                                     |
+| ------------- | ------ | ------------------------------------------------------------------------ |
+| `not_found`   | 404    | No such schedule, or the caller is not a member. An unknown token.       |
+| `forbidden`   | 403    | A member without the right (Z4).                                         |
 | `read_only`   | 409    | Any write to a Completed schedule (P17), including a new member joining. |
-| `invalid`     | 400    | A value out of range, a status not allowed, removing the owner.      |
-| `unavailable` | 503    | PostgreSQL is not reachable.                                         |
+| `invalid`     | 400    | A value out of range, a status not allowed, removing the owner.          |
+| `unavailable` | 503    | PostgreSQL is not reachable.                                             |
 
 A member who cannot do something gets 403, not 404: they already know the schedule exists. When two people save the same field at once, the later save wins and both are logged. Telling the earlier editor (S5) is sub-project 2's.
 
@@ -160,18 +164,18 @@ A member who cannot do something gets 403, not 404: they already know the schedu
 
 `/api/v1/schedules` (`src/handlers/schedules.ts`, `createSchedulesRouter({ requireUser })`), every route signed-in. Bodies and params are checked with the zod middleware.
 
-| Route                              | Body / query                     | Answer                                      |
-| ---------------------------------- | -------------------------------- | ------------------------------------------- |
-| `GET /`                            |                                  | `ScheduleListItem[]`, ordered (below)       |
-| `POST /`                           |                                  | 201, `ScheduleDetail` of a new Draft        |
-| `GET /:id`                         |                                  | `ScheduleDetail`                            |
-| `PATCH /:id`                       | `ScheduleSettingsPatch`          | `ScheduleDetail`                            |
-| `PUT /:id/status`                  | `{ status }`                     | `ScheduleDetail`                            |
-| `POST /:id/copy`                   |                                  | 201, `ScheduleDetail` of the copy           |
-| `DELETE /:id`                      |                                  | 204                                         |
-| `DELETE /:id/members/:userId`      |                                  | `ScheduleDetail`                            |
-| `GET /:id/changes`                 | `?before=<id>&limit=` (1–100, default 50) | `{ changes: ScheduleChange[], next: string \| null }`, newest first |
-| `POST /join/:token`                |                                  | `{ id }`. Idempotent for a member.          |
+| Route                         | Body / query                              | Answer                                                              |
+| ----------------------------- | ----------------------------------------- | ------------------------------------------------------------------- |
+| `GET /`                       |                                           | `ScheduleListItem[]`, ordered (below)                               |
+| `POST /`                      |                                           | 201, `ScheduleDetail` of a new Draft                                |
+| `GET /:id`                    |                                           | `ScheduleDetail`                                                    |
+| `PATCH /:id`                  | `ScheduleSettingsPatch`                   | `ScheduleDetail`                                                    |
+| `PUT /:id/status`             | `{ status }`                              | `ScheduleDetail`                                                    |
+| `POST /:id/copy`              |                                           | 201, `ScheduleDetail` of the copy                                   |
+| `DELETE /:id`                 |                                           | 204                                                                 |
+| `DELETE /:id/members/:userId` |                                           | `ScheduleDetail`                                                    |
+| `GET /:id/changes`            | `?before=<id>&limit=` (1–100, default 50) | `{ changes: ScheduleChange[], next: string \| null }`, newest first |
+| `POST /join/:token`           |                                           | `{ id }`. Idempotent for a member.                                  |
 
 **Create:** a Draft with only the defaults set, the caller as owner and first member, and a `created` entry.
 
@@ -183,20 +187,20 @@ A member who cannot do something gets 403, not 404: they already know the schedu
 
 Every field is optional. A nullable field takes `null` to clear it. Unknown fields are refused.
 
-| Field             | Range                                  |
-| ----------------- | -------------------------------------- |
-| `name`            | 1–80 characters after trimming         |
-| `event`           | up to 120 characters, or null          |
-| `startsAt`        | ISO 8601 with an offset, or null       |
-| `durationMin`     | 30–2880, or null                       |
-| `stintMin`        | 5–360, or null                         |
-| `lapTimeMs`       | 20,000–1,200,000, or null              |
-| `maxStintsInRow`  | 1–20, or null (off)                    |
-| `minRestMin`      | 1–1440, or null (off)                  |
-| `minStints`       | 1–50, or null (off)                    |
-| `offPlanMin`      | 1–120                                  |
-| `repairThresholdS`| 30–1800                                |
-| `repairAlerts`    | boolean                                |
+| Field              | Range                            |
+| ------------------ | -------------------------------- |
+| `name`             | 1–80 characters after trimming   |
+| `event`            | up to 120 characters, or null    |
+| `startsAt`         | ISO 8601 with an offset, or null |
+| `durationMin`      | 30–2880, or null                 |
+| `stintMin`         | 5–360, or null                   |
+| `lapTimeMs`        | 20,000–1,200,000, or null        |
+| `maxStintsInRow`   | 1–20, or null (off)              |
+| `minRestMin`       | 1–1440, or null (off)            |
+| `minStints`        | 1–50, or null (off)              |
+| `offPlanMin`       | 1–120                            |
+| `repairThresholdS` | 30–1800                          |
+| `repairAlerts`     | boolean                          |
 
 A field whose new value equals the stored one writes no log entry.
 
@@ -219,11 +223,11 @@ The Schedule section already exists in `src/sections.ts`, routed to `NotFound`. 
 
 ### Routes
 
-| Route                    | Page                         | File                               |
-| ------------------------ | ---------------------------- | ---------------------------------- |
-| `/schedule`              | The list                     | `routes/schedule/list-page.tsx`    |
-| `/schedule/join/:token`  | Joins, then opens the schedule | `routes/schedule/join-page.tsx`  |
-| `/schedule/:id`          | Setup                        | `routes/schedule/setup-page.tsx`   |
+| Route                   | Page                           | File                             |
+| ----------------------- | ------------------------------ | -------------------------------- |
+| `/schedule`             | The list                       | `routes/schedule/list-page.tsx`  |
+| `/schedule/join/:token` | Joins, then opens the schedule | `routes/schedule/join-page.tsx`  |
+| `/schedule/:id`         | Setup                          | `routes/schedule/setup-page.tsx` |
 
 ### The list (P12–P16)
 

@@ -17,15 +17,15 @@ The requirements cover seven subsystems. Each is designed on its own: spec, impl
 
 ## Summary
 
-| Done | #   | Sub-project                         | Requirements                                     | Depends on                     | Mockups                                                         | Spec |
-| ---- | --- | ----------------------------------- | ------------------------------------------------ | ------------------------------ | --------------------------------------------------------------- | ---- |
-| [ ]  | 1   | Schedule core                       | P1–P17, SU12–SU16, R1, R6, S1–S2, X1–X2, Z1–Z5   | none                           | `schedules.html`, `schedule-setup.html` (create, share, status) | `Docs/Specs/schedule-core.md` |
-| [ ]  | 2   | Signup and constraints              | SU0–SU11, R3–R5, PF1–PF7, RL1–RL8, G5, S3–S5, M2 | 1                              | `schedule-setup.html` (signup, rules, progress)                 | none |
-| [ ]  | 3   | Plan generation                     | G1–G4, G6–G13                                    | 2                              | `schedule-generate.html`                                        | none |
-| [ ]  | 4   | Session link and actuals            | L1–L7, AS1–AS5, T1–T14, RT1–RT10                 | 1; the `CarTracker` pipeline   | `schedule-setup.html` (race day panel)                          | none |
-| [ ]  | 5   | Forecast, incidents and re-planning | F1–F6, A1–A16                                    | 4; 3's engine for suggestions  | `schedule-off-plan.html`, `schedule-incident-growth.html`       | none |
-| [ ]  | 6   | Live Schedule view                  | M1, M3–M7, L7                                    | 4; 5 for the forecast          | `schedule-view.html`                                            | none |
-| [ ]  | 7   | Discord alerts                      | N1–N16, R2, R5 (alert delivery)                  | 5                              | none                                                            | none |
+| Done | #   | Sub-project                         | Requirements                                     | Depends on                    | Mockups                                                         | Spec                          |
+| ---- | --- | ----------------------------------- | ------------------------------------------------ | ----------------------------- | --------------------------------------------------------------- | ----------------------------- |
+| [ ]  | 1   | Schedule core                       | P1–P17, SU12–SU16, R1, R6, S1–S2, X1–X2, Z1–Z5   | none                          | `schedules.html`, `schedule-setup.html` (create, share, status) | `Docs/Specs/schedule-core.md` |
+| [ ]  | 2   | Signup and constraints              | SU0–SU11, R3–R5, PF1–PF7, RL1–RL8, G5, S3–S5, M2 | 1                             | `schedule-setup.html` (signup, rules, progress)                 | none                          |
+| [ ]  | 3   | Plan generation                     | G1–G4, G6–G13                                    | 2                             | `schedule-generate.html`                                        | none                          |
+| [ ]  | 4   | Session link and actuals            | L1–L7, AS1–AS5, T1–T14, RT1–RT10                 | 1; the `CarTracker` pipeline  | `schedule-setup.html` (race day panel)                          | none                          |
+| [ ]  | 5   | Forecast, incidents and re-planning | F1–F6, A1–A16                                    | 4; 3's engine for suggestions | `schedule-off-plan.html`, `schedule-incident-growth.html`       | none                          |
+| [ ]  | 6   | Live Schedule view                  | M1, M3–M7, L7                                    | 4; 5 for the forecast         | `schedule-view.html`                                            | none                          |
+| [ ]  | 7   | Discord alerts                      | N1–N16, R2, R5 (alert delivery)                  | 5                             | none                                                            | none                          |
 
 Build order: 1, 2, then 3 and 4 in parallel, then 5, 6, 7. Sub-project 6 can start on 4's data before 5 lands, and fill in the forecast after.
 
