@@ -32,7 +32,10 @@ const silent = args.includes('--silent');
 const cameraEnabled = opt('camera-enabled', 'true') !== 'false';
 const inCar = args.includes('--in-car');
 const refuseWhileDriving = !args.includes('--no-refuse-while-driving');
-const REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
+// Redis's default user is off (infra/redis/start.sh), so this signs in as the shared dev client user, with a racing
+// PC's permissions. Set REDIS_URL to use another.
+const REDIS_URL =
+  process.env.REDIS_URL ?? 'redis://iracing-client:iracing-client-dev@localhost:6379';
 const clientId = opt('client-id', `fake-${randomUUID()}`);
 
 const cmd = new Redis(REDIS_URL);
