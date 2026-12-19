@@ -51,6 +51,8 @@ describe('SetupPage', () => {
       listScheduleChanges: vi.fn().mockResolvedValue({ groups: [], next: null }),
       setSchedulePosition: vi.fn().mockResolvedValue({ positions: [], replaced: null }),
       updateMyScheduleSettings: vi.fn().mockResolvedValue(detail()),
+      undoScheduleChange: vi.fn().mockResolvedValue(detail()),
+      restoreSchedulePositions: vi.fn().mockResolvedValue(detail()),
     };
   });
 
@@ -249,6 +251,83 @@ describe('SetupPage', () => {
     );
     expect(lines[0]).toContain('Ben set the duration to 4 h, clearing 1 name');
     expect(lines[1]).toContain('Tom set the stint length to 1 h');
+  });
+
+  describe('history actions', () => {
+    const position = {
+      scope: 'plan' as const,
+      kind: 'position' as const,
+      target: 'slot:7:driver',
+      before: 1,
+      after: 2,
+    };
+    const lineOf = (text: string) =>
+      [...host.querySelectorAll('ul[aria-label="History"] > li')].find((li) =>
+        li.textContent?.includes(text),
+      )!;
+
+    it('undoes a group at once, without asking', async () => {
+      api.listScheduleChanges = vi.fn().mockResolvedValue({
+        groups: [group('9', { by: 'Ben', byUserId: 2, entries: [position] })],
+        next: null,
+      });
+      await mount();
+      const undo = [...lineOf('Ben').querySelectorAll('button')].find(
+        (b) => b.textContent === 'Undo',
+      )!;
+      await act(async () => undo.click());
+      await settle();
+      expect(api.undoScheduleChange).toHaveBeenCalledWith(4, '9');
+      expect(host.querySelector('dialog[open]')).toBe(null);
+    });
+
+    it('disables Undo with the reason when the server says no, and tags the caller’s overwritten change', async () => {
+      api.listScheduleChanges = vi.fn().mockResolvedValue({
+        groups: [
+          group('9', {
+            entries: [position],
+            undo: { ok: false, reason: "Ben changed slot 7's driver after this. Undo that first." },
+            overwrittenBy: [{ groupId: '10', by: 'Ben' }],
+          }),
+        ],
+        next: null,
+      });
+      await mount();
+      const line = lineOf('set the driver on slot 7');
+      const undo = [...line.querySelectorAll('button')].find((b) => b.textContent === 'Undo')!;
+      expect(undo.disabled).toBe(true);
+      expect(line.textContent).toContain(
+        "Ben changed slot 7's driver after this. Undo that first.",
+      );
+      expect(line.textContent).toContain('Overwritten by Ben');
+    });
+
+    it('offers no Undo on a join, and asks before restoring', async () => {
+      api.listScheduleChanges = vi.fn().mockResolvedValue({
+        groups: [
+          group('5', {
+            entries: [
+              { scope: 'setup', kind: 'member_joined', target: 'user:2', before: null, after: {} },
+            ],
+          }),
+        ],
+        next: null,
+      });
+      await mount();
+      const line = lineOf('joined');
+      expect([...line.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
+        'Restore to here',
+      ]);
+      await act(async () => (line.querySelector('button') as HTMLButtonElement).click());
+      expect(host.querySelector('dialog[open]')?.textContent).toContain('You can undo this.');
+      expect(api.restoreSchedulePositions).not.toHaveBeenCalled();
+      const confirm = [...host.querySelectorAll('dialog button')].find(
+        (b) => b.textContent === 'Restore',
+      ) as HTMLButtonElement;
+      await act(async () => confirm.click());
+      await settle();
+      expect(api.restoreSchedulePositions).toHaveBeenCalledWith(4, '5');
+    });
   });
 
   it('opens the copy it makes', async () => {

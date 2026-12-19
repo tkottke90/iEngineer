@@ -52,6 +52,8 @@ describe('member panels', () => {
       listScheduleChanges: vi.fn().mockResolvedValue({ groups: [], next: null }),
       setSchedulePosition: vi.fn(),
       updateMyScheduleSettings: vi.fn().mockImplementation(async () => detail(STARTED)),
+      undoScheduleChange: vi.fn().mockResolvedValue(detail()),
+      restoreSchedulePositions: vi.fn().mockResolvedValue(detail()),
     };
   });
 

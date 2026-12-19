@@ -1,6 +1,6 @@
 # Design: schedule undo, restore and live updates
 
-**Status:** approved design, 2026-12-19. Not built yet.
+**Status:** implemented 2026-12-19 in four PRs stacked on `feat/schedule-undo-spec` (on #29). Results and deviations at the end.
 **Scope:** `packages/types` (group types), `apps/server` (a migration, change groups, undo and restore, the `schedule` WebSocket room), `apps/frontend` (the socket's channel parameters, live updates on the schedule page, the history panel, the overwritten-change notice).
 **Requirements:** `Docs/Product/endurance-schedule-requirements.md`: S1–S5, M2, the undo rows of Z4, and M6 for undo.
 **Plan:** sub-project 2b of `Docs/plans/endurance-schedule-plan.md`.
@@ -311,3 +311,28 @@ Four PRs, stacked on `feat/schedule-signup-spec` (#29), each passing the gates:
    - the history panel by groups, Undo and Restore, the S5 notices;
    - the `apps/frontend/AGENTS.md` notes;
    - this spec's status updated to implemented.
+
+## Results
+
+- **Schema:** migrations `20261219T1528_schedule_change_groups` (the groups table, `group_id` nullable) and `20261219T1528_schedule_change_groups_required` (the backfill, `group_id` required, `undone_by` dropped).
+- **Server:**
+  - `ScheduleWriter.log` writes one group per write;
+  - `ScheduleService.undo` and `restore`, and the history's `undo`, `overwrote` and `overwrittenBy` for the caller;
+  - the pure rules in `src/utils/schedule-undo.utils.ts`;
+  - the `conflict` error code;
+  - `src/events/schedule.ts`, and `createSchedulePublisher` wired in `setupSchedules`.
+- **Frontend:**
+  - socket channel params;
+  - `services/schedule-live.service.ts`;
+  - `ScheduleSetup.watch`, `refresh`, `undo`, `restore` and the notices;
+  - `history-panel.tsx` and `notices.tsx`.
+- **Tests:** the rules, the service (undo, restore, history facts, `onChanged`), the DAO, the router, the events and the publisher; on the frontend, the socket params, the live service, the model's refresh and notices, and the history panel. The new integration cases (undo with its group and `undone_by`, an undo racing an edit) are written but have not run: they need a disposable `*_test` database.
+
+## Deviations
+
+- **Two migration packages, not three.** The backfill is the first step of the second package, before `group_id` becomes required. A backfilled group takes its entry's id, so the two match without a lookup; the sequence is then moved past them. The integration suite migrates an empty database, so the backfill was checked by applying it to the dev database.
+- **No separate `joined` signal.** The subscribe reply carries `lastGroupId` like a push, and the page fetches only when it differs from its own, so a rejoin after a reconnect fetches only if something was missed.
+- **A deletion** is pushed with `lastGroupId: null`; the page's fetch then answers 404 and it shows the error.
+- **Undo applies settings first**, then the status, the positions and members' own settings, rather than strictly in reverse entry order. A race grown back then has its slots before the names on them return.
+- **Subscribing** answers `system:error:not_found` only for `not_found`; an outage is left to the router's error.
+- **The undo reason** is shown under a disabled Undo, but not on a group already tagged "Undone by".
