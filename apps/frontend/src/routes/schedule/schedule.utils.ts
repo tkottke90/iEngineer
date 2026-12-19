@@ -4,6 +4,7 @@ import {
   type PlanRule,
   type PlanWarning,
   type ProgressState,
+  type Unmet,
   type RequiredSetting,
   type ScheduleChange,
   type ScheduleListItem,
@@ -338,3 +339,32 @@ export function progressState(state: ProgressState): 'on' | 'off' | 'alert' {
 /** Laps as text: whole laps rounded down, or `—` without a lap time. */
 export const lapsText = (laps: number | null): string =>
   laps === null ? '—' : String(Math.floor(laps));
+
+/** What the plan misses of the caller's preferences, one sentence each (PF4). */
+export function unmetText(unmet: Unmet | undefined): string[] {
+  if (!unmet) return [];
+  const lines: string[] = [];
+  if (unmet.target) {
+    const { driving, target } = unmet.target;
+    lines.push(
+      `You drive ${driving} ${driving === 1 ? 'stint' : 'stints'}; your target is ${target}.`,
+    );
+  }
+  if (unmet.outsideHours.length > 0) {
+    const where = slotRangeText(unmet.outsideHours);
+    const verb = unmet.outsideHours.length === 1 ? 'is' : 'are';
+    lines.push(`${where[0].toUpperCase()}${where.slice(1)} ${verb} outside your preferred hours.`);
+  }
+  return lines;
+}
+
+/** An availability hour's label in the viewer's local time: `Sat 13:00`. */
+export const hourLabel = (hourKey: string, timeZone?: string): string =>
+  slotTimeText(hourKey, 0, timeZone);
+
+/** The confirmation for a change that clears names (spec §4): `This clears 3 names on slots 25–27.` */
+export function clearsText(positions: readonly { slotNo: number }[]): string {
+  const n = positions.length;
+  const where = slotRangeText(positions.map((p) => p.slotNo));
+  return `This clears ${n} ${n === 1 ? 'name' : 'names'} on ${where}.`;
+}
