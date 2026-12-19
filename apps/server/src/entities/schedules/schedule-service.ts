@@ -13,7 +13,8 @@ import {
 import type { NewScheduleChange, SchedulesDao, ScheduleWriter } from '../../dao/schedules.dao.js';
 import {
   positionsOf,
-  toScheduleChange,
+  toScheduleChangeGroup,
+  type GroupFacts,
   toScheduleDetail,
   toScheduleListItem,
 } from '../../dto/schedules.dto.js';
@@ -37,9 +38,16 @@ import {
 
 export const newInviteToken = (): string => randomBytes(16).toString('base64url');
 
+// Undo arrives with its rules in the next step of sub-project 2b; until then no group offers it.
+const NOT_YET: GroupFacts = {
+  undo: { ok: false, reason: 'Undo is not available yet' },
+  overwrote: [],
+  overwrittenBy: [],
+};
+
 type Dao = Pick<
   SchedulesDao,
-  'create' | 'write' | 'writeByToken' | 'detail' | 'listFor' | 'changes'
+  'create' | 'write' | 'writeByToken' | 'detail' | 'listFor' | 'groups'
 >;
 
 /** A setup-scope log entry made by `userId`. */
@@ -229,21 +237,33 @@ export class ScheduleService {
     );
   }
 
-  /** A page of the change log, newest first. `before` is the last page's `next`. */
+  /**
+   * A page of the change log by change group, newest first (Docs/Specs/schedule-undo-live.md §2). `before` is the last
+   * page's `next`; `after` asks for what is newer than the page's newest group. With more than `limit` newer groups,
+   * the newest `limit` come back with `next` set, and the page starts its history again from them.
+   */
   changes(
     id: number,
     userId: number,
-    before: bigint | null,
+    page: { before: bigint | null; after: bigint | null },
     limit: number,
   ): Promise<ScheduleChangePage> {
     return this.#run(async () => {
       await this.#detail(id, userId);
-      // One extra row says whether another page follows.
-      const { rows, names } = await this.dao.changes(id, before, limit + 1);
-      const page = rows.slice(0, limit);
+      // One extra group says whether another page follows.
+      const { groups, entries, undoers, names } = await this.dao.groups(id, page, limit + 1);
+      const shown = groups.slice(0, limit);
       return {
-        changes: page.map((r) => toScheduleChange(r, names)),
-        next: rows.length > limit ? String(page[page.length - 1].id) : null,
+        groups: shown.map((g) =>
+          toScheduleChangeGroup(
+            g,
+            entries.filter((e) => e.groupId === g.id),
+            undoers.find((u) => u.id === g.undoneById) ?? null,
+            names,
+            NOT_YET,
+          ),
+        ),
+        next: groups.length > limit ? String(shown[shown.length - 1].id) : null,
       };
     });
   }

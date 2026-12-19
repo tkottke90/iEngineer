@@ -5,7 +5,7 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ScheduleSetup, type ScheduleSetupApi } from '@/models/schedule-setup.model';
 import { ApiError } from '@/services/api';
-import { detail, MEMBER_CAN } from '@/testing/schedules';
+import { detail, group, MEMBER_CAN } from '@/testing/schedules';
 import { SetupPage } from './setup-page';
 
 const nav = vi.hoisted(() => ({ route: vi.fn() }));
@@ -46,7 +46,7 @@ describe('SetupPage', () => {
       removeScheduleMember: vi.fn().mockResolvedValue(detail()),
       copySchedule: vi.fn().mockResolvedValue(detail({ id: 9 })),
       deleteSchedule: vi.fn().mockResolvedValue(undefined),
-      listScheduleChanges: vi.fn().mockResolvedValue({ changes: [], next: null }),
+      listScheduleChanges: vi.fn().mockResolvedValue({ groups: [], next: null }),
       setSchedulePosition: vi.fn().mockResolvedValue({ positions: [], replaced: null }),
       updateMyScheduleSettings: vi.fn().mockResolvedValue(detail()),
     };
@@ -225,6 +225,28 @@ describe('SetupPage', () => {
       await settle();
       expect(api.removeScheduleMember).toHaveBeenCalledWith(4, 2);
     });
+  });
+
+  it('lists the history by change group, newest first', async () => {
+    api.listScheduleChanges = vi.fn().mockResolvedValue({
+      groups: [
+        group('9', {
+          by: 'Ben',
+          entries: [
+            { scope: 'setup', kind: 'setting', target: 'durationMin', before: 360, after: 240 },
+            { scope: 'plan', kind: 'position', target: 'slot:3:driver', before: 2, after: null },
+          ],
+        }),
+        group('8'),
+      ],
+      next: null,
+    });
+    await mount();
+    const lines = [...host.querySelectorAll('ul[aria-label="History"] > li')].map(
+      (li) => li.textContent,
+    );
+    expect(lines[0]).toContain('Ben set the duration to 4 h, clearing 1 name');
+    expect(lines[1]).toContain('Tom set the stint length to 1 h');
   });
 
   it('opens the copy it makes', async () => {

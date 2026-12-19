@@ -5,7 +5,7 @@ import {
   type PlanCheck,
   type PositionAnswer,
   type PositionRole,
-  type ScheduleChange,
+  type ScheduleChangeGroup,
   type ScheduleDetail,
   type SchedulePosition,
   type ScheduleSettingKey,
@@ -80,7 +80,7 @@ export class ScheduleSetup {
   readonly #error = signal<string | null>(null);
   readonly #fieldErrors = signal<Partial<Record<ScheduleSettingKey, string>>>({});
   readonly #failures = signal<Partial<Record<ScheduleSettingKey, number>>>({});
-  readonly #changes = signal<ScheduleChange[]>([]);
+  readonly #groups = signal<ScheduleChangeGroup[]>([]);
   readonly #next = signal<string | null>(null);
   readonly #editable = computed(() => this.#detail.value?.can.editSetup ?? false);
   readonly #hasMore = computed(() => this.#next.value !== null);
@@ -130,8 +130,9 @@ export class ScheduleSetup {
   get failures(): ReadonlySignal<Partial<Record<ScheduleSettingKey, number>>> {
     return this.#failures;
   }
-  get changes(): ReadonlySignal<ScheduleChange[]> {
-    return this.#changes;
+  /** The history by change group, newest first. */
+  get groups(): ReadonlySignal<ScheduleChangeGroup[]> {
+    return this.#groups;
   }
   get hasMoreChanges(): ReadonlySignal<boolean> {
     return this.#hasMore;
@@ -264,7 +265,7 @@ export class ScheduleSetup {
     const outcome = await attemptSchedule(() => this.api.listScheduleChanges(this.id, before));
     if (!outcome.ok) return;
     batch(() => {
-      this.#changes.value = [...this.#changes.peek(), ...outcome.value.changes];
+      this.#groups.value = [...this.#groups.peek(), ...outcome.value.groups];
       this.#next.value = outcome.value.next;
     });
   }
@@ -300,7 +301,7 @@ export class ScheduleSetup {
     const outcome = await attemptSchedule(() => this.api.listScheduleChanges(this.id));
     if (!outcome.ok) return;
     batch(() => {
-      this.#changes.value = outcome.value.changes;
+      this.#groups.value = outcome.value.groups;
       this.#next.value = outcome.value.next;
     });
   }

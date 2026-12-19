@@ -3,6 +3,7 @@ import { restore, stub, useFakeTimers, type SinonStub } from 'sinon';
 import { TestTypes } from '../../../test/helpers/test-types.js';
 import type {
   ScheduleBundle,
+  ScheduleChangeGroupRow,
   ScheduleChangeRow,
   ScheduleMemberRow,
   SchedulePositionRow,
@@ -84,7 +85,7 @@ const bundle = (
     scheduleId: r.id,
     userId: OWNER,
     at: at('2026-12-18T10:00:00Z'),
-  } as ScheduleChangeRow,
+  } as ScheduleChangeGroupRow,
   names: new Map([
     [OWNER, 'Tom'],
     [BEN, 'Ben'],
@@ -116,10 +117,7 @@ describe('ScheduleService', () => {
     log: SinonStub;
     remove: SinonStub;
   };
-  let dao: Record<
-    'create' | 'write' | 'writeByToken' | 'detail' | 'listFor' | 'changes',
-    SinonStub
-  >;
+  let dao: Record<'create' | 'write' | 'writeByToken' | 'detail' | 'listFor' | 'groups', SinonStub>;
   let service: ScheduleService;
 
   /** The locked schedule a write sees. */
@@ -153,7 +151,7 @@ describe('ScheduleService', () => {
       writeByToken: stub().callsFake(async (_t: string, fn: (x: typeof w) => unknown) => fn(w)),
       detail: stub(),
       listFor: stub().resolves([]),
-      changes: stub(),
+      groups: stub(),
     };
     locked();
     service = new ScheduleService(dao, () => 'new-token');
@@ -458,36 +456,79 @@ describe('ScheduleService', () => {
   });
 
   describe('#changes', () => {
-    const change = (id: bigint) =>
+    const group = (id: bigint, over: Partial<ScheduleChangeGroupRow> = {}) =>
       ({
         id,
         scheduleId: 4,
-        userId: null,
+        userId: OWNER,
+        at: at('2026-12-18T10:00:00Z'),
+        scope: 'setup',
+        action: 'edit',
+        revertsId: null,
+        restoreToId: null,
+        undoneById: null,
+        ...over,
+      }) as ScheduleChangeGroupRow;
+    const entry = (groupId: bigint, target: string) =>
+      ({
+        id: groupId * 10n,
+        groupId,
+        scheduleId: 4,
+        userId: OWNER,
         at: at('2026-12-18T10:00:00Z'),
         scope: 'setup',
         kind: 'setting',
-        target: 'stintMin',
+        target,
         before: 55,
         after: 60,
       }) as ScheduleChangeRow;
-
-    it(`should give a page with the next cursor when more remain ${TestTypes.ORCHESTRATION}`, async () => {
-      dao.changes.resolves({ rows: [change(9n), change(8n), change(7n)], names: new Map() });
-      const page = await service.changes(4, BEN, null, 2);
-      expect(dao.changes.firstCall.args).to.deep.equal([4, null, 3]);
-      expect(page.changes.map((c) => c.id)).to.deep.equal(['9', '8']);
-      expect(page.changes[0].by).to.equal(null);
-      expect(page.next).to.equal('8');
+    const page = (groups: ScheduleChangeGroupRow[], entries: ScheduleChangeRow[] = []) => ({
+      groups,
+      entries,
+      undoers: [] as ScheduleChangeGroupRow[],
+      names: new Map([[OWNER, 'Tom']]),
     });
 
-    it(`should give no cursor on the last page ${TestTypes.ORCHESTRATION}`, async () => {
-      dao.changes.resolves({ rows: [change(2n)], names: new Map() });
-      expect((await service.changes(4, BEN, 3n, 2)).next).to.equal(null);
+    it(`should give a page of groups with their entries and the next cursor ${TestTypes.ORCHESTRATION}`, async () => {
+      dao.groups.resolves(
+        page([group(9n), group(8n), group(7n)], [entry(9n, 'stintMin'), entry(8n, 'name')]),
+      );
+      const result = await service.changes(4, BEN, { before: null, after: null }, 2);
+      expect(dao.groups.firstCall.args).to.deep.equal([4, { before: null, after: null }, 3]);
+      expect(result.groups.map((g) => [g.id, g.by, g.entries.map((e) => e.target)])).to.deep.equal([
+        ['9', 'Tom', ['stintMin']],
+        ['8', 'Tom', ['name']],
+      ]);
+      expect(result.groups[0]).to.include({ action: 'edit', reverts: null, undoneBy: null });
+      expect(result.next).to.equal('8');
+    });
+
+    it(`should name the group that undid one ${TestTypes.ORCHESTRATION}`, async () => {
+      dao.groups.resolves({
+        ...page([group(5n, { undoneById: 6n })]),
+        undoers: [group(6n, { userId: BEN, action: 'undo' })],
+        names: new Map([
+          [OWNER, 'Tom'],
+          [BEN, 'Ben'],
+        ]),
+      });
+      const [first] = (await service.changes(4, BEN, { before: null, after: null }, 5)).groups;
+      expect(first.undoneBy).to.deep.equal({ groupId: '6', by: 'Ben' });
+    });
+
+    it(`should pass a cursor on, and give no cursor on the last page ${TestTypes.ORCHESTRATION}`, async () => {
+      dao.groups.resolves(page([group(2n)]));
+      expect((await service.changes(4, BEN, { before: 3n, after: null }, 2)).next).to.equal(null);
+      expect(dao.groups.firstCall.args[1]).to.deep.equal({ before: 3n, after: null });
+      await service.changes(4, BEN, { before: null, after: 1n }, 2);
+      expect(dao.groups.secondCall.args[1]).to.deep.equal({ before: null, after: 1n });
     });
 
     it(`should hide the log from a stranger ${TestTypes.ORCHESTRATION}`, async () => {
-      expect(await codeOf(service.changes(4, STRANGER, null, 2))).to.equal('not_found');
-      expect(dao.changes.called).to.equal(false);
+      expect(await codeOf(service.changes(4, STRANGER, { before: null, after: null }, 2))).to.equal(
+        'not_found',
+      );
+      expect(dao.groups.called).to.equal(false);
     });
   });
 

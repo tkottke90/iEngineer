@@ -12,14 +12,8 @@ import { ScheduleSetup } from '@/models/schedule-setup.model';
 import { AvailabilityGrid } from './availability-grid';
 import { MyPreferences } from './my-preferences';
 import { STATUS_BANNERS, STATUS_LABELS, statusState } from './schedule.utils';
-import {
-  HistoryPanel,
-  OwnerPanel,
-  RosterPanel,
-  RulesPanel,
-  SetupPanel,
-  SharePanel,
-} from './setup-panels';
+import { HistoryPanel } from './history-panel';
+import { OwnerPanel, RosterPanel, RulesPanel, SetupPanel, SharePanel } from './setup-panels';
 import { SignupList } from './signup-list';
 import { TeamPanels } from './team-panels';
 

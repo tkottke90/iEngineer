@@ -1,0 +1,243 @@
+[
+  {
+    "id": "data.schedule_changes.groups",
+    "label": "Give each existing change log entry a group of its own",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "schedule_change_groups"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "insert one edit group per entry without a group",
+        "sql": "INSERT INTO \"public\".\"schedule_change_groups\" (\"id\", \"schedule_id\", \"user_id\", \"at\", \"scope\", \"action\") SELECT \"id\", \"schedule_id\", \"user_id\", \"at\", \"scope\", 'edit' FROM \"public\".\"schedule_changes\" WHERE \"group_id\" IS NULL"
+      },
+      {
+        "description": "point each such entry at its group",
+        "sql": "UPDATE \"public\".\"schedule_changes\" SET \"group_id\" = \"id\" WHERE \"group_id\" IS NULL"
+      },
+      {
+        "description": "move the group id sequence past the copied ids",
+        "sql": "SELECT setval(pg_get_serial_sequence('\"public\".\"schedule_change_groups\"', 'id'), GREATEST((SELECT max(\"id\") FROM \"public\".\"schedule_change_groups\"), 1))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify every entry has a group",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"schedule_changes\" WHERE \"group_id\" IS NULL) AS \"result\"",
+        "params": []
+      }
+    ]
+  },
+  {
+    "id": "dropConstraint.schedule_changes.schedule_changes_undone_by_fkey",
+    "label": "Drop constraint \"schedule_changes_undone_by_fkey\" on \"schedule_changes\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "schedule_changes_undone_by_fkey",
+        "table": "schedule_changes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"schedule_changes_undone_by_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "schedule_changes_undone_by_fkey",
+          "public",
+          "\"public\".\"schedule_changes\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"schedule_changes_undone_by_fkey\" on \"schedule_changes\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop constraint \"schedule_changes_undone_by_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_changes\" DROP CONSTRAINT \"schedule_changes_undone_by_fkey\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"schedule_changes_undone_by_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "schedule_changes_undone_by_fkey",
+          "public",
+          "\"public\".\"schedule_changes\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"schedule_changes_undone_by_fkey\" on \"schedule_changes\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropIndex.schedule_changes.schedule_changes_undone_by_idx_096adb63",
+    "label": "Drop index \"schedule_changes_undone_by_idx_096adb63\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "schedule_changes_undone_by_idx_096adb63",
+        "table": "schedule_changes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"schedule_changes_undone_by_idx_096adb63\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_changes_undone_by_idx_096adb63\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "index \"schedule_changes_undone_by_idx_096adb63\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop index \"schedule_changes_undone_by_idx_096adb63\"",
+        "sql": "DROP INDEX \"public\".\"schedule_changes_undone_by_idx_096adb63\"",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"schedule_changes_undone_by_idx_096adb63\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_changes_undone_by_idx_096adb63\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"schedule_changes_undone_by_idx_096adb63\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.schedule_changes.undone_by",
+    "label": "Drop column \"undone_by\" from \"schedule_changes\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "undone_by",
+        "table": "schedule_changes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"undone_by\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_changes",
+          "undone_by"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"undone_by\" on \"schedule_changes\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"undone_by\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_changes\" DROP COLUMN \"undone_by\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"undone_by\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_changes",
+          "undone_by"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"undone_by\" on \"schedule_changes\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.setNotNull.schedule_changes.group_id",
+    "label": "Set NOT NULL on \"schedule_changes\".\"group_id\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "group_id",
+        "table": "schedule_changes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"group_id\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_changes",
+          "group_id"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"group_id\" on \"schedule_changes\""
+        }
+      },
+      {
+        "description": "ensure no NULL values in \"group_id\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"schedule_changes\" WHERE \"group_id\" IS NULL) AS \"result\"",
+        "params": [],
+        "meta": {
+          "requiredColumn": {
+            "table": "schedule_changes",
+            "column": "group_id",
+            "reason": "nullValues"
+          }
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "set NOT NULL on \"group_id\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_changes\" ALTER COLUMN \"group_id\" SET NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"group_id\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_changes",
+          "group_id",
+          "NO"
+        ]
+      }
+    ]
+  }
+]

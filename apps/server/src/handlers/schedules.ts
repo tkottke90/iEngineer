@@ -29,14 +29,19 @@ const MemberParams = z.object({
   id: z.coerce.number().int(),
   userId: z.coerce.number().int(),
 });
-export const ScheduleChangesQuerySchema = z.object({
-  before: z
-    .string()
-    .regex(/^\d+$/)
-    .optional()
-    .transform((v) => (v === undefined ? null : BigInt(v))),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
-});
+const groupCursor = z
+  .string()
+  .regex(/^\d+$/)
+  .optional()
+  .transform((v) => (v === undefined ? null : BigInt(v)));
+
+export const ScheduleChangesQuerySchema = z
+  .object({
+    before: groupCursor,
+    after: groupCursor,
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+  })
+  .refine((q) => q.before === null || q.after === null, 'Give before or after, not both');
 
 /**
  * `/api/v1/schedules` (Docs/Specs/schedule-core.md §2, schedule-signup.md §3), signed-in users only. A schedule the caller has not joined
@@ -123,8 +128,17 @@ export function createSchedulesRouter({ requireUser }: SchedulesRouterDeps): Rou
     ZodIdValidator(),
     ZodQueryValidator(ScheduleChangesQuerySchema),
     async (req, res) => {
-      const { before, limit } = req.query as unknown as z.infer<typeof ScheduleChangesQuerySchema>;
-      res.json(await req.app.schedules.changes(Number(req.params.id), req.user!.id, before, limit));
+      const { before, after, limit } = req.query as unknown as z.infer<
+        typeof ScheduleChangesQuerySchema
+      >;
+      res.json(
+        await req.app.schedules.changes(
+          Number(req.params.id),
+          req.user!.id,
+          { before, after },
+          limit,
+        ),
+      );
     },
   );
 

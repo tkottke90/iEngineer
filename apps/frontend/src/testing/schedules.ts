@@ -1,4 +1,5 @@
 import type {
+  ScheduleChangeGroup,
   ScheduleDetail,
   ScheduleDetailMember,
   ScheduleListItem,
@@ -72,6 +73,7 @@ export function detail(over: Partial<ScheduleDetail> = {}): ScheduleDetail {
       member({ userId: 2, name: 'Ben', colour: '#fb923c' }),
     ],
     you: 1,
+    lastGroupId: '7',
     positions: [],
     invitePath: '/schedule/join/tok',
     can: {
@@ -98,3 +100,23 @@ export const MEMBER_CAN: ScheduleDetail['can'] = {
   setPosition: true,
   editOwn: true,
 };
+
+/** A change group by Tom setting the stint length, with no undo offered. */
+export function group(id: string, over: Partial<ScheduleChangeGroup> = {}): ScheduleChangeGroup {
+  return {
+    id,
+    at: '2026-12-18T10:00:00Z',
+    by: 'Tom',
+    byUserId: 1,
+    scope: 'setup',
+    action: 'edit',
+    reverts: null,
+    restoreTo: null,
+    undoneBy: null,
+    entries: [{ scope: 'setup', kind: 'setting', target: 'stintMin', before: 55, after: 60 }],
+    undo: { ok: false, reason: 'Undo is not available yet' },
+    overwrote: [],
+    overwrittenBy: [],
+    ...over,
+  };
+}

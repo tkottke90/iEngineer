@@ -1,19 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
-import { detail, MEMBER_CAN } from '@/testing/schedules';
+import { detail, group, MEMBER_CAN } from '@/testing/schedules';
 import type { PositionAnswer } from '@iracing-engineer/types';
 import { ScheduleSetup, type ScheduleSetupApi } from './schedule-setup.model';
-
-const change = (id: string) => ({
-  id,
-  at: '2026-12-18T10:00:00Z',
-  by: 'Tom',
-  scope: 'setup' as const,
-  kind: 'setting' as const,
-  target: 'stintMin',
-  before: 55,
-  after: 60,
-});
 
 const api = (over: Partial<ScheduleSetupApi> = {}): ScheduleSetupApi => ({
   getSchedule: vi.fn().mockResolvedValue(detail()),
@@ -22,7 +11,7 @@ const api = (over: Partial<ScheduleSetupApi> = {}): ScheduleSetupApi => ({
   removeScheduleMember: vi.fn(),
   copySchedule: vi.fn(),
   deleteSchedule: vi.fn(),
-  listScheduleChanges: vi.fn().mockResolvedValue({ changes: [change('2')], next: null }),
+  listScheduleChanges: vi.fn().mockResolvedValue({ groups: [group('2')], next: null }),
   setSchedulePosition: vi.fn(),
   updateMyScheduleSettings: vi.fn(),
   ...over,
@@ -36,7 +25,7 @@ describe('ScheduleSetup', () => {
     await setup.load();
     expect(setup.status.value).toBe('ready');
     expect(setup.detail.value?.name).toBe('Daytona 24');
-    expect(setup.changes.value.map((c) => c.id)).toEqual(['2']);
+    expect(setup.groups.value.map((g) => g.id)).toEqual(['2']);
     expect(setup.editable.value).toBe(true);
   });
 
@@ -62,7 +51,7 @@ describe('ScheduleSetup', () => {
   it('takes the saved schedule and the new history after a save', async () => {
     const listScheduleChanges = vi
       .fn()
-      .mockResolvedValue({ changes: [change('3'), change('2')], next: null });
+      .mockResolvedValue({ groups: [group('3'), group('2')], next: null });
     const updateSchedule = vi.fn().mockResolvedValue(detail({ stintMin: 60 }));
     const setup = new ScheduleSetup(4, api({ updateSchedule, listScheduleChanges }));
     await setup.load();
@@ -70,7 +59,7 @@ describe('ScheduleSetup', () => {
     expect(outcome.ok).toBe(true);
     expect(updateSchedule).toHaveBeenCalledWith(4, { stintMin: 60 });
     expect(setup.detail.value?.stintMin).toBe(60);
-    expect(setup.changes.value.map((c) => c.id)).toEqual(['3', '2']);
+    expect(setup.groups.value.map((g) => g.id)).toEqual(['3', '2']);
   });
 
   it('keeps the saved value after a refused save and puts the reason on that field', async () => {
@@ -106,14 +95,14 @@ describe('ScheduleSetup', () => {
   it('pages back through the history', async () => {
     const listScheduleChanges = vi
       .fn()
-      .mockResolvedValueOnce({ changes: [change('9')], next: '9' })
-      .mockResolvedValueOnce({ changes: [change('8')], next: null });
+      .mockResolvedValueOnce({ groups: [group('9')], next: '9' })
+      .mockResolvedValueOnce({ groups: [group('8')], next: null });
     const setup = new ScheduleSetup(4, api({ listScheduleChanges }));
     await setup.load();
     expect(setup.hasMoreChanges.value).toBe(true);
     await setup.loadMoreChanges();
     expect(listScheduleChanges).toHaveBeenLastCalledWith(4, '9');
-    expect(setup.changes.value.map((c) => c.id)).toEqual(['9', '8']);
+    expect(setup.groups.value.map((g) => g.id)).toEqual(['9', '8']);
     expect(setup.hasMoreChanges.value).toBe(false);
   });
 

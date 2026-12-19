@@ -2,6 +2,8 @@ import type { PlanWarning } from '@iracing-engineer/types';
 import { describe, expect, it } from 'vitest';
 import {
   changeText,
+  groupText,
+  targetText,
   clearsText,
   hourLabel,
   unmetText,
@@ -207,5 +209,50 @@ describe('member settings text', () => {
 
   it('labels an availability hour in a time zone', () => {
     expect(hourLabel('2027-01-23T19:00:00.000Z', 'America/Chicago')).toBe('Sat 13:00');
+  });
+});
+
+describe('change group text', () => {
+  const position = (slot: number, after: number | null) => ({
+    scope: 'plan' as const,
+    kind: 'position' as const,
+    target: `slot:${slot}:driver`,
+    before: 2,
+    after,
+  });
+  const duration = {
+    scope: 'setup' as const,
+    kind: 'setting' as const,
+    target: 'durationMin',
+    before: 360,
+    after: 240,
+  };
+  const edit = { action: 'edit' as const, restoreTo: null };
+
+  it('names what an entry changed', () => {
+    expect(targetText(position(7, 1))).toBe("slot 7's driver");
+    expect(targetText(duration)).toBe('the duration');
+    expect(targetText({ kind: 'alert_lead', target: 'user:2' })).toBe('their alert lead time');
+  });
+
+  it('describes an edit, with the names a shrink cleared or the entries beyond the first', () => {
+    expect(groupText({ ...edit, entries: [position(7, 1)] })).toBe('set the driver on slot 7');
+    expect(groupText({ ...edit, entries: [duration, position(5, null), position(6, null)] })).toBe(
+      'set the duration to 4 h, clearing 2 names',
+    );
+    expect(groupText({ ...edit, entries: [position(1, 1), position(2, 1)] })).toBe(
+      'set the driver on slot 1 and 1 more',
+    );
+  });
+
+  it('describes an undo and a restore', () => {
+    expect(groupText({ action: 'undo', restoreTo: null, entries: [position(7, 2)] })).toBe(
+      "undid a change to slot 7's driver",
+    );
+    const restore = { action: 'restore' as const, restoreTo: '12', entries: [position(1, 1)] };
+    expect(groupText(restore, (id) => (id === '12' ? '14:02' : undefined))).toBe(
+      'put the signup back to 14:02 (1 position)',
+    );
+    expect(groupText(restore)).toBe('put the signup back to an earlier point (1 position)');
   });
 });

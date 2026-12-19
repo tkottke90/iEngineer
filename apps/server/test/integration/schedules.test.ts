@@ -161,17 +161,30 @@ describe('Schedules (PostgreSQL)', function () {
     expect(await service.list(ben)).to.deep.equal([]);
   });
 
-  it(`should page the change log newest first ${TestTypes.EXTERNAL}`, async () => {
+  it(`should page the change log by group, newest first ${TestTypes.EXTERNAL}`, async () => {
     const { id } = await service.create(tom);
     await service.patch(id, tom, { durationMin: 1440, stintMin: 55, lapTimeMs: 105_000 });
+    await service.patch(id, tom, { name: 'Spa 24' });
 
-    const first = await service.changes(id, tom, null, 2);
-    expect(first.changes.map((c) => c.target)).to.deep.equal(['lapTimeMs', 'stintMin']);
+    const first = await service.changes(id, tom, { before: null, after: null }, 2);
+    expect(first.groups.map((g) => g.entries.map((e) => e.target))).to.deep.equal([
+      ['name'],
+      ['durationMin', 'stintMin', 'lapTimeMs'],
+    ]);
     expect(first.next).to.be.a('string');
 
-    const second = await service.changes(id, tom, BigInt(first.next!), 2);
-    expect(second.changes.map((c) => c.kind)).to.deep.equal(['setting', 'created']);
+    const second = await service.changes(id, tom, { before: BigInt(first.next!), after: null }, 2);
+    expect(second.groups.map((g) => g.entries[0].kind)).to.deep.equal(['created']);
     expect(second.next).to.equal(null);
+
+    const newer = await service.changes(
+      id,
+      tom,
+      { before: null, after: BigInt(second.groups[0].id) },
+      5,
+    );
+    expect(newer.groups).to.have.length(2);
+    expect((await service.get(id, tom)).lastGroupId).to.equal(first.groups[0].id);
   });
   it(`should land two members' writes to different positions at once ${TestTypes.EXTERNAL}`, async () => {
     const { id, invitePath } = await service.create(tom);
@@ -203,11 +216,13 @@ describe('Schedules (PostgreSQL)', function () {
 
     const { positions } = await service.get(id, tom);
     expect(positions.map((p) => p.slotNo)).to.deep.equal([2]);
-    const { changes } = await service.changes(id, tom, null, 3);
-    expect(changes.map((c) => [c.kind, c.target, c.after])).to.deep.equal([
-      ['position', 'slot:6:spotter', null],
-      ['position', 'slot:5:driver', null],
+    // The change and the names it cleared are one group, so one undo puts them all back.
+    const [shrink] = (await service.changes(id, tom, { before: null, after: null }, 1)).groups;
+    expect(shrink.scope).to.equal('setup');
+    expect(shrink.entries.map((e) => [e.kind, e.target, e.after])).to.deep.equal([
       ['setting', 'durationMin', 240],
+      ['position', 'slot:5:driver', null],
+      ['position', 'slot:6:spotter', null],
     ]);
   });
 

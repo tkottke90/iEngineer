@@ -131,13 +131,27 @@ describe('schedule routes', () => {
     expect(other.status).to.equal(400);
   });
 
-  it(`should page the change log with a bigint cursor ${TestTypes.ORCHESTRATION}`, async () => {
+  it(`should page the change log back or forward with a bigint cursor ${TestTypes.ORCHESTRATION}`, async () => {
     await callRouter(router(), app, 'GET', '/4/changes', { query: { before: '123', limit: '20' } });
-    expect(schedules.changes.firstCall.args).to.deep.equal([4, JANE.id, 123n, 20]);
-    await callRouter(router(), app, 'GET', '/4/changes', { query: {} });
-    expect(schedules.changes.secondCall.args).to.deep.equal([4, JANE.id, null, 50]);
+    expect(schedules.changes.firstCall.args).to.deep.equal([
+      4,
+      JANE.id,
+      { before: 123n, after: null },
+      20,
+    ]);
+    await callRouter(router(), app, 'GET', '/4/changes', { query: { after: '9' } });
+    expect(schedules.changes.secondCall.args).to.deep.equal([
+      4,
+      JANE.id,
+      { before: null, after: 9n },
+      50,
+    ]);
     const bad = await callRouter(router(), app, 'GET', '/4/changes', { query: { before: 'x' } });
     expect(bad.status).to.equal(400);
+    const both = await callRouter(router(), app, 'GET', '/4/changes', {
+      query: { before: '5', after: '2' },
+    });
+    expect(both.status).to.equal(400);
   });
 
   it(`should answer a schedule error with its status and code ${TestTypes.ORCHESTRATION}`, async () => {
