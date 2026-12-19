@@ -11,7 +11,18 @@ vi.mock('preact-iso', () => ({
   useLocation: () => ({ route: nav.route, path: '/schedule', query: nav.query }),
 }));
 vi.mock('@/components/layout/app-layout', () => ({
-  AppLayout: ({ children }: { children?: ComponentChildren }) => <main>{children}</main>,
+  AppLayout: ({
+    subHeader,
+    children,
+  }: {
+    subHeader?: ComponentChildren;
+    children?: ComponentChildren;
+  }) => (
+    <>
+      <header data-testid="sub-header">{subHeader}</header>
+      <main>{children}</main>
+    </>
+  ),
 }));
 
 const settle = () =>
@@ -59,6 +70,15 @@ describe('ScheduleListPage', () => {
   });
 
   afterEach(() => render(null, host));
+
+  it('puts the count, the filters and "+ New schedule" in the sub-header', async () => {
+    await mount();
+    const sub = host.querySelector('[data-testid="sub-header"]')!;
+    expect(sub.querySelector('[aria-current="page"]')?.textContent).toBe('Schedules');
+    expect(sub.querySelector('[role="group"][aria-label="Status"]')).not.toBe(null);
+    expect([...sub.querySelectorAll('button')].at(-1)?.textContent).toBe('+ New schedule');
+    expect(host.querySelector('main section.ht-plate h1')).toBe(null);
+  });
 
   it('lists every schedule with a count on each filter', async () => {
     await mount();

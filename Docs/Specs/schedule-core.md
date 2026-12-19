@@ -334,3 +334,4 @@ Four PRs, stacked onto `feat/endurance-schedule`, each passing the gates:
 - **Steppers.** Each stepper is a number field between − and +. A typed value saves when the field is left; taps save 500 ms after the last one.
 - **Units.** Duration, rest, and the repair threshold are shown in hours or minutes and stored in minutes or seconds.
 - **Join errors** that are not `not_found` show the server's message. A 401 keeps the token for the resume after sign-in.
+- **The pages' header moved to the sub-header** (`Docs/Specs/schedule-sub-header.md`). The setup page's "← Schedules", name, status tag and status buttons, and the owner's Copy and Delete panel, are now in `ScheduleLayout`'s sub-header, with the name edited in the Setup panel. The list's title, count, filters and "+ New schedule" moved there too.

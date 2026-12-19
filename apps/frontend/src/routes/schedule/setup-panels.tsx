@@ -10,15 +10,14 @@ import {
 } from '@iracing-engineer/types';
 import { useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
-import { useLocation } from 'preact-iso';
 import { KEY } from '@/components/camera/camera-controls';
-import { ConfirmDialog, DANGER_KEY } from '@/components/dialog';
+import { ConfirmDialog } from '@/components/dialog';
 import type { ScheduleSetup } from '@/models/schedule-setup.model';
 import { copyText } from '@/utilities/clipboard';
-import { clearsText, ruleAnchor, schedulePath, thresholdPercent } from './schedule.utils';
+import { clearsText, ruleAnchor, thresholdPercent } from './schedule.utils';
 import { LapTimeField, StartField, Stepper, Switch, TextField } from './setup-fields';
 
-// The schedule page's panels for its setup, roster, sharing, rules and owner actions
+// The schedule page's panels for its setup, roster, sharing and rules
 // (Docs/Specs/schedule-core.md §3, Setup; schedule-signup.md §4 for each rule's breaking slots).
 
 const PANEL = 'ht-plate flex flex-col gap-3 p-4';
@@ -57,6 +56,15 @@ export function SetupPanel({ setup, d }: { setup: ScheduleSetup; d: ScheduleDeta
 
   return (
     <Panel title="Setup">
+      <TextField
+        key={key('name')}
+        label="Schedule name"
+        value={d.name}
+        maxLength={L.nameLength}
+        disabled={disabled}
+        error={errors.name}
+        onCommit={(name) => name !== null && save({ name })}
+      />
       <TextField
         key={key('event')}
         label="Event"
@@ -351,56 +359,6 @@ export function RulesPanel({ setup, d }: { setup: ScheduleSetup; d: ScheduleDeta
         <p class="m-0 text-xs text-text-muted">Always on. A slot’s spotter is never its driver.</p>
         <Breaks d={d} warnings={breaking('spotterIsDriver')} />
       </div>
-    </Panel>
-  );
-}
-
-export function OwnerPanel({ setup, d }: { setup: ScheduleSetup; d: ScheduleDetail }) {
-  const { route } = useLocation();
-  const confirming = useSignal(false);
-  const error = useSignal<string | null>(null);
-  return (
-    <Panel title="Schedule">
-      <div class="flex flex-wrap gap-2">
-        {d.can.copy && (
-          <button
-            type="button"
-            class={KEY}
-            onClick={async () => {
-              const outcome = await setup.copy();
-              if (outcome.ok) route(schedulePath(outcome.value.id));
-              else error.value = outcome.message;
-            }}
-          >
-            Copy
-          </button>
-        )}
-        {d.can.delete && (
-          <button type="button" class={DANGER_KEY} onClick={() => (confirming.value = true)}>
-            Delete
-          </button>
-        )}
-      </div>
-      {error.value && (
-        <p role="alert" class="m-0 text-xs text-danger-500">
-          {error.value}
-        </p>
-      )}
-      {confirming.value && (
-        <ConfirmDialog
-          title="Delete this schedule?"
-          confirmLabel="Delete"
-          pendingLabel="Deleting…"
-          onClose={() => (confirming.value = false)}
-          onConfirm={async () => {
-            const outcome = await setup.remove();
-            if (outcome.ok) route('/schedule');
-            return outcome;
-          }}
-        >
-          {`“${d.name}” is deleted for everyone on it, with its change log. This cannot be undone.`}
-        </ConfirmDialog>
-      )}
     </Panel>
   );
 }

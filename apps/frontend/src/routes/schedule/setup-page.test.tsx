@@ -14,7 +14,18 @@ vi.mock('preact-iso', () => ({
   useRoute: () => ({ params: { id: '4' }, path: '', query: {} }),
 }));
 vi.mock('@/components/layout/app-layout', () => ({
-  AppLayout: ({ children }: { children?: ComponentChildren }) => <main>{children}</main>,
+  AppLayout: ({
+    subHeader,
+    children,
+  }: {
+    subHeader?: ComponentChildren;
+    children?: ComponentChildren;
+  }) => (
+    <>
+      <header data-testid="sub-header">{subHeader}</header>
+      <main>{children}</main>
+    </>
+  ),
 }));
 
 const settle = () =>
@@ -60,6 +71,52 @@ describe('SetupPage', () => {
     render(null, host);
     host.remove();
     vi.useRealTimers();
+  });
+
+  describe('sub-header', () => {
+    const sub = () => host.querySelector('[data-testid="sub-header"]')!;
+
+    it('holds the breadcrumb, the status and the owner’s actions', async () => {
+      await mount();
+      expect(sub().querySelector('nav[aria-label="Breadcrumb"]')?.textContent).toBe(
+        'Schedules/Daytona 24',
+      );
+      expect(sub().querySelector('.ht-tag')?.textContent).toBe('Draft');
+      expect(sub().querySelector('[role="group"][aria-label="Status"]')).not.toBe(null);
+      const buttons = [...sub().querySelectorAll('button')].map((b) => b.textContent);
+      expect(buttons).toEqual(['Draft', 'Signup open', 'Final', 'Copy', 'Delete']);
+      expect(host.querySelector('main section[aria-label="Schedule"]')).toBe(null);
+    });
+
+    it('shows a member the breadcrumb and status but no owner actions', async () => {
+      api.getSchedule = vi.fn().mockResolvedValue(detail({ can: MEMBER_CAN }));
+      await mount();
+      expect(sub().querySelector('[aria-current="page"]')?.textContent).toBe('Daytona 24');
+      expect(sub().querySelectorAll('button')).toHaveLength(0);
+    });
+
+    it('keeps "Schedules" as a link back when the schedule cannot load', async () => {
+      api.getSchedule = vi.fn().mockRejectedValue(new ApiError(404, 'Not found', 'not_found'));
+      await mount();
+      expect(sub().querySelector('nav a')?.getAttribute('href')).toBe('/schedule');
+      expect(sub().querySelector('[aria-current]')).toBe(null);
+      expect(host.querySelector('main [role="alert"]')?.textContent).toBe(
+        'That schedule no longer exists',
+      );
+    });
+
+    it('edits the name in the Setup panel', async () => {
+      await mount();
+      const name = host.querySelector<HTMLInputElement>(
+        'section[aria-label="Setup"] input[aria-label="Schedule name"]',
+      )!;
+      expect(name.value).toBe('Daytona 24');
+      name.value = 'Spa 24';
+      await act(async () => {
+        name.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      expect(api.updateSchedule).toHaveBeenCalledWith(4, { name: 'Spa 24' });
+    });
   });
 
   it('lets the owner edit the setup, the status and the roster', async () => {
