@@ -22,10 +22,22 @@ import { LapTimeField, StartField, Stepper, Switch, TextField } from './setup-fi
 
 const PANEL = 'ht-plate flex flex-col gap-3 p-4';
 
-export function Panel({ title, children }: { title: string; children: ComponentChildren }) {
+export function Panel({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  /** A control in the title row, such as Edit. */
+  action?: ComponentChildren;
+  children: ComponentChildren;
+}) {
   return (
     <section aria-label={title} class={PANEL}>
-      <h2 class="ht-plate-title m-0">{title}</h2>
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="ht-plate-title m-0">{title}</h2>
+        {action}
+      </div>
       {children}
     </section>
   );

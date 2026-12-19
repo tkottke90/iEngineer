@@ -4,8 +4,7 @@ import { useEffect, useMemo } from 'preact/hooks';
 import { useRoute } from 'preact-iso';
 import { KEY } from '@/components/camera/camera-controls';
 import { ScheduleSetup } from '@/models/schedule-setup.model';
-import { AvailabilityGrid } from './availability-grid';
-import { MyPreferences } from './my-preferences';
+import { MySettingsPanel } from './my-settings-panel';
 import { STATUS_BANNERS, STATUS_LABELS, statusState } from './schedule.utils';
 import { HistoryPanel } from './history-panel';
 import { OverwriteNotices } from './notices';
@@ -101,8 +100,7 @@ function Setup({
         </div>
         <SignupList setup={setup} d={d} />
         <div class="flex flex-col gap-4">
-          <AvailabilityGrid setup={setup} d={d} />
-          {setup.check.value && <MyPreferences setup={setup} d={d} check={setup.check.value} />}
+          {setup.check.value && <MySettingsPanel setup={setup} d={d} check={setup.check.value} />}
           <TeamPanels setup={setup} d={d} />
           <RulesPanel setup={setup} d={d} />
           <HistoryPanel setup={setup} d={d} />

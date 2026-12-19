@@ -130,6 +130,16 @@ describe('SetupPage', () => {
     expect(titles(right)).not.toContain('Share with the team');
   });
 
+  it('shows one settings summary in place of the two old member panels', async () => {
+    await mount();
+    const titles = [...host.querySelectorAll('section[aria-label]')].map((s) =>
+      s.getAttribute('aria-label'),
+    );
+    expect(titles).toContain('My availability & preferences');
+    expect(titles).not.toContain('My availability');
+    expect(titles).not.toContain('My preferences');
+  });
+
   it('lets the owner edit the setup, the status and the roster', async () => {
     await mount();
     expect(byLabel<HTMLInputElement>('Schedule name').value).toBe('Daytona 24');
