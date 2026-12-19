@@ -1,6 +1,6 @@
 # Endurance schedule: sub-projects
 
-**Status:** draft, 2026-12-18. Sub-project 1 has a spec.
+**Status:** draft, 2026-12-18. Sub-project 1 is built (PRs #25 to #28).
 **Requirements:** `Docs/Product/endurance-schedule-requirements.md`. Requirement IDs below (P1, SU12, …) refer to it.
 **Mockups:** `Docs/Product/endurance-schedule-mockups/` (open `index.html`).
 **Where it lives:** `apps/server` (Express, Prisma, WebSockets) and `apps/frontend` (Preact SPA). `apps/hub-server` gets none of it.
@@ -19,7 +19,7 @@ The requirements cover seven subsystems. Each is designed on its own: spec, impl
 
 | Done | #   | Sub-project                         | Requirements                                     | Depends on                    | Mockups                                                         | Spec                          |
 | ---- | --- | ----------------------------------- | ------------------------------------------------ | ----------------------------- | --------------------------------------------------------------- | ----------------------------- |
-| [ ]  | 1   | Schedule core                       | P1–P17, SU12–SU16, R1, R6, S1–S2, X1–X2, Z1–Z5   | none                          | `schedules.html`, `schedule-setup.html` (create, share, status) | `Docs/Specs/schedule-core.md` |
+| [x]  | 1   | Schedule core                       | P1–P17, SU12–SU16, R1, R6, S1–S2, X1–X2, Z1–Z5   | none                          | `schedules.html`, `schedule-setup.html` (create, share, status) | `Docs/Specs/schedule-core.md` |
 | [ ]  | 2   | Signup and constraints              | SU0–SU11, R3–R5, PF1–PF7, RL1–RL8, G5, S3–S5, M2 | 1                             | `schedule-setup.html` (signup, rules, progress)                 | none                          |
 | [ ]  | 3   | Plan generation                     | G1–G4, G6–G13                                    | 2                             | `schedule-generate.html`                                        | none                          |
 | [ ]  | 4   | Session link and actuals            | L1–L7, AS1–AS5, T1–T14, RT1–RT10                 | 1; the `CarTracker` pipeline  | `schedule-setup.html` (race day panel)                          | none                          |

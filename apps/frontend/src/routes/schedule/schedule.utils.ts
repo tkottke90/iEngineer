@@ -1,7 +1,10 @@
 import {
   SCHEDULE_STATUSES,
+  type HandSetStatus,
   type RequiredSetting,
+  type ScheduleChange,
   type ScheduleListItem,
+  type ScheduleSettingKey,
   type ScheduleStatus,
 } from '@iracing-engineer/types';
 
@@ -126,3 +129,136 @@ export function mainAction(status: ScheduleStatus): string {
 }
 
 export const schedulePath = (id: number): string => `/schedule/${id}`;
+
+/** A lap time as `m:ss.s`, `1:45.3`; empty when unset. */
+export function lapTimeText(ms: number | null): string {
+  if (ms === null) return '';
+  const tenths = Math.round(ms / 100);
+  const minutes = Math.floor(tenths / 600);
+  const seconds = (tenths % 600) / 10;
+  return `${minutes}:${seconds.toFixed(1).padStart(4, '0')}`;
+}
+
+/** `1:45.3`, `105.3` or `1:45` as milliseconds; empty is null; anything else undefined (not a lap time). */
+export function parseLapTime(text: string): number | null | undefined {
+  const t = text.trim();
+  if (t === '') return null;
+  const match = /^(?:(\d+):)?(\d+(?:\.\d+)?)$/.exec(t);
+  if (!match) return undefined;
+  const minutes = match[1] === undefined ? 0 : Number(match[1]);
+  const seconds = Number(match[2]);
+  if (match[1] !== undefined && seconds >= 60) return undefined;
+  return Math.round((minutes * 60 + seconds) * 1000);
+}
+
+/** The off-plan threshold as a share of the stint (A16): `18`; null without a stint length. */
+export function thresholdPercent(offPlanMin: number, stintMin: number | null): number | null {
+  return stintMin ? Math.round((offPlanMin / stintMin) * 100) : null;
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** A UTC time as a `datetime-local` value in the viewer's time zone; empty when unset. */
+export function toLocalInput(iso: string | null): string {
+  if (iso === null) return '';
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** A `datetime-local` value, read in the viewer's time zone, as UTC ISO; empty is null. */
+export function fromLocalInput(value: string): string | null {
+  if (value === '') return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+/** A slot boundary: local wall time from the start (`Sat 14:55`), else race-clock offset (`+0:55`). */
+export function slotTimeText(startsAt: string | null, minutes: number, timeZone?: string): string {
+  if (startsAt === null) return `+${Math.floor(minutes / 60)}:${pad(minutes % 60)}`;
+  return new Date(Date.parse(startsAt) + minutes * 60_000).toLocaleString('en-GB', {
+    weekday: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone,
+  });
+}
+
+/** The banner for each status, and the owner's next step from it (schedule-setup.html). */
+export const STATUS_BANNERS: Record<
+  ScheduleStatus,
+  { title: string; body: string; next?: { label: string; status: HandSetStatus } }
+> = {
+  draft: {
+    title: 'Draft.',
+    body: 'You are still building this. The team link works, but signup is not announced yet.',
+    next: { label: 'Open signup', status: 'signup_open' },
+  },
+  signup_open: {
+    title: 'Signup is open.',
+    body: 'Send the team link. Everyone sets their availability and preferences, then takes stints.',
+    next: { label: 'Close signup (Final)', status: 'final' },
+  },
+  final: {
+    title: 'Final.',
+    body: 'Signup is closed. You can still edit the plan, and changes are kept in the log.',
+    next: { label: 'Reopen signup', status: 'signup_open' },
+  },
+  live: {
+    title: 'Live.',
+    body: 'The linked session is running. Every driver who has joined sees it.',
+  },
+  completed: {
+    title: 'Completed.',
+    body: 'The race has ended. This schedule is read-only. Copy it to plan the next one.',
+  },
+};
+
+const SETTING_NAMES: Record<ScheduleSettingKey, string> = {
+  name: 'the name',
+  event: 'the event',
+  startsAt: 'the start',
+  durationMin: 'the duration',
+  stintMin: 'the stint length',
+  lapTimeMs: 'the planned lap time',
+  maxStintsInRow: 'max stints in a row',
+  minRestMin: 'min rest between turns',
+  minStints: 'min stints per driver',
+  offPlanMin: 'the off-plan threshold',
+  repairThresholdS: 'the repair threshold',
+  repairAlerts: 'repair alerts',
+};
+
+function settingValueText(key: ScheduleSettingKey, value: unknown): string {
+  if (typeof value === 'boolean') return value ? 'on' : 'off';
+  if (typeof value !== 'number') return `"${String(value)}"`;
+  if (key === 'durationMin' || key === 'stintMin' || key === 'offPlanMin' || key === 'minRestMin') {
+    return durationText(value);
+  }
+  if (key === 'lapTimeMs') return lapTimeText(value);
+  if (key === 'repairThresholdS') return durationText(value / 60);
+  return String(value);
+}
+
+/** What one log entry did, for the history: `set the stint length to 55 min`. */
+export function changeText(change: Pick<ScheduleChange, 'kind' | 'target' | 'after'>): string {
+  switch (change.kind) {
+    case 'created':
+      return 'created the schedule';
+    case 'copied':
+      return 'created it as a copy';
+    case 'status':
+      return `set the status to ${STATUS_LABELS[change.after as ScheduleStatus] ?? String(change.after)}`;
+    case 'member_joined':
+      return 'joined';
+    case 'member_removed':
+      return 'removed a driver';
+    case 'setting': {
+      const key = change.target as ScheduleSettingKey;
+      const name = SETTING_NAMES[key] ?? change.target ?? 'a setting';
+      if (change.after === null) return `cleared ${name}`;
+      if (key === 'startsAt') return `set the start to ${startText(change.after as string)}`;
+      return `set ${name} to ${settingValueText(key, change.after)}`;
+    }
+  }
+}

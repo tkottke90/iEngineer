@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  changeText,
   countText,
+  fromLocalInput,
+  lapTimeText,
+  parseLapTime,
+  slotTimeText,
+  thresholdPercent,
+  toLocalInput,
   durationText,
   filterCounts,
   filtered,
@@ -70,5 +77,57 @@ describe('schedule utils', () => {
     expect(mainAction('live')).toBe('Open live');
     expect(mainAction('completed')).toBe('View');
     expect(mainAction('final')).toBe('Manage');
+  });
+
+  it('writes and reads lap times as m:ss.s', () => {
+    expect(lapTimeText(105_300)).toBe('1:45.3');
+    expect(lapTimeText(65_000)).toBe('1:05.0');
+    expect(lapTimeText(null)).toBe('');
+    expect(parseLapTime('1:45.3')).toBe(105_300);
+    expect(parseLapTime('105.3')).toBe(105_300);
+    expect(parseLapTime(' 1:45 ')).toBe(105_000);
+    expect(parseLapTime('')).toBe(null);
+    expect(parseLapTime('1:75')).toBe(undefined);
+    expect(parseLapTime('fast')).toBe(undefined);
+  });
+
+  it('gives the off-plan threshold as a share of the stint', () => {
+    expect(thresholdPercent(10, 55)).toBe(18);
+    expect(thresholdPercent(10, null)).toBe(null);
+  });
+
+  it('turns a start between UTC and the local datetime field', () => {
+    const local = toLocalInput('2027-01-23T19:00:00.000Z');
+    expect(local).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+    expect(fromLocalInput(local)).toBe('2027-01-23T19:00:00.000Z');
+    expect(toLocalInput(null)).toBe('');
+    expect(fromLocalInput('')).toBe(null);
+  });
+
+  it('labels slot times by the clock, else by the race clock', () => {
+    expect(slotTimeText('2027-01-23T19:00:00Z', 55, 'America/Chicago')).toBe('Sat 13:55');
+    expect(slotTimeText(null, 55)).toBe('+0:55');
+    expect(slotTimeText(null, 1430)).toBe('+23:50');
+  });
+
+  it('describes each kind of change for the history', () => {
+    expect(changeText({ kind: 'created', target: null, after: null })).toBe('created the schedule');
+    expect(changeText({ kind: 'status', target: null, after: 'signup_open' })).toBe(
+      'set the status to Signup open',
+    );
+    expect(changeText({ kind: 'setting', target: 'stintMin', after: 55 })).toBe(
+      'set the stint length to 55 min',
+    );
+    expect(changeText({ kind: 'setting', target: 'lapTimeMs', after: 105_300 })).toBe(
+      'set the planned lap time to 1:45.3',
+    );
+    expect(changeText({ kind: 'setting', target: 'repairThresholdS', after: 180 })).toBe(
+      'set the repair threshold to 3 min',
+    );
+    expect(changeText({ kind: 'setting', target: 'event', after: null })).toBe('cleared the event');
+    expect(changeText({ kind: 'setting', target: 'repairAlerts', after: false })).toBe(
+      'set repair alerts to off',
+    );
+    expect(changeText({ kind: 'member_joined', target: 'user:2', after: null })).toBe('joined');
   });
 });

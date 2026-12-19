@@ -1,6 +1,6 @@
 # Design: endurance schedule core
 
-**Status:** approved 2026-12-18, not yet built. Branch `feat/endurance-schedule`.
+**Status:** implemented 2026-12-18 on `feat/endurance-schedule`, in four stacked PRs (#25 to #28). Results and deviations at the end.
 **Scope:** `packages/types` (types, `slotsOf`), `apps/server` (a migration, a DAO, a service, routes), `apps/frontend` (the Schedule section: list, join, setup).
 **Requirements:** `Docs/Product/endurance-schedule-requirements.md`: P1, P2, P5, P9–P17, R1, R6, SU12, SU13, SU16, S1, S2, X1, X2, Z1–Z5.
 **Mockups:** `Docs/Product/endurance-schedule-mockups/schedules.html`, `schedule-setup.html`.
@@ -309,3 +309,28 @@ Four PRs, stacked onto `feat/endurance-schedule`, each passing the gates:
 2. **Server:** the DAO, `can`, `ScheduleService`, the errors, the routes, their tests, and the `apps/server/AGENTS.md` section.
 3. **Frontend list and join:** the section description, `/schedule`, `/schedule/join/:token`, the service, the list model, the resume in `app.tsx`.
 4. **Frontend setup:** `/schedule/:id`, its model, the `apps/frontend/AGENTS.md` section, and this spec's status updated to implemented.
+
+## Results
+
+- **Schema:** migration `20261219T0121_schedules`. The FK relations reuse the primary key and the log's `(schedule_id, id)` index instead of adding their own.
+- **Server:**
+  - `ScheduleService` on `app.schedules`, `SchedulesDao`, `src/utils/schedule-access.utils.ts`, `src/handlers/schedules.ts`;
+  - 82 new tests: unit, orchestration, DAO and router;
+  - `test/integration/schedules.test.ts`, which is written but has not run yet, because it needs a disposable `*_test` database.
+- **Frontend:**
+  - `/schedule` (`list-page.tsx`), `/schedule/join/:token` (`join-page.tsx`, `join-resume.ts`) and `/schedule/:id` (`setup-page.tsx`, `setup-fields.tsx`);
+  - `ScheduleList` and `ScheduleSetup` models;
+  - Vitest tests for the service, the helpers, both models and the three pages.
+
+## Deviations
+
+- **Locking.** Rows are locked with Prisma's `forUpdate()`; join locks the schedule it finds by token. The permission check runs again on the locked row inside the transaction, and the settings diff compares against that row.
+- **`updated_at`** is set on every write by hand, because Prisma does not maintain it here.
+- **Validation limits.** `packages/types` has no zod, so it exports plain limits (`SCHEDULE_LIMITS`). The server builds its zod schema from them, and the setup page's steppers use the same numbers.
+- **The change log's index** is `(schedule_id, id)`. PostgreSQL scans it backwards for newest-first.
+- **Removing someone who is not a member** answers `not_found`.
+- **The list's new Draft.** A new or copied Draft is shown first while its notice is up (P16), wherever its status would sort it. The server's order (P15) applies once the notice is dismissed or the page reloads.
+- **Setup fields** are keyed on their saved value and their own failed saves, not remounted all together. A save finishing in one field never wipes what is being typed in another.
+- **Steppers.** Each stepper is a number field between − and +. A typed value saves when the field is left; taps save 500 ms after the last one.
+- **Units.** Duration, rest, and the repair threshold are shown in hours or minutes and stored in minutes or seconds.
+- **Join errors** that are not `not_found` show the server's message. A 401 keeps the token for the resume after sign-in.
