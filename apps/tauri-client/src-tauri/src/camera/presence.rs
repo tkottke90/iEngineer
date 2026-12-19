@@ -15,7 +15,7 @@ use crate::contracts::camera::{
     presence_key, ClientPresence, CAMERA_PROTOCOL_VERSION, PRESENCE_REFRESH_SECS, PRESENCE_TTL_SECS,
 };
 use crate::iracing::types::ConnectionStatus;
-use crate::redis::supervisor::supervise;
+use crate::redis::supervisor::supervise_with;
 use crate::state::AppState;
 use crate::telemetry::publisher_task::unix_ms;
 
@@ -81,7 +81,11 @@ async fn start_presence(app: AppHandle, url: String) -> anyhow::Result<JoinHandl
 /// Run the supervised presence heartbeat for the app lifetime.
 pub async fn spawn_presence(app: AppHandle) {
     let url_rx = app.state::<AppState>().redis_url_watch_tx.subscribe();
-    supervise("presence", url_rx, move |url| start_presence(app.clone(), url)).await;
+    let on_auth_failed = {
+        let app = app.clone();
+        move || crate::account::reregister_after_auth_failure(&app)
+    };
+    supervise_with("presence", url_rx, on_auth_failed, move |url| start_presence(app.clone(), url)).await;
 }
 
 #[cfg(test)]

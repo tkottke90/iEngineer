@@ -44,17 +44,26 @@ Registers the client to the token's user. A client belongs to at most one user; 
   - the expiry.
 - **`:clientId`:** a UUID, the Tauri client's `client_id`. A replay's `replay-<uuid>` never matches, so a replay cannot be registered.
 
-| Status | Body                                                                                                             | Meaning                                              |
-| ------ | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| 200    | `{ "clientId": "…", "user": { "displayName": "Jane Doe" }, "redis": { "url", "username", "password" } \| null }` | registered                                           |
-| 400    | `{ "message": …, "details": [zod issues] }`                                                                      | not a UUID                                           |
-| 401    | `{ "message": "Sign in required" }`                                                                              | no bearer token, or one the server refuses           |
-| 403    | `{ "message": "Sign in to the web app first" }`                                                                  | the token's `sub` has never signed in to the web app |
-| 404    | `{ "message": "Desktop sign-in is not configured" }`                                                             |                                                      |
-| 503    | `{ "message": … }`                                                                                               | the provider's JWKS or PostgreSQL is unavailable     |
-| 503    | `{ "message": "Redis credentials could not be issued" }`                                                         | Redis refused to create the client's user; retry     |
+| Status | Body                                                                                                              | Meaning                                                                                                   |
+| ------ | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| 200    | `{ "clientId": "…", "user": { "displayName": "Jane Doe" }, "redis": { "url", "username", "password" } \| null }`  | registered                                                                                                |
+| 400    | `{ "message": …, "details": [zod issues] }`                                                                       | not a UUID                                                                                                |
+| 401    | `{ "message": "Sign in required" }`                                                                               | no bearer token, or one the server refuses                                                                |
+| 409    | `{ "message": …, "details": { "code": "version_mismatch", "serverVersion": "2.1.0", "clientVersion": "1.4.2" } }` | the client is on another major version than the server (below); no credentials issued, nothing registered |
+| 403    | `{ "message": "Sign in to the web app first" }`                                                                   | the token's `sub` has never signed in to the web app                                                      |
+| 404    | `{ "message": "Desktop sign-in is not configured" }`                                                              |                                                                                                           |
+| 503    | `{ "message": … }`                                                                                                | the provider's JWKS or PostgreSQL is unavailable                                                          |
+| 503    | `{ "message": "Redis credentials could not be issued" }`                                                          | Redis refused to create the client's user; retry                                                          |
 
 A desktop token only looks users up. It never creates one and never writes their groups.
+
+### Version header
+
+The client sends its version on every registration: `X-Client-Version: 1.4.2` (`MAJOR.MINOR.PATCH`). The server compares only the **major** (the versioning policy in `AGENTS.md`); a request with no header, or one that is not a version, counts as major 0. A different major answers 409 before anything is issued or stored, and the client leaves the sign-in as it is, publishes nothing and shows both versions (`Docs/Specs/release-deployment.md` §2).
+
+`GET /api/v1/version`, unauthenticated, answers `{ "version": "1.4.2", "major": 1 }`.
+
+When the server starts on a different version than the one it last ran (it records it in Redis under `<keyPrefix>:server-version`), it clears every client's stored password, so their Redis users are deleted and their connections close. A client whose Redis connection is refused for its credentials registers again, which issues new ones or answers 409.
 
 ### `redis`
 

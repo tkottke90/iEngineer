@@ -130,6 +130,23 @@ The client targets Windows but is developed on macOS.
 - `cargo build` is used instead of `tauri build`, because installer tooling (NSIS/WiX) is unavailable on macOS and only the raw exe is needed.
 - `scripts/build-windows.cmd` and `.github/workflows/build-windows.yml` build natively with MSVC.
 
+## Versioning and releases
+
+One version covers the server, the web app it serves and the Windows client (design: `Docs/Specs/release-deployment.md`). The root `package.json` is the source; `node scripts/sync-version.mjs` keeps `apps/server`, `apps/frontend`, `apps/tauri-client` (`package.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock`) and the lockfile in step, and CI fails when they drift. Versions are plain `MAJOR.MINOR.PATCH`; there are no prereleases (WiX accepts only numeric ones, and the updater compares semver).
+
+| Part      | Use                                                                                                     | Enforced                   |
+| --------- | ------------------------------------------------------------------------------------------------------- | -------------------------- |
+| **MAJOR** | A breaking change: an older client or server cannot work with this one, or an upgrade needs user action | yes: a mismatch is refused |
+| **MINOR** | Features and changes that break nothing                                                                 | no                         |
+| **PATCH** | A quick fix to the same version: a missing dependency, an unexpected failure                            | no                         |
+
+Breaking means any of: a non-additive change to a contract in `Docs/Specs/contracts/`; a migration that drops or renames something an older server version reads; a removed or renamed key in the server config, which users edit by hand; a change to the client's Redis rules (`CLIENT_ACL_RULES`) that an older client cannot meet.
+
+- A client registering on another major gets 409 `version_mismatch` and no Redis credentials; the server drops telemetry whose `_client_version` major differs; the client says so and publishes nothing. Starting the server on a new version revokes every client's Redis credentials, so each registers again. The first release is 1.0.0: under `0.x` the major is always 0 and the gate could never fire.
+- The Windows app tells the user when a newer release exists and installs it on a button press. It never updates itself.
+- A release is cut with the `release` skill (`.agents/skills/release/`, `bin/release.sh`): it builds first, looks for breaking changes and recommends a major, bumps and tags, writes the notes, creates the GitHub Release after the user confirms, and follows the tag's workflow (`.github/workflows/release.yml`), which attaches the server image tar, the `.msi` and setup `.exe`, `latest.json` and the deploy kit, and pushes the image to the Zot registry. CI publishes; a local machine never does.
+- The server runs from one image (`apps/server/Dockerfile`) that serves the built frontend from its `public/`. `infra/docker-compose.yml` runs a released image; its config is `infra/config/config.yaml`, mounted read-only.
+
 ## Style
 
 - Comment only a non-obvious why (a hidden constraint, an invariant, a workaround).

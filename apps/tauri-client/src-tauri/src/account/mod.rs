@@ -9,7 +9,7 @@ pub mod service;
 pub mod store;
 
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::watch;
@@ -23,12 +23,16 @@ pub use service::AccountStatus;
 use store::KeyringStore;
 
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(300);
+/// The least time between two registrations started by refused Redis credentials.
+const REREGISTER_COOLDOWN: Duration = Duration::from_secs(30);
 
 /// The account's live state, in `AppState`.
 pub struct AccountRuntime {
     status: Mutex<AccountStatus>,
     /// Set while a sign-in waits for the browser; sending true cancels it.
     cancel: Mutex<Option<watch::Sender<bool>>>,
+    /// When refused Redis credentials last started a registration.
+    last_reregister: Mutex<Option<Instant>>,
 }
 
 impl Default for AccountRuntime {
@@ -36,6 +40,7 @@ impl Default for AccountRuntime {
         Self {
             status: Mutex::new(AccountStatus::SignedOut { message: None }),
             cancel: Mutex::new(None),
+            last_reregister: Mutex::new(None),
         }
     }
 }
@@ -66,7 +71,10 @@ fn connect(app: &AppHandle, status: &AccountStatus, issued: Option<RedisCredenti
             }
             None => String::new(),
         },
-        AccountStatus::SignedOut { .. } | AccountStatus::NoServer | AccountStatus::Unsupported => String::new(),
+        AccountStatus::SignedOut { .. }
+        | AccountStatus::NoServer
+        | AccountStatus::Unsupported
+        | AccountStatus::VersionMismatch { .. } => String::new(),
         AccountStatus::SigningIn | AccountStatus::Unreachable { .. } => return,
     };
     let state = app.state::<AppState>();
@@ -97,6 +105,31 @@ pub async fn restore(app: AppHandle) {
     tracing::info!(?status, "account restored");
     connect(&app, &status, accounts.take_issued());
     set(&app, status);
+}
+
+/// Whether a registration may start now, and if so records that it did. `AccountRuntime` keeps the last time.
+fn take_reregister_slot(last: &Mutex<Option<Instant>>, now: Instant) -> bool {
+    let Ok(mut last) = last.lock() else { return false };
+    if last.is_some_and(|at| now.duration_since(at) < REREGISTER_COOLDOWN) {
+        return false;
+    }
+    *last = Some(now);
+    true
+}
+
+/// Redis refused this client's credentials, which the server does when it starts on a new version
+/// (Docs/Specs/release-deployment.md §2): register again, which issues new ones or says the versions differ. Only while
+/// signed in, and at most every 30 seconds, since the Redis tasks retry far more often than that.
+pub fn reregister_after_auth_failure(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    if !matches!(state.account.status(), AccountStatus::SignedIn { .. }) {
+        return;
+    }
+    if !take_reregister_slot(&state.account.last_reregister, Instant::now()) {
+        return;
+    }
+    tracing::warn!("redis refused the credentials; registering again");
+    tauri::async_runtime::spawn(restore(app.clone()));
 }
 
 /// Opens the browser to sign in and waits for its redirect. Returns at once when a sign-in is already waiting.
@@ -174,4 +207,19 @@ pub async fn sign_out(app: AppHandle) {
     let status = service().sign_out(&server, &client_id).await;
     connect(&app, &status, None);
     set(&app, status);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_registration_started_by_refused_credentials_waits_out_the_cooldown() {
+        let last = Mutex::new(None);
+        let start = Instant::now();
+        assert!(take_reregister_slot(&last, start), "the first may go");
+        assert!(!take_reregister_slot(&last, start + Duration::from_secs(5)));
+        assert!(!take_reregister_slot(&last, start + Duration::from_secs(29)));
+        assert!(take_reregister_slot(&last, start + Duration::from_secs(31)));
+    }
 }

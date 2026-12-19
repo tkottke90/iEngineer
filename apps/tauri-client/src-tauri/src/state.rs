@@ -170,6 +170,8 @@ pub struct AppState {
     pub replay_outcome: Mutex<Option<crate::replay::ReplayOutcome>>,
     /// Desktop sign-in: the status the Setup page shows.
     pub account: crate::account::AccountRuntime,
+    /// Update checks and installs: the status the update banner shows.
+    pub updates: crate::updates::UpdateRuntime,
 }
 
 impl AppState {
@@ -220,6 +222,7 @@ impl Default for AppState {
             _replay_watch_rx: replay_rx,
             replay_outcome: Mutex::new(None),
             account: Default::default(),
+            updates: Default::default(),
         }
     }
 }

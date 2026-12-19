@@ -19,6 +19,17 @@ export interface SessionRouterDeps {
   now?: () => number;
   linker?: Pick<IracingLinker, 'seen'>;
   membership?: Pick<SessionMembership, 'onClientEvent'>;
+  /**
+   * Whether a client of this version (`_client_version` on its telemetry; null when it sends none) may feed the
+   * server. Unset accepts everyone (Docs/Specs/release-deployment.md §2).
+   */
+  compatibleVersion?: (version: string | null) => boolean;
+}
+
+/** A client the router is refusing: the version it sends and how many entries were dropped. */
+export interface RefusedClient {
+  version: string | null;
+  dropped: number;
 }
 
 /**
@@ -34,6 +45,8 @@ export class SessionRouter implements StreamHandlers {
   readonly #clientContext = new Map<string, SessionContext>();
   /** Bases refused by the cap, warned about once each. */
   readonly #overCap = new Set<string>();
+  /** Clients whose telemetry named an incompatible version; their events are dropped too. */
+  readonly #refused = new Map<string, RefusedClient>();
 
   constructor(private readonly deps: SessionRouterDeps) {
     this.#now = deps.now ?? Date.now;
@@ -43,12 +56,40 @@ export class SessionRouter implements StreamHandlers {
     });
   }
 
+  /** The clients being refused for their version, for the dashboard and the logs. */
+  refusedClients(): ReadonlyMap<string, RefusedClient> {
+    return this.#refused;
+  }
+
+  /**
+   * Telemetry carries the client's version, so it decides; a client's events (which carry none) follow the verdict of
+   * its latest frame. A client that is refused is not recorded at all, so it can never become the field client.
+   */
+  private admit(clientId: string, raw: Record<string, unknown>): boolean {
+    const version = typeof raw._client_version === 'string' ? raw._client_version : null;
+    if (!this.deps.compatibleVersion || this.deps.compatibleVersion(version)) {
+      this.#refused.delete(clientId);
+      return true;
+    }
+    const entry = this.#refused.get(clientId);
+    if (entry) entry.dropped++;
+    else {
+      this.#refused.set(clientId, { version, dropped: 1 });
+      this.deps.logger.warn('Refusing a client on an incompatible version', {
+        clientId,
+        clientVersion: version,
+      });
+    }
+    return false;
+  }
+
   live = async (payload: string): Promise<void> => {
     const raw = parseRawFrame(payload);
     if (!raw) return;
     const receivedAt = this.#now();
     const frame = toLiveFrame(raw, receivedAt);
     const clientId = frame.clientId || LEGACY_CLIENT;
+    if (!this.admit(clientId, raw)) return;
 
     this.deps.registry.clients.record(
       clientId,
@@ -66,6 +107,7 @@ export class SessionRouter implements StreamHandlers {
     const receivedAt = this.#now();
     const frame = toSessionFrame(raw, receivedAt);
     const clientId = frame.clientId || LEGACY_CLIENT;
+    if (!this.admit(clientId, raw)) return;
 
     this.deps.registry.clients.record(
       clientId,
@@ -87,6 +129,7 @@ export class SessionRouter implements StreamHandlers {
     }
     const receivedAt = this.#now();
     const clientId = event.client_id || LEGACY_CLIENT;
+    if (this.#refused.has(clientId)) return;
 
     this.deps.registry.clients.record(
       clientId,
@@ -112,6 +155,7 @@ export class SessionRouter implements StreamHandlers {
     }
     const receivedAt = this.#now();
     const clientId = event.client_id || LEGACY_CLIENT;
+    if (this.#refused.has(clientId)) return;
 
     this.deps.registry.clients.record(
       clientId,

@@ -34,3 +34,10 @@ jobs:
     with:
       task: format:check
     secrets: inherit
+
+  # One version for the whole repo (Docs/Specs/release-deployment.md §1): fails when a synced file disagrees.
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/sync-version.mjs --check

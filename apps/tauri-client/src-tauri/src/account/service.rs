@@ -4,7 +4,9 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::identity::{CallError, DesktopConfig, Identity, IssuerMetadata, RedisCredentials, Tokens};
+use super::identity::{
+    CallError, DesktopConfig, Identity, IssuerMetadata, RedisCredentials, Tokens, CLIENT_VERSION,
+};
 use crate::redis::credentials::target_of;
 use super::pkce;
 use super::store::TokenStore;
@@ -32,6 +34,13 @@ pub enum AccountStatus {
     Unreachable { message: String },
     /// The server has desktop sign-in turned off.
     Unsupported,
+    /// This app and the server are on different major versions: nothing is published until one is updated
+    /// (Docs/Specs/release-deployment.md §2). The sign-in is kept.
+    #[serde(rename_all = "camelCase")]
+    VersionMismatch {
+        server_version: String,
+        client_version: String,
+    },
 }
 
 impl AccountStatus {
@@ -68,6 +77,10 @@ fn failure(error: CallError) -> AccountStatus {
         CallError::InvalidGrant => {
             AccountStatus::signed_out("Your sign-in has expired. Sign in again.")
         }
+        CallError::VersionMismatch { server_version } => AccountStatus::VersionMismatch {
+            server_version,
+            client_version: CLIENT_VERSION.to_string(),
+        },
     }
 }
 
@@ -135,6 +148,8 @@ impl<I: Identity, S: TokenStore> AccountService<I, S> {
                 }
             }
             Err(CallError::Unreachable(message)) => AccountStatus::Unreachable { message },
+            // The sign-in is fine; the versions are not. Keep the token so an update needs no new sign-in.
+            Err(mismatch @ CallError::VersionMismatch { .. }) => failure(mismatch),
             Err(other) => {
                 let _ = self.store.delete(server);
                 failure(other)
@@ -548,6 +563,26 @@ mod tests {
             }
         );
         assert_eq!(s.store.token(SERVER), None);
+    }
+
+    #[tokio::test]
+    async fn restore_on_another_major_reports_the_mismatch_and_keeps_the_sign_in() {
+        let identity = FakeIdentity {
+            register: Err(CallError::VersionMismatch {
+                server_version: "2.0.0".into(),
+            }),
+            ..Default::default()
+        };
+        let s = service(identity, FakeStore::with(SERVER, "rt-0"));
+        assert_eq!(
+            s.restore(SERVER, CLIENT).await,
+            AccountStatus::VersionMismatch {
+                server_version: "2.0.0".into(),
+                client_version: CLIENT_VERSION.into(),
+            }
+        );
+        assert_eq!(s.store.token(SERVER).as_deref(), Some("rt-2"), "the sign-in survives");
+        assert_eq!(s.take_issued(), None, "no Redis credentials are kept");
     }
 
     #[tokio::test]

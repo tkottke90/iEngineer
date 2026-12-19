@@ -46,6 +46,17 @@ export class ClientDao {
   }
 
   /**
+   * Forgets every client's Redis password, so the next rebuild deletes their users and each client must register again
+   * (Docs/Specs/release-deployment.md §2). Returns how many clients had one.
+   */
+  async clearRedisPasswordHashes(): Promise<number> {
+    const ids = (await this.findAllWithHashes()).map((c) => c.clientId);
+    if (ids.length === 0) return 0;
+    await this.collection.where((c) => c.clientId.in(ids)).updateAll({ redisPasswordHash: null });
+    return ids.length;
+  }
+
+  /**
    * Registers the client to the user, moving it from anyone who had it, with the hash of its new Redis password (null
    * when the server issues none).
    */

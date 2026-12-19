@@ -1,7 +1,7 @@
 {
   "productName": "iRacing Engineer",
   "identifier": "com.iracing.engineer",
-  "version": "0.0.1",
+  "version": "1.0.0",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420",
@@ -24,7 +24,17 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
-    "icon": []
+    "targets": ["msi", "nsis"],
+    "icon": ["icons/icon.ico", "icons/icon.png"],
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNBREMwRUNDRjUwNDU2ODAKUldTQVZnVDF6QTdjT3FTQ2gzN2ovOXNsdTkrQ05td3pyZG5qRnV1OFlXOXdUUWVMNG8rZ1prckcK",
+      "endpoints": ["https://github.com/tkottke90/iEngineer/releases/latest/download/latest.json"],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

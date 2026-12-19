@@ -8,6 +8,7 @@ mod redis;
 mod replay;
 mod state;
 mod telemetry;
+mod updates;
 
 use commands::*;
 use state::AppState;
@@ -15,6 +16,7 @@ use tauri::Manager;
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(state::AppState::default())
         .invoke_handler(tauri::generate_handler![
             get_config,
@@ -43,6 +45,9 @@ pub fn run() {
             account_cancel_sign_in,
             account_retry,
             account_sign_out,
+            update_status,
+            update_check,
+            update_install,
         ])
         .setup(|app| {
             // Logging first so every later task logs to stdout and the on-disk
@@ -71,6 +76,8 @@ pub fn run() {
                 }
             }
 
+            // Looks for a newer release shortly after launch and every few hours; installing waits for the user.
+            tauri::async_runtime::spawn(updates::spawn_update_loop(app.handle().clone()));
             // Desktop sign-in: refresh the kept one and register this client again.
             tauri::async_runtime::spawn(account::restore(app.handle().clone()));
             iracing::spawn_connection_watcher(app.handle().clone());

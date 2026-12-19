@@ -1,0 +1,189 @@
+name: Release
+
+# A version tag (vX.Y.Z) builds everything a release holds and attaches it to the GitHub Release the release skill
+# created (Docs/Specs/release-deployment.md §5, .agents/skills/release/SKILL.md):
+#   - the server image, as a tar on the Release and pushed to the Zot registry;
+#   - the Windows app (.msi, setup .exe, signed updater files and latest.json);
+#   - the deploy kit (compose file, Redis startup script, example config).
+# A dry-run tag (vX.Y.Z-dry-run-<ts> or -test-<ts>) builds and tests the same way and publishes nothing.
+#
+# Secrets:    NPM_TOKEN                            the private @tkottke90 npm registry
+#             ZOT_USERNAME, ZOT_PASSWORD           the Zot registry
+#             TAURI_SIGNING_PRIVATE_KEY (+ _PASSWORD)  signs the updater files (`npx tauri signer generate`); the public
+#                                                  key is in tauri.conf.json (plugins.updater.pubkey)
+# Variables:  ZOT_REGISTRY                         the registry's host, e.g. zot.example.com
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      is_dry_run: ${{ steps.tag.outputs.is_dry_run }}
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Read the tag
+        id: tag
+        run: bin/release.sh detect-dry-run "$TAG" >> "$GITHUB_OUTPUT"
+      - name: The tag must name the repo's version
+        run: bin/release.sh verify-tag-version "$TAG"
+      - name: The updater public key must be set (real releases)
+        if: steps.tag.outputs.is_dry_run != 'true'
+        run: bin/release.sh updater-key
+      - name: Configure private npm registry auth
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: echo '//npm.artifacts.tdkottke.com/:_authToken=${NPM_TOKEN}' >> .npmrc
+      - run: npm ci
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Build, typecheck, lint and test
+        run: bin/release.sh build-guard
+
+  image:
+    needs: verify
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      IS_DRY_RUN: ${{ needs.verify.outputs.is_dry_run }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the image
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          docker buildx build --load \
+            --file apps/server/Dockerfile \
+            --build-arg "VERSION=${VERSION}" \
+            --secret id=npm_token,env=NPM_TOKEN \
+            --tag "iengineer-server:${VERSION}" --tag iengineer-server:latest .
+      - name: The image reports its version
+        run: |
+          label="$(docker image inspect "iengineer-server:${VERSION}" --format '{{ index .Config.Labels "org.opencontainers.image.version" }}')"
+          [ "$label" = "$VERSION" ] || { echo "the image says $label, not $VERSION" >&2; exit 1; }
+      - name: Save the image as a tar
+        run: docker save "iengineer-server:${VERSION}" iengineer-server:latest | gzip > "iengineer-server-${VERSION}.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-tar
+          path: iengineer-server-${{ needs.verify.outputs.version }}.tar.gz
+          retention-days: 1
+      - name: Attach the tar to the Release
+        if: env.IS_DRY_RUN == 'false'
+        run: |
+          # The Release is created moments before the tag's run starts: retry until it is there.
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            gh release upload "$TAG" "iengineer-server-${VERSION}.tar.gz" --clobber && exit 0
+            echo "the Release is not ready (attempt $attempt)"; sleep 15
+          done
+          exit 1
+
+  kit:
+    needs: verify
+    runs-on: ubuntu-latest
+    env:
+      IS_DRY_RUN: ${{ needs.verify.outputs.is_dry_run }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Assemble the deploy kit
+        id: kit
+        run: echo "file=$(bin/release.sh deploy-kit "$TAG" "$RUNNER_TEMP/kit" "${{ vars.ZOT_REGISTRY }}/iengineer-server")" >> "$GITHUB_OUTPUT"
+      - name: Attach the kit to the Release
+        if: env.IS_DRY_RUN == 'false'
+        run: |
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            gh release upload "$TAG" "${{ steps.kit.outputs.file }}" --clobber && exit 0
+            echo "the Release is not ready (attempt $attempt)"; sleep 15
+          done
+          exit 1
+
+  client:
+    needs: verify
+    runs-on: windows-latest
+    env:
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install Rust (stable, MSVC)
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/tauri-client/src-tauri
+      # Single quotes keep ${NPM_TOKEN} literal in the file; npm expands it from the env at install time.
+      - name: Configure private npm registry auth
+        shell: bash
+        run: echo '//npm.artifacts.tdkottke.com/:_authToken=${NPM_TOKEN}' >> .npmrc
+      - run: npm ci
+      - name: Build workspace packages (types, then ui)
+        run: |
+          npm run build -w packages/types
+          npm run build -w packages/ui
+      # With a tagName the action attaches the installers, their signatures and latest.json to that Release. Without
+      # one (a dry run) it only builds.
+      - name: Build the installers
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: apps/tauri-client
+          tagName: ${{ needs.verify.outputs.is_dry_run == 'false' && github.ref_name || '' }}
+          releaseDraft: false
+          uploadUpdaterJson: true
+          updaterJsonPreferNsis: true
+
+  # Last: the registry is the most visible step, so it runs only when everything else built.
+  registry:
+    needs: [verify, image, kit, client]
+    if: needs.verify.outputs.is_dry_run == 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: image-tar
+      - name: Load the image
+        run: gunzip -c iengineer-server-*.tar.gz | docker load
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ vars.ZOT_REGISTRY }}
+          username: ${{ secrets.ZOT_USERNAME }}
+          password: ${{ secrets.ZOT_PASSWORD }}
+      - name: Push the tags
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          IMAGE: ${{ vars.ZOT_REGISTRY }}/iengineer-server
+        run: |
+          for t in $(bin/release.sh image-tags "$TAG"); do
+            docker tag "iengineer-server:${VERSION}" "${IMAGE}:${t}"
+            docker push "${IMAGE}:${t}"
+          done
