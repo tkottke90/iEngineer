@@ -92,6 +92,44 @@ const bundle = (
   ]),
 });
 
+const groupRow = (
+  id: bigint,
+  userId: number,
+  over: Partial<ScheduleChangeGroupRow> = {},
+): ScheduleChangeGroupRow =>
+  ({
+    id,
+    scheduleId: 4,
+    userId,
+    at: at('2026-12-19T10:00:00Z'),
+    scope: 'plan',
+    action: 'edit',
+    revertsId: null,
+    restoreToId: null,
+    undoneById: null,
+    ...over,
+  }) as ScheduleChangeGroupRow;
+
+let entryId = 100n;
+const logRow = (
+  groupId: bigint,
+  userId: number,
+  over: Partial<ScheduleChangeRow> = {},
+): ScheduleChangeRow =>
+  ({
+    id: entryId++,
+    groupId,
+    scheduleId: 4,
+    userId,
+    at: at('2026-12-19T10:00:00Z'),
+    scope: 'plan',
+    kind: 'position',
+    target: 'slot:7:driver',
+    before: null,
+    after: userId,
+    ...over,
+  }) as ScheduleChangeRow;
+
 async function codeOf(promise: Promise<unknown>): Promise<string | null> {
   try {
     await promise;
@@ -116,8 +154,16 @@ describe('ScheduleService', () => {
     savedPreferences: SinonStub;
     log: SinonStub;
     remove: SinonStub;
+    group: SinonStub;
+    entriesOnTargets: SinonStub;
+    positionEntriesAfter: SinonStub;
+    markUndone: SinonStub;
+    namesOf: SinonStub;
   };
-  let dao: Record<'create' | 'write' | 'writeByToken' | 'detail' | 'listFor' | 'groups', SinonStub>;
+  let dao: Record<
+    'create' | 'write' | 'writeByToken' | 'detail' | 'listFor' | 'groups' | 'entriesOnTargets',
+    SinonStub
+  >;
   let service: ScheduleService;
 
   /** The locked schedule a write sees. */
@@ -138,8 +184,18 @@ describe('ScheduleService', () => {
       clearPositions: stub().resolves(),
       currentPositions: stub().resolves(positions),
       savedPreferences: stub().resolves({}),
-      log: stub().resolves(),
+      log: stub().resolves(40n),
       remove: stub().resolves(),
+      group: stub().resolves(null),
+      entriesOnTargets: stub().resolves([]),
+      positionEntriesAfter: stub().resolves([]),
+      markUndone: stub().resolves(),
+      namesOf: stub().resolves(
+        new Map([
+          [OWNER, 'Tom'],
+          [BEN, 'Ben'],
+        ]),
+      ),
     };
     dao.detail.resolves(bundle(r, members, positions));
   };
@@ -152,6 +208,7 @@ describe('ScheduleService', () => {
       detail: stub(),
       listFor: stub().resolves([]),
       groups: stub(),
+      entriesOnTargets: stub().resolves({ entries: [], names: new Map() }),
     };
     locked();
     service = new ScheduleService(dao, () => 'new-token');
@@ -524,11 +581,197 @@ describe('ScheduleService', () => {
       expect(dao.groups.secondCall.args[1]).to.deep.equal({ before: null, after: 1n });
     });
 
+    it(`should say for the caller who may undo what, and who overwrote whom ${TestTypes.ORCHESTRATION}`, async () => {
+      const tom = logRow(5n, OWNER, { before: null, after: OWNER });
+      const ben = logRow(6n, BEN, { before: OWNER, after: BEN });
+      dao.groups.resolves({
+        groups: [groupRow(6n, BEN), groupRow(5n, OWNER)],
+        entries: [tom, ben],
+        undoers: [],
+        names: new Map([
+          [OWNER, 'Tom'],
+          [BEN, 'Ben'],
+        ]),
+      });
+      dao.entriesOnTargets.resolves({ entries: [tom, ben], names: new Map([[BEN, 'Ben']]) });
+      const [newer, older] = (await service.changes(4, OWNER, { before: null, after: null }, 5))
+        .groups;
+      expect(newer.undo).to.deep.equal({ ok: true });
+      expect(newer.overwrote).to.deep.equal([{ groupId: '5', userId: OWNER }]);
+      expect(older.undo).to.deep.equal({
+        ok: false,
+        reason: "Ben changed slot 7's driver after this. Undo that first.",
+      });
+      expect(older.overwrittenBy).to.deep.equal([{ groupId: '6', by: 'Ben' }]);
+      expect(dao.entriesOnTargets.firstCall.args).to.deep.equal([4, ['slot:7:driver']]);
+    });
+
     it(`should hide the log from a stranger ${TestTypes.ORCHESTRATION}`, async () => {
       expect(await codeOf(service.changes(4, STRANGER, { before: null, after: null }, 2))).to.equal(
         'not_found',
       );
       expect(dao.groups.called).to.equal(false);
+    });
+  });
+
+  describe('#undo', () => {
+    it(`should put a position back and log the undo as its own group ${TestTypes.ORCHESTRATION}`, async () => {
+      const change = logRow(5n, BEN, { before: OWNER, after: BEN });
+      locked(row(), MEMBERS, [position(7, 'driver', BEN)]);
+      w.group.resolves({ group: groupRow(5n, BEN), entries: [change] });
+      w.entriesOnTargets.resolves([change]);
+      await service.undo(4, OWNER, 5n);
+      expect(w.entriesOnTargets.firstCall.args).to.deep.equal([['slot:7:driver']]);
+      expect(w.setPosition.firstCall.args).to.deep.equal([7, 'driver', OWNER]);
+      expect(w.log.firstCall.args).to.deep.equal([
+        [
+          {
+            userId: OWNER,
+            scope: 'plan',
+            kind: 'position',
+            target: 'slot:7:driver',
+            before: BEN,
+            after: OWNER,
+          },
+        ],
+        { action: 'undo', revertsId: 5n },
+      ]);
+      expect(w.markUndone.firstCall.args).to.deep.equal([5n, 40n]);
+    });
+
+    it(`should refuse when a later change touched the same position, naming it ${TestTypes.ORCHESTRATION}`, async () => {
+      const change = logRow(5n, OWNER);
+      w.group.resolves({ group: groupRow(5n, OWNER), entries: [change] });
+      w.entriesOnTargets.resolves([change, logRow(6n, BEN, { before: OWNER })]);
+      const err = await service.undo(4, OWNER, 5n).catch((e: unknown) => e);
+      expect(isScheduleError(err) && [err.code, err.message]).to.deep.equal([
+        'conflict',
+        "Ben changed slot 7's driver after this. Undo that first.",
+      ]);
+      expect(w.setPosition.called).to.equal(false);
+      expect(w.log.called).to.equal(false);
+    });
+
+    it(`should bring back the names a shorter race cleared, in one group ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row({ durationMin: 1375 }));
+      const shrink = [
+        logRow(5n, OWNER, {
+          scope: 'setup',
+          kind: 'setting',
+          target: 'durationMin',
+          before: 1440,
+          after: 1375,
+        }),
+        logRow(5n, OWNER, { target: 'slot:26:driver', before: BEN, after: null }),
+        logRow(5n, OWNER, { target: 'slot:27:spotter', before: OWNER, after: null }),
+      ];
+      w.group.resolves({ group: groupRow(5n, OWNER, { scope: 'setup' }), entries: shrink });
+      w.entriesOnTargets.resolves(shrink);
+      await service.undo(4, OWNER, 5n);
+      expect(w.update.firstCall.args[0]).to.include({ durationMin: 1440 });
+      expect(w.setPosition.args).to.deep.equal([
+        [27, 'spotter', OWNER],
+        [26, 'driver', BEN],
+      ]);
+      const logged = w.log.firstCall.args[0] as { kind: string; target: string }[];
+      expect(logged.map((c) => [c.kind, c.target])).to.deep.equal([
+        ['setting', 'durationMin'],
+        ['position', 'slot:27:spotter'],
+        ['position', 'slot:26:driver'],
+      ]);
+    });
+
+    it(`should clear the names on the slots an undone longer race removes ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row(), MEMBERS, [position(27, 'driver', BEN)]);
+      const grow = logRow(5n, OWNER, {
+        scope: 'setup',
+        kind: 'setting',
+        target: 'durationMin',
+        before: 1375,
+        after: 1440,
+      });
+      w.group.resolves({ group: groupRow(5n, OWNER, { scope: 'setup' }), entries: [grow] });
+      w.entriesOnTargets.resolves([grow]);
+      await service.undo(4, OWNER, 5n);
+      expect(w.clearPositions.firstCall.args).to.deep.equal([{ afterSlot: 25 }]);
+      const logged = w.log.firstCall.args[0] as { target: string; after: unknown }[];
+      expect(logged.map((c) => [c.target, c.after])).to.deep.equal([
+        ['durationMin', 1375],
+        ['slot:27:driver', null],
+      ]);
+    });
+
+    it(`should refuse to undo a status change once live ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row({ status: 'live' }));
+      const status = logRow(5n, OWNER, {
+        scope: 'setup',
+        kind: 'status',
+        target: null,
+        before: 'draft',
+        after: 'final',
+      });
+      w.group.resolves({ group: groupRow(5n, OWNER, { scope: 'setup' }), entries: [status] });
+      expect(await codeOf(service.undo(4, OWNER, 5n))).to.equal('invalid');
+      expect(w.update.called).to.equal(false);
+    });
+
+    it(`should let only a member undo their own settings ${TestTypes.ORCHESTRATION}`, async () => {
+      const own = logRow(5n, BEN, {
+        scope: 'member',
+        kind: 'availability',
+        target: `user:${BEN}`,
+        before: {},
+        after: { '2027-01-23T20:00:00.000Z': 'hard' },
+      });
+      w.group.resolves({ group: groupRow(5n, BEN, { scope: 'member' }), entries: [own] });
+      w.entriesOnTargets.resolves([own]);
+      expect(await codeOf(service.undo(4, OWNER, 5n))).to.equal('forbidden');
+      await service.undo(4, BEN, 5n);
+      expect(w.updateMember.firstCall.args).to.deep.equal([BEN, { availability: {} }]);
+      expect((w.log.firstCall.args[0] as { scope: string }[])[0].scope).to.equal('member');
+    });
+
+    it(`should refuse a group from elsewhere, a stranger and a completed schedule ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await codeOf(service.undo(4, OWNER, 5n))).to.equal('invalid');
+      w.group.resolves({ group: groupRow(5n, OWNER), entries: [logRow(5n, OWNER)] });
+      expect(await codeOf(service.undo(4, STRANGER, 5n))).to.equal('not_found');
+      locked(row({ status: 'completed' }));
+      w.group.resolves({ group: groupRow(5n, OWNER), entries: [logRow(5n, OWNER)] });
+      expect(await codeOf(service.undo(4, OWNER, 5n))).to.equal('read_only');
+    });
+  });
+
+  describe('#restore', () => {
+    it(`should put the positions back to just after the point, as one group ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row(), MEMBERS, [position(1, 'driver', BEN)]);
+      w.group.resolves({ group: groupRow(8n, OWNER), entries: [] });
+      w.positionEntriesAfter.resolves([
+        logRow(9n, BEN, { target: 'slot:1:driver', before: OWNER, after: BEN }),
+        logRow(9n, BEN, { target: 'slot:30:driver', before: BEN, after: null }),
+      ]);
+      await service.restore(4, BEN, 8n);
+      expect(w.positionEntriesAfter.firstCall.args).to.deep.equal([8n]);
+      expect(w.setPosition.args).to.deep.equal([[1, 'driver', OWNER]]);
+      expect(w.log.firstCall.args).to.deep.equal([
+        [
+          {
+            userId: BEN,
+            scope: 'plan',
+            kind: 'position',
+            target: 'slot:1:driver',
+            before: BEN,
+            after: OWNER,
+          },
+        ],
+        { action: 'restore', restoreToId: 8n },
+      ]);
+    });
+
+    it(`should refuse a point from elsewhere, a stranger and a completed schedule ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await codeOf(service.restore(4, BEN, 8n))).to.equal('invalid');
+      expect(await codeOf(service.restore(4, STRANGER, 8n))).to.equal('not_found');
+      locked(row({ status: 'completed' }));
+      expect(await codeOf(service.restore(4, BEN, 8n))).to.equal('read_only');
     });
   });
 

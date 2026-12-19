@@ -35,6 +35,13 @@ const groupCursor = z
   .optional()
   .transform((v) => (v === undefined ? null : BigInt(v)));
 
+const groupId = z
+  .string()
+  .regex(/^\d{1,19}$/)
+  .transform((v) => BigInt(v));
+export const UndoBodySchema = z.strictObject({ groupId });
+export const RestoreBodySchema = z.strictObject({ to: groupId });
+
 export const ScheduleChangesQuerySchema = z
   .object({
     before: groupCursor,
@@ -120,6 +127,22 @@ export function createSchedulesRouter({ requireUser }: SchedulesRouterDeps): Rou
     async (req, res) => {
       const patch = req.body as MySchedulePatch;
       res.json(await req.app.schedules.updateMine(Number(req.params.id), req.user!.id, patch));
+    },
+  );
+
+  // Undo and restore (Docs/Specs/schedule-undo-live.md §2): each answers the schedule as it is afterwards.
+  router.post('/:id/undo', ZodIdValidator(), ZodBodyValidator(UndoBodySchema), async (req, res) => {
+    const { groupId } = req.body as z.infer<typeof UndoBodySchema>;
+    res.json(await req.app.schedules.undo(Number(req.params.id), req.user!.id, groupId));
+  });
+
+  router.post(
+    '/:id/restore',
+    ZodIdValidator(),
+    ZodBodyValidator(RestoreBodySchema),
+    async (req, res) => {
+      const { to } = req.body as z.infer<typeof RestoreBodySchema>;
+      res.json(await req.app.schedules.restore(Number(req.params.id), req.user!.id, to));
     },
   );
 
