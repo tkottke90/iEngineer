@@ -1,3 +1,4 @@
+import { DEFAULT_PREFERENCES } from '@iracing-engineer/types';
 import { describe, expect, it } from 'vitest';
 import { User } from './user.model';
 
@@ -124,10 +125,11 @@ describe('User account fields', () => {
       User.from({ ...body, preferences: { streaming: { enabled: false } } }).preferences,
     ).toEqual({
       streaming: { enabled: false, url: null },
+      driving: DEFAULT_PREFERENCES.driving,
     });
   });
 
   it('gives every default when the server sends no preferences', () => {
-    expect(User.from(body).preferences).toEqual({ streaming: { enabled: true, url: null } });
+    expect(User.from(body).preferences).toEqual(DEFAULT_PREFERENCES);
   });
 });

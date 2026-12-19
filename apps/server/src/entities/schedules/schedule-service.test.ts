@@ -1,10 +1,11 @@
 import { expect } from 'chai';
-import { restore, stub, type SinonStub } from 'sinon';
+import { restore, stub, useFakeTimers, type SinonStub } from 'sinon';
 import { TestTypes } from '../../../test/helpers/test-types.js';
 import type {
   ScheduleBundle,
   ScheduleChangeRow,
   ScheduleMemberRow,
+  SchedulePositionRow,
   ScheduleRow,
 } from '../../dao/schedules.dao.js';
 import { isScheduleError } from '../../errors/schedule-error.js';
@@ -39,14 +40,45 @@ const row = (over: Partial<ScheduleRow> = {}): ScheduleRow =>
     ...over,
   }) as ScheduleRow;
 
-const member = (userId: number, colour: string): ScheduleMemberRow =>
-  ({ scheduleId: 4, userId, colour, joinedAt: at('2026-12-18T09:00:00Z') }) as ScheduleMemberRow;
+const member = (
+  userId: number,
+  colour: string,
+  over: Partial<ScheduleMemberRow> = {},
+): ScheduleMemberRow =>
+  ({
+    scheduleId: 4,
+    userId,
+    colour,
+    joinedAt: at('2026-12-18T09:00:00Z'),
+    availability: {},
+    availabilitySetAt: null,
+    preferredHours: [],
+    timeZone: null,
+    targetStints: null,
+    preferencesSetAt: null,
+    alertLeadMin: 10,
+    ...over,
+  }) as ScheduleMemberRow;
+
+const position = (slotNo: number, role: string, userId: number): SchedulePositionRow =>
+  ({
+    scheduleId: 4,
+    slotNo,
+    role,
+    userId,
+    updatedAt: at('2026-12-18T11:00:00Z'),
+  }) as SchedulePositionRow;
 
 const MEMBERS = [member(OWNER, SCHEDULE_COLOURS[0]), member(BEN, SCHEDULE_COLOURS[1])];
 
-const bundle = (r: ScheduleRow = row(), members = MEMBERS): ScheduleBundle => ({
+const bundle = (
+  r: ScheduleRow = row(),
+  members = MEMBERS,
+  positions: SchedulePositionRow[] = [],
+): ScheduleBundle => ({
   row: r,
   members,
+  positions,
   last: {
     id: 7n,
     scheduleId: r.id,
@@ -72,9 +104,15 @@ describe('ScheduleService', () => {
   let w: {
     row: ScheduleRow;
     members: ScheduleMemberRow[];
+    positions: SchedulePositionRow[];
     update: SinonStub;
     addMember: SinonStub;
     removeMember: SinonStub;
+    updateMember: SinonStub;
+    setPosition: SinonStub;
+    clearPositions: SinonStub;
+    currentPositions: SinonStub;
+    savedPreferences: SinonStub;
     log: SinonStub;
     remove: SinonStub;
   };
@@ -85,17 +123,27 @@ describe('ScheduleService', () => {
   let service: ScheduleService;
 
   /** The locked schedule a write sees. */
-  const locked = (r: ScheduleRow = row(), members = MEMBERS) => {
+  const locked = (
+    r: ScheduleRow = row(),
+    members = MEMBERS,
+    positions: SchedulePositionRow[] = [],
+  ) => {
     w = {
       row: r,
       members,
+      positions,
       update: stub().resolves(),
       addMember: stub().resolves(),
       removeMember: stub().resolves(),
+      updateMember: stub().resolves(),
+      setPosition: stub().resolves(),
+      clearPositions: stub().resolves(),
+      currentPositions: stub().resolves(positions),
+      savedPreferences: stub().resolves({}),
       log: stub().resolves(),
       remove: stub().resolves(),
     };
-    dao.detail.resolves(bundle(r, members));
+    dao.detail.resolves(bundle(r, members, positions));
   };
 
   beforeEach(() => {
@@ -140,6 +188,7 @@ describe('ScheduleService', () => {
     it(`should answer a member with the schedule and what they may do ${TestTypes.ORCHESTRATION}`, async () => {
       const detail = await service.get(4, BEN);
       expect(detail.invitePath).to.equal('/schedule/join/tok');
+      expect(detail.you).to.equal(BEN);
       expect(detail.startsAt).to.equal('2027-01-23T19:00:00.000Z');
       expect(detail.members.map((m) => [m.name, m.owner])).to.deep.equal([
         ['Tom', true],
@@ -175,6 +224,50 @@ describe('ScheduleService', () => {
         ['setup', 'setting', 'stintMin'],
         ['setup', 'setting', 'lapTimeMs'],
       ]);
+    });
+
+    it(`should clear and log the names on slots a shorter race removes ${TestTypes.ORCHESTRATION}`, async () => {
+      // 1440 min of 55-min stints is 27 slots; 1375 min is 25.
+      locked(row(), MEMBERS, [
+        position(25, 'driver', OWNER),
+        position(26, 'driver', BEN),
+        position(27, 'spotter', OWNER),
+      ]);
+      await service.patch(4, OWNER, { durationMin: 1375 });
+      expect(w.clearPositions.firstCall.args).to.deep.equal([{ afterSlot: 25 }]);
+      expect(w.log.firstCall.args[0]).to.deep.equal([
+        {
+          userId: OWNER,
+          scope: 'setup',
+          kind: 'setting',
+          target: 'durationMin',
+          before: 1440,
+          after: 1375,
+        },
+        {
+          userId: OWNER,
+          scope: 'plan',
+          kind: 'position',
+          target: 'slot:26:driver',
+          before: BEN,
+          after: null,
+        },
+        {
+          userId: OWNER,
+          scope: 'plan',
+          kind: 'position',
+          target: 'slot:27:spotter',
+          before: OWNER,
+          after: null,
+        },
+      ]);
+    });
+
+    it(`should clear nothing when no named slot goes ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row(), MEMBERS, [position(3, 'driver', OWNER)]);
+      await service.patch(4, OWNER, { stintMin: 60 });
+      expect(w.clearPositions.called).to.equal(false);
+      expect(w.log.firstCall.args[0]).to.have.length(1);
     });
 
     it(`should write and log nothing for unchanged values ${TestTypes.ORCHESTRATION}`, async () => {
@@ -242,6 +335,22 @@ describe('ScheduleService', () => {
       ]);
     });
 
+    it(`should clear and log the removed driver's positions in the same write ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row(), MEMBERS, [
+        position(3, 'spotter', BEN),
+        position(1, 'driver', BEN),
+        position(2, 'driver', OWNER),
+      ]);
+      await service.removeMember(4, OWNER, BEN);
+      expect(w.clearPositions.firstCall.args).to.deep.equal([{ userId: BEN }]);
+      const logged = w.log.firstCall.args[0] as { kind: string; target: string }[];
+      expect(logged.map((c) => [c.kind, c.target])).to.deep.equal([
+        ['position', 'slot:1:driver'],
+        ['position', 'slot:3:spotter'],
+        ['member_removed', `user:${BEN}`],
+      ]);
+    });
+
     it(`should refuse to remove the owner or someone not on the schedule ${TestTypes.ORCHESTRATION}`, async () => {
       expect(await codeOf(service.removeMember(4, OWNER, OWNER))).to.equal('invalid');
       expect(await codeOf(service.removeMember(4, OWNER, STRANGER))).to.equal('not_found');
@@ -306,7 +415,7 @@ describe('ScheduleService', () => {
     it(`should add a newcomer with the next free colour and log it ${TestTypes.ORCHESTRATION}`, async () => {
       const joined = await service.join('tok', STRANGER);
       expect(joined).to.deep.equal({ id: 4 });
-      expect(w.addMember.firstCall.args).to.deep.equal([STRANGER, SCHEDULE_COLOURS[2]]);
+      expect(w.addMember.firstCall.args).to.deep.equal([STRANGER, SCHEDULE_COLOURS[2], undefined]);
       expect(w.log.firstCall.args[0]).to.deep.equal([
         {
           userId: STRANGER,
@@ -323,6 +432,22 @@ describe('ScheduleService', () => {
       expect(await service.join('tok', BEN)).to.deep.equal({ id: 4 });
       expect(w.addMember.called).to.equal(false);
       expect(w.log.called).to.equal(false);
+    });
+
+    it(`should copy the newcomer's saved driving preferences onto their membership ${TestTypes.ORCHESTRATION}`, async () => {
+      const clock = useFakeTimers(at('2026-12-19T12:00:00Z'));
+      w.savedPreferences.resolves({
+        driving: { preferredHours: [8, 9], timeZone: 'Europe/London', targetStints: 4 },
+      });
+      await service.join('tok', STRANGER);
+      clock.restore();
+      expect(w.savedPreferences.firstCall.args).to.deep.equal([STRANGER]);
+      expect(w.addMember.firstCall.args[2]).to.deep.equal({
+        preferredHours: [8, 9],
+        timeZone: 'Europe/London',
+        targetStints: 4,
+        preferencesSetAt: at('2026-12-19T12:00:00Z'),
+      });
     });
 
     it(`should take nobody new into a completed schedule, but let members in ${TestTypes.ORCHESTRATION}`, async () => {
@@ -366,6 +491,139 @@ describe('ScheduleService', () => {
     });
   });
 
+  describe('#setPosition', () => {
+    it(`should let any member put anyone on the roster on any position, logged ${TestTypes.ORCHESTRATION}`, async () => {
+      w.currentPositions.resolves([position(5, 'driver', OWNER)]);
+      const answer = await service.setPosition(4, BEN, 5, 'driver', OWNER);
+      expect(w.setPosition.firstCall.args).to.deep.equal([5, 'driver', OWNER]);
+      expect(w.log.firstCall.args[0]).to.deep.equal([
+        {
+          userId: BEN,
+          scope: 'plan',
+          kind: 'position',
+          target: 'slot:5:driver',
+          before: null,
+          after: OWNER,
+        },
+      ]);
+      expect(answer).to.deep.equal({
+        positions: [{ slotNo: 5, role: 'driver', userId: OWNER }],
+        replaced: null,
+      });
+    });
+
+    it(`should name the member a replacement took off the position ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row(), MEMBERS, [position(5, 'spotter', OWNER)]);
+      const answer = await service.setPosition(4, BEN, 5, 'spotter', BEN);
+      expect(answer.replaced).to.equal(OWNER);
+    });
+
+    it(`should clear a position without naming anyone replaced ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row(), MEMBERS, [position(5, 'driver', OWNER)]);
+      w.currentPositions.resolves([]);
+      const answer = await service.setPosition(4, BEN, 5, 'driver', null);
+      expect(w.setPosition.firstCall.args).to.deep.equal([5, 'driver', null]);
+      expect((w.log.firstCall.args[0] as { after: unknown }[])[0].after).to.equal(null);
+      expect(answer).to.deep.equal({ positions: [], replaced: null });
+    });
+
+    it(`should write and log nothing when the position already holds that name ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row(), MEMBERS, [position(5, 'driver', OWNER)]);
+      const answer = await service.setPosition(4, BEN, 5, 'driver', OWNER);
+      expect(w.setPosition.called).to.equal(false);
+      expect(w.log.called).to.equal(false);
+      expect(answer.replaced).to.equal(null);
+    });
+
+    it(`should refuse a slot outside the plan and someone not on the roster ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await codeOf(service.setPosition(4, BEN, 28, 'driver', BEN))).to.equal('invalid');
+      expect(await codeOf(service.setPosition(4, BEN, 1, 'driver', STRANGER))).to.equal('invalid');
+      locked(row({ stintMin: null }));
+      expect(await codeOf(service.setPosition(4, BEN, 1, 'driver', BEN))).to.equal('invalid');
+      expect(w.setPosition.called).to.equal(false);
+    });
+
+    it(`should refuse a stranger and a completed schedule, and allow a live one ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await codeOf(service.setPosition(4, STRANGER, 1, 'driver', BEN))).to.equal(
+        'not_found',
+      );
+      locked(row({ status: 'completed' }));
+      expect(await codeOf(service.setPosition(4, BEN, 1, 'driver', BEN))).to.equal('read_only');
+      locked(row({ status: 'live' }));
+      expect(await codeOf(service.setPosition(4, BEN, 1, 'driver', BEN))).to.equal(null);
+    });
+  });
+
+  describe('#updateMine', () => {
+    const NOW = at('2026-12-19T12:00:00Z');
+    const HOUR = '2027-01-23T20:00:00.000Z';
+
+    it(`should write the caller's availability and log it in their own scope ${TestTypes.ORCHESTRATION}`, async () => {
+      const clock = useFakeTimers(NOW);
+      await service.updateMine(4, BEN, { availability: { [HOUR]: 'hard' } });
+      clock.restore();
+      expect(w.updateMember.firstCall.args).to.deep.equal([
+        BEN,
+        { availability: { [HOUR]: 'hard' }, availabilitySetAt: NOW },
+      ]);
+      expect(w.log.firstCall.args[0]).to.deep.equal([
+        {
+          userId: BEN,
+          scope: 'member',
+          kind: 'availability',
+          target: `user:${BEN}`,
+          before: {},
+          after: { [HOUR]: 'hard' },
+        },
+      ]);
+    });
+
+    it(`should mark availability set but log nothing when it did not change ${TestTypes.ORCHESTRATION}`, async () => {
+      await service.updateMine(4, BEN, { availability: {} });
+      expect(w.updateMember.firstCall.args[1]).to.have.property('availabilitySetAt');
+      expect(w.log.firstCall.args[0]).to.deep.equal([]);
+    });
+
+    it(`should write preferences and the alert lead time, one entry each ${TestTypes.ORCHESTRATION}`, async () => {
+      const preferences = { preferredHours: [8], timeZone: 'Europe/London', targetStints: 3 };
+      await service.updateMine(4, BEN, { preferences, alertLeadMin: 15 });
+      expect(w.updateMember.firstCall.args[1]).to.include({
+        timeZone: 'Europe/London',
+        targetStints: 3,
+        alertLeadMin: 15,
+      });
+      const logged = w.log.firstCall.args[0] as { kind: string; before: unknown }[];
+      expect(logged.map((c) => [c.kind, c.before])).to.deep.equal([
+        ['preferences', { preferredHours: [], timeZone: null, targetStints: null }],
+        ['alert_lead', 10],
+      ]);
+    });
+
+    it(`should write nothing for an unchanged alert lead time ${TestTypes.ORCHESTRATION}`, async () => {
+      await service.updateMine(4, BEN, { alertLeadMin: 10 });
+      expect(w.updateMember.called).to.equal(false);
+    });
+
+    it(`should refuse availability without a start time or outside the race ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(
+        await codeOf(
+          service.updateMine(4, BEN, { availability: { '2027-01-25T20:00:00.000Z': 'soft' } }),
+        ),
+      ).to.equal('invalid');
+      locked(row({ startsAt: null }));
+      expect(await codeOf(service.updateMine(4, BEN, { availability: {} }))).to.equal('invalid');
+      expect(w.updateMember.called).to.equal(false);
+    });
+
+    it(`should refuse a stranger and a completed schedule ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await codeOf(service.updateMine(4, STRANGER, { alertLeadMin: 5 }))).to.equal(
+        'not_found',
+      );
+      locked(row({ status: 'completed' }));
+      expect(await codeOf(service.updateMine(4, BEN, { alertLeadMin: 5 }))).to.equal('read_only');
+    });
+  });
+
   describe('#list', () => {
     it(`should list the caller's schedules in the list's order ${TestTypes.ORCHESTRATION}`, async () => {
       dao.listFor.resolves([
@@ -379,7 +637,22 @@ describe('ScheduleService', () => {
       ]);
       expect(items[0].slotCount).to.equal(27);
       expect(items[0].openPositions).to.equal(54);
+      expect(items[0].warnings).to.equal(0);
       expect(items[0].missing).to.deep.equal([]);
+    });
+
+    it(`should count the open positions and warnings from the plan ${TestTypes.ORCHESTRATION}`, async () => {
+      // Four slots in a row for the owner break the limit of three.
+      dao.listFor.resolves([
+        bundle(
+          row(),
+          MEMBERS,
+          [1, 2, 3, 4].map((n) => position(n, 'driver', OWNER)),
+        ),
+      ]);
+      const [item] = await service.list(OWNER);
+      expect(item.openPositions).to.equal(50);
+      expect(item.warnings).to.equal(1);
     });
   });
 });

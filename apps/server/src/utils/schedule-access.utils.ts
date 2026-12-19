@@ -14,7 +14,9 @@ export type ScheduleAction =
   | 'removeMember'
   | 'copy'
   | 'delete'
-  | 'join';
+  | 'join'
+  | 'setPosition'
+  | 'editOwn';
 
 /** The actor a user is, from the schedule's owner and members. */
 export function actorOf(
@@ -43,6 +45,12 @@ export function refusal(
   // A stranger learns nothing, not even that the schedule exists.
   if (!actor.member) return new ScheduleError('not_found', 'No such schedule');
   if (action === 'view') return null;
+  // Any member may set any position (SU1, SU3) and their own settings (R3, PF1), until the race is completed.
+  if (action === 'setPosition' || action === 'editOwn') {
+    return completed
+      ? new ScheduleError('read_only', 'This schedule is completed, so nothing in it can change')
+      : null;
+  }
   if (!actor.owner) {
     return new ScheduleError('forbidden', 'Only the schedule’s owner can do that');
   }
@@ -77,5 +85,7 @@ export function canFlags(actor: ScheduleActor, status: ScheduleStatus): Schedule
     removeMember: can(actor, 'removeMember', status),
     copy: can(actor, 'copy', status),
     delete: can(actor, 'delete', status),
+    setPosition: can(actor, 'setPosition', status),
+    editOwn: can(actor, 'editOwn', status),
   };
 }

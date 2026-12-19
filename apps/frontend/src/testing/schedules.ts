@@ -1,4 +1,8 @@
-import type { ScheduleDetail, ScheduleListItem } from '@iracing-engineer/types';
+import type {
+  ScheduleDetail,
+  ScheduleDetailMember,
+  ScheduleListItem,
+} from '@iracing-engineer/types';
 
 /** A schedule list entry for tests: a Draft the caller owns, fully set up. */
 export function listItem(over: Partial<ScheduleListItem> = {}): ScheduleListItem {
@@ -12,11 +16,30 @@ export function listItem(over: Partial<ScheduleListItem> = {}): ScheduleListItem
     stintMin: 55,
     slotCount: 27,
     openPositions: 54,
+    warnings: 0,
     missing: [],
     roster: [],
     owner: { userId: 1, name: 'Tom' },
     isOwner: true,
     lastEdit: { by: 'Tom', at: '2026-12-18T10:00:00Z' },
+    ...over,
+  };
+}
+
+/** A roster member who has not set anything of their own yet. */
+export function member(
+  over: Partial<ScheduleDetailMember> & Pick<ScheduleDetailMember, 'userId' | 'name' | 'colour'>,
+): ScheduleDetailMember {
+  return {
+    owner: false,
+    joinedAt: '2026-12-18T10:00:00Z',
+    availability: {},
+    availabilitySet: false,
+    preferredHours: [],
+    timeZone: null,
+    targetStints: null,
+    preferencesSet: false,
+    alertLeadMin: 10,
     ...over,
   };
 }
@@ -39,21 +62,39 @@ export function detail(over: Partial<ScheduleDetail> = {}): ScheduleDetail {
     repairAlerts: true,
     status: 'draft',
     members: [
-      { userId: 1, name: 'Tom', colour: '#60a5fa', owner: true, joinedAt: '2026-12-18T09:00:00Z' },
-      { userId: 2, name: 'Ben', colour: '#fb923c', owner: false, joinedAt: '2026-12-18T10:00:00Z' },
+      member({
+        userId: 1,
+        name: 'Tom',
+        colour: '#60a5fa',
+        owner: true,
+        joinedAt: '2026-12-18T09:00:00Z',
+      }),
+      member({ userId: 2, name: 'Ben', colour: '#fb923c' }),
     ],
+    you: 1,
+    positions: [],
     invitePath: '/schedule/join/tok',
-    can: { editSetup: true, setStatus: true, removeMember: true, copy: true, delete: true },
+    can: {
+      editSetup: true,
+      setStatus: true,
+      removeMember: true,
+      copy: true,
+      delete: true,
+      setPosition: true,
+      editOwn: true,
+    },
     lastEdit: { by: 'Tom', at: '2026-12-18T10:00:00Z' },
     ...over,
   };
 }
 
-/** What an invited driver may do: nothing but look. */
+/** What an invited driver may do: sign up and set their own settings, but not change the setup. */
 export const MEMBER_CAN: ScheduleDetail['can'] = {
   editSetup: false,
   setStatus: false,
   removeMember: false,
   copy: false,
   delete: false,
+  setPosition: true,
+  editOwn: true,
 };

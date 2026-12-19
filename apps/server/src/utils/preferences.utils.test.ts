@@ -57,6 +57,34 @@ describe('PreferencesPatchSchema', () => {
     });
   });
 
+  it(`should accept the saved driving preferences, cleaning the hours ${TestTypes.UNIT}`, () => {
+    expect(
+      PreferencesPatchSchema.parse({
+        driving: { preferredHours: [20, 7], timeZone: 'Europe/London', targetStints: 4 },
+      }),
+    ).to.deep.equal({
+      driving: { preferredHours: [7, 20], timeZone: 'Europe/London', targetStints: 4 },
+    });
+    expect(PreferencesPatchSchema.parse({ driving: { targetStints: null } })).to.deep.equal({
+      driving: { targetStints: null },
+    });
+  });
+
+  it(`should refuse a bad driving preference ${TestTypes.UNIT}`, () => {
+    for (const driving of [
+      { preferredHours: [24] },
+      { preferredHours: [7, 7] },
+      { timeZone: 'Mars/Base' },
+      { targetStints: 0 },
+      { colour: 'red' },
+    ]) {
+      expect(
+        PreferencesPatchSchema.safeParse({ driving }).success,
+        JSON.stringify(driving),
+      ).to.equal(false);
+    }
+  });
+
   it(`should accept an empty patch ${TestTypes.UNIT}`, () => {
     expect(PreferencesPatchSchema.parse({})).to.deep.equal({});
   });

@@ -80,6 +80,17 @@ describe('schedule access', () => {
       }
     });
 
+    it(`should let every member set positions and their own settings until completed ${TestTypes.UNIT}`, () => {
+      for (const action of ['setPosition', 'editOwn'] as ScheduleAction[]) {
+        for (const status of [...EDITABLE, 'live'] as ScheduleStatus[]) {
+          expect(can(MEMBER, action, status), `${action} ${status}`).to.equal(true);
+          expect(can(OWNER, action, status), `${action} ${status}`).to.equal(true);
+        }
+        expect(codeOf(MEMBER, action, 'completed')).to.equal('read_only');
+        expect(codeOf(STRANGER, action, 'draft')).to.equal('not_found');
+      }
+    });
+
     it(`should let anyone with the link join, except a completed schedule ${TestTypes.UNIT}`, () => {
       for (const status of EDITABLE) expect(can(STRANGER, 'join', status)).to.equal(true);
       expect(can(STRANGER, 'join', 'live')).to.equal(true);
@@ -96,17 +107,21 @@ describe('schedule access', () => {
         removeMember: true,
         copy: true,
         delete: true,
+        setPosition: true,
+        editOwn: true,
       });
     });
 
-    it(`should give an invited driver none ${TestTypes.UNIT}`, () => {
-      expect(Object.values(canFlags(MEMBER, 'signup_open'))).to.deep.equal([
-        false,
-        false,
-        false,
-        false,
-        false,
-      ]);
+    it(`should give an invited driver only signup and their own settings ${TestTypes.UNIT}`, () => {
+      expect(canFlags(MEMBER, 'signup_open')).to.deep.equal({
+        editSetup: false,
+        setStatus: false,
+        removeMember: false,
+        copy: false,
+        delete: false,
+        setPosition: true,
+        editOwn: true,
+      });
     });
   });
 });

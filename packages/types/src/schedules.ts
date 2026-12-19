@@ -1,5 +1,7 @@
-// Endurance race schedules (Docs/Specs/schedule-core.md). The server validates against SCHEDULE_LIMITS, and the
-// setup page's steppers stay within them.
+// Endurance race schedules (Docs/Specs/schedule-core.md, schedule-signup.md). The server validates against
+// SCHEDULE_LIMITS, and the setup page's steppers stay within them.
+
+import type { DrivingPreferences } from './preferences.js';
 
 export const SCHEDULE_STATUSES = ['draft', 'signup_open', 'final', 'live', 'completed'] as const;
 export type ScheduleStatus = (typeof SCHEDULE_STATUSES)[number];
@@ -70,6 +72,8 @@ export const SCHEDULE_LIMITS = {
   minStints: { min: 1, max: 50 },
   offPlanMin: { min: 1, max: 120 },
   repairThresholdS: { min: 30, max: 1800 },
+  targetStints: { min: 1, max: 50 },
+  alertLeadMin: { min: 1, max: 120 },
 } as const satisfies Record<string, number | Range>;
 
 export const SCHEDULE_DEFAULTS = {
@@ -96,6 +100,31 @@ export interface ScheduleMember {
   joinedAt: string;
 }
 
+/** A slot's two positions (SU0): one driver, and at most one spotter. */
+export const POSITION_ROLES = ['driver', 'spotter'] as const;
+export type PositionRole = (typeof POSITION_ROLES)[number];
+
+/** A name set on one position. An empty position is simply absent. */
+export interface SchedulePosition {
+  slotNo: number;
+  role: PositionRole;
+  userId: number;
+}
+
+/** Hard is "can't", soft is "rather not"; an hour that is open is absent from the map. */
+export type AvailabilityLevel = 'soft' | 'hard';
+
+/** A member's availability for one schedule, keyed by UTC hour (`hourKey`). */
+export type Availability = Record<string, AvailabilityLevel>;
+
+/** A member as the schedule page sees them, with their own settings for this schedule (R3, R5, PF7). */
+export interface ScheduleDetailMember extends ScheduleMember, DrivingPreferences {
+  availability: Availability;
+  availabilitySet: boolean;
+  preferencesSet: boolean;
+  alertLeadMin: number;
+}
+
 /** The newest change log entry. `by` is null once that account is deleted. */
 export interface ScheduleLastEdit {
   by: string | null;
@@ -113,6 +142,8 @@ export interface ScheduleListItem {
   slotCount: number;
   /** Driver and spotter positions with no name set. */
   openPositions: number;
+  /** How many warnings `checkPlan` finds (P14). */
+  warnings: number;
   missing: RequiredSetting[];
   roster: ScheduleMember[];
   owner: { userId: number; name: string };
@@ -127,26 +158,36 @@ export interface ScheduleCan {
   removeMember: boolean;
   copy: boolean;
   delete: boolean;
+  setPosition: boolean;
+  editOwn: boolean;
 }
 
 export interface ScheduleDetail extends ScheduleSettings {
   id: number;
   status: ScheduleStatus;
-  members: ScheduleMember[];
+  /** The caller's user id: the member whose own settings this page edits (SU11). */
+  you: number;
+  members: ScheduleDetailMember[];
+  positions: SchedulePosition[];
   /** The join link's path, e.g. `/schedule/join/<token>`. */
   invitePath: string;
   can: ScheduleCan;
   lastEdit: ScheduleLastEdit;
 }
 
-export type ScheduleChangeScope = 'setup' | 'plan';
+/** `member` is a member's own settings, which only they may undo. */
+export type ScheduleChangeScope = 'setup' | 'plan' | 'member';
 export type ScheduleChangeKind =
   | 'created'
   | 'copied'
   | 'setting'
   | 'status'
   | 'member_joined'
-  | 'member_removed';
+  | 'member_removed'
+  | 'position'
+  | 'availability'
+  | 'preferences'
+  | 'alert_lead';
 
 export interface ScheduleChange {
   /** A bigint on the server, so a string here. */
@@ -182,4 +223,46 @@ export function slotsOf(s: Pick<ScheduleSettings, 'durationMin' | 'stintMin'>): 
     slots.push({ n, startMin: start, endMin: Math.min(start + stintMin, durationMin) });
   }
   return slots;
+}
+
+/** The body of `PUT /schedules/:id/positions/:slotNo/:role`: a member, or null to clear the position. */
+export interface PositionWrite {
+  userId: number | null;
+}
+
+/** Every current position, and the member the write took off the position when it replaced one name with another. */
+export interface PositionAnswer {
+  positions: SchedulePosition[];
+  replaced: number | null;
+}
+
+/** The body of `PATCH /schedules/:id/me`: the caller's own settings. Availability is the whole map. */
+export interface MySchedulePatch {
+  availability?: Availability;
+  preferences?: DrivingPreferences;
+  alertLeadMin?: number;
+}
+
+const HOUR_MS = 3_600_000;
+
+/** The availability key of the UTC hour holding `ms`, e.g. `2027-01-23T19:00:00.000Z`. */
+export function hourKey(ms: number): string {
+  return new Date(Math.floor(ms / HOUR_MS) * HOUR_MS).toISOString();
+}
+
+/** The UTC hours that touch the race window `[startsAt, startsAt + durationMin)`, as availability keys. */
+export function raceHours(s: Pick<ScheduleSettings, 'startsAt' | 'durationMin'>): string[] {
+  if (s.startsAt === null || s.durationMin === null || s.durationMin <= 0) return [];
+  const start = Date.parse(s.startsAt);
+  if (Number.isNaN(start)) return [];
+  return hoursTouched(start, start + s.durationMin * 60_000);
+}
+
+/** The UTC hour keys that `[startMs, endMs)` touches. */
+export function hoursTouched(startMs: number, endMs: number): string[] {
+  const keys: string[] = [];
+  for (let h = Math.floor(startMs / HOUR_MS) * HOUR_MS; h < endMs; h += HOUR_MS) {
+    keys.push(new Date(h).toISOString());
+  }
+  return keys;
 }

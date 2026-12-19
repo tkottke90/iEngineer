@@ -6,8 +6,8 @@ import { isScheduleError } from '../errors/schedule-error.js';
 import { SchedulesDao } from './schedules.dao.js';
 
 // Contract: @prisma/orm-postgres 8.0.0-rc.43 collection API: where(object | fn), forUpdate(), orderBy([fn]),
-// distinctOn(field), limit(n), first(), all(), create(), createAll() (lazy until awaited), where().update(),
-// where().delete(), and interactive transactions (`db.transaction`).
+// distinctOn(field), limit(n), first(), all(), create(), createAll() (lazy until awaited), upsert({ create, update,
+// conflictOn }), where().update(), where().delete(), and interactive transactions (`db.transaction`).
 
 /** A query chain whose every step returns itself; `first` and `all` resolve to the given rows. */
 function chain(rows: { first?: unknown; all?: unknown[] } = {}) {
@@ -29,6 +29,7 @@ function collection(rows: { first?: unknown; all?: unknown[] } = {}) {
     where: stub().returns(q),
     create: stub(),
     createAll: stub().resolves([]),
+    upsert: stub().resolves({}),
   };
 }
 
@@ -39,6 +40,7 @@ const FIELDS = new Proxy(
     get: (_t, field) => ({
       in: (value: unknown) => ({ field, op: 'in', value }),
       lt: (value: unknown) => ({ field, op: 'lt', value }),
+      gt: (value: unknown) => ({ field, op: 'gt', value }),
       asc: () => ({ field, dir: 'asc' }),
       desc: () => ({ field, dir: 'desc' }),
     }),
@@ -60,6 +62,7 @@ describe('SchedulesDao', () => {
   let schedules: ReturnType<typeof collection>;
   let members: ReturnType<typeof collection>;
   let changes: ReturnType<typeof collection>;
+  let positions: ReturnType<typeof collection>;
   let users: ReturnType<typeof collection>;
   let transaction: SinonStub;
   let dao: SchedulesDao;
@@ -70,6 +73,7 @@ describe('SchedulesDao', () => {
         Schedules: schedules,
         ScheduleMembers: members,
         ScheduleChanges: changes,
+        SchedulePositions: positions,
         Users: users,
       },
     };
@@ -81,6 +85,7 @@ describe('SchedulesDao', () => {
     schedules = collection({ first: ROW });
     members = collection({ all: [{ scheduleId: 4, userId: 1, colour: '#60a5fa' }] });
     changes = collection();
+    positions = collection({ all: [{ scheduleId: 4, slotNo: 1, role: 'driver', userId: 1 }] });
     users = collection();
     build();
   });
@@ -200,6 +205,76 @@ describe('SchedulesDao', () => {
     });
   });
 
+  describe('positions and members within a write', () => {
+    it(`should hand over the schedule's positions with the lock ${TestTypes.EXTERNAL}`, async () => {
+      const seen = await dao.write(4, async (w) => w.positions);
+      expect(positions.where.firstCall.args[0]).to.deep.equal({ scheduleId: 4 });
+      expect(seen).to.have.length(1);
+    });
+
+    it(`should upsert a name on a position, keyed by slot and role ${TestTypes.EXTERNAL}`, async () => {
+      await dao.write(4, (w) => w.setPosition(7, 'driver', 2));
+      const { create, update, conflictOn } = positions.upsert.firstCall.args[0] as {
+        create: Record<string, unknown>;
+        update: Record<string, unknown>;
+        conflictOn: unknown;
+      };
+      expect(create).to.include({ scheduleId: 4, slotNo: 7, role: 'driver', userId: 2 });
+      expect(create.updatedAt).to.be.instanceOf(Date);
+      expect(update).to.include({ userId: 2 });
+      expect(conflictOn).to.deep.equal({ scheduleId: 4, slotNo: 7, role: 'driver' });
+    });
+
+    it(`should delete the row to clear a position ${TestTypes.EXTERNAL}`, async () => {
+      await dao.write(4, (w) => w.setPosition(7, 'spotter', null));
+      expect(positions.where.lastCall.args[0]).to.deep.equal({
+        scheduleId: 4,
+        slotNo: 7,
+        role: 'spotter',
+      });
+      expect(positions.q.delete.calledOnce).to.equal(true);
+      expect(positions.upsert.called).to.equal(false);
+    });
+
+    it(`should clear a member's positions, or those after a slot ${TestTypes.EXTERNAL}`, async () => {
+      await dao.write(4, (w) => w.clearPositions({ userId: 3 }));
+      expect(positions.where.lastCall.args[0]).to.deep.equal({ scheduleId: 4 });
+      expect(positions.q.where.lastCall.args[0]).to.deep.equal({ userId: 3 });
+      await dao.write(4, (w) => w.clearPositions({ afterSlot: 25 }));
+      expect(asked(positions.q.where.lastCall.args[0])).to.deep.equal({
+        field: 'slotNo',
+        op: 'gt',
+        value: 25,
+      });
+      expect(positions.q.delete.calledTwice).to.equal(true);
+    });
+
+    it(`should update a member's own settings and add a member with them ${TestTypes.EXTERNAL}`, async () => {
+      await dao.write(4, async (w) => {
+        await w.updateMember(2, { alertLeadMin: 15 });
+        await w.addMember(3, '#fb923c', { targetStints: 4 });
+      });
+      expect(members.where.lastCall.args[0]).to.deep.equal({ scheduleId: 4, userId: 2 });
+      expect(members.q.update.firstCall.args[0]).to.deep.equal({ alertLeadMin: 15 });
+      expect(members.create.firstCall.args[0]).to.deep.equal({
+        targetStints: 4,
+        scheduleId: 4,
+        userId: 3,
+        colour: '#fb923c',
+      });
+    });
+
+    it(`should read a user's stored preferences, or null without the user ${TestTypes.EXTERNAL}`, async () => {
+      users.q.first.resolves({ id: 3, preferences: { driving: { targetStints: 2 } } });
+      expect(await dao.write(4, (w) => w.savedPreferences(3))).to.deep.equal({
+        driving: { targetStints: 2 },
+      });
+      expect(users.where.lastCall.args[0]).to.deep.equal({ id: 3 });
+      users.q.first.resolves(null);
+      expect(await dao.write(4, (w) => w.savedPreferences(3))).to.equal(null);
+    });
+  });
+
   describe('#listFor', () => {
     it(`should ask nothing more when the user has joined no schedule ${TestTypes.EXTERNAL}`, async () => {
       members = collection({ all: [] });
@@ -253,6 +328,12 @@ describe('SchedulesDao', () => {
         { field: 'id', dir: 'desc' },
       ]);
       expect(changes.q.distinctOn.firstCall.args).to.deep.equal(['scheduleId']);
+      expect(asked(positions.where.firstCall.args[0])).to.deep.equal({
+        field: 'scheduleId',
+        op: 'in',
+        value: [4],
+      });
+      expect(bundle.positions).to.have.length(1);
       expect(bundle.members.map((m) => m.userId)).to.deep.equal([1, 2]);
       expect(bundle.last).to.equal(last);
       expect([...bundle.names]).to.deep.equal([

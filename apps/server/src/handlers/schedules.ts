@@ -1,5 +1,10 @@
 import { Router, type RequestHandler } from 'express';
-import { HAND_SET_STATUSES, type ScheduleSettingsPatch } from '@iracing-engineer/types';
+import {
+  HAND_SET_STATUSES,
+  type MySchedulePatch,
+  type PositionWrite,
+  type ScheduleSettingsPatch,
+} from '@iracing-engineer/types';
 import { z } from 'zod';
 import {
   ZodBodyValidator,
@@ -8,6 +13,11 @@ import {
   ZodQueryValidator,
 } from '../middleware/validation.js';
 import { ScheduleSettingsPatchSchema } from '../utils/schedule-settings.utils.js';
+import {
+  MySchedulePatchSchema,
+  PositionParamsSchema,
+  PositionWriteSchema,
+} from '../utils/schedule-signup.utils.js';
 
 export interface SchedulesRouterDeps {
   requireUser: RequestHandler;
@@ -29,7 +39,7 @@ export const ScheduleChangesQuerySchema = z.object({
 });
 
 /**
- * `/api/v1/schedules` (Docs/Specs/schedule-core.md §2), signed-in users only. A schedule the caller has not joined
+ * `/api/v1/schedules` (Docs/Specs/schedule-core.md §2, schedule-signup.md §3), signed-in users only. A schedule the caller has not joined
  * answers 404, like a missing one; a member without the right answers 403.
  */
 export function createSchedulesRouter({ requireUser }: SchedulesRouterDeps): Router {
@@ -86,6 +96,27 @@ export function createSchedulesRouter({ requireUser }: SchedulesRouterDeps): Rou
     const { id, userId } = req.params as unknown as z.infer<typeof MemberParams>;
     res.json(await req.app.schedules.removeMember(id, req.user!.id, userId));
   });
+
+  router.put(
+    '/:id/positions/:slotNo/:role',
+    ZodParamValidator(PositionParamsSchema),
+    ZodBodyValidator(PositionWriteSchema),
+    async (req, res) => {
+      const { id, slotNo, role } = req.params as unknown as z.infer<typeof PositionParamsSchema>;
+      const { userId } = req.body as PositionWrite;
+      res.json(await req.app.schedules.setPosition(id, req.user!.id, slotNo, role, userId));
+    },
+  );
+
+  router.patch(
+    '/:id/me',
+    ZodIdValidator(),
+    ZodBodyValidator(MySchedulePatchSchema),
+    async (req, res) => {
+      const patch = req.body as MySchedulePatch;
+      res.json(await req.app.schedules.updateMine(Number(req.params.id), req.user!.id, patch));
+    },
+  );
 
   router.get(
     '/:id/changes',

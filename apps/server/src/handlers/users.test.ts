@@ -267,6 +267,7 @@ describe('users router', () => {
 
       expect(result.status).to.equal(200);
       expect((result.body as { preferences: unknown }).preferences).to.deep.equal({
+        ...DEFAULT_PREFERENCES,
         streaming: { enabled: false, url: null },
       });
       assert.calledOnceWithExactly(updatePreferences, 7, patch);

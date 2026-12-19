@@ -47,6 +47,8 @@ describe('SetupPage', () => {
       copySchedule: vi.fn().mockResolvedValue(detail({ id: 9 })),
       deleteSchedule: vi.fn().mockResolvedValue(undefined),
       listScheduleChanges: vi.fn().mockResolvedValue({ changes: [], next: null }),
+      setSchedulePosition: vi.fn().mockResolvedValue({ positions: [], replaced: null }),
+      updateMyScheduleSettings: vi.fn().mockResolvedValue(detail()),
     };
   });
 
@@ -135,10 +137,94 @@ describe('SetupPage', () => {
   it('lists the slots by race clock without a start time', async () => {
     await mount();
     const slots = [...host.querySelectorAll('ol[aria-label="Slots"] > li')].map(
-      (li) => li.textContent,
+      (li) => li.querySelector('div')?.textContent,
     );
     expect(slots).toEqual(['1+0:00 – +2:00', '2+2:00 – +4:00', '3+4:00 – +6:00']);
     expect(host.textContent).toContain('3 stints cover the race.');
+  });
+
+  it('shows which slots break a rule, the caller’s in bold', async () => {
+    api.getSchedule = vi.fn().mockResolvedValue(
+      detail({
+        maxStintsInRow: 1,
+        positions: [
+          { slotNo: 1, role: 'driver', userId: 1 },
+          { slotNo: 2, role: 'driver', userId: 1 },
+        ],
+      }),
+    );
+    await mount();
+    const rule = host.querySelector('#rule-maxStintsInRow')!;
+    expect(rule.textContent).toContain('Broken on slots 1, 2.');
+    expect([...rule.querySelectorAll('strong')].map((b) => b.textContent)).toEqual(['1', '2']);
+    expect(host.querySelector('#rule-minStints')).not.toBe(null);
+    expect(host.querySelector('#rule-minStints')?.textContent).not.toContain('Broken');
+  });
+
+  describe('confirmations', () => {
+    const NAMED = { positions: [{ slotNo: 3, role: 'driver' as const, userId: 2 }] };
+    const typeDuration = async (hours: string) => {
+      const input = byLabel<HTMLInputElement>('Duration');
+      input.value = hours;
+      await act(async () => {
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    };
+
+    it('asks before a shorter race clears names, and Cancel puts the field back', async () => {
+      api.getSchedule = vi.fn().mockResolvedValue(detail(NAMED));
+      await mount();
+      await typeDuration('4');
+      expect(host.querySelector('dialog[open]')?.textContent).toContain(
+        'This clears 1 name on slot 3.',
+      );
+      expect(api.updateSchedule).not.toHaveBeenCalled();
+      await act(async () => button('Cancel').click());
+      expect(host.querySelector('dialog[open]')).toBe(null);
+      expect(byLabel<HTMLInputElement>('Duration').value).toBe('6');
+      expect(api.updateSchedule).not.toHaveBeenCalled();
+    });
+
+    it('saves the shorter race once confirmed', async () => {
+      api.getSchedule = vi.fn().mockResolvedValue(detail(NAMED));
+      await mount();
+      await typeDuration('4');
+      await act(async () => button('Clear them').click());
+      await settle();
+      expect(api.updateSchedule).toHaveBeenCalledWith(4, { durationMin: 240 });
+      expect(host.querySelector('dialog[open]')).toBe(null);
+    });
+
+    it('saves a shorter race without asking when no name goes', async () => {
+      await mount();
+      await typeDuration('4');
+      await settle();
+      expect(host.querySelector('dialog[open]')).toBe(null);
+      expect(api.updateSchedule).toHaveBeenCalledWith(4, { durationMin: 240 });
+    });
+
+    it('says how many positions removing a driver clears', async () => {
+      api.getSchedule = vi.fn().mockResolvedValue(
+        detail({
+          positions: [
+            { slotNo: 1, role: 'driver', userId: 2 },
+            { slotNo: 2, role: 'spotter', userId: 2 },
+          ],
+        }),
+      );
+      await mount();
+      await act(async () => byLabel<HTMLButtonElement>('Remove Ben').click());
+      expect(host.querySelector('dialog[open]')?.textContent).toContain(
+        'This clears the 2 positions Ben holds.',
+      );
+      expect(api.removeScheduleMember).not.toHaveBeenCalled();
+      const confirm = [...host.querySelectorAll('dialog button')].find(
+        (b) => b.textContent === 'Remove',
+      ) as HTMLButtonElement;
+      await act(async () => confirm.click());
+      await settle();
+      expect(api.removeScheduleMember).toHaveBeenCalledWith(4, 2);
+    });
   });
 
   it('opens the copy it makes', async () => {
