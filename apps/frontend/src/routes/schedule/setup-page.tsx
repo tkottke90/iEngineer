@@ -9,6 +9,8 @@ import { useRoute } from 'preact-iso';
 import { INPUT, KEY } from '@/components/camera/camera-controls';
 import { AppLayout } from '@/components/layout/app-layout';
 import { ScheduleSetup } from '@/models/schedule-setup.model';
+import { AvailabilityGrid } from './availability-grid';
+import { MyPreferences } from './my-preferences';
 import { STATUS_BANNERS, STATUS_LABELS, statusState } from './schedule.utils';
 import {
   HistoryPanel,
@@ -71,10 +73,12 @@ function Setup({ setup, d }: { setup: ScheduleSetup; d: ScheduleDetail }) {
       <div class="grid items-start gap-4 lg:grid-cols-[22rem_minmax(0,1fr)_22rem]">
         <div class="flex flex-col gap-4">
           <SetupPanel setup={setup} d={d} />
-          <RosterPanel d={d} remove={(userId) => run(() => setup.removeMember(userId))} />
+          <RosterPanel setup={setup} d={d} />
         </div>
         <SignupList setup={setup} d={d} />
         <div class="flex flex-col gap-4">
+          <AvailabilityGrid setup={setup} d={d} />
+          {setup.check.value && <MyPreferences setup={setup} d={d} check={setup.check.value} />}
           <TeamPanels setup={setup} d={d} />
           <SharePanel d={d} />
           <RulesPanel setup={setup} d={d} />

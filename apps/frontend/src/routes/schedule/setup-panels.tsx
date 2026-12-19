@@ -4,6 +4,7 @@ import {
   type PlanRule,
   type PlanWarning,
   type ScheduleDetail,
+  type SchedulePosition,
   type ScheduleSettingKey,
   type ScheduleSettingsPatch,
 } from '@iracing-engineer/types';
@@ -15,7 +16,13 @@ import { ConfirmDialog, DANGER_KEY } from '@/components/dialog';
 import type { ScheduleSetup } from '@/models/schedule-setup.model';
 import { updatedLabel } from '@/routes/stream-control/overlays.utils';
 import { copyText } from '@/utilities/clipboard';
-import { changeText, ruleAnchor, schedulePath, thresholdPercent } from './schedule.utils';
+import {
+  changeText,
+  clearsText,
+  ruleAnchor,
+  schedulePath,
+  thresholdPercent,
+} from './schedule.utils';
 import { LapTimeField, StartField, Stepper, Switch, TextField } from './setup-fields';
 
 // The schedule page's panels for its setup, roster, sharing, rules, history and owner actions
@@ -37,6 +44,19 @@ export function SetupPanel({ setup, d }: { setup: ScheduleSetup; d: ScheduleDeta
   const errors = setup.fieldErrors.value;
   const failures = setup.failures.value;
   const save = (patch: ScheduleSettingsPatch) => void setup.save(patch);
+  // A duration or stint length that leaves fewer slots clears the names on them, so it asks first (spec §4).
+  const shrinking = useSignal<{
+    patch: ScheduleSettingsPatch;
+    field: ScheduleSettingKey;
+    lost: SchedulePosition[];
+  } | null>(null);
+  const saveSlots = (field: 'durationMin' | 'stintMin', value: number | null) => {
+    const patch = { [field]: value };
+    const remaining = slotsOf({ ...d, ...patch }).length;
+    const lost = setup.positions.value.filter((p) => p.slotNo > remaining);
+    if (lost.length === 0) save(patch);
+    else shrinking.value = { patch, field, lost };
+  };
   // Each field resets when its saved value changes or its own save fails, never when another field saves.
   const key = (field: ScheduleSettingKey) => `${String(d[field])}:${failures[field] ?? 0}`;
   const slots = slotsOf(d).length;
@@ -72,7 +92,7 @@ export function SetupPanel({ setup, d }: { setup: ScheduleSetup; d: ScheduleDeta
         unit="h"
         disabled={disabled}
         error={errors.durationMin}
-        onCommit={(durationMin) => save({ durationMin })}
+        onCommit={(durationMin) => saveSlots('durationMin', durationMin)}
       />
       <Stepper
         key={key('stintMin')}
@@ -85,7 +105,7 @@ export function SetupPanel({ setup, d }: { setup: ScheduleSetup; d: ScheduleDeta
         disabled={disabled}
         error={errors.stintMin}
         note={slots > 0 ? `${slots} stints cover the race.` : undefined}
-        onCommit={(stintMin) => save({ stintMin })}
+        onCommit={(stintMin) => saveSlots('stintMin', stintMin)}
       />
       <LapTimeField
         key={key('lapTimeMs')}
@@ -134,17 +154,31 @@ export function SetupPanel({ setup, d }: { setup: ScheduleSetup; d: ScheduleDeta
         note="Discord alerts when a repair starts and ends."
         onCommit={(repairAlerts) => save({ repairAlerts })}
       />
+      {shrinking.value && (
+        <ConfirmDialog
+          title="Clear names on removed slots?"
+          confirmLabel="Clear them"
+          pendingLabel="Saving…"
+          onClose={() => {
+            setup.resetField(shrinking.value!.field);
+            shrinking.value = null;
+          }}
+          onConfirm={async () => {
+            const outcome = await setup.save(shrinking.value!.patch);
+            if (outcome.ok) shrinking.value = null;
+            return outcome;
+          }}
+        >
+          {`${clearsText(shrinking.value.lost)} The race gets fewer slots, so those names go.`}
+        </ConfirmDialog>
+      )}
     </Panel>
   );
 }
 
-export function RosterPanel({
-  d,
-  remove,
-}: {
-  d: ScheduleDetail;
-  remove: (userId: number) => void;
-}) {
+export function RosterPanel({ setup, d }: { setup: ScheduleSetup; d: ScheduleDetail }) {
+  const removing = useSignal<ScheduleDetail['members'][number] | null>(null);
+  const held = (userId: number) => setup.positions.value.filter((p) => p.userId === userId).length;
   return (
     <Panel title="Roster">
       <ul aria-label="Roster" class="m-0 flex list-none flex-col gap-2 p-0">
@@ -160,7 +194,7 @@ export function RosterPanel({
                 type="button"
                 class={KEY}
                 aria-label={`Remove ${m.name}`}
-                onClick={() => remove(m.userId)}
+                onClick={() => (removing.value = m)}
               >
                 Remove
               </button>
@@ -171,8 +205,32 @@ export function RosterPanel({
       <p class="m-0 text-xs text-text-muted">
         Drivers join by opening the team link. A removed driver can rejoin with it.
       </p>
+      {removing.value && (
+        <ConfirmDialog
+          title={`Remove ${removing.value.name}?`}
+          confirmLabel="Remove"
+          pendingLabel="Removing…"
+          onClose={() => (removing.value = null)}
+          onConfirm={async () => {
+            const outcome = await setup.removeMember(removing.value!.userId);
+            if (outcome.ok) removing.value = null;
+            return outcome;
+          }}
+        >
+          {removalText(removing.value.name, held(removing.value.userId))}
+        </ConfirmDialog>
+      )}
     </Panel>
   );
+}
+
+/** What removing a driver takes with it (spec §4). */
+function removalText(name: string, positions: number): string {
+  const clears =
+    positions === 0
+      ? `${name} holds no positions.`
+      : `This clears the ${positions} ${positions === 1 ? 'position' : 'positions'} ${name} holds.`;
+  return `${clears} Their availability and preferences for this schedule go too. They can rejoin with the link.`;
 }
 
 export function SharePanel({ d }: { d: ScheduleDetail }) {

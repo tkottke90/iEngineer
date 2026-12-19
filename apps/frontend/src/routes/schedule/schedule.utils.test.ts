@@ -2,6 +2,9 @@ import type { PlanWarning } from '@iracing-engineer/types';
 import { describe, expect, it } from 'vitest';
 import {
   changeText,
+  clearsText,
+  hourLabel,
+  unmetText,
   lapsText,
   PROGRESS_LABELS,
   progressState,
@@ -178,5 +181,31 @@ describe('signup text', () => {
     expect(progressState('done')).toBe('on');
     expect(lapsText(36.9)).toBe('36');
     expect(lapsText(null)).toBe('—');
+  });
+});
+
+describe('member settings text', () => {
+  it('says what the plan misses of a member’s preferences', () => {
+    expect(unmetText(undefined)).toEqual([]);
+    expect(
+      unmetText({ userId: 1, target: { driving: 1, target: 3 }, outsideHours: [12, 13] }),
+    ).toEqual([
+      'You drive 1 stint; your target is 3.',
+      'Slots 12–13 are outside your preferred hours.',
+    ]);
+    expect(unmetText({ userId: 1, target: null, outsideHours: [4] })).toEqual([
+      'Slot 4 is outside your preferred hours.',
+    ]);
+  });
+
+  it('counts the names a change clears', () => {
+    expect(clearsText([{ slotNo: 25 }, { slotNo: 26 }, { slotNo: 26 }])).toBe(
+      'This clears 3 names on slots 25–26.',
+    );
+    expect(clearsText([{ slotNo: 3 }])).toBe('This clears 1 name on slot 3.');
+  });
+
+  it('labels an availability hour in a time zone', () => {
+    expect(hourLabel('2027-01-23T19:00:00.000Z', 'America/Chicago')).toBe('Sat 13:00');
   });
 });

@@ -1,6 +1,6 @@
 # Design: schedule signup
 
-**Status:** approved design, 2026-12-19. Not built yet.
+**Status:** implemented 2026-12-19 in four PRs stacked on `feat/schedule-core-4-setup` (#28). Results and deviations at the end.
 **Scope:** `packages/types` (types, `checkPlan`), `apps/server` (a migration, positions, members' own settings, the `driving` preferences group), `apps/frontend` (the signup list and the member panels on the schedule page, the Driving preferences tab).
 **Requirements:** `Docs/Product/endurance-schedule-requirements.md`: SU0–SU11, SU14, SU15, R3–R5, PF1–PF7, RL5–RL7, G5, P8, and M6 for signup and a member's own settings.
 **Mockups:** `Docs/Product/endurance-schedule-mockups/schedule-setup.html` (signup, rules, progress).
@@ -349,3 +349,29 @@ Four PRs, stacked on `feat/schedule-core-4-setup` (#28), each passing the gates:
 2. **Server:** the two actions, the routes, the service rules, join, removal, the slot-removal clears, the list's warnings, the `driving` preferences group, their tests, and the `apps/server/AGENTS.md` notes.
 3. **Frontend signup:** the signup list, the model, totals, warnings, progress, the rules panel's breaking slots.
 4. **Frontend personal settings:** the availability grid, my preferences, the alert lead time, the Driving tab, the confirmations, the `apps/frontend/AGENTS.md` notes, and this spec's status updated to implemented.
+
+## Results
+
+- **Schema:** migrations `20261219T1419_schedule_signup` (the positions table and the member columns) and `20261219T1420_schedule_change_member_scope` (the wider scope check).
+- **Types:** `packages/types/src/schedule-check.ts` (`checkPlan`), the signup types and race-hour helpers in `schedules.ts`, and the `driving` group in `preferences.ts`.
+- **Server:**
+  - `ScheduleService.setPosition` and `updateMine`, and the clears in `patch` and `removeMember`;
+  - `src/utils/schedule-signup.utils.ts` (schemas, the availability check, the member log entries);
+  - the writer's position and member methods in `SchedulesDao`;
+  - the two routes, and the `driving` group in `PreferencesPatchSchema`.
+- **Frontend:**
+  - `signup-list.tsx`, `team-panels.tsx`, `availability-grid.tsx` and `my-preferences.tsx`, with the earlier panels moved to `setup-panels.tsx`;
+  - `ScheduleSetup` gains positions, `check`, `setPosition`, `saveMine` and `resetField`;
+  - `/preferences/driving` (`driving-page.tsx`).
+- **Tests:** `checkPlan`, the server's unit, orchestration, DAO and router tests, and Vitest tests for the model, the signup list, the member panels, the confirmations and the Driving tab. The integration cases in `test/integration/schedules.test.ts` are written but have not run: they need a disposable `*_test` database.
+
+## Deviations
+
+- **Two migrations.** The migration planner cannot alter a check constraint, so widening the change log's scope check is a hand-written package after the planned one.
+- **`ScheduleDetail.you`.** The detail carries the caller's user id, so the page knows which member is "me" (Mine, the highlighted positions, the member panels) without the user service.
+- **Marking settings set.** Saving availability or preferences sets its `*_set_at` even when nothing changed, because the member has now looked at them (SU14); only a change is logged. The availability panel has "Save as shown", so a member who is free the whole race can mark it set without a tap.
+- **Out-of-order answers.** Each position write answers with every position. An answer older than one already taken supplies only its own position, so a slow answer never undoes a newer change.
+- **Removing a driver asks first,** in a dialog that says how many positions it clears. Before this sub-project it removed at once.
+- **Availability warnings link to nothing.** Availability is a member's own setting, not a rule, so only rule warnings link to the rules panel.
+- **The fair share** is computed as one integer division, `ceil(durationMin × 60,000 ÷ (lapTimeMs × driverCount × 4))`, so floating point cannot push an exact share up.
+- **The history** describes the new kinds ("set the driver on slot 7", "changed their availability").

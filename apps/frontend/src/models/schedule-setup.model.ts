@@ -195,6 +195,13 @@ export class ScheduleSetup {
     return outcome;
   }
 
+  /** Puts a field back to its saved value without saving, as a refused save would (a cancelled confirmation). */
+  resetField(key: ScheduleSettingKey): void {
+    const failures = { ...this.#failures.peek() };
+    failures[key] = (failures[key] ?? 0) + 1;
+    this.#failures.value = failures;
+  }
+
   async setStatus(status: HandSetStatus): Promise<Outcome<ScheduleDetail>> {
     return this.#apply(() => this.api.setScheduleStatus(this.id, status));
   }
