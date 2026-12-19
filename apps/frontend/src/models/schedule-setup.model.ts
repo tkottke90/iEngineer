@@ -1,9 +1,15 @@
-import type {
-  HandSetStatus,
-  ScheduleChange,
-  ScheduleDetail,
-  ScheduleSettingKey,
-  ScheduleSettingsPatch,
+import {
+  checkPlan,
+  type HandSetStatus,
+  type MySchedulePatch,
+  type PlanCheck,
+  type PositionAnswer,
+  type PositionRole,
+  type ScheduleChange,
+  type ScheduleDetail,
+  type SchedulePosition,
+  type ScheduleSettingKey,
+  type ScheduleSettingsPatch,
 } from '@iracing-engineer/types';
 import { batch, computed, signal, type ReadonlySignal } from '@preact/signals';
 import {
@@ -12,7 +18,9 @@ import {
   getSchedule,
   listScheduleChanges,
   removeScheduleMember,
+  setSchedulePosition,
   setScheduleStatus,
+  updateMyScheduleSettings,
   updateSchedule,
 } from '@/services/schedules.service';
 import type { Outcome } from './overlay-list.model';
@@ -26,6 +34,8 @@ export interface ScheduleSetupApi {
   copySchedule: typeof copySchedule;
   deleteSchedule: typeof deleteSchedule;
   listScheduleChanges: typeof listScheduleChanges;
+  setSchedulePosition: typeof setSchedulePosition;
+  updateMyScheduleSettings: typeof updateMyScheduleSettings;
 }
 
 const SERVICE: ScheduleSetupApi = {
@@ -36,14 +46,33 @@ const SERVICE: ScheduleSetupApi = {
   copySchedule,
   deleteSchedule,
   listScheduleChanges,
+  setSchedulePosition,
+  updateMyScheduleSettings,
 };
+
+/** Who a position write took off a position, for the notice (SU2). */
+export interface Replacement {
+  slotNo: number;
+  role: PositionRole;
+  userId: number;
+}
+
+interface PendingWrite {
+  seq: number;
+  userId: number | null;
+}
+
+const positionKey = (slotNo: number, role: PositionRole) => `${slotNo}:${role}`;
 
 export type ScheduleSetupStatus = 'loading' | 'ready' | 'error';
 
 /**
- * One schedule's setup page (Docs/Specs/schedule-core.md §3, Setup): the schedule as last saved, its change log, and
- * the owner's actions. A failed save keeps the saved schedule and puts the server's message on that field, and counts
- * the failure in `failures`, so that field (and no other) drops the draft the server did not take.
+ * One schedule's page (Docs/Specs/schedule-core.md §3, schedule-signup.md §4): the schedule as last saved, its change
+ * log, signup and the owner's actions. A failed save keeps the saved schedule and puts the server's message on that
+ * field, and counts the failure in `failures`, so that field (and no other) drops the draft the server did not take.
+ *
+ * Positions show the server's last answer with the caller's unanswered taps laid over it, so a tap shows at once, a
+ * refused one falls back to the server's value, and a slow answer never undoes a newer tap.
  */
 export class ScheduleSetup {
   readonly #detail = signal<ScheduleDetail | null>(null);
@@ -55,6 +84,30 @@ export class ScheduleSetup {
   readonly #next = signal<string | null>(null);
   readonly #editable = computed(() => this.#detail.value?.can.editSetup ?? false);
   readonly #hasMore = computed(() => this.#next.value !== null);
+  readonly #pending = signal<ReadonlyMap<string, PendingWrite>>(new Map());
+  readonly #replaced = signal<Replacement | null>(null);
+  readonly #positionError = signal<string | null>(null);
+  #seq = 0;
+  #appliedSeq = 0;
+  readonly #positions = computed(() => {
+    const d = this.#detail.value;
+    if (!d) return [];
+    const byKey = new Map(d.positions.map((p) => [positionKey(p.slotNo, p.role), p]));
+    for (const [key, write] of this.#pending.value) {
+      const [slot, role] = key.split(':');
+      if (write.userId === null) byKey.delete(key);
+      else {
+        byKey.set(key, { slotNo: Number(slot), role: role as PositionRole, userId: write.userId });
+      }
+    }
+    return [...byKey.values()].sort((a, b) => a.slotNo - b.slotNo || a.role.localeCompare(b.role));
+  });
+  readonly #check = computed(() => {
+    const d = this.#detail.value;
+    return d
+      ? checkPlan({ settings: d, members: d.members, positions: this.#positions.value })
+      : null;
+  });
 
   constructor(
     readonly id: number,
@@ -82,6 +135,22 @@ export class ScheduleSetup {
   }
   get hasMoreChanges(): ReadonlySignal<boolean> {
     return this.#hasMore;
+  }
+  /** The positions as the caller sees them: the server's, with their own unanswered taps applied. */
+  get positions(): ReadonlySignal<SchedulePosition[]> {
+    return this.#positions;
+  }
+  /** What the plan breaks and misses, its totals and progress (`checkPlan`), updated on every tap. */
+  get check(): ReadonlySignal<PlanCheck | null> {
+    return this.#check;
+  }
+  /** The member the caller's last position write replaced, until dismissed. */
+  get replaced(): ReadonlySignal<Replacement | null> {
+    return this.#replaced;
+  }
+  /** Why the last position write was refused. */
+  get positionError(): ReadonlySignal<string | null> {
+    return this.#positionError;
   }
   /** Whether the caller may change the setup: the owner, while the schedule is not completed. */
   get editable(): ReadonlySignal<boolean> {
@@ -126,12 +195,57 @@ export class ScheduleSetup {
     return outcome;
   }
 
+  /** Puts a field back to its saved value without saving, as a refused save would (a cancelled confirmation). */
+  resetField(key: ScheduleSettingKey): void {
+    const failures = { ...this.#failures.peek() };
+    failures[key] = (failures[key] ?? 0) + 1;
+    this.#failures.value = failures;
+  }
+
   async setStatus(status: HandSetStatus): Promise<Outcome<ScheduleDetail>> {
     return this.#apply(() => this.api.setScheduleStatus(this.id, status));
   }
 
   async removeMember(userId: number): Promise<Outcome<ScheduleDetail>> {
     return this.#apply(() => this.api.removeScheduleMember(this.id, userId));
+  }
+
+  /** Sets (or, with null, clears) one position, showing it at once. A refusal puts the position back. */
+  async setPosition(
+    slotNo: number,
+    role: PositionRole,
+    userId: number | null,
+  ): Promise<Outcome<PositionAnswer>> {
+    const key = positionKey(slotNo, role);
+    const seq = ++this.#seq;
+    this.#pending.value = new Map(this.#pending.peek()).set(key, { seq, userId });
+    const outcome = await attemptSchedule(() =>
+      this.api.setSchedulePosition(this.id, slotNo, role, userId),
+    );
+    batch(() => {
+      const pending = new Map(this.#pending.peek());
+      if (pending.get(key)?.seq === seq) pending.delete(key);
+      this.#pending.value = pending;
+      if (!outcome.ok) {
+        this.#positionError.value = outcome.message;
+        return;
+      }
+      this.#positionError.value = null;
+      this.#takePositions(key, seq, outcome.value.positions);
+      const { replaced } = outcome.value;
+      this.#replaced.value = replaced === null ? null : { slotNo, role, userId: replaced };
+    });
+    if (outcome.ok) await this.#loadChanges();
+    return outcome;
+  }
+
+  dismissReplaced(): void {
+    this.#replaced.value = null;
+  }
+
+  /** Saves the caller's own availability, preferences or alert lead time. */
+  saveMine(patch: MySchedulePatch): Promise<Outcome<ScheduleDetail>> {
+    return this.#apply(() => this.api.updateMyScheduleSettings(this.id, patch));
   }
 
   /** A copy of this schedule, owned by the caller (P11); the page opens it. */
@@ -153,6 +267,23 @@ export class ScheduleSetup {
       this.#changes.value = [...this.#changes.peek(), ...outcome.value.changes];
       this.#next.value = outcome.value.next;
     });
+  }
+
+  /**
+   * Takes the positions a write answered with. An answer older than one already taken is out of date for every
+   * position but its own, so only that one is taken from it.
+   */
+  #takePositions(key: string, seq: number, answered: SchedulePosition[]): void {
+    const d = this.#detail.peek();
+    if (!d) return;
+    let positions = answered;
+    if (seq < this.#appliedSeq) {
+      const own = answered.filter((p) => positionKey(p.slotNo, p.role) === key);
+      positions = [...d.positions.filter((p) => positionKey(p.slotNo, p.role) !== key), ...own];
+    } else {
+      this.#appliedSeq = seq;
+    }
+    this.#detail.value = { ...d, positions };
   }
 
   async #apply(run: () => Promise<ScheduleDetail>): Promise<Outcome<ScheduleDetail>> {

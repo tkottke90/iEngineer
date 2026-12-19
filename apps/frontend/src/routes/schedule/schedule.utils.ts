@@ -1,14 +1,19 @@
 import {
   SCHEDULE_STATUSES,
   type HandSetStatus,
+  type PlanRule,
+  type PlanWarning,
+  type ProgressState,
+  type Unmet,
   type RequiredSetting,
   type ScheduleChange,
   type ScheduleListItem,
   type ScheduleSettingKey,
+  type ScheduleSettings,
   type ScheduleStatus,
 } from '@iracing-engineer/types';
 
-// Pure helpers for the Schedule pages (Docs/Specs/schedule-core.md §3).
+// Pure helpers for the Schedule pages (Docs/Specs/schedule-core.md §3, schedule-signup.md §4).
 
 export const STATUS_LABELS: Record<ScheduleStatus, string> = {
   draft: 'Draft',
@@ -273,4 +278,93 @@ export function changeText(change: Pick<ScheduleChange, 'kind' | 'target' | 'aft
     case 'alert_lead':
       return `set their alert lead time to ${durationText(change.after as number)}`;
   }
+}
+
+/** Slot numbers as text, runs joined: `slot 7`, `slots 25–27`, `slots 3, 5 and 9–10`. */
+export function slotRangeText(slots: readonly number[]): string {
+  const sorted = [...new Set(slots)].sort((a, b) => a - b);
+  if (sorted.length === 0) return 'no slots';
+  const runs: string[] = [];
+  for (let i = 0; i < sorted.length; ) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j++;
+    runs.push(j === i ? String(sorted[i]) : `${sorted[i]}–${sorted[j]}`);
+    i = j + 1;
+  }
+  const list = runs.length === 1 ? runs[0] : `${runs.slice(0, -1).join(', ')} and ${runs.at(-1)}`;
+  return `${sorted.length === 1 ? 'slot' : 'slots'} ${list}`;
+}
+
+/** Each rule's name and the id of its place in the rules panel, which a warning links to (RL5). */
+export const RULE_NAMES: Record<PlanRule, string> = {
+  availability: 'Availability',
+  spotterIsDriver: 'Spotter is not the driver',
+  maxStintsInRow: 'Max stints in a row',
+  minRest: 'Min rest between turns',
+  minStints: 'Min stints per driver',
+};
+
+export const ruleAnchor = (rule: PlanRule): string => `rule-${rule}`;
+
+type RuleValues = Pick<ScheduleSettings, 'maxStintsInRow' | 'minRestMin' | 'minStints'>;
+
+/** One warning as a sentence (RL5): who, which slots, and the limit they break. */
+export function warningText(w: PlanWarning, name: string, rules: RuleValues): string {
+  const where = slotRangeText(w.slots);
+  switch (w.rule) {
+    case 'availability':
+      return `${name} is on ${where} but marked those hours as can’t.`;
+    case 'spotterIsDriver':
+      return `${name} drives and spots ${where}.`;
+    case 'maxStintsInRow':
+      return `${name} drives ${w.slots.length} stints in a row (${where}); the limit is ${rules.maxStintsInRow}.`;
+    case 'minRest':
+      return `${name} rests less than ${durationText(rules.minRestMin)} before ${where}.`;
+    case 'minStints':
+      return `${name} drives fewer than ${rules.minStints} ${rules.minStints === 1 ? 'stint' : 'stints'}.`;
+  }
+}
+
+export const PROGRESS_LABELS: Record<ProgressState, string> = {
+  done: 'Done',
+  partly: 'Partly',
+  not_started: 'Not started',
+};
+
+/** A progress row's tag state, as `statusState` does for statuses: Done is lit, Not started an alert. */
+export function progressState(state: ProgressState): 'on' | 'off' | 'alert' {
+  return state === 'done' ? 'on' : state === 'partly' ? 'off' : 'alert';
+}
+
+/** Laps as text: whole laps rounded down, or `—` without a lap time. */
+export const lapsText = (laps: number | null): string =>
+  laps === null ? '—' : String(Math.floor(laps));
+
+/** What the plan misses of the caller's preferences, one sentence each (PF4). */
+export function unmetText(unmet: Unmet | undefined): string[] {
+  if (!unmet) return [];
+  const lines: string[] = [];
+  if (unmet.target) {
+    const { driving, target } = unmet.target;
+    lines.push(
+      `You drive ${driving} ${driving === 1 ? 'stint' : 'stints'}; your target is ${target}.`,
+    );
+  }
+  if (unmet.outsideHours.length > 0) {
+    const where = slotRangeText(unmet.outsideHours);
+    const verb = unmet.outsideHours.length === 1 ? 'is' : 'are';
+    lines.push(`${where[0].toUpperCase()}${where.slice(1)} ${verb} outside your preferred hours.`);
+  }
+  return lines;
+}
+
+/** An availability hour's label in the viewer's local time: `Sat 13:00`. */
+export const hourLabel = (hourKey: string, timeZone?: string): string =>
+  slotTimeText(hourKey, 0, timeZone);
+
+/** The confirmation for a change that clears names (spec §4): `This clears 3 names on slots 25–27.` */
+export function clearsText(positions: readonly { slotNo: number }[]): string {
+  const n = positions.length;
+  const where = slotRangeText(positions.map((p) => p.slotNo));
+  return `This clears ${n} ${n === 1 ? 'name' : 'names'} on ${where}.`;
 }
