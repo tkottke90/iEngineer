@@ -165,6 +165,7 @@ describe('ScheduleService', () => {
     SinonStub
   >;
   let service: ScheduleService;
+  let changed: SinonStub;
 
   /** The locked schedule a write sees. */
   const locked = (
@@ -211,7 +212,8 @@ describe('ScheduleService', () => {
       entriesOnTargets: stub().resolves({ entries: [], names: new Map() }),
     };
     locked();
-    service = new ScheduleService(dao, () => 'new-token');
+    changed = stub();
+    service = new ScheduleService(dao, () => 'new-token', changed);
   });
 
   afterEach(() => restore());
@@ -611,6 +613,31 @@ describe('ScheduleService', () => {
         'not_found',
       );
       expect(dao.groups.called).to.equal(false);
+    });
+  });
+
+  describe('telling the live room', () => {
+    it(`should tell it after a write commits, with the group the write logged ${TestTypes.ORCHESTRATION}`, async () => {
+      await service.setPosition(4, BEN, 5, 'driver', BEN);
+      expect(changed.args).to.deep.equal([[4, '40']]);
+    });
+
+    it(`should say nothing for a write that changed nothing, or failed ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row(), MEMBERS, [position(5, 'driver', BEN)]);
+      await service.setPosition(4, BEN, 5, 'driver', BEN);
+      expect(await codeOf(service.setPosition(4, BEN, 99, 'driver', BEN))).to.equal('invalid');
+      w.log.rejects(new Error('connection reset'));
+      await service.setPosition(4, BEN, 6, 'driver', BEN).catch(() => undefined);
+      expect(changed.called).to.equal(false);
+    });
+
+    it(`should tell it of a join by token, and of a deletion with no group ${TestTypes.ORCHESTRATION}`, async () => {
+      await service.join('tok', STRANGER);
+      await service.remove(4, OWNER);
+      expect(changed.args).to.deep.equal([
+        [4, '40'],
+        [4, null],
+      ]);
     });
   });
 

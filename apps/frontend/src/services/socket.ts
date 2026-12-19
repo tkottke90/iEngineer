@@ -23,6 +23,28 @@ export interface SocketDeps {
 }
 
 type Listener = (details: unknown) => void;
+
+/**
+ * What a channel's subscribe carries, such as a schedule's `{ id }`. Listeners are kept per channel and params, and a
+ * push reaches only the listeners whose params its details match.
+ */
+export type ChannelParams = Record<string, string | number>;
+
+interface Channel {
+  name: string;
+  params: ChannelParams | undefined;
+  listeners: Set<Listener>;
+}
+
+const keyOf = (name: string, params?: ChannelParams) =>
+  params ? `${name}#${JSON.stringify(params)}` : name;
+
+/** Whether a push's details are for a channel with these params: every param the same in the details. */
+function matches(params: ChannelParams | undefined, details: unknown): boolean {
+  if (!params) return true;
+  if (typeof details !== 'object' || details === null) return false;
+  return Object.entries(params).every(([k, v]) => (details as Record<string, unknown>)[k] === v);
+}
 /**
  * Told when the server parks the channel (`system:error:not_bound`): this user has no view of the live session. The
  * listener stays subscribed; once the user has a view, the channel's `:reset` arrives.
@@ -59,7 +81,7 @@ export class SocketClient {
   #attempt = 0;
   #retry: ReturnType<typeof setTimeout> | undefined;
   #signedOut = false;
-  readonly #channels = new Map<string, Set<Listener>>();
+  readonly #channels = new Map<string, Channel>();
   readonly #refusals = new Map<Listener, Refusal>();
   readonly #statusListeners = new Set<(status: SocketStatus) => void>();
   readonly #pending = new Map<string, Pending>();
@@ -97,17 +119,24 @@ export class SocketClient {
   }
 
   /**
-   * Listens to a channel's subscribe reply and its pushes (`:update`, `:new`, `:reset`); returns the unsubscribe.
-   * `onRefused` is told when the server parks the channel for this user.
+   * Listens to a channel's subscribe reply and its pushes (`:update`, `:new`, `:changed`, `:reset`); returns the
+   * unsubscribe. `onRefused` is told when the server parks the channel for this user. `params` go with the subscribe,
+   * the unsubscribe and every re-subscribe after a reconnect, and pick which pushes reach this listener.
    */
-  subscribe(channel: string, listener: Listener, onRefused?: Refusal): () => void {
-    let listeners = this.#channels.get(channel);
-    if (!listeners) {
-      listeners = new Set();
-      this.#channels.set(channel, listeners);
-      this.#send({ type: `${channel}:subscribe` });
+  subscribe(
+    channel: string,
+    listener: Listener,
+    onRefused?: Refusal,
+    params?: ChannelParams,
+  ): () => void {
+    const key = keyOf(channel, params);
+    let entry = this.#channels.get(key);
+    if (!entry) {
+      entry = { name: channel, params, listeners: new Set() };
+      this.#channels.set(key, entry);
+      this.#sendSubscribe(entry);
     }
-    listeners.add(listener);
+    entry.listeners.add(listener);
     if (onRefused) this.#refusals.set(listener, onRefused);
     this.#connect();
 
@@ -115,7 +144,7 @@ export class SocketClient {
     return () => {
       if (left) return;
       left = true;
-      this.#leave(channel, listener);
+      this.#leave(key, listener);
     };
   }
 
@@ -146,14 +175,31 @@ export class SocketClient {
     this.#pending.clear();
   }
 
-  #leave(channel: string, listener: Listener) {
+  #leave(key: string, listener: Listener) {
     this.#refusals.delete(listener);
-    const listeners = this.#channels.get(channel);
-    if (!listeners?.delete(listener) || listeners.size > 0) return;
+    const entry = this.#channels.get(key);
+    if (!entry?.listeners.delete(listener) || entry.listeners.size > 0) return;
 
-    this.#channels.delete(channel);
-    this.#send({ type: `${channel}:unsubscribe` });
+    this.#channels.delete(key);
+    this.#send({
+      type: `${entry.name}:unsubscribe`,
+      ...(entry.params ? { details: entry.params } : {}),
+    });
     if (this.#channels.size === 0) this.#disconnect();
+  }
+
+  #sendSubscribe(entry: Channel) {
+    this.#send({
+      type: `${entry.name}:subscribe`,
+      ...(entry.params ? { details: entry.params } : {}),
+    });
+  }
+
+  /** The listeners for a push or reply on `name` with these details. */
+  #listenersFor(name: string, details: unknown): Listener[] {
+    return [...this.#channels.values()]
+      .filter((entry) => entry.name === name && matches(entry.params, details))
+      .flatMap((entry) => [...entry.listeners]);
   }
 
   #connect() {
@@ -167,7 +213,7 @@ export class SocketClient {
       this.#attempt = 0;
       this.#setStatus('open');
       this.#reselect = this.#selected !== null;
-      for (const channel of this.#channels.keys()) this.#send({ type: `${channel}:subscribe` });
+      for (const entry of this.#channels.values()) this.#sendSubscribe(entry);
     };
     ws.onmessage = (event) => this.#receive(event.data);
     ws.onclose = (event) => {
@@ -217,7 +263,8 @@ export class SocketClient {
       const channel = (details as { channel?: unknown } | undefined)?.channel;
       const text = (message as { message?: unknown }).message;
       if (typeof channel !== 'string') return;
-      for (const listener of [...(this.#channels.get(channel) ?? [])]) {
+      const parked = [...this.#channels.values()].filter((entry) => entry.name === channel);
+      for (const listener of parked.flatMap((entry) => [...entry.listeners])) {
         this.#refusals.get(listener)?.(typeof text === 'string' ? text : 'No live session for you');
       }
       return;
@@ -243,7 +290,7 @@ export class SocketClient {
       this.#reselect = false;
       this.#send({ type: 'live:select', details: { carIdx: this.#selected } });
     }
-    for (const listener of this.#channels.get(match[1]) ?? []) listener(details);
+    for (const listener of this.#listenersFor(match[1], details)) listener(details);
   }
 
   #setScope(scope: LiveScope | null) {

@@ -76,9 +76,24 @@ const toLogGroup = (row: ScheduleChangeGroupRow): LogGroup => ({
   undoneById: row.undoneById,
 });
 
+/** The writer, noting the id of each change group it logs. */
+function tracking(w: ScheduleWriter, seen: { last: bigint | null }): ScheduleWriter {
+  return {
+    ...w,
+    log: async (changes, meta) => {
+      const groupId = await w.log(changes, meta);
+      if (groupId !== null) seen.last = groupId;
+      return groupId;
+    },
+  };
+}
+
 const targetsOf = (entries: readonly { target: string | null }[]): string[] => [
   ...new Set(entries.flatMap((e) => (e.target === null ? [] : [e.target]))),
 ];
+
+/** A committed change to a schedule: its id and newest change group, or null when it was deleted. */
+export type ScheduleChanged = (id: number, lastGroupId: string | null) => void;
 
 type Dao = Pick<
   SchedulesDao,
@@ -100,6 +115,11 @@ export class ScheduleService {
   constructor(
     private readonly dao: Dao,
     private readonly newToken: () => string = newInviteToken,
+    /**
+     * Told after a write commits (Docs/Specs/schedule-undo-live.md §2, the live room): the schedule and its newest
+     * change group, or null once it is deleted. Never told about a write that failed or changed nothing.
+     */
+    private readonly onChanged: ScheduleChanged = () => {},
   ) {}
 
   /** The schedules the user has joined, in the list's order (P15). */
@@ -144,7 +164,7 @@ export class ScheduleService {
    */
   undo(id: number, userId: number, groupId: bigint): Promise<ScheduleDetail> {
     return this.#run(async () => {
-      await this.dao.write(id, async (w) => {
+      await this.#locked(id, async (w) => {
         const found = await w.group(groupId);
         if (!found) throw new ScheduleError('invalid', 'That change is not in this schedule');
         const { group, entries } = found;
@@ -218,7 +238,7 @@ export class ScheduleService {
     target: number | null,
   ): Promise<PositionAnswer> {
     return this.#run(() =>
-      this.dao.write(id, async (w) => {
+      this.#locked(id, async (w) => {
         this.#check(w.row, w.members, userId, 'setPosition');
         if (slotNo > slotsOf(w.row).length) {
           throw new ScheduleError('invalid', `Slot ${slotNo} is not in this plan`);
@@ -323,12 +343,13 @@ export class ScheduleService {
 
   /** Deletes the schedule for everyone (Z5). */
   remove(id: number, userId: number): Promise<void> {
-    return this.#run(() =>
-      this.dao.write(id, async (w) => {
+    return this.#run(async () => {
+      await this.dao.write(id, async (w) => {
         this.#check(w.row, w.members, userId, 'delete');
         await w.remove();
-      }),
-    );
+      });
+      this.onChanged(id, null);
+    });
   }
 
   /**
@@ -400,7 +421,7 @@ export class ScheduleService {
    */
   join(token: string, userId: number): Promise<{ id: number }> {
     return this.#run(() =>
-      this.dao.writeByToken(token, async (w) => {
+      this.#lockedByToken(token, async (w) => {
         this.#check(w.row, w.members, userId, 'join');
         if (!w.members.some((m) => m.userId === userId)) {
           const colour = pickColour(w.members.map((m) => m.colour));
@@ -565,6 +586,25 @@ export class ScheduleService {
   }
 
   /** A write under the schedule's lock, checked first, answering the schedule as it is afterwards. */
+  /** A write under the schedule's lock that tells `onChanged` once it commits, if it logged a change group. */
+  async #locked<T>(id: number, fn: (w: ScheduleWriter) => Promise<T>): Promise<T> {
+    const seen: { last: bigint | null } = { last: null };
+    const result = await this.dao.write(id, (w) => fn(tracking(w, seen)));
+    if (seen.last !== null) this.onChanged(id, String(seen.last));
+    return result;
+  }
+
+  /** As #locked, finding the schedule by its invite token. */
+  async #lockedByToken<T>(token: string, fn: (w: ScheduleWriter) => Promise<T>): Promise<T> {
+    const seen: { last: bigint | null; id?: number } = { last: null };
+    const result = await this.dao.writeByToken(token, (w) => {
+      seen.id = w.row.id;
+      return fn(tracking(w, seen));
+    });
+    if (seen.last !== null && seen.id !== undefined) this.onChanged(seen.id, String(seen.last));
+    return result;
+  }
+
   #write(
     id: number,
     userId: number,
@@ -572,7 +612,7 @@ export class ScheduleService {
     fn: (w: ScheduleWriter) => Promise<void>,
   ): Promise<ScheduleDetail> {
     return this.#run(async () => {
-      await this.dao.write(id, async (w) => {
+      await this.#locked(id, async (w) => {
         this.#check(w.row, w.members, userId, action);
         await fn(w);
       });

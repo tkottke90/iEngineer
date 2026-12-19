@@ -1,7 +1,9 @@
 import type { PlanWarning } from '@iracing-engineer/types';
 import { describe, expect, it } from 'vitest';
 import {
+  canEverUndo,
   changeText,
+  overwriteText,
   groupText,
   targetText,
   clearsText,
@@ -254,5 +256,30 @@ describe('change group text', () => {
       'put the signup back to 14:02 (1 position)',
     );
     expect(groupText(restore)).toBe('put the signup back to an earlier point (1 position)');
+  });
+});
+
+describe('undo text', () => {
+  const entry = (kind: 'position' | 'member_joined') => ({
+    scope: 'plan' as const,
+    kind,
+    target: kind === 'position' ? 'slot:7:driver' : 'user:2',
+    before: null,
+    after: 2,
+  });
+
+  it('offers Undo only on groups that can ever be undone', () => {
+    expect(canEverUndo({ entries: [entry('position')] })).toBe(true);
+    expect(canEverUndo({ entries: [entry('member_joined')] })).toBe(false);
+    expect(canEverUndo({ entries: [] })).toBe(false);
+  });
+
+  it('says whose change replaced yours', () => {
+    expect(overwriteText({ by: 'Ben', entries: [entry('position')] })).toBe(
+      "Ben replaced your change: slot 7's driver",
+    );
+    expect(overwriteText({ by: null, entries: [entry('position'), entry('position')] })).toBe(
+      "Someone replaced your change: slot 7's driver and 1 more",
+    );
   });
 });

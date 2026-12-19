@@ -474,4 +474,45 @@ describe('SocketClient', () => {
       expect(() => latest().receive({ type: 'camera:set:reply', details: {} })).not.toThrow();
     });
   });
+
+  describe('channels with params', () => {
+    it('sends the params with the subscribe, and again after a reconnect', () => {
+      const client = new SocketClient(deps);
+      client.subscribe('schedule', () => {}, undefined, { id: 4 });
+      latest().open();
+      expect(latest().sent).toEqual([{ type: 'schedule:subscribe', details: { id: 4 } }]);
+
+      latest().drop();
+      vi.advanceTimersByTime(1_000);
+      latest().open();
+      expect(latest().sent).toEqual([{ type: 'schedule:subscribe', details: { id: 4 } }]);
+    });
+
+    it('keeps two schedules apart, each hearing only its own pushes and reply', () => {
+      const client = new SocketClient(deps);
+      const four = vi.fn();
+      const five = vi.fn();
+      client.subscribe('schedule', four, undefined, { id: 4 });
+      client.subscribe('schedule', five, undefined, { id: 5 });
+      latest().open();
+      expect(latest().sent).toEqual([
+        { type: 'schedule:subscribe', details: { id: 4 } },
+        { type: 'schedule:subscribe', details: { id: 5 } },
+      ]);
+
+      latest().receive({ type: 'schedule:subscribe:reply', details: { id: 4, lastGroupId: '9' } });
+      latest().receive({ type: 'schedule:changed', details: { id: 5, lastGroupId: '12' } });
+      expect(four.mock.calls).toEqual([[{ id: 4, lastGroupId: '9' }]]);
+      expect(five.mock.calls).toEqual([[{ id: 5, lastGroupId: '12' }]]);
+    });
+
+    it('unsubscribes with the params once the last listener leaves', () => {
+      const client = new SocketClient(deps);
+      const leave = client.subscribe('schedule', () => {}, undefined, { id: 4 });
+      client.subscribe('race', () => {});
+      latest().open();
+      leave();
+      expect(latest().sent).toContainEqual({ type: 'schedule:unsubscribe', details: { id: 4 } });
+    });
+  });
 });

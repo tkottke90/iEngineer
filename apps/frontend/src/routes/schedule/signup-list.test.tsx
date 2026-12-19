@@ -66,6 +66,8 @@ describe('SignupList', () => {
       listScheduleChanges: vi.fn().mockResolvedValue({ groups: [], next: null }),
       setSchedulePosition: vi.fn().mockResolvedValue({ positions: [], replaced: null }),
       updateMyScheduleSettings: vi.fn(),
+      undoScheduleChange: vi.fn().mockResolvedValue(detail()),
+      restoreSchedulePositions: vi.fn().mockResolvedValue(detail()),
     };
   });
 
