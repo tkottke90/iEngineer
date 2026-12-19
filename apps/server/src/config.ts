@@ -17,6 +17,9 @@ export function loadServerConfig(): ConfigManager {
     appName: APP_NAME,
     schema: ConfigSchema,
     configDir: process.env.CONFIG_DIR ?? '../../.config-local',
+    // A deployed config is the user's file, often mounted read-only (Docs/Specs/release-deployment.md §3): CONFIG_WRITE_BACK=false
+    // keeps the server from rewriting it, and a value it cannot accept stops the server instead of being replaced.
+    writeBack: process.env.CONFIG_WRITE_BACK !== 'false',
   });
 }
 

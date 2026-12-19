@@ -112,6 +112,27 @@ describe('ClientDao', () => {
     });
   });
 
+  describe('#clearRedisPasswordHashes', () => {
+    it(`should null the hash of every client that has one, in one statement ${TestTypes.EXTERNAL}`, async () => {
+      all.resolves([ROW, { ...ROW, clientId: 'other', redisPasswordHash: 'ab12' }]);
+      const updateAll = stub().resolves([]);
+      where.returns({ updateAll });
+      const inList = stub().returns('id in list');
+
+      expect(await dao.clearRedisPasswordHashes()).to.equal(1);
+
+      expect(where.firstCall.args[0]({ clientId: { in: inList } })).to.equal('id in list');
+      assert.calledOnceWithExactly(inList, ['other']);
+      assert.calledOnceWithExactly(updateAll, { redisPasswordHash: null });
+    });
+
+    it(`should run nothing when no client has a hash ${TestTypes.EXTERNAL}`, async () => {
+      all.resolves([ROW]);
+      expect(await dao.clearRedisPasswordHashes()).to.equal(0);
+      assert.notCalled(where);
+    });
+  });
+
   describe('#findAllWithHashes', () => {
     it(`should answer only the clients with a Redis password hash ${TestTypes.EXTERNAL}`, async () => {
       all.resolves([ROW, { ...ROW, clientId: 'other', redisPasswordHash: 'ab12' }]);

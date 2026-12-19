@@ -1,5 +1,6 @@
 {
   "name": "iracing-engineer",
+  "version": "1.0.0",
   "private": true,
   "workspaces": [
     "apps/*",
@@ -19,8 +20,8 @@
     "setup:hub": "[ -f .env ] || cp .env.example .env; npm install && docker compose --env-file .env -f infra/docker-compose.yml up -d redis postgres",
     "postinstall": "node scripts/patch-hono-preact.mjs",
     "types:generate": "cd apps/tauri-client/src-tauri && cargo test --lib export_bindings",
-    "stack:up": "docker compose --env-file .env -f infra/docker-compose.yml up -d --build",
-    "stack:down": "docker compose --env-file .env -f infra/docker-compose.yml down",
+    "stack:up": "docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.build.yml up -d --build",
+    "stack:down": "docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.build.yml down",
     "sim": "node scripts/simulate-session.mjs",
     "sim:camera-client": "node scripts/fake-camera-client.mjs",
     "ibt:extract": "node scripts/ibt-extract.mjs",

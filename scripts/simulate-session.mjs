@@ -60,6 +60,7 @@
  *
  * Every flag state: --race-laps 6 --caution-lap 2 --yellow-lap 4 --blue-lap 5
  */
+import { readFileSync } from 'node:fs';
 import Redis from 'ioredis';
 
 const args = process.argv.slice(2);
@@ -179,11 +180,16 @@ const SESSION_EVERY = 4; // 15 Hz
 const redis = new Redis(REDIS_URL);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// The server refuses telemetry from another major version (Docs/Specs/release-deployment.md §2), so the simulator
+// announces the repo's own version, as the client does.
+const CLIENT_VERSION = JSON.parse(
+  readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+).version;
+
 function columns(obj) {
-  return Object.entries({ _client: clientId, ...obj }).flatMap(([k, v]) => [
-    k,
-    Array.isArray(v) ? JSON.stringify(v) : String(v),
-  ]);
+  return Object.entries({ _client: clientId, _client_version: CLIENT_VERSION, ...obj }).flatMap(
+    ([k, v]) => [k, Array.isArray(v) ? JSON.stringify(v) : String(v)],
+  );
 }
 
 const LICENSES = ['A', 'B', 'C', 'D'];

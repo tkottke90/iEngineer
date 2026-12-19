@@ -10,6 +10,7 @@ use crate::contracts::events::{
     ConnectionEventPayload, IracingConnectionState, SessionEventPayload, CONN_EVENT_STREAM,
     SESSION_EVENT_STREAM,
 };
+use crate::account::identity::CLIENT_VERSION;
 use crate::iracing::sdk::IracingSDK;
 use crate::iracing::watcher::refresh_session;
 use crate::replay::source::{self, Due};
@@ -415,10 +416,12 @@ async fn publish_tick<R: Runtime>(
     let mut live_fields: Vec<(String, String)> = vec![
         ("_ts".to_string(), ts_str.clone()),
         ("_client".to_string(), client_str.clone()),
+        ("_client_version".to_string(), CLIENT_VERSION.to_string()),
     ];
     let mut session_fields: Vec<(String, String)> = vec![
         ("_ts".to_string(), ts_str),
         ("_client".to_string(), client_str),
+        ("_client_version".to_string(), CLIENT_VERSION.to_string()),
     ];
 
     for f in &fields {

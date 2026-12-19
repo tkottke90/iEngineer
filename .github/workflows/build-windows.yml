@@ -2,17 +2,10 @@ name: Build Windows client
 
 # Builds the Tauri client natively on a Windows runner (no cross-compile, no local
 # toolchain/junction headaches) and uploads iracing-engineer.exe as a job artifact.
-# Trigger manually from the Actions tab or on pushes to main that touch the client.
+# Manual only: releases are built by release.yml when a version tag is pushed.
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'apps/tauri-client/**'
-      - 'packages/types/**'
-      - 'packages/ui/**'
-      - '.github/workflows/build-windows.yml'
 
 jobs:
   build:

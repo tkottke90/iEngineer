@@ -41,7 +41,15 @@ pub enum CallError {
     Refused(String),
     /// The refresh token is revoked or expired: signed out.
     InvalidGrant,
+    /// The server is on another major version than this app (Docs/Specs/release-deployment.md §2). Not a sign-in
+    /// problem, so the sign-in is kept.
+    VersionMismatch { server_version: String },
 }
+
+/// This app's version, sent on every registration and compared by the server's major.
+pub const CLIENT_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The header the server reads it from.
+pub const CLIENT_VERSION_HEADER: &str = "X-Client-Version";
 
 pub trait Identity: Send + Sync {
     /// `None` when the server has desktop sign-in turned off.
@@ -180,9 +188,29 @@ pub fn parse_register(status: u16, body: &str) -> Result<Registration, CallError
             .map_err(|_| {
                 CallError::Unreachable("The server's registration answer is unreadable".into())
             }),
+        409 => match version_mismatch(body) {
+            Some(server_version) => Err(CallError::VersionMismatch { server_version }),
+            None => Err(CallError::Refused(server_message(status, body))),
+        },
         400 | 401 | 403 | 404 => Err(CallError::Refused(server_message(status, body))),
         _ => Err(unreachable(status, body)),
     }
+}
+
+/// The server's version from a 409 `{ details: { code: "version_mismatch", serverVersion } }`.
+fn version_mismatch(body: &str) -> Option<String> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Details {
+        code: String,
+        server_version: String,
+    }
+    #[derive(Deserialize)]
+    struct Body {
+        details: Details,
+    }
+    let parsed: Body = serde_json::from_str(body).ok()?;
+    (parsed.details.code == "version_mismatch").then_some(parsed.details.server_version)
 }
 
 /// The real calls, over `reqwest` with native TLS.
@@ -307,6 +335,7 @@ impl Identity for HttpIdentity {
         let request = self
             .client
             .put(client_url(server, client_id))
+            .header(CLIENT_VERSION_HEADER, CLIENT_VERSION)
             .bearer_auth(access_token);
         let (status, body) = Self::read(request.send().await).await?;
         parse_register(status, &body)
@@ -334,6 +363,36 @@ impl Identity for HttpIdentity {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_409_version_mismatch_carries_the_servers_version() {
+        let body = r#"{"message":"different majors","details":{"code":"version_mismatch","serverVersion":"2.1.0","clientVersion":"1.4.0"}}"#;
+        assert_eq!(
+            parse_register(409, body),
+            Err(CallError::VersionMismatch {
+                server_version: "2.1.0".into()
+            })
+        );
+    }
+
+    #[test]
+    fn a_409_that_is_not_a_version_mismatch_is_a_refusal() {
+        assert_eq!(
+            parse_register(409, r#"{"message":"Conflict"}"#),
+            Err(CallError::Refused("Conflict".into()))
+        );
+        assert_eq!(
+            parse_register(409, r#"{"message":"x","details":{"code":"other","serverVersion":"2.0.0"}}"#),
+            Err(CallError::Refused("x".into()))
+        );
+    }
+
+    #[test]
+    fn the_client_version_is_a_release_version() {
+        let parts: Vec<&str> = CLIENT_VERSION.split('.').collect();
+        assert_eq!(parts.len(), 3, "MAJOR.MINOR.PATCH, got {CLIENT_VERSION}");
+        assert!(parts.iter().all(|p| p.parse::<u32>().is_ok()));
+    }
 
     #[test]
     fn reads_the_desktop_config() {

@@ -17,6 +17,7 @@ import { setupMetrics } from './metrics.js';
 import { setupSchedules } from './schedules.js';
 import { setupExplore } from './explore.js';
 import { setupTelemetry } from './telemetry.js';
+import { spaFallback } from './spa.js';
 import { setupClients } from './clients.js';
 import { setupLiveViewers } from './live-viewers.js';
 import { setupCamera } from './camera.js';
@@ -84,6 +85,8 @@ export async function createApp() {
     }),
   );
   app.use(express.static(publicDir));
+  // The built frontend's deep links (`/race-control`) load the same page; the client routes from the address.
+  app.use(spaFallback(publicDir));
   app.use(cookieParser());
 
   app.use(error_middleware);

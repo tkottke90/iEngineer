@@ -165,6 +165,65 @@ describe('ClientCredentials', () => {
     });
   });
 
+  describe('server version', () => {
+    let clearHashes: SinonStub;
+
+    beforeEach(() => {
+      clearHashes = stub().resolves(2);
+      credentials = new ClientCredentials({
+        redis: redis as never,
+        hashes,
+        logger: logger as unknown as NamespacedLogger,
+        version: { current: '2.0.0', key: 'hub:server-version', clearHashes },
+      });
+      exec.resolves([[null, ['default']]]);
+      call.withArgs('GET', 'hub:server-version').resolves(null);
+    });
+
+    it(`should record the version and clear nothing on a first start ${TestTypes.ORCHESTRATION}`, async () => {
+      await credentials.rebuild();
+      assert.notCalled(clearHashes);
+      assert.calledWith(call, 'SET', 'hub:server-version', '2.0.0');
+    });
+
+    it(`should do nothing when the version is the same ${TestTypes.ORCHESTRATION}`, async () => {
+      call.withArgs('GET', 'hub:server-version').resolves('2.0.0');
+      await credentials.rebuild();
+      assert.notCalled(clearHashes);
+      assert.neverCalledWith(call, 'SET');
+    });
+
+    it(`should clear every client's hash before restoring users when the version changed ${TestTypes.ORCHESTRATION}`, async () => {
+      call.withArgs('GET', 'hub:server-version').resolves('1.4.2');
+      await credentials.rebuild();
+      assert.calledOnce(clearHashes);
+      assert.callOrder(clearHashes, hashes);
+      assert.calledWith(call, 'SET', 'hub:server-version', '2.0.0');
+    });
+
+    it(`should not record the new version when clearing fails, so the next attempt tries again ${TestTypes.ORCHESTRATION}`, async () => {
+      call.withArgs('GET', 'hub:server-version').resolves('1.4.2');
+      clearHashes.onFirstCall().rejects(new Error('db down'));
+      await credentials.rebuild().catch(() => undefined);
+      assert.neverCalledWith(call, 'SET');
+      await credentials.rebuild();
+      assert.calledTwice(clearHashes);
+      assert.calledWith(call, 'SET', 'hub:server-version', '2.0.0');
+    });
+
+    it(`should check once when two rebuilds start together ${TestTypes.ORCHESTRATION}`, async () => {
+      call.withArgs('GET', 'hub:server-version').resolves('1.4.2');
+      await Promise.all([credentials.rebuild(), credentials.rebuild()]);
+      assert.calledOnce(clearHashes);
+    });
+
+    it(`should check only once, not on every reconnect ${TestTypes.ORCHESTRATION}`, async () => {
+      await credentials.rebuild();
+      await credentials.rebuild();
+      assert.calledOnce(call.withArgs('GET', 'hub:server-version'));
+    });
+  });
+
   describe('#start', () => {
     beforeEach(() => {
       exec.resolves([

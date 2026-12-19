@@ -1,9 +1,13 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { expect } from 'chai';
 import { TestTypes } from '../test/helpers/test-types.js';
 import {
   adminGroupOf,
   appUrlOf,
   desktopAuthOf,
+  loadServerConfig,
   loginFailedUrl,
   postLogoutUrlFor,
 } from './config.js';
@@ -94,5 +98,45 @@ describe('adminGroupOf', () => {
 
   it(`should be null when no admin group is set ${TestTypes.UNIT}`, () => {
     expect(adminGroupOf(configWith())).to.equal(null);
+  });
+});
+
+describe('loadServerConfig', () => {
+  let dir: string;
+  const saved = { dir: process.env.CONFIG_DIR, write: process.env.CONFIG_WRITE_BACK };
+
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(os.tmpdir(), 'config-'));
+    process.env.CONFIG_DIR = dir;
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+    for (const [name, value] of [
+      ['CONFIG_DIR', saved.dir],
+      ['CONFIG_WRITE_BACK', saved.write],
+    ] as const) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+
+  it(`should fill in missing keys in memory and leave the file as the user wrote it with CONFIG_WRITE_BACK=false ${TestTypes.EXTERNAL}`, () => {
+    const file = path.join(dir, 'config.yaml');
+    const text = 'api:\n  port: 4000\n  host: 0.0.0.0\n';
+    writeFileSync(file, text);
+    process.env.CONFIG_WRITE_BACK = 'false';
+
+    const config = loadServerConfig();
+
+    expect(config.getSection('api', ApiConfig).port).to.equal(4000);
+    expect(readFileSync(file, 'utf8')).to.equal(text);
+  });
+
+  it(`should refuse a value it cannot accept with CONFIG_WRITE_BACK=false, rather than replace it ${TestTypes.EXTERNAL}`, () => {
+    writeFileSync(path.join(dir, 'config.yaml'), 'api:\n  port: not-a-number\n  host: 0.0.0.0\n');
+    process.env.CONFIG_WRITE_BACK = 'false';
+
+    expect(() => loadServerConfig()).to.throw();
   });
 });
