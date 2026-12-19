@@ -47,6 +47,8 @@ describe('SetupPage', () => {
       copySchedule: vi.fn().mockResolvedValue(detail({ id: 9 })),
       deleteSchedule: vi.fn().mockResolvedValue(undefined),
       listScheduleChanges: vi.fn().mockResolvedValue({ changes: [], next: null }),
+      setSchedulePosition: vi.fn().mockResolvedValue({ positions: [], replaced: null }),
+      updateMyScheduleSettings: vi.fn().mockResolvedValue(detail()),
     };
   });
 
@@ -135,10 +137,28 @@ describe('SetupPage', () => {
   it('lists the slots by race clock without a start time', async () => {
     await mount();
     const slots = [...host.querySelectorAll('ol[aria-label="Slots"] > li')].map(
-      (li) => li.textContent,
+      (li) => li.querySelector('div')?.textContent,
     );
     expect(slots).toEqual(['1+0:00 – +2:00', '2+2:00 – +4:00', '3+4:00 – +6:00']);
     expect(host.textContent).toContain('3 stints cover the race.');
+  });
+
+  it('shows which slots break a rule, the caller’s in bold', async () => {
+    api.getSchedule = vi.fn().mockResolvedValue(
+      detail({
+        maxStintsInRow: 1,
+        positions: [
+          { slotNo: 1, role: 'driver', userId: 1 },
+          { slotNo: 2, role: 'driver', userId: 1 },
+        ],
+      }),
+    );
+    await mount();
+    const rule = host.querySelector('#rule-maxStintsInRow')!;
+    expect(rule.textContent).toContain('Broken on slots 1, 2.');
+    expect([...rule.querySelectorAll('strong')].map((b) => b.textContent)).toEqual(['1', '2']);
+    expect(host.querySelector('#rule-minStints')).not.toBe(null);
+    expect(host.querySelector('#rule-minStints')?.textContent).not.toContain('Broken');
   });
 
   it('opens the copy it makes', async () => {

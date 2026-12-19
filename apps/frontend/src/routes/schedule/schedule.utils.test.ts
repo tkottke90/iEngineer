@@ -1,6 +1,12 @@
+import type { PlanWarning } from '@iracing-engineer/types';
 import { describe, expect, it } from 'vitest';
 import {
   changeText,
+  lapsText,
+  PROGRESS_LABELS,
+  progressState,
+  slotRangeText,
+  warningText,
   countText,
   fromLocalInput,
   lapTimeText,
@@ -141,5 +147,36 @@ describe('schedule utils', () => {
     expect(changeText({ kind: 'alert_lead', target: 'user:2', after: 15 })).toBe(
       'set their alert lead time to 15 min',
     );
+  });
+});
+
+describe('signup text', () => {
+  it('names slots, joining runs', () => {
+    expect(slotRangeText([7])).toBe('slot 7');
+    expect(slotRangeText([27, 25, 26])).toBe('slots 25–27');
+    expect(slotRangeText([3, 5, 9, 10])).toBe('slots 3, 5 and 9–10');
+    expect(slotRangeText([])).toBe('no slots');
+  });
+
+  it('writes each warning as a sentence with its limit', () => {
+    const rules = { maxStintsInRow: 2, minRestMin: 90, minStints: 1 };
+    const text = (rule: PlanWarning['rule'], slots: number[]) =>
+      warningText({ rule, userId: 2, slots }, 'Ben', rules);
+    expect(text('availability', [3, 4])).toBe(
+      'Ben is on slots 3–4 but marked those hours as can’t.',
+    );
+    expect(text('spotterIsDriver', [5])).toBe('Ben drives and spots slot 5.');
+    expect(text('maxStintsInRow', [1, 2, 3])).toBe(
+      'Ben drives 3 stints in a row (slots 1–3); the limit is 2.',
+    );
+    expect(text('minRest', [6])).toBe('Ben rests less than 1 h 30 min before slot 6.');
+    expect(text('minStints', [])).toBe('Ben drives fewer than 1 stint.');
+  });
+
+  it('labels progress and laps', () => {
+    expect(PROGRESS_LABELS.not_started).toBe('Not started');
+    expect(progressState('done')).toBe('on');
+    expect(lapsText(36.9)).toBe('36');
+    expect(lapsText(null)).toBe('—');
   });
 });

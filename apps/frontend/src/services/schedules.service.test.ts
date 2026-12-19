@@ -8,7 +8,9 @@ import {
   listScheduleChanges,
   listSchedules,
   removeScheduleMember,
+  setSchedulePosition,
   setScheduleStatus,
+  updateMyScheduleSettings,
   updateSchedule,
   type Requester,
 } from './schedules.service';
@@ -36,6 +38,18 @@ describe('schedules service', () => {
       ['POST', '/api/v1/schedules/4/copy'],
       ['DELETE', '/api/v1/schedules/4'],
       ['DELETE', '/api/v1/schedules/4/members/12'],
+    ]);
+  });
+
+  it('sends a position and the caller’s own settings', async () => {
+    const send = sender();
+    await setSchedulePosition(4, 7, 'spotter', 2, send);
+    await setSchedulePosition(4, 7, 'driver', null, send);
+    await updateMyScheduleSettings(4, { alertLeadMin: 15 }, send);
+    expect(send.mock.calls).toEqual([
+      ['PUT', '/api/v1/schedules/4/positions/7/spotter', { userId: 2 }],
+      ['PUT', '/api/v1/schedules/4/positions/7/driver', { userId: null }],
+      ['PATCH', '/api/v1/schedules/4/me', { alertLeadMin: 15 }],
     ]);
   });
 

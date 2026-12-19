@@ -1,5 +1,8 @@
 import type {
   HandSetStatus,
+  MySchedulePatch,
+  PositionAnswer,
+  PositionRole,
   ScheduleChangePage,
   ScheduleDetail,
   ScheduleListItem,
@@ -7,7 +10,7 @@ import type {
 } from '@iracing-engineer/types';
 import { apiFetch, apiSend } from './api';
 
-// The schedule API (Docs/Specs/schedule-core.md §2).
+// The schedule API (Docs/Specs/schedule-core.md §2, schedule-signup.md §3).
 
 const BASE = '/api/v1/schedules';
 
@@ -76,4 +79,24 @@ export function listScheduleChanges(
 /** Joins the schedule a link opens, answering its id (SU13). */
 export function joinSchedule(token: string, send: Requester = request): Promise<{ id: number }> {
   return send('POST', `${BASE}/join/${encodeURIComponent(token)}`);
+}
+
+/** Sets, replaces or clears (null) one position. */
+export function setSchedulePosition(
+  id: number,
+  slotNo: number,
+  role: PositionRole,
+  userId: number | null,
+  send: Requester = request,
+): Promise<PositionAnswer> {
+  return send('PUT', `${schedulePath(id)}/positions/${slotNo}/${role}`, { userId });
+}
+
+/** Changes the caller's own availability, driving preferences or alert lead time. */
+export function updateMyScheduleSettings(
+  id: number,
+  patch: MySchedulePatch,
+  send: Requester = request,
+): Promise<ScheduleDetail> {
+  return send('PATCH', `${schedulePath(id)}/me`, patch);
 }
