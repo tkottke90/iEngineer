@@ -1,0 +1,150 @@
+import '@tkottke90/theme-hexagon-tactical';
+import type { ComponentChildren } from 'preact';
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ScheduleSetup, type ScheduleSetupApi } from '@/models/schedule-setup.model';
+import { ApiError } from '@/services/api';
+import { detail, MEMBER_CAN } from '@/testing/schedules';
+import { SetupPage } from './setup-page';
+
+const nav = vi.hoisted(() => ({ route: vi.fn() }));
+vi.mock('preact-iso', () => ({
+  useLocation: () => ({ route: nav.route, path: '/schedule/4', query: {} }),
+  useRoute: () => ({ params: { id: '4' }, path: '', query: {} }),
+}));
+vi.mock('@/components/layout/app-layout', () => ({
+  AppLayout: ({ children }: { children?: ComponentChildren }) => <main>{children}</main>,
+}));
+
+const settle = () =>
+  act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
+
+describe('SetupPage', () => {
+  let host: HTMLDivElement;
+  let api: ScheduleSetupApi;
+
+  const mount = async () => {
+    await act(() => render(<SetupPage setup={new ScheduleSetup(4, api)} />, host));
+    await settle();
+  };
+  const byLabel = <T extends Element>(label: string) =>
+    host.querySelector<T & HTMLElement>(`[aria-label="${label}"]`)!;
+  const button = (text: string) =>
+    [...host.querySelectorAll('button')].find((b) => b.textContent === text)!;
+
+  beforeEach(() => {
+    host = document.createElement('div');
+    document.body.append(host);
+    nav.route.mockReset();
+    api = {
+      getSchedule: vi.fn().mockResolvedValue(detail()),
+      updateSchedule: vi.fn().mockResolvedValue(detail()),
+      setScheduleStatus: vi.fn().mockResolvedValue(detail({ status: 'signup_open' })),
+      removeScheduleMember: vi.fn().mockResolvedValue(detail()),
+      copySchedule: vi.fn().mockResolvedValue(detail({ id: 9 })),
+      deleteSchedule: vi.fn().mockResolvedValue(undefined),
+      listScheduleChanges: vi.fn().mockResolvedValue({ changes: [], next: null }),
+    };
+  });
+
+  afterEach(() => {
+    render(null, host);
+    host.remove();
+    vi.useRealTimers();
+  });
+
+  it('lets the owner edit the setup, the status and the roster', async () => {
+    await mount();
+    expect(byLabel<HTMLInputElement>('Schedule name').value).toBe('Daytona 24');
+    expect(byLabel<HTMLInputElement>('Stint length').disabled).toBe(false);
+    expect(host.querySelector('[role="group"][aria-label="Status"]')).not.toBe(null);
+    expect(byLabel('Remove Ben')).not.toBe(null);
+    expect(button('Delete')).toBeDefined();
+  });
+
+  it('shows an invited driver the same page, read-only', async () => {
+    api.getSchedule = vi.fn().mockResolvedValue(detail({ can: MEMBER_CAN }));
+    await mount();
+    expect(host.querySelector('h1')?.textContent).toBe('Daytona 24');
+    expect(byLabel<HTMLInputElement>('Stint length').disabled).toBe(true);
+    expect(byLabel<HTMLInputElement>('Event').disabled).toBe(true);
+    expect(host.querySelector('[role="group"][aria-label="Status"]')).toBe(null);
+    expect(host.querySelector('[aria-label="Remove Ben"]')).toBe(null);
+    expect(button('Delete')).toBeUndefined();
+    expect(button('Open signup')).toBeUndefined();
+  });
+
+  it('saves a burst of stepper taps once', async () => {
+    await mount();
+    vi.useFakeTimers();
+    const more = byLabel<HTMLButtonElement>('More: Stint length');
+    act(() => more.click());
+    act(() => more.click());
+    act(() => more.click());
+    expect(byLabel<HTMLInputElement>('Stint length').value).toBe('135');
+    expect(api.updateSchedule).not.toHaveBeenCalled();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(api.updateSchedule).toHaveBeenCalledTimes(1);
+    expect(api.updateSchedule).toHaveBeenCalledWith(4, { stintMin: 135 });
+  });
+
+  it('puts a refused value back and says why', async () => {
+    api.updateSchedule = vi
+      .fn()
+      .mockRejectedValue(
+        new ApiError(400, 'Bad request', 'invalid', 'Stint length must be 5 to 360'),
+      );
+    await mount();
+    const input = byLabel<HTMLInputElement>('Stint length');
+    input.value = '400';
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await settle();
+    expect(byLabel<HTMLInputElement>('Stint length').value).toBe('120');
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Stint length must be 5 to 360');
+  });
+
+  it('opens signup from the banner', async () => {
+    await mount();
+    await act(async () => button('Open signup').click());
+    await settle();
+    expect(api.setScheduleStatus).toHaveBeenCalledWith(4, 'signup_open');
+    expect(host.textContent).toContain('Signup is open.');
+  });
+
+  it('asks before deleting, then goes back to the list', async () => {
+    await mount();
+    await act(async () => button('Delete').click());
+    expect(host.querySelector('dialog[open]')?.textContent).toContain('cannot be undone');
+    expect(api.deleteSchedule).not.toHaveBeenCalled();
+    const confirm = [...host.querySelectorAll('dialog button')].find(
+      (b) => b.textContent === 'Delete',
+    )!;
+    await act(async () => (confirm as HTMLButtonElement).click());
+    await settle();
+    expect(api.deleteSchedule).toHaveBeenCalledWith(4);
+    expect(nav.route).toHaveBeenCalledWith('/schedule');
+  });
+
+  it('lists the slots by race clock without a start time', async () => {
+    await mount();
+    const slots = [...host.querySelectorAll('ol[aria-label="Slots"] > li')].map(
+      (li) => li.textContent,
+    );
+    expect(slots).toEqual(['1+0:00 – +2:00', '2+2:00 – +4:00', '3+4:00 – +6:00']);
+    expect(host.textContent).toContain('3 stints cover the race.');
+  });
+
+  it('opens the copy it makes', async () => {
+    await mount();
+    await act(async () => button('Copy').click());
+    await settle();
+    expect(nav.route).toHaveBeenCalledWith('/schedule/9');
+  });
+});

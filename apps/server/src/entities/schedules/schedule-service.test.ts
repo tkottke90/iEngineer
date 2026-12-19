@@ -1,0 +1,385 @@
+import { expect } from 'chai';
+import { restore, stub, type SinonStub } from 'sinon';
+import { TestTypes } from '../../../test/helpers/test-types.js';
+import type {
+  ScheduleBundle,
+  ScheduleChangeRow,
+  ScheduleMemberRow,
+  ScheduleRow,
+} from '../../dao/schedules.dao.js';
+import { isScheduleError } from '../../errors/schedule-error.js';
+import { SCHEDULE_COLOURS } from '../../utils/schedule-colours.utils.js';
+import { ScheduleService } from './schedule-service.js';
+
+const OWNER = 1;
+const BEN = 2;
+const STRANGER = 9;
+const at = (iso: string) => new Date(iso);
+
+const row = (over: Partial<ScheduleRow> = {}): ScheduleRow =>
+  ({
+    id: 4,
+    ownerId: OWNER,
+    name: 'Daytona 24',
+    event: 'Daytona road course',
+    status: 'draft',
+    startsAt: at('2027-01-23T19:00:00Z'),
+    durationMin: 1440,
+    stintMin: 55,
+    lapTimeMs: 105_000,
+    maxStintsInRow: 3,
+    minRestMin: null,
+    minStints: null,
+    offPlanMin: 10,
+    repairThresholdS: 180,
+    repairAlerts: true,
+    inviteToken: 'tok',
+    createdAt: at('2026-12-18T09:00:00Z'),
+    updatedAt: at('2026-12-18T09:00:00Z'),
+    ...over,
+  }) as ScheduleRow;
+
+const member = (userId: number, colour: string): ScheduleMemberRow =>
+  ({ scheduleId: 4, userId, colour, joinedAt: at('2026-12-18T09:00:00Z') }) as ScheduleMemberRow;
+
+const MEMBERS = [member(OWNER, SCHEDULE_COLOURS[0]), member(BEN, SCHEDULE_COLOURS[1])];
+
+const bundle = (r: ScheduleRow = row(), members = MEMBERS): ScheduleBundle => ({
+  row: r,
+  members,
+  last: {
+    id: 7n,
+    scheduleId: r.id,
+    userId: OWNER,
+    at: at('2026-12-18T10:00:00Z'),
+  } as ScheduleChangeRow,
+  names: new Map([
+    [OWNER, 'Tom'],
+    [BEN, 'Ben'],
+  ]),
+});
+
+async function codeOf(promise: Promise<unknown>): Promise<string | null> {
+  try {
+    await promise;
+    return null;
+  } catch (err) {
+    return isScheduleError(err) ? err.code : `not a ScheduleError: ${String(err)}`;
+  }
+}
+
+describe('ScheduleService', () => {
+  let w: {
+    row: ScheduleRow;
+    members: ScheduleMemberRow[];
+    update: SinonStub;
+    addMember: SinonStub;
+    removeMember: SinonStub;
+    log: SinonStub;
+    remove: SinonStub;
+  };
+  let dao: Record<
+    'create' | 'write' | 'writeByToken' | 'detail' | 'listFor' | 'changes',
+    SinonStub
+  >;
+  let service: ScheduleService;
+
+  /** The locked schedule a write sees. */
+  const locked = (r: ScheduleRow = row(), members = MEMBERS) => {
+    w = {
+      row: r,
+      members,
+      update: stub().resolves(),
+      addMember: stub().resolves(),
+      removeMember: stub().resolves(),
+      log: stub().resolves(),
+      remove: stub().resolves(),
+    };
+    dao.detail.resolves(bundle(r, members));
+  };
+
+  beforeEach(() => {
+    dao = {
+      create: stub().resolves(4),
+      write: stub().callsFake(async (_id: number, fn: (x: typeof w) => unknown) => fn(w)),
+      writeByToken: stub().callsFake(async (_t: string, fn: (x: typeof w) => unknown) => fn(w)),
+      detail: stub(),
+      listFor: stub().resolves([]),
+      changes: stub(),
+    };
+    locked();
+    service = new ScheduleService(dao, () => 'new-token');
+  });
+
+  afterEach(() => restore());
+
+  describe('#create', () => {
+    it(`should create an empty Draft owned by the caller, logged as created ${TestTypes.ORCHESTRATION}`, async () => {
+      const detail = await service.create(OWNER);
+      expect(dao.create.firstCall.args[0]).to.deep.equal({
+        ownerId: OWNER,
+        inviteToken: 'new-token',
+        colour: SCHEDULE_COLOURS[0],
+        fields: {},
+        changes: [
+          {
+            userId: OWNER,
+            scope: 'setup',
+            kind: 'created',
+            target: null,
+            before: null,
+            after: null,
+          },
+        ],
+      });
+      expect(detail.id).to.equal(4);
+    });
+  });
+
+  describe('#get', () => {
+    it(`should answer a member with the schedule and what they may do ${TestTypes.ORCHESTRATION}`, async () => {
+      const detail = await service.get(4, BEN);
+      expect(detail.invitePath).to.equal('/schedule/join/tok');
+      expect(detail.startsAt).to.equal('2027-01-23T19:00:00.000Z');
+      expect(detail.members.map((m) => [m.name, m.owner])).to.deep.equal([
+        ['Tom', true],
+        ['Ben', false],
+      ]);
+      expect(detail.can.editSetup).to.equal(false);
+      expect(detail.lastEdit).to.deep.equal({ by: 'Tom', at: '2026-12-18T10:00:00.000Z' });
+    });
+
+    it(`should answer not_found to a stranger and to a missing schedule ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await codeOf(service.get(4, STRANGER))).to.equal('not_found');
+      dao.detail.resolves(null);
+      expect(await codeOf(service.get(4, OWNER))).to.equal('not_found');
+    });
+
+    it(`should answer unavailable when the database is down ${TestTypes.ORCHESTRATION}`, async () => {
+      dao.detail.rejects(Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }));
+      expect(await codeOf(service.get(4, OWNER))).to.equal('unavailable');
+    });
+  });
+
+  describe('#patch', () => {
+    it(`should write the changed fields and log one entry for each ${TestTypes.ORCHESTRATION}`, async () => {
+      await service.patch(4, OWNER, { stintMin: 60, lapTimeMs: 104_000, event: 'Daytona 24' });
+      expect(w.update.firstCall.args[0]).to.deep.equal({
+        stintMin: 60,
+        lapTimeMs: 104_000,
+        event: 'Daytona 24',
+      });
+      const entries = w.log.firstCall.args[0] as { kind: string; target: string; scope: string }[];
+      expect(entries.map((e) => [e.scope, e.kind, e.target])).to.deep.equal([
+        ['setup', 'setting', 'event'],
+        ['setup', 'setting', 'stintMin'],
+        ['setup', 'setting', 'lapTimeMs'],
+      ]);
+    });
+
+    it(`should write and log nothing for unchanged values ${TestTypes.ORCHESTRATION}`, async () => {
+      await service.patch(4, OWNER, { stintMin: 55, maxStintsInRow: 3 });
+      expect(w.update.called).to.equal(false);
+      expect(w.log.called).to.equal(false);
+    });
+
+    it(`should refuse an invited driver, a stranger and a completed schedule ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await codeOf(service.patch(4, BEN, { stintMin: 60 }))).to.equal('forbidden');
+      expect(await codeOf(service.patch(4, STRANGER, { stintMin: 60 }))).to.equal('not_found');
+      locked(row({ status: 'completed' }));
+      expect(await codeOf(service.patch(4, OWNER, { stintMin: 60 }))).to.equal('read_only');
+      expect(w.update.called).to.equal(false);
+    });
+
+    it(`should check the locked row, not an earlier read ${TestTypes.ORCHESTRATION}`, async () => {
+      dao.detail.resolves(bundle(row({ status: 'draft' })));
+      w.row = row({ status: 'completed' });
+      expect(await codeOf(service.patch(4, OWNER, { stintMin: 60 }))).to.equal('read_only');
+    });
+  });
+
+  describe('#setStatus', () => {
+    it(`should set the status and log the change ${TestTypes.ORCHESTRATION}`, async () => {
+      await service.setStatus(4, OWNER, 'signup_open');
+      expect(w.update.firstCall.args[0]).to.deep.equal({ status: 'signup_open' });
+      expect(w.log.firstCall.args[0]).to.deep.equal([
+        {
+          userId: OWNER,
+          scope: 'setup',
+          kind: 'status',
+          target: null,
+          before: 'draft',
+          after: 'signup_open',
+        },
+      ]);
+    });
+
+    it(`should do nothing when the status is already set ${TestTypes.ORCHESTRATION}`, async () => {
+      await service.setStatus(4, OWNER, 'draft');
+      expect(w.update.called).to.equal(false);
+    });
+
+    it(`should refuse once live, and for an invited driver ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await codeOf(service.setStatus(4, BEN, 'final'))).to.equal('forbidden');
+      locked(row({ status: 'live' }));
+      expect(await codeOf(service.setStatus(4, OWNER, 'final'))).to.equal('invalid');
+    });
+  });
+
+  describe('#removeMember', () => {
+    it(`should remove an invited driver and log it ${TestTypes.ORCHESTRATION}`, async () => {
+      await service.removeMember(4, OWNER, BEN);
+      expect(w.removeMember.firstCall.args).to.deep.equal([BEN]);
+      expect(w.log.firstCall.args[0]).to.deep.equal([
+        {
+          userId: OWNER,
+          scope: 'setup',
+          kind: 'member_removed',
+          target: `user:${BEN}`,
+          before: { colour: SCHEDULE_COLOURS[1] },
+          after: null,
+        },
+      ]);
+    });
+
+    it(`should refuse to remove the owner or someone not on the schedule ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await codeOf(service.removeMember(4, OWNER, OWNER))).to.equal('invalid');
+      expect(await codeOf(service.removeMember(4, OWNER, STRANGER))).to.equal('not_found');
+      expect(w.removeMember.called).to.equal(false);
+    });
+  });
+
+  describe('#copy', () => {
+    it(`should make a Draft owned by the caller with the settings, rules and thresholds ${TestTypes.ORCHESTRATION}`, async () => {
+      dao.create.resolves(11);
+      await service.copy(4, OWNER);
+      const made = dao.create.firstCall.args[0] as {
+        ownerId: number;
+        inviteToken: string;
+        fields: Record<string, unknown>;
+        changes: { kind: string; after: unknown }[];
+      };
+      expect(made.ownerId).to.equal(OWNER);
+      expect(made.inviteToken).to.equal('new-token');
+      expect(made.fields).to.deep.equal({
+        name: 'Daytona 24 (copy)',
+        event: 'Daytona road course',
+        startsAt: at('2027-01-23T19:00:00Z'),
+        durationMin: 1440,
+        stintMin: 55,
+        lapTimeMs: 105_000,
+        maxStintsInRow: 3,
+        minRestMin: null,
+        minStints: null,
+        offPlanMin: 10,
+        repairThresholdS: 180,
+        repairAlerts: true,
+      });
+      expect(made.changes.map((c) => [c.kind, c.after])).to.deep.equal([
+        ['created', null],
+        ['copied', { fromId: 4 }],
+      ]);
+      expect(dao.detail.lastCall.args[0]).to.equal(11);
+    });
+
+    it(`should copy a completed schedule ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row({ status: 'completed' }));
+      expect(await codeOf(service.copy(4, OWNER))).to.equal(null);
+    });
+
+    it(`should refuse an invited driver ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await codeOf(service.copy(4, BEN))).to.equal('forbidden');
+      expect(dao.create.called).to.equal(false);
+    });
+  });
+
+  describe('#remove', () => {
+    it(`should delete for the owner and refuse an invited driver ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await codeOf(service.remove(4, BEN))).to.equal('forbidden');
+      expect(w.remove.called).to.equal(false);
+      await service.remove(4, OWNER);
+      expect(w.remove.calledOnce).to.equal(true);
+    });
+  });
+
+  describe('#join', () => {
+    it(`should add a newcomer with the next free colour and log it ${TestTypes.ORCHESTRATION}`, async () => {
+      const joined = await service.join('tok', STRANGER);
+      expect(joined).to.deep.equal({ id: 4 });
+      expect(w.addMember.firstCall.args).to.deep.equal([STRANGER, SCHEDULE_COLOURS[2]]);
+      expect(w.log.firstCall.args[0]).to.deep.equal([
+        {
+          userId: STRANGER,
+          scope: 'setup',
+          kind: 'member_joined',
+          target: `user:${STRANGER}`,
+          before: null,
+          after: { colour: SCHEDULE_COLOURS[2] },
+        },
+      ]);
+    });
+
+    it(`should only answer the id to a member opening the link again ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await service.join('tok', BEN)).to.deep.equal({ id: 4 });
+      expect(w.addMember.called).to.equal(false);
+      expect(w.log.called).to.equal(false);
+    });
+
+    it(`should take nobody new into a completed schedule, but let members in ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row({ status: 'completed' }));
+      expect(await codeOf(service.join('tok', STRANGER))).to.equal('read_only');
+      expect(await service.join('tok', BEN)).to.deep.equal({ id: 4 });
+    });
+  });
+
+  describe('#changes', () => {
+    const change = (id: bigint) =>
+      ({
+        id,
+        scheduleId: 4,
+        userId: null,
+        at: at('2026-12-18T10:00:00Z'),
+        scope: 'setup',
+        kind: 'setting',
+        target: 'stintMin',
+        before: 55,
+        after: 60,
+      }) as ScheduleChangeRow;
+
+    it(`should give a page with the next cursor when more remain ${TestTypes.ORCHESTRATION}`, async () => {
+      dao.changes.resolves({ rows: [change(9n), change(8n), change(7n)], names: new Map() });
+      const page = await service.changes(4, BEN, null, 2);
+      expect(dao.changes.firstCall.args).to.deep.equal([4, null, 3]);
+      expect(page.changes.map((c) => c.id)).to.deep.equal(['9', '8']);
+      expect(page.changes[0].by).to.equal(null);
+      expect(page.next).to.equal('8');
+    });
+
+    it(`should give no cursor on the last page ${TestTypes.ORCHESTRATION}`, async () => {
+      dao.changes.resolves({ rows: [change(2n)], names: new Map() });
+      expect((await service.changes(4, BEN, 3n, 2)).next).to.equal(null);
+    });
+
+    it(`should hide the log from a stranger ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await codeOf(service.changes(4, STRANGER, null, 2))).to.equal('not_found');
+      expect(dao.changes.called).to.equal(false);
+    });
+  });
+
+  describe('#list', () => {
+    it(`should list the caller's schedules in the list's order ${TestTypes.ORCHESTRATION}`, async () => {
+      dao.listFor.resolves([
+        bundle(row({ id: 1, status: 'draft' })),
+        bundle(row({ id: 2, status: 'signup_open', ownerId: BEN })),
+      ]);
+      const items = await service.list(OWNER);
+      expect(items.map((i) => [i.id, i.isOwner])).to.deep.equal([
+        [2, false],
+        [1, true],
+      ]);
+      expect(items[0].slotCount).to.equal(27);
+      expect(items[0].openPositions).to.equal(54);
+      expect(items[0].missing).to.deep.equal([]);
+    });
+  });
+});
