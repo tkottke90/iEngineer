@@ -417,3 +417,21 @@ export function clearsText(positions: readonly { slotNo: number }[]): string {
   const where = slotRangeText(positions.map((p) => p.slotNo));
   return `This clears ${n} ${n === 1 ? 'name' : 'names'} on ${where}.`;
 }
+
+const NEVER_UNDONE: readonly ScheduleChange['kind'][] = [
+  'created',
+  'copied',
+  'member_joined',
+  'member_removed',
+];
+
+/** Whether a group could ever be undone (joins, removals, creating and copying cannot), so it shows an Undo. */
+export const canEverUndo = (group: Pick<ScheduleChangeGroup, 'entries'>): boolean =>
+  group.entries.length > 0 && group.entries.every((e) => !NEVER_UNDONE.includes(e.kind));
+
+/** The S5 notice's sentence: `Ben replaced your change: slot 7's driver`. */
+export function overwriteText(group: Pick<ScheduleChangeGroup, 'by' | 'entries'>): string {
+  const [first, ...rest] = group.entries;
+  const what = first ? targetText(first) : 'the schedule';
+  return `${group.by ?? 'Someone'} replaced your change: ${what}${more(rest.length)}`;
+}

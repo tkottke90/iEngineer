@@ -316,6 +316,53 @@ describe('SchedulesDao', () => {
     });
   });
 
+  describe('undo reads and writes within a write', () => {
+    it(`should read one of this schedule's groups with its entries, or null ${TestTypes.EXTERNAL}`, async () => {
+      groups.q.first.resolves({ id: 5n, scheduleId: 4 });
+      changes.q.all.resolves([{ id: 50n }]);
+      const found = await dao.write(4, (w) => w.group(5n));
+      expect(groups.where.firstCall.args[0]).to.deep.equal({ id: 5n, scheduleId: 4 });
+      expect(changes.where.firstCall.args[0]).to.deep.equal({ groupId: 5n });
+      expect(found?.entries).to.have.length(1);
+      groups.q.first.resolves(null);
+      expect(await dao.write(4, (w) => w.group(6n))).to.equal(null);
+    });
+
+    it(`should read the entries on some targets, and nothing for none ${TestTypes.EXTERNAL}`, async () => {
+      expect(await dao.write(4, (w) => w.entriesOnTargets([]))).to.deep.equal([]);
+      expect(changes.where.called).to.equal(false);
+      await dao.write(4, (w) => w.entriesOnTargets(['slot:7:driver']));
+      expect(changes.where.firstCall.args[0]).to.deep.equal({ scheduleId: 4 });
+      expect(asked(changes.q.where.firstCall.args[0])).to.deep.equal({
+        field: 'target',
+        op: 'in',
+        value: ['slot:7:driver'],
+      });
+    });
+
+    it(`should read the position entries after a group, and mark a group undone ${TestTypes.EXTERNAL}`, async () => {
+      await dao.write(4, (w) => w.positionEntriesAfter(8n));
+      expect(changes.where.firstCall.args[0]).to.deep.equal({ scheduleId: 4, kind: 'position' });
+      expect(asked(changes.q.where.firstCall.args[0])).to.deep.equal({
+        field: 'groupId',
+        op: 'gt',
+        value: 8n,
+      });
+      await dao.write(4, (w) => w.markUndone(5n, 9n));
+      expect(groups.where.lastCall.args[0]).to.deep.equal({ id: 5n, scheduleId: 4 });
+      expect(groups.q.update.firstCall.args[0]).to.deep.equal({ undoneById: 9n });
+    });
+
+    it(`should read the entries on some targets with their authors' names ${TestTypes.EXTERNAL}`, async () => {
+      changes = collection({ all: [{ id: 50n, userId: 2 }] });
+      users = collection({ all: [{ id: 2, displayName: 'Ben', chosenName: null }] });
+      build();
+      const { entries, names } = await dao.entriesOnTargets(4, ['slot:7:driver']);
+      expect(entries).to.have.length(1);
+      expect([...names]).to.deep.equal([[2, 'Ben']]);
+    });
+  });
+
   describe('#listFor', () => {
     it(`should ask nothing more when the user has joined no schedule ${TestTypes.EXTERNAL}`, async () => {
       members = collection({ all: [] });

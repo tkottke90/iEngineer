@@ -8,6 +8,7 @@ describe('ScheduleError', () => {
     expect(new ScheduleError('forbidden', 'x').statusCode).to.equal(403);
     expect(new ScheduleError('read_only', 'x').statusCode).to.equal(409);
     expect(new ScheduleError('invalid', 'x').statusCode).to.equal(400);
+    expect(new ScheduleError('conflict', 'x').statusCode).to.equal(409);
     expect(new ScheduleError('unavailable', 'x').statusCode).to.equal(503);
   });
 

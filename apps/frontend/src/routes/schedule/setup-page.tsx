@@ -13,6 +13,7 @@ import { AvailabilityGrid } from './availability-grid';
 import { MyPreferences } from './my-preferences';
 import { STATUS_BANNERS, STATUS_LABELS, statusState } from './schedule.utils';
 import { HistoryPanel } from './history-panel';
+import { OverwriteNotices } from './notices';
 import { OwnerPanel, RosterPanel, RulesPanel, SetupPanel, SharePanel } from './setup-panels';
 import { SignupList } from './signup-list';
 import { TeamPanels } from './team-panels';
@@ -25,6 +26,8 @@ export function SetupPage({ setup: given }: { setup?: ScheduleSetup }) {
   const id = Number(params.id);
   const setup = useMemo(() => given ?? new ScheduleSetup(id), [given, id]);
   useEffect(() => void setup.load(), [setup]);
+  // Changes made elsewhere arrive without a reload (M2).
+  useEffect(() => setup.watch(), [setup]);
   const detail = setup.detail.value;
 
   return (
@@ -59,6 +62,7 @@ function Setup({ setup, d }: { setup: ScheduleSetup; d: ScheduleDetail }) {
     <>
       <Header setup={setup} d={d} run={run} />
       <Banner d={d} run={(status) => run(() => setup.setStatus(status))} />
+      <OverwriteNotices setup={setup} />
       {actionError.value && (
         <p role="alert" class="m-0 text-sm text-danger-500">
           {actionError.value}
@@ -76,7 +80,7 @@ function Setup({ setup, d }: { setup: ScheduleSetup; d: ScheduleDetail }) {
           <TeamPanels setup={setup} d={d} />
           <SharePanel d={d} />
           <RulesPanel setup={setup} d={d} />
-          <HistoryPanel setup={setup} />
+          <HistoryPanel setup={setup} d={d} />
           {(d.can.copy || d.can.delete) && <OwnerPanel setup={setup} d={d} />}
         </div>
       </div>

@@ -20,6 +20,8 @@ const METHODS = [
   'join',
   'setPosition',
   'updateMine',
+  'undo',
+  'restore',
 ] as const;
 
 describe('schedule routes', () => {
@@ -129,6 +131,26 @@ describe('schedule routes', () => {
     expect(empty.status).to.equal(400);
     const other = await callRouter(router(), app, 'PATCH', '/4/me', { body: { userId: 2 } });
     expect(other.status).to.equal(400);
+  });
+
+  it(`should undo and restore by group id ${TestTypes.ORCHESTRATION}`, async () => {
+    await callRouter(router(), app, 'POST', '/4/undo', { body: { groupId: '17' } });
+    expect(schedules.undo.firstCall.args).to.deep.equal([4, JANE.id, 17n]);
+    await callRouter(router(), app, 'POST', '/4/restore', { body: { to: '12' } });
+    expect(schedules.restore.firstCall.args).to.deep.equal([4, JANE.id, 12n]);
+    for (const body of [{ groupId: 17 }, { groupId: 'x' }, {}]) {
+      const res = await callRouter(router(), app, 'POST', '/4/undo', { body });
+      expect(res.status, JSON.stringify(body)).to.equal(400);
+    }
+  });
+
+  it(`should answer a blocked undo with 409 conflict and its reason ${TestTypes.ORCHESTRATION}`, async () => {
+    schedules.undo.rejects(
+      new ScheduleError('conflict', "Ben changed slot 7's driver after this. Undo that first."),
+    );
+    const res = await callRouter(router(), app, 'POST', '/4/undo', { body: { groupId: '5' } });
+    expect(res.status).to.equal(409);
+    expect(JSON.stringify(res.body)).to.contain("Ben changed slot 7's driver after this.");
   });
 
   it(`should page the change log back or forward with a bigint cursor ${TestTypes.ORCHESTRATION}`, async () => {
