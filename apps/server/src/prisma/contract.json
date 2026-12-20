@@ -3231,6 +3231,13 @@
                   }
                 }
               },
+              "lockedThrough": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
               "maxStintsInRow": {
                 "nullable": true,
                 "type": {
@@ -3477,6 +3484,9 @@
                 },
                 "linkedAt": {
                   "column": "linked_at"
+                },
+                "lockedThrough": {
+                  "column": "locked_through"
                 },
                 "maxStintsInRow": {
                   "column": "max_stints_in_row"
@@ -7459,6 +7469,15 @@
                     "precision": 6
                   }
                 },
+                "locked_through": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "kind": "literal",
+                    "value": 0
+                  },
+                  "nullable": false
+                },
                 "max_stints_in_row": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
@@ -8326,7 +8345,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "a96e233b9a6e8d6f6d63bbfcb63ab56ee2f1f692f27cdd8d0700008f046fb038"
+    "storageHash": "15b50ba739da65c305be4c7c2ecad5afc5fcc53e7fca6e9fe3cfa4ca6bb2d8cb"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

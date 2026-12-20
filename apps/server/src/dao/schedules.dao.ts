@@ -72,7 +72,8 @@ export interface MemberFields {
 }
 
 /** Which positions to clear: a member's, or every one on a slot after `afterSlot`. */
-export type PositionClear = { userId: number } | { afterSlot: number };
+/** A member's positions (after a slot, when given), or every position after a slot. */
+export type PositionClear = { userId: number; afterSlot?: number } | { afterSlot: number };
 
 /** A change log entry to write; the schedule is the one being written. */
 export interface NewScheduleChange {
@@ -93,6 +94,7 @@ export type ScheduleFieldsUpdate = Partial<ScheduleSettingsFields> & {
   raceEndedAt?: Date | null;
   planState?: 'on' | 'off';
   offPlanSince?: Date | null;
+  lockedThrough?: number;
 };
 
 /** One schedule, locked for the length of a write: what it holds, and the changes that can be made to it. */
@@ -337,11 +339,9 @@ export class SchedulesDao {
       },
       clearPositions: async (which) => {
         const mine = Positions.where({ scheduleId: id });
-        await (
-          'userId' in which
-            ? mine.where({ userId: which.userId })
-            : mine.where((p) => p.slotNo.gt(which.afterSlot))
-        )
+        const theirs = 'userId' in which ? mine.where({ userId: which.userId }) : mine;
+        const after = which.afterSlot;
+        await (after === undefined ? theirs : theirs.where((p) => p.slotNo.gt(after)))
           // `delete` removes one row: a member or a shorter race can clear several.
           .deleteAll();
       },

@@ -212,6 +212,7 @@ export class ScheduleService {
           this.#actor(w.row.ownerId, w.members, userId),
           w.row.status as ScheduleStatus,
           await w.namesOf(later.map((e) => e.userId)),
+          (slotNo) => slotNo <= w.row.lockedThrough,
         );
         if (!verdict.ok) throw new ScheduleError(verdict.code, verdict.reason);
         const logged = await this.#revert(w, userId, entries);
@@ -242,6 +243,7 @@ export class ScheduleService {
         (await w.positionEntriesAfter(to)).map(toLogEntry),
         slotsOf(w.row).length,
         w.members.map((m) => m.userId),
+        (slotNo) => slotNo <= w.row.lockedThrough,
       );
       const logged: NewScheduleChange[] = [];
       for (const p of writes) {
@@ -324,6 +326,9 @@ export class ScheduleService {
         this.#check(w.row, w.members, userId, 'setPosition');
         if (slotNo > slotsOf(w.row).length) {
           throw new ScheduleError('invalid', `Slot ${slotNo} is not in this plan`);
+        }
+        if (slotNo <= w.row.lockedThrough) {
+          throw new ScheduleError('conflict', `Slot ${slotNo} has already been driven`);
         }
         if (target !== null && !w.members.some((m) => m.userId === target)) {
           throw new ScheduleError('invalid', 'That driver is not on this schedule');
@@ -495,6 +500,20 @@ export class ScheduleService {
   }
 
   /**
+   * Stores the highest slot that has started, which locks it and every slot before it (Docs/Specs/schedule-locks-pins.md
+   * §1). The watcher finds it; not logged. Resolves whether it changed.
+   */
+  setLockedThrough(id: number, slotNo: number): Promise<boolean> {
+    return this.#run(() =>
+      this.#locked(id, async (w) => {
+        if (w.row.lockedThrough === slotNo) return false;
+        await w.update({ lockedThrough: slotNo });
+        return true;
+      }),
+    );
+  }
+
+  /**
    * Records the plan state the off-plan watcher found (Docs/Specs/schedule-off-plan.md §3): the system's write, so no
    * one's permission is checked and the entry has no user. Resolves to the transition, or null when nothing changed.
    */
@@ -593,8 +612,13 @@ export class ScheduleService {
       }
       const member = w.members.find((m) => m.userId === memberId);
       if (!member) throw new ScheduleError('not_found', 'That driver is not on this schedule');
-      const held = positionsOf(w.positions).filter((p) => p.userId === memberId);
-      if (held.length > 0) await w.clearPositions({ userId: memberId });
+      // Their driven slots stay as the record (Docs/Specs/schedule-locks-pins.md §1).
+      const held = positionsOf(w.positions).filter(
+        (p) => p.userId === memberId && p.slotNo > w.row.lockedThrough,
+      );
+      if (held.length > 0) {
+        await w.clearPositions({ userId: memberId, afterSlot: w.row.lockedThrough });
+      }
       await w.removeMember(memberId);
       await w.log([
         ...clearedEntries(held, userId),
@@ -678,6 +702,7 @@ export class ScheduleService {
           actor,
           detail.status,
           allNames,
+          (slotNo) => slotNo <= detail.lockedThrough,
         );
         return {
           undo: verdict.ok ? verdict : { ok: false, reason: verdict.reason },
@@ -760,6 +785,16 @@ export class ScheduleService {
     const before = settingsOf(w.row);
     const { changed, changes } = diffSettings(before, patch);
     if (changes.length === 0) return [];
+    // Moving the start or the slots would re-time slots already driven (Docs/Specs/schedule-locks-pins.md §1).
+    if (
+      w.row.lockedThrough > 0 &&
+      ('startsAt' in changed || 'durationMin' in changed || 'stintMin' in changed)
+    ) {
+      throw new ScheduleError(
+        'invalid',
+        'Slots have been driven, so the start, duration and stint length can no longer change',
+      );
+    }
     await w.update(fieldsOf(changed));
     const slotCount = slotsOf({ ...before, ...changed }).length;
     const lost = positionsOf(w.positions).filter((p) => p.slotNo > slotCount);

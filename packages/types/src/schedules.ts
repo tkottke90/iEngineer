@@ -211,6 +211,8 @@ export interface ScheduleDetail extends ScheduleSettings {
   you: number;
   members: ScheduleDetailMember[];
   positions: SchedulePosition[];
+  /** The highest slot that has started: it and every slot before it are locked (Docs/Specs/schedule-locks-pins.md). */
+  lockedThrough: number;
   /** The newest change group's id: how up to date this answer is. */
   lastGroupId: string;
   /** The join link's path, e.g. `/schedule/join/<token>`. */

@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'a96e233b9a6e8d6f6d63bbfcb63ab56ee2f1f692f27cdd8d0700008f046fb038'>;
+  StorageHashBase<'15b50ba739da65c305be4c7c2ecad5afc5fcc53e7fca6e9fe3cfa4ca6bb2d8cb'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -639,6 +639,7 @@ export namespace Models {
     lapTimeMs: FieldOutputTypes['public']['Schedules']['lapTimeMs'];
     linkState: FieldOutputTypes['public']['Schedules']['linkState'];
     linkedAt: FieldOutputTypes['public']['Schedules']['linkedAt'];
+    lockedThrough: FieldOutputTypes['public']['Schedules']['lockedThrough'];
     maxStintsInRow: FieldOutputTypes['public']['Schedules']['maxStintsInRow'];
     minRestMin: FieldOutputTypes['public']['Schedules']['minRestMin'];
     minStints: FieldOutputTypes['public']['Schedules']['minStints'];
@@ -3148,6 +3149,16 @@ type ContractBase = Omit<
                   readonly codecId: 'pg/timestamptz-date@1';
                   readonly nullable: true;
                   readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly locked_through: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
                   readonly many: false;
                 };
                 readonly max_stints_in_row: {
@@ -5998,6 +6009,10 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 6 };
                 };
               };
+              readonly lockedThrough: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
               readonly maxStintsInRow: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
@@ -6161,6 +6176,7 @@ type ContractBase = Omit<
                 readonly lapTimeMs: { readonly column: 'lap_time_ms' };
                 readonly linkState: { readonly column: 'link_state' };
                 readonly linkedAt: { readonly column: 'linked_at' };
+                readonly lockedThrough: { readonly column: 'locked_through' };
                 readonly maxStintsInRow: { readonly column: 'max_stints_in_row' };
                 readonly minRestMin: { readonly column: 'min_rest_min' };
                 readonly minStints: { readonly column: 'min_stints' };

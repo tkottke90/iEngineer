@@ -44,6 +44,7 @@ const row = (over: Partial<ScheduleRow> = {}): ScheduleRow =>
     raceEndedAt: null,
     planState: 'on',
     offPlanSince: null,
+    lockedThrough: 0,
     createdAt: at('2026-12-18T09:00:00Z'),
     updatedAt: at('2026-12-18T09:00:00Z'),
     ...over,
@@ -429,7 +430,7 @@ describe('ScheduleService', () => {
         position(2, 'driver', OWNER),
       ]);
       await service.removeMember(4, OWNER, BEN);
-      expect(w.clearPositions.firstCall.args).to.deep.equal([{ userId: BEN }]);
+      expect(w.clearPositions.firstCall.args).to.deep.equal([{ userId: BEN, afterSlot: 0 }]);
       const logged = w.log.firstCall.args[0] as { kind: string; target: string }[];
       expect(logged.map((c) => [c.kind, c.target])).to.deep.equal([
         ['position', 'slot:1:driver'],
@@ -1274,6 +1275,67 @@ describe('ScheduleService', () => {
       w.entriesOnTargets.resolves([change]);
       expect(await codeOf(service.undo(4, OWNER, 5n))).to.not.equal(null);
       expect(w.update.called).to.equal(false);
+    });
+  });
+
+  describe('locked slots (Docs/Specs/schedule-locks-pins.md §1)', () => {
+    const live = () =>
+      locked(row({ status: 'live', lockedThrough: 3 }), MEMBERS, [
+        position(2, 'driver', OWNER),
+        position(5, 'driver', OWNER),
+      ]);
+
+    it(`should store the highest started slot only when it changes ${TestTypes.ORCHESTRATION}`, async () => {
+      live();
+      expect(await service.setLockedThrough(4, 3)).to.equal(false);
+      expect(w.update.called).to.equal(false);
+      expect(await service.setLockedThrough(4, 4)).to.equal(true);
+      expect(w.update.firstCall.args).to.deep.equal([{ lockedThrough: 4 }]);
+      expect(w.log.called).to.equal(false);
+    });
+
+    it(`should refuse a position on a driven slot ${TestTypes.ORCHESTRATION}`, async () => {
+      live();
+      expect(await codeOf(service.setPosition(4, BEN, 3, 'spotter', BEN))).to.equal('conflict');
+      expect(await codeOf(service.setPosition(4, BEN, 4, 'spotter', BEN))).to.equal(null);
+    });
+
+    it(`should refuse to undo a change on a driven slot ${TestTypes.ORCHESTRATION}`, async () => {
+      live();
+      const change = logRow(5n, BEN, { target: 'slot:2:driver', before: BEN, after: OWNER });
+      w.group.resolves({ group: groupRow(5n, BEN), entries: [change] });
+      w.entriesOnTargets.resolves([change]);
+      const err = await service.undo(4, BEN, 5n).catch((e: unknown) => e);
+      expect(isScheduleError(err) && err.message).to.equal('Slot 2 has already been driven');
+    });
+
+    it(`should leave driven slots alone on restore ${TestTypes.ORCHESTRATION}`, async () => {
+      live();
+      w.group.resolves({ group: groupRow(3n, OWNER), entries: [] });
+      w.positionEntriesAfter.resolves([
+        logRow(6n, OWNER, { target: 'slot:2:driver', before: BEN, after: OWNER }),
+        logRow(6n, OWNER, { target: 'slot:5:driver', before: BEN, after: OWNER }),
+      ]);
+      await service.restore(4, BEN, 3n);
+      expect(w.setPosition.args).to.deep.equal([[5, 'driver', BEN]]);
+    });
+
+    it(`should refuse to move the start or the slots once one is driven ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row({ lockedThrough: 1 }));
+      expect(await codeOf(service.patch(4, OWNER, { stintMin: 50 }))).to.equal('invalid');
+      expect(await codeOf(service.patch(4, OWNER, { durationMin: 600 }))).to.equal('invalid');
+      expect(await codeOf(service.patch(4, OWNER, { lapTimeMs: 100_000 }))).to.equal(null);
+    });
+
+    it(`should keep a removed member's driven slots as the record ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row({ lockedThrough: 3 }), MEMBERS, [
+        position(2, 'driver', BEN),
+        position(5, 'driver', BEN),
+      ]);
+      await service.removeMember(4, OWNER, BEN);
+      expect(w.clearPositions.firstCall.args).to.deep.equal([{ userId: BEN, afterSlot: 3 }]);
+      const entries = w.log.firstCall.args[0] as { target: string }[];
+      expect(entries.map((e) => e.target)).to.deep.equal(['slot:5:driver', `user:${BEN}`]);
     });
   });
 

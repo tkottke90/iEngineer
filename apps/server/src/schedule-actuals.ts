@@ -67,6 +67,7 @@ export function setupScheduleActuals(app: Application) {
     logger: app.logger.createChildLogger('schedule-off-plan'),
   });
   app.scheduleOffPlan.onTransition((t) => update(t.id, 'plan'));
+  app.scheduleOffPlan.onLocked((id) => update(id, 'plan'));
   const throttled = createSchedulePublisher((id) => send(id), ACTUALS_PUSH_MS);
   /** The schedules whose Race session and car these are. */
   const schedulesFor = (sessionKey: string, carIdx: number | null): number[] => {

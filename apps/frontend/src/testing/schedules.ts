@@ -86,6 +86,7 @@ export function detail(over: Partial<ScheduleDetail> = {}): ScheduleDetail {
     you: 1,
     lastGroupId: '7',
     positions: [],
+    lockedThrough: 0,
     invitePath: '/schedule/join/tok',
     can: {
       editSetup: true,

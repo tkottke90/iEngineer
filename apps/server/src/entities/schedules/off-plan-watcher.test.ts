@@ -17,14 +17,16 @@ const linked = (over: Partial<LinkedSchedule> = {}): LinkedSchedule => ({
   ...over,
 });
 
-const plan = (state: 'on' | 'off', running = false) => ({
+const plan = (state: 'on' | 'off', running = false, states: string[] = []) => ({
   plan: { state, running: running ? { costS: 60, ofThreshold: 0.1 } : null },
+  slots: states.map((st, i) => ({ slotNo: i + 1, state: st })),
 });
 
 describe('ScheduleOffPlan', () => {
   let clock: SinonFakeTimers;
   let forecastFor: SinonStub;
   let setPlanState: SinonStub;
+  let setLockedThrough: SinonStub;
   let schedules: Map<number, LinkedSchedule>;
   let warn: SinonStub;
   let watcher: ScheduleOffPlan;
@@ -36,11 +38,12 @@ describe('ScheduleOffPlan', () => {
     clock = useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'Date'] });
     forecastFor = stub().resolves(plan('on'));
     setPlanState = stub().resolves(null);
+    setLockedThrough = stub().resolves(false);
     schedules = new Map([[4, linked()]]);
     warn = stub();
     watcher = new ScheduleOffPlan({
       forecast: { forecastFor },
-      schedules: { setPlanState },
+      schedules: { setPlanState, setLockedThrough },
       links: { get: (id) => schedules.get(id), live: () => [...schedules.values()] },
       logger: { warn } as never,
     });
@@ -62,6 +65,18 @@ describe('ScheduleOffPlan', () => {
     expect(forecastFor.firstCall.args).to.deep.equal([4, 1]);
     expect(setPlanState.firstCall.args).to.deep.equal([4, 'off']);
     expect(heard.calledOnceWith({ id: 4, from: 'on', to: 'off', at })).to.equal(true);
+  });
+
+  it(`should lock through the highest slot that has started, and tell only on a change ${TestTypes.ORCHESTRATION}`, async () => {
+    forecastFor.resolves(plan('on', false, ['done', 'dropped', 'done', 'running', 'ahead']));
+    const told = stub();
+    watcher.onLocked(told);
+    await watcher.evaluate(4);
+    expect(setLockedThrough.calledOnceWith(4, 4)).to.equal(true);
+    expect(told.called).to.equal(false);
+    setLockedThrough.resolves(true);
+    await watcher.evaluate(4);
+    expect(told.calledOnceWith(4)).to.equal(true);
   });
 
   it(`should tell no one when the state stands ${TestTypes.ORCHESTRATION}`, async () => {
