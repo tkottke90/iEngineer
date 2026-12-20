@@ -78,6 +78,8 @@ describe('my availability & preferences', () => {
       goLiveSchedule: vi.fn(),
       endScheduleRace: vi.fn(),
       getScheduleActuals: vi.fn().mockResolvedValue(NO_ACTUALS),
+      setScheduleCorrection: vi.fn(),
+      removeScheduleCorrection: vi.fn(),
     };
   });
 

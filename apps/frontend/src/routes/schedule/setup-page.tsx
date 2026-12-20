@@ -118,7 +118,13 @@ function Setup({
         </div>
         <SignupList setup={setup} d={d} />
         <div class="flex flex-col gap-4">
-          {setup.actuals.value?.session && <RacePanel actuals={setup.actuals.value} />}
+          {setup.actuals.value?.session && (
+            <RacePanel
+              actuals={setup.actuals.value}
+              // Any member, until the race is completed (Docs/Specs/schedule-corrections.md §3).
+              corrections={d.can.setPosition ? setup : undefined}
+            />
+          )}
           {setup.check.value && <MySettingsPanel setup={setup} d={d} check={setup.check.value} />}
           <TeamPanels setup={setup} d={d} />
           <HistoryPanel setup={setup} d={d} />

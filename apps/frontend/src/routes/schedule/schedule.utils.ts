@@ -262,6 +262,29 @@ function settingValueText(key: ScheduleSettingKey, value: unknown): string {
   return String(value);
 }
 
+const STOP_KIND_TEXT: Record<string, string> = {
+  ordinary: 'an ordinary stop',
+  driver_change: 'a driver change',
+  repair: 'a repair',
+};
+
+/** A corrected value that reads without the roster: a slot, a time, a stop's kind. Members' ids are left out. */
+function correctedValueText(target: string | null, value: unknown): string | null {
+  switch (parseCorrectionTarget(target)?.field) {
+    case 'slot':
+      return String(value);
+    case 'start':
+    case 'end':
+      return typeof value === 'string' ? clock(value) : null;
+    case 'kind':
+      return STOP_KIND_TEXT[String(value)] ?? null;
+    case 'repair':
+      return 'not a repair';
+    default:
+      return null;
+  }
+}
+
 /** What one log entry did, for the history: `set the stint length to 55 min`. */
 export function changeText(change: Pick<ScheduleChange, 'kind' | 'target' | 'after'>): string {
   switch (change.kind) {
@@ -299,10 +322,11 @@ export function changeText(change: Pick<ScheduleChange, 'kind' | 'target' | 'aft
       if (after.state === 'armed') return 'set the link to the next session on race day';
       return after.state === 'linked' ? 'linked the session' : 'unlinked the session';
     }
-    case 'correction':
-      return change.after === null
-        ? `put ${targetText(change)} back to telemetry`
-        : `corrected ${targetText(change)}`;
+    case 'correction': {
+      if (change.after === null) return `put ${targetText(change)} back to telemetry`;
+      const value = correctedValueText(change.target, change.after);
+      return `corrected ${targetText(change)}${value ? ` to ${value}` : ''}`;
+    }
   }
 }
 

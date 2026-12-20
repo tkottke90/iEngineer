@@ -78,6 +78,8 @@ describe('SignupList', () => {
       goLiveSchedule: vi.fn(),
       endScheduleRace: vi.fn(),
       getScheduleActuals: vi.fn().mockResolvedValue(NO_ACTUALS),
+      setScheduleCorrection: vi.fn(),
+      removeScheduleCorrection: vi.fn(),
     };
   });
 
@@ -132,7 +134,81 @@ describe('SignupList', () => {
       expect(line(1)).toContain('Driven by Tom · 31 laps');
       expect(line(2)).toContain('Planned: Tom');
       expect(line(2)).toContain('Telemetry gap: check this stint');
-      expect(line(3)).toBe('Now: driver unconfirmed · 1 lap so far');
+      expect(line(3)).toContain('Now: driver unconfirmed · 1 lap so far');
+    });
+
+    it('says who spotted, as planned or set by hand, and marks what was corrected', async () => {
+      const BY = { by: 'Ben', at: '2027-01-23T13:05:00.000Z' };
+      api.getScheduleActuals = vi.fn().mockResolvedValue({
+        ...NO_ACTUALS,
+        session: '9001:2',
+        periods: [
+          period({ spotter: { driver: { userId: 2, name: 'Ben' }, manual: null } }),
+          period({
+            slotNo: 2,
+            stintNos: [2],
+            spotter: { driver: { userId: 1, name: 'Tom' }, manual: BY },
+            manual: { driver: BY, slot: BY },
+          }),
+          period({ slotNo: 3, stintNos: [3] }),
+        ],
+      });
+      await mount(detail({ link: LINKED }));
+      expect(line(1)).toContain('Spotter: Ben (as planned)');
+      expect(line(2)).toContain('Driven by Tom (manual)');
+      expect(line(2)).toContain('Spotter: Tom (manual)');
+      expect(line(2)).toContain('Slot set by hand');
+      expect(line(3)).toContain('Spotter not set');
+    });
+
+    it('opens the Correct drawer on a slot and saves a field there', async () => {
+      const corrected = {
+        ...NO_ACTUALS,
+        session: '9001:2',
+        periods: [period({ driver: { userId: 2, name: 'Ben' }, stintNos: [4] })],
+      };
+      api.getScheduleActuals = vi.fn().mockResolvedValue({
+        ...NO_ACTUALS,
+        session: '9001:2',
+        periods: [period({ stintNos: [4] })],
+      });
+      api.setScheduleCorrection = vi.fn().mockResolvedValue(corrected);
+      await mount(detail({ link: LINKED }));
+      await act(async () =>
+        host
+          .querySelector<HTMLButtonElement>(
+            '[aria-label="Slot 1"] [aria-label="What happened"] button',
+          )!
+          .click(),
+      );
+      const drawer = document.querySelector('dialog[aria-label="Correct slot 1"]')!;
+      expect(drawer).not.toBe(null);
+      const driver = drawer.querySelector('select')!;
+      driver.value = '2';
+      await act(async () => {
+        driver.dispatchEvent(new Event('change'));
+      });
+      await settle();
+      expect(api.setScheduleCorrection).toHaveBeenCalledWith(4, {
+        target: 'stint',
+        key: '4',
+        field: 'driver',
+        value: 2,
+      });
+      expect(line(1)).toContain('Driven by Ben');
+    });
+
+    it('offers no Correct once the race is completed', async () => {
+      api.getScheduleActuals = vi.fn().mockResolvedValue({
+        ...NO_ACTUALS,
+        session: '9001:2',
+        periods: [period({})],
+      });
+      await mount(
+        detail({ status: 'completed', link: LINKED, can: { ...MEMBER_CAN, setPosition: false } }),
+      );
+      expect(line(1)).toContain('Driven by Tom');
+      expect(host.querySelector('[aria-label="What happened"] button')).toBe(null);
     });
 
     it('adds nothing before the race', async () => {

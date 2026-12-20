@@ -1,6 +1,8 @@
 import type {
   ApplyPlanRequest,
   ScheduleActuals,
+  ScheduleCorrectionKey,
+  ScheduleCorrectionRequest,
   ScheduleLinkChoice,
   ScheduleLinkRequest,
   HandSetStatus,
@@ -180,4 +182,22 @@ export function getScheduleActuals(
   send: Requester = request,
 ): Promise<ScheduleActuals> {
   return send('GET', `${schedulePath(id)}/actuals`);
+}
+
+/** Corrects one recorded value of the race by hand (Docs/Specs/schedule-corrections.md §2); answers the actuals. */
+export function setScheduleCorrection(
+  id: number,
+  body: ScheduleCorrectionRequest,
+  send: Requester = request,
+): Promise<ScheduleActuals> {
+  return send('PUT', `${schedulePath(id)}/corrections`, body);
+}
+
+/** Puts a corrected value back to what telemetry recorded; answers the actuals. */
+export function removeScheduleCorrection(
+  id: number,
+  key: ScheduleCorrectionKey,
+  send: Requester = request,
+): Promise<ScheduleActuals> {
+  return send('DELETE', `${schedulePath(id)}/corrections`, key);
 }

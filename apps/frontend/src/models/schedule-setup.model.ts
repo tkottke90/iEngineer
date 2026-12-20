@@ -3,6 +3,8 @@ import {
   type ApplyPlanRequest,
   type HandSetStatus,
   type ScheduleActuals,
+  type ScheduleCorrectionKey,
+  type ScheduleCorrectionRequest,
   type ScheduleLinkChoice,
   type ScheduleLinkRequest,
   type MySchedulePatch,
@@ -27,8 +29,10 @@ import {
   unlinkSchedule,
   getSchedule,
   listScheduleChanges,
+  removeScheduleCorrection,
   removeScheduleMember,
   restoreSchedulePositions,
+  setScheduleCorrection,
   setSchedulePosition,
   setScheduleStatus,
   undoScheduleChange,
@@ -58,6 +62,8 @@ export interface ScheduleSetupApi {
   goLiveSchedule: typeof goLiveSchedule;
   endScheduleRace: typeof endScheduleRace;
   getScheduleActuals: typeof getScheduleActuals;
+  setScheduleCorrection: typeof setScheduleCorrection;
+  removeScheduleCorrection: typeof removeScheduleCorrection;
 }
 
 const SERVICE: ScheduleSetupApi = {
@@ -79,6 +85,8 @@ const SERVICE: ScheduleSetupApi = {
   goLiveSchedule,
   endScheduleRace,
   getScheduleActuals,
+  setScheduleCorrection,
+  removeScheduleCorrection,
 };
 
 /**
@@ -336,6 +344,25 @@ export class ScheduleSetup {
       this.#actualsLoading = null;
     });
     return this.#actualsLoading;
+  }
+
+  /** Corrects one recorded value of the race (Docs/Specs/schedule-corrections.md §3); the answer is the actuals. */
+  correct(body: ScheduleCorrectionRequest): Promise<Outcome<ScheduleActuals>> {
+    return this.#applyActuals(() => this.api.setScheduleCorrection(this.id, body));
+  }
+
+  /** Puts a corrected value back to what telemetry recorded. */
+  uncorrect(key: ScheduleCorrectionKey): Promise<Outcome<ScheduleActuals>> {
+    return this.#applyActuals(() => this.api.removeScheduleCorrection(this.id, key));
+  }
+
+  async #applyActuals(run: () => Promise<ScheduleActuals>): Promise<Outcome<ScheduleActuals>> {
+    const outcome = await attemptSchedule(run);
+    if (outcome.ok) {
+      this.#actuals.value = outcome.value;
+      await this.#loadChanges();
+    }
+    return outcome;
   }
 
   /** Saves settings. On failure the saved values stay and the outcome says why. */

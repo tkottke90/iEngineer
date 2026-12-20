@@ -1,6 +1,6 @@
 # Design: correcting the race's actuals (sub-project 4c)
 
-**Status:** approved 2026-12-20, to be built as a stack of PRs on `feat/endurance-schedule`.
+**Status:** implemented 2026-12-20 as three stacked PRs (`feat/schedule-corrections-1-rules` … `-3-page`) on `feat/endurance-schedule`.
 **Requirements:** `Docs/Product/endurance-schedule-requirements.md` T5–T7, T14, RT8.
 **Builds on:** `Docs/Specs/schedule-actuals.md` (the actuals, read from the Race session and worked out by `actualsOf`), `Docs/Specs/schedule-undo-live.md` (change groups, undo, restore).
 **Scope:** `packages/types`, `apps/server`, `apps/frontend`.
@@ -83,3 +83,17 @@ Stacked PRs on `feat/endurance-schedule`:
 3. `feat/schedule-corrections-3-page`: the Correct drawer, the stop dialog, the marks.
 
 `Docs/plans/endurance-schedule-plan.md` links this spec from row 4c.
+
+## Results
+
+- `packages/types/src/schedule-actuals.ts`: `corrections`, `plannedSpotters` and `membersById` in `actualsOf`; the manual marks and spotters on `ScheduleActuals`; `ScheduleCorrectionRequest` / `ScheduleCorrectionKey`, `CORRECTION_TARGET_OF` and `correctionTarget` / `parseCorrectionTarget`.
+- `apps/server`: `schedule_corrections` (migration `20261220T1746_schedule_corrections`), `ScheduleService.correct`, `ScheduleActualsService.correct` and the reading with corrections, `PUT` / `DELETE /api/v1/schedules/:id/corrections`, `correction` in `NEVER_UNDONE`.
+- `apps/frontend`: `CorrectDrawer`, `StopDialog`, the spotter wording and manual marks on the slot lines and stops, `ScheduleSetup.correct` / `uncorrect`, the history sentence.
+- Tests for each, and an integration case (run against a local `_test` database).
+
+## Deviations
+
+- **A period's driver is corrected on each of its stints** (PR 3): a correction is keyed by stint, so the drawer's driver writes one per stint in the period (one history entry each), and "As recorded" removes them all. Correcting only the first would split a double stint.
+- **The spotter goes "Back to the plan"**, not to telemetry, which never records one.
+- **The history names no member** in a correction (PR 3), as it names none for a position: "corrected stint 7's driver". Slots, times and stop kinds are named ("corrected stint 7's slot to 5").
+- **Two fixes the integration suite found** (PR 2), in code from earlier sub-projects: `clearPositions` used the ORM's `where().delete()`, which removes one row, so a shorter race or a removed member kept all but one of the names it should clear (now `deleteAll()`); and after End race a stint, stop or tow still open stayed running while the reading's clock moved on (they now close at `race_ended_at`).

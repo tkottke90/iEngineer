@@ -23,6 +23,8 @@ const api = (over: Partial<ScheduleSetupApi> = {}): ScheduleSetupApi => ({
   goLiveSchedule: vi.fn(),
   endScheduleRace: vi.fn(),
   getScheduleActuals: vi.fn().mockResolvedValue(NO_ACTUALS),
+  setScheduleCorrection: vi.fn(),
+  removeScheduleCorrection: vi.fn(),
   ...over,
 });
 
@@ -324,6 +326,33 @@ describe('ScheduleSetup', () => {
       await setup.load();
       expect(getScheduleActuals).not.toHaveBeenCalled();
       expect(setup.actuals.value).toBe(null);
+    });
+
+    it('shows the actuals a correction answers and reloads the history, or says why it was refused', async () => {
+      const corrected = { ...NO_ACTUALS, session: '9001:2' };
+      const listScheduleChanges = vi.fn().mockResolvedValue({ groups: [group('3')], next: null });
+      const setScheduleCorrection = vi
+        .fn()
+        .mockResolvedValueOnce(corrected)
+        .mockRejectedValueOnce(refused);
+      const removeScheduleCorrection = vi.fn().mockResolvedValue(NO_ACTUALS);
+      const setup = new ScheduleSetup(
+        4,
+        api({ listScheduleChanges, setScheduleCorrection, removeScheduleCorrection }),
+        signals(),
+      );
+      const body = { target: 'stint', key: '7', field: 'driver', value: 2 } as const;
+      expect((await setup.correct(body)).ok).toBe(true);
+      expect(setScheduleCorrection).toHaveBeenCalledWith(4, body);
+      expect(setup.actuals.value).toBe(corrected);
+      expect(listScheduleChanges).toHaveBeenCalledTimes(1);
+      const failed = await setup.correct(body);
+      expect(failed.ok).toBe(false);
+      expect(setup.actuals.value).toBe(corrected);
+      const { value: _value, ...key } = body;
+      await setup.uncorrect(key);
+      expect(removeScheduleCorrection).toHaveBeenCalledWith(4, key);
+      expect(setup.actuals.value).toBe(NO_ACTUALS);
     });
 
     it('fetches the schedule and only the newer history when a change arrives', async () => {

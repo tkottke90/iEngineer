@@ -254,6 +254,10 @@ describe('change group text', () => {
       after,
     });
     expect(changeText(correction('stint:7:driver', 2))).toBe("corrected stint 7's driver");
+    expect(changeText(correction('stint:7:slot', 5))).toBe("corrected stint 7's slot to 5");
+    expect(changeText(correction('stop:2027-01-23T13:00:00.000Z:repair', false))).toMatch(
+      /^corrected the stop at \d\d:\d\d's repair to not a repair$/,
+    );
     expect(changeText(correction('period:7:spotter', null))).toBe(
       "put stint 7's spotter back to telemetry",
     );

@@ -75,6 +75,8 @@ describe('the Session panel', () => {
       goLiveSchedule: vi.fn(),
       endScheduleRace: vi.fn().mockResolvedValue(detail({ status: 'completed' })),
       getScheduleActuals: vi.fn().mockResolvedValue(NO_ACTUALS),
+      setScheduleCorrection: vi.fn(),
+      removeScheduleCorrection: vi.fn(),
     };
   });
 
