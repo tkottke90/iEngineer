@@ -193,24 +193,93 @@ describe('actualsOf', () => {
     });
   });
 
-  describe('tows and incidents (RT10)', () => {
-    it('joins a tow and the repair stop after it into one incident', () => {
+  describe('incidents (A6a, A6b, A7; Docs/Specs/schedule-off-plan.md §1)', () => {
+    const trouble = (
+      status: 'slow' | 'off_track' | 'stopped' | 'towing',
+      from: number,
+      to: number | null,
+    ) => ({ status, startedAt: at(from), endedAt: to === null ? null : at(to) });
+    /** A rise in the incident count at `min` minutes (and `s` seconds). */
+    const rise = (min: number, s = 0) => ({ ts: at(min + s / 60) });
+
+    it('is contact when the count rises and the car runs into trouble within 10 s', () => {
       const { incidents } = actualsOf(
         input({
-          tows: [{ startedAt: at(80), endedAt: at(82), confirmed: true }],
-          stops: [stop(82, 90, { repairLeftS: 400 })],
-          occupancy: [occ(TOM, 0, null)],
+          stints: [stint(1, TOM, 0, null)],
+          incidentCounts: [rise(80)],
+          troubles: [trouble('off_track', 80 + 5 / 60, 81), trouble('slow', 81, 83)],
+          lapCompletions: [at(10), at(20), at(30)],
         }),
       );
       expect(incidents).to.deep.equal([
         {
           startedAt: at(80),
-          endedAt: at(90),
-          durationS: 600,
-          tow: { confirmed: true },
-          stopEnteredAt: at(82),
+          endedAt: at(83),
+          costS: 180,
+          trigger: 'contact',
+          stint: { no: 1, minutesIn: 80, lap: 4 },
+          tow: null,
+          repair: null,
+          expectedBackAt: null,
         },
       ]);
+    });
+
+    it('is nothing for a count rise alone, slow running alone, or trouble after 10 s', () => {
+      const none = (over: Partial<ActualsInput>) => actualsOf(input(over)).incidents;
+      expect(none({ incidentCounts: [rise(80)] })).to.deep.equal([]);
+      expect(none({ troubles: [trouble('slow', 80, 82)] })).to.deep.equal([]);
+      expect(
+        none({ incidentCounts: [rise(80)], troubles: [trouble('slow', 80 + 11 / 60, 82)] }),
+      ).to.deep.equal([]);
+    });
+
+    it('joins the tow and the repair stop after it, and ends at the pit exit', () => {
+      const { incidents } = actualsOf(
+        input({
+          incidentCounts: [rise(80)],
+          troubles: [trouble('stopped', 80, 81)],
+          tows: [{ startedAt: at(81), endedAt: at(83), confirmed: true }],
+          stops: [stop(83, 113, { repairLeftS: 1500 })],
+        }),
+      );
+      expect(incidents).to.have.length(1);
+      expect(incidents[0]).to.deep.include({
+        startedAt: at(80),
+        endedAt: at(113),
+        costS: 33 * 60,
+        trigger: 'contact',
+        tow: { durationS: 120, confirmed: true },
+        repair: { stopEnteredAt: at(83), durationS: 1800, leftS: 1500 },
+      });
+    });
+
+    it('starts another incident for a repair more than 10 minutes after the last', () => {
+      const { incidents } = actualsOf(
+        input({
+          tows: [{ startedAt: at(80), endedAt: at(82), confirmed: true }],
+          stops: [stop(93, 98)],
+        }),
+      );
+      expect(incidents.map((i) => [i.trigger, i.startedAt])).to.deep.equal([
+        ['tow', at(80)],
+        ['repair', at(93)],
+      ]);
+    });
+
+    it("runs while the car is in the pits, costing time so far, back when the game's repair time says", () => {
+      const { incidents } = actualsOf(
+        input({
+          tows: [{ startedAt: at(180), endedAt: at(182), confirmed: true }],
+          stops: [stop(182, null, { repairLeftS: 600 })],
+          live: { driverId: TOM, inPit: { enteredAt: at(182), repairLeftS: 600 } },
+        }),
+      );
+      expect(incidents[0]).to.deep.include({
+        endedAt: null,
+        costS: 20 * 60,
+        expectedBackAt: at(210),
+      });
     });
 
     it('keeps the confirmed tow when an inferred one covers the same time', () => {
@@ -222,7 +291,7 @@ describe('actualsOf', () => {
           ],
         }),
       );
-      expect(incidents.map((i) => i.tow)).to.deep.equal([{ confirmed: true }]);
+      expect(incidents.map((i) => i.tow)).to.deep.equal([{ durationS: 60, confirmed: true }]);
     });
   });
 

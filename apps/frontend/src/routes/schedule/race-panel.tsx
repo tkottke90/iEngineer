@@ -1,4 +1,9 @@
-import type { ActualStop, ActualStopKind, ScheduleActuals } from '@iracing-engineer/types';
+import type {
+  ActualIncident,
+  ActualStop,
+  ActualStopKind,
+  ScheduleActuals,
+} from '@iracing-engineer/types';
 import { useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { KEY } from '@/components/camera/camera-controls';
@@ -108,8 +113,8 @@ export function RacePanel({
           <ul class="m-0 flex list-none flex-col gap-1 p-0 text-sm">
             {actuals.incidents.map((i) => (
               <li key={i.startedAt}>
-                Tow ({i.tow.confirmed ? 'confirmed' : 'probable'}){i.stopEnteredAt && ' and repair'}{' '}
-                · {clock(i.startedAt)} · {durationText(i.durationS)}
+                {incidentText(i)} · {clock(i.startedAt)} · {durationText(i.costS)}
+                {i.endedAt === null && <strong class="text-brand-500"> · running</strong>}
               </li>
             ))}
           </ul>
@@ -171,6 +176,17 @@ function StopLine({
       {body}
     </button>
   );
+}
+
+/** What an incident was: `Contact`, `Tow (confirmed)`, `Tow (probable)` or `Repair`, with ` and repair` after one. */
+export function incidentText(i: ActualIncident): string {
+  const what =
+    i.trigger === 'contact'
+      ? 'Contact'
+      : i.trigger === 'tow'
+        ? `Tow (${i.tow?.confirmed ? 'confirmed' : 'probable'})`
+        : 'Repair';
+  return i.repair && i.trigger !== 'repair' ? `${what} and repair` : what;
 }
 
 const KIND_LABELS: Record<ActualStopKind, string> = {

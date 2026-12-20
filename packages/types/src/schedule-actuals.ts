@@ -36,6 +36,16 @@ export interface ActualsTowInput {
   confirmed: boolean;
 }
 
+/** The car's trouble statuses (`CarStatusTracker`), as intervals: open while `endedAt` is null. */
+export const TROUBLE_STATUSES = ['slow', 'off_track', 'stopped', 'towing'] as const;
+export type TroubleStatus = (typeof TROUBLE_STATUSES)[number];
+
+export interface ActualsTroubleInput {
+  status: TroubleStatus;
+  startedAt: string;
+  endedAt: string | null;
+}
+
 export interface ActualsInput {
   /** The Race session, or null before there is one. */
   sessionKey: string | null;
@@ -62,6 +72,12 @@ export interface ActualsInput {
   plannedSpotters?: Readonly<Record<number, number>>;
   /** Members' names by user id, for a corrected driver or spotter. */
   membersById?: Readonly<Record<number, string>>;
+  /** When the car's incident count rose (Docs/Specs/schedule-off-plan.md §1): only a member's own car reports it. */
+  incidentCounts?: readonly { ts: string }[];
+  /** The car's slow, off-track, stopped and towing running. */
+  troubles?: readonly ActualsTroubleInput[];
+  /** When the car completed each lap, for how far into its stint an incident came. */
+  lapCompletions?: readonly string[];
 }
 
 export const CORRECTION_TARGETS = ['stint', 'stop', 'period'] as const;
@@ -186,14 +202,23 @@ export interface ActualStop {
   manual: ManualMark | null;
 }
 
-/** A tow, the repair stop after it and the track time between (RT10, A6). */
+/**
+ * An incident (A6a, A7; Docs/Specs/schedule-off-plan.md §1): contact, a tow or a repair, with the trouble, tow and
+ * repair stop that followed within 10 minutes. It runs until the car is back at race pace.
+ */
 export interface ActualIncident {
   startedAt: string;
+  /** Null while running. */
   endedAt: string | null;
-  durationS: number;
-  tow: { confirmed: boolean };
-  /** The repair stop's entry, when one followed. */
-  stopEnteredAt: string | null;
+  /** Its time cost: so far, while running (A6b). */
+  costS: number;
+  trigger: 'contact' | 'tow' | 'repair';
+  /** The stint it came in, and how far into it. */
+  stint: { no: number; minutesIn: number; lap: number | null } | null;
+  tow: { durationS: number; confirmed: boolean } | null;
+  repair: { stopEnteredAt: string; durationS: number; leftS: number | null } | null;
+  /** While running: when the game's repair time left says the car is back. */
+  expectedBackAt: string | null;
 }
 
 export interface ActualGap {
@@ -228,7 +253,10 @@ export const NO_ACTUALS: ScheduleActuals = {
 /** Two samples further apart than this, while the session ran, are a telemetry gap. */
 export const GAP_S = 30;
 /** How long after a tow ends a stop still counts as its repair. */
-const TOW_TO_STOP_S = 600;
+/** A rise in the incident count is contact when the car runs into trouble within this long (A6a, fixed by design). */
+const CONTACT_WINDOW_S = 10;
+/** Evidence this soon after an incident's last is part of it: the tow, the drive back, the repair stop. */
+const JOIN_S = 600;
 
 const ms = (iso: string) => Date.parse(iso);
 const seconds = (from: string, to: string) => Math.max(0, (ms(to) - ms(from)) / 1000);
@@ -453,34 +481,7 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
     };
   });
 
-  // Tows: a confirmed one stands for any inferred one it overlaps. Each, with the repair stop after it, is an incident.
-  const tows = [...input.tows].sort((a, b) => Number(b.confirmed) - Number(a.confirmed));
-  const kept: ActualsTowInput[] = [];
-  const endOf = (t: ActualsTowInput) => (t.endedAt === null ? ms(input.now) : ms(t.endedAt));
-  for (const t of tows) {
-    if (kept.some((k) => ms(k.startedAt) <= endOf(t) && ms(t.startedAt) <= endOf(k))) continue;
-    kept.push(t);
-  }
-  kept.sort((a, b) => ms(a.startedAt) - ms(b.startedAt));
-  const incidents = kept.map((t, i): ActualIncident => {
-    const next = kept[i + 1];
-    const stop = stops.find(
-      (s) =>
-        s.kind !== 'ordinary' &&
-        s.repair !== null &&
-        ms(s.enteredAt) >= ms(t.startedAt) &&
-        ms(s.enteredAt) <= endOf(t) + TOW_TO_STOP_S * 1000 &&
-        (!next || ms(s.enteredAt) < ms(next.startedAt)),
-    );
-    const endedAt = stop ? stop.exitedAt : t.endedAt;
-    return {
-      startedAt: t.startedAt,
-      endedAt,
-      durationS: seconds(t.startedAt, endedAt ?? input.now),
-      tow: { confirmed: t.confirmed },
-      stopEnteredAt: stop?.enteredAt ?? null,
-    };
-  });
+  const incidents = incidentsOf(input, stints, stops);
 
   const live = input.live;
   return {
@@ -495,4 +496,118 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
       return driver ? [{ driver, laps: l.laps }] : [];
     }),
   };
+}
+
+/** One piece of evidence of an incident, as a time interval. */
+interface Evidence {
+  kind: 'contact' | 'tow' | 'repair' | 'trouble';
+  start: number;
+  /** Null while open. */
+  end: number | null;
+  tow?: ActualsTowInput;
+  stop?: ActualStop;
+}
+
+/**
+ * The car's incidents (A6a, A6b, A7): contact (an incident-count rise with trouble within 10 s), tows (a confirmed one
+ * standing for any inferred one it overlaps) and repair stops start one; evidence within 10 minutes of its last joins
+ * it, and trouble running extends it. It ends when the last of it ends: back at race pace.
+ */
+function incidentsOf(
+  input: ActualsInput,
+  stints: readonly ActualsStintInput[],
+  stops: readonly ActualStop[],
+): ActualIncident[] {
+  const nowMs = ms(input.now);
+  const endOf = (e: { end: number | null }) => e.end ?? nowMs;
+  const interval = (from: string, to: string | null) => ({
+    start: ms(from),
+    end: to === null ? null : ms(to),
+  });
+
+  const troubles = (input.troubles ?? [])
+    .map((t): Evidence => ({ kind: 'trouble', ...interval(t.startedAt, t.endedAt) }))
+    .sort((a, b) => a.start - b.start);
+  const running = (input.troubles ?? []).filter((t) => t.status !== 'towing');
+  const starters: Evidence[] = [];
+  for (const rise of input.incidentCounts ?? []) {
+    const ts = ms(rise.ts);
+    const trouble = running.find(
+      (t) =>
+        ms(t.startedAt) <= ts + CONTACT_WINDOW_S * 1000 &&
+        (t.endedAt === null || ms(t.endedAt) >= ts),
+    );
+    if (trouble) {
+      starters.push({
+        kind: 'contact',
+        start: ts,
+        end: trouble.endedAt === null ? null : ms(trouble.endedAt),
+      });
+    }
+  }
+  const tows = [...input.tows].sort((a, b) => Number(b.confirmed) - Number(a.confirmed));
+  const kept: ActualsTowInput[] = [];
+  const towEnd = (t: ActualsTowInput) => (t.endedAt === null ? nowMs : ms(t.endedAt));
+  for (const t of tows) {
+    if (kept.some((k) => ms(k.startedAt) <= towEnd(t) && ms(t.startedAt) <= towEnd(k))) continue;
+    kept.push(t);
+  }
+  for (const t of kept) starters.push({ kind: 'tow', ...interval(t.startedAt, t.endedAt), tow: t });
+  for (const s of stops) {
+    if (s.repair) starters.push({ kind: 'repair', ...interval(s.enteredAt, s.exitedAt), stop: s });
+  }
+  starters.sort((a, b) => a.start - b.start);
+
+  // Join evidence within 10 minutes of an incident's last; then let trouble running in that reach extend it.
+  const groups: Evidence[][] = [];
+  for (const e of starters) {
+    const group = groups.at(-1);
+    const reach = group ? Math.max(...group.map(endOf)) + JOIN_S * 1000 : -Infinity;
+    if (group && e.start <= reach) group.push(e);
+    else groups.push([e]);
+  }
+  for (const group of groups) {
+    for (const t of troubles) {
+      const reach = Math.max(...group.map(endOf)) + JOIN_S * 1000;
+      if (t.start >= group[0]!.start && t.start <= reach) group.push(t);
+    }
+  }
+
+  return groups.map((group): ActualIncident => {
+    const start = group[0]!.start;
+    const open = group.some((e) => e.end === null);
+    const end = open ? null : Math.max(...group.map((e) => e.end!));
+    const tow = group.find((e) => e.kind === 'tow');
+    const repair = [...group].reverse().find((e) => e.kind === 'repair')?.stop;
+    const stint = stints.find(
+      (st) => ms(st.startedAt) <= start && (st.endedAt === null || ms(st.endedAt) > start),
+    );
+    const leftS = repair?.repair?.leftS ?? null;
+    return {
+      startedAt: new Date(start).toISOString(),
+      endedAt: end === null ? null : new Date(end).toISOString(),
+      costS: Math.max(0, ((end ?? nowMs) - start) / 1000),
+      trigger: group[0]!.kind as ActualIncident['trigger'],
+      stint: stint
+        ? {
+            no: stint.no,
+            minutesIn: Math.floor((start - ms(stint.startedAt)) / 60_000),
+            lap: input.lapCompletions
+              ? input.lapCompletions.filter((c) => ms(c) >= ms(stint.startedAt) && ms(c) < start)
+                  .length + 1
+              : null,
+          }
+        : null,
+      tow: tow?.tow
+        ? { durationS: (endOf(tow) - tow.start) / 1000, confirmed: tow.tow.confirmed }
+        : null,
+      repair: repair
+        ? { stopEnteredAt: repair.enteredAt, durationS: repair.durationS, leftS }
+        : null,
+      expectedBackAt:
+        open && repair && repair.exitedAt === null && leftS !== null
+          ? new Date(nowMs + leftS * 1000).toISOString()
+          : null,
+    };
+  });
 }

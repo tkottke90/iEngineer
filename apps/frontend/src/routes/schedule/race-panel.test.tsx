@@ -101,9 +101,16 @@ describe('RacePanel', () => {
             {
               startedAt: '2027-01-23T13:20:00.000Z',
               endedAt: '2027-01-23T13:30:00.000Z',
-              durationS: 600,
-              tow: { confirmed: true },
-              stopEnteredAt: '2027-01-23T13:22:00.000Z',
+              costS: 600,
+              trigger: 'tow',
+              stint: null,
+              tow: { durationS: 120, confirmed: true },
+              repair: {
+                stopEnteredAt: '2027-01-23T13:22:00.000Z',
+                durationS: 480,
+                leftS: null,
+              },
+              expectedBackAt: null,
             },
           ],
           gaps: [
