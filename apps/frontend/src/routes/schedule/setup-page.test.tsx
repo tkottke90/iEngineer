@@ -385,6 +385,9 @@ describe('SetupPage', () => {
             stintNos: [9],
             running: true,
             affectedByGap: false,
+            spotter: { driver: null, manual: null },
+            manual: {},
+            stints: [],
           },
         ],
       });
