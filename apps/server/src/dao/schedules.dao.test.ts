@@ -299,6 +299,13 @@ describe('SchedulesDao', () => {
       expect(positions.upsert.called).to.equal(false);
     });
 
+    it(`should clear a member's positions after a slot, keeping their driven ones ${TestTypes.EXTERNAL}`, async () => {
+      await dao.write(4, (w) => w.clearPositions({ userId: 3, afterSlot: 2 }));
+      const asks = positions.q.where.args.map(([a]) => asked(a));
+      expect(asks).to.deep.equal([{ userId: 3 }, { field: 'slotNo', op: 'gt', value: 2 }]);
+      expect(positions.q.deleteAll.calledOnce).to.equal(true);
+    });
+
     it(`should clear a member's positions, or those after a slot ${TestTypes.EXTERNAL}`, async () => {
       await dao.write(4, (w) => w.clearPositions({ userId: 3 }));
       expect(positions.where.lastCall.args[0]).to.deep.equal({ scheduleId: 4 });

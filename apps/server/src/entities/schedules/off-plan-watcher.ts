@@ -12,7 +12,7 @@ export interface PlanTransition {
 
 export interface ScheduleOffPlanDeps {
   forecast: Pick<ScheduleForecastService, 'forecastFor'>;
-  schedules: Pick<ScheduleService, 'setPlanState'>;
+  schedules: Pick<ScheduleService, 'setPlanState' | 'setLockedThrough'>;
   links: { get(id: number): LinkedSchedule | undefined; live(): LinkedSchedule[] };
   logger: NamespacedLogger;
   /** How often a schedule with an incident running is re-evaluated: its cost grows with no new records. */
@@ -22,11 +22,13 @@ export interface ScheduleOffPlanDeps {
 /**
  * Keeps each Live, linked schedule's stored plan state in step with `planStateOf` (Docs/Specs/schedule-off-plan.md
  * §3): re-evaluated when its actuals or plan change, and every 15 s while an incident runs. A transition is stored and
- * logged by `ScheduleService.setPlanState`, then told to the listeners (sub-project 7's alerts). Errors are logged; the
+ * logged by `ScheduleService.setPlanState`, then told to the listeners (sub-project 7's alerts). It also keeps the slots
+ * locked by having been driven (`setLockedThrough`). Errors are logged; the
  * next trigger tries again.
  */
 export class ScheduleOffPlan {
   readonly #listeners = new Set<(t: PlanTransition) => void>();
+  readonly #lockListeners = new Set<(id: number) => void>();
   /** Schedules with an incident running. */
   readonly #running = new Set<number>();
   /** One evaluation per schedule at a time; asking during one queues exactly one more. */
@@ -38,6 +40,12 @@ export class ScheduleOffPlan {
   onTransition(listener: (t: PlanTransition) => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
+  }
+
+  /** Told when the slots locked by having been driven change (Docs/Specs/schedule-locks-pins.md §1). */
+  onLocked(listener: (id: number) => void): () => void {
+    this.#lockListeners.add(listener);
+    return () => this.#lockListeners.delete(listener);
   }
 
   /** Evaluates every Live schedule once, then those with an incident running on an interval. */
@@ -78,20 +86,29 @@ export class ScheduleOffPlan {
     }
     try {
       // The owner is always a member: the forecast reads as them.
-      const { plan } = await this.deps.forecast.forecastFor(id, schedule.ownerId);
+      const { plan, slots } = await this.deps.forecast.forecastFor(id, schedule.ownerId);
       if (plan.running) this.#running.add(id);
       else this.#running.delete(id);
+      // The highest slot that has started locks it and every slot before it.
+      const started = slots
+        .filter((s) => s.state === 'done' || s.state === 'running')
+        .reduce((max, s) => Math.max(max, s.slotNo), 0);
+      if (await this.deps.schedules.setLockedThrough(id, started)) {
+        for (const listener of this.#lockListeners) this.#tell(listener, id);
+      }
       const changed = await this.deps.schedules.setPlanState(id, plan.state);
       if (!changed) return;
-      for (const listener of this.#listeners) {
-        try {
-          listener({ id, ...changed });
-        } catch (err) {
-          this.deps.logger.warn('Plan state listener failed', { id, error: String(err) });
-        }
-      }
+      for (const listener of this.#listeners) this.#tell(() => listener({ id, ...changed }), id);
     } catch (err) {
       this.deps.logger.warn('Plan state evaluation failed', { id, error: String(err) });
+    }
+  }
+
+  #tell(listener: (id: number) => void, id: number): void {
+    try {
+      listener(id);
+    } catch (err) {
+      this.deps.logger.warn('Plan state listener failed', { id, error: String(err) });
     }
   }
 }

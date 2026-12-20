@@ -519,6 +519,8 @@ model Schedules {
   // On or off plan, as the watcher last recorded it (Docs/Specs/schedule-off-plan.md §3), and since when it went off.
   planState        String                 @default("on") @map("plan_state")
   offPlanSince     DateTime(precision: 6)? @map("off_plan_since")
+  // The highest slot that has started: it and every slot before it are locked (Docs/Specs/schedule-locks-pins.md §1).
+  lockedThrough    Int                    @default(0) @map("locked_through")
   createdAt        DateTime(precision: 6) @default(now()) @map("created_at")
   updatedAt        DateTime(precision: 6) @default(now()) @map("updated_at")
   owner            Users                  @relation(fields: [ownerId], references: [id], onDelete: Cascade, map: "schedules_owner_id_fkey")
