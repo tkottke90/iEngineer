@@ -60,7 +60,7 @@ export class ScheduleForecastService {
         detail.startsAt === null
           ? Date.parse(times.startedAt) + duration
           : Date.parse(detail.startsAt) + duration;
-      return forecastOf({
+      const forecast = forecastOf({
         ...input,
         actuals,
         laps,
@@ -73,6 +73,11 @@ export class ScheduleForecastService {
         // After End race the record is frozen: the forecast reads it at that moment.
         now: row.raceEndedAt?.toISOString() ?? input.now,
       });
+      // Since when it is off plan, as the watcher recorded it (Docs/Specs/schedule-off-plan.md §3), while it agrees.
+      if (forecast.plan.state === 'off' && row.planState === 'off' && row.offPlanSince) {
+        forecast.plan.since = row.offPlanSince.toISOString();
+      }
+      return forecast;
     } catch (err) {
       throw toScheduleError(err);
     }

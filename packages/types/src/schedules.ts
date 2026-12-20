@@ -235,7 +235,8 @@ export type ScheduleChangeKind =
   | 'alert_lead'
   | 'link'
   | 'correction'
-  | 'fair_share';
+  | 'fair_share'
+  | 'plan_state';
 
 /** One changed target within a change group: the value it replaced and the value it set. */
 export interface ScheduleChange {

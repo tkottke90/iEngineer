@@ -133,6 +133,41 @@ describe('ScheduleActualsService', () => {
       expect(call[1].slice(0, 2)).to.deep.equal(['9001:2', 7]);
   });
 
+  it(`should find contact from the incident count and the trouble after it ${TestTypes.ORCHESTRATION}`, async () => {
+    answer({
+      'FROM sessions': [{ session_key: '9001:2' }],
+      'SELECT s.stint_no': [
+        { stint_no: 1, driver_id: '1001', started_at: at(0), ended_at: null, laps: 9 },
+      ],
+      'FROM car_incidents': [{ ts: at(50) }],
+      // Entering a trouble status opens an interval, the next status change closes it.
+      "AND type LIKE '%:status_change'": [
+        { ts: new Date(at(50).getTime() + 3_000), payload: { from: 'racing', to: 'off_track' } },
+        { ts: at(51), payload: { from: 'off_track', to: 'slow' } },
+        { ts: at(53), payload: { from: 'slow', to: 'racing' } },
+      ],
+      'SELECT lap, lap_time, valid_for_pace': [10, 20, 30].map((min, i) => ({
+        lap: i + 1,
+        lap_time: 600,
+        valid_for_pace: true,
+        completed_at: at(min),
+      })),
+    });
+    const { incidents } = await service.actualsFor(4, TOM);
+    expect(incidents).to.deep.equal([
+      {
+        startedAt: at(50).toISOString(),
+        endedAt: at(53).toISOString(),
+        costS: 180,
+        trigger: 'contact',
+        stint: { no: 1, minutesIn: 50, lap: 4 },
+        tow: null,
+        repair: null,
+        expectedBackAt: null,
+      },
+    ]);
+  });
+
   it(`should read up to End race once the race is over, frozen, with nothing live ${TestTypes.ORCHESTRATION}`, async () => {
     detail.resolves({ row: row({ raceEndedAt: at(150) }) });
     answer({

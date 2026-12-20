@@ -215,6 +215,18 @@ export class ScheduleLinks {
     }
   }
 
+  /** One linked or armed schedule, as the binder last loaded it. */
+  get(id: number): LinkedSchedule | undefined {
+    return this.#schedules.get(id);
+  }
+
+  /** The schedules linked and Live: the ones whose plan state is watched (Docs/Specs/schedule-off-plan.md §3). */
+  live(): LinkedSchedule[] {
+    return [...this.#schedules.values()].filter(
+      (s) => s.linkState === 'linked' && s.status === 'live',
+    );
+  }
+
   /** The schedules linked to a subsession: whose actuals a write for it may change. */
   linkedOn(base: string): readonly LinkedSchedule[] {
     return this.#linkedOn(base);

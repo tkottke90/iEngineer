@@ -495,6 +495,35 @@ export class ScheduleService {
   }
 
   /**
+   * Records the plan state the off-plan watcher found (Docs/Specs/schedule-off-plan.md §3): the system's write, so no
+   * one's permission is checked and the entry has no user. Resolves to the transition, or null when nothing changed.
+   */
+  setPlanState(
+    id: number,
+    state: 'on' | 'off',
+  ): Promise<{ from: 'on' | 'off'; to: 'on' | 'off'; at: Date } | null> {
+    return this.#run(() =>
+      this.#locked(id, async (w) => {
+        const from = w.row.planState as 'on' | 'off';
+        if (from === state) return null;
+        const at = new Date();
+        await w.update({ planState: state, offPlanSince: state === 'off' ? at : null });
+        await w.log([
+          {
+            userId: null,
+            scope: 'plan',
+            kind: 'plan_state',
+            target: 'plan_state',
+            before: from,
+            after: state,
+          },
+        ]);
+        return { from, to: state, at };
+      }),
+    );
+  }
+
+  /**
    * Binds an armed link to the owner's session (the binder, Docs/Specs/schedule-session-link.md §2). Logged as the
    * owner's, whose link it is. Anything but an armed link is left alone; resolves whether it bound.
    */

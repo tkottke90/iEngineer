@@ -51,6 +51,8 @@ const NEVER_UNDONE: readonly ScheduleChangeKind[] = [
   'link',
   // Corrections change only by correcting again (Docs/Specs/schedule-corrections.md §2).
   'correction',
+  // The plan state follows the plan: undoing a plan change moves it (Docs/Specs/schedule-off-plan.md §3).
+  'plan_state',
 ];
 
 /** Whether a group could ever be undone: joining, removing, creating and copying cannot. */
@@ -126,6 +128,8 @@ export function targetPhrase(entry: Pick<LogEntry, 'kind' | 'target'>): string {
       return correctionPhrase(entry.target);
     case 'fair_share':
       return 'the fair-share opt-out';
+    case 'plan_state':
+      return 'the plan state';
     default:
       return 'the schedule';
   }

@@ -4,6 +4,7 @@ import { detail } from '@/testing/schedules';
 import {
   candidateSummary,
   canEverUndo,
+  isSystemGroup,
   changedFields,
   offPlanText,
   repairsText,
@@ -245,6 +246,21 @@ describe('change group text', () => {
     expect(targetText(position(7, 1))).toBe("slot 7's driver");
     expect(targetText(duration)).toBe('the duration');
     expect(targetText({ kind: 'alert_lead', target: 'user:2' })).toBe('their alert lead time');
+  });
+
+  it('says when the schedule went off plan and came back, as the system', () => {
+    const state = (after: string) => ({
+      kind: 'plan_state' as const,
+      target: 'plan_state',
+      before: after === 'off' ? 'on' : 'off',
+      after,
+      scope: 'plan' as const,
+    });
+    expect(changeText(state('off'))).toBe('the schedule went off plan');
+    expect(changeText(state('on'))).toBe('the schedule came back on plan');
+    expect(isSystemGroup({ entries: [state('off')] })).toBe(true);
+    expect(isSystemGroup({ entries: [] })).toBe(false);
+    expect(canEverUndo({ entries: [state('off')] })).toBe(false);
   });
 
   it('says what a fair-share opt-out did', () => {

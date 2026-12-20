@@ -75,6 +75,31 @@ describe('the history panel and drawer', () => {
   });
 
   describe('the panel', () => {
+    it("names no one for the system's plan state, and offers no Undo", async () => {
+      await mount({
+        groups: [
+          group('9', {
+            by: null,
+            byUserId: null,
+            scope: 'plan',
+            entries: [
+              {
+                scope: 'plan',
+                kind: 'plan_state',
+                target: 'plan_state',
+                before: 'on',
+                after: 'off',
+              },
+            ],
+            undo: { ok: false, reason: 'It cannot be undone' },
+          }),
+        ],
+        next: null,
+      });
+      expect(lines('History')[0]).toMatch(/^The schedule went off plan ·/);
+      expect(button('Undo')).toBe(undefined);
+    });
+
     it('shows the newest 3 groups, with Undo but no Restore to here', async () => {
       await mount({ groups: groups(5, 1), next: null });
       expect(host.querySelectorAll('ul[aria-label="History"] > li')).toHaveLength(3);

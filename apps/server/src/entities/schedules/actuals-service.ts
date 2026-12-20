@@ -15,7 +15,10 @@ import { ScheduleError, toScheduleError } from '../../errors/schedule-error.js';
 import { drivingTimeByDriver } from '../car-queries.js';
 import type { SessionContext } from '../session-context.js';
 import {
+  incidentCountsOf,
+  lapsOf,
   occupancyOf,
+  troublesOf,
   openPitEntryOf,
   raceSessionOf,
   sampleTimesOf,
@@ -88,17 +91,31 @@ export class ScheduleActualsService {
       const { row, key, carIdx } = race;
       const until = row.raceEndedAt ?? OPEN_END;
       const memberIds = detail.members.map((m) => m.userId);
-      const [stints, occupancy, stops, tows, samples, laps, accounts, corrections] =
-        await Promise.all([
-          stintsOf(this.pool, key, carIdx, until),
-          occupancyOf(this.pool, key, carIdx, until),
-          stopsOf(this.pool, key, carIdx, until),
-          towsOf(this.pool, key, carIdx, until),
-          sampleTimesOf(this.pool, key, carIdx, until),
-          drivingTimeByDriver(this.pool, key, carIdx, row.raceEndedAt ?? new Date(this.#now())),
-          this.deps.dao.iracingIdsOf(memberIds),
-          this.deps.dao.correctionsOf(id, key),
-        ]);
+      const [
+        stints,
+        occupancy,
+        stops,
+        tows,
+        samples,
+        laps,
+        accounts,
+        corrections,
+        incidentCounts,
+        troubles,
+        completions,
+      ] = await Promise.all([
+        stintsOf(this.pool, key, carIdx, until),
+        occupancyOf(this.pool, key, carIdx, until),
+        stopsOf(this.pool, key, carIdx, until),
+        towsOf(this.pool, key, carIdx, until),
+        sampleTimesOf(this.pool, key, carIdx, until),
+        drivingTimeByDriver(this.pool, key, carIdx, row.raceEndedAt ?? new Date(this.#now())),
+        this.deps.dao.iracingIdsOf(memberIds),
+        this.deps.dao.correctionsOf(id, key),
+        incidentCountsOf(this.pool, key, carIdx, until),
+        troublesOf(this.pool, key, carIdx, until),
+        lapsOf(this.pool, key, carIdx, until),
+      ]);
       const names = new Map(detail.members.map((m) => [m.userId, m.name]));
       const members: ActualsInput['members'] = Object.fromEntries(
         [...accounts].map(([iracingId, memberId]) => [
@@ -124,6 +141,10 @@ export class ScheduleActualsService {
             )
           : stops,
         tows: ended ? closedAt(tows, ended) : tows,
+        // Incidents (Docs/Specs/schedule-off-plan.md §1).
+        incidentCounts,
+        troubles: ended ? closedAt(troubles, ended) : troubles,
+        lapCompletions: completions.map((l) => l.completedAt),
         samples,
         lapsByDriver: laps.map((l) => ({
           driverId: l.driverId,

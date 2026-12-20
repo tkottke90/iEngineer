@@ -18,7 +18,9 @@ export function setupSchedules(app: Application) {
       details: { id, lastGroupId },
     });
     // The binder follows links and rosters (Docs/Specs/schedule-session-link.md §2); it is set up after the schedules.
-    void app.scheduleLinks?.onScheduleChanged(id);
+    // A plan change moves the forecast's drift, so the plan state is re-evaluated once the binder has the change
+    // (Docs/Specs/schedule-off-plan.md §3).
+    void app.scheduleLinks?.onScheduleChanged(id).then(() => app.scheduleOffPlan?.evaluate(id));
   });
   app.schedules = new ScheduleService(app.dao.schedules, undefined, publisher.notify, (userId) =>
     linkChoicesOf(app, userId),

@@ -3,8 +3,11 @@ import type {
   ActualsStintInput,
   ActualsStopInput,
   ActualsTowInput,
+  ActualsTroubleInput,
   ForecastLap,
+  TroubleStatus,
 } from '@iracing-engineer/types';
+import { TROUBLE_STATUSES } from '@iracing-engineer/types';
 import type { Pool } from 'pg';
 
 // The reads behind a schedule's actuals (Docs/Specs/schedule-actuals.md §2): one per table, for the Race session and
@@ -223,4 +226,56 @@ export async function raceTimesOf(
   );
   const row = rows[0];
   return row ? { startedAt: iso(row.started_at)!, plannedEndAt: iso(row.planned_end_at) } : null;
+}
+
+/** When the car's incident count rose (Docs/Specs/schedule-off-plan.md §1): only a member's own car reports it. */
+export async function incidentCountsOf(
+  pool: Pool,
+  key: string,
+  carIdx: number,
+  until: Date,
+): Promise<{ ts: string }[]> {
+  const { rows } = await pool.query<{ ts: Date }>(
+    `SELECT ts FROM car_incidents
+      WHERE session_key = $1 AND car_idx = $2 AND ts < $3 AND delta > 0
+      ORDER BY ts`,
+    [key, carIdx, until],
+  );
+  return rows.map((r) => ({ ts: iso(r.ts)! }));
+}
+
+const isTrouble = (status: unknown): status is TroubleStatus =>
+  TROUBLE_STATUSES.includes(status as TroubleStatus);
+
+/**
+ * The car's trouble running, from its status changes, as intervals: entering a trouble status closes any open one and
+ * opens its own; leaving them closes it.
+ */
+export async function troublesOf(
+  pool: Pool,
+  key: string,
+  carIdx: number,
+  until: Date,
+): Promise<ActualsTroubleInput[]> {
+  const { rows } = await pool.query<{ ts: Date; payload: { to?: unknown } | null }>(
+    `SELECT ts, payload FROM race_events
+      WHERE session_key = $1 AND car_idx = $2 AND ts < $3 AND type LIKE '%:status_change'
+      ORDER BY ts`,
+    [key, carIdx, until],
+  );
+  const troubles: ActualsTroubleInput[] = [];
+  let open: ActualsTroubleInput | null = null;
+  for (const r of rows) {
+    const at = iso(r.ts)!;
+    if (open) {
+      open.endedAt = at;
+      open = null;
+    }
+    const to = r.payload?.to;
+    if (isTrouble(to)) {
+      open = { status: to, startedAt: at, endedAt: null };
+      troubles.push(open);
+    }
+  }
+  return troubles;
 }

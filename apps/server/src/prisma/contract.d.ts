@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'57285703f8b809c0326ebe8b3f9a842c455bfe6740250d19d8a170e3609bf4f1'>;
+  StorageHashBase<'a96e233b9a6e8d6f6d63bbfcb63ab56ee2f1f692f27cdd8d0700008f046fb038'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -644,7 +644,9 @@ export namespace Models {
     minStints: FieldOutputTypes['public']['Schedules']['minStints'];
     name: FieldOutputTypes['public']['Schedules']['name'];
     offPlanMin: FieldOutputTypes['public']['Schedules']['offPlanMin'];
+    offPlanSince: FieldOutputTypes['public']['Schedules']['offPlanSince'];
     ownerId: FieldOutputTypes['public']['Schedules']['ownerId'];
+    planState: FieldOutputTypes['public']['Schedules']['planState'];
     raceEndedAt: FieldOutputTypes['public']['Schedules']['raceEndedAt'];
     repairAlerts: FieldOutputTypes['public']['Schedules']['repairAlerts'];
     repairThresholdS: FieldOutputTypes['public']['Schedules']['repairThresholdS'];
@@ -3186,10 +3188,27 @@ type ContractBase = Omit<
                   };
                   readonly many: false;
                 };
+                readonly off_plan_since: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
                 readonly owner_id: {
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly plan_state: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'on'>;
+                  };
                   readonly many: false;
                 };
                 readonly race_ended_at: {
@@ -5999,9 +6018,21 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
+              readonly offPlanSince: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
               readonly ownerId: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly planState: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly raceEndedAt: {
                 readonly nullable: true;
@@ -6135,7 +6166,9 @@ type ContractBase = Omit<
                 readonly minStints: { readonly column: 'min_stints' };
                 readonly name: { readonly column: 'name' };
                 readonly offPlanMin: { readonly column: 'off_plan_min' };
+                readonly offPlanSince: { readonly column: 'off_plan_since' };
                 readonly ownerId: { readonly column: 'owner_id' };
+                readonly planState: { readonly column: 'plan_state' };
                 readonly raceEndedAt: { readonly column: 'race_ended_at' };
                 readonly repairAlerts: { readonly column: 'repair_alerts' };
                 readonly repairThresholdS: { readonly column: 'repair_threshold_s' };

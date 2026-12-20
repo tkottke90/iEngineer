@@ -23,6 +23,7 @@ import { SchedulesDao } from '../../src/dao/schedules.dao.js';
 import { UserSessionsDao } from '../../src/dao/user-sessions.dao.js';
 import { ScheduleActualsService } from '../../src/entities/schedules/actuals-service.js';
 import { ScheduleForecastService } from '../../src/entities/schedules/forecast-service.js';
+import { ScheduleOffPlan } from '../../src/entities/schedules/off-plan-watcher.js';
 import { ScheduleService } from '../../src/entities/schedules/schedule-service.js';
 import { isScheduleError } from '../../src/errors/schedule-error.js';
 import { TestTypes } from '../helpers/test-types.js';
@@ -97,6 +98,8 @@ describe('Schedules (PostgreSQL)', function () {
     await pool.query('DELETE FROM schedules');
     await pool.query("DELETE FROM stints WHERE session_key LIKE '9001:%'");
     await pool.query("DELETE FROM laps WHERE session_key LIKE '9001:%'");
+    await pool.query("DELETE FROM car_incidents WHERE session_key LIKE '9001:%'");
+    await pool.query("DELETE FROM race_events WHERE session_key LIKE '9001:%'");
     await pool.query("DELETE FROM sessions WHERE session_key LIKE '9001:%'");
     await pool.query('DELETE FROM users');
     tom = await addUser('tom', 'Tom');
@@ -436,6 +439,83 @@ describe('Schedules (PostgreSQL)', function () {
       const back = await service.get(id, tom);
       expect(back.members[0]!.fairShareOptOut).to.equal(false);
     } finally {
+      await actuals.stop();
+    }
+  });
+
+  it(`should go off plan when contact costs more than the threshold, logged and never undone ${TestTypes.EXTERNAL}`, async () => {
+    await pool.query(
+      `INSERT INTO sessions (session_key, session_type, started_at, planned_end_at)
+       VALUES ('9001:2', 'Race', now() - interval '1 hour', now() + interval '3 hours')`,
+    );
+    await pool.query(
+      `INSERT INTO stints (session_key, car_idx, stint_no, driver_id, started_at, ended_at, laps)
+       VALUES ('9001:2', 7, 1, '1001', now() - interval '1 hour', NULL, 25)`,
+    );
+    // Contact 15 min ago: the count rose, the car went off track 3 s later and is still slow.
+    await pool.query(
+      `INSERT INTO car_incidents (session_key, car_idx, ts, delta, source)
+       VALUES ('9001:2', 7, now() - interval '15 minutes', 4, 'driver')`,
+    );
+    await pool.query(
+      `INSERT INTO race_events (session_key, ts, type, car_idx, payload) VALUES
+         ('9001:2', now() - interval '15 minutes' + interval '3 seconds', 'hero:status_change', 7,
+          '{"carIdx":7,"from":"racing","to":"off_track"}'),
+         ('9001:2', now() - interval '14 minutes', 'hero:status_change', 7,
+          '{"carIdx":7,"from":"off_track","to":"slow"}')`,
+    );
+    const { id } = await service.create(tom);
+    await service.patch(id, tom, {
+      startsAt: new Date(Date.now() - 3_600_000).toISOString(),
+      durationMin: 240,
+      stintMin: 60,
+      lapTimeMs: 120_000,
+    });
+    await service.link(id, tom, { next: true });
+    await service.bindLink(id, '9001');
+    await service.setLinkCar(id, '9001', 7);
+    await service.goLive(id, tom);
+    const actuals = new ScheduleActualsService(DATABASE_URL!, {
+      schedules: service,
+      dao,
+      session: () => null,
+      logger: { warn: () => {} } as never,
+    });
+    const forecast = new ScheduleForecastService({ schedules: service, actuals });
+    const live = (await dao.linkedSchedule(id))!;
+    const watcher = new ScheduleOffPlan({
+      forecast,
+      schedules: service,
+      links: { get: () => live, live: () => [live] },
+      logger: { warn: () => {} } as never,
+    });
+    const heard: string[] = [];
+    watcher.onTransition((t) => heard.push(`${t.from}>${t.to}`));
+    try {
+      const f = await forecast.forecastFor(id, tom);
+      expect(f.plan.running?.costS).to.be.greaterThan(14 * 60);
+      expect(f.plan.state).to.equal('off');
+
+      await watcher.evaluate(id);
+      await watcher.evaluate(id);
+      expect(heard).to.deep.equal(['on>off']);
+      const { rows } = await pool.query<{ plan_state: string; off_plan_since: Date | null }>(
+        'SELECT plan_state, off_plan_since FROM schedules WHERE id = $1',
+        [id],
+      );
+      expect(rows[0]!.plan_state).to.equal('off');
+      expect(rows[0]!.off_plan_since).to.be.instanceOf(Date);
+      expect((await forecast.forecastFor(id, tom)).plan.since).to.equal(
+        rows[0]!.off_plan_since!.toISOString(),
+      );
+      const { groups } = await service.changes(id, tom, { before: null, after: null }, 1);
+      expect(groups[0]!.entries.map((e) => [e.kind, e.after])).to.deep.equal([
+        ['plan_state', 'off'],
+      ]);
+      const undo = await service.undo(id, tom, BigInt(groups[0]!.id)).catch((e: unknown) => e);
+      expect(isScheduleError(undo)).to.equal(true);
+    } finally {
+      watcher.stop();
       await actuals.stop();
     }
   });
