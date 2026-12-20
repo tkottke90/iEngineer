@@ -18,6 +18,7 @@ export * from './metrics.js';
 export * from './metric-query.js';
 export * from './explore-fields.js';
 export * from './preferences.js';
+export * from './schedule-actuals.js';
 export * from './schedule-check.js';
 export * from './schedule-generate.js';
 export * from './schedules.js';

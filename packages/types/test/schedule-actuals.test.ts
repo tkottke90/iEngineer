@@ -1,0 +1,255 @@
+import { expect } from 'chai';
+import {
+  actualsOf,
+  NO_ACTUALS,
+  type ActualsInput,
+  type ActualsStintInput,
+  type ActualsStopInput,
+} from '../src/schedule-actuals.js';
+
+const TOM = '1001';
+const BEN = '1002';
+
+/** Minutes after 12:00 UTC on race day. */
+const at = (min: number) => new Date(Date.UTC(2027, 0, 23, 12, 0, min * 60)).toISOString();
+
+const stint = (
+  no: number,
+  driverId: string | null,
+  from: number,
+  to: number | null,
+  laps = 30,
+): ActualsStintInput => ({
+  no,
+  driverId,
+  startedAt: at(from),
+  endedAt: to === null ? null : at(to),
+  laps,
+});
+
+const stop = (
+  from: number,
+  to: number | null,
+  over: Partial<ActualsStopInput> = {},
+): ActualsStopInput => ({
+  lap: null,
+  enteredAt: at(from),
+  exitedAt: to === null ? null : at(to),
+  durationS: to === null ? null : (to - from) * 60,
+  repairLeftS: null,
+  optRepairLeftS: null,
+  ...over,
+});
+
+/** Samples every 5 s from `from` to `to` minutes. */
+const samples = (from: number, to: number) =>
+  Array.from({ length: Math.floor(((to - from) * 60) / 5) + 1 }, (_, i) => at(from + (i * 5) / 60));
+
+function input(over: Partial<ActualsInput> = {}): ActualsInput {
+  return {
+    sessionKey: '9001:2',
+    stints: [],
+    occupancy: [],
+    stops: [],
+    tows: [],
+    samples: [],
+    lapsByDriver: [],
+    repairThresholdS: 180,
+    members: { [TOM]: { userId: 1, name: 'Tom' }, [BEN]: { userId: 2, name: 'Ben' } },
+    live: null,
+    now: at(200),
+    ...over,
+  };
+}
+
+const occ = (driverId: string, from: number, to: number | null, driverName = 'x') => ({
+  driverId,
+  driverName,
+  startedAt: at(from),
+  endedAt: to === null ? null : at(to),
+});
+
+describe('actualsOf', () => {
+  it('has nothing before there is a Race session', () => {
+    expect(actualsOf(input({ sessionKey: null }))).to.deep.equal(NO_ACTUALS);
+  });
+
+  describe('stops (RT1–RT5)', () => {
+    it('classes a short stop as ordinary, a long one as a probable repair', () => {
+      const { stops } = actualsOf(
+        input({ stops: [stop(55, 56), stop(110, 115)], occupancy: [occ(TOM, 0, null)] }),
+      );
+      expect(stops.map((s) => [s.kind, s.repair?.certainty ?? null])).to.deep.equal([
+        ['ordinary', null],
+        ['repair', 'probable'],
+      ]);
+    });
+
+    it('confirms a repair the game reported, even before the threshold passes (RT3, RT4)', () => {
+      const { stops } = actualsOf(
+        input({ stops: [stop(55, 56, { repairLeftS: 240 })], occupancy: [occ(TOM, 0, null)] }),
+      );
+      expect(stops[0]).to.deep.include({ kind: 'repair' });
+      expect(stops[0].repair).to.deep.equal({ certainty: 'confirmed', leftS: 240, optLeftS: null });
+    });
+
+    it('names a driver change from the occupant before the entry and after the exit', () => {
+      const { stops } = actualsOf(
+        input({ stops: [stop(55, 56)], occupancy: [occ(TOM, 0, 56), occ(BEN, 56, null)] }),
+      );
+      expect(stops[0].kind).to.equal('driver_change');
+      expect(stops[0].change).to.deep.equal({
+        from: { userId: 1, name: 'Tom' },
+        to: { userId: 2, name: 'Ben' },
+      });
+    });
+
+    it('counts a stop under way up from its entry, with the live repair time', () => {
+      const { stops } = actualsOf(
+        input({
+          now: at(61),
+          live: { driverId: TOM, inPit: { enteredAt: at(60), repairLeftS: 300 } },
+        }),
+      );
+      expect(stops).to.have.length(1);
+      expect(stops[0]).to.deep.include({ exitedAt: null, durationS: 60, kind: 'repair' });
+      expect(stops[0].repair?.certainty).to.equal('confirmed');
+    });
+  });
+
+  describe('running periods and slots (T12, T13)', () => {
+    it('joins stints across a repair the same driver drives out of', () => {
+      const { periods } = actualsOf(
+        input({
+          stints: [
+            stint(1, TOM, 0, 50, 28),
+            stint(2, TOM, 56, 110, 30),
+            stint(3, BEN, 111, null, 4),
+          ],
+          stops: [stop(50, 56), stop(110, 111)],
+          occupancy: [occ(TOM, 0, 111), occ(BEN, 111, null)],
+        }),
+      );
+      expect(
+        periods.map((p) => [p.slotNo, p.driver?.name, p.stintNos, p.laps, p.running]),
+      ).to.deep.equal([
+        [1, 'Tom', [1, 2], 58, false],
+        [2, 'Ben', [3], 4, true],
+      ]);
+    });
+
+    it('ends a period at a repair that ends in a driver change', () => {
+      const { periods } = actualsOf(
+        input({
+          stints: [stint(1, TOM, 0, 50), stint(2, BEN, 56, null)],
+          stops: [stop(50, 56)],
+          occupancy: [occ(TOM, 0, 56), occ(BEN, 56, null)],
+        }),
+      );
+      expect(periods.map((p) => p.slotNo)).to.deep.equal([1, 2]);
+    });
+
+    it('matches by order, whoever drove: the nth period is slot n', () => {
+      const { periods } = actualsOf(
+        input({
+          stints: [stint(1, BEN, 0, 55), stint(2, BEN, 56, 110), stint(3, TOM, 111, 165)],
+          stops: [stop(55, 56), stop(110, 111)],
+          occupancy: [occ(BEN, 0, 111), occ(TOM, 111, null)],
+        }),
+      );
+      expect(periods.map((p) => [p.slotNo, p.driver?.name])).to.deep.equal([
+        [1, 'Ben'],
+        [2, 'Ben'],
+        [3, 'Tom'],
+      ]);
+    });
+
+    it('names a driver who is not a member by their iRacing name', () => {
+      const { periods } = actualsOf(
+        input({
+          stints: [stint(1, '4004', 0, null)],
+          occupancy: [occ('4004', 0, null, 'Ann Other')],
+        }),
+      );
+      expect(periods[0].driver).to.deep.equal({ userId: null, name: 'Ann Other' });
+    });
+  });
+
+  describe('gaps (T9)', () => {
+    it('finds a hole in the samples and marks the period it touched', () => {
+      const { gaps, periods } = actualsOf(
+        input({
+          stints: [stint(1, TOM, 0, 55), stint(2, BEN, 56, 110)],
+          stops: [stop(55, 56)],
+          samples: [...samples(0, 70), ...samples(75, 110)],
+        }),
+      );
+      expect(gaps).to.have.length(1);
+      expect(gaps[0]).to.include({ from: at(70), to: at(75), durationS: 300 });
+      expect(periods.map((p) => p.affectedByGap)).to.deep.equal([false, true]);
+    });
+  });
+
+  describe('tows and incidents (RT10)', () => {
+    it('joins a tow and the repair stop after it into one incident', () => {
+      const { incidents } = actualsOf(
+        input({
+          tows: [{ startedAt: at(80), endedAt: at(82), confirmed: true }],
+          stops: [stop(82, 90, { repairLeftS: 400 })],
+          occupancy: [occ(TOM, 0, null)],
+        }),
+      );
+      expect(incidents).to.deep.equal([
+        {
+          startedAt: at(80),
+          endedAt: at(90),
+          durationS: 600,
+          tow: { confirmed: true },
+          stopEnteredAt: at(82),
+        },
+      ]);
+    });
+
+    it('keeps the confirmed tow when an inferred one covers the same time', () => {
+      const { incidents } = actualsOf(
+        input({
+          tows: [
+            { startedAt: at(80), endedAt: at(82), confirmed: false },
+            { startedAt: at(80), endedAt: at(81), confirmed: true },
+          ],
+        }),
+      );
+      expect(incidents.map((i) => i.tow)).to.deep.equal([{ confirmed: true }]);
+    });
+  });
+
+  describe('the current driver (T2)', () => {
+    it('is the occupant while live, unconfirmed with none, and nothing once the session ends', () => {
+      expect(
+        actualsOf(input({ live: { driverId: BEN, inPit: null } })).currentDriver,
+      ).to.deep.equal({
+        userId: 2,
+        name: 'Ben',
+      });
+      expect(actualsOf(input({ live: { driverId: null, inPit: null } })).currentDriver).to.equal(
+        'unconfirmed',
+      );
+      expect(actualsOf(input()).currentDriver).to.equal(null);
+    });
+  });
+
+  it('gives laps per driver (T3)', () => {
+    const { lapsByDriver } = actualsOf(
+      input({
+        lapsByDriver: [
+          { driverId: TOM, driverName: 'Tom K', laps: 58 },
+          { driverId: '4004', driverName: 'Ann Other', laps: 12 },
+        ],
+      }),
+    );
+    expect(lapsByDriver).to.deep.equal([
+      { driver: { userId: 1, name: 'Tom' }, laps: 58 },
+      { driver: { userId: null, name: 'Ann Other' }, laps: 12 },
+    ]);
+  });
+});

@@ -24,7 +24,7 @@ The requirements cover seven subsystems. Each is designed on its own: spec, impl
 | [x]  | 2b  | Undo, restore and live updates      | S3–S5, M2                                            | 2a                            | `schedule-setup.html` (history)                                 | `Docs/Specs/schedule-undo-live.md`    |
 | [x]  | 3   | Plan generation                     | G1–G4, G6–G13                                        | 2a                            | `schedule-generate.html`                                        | `Docs/Specs/schedule-generate.md`     |
 | [x]  | 4a  | Session link and lifecycle          | L1–L7, AS3–AS5, T11                                  | 1; the session pipeline       | `schedule-setup.html` (race day panel)                          | `Docs/Specs/schedule-session-link.md` |
-| [ ]  | 4b  | Actuals                             | T1–T3, T9, T10, T12–T13, RT1–RT7, RT9–RT10           | 4a; the `CarTracker` pipeline | `schedule-setup.html` (race day panel)                          | none                                  |
+| [ ]  | 4b  | Actuals                             | T1–T3, T9, T10, T12–T13, RT1–RT7, RT9–RT10           | 4a; the `CarTracker` pipeline | `schedule-setup.html` (race day panel)                          | `Docs/Specs/schedule-actuals.md`      |
 | [ ]  | 4c  | Corrections                         | T5–T7, T14, RT8                                      | 4b                            | `schedule-setup.html` (race day panel)                          | none                                  |
 | [ ]  | 5   | Forecast, incidents and re-planning | F1–F6, A1–A16, T4, T8                                | 4; 3's engine for suggestions | `schedule-off-plan.html`, `schedule-incident-growth.html`       | none                                  |
 | [ ]  | 6   | Live Schedule view                  | M1, M3–M7, L7                                        | 4; 5 for the forecast         | `schedule-view.html`                                            | none                                  |
@@ -87,7 +87,7 @@ What actually happened in the race, matched to the plan.
 - **The spec must settle:**
   - What "link before the session exists" stores: the owner's next session, an iRacing subsession ID, or a team and event. Whatever it is, the link must resolve once a session key appears.
   - How membership of a linked schedule becomes access to the session (AS4). This is likely a new `user_sessions` source, `schedule`, that `session-bindings.md` must then describe.
-  - Tows. `PitRepairLeft` and `PitOptRepairLeft` are on the wire. `PlayerCarTowTime` is not (`Docs/Specs/contracts/redis-streams.md`). A confirmed tow needs a Rust struct change and `npm run types:generate`, or the spec accepts `CarStatusTracker`'s inferred towing as probable.
+  - Tows. `PitRepairLeft`, `PitOptRepairLeft` and `PlayerCarTowTime` are all on the wire (the client sends every SDK variable); `PlayerCarTowTime` is not yet decoded. Settled in `Docs/Specs/schedule-actuals.md`.
   - Where schedule actuals live: views over `stints` and `pit_stops`, or schedule tables that copy them and hold manual corrections beside them (T6, T7).
 
 ### 5. Forecast, incidents and re-planning
