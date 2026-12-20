@@ -274,7 +274,10 @@ export function fairShareOf(
 }
 
 /** Runs of consecutive slots with one driver. An empty driver position ends a run. */
-function turnsOf(slots: readonly Slot[], driverOf: (n: number) => number | undefined): Turn[] {
+export function turnsOf(
+  slots: readonly Pick<Slot, 'n'>[],
+  driverOf: (n: number) => number | undefined,
+): Turn[] {
   const turns: Turn[] = [];
   let current: Turn | null = null;
   for (const s of slots) {
