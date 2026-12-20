@@ -201,3 +201,13 @@ export function removeScheduleCorrection(
 ): Promise<ScheduleActuals> {
   return send('DELETE', `${schedulePath(id)}/corrections`, key);
 }
+
+/** Pins or unpins a slot (Docs/Specs/schedule-locks-pins.md §2); answers the schedule. */
+export function setSchedulePin(
+  id: number,
+  slotNo: number,
+  pinned: boolean,
+  send: Requester = request,
+): Promise<ScheduleDetail> {
+  return send('PUT', `${schedulePath(id)}/pins/${slotNo}`, { pinned });
+}

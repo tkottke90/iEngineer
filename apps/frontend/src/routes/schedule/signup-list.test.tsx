@@ -80,6 +80,7 @@ describe('SignupList', () => {
       getScheduleActuals: vi.fn().mockResolvedValue(NO_ACTUALS),
       setScheduleCorrection: vi.fn(),
       removeScheduleCorrection: vi.fn(),
+      setSchedulePin: vi.fn(),
     };
   });
 
@@ -215,6 +216,42 @@ describe('SignupList', () => {
       await mount(detail());
       expect(line(1)).toBe(undefined);
       expect(api.getScheduleActuals).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('pins and locks (Docs/Specs/schedule-locks-pins.md)', () => {
+    const slot = (n: number) => host.querySelector<HTMLLIElement>(`[aria-label="Slot ${n}"]`)!;
+    const pinButton = (n: number) =>
+      slot(n).querySelector<HTMLButtonElement>('button[title$="slot ' + n + '"]');
+
+    it('pins a slot at once and shows it pinned', async () => {
+      api.setSchedulePin = vi.fn().mockReturnValue(new Promise(() => {}));
+      await mount();
+      await act(async () => pinButton(2)!.click());
+      expect(api.setSchedulePin).toHaveBeenCalledWith(4, 2, true);
+      expect(pinButton(2)!.getAttribute('aria-pressed')).toBe('true');
+      expect(slot(2).textContent).toContain('Pinned');
+      expect(slot(2).hasAttribute('data-pinned')).toBe(true);
+    });
+
+    it('puts a refused pin back and says why', async () => {
+      api.setSchedulePin = vi.fn().mockRejectedValue(new Error('Slot 2 has already been driven'));
+      await mount(detail({ pins: [2] }));
+      await act(async () => pinButton(2)!.click());
+      await settle();
+      expect(pinButton(2)!.getAttribute('aria-pressed')).toBe('true');
+      expect(host.querySelector('[role="alert"]')).not.toBe(null);
+    });
+
+    it('shows a driven slot read-only, with no chips and no pin', async () => {
+      await mount(
+        detail({ lockedThrough: 1, positions: [{ slotNo: 1, role: 'driver', userId: 1 }] }),
+      );
+      expect(slot(1).textContent).toContain('Driven');
+      expect(slot(1).querySelector('[role="group"][aria-label^="Driver"]')).toBe(null);
+      expect(slot(1).textContent).toContain('Tom');
+      expect(pinButton(1)).toBe(null);
+      expect(pinButton(2)).not.toBe(null);
     });
   });
 

@@ -81,9 +81,12 @@ function Generate({ setup, d }: { setup: ScheduleSetup; d: ScheduleDetail }) {
     return generatePlans(
       { settings: detail, members: detail.members, positions: setup.positions.value },
       mode.value,
+      // Pinned slots are kept as they are (Docs/Specs/schedule-locks-pins.md §2).
+      { pinned: setup.pins.value },
     );
   });
   const check = setup.check.value;
+  const pins = setup.pins.value;
 
   if (!d.can.generate) {
     return (
@@ -100,6 +103,12 @@ function Generate({ setup, d }: { setup: ScheduleSetup; d: ScheduleDetail }) {
   }
 
   const named = setup.positions.value.length;
+  // A pinned slot's empty positions are not filled, nor its names replaced (Docs/Specs/schedule-locks-pins.md §2).
+  const pinnedPositions = setup.positions.value.filter((p) => pins.includes(p.slotNo));
+  const fillable =
+    check.openPositions -
+    pins.filter((n) => n <= check.slots.length).length * 2 +
+    pinnedPositions.length;
   const outcome = result.value;
   const apply = async (candidate: Candidate) => {
     pending.value = true;
@@ -165,11 +174,15 @@ function Generate({ setup, d }: { setup: ScheduleSetup; d: ScheduleDetail }) {
         )}
         <p class="m-0 text-sm text-text-muted">
           {mode.value === 'fill'
-            ? `Fills only the ${check.openPositions} open ${check.openPositions === 1 ? 'position' : 'positions'}. The ${named} named ${named === 1 ? 'position is' : 'positions are'} kept as they are. Nothing changes until you apply one.`
+            ? `Fills only the ${fillable} open ${fillable === 1 ? 'position' : 'positions'}. The ${named} named ${named === 1 ? 'position is' : 'positions are'} kept as they are. Nothing changes until you apply one.`
             : 'Owner only. This replaces named positions too, so it asks first and shows what it would replace.'}
+          {pins.length > 0 &&
+            (pins.length === 1
+              ? ' 1 pinned slot is kept as it is.'
+              : ` ${pins.length} pinned slots are kept as they are.`)}
         </p>
       </Panel>
-      {mode.value === 'fill' && check.openPositions === 0 ? (
+      {mode.value === 'fill' && fillable === 0 ? (
         <Note>Every position is named. Nothing to fill.</Note>
       ) : !outcome.ok ? (
         <Impossible d={d} slots={check.slots} positions={outcome.impossible} />
@@ -193,7 +206,7 @@ function Generate({ setup, d }: { setup: ScheduleSetup; d: ScheduleDetail }) {
           <Preview
             c={outcome.candidates.find((c) => c.kind === selected.value)!}
             d={d}
-            kept={mode.value === 'fill' ? setup.positions.value : []}
+            kept={mode.value === 'fill' ? setup.positions.value : pinnedPositions}
           />
         </>
       )}
@@ -210,6 +223,9 @@ function Generate({ setup, d }: { setup: ScheduleSetup; d: ScheduleDetail }) {
           }}
         >
           <ReplacedList d={d} replaced={confirming.value.replaced} />
+          {pins.length > 0 && (
+            <p class="m-0 mt-2 text-sm text-text-muted">Pinned slots keep their names.</p>
+          )}
         </ConfirmDialog>
       )}
     </>
