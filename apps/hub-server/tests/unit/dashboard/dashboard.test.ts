@@ -78,6 +78,7 @@ function inputs(o: Partial<DashboardInputs> = {}): DashboardInputs {
         camCarIdx: 2,
         camGroupNumber: 9,
         camCameraNumber: 1,
+        playerCarTowTime: null,
         lap: 4,
       }),
       liveReceivedAt: 9_900,

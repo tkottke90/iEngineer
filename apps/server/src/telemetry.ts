@@ -1,5 +1,5 @@
 import type { Application } from 'express';
-import { CheckpointStore } from './entities/checkpoint-store.js';
+import { CheckpointStore, type CarCheckpointEntry } from './entities/checkpoint-store.js';
 import { RaceEventPublisher } from './entities/race-event-publisher.js';
 import { SessionContext } from './entities/session-context.js';
 import { SessionRegistry } from './entities/session-registry.js';
@@ -51,6 +51,7 @@ export function setupTelemetry(app: Application) {
         carSampleIntervalS,
         fuelSettings: app.fuelSettings,
         membership: app.sessionMembership,
+        stintSeed: (sessionKey) => recordedStints(app, checkpoints, sessionKey),
       }),
     logger: logger.createChildLogger('sessions'),
     checkpoints,
@@ -72,4 +73,25 @@ export function setupTelemetry(app: Application) {
     { consumerName, keyPrefix, maxAttempts: 1 },
     logger.createChildLogger('race-streams'),
   );
+}
+
+/**
+ * The largest stint number recorded per car for a session key (Docs/Specs/schedule-actuals.md §2): the stints table,
+ * or the car checkpoint when it is ahead (stints still in the persistence queue).
+ */
+async function recordedStints(
+  app: Application,
+  checkpoints: CheckpointStore,
+  sessionKey: string,
+): Promise<Map<number, number>> {
+  const [rows, cars] = await Promise.all([
+    app.database.orm.public.Stints.where({ sessionKey }).all(),
+    checkpoints.loadCars(sessionKey).catch(() => new Map<number, CarCheckpointEntry>()),
+  ]);
+  const last = new Map<number, number>();
+  const take = (carIdx: number, no: number) =>
+    last.set(carIdx, Math.max(last.get(carIdx) ?? 0, no));
+  for (const r of rows) take(r.carIdx, r.stintNo);
+  for (const [carIdx, e] of cars) take(carIdx, e.lastStintNo);
+  return last;
 }

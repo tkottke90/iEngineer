@@ -20,6 +20,7 @@ export const VALID_EVENT_TYPES: Set<EventType> = new Set([
   'hero:pit_limiter_active',
   'hero:pit_window_open',
   'hero:pace_degradation',
+  'hero:tow',
   'competitor:pit_entry',
   'competitor:pit_exit',
   'competitor:position_change',

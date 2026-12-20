@@ -43,3 +43,31 @@ describe('LiveProcessor (incident detection)', () => {
     expect(incidents).to.deep.equal([]);
   });
 });
+
+describe('LiveProcessor (tows)', () => {
+  it('publishes hero:tow when the tow time rises above 0 and when it returns', () => {
+    const published: { type: string; payload: Record<string, unknown> }[] = [];
+    const redis = {
+      ...mockRedis(),
+      publish: async (_channel: string, message: string) => {
+        published.push(JSON.parse(message));
+        return 0;
+      },
+    };
+    const proc = new LiveProcessor(redis as any);
+    for (const [ts, towS] of [
+      [1, 0],
+      [2, 95],
+      [3, 94],
+      [4, 0],
+    ]) {
+      proc.onFrame(
+        liveFrame({ ts, sessionTime: 200 + ts, playerCarIdx: 0, playerCarTowTime: towS }),
+      );
+    }
+    expect(published.filter((e) => e.type === 'hero:tow').map((e) => e.payload)).to.deep.equal([
+      { carIdx: 0, towS: 95, phase: 'start' },
+      { carIdx: 0, towS: 94, phase: 'end' },
+    ]);
+  });
+});

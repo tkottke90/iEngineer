@@ -38,6 +38,8 @@ export interface LiveFrame {
   camCarIdx: number | null;
   camGroupNumber: number | null;
   camCameraNumber: number | null;
+  /** Seconds of tow left: above 0 while the player's car is towed (`PlayerCarTowTime`, Client scope). */
+  playerCarTowTime: number | null;
   carIdxLapDistPct: number[];
   carIdxTrackSurface: number[];
 }

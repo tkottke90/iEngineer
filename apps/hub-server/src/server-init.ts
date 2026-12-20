@@ -58,6 +58,14 @@ export async function startPipeline(): Promise<void> {
     notify: (reason) => listeners.forEach((l) => l(reason)),
     safetyMarginLaps: envNumber('FUEL_SAFETY_MARGIN_LAPS', 0.5),
     carSampleIntervalS: envNumber('CAR_SAMPLE_INTERVAL_S', 5),
+    // A session key that comes back numbers its stints on from the recorded ones (Docs/Specs/schedule-actuals.md §2).
+    stintSeed: async (sessionKey) => {
+      const { rows } = await getPool().query<{ car_idx: number; last: number }>(
+        'SELECT car_idx, max(stint_no)::int AS last FROM stints WHERE session_key = $1 GROUP BY car_idx',
+        [sessionKey],
+      );
+      return new Map(rows.map((r) => [r.car_idx, r.last]));
+    },
   });
 
   // Realtime: coalesce pipeline changes into dashboard pushes.

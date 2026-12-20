@@ -88,3 +88,8 @@ Stacked PRs on `feat/endurance-schedule`:
 4. `feat/schedule-actuals-4-page`: the signup lines, the banner and the Race panel.
 
 `Docs/plans/endurance-schedule-plan.md` links this spec from row 4b.
+
+## Deviations
+
+- **The tow time is moved to Client scope without a recorded tow** (PR 2). Neither `.ibt` recording on hand (Daytona, 2026-01-17) holds a tow: `PlayerCarTowTime` stays 0 throughout, so whether the in-car gate would hide it during a tow is unverified. Since the client's own code names a tow as a reason `IsOnTrack` can go false, `PlayerCarTowTime` moved into `CLIENT_SCOPE` (`publisher_task.rs`) and the scope table in `Docs/Specs/contracts/redis-streams.md`. A client older than this release still sends it in Car scope.
+- **The hub's tow event carries the player car** (PR 2): it has no per-car analysis, so its `hero:tow` payload's `carIdx` is the frame's `playerCarIdx`, and the event goes to Redis only (no `race_events`).

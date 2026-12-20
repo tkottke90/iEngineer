@@ -105,6 +105,7 @@ describe('telemetry decode', () => {
         camCarIdx: 3,
         camGroupNumber: 9,
         camCameraNumber: 1,
+        playerCarTowTime: null,
         carIdxLapDistPct: [0.1, 0.42],
         carIdxTrackSurface: [3, 1],
       });
@@ -140,6 +141,7 @@ describe('telemetry decode', () => {
         camCarIdx: null,
         camGroupNumber: null,
         camCameraNumber: null,
+        playerCarTowTime: null,
         carIdxLapDistPct: [],
         carIdxTrackSurface: [],
       });

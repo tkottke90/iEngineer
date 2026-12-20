@@ -272,3 +272,35 @@ describe('CarTracker recovery', () => {
     expect(t.takeDirty()).to.equal(false);
   });
 });
+
+describe('CarTracker seeding a session that comes back', () => {
+  let out: PersistRecord[];
+  let t: CarTracker;
+  const stints = () =>
+    out.filter((r) => r.kind === 'stint').map((r: any) => [r.carIdx, r.stintNo]) as number[][];
+
+  beforeEach(() => {
+    raceState.resetRaceState();
+    out = [];
+    t = new CarTracker({ persist: (r) => out.push(r), sampleIntervalS: 0 });
+    t.onSessionEvent(event([driver(0, 100, 'Player'), driver(1, 200, 'Rival')]));
+  });
+
+  it('waits for the recorded stints, then numbers on from them', () => {
+    t.start('k:0', { seeding: true });
+    t.onSession(frame([5, 5]), live(), 1000, 1000);
+    expect(out.filter((r) => r.kind === 'stint')).to.deep.equal([]);
+    t.seed(
+      'k:0',
+      new Map([
+        [0, 4],
+        [1, 6],
+      ]),
+    );
+    t.onSession(frame([5, 5]), live(), 2000, 2000);
+    expect(stints()).to.deep.equal([
+      [0, 5],
+      [1, 7],
+    ]);
+  });
+});

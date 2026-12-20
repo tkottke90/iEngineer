@@ -45,6 +45,7 @@ function liveFrame(p: Partial<LiveFrame> & { ts: number }): LiveFrame {
     camCarIdx: null,
     camGroupNumber: null,
     camCameraNumber: null,
+    playerCarTowTime: null,
     carIdxLapDistPct: [],
     carIdxTrackSurface: [],
     ...p,
@@ -239,5 +240,36 @@ describe('LiveProcessor (incident detection)', () => {
     proc.onFrame(liveFrame({ ts: 2, sessionTime: 100.2, longAccel: -5, speed: 28 }));
 
     assert.notCalled(events.publish);
+  });
+
+  describe('tows', () => {
+    const tow = (ts: number, towS: number | null) =>
+      liveFrame({ ts, sessionTime: 200 + ts, playerCarTowTime: towS, lapCompleted: 12 });
+
+    it(`should publish a tow's start and end from the game's tow time ${TestTypes.ORCHESTRATION}`, () => {
+      race.setSession({ sessionId: '555:0' } as SessionState);
+      const proc = new LiveProcessor(race, events, 4);
+      proc.onFrame(tow(1, 0));
+      proc.onFrame(tow(2, 95));
+      proc.onFrame(tow(3, 94));
+      proc.onFrame(tow(4, 0));
+      const published = events.publish.args.map(([e]) => [e.type, e.carIdx, e.payload]);
+      expect(published).to.deep.equal([
+        ['hero:tow', 4, { carIdx: 4, towS: 95, phase: 'start' }],
+        ['hero:tow', 4, { carIdx: 4, towS: 94, phase: 'end' }],
+      ]);
+    });
+
+    it(`should not publish without a tow, and start again after a new session ${TestTypes.ORCHESTRATION}`, () => {
+      race.setSession({ sessionId: '555:0' } as SessionState);
+      const proc = new LiveProcessor(race, events, 4);
+      proc.onFrame(tow(1, null));
+      proc.onFrame(tow(2, 0));
+      assert.notCalled(events.publish);
+      proc.onFrame(tow(3, 30));
+      proc.reset();
+      proc.onFrame(tow(4, 29));
+      expect(events.publish.args.map(([e]) => e.payload.phase)).to.deep.equal(['start', 'start']);
+    });
   });
 });
