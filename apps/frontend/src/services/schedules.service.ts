@@ -1,4 +1,5 @@
 import type {
+  ApplyPlanRequest,
   HandSetStatus,
   MySchedulePatch,
   PositionAnswer,
@@ -124,4 +125,13 @@ export function restoreSchedulePositions(
   send: Requester = request,
 ): Promise<ScheduleDetail> {
   return send('POST', `${schedulePath(id)}/restore`, { to });
+}
+
+/** Applies a generated plan (Docs/Specs/schedule-generate.md §2): one change group, refused if the plan moved on. */
+export function applySchedulePlan(
+  id: number,
+  body: ApplyPlanRequest,
+  send: Requester = request,
+): Promise<ScheduleDetail> {
+  return send('POST', `${schedulePath(id)}/plan`, body);
 }

@@ -9,7 +9,7 @@ import { useSignal } from '@preact/signals';
 import { KEY } from '@/components/camera/camera-controls';
 import type { ScheduleSetup } from '@/models/schedule-setup.model';
 import { Panel } from './setup-panels';
-import { RULE_NAMES, slotTimeText } from './schedule.utils';
+import { RULE_NAMES, schedulePath, slotTimeText } from './schedule.utils';
 
 // The signup list (Docs/Specs/schedule-signup.md §4; mockup schedule-setup.html): every slot's driver and spotter
 // positions, one chip per member. Tapping a name sets it; tapping the name already set clears it (SU1–SU3).
@@ -50,7 +50,16 @@ export function SignupList({ setup, d }: { setup: ScheduleSetup; d: ScheduleDeta
   const replaced = setup.replaced.value;
 
   return (
-    <Panel title="Signup">
+    <Panel
+      title="Signup"
+      action={
+        d.can.generate && (
+          <a class={KEY} href={`${schedulePath(d.id)}/generate`}>
+            Generate a plan
+          </a>
+        )
+      }
+    >
       <div role="group" aria-label="Show slots" class="flex flex-wrap gap-2">
         {FILTERS.map((f) => (
           <button

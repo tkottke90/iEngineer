@@ -2,6 +2,7 @@ import type { PlanWarning } from '@iracing-engineer/types';
 import { describe, expect, it } from 'vitest';
 import { detail } from '@/testing/schedules';
 import {
+  candidateSummary,
   canEverUndo,
   changedFields,
   offPlanText,
@@ -265,6 +266,46 @@ describe('change group text', () => {
       'put the signup back to 14:02 (1 position)',
     );
     expect(groupText(restore)).toBe('put the signup back to an earlier point (1 position)');
+  });
+
+  it('describes an applied plan by its candidate', () => {
+    const entries = [position(1, 1), position(2, 2)];
+    expect(groupText({ action: 'generate', restoreTo: null, candidate: 'even', entries })).toBe(
+      'applied a generated plan: Most even laps (2 positions)',
+    );
+  });
+});
+
+describe('candidateSummary', () => {
+  // 55 min stints at 100 s laps: 33 laps a stint.
+  const settings = { stintMin: 55, lapTimeMs: 100_000 };
+  const stats = {
+    lapSpread: 0,
+    warnings: 0,
+    ratherNot: 0,
+    targetsMet: { met: 0, of: 0 },
+    aboveFairShare: true,
+  };
+
+  it('says how even the laps are, then the warnings, then the targets', () => {
+    expect(candidateSummary(stats, settings)).toBe('Everyone drives the same laps. No warnings.');
+    expect(
+      candidateSummary(
+        { ...stats, lapSpread: 33, ratherNot: 2, targetsMet: { met: 4, of: 6 } },
+        settings,
+      ),
+    ).toBe(
+      'Everyone drives within one stint of each other. Uses 2 rather-not hours. Meets 4 of 6 targets.',
+    );
+    expect(candidateSummary({ ...stats, lapSpread: 99, warnings: 1, ratherNot: 1 }, settings)).toBe(
+      'Laps differ by up to 3 stints. 1 warning and uses 1 rather-not hour.',
+    );
+  });
+
+  it('leaves out the laps without a lap time', () => {
+    expect(candidateSummary({ ...stats, lapSpread: null }, { stintMin: 55, lapTimeMs: null })).toBe(
+      'No warnings.',
+    );
   });
 });
 

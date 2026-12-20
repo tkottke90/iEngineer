@@ -4,6 +4,8 @@ import {
   slotsOf,
   type HandSetStatus,
   type Availability,
+  type CandidateKind,
+  type CandidateStats,
   type PlanRule,
   type PlanWarning,
   type ProgressState,
@@ -317,7 +319,8 @@ const more = (n: number) => (n > 0 ? ` and ${n} more` : '');
  * gives a restore point's time when the history holds that group.
  */
 export function groupText(
-  group: Pick<ScheduleChangeGroup, 'action' | 'entries' | 'restoreTo'>,
+  group: Pick<ScheduleChangeGroup, 'action' | 'entries' | 'restoreTo'> &
+    Partial<Pick<ScheduleChangeGroup, 'candidate'>>,
   timeOf: (groupId: string) => string | undefined = () => undefined,
 ): string {
   const [first, ...rest] = group.entries;
@@ -327,6 +330,11 @@ export function groupText(
     const when = group.restoreTo === null ? undefined : timeOf(group.restoreTo);
     const n = group.entries.length;
     return `put the signup back to ${when ?? 'an earlier point'} (${n} ${n === 1 ? 'position' : 'positions'})`;
+  }
+  if (group.action === 'generate') {
+    const n = group.entries.length;
+    const which = group.candidate ? `: ${CANDIDATE_TITLES[group.candidate]}` : '';
+    return `applied a generated plan${which} (${n} ${n === 1 ? 'position' : 'positions'})`;
   }
   const clears = first.kind === 'setting' ? rest.filter(isClear).length : 0;
   const others = rest.length - clears;
@@ -534,4 +542,49 @@ export function offPlanText(offPlanMin: number, stintMin: number | null): string
 export function repairsText(repairThresholdS: number, alerts: boolean): string {
   const min = Math.round((repairThresholdS / 60) * 100) / 100;
   return `Stops over ${min} min · alerts ${alerts ? 'on' : 'off'}`;
+}
+
+/** What each generated candidate favours (G2), as its card and the history name it. */
+export const CANDIDATE_TITLES: Record<CandidateKind, string> = {
+  even: 'Most even laps',
+  warnings: 'Fewest warnings',
+  preferences: 'Most preferences met',
+};
+
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * A candidate's trade-offs in a line (G2, Docs/Specs/schedule-generate.md §1): how even the laps are, in stints, then
+ * its warnings and rather-not hours, then the targets it meets.
+ */
+export function candidateSummary(
+  stats: CandidateStats,
+  settings: Pick<ScheduleSettings, 'stintMin' | 'lapTimeMs'>,
+): string {
+  const parts: string[] = [];
+  const { stintMin, lapTimeMs } = settings;
+  if (stats.lapSpread !== null && stintMin !== null && lapTimeMs !== null) {
+    const stints = stats.lapSpread / ((stintMin * 60_000) / lapTimeMs);
+    parts.push(
+      stints < 0.05
+        ? 'Everyone drives the same laps.'
+        : stints <= 1.05
+          ? 'Everyone drives within one stint of each other.'
+          : `Laps differ by up to ${Math.round(stints)} stints.`,
+    );
+  }
+  if (stats.warnings === 0 && stats.ratherNot === 0) {
+    parts.push('No warnings.');
+  } else {
+    const bits = [
+      stats.warnings > 0 ? count(stats.warnings, 'warning') : '',
+      stats.ratherNot > 0 ? `uses ${count(stats.ratherNot, 'rather-not hour')}` : '',
+    ].filter(Boolean);
+    const line = bits.join(' and ');
+    parts.push(`${line.charAt(0).toUpperCase()}${line.slice(1)}.`);
+  }
+  if (stats.targetsMet.of > 0) {
+    parts.push(`Meets ${stats.targetsMet.met} of ${count(stats.targetsMet.of, 'target')}.`);
+  }
+  return parts.join(' ');
 }
