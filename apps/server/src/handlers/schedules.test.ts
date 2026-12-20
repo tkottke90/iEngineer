@@ -30,6 +30,7 @@ const METHODS = [
   'endRace',
   'setFairShareOptOut',
   'setPin',
+  'replan',
 ] as const;
 
 describe('schedule routes', () => {
@@ -147,6 +148,28 @@ describe('schedule routes', () => {
     const res = await callRouter(router(), app, 'GET', '/4/actuals');
     expect(actualsFor.firstCall.args).to.deep.equal([4, JANE.id]);
     expect(res.body).to.deep.equal({ session: '9001:2' });
+  });
+
+  it(`should apply a way to adjust, and refuse a body that is not one ${TestTypes.ORCHESTRATION}`, async () => {
+    const good = {
+      suggestion: 'change_now',
+      basedOn: '12',
+      slots: [{ n: 1, startMin: 0, endMin: 60 }],
+      positions: [{ slotNo: 1, role: 'driver', userId: null }],
+    };
+    const res = await callRouter(router(), app, 'POST', '/4/replan', { body: good });
+    expect(res.status).to.equal(200);
+    expect(schedules.replan.firstCall.args).to.deep.equal([4, JANE.id, good]);
+    for (const body of [
+      { ...good, suggestion: 'wait' },
+      { ...good, basedOn: 'x' },
+      { ...good, slots: [] },
+      { ...good, slots: [{ n: 0, startMin: 0, endMin: 60 }] },
+      { ...good, extra: 1 },
+    ]) {
+      const bad = await callRouter(router(), app, 'POST', '/4/replan', { body });
+      expect(bad.status, JSON.stringify(body)).to.equal(400);
+    }
   });
 
   it(`should pin a slot, and refuse a body or slot that is not one ${TestTypes.ORCHESTRATION}`, async () => {

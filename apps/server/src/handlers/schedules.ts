@@ -6,11 +6,13 @@ import {
   CORRECTION_TARGET_OF,
   CORRECTION_TARGETS,
   HAND_SET_STATUSES,
+  SUGGESTION_KINDS,
   POSITION_ROLES,
   type ApplyPlanRequest,
   type CorrectionField,
   type FairShareOptOutRequest,
   type PinWrite,
+  type ReplanRequest,
   type MySchedulePatch,
   type ScheduleCorrectionKey,
   type ScheduleCorrectionRequest,
@@ -129,6 +131,33 @@ export const ApplyPlanBodySchema = z.strictObject({
     )
     .max(MAX_PLAN_POSITIONS),
 }) satisfies z.ZodType<ApplyPlanRequest>;
+
+/** The most slots a re-timed plan may hold: far more than any race the limits allow. */
+const MAX_REPLAN_SLOTS = 1_000;
+
+export const ReplanBodySchema = z.strictObject({
+  suggestion: z.enum(SUGGESTION_KINDS),
+  basedOn: z.string().regex(/^\d{1,19}$/),
+  slots: z
+    .array(
+      z.strictObject({
+        n: z.number().int().min(1),
+        startMin: z.number().finite(),
+        endMin: z.number().finite(),
+      }),
+    )
+    .min(1)
+    .max(MAX_REPLAN_SLOTS),
+  positions: z
+    .array(
+      z.strictObject({
+        slotNo: z.number().int().min(1),
+        role: z.enum(POSITION_ROLES),
+        userId: z.number().int().min(1).nullable(),
+      }),
+    )
+    .max(MAX_PLAN_POSITIONS),
+}) satisfies z.ZodType<ReplanRequest>;
 
 export const ScheduleChangesQuerySchema = z
   .object({
@@ -253,6 +282,17 @@ export function createSchedulesRouter({ requireUser }: SchedulesRouterDeps): Rou
   router.get('/:id/forecast', ZodIdValidator(), async (req, res) => {
     res.json(await req.app.scheduleForecast.forecastFor(Number(req.params.id), req.user!.id));
   });
+
+  // Apply a way to adjust (A14, Docs/Specs/schedule-replan.md §3): any member, while Live.
+  router.post(
+    '/:id/replan',
+    ZodIdValidator(),
+    ZodBodyValidator(ReplanBodySchema),
+    async (req, res) => {
+      const body = req.body as ReplanRequest;
+      res.json(await req.app.schedules.replan(Number(req.params.id), req.user!.id, body));
+    },
+  );
 
   // Pin or unpin a slot (A2, Docs/Specs/schedule-locks-pins.md §2): any member, until Completed.
   router.put(

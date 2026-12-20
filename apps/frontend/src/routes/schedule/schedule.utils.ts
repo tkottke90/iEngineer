@@ -1,11 +1,13 @@
 import {
   parseCorrectionTarget,
   SCHEDULE_SETTING_KEYS,
+  SUGGESTION_TITLES,
   SCHEDULE_STATUSES,
   slotsOf,
   type HandSetStatus,
   type Availability,
   type CandidateKind,
+  type SuggestionKind,
   type CandidateStats,
   type PlanRule,
   type PlanWarning,
@@ -339,6 +341,8 @@ export function changeText(change: Pick<ScheduleChange, 'kind' | 'target' | 'aft
       const slot = (change.target ?? '').split(':')[1];
       return change.after === true ? `pinned slot ${slot}` : `unpinned slot ${slot}`;
     }
+    case 'slot_plan':
+      return change.after === null ? 'put the slot times back' : 're-timed the plan';
   }
 }
 
@@ -371,6 +375,8 @@ export function targetText(change: Pick<ScheduleChange, 'kind' | 'target'>): str
       return 'the plan state';
     case 'pin':
       return `slot ${(change.target ?? '').split(':')[1]}'s pin`;
+    case 'slot_plan':
+      return 'the slot times';
     default:
       return 'the schedule';
   }
@@ -399,8 +405,17 @@ export function groupText(
   }
   if (group.action === 'generate') {
     const n = group.entries.length;
-    const which = group.candidate ? `: ${CANDIDATE_TITLES[group.candidate]}` : '';
+    const kind = group.candidate as CandidateKind | null;
+    const which = kind && kind in CANDIDATE_TITLES ? `: ${CANDIDATE_TITLES[kind]}` : '';
     return `applied a generated plan${which} (${n} ${n === 1 ? 'position' : 'positions'})`;
+  }
+  // A way to adjust applied (Docs/Specs/schedule-replan.md §3): its slot times, and the positions it changed.
+  if (group.action === 'replan') {
+    const kind = group.candidate as SuggestionKind | null;
+    const which = kind && kind in SUGGESTION_TITLES ? `: ${SUGGESTION_TITLES[kind]}` : '';
+    const n = group.entries.filter((e) => e.kind === 'position').length;
+    const people = n > 0 ? ` (${n} ${n === 1 ? 'position' : 'positions'})` : '';
+    return `applied a way to adjust${which}${people}`;
   }
   const clears = first.kind === 'setting' ? rest.filter(isClear).length : 0;
   const others = rest.length - clears;

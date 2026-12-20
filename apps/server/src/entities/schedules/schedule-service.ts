@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import {
+  checkSlotPlan,
   CORRECTION_TARGET_OF,
   correctionTarget,
   HAND_SET_STATUSES,
@@ -14,6 +15,7 @@ import {
   type PositionRole,
   type ScheduleChangePage,
   type ScheduleCorrectionKey,
+  type ReplanRequest,
   type ScheduleDetail,
   type ScheduleListItem,
   type ScheduleSettingsPatch,
@@ -344,6 +346,80 @@ export class ScheduleService {
         logged.push({ userId, scope: 'plan', kind: 'position', target, before, after: p.userId });
       }
       await w.log(logged, { action: 'generate', candidate: body.candidate });
+    });
+  }
+
+  /**
+   * Applies a way to adjust (A14, Docs/Specs/schedule-replan.md §3): the browser worked it out with `suggestionsOf`;
+   * this checks it fits and writes it as one `replan` group, undone like any plan change. Any member, while Live.
+   */
+  replan(id: number, userId: number, body: ReplanRequest): Promise<ScheduleDetail> {
+    return this.#write(id, userId, 'setPosition', async (w) => {
+      if (w.row.status !== 'live') {
+        throw new ScheduleError('invalid', 'Only a live schedule is re-planned');
+      }
+      if (String(await w.lastGroupId()) !== body.basedOn) {
+        throw new ScheduleError(
+          'conflict',
+          'The plan changed since this was worked out. Look again.',
+        );
+      }
+      const was = planSlotsOf(w.row);
+      const locked = w.row.lockedThrough;
+      const why = checkSlotPlan(body.slots, was, locked);
+      if (why) throw new ScheduleError('invalid', why);
+      const roster = new Set(w.members.map((m) => m.userId));
+      const seen = new Set<string>();
+      for (const p of body.positions) {
+        const target = positionTarget(p.slotNo, p.role);
+        if (
+          p.slotNo > body.slots.length ||
+          p.slotNo <= locked ||
+          w.pins.includes(p.slotNo) ||
+          (p.userId !== null && !roster.has(p.userId)) ||
+          seen.has(target)
+        ) {
+          throw new ScheduleError('invalid', 'That way to adjust does not fit this schedule');
+        }
+        seen.add(target);
+      }
+      const before = slotPlanOf(w.row.slotPlan);
+      await w.update({ slotPlan: body.slots });
+      const logged: NewScheduleChange[] = [
+        {
+          userId,
+          scope: 'plan',
+          kind: 'slot_plan',
+          target: 'slot_plan',
+          before,
+          after: body.slots,
+        },
+      ];
+      // Names on slots the new plan drops are cleared, as a shorter race clears them.
+      const lost = positionsOf(w.positions).filter((p) => p.slotNo > body.slots.length);
+      if (lost.length > 0) await w.clearPositions({ afterSlot: body.slots.length });
+      logged.push(...clearedEntries(lost, userId));
+      const current = new Map(
+        positionsOf(await w.currentPositions()).map((p) => [
+          positionTarget(p.slotNo, p.role),
+          p.userId,
+        ]),
+      );
+      for (const p of body.positions) {
+        const target = positionTarget(p.slotNo, p.role);
+        const prior = current.get(target) ?? null;
+        if (prior === p.userId) continue;
+        await w.setPosition(p.slotNo, p.role, p.userId);
+        logged.push({
+          userId,
+          scope: 'plan',
+          kind: 'position',
+          target,
+          before: prior,
+          after: p.userId,
+        });
+      }
+      await w.log(logged, { action: 'replan', candidate: body.suggestion });
     });
   }
 
@@ -898,11 +974,34 @@ export class ScheduleService {
       }
     }
 
-    const slotCount = slotsOf({
-      ...settingsOf(w.row),
-      ...settings,
-      slotPlan: slotPlanOf(w.row.slotPlan),
-    }).length;
+    // A re-plan undone puts the old slots back first, so the positions it changed fit them
+    // (Docs/Specs/schedule-replan.md §3).
+    let slotPlan = slotPlanOf(w.row.slotPlan);
+    const retimed = reversed.find((e) => e.kind === 'slot_plan');
+    if (retimed) {
+      const back = slotPlanOf(retimed.before);
+      const backSlots = slotsOf({ ...settingsOf(w.row), slotPlan: back });
+      const driven = w.row.lockedThrough;
+      const now = planSlotsOf(w.row);
+      for (let n = 1; n < driven; n++) {
+        const a = backSlots[n - 1];
+        const b = now[n - 1];
+        if (!a || !b || a.startMin !== b.startMin || a.endMin !== b.endMin) {
+          throw new ScheduleError('conflict', 'Slots have been driven since, so their times stay');
+        }
+      }
+      await w.update({ slotPlan: back });
+      logged.push({
+        userId,
+        scope: 'plan',
+        kind: 'slot_plan',
+        target: 'slot_plan',
+        before: slotPlan,
+        after: back,
+      });
+      slotPlan = back;
+    }
+    const slotCount = slotsOf({ ...settingsOf(w.row), ...settings, slotPlan }).length;
     const roster = w.members.map((m) => m.userId);
     const holders = new Map<string, number | null>(
       positionsOf(await w.currentPositions()).map((p) => [

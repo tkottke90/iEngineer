@@ -656,7 +656,8 @@ model ScheduleChangeGroups {
   revertsId  BigInt?                @map("reverts")
   restoreToId BigInt?               @map("restore_to")
   undoneById BigInt?                @map("undone_by")
-  // A generated plan applied: which candidate it was (Docs/Specs/schedule-generate.md §2).
+  // A generated plan applied: which candidate it was (Docs/Specs/schedule-generate.md §2); a re-plan: which suggestion
+  // (Docs/Specs/schedule-replan.md §3).
   candidate  String?
   schedule   Schedules              @relation(fields: [scheduleId], references: [id], onDelete: Cascade, map: "schedule_change_groups_schedule_id_fkey", index: "schedule_change_groups_schedule_id_idx")
   user       Users?                 @relation(fields: [userId], references: [id], onDelete: SetNull, map: "schedule_change_groups_user_id_fkey")
@@ -670,7 +671,7 @@ model ScheduleChangeGroups {
 
   @@index([scheduleId, id], map: "schedule_change_groups_schedule_id_idx")
   @@check(expression: sql`(scope = ANY (ARRAY['setup'::text, 'plan'::text, 'member'::text]))`, map: "schedule_change_groups_scope_check")
-  @@check(expression: sql`(action = ANY (ARRAY['edit'::text, 'undo'::text, 'restore'::text, 'generate'::text]))`, map: "schedule_change_groups_action_check")
-  @@check(expression: sql`((candidate IS NULL) OR (candidate = ANY (ARRAY['even'::text, 'warnings'::text, 'preferences'::text])))`, map: "schedule_change_groups_candidate_check")
+  @@check(expression: sql`(action = ANY (ARRAY['edit'::text, 'undo'::text, 'restore'::text, 'generate'::text, 'replan'::text]))`, map: "schedule_change_groups_action_check")
+  @@check(expression: sql`((candidate IS NULL) OR (candidate = ANY (ARRAY['even'::text, 'warnings'::text, 'preferences'::text, 'keep'::text, 'change_now'::text, 'resolve'::text])))`, map: "schedule_change_groups_candidate_check")
   @@map("schedule_change_groups")
 }

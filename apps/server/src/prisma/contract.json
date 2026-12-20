@@ -6701,11 +6701,11 @@
             "schedule_change_groups": {
               "checks": [
                 {
-                  "expression": "(action = ANY (ARRAY['edit'::text, 'undo'::text, 'restore'::text, 'generate'::text]))",
+                  "expression": "(action = ANY (ARRAY['edit'::text, 'undo'::text, 'restore'::text, 'generate'::text, 'replan'::text]))",
                   "name": "schedule_change_groups_action_check"
                 },
                 {
-                  "expression": "((candidate IS NULL) OR (candidate = ANY (ARRAY['even'::text, 'warnings'::text, 'preferences'::text])))",
+                  "expression": "((candidate IS NULL) OR (candidate = ANY (ARRAY['even'::text, 'warnings'::text, 'preferences'::text, 'keep'::text, 'change_now'::text, 'resolve'::text])))",
                   "name": "schedule_change_groups_candidate_check"
                 },
                 {
@@ -8574,7 +8574,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "8158ddadedbcfd439356f92e798c98fe3b925fd1281589f39e74446ead4f330d"
+    "storageHash": "ee0f57122a7f1766d217152bdcb98bbfe7e57e47fd40f919a3bf76d8485714a3"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

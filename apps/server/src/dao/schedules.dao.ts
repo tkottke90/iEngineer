@@ -4,6 +4,8 @@ import type {
   CorrectionTarget,
   PositionRole,
   CandidateKind,
+  Slot,
+  SuggestionKind,
   ScheduleChangeAction,
   ScheduleChangeKind,
   ScheduleChangeScope,
@@ -47,7 +49,8 @@ export interface GroupMeta {
   action?: ScheduleChangeAction;
   revertsId?: bigint;
   restoreToId?: bigint;
-  candidate?: CandidateKind;
+  /** A generated plan's candidate, or a re-plan's suggestion (Docs/Specs/schedule-replan.md §3). */
+  candidate?: CandidateKind | SuggestionKind;
 }
 
 /** A page of the change log: its groups, newest first, their entries, and the names of the users in them. */
@@ -95,6 +98,7 @@ export type ScheduleFieldsUpdate = Partial<ScheduleSettingsFields> & {
   planState?: 'on' | 'off';
   offPlanSince?: Date | null;
   lockedThrough?: number;
+  slotPlan?: Slot[] | null;
 };
 
 /** One schedule, locked for the length of a write: what it holds, and the changes that can be made to it. */
@@ -321,8 +325,14 @@ export class SchedulesDao {
       members,
       positions,
       pins: pinRows.map((p) => p.slotNo).sort((a, b) => a - b),
-      update: async (fields) => {
-        await tx.orm.public.Schedules.where({ id }).update({ ...fields, updatedAt: new Date() });
+      update: async ({ slotPlan, ...fields }) => {
+        await tx.orm.public.Schedules.where({ id }).update({
+          ...fields,
+          ...(slotPlan === undefined
+            ? {}
+            : { slotPlan: slotPlan as unknown as ScheduleRow['slotPlan'] }),
+          updatedAt: new Date(),
+        });
       },
       addMember: async (userId, colour, fields = {}) => {
         await tx.orm.public.ScheduleMembers.create({ ...fields, scheduleId: id, userId, colour });

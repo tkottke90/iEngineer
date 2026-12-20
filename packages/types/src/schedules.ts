@@ -3,6 +3,7 @@
 
 import type { DrivingPreferences } from './preferences.js';
 import type { CandidateKind, GenerateMode } from './schedule-generate.js';
+import type { SuggestionKind } from './schedule-suggest.js';
 
 export const SCHEDULE_STATUSES = ['draft', 'signup_open', 'final', 'live', 'completed'] as const;
 export type ScheduleStatus = (typeof SCHEDULE_STATUSES)[number];
@@ -243,7 +244,8 @@ export type ScheduleChangeKind =
   | 'correction'
   | 'fair_share'
   | 'plan_state'
-  | 'pin';
+  | 'pin'
+  | 'slot_plan';
 
 /** One changed target within a change group: the value it replaced and the value it set. */
 export interface ScheduleChange {
@@ -255,7 +257,7 @@ export interface ScheduleChange {
 }
 
 /** What a change group did: an ordinary write, an undo of another group, or a restore of the positions. */
-export type ScheduleChangeAction = 'edit' | 'undo' | 'restore' | 'generate';
+export type ScheduleChangeAction = 'edit' | 'undo' | 'restore' | 'generate' | 'replan';
 
 /** Whether the caller may undo a group now, and if not, why (Docs/Specs/schedule-undo-live.md §2). */
 export type ScheduleUndoState = { ok: true } | { ok: false; reason: string };
@@ -277,7 +279,7 @@ export interface ScheduleChangeGroup {
   /** A restore: the group whose moment the positions went back to. */
   restoreTo: string | null;
   /** A generated plan applied (Docs/Specs/schedule-generate.md §2): the candidate it was. */
-  candidate: CandidateKind | null;
+  candidate: CandidateKind | SuggestionKind | null;
   undoneBy: { groupId: string; by: string | null } | null;
   entries: ScheduleChange[];
   undo: ScheduleUndoState;
@@ -369,6 +371,24 @@ export interface ApplyPlanRequest {
 export interface PositionAnswer {
   positions: SchedulePosition[];
   replaced: number | null;
+}
+
+/**
+ * The body of `POST /schedules/:id/replan` (Docs/Specs/schedule-replan.md §3): the suggestion applied, the
+ * `lastGroupId` it was made from, its whole slot list, and the positions it changes.
+ */
+export interface ReplanRequest {
+  suggestion: SuggestionKind;
+  basedOn: string;
+  slots: Slot[];
+  /** Only the positions it changes; null leaves one open. */
+  positions: ReplanPosition[];
+}
+
+export interface ReplanPosition {
+  slotNo: number;
+  role: PositionRole;
+  userId: number | null;
 }
 
 /** The body of `PUT /schedules/:id/pins/:slotNo` (Docs/Specs/schedule-locks-pins.md §2). */
