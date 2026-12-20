@@ -35,6 +35,7 @@ const EVERY_KIND = [
     sessionType: null,
   },
   { kind: 'session_end', sessionKey: 'k', endedAt: 2 },
+  { kind: 'session_planned_end', sessionKey: 'k', plannedEndAt: 3 },
   { kind: 'lap', record: { sessionKey: 'k', carIdx: 0, lap: 1, completedAt: 1 } },
   { kind: 'pit_stop', record: { sessionKey: 'k', carIdx: 0, enteredAt: 1, exitedAt: 2 } },
   { kind: 'occupancy', sessionKey: 'k', carIdx: 0, startedAt: 1, endedAt: null },

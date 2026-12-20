@@ -7,6 +7,7 @@ import type {
   RaceEventRecord,
   SessionCarRecord,
   SessionEndRecord,
+  SessionPlannedEndRecord,
   SessionStartRecord,
   StintRecord,
   TelemetrySample,
@@ -37,6 +38,7 @@ export function createPgWriter(pool: Pool) {
     const laps: CarLapRecord[] = [];
     const stops: CarPitStopRecord[] = [];
     const occupancy: OccupancyRecord[] = [];
+    const plannedEnds: SessionPlannedEndRecord[] = [];
     const stints: StintRecord[] = [];
     const incidents: IncidentRecord[] = [];
     const raceEvents: RaceEventRecord[] = [];
@@ -47,6 +49,7 @@ export function createPgWriter(pool: Pool) {
     for (const r of batch) {
       if (r.kind === 'session_start') starts.push(r);
       else if (r.kind === 'session_end') ends.push(r);
+      else if (r.kind === 'session_planned_end') plannedEnds.push(r);
       else if (r.kind === 'lap') laps.push(r.record);
       else if (r.kind === 'pit_stop') stops.push(r.record);
       else if (r.kind === 'occupancy') occupancy.push(r);
@@ -377,6 +380,13 @@ export function createPgWriter(pool: Pool) {
         await client.query(
           'UPDATE sessions SET ended_at = to_timestamp($2 / 1000.0) WHERE session_key = $1',
           [e.sessionKey, e.endedAt],
+        );
+      }
+      // Set once: a restart may send it again for the same session.
+      for (const e of plannedEnds) {
+        await client.query(
+          'UPDATE sessions SET planned_end_at = COALESCE(planned_end_at, to_timestamp($2 / 1000.0)) WHERE session_key = $1',
+          [e.sessionKey, e.plannedEndAt],
         );
       }
       await client.query('COMMIT');

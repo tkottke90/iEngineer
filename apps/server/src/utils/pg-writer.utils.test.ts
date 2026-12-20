@@ -229,6 +229,8 @@ const CAR_SAMPLES_SQL = `INSERT INTO car_samples (session_key, car_idx, ts, driv
  ON CONFLICT (session_key, car_idx, ts) DO NOTHING`;
 const SESSION_END_SQL =
   'UPDATE sessions SET ended_at = to_timestamp($2 / 1000.0) WHERE session_key = $1';
+const PLANNED_END_SQL =
+  'UPDATE sessions SET planned_end_at = COALESCE(planned_end_at, to_timestamp($2 / 1000.0)) WHERE session_key = $1';
 
 describe('multiInsert', () => {
   it(`should number placeholders across rows ${TestTypes.UNIT}`, () => {
@@ -716,6 +718,14 @@ describe('createPgWriter', () => {
       const { text, values } = callFor('UPDATE sessions');
       expect(text).to.equal(SESSION_END_SQL);
       expect(values).to.deep.equal([KEY, T0 + 400_000]);
+    });
+
+    it(`should set a session's planned end only where none is set ${TestTypes.EXTERNAL}`, async () => {
+      await write([{ kind: 'session_planned_end', sessionKey: KEY, plannedEndAt: T0 + 3_600_000 }]);
+
+      const { text, values } = callFor('UPDATE sessions SET planned_end_at');
+      expect(text).to.equal(PLANNED_END_SQL);
+      expect(values).to.deep.equal([KEY, T0 + 3_600_000]);
     });
   });
 

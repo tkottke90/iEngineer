@@ -5,6 +5,7 @@ import type {
   LapRecord,
   PitStopRecord,
   SessionEvent,
+  SessionFrame,
 } from '@iracing-engineer/types';
 import { parseRawFrame, toLiveFrame, toSessionFrame } from '../telemetry/decode.js';
 import { SessionTracker, type SessionTransition } from '../session/session-tracker.js';
@@ -76,6 +77,8 @@ export class HubPipeline {
   readonly cars: CarTracker;
   private readonly checkpoints: CheckpointStore;
   private lastCamCarIdx: number | null | undefined;
+  /** The session key whose planned end was sent. */
+  private plannedEndFor: string | null = null;
   private lastCheckpointAt = 0;
   private checkpointDue = false;
   /** Laps and pit-stop laps `StrategyEngine` wrote for the player's car this session. */
@@ -168,10 +171,24 @@ export class HubPipeline {
     this.strategy.onSession(frame, receivedAt);
     const t = store.getTelemetryState();
     await this.sessionProcessor.onSessionFrame(frame, t.live);
+    this.notePlannedEnd(frame, t.sessionInfo);
     this.cars.onSession(frame, t.live, t.liveReceivedAt, receivedAt);
     this.checkpointCars(receivedAt);
     this.flushHeroStops(receivedAt);
     this.deps.notify?.('session');
+  }
+
+  /** The Race session's own end: the first frame carrying a time remaining sets it, once per session key. */
+  private notePlannedEnd(frame: SessionFrame, info: SessionEvent | null): void {
+    const key = this.tracker.currentKey;
+    if (key === null || key === this.plannedEndFor) return;
+    if (info?.session_type !== 'Race' || frame.sessionTimeRemain === null) return;
+    this.plannedEndFor = key;
+    this.deps.persist?.({
+      kind: 'session_planned_end',
+      sessionKey: key,
+      plannedEndAt: frame.ts + frame.sessionTimeRemain * 1000,
+    });
   }
 
   async onSessionEvent(payload: string): Promise<void> {

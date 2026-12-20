@@ -72,6 +72,18 @@ const SCENARIOS: Record<string, string[]> = {
     '--sub-session',
     '4343',
   ],
+  // A timed race, so both pipelines persist the Race session's planned end.
+  'timed-race': [
+    '--laps',
+    '4',
+    '--lap-time',
+    '30',
+    '--race-time',
+    '600',
+    '--end',
+    '--sub-session',
+    '4444',
+  ],
 };
 
 // ---------------------------------------------------------------------------------------------------------------

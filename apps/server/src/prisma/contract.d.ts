@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'7d261c22664d0b82b0f57031aa05e37a4185bd24c67f99ec4d76e6510fb822a5'>;
+  StorageHashBase<'ea5a7d2f33233dd2890b45c260e25c127009a436114ba1a4b5aa0c578bea5397'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -673,6 +673,7 @@ export namespace Models {
   export type public_Sessions = {
     carName: FieldOutputTypes['public']['Sessions']['carName'];
     endedAt: FieldOutputTypes['public']['Sessions']['endedAt'];
+    plannedEndAt: FieldOutputTypes['public']['Sessions']['plannedEndAt'];
     samplesRolledUpAt: FieldOutputTypes['public']['Sessions']['samplesRolledUpAt'];
     sessionId: FieldOutputTypes['public']['Sessions']['sessionId'];
     sessionKey: FieldOutputTypes['public']['Sessions']['sessionKey'];
@@ -3337,6 +3338,13 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
                 readonly ended_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly planned_end_at: {
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
                   readonly nullable: true;
@@ -6178,6 +6186,14 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 6 };
                 };
               };
+              readonly plannedEndAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
               readonly samplesRolledUpAt: {
                 readonly nullable: true;
                 readonly type: {
@@ -6238,6 +6254,7 @@ type ContractBase = Omit<
               readonly fields: {
                 readonly carName: { readonly column: 'car_name' };
                 readonly endedAt: { readonly column: 'ended_at' };
+                readonly plannedEndAt: { readonly column: 'planned_end_at' };
                 readonly samplesRolledUpAt: { readonly column: 'samples_rolled_up_at' };
                 readonly sessionId: { readonly column: 'session_id' };
                 readonly sessionKey: { readonly column: 'session_key' };
