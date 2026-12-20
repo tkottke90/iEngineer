@@ -366,6 +366,8 @@ model Sessions {
   sessionType  String?                 @map("session_type")
   startedAt    DateTime(precision: 6)  @map("started_at")
   endedAt      DateTime(precision: 6)? @map("ended_at")
+  // When a Race session is due to end: its first frame's time plus the time remaining (Docs/Specs/schedule-forecast.md §2).
+  plannedEndAt DateTime(precision: 6)? @map("planned_end_at")
   // Set once the session's samples are rolled up (Docs/Specs/data-retention.md): its readers use the rollups.
   samplesRolledUpAt DateTime(precision: 6)? @map("samples_rolled_up_at")
 

@@ -105,6 +105,8 @@ export class AnalysisPipeline {
 
   /** The base of the identity checkpoint last saved, cleared when its session ends. */
   private identityBase: string | null = null;
+  /** The session key whose planned end was sent. */
+  private plannedEndFor: string | null = null;
 
   constructor(private readonly deps: AnalysisPipelineDeps) {
     this.tracker = new SessionTracker(deps.base ?? null);
@@ -221,11 +223,28 @@ export class AnalysisPipeline {
       const t = this.deps.telemetry;
       const live = t.freshLive(receivedAt);
       await this.sessionProcessor.onSessionFrame(frame, live, t.sessionInfo);
+      this.notePlannedEnd(frame, t.sessionInfo);
       this.cars.onSession(frame, live, receivedAt);
       this.checkpointCars(receivedAt);
     }
     for (const analysis of this.analyses.values()) analysis.flushStops(receivedAt);
     if (role.field || role.carIdx !== null) this.notify('session');
+  }
+
+  /**
+   * The Race session's own end (Docs/Specs/schedule-forecast.md §2): the first frame carrying a time remaining sets
+   * it, once per session key. A schedule's forecast holds the race end there.
+   */
+  private notePlannedEnd(frame: SessionFrame, info: SessionEvent | null): void {
+    const key = this.tracker.currentKey;
+    if (key === null || key === this.plannedEndFor) return;
+    if (info?.session_type !== 'Race' || frame.sessionTimeRemain === null) return;
+    this.plannedEndFor = key;
+    this.deps.persist?.({
+      kind: 'session_planned_end',
+      sessionKey: key,
+      plannedEndAt: frame.ts + frame.sessionTimeRemain * 1000,
+    });
   }
 
   /** The field client's session event, already in the store. */

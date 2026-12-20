@@ -377,4 +377,33 @@ describe('HubPipeline (wire format → session → analysis → persistence)', (
     await live(5);
     expect(notified.filter((r) => r === 'camera')).to.have.length(1);
   });
+
+  describe("a Race session's planned end", () => {
+    const remaining = (ts: number, s: number | undefined) =>
+      pipeline.onSession(wire({ _ts: ts, SessionTimeRemain: s, CarIdxLapCompleted: [0] }));
+    const plannedEnds = () => persisted.filter((r) => r.kind === 'session_planned_end');
+
+    it("persists the first frame's time plus the time remaining, once per session", async () => {
+      await pipeline.onSessionEvent(sessionEvent());
+      await remaining(5_000, undefined);
+      expect(plannedEnds()).to.have.length(0);
+      await remaining(6_000, 3_600);
+      await remaining(7_000, 3_599);
+      expect(plannedEnds()).to.deep.equal([
+        { kind: 'session_planned_end', sessionKey: '4242:0', plannedEndAt: 3_606_000 },
+      ]);
+      await pipeline.onSessionEvent(sessionEvent({ sub_session_id: 4343 }));
+      await remaining(8_000, 1_800);
+      expect(plannedEnds().map((r) => (r as { sessionKey: string }).sessionKey)).to.deep.equal([
+        '4242:0',
+        '4343:0',
+      ]);
+    });
+
+    it('persists nothing for a session that is not a Race', async () => {
+      await pipeline.onSessionEvent(sessionEvent({ session_type: 'Practice' }));
+      await remaining(6_000, 3_600);
+      expect(plannedEnds()).to.have.length(0);
+    });
+  });
 });

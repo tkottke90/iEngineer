@@ -3588,6 +3588,16 @@
                   }
                 }
               },
+              "plannedEndAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
               "samplesRolledUpAt": {
                 "nullable": true,
                 "type": {
@@ -3675,6 +3685,9 @@
                 },
                 "endedAt": {
                   "column": "ended_at"
+                },
+                "plannedEndAt": {
+                  "column": "planned_end_at"
                 },
                 "samplesRolledUpAt": {
                   "column": "samples_rolled_up_at"
@@ -7618,6 +7631,14 @@
                     "precision": 6
                   }
                 },
+                "planned_end_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
                 "samples_rolled_up_at": {
                   "codecId": "pg/timestamptz-date@1",
                   "dataType": "pg/timestamptz",
@@ -8242,7 +8263,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "7d261c22664d0b82b0f57031aa05e37a4185bd24c67f99ec4d76e6510fb822a5"
+    "storageHash": "ea5a7d2f33233dd2890b45c260e25c127009a436114ba1a4b5aa0c578bea5397"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",
