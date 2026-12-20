@@ -84,6 +84,22 @@ const positionKey = (slotNo: number, role: PositionRole) => `${slotNo}:${role}`;
 export type ScheduleSetupStatus = 'loading' | 'ready' | 'error';
 
 /**
+ * Two runs of the history as one (Docs/Specs/schedule-undo-live.md, Deviations): each group once, the incoming copy
+ * kept as the fresher, newest first.
+ */
+export function mergeGroups(
+  current: readonly ScheduleChangeGroup[],
+  incoming: readonly ScheduleChangeGroup[],
+): ScheduleChangeGroup[] {
+  const byId = new Map(current.map((g) => [g.id, g]));
+  for (const g of incoming) byId.set(g.id, g);
+  // Ids are decimal bigint strings: a longer one is larger, and equal lengths compare as text ('30' after '9').
+  return [...byId.values()].sort(
+    (a, b) => b.id.length - a.id.length || (b.id > a.id ? 1 : b.id < a.id ? -1 : 0),
+  );
+}
+
+/**
  * One schedule's page (Docs/Specs/schedule-core.md §3, schedule-signup.md §4): the schedule as last saved, its change
  * log, signup and the owner's actions. A refused settings save keeps the saved schedule and returns the server's
  * message for the Setup drawer to show (Docs/Specs/schedule-setup-drawer.md §2).
@@ -198,7 +214,8 @@ export class ScheduleSetup {
         this.#groups.value = page.value.groups;
         this.#next.value = page.value.next;
       } else {
-        this.#groups.value = [...page.value.groups, ...this.#groups.peek()];
+        // Merged, not prepended: a tap's own reload can land first with the same groups.
+        this.#groups.value = mergeGroups(this.#groups.peek(), page.value.groups);
       }
     });
   }
@@ -366,7 +383,8 @@ export class ScheduleSetup {
     const outcome = await attemptSchedule(() => this.api.listScheduleChanges(this.id, { before }));
     if (!outcome.ok) return;
     batch(() => {
-      this.#groups.value = [...this.#groups.peek(), ...outcome.value.groups];
+      // Merged, not appended: a reload meanwhile can already hold some of this page.
+      this.#groups.value = mergeGroups(this.#groups.peek(), outcome.value.groups);
       this.#next.value = outcome.value.next;
     });
   }
