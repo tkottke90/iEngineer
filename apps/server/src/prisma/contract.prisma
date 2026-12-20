@@ -511,6 +511,8 @@ model Schedules {
   // The team's car in it, once found.
   carIdx           Int?                   @map("car_idx")
   linkedAt         DateTime(precision: 6)? @map("linked_at")
+  // When End race froze the record of actuals (L6): nothing the session records after it counts.
+  raceEndedAt      DateTime(precision: 6)? @map("race_ended_at")
   createdAt        DateTime(precision: 6) @default(now()) @map("created_at")
   updatedAt        DateTime(precision: 6) @default(now()) @map("updated_at")
   owner            Users                  @relation(fields: [ownerId], references: [id], onDelete: Cascade, map: "schedules_owner_id_fkey")

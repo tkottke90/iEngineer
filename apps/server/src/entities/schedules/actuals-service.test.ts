@@ -1,0 +1,161 @@
+// Contract: pg@8 Pool.query(text, values) resolves { rows } (aggregates as strings), as the pool's other tests assume.
+import { expect } from 'chai';
+import type { Pool } from 'pg';
+import { restore, stub, type SinonStub } from 'sinon';
+import { TestTypes } from '../../../test/helpers/test-types.js';
+import type { ScheduleBundle, ScheduleRow } from '../../dao/schedules.dao.js';
+import type { SessionContext } from '../session-context.js';
+import { ScheduleActualsService } from './actuals-service.js';
+
+const TOM = 1;
+const BEN = 2;
+const at = (min: number) => new Date(Date.UTC(2027, 0, 23, 12, min));
+
+const row = (over: Partial<ScheduleRow> = {}): ScheduleRow =>
+  ({
+    id: 4,
+    linkState: 'linked',
+    sessionBase: '9001',
+    carIdx: 7,
+    repairThresholdS: 180,
+    raceEndedAt: null,
+    ...over,
+  }) as ScheduleRow;
+
+describe('ScheduleActualsService', () => {
+  let query: SinonStub;
+  let get: SinonStub;
+  let detail: SinonStub;
+  let context: SessionContext | null;
+  let service: ScheduleActualsService;
+
+  /** Answers each read by the table its SQL names. */
+  const answer = (tables: Record<string, unknown[]>) =>
+    query.callsFake(async (sql: string) => {
+      for (const [needle, rows] of Object.entries(tables))
+        if (sql.includes(needle)) return { rows };
+      return { rows: [] };
+    });
+
+  beforeEach(() => {
+    query = stub().resolves({ rows: [] });
+    get = stub().resolves({
+      members: [
+        { userId: TOM, name: 'Tom' },
+        { userId: BEN, name: 'Ben' },
+      ],
+    });
+    detail = stub().resolves({ row: row() } as ScheduleBundle);
+    context = null;
+    service = new ScheduleActualsService(
+      'postgres://unused',
+      {
+        schedules: { get },
+        dao: {
+          detail,
+          iracingIdsOf: stub().resolves(
+            new Map([
+              ['1001', TOM],
+              ['1002', BEN],
+            ]),
+          ),
+        },
+        session: () => context,
+        logger: { warn: stub() } as never,
+        now: () => at(200).getTime(),
+      },
+      () => ({ query, on: stub(), end: stub() }) as unknown as Pool,
+    );
+  });
+
+  afterEach(() => restore());
+
+  it(`should have nothing for an unlinked schedule, or before the Race session ${TestTypes.ORCHESTRATION}`, async () => {
+    detail.resolves({ row: row({ linkState: 'none', sessionBase: null }) });
+    expect((await service.actualsFor(4, TOM)).session).to.equal(null);
+    detail.resolves({ row: row() });
+    expect((await service.actualsFor(4, TOM)).session).to.equal(null);
+    expect(query.firstCall.args[1]).to.deep.equal(['9001:%']);
+  });
+
+  it(`should read the Race session's records for the team's car and work them out ${TestTypes.EXTERNAL}`, async () => {
+    answer({
+      // The laps-per-driver read also names car_occupancy and stints, so it is matched first.
+      'driver_name) AS driver_name': [
+        { driver_id: '1001', driver_name: 'T', seconds: '3000', stints: '1', laps: '28' },
+      ],
+      'FROM sessions': [{ session_key: '9001:2' }],
+      'SELECT s.stint_no': [
+        { stint_no: 1, driver_id: '1001', started_at: at(0), ended_at: at(50), laps: '28' },
+        { stint_no: 2, driver_id: '1002', started_at: at(56), ended_at: null, laps: 4 },
+      ],
+      'FROM car_occupancy': [
+        { driver_id: '1001', driver_name: 'T', started_at: at(0), ended_at: at(56) },
+        { driver_id: '1002', driver_name: 'B', started_at: at(56), ended_at: null },
+      ],
+      'FROM pit_stops': [
+        {
+          lap: 28,
+          entered_at: at(50),
+          exited_at: at(56),
+          duration_s: 360,
+          repair_left_at_entry: null,
+          opt_repair_left_at_entry: null,
+        },
+      ],
+    });
+    const actuals = await service.actualsFor(4, TOM);
+    expect(actuals.session).to.equal('9001:2');
+    expect(actuals.periods.map((p) => [p.slotNo, p.driver?.name, p.laps])).to.deep.equal([
+      [1, 'Tom', 28],
+      [2, 'Ben', 4],
+    ]);
+    expect(actuals.stops[0]).to.deep.include({ kind: 'driver_change' });
+    expect(actuals.lapsByDriver).to.deep.equal([
+      { driver: { userId: TOM, name: 'Tom' }, laps: 28 },
+    ]);
+    // Every read is for the Race session and the team's car.
+    for (const call of query.args.slice(1))
+      expect(call[1].slice(0, 2)).to.deep.equal(['9001:2', 7]);
+  });
+
+  it(`should read up to End race once the race is over, with nothing live ${TestTypes.ORCHESTRATION}`, async () => {
+    detail.resolves({ row: row({ raceEndedAt: at(150) }) });
+    answer({ 'FROM sessions': [{ session_key: '9001:2' }] });
+    const actuals = await service.actualsFor(4, TOM);
+    expect(actuals.currentDriver).to.equal(null);
+    const stints = query.args.find(([sql]) => String(sql).includes('SELECT s.stint_no'))!;
+    expect(stints[1][2]).to.deep.equal(at(150));
+  });
+
+  it(`should give the live driver and the stop under way while the session runs ${TestTypes.ORCHESTRATION}`, async () => {
+    answer({
+      'FROM sessions': [{ session_key: '9001:2' }],
+      "type LIKE '%:pit_entry'": [{ ts: at(198), type: 'hero:pit_entry' }],
+    });
+    context = {
+      key: '9001:2',
+      pipeline: {
+        cars: { occupantId: () => '1002' },
+        analysisOf: () => ({
+          strategy: { snapshot: () => ({ pit: { service: { repairLeft: 240 } } }) },
+        }),
+      },
+      race: { getSnapshot: () => ({ field: { 7: { onPitRoad: true } } }) },
+    } as unknown as SessionContext;
+    const actuals = await service.actualsFor(4, TOM);
+    expect(actuals.currentDriver).to.deep.equal({ userId: BEN, name: 'Ben' });
+    expect(actuals.stops.at(-1)).to.deep.include({
+      exitedAt: null,
+      durationS: 120,
+      kind: 'repair',
+    });
+  });
+
+  it(`should refuse a stranger before reading anything ${TestTypes.ORCHESTRATION}`, async () => {
+    get.rejects(Object.assign(new Error('No such schedule'), { code: 'not_found' }));
+    const err = await service.actualsFor(4, 9).catch((e: unknown) => e);
+    expect(err).to.be.instanceOf(Error);
+    expect(query.called).to.equal(false);
+  });
+});

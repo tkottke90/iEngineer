@@ -3122,6 +3122,16 @@
                   "kind": "scalar"
                 }
               },
+              "raceEndedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
               "repairAlerts": {
                 "nullable": false,
                 "type": {
@@ -3302,6 +3312,9 @@
                 },
                 "ownerId": {
                   "column": "owner_id"
+                },
+                "raceEndedAt": {
+                  "column": "race_ended_at"
                 },
                 "repairAlerts": {
                   "column": "repair_alerts"
@@ -7106,6 +7119,14 @@
                   "dataType": "pg/int4",
                   "nullable": false
                 },
+                "race_ended_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
                 "repair_alerts": {
                   "codecId": "pg/bool@1",
                   "dataType": "pg/bool",
@@ -7902,7 +7923,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "2871bab7d91f15fbef0fb71105a9d031fbd08aea2dfaf0a485308b9dd92d1b79"
+    "storageHash": "b0e144582fa06d7e2ede688d60179f8636d44826702b4c35f4be300d41f97aae"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

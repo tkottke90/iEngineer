@@ -139,6 +139,14 @@ describe('schedule routes', () => {
     expect(other.status).to.equal(400);
   });
 
+  it(`should answer the schedule's actuals for the caller ${TestTypes.ORCHESTRATION}`, async () => {
+    const actualsFor = stub().resolves({ session: '9001:2' });
+    app.scheduleActuals = { actualsFor };
+    const res = await callRouter(router(), app, 'GET', '/4/actuals');
+    expect(actualsFor.firstCall.args).to.deep.equal([4, JANE.id]);
+    expect(res.body).to.deep.equal({ session: '9001:2' });
+  });
+
   it(`should link, unlink and run the race's lifecycle ${TestTypes.ORCHESTRATION}`, async () => {
     await callRouter(router(), app, 'GET', '/4/link/sessions');
     expect(schedules.linkSessions.firstCall.args).to.deep.equal([4, JANE.id]);

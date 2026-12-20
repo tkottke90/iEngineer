@@ -16,6 +16,7 @@ import { setupPersistence } from './persistence.js';
 import { setupMetrics } from './metrics.js';
 import { setupSchedules } from './schedules.js';
 import { setupExplore } from './explore.js';
+import { setupScheduleActuals } from './schedule-actuals.js';
 import { setupScheduleLinks } from './schedule-links.js';
 import { setupTelemetry } from './telemetry.js';
 import { spaFallback } from './spa.js';
@@ -49,6 +50,7 @@ export async function createApp() {
   setupClients(app);
   setupTelemetry(app);
   setupScheduleLinks(app);
+  setupScheduleActuals(app);
   await setupAuth(app);
 
   const wss = setupWebSockets(app, server);
@@ -168,6 +170,7 @@ export async function createApp() {
       await app.streams.stop();
       await app.persistence.stop();
       await app.metrics.stop();
+      await app.scheduleActuals.stop();
       await app.explore.stop();
       await app.rollup.stop();
       await app.overlays.stop();

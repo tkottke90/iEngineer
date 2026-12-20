@@ -191,6 +191,11 @@ export function createSchedulesRouter({ requireUser }: SchedulesRouterDeps): Rou
     },
   );
 
+  // What happened in the linked Race session (Docs/Specs/schedule-actuals.md §2): members only.
+  router.get('/:id/actuals', ZodIdValidator(), async (req, res) => {
+    res.json(await req.app.scheduleActuals.actualsFor(Number(req.params.id), req.user!.id));
+  });
+
   router.get('/:id/link/sessions', ZodIdValidator(), async (req, res) => {
     res.json(await req.app.schedules.linkSessions(Number(req.params.id), req.user!.id));
   });

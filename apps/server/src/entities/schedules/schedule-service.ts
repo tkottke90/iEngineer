@@ -459,7 +459,8 @@ export class ScheduleService {
       if (name.trim() !== w.row.name) {
         throw new ScheduleError('invalid', 'Type the schedule’s name to end the race');
       }
-      await w.update({ status: 'completed' });
+      // The record of actuals freezes here (Docs/Specs/schedule-actuals.md §2).
+      await w.update({ status: 'completed', raceEndedAt: new Date() });
       await w.log([
         setup(userId, { kind: 'status', target: null, before: w.row.status, after: 'completed' }),
       ]);
