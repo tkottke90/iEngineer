@@ -1,0 +1,179 @@
+[
+  {
+    "id": "column.public.schedules.off_plan_since",
+    "label": "Add column \"off_plan_since\" to \"schedules\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "off_plan_since",
+        "table": "schedules"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"off_plan_since\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "off_plan_since"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"off_plan_since\" on \"schedules\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"off_plan_since\"",
+        "sql": "ALTER TABLE \"public\".\"schedules\" ADD COLUMN \"off_plan_since\" timestamptz(6)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"off_plan_since\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "off_plan_since"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"off_plan_since\" on \"schedules\""
+        }
+      },
+      {
+        "description": "verify column \"off_plan_since\" has type \"timestamp(6) with time zone\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "off_plan_since",
+          "timestamp(6) with time zone"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.schedules.plan_state",
+    "label": "Add column \"plan_state\" to \"schedules\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "plan_state",
+        "table": "schedules"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"plan_state\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "plan_state"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"plan_state\" on \"schedules\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"plan_state\"",
+        "sql": "ALTER TABLE \"public\".\"schedules\" ADD COLUMN \"plan_state\" text DEFAULT 'on' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"plan_state\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "plan_state"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"plan_state\" on \"schedules\""
+        }
+      },
+      {
+        "description": "verify column \"plan_state\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "plan_state",
+          "text"
+        ]
+      },
+      {
+        "description": "verify column \"plan_state\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "plan_state",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.schedules.schedules_plan_state_check",
+    "label": "Add check constraint \"schedules_plan_state_check\" on \"schedules\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "schedules_plan_state_check",
+        "table": "schedules"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"schedules_plan_state_check\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "schedules_plan_state_check",
+          "public",
+          "\"public\".\"schedules\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"schedules_plan_state_check\" on \"schedules\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"schedules_plan_state_check\"",
+        "sql": "ALTER TABLE \"public\".\"schedules\" ADD CONSTRAINT \"schedules_plan_state_check\" CHECK ((plan_state = ANY (ARRAY['on'::text, 'off'::text])))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"schedules_plan_state_check\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "schedules_plan_state_check",
+          "public",
+          "\"public\".\"schedules\"",
+          "c"
+        ]
+      }
+    ]
+  }
+]

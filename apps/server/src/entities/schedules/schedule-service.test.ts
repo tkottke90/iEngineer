@@ -42,6 +42,8 @@ const row = (over: Partial<ScheduleRow> = {}): ScheduleRow =>
     carIdx: null,
     linkedAt: null,
     raceEndedAt: null,
+    planState: 'on',
+    offPlanSince: null,
     createdAt: at('2026-12-18T09:00:00Z'),
     updatedAt: at('2026-12-18T09:00:00Z'),
     ...over,
@@ -1227,6 +1229,51 @@ describe('ScheduleService', () => {
           after: false,
         },
       ]);
+    });
+  });
+
+  describe('#setPlanState (Docs/Specs/schedule-off-plan.md §3)', () => {
+    it(`should store and log the system's transition, with no user ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row({ status: 'live' }));
+      const t = await service.setPlanState(4, 'off');
+      expect(t).to.deep.include({ from: 'on', to: 'off' });
+      const fields = w.update.firstCall.args[0] as { planState: string; offPlanSince: Date };
+      expect(fields.planState).to.equal('off');
+      expect(fields.offPlanSince).to.be.instanceOf(Date);
+      expect(w.log.firstCall.args[0]).to.deep.equal([
+        {
+          userId: null,
+          scope: 'plan',
+          kind: 'plan_state',
+          target: 'plan_state',
+          before: 'on',
+          after: 'off',
+        },
+      ]);
+      expect(changed.calledOnceWith(4, '40')).to.equal(true);
+    });
+
+    it(`should clear since on the way back, and do nothing when the state stands ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row({ status: 'live', planState: 'off', offPlanSince: at('2027-01-23T15:03:00Z') }));
+      await service.setPlanState(4, 'on');
+      expect(w.update.firstCall.args[0]).to.deep.equal({ planState: 'on', offPlanSince: null });
+      locked(row({ status: 'live', planState: 'off' }));
+      expect(await service.setPlanState(4, 'off')).to.equal(null);
+      expect(w.update.called || w.log.called).to.equal(false);
+    });
+
+    it(`should never undo a plan state entry ${TestTypes.ORCHESTRATION}`, async () => {
+      const change = logRow(5n, OWNER, {
+        userId: null,
+        kind: 'plan_state',
+        target: 'plan_state',
+        before: 'on',
+        after: 'off',
+      });
+      w.group.resolves({ group: groupRow(5n, OWNER, { userId: null }), entries: [change] });
+      w.entriesOnTargets.resolves([change]);
+      expect(await codeOf(service.undo(4, OWNER, 5n))).to.not.equal(null);
+      expect(w.update.called).to.equal(false);
     });
   });
 

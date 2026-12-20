@@ -2,6 +2,7 @@ import type { Application } from 'express';
 import { connectionUrl } from './database.js';
 import { ScheduleActualsService } from './entities/schedules/actuals-service.js';
 import { ScheduleForecastService } from './entities/schedules/forecast-service.js';
+import { ScheduleOffPlan } from './entities/schedules/off-plan-watcher.js';
 import { createSchedulePublisher } from './entities/schedules/schedule-publisher.js';
 import { scheduleRoom } from './schedules.js';
 import type { PersistRecord } from './types/persist-records.js';
@@ -35,13 +36,15 @@ function carOf(r: PersistRecord): { sessionKey: string; carIdx: number } | null 
  * for a linked Race session's car push at most every 5 s; a stop, a tow or a correction pushes at once. The push carries no data: the page fetches.
  */
 export function setupScheduleActuals(app: Application) {
-  const send = (id: number) =>
-    // `schedule:update`, a push the browser's socket routes to the schedule's listeners; `kind` tells it apart from
-    // `schedule:changed`, which carries the plan's newest change group.
-    app.channels?.publish(scheduleRoom(id), {
-      type: 'schedule:update',
-      details: { id, kind: 'actuals' },
-    });
+  // `schedule:update`, a push the browser's socket routes to the schedule's listeners; `kind` tells it apart from
+  // `schedule:changed`, which carries the plan's newest change group.
+  const update = (id: number, kind: 'actuals' | 'plan') =>
+    app.channels?.publish(scheduleRoom(id), { type: 'schedule:update', details: { id, kind } });
+  // New actuals may change the plan state (Docs/Specs/schedule-off-plan.md §3), so each push re-evaluates it.
+  const send = (id: number) => {
+    update(id, 'actuals');
+    void app.scheduleOffPlan?.evaluate(id);
+  };
   const database = app.config.getSection('database', DatabaseConfigSchema);
   app.scheduleActuals = new ScheduleActualsService(connectionUrl(database), {
     schedules: app.schedules,
@@ -57,6 +60,13 @@ export function setupScheduleActuals(app: Application) {
     schedules: app.schedules,
     actuals: app.scheduleActuals,
   });
+  app.scheduleOffPlan = new ScheduleOffPlan({
+    forecast: app.scheduleForecast,
+    schedules: app.schedules,
+    links: app.scheduleLinks,
+    logger: app.logger.createChildLogger('schedule-off-plan'),
+  });
+  app.scheduleOffPlan.onTransition((t) => update(t.id, 'plan'));
   const throttled = createSchedulePublisher((id) => send(id), ACTUALS_PUSH_MS);
   /** The schedules whose Race session and car these are. */
   const schedulesFor = (sessionKey: string, carIdx: number | null): number[] => {

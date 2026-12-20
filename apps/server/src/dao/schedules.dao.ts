@@ -91,6 +91,8 @@ export type ScheduleFieldsUpdate = Partial<ScheduleSettingsFields> & {
   carIdx?: number | null;
   linkedAt?: Date | null;
   raceEndedAt?: Date | null;
+  planState?: 'on' | 'off';
+  offPlanSince?: Date | null;
 };
 
 /** One schedule, locked for the length of a write: what it holds, and the changes that can be made to it. */

@@ -516,6 +516,9 @@ model Schedules {
   linkedAt         DateTime(precision: 6)? @map("linked_at")
   // When End race froze the record of actuals (L6): nothing the session records after it counts.
   raceEndedAt      DateTime(precision: 6)? @map("race_ended_at")
+  // On or off plan, as the watcher last recorded it (Docs/Specs/schedule-off-plan.md §3), and since when it went off.
+  planState        String                 @default("on") @map("plan_state")
+  offPlanSince     DateTime(precision: 6)? @map("off_plan_since")
   createdAt        DateTime(precision: 6) @default(now()) @map("created_at")
   updatedAt        DateTime(precision: 6) @default(now()) @map("updated_at")
   owner            Users                  @relation(fields: [ownerId], references: [id], onDelete: Cascade, map: "schedules_owner_id_fkey")
@@ -528,6 +531,7 @@ model Schedules {
   @@index([sessionBase], map: "schedules_session_base_idx")
   @@check(expression: sql`(status = ANY (ARRAY['draft'::text, 'signup_open'::text, 'final'::text, 'live'::text, 'completed'::text]))`, map: "schedules_status_check")
   @@check(expression: sql`(link_state = ANY (ARRAY['none'::text, 'armed'::text, 'linked'::text]))`, map: "schedules_link_state_check")
+  @@check(expression: sql`(plan_state = ANY (ARRAY['on'::text, 'off'::text]))`, map: "schedules_plan_state_check")
   @@map("schedules")
 }
 

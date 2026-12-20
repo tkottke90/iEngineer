@@ -331,6 +331,10 @@ export function changeText(change: Pick<ScheduleChange, 'kind' | 'target' | 'aft
       return change.after === true
         ? 'opted a driver out of the fair share'
         : 'put a driver back in the fair share';
+    case 'plan_state':
+      return change.after === 'off'
+        ? 'the schedule went off plan'
+        : 'the schedule came back on plan';
   }
 }
 
@@ -359,6 +363,8 @@ export function targetText(change: Pick<ScheduleChange, 'kind' | 'target'>): str
     }
     case 'fair_share':
       return 'the fair-share opt-out';
+    case 'plan_state':
+      return 'the plan state';
     default:
       return 'the schedule';
   }
@@ -491,7 +497,15 @@ const NEVER_UNDONE: readonly ScheduleChange['kind'][] = [
   'member_joined',
   'member_removed',
   'correction',
+  'plan_state',
 ];
+
+/**
+ * A change the system made, not a person (Docs/Specs/schedule-off-plan.md §3): the plan state, which the history shows
+ * with no name.
+ */
+export const isSystemGroup = (group: Pick<ScheduleChangeGroup, 'entries'>): boolean =>
+  group.entries.length > 0 && group.entries.every((e) => e.kind === 'plan_state');
 
 /**
  * Whether a group could ever be undone (joins, removals, creating, copying and corrections cannot), so it shows an

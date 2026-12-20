@@ -5,8 +5,10 @@ import { ConfirmDialog } from '@/components/dialog';
 import { Drawer } from '@/components/drawer';
 import type { ScheduleSetup } from '@/models/schedule-setup.model';
 import { updatedLabel } from '@/routes/stream-control/overlays.utils';
-import { canEverUndo, groupText } from './schedule.utils';
+import { canEverUndo, groupText, isSystemGroup } from './schedule.utils';
 import { Panel } from './setup-panels';
+
+const sentenceCase = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 // The schedule's history (Docs/Specs/schedule-undo-live.md §3, schedule-history-drawer.md): the panel shows the newest
 // 3 change groups with Undo; the drawer holds every group, with Restore to here and Show more. Undo never asks first,
@@ -163,7 +165,13 @@ function HistoryLine({
   return (
     <li class="flex flex-col gap-1 text-sm">
       <span>
-        <strong>{group.by ?? 'Someone'}</strong> {groupText(group, timeOf)}{' '}
+        {isSystemGroup(group) ? (
+          sentenceCase(groupText(group, timeOf))
+        ) : (
+          <>
+            <strong>{group.by ?? 'Someone'}</strong> {groupText(group, timeOf)}
+          </>
+        )}{' '}
         <span class="text-xs text-text-muted">· {updatedLabel(Date.parse(group.at), now)}</span>
       </span>
       {(group.undoneBy || (mine && group.overwrittenBy.length > 0)) && (

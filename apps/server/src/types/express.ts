@@ -61,6 +61,7 @@ declare module 'express-serve-static-core' {
     scheduleLinks: import('../entities/schedules/schedule-links.js').ScheduleLinks;
     scheduleActuals: import('../entities/schedules/actuals-service.js').ScheduleActualsService;
     scheduleForecast: import('../entities/schedules/forecast-service.js').ScheduleForecastService;
+    scheduleOffPlan: import('../entities/schedules/off-plan-watcher.js').ScheduleOffPlan;
     /** Each live socket's view of the live session (Docs/Specs/live-views.md). */
     liveViewers: import('../entities/live-viewers.js').LiveViewers;
     start: () => void;

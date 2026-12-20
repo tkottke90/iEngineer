@@ -145,6 +145,7 @@ export async function createApp() {
 
       // Links load before the sessions recover, which fires no transitions; the binder then resyncs what is live.
       await app.scheduleLinks.start();
+      app.scheduleOffPlan.start();
       // Resume the sessions this server was in before the consumers replay into them. Both wait for Redis.
       await app.sessions.recover();
       void app.scheduleLinks.resyncLive();
@@ -162,6 +163,7 @@ export async function createApp() {
       app.clientCredentials.stop();
       app.sessionMembership.stop();
       app.scheduleLinks.stop();
+      app.scheduleOffPlan.stop();
       app.liveViewers.stop();
       app.sessions.stop();
       stopRaceEventsFeed();

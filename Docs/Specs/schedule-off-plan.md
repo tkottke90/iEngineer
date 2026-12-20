@@ -1,6 +1,6 @@
 # Design: incidents and the off-plan state (sub-project 5b)
 
-**Status:** approved 2026-12-20, to be built as a stack of PRs on `feat/endurance-schedule`.
+**Status:** implemented 2026-12-20 as two stacked PRs (`feat/schedule-off-plan-1-rules`, `-2-server`) on `feat/endurance-schedule`.
 **Requirements:** `Docs/Product/endurance-schedule-requirements.md` A6, A6a–A6e, A7 (A16, the threshold setting, is built).
 **Builds on:** `Docs/Specs/schedule-actuals.md` (incidents from tows, the record), `Docs/Specs/schedule-forecast.md` (the forecast and its drift), `Docs/Specs/race-control-spotter-view.md` §1a (the per-car trouble statuses).
 **Scope:** `packages/types`, `apps/server`, and two lines of the frontend's history. Sub-project 6 shows incidents and the plan state; 5c offers the ways to adjust; 7 sends the alerts (A15, the held repair alerts N11, N14).
@@ -103,3 +103,16 @@ Stacked PRs on `feat/endurance-schedule`:
 2. `feat/schedule-off-plan-2-server`: the reads, the forecast's `plan`, the migration, the watcher, the history kind.
 
 `Docs/plans/endurance-schedule-plan.md` links this spec from row 5b.
+
+## Results
+
+- `packages/types`: `actualsOf`'s incidents (with the `incidentCounts`, `troubles` and `lapCompletions` inputs), `planStateOf` (`schedule-plan-state.ts`), and the forecast's `plan`.
+- `apps/server`: the `car_incidents` and trouble reads, `schedules.plan_state` and `off_plan_since` (migration `20261220T1938_schedule_plan_state`), `ScheduleService.setPlanState`, the `ScheduleOffPlan` watcher and its wiring, and `plan.since` in the forecast.
+- `apps/frontend`: the Race panel's incidents in the new shape, and the history's sentence for the plan state with no name.
+- Tests for each, and an integration case (run against a local `_test` database).
+
+## Deviations
+
+- **The Race panel changes in PR 1**: it listed incidents by the old shape (a tow and its stop), so it now names the trigger (Contact, Tow, Repair) and shows the cost and whether the incident is running. Not a design change: the old fields are gone.
+- **The plan state's history line** reads as a sentence with no name ("The schedule went off plan"), and the frontend's `NEVER_UNDONE` copy gains `plan_state`, so no Undo shows on it.
+- **"Lap N of the stint"** counts the car's lap completions since the stint began, read with the forecast's `lapsOf`.
