@@ -213,6 +213,8 @@ export interface ScheduleDetail extends ScheduleSettings {
   positions: SchedulePosition[];
   /** The highest slot that has started: it and every slot before it are locked (Docs/Specs/schedule-locks-pins.md). */
   lockedThrough: number;
+  /** Pinned slots: generation and suggestions leave them as they are (Docs/Specs/schedule-locks-pins.md §2). */
+  pins: number[];
   /** The newest change group's id: how up to date this answer is. */
   lastGroupId: string;
   /** The join link's path, e.g. `/schedule/join/<token>`. */
@@ -238,7 +240,8 @@ export type ScheduleChangeKind =
   | 'link'
   | 'correction'
   | 'fair_share'
-  | 'plan_state';
+  | 'plan_state'
+  | 'pin';
 
 /** One changed target within a change group: the value it replaced and the value it set. */
 export interface ScheduleChange {
@@ -326,6 +329,11 @@ export interface ApplyPlanRequest {
 export interface PositionAnswer {
   positions: SchedulePosition[];
   replaced: number | null;
+}
+
+/** The body of `PUT /schedules/:id/pins/:slotNo` (Docs/Specs/schedule-locks-pins.md §2). */
+export interface PinWrite {
+  pinned: boolean;
 }
 
 /** The body of `PUT /schedules/:id/members/:userId/fair-share` (Docs/Specs/schedule-forecast.md §2). */

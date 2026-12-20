@@ -335,6 +335,10 @@ export function changeText(change: Pick<ScheduleChange, 'kind' | 'target' | 'aft
       return change.after === 'off'
         ? 'the schedule went off plan'
         : 'the schedule came back on plan';
+    case 'pin': {
+      const slot = (change.target ?? '').split(':')[1];
+      return change.after === true ? `pinned slot ${slot}` : `unpinned slot ${slot}`;
+    }
   }
 }
 
@@ -365,6 +369,8 @@ export function targetText(change: Pick<ScheduleChange, 'kind' | 'target'>): str
       return 'the fair-share opt-out';
     case 'plan_state':
       return 'the plan state';
+    case 'pin':
+      return `slot ${(change.target ?? '').split(':')[1]}'s pin`;
     default:
       return 'the schedule';
   }

@@ -120,6 +120,7 @@ export function toScheduleDetail(b: ScheduleBundle, userId: number): ScheduleDet
     members: detailMembersOf(b),
     positions: positionsOf(b.positions),
     lockedThrough: b.row.lockedThrough,
+    pins: b.pins,
     invitePath: invitePathOf(b.row.inviteToken),
     can: canFlags(actorIn(b, userId), status),
     lastEdit: lastEditOf(b),

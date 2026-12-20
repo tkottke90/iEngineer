@@ -79,6 +79,7 @@ describe('schedule undo rules', () => {
     expect(targetPhrase({ kind: 'fair_share', target: 'fair_share:3' })).to.equal(
       'the fair-share opt-out',
     );
+    expect(targetPhrase({ kind: 'pin', target: 'slot:7:pin' })).to.equal("slot 7's pin");
   });
 
   describe('undoCheck', () => {

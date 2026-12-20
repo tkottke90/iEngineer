@@ -520,6 +520,26 @@ describe('Schedules (PostgreSQL)', function () {
     }
   });
 
+  it(`should pin, undo and restore pins, and refuse a driven slot ${TestTypes.EXTERNAL}`, async () => {
+    const { id } = await service.create(tom);
+    await service.patch(id, tom, { durationMin: 360, stintMin: 60 });
+    const point = BigInt((await service.get(id, tom)).lastGroupId);
+    await service.setPin(id, tom, 3, true);
+    expect((await service.get(id, tom)).pins).to.deep.equal([3]);
+    const pinned = BigInt((await service.get(id, tom)).lastGroupId);
+    await service.undo(id, tom, pinned);
+    expect((await service.get(id, tom)).pins).to.deep.equal([]);
+    await service.setPin(id, tom, 4, true);
+    await service.restore(id, tom, point);
+    expect((await service.get(id, tom)).pins).to.deep.equal([]);
+
+    await service.setLockedThrough(id, 2);
+    const driven = await service.setPin(id, tom, 2, true).catch((e: unknown) => e);
+    expect(isScheduleError(driven) && driven.code).to.equal('conflict');
+    const position = await service.setPosition(id, tom, 1, 'driver', tom).catch((e: unknown) => e);
+    expect(isScheduleError(position) && position.code).to.equal('conflict');
+  });
+
   it(`should arm, bind, go live and end the race, with the link not undoable ${TestTypes.EXTERNAL}`, async () => {
     const { id } = await service.create(tom);
     await service.patch(id, tom, {

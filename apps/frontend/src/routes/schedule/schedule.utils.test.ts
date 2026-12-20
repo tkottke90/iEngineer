@@ -263,6 +263,14 @@ describe('change group text', () => {
     expect(canEverUndo({ entries: [state('off')] })).toBe(false);
   });
 
+  it('says what a pin did', () => {
+    const pin = (after: boolean) => ({ kind: 'pin' as const, target: 'slot:7:pin', after });
+    expect(changeText(pin(true))).toBe('pinned slot 7');
+    expect(changeText(pin(false))).toBe('unpinned slot 7');
+    expect(targetText(pin(true))).toBe("slot 7's pin");
+    expect(canEverUndo({ entries: [{ ...pin(true), scope: 'plan', before: false }] })).toBe(true);
+  });
+
   it('says what a fair-share opt-out did', () => {
     const optOut = (after: boolean) => ({
       kind: 'fair_share' as const,
