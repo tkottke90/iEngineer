@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
 import { detail, group, MEMBER_CAN } from '@/testing/schedules';
-import type { PositionAnswer } from '@iracing-engineer/types';
-import { ScheduleSetup, type ScheduleSetupApi } from './schedule-setup.model';
+import type { PositionAnswer, ScheduleChangePage } from '@iracing-engineer/types';
+import { mergeGroups, ScheduleSetup, type ScheduleSetupApi } from './schedule-setup.model';
 
 const api = (over: Partial<ScheduleSetupApi> = {}): ScheduleSetupApi => ({
   getSchedule: vi.fn().mockResolvedValue(detail()),
@@ -20,6 +20,25 @@ const api = (over: Partial<ScheduleSetupApi> = {}): ScheduleSetupApi => ({
 });
 
 const refused = new ApiError(400, 'Bad request', 'invalid', 'Stint length must be 5 to 360');
+
+describe('mergeGroups', () => {
+  const ids = (groups: { id: string }[]) => groups.map((g) => g.id);
+
+  it('keeps each group once, the incoming copy winning', () => {
+    const undone = { groupId: '31', by: 'Ben' };
+    const merged = mergeGroups([group('30'), group('29')], [group('30', { undoneBy: undone })]);
+    expect(ids(merged)).toEqual(['30', '29']);
+    expect(merged[0].undoneBy).toEqual(undone);
+  });
+
+  it('orders newest first by number, not by text', () => {
+    expect(ids(mergeGroups([group('30'), group('9')], [group('29')]))).toEqual(['30', '29', '9']);
+  });
+
+  it('leaves the list as it was with nothing incoming', () => {
+    expect(ids(mergeGroups([group('8'), group('7')], []))).toEqual(['8', '7']);
+  });
+});
 
 describe('ScheduleSetup', () => {
   it('loads the schedule and its newest changes', async () => {
@@ -369,6 +388,63 @@ describe('ScheduleSetup', () => {
       await setup.refresh();
       expect(setup.status.value).toBe('error');
       expect(setup.error.value).toBe('That schedule no longer exists');
+    });
+
+    it('lists a group once when a tap’s own reload lands during the refresh its push started', async () => {
+      const live = signals();
+      let reload!: (page: ScheduleChangePage) => void;
+      let newer!: (page: ScheduleChangePage) => void;
+      const listScheduleChanges = vi.fn(
+        (
+          _id: number,
+          at: { after?: string; before?: string } = {},
+        ): Promise<ScheduleChangePage> => {
+          if (listScheduleChanges.mock.calls.length === 1) {
+            return Promise.resolve({ groups: [group('29')], next: null });
+          }
+          return new Promise((resolve) => {
+            if (at.after === '29') newer = resolve;
+            else reload = resolve;
+          });
+        },
+      );
+      const setSchedulePosition = vi
+        .fn()
+        .mockResolvedValue({ positions: [], replaced: null } satisfies PositionAnswer);
+      const setup = new ScheduleSetup(4, api({ listScheduleChanges, setSchedulePosition }), live);
+      await setup.load();
+      setup.watch();
+
+      const tap = setup.setPosition(1, 'driver', 1);
+      live.fire('30');
+      await vi.waitFor(() => expect(listScheduleChanges).toHaveBeenCalledTimes(3));
+      reload({ groups: [group('30'), group('29')], next: null });
+      await tap;
+      newer({ groups: [group('30')], next: null });
+      // Let the refresh in flight finish; calling refresh() here would queue another pass.
+      await new Promise((r) => setTimeout(r, 0));
+      expect(setup.groups.value.map((g) => g.id)).toEqual(['30', '29']);
+    });
+
+    it('lists a group once when Show more lands after a reload already has it', async () => {
+      let older!: (page: ScheduleChangePage) => void;
+      const listScheduleChanges = vi
+        .fn()
+        .mockResolvedValueOnce({ groups: [group('9'), group('8')], next: '8' })
+        .mockImplementationOnce(() => new Promise((resolve) => (older = resolve)))
+        .mockResolvedValueOnce({
+          groups: [group('10'), group('9'), group('8'), group('7')],
+          next: '7',
+        });
+      const updateSchedule = vi.fn().mockResolvedValue(detail());
+      const setup = new ScheduleSetup(4, api({ listScheduleChanges, updateSchedule }));
+      await setup.load();
+
+      const more = setup.loadMoreChanges();
+      await setup.save({ stintMin: 60 });
+      older({ groups: [group('7'), group('6')], next: null });
+      await more;
+      expect(setup.groups.value.map((g) => g.id)).toEqual(['10', '9', '8', '7', '6']);
     });
   });
 
