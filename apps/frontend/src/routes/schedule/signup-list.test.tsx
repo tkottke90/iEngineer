@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ScheduleSetup, type ScheduleSetupApi } from '@/models/schedule-setup.model';
 import { detail, member, MEMBER_CAN } from '@/testing/schedules';
 import { SignupList } from './signup-list';
-import { TeamPanels } from './team-panels';
+import { TeamPanels, WarningsPanel } from './team-panels';
 
 const settle = () =>
   act(async () => {
@@ -27,6 +27,7 @@ describe('SignupList', () => {
         <>
           <SignupList setup={setup} d={setup.detail.value!} />
           <TeamPanels setup={setup} d={setup.detail.value!} />
+          <WarningsPanel d={setup.detail.value!} check={setup.check.value!} />
         </>,
         host,
       ),
@@ -38,6 +39,7 @@ describe('SignupList', () => {
         <>
           <SignupList setup={setup} d={setup.detail.value!} />
           <TeamPanels setup={setup} d={setup.detail.value!} />
+          <WarningsPanel d={setup.detail.value!} check={setup.check.value!} />
         </>,
         host,
       ),
