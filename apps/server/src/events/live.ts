@@ -38,6 +38,7 @@ export function createLiveFeedEvents(app: Application, feed: LiveFeed): WebSocke
 }
 
 const SelectDetailsSchema = z.object({ carIdx: z.number().int().min(0) });
+const ScheduleDetailsSchema = z.object({ scheduleId: z.number().int().min(1) });
 
 /** `live:select { carIdx }`: an admin picks the car their socket views; the new view arrives as `live:scope`. */
 export function createLiveEvents(app: Application): WebSocketRouter {
@@ -58,6 +59,26 @@ export function createLiveEvents(app: Application): WebSocketRouter {
     return (
       (await app.liveViewers.select(user, this, details.data.carIdx)) ?? {
         details: { carIdx: details.data.carIdx },
+      }
+    );
+  });
+
+  // Which Live schedule the socket shows (L7, Docs/Specs/schedule-session-link.md §3).
+  router.use('schedule', async function (req) {
+    const user = await req.user();
+    if (!user) return { type: 'system:error:unauthorized', message: 'Sign in to pick a schedule' };
+
+    const details = ScheduleDetailsSchema.safeParse(req.payload.details);
+    if (!details.success) {
+      return {
+        type: 'system:error:invalid-message',
+        message: 'live:schedule needs { scheduleId }',
+        details: treeifyError(details.error),
+      };
+    }
+    return (
+      (await app.liveViewers.pickSchedule(user, this, details.data.scheduleId)) ?? {
+        details: { scheduleId: details.data.scheduleId },
       }
     );
   });

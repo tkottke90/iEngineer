@@ -30,14 +30,16 @@ describe('live feed events', () => {
   let join: SinonStub;
   let leave: SinonStub;
   let select: SinonStub;
+  let pickSchedule: SinonStub;
   let app: Application;
 
   beforeEach(() => {
     join = stub().resolves(VIEW);
     leave = stub();
     select = stub().resolves(undefined);
+    pickSchedule = stub().resolves(undefined);
     // The explorer's snapshot needs nothing but the view, so it stands in for every feed's reply.
-    app = { liveViewers: { join, leave, select } } as unknown as Application;
+    app = { liveViewers: { join, leave, select, pickSchedule } } as unknown as Application;
   });
 
   afterEach(() => restore());
@@ -115,6 +117,34 @@ describe('live feed events', () => {
       it(`should refuse ${JSON.stringify(details)} as invalid ${TestTypes.ORCHESTRATION}`, async () => {
         expect(await pick(details)).to.include({ type: 'system:error:invalid-message' });
         assert.notCalled(select);
+      });
+    }
+  });
+
+  describe('live:schedule', () => {
+    /** `user` null is an anonymous caller. */
+    function choose(details: unknown, user: UserDTO | null = USER) {
+      const handler = createLiveEvents(app).getEvents().get('schedule')!;
+      return handler.call(SOCKET, request('live:schedule', user ?? undefined, details));
+    }
+
+    it(`should show the schedule on the socket ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await choose({ scheduleId: 4 })).to.deep.equal({ details: { scheduleId: 4 } });
+      assert.calledOnceWithExactly(pickSchedule, USER, SOCKET, 4);
+    });
+
+    it(`should answer the refusal LiveViewers gives, and refuse an anonymous caller ${TestTypes.ORCHESTRATION}`, async () => {
+      const refusal = { type: 'system:error:forbidden', message: 'That is not one of yours' };
+      pickSchedule.resolves(refusal);
+      expect(await choose({ scheduleId: 4 })).to.equal(refusal);
+      expect(await choose({ scheduleId: 4 }, null)).to.include({
+        type: 'system:error:unauthorized',
+      });
+    });
+
+    for (const details of [undefined, {}, { scheduleId: 0 }, { scheduleId: '4' }]) {
+      it(`should refuse ${JSON.stringify(details)} as invalid ${TestTypes.ORCHESTRATION}`, async () => {
+        expect(await choose(details)).to.include({ type: 'system:error:invalid-message' });
       });
     }
   });

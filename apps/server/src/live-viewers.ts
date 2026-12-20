@@ -45,6 +45,12 @@ export function setupLiveViewers(app: Application): LiveViewers {
     keyPrefix,
     snapshot: (feed, view) => liveSnapshot(app, feed, view),
     logger: app.logger.createChildLogger('live-viewers'),
+    liveSchedules: (userId) => app.schedules.liveSchedulesOf(userId),
+    sessionOfBase: (base) => {
+      const live = app.sessions.list().filter((c) => c.base === base && c.key !== null);
+      const race = live.find((c) => c.telemetry.sessionInfo?.session_type === 'Race');
+      return (race ?? live[live.length - 1])?.key ?? null;
+    },
   });
   const reconcile = () => void app.liveViewers.reconcileAll();
   app.sessions.onTransition(reconcile);

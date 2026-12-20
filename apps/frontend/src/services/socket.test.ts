@@ -316,6 +316,63 @@ describe('SocketClient', () => {
       ]);
     });
 
+    it('takes the live schedules and the one shown (L7)', () => {
+      const client = new SocketClient(deps);
+      client.subscribe('race', () => {});
+      latest().open();
+      const schedules = [
+        { id: 4, name: 'Daytona 24' },
+        { id: 5, name: 'Spa 24' },
+      ];
+
+      latest().receive({ type: 'live:scope', details: { scope: SCOPE, schedules, scheduleId: 5 } });
+
+      expect(client.liveSchedules.value).toEqual(schedules);
+      expect(client.liveScheduleId.value).toBe(5);
+    });
+
+    it('sends a schedule pick, and again before the car after a reconnect', () => {
+      const client = new SocketClient(deps);
+      client.subscribe('race', () => {});
+      latest().open();
+      latest().receive({
+        type: 'live:scope',
+        details: { scope: SCOPE, schedules: [{ id: 4, name: 'Daytona 24' }], scheduleId: 4 },
+      });
+      client.pickSchedule(4);
+      expect(latest().sent).toContainEqual({ type: 'live:schedule', details: { scheduleId: 4 } });
+      client.select(5);
+
+      latest().drop();
+      vi.advanceTimersByTime(1_000);
+      latest().open();
+      latest().receive({ type: 'race:subscribe:reply', details: {} });
+
+      expect(latest().sent).toEqual([
+        { type: 'race:subscribe' },
+        { type: 'live:schedule', details: { scheduleId: 4 } },
+        { type: 'live:select', details: { carIdx: 5 } },
+      ]);
+    });
+
+    it('forgets a schedule pick that is no longer live', () => {
+      const client = new SocketClient(deps);
+      client.subscribe('race', () => {});
+      latest().open();
+      client.pickSchedule(4);
+      latest().receive({
+        type: 'live:scope',
+        details: { scope: SCOPE, schedules: [], scheduleId: null },
+      });
+
+      latest().drop();
+      vi.advanceTimersByTime(1_000);
+      latest().open();
+      latest().receive({ type: 'race:subscribe:reply', details: {} });
+
+      expect(latest().sent).toEqual([{ type: 'race:subscribe' }]);
+    });
+
     it('forgets the pick when the session changes', () => {
       const client = new SocketClient(deps);
       client.subscribe('race', () => {});

@@ -1,6 +1,6 @@
 # Design: linking a schedule to its session (sub-project 4a)
 
-**Status:** approved 2026-12-20, to be built as a stack of PRs on `feat/endurance-schedule`.
+**Status:** implemented 2026-12-20 as four stacked PRs (`feat/schedule-link-1-server` … `-4-race-control`) on `feat/endurance-schedule`.
 **Requirements:** `Docs/Product/endurance-schedule-requirements.md` L1–L7, AS3–AS5, T11.
 **Builds on:** `Docs/Specs/schedule-core.md` (status, the permission check), `Docs/Specs/schedule-undo-live.md` (change groups, the schedule's live room), `Docs/Specs/session-bindings.md` (`user_sessions`), `Docs/Specs/concurrent-sessions.md` and `Docs/Specs/live-views.md` (the live scope), `Docs/Specs/contracts/browser-feed.md`.
 **Scope:** `packages/types`, `apps/server` (the live server; `apps/hub-server` gets none of it), `apps/frontend`.
@@ -189,6 +189,13 @@ Stacked PRs on `feat/endurance-schedule`:
 
 `Docs/plans/endurance-schedule-plan.md` splits row 4 into 4a (this spec), 4b (actuals) and 4c (corrections).
 
+## Results
+
+- `packages/types`: `ScheduleLink`, `ScheduleLinkChoice`, `ScheduleLinkRequest`, the `link`, `goLive` and `endRace` permissions, the `link` change kind; `LiveScheduleChoice` and `LiveScopeMessage` (`dashboard.ts`).
+- `apps/server`: the migration `20261220T1550_schedule_link`; `link`, `unlink`, `goLive`, `endRace`, `bindLink`, `setLinkCar`, `linkSessions` and `liveSchedulesOf` on `ScheduleService`, with their routes; `ScheduleLinks` (the binder) and its wiring; `SessionMembership.joinSchedule`, `release`, `liveKeysOf`; `UserSessionsDao.syncSchedule`; the live scope's schedules and `live:schedule`.
+- `apps/frontend`: `SessionPanel`, the link drawer and `EndRaceDialog`; Go Live and End race on the schedule page; the socket's `liveSchedules`, `liveScheduleId` and `pickSchedule`; race control's `SchedulePicker`.
+- Tests for each; the integration cases (the lifecycle, and the access sync) need `DATABASE_TEST_URL`.
+
 ## Deviations
 
 - **No migration for the `link` kind** (PR 1): `schedule_changes.kind` has no check constraint, so `link` is a TypeScript change only (`ScheduleChangeKind`, the history sentence, `NEVER_UNDONE`). The migration (`20261220T1550_schedule_link`, by hand: the planner cannot alter a check) adds the link columns and widens `user_sessions_source_check`.
@@ -198,3 +205,4 @@ Stacked PRs on `feat/endurance-schedule`:
 - **Access is re-synced per subsession** (PR 2): `ScheduleLinks` works out the wanted `schedule` bindings for every schedule linked to a subsession and writes the difference in one transaction (`UserSessionsDao.syncSchedule`), for sessions already recorded; the live hash gets `SessionMembership.joinSchedule` and loses a user only through `release`, which keeps anyone a client or their driving still binds.
 - **The binder follows the schedule publisher** (PR 2), not a new service callback: each coalesced `schedule:changed` also tells `ScheduleLinks.onScheduleChanged`, which reloads the schedule's link and roster and re-syncs its subsession (old and new). After the registry recovers its sessions, `resyncLive` re-syncs what is live, since recovery fires no transitions.
 - **End race is its own dialog** (PR 3): `EndRaceDialog` is a `Modal` with a form, since `ConfirmDialog` can neither hold an input nor keep its confirm disabled. The banner's race step ("Link a session", then "Go Live") shows only when the schedule is Final; Draft and Signup open keep their signup steps, and Go Live is in the sub-header's status buttons from any of the three once linked.
+- **Race control re-scopes from the binder** (PR 4): when a linked schedule's status, link, car or roster changes, `ScheduleLinks` names its members (`onViewersChanged`) and `LiveViewers.reconcile` runs for each, rather than a new service callback. `LiveViewers` reads the Live schedules with a light query (`SchedulesDao.liveSchedulesOf`), and a schedule's session is its subsession's live context whose session type is Race, else the newest. The schedules travel beside `scope` in `live:scope`'s details (`LiveScopeMessage`), so a parked socket can still list them.
