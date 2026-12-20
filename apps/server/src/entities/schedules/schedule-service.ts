@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import {
   HAND_SET_STATUSES,
   slotsOf,
+  type ApplyPlanRequest,
   type DrivingPreferences,
   type HandSetStatus,
   type MySchedulePatch,
@@ -223,6 +224,54 @@ export class ScheduleService {
         });
       }
       await w.log(logged, { action: 'restore', restoreToId: to });
+    });
+  }
+
+  /**
+   * Applies a generated plan (Docs/Specs/schedule-generate.md §2) as one group that can be undone (G13). Filling the
+   * open positions is for any member and never touches a name (G9, G10, G12); regenerating is for the owner and may
+   * replace names. Candidates made from an older plan are refused, so a name set meanwhile is never lost. Rules only
+   * warn, so nothing here checks them.
+   */
+  applyPlan(id: number, userId: number, body: ApplyPlanRequest): Promise<ScheduleDetail> {
+    return this.#write(id, userId, body.mode === 'fill' ? 'generate' : 'regenerate', async (w) => {
+      if (String(await w.lastGroupId()) !== body.basedOn) {
+        throw new ScheduleError(
+          'conflict',
+          'The plan changed since these candidates were made. Generate again.',
+        );
+      }
+      const slots = slotsOf(w.row).length;
+      const roster = new Set(w.members.map((m) => m.userId));
+      const seen = new Set<string>();
+      for (const p of body.positions) {
+        const target = positionTarget(p.slotNo, p.role);
+        if (p.slotNo > slots || !roster.has(p.userId) || seen.has(target)) {
+          throw new ScheduleError('invalid', 'That plan does not fit this schedule');
+        }
+        seen.add(target);
+      }
+      const current = new Map(
+        positionsOf(await w.currentPositions()).map((p) => [
+          positionTarget(p.slotNo, p.role),
+          p.userId,
+        ]),
+      );
+      const logged: NewScheduleChange[] = [];
+      for (const p of body.positions) {
+        const target = positionTarget(p.slotNo, p.role);
+        const before = current.get(target) ?? null;
+        if (before === p.userId) continue;
+        if (body.mode === 'fill' && before !== null) {
+          throw new ScheduleError(
+            'conflict',
+            'Someone signed up on a position this plan fills. Generate again.',
+          );
+        }
+        await w.setPosition(p.slotNo, p.role, p.userId);
+        logged.push({ userId, scope: 'plan', kind: 'position', target, before, after: p.userId });
+      }
+      await w.log(logged, { action: 'generate', candidate: body.candidate });
     });
   }
 

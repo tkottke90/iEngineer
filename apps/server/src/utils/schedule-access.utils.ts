@@ -16,7 +16,9 @@ export type ScheduleAction =
   | 'delete'
   | 'join'
   | 'setPosition'
-  | 'editOwn';
+  | 'editOwn'
+  | 'generate'
+  | 'regenerate';
 
 /** The actor a user is, from the schedule's owner and members. */
 export function actorOf(
@@ -51,9 +53,12 @@ export function refusal(
       ? new ScheduleError('read_only', 'This schedule is completed, so nothing in it can change')
       : null;
   }
+  // Generation (G11, G12): any member may fill the open positions, until the race goes Live.
+  if (action === 'generate') return generationRefusal(status);
   if (!actor.owner) {
     return new ScheduleError('forbidden', 'Only the schedule’s owner can do that');
   }
+  if (action === 'regenerate') return generationRefusal(status);
   if (action === 'copy' || action === 'delete') return null;
   if (completed) {
     return new ScheduleError(
@@ -63,6 +68,23 @@ export function refusal(
   }
   if (action === 'setStatus' && status === 'live') {
     return new ScheduleError('invalid', 'A live schedule changes status only with End race');
+  }
+  return null;
+}
+
+/** Generation stops once the race is Live (G11): from then on the plan changes through suggestions and edits. */
+function generationRefusal(status: ScheduleStatus): ScheduleError | null {
+  if (status === 'completed') {
+    return new ScheduleError(
+      'read_only',
+      'This schedule is completed, so nothing in it can change',
+    );
+  }
+  if (status === 'live') {
+    return new ScheduleError(
+      'invalid',
+      'Generation is off while the schedule is Live. The plan changes through suggestions and edits.',
+    );
   }
   return null;
 }
@@ -87,8 +109,7 @@ export function canFlags(actor: ScheduleActor, status: ScheduleStatus): Schedule
     delete: can(actor, 'delete', status),
     setPosition: can(actor, 'setPosition', status),
     editOwn: can(actor, 'editOwn', status),
-    // Plan generation (Docs/Specs/schedule-generate.md) is served once its route lands.
-    generate: false,
-    regenerate: false,
+    generate: can(actor, 'generate', status),
+    regenerate: can(actor, 'regenerate', status),
   };
 }

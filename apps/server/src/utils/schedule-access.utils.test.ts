@@ -109,8 +109,8 @@ describe('schedule access', () => {
         delete: true,
         setPosition: true,
         editOwn: true,
-        generate: false,
-        regenerate: false,
+        generate: true,
+        regenerate: true,
       });
     });
 
@@ -123,9 +123,30 @@ describe('schedule access', () => {
         delete: false,
         setPosition: true,
         editOwn: true,
-        generate: false,
+        generate: true,
         regenerate: false,
       });
+    });
+  });
+
+  describe('generation', () => {
+    it(`should let any member fill the open positions until the race is live ${TestTypes.UNIT}`, () => {
+      for (const status of EDITABLE) {
+        expect(can(MEMBER, 'generate', status), status).to.equal(true);
+        expect(can(OWNER, 'generate', status), status).to.equal(true);
+      }
+      expect(codeOf(MEMBER, 'generate', 'live')).to.equal('invalid');
+      expect(codeOf(MEMBER, 'generate', 'completed')).to.equal('read_only');
+      expect(codeOf(STRANGER, 'generate', 'draft')).to.equal('not_found');
+    });
+
+    it(`should let only the owner regenerate, until the race is live ${TestTypes.UNIT}`, () => {
+      for (const status of EDITABLE) {
+        expect(can(OWNER, 'regenerate', status), status).to.equal(true);
+        expect(codeOf(MEMBER, 'regenerate', status), status).to.equal('forbidden');
+      }
+      expect(codeOf(OWNER, 'regenerate', 'live')).to.equal('invalid');
+      expect(codeOf(OWNER, 'regenerate', 'completed')).to.equal('read_only');
     });
   });
 });

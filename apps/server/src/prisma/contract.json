@@ -852,8 +852,12 @@
                 "cardinality": "N:1",
                 "nullable": false,
                 "on": {
-                  "localFields": ["userId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "Users",
@@ -1171,8 +1175,12 @@
                 "cardinality": "N:1",
                 "nullable": true,
                 "on": {
-                  "localFields": ["userId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "Users",
@@ -1308,8 +1316,12 @@
                 "cardinality": "N:1",
                 "nullable": false,
                 "on": {
-                  "localFields": ["overlayId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "overlayId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "Overlays",
@@ -1391,8 +1403,12 @@
                 "cardinality": "N:1",
                 "nullable": false,
                 "on": {
-                  "localFields": ["overlayId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "overlayId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "Overlays",
@@ -1403,8 +1419,12 @@
                 "cardinality": "N:1",
                 "nullable": false,
                 "on": {
-                  "localFields": ["userId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "Users",
@@ -1494,8 +1514,12 @@
                 "cardinality": "N:1",
                 "nullable": false,
                 "on": {
-                  "localFields": ["styleId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "styleId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "OverlayStyles",
@@ -1567,8 +1591,12 @@
                 "cardinality": "N:1",
                 "nullable": false,
                 "on": {
-                  "localFields": ["styleId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "styleId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "OverlayStyles",
@@ -1579,8 +1607,12 @@
                 "cardinality": "N:1",
                 "nullable": true,
                 "on": {
-                  "localFields": ["userId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "Users",
@@ -1662,8 +1694,12 @@
               "overlayStyleFiles": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["styleId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "styleId"
+                  ]
                 },
                 "to": {
                   "model": "OverlayStyleFiles",
@@ -1673,8 +1709,12 @@
               "overlays": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["styleId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "styleId"
+                  ]
                 },
                 "to": {
                   "model": "Overlays",
@@ -1685,8 +1725,12 @@
                 "cardinality": "N:1",
                 "nullable": true,
                 "on": {
-                  "localFields": ["ownerId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "ownerId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "Users",
@@ -1696,8 +1740,12 @@
               "viewers": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["styleId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "styleId"
+                  ]
                 },
                 "to": {
                   "model": "OverlayStyleViewers",
@@ -1766,8 +1814,12 @@
                 "cardinality": "N:1",
                 "nullable": false,
                 "on": {
-                  "localFields": ["overlayId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "overlayId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "Overlays",
@@ -1778,8 +1830,12 @@
                 "cardinality": "N:1",
                 "nullable": true,
                 "on": {
-                  "localFields": ["userId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "Users",
@@ -1896,8 +1952,12 @@
               "keys": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["overlayId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "overlayId"
+                  ]
                 },
                 "to": {
                   "model": "OverlayKeys",
@@ -1907,8 +1967,12 @@
               "overlayFiles": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["overlayId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "overlayId"
+                  ]
                 },
                 "to": {
                   "model": "OverlayFiles",
@@ -1919,8 +1983,12 @@
                 "cardinality": "N:1",
                 "nullable": true,
                 "on": {
-                  "localFields": ["ownerId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "ownerId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "Users",
@@ -1931,8 +1999,12 @@
                 "cardinality": "N:1",
                 "nullable": true,
                 "on": {
-                  "localFields": ["styleId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "styleId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "OverlayStyles",
@@ -1942,8 +2014,12 @@
               "viewers": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["overlayId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "overlayId"
+                  ]
                 },
                 "to": {
                   "model": "OverlayViewers",
@@ -2271,6 +2347,13 @@
                   }
                 }
               },
+              "candidate": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "id": {
                 "nullable": false,
                 "type": {
@@ -2325,8 +2408,12 @@
               "entries": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["groupId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "groupId"
+                  ]
                 },
                 "to": {
                   "model": "ScheduleChanges",
@@ -2337,8 +2424,12 @@
                 "cardinality": "N:1",
                 "nullable": true,
                 "on": {
-                  "localFields": ["restoreToId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "restoreToId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "ScheduleChangeGroups",
@@ -2348,8 +2439,12 @@
               "restoredIn": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["restoreToId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "restoreToId"
+                  ]
                 },
                 "to": {
                   "model": "ScheduleChangeGroups",
@@ -2359,8 +2454,12 @@
               "revertedIn": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["revertsId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "revertsId"
+                  ]
                 },
                 "to": {
                   "model": "ScheduleChangeGroups",
@@ -2371,8 +2470,12 @@
                 "cardinality": "N:1",
                 "nullable": true,
                 "on": {
-                  "localFields": ["revertsId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "revertsId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "ScheduleChangeGroups",
@@ -2383,8 +2486,12 @@
                 "cardinality": "N:1",
                 "nullable": false,
                 "on": {
-                  "localFields": ["scheduleId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "scheduleId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "Schedules",
@@ -2394,8 +2501,12 @@
               "undid": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["undoneById"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "undoneById"
+                  ]
                 },
                 "to": {
                   "model": "ScheduleChangeGroups",
@@ -2406,8 +2517,12 @@
                 "cardinality": "N:1",
                 "nullable": true,
                 "on": {
-                  "localFields": ["undoneById"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "undoneById"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "ScheduleChangeGroups",
@@ -2418,8 +2533,12 @@
                 "cardinality": "N:1",
                 "nullable": true,
                 "on": {
-                  "localFields": ["userId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "Users",
@@ -2434,6 +2553,9 @@
                 },
                 "at": {
                   "column": "at"
+                },
+                "candidate": {
+                  "column": "candidate"
                 },
                 "id": {
                   "column": "id"
@@ -2542,8 +2664,12 @@
                 "cardinality": "N:1",
                 "nullable": false,
                 "on": {
-                  "localFields": ["groupId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "groupId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "ScheduleChangeGroups",
@@ -2554,8 +2680,12 @@
                 "cardinality": "N:1",
                 "nullable": false,
                 "on": {
-                  "localFields": ["scheduleId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "scheduleId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "Schedules",
@@ -2566,8 +2696,12 @@
                 "cardinality": "N:1",
                 "nullable": true,
                 "on": {
-                  "localFields": ["userId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "Users",
@@ -2709,8 +2843,12 @@
                 "cardinality": "N:1",
                 "nullable": false,
                 "on": {
-                  "localFields": ["scheduleId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "scheduleId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "Schedules",
@@ -2721,8 +2859,12 @@
                 "cardinality": "N:1",
                 "nullable": false,
                 "on": {
-                  "localFields": ["userId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "Users",
@@ -2816,8 +2958,12 @@
                 "cardinality": "N:1",
                 "nullable": false,
                 "on": {
-                  "localFields": ["scheduleId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "scheduleId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "Schedules",
@@ -2828,8 +2974,12 @@
                 "cardinality": "N:1",
                 "nullable": false,
                 "on": {
-                  "localFields": ["userId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "Users",
@@ -3001,8 +3151,12 @@
               "changeGroups": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["scheduleId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "scheduleId"
+                  ]
                 },
                 "to": {
                   "model": "ScheduleChangeGroups",
@@ -3012,8 +3166,12 @@
               "changes": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["scheduleId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "scheduleId"
+                  ]
                 },
                 "to": {
                   "model": "ScheduleChanges",
@@ -3023,8 +3181,12 @@
               "members": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["scheduleId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "scheduleId"
+                  ]
                 },
                 "to": {
                   "model": "ScheduleMembers",
@@ -3035,8 +3197,12 @@
                 "cardinality": "N:1",
                 "nullable": false,
                 "on": {
-                  "localFields": ["ownerId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "ownerId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "Users",
@@ -3046,8 +3212,12 @@
               "positions": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["scheduleId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "scheduleId"
+                  ]
                 },
                 "to": {
                   "model": "SchedulePositions",
@@ -3273,8 +3443,12 @@
               "userSessions": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["sessionKey"],
-                  "targetFields": ["sessionKey"]
+                  "localFields": [
+                    "sessionKey"
+                  ],
+                  "targetFields": [
+                    "sessionKey"
+                  ]
                 },
                 "to": {
                   "model": "UserSessions",
@@ -3880,8 +4054,12 @@
                 "cardinality": "N:1",
                 "nullable": false,
                 "on": {
-                  "localFields": ["sessionKey"],
-                  "targetFields": ["sessionKey"]
+                  "localFields": [
+                    "sessionKey"
+                  ],
+                  "targetFields": [
+                    "sessionKey"
+                  ]
                 },
                 "to": {
                   "model": "Sessions",
@@ -3892,8 +4070,12 @@
                 "cardinality": "N:1",
                 "nullable": false,
                 "on": {
-                  "localFields": ["userId"],
-                  "targetFields": ["id"]
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
                 },
                 "to": {
                   "model": "Users",
@@ -4037,8 +4219,12 @@
               "clients": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["userId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
                 },
                 "to": {
                   "model": "Clients",
@@ -4048,8 +4234,12 @@
               "metrics": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["userId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
                 },
                 "to": {
                   "model": "Metrics",
@@ -4059,8 +4249,12 @@
               "overlayKeys": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["userId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
                 },
                 "to": {
                   "model": "OverlayKeys",
@@ -4070,8 +4264,12 @@
               "overlayStyleViewers": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["userId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
                 },
                 "to": {
                   "model": "OverlayStyleViewers",
@@ -4081,8 +4279,12 @@
               "overlayStyles": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["ownerId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "ownerId"
+                  ]
                 },
                 "to": {
                   "model": "OverlayStyles",
@@ -4092,8 +4294,12 @@
               "overlayViewers": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["userId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
                 },
                 "to": {
                   "model": "OverlayViewers",
@@ -4103,8 +4309,12 @@
               "overlays": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["ownerId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "ownerId"
+                  ]
                 },
                 "to": {
                   "model": "Overlays",
@@ -4114,8 +4324,12 @@
               "scheduleChangeGroups": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["userId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
                 },
                 "to": {
                   "model": "ScheduleChangeGroups",
@@ -4125,8 +4339,12 @@
               "scheduleChanges": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["userId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
                 },
                 "to": {
                   "model": "ScheduleChanges",
@@ -4136,8 +4354,12 @@
               "scheduleMembers": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["userId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
                 },
                 "to": {
                   "model": "ScheduleMembers",
@@ -4147,8 +4369,12 @@
               "schedulePositions": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["userId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
                 },
                 "to": {
                   "model": "SchedulePositions",
@@ -4158,8 +4384,12 @@
               "schedules": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["ownerId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "ownerId"
+                  ]
                 },
                 "to": {
                   "model": "Schedules",
@@ -4169,8 +4399,12 @@
               "userSessions": {
                 "cardinality": "1:N",
                 "on": {
-                  "localFields": ["id"],
-                  "targetFields": ["userId"]
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
                 },
                 "to": {
                   "model": "UserSessions",
@@ -4259,7 +4493,9 @@
               "foreignKeys": [],
               "indexes": [],
               "primaryKey": {
-                "columns": ["filename"],
+                "columns": [
+                  "filename"
+                ],
                 "name": "_migrations_pkey"
               },
               "uniques": []
@@ -4308,7 +4544,12 @@
               "foreignKeys": [],
               "indexes": [],
               "primaryKey": {
-                "columns": ["session_key", "car_idx", "ts", "source"],
+                "columns": [
+                  "session_key",
+                  "car_idx",
+                  "ts",
+                  "source"
+                ],
                 "name": "car_incidents_pkey"
               },
               "uniques": []
@@ -4364,7 +4605,11 @@
               "foreignKeys": [],
               "indexes": [],
               "primaryKey": {
-                "columns": ["session_key", "car_idx", "started_at"],
+                "columns": [
+                  "session_key",
+                  "car_idx",
+                  "started_at"
+                ],
                 "name": "car_occupancy_pkey"
               },
               "uniques": []
@@ -4455,7 +4700,11 @@
               "foreignKeys": [],
               "indexes": [],
               "primaryKey": {
-                "columns": ["session_key", "car_idx", "seq"],
+                "columns": [
+                  "session_key",
+                  "car_idx",
+                  "seq"
+                ],
                 "name": "car_sample_buckets_pkey"
               },
               "uniques": []
@@ -4564,7 +4813,13 @@
               "foreignKeys": [],
               "indexes": [],
               "primaryKey": {
-                "columns": ["session_key", "car_idx", "lap", "sub", "driver_key"],
+                "columns": [
+                  "session_key",
+                  "car_idx",
+                  "lap",
+                  "sub",
+                  "driver_key"
+                ],
                 "name": "car_sample_stats_pkey"
               },
               "uniques": []
@@ -4633,19 +4888,28 @@
               "foreignKeys": [],
               "indexes": [
                 {
-                  "columns": ["session_key", "ts"],
+                  "columns": [
+                    "session_key",
+                    "ts"
+                  ],
                   "name": "car_samples_session_ts_idx",
                   "unique": false
                 },
                 {
-                  "columns": ["ts"],
+                  "columns": [
+                    "ts"
+                  ],
                   "name": "car_samples_ts_brin",
                   "type": "brin",
                   "unique": false
                 }
               ],
               "primaryKey": {
-                "columns": ["session_key", "car_idx", "ts"],
+                "columns": [
+                  "session_key",
+                  "car_idx",
+                  "ts"
+                ],
                 "name": "car_samples_pkey"
               },
               "uniques": []
@@ -4696,12 +4960,16 @@
                   "name": "clients_user_id_fkey",
                   "onDelete": "cascade",
                   "source": {
-                    "columns": ["user_id"],
+                    "columns": [
+                      "user_id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "clients"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "users"
                   }
@@ -4709,13 +4977,17 @@
               ],
               "indexes": [
                 {
-                  "columns": ["user_id"],
+                  "columns": [
+                    "user_id"
+                  ],
                   "name": "clients_user_id_idx",
                   "unique": false
                 }
               ],
               "primaryKey": {
-                "columns": ["client_id"],
+                "columns": [
+                  "client_id"
+                ],
                 "name": "clients_pkey"
               },
               "uniques": []
@@ -4763,7 +5035,10 @@
               "foreignKeys": [],
               "indexes": [],
               "primaryKey": {
-                "columns": ["car_name", "track_name"],
+                "columns": [
+                  "car_name",
+                  "track_name"
+                ],
                 "name": "fuel_settings_pkey"
               },
               "uniques": []
@@ -4844,7 +5119,11 @@
               "foreignKeys": [],
               "indexes": [],
               "primaryKey": {
-                "columns": ["session_key", "car_idx", "lap"],
+                "columns": [
+                  "session_key",
+                  "car_idx",
+                  "lap"
+                ],
                 "name": "laps_pkey"
               },
               "uniques": []
@@ -4937,12 +5216,16 @@
                   "name": "metrics_user_id_fkey",
                   "onDelete": "cascade",
                   "source": {
-                    "columns": ["user_id"],
+                    "columns": [
+                      "user_id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "metrics"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "users"
                   }
@@ -4950,38 +5233,52 @@
               ],
               "indexes": [
                 {
-                  "columns": ["name"],
+                  "columns": [
+                    "name"
+                  ],
                   "name": "metrics_builtin_name_key",
                   "unique": true,
                   "where": "(user_id IS NULL)"
                 },
                 {
-                  "columns": ["slug"],
+                  "columns": [
+                    "slug"
+                  ],
                   "name": "metrics_builtin_slug_key",
                   "unique": true,
                   "where": "((user_id IS NULL) AND (slug IS NOT NULL))"
                 },
                 {
-                  "columns": ["user_id"],
+                  "columns": [
+                    "user_id"
+                  ],
                   "name": "metrics_user_id_idx_6c952402",
                   "prefix": "metrics_user_id_idx",
                   "unique": false
                 },
                 {
-                  "columns": ["user_id", "name"],
+                  "columns": [
+                    "user_id",
+                    "name"
+                  ],
                   "name": "metrics_user_name_key",
                   "unique": true,
                   "where": "(user_id IS NOT NULL)"
                 },
                 {
-                  "columns": ["user_id", "slug"],
+                  "columns": [
+                    "user_id",
+                    "slug"
+                  ],
                   "name": "metrics_user_slug_key",
                   "unique": true,
                   "where": "(user_id IS NOT NULL)"
                 }
               ],
               "primaryKey": {
-                "columns": ["id"],
+                "columns": [
+                  "id"
+                ],
                 "name": "metrics_pkey"
               },
               "uniques": []
@@ -5045,12 +5342,16 @@
                   "name": "overlay_files_overlay_id_fkey",
                   "onDelete": "cascade",
                   "source": {
-                    "columns": ["overlay_id"],
+                    "columns": [
+                      "overlay_id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "overlay_files"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "overlays"
                   }
@@ -5058,7 +5359,10 @@
               ],
               "indexes": [],
               "primaryKey": {
-                "columns": ["overlay_id", "path"],
+                "columns": [
+                  "overlay_id",
+                  "path"
+                ],
                 "name": "overlay_files_pkey"
               },
               "uniques": []
@@ -5110,12 +5414,16 @@
                   "name": "overlay_keys_overlay_id_fkey",
                   "onDelete": "cascade",
                   "source": {
-                    "columns": ["overlay_id"],
+                    "columns": [
+                      "overlay_id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "overlay_keys"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "overlays"
                   }
@@ -5127,12 +5435,16 @@
                   "name": "overlay_keys_user_id_fkey",
                   "onDelete": "cascade",
                   "source": {
-                    "columns": ["user_id"],
+                    "columns": [
+                      "user_id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "overlay_keys"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "users"
                   }
@@ -5140,29 +5452,40 @@
               ],
               "indexes": [
                 {
-                  "columns": ["overlay_id"],
+                  "columns": [
+                    "overlay_id"
+                  ],
                   "name": "overlay_keys_overlay_id_idx_eaa8810d",
                   "prefix": "overlay_keys_overlay_id_idx",
                   "unique": false
                 },
                 {
-                  "columns": ["user_id"],
+                  "columns": [
+                    "user_id"
+                  ],
                   "name": "overlay_keys_user_id_idx_6c952402",
                   "prefix": "overlay_keys_user_id_idx",
                   "unique": false
                 }
               ],
               "primaryKey": {
-                "columns": ["id"],
+                "columns": [
+                  "id"
+                ],
                 "name": "overlay_keys_pkey"
               },
               "uniques": [
                 {
-                  "columns": ["key"],
+                  "columns": [
+                    "key"
+                  ],
                   "name": "overlay_keys_key_key"
                 },
                 {
-                  "columns": ["overlay_id", "user_id"],
+                  "columns": [
+                    "overlay_id",
+                    "user_id"
+                  ],
                   "name": "overlay_keys_overlay_user_key"
                 }
               ]
@@ -5226,12 +5549,16 @@
                   "name": "overlay_style_files_style_id_fkey",
                   "onDelete": "cascade",
                   "source": {
-                    "columns": ["style_id"],
+                    "columns": [
+                      "style_id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "overlay_style_files"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "overlay_styles"
                   }
@@ -5239,7 +5566,10 @@
               ],
               "indexes": [],
               "primaryKey": {
-                "columns": ["style_id", "path"],
+                "columns": [
+                  "style_id",
+                  "path"
+                ],
                 "name": "overlay_style_files_pkey"
               },
               "uniques": []
@@ -5285,12 +5615,16 @@
                   "name": "overlay_style_viewers_style_id_fkey",
                   "onDelete": "cascade",
                   "source": {
-                    "columns": ["style_id"],
+                    "columns": [
+                      "style_id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "overlay_style_viewers"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "overlay_styles"
                   }
@@ -5302,12 +5636,16 @@
                   "name": "overlay_style_viewers_user_id_fkey",
                   "onDelete": "cascade",
                   "source": {
-                    "columns": ["user_id"],
+                    "columns": [
+                      "user_id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "overlay_style_viewers"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "users"
                   }
@@ -5315,32 +5653,44 @@
               ],
               "indexes": [
                 {
-                  "columns": ["style_id", "group_name"],
+                  "columns": [
+                    "style_id",
+                    "group_name"
+                  ],
                   "name": "overlay_style_viewers_group_key",
                   "unique": true,
                   "where": "(group_name IS NOT NULL)"
                 },
                 {
-                  "columns": ["style_id"],
+                  "columns": [
+                    "style_id"
+                  ],
                   "name": "overlay_style_viewers_style_id_idx_cc3dbe7b",
                   "prefix": "overlay_style_viewers_style_id_idx",
                   "unique": false
                 },
                 {
-                  "columns": ["user_id"],
+                  "columns": [
+                    "user_id"
+                  ],
                   "name": "overlay_style_viewers_user_id_idx_6c952402",
                   "prefix": "overlay_style_viewers_user_id_idx",
                   "unique": false
                 },
                 {
-                  "columns": ["style_id", "user_id"],
+                  "columns": [
+                    "style_id",
+                    "user_id"
+                  ],
                   "name": "overlay_style_viewers_user_key",
                   "unique": true,
                   "where": "(user_id IS NOT NULL)"
                 }
               ],
               "primaryKey": {
-                "columns": ["id"],
+                "columns": [
+                  "id"
+                ],
                 "name": "overlay_style_viewers_pkey"
               },
               "uniques": []
@@ -5410,12 +5760,16 @@
                   "name": "overlay_styles_owner_id_fkey",
                   "onDelete": "setNull",
                   "source": {
-                    "columns": ["owner_id"],
+                    "columns": [
+                      "owner_id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "overlay_styles"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "users"
                   }
@@ -5423,19 +5777,26 @@
               ],
               "indexes": [
                 {
-                  "columns": ["owner_id"],
+                  "columns": [
+                    "owner_id"
+                  ],
                   "name": "overlay_styles_owner_id_idx_ade9f347",
                   "prefix": "overlay_styles_owner_id_idx",
                   "unique": false
                 }
               ],
               "primaryKey": {
-                "columns": ["id"],
+                "columns": [
+                  "id"
+                ],
                 "name": "overlay_styles_pkey"
               },
               "uniques": [
                 {
-                  "columns": ["owner_id", "slug"],
+                  "columns": [
+                    "owner_id",
+                    "slug"
+                  ],
                   "name": "overlay_styles_owner_slug_key"
                 }
               ]
@@ -5481,12 +5842,16 @@
                   "name": "overlay_viewers_overlay_id_fkey",
                   "onDelete": "cascade",
                   "source": {
-                    "columns": ["overlay_id"],
+                    "columns": [
+                      "overlay_id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "overlay_viewers"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "overlays"
                   }
@@ -5498,12 +5863,16 @@
                   "name": "overlay_viewers_user_id_fkey",
                   "onDelete": "cascade",
                   "source": {
-                    "columns": ["user_id"],
+                    "columns": [
+                      "user_id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "overlay_viewers"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "users"
                   }
@@ -5511,32 +5880,44 @@
               ],
               "indexes": [
                 {
-                  "columns": ["overlay_id", "group_name"],
+                  "columns": [
+                    "overlay_id",
+                    "group_name"
+                  ],
                   "name": "overlay_viewers_group_key",
                   "unique": true,
                   "where": "(group_name IS NOT NULL)"
                 },
                 {
-                  "columns": ["overlay_id"],
+                  "columns": [
+                    "overlay_id"
+                  ],
                   "name": "overlay_viewers_overlay_id_idx_eaa8810d",
                   "prefix": "overlay_viewers_overlay_id_idx",
                   "unique": false
                 },
                 {
-                  "columns": ["user_id"],
+                  "columns": [
+                    "user_id"
+                  ],
                   "name": "overlay_viewers_user_id_idx_6c952402",
                   "prefix": "overlay_viewers_user_id_idx",
                   "unique": false
                 },
                 {
-                  "columns": ["overlay_id", "user_id"],
+                  "columns": [
+                    "overlay_id",
+                    "user_id"
+                  ],
                   "name": "overlay_viewers_user_key",
                   "unique": true,
                   "where": "(user_id IS NOT NULL)"
                 }
               ],
               "primaryKey": {
-                "columns": ["id"],
+                "columns": [
+                  "id"
+                ],
                 "name": "overlay_viewers_pkey"
               },
               "uniques": []
@@ -5651,12 +6032,16 @@
                   "name": "overlays_owner_id_fkey",
                   "onDelete": "setNull",
                   "source": {
-                    "columns": ["owner_id"],
+                    "columns": [
+                      "owner_id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "overlays"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "users"
                   }
@@ -5665,12 +6050,16 @@
                   "name": "overlays_style_id_fkey",
                   "onDelete": "restrict",
                   "source": {
-                    "columns": ["style_id"],
+                    "columns": [
+                      "style_id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "overlays"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "overlay_styles"
                   }
@@ -5678,19 +6067,26 @@
               ],
               "indexes": [
                 {
-                  "columns": ["owner_id"],
+                  "columns": [
+                    "owner_id"
+                  ],
                   "name": "overlays_owner_id_idx_ade9f347",
                   "prefix": "overlays_owner_id_idx",
                   "unique": false
                 }
               ],
               "primaryKey": {
-                "columns": ["id"],
+                "columns": [
+                  "id"
+                ],
                 "name": "overlays_pkey"
               },
               "uniques": [
                 {
-                  "columns": ["owner_id", "slug"],
+                  "columns": [
+                    "owner_id",
+                    "slug"
+                  ],
                   "name": "overlays_owner_slug_key"
                 }
               ]
@@ -5781,18 +6177,26 @@
               "foreignKeys": [],
               "indexes": [
                 {
-                  "columns": ["session_key"],
+                  "columns": [
+                    "session_key"
+                  ],
                   "name": "pit_stops_session_idx",
                   "unique": false
                 }
               ],
               "primaryKey": {
-                "columns": ["id"],
+                "columns": [
+                  "id"
+                ],
                 "name": "pit_stops_pkey"
               },
               "uniques": [
                 {
-                  "columns": ["session_key", "car_idx", "entered_at"],
+                  "columns": [
+                    "session_key",
+                    "car_idx",
+                    "entered_at"
+                  ],
                   "name": "pit_stops_session_key_car_idx_entered_at_key"
                 }
               ]
@@ -5855,18 +6259,27 @@
               "foreignKeys": [],
               "indexes": [
                 {
-                  "columns": ["session_key", "ts", "id"],
+                  "columns": [
+                    "session_key",
+                    "ts",
+                    "id"
+                  ],
                   "name": "race_events_session_ts_idx",
                   "unique": false
                 },
                 {
-                  "columns": ["session_key", "type"],
+                  "columns": [
+                    "session_key",
+                    "type"
+                  ],
                   "name": "race_events_session_type_idx",
                   "unique": false
                 }
               ],
               "primaryKey": {
-                "columns": ["id"],
+                "columns": [
+                  "id"
+                ],
                 "name": "race_events_pkey"
               },
               "uniques": []
@@ -5874,8 +6287,12 @@
             "schedule_change_groups": {
               "checks": [
                 {
-                  "expression": "(action = ANY (ARRAY['edit'::text, 'undo'::text, 'restore'::text]))",
+                  "expression": "(action = ANY (ARRAY['edit'::text, 'undo'::text, 'restore'::text, 'generate'::text]))",
                   "name": "schedule_change_groups_action_check"
+                },
+                {
+                  "expression": "((candidate IS NULL) OR (candidate = ANY (ARRAY['even'::text, 'warnings'::text, 'preferences'::text])))",
+                  "name": "schedule_change_groups_candidate_check"
                 },
                 {
                   "expression": "(scope = ANY (ARRAY['setup'::text, 'plan'::text, 'member'::text]))",
@@ -5903,6 +6320,11 @@
                   "typeParams": {
                     "precision": 6
                   }
+                },
+                "candidate": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
                 },
                 "id": {
                   "codecId": "pg/int8@1",
@@ -5952,12 +6374,16 @@
                   "name": "schedule_change_groups_restore_to_fkey",
                   "onDelete": "setNull",
                   "source": {
-                    "columns": ["restore_to"],
+                    "columns": [
+                      "restore_to"
+                    ],
                     "namespaceId": "public",
                     "tableName": "schedule_change_groups"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "schedule_change_groups"
                   }
@@ -5969,12 +6395,16 @@
                   "name": "schedule_change_groups_reverts_fkey",
                   "onDelete": "setNull",
                   "source": {
-                    "columns": ["reverts"],
+                    "columns": [
+                      "reverts"
+                    ],
                     "namespaceId": "public",
                     "tableName": "schedule_change_groups"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "schedule_change_groups"
                   }
@@ -5986,12 +6416,16 @@
                   "name": "schedule_change_groups_schedule_id_fkey",
                   "onDelete": "cascade",
                   "source": {
-                    "columns": ["schedule_id"],
+                    "columns": [
+                      "schedule_id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "schedule_change_groups"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "schedules"
                   }
@@ -6003,12 +6437,16 @@
                   "name": "schedule_change_groups_undone_by_fkey",
                   "onDelete": "setNull",
                   "source": {
-                    "columns": ["undone_by"],
+                    "columns": [
+                      "undone_by"
+                    ],
                     "namespaceId": "public",
                     "tableName": "schedule_change_groups"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "schedule_change_groups"
                   }
@@ -6020,12 +6458,16 @@
                   "name": "schedule_change_groups_user_id_fkey",
                   "onDelete": "setNull",
                   "source": {
-                    "columns": ["user_id"],
+                    "columns": [
+                      "user_id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "schedule_change_groups"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "users"
                   }
@@ -6033,37 +6475,50 @@
               ],
               "indexes": [
                 {
-                  "columns": ["restore_to"],
+                  "columns": [
+                    "restore_to"
+                  ],
                   "name": "schedule_change_groups_restore_to_idx_46f3a44c",
                   "prefix": "schedule_change_groups_restore_to_idx",
                   "unique": false
                 },
                 {
-                  "columns": ["reverts"],
+                  "columns": [
+                    "reverts"
+                  ],
                   "name": "schedule_change_groups_reverts_idx_ab720a04",
                   "prefix": "schedule_change_groups_reverts_idx",
                   "unique": false
                 },
                 {
-                  "columns": ["schedule_id", "id"],
+                  "columns": [
+                    "schedule_id",
+                    "id"
+                  ],
                   "name": "schedule_change_groups_schedule_id_idx",
                   "unique": false
                 },
                 {
-                  "columns": ["undone_by"],
+                  "columns": [
+                    "undone_by"
+                  ],
                   "name": "schedule_change_groups_undone_by_idx_096adb63",
                   "prefix": "schedule_change_groups_undone_by_idx",
                   "unique": false
                 },
                 {
-                  "columns": ["user_id"],
+                  "columns": [
+                    "user_id"
+                  ],
                   "name": "schedule_change_groups_user_id_idx_6c952402",
                   "prefix": "schedule_change_groups_user_id_idx",
                   "unique": false
                 }
               ],
               "primaryKey": {
-                "columns": ["id"],
+                "columns": [
+                  "id"
+                ],
                 "name": "schedule_change_groups_pkey"
               },
               "uniques": []
@@ -6146,12 +6601,16 @@
                   "name": "schedule_changes_group_id_fkey",
                   "onDelete": "cascade",
                   "source": {
-                    "columns": ["group_id"],
+                    "columns": [
+                      "group_id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "schedule_changes"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "schedule_change_groups"
                   }
@@ -6163,12 +6622,16 @@
                   "name": "schedule_changes_schedule_id_fkey",
                   "onDelete": "cascade",
                   "source": {
-                    "columns": ["schedule_id"],
+                    "columns": [
+                      "schedule_id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "schedule_changes"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "schedules"
                   }
@@ -6180,12 +6643,16 @@
                   "name": "schedule_changes_user_id_fkey",
                   "onDelete": "setNull",
                   "source": {
-                    "columns": ["user_id"],
+                    "columns": [
+                      "user_id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "schedule_changes"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "users"
                   }
@@ -6193,24 +6660,33 @@
               ],
               "indexes": [
                 {
-                  "columns": ["group_id"],
+                  "columns": [
+                    "group_id"
+                  ],
                   "name": "schedule_changes_group_id_idx",
                   "unique": false
                 },
                 {
-                  "columns": ["schedule_id", "id"],
+                  "columns": [
+                    "schedule_id",
+                    "id"
+                  ],
                   "name": "schedule_changes_schedule_id_idx",
                   "unique": false
                 },
                 {
-                  "columns": ["user_id"],
+                  "columns": [
+                    "user_id"
+                  ],
                   "name": "schedule_changes_user_id_idx_6c952402",
                   "prefix": "schedule_changes_user_id_idx",
                   "unique": false
                 }
               ],
               "primaryKey": {
-                "columns": ["id"],
+                "columns": [
+                  "id"
+                ],
                 "name": "schedule_changes_pkey"
               },
               "uniques": []
@@ -6316,12 +6792,16 @@
                   "name": "schedule_members_schedule_id_fkey",
                   "onDelete": "cascade",
                   "source": {
-                    "columns": ["schedule_id"],
+                    "columns": [
+                      "schedule_id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "schedule_members"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "schedules"
                   }
@@ -6333,12 +6813,16 @@
                   "name": "schedule_members_user_id_fkey",
                   "onDelete": "cascade",
                   "source": {
-                    "columns": ["user_id"],
+                    "columns": [
+                      "user_id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "schedule_members"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "users"
                   }
@@ -6346,13 +6830,18 @@
               ],
               "indexes": [
                 {
-                  "columns": ["user_id"],
+                  "columns": [
+                    "user_id"
+                  ],
                   "name": "schedule_members_user_id_idx",
                   "unique": false
                 }
               ],
               "primaryKey": {
-                "columns": ["schedule_id", "user_id"],
+                "columns": [
+                  "schedule_id",
+                  "user_id"
+                ],
                 "name": "schedule_members_pkey"
               },
               "uniques": []
@@ -6406,12 +6895,16 @@
                   "name": "schedule_positions_schedule_id_fkey",
                   "onDelete": "cascade",
                   "source": {
-                    "columns": ["schedule_id"],
+                    "columns": [
+                      "schedule_id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "schedule_positions"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "schedules"
                   }
@@ -6423,12 +6916,16 @@
                   "name": "schedule_positions_user_id_fkey",
                   "onDelete": "cascade",
                   "source": {
-                    "columns": ["user_id"],
+                    "columns": [
+                      "user_id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "schedule_positions"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "users"
                   }
@@ -6436,13 +6933,19 @@
               ],
               "indexes": [
                 {
-                  "columns": ["user_id"],
+                  "columns": [
+                    "user_id"
+                  ],
                   "name": "schedule_positions_user_id_idx",
                   "unique": false
                 }
               ],
               "primaryKey": {
-                "columns": ["schedule_id", "slot_no", "role"],
+                "columns": [
+                  "schedule_id",
+                  "slot_no",
+                  "role"
+                ],
                 "name": "schedule_positions_pkey"
               },
               "uniques": []
@@ -6595,12 +7098,16 @@
                   "name": "schedules_owner_id_fkey",
                   "onDelete": "cascade",
                   "source": {
-                    "columns": ["owner_id"],
+                    "columns": [
+                      "owner_id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "schedules"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "users"
                   }
@@ -6608,19 +7115,25 @@
               ],
               "indexes": [
                 {
-                  "columns": ["owner_id"],
+                  "columns": [
+                    "owner_id"
+                  ],
                   "name": "schedules_owner_id_idx_ade9f347",
                   "prefix": "schedules_owner_id_idx",
                   "unique": false
                 }
               ],
               "primaryKey": {
-                "columns": ["id"],
+                "columns": [
+                  "id"
+                ],
                 "name": "schedules_pkey"
               },
               "uniques": [
                 {
-                  "columns": ["invite_token"],
+                  "columns": [
+                    "invite_token"
+                  ],
                   "name": "schedules_invite_token_key"
                 }
               ]
@@ -6661,7 +7174,10 @@
               "foreignKeys": [],
               "indexes": [],
               "primaryKey": {
-                "columns": ["session_key", "car_idx"],
+                "columns": [
+                  "session_key",
+                  "car_idx"
+                ],
                 "name": "session_cars_pkey"
               },
               "uniques": []
@@ -6731,13 +7247,17 @@
               "foreignKeys": [],
               "indexes": [
                 {
-                  "columns": ["started_at"],
+                  "columns": [
+                    "started_at"
+                  ],
                   "name": "sessions_started_at_idx",
                   "unique": false
                 }
               ],
               "primaryKey": {
-                "columns": ["session_key"],
+                "columns": [
+                  "session_key"
+                ],
                 "name": "sessions_pkey"
               },
               "uniques": []
@@ -6804,7 +7324,11 @@
               "foreignKeys": [],
               "indexes": [],
               "primaryKey": {
-                "columns": ["session_key", "car_idx", "stint_no"],
+                "columns": [
+                  "session_key",
+                  "car_idx",
+                  "stint_no"
+                ],
                 "name": "stints_pkey"
               },
               "uniques": []
@@ -6933,7 +7457,13 @@
               "foreignKeys": [],
               "indexes": [],
               "primaryKey": {
-                "columns": ["session_key", "car_idx", "lap", "sub", "driver_key"],
+                "columns": [
+                  "session_key",
+                  "car_idx",
+                  "lap",
+                  "sub",
+                  "driver_key"
+                ],
                 "name": "telemetry_sample_stats_pkey"
               },
               "uniques": []
@@ -7017,14 +7547,20 @@
               "foreignKeys": [],
               "indexes": [
                 {
-                  "columns": ["ts"],
+                  "columns": [
+                    "ts"
+                  ],
                   "name": "telemetry_samples_ts_brin",
                   "type": "brin",
                   "unique": false
                 }
               ],
               "primaryKey": {
-                "columns": ["session_key", "car_idx", "ts"],
+                "columns": [
+                  "session_key",
+                  "car_idx",
+                  "ts"
+                ],
                 "name": "telemetry_samples_pkey"
               },
               "uniques": []
@@ -7078,12 +7614,16 @@
                   "name": "user_sessions_session_key_fkey",
                   "onDelete": "cascade",
                   "source": {
-                    "columns": ["session_key"],
+                    "columns": [
+                      "session_key"
+                    ],
                     "namespaceId": "public",
                     "tableName": "user_sessions"
                   },
                   "target": {
-                    "columns": ["session_key"],
+                    "columns": [
+                      "session_key"
+                    ],
                     "namespaceId": "public",
                     "tableName": "sessions"
                   }
@@ -7095,12 +7635,16 @@
                   "name": "user_sessions_user_id_fkey",
                   "onDelete": "cascade",
                   "source": {
-                    "columns": ["user_id"],
+                    "columns": [
+                      "user_id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "user_sessions"
                   },
                   "target": {
-                    "columns": ["id"],
+                    "columns": [
+                      "id"
+                    ],
                     "namespaceId": "public",
                     "tableName": "users"
                   }
@@ -7108,19 +7652,27 @@
               ],
               "indexes": [
                 {
-                  "columns": ["session_key"],
+                  "columns": [
+                    "session_key"
+                  ],
                   "name": "user_sessions_session_key_idx",
                   "unique": false
                 },
                 {
-                  "columns": ["user_id"],
+                  "columns": [
+                    "user_id"
+                  ],
                   "name": "user_sessions_user_id_idx_6c952402",
                   "prefix": "user_sessions_user_id_idx",
                   "unique": false
                 }
               ],
               "primaryKey": {
-                "columns": ["user_id", "session_key", "source"],
+                "columns": [
+                  "user_id",
+                  "session_key",
+                  "source"
+                ],
                 "name": "user_sessions_pkey"
               },
               "uniques": []
@@ -7241,17 +7793,25 @@
               "foreignKeys": [],
               "indexes": [],
               "primaryKey": {
-                "columns": ["id"]
+                "columns": [
+                  "id"
+                ]
               },
               "uniques": [
                 {
-                  "columns": ["iracing_id"]
+                  "columns": [
+                    "iracing_id"
+                  ]
                 },
                 {
-                  "columns": ["public_id"]
+                  "columns": [
+                    "public_id"
+                  ]
                 },
                 {
-                  "columns": ["sub"]
+                  "columns": [
+                    "sub"
+                  ]
                 }
               ]
             }
@@ -7261,7 +7821,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "d63a6d261e796907b76febe413624b8039b969ef6bf62344d1f37371f02ef001"
+    "storageHash": "84f0aa3f42fb39877ec4ccd7d6964ec6a4497c36ce32b00b5df7e819e1fe62e4"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'d63a6d261e796907b76febe413624b8039b969ef6bf62344d1f37371f02ef001'>;
+  StorageHashBase<'84f0aa3f42fb39877ec4ccd7d6964ec6a4497c36ce32b00b5df7e819e1fe62e4'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -544,6 +544,7 @@ export namespace Models {
   export type public_ScheduleChangeGroups = {
     action: FieldOutputTypes['public']['ScheduleChangeGroups']['action'];
     at: FieldOutputTypes['public']['ScheduleChangeGroups']['at'];
+    candidate: FieldOutputTypes['public']['ScheduleChangeGroups']['candidate'];
     id: FieldOutputTypes['public']['ScheduleChangeGroups']['id'];
     restoreToId: FieldOutputTypes['public']['ScheduleChangeGroups']['restoreToId'];
     revertsId: FieldOutputTypes['public']['ScheduleChangeGroups']['revertsId'];
@@ -2433,6 +2434,12 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
                   readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly candidate: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
                   readonly many: false;
                 };
                 readonly id: {
@@ -5205,6 +5212,10 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 6 };
                 };
               };
+              readonly candidate: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly id: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
@@ -5346,6 +5357,7 @@ type ContractBase = Omit<
               readonly fields: {
                 readonly action: { readonly column: 'action' };
                 readonly at: { readonly column: 'at' };
+                readonly candidate: { readonly column: 'candidate' };
                 readonly id: { readonly column: 'id' };
                 readonly restoreToId: { readonly column: 'restore_to' };
                 readonly revertsId: { readonly column: 'reverts' };

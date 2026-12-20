@@ -21,6 +21,7 @@ import type { Contract } from '../../src/prisma/contract.js';
 import type { Db } from '../../src/prisma/db.js';
 import { SchedulesDao } from '../../src/dao/schedules.dao.js';
 import { ScheduleService } from '../../src/entities/schedules/schedule-service.js';
+import { isScheduleError } from '../../src/errors/schedule-error.js';
 import { TestTypes } from '../helpers/test-types.js';
 
 const DATABASE_URL = process.env.DATABASE_TEST_URL;
@@ -255,6 +256,36 @@ describe('Schedules (PostgreSQL)', function () {
       .groups;
     expect(undo).to.include({ action: 'undo', reverts: shrink.id });
     expect(undone.undoneBy?.groupId).to.equal(undo.id);
+  });
+
+  it(`should apply a generated plan as one group that names its candidate and undoes ${TestTypes.EXTERNAL}`, async () => {
+    const { id } = await service.create(tom);
+    await service.patch(id, tom, { durationMin: 180, stintMin: 60 });
+    const before = await service.get(id, tom);
+    const positions = [1, 2, 3].map((slotNo) => ({ slotNo, role: 'driver' as const, userId: tom }));
+    await service.applyPlan(id, tom, {
+      mode: 'fill',
+      candidate: 'preferences',
+      basedOn: before.lastGroupId,
+      positions,
+    });
+
+    const [applied] = (await service.changes(id, tom, { before: null, after: null }, 1)).groups;
+    expect(applied).to.include({ action: 'generate', candidate: 'preferences' });
+    expect(applied.entries).to.have.length(3);
+    // The same candidates again are out of date now.
+    const stale = await service
+      .applyPlan(id, tom, {
+        mode: 'fill',
+        candidate: 'even',
+        basedOn: before.lastGroupId,
+        positions,
+      })
+      .catch((e: unknown) => e);
+    expect(isScheduleError(stale) && stale.code).to.equal('conflict');
+
+    await service.undo(id, tom, BigInt(applied.id));
+    expect((await service.get(id, tom)).positions).to.deep.equal([]);
   });
 
   it(`should let one of an undo and an edit to the same position win, and refuse the other cleanly ${TestTypes.EXTERNAL}`, async () => {
