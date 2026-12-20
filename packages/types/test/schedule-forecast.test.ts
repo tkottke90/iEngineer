@@ -46,7 +46,7 @@ const laps = (n: number, ms: number, from = 1): ForecastLap[] =>
   }));
 
 const input = (over: Partial<ForecastInput> = {}): ForecastInput => ({
-  settings: { startsAt: at(0), durationMin: 240, stintMin: 60, lapTimeMs: 120_000 },
+  settings: { startsAt: at(0), durationMin: 240, stintMin: 60, lapTimeMs: 120_000, offPlanMin: 10 },
   members: [
     { userId: TOM, name: 'Tom', availability: {}, fairShareOptOut: false },
     { userId: BEN, name: 'Ben', availability: {}, fairShareOptOut: false },
@@ -100,6 +100,15 @@ describe('forecastOf', () => {
     it('stands on the planned lap time with fewer than 3 valid laps', () => {
       const f = forecastOf(afterSlotOne({ laps: laps(2, 110_000) }));
       expect(f.lapTime).to.include({ workingMs: 120_000, source: 'planned' });
+    });
+  });
+
+  it('says whether the schedule is on plan (Docs/Specs/schedule-off-plan.md §2)', () => {
+    // Slot 1 ran 5 min long: the next slot starts 5 min late, within the 10 min threshold.
+    expect(forecastOf(afterSlotOne()).plan).to.deep.include({
+      state: 'on',
+      driftMin: 5,
+      thresholdMin: 10,
     });
   });
 

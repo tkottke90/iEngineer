@@ -2,6 +2,7 @@
 // server serves it and re-planning (5c) can preview a plan that is not saved. Times are ISO strings, as they travel.
 
 import { turnsOf } from './schedule-check.js';
+import { planStateOf, type SchedulePlanState } from './schedule-plan-state.js';
 import type { ScheduleActuals } from './schedule-actuals.js';
 import {
   hoursTouched,
@@ -35,7 +36,10 @@ export interface ForecastMember {
 }
 
 export interface ForecastInput {
-  settings: Pick<ScheduleSettings, 'startsAt' | 'durationMin' | 'stintMin' | 'lapTimeMs'>;
+  settings: Pick<
+    ScheduleSettings,
+    'startsAt' | 'durationMin' | 'stintMin' | 'lapTimeMs' | 'offPlanMin'
+  >;
   members: readonly ForecastMember[];
   positions: readonly SchedulePosition[];
   /** What happened, or null before a Race session. */
@@ -88,6 +92,8 @@ export interface ScheduleForecast {
   slots: ForecastSlot[];
   nextTurn: { driverId: number; slotNo: number; start: string } | null;
   members: { userId: number; nextDrive: string | null; nextSpot: string | null }[];
+  /** On or off plan, with the incidents' costs (Docs/Specs/schedule-off-plan.md §2). */
+  plan: SchedulePlanState;
   fairShare: {
     /** Null without a lap time to project the team's laps with. */
     value: number | null;
@@ -252,6 +258,12 @@ export function forecastOf(input: ForecastInput): ScheduleForecast {
     slots,
     nextTurn,
     members,
+    plan: planStateOf({
+      incidents: race ? (actuals?.incidents ?? []) : [],
+      slots,
+      settings,
+      workingMs: working,
+    }),
     fairShare: fairShareOf(input, {
       slots,
       working,
