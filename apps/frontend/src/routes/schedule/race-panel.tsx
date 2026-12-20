@@ -1,8 +1,8 @@
 import type { ActualStop, ScheduleActuals } from '@iracing-engineer/types';
 import { useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { clock } from './signup-list';
 import { Panel } from './setup-panels';
+import { clock } from './schedule.utils';
 
 // What happened in the race (Docs/Specs/schedule-actuals.md §3): laps per driver (T3), every pit stop with its kind
 // (RT1, RT6), incidents (RT10) and telemetry gaps (T9). A stop under way counts up from the page's own clock.

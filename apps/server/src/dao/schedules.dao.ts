@@ -1,5 +1,7 @@
 import type {
   Availability,
+  CorrectionField,
+  CorrectionTarget,
   PositionRole,
   CandidateKind,
   ScheduleChangeAction,
@@ -22,6 +24,20 @@ export type ScheduleMemberRow = RowOf<Collections['ScheduleMembers']>;
 export type ScheduleChangeRow = RowOf<Collections['ScheduleChanges']>;
 export type SchedulePositionRow = RowOf<Collections['SchedulePositions']>;
 export type ScheduleChangeGroupRow = RowOf<Collections['ScheduleChangeGroups']>;
+export type ScheduleCorrectionRow = RowOf<Collections['ScheduleCorrections']>;
+
+/** Which recorded value of the linked Race session a correction replaces (Docs/Specs/schedule-corrections.md §1). */
+export interface CorrectionKey {
+  sessionKey: string;
+  target: CorrectionTarget;
+  targetKey: string;
+  field: CorrectionField;
+}
+
+export interface NewCorrection extends CorrectionKey {
+  value: unknown;
+  userId: number;
+}
 
 /**
  * What kind of write a group records: an edit unless it undoes another group, restores the positions or applies a
@@ -107,6 +123,11 @@ export interface ScheduleWriter {
   lastGroupId(): Promise<bigint>;
   /** Marks a group undone by the group that reverted it. */
   markUndone(groupId: bigint, by: bigint): Promise<void>;
+  /** The correction on one recorded value, or null. */
+  correction(key: CorrectionKey): Promise<ScheduleCorrectionRow | null>;
+  /** Sets a correction, replacing the one already on that value. */
+  setCorrection(c: NewCorrection): Promise<void>;
+  removeCorrection(key: CorrectionKey): Promise<void>;
   /** The shown names of some users, for a refusal that names who made a change. */
   namesOf(ids: readonly (number | null)[]): Promise<ReadonlyMap<number, string>>;
   remove(): Promise<void>;
@@ -317,7 +338,9 @@ export class SchedulesDao {
           'userId' in which
             ? mine.where({ userId: which.userId })
             : mine.where((p) => p.slotNo.gt(which.afterSlot))
-        ).delete();
+        )
+          // `delete` removes one row: a member or a shorter race can clear several.
+          .deleteAll();
       },
       currentPositions,
       savedPreferences: async (userId) =>
@@ -351,6 +374,20 @@ export class SchedulesDao {
         await tx.orm.public.ScheduleChangeGroups.where({ id: groupId, scheduleId: id }).update({
           undoneById: by,
         });
+      },
+      correction: async (key) =>
+        await tx.orm.public.ScheduleCorrections.where({ ...key, scheduleId: id }).first(),
+      setCorrection: async ({ userId, value: raw, ...key }) => {
+        const value = raw as ScheduleCorrectionRow['value'];
+        const at = new Date();
+        await tx.orm.public.ScheduleCorrections.upsert({
+          create: { ...key, scheduleId: id, value, userId, at },
+          update: { value, userId, at },
+          conflictOn: { ...key, scheduleId: id },
+        });
+      },
+      removeCorrection: async (key) => {
+        await tx.orm.public.ScheduleCorrections.where({ ...key, scheduleId: id }).delete();
       },
       remove: async () => {
         await tx.orm.public.Schedules.where({ id }).delete();
@@ -393,6 +430,17 @@ export class SchedulesDao {
     if (!row || row.linkState === 'none') return null;
     const [linked] = await this.#linked([row]);
     return linked;
+  }
+
+  /** A schedule's corrections of one session's records, oldest first, with the names of who made them. */
+  async correctionsOf(
+    scheduleId: number,
+    sessionKey: string,
+  ): Promise<{ rows: ScheduleCorrectionRow[]; names: Map<number, string> }> {
+    const rows = await this.db.orm.public.ScheduleCorrections.where({ scheduleId, sessionKey })
+      .orderBy([(c) => c.id.asc()])
+      .all();
+    return { rows, names: await this.#namesOf(rows.map((r) => r.userId)) };
   }
 
   /** The linked iRacing accounts of some users: iRacing id → user id. */

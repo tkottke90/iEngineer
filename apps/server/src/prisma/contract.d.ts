@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'b0e144582fa06d7e2ede688d60179f8636d44826702b4c35f4be300d41f97aae'>;
+  StorageHashBase<'7d261c22664d0b82b0f57031aa05e37a4185bd24c67f99ec4d76e6510fb822a5'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -588,6 +588,20 @@ export namespace Models {
     user: public_Users | null;
     readonly [RelationKeys]?: 'group' | 'schedule' | 'user';
   };
+  export type public_ScheduleCorrections = {
+    at: FieldOutputTypes['public']['ScheduleCorrections']['at'];
+    field: FieldOutputTypes['public']['ScheduleCorrections']['field'];
+    id: FieldOutputTypes['public']['ScheduleCorrections']['id'];
+    scheduleId: FieldOutputTypes['public']['ScheduleCorrections']['scheduleId'];
+    sessionKey: FieldOutputTypes['public']['ScheduleCorrections']['sessionKey'];
+    target: FieldOutputTypes['public']['ScheduleCorrections']['target'];
+    targetKey: FieldOutputTypes['public']['ScheduleCorrections']['targetKey'];
+    userId: FieldOutputTypes['public']['ScheduleCorrections']['userId'];
+    value: FieldOutputTypes['public']['ScheduleCorrections']['value'];
+    schedule: public_Schedules;
+    user: public_Users | null;
+    readonly [RelationKeys]?: 'schedule' | 'user';
+  };
   export type public_ScheduleMembers = {
     alertLeadMin: FieldOutputTypes['public']['ScheduleMembers']['alertLeadMin'];
     availability: FieldOutputTypes['public']['ScheduleMembers']['availability'];
@@ -640,10 +654,12 @@ export namespace Models {
     updatedAt: FieldOutputTypes['public']['Schedules']['updatedAt'];
     changeGroups: public_ScheduleChangeGroups[];
     changes: public_ScheduleChanges[];
+    corrections: public_ScheduleCorrections[];
     members: public_ScheduleMembers[];
     owner: public_Users;
     positions: public_SchedulePositions[];
-    readonly [RelationKeys]?: 'changeGroups' | 'changes' | 'members' | 'owner' | 'positions';
+    readonly [RelationKeys]?:
+      'changeGroups' | 'changes' | 'corrections' | 'members' | 'owner' | 'positions';
   };
   export type public_SessionCars = {
     carClassId: FieldOutputTypes['public']['SessionCars']['carClassId'];
@@ -758,6 +774,7 @@ export namespace Models {
     overlays: public_Overlays[];
     scheduleChangeGroups: public_ScheduleChangeGroups[];
     scheduleChanges: public_ScheduleChanges[];
+    scheduleCorrections: public_ScheduleCorrections[];
     scheduleMembers: public_ScheduleMembers[];
     schedulePositions: public_SchedulePositions[];
     schedules: public_Schedules[];
@@ -772,6 +789,7 @@ export namespace Models {
       | 'overlays'
       | 'scheduleChangeGroups'
       | 'scheduleChanges'
+      | 'scheduleCorrections'
       | 'scheduleMembers'
       | 'schedulePositions'
       | 'schedules'
@@ -802,6 +820,7 @@ export declare const models: {
     RaceEvents: Models.public_RaceEvents;
     ScheduleChangeGroups: Models.public_ScheduleChangeGroups;
     ScheduleChanges: Models.public_ScheduleChanges;
+    ScheduleCorrections: Models.public_ScheduleCorrections;
     ScheduleMembers: Models.public_ScheduleMembers;
     SchedulePositions: Models.public_SchedulePositions;
     Schedules: Models.public_Schedules;
@@ -2732,6 +2751,122 @@ type ContractBase = Omit<
                 },
               ];
             };
+            readonly schedule_corrections: {
+              columns: {
+                readonly at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly field: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/int8';
+                  readonly codecId: 'pg/int8@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'function';
+                    readonly expression: 'autoincrement()';
+                  };
+                  readonly many: false;
+                };
+                readonly schedule_id: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly session_key: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly target: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly target_key: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly user_id: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly value: {
+                  readonly dataType: 'pg/jsonb';
+                  readonly codecId: 'pg/jsonb@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: {
+                readonly columns: readonly ['id'];
+                readonly name: 'schedule_corrections_pkey';
+              };
+              uniques: readonly [
+                {
+                  readonly columns: readonly [
+                    'schedule_id',
+                    'session_key',
+                    'target',
+                    'target_key',
+                    'field',
+                  ];
+                  readonly name: 'schedule_corrections_key';
+                },
+              ];
+              indexes: readonly [
+                {
+                  readonly name: 'schedule_corrections_user_id_idx_6c952402';
+                  readonly prefix: 'schedule_corrections_user_id_idx';
+                  readonly columns: readonly ['user_id'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'schedule_corrections';
+                    readonly columns: readonly ['schedule_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'schedules';
+                    readonly columns: readonly ['id'];
+                  };
+                  readonly name: 'schedule_corrections_schedule_id_fkey';
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'schedule_corrections';
+                    readonly columns: readonly ['user_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'users';
+                    readonly columns: readonly ['id'];
+                  };
+                  readonly name: 'schedule_corrections_user_id_fkey';
+                },
+              ];
+            };
             readonly schedule_members: {
               columns: {
                 readonly alert_lead_min: {
@@ -3876,6 +4011,10 @@ type ContractBase = Omit<
     readonly schedule_changes: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'ScheduleChanges';
+    };
+    readonly schedule_corrections: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'ScheduleCorrections';
     };
     readonly schedule_members: {
       readonly namespace: 'public' & NamespaceId;
@@ -5516,6 +5655,91 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly ScheduleCorrections: {
+            readonly fields: {
+              readonly at: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly field: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8@1' };
+              };
+              readonly scheduleId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly sessionKey: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly target: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly targetKey: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly userId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly value: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/jsonb@1' };
+              };
+            };
+            readonly relations: {
+              readonly schedule: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Schedules';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['scheduleId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly user: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Users';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['userId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'schedule_corrections';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly at: { readonly column: 'at' };
+                readonly field: { readonly column: 'field' };
+                readonly id: { readonly column: 'id' };
+                readonly scheduleId: { readonly column: 'schedule_id' };
+                readonly sessionKey: { readonly column: 'session_key' };
+                readonly target: { readonly column: 'target' };
+                readonly targetKey: { readonly column: 'target_key' };
+                readonly userId: { readonly column: 'user_id' };
+                readonly value: { readonly column: 'value' };
+              };
+            };
+          };
           readonly ScheduleMembers: {
             readonly fields: {
               readonly alertLeadMin: {
@@ -5816,6 +6040,17 @@ type ContractBase = Omit<
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
                   readonly model: 'ScheduleChanges';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['scheduleId'];
+                };
+              };
+              readonly corrections: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'ScheduleCorrections';
                 };
                 readonly cardinality: '1:N';
                 readonly on: {
@@ -6524,6 +6759,17 @@ type ContractBase = Omit<
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
                   readonly model: 'ScheduleChanges';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['userId'];
+                };
+              };
+              readonly scheduleCorrections: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'ScheduleCorrections';
                 };
                 readonly cardinality: '1:N';
                 readonly on: {

@@ -50,9 +50,15 @@ describe('schedule undo rules', () => {
     });
   });
 
-  it(`should never undo a join, a removal, a creation or a copy ${TestTypes.UNIT}`, () => {
+  it(`should never undo a join, a removal, a creation, a copy or a correction ${TestTypes.UNIT}`, () => {
     expect(isUndoable([{ kind: 'position' }, { kind: 'setting' }])).to.equal(true);
-    for (const kind of ['created', 'copied', 'member_joined', 'member_removed'] as const) {
+    for (const kind of [
+      'created',
+      'copied',
+      'member_joined',
+      'member_removed',
+      'correction',
+    ] as const) {
       expect(isUndoable([{ kind }]), kind).to.equal(false);
     }
     expect(isUndoable([])).to.equal(false);
@@ -64,6 +70,12 @@ describe('schedule undo rules', () => {
     );
     expect(targetPhrase({ kind: 'setting', target: 'stintMin' })).to.equal('the stint length');
     expect(targetPhrase({ kind: 'status', target: null })).to.equal('the status');
+    expect(targetPhrase({ kind: 'correction', target: 'stint:7:driver' })).to.equal(
+      "stint 7's driver",
+    );
+    expect(targetPhrase({ kind: 'correction', target: 'period:7:spotter' })).to.equal(
+      "the period from stint 7's spotter",
+    );
   });
 
   describe('undoCheck', () => {

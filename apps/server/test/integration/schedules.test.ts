@@ -333,6 +333,60 @@ describe('Schedules (PostgreSQL)', function () {
     }
   });
 
+  it(`should set, replace and remove a correction, each logged and never undone ${TestTypes.EXTERNAL}`, async () => {
+    await pool.query(
+      `INSERT INTO sessions (session_key, session_type, started_at) VALUES ('9001:2', 'Race', now() - interval '3 hours')`,
+    );
+    await pool.query(
+      `INSERT INTO stints (session_key, car_idx, stint_no, driver_id, started_at, ended_at, laps)
+       VALUES ('9001:2', 7, 1, '1001', now() - interval '3 hours', NULL, 28)`,
+    );
+    const { id } = await service.create(tom);
+    await service.patch(id, tom, {
+      startsAt: new Date().toISOString(),
+      durationMin: 600,
+      stintMin: 60,
+    });
+    await service.link(id, tom, { next: true });
+    await service.bindLink(id, '9001');
+    await service.setLinkCar(id, '9001', 7);
+    const actuals = new ScheduleActualsService(DATABASE_URL!, {
+      schedules: service,
+      dao,
+      session: () => null,
+      logger: { warn: () => {} } as never,
+    });
+    const DRIVER = { target: 'stint', key: '1', field: 'driver' } as const;
+    try {
+      // Eric is not on the roster.
+      const stranger = await actuals.correct(id, tom, DRIVER, eric).catch((e: unknown) => e);
+      expect(isScheduleError(stranger) && stranger.code).to.equal('invalid');
+      const set = await actuals.correct(id, tom, DRIVER, tom);
+      expect(set.periods[0]!.driver).to.deep.equal({ userId: tom, name: 'Tom' });
+      expect(set.periods[0]!.manual.driver?.by).to.equal('Tom');
+      // A second value replaces the first in place.
+      const replaced = await actuals.correct(id, tom, { ...DRIVER, field: 'slot' }, 3);
+      expect(replaced.periods[0]!.slotNo).to.equal(3);
+      await actuals.correct(id, tom, { ...DRIVER, field: 'slot' }, 2);
+      expect(await count('schedule_corrections', id)).to.equal(2);
+      const { rows: logged } = await pool.query<{ id: string; group_id: string; after: unknown }>(
+        `SELECT id, group_id, after FROM schedule_changes WHERE schedule_id = $1 AND kind = 'correction' ORDER BY id`,
+        [id],
+      );
+      expect(logged.map((r) => r.after)).to.deep.equal([tom, 3, 2]);
+      const undo = await service
+        .undo(id, tom, BigInt(logged[0]!.group_id))
+        .catch((e: unknown) => e);
+      expect(isScheduleError(undo)).to.equal(true);
+      const back = await actuals.correct(id, tom, DRIVER, null);
+      expect(back.periods[0]!.driver?.userId).to.not.equal(tom);
+      expect(back.periods[0]!.manual.driver).to.equal(undefined);
+      expect(await count('schedule_corrections', id)).to.equal(1);
+    } finally {
+      await actuals.stop();
+    }
+  });
+
   it(`should arm, bind, go live and end the race, with the link not undoable ${TestTypes.EXTERNAL}`, async () => {
     const { id } = await service.create(tom);
     await service.patch(id, tom, {

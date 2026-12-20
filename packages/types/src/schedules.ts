@@ -231,7 +231,8 @@ export type ScheduleChangeKind =
   | 'availability'
   | 'preferences'
   | 'alert_lead'
-  | 'link';
+  | 'link'
+  | 'correction';
 
 /** One changed target within a change group: the value it replaced and the value it set. */
 export interface ScheduleChange {

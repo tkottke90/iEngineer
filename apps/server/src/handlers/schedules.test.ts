@@ -147,6 +147,79 @@ describe('schedule routes', () => {
     expect(res.body).to.deep.equal({ session: '9001:2' });
   });
 
+  describe('corrections (Docs/Specs/schedule-corrections.md)', () => {
+    let correct: SinonStub;
+    const STOP = '2027-01-23T13:00:00.000Z';
+
+    beforeEach(() => {
+      correct = stub().resolves({ session: '9001:2' });
+      app.scheduleActuals = { correct };
+    });
+
+    const put = (body: unknown) => callRouter(router(), app, 'PUT', '/4/corrections', { body });
+
+    it(`should set a correction and answer the actuals ${TestTypes.ORCHESTRATION}`, async () => {
+      const res = await put({ target: 'stint', key: '7', field: 'driver', value: 2 });
+      expect(res.status).to.equal(200);
+      expect(res.body).to.deep.equal({ session: '9001:2' });
+      expect(correct.firstCall.args).to.deep.equal([
+        4,
+        JANE.id,
+        { target: 'stint', key: '7', field: 'driver' },
+        2,
+      ]);
+    });
+
+    it(`should accept each field's value on its own target ${TestTypes.ORCHESTRATION}`, async () => {
+      for (const body of [
+        { target: 'stint', key: '7', field: 'start', value: STOP },
+        { target: 'stint', key: '7', field: 'end', value: STOP },
+        { target: 'stint', key: '7', field: 'slot', value: 5 },
+        { target: 'period', key: '7', field: 'spotter', value: 3 },
+        { target: 'stop', key: STOP, field: 'kind', value: 'driver_change' },
+        { target: 'stop', key: STOP, field: 'repair', value: false },
+      ]) {
+        expect((await put(body)).status, JSON.stringify(body)).to.equal(200);
+      }
+    });
+
+    it(`should refuse a value, key or target that does not fit the field ${TestTypes.ORCHESTRATION}`, async () => {
+      for (const body of [
+        { target: 'stint', key: '7', field: 'driver', value: 'Ben' },
+        { target: 'stint', key: '7', field: 'driver', value: null },
+        { target: 'stint', key: '7', field: 'start', value: 'yesterday' },
+        { target: 'stint', key: '7', field: 'slot', value: 0 },
+        { target: 'stop', key: STOP, field: 'kind', value: 'pit' },
+        { target: 'stop', key: STOP, field: 'repair', value: true },
+        { target: 'stop', key: '7', field: 'kind', value: 'repair' },
+        { target: 'stint', key: 'seven', field: 'driver', value: 2 },
+        { target: 'stop', key: STOP, field: 'driver', value: 2 },
+        { target: 'period', key: '7', field: 'colour', value: 2 },
+        { target: 'stint', key: '7', field: 'driver', value: 2, extra: 1 },
+      ]) {
+        expect((await put(body)).status, JSON.stringify(body)).to.equal(400);
+      }
+      expect(correct.called).to.equal(false);
+    });
+
+    it(`should put a value back to telemetry ${TestTypes.ORCHESTRATION}`, async () => {
+      const key = { target: 'stop', key: STOP, field: 'kind' };
+      const res = await callRouter(router(), app, 'DELETE', '/4/corrections', { body: key });
+      expect(res.status).to.equal(200);
+      expect(correct.firstCall.args).to.deep.equal([4, JANE.id, key, null]);
+      const bad = await callRouter(router(), app, 'DELETE', '/4/corrections', {
+        body: { ...key, value: 'repair' },
+      });
+      expect(bad.status).to.equal(400);
+    });
+
+    it(`should pass a refusal on ${TestTypes.ORCHESTRATION}`, async () => {
+      correct.rejects(new ScheduleError('read_only', 'This schedule is completed'));
+      const res = await put({ target: 'stint', key: '7', field: 'driver', value: 2 });
+      expect(res.status).to.equal(409);
+    });
+  });
+
   it(`should link, unlink and run the race's lifecycle ${TestTypes.ORCHESTRATION}`, async () => {
     await callRouter(router(), app, 'GET', '/4/link/sessions');
     expect(schedules.linkSessions.firstCall.args).to.deep.equal([4, JANE.id]);

@@ -479,6 +479,7 @@ model Users {
   scheduleChanges     ScheduleChanges[]
   schedulePositions   SchedulePositions[]
   scheduleChangeGroups ScheduleChangeGroups[]
+  scheduleCorrections ScheduleCorrections[]
 
   createdAt   DateTime(precision: 6) @default(now()) @map("created_at")
   updatedAt   DateTime(precision: 6) @default(now()) @map("updated_at") @onUpdate(now())
@@ -520,6 +521,7 @@ model Schedules {
   changes          ScheduleChanges[]
   positions        SchedulePositions[]
   changeGroups     ScheduleChangeGroups[]
+  corrections      ScheduleCorrections[]
 
   @@index([sessionBase], map: "schedules_session_base_idx")
   @@check(expression: sql`(status = ANY (ARRAY['draft'::text, 'signup_open'::text, 'final'::text, 'live'::text, 'completed'::text]))`, map: "schedules_status_check")
@@ -573,6 +575,28 @@ model ScheduleChanges {
   @@index([groupId], map: "schedule_changes_group_id_idx")
   @@check(expression: sql`(scope = ANY (ARRAY['setup'::text, 'plan'::text, 'member'::text]))`, map: "schedule_changes_scope_check")
   @@map("schedule_changes")
+}
+
+// A hand correction of the race's actuals (Docs/Specs/schedule-corrections.md §2), laid over what the session
+// recorded: the records themselves are never edited. One row per corrected field; a new value replaces the old.
+model ScheduleCorrections {
+  id         BigInt                 @id(map: "schedule_corrections_pkey") @default(autoincrement())
+  scheduleId Int                    @map("schedule_id")
+  sessionKey String                 @map("session_key")
+  target     String
+  targetKey  String                 @map("target_key")
+  field      String
+  value      Json(storage: jsonb)
+  // Null once the account is deleted: the correction outlives it.
+  userId     Int?                   @map("user_id")
+  at         DateTime(precision: 6) @default(now())
+  schedule   Schedules              @relation(fields: [scheduleId], references: [id], onDelete: Cascade, map: "schedule_corrections_schedule_id_fkey", index: "schedule_corrections_key")
+  user       Users?                 @relation(fields: [userId], references: [id], onDelete: SetNull, map: "schedule_corrections_user_id_fkey")
+
+  @@unique([scheduleId, sessionKey, target, targetKey, field], map: "schedule_corrections_key")
+  @@check(expression: sql`(target = ANY (ARRAY['stint'::text, 'stop'::text, 'period'::text]))`, map: "schedule_corrections_target_check")
+  @@check(expression: sql`(field = ANY (ARRAY['driver'::text, 'start'::text, 'end'::text, 'slot'::text, 'spotter'::text, 'kind'::text, 'repair'::text]))`, map: "schedule_corrections_field_check")
+  @@map("schedule_corrections")
 }
 
 // One name on one position of a slot (Docs/Specs/schedule-signup.md §1). An empty position has no row.

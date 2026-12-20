@@ -7,7 +7,8 @@ import { SchedulesDao } from './schedules.dao.js';
 
 // Contract: @prisma/orm-postgres 8.0.0-rc.43 collection API: where(object | fn), forUpdate(), orderBy([fn]),
 // distinctOn(field), limit(n), first(), all(), create(), createAll() (lazy until awaited), upsert({ create, update,
-// conflictOn }), where().update(), where().delete(), and interactive transactions (`db.transaction`).
+// conflictOn }), where().update(), where().delete() (one row), where().deleteAll(), and interactive transactions
+// (`db.transaction`).
 
 /** A query chain whose every step returns itself; `first` and `all` resolve to the given rows. */
 function chain(rows: { first?: unknown; all?: unknown[] } = {}) {
@@ -19,6 +20,7 @@ function chain(rows: { first?: unknown; all?: unknown[] } = {}) {
   c.all = stub().resolves(rows.all ?? []);
   c.update = stub().resolves({});
   c.delete = stub().resolves({});
+  c.deleteAll = stub().resolves([]);
   return c;
 }
 
@@ -65,6 +67,7 @@ describe('SchedulesDao', () => {
   let groups: ReturnType<typeof collection>;
   let positions: ReturnType<typeof collection>;
   let users: ReturnType<typeof collection>;
+  let corrections: ReturnType<typeof collection>;
   let transaction: SinonStub;
   let dao: SchedulesDao;
 
@@ -77,6 +80,7 @@ describe('SchedulesDao', () => {
         ScheduleChangeGroups: groups,
         SchedulePositions: positions,
         Users: users,
+        ScheduleCorrections: corrections,
       },
     };
     transaction = stub().callsFake(async (fn: (tx: unknown) => unknown) => fn({ orm }));
@@ -91,6 +95,7 @@ describe('SchedulesDao', () => {
     groups.create.resolves({ id: 31n });
     positions = collection({ all: [{ scheduleId: 4, slotNo: 1, role: 'driver', userId: 1 }] });
     users = collection();
+    corrections = collection();
     build();
   });
 
@@ -304,7 +309,8 @@ describe('SchedulesDao', () => {
         op: 'gt',
         value: 25,
       });
-      expect(positions.q.delete.calledTwice).to.equal(true);
+      expect(positions.q.deleteAll.calledTwice).to.equal(true);
+      expect(positions.q.delete.called).to.equal(false);
     });
 
     it(`should update a member's own settings and add a member with them ${TestTypes.EXTERNAL}`, async () => {
@@ -376,6 +382,48 @@ describe('SchedulesDao', () => {
       build();
       const { entries, names } = await dao.entriesOnTargets(4, ['slot:7:driver']);
       expect(entries).to.have.length(1);
+      expect([...names]).to.deep.equal([[2, 'Ben']]);
+    });
+  });
+
+  describe('corrections (Docs/Specs/schedule-corrections.md)', () => {
+    const KEY = { sessionKey: '9001:2', target: 'stint', targetKey: '7', field: 'driver' } as const;
+
+    it(`should upsert a correction on its recorded value, so a new one replaces the old ${TestTypes.EXTERNAL}`, async () => {
+      await dao.write(4, (w) => w.setCorrection({ ...KEY, value: 2, userId: 1 }));
+      const { create, update, conflictOn } = corrections.upsert.firstCall.args[0] as {
+        create: Record<string, unknown>;
+        update: Record<string, unknown>;
+        conflictOn: unknown;
+      };
+      expect(create).to.include({ ...KEY, scheduleId: 4, value: 2, userId: 1 });
+      expect(create.at).to.be.instanceOf(Date);
+      expect(update).to.include({ value: 2, userId: 1 });
+      expect(conflictOn).to.deep.equal({ ...KEY, scheduleId: 4 });
+    });
+
+    it(`should read and remove one correction of this schedule ${TestTypes.EXTERNAL}`, async () => {
+      corrections.q.first.resolves({ value: 2 });
+      expect(await dao.write(4, (w) => w.correction(KEY))).to.deep.equal({ value: 2 });
+      expect(corrections.where.lastCall.args[0]).to.deep.equal({ ...KEY, scheduleId: 4 });
+      await dao.write(4, (w) => w.removeCorrection(KEY));
+      expect(corrections.where.lastCall.args[0]).to.deep.equal({ ...KEY, scheduleId: 4 });
+      expect(corrections.q.delete.calledOnce).to.equal(true);
+    });
+
+    it(`should list a session's corrections oldest first, with who made them ${TestTypes.EXTERNAL}`, async () => {
+      corrections.q.all.resolves([{ id: 1n, userId: 2 }]);
+      users.q.all.resolves([{ id: 2, chosenName: null, displayName: 'Ben' }]);
+      const { rows, names } = await dao.correctionsOf(4, '9001:2');
+      expect(corrections.where.firstCall.args[0]).to.deep.equal({
+        scheduleId: 4,
+        sessionKey: '9001:2',
+      });
+      expect(asked(corrections.q.orderBy.firstCall.args[0][0])).to.deep.equal({
+        field: 'id',
+        dir: 'asc',
+      });
+      expect(rows).to.have.length(1);
       expect([...names]).to.deep.equal([[2, 'Ben']]);
     });
   });

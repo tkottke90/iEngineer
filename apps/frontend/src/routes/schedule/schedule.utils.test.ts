@@ -247,6 +247,21 @@ describe('change group text', () => {
     expect(targetText({ kind: 'alert_lead', target: 'user:2' })).toBe('their alert lead time');
   });
 
+  it('says what a correction did, and that it went back to telemetry', () => {
+    const correction = (target: string, after: unknown) => ({
+      kind: 'correction' as const,
+      target,
+      after,
+    });
+    expect(changeText(correction('stint:7:driver', 2))).toBe("corrected stint 7's driver");
+    expect(changeText(correction('period:7:spotter', null))).toBe(
+      "put stint 7's spotter back to telemetry",
+    );
+    expect(targetText(correction('stop:2027-01-23T13:00:00.000Z:kind', 'repair'))).toMatch(
+      /^the stop at \d\d:\d\d's kind$/,
+    );
+  });
+
   it('describes an edit, with the names a shrink cleared or the entries beyond the first', () => {
     expect(groupText({ ...edit, entries: [position(7, 1)] })).toBe('set the driver on slot 7');
     expect(groupText({ ...edit, entries: [duration, position(5, null), position(6, null)] })).toBe(
@@ -321,6 +336,7 @@ describe('undo text', () => {
   it('offers Undo only on groups that can ever be undone', () => {
     expect(canEverUndo({ entries: [entry('position')] })).toBe(true);
     expect(canEverUndo({ entries: [entry('member_joined')] })).toBe(false);
+    expect(canEverUndo({ entries: [{ ...entry('position'), kind: 'correction' }] })).toBe(false);
     expect(canEverUndo({ entries: [] })).toBe(false);
   });
 

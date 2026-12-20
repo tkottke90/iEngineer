@@ -1,10 +1,17 @@
 import { Router, type RequestHandler } from 'express';
 import {
+  ACTUAL_STOP_KINDS,
   CANDIDATE_KINDS,
+  CORRECTION_FIELDS,
+  CORRECTION_TARGET_OF,
+  CORRECTION_TARGETS,
   HAND_SET_STATUSES,
   POSITION_ROLES,
   type ApplyPlanRequest,
+  type CorrectionField,
   type MySchedulePatch,
+  type ScheduleCorrectionKey,
+  type ScheduleCorrectionRequest,
   type ScheduleLinkRequest,
   type PositionWrite,
   type ScheduleSettingsPatch,
@@ -22,6 +29,43 @@ import {
   PositionParamsSchema,
   PositionWriteSchema,
 } from '../utils/schedule-signup.utils.js';
+
+// A correction (Docs/Specs/schedule-corrections.md §1): a stint or a period by a stint's number, a stop by its entry
+// time, and a field that target has.
+const correctionKey = z.strictObject({
+  target: z.enum(CORRECTION_TARGETS),
+  key: z.string().min(1).max(64),
+  field: z.enum(CORRECTION_FIELDS),
+});
+const stopKey = z.iso.datetime({ offset: true });
+const memberId = z.number().int().positive();
+const CORRECTION_VALUES: Record<CorrectionField, z.ZodType> = {
+  driver: memberId,
+  spotter: memberId,
+  start: z.iso.datetime({ offset: true }),
+  end: z.iso.datetime({ offset: true }),
+  slot: z.number().int().positive(),
+  kind: z.enum(ACTUAL_STOP_KINDS),
+  repair: z.literal(false),
+};
+
+function checkCorrectionKey(c: ScheduleCorrectionKey, ctx: z.RefinementCtx): void {
+  if (CORRECTION_TARGET_OF[c.field] !== c.target) {
+    ctx.addIssue({ code: 'custom', path: ['field'], message: `A ${c.target} has no ${c.field}` });
+  }
+  const keyOk = c.target === 'stop' ? stopKey.safeParse(c.key).success : /^\d{1,9}$/.test(c.key);
+  if (!keyOk) ctx.addIssue({ code: 'custom', path: ['key'], message: `Not a ${c.target}'s key` });
+}
+
+export const CorrectionKeySchema = correctionKey.superRefine(checkCorrectionKey);
+export const CorrectionBodySchema = correctionKey
+  .extend({ value: z.unknown() })
+  .superRefine((c, ctx) => {
+    checkCorrectionKey(c, ctx);
+    if (!CORRECTION_VALUES[c.field].safeParse(c.value).success) {
+      ctx.addIssue({ code: 'custom', path: ['value'], message: `Not a ${c.field} value` });
+    }
+  });
 
 export interface SchedulesRouterDeps {
   requireUser: RequestHandler;
@@ -195,6 +239,32 @@ export function createSchedulesRouter({ requireUser }: SchedulesRouterDeps): Rou
   router.get('/:id/actuals', ZodIdValidator(), async (req, res) => {
     res.json(await req.app.scheduleActuals.actualsFor(Number(req.params.id), req.user!.id));
   });
+
+  // Hand corrections of the actuals (Docs/Specs/schedule-corrections.md §2): any member, until Completed. Each
+  // answers the actuals with it applied.
+  router.put(
+    '/:id/corrections',
+    ZodIdValidator(),
+    ZodBodyValidator(CorrectionBodySchema),
+    async (req, res) => {
+      const { value, ...key } = req.body as ScheduleCorrectionRequest;
+      res.json(
+        await req.app.scheduleActuals.correct(Number(req.params.id), req.user!.id, key, value),
+      );
+    },
+  );
+
+  router.delete(
+    '/:id/corrections',
+    ZodIdValidator(),
+    ZodBodyValidator(CorrectionKeySchema),
+    async (req, res) => {
+      const key = req.body as ScheduleCorrectionKey;
+      res.json(
+        await req.app.scheduleActuals.correct(Number(req.params.id), req.user!.id, key, null),
+      );
+    },
+  );
 
   router.get('/:id/link/sessions', ZodIdValidator(), async (req, res) => {
     res.json(await req.app.schedules.linkSessions(Number(req.params.id), req.user!.id));
