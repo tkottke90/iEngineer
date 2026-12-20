@@ -1,6 +1,6 @@
 # Design: the schedule's history, the newest 3 in the panel and the rest in a drawer
 
-**Status:** approved 2026-12-20, to be built on `feat/schedule-history-drawer`.
+**Status:** implemented 2026-12-20 on `feat/schedule-history-drawer`, merged into `feat/endurance-schedule`.
 **Scope:** `apps/frontend` only: the History panel on the schedule page (`/schedule/:id`). The server, the API and the `ScheduleSetup` model are unchanged.
 **Amends:** `Docs/Specs/schedule-undo-live.md` §3 (History panel).
 **Follows:** `Docs/Specs/schedule-my-settings.md` and `schedule-setup-drawer.md`, whose `Drawer` this reuses.
@@ -76,3 +76,9 @@ One branch, `feat/schedule-history-drawer`, from `feat/endurance-schedule`, merg
 
 - adds a Deviations note to `Docs/Specs/schedule-undo-live.md`: §3's History panel listed every group with Show more and Restore to here; it now shows the newest 3 with Undo, and the full history is in a drawer;
 - adds a line to the Schedules notes in `apps/frontend/AGENTS.md`: the History panel shows the newest 3, and `HistoryDrawer` holds the full history with Restore and Show more.
+
+## Results
+
+- `history-panel.tsx`: `HistoryPanel` shows the newest 3 groups as compact `HistoryLine`s (Undo, no Restore) with All history in the title row; `HistoryDrawer` lists every group with Undo, Restore to here (and its confirmation) and Show more. `useUndo` gives each surface its own refusal line.
+- The drawer's list is labelled "All history", so the panel's `ul[aria-label="History"]` stays unique on the page.
+- Tests: `history-panel.test.tsx` (the panel and the drawer); the page test that restored from the panel now checks that a join line has no buttons there.

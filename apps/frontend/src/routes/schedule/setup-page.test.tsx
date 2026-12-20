@@ -308,7 +308,7 @@ describe('SetupPage', () => {
       expect(line.textContent).toContain('Overwritten by Ben');
     });
 
-    it('offers no Undo on a join, and asks before restoring', async () => {
+    it('offers no Undo on a join, and leaves Restore to the drawer', async () => {
       api.listScheduleChanges = vi.fn().mockResolvedValue({
         groups: [
           group('5', {
@@ -320,19 +320,7 @@ describe('SetupPage', () => {
         next: null,
       });
       await mount();
-      const line = lineOf('joined');
-      expect([...line.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
-        'Restore to here',
-      ]);
-      await act(async () => (line.querySelector('button') as HTMLButtonElement).click());
-      expect(host.querySelector('dialog[open]')?.textContent).toContain('You can undo this.');
-      expect(api.restoreSchedulePositions).not.toHaveBeenCalled();
-      const confirm = [...host.querySelectorAll('dialog button')].find(
-        (b) => b.textContent === 'Restore',
-      ) as HTMLButtonElement;
-      await act(async () => confirm.click());
-      await settle();
-      expect(api.restoreSchedulePositions).toHaveBeenCalledWith(4, '5');
+      expect(lineOf('joined').querySelectorAll('button')).toHaveLength(0);
     });
   });
 
