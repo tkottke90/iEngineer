@@ -103,6 +103,8 @@ export interface ScheduleWriter {
   readonly members: readonly ScheduleMemberRow[];
   /** The positions as the write began. */
   readonly positions: readonly SchedulePositionRow[];
+  /** The pinned slots as the write began. */
+  readonly pins: readonly number[];
   update(fields: ScheduleFieldsUpdate): Promise<void>;
   addMember(userId: number, colour: string, fields?: MemberFields): Promise<void>;
   removeMember(userId: number): Promise<void>;
@@ -110,6 +112,8 @@ export interface ScheduleWriter {
   /** Puts a member on a position, or clears it with null. */
   setPosition(slotNo: number, role: PositionRole, userId: number | null): Promise<void>;
   clearPositions(which: PositionClear): Promise<void>;
+  /** Pins or unpins a slot. */
+  setPin(slotNo: number, pinned: boolean, userId: number): Promise<void>;
   /** The positions as they are now, within the write. */
   currentPositions(): Promise<SchedulePositionRow[]>;
   /** A user's stored app preferences (`users.preferences`), for the saved driving set. */
@@ -122,8 +126,8 @@ export interface ScheduleWriter {
   ): Promise<{ group: ScheduleChangeGroupRow; entries: ScheduleChangeRow[] } | null>;
   /** Every entry of this schedule on any of `targets`, oldest first. */
   entriesOnTargets(targets: readonly string[]): Promise<ScheduleChangeRow[]>;
-  /** Every position entry written after group `groupId`, oldest first. */
-  positionEntriesAfter(groupId: bigint): Promise<ScheduleChangeRow[]>;
+  /** Every position and pin entry written after group `groupId`, oldest first: what a restore replays. */
+  planEntriesAfter(groupId: bigint): Promise<ScheduleChangeRow[]>;
   /** The id of this schedule's newest change group, 0 before any: what `ScheduleDetail.lastGroupId` reports. */
   lastGroupId(): Promise<bigint>;
   /** Marks a group undone by the group that reverted it. */
@@ -143,6 +147,8 @@ export interface ScheduleBundle {
   row: ScheduleRow;
   members: ScheduleMemberRow[];
   positions: SchedulePositionRow[];
+  /** Pinned slot numbers, in order (Docs/Specs/schedule-locks-pins.md §2). */
+  pins: number[];
   last: ScheduleChangeGroupRow | null;
   names: ReadonlyMap<number, string>;
   /** The linked session's newest key and the team's car in it; only `detail` reads it. */
@@ -305,14 +311,16 @@ export class SchedulesDao {
     const { id } = row;
     const Positions = tx.orm.public.SchedulePositions;
     const currentPositions = async () => await Positions.where({ scheduleId: id }).all();
-    const [members, positions] = await Promise.all([
+    const [members, positions, pinRows] = await Promise.all([
       tx.orm.public.ScheduleMembers.where({ scheduleId: id }).all(),
       currentPositions(),
+      tx.orm.public.SchedulePins.where({ scheduleId: id }).all(),
     ]);
     return {
       row,
       members,
       positions,
+      pins: pinRows.map((p) => p.slotNo).sort((a, b) => a - b),
       update: async (fields) => {
         await tx.orm.public.Schedules.where({ id }).update({ ...fields, updatedAt: new Date() });
       },
@@ -345,6 +353,19 @@ export class SchedulesDao {
           // `delete` removes one row: a member or a shorter race can clear several.
           .deleteAll();
       },
+      setPin: async (slotNo, pinned, userId) => {
+        const Pins = tx.orm.public.SchedulePins;
+        if (!pinned) {
+          await Pins.where({ scheduleId: id, slotNo }).delete();
+          return;
+        }
+        const at = new Date();
+        await Pins.upsert({
+          create: { scheduleId: id, slotNo, userId, at },
+          update: { userId, at },
+          conflictOn: { scheduleId: id, slotNo },
+        });
+      },
       currentPositions,
       savedPreferences: async (userId) =>
         (await tx.orm.public.Users.where({ id: userId }).first())?.preferences ?? null,
@@ -361,8 +382,9 @@ export class SchedulesDao {
         return { group, entries };
       },
       entriesOnTargets: (targets) => entriesOnTargets(tx, id, targets),
-      positionEntriesAfter: async (groupId) =>
-        await tx.orm.public.ScheduleChanges.where({ scheduleId: id, kind: 'position' })
+      planEntriesAfter: async (groupId) =>
+        await tx.orm.public.ScheduleChanges.where({ scheduleId: id })
+          .where((c) => c.kind.in(['position', 'pin']))
           .where((c) => c.groupId.gt(groupId))
           .orderBy([(c) => c.id.asc()])
           .all(),
@@ -546,9 +568,10 @@ export class SchedulesDao {
   async #bundles(rows: readonly ScheduleRow[]): Promise<ScheduleBundle[]> {
     if (rows.length === 0) return [];
     const ids = rows.map((r) => r.id);
-    const [members, positions, lasts] = await Promise.all([
+    const [members, positions, pins, lasts] = await Promise.all([
       this.db.orm.public.ScheduleMembers.where((m) => m.scheduleId.in(ids)).all(),
       this.db.orm.public.SchedulePositions.where((p) => p.scheduleId.in(ids)).all(),
+      this.db.orm.public.SchedulePins.where((p) => p.scheduleId.in(ids)).all(),
       this.db.orm.public.ScheduleChangeGroups.where((g) => g.scheduleId.in(ids))
         .orderBy([(g) => g.scheduleId.asc(), (g) => g.id.desc()])
         .distinctOn('scheduleId')
@@ -563,6 +586,10 @@ export class SchedulesDao {
       row,
       members: members.filter((m) => m.scheduleId === row.id).sort(byJoined),
       positions: positions.filter((p) => p.scheduleId === row.id),
+      pins: pins
+        .filter((p) => p.scheduleId === row.id)
+        .map((p) => p.slotNo)
+        .sort((a, b) => a - b),
       last: lasts.find((c) => c.scheduleId === row.id) ?? null,
       names,
     }));

@@ -86,10 +86,12 @@ const bundle = (
   r: ScheduleRow = row(),
   members = MEMBERS,
   positions: SchedulePositionRow[] = [],
+  pins: number[] = [],
 ): ScheduleBundle => ({
   row: r,
   members,
   positions,
+  pins,
   last: {
     id: 7n,
     scheduleId: r.id,
@@ -155,6 +157,8 @@ describe('ScheduleService', () => {
     row: ScheduleRow;
     members: ScheduleMemberRow[];
     positions: SchedulePositionRow[];
+    pins: number[];
+    setPin: SinonStub;
     update: SinonStub;
     addMember: SinonStub;
     removeMember: SinonStub;
@@ -167,7 +171,7 @@ describe('ScheduleService', () => {
     remove: SinonStub;
     group: SinonStub;
     entriesOnTargets: SinonStub;
-    positionEntriesAfter: SinonStub;
+    planEntriesAfter: SinonStub;
     lastGroupId: SinonStub;
     markUndone: SinonStub;
     namesOf: SinonStub;
@@ -195,11 +199,14 @@ describe('ScheduleService', () => {
     r: ScheduleRow = row(),
     members = MEMBERS,
     positions: SchedulePositionRow[] = [],
+    pins: number[] = [],
   ) => {
     w = {
       row: r,
       members,
       positions,
+      pins,
+      setPin: stub().resolves(),
       update: stub().resolves(),
       addMember: stub().resolves(),
       removeMember: stub().resolves(),
@@ -212,7 +219,7 @@ describe('ScheduleService', () => {
       remove: stub().resolves(),
       group: stub().resolves(null),
       entriesOnTargets: stub().resolves([]),
-      positionEntriesAfter: stub().resolves([]),
+      planEntriesAfter: stub().resolves([]),
       lastGroupId: stub().resolves(7n),
       markUndone: stub().resolves(),
       correction: stub().resolves(null),
@@ -225,7 +232,7 @@ describe('ScheduleService', () => {
         ]),
       ),
     };
-    dao.detail.resolves(bundle(r, members, positions));
+    dao.detail.resolves(bundle(r, members, positions, pins));
   };
 
   beforeEach(() => {
@@ -803,12 +810,12 @@ describe('ScheduleService', () => {
     it(`should put the positions back to just after the point, as one group ${TestTypes.ORCHESTRATION}`, async () => {
       locked(row(), MEMBERS, [position(1, 'driver', BEN)]);
       w.group.resolves({ group: groupRow(8n, OWNER), entries: [] });
-      w.positionEntriesAfter.resolves([
+      w.planEntriesAfter.resolves([
         logRow(9n, BEN, { target: 'slot:1:driver', before: OWNER, after: BEN }),
         logRow(9n, BEN, { target: 'slot:30:driver', before: BEN, after: null }),
       ]);
       await service.restore(4, BEN, 8n);
-      expect(w.positionEntriesAfter.firstCall.args).to.deep.equal([8n]);
+      expect(w.planEntriesAfter.firstCall.args).to.deep.equal([8n]);
       expect(w.setPosition.args).to.deep.equal([[1, 'driver', OWNER]]);
       expect(w.log.firstCall.args).to.deep.equal([
         [
@@ -1312,7 +1319,7 @@ describe('ScheduleService', () => {
     it(`should leave driven slots alone on restore ${TestTypes.ORCHESTRATION}`, async () => {
       live();
       w.group.resolves({ group: groupRow(3n, OWNER), entries: [] });
-      w.positionEntriesAfter.resolves([
+      w.planEntriesAfter.resolves([
         logRow(6n, OWNER, { target: 'slot:2:driver', before: BEN, after: OWNER }),
         logRow(6n, OWNER, { target: 'slot:5:driver', before: BEN, after: OWNER }),
       ]);
@@ -1336,6 +1343,85 @@ describe('ScheduleService', () => {
       expect(w.clearPositions.firstCall.args).to.deep.equal([{ userId: BEN, afterSlot: 3 }]);
       const entries = w.log.firstCall.args[0] as { target: string }[];
       expect(entries.map((e) => e.target)).to.deep.equal(['slot:5:driver', `user:${BEN}`]);
+    });
+  });
+
+  describe('pins (Docs/Specs/schedule-locks-pins.md §2)', () => {
+    it(`should let any member pin a slot, logged as a plan entry ${TestTypes.ORCHESTRATION}`, async () => {
+      await service.setPin(4, BEN, 5, true);
+      expect(w.setPin.firstCall.args).to.deep.equal([5, true, BEN]);
+      expect(w.log.firstCall.args[0]).to.deep.equal([
+        {
+          userId: BEN,
+          scope: 'plan',
+          kind: 'pin',
+          target: 'slot:5:pin',
+          before: false,
+          after: true,
+        },
+      ]);
+    });
+
+    it(`should write nothing when the slot already stands so ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row(), MEMBERS, [], [5]);
+      await service.setPin(4, BEN, 5, true);
+      await service.setPin(4, BEN, 6, false);
+      expect(w.setPin.called || w.log.called).to.equal(false);
+    });
+
+    it(`should refuse a slot outside the plan, a driven one, a stranger and a completed schedule ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await codeOf(service.setPin(4, BEN, 28, true))).to.equal('invalid');
+      expect(await codeOf(service.setPin(4, STRANGER, 5, true))).to.equal('not_found');
+      locked(row({ status: 'live', lockedThrough: 5 }));
+      expect(await codeOf(service.setPin(4, BEN, 5, true))).to.equal('conflict');
+      locked(row({ status: 'completed' }));
+      expect(await codeOf(service.setPin(4, BEN, 6, true))).to.equal('read_only');
+      expect(w.setPin.called).to.equal(false);
+    });
+
+    it(`should undo a pin ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row(), MEMBERS, [], [5]);
+      const change = logRow(5n, BEN, {
+        kind: 'pin',
+        target: 'slot:5:pin',
+        before: false,
+        after: true,
+      });
+      w.group.resolves({ group: groupRow(5n, BEN), entries: [change] });
+      w.entriesOnTargets.resolves([change]);
+      await service.undo(4, BEN, 5n);
+      expect(w.setPin.firstCall.args).to.deep.equal([5, false, BEN]);
+      expect((w.log.firstCall.args[0] as { kind: string; after: unknown }[])[0]).to.include({
+        kind: 'pin',
+        after: false,
+      });
+    });
+
+    it(`should put pins back on restore, leaving driven slots ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row({ status: 'live', lockedThrough: 2 }), MEMBERS, [], [6]);
+      w.group.resolves({ group: groupRow(3n, OWNER), entries: [] });
+      w.planEntriesAfter.resolves([
+        logRow(6n, OWNER, { kind: 'pin', target: 'slot:6:pin', before: false, after: true }),
+        logRow(6n, OWNER, { kind: 'pin', target: 'slot:4:pin', before: true, after: false }),
+        logRow(6n, OWNER, { kind: 'pin', target: 'slot:2:pin', before: true, after: false }),
+      ]);
+      await service.restore(4, BEN, 3n);
+      expect(w.setPin.args).to.deep.equal([
+        [4, true, BEN],
+        [6, false, BEN],
+      ]);
+    });
+
+    it(`should refuse a generated plan that changes a pinned slot ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row({ status: 'final' }), MEMBERS, [], [3]);
+      const body = {
+        mode: 'fill' as const,
+        candidate: 'even' as const,
+        basedOn: '7',
+        positions: [{ slotNo: 3, role: 'driver' as const, userId: BEN }],
+      };
+      expect(await codeOf(service.applyPlan(4, BEN, body))).to.equal('conflict');
+      expect(w.setPosition.called).to.equal(false);
     });
   });
 

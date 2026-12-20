@@ -29,6 +29,7 @@ const METHODS = [
   'goLive',
   'endRace',
   'setFairShareOptOut',
+  'setPin',
 ] as const;
 
 describe('schedule routes', () => {
@@ -146,6 +147,20 @@ describe('schedule routes', () => {
     const res = await callRouter(router(), app, 'GET', '/4/actuals');
     expect(actualsFor.firstCall.args).to.deep.equal([4, JANE.id]);
     expect(res.body).to.deep.equal({ session: '9001:2' });
+  });
+
+  it(`should pin a slot, and refuse a body or slot that is not one ${TestTypes.ORCHESTRATION}`, async () => {
+    const res = await callRouter(router(), app, 'PUT', '/4/pins/7', { body: { pinned: true } });
+    expect(res.status).to.equal(200);
+    expect(schedules.setPin.firstCall.args).to.deep.equal([4, JANE.id, 7, true]);
+    for (const [path, body] of [
+      ['/4/pins/7', {}],
+      ['/4/pins/7', { pinned: 'yes' }],
+      ['/4/pins/0', { pinned: true }],
+    ] as const) {
+      const bad = await callRouter(router(), app, 'PUT', path, { body });
+      expect(bad.status, `${path} ${JSON.stringify(body)}`).to.equal(400);
+    }
   });
 
   it(`should answer the schedule's forecast for the caller ${TestTypes.ORCHESTRATION}`, async () => {

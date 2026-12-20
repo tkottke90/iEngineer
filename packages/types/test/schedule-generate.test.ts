@@ -118,6 +118,47 @@ describe('generatePlans', () => {
     }
   });
 
+  describe('pinned slots (A2, G9)', () => {
+    it("fill leaves a pinned slot's empty positions empty", () => {
+      const named = [at(2, BEN)];
+      const result = generatePlans(plan({ positions: named }), 'fill', { pinned: [2, 3] });
+      for (const c of candidates(result)) {
+        expect(holder(c, 2, 'driver')).to.equal(BEN);
+        expect(holder(c, 2, 'spotter')).to.equal(undefined);
+        expect(holder(c, 3, 'driver')).to.equal(undefined);
+        expect(holder(c, 3, 'spotter')).to.equal(undefined);
+        expect(holder(c, 4, 'driver')).to.not.equal(undefined);
+      }
+    });
+
+    it('regenerate keeps pinned slots as they are and replaces the rest', () => {
+      const named = [1, 2, 3, 4, 5, 6].map((n) => at(n, TOM));
+      for (const c of candidates(
+        generatePlans(plan({ positions: named }), 'regenerate', { pinned: [5] }),
+      )) {
+        expect(holder(c, 5, 'driver')).to.equal(TOM);
+        expect(holder(c, 5, 'spotter')).to.equal(undefined);
+        expect(c.replaced.some((p) => p.slotNo === 5)).to.equal(false);
+      }
+    });
+
+    it("never calls a pinned slot's empty position impossible", () => {
+      const away = { [H(14)]: 'hard' as const };
+      const result = generatePlans(
+        plan({
+          members: [
+            member(TOM, { availability: away }),
+            member(BEN, { availability: away }),
+            member(ANN),
+          ],
+        }),
+        'fill',
+        { pinned: [3] },
+      );
+      expect(result.ok).to.equal(true);
+    });
+  });
+
   it('names the positions nobody can take, rather than guessing (G6)', () => {
     const away = { [H(14)]: 'hard' as const };
     const result = generatePlans(

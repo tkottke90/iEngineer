@@ -87,6 +87,15 @@ export function parseFairShareTarget(target: string | null): number | null {
   return match ? Number(match[1]) : null;
 }
 
+/** A pin's change log target, `slot:7:pin`. */
+export const pinTarget = (slotNo: number) => `slot:${slotNo}:pin`;
+
+/** The slot a position or pin target is on; null for any other target. */
+export function slotOfTarget(target: string | null): number | null {
+  const match = /^slot:(\d+):(driver|spotter|pin)$/.exec(target ?? '');
+  return match ? Number(match[1]) : null;
+}
+
 /** A position target, `slot:7:driver`, read back; null for any other target. */
 export function parsePositionTarget(
   target: string | null,
@@ -130,6 +139,8 @@ export function targetPhrase(entry: Pick<LogEntry, 'kind' | 'target'>): string {
       return 'the fair-share opt-out';
     case 'plan_state':
       return 'the plan state';
+    case 'pin':
+      return `slot ${slotOfTarget(entry.target) ?? '?'}'s pin`;
     default:
       return 'the schedule';
   }
@@ -193,8 +204,8 @@ export function undoCheck(
     };
   }
   const driven = entries
-    .map((e) => parsePositionTarget(e.target)?.slotNo)
-    .find((slot) => slot !== undefined && isDriven(slot));
+    .map((e) => slotOfTarget(e.target))
+    .find((slot) => slot !== null && isDriven(slot));
   if (driven !== undefined) {
     return { ok: false, code: 'conflict', reason: `Slot ${driven} has already been driven` };
   }
@@ -266,4 +277,29 @@ export function restorePositions(
     if (wanted !== now) writes.push({ ...position, userId: wanted });
   }
   return writes.sort((a, b) => a.slotNo - b.slotNo || a.role.localeCompare(b.role));
+}
+
+/**
+ * The pin writes that put the pins back to what they were at a group (S3): the earliest pin entry after it on each slot
+ * gives the slot's value then. Locked slots and slots beyond the plan are left as they are.
+ */
+export function restorePins(
+  current: readonly number[],
+  later: readonly LogEntry[],
+  slotCount: number,
+  isDriven: (slotNo: number) => boolean = () => false,
+): { slotNo: number; pinned: boolean }[] {
+  const atPoint = new Map<number, boolean>();
+  for (const entry of [...later].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+    if (entry.kind !== 'pin') continue;
+    const slotNo = slotOfTarget(entry.target);
+    if (slotNo === null || atPoint.has(slotNo)) continue;
+    atPoint.set(slotNo, entry.before === true);
+  }
+  const writes: { slotNo: number; pinned: boolean }[] = [];
+  for (const [slotNo, pinned] of atPoint) {
+    if (slotNo > slotCount || isDriven(slotNo)) continue;
+    if (current.includes(slotNo) !== pinned) writes.push({ slotNo, pinned });
+  }
+  return writes.sort((a, b) => a.slotNo - b.slotNo);
 }

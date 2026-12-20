@@ -482,6 +482,7 @@ model Users {
   schedulePositions   SchedulePositions[]
   scheduleChangeGroups ScheduleChangeGroups[]
   scheduleCorrections ScheduleCorrections[]
+  schedulePins        SchedulePins[]
 
   createdAt   DateTime(precision: 6) @default(now()) @map("created_at")
   updatedAt   DateTime(precision: 6) @default(now()) @map("updated_at") @onUpdate(now())
@@ -529,6 +530,7 @@ model Schedules {
   positions        SchedulePositions[]
   changeGroups     ScheduleChangeGroups[]
   corrections      ScheduleCorrections[]
+  pins             SchedulePins[]
 
   @@index([sessionBase], map: "schedules_session_base_idx")
   @@check(expression: sql`(status = ANY (ARRAY['draft'::text, 'signup_open'::text, 'final'::text, 'live'::text, 'completed'::text]))`, map: "schedules_status_check")
@@ -607,6 +609,20 @@ model ScheduleCorrections {
   @@check(expression: sql`(target = ANY (ARRAY['stint'::text, 'stop'::text, 'period'::text]))`, map: "schedule_corrections_target_check")
   @@check(expression: sql`(field = ANY (ARRAY['driver'::text, 'start'::text, 'end'::text, 'slot'::text, 'spotter'::text, 'kind'::text, 'repair'::text]))`, map: "schedule_corrections_field_check")
   @@map("schedule_corrections")
+}
+
+// A pinned slot (Docs/Specs/schedule-locks-pins.md §2): generation and suggestions leave it as it is.
+model SchedulePins {
+  scheduleId Int                    @map("schedule_id")
+  slotNo     Int                    @map("slot_no")
+  // Null once the account is deleted: the pin outlives it.
+  userId     Int?                   @map("user_id")
+  at         DateTime(precision: 6) @default(now())
+  schedule   Schedules              @relation(fields: [scheduleId], references: [id], onDelete: Cascade, map: "schedule_pins_schedule_id_fkey", index: "schedule_pins_pkey")
+  user       Users?                 @relation(fields: [userId], references: [id], onDelete: SetNull, map: "schedule_pins_user_id_fkey")
+
+  @@id([scheduleId, slotNo], map: "schedule_pins_pkey")
+  @@map("schedule_pins")
 }
 
 // One name on one position of a slot (Docs/Specs/schedule-signup.md §1). An empty position has no row.

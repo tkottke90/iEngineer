@@ -58,6 +58,9 @@ import {
 import {
   fairShareTarget,
   overwrites,
+  pinTarget,
+  restorePins,
+  slotOfTarget,
   parseFairShareTarget,
   parsePositionTarget,
   restorePositions,
@@ -65,6 +68,21 @@ import {
   type LogEntry,
   type LogGroup,
 } from '../../utils/schedule-undo.utils.js';
+
+/** A pin's change log entry (Docs/Specs/schedule-locks-pins.md §2). */
+const pinEntry = (
+  userId: number,
+  slotNo: number,
+  before: boolean,
+  after: boolean,
+): NewScheduleChange => ({
+  userId,
+  scope: 'plan',
+  kind: 'pin',
+  target: pinTarget(slotNo),
+  before,
+  after,
+});
 
 export const newInviteToken = (): string => randomBytes(16).toString('base64url');
 
@@ -238,14 +256,25 @@ export class ScheduleService {
       const current = new Map(
         positionsOf(w.positions).map((p) => [positionTarget(p.slotNo, p.role), p.userId]),
       );
+      const later = (await w.planEntriesAfter(to)).map(toLogEntry);
       const writes = restorePositions(
         positionsOf(w.positions),
-        (await w.positionEntriesAfter(to)).map(toLogEntry),
+        later,
         slotsOf(w.row).length,
         w.members.map((m) => m.userId),
         (slotNo) => slotNo <= w.row.lockedThrough,
       );
       const logged: NewScheduleChange[] = [];
+      const pins = restorePins(
+        w.pins,
+        later,
+        slotsOf(w.row).length,
+        (slotNo) => slotNo <= w.row.lockedThrough,
+      );
+      for (const pin of pins) {
+        await w.setPin(pin.slotNo, pin.pinned, userId);
+        logged.push(pinEntry(userId, pin.slotNo, !pin.pinned, pin.pinned));
+      }
       for (const p of writes) {
         const target = positionTarget(p.slotNo, p.role);
         await w.setPosition(p.slotNo, p.role, p.userId);
@@ -297,6 +326,12 @@ export class ScheduleService {
         const target = positionTarget(p.slotNo, p.role);
         const before = current.get(target) ?? null;
         if (before === p.userId) continue;
+        if (w.pins.includes(p.slotNo)) {
+          throw new ScheduleError(
+            'conflict',
+            `Slot ${p.slotNo} was pinned after these plans were made. Generate again.`,
+          );
+        }
         if (body.mode === 'fill' && before !== null) {
           throw new ScheduleError(
             'conflict',
@@ -428,6 +463,25 @@ export class ScheduleService {
           after: optOut,
         },
       ]);
+    });
+  }
+
+  /**
+   * Pins or unpins a slot (A2, Docs/Specs/schedule-locks-pins.md §2): any member, until Completed, never a locked slot.
+   * Logged as a plan entry, undone and restored like a position.
+   */
+  setPin(id: number, userId: number, slotNo: number, pinned: boolean): Promise<ScheduleDetail> {
+    return this.#write(id, userId, 'setPosition', async (w) => {
+      if (slotNo > slotsOf(w.row).length) {
+        throw new ScheduleError('invalid', `Slot ${slotNo} is not in this plan`);
+      }
+      if (slotNo <= w.row.lockedThrough) {
+        throw new ScheduleError('conflict', `Slot ${slotNo} has already been driven`);
+      }
+      const was = w.pins.includes(slotNo);
+      if (was === pinned) return;
+      await w.setPin(slotNo, pinned, userId);
+      await w.log([pinEntry(userId, slotNo, was, pinned)]);
     });
   }
 
@@ -845,6 +899,18 @@ export class ScheduleService {
         p.userId,
       ]),
     );
+    // Pins (Docs/Specs/schedule-locks-pins.md §2).
+    let pins = [...w.pins];
+    for (const e of reversed) {
+      if (e.kind !== 'pin') continue;
+      const slotNo = slotOfTarget(e.target);
+      const back = e.before === true;
+      if (slotNo === null || slotNo > slotCount || pins.includes(slotNo) === back) continue;
+      await w.setPin(slotNo, back, userId);
+      pins = back ? [...pins, slotNo] : pins.filter((n) => n !== slotNo);
+      logged.push(pinEntry(userId, slotNo, !back, back));
+    }
+
     for (const e of reversed) {
       const position = e.kind === 'position' ? parsePositionTarget(e.target) : null;
       if (!position || position.slotNo > slotCount) continue;

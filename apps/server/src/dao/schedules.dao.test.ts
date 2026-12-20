@@ -68,6 +68,7 @@ describe('SchedulesDao', () => {
   let positions: ReturnType<typeof collection>;
   let users: ReturnType<typeof collection>;
   let corrections: ReturnType<typeof collection>;
+  let pins: ReturnType<typeof collection>;
   let transaction: SinonStub;
   let dao: SchedulesDao;
 
@@ -81,6 +82,7 @@ describe('SchedulesDao', () => {
         SchedulePositions: positions,
         Users: users,
         ScheduleCorrections: corrections,
+        SchedulePins: pins,
       },
     };
     transaction = stub().callsFake(async (fn: (tx: unknown) => unknown) => fn({ orm }));
@@ -96,6 +98,12 @@ describe('SchedulesDao', () => {
     positions = collection({ all: [{ scheduleId: 4, slotNo: 1, role: 'driver', userId: 1 }] });
     users = collection();
     corrections = collection();
+    pins = collection({
+      all: [
+        { scheduleId: 4, slotNo: 9 },
+        { scheduleId: 4, slotNo: 3 },
+      ],
+    });
     build();
   });
 
@@ -370,14 +378,7 @@ describe('SchedulesDao', () => {
       });
     });
 
-    it(`should read the position entries after a group, and mark a group undone ${TestTypes.EXTERNAL}`, async () => {
-      await dao.write(4, (w) => w.positionEntriesAfter(8n));
-      expect(changes.where.firstCall.args[0]).to.deep.equal({ scheduleId: 4, kind: 'position' });
-      expect(asked(changes.q.where.firstCall.args[0])).to.deep.equal({
-        field: 'groupId',
-        op: 'gt',
-        value: 8n,
-      });
+    it(`should mark a group undone ${TestTypes.EXTERNAL}`, async () => {
       await dao.write(4, (w) => w.markUndone(5n, 9n));
       expect(groups.where.lastCall.args[0]).to.deep.equal({ id: 5n, scheduleId: 4 });
       expect(groups.q.update.firstCall.args[0]).to.deep.equal({ undoneById: 9n });
@@ -390,6 +391,33 @@ describe('SchedulesDao', () => {
       const { entries, names } = await dao.entriesOnTargets(4, ['slot:7:driver']);
       expect(entries).to.have.length(1);
       expect([...names]).to.deep.equal([[2, 'Ben']]);
+    });
+  });
+
+  describe('pins (Docs/Specs/schedule-locks-pins.md §2)', () => {
+    it(`should hand over the pinned slots with the lock, in order ${TestTypes.EXTERNAL}`, async () => {
+      expect(await dao.write(4, async (w) => w.pins)).to.deep.equal([3, 9]);
+      expect(pins.where.firstCall.args[0]).to.deep.equal({ scheduleId: 4 });
+    });
+
+    it(`should upsert a pin and delete it to unpin ${TestTypes.EXTERNAL}`, async () => {
+      await dao.write(4, (w) => w.setPin(5, true, 2));
+      const { create, conflictOn } = pins.upsert.firstCall.args[0] as {
+        create: Record<string, unknown>;
+        conflictOn: unknown;
+      };
+      expect(create).to.include({ scheduleId: 4, slotNo: 5, userId: 2 });
+      expect(conflictOn).to.deep.equal({ scheduleId: 4, slotNo: 5 });
+      await dao.write(4, (w) => w.setPin(5, false, 2));
+      expect(pins.where.lastCall.args[0]).to.deep.equal({ scheduleId: 4, slotNo: 5 });
+      expect(pins.q.delete.calledOnce).to.equal(true);
+    });
+
+    it(`should read the position and pin entries after a group for a restore ${TestTypes.EXTERNAL}`, async () => {
+      await dao.write(4, (w) => w.planEntriesAfter(8n));
+      const asks = changes.q.where.args.map(([a]) => asked(a));
+      expect(asks).to.deep.include({ field: 'kind', op: 'in', value: ['position', 'pin'] });
+      expect(asks).to.deep.include({ field: 'groupId', op: 'gt', value: 8n });
     });
   });
 

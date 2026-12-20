@@ -59,6 +59,11 @@ export interface GenerateOptions {
    * same candidates on any machine; the default keeps the largest race the limits allow within a few seconds (G7).
    */
   maxEvaluations?: number;
+  /**
+   * Pinned slots (A2, G9; Docs/Specs/schedule-locks-pins.md §2): kept exactly as they are in both modes, their empty
+   * positions included.
+   */
+  pinned?: readonly number[];
 }
 
 const DEFAULT_EVALUATIONS = 60_000;
@@ -247,14 +252,32 @@ const scoreOf = (terms: Terms, w: Weights) =>
   w.soft * terms.soft +
   w.pref * terms.pref;
 
-/** The open positions and what fill mode keeps. Positions off the plan or for someone off the roster are dropped. */
-function startOf(t: Tables, input: PlanInput, mode: GenerateMode): Plan {
+/** An open position, which the search fills. */
+const OPEN = -1;
+/** An empty position of a pinned slot, which nothing fills. */
+const KEPT_EMPTY = -2;
+
+/**
+ * The open positions and what is kept: fill mode keeps every name, regenerate only the pinned slots, whose empty
+ * positions stay empty. Positions off the plan or for someone off the roster are dropped.
+ */
+function startOf(
+  t: Tables,
+  input: PlanInput,
+  mode: GenerateMode,
+  pinned: readonly number[] = [],
+): Plan {
   const n = t.slots.length;
-  const plan: Plan = { drv: new Int32Array(n).fill(-1), spt: new Int32Array(n).fill(-1) };
-  if (mode === 'regenerate') return plan;
+  const plan: Plan = { drv: new Int32Array(n).fill(OPEN), spt: new Int32Array(n).fill(OPEN) };
+  const kept = new Set(pinned.filter((slotNo) => slotNo >= 1 && slotNo <= n));
+  for (const slotNo of kept) {
+    plan.drv[slotNo - 1] = KEPT_EMPTY;
+    plan.spt[slotNo - 1] = KEPT_EMPTY;
+  }
   for (const p of input.positions) {
     const m = t.memberIds.indexOf(p.userId);
     if (m < 0 || p.slotNo < 1 || p.slotNo > n) continue;
+    if (mode === 'regenerate' && !kept.has(p.slotNo)) continue;
     (p.role === 'driver' ? plan.drv : plan.spt)[p.slotNo - 1] = m;
   }
   return plan;
@@ -270,8 +293,8 @@ function impossibleOf(t: Tables, start: Plan): { slotNo: number; role: PositionR
     const free = t.level.flatMap((row, m) => (row[s] === HARD ? [] : [m]));
     const d = start.drv[s];
     const sp = start.spt[s];
-    if (d < 0 && !free.some((m) => m !== sp)) out.push({ slotNo: s + 1, role: 'driver' });
-    if (sp < 0) {
+    if (d === OPEN && !free.some((m) => m !== sp)) out.push({ slotNo: s + 1, role: 'driver' });
+    if (sp === OPEN) {
       const others = d >= 0 ? free.filter((m) => m !== d) : free;
       if (others.length < (d >= 0 ? 1 : 2)) out.push({ slotNo: s + 1, role: 'spotter' });
     }
@@ -282,7 +305,7 @@ function impossibleOf(t: Tables, start: Plan): { slotNo: number; role: PositionR
 /** The greedy fill and local search over the open driver positions, then the spotters (spec §1, Search). */
 function search(t: Tables, start: Plan, w: Weights, budget: number): Plan {
   const plan: Plan = { drv: start.drv.slice(), spt: start.spt.slice() };
-  const open = [...start.drv.keys()].filter((s) => start.drv[s] < 0);
+  const open = [...start.drv.keys()].filter((s) => start.drv[s] === OPEN);
   const members = t.memberIds.map((_, m) => m);
   const canTake = (m: number, s: number) => t.level[m][s] !== HARD && plan.spt[s] !== m;
   let evaluations = 0;
@@ -368,7 +391,7 @@ function search(t: Tables, start: Plan, w: Weights, budget: number): Plan {
   const spotting = new Int32Array(members.length);
   for (let s = 0; s < t.slots.length; s++) if (plan.spt[s] >= 0) spotting[plan.spt[s]]++;
   for (let s = 0; s < t.slots.length; s++) {
-    if (plan.spt[s] >= 0) continue;
+    if (plan.spt[s] !== OPEN) continue;
     const near = (m: number) =>
       Number((s > 0 && plan.drv[s - 1] === m) || (s + 1 < t.slots.length && plan.drv[s + 1] === m));
     const choices = members
@@ -426,7 +449,7 @@ export function generatePlans(
   options: GenerateOptions = {},
 ): GenerateResult {
   const t = tablesOf(input);
-  const start = startOf(t, input, mode);
+  const start = startOf(t, input, mode, options.pinned);
   const impossible = impossibleOf(t, start);
   if (impossible.length > 0) return { ok: false, impossible };
 

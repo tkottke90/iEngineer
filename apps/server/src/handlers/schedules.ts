@@ -10,6 +10,7 @@ import {
   type ApplyPlanRequest,
   type CorrectionField,
   type FairShareOptOutRequest,
+  type PinWrite,
   type MySchedulePatch,
   type ScheduleCorrectionKey,
   type ScheduleCorrectionRequest,
@@ -69,6 +70,11 @@ export const CorrectionBodySchema = correctionKey
   });
 
 export const FairShareBodySchema = z.strictObject({ optOut: z.boolean() });
+export const PinBodySchema = z.strictObject({ pinned: z.boolean() });
+const PinParams = z.object({
+  id: z.coerce.number().int(),
+  slotNo: z.coerce.number().int().min(1).max(10_000),
+});
 
 export interface SchedulesRouterDeps {
   requireUser: RequestHandler;
@@ -247,6 +253,18 @@ export function createSchedulesRouter({ requireUser }: SchedulesRouterDeps): Rou
   router.get('/:id/forecast', ZodIdValidator(), async (req, res) => {
     res.json(await req.app.scheduleForecast.forecastFor(Number(req.params.id), req.user!.id));
   });
+
+  // Pin or unpin a slot (A2, Docs/Specs/schedule-locks-pins.md §2): any member, until Completed.
+  router.put(
+    '/:id/pins/:slotNo',
+    ZodParamValidator(PinParams),
+    ZodBodyValidator(PinBodySchema),
+    async (req, res) => {
+      const { id, slotNo } = req.params as unknown as z.infer<typeof PinParams>;
+      const { pinned } = req.body as PinWrite;
+      res.json(await req.app.schedules.setPin(id, req.user!.id, slotNo, pinned));
+    },
+  );
 
   // A driver out of the fair share, or back in (F5): any member, until Completed.
   router.put(

@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'15b50ba739da65c305be4c7c2ecad5afc5fcc53e7fca6e9fe3cfa4ca6bb2d8cb'>;
+  StorageHashBase<'652055f25f680f7b68144b348a608b95f43ee204bb9d077843e526e3c334290d'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -619,6 +619,15 @@ export namespace Models {
     user: public_Users;
     readonly [RelationKeys]?: 'schedule' | 'user';
   };
+  export type public_SchedulePins = {
+    at: FieldOutputTypes['public']['SchedulePins']['at'];
+    scheduleId: FieldOutputTypes['public']['SchedulePins']['scheduleId'];
+    slotNo: FieldOutputTypes['public']['SchedulePins']['slotNo'];
+    userId: FieldOutputTypes['public']['SchedulePins']['userId'];
+    schedule: public_Schedules;
+    user: public_Users | null;
+    readonly [RelationKeys]?: 'schedule' | 'user';
+  };
   export type public_SchedulePositions = {
     role: FieldOutputTypes['public']['SchedulePositions']['role'];
     scheduleId: FieldOutputTypes['public']['SchedulePositions']['scheduleId'];
@@ -661,9 +670,10 @@ export namespace Models {
     corrections: public_ScheduleCorrections[];
     members: public_ScheduleMembers[];
     owner: public_Users;
+    pins: public_SchedulePins[];
     positions: public_SchedulePositions[];
     readonly [RelationKeys]?:
-      'changeGroups' | 'changes' | 'corrections' | 'members' | 'owner' | 'positions';
+      'changeGroups' | 'changes' | 'corrections' | 'members' | 'owner' | 'pins' | 'positions';
   };
   export type public_SessionCars = {
     carClassId: FieldOutputTypes['public']['SessionCars']['carClassId'];
@@ -781,6 +791,7 @@ export namespace Models {
     scheduleChanges: public_ScheduleChanges[];
     scheduleCorrections: public_ScheduleCorrections[];
     scheduleMembers: public_ScheduleMembers[];
+    schedulePins: public_SchedulePins[];
     schedulePositions: public_SchedulePositions[];
     schedules: public_Schedules[];
     userSessions: public_UserSessions[];
@@ -796,6 +807,7 @@ export namespace Models {
       | 'scheduleChanges'
       | 'scheduleCorrections'
       | 'scheduleMembers'
+      | 'schedulePins'
       | 'schedulePositions'
       | 'schedules'
       | 'userSessions';
@@ -827,6 +839,7 @@ export declare const models: {
     ScheduleChanges: Models.public_ScheduleChanges;
     ScheduleCorrections: Models.public_ScheduleCorrections;
     ScheduleMembers: Models.public_ScheduleMembers;
+    SchedulePins: Models.public_SchedulePins;
     SchedulePositions: Models.public_SchedulePositions;
     Schedules: Models.public_Schedules;
     SessionCars: Models.public_SessionCars;
@@ -3008,6 +3021,77 @@ type ContractBase = Omit<
                 },
               ];
             };
+            readonly schedule_pins: {
+              columns: {
+                readonly at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly schedule_id: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly slot_no: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly user_id: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+              };
+              primaryKey: {
+                readonly columns: readonly ['schedule_id', 'slot_no'];
+                readonly name: 'schedule_pins_pkey';
+              };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'schedule_pins_user_id_idx_6c952402';
+                  readonly prefix: 'schedule_pins_user_id_idx';
+                  readonly columns: readonly ['user_id'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'schedule_pins';
+                    readonly columns: readonly ['schedule_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'schedules';
+                    readonly columns: readonly ['id'];
+                  };
+                  readonly name: 'schedule_pins_schedule_id_fkey';
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'schedule_pins';
+                    readonly columns: readonly ['user_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'users';
+                    readonly columns: readonly ['id'];
+                  };
+                  readonly name: 'schedule_pins_user_id_fkey';
+                },
+              ];
+            };
             readonly schedule_positions: {
               columns: {
                 readonly role: {
@@ -4068,6 +4152,10 @@ type ContractBase = Omit<
     readonly schedule_members: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'ScheduleMembers';
+    };
+    readonly schedule_pins: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'SchedulePins';
     };
     readonly schedule_positions: {
       readonly namespace: 'public' & NamespaceId;
@@ -5898,6 +5986,66 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly SchedulePins: {
+            readonly fields: {
+              readonly at: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly scheduleId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly slotNo: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly userId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+            };
+            readonly relations: {
+              readonly schedule: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Schedules';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['scheduleId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly user: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Users';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['userId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'schedule_pins';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly at: { readonly column: 'at' };
+                readonly scheduleId: { readonly column: 'schedule_id' };
+                readonly slotNo: { readonly column: 'slot_no' };
+                readonly userId: { readonly column: 'user_id' };
+              };
+            };
+          };
           readonly SchedulePositions: {
             readonly fields: {
               readonly role: {
@@ -6149,6 +6297,17 @@ type ContractBase = Omit<
                 readonly on: {
                   readonly localFields: readonly ['ownerId'];
                   readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly pins: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'SchedulePins';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['scheduleId'];
                 };
               };
               readonly positions: {
@@ -6863,6 +7022,17 @@ type ContractBase = Omit<
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
                   readonly model: 'ScheduleMembers';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['userId'];
+                };
+              };
+              readonly schedulePins: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'SchedulePins';
                 };
                 readonly cardinality: '1:N';
                 readonly on: {
