@@ -18,6 +18,10 @@ export function setupScheduleLinks(app: Application) {
       syncSchedule: (base, wanted) => app.dao.userSessions.syncSchedule(base, wanted),
     },
     logger: app.logger.createChildLogger('schedule-links'),
+    // Live viewers are set up after the binder.
+    onViewersChanged: (userIds) => {
+      for (const userId of userIds) void app.liveViewers?.reconcile(userId);
+    },
   });
   return app.scheduleLinks;
 }

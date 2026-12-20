@@ -142,3 +142,16 @@ export interface LiveScope {
   /** Admins may pick any car with `live:select`. */
   isAdmin: boolean;
 }
+
+/** A Live schedule a viewer may show in race control (Docs/Specs/schedule-session-link.md §3, L7). */
+export interface LiveScheduleChoice {
+  id: number;
+  name: string;
+}
+
+/** The `live:scope` message's details: the view, and the viewer's Live schedules with the one shown. */
+export interface LiveScopeMessage {
+  scope: LiveScope | null;
+  schedules: LiveScheduleChoice[];
+  scheduleId: number | null;
+}

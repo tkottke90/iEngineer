@@ -29,7 +29,7 @@ This design gives each live session its own **analysis context**. Jane at Spa an
 - **One context per live session base.** The base is the sub-session id, else `s<session_id>`, else an offline `local-<clientId>-<ts>`. Inside a context, the tracker moves through `SessionNum` keys (practice to qualifying to race), as the pipeline does today.
 - **The first client drives each context.** It is the existing rule (a hand-over after 5 s of silence), now per context.
 - **A configurable cap:** `pipeline.maxLiveSessions`, default 100.
-- **One live session per user.** A user bound to more than one live session sees the oldest, until it ends.
+- **One live session per user.** A user bound to more than one live session sees the oldest, until it ends. A member of Live schedules sees the one they pick in race control, else their only one (`Docs/Specs/schedule-session-link.md` §3, L7).
 - **Admins see their own live session only.** Within it they may pick any car.
 - **Overlays follow their key holder's live session** (the owner's or a viewer's, by the URL's key), or show sample data. This is sub-project 4, folded in.
 - **Approach A:** a `SessionContext` object per session, a `SessionRouter` and an `app.sessions` registry. Rejected: keying every singleton by session (B), and a worker per session (C).

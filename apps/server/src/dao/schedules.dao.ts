@@ -122,6 +122,14 @@ export interface ScheduleBundle {
   linkInfo?: LinkInfo | null;
 }
 
+/** A Live, linked schedule as race control lists it. */
+export interface LiveScheduleRow {
+  id: number;
+  name: string;
+  sessionBase: string;
+  carIdx: number | null;
+}
+
 /** A schedule with a session link, armed or bound: what the binder keeps (Docs/Specs/schedule-session-link.md §2). */
 export interface LinkedSchedule {
   id: number;
@@ -363,6 +371,19 @@ export class SchedulesDao {
       r.linkState.in(['armed', 'linked']),
     ).all();
     return this.#linked(rows);
+  }
+
+  /** The Live, linked schedules a user is a member of (L7): race control's choice. */
+  async liveSchedulesOf(userId: number): Promise<LiveScheduleRow[]> {
+    const mine = await this.db.orm.public.ScheduleMembers.where({ userId }).all();
+    if (mine.length === 0) return [];
+    const rows = await this.db.orm.public.Schedules.where((r) =>
+      r.id.in(mine.map((m) => m.scheduleId)),
+    ).all();
+    return rows
+      .filter((r) => r.status === 'live' && r.linkState === 'linked' && r.sessionBase !== null)
+      .sort((a, b) => a.id - b.id)
+      .map((r) => ({ id: r.id, name: r.name, sessionBase: r.sessionBase!, carIdx: r.carIdx }));
   }
 
   /** One schedule's link, or null when it has none (or is gone). */

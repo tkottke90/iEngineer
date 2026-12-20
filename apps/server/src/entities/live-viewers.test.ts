@@ -43,8 +43,11 @@ describe('LiveViewers', () => {
   let snapshot: SinonStub;
   let logger: { warn: SinonStub };
   let viewers: LiveViewers;
+  /** The user's Live schedules (L7). */
+  let schedulesOf: SinonStub;
 
   beforeEach(() => {
+    schedulesOf = stub().resolves([]);
     live = { sessionKey: KEY, playerCar: 3 };
     liveCarOf = stub().resolves(3);
     hasCar = stub().returns(true);
@@ -71,6 +74,9 @@ describe('LiveViewers', () => {
       snapshot,
       logger: logger as unknown as NamespacedLogger,
       graceMs: GRACE_MS,
+      liveSchedules: async (userId) => schedulesOf(userId),
+      sessionOfBase: (base) =>
+        base === '77' && live ? live.sessionKey : base === '78' ? NEXT_KEY : null,
     });
   });
 
@@ -96,7 +102,14 @@ describe('LiveViewers', () => {
       await viewers.join(JANE, ws, 'dashboard');
 
       expect(sent(ws)).to.deep.equal([
-        { type: 'live:scope', details: { scope: { sessionKey: KEY, carIdx: 3, isAdmin: false } } },
+        {
+          type: 'live:scope',
+          details: {
+            scope: { sessionKey: KEY, carIdx: 3, isAdmin: false },
+            schedules: [],
+            scheduleId: null,
+          },
+        },
       ]);
     });
 
@@ -106,7 +119,9 @@ describe('LiveViewers', () => {
 
       await viewers.join(JANE, ws, 'dashboard');
 
-      expect(sent(ws)).to.deep.equal([{ type: 'live:scope', details: { scope: null } }]);
+      expect(sent(ws)).to.deep.equal([
+        { type: 'live:scope', details: { scope: null, schedules: [], scheduleId: null } },
+      ]);
     });
 
     it(`should tell a socket its view only once, on its first feed ${TestTypes.ORCHESTRATION}`, async () => {
@@ -273,7 +288,14 @@ describe('LiveViewers', () => {
 
       assert.calledOnceWithExactly(subscribe, 'dashboard:77:0:5', ws);
       expect(sent(ws)).to.deep.equal([
-        { type: 'live:scope', details: { scope: { sessionKey: KEY, carIdx: 5, isAdmin: false } } },
+        {
+          type: 'live:scope',
+          details: {
+            scope: { sessionKey: KEY, carIdx: 5, isAdmin: false },
+            schedules: [],
+            scheduleId: null,
+          },
+        },
         { type: 'dashboard:reset', details: { feed: 'dashboard' } },
       ]);
     });
@@ -307,7 +329,7 @@ describe('LiveViewers', () => {
 
       assert.calledOnceWithExactly(unsubscribe, 'race:77:0:3', ws);
       expect(sent(ws)).to.deep.equal([
-        { type: 'live:scope', details: { scope: null } },
+        { type: 'live:scope', details: { scope: null, schedules: [], scheduleId: null } },
         {
           type: 'system:error:not_bound',
           message: 'No live session for you',
@@ -410,6 +432,74 @@ describe('LiveViewers', () => {
     });
   });
 
+  describe('several live schedules (L7)', () => {
+    const DAYTONA = { id: 4, name: 'Daytona 24', sessionBase: '77', carIdx: 12 };
+    const SPA = { id: 5, name: 'Spa 24', sessionBase: '78', carIdx: 8 };
+    const listed = [
+      { id: 4, name: 'Daytona 24' },
+      { id: 5, name: 'Spa 24' },
+    ];
+
+    it(`should open a member's only live schedule, on its car ${TestTypes.ORCHESTRATION}`, async () => {
+      schedulesOf.resolves([DAYTONA]);
+      const ws = socket();
+      expect(await viewers.join(JANE, ws, 'dashboard')).to.deep.equal({
+        sessionKey: KEY,
+        carIdx: 12,
+      });
+      expect(sent(ws)[0]).to.deep.equal({
+        type: 'live:scope',
+        details: {
+          scope: { sessionKey: KEY, carIdx: 12, isAdmin: false },
+          schedules: [{ id: 4, name: 'Daytona 24' }],
+          scheduleId: 4,
+        },
+      });
+    });
+
+    it(`should list two and keep the oldest session until one is picked ${TestTypes.ORCHESTRATION}`, async () => {
+      schedulesOf.resolves([DAYTONA, SPA]);
+      const ws = socket();
+      await viewers.join(JANE, ws, 'dashboard');
+      expect(sent(ws)[0].details).to.deep.include({ schedules: listed, scheduleId: null });
+
+      expect(await viewers.pickSchedule(JANE, ws, 5)).to.equal(undefined);
+      expect(viewers.viewOf(ws)).to.deep.equal({ sessionKey: NEXT_KEY, carIdx: 8 });
+      expect(sent(ws).at(-2)).to.deep.equal({
+        type: 'live:scope',
+        details: {
+          scope: { sessionKey: NEXT_KEY, carIdx: 8, isAdmin: false },
+          schedules: listed,
+          scheduleId: 5,
+        },
+      });
+    });
+
+    it(`should refuse a schedule that is not one of the user's live ones ${TestTypes.ORCHESTRATION}`, async () => {
+      schedulesOf.resolves([DAYTONA]);
+      const ws = socket();
+      await viewers.join(JANE, ws, 'dashboard');
+      expect(await viewers.pickSchedule(JANE, ws, 9)).to.deep.include({
+        type: 'system:error:forbidden',
+      });
+      expect(await viewers.pickSchedule(JANE, socket(), 4)).to.deep.include({
+        type: 'system:error:invalid-message',
+      });
+    });
+
+    it(`should tell the socket when its list of schedules changes ${TestTypes.ORCHESTRATION}`, async () => {
+      schedulesOf.resolves([DAYTONA]);
+      const ws = socket();
+      await viewers.join(JANE, ws, 'dashboard');
+      schedulesOf.resolves([DAYTONA, { ...SPA, sessionBase: '77' }]);
+      await viewers.reconcile(JANE.id);
+      // Two to choose from and none picked: back to the oldest bound session, and the picker lists both.
+      const scopes = sent(ws).filter((m: { type: string }) => m.type === 'live:scope');
+      expect(scopes.at(-1)!.details).to.deep.include({ scheduleId: null });
+      expect(scopes.at(-1)!.details!.schedules).to.have.length(2);
+    });
+  });
+
   describe('#reconcileAll', () => {
     it(`should follow a new player car for an admin whose car is unknown ${TestTypes.ORCHESTRATION}`, async () => {
       liveCarOf.resolves(-1);
@@ -474,7 +564,10 @@ describe('LiveViewers', () => {
 
       await clock.tickAsync(GRACE_MS);
 
-      expect(sent(ws)[0]).to.deep.equal({ type: 'live:scope', details: { scope: null } });
+      expect(sent(ws)[0]).to.deep.equal({
+        type: 'live:scope',
+        details: { scope: null, schedules: [], scheduleId: null },
+      });
       clock.restore();
     });
 
@@ -487,7 +580,10 @@ describe('LiveViewers', () => {
 
       await viewers.reconcile(JANE.id);
 
-      expect(sent(ws)[0]).to.deep.equal({ type: 'live:scope', details: { scope: null } });
+      expect(sent(ws)[0]).to.deep.equal({
+        type: 'live:scope',
+        details: { scope: null, schedules: [], scheduleId: null },
+      });
     });
   });
 
@@ -503,7 +599,11 @@ describe('LiveViewers', () => {
       expect(viewers.viewOf(ws)).to.deep.equal({ sessionKey: KEY, carIdx: 5 });
       expect(sent(ws)[0]).to.deep.equal({
         type: 'live:scope',
-        details: { scope: { sessionKey: KEY, carIdx: 5, isAdmin: true } },
+        details: {
+          scope: { sessionKey: KEY, carIdx: 5, isAdmin: true },
+          schedules: [],
+          scheduleId: null,
+        },
       });
     });
 

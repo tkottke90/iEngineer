@@ -168,7 +168,14 @@ describe('ScheduleService', () => {
     namesOf: SinonStub;
   };
   let dao: Record<
-    'create' | 'write' | 'writeByToken' | 'detail' | 'listFor' | 'groups' | 'entriesOnTargets',
+    | 'create'
+    | 'write'
+    | 'writeByToken'
+    | 'detail'
+    | 'listFor'
+    | 'groups'
+    | 'entriesOnTargets'
+    | 'liveSchedulesOf',
     SinonStub
   >;
   let service: ScheduleService;
@@ -219,6 +226,7 @@ describe('ScheduleService', () => {
       listFor: stub().resolves([]),
       groups: stub(),
       entriesOnTargets: stub().resolves({ entries: [], names: new Map() }),
+      liveSchedulesOf: stub().resolves([]),
     };
     locked();
     changed = stub();

@@ -17,6 +17,7 @@ import {
   type ScheduleStatus,
 } from '@iracing-engineer/types';
 import type {
+  LiveScheduleRow,
   MemberFields,
   NewScheduleChange,
   ScheduleChangeGroupRow,
@@ -101,7 +102,14 @@ export type ScheduleChanged = (id: number, lastGroupId: string | null) => void;
 
 type Dao = Pick<
   SchedulesDao,
-  'create' | 'write' | 'writeByToken' | 'detail' | 'listFor' | 'groups' | 'entriesOnTargets'
+  | 'create'
+  | 'write'
+  | 'writeByToken'
+  | 'detail'
+  | 'listFor'
+  | 'groups'
+  | 'entriesOnTargets'
+  | 'liveSchedulesOf'
 >;
 
 /** A link change's log entry: the link before and after, as `{ state, sessionBase }`. */
@@ -459,19 +467,8 @@ export class ScheduleService {
   }
 
   /** The Live, linked schedules a user is on (L7): what race control lets them choose between. */
-  liveSchedulesOf(
-    userId: number,
-  ): Promise<{ id: number; name: string; sessionBase: string; carIdx: number | null }[]> {
-    return this.#run(async () =>
-      (await this.dao.listFor(userId))
-        .filter((b) => b.row.status === 'live' && b.row.linkState === 'linked')
-        .map((b) => ({
-          id: b.row.id,
-          name: b.row.name,
-          sessionBase: b.row.sessionBase!,
-          carIdx: b.row.carIdx,
-        })),
-    );
+  liveSchedulesOf(userId: number): Promise<LiveScheduleRow[]> {
+    return this.#run(() => this.dao.liveSchedulesOf(userId));
   }
 
   /**

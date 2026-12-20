@@ -13,6 +13,7 @@ import { useDashboard, useRaceState } from '@/services/race-control.service';
 import { socket } from '@/services/socket';
 import { useCurrentUser } from '@/services/user.service';
 import { CarPicker } from './car-picker';
+import { SchedulePicker } from './schedule-picker';
 import { CameraDrawer } from './camera-drawer';
 import { DriverView } from './driver-view';
 import { InsightsDrawer } from './insights-drawer';
@@ -135,6 +136,11 @@ export function RaceControl() {
           <span class="font-normal tracking-normal normal-case">· Needs your iRacing ID</span>
         )}
       </label>
+      <SchedulePicker
+        schedules={socket.liveSchedules}
+        scheduleId={socket.liveScheduleId}
+        onPick={(id) => socket.pickSchedule(id)}
+      />
       <CarPicker
         race={raceData}
         scope={socket.scope}

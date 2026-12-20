@@ -1,5 +1,5 @@
 import { signal, type ReadonlySignal } from '@preact/signals';
-import type { LiveScope } from '@iracing-engineer/types';
+import type { LiveScheduleChoice, LiveScope, LiveScopeMessage } from '@iracing-engineer/types';
 import { loginFailed, LOGIN_URL } from './api';
 
 export type SocketStatus = 'connecting' | 'open' | 'closed';
@@ -86,9 +86,13 @@ export class SocketClient {
   readonly #statusListeners = new Set<(status: SocketStatus) => void>();
   readonly #pending = new Map<string, Pending>();
   readonly #scope = signal<LiveScope | null>(null);
+  readonly #schedules = signal<LiveScheduleChoice[]>([]);
+  readonly #scheduleId = signal<number | null>(null);
   /** An admin's picked car, sent again after a reconnect. */
   #selected: number | null = null;
-  /** Re-send the pick with the first subscribe reply after a reconnect, once the server knows the socket. */
+  /** The Live schedule the user picked (L7), sent again after a reconnect. */
+  #pickedSchedule: number | null = null;
+  /** Re-send the picks with the first subscribe reply after a reconnect, once the server knows the socket. */
   #reselect = false;
 
   constructor(private readonly deps: SocketDeps = browser) {}
@@ -105,6 +109,22 @@ export class SocketClient {
   /** This socket's view of the live session (`live:scope`, Docs/Specs/live-views.md); null while parked. */
   get scope(): ReadonlySignal<LiveScope | null> {
     return this.#scope;
+  }
+
+  /** The user's Live schedules (L7), and the one the live feeds show. */
+  get liveSchedules(): ReadonlySignal<LiveScheduleChoice[]> {
+    return this.#schedules;
+  }
+
+  get liveScheduleId(): ReadonlySignal<number | null> {
+    return this.#scheduleId;
+  }
+
+  /** Shows one of the user's Live schedules (Docs/Specs/schedule-session-link.md §3); kept across a reconnect. */
+  pickSchedule(scheduleId: number): void {
+    this.#pickedSchedule = scheduleId;
+    this.#selected = null;
+    this.#send({ type: 'live:schedule', details: { scheduleId } });
   }
 
   /** An admin picks the car the live feeds show; kept and sent again after a reconnect. */
@@ -212,7 +232,7 @@ export class SocketClient {
     ws.onopen = () => {
       this.#attempt = 0;
       this.#setStatus('open');
-      this.#reselect = this.#selected !== null;
+      this.#reselect = this.#selected !== null || this.#pickedSchedule !== null;
       for (const entry of this.#channels.values()) this.#sendSubscribe(entry);
     };
     ws.onmessage = (event) => this.#receive(event.data);
@@ -257,8 +277,15 @@ export class SocketClient {
     if (typeof type !== 'string') return;
 
     if (type === 'system:error:unauthorized') return this.#signOut();
-    if (type === 'live:scope')
-      return this.#setScope((details as { scope?: LiveScope | null } | undefined)?.scope ?? null);
+    if (type === 'live:scope') {
+      const message = details as Partial<LiveScopeMessage> | undefined;
+      this.#schedules.value = message?.schedules ?? [];
+      this.#scheduleId.value = message?.scheduleId ?? null;
+      // A schedule that is no longer Live (or no longer the user's) is no longer a pick.
+      if (!this.#schedules.peek().some((s) => s.id === this.#pickedSchedule))
+        this.#pickedSchedule = null;
+      return this.#setScope(message?.scope ?? null);
+    }
     if (type === 'system:error:not_bound') {
       const channel = (details as { channel?: unknown } | undefined)?.channel;
       const text = (message as { message?: unknown }).message;
@@ -288,7 +315,11 @@ export class SocketClient {
     if (!match) return;
     if (match[2] === 'subscribe:reply' && this.#reselect) {
       this.#reselect = false;
-      this.#send({ type: 'live:select', details: { carIdx: this.#selected } });
+      // The schedule first: it picks the session a car pick then applies to.
+      if (this.#pickedSchedule !== null)
+        this.#send({ type: 'live:schedule', details: { scheduleId: this.#pickedSchedule } });
+      if (this.#selected !== null)
+        this.#send({ type: 'live:select', details: { carIdx: this.#selected } });
     }
     for (const listener of this.#listenersFor(match[1], details)) listener(details);
   }

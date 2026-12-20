@@ -28,6 +28,8 @@ export interface ScheduleLinksDeps {
   };
   now?: () => number;
   logger: NamespacedLogger;
+  /** Users whose Live schedules changed (status, link, car or roster), for race control to re-scope their sockets. */
+  onViewersChanged?: (userIds: readonly number[]) => void;
 }
 
 /** Which car holds the most of `members` among the drivers, ties to the owner's car then the lower index (L2). */
@@ -51,6 +53,13 @@ export function teamCarOf(
       b.members - a.members || Number(b.owner) - Number(a.owner) || carA - carB,
   );
   return ranked[0]?.[0] ?? null;
+}
+
+/** Whether a change to a schedule can change what its members' race control shows. */
+function viewChanged(was: LinkedSchedule | null, now: LinkedSchedule | null): boolean {
+  const key = (s: LinkedSchedule | null) =>
+    s && JSON.stringify([s.status, s.linkState, s.sessionBase, s.carIdx, s.memberIds]);
+  return key(was) !== key(now);
 }
 
 export class ScheduleLinks {
@@ -111,11 +120,17 @@ export class ScheduleLinks {
   /** A schedule changed (its link, roster, status, or it was deleted): follow it, and fix its subsession's access. */
   async onScheduleChanged(id: number): Promise<void> {
     try {
-      const before = this.#schedules.get(id)?.sessionBase ?? null;
+      const was = this.#schedules.get(id) ?? null;
+      const before = was?.sessionBase ?? null;
       const now = await this.deps.dao.linkedSchedule(id);
       if (now) this.#schedules.set(id, now);
       else this.#schedules.delete(id);
       const after = now?.sessionBase ?? null;
+      if (viewChanged(was, now)) {
+        this.deps.onViewersChanged?.([
+          ...new Set([...(was?.memberIds ?? []), ...(now?.memberIds ?? [])]),
+        ]);
+      }
       if (before !== null && before !== after) await this.#sync(before);
       if (after !== null) await this.#sync(after);
     } catch (err) {
