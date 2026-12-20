@@ -92,7 +92,7 @@ function Setup({
           {actionError}
         </p>
       )}
-      <div class="grid items-start gap-4 lg:grid-cols-[22rem_minmax(0,1fr)_22rem]">
+      <div class="grid items-start gap-4 lg:grid-cols-[22rem_minmax(0,1fr)_27rem]">
         <div class="flex flex-col gap-4">
           <SetupPanel setup={setup} d={d} />
           <SharePanel d={d} />
