@@ -1,5 +1,6 @@
 import { expect } from 'chai';
 import { restore, stub, useFakeTimers, type SinonStub } from 'sinon';
+import type { ApplyPlanRequest } from '@iracing-engineer/types';
 import { TestTypes } from '../../../test/helpers/test-types.js';
 import type {
   ScheduleBundle,
@@ -107,6 +108,7 @@ const groupRow = (
     revertsId: null,
     restoreToId: null,
     undoneById: null,
+    candidate: null,
     ...over,
   }) as ScheduleChangeGroupRow;
 
@@ -157,6 +159,7 @@ describe('ScheduleService', () => {
     group: SinonStub;
     entriesOnTargets: SinonStub;
     positionEntriesAfter: SinonStub;
+    lastGroupId: SinonStub;
     markUndone: SinonStub;
     namesOf: SinonStub;
   };
@@ -190,6 +193,7 @@ describe('ScheduleService', () => {
       group: stub().resolves(null),
       entriesOnTargets: stub().resolves([]),
       positionEntriesAfter: stub().resolves([]),
+      lastGroupId: stub().resolves(7n),
       markUndone: stub().resolves(),
       namesOf: stub().resolves(
         new Map([
@@ -799,6 +803,113 @@ describe('ScheduleService', () => {
       expect(await codeOf(service.restore(4, STRANGER, 8n))).to.equal('not_found');
       locked(row({ status: 'completed' }));
       expect(await codeOf(service.restore(4, BEN, 8n))).to.equal('read_only');
+    });
+  });
+
+  describe('#applyPlan', () => {
+    const plan = (over: Partial<ApplyPlanRequest> = {}): ApplyPlanRequest => ({
+      mode: 'fill',
+      candidate: 'even',
+      basedOn: '7',
+      positions: [
+        { slotNo: 1, role: 'driver', userId: OWNER },
+        { slotNo: 1, role: 'spotter', userId: BEN },
+      ],
+      ...over,
+    });
+
+    it(`should fill the open positions as one generate group ${TestTypes.ORCHESTRATION}`, async () => {
+      await service.applyPlan(4, BEN, plan());
+      expect(w.setPosition.args).to.deep.equal([
+        [1, 'driver', OWNER],
+        [1, 'spotter', BEN],
+      ]);
+      expect(w.log.firstCall.args).to.deep.equal([
+        [
+          {
+            userId: BEN,
+            scope: 'plan',
+            kind: 'position',
+            target: 'slot:1:driver',
+            before: null,
+            after: OWNER,
+          },
+          {
+            userId: BEN,
+            scope: 'plan',
+            kind: 'position',
+            target: 'slot:1:spotter',
+            before: null,
+            after: BEN,
+          },
+        ],
+        { action: 'generate', candidate: 'even' },
+      ]);
+      expect(changed.args).to.deep.equal([[4, '40']]);
+    });
+
+    it(`should skip positions the plan leaves as they are ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row(), MEMBERS, [position(1, 'driver', OWNER)]);
+      await service.applyPlan(4, BEN, plan());
+      expect(w.setPosition.args).to.deep.equal([[1, 'spotter', BEN]]);
+      expect(w.log.firstCall.args[0]).to.have.length(1);
+    });
+
+    it(`should refuse candidates made from an older plan ${TestTypes.ORCHESTRATION}`, async () => {
+      w.lastGroupId.resolves(8n);
+      expect(await codeOf(service.applyPlan(4, BEN, plan()))).to.equal('conflict');
+      expect(w.setPosition.called).to.equal(false);
+    });
+
+    it(`should never let filling replace a name (G10) ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row(), MEMBERS, [position(1, 'driver', BEN)]);
+      expect(await codeOf(service.applyPlan(4, BEN, plan()))).to.equal('conflict');
+    });
+
+    it(`should let the owner's regenerate replace names (G9) ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row(), MEMBERS, [position(1, 'driver', BEN)]);
+      await service.applyPlan(4, OWNER, plan({ mode: 'regenerate', candidate: 'warnings' }));
+      expect(w.log.firstCall.args[0][0]).to.deep.include({ before: BEN, after: OWNER });
+      expect(w.log.firstCall.args[1]).to.deep.equal({ action: 'generate', candidate: 'warnings' });
+    });
+
+    it(`should refuse a plan that does not fit the schedule ${TestTypes.ORCHESTRATION}`, async () => {
+      const beyond = { slotNo: 999, role: 'driver' as const, userId: OWNER };
+      expect(await codeOf(service.applyPlan(4, BEN, plan({ positions: [beyond] })))).to.equal(
+        'invalid',
+      );
+      const outsider = { slotNo: 1, role: 'driver' as const, userId: STRANGER };
+      expect(await codeOf(service.applyPlan(4, BEN, plan({ positions: [outsider] })))).to.equal(
+        'invalid',
+      );
+      const twice = { slotNo: 1, role: 'driver' as const, userId: BEN };
+      expect(await codeOf(service.applyPlan(4, BEN, plan({ positions: [twice, twice] })))).to.equal(
+        'invalid',
+      );
+    });
+
+    it(`should keep regenerate for the owner, and stop both once live (G11, G12) ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await codeOf(service.applyPlan(4, BEN, plan({ mode: 'regenerate' })))).to.equal(
+        'forbidden',
+      );
+      expect(await codeOf(service.applyPlan(4, STRANGER, plan()))).to.equal('not_found');
+      locked(row({ status: 'live' }));
+      expect(await codeOf(service.applyPlan(4, BEN, plan()))).to.equal('invalid');
+      expect(await codeOf(service.applyPlan(4, OWNER, plan({ mode: 'regenerate' })))).to.equal(
+        'invalid',
+      );
+    });
+
+    it(`should undo an applied plan like any change to positions ${TestTypes.ORCHESTRATION}`, async () => {
+      const change = logRow(5n, BEN, { before: null, after: OWNER });
+      locked(row(), MEMBERS, [position(7, 'driver', OWNER)]);
+      w.group.resolves({
+        group: groupRow(5n, BEN, { action: 'generate', candidate: 'even' }),
+        entries: [change],
+      });
+      w.entriesOnTargets.resolves([change]);
+      await service.undo(4, BEN, 5n);
+      expect(w.setPosition.firstCall.args).to.deep.equal([7, 'driver', null]);
     });
   });
 

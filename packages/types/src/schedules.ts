@@ -2,7 +2,7 @@
 // SCHEDULE_LIMITS, and the setup page's steppers stay within them.
 
 import type { DrivingPreferences } from './preferences.js';
-import type { CandidateKind } from './schedule-generate.js';
+import type { CandidateKind, GenerateMode } from './schedule-generate.js';
 
 export const SCHEDULE_STATUSES = ['draft', 'signup_open', 'final', 'live', 'completed'] as const;
 export type ScheduleStatus = (typeof SCHEDULE_STATUSES)[number];
@@ -265,6 +265,17 @@ export function slotsOf(s: Pick<ScheduleSettings, 'durationMin' | 'stintMin'>): 
 /** The body of `PUT /schedules/:id/positions/:slotNo/:role`: a member, or null to clear the position. */
 export interface PositionWrite {
   userId: number | null;
+}
+
+/**
+ * The body of `POST /schedules/:id/plan` (Docs/Specs/schedule-generate.md §2): the positions a generated candidate
+ * changes, and the `lastGroupId` the candidates were made from, so a plan that changed meanwhile is refused.
+ */
+export interface ApplyPlanRequest {
+  mode: GenerateMode;
+  candidate: CandidateKind;
+  basedOn: string;
+  positions: SchedulePosition[];
 }
 
 /** Every current position, and the member the write took off the position when it replaced one name with another. */

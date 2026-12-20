@@ -127,6 +127,7 @@ describe('SchedulesDao', () => {
         action: 'edit',
         revertsId: null,
         restoreToId: null,
+        candidate: null,
       });
       expect(changes.createAll.firstCall.args[0]).to.deep.equal([
         {
@@ -225,6 +226,22 @@ describe('SchedulesDao', () => {
         action: 'undo',
         revertsId: 7n,
         restoreToId: null,
+      });
+    });
+
+    it(`should record which candidate a generated plan was ${TestTypes.EXTERNAL}`, async () => {
+      const entry = {
+        userId: 2,
+        scope: 'plan' as const,
+        kind: 'position' as const,
+        target: 'slot:1:driver',
+        before: null,
+        after: 2,
+      };
+      await dao.write(4, (w) => w.log([entry], { action: 'generate', candidate: 'preferences' }));
+      expect(groups.create.firstCall.args[0]).to.include({
+        action: 'generate',
+        candidate: 'preferences',
       });
     });
 

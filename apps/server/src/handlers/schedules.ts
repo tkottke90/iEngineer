@@ -1,6 +1,9 @@
 import { Router, type RequestHandler } from 'express';
 import {
+  CANDIDATE_KINDS,
   HAND_SET_STATUSES,
+  POSITION_ROLES,
+  type ApplyPlanRequest,
   type MySchedulePatch,
   type PositionWrite,
   type ScheduleSettingsPatch,
@@ -41,6 +44,23 @@ const groupId = z
   .transform((v) => BigInt(v));
 export const UndoBodySchema = z.strictObject({ groupId });
 export const RestoreBodySchema = z.strictObject({ to: groupId });
+
+// Two positions a slot, and the limits allow at most 576 slots (2880 min of 5 min stints).
+const MAX_PLAN_POSITIONS = 1152;
+export const ApplyPlanBodySchema = z.strictObject({
+  mode: z.enum(['fill', 'regenerate']),
+  candidate: z.enum(CANDIDATE_KINDS),
+  basedOn: z.string().regex(/^\d{1,19}$/),
+  positions: z
+    .array(
+      z.strictObject({
+        slotNo: z.number().int().min(1),
+        role: z.enum(POSITION_ROLES),
+        userId: z.number().int().min(1),
+      }),
+    )
+    .max(MAX_PLAN_POSITIONS),
+}) satisfies z.ZodType<ApplyPlanRequest>;
 
 export const ScheduleChangesQuerySchema = z
   .object({
@@ -143,6 +163,16 @@ export function createSchedulesRouter({ requireUser }: SchedulesRouterDeps): Rou
     async (req, res) => {
       const { to } = req.body as z.infer<typeof RestoreBodySchema>;
       res.json(await req.app.schedules.restore(Number(req.params.id), req.user!.id, to));
+    },
+  );
+
+  router.post(
+    '/:id/plan',
+    ZodIdValidator(),
+    ZodBodyValidator(ApplyPlanBodySchema),
+    async (req, res) => {
+      const body = req.body as ApplyPlanRequest;
+      res.json(await req.app.schedules.applyPlan(Number(req.params.id), req.user!.id, body));
     },
   );
 

@@ -22,6 +22,7 @@ const METHODS = [
   'updateMine',
   'undo',
   'restore',
+  'applyPlan',
 ] as const;
 
 describe('schedule routes', () => {
@@ -131,6 +132,31 @@ describe('schedule routes', () => {
     expect(empty.status).to.equal(400);
     const other = await callRouter(router(), app, 'PATCH', '/4/me', { body: { userId: 2 } });
     expect(other.status).to.equal(400);
+  });
+
+  it(`should apply a generated plan, refusing a body that is not one ${TestTypes.ORCHESTRATION}`, async () => {
+    const body = {
+      mode: 'fill',
+      candidate: 'even',
+      basedOn: '7',
+      positions: [{ slotNo: 1, role: 'driver', userId: 2 }],
+    };
+    await callRouter(router(), app, 'POST', '/4/plan', { body });
+    expect(schedules.applyPlan.firstCall.args).to.deep.equal([4, JANE.id, body]);
+    for (const bad of [
+      { ...body, mode: 'all' },
+      { ...body, candidate: 'best' },
+      { ...body, basedOn: 'x' },
+      { ...body, positions: [{ slotNo: 0, role: 'driver', userId: 2 }] },
+      { ...body, positions: [{ slotNo: 1, role: 'pilot', userId: 2 }] },
+      { ...body, extra: true },
+    ]) {
+      const res = await callRouter(router(), app, 'POST', '/4/plan', { body: bad });
+      expect(res.status, JSON.stringify(bad)).to.equal(400);
+    }
+    schedules.applyPlan.rejects(new ScheduleError('conflict', 'The plan changed.'));
+    const res = await callRouter(router(), app, 'POST', '/4/plan', { body });
+    expect(res.status).to.equal(409);
   });
 
   it(`should undo and restore by group id ${TestTypes.ORCHESTRATION}`, async () => {

@@ -1,6 +1,7 @@
 import type {
   Availability,
   PositionRole,
+  CandidateKind,
   ScheduleChangeAction,
   ScheduleChangeKind,
   ScheduleChangeScope,
@@ -22,11 +23,15 @@ export type ScheduleChangeRow = RowOf<Collections['ScheduleChanges']>;
 export type SchedulePositionRow = RowOf<Collections['SchedulePositions']>;
 export type ScheduleChangeGroupRow = RowOf<Collections['ScheduleChangeGroups']>;
 
-/** What kind of write a group records: an edit unless it undoes another group or restores the positions. */
+/**
+ * What kind of write a group records: an edit unless it undoes another group, restores the positions or applies a
+ * generated plan (with the candidate it was).
+ */
 export interface GroupMeta {
   action?: ScheduleChangeAction;
   revertsId?: bigint;
   restoreToId?: bigint;
+  candidate?: CandidateKind;
 }
 
 /** A page of the change log: its groups, newest first, their entries, and the names of the users in them. */
@@ -91,6 +96,8 @@ export interface ScheduleWriter {
   entriesOnTargets(targets: readonly string[]): Promise<ScheduleChangeRow[]>;
   /** Every position entry written after group `groupId`, oldest first. */
   positionEntriesAfter(groupId: bigint): Promise<ScheduleChangeRow[]>;
+  /** The id of this schedule's newest change group, 0 before any: what `ScheduleDetail.lastGroupId` reports. */
+  lastGroupId(): Promise<bigint>;
   /** Marks a group undone by the group that reverted it. */
   markUndone(groupId: bigint, by: bigint): Promise<void>;
   /** The shown names of some users, for a refusal that names who made a change. */
@@ -147,6 +154,7 @@ async function insertGroup(
     action: meta.action ?? 'edit',
     revertsId: meta.revertsId ?? null,
     restoreToId: meta.restoreToId ?? null,
+    candidate: meta.candidate ?? null,
   });
   await tx.orm.public.ScheduleChanges.createAll(changeRows(scheduleId, group.id, changes));
   return group.id;
@@ -292,6 +300,12 @@ export class SchedulesDao {
           .orderBy([(c) => c.id.asc()])
           .all(),
       namesOf: (ids) => namesOf(tx, ids),
+      lastGroupId: async () =>
+        (
+          await tx.orm.public.ScheduleChangeGroups.where({ scheduleId: id })
+            .orderBy([(g) => g.id.desc()])
+            .first()
+        )?.id ?? 0n,
       markUndone: async (groupId, by) => {
         await tx.orm.public.ScheduleChangeGroups.where({ id: groupId, scheduleId: id }).update({
           undoneById: by,
