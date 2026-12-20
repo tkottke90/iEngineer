@@ -5,7 +5,7 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ScheduleSetup, type ScheduleSetupApi } from '@/models/schedule-setup.model';
 import { ApiError } from '@/services/api';
-import { detail, group, MEMBER_CAN } from '@/testing/schedules';
+import { detail, group, MEMBER_CAN, NO_LINK } from '@/testing/schedules';
 import { SetupPage } from './setup-page';
 
 const nav = vi.hoisted(() => ({ route: vi.fn(), query: {} as Record<string, string> }));
@@ -68,6 +68,11 @@ describe('SetupPage', () => {
       undoScheduleChange: vi.fn().mockResolvedValue(detail()),
       restoreSchedulePositions: vi.fn().mockResolvedValue(detail()),
       applySchedulePlan: vi.fn(),
+      listLinkSessions: vi.fn(),
+      linkSchedule: vi.fn(),
+      unlinkSchedule: vi.fn(),
+      goLiveSchedule: vi.fn(),
+      endScheduleRace: vi.fn(),
     };
   });
 
@@ -118,7 +123,7 @@ describe('SetupPage', () => {
       [...column.querySelectorAll(':scope > section[aria-label]')].map((s) =>
         s.getAttribute('aria-label'),
       );
-    expect(titles(left)).toEqual(['Setup', 'Share with the team', 'Warnings']);
+    expect(titles(left)).toEqual(['Setup', 'Session', 'Share with the team', 'Warnings']);
     expect(titles(right)).toEqual(['My availability & preferences', 'Team', 'History']);
   });
 
@@ -327,6 +332,50 @@ describe('SetupPage', () => {
       });
       await mount();
       expect(lineOf('joined').querySelectorAll('button')).toHaveLength(0);
+    });
+  });
+
+  describe('the race lifecycle', () => {
+    const linked = {
+      ...NO_LINK,
+      state: 'linked' as const,
+      sessionBase: '9001',
+      carIdx: 12,
+      session: { key: '9001:2', track: 'Daytona', type: 'Race', running: false },
+    };
+
+    it('offers Go Live once linked, and leads to it from the banner when Final', async () => {
+      api.getSchedule = vi.fn().mockResolvedValue(detail({ status: 'final' }));
+      await mount();
+      expect(button('Go Live')).toBeUndefined();
+      await act(async () => button('Link a session').click());
+      expect(host.querySelector('dialog[aria-label="Link a session"]')).not.toBe(null);
+
+      render(null, host);
+      api.getSchedule = vi.fn().mockResolvedValue(detail({ status: 'final', link: linked }));
+      api.goLiveSchedule = vi.fn().mockResolvedValue(detail({ status: 'live', link: linked }));
+      await mount();
+      const inHeader = [
+        ...host.querySelectorAll<HTMLButtonElement>('[data-testid="sub-header"] button'),
+      ].find((b) => b.textContent === 'Go Live')!;
+      await act(async () => inHeader.click());
+      await settle();
+      expect(api.goLiveSchedule).toHaveBeenCalledWith(4);
+    });
+
+    it('offers End race while live, which asks for the name', async () => {
+      api.getSchedule = vi.fn().mockResolvedValue(
+        detail({
+          status: 'live',
+          link: linked,
+          can: { ...detail().can, setStatus: false, link: false, goLive: false, endRace: true },
+        }),
+      );
+      await mount();
+      await act(async () => button('End race').click());
+      expect(host.querySelector('dialog[aria-label="End the race?"]')?.textContent).toContain(
+        'Type Daytona 24 to confirm',
+      );
     });
   });
 

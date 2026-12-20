@@ -77,6 +77,11 @@ describe('GeneratePage', () => {
       undoScheduleChange: vi.fn(),
       restoreSchedulePositions: vi.fn(),
       applySchedulePlan: vi.fn().mockResolvedValue(detail()),
+      listLinkSessions: vi.fn(),
+      linkSchedule: vi.fn(),
+      unlinkSchedule: vi.fn(),
+      goLiveSchedule: vi.fn(),
+      endScheduleRace: vi.fn(),
     };
   });
 

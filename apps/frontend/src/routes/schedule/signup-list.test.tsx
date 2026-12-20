@@ -71,6 +71,11 @@ describe('SignupList', () => {
       undoScheduleChange: vi.fn().mockResolvedValue(detail()),
       restoreSchedulePositions: vi.fn().mockResolvedValue(detail()),
       applySchedulePlan: vi.fn(),
+      listLinkSessions: vi.fn(),
+      linkSchedule: vi.fn(),
+      unlinkSchedule: vi.fn(),
+      goLiveSchedule: vi.fn(),
+      endScheduleRace: vi.fn(),
     };
   });
 

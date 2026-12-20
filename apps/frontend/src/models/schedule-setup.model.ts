@@ -2,6 +2,8 @@ import {
   checkPlan,
   type ApplyPlanRequest,
   type HandSetStatus,
+  type ScheduleLinkChoice,
+  type ScheduleLinkRequest,
   type MySchedulePatch,
   type PlanCheck,
   type PositionAnswer,
@@ -16,6 +18,11 @@ import {
   applySchedulePlan,
   copySchedule,
   deleteSchedule,
+  endScheduleRace,
+  goLiveSchedule,
+  linkSchedule,
+  listLinkSessions,
+  unlinkSchedule,
   getSchedule,
   listScheduleChanges,
   removeScheduleMember,
@@ -43,6 +50,11 @@ export interface ScheduleSetupApi {
   undoScheduleChange: typeof undoScheduleChange;
   restoreSchedulePositions: typeof restoreSchedulePositions;
   applySchedulePlan: typeof applySchedulePlan;
+  listLinkSessions: typeof listLinkSessions;
+  linkSchedule: typeof linkSchedule;
+  unlinkSchedule: typeof unlinkSchedule;
+  goLiveSchedule: typeof goLiveSchedule;
+  endScheduleRace: typeof endScheduleRace;
 }
 
 const SERVICE: ScheduleSetupApi = {
@@ -58,6 +70,11 @@ const SERVICE: ScheduleSetupApi = {
   undoScheduleChange,
   restoreSchedulePositions,
   applySchedulePlan,
+  listLinkSessions,
+  linkSchedule,
+  unlinkSchedule,
+  goLiveSchedule,
+  endScheduleRace,
 };
 
 /**
@@ -339,6 +356,30 @@ export class ScheduleSetup {
   /** Puts every position back to how it was right after group `to`. */
   restore(to: string): Promise<Outcome<ScheduleDetail>> {
     return this.#apply(() => this.api.restoreSchedulePositions(this.id, to));
+  }
+
+  /** The owner's live sessions to link to (Docs/Specs/schedule-session-link.md §1). */
+  linkSessions(): Promise<Outcome<ScheduleLinkChoice[]>> {
+    return attemptSchedule(() => this.api.listLinkSessions(this.id));
+  }
+
+  /** Links to a live session now, or arms for the owner's next session on race day. */
+  link(body: ScheduleLinkRequest): Promise<Outcome<ScheduleDetail>> {
+    return this.#apply(() => this.api.linkSchedule(this.id, body));
+  }
+
+  /** Cancels an armed link or unlinks. */
+  unlink(): Promise<Outcome<ScheduleDetail>> {
+    return this.#apply(() => this.api.unlinkSchedule(this.id));
+  }
+
+  goLive(): Promise<Outcome<ScheduleDetail>> {
+    return this.#apply(() => this.api.goLiveSchedule(this.id));
+  }
+
+  /** Ends the race, with the name the owner typed (L6). */
+  endRace(name: string): Promise<Outcome<ScheduleDetail>> {
+    return this.#apply(() => this.api.endScheduleRace(this.id, name));
   }
 
   /** Applies a generated plan as one change group that can be undone (Docs/Specs/schedule-generate.md §3). */
