@@ -1,23 +1,13 @@
 import { raceHours, type PlanCheck, type ScheduleDetail } from '@iracing-engineer/types';
 import { useSignal } from '@preact/signals';
-import type { ComponentChildren } from 'preact';
 import { KEY } from '@/components/camera/camera-controls';
 import type { ScheduleSetup } from '@/models/schedule-setup.model';
 import { MySettingsDrawer } from './my-settings-drawer';
 import { browserZone, hourRanges, preferredRanges, unmetText, withinRace } from './schedule.utils';
-import { Panel } from './setup-panels';
+import { Panel, Row } from './setup-panels';
 
 // The caller's own settings for this schedule, summarised (Docs/Specs/schedule-my-settings.md §2): availability (R3,
 // SU10), driving preferences (PF2) and the alert lead time (R5). Edit opens the drawer that changes them.
-
-function Row({ label, children }: { label: string; children: ComponentChildren }) {
-  return (
-    <>
-      <dt class="text-xs font-bold tracking-widest text-text-muted uppercase">{label}</dt>
-      <dd class="m-0 text-sm">{children}</dd>
-    </>
-  );
-}
 
 export function MySettingsPanel({
   setup,

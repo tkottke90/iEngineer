@@ -47,6 +47,8 @@ describe('SetupPage', () => {
     host.querySelector<T & HTMLElement>(`[aria-label="${label}"]`)!;
   const button = (text: string) =>
     [...host.querySelectorAll('button')].find((b) => b.textContent === text)!;
+  const setupEdit = () =>
+    [...byLabel('Setup').querySelectorAll('button')].find((b) => b.textContent === 'Edit');
 
   beforeEach(() => {
     host = document.createElement('div');
@@ -104,19 +106,6 @@ describe('SetupPage', () => {
         'That schedule no longer exists',
       );
     });
-
-    it('edits the name in the Setup panel', async () => {
-      await mount();
-      const name = host.querySelector<HTMLInputElement>(
-        'section[aria-label="Setup"] input[aria-label="Schedule name"]',
-      )!;
-      expect(name.value).toBe('Daytona 24');
-      name.value = 'Spa 24';
-      await act(async () => {
-        name.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-      expect(api.updateSchedule).toHaveBeenCalledWith(4, { name: 'Spa 24' });
-    });
   });
 
   it('puts the join link between Setup and the roster', async () => {
@@ -128,6 +117,18 @@ describe('SetupPage', () => {
       );
     expect(titles(left)).toEqual(['Setup', 'Share with the team', 'Roster']);
     expect(titles(right)).not.toContain('Share with the team');
+  });
+
+  it('summarises the setup and rules in one panel, with no Rules panel', async () => {
+    await mount();
+    const titles = [...host.querySelectorAll('section[aria-label]')].map((s) =>
+      s.getAttribute('aria-label'),
+    );
+    expect(titles).not.toContain('Rules');
+    // The team panels' warnings link to each rule, so every rule's anchor is in the Setup summary.
+    for (const rule of ['maxStintsInRow', 'minRest', 'minStints', 'spotterIsDriver']) {
+      expect(byLabel('Setup').querySelector(`#rule-${rule}`)).not.toBe(null);
+    }
   });
 
   it('shows one settings summary in place of the two old member panels', async () => {
@@ -142,8 +143,7 @@ describe('SetupPage', () => {
 
   it('lets the owner edit the setup, the status and the roster', async () => {
     await mount();
-    expect(byLabel<HTMLInputElement>('Schedule name').value).toBe('Daytona 24');
-    expect(byLabel<HTMLInputElement>('Stint length').disabled).toBe(false);
+    expect(setupEdit()).toBeDefined();
     expect(host.querySelector('[role="group"][aria-label="Status"]')).not.toBe(null);
     expect(byLabel('Remove Ben')).not.toBe(null);
     expect(button('Delete')).toBeDefined();
@@ -153,45 +153,12 @@ describe('SetupPage', () => {
     api.getSchedule = vi.fn().mockResolvedValue(detail({ can: MEMBER_CAN }));
     await mount();
     expect(host.querySelector('h1')?.textContent).toBe('Daytona 24');
-    expect(byLabel<HTMLInputElement>('Stint length').disabled).toBe(true);
-    expect(byLabel<HTMLInputElement>('Event').disabled).toBe(true);
+    expect(byLabel('Setup').textContent).toContain('Daytona road course');
+    expect(setupEdit()).toBeUndefined();
     expect(host.querySelector('[role="group"][aria-label="Status"]')).toBe(null);
     expect(host.querySelector('[aria-label="Remove Ben"]')).toBe(null);
     expect(button('Delete')).toBeUndefined();
     expect(button('Open signup')).toBeUndefined();
-  });
-
-  it('saves a burst of stepper taps once', async () => {
-    await mount();
-    vi.useFakeTimers();
-    const more = byLabel<HTMLButtonElement>('More: Stint length');
-    act(() => more.click());
-    act(() => more.click());
-    act(() => more.click());
-    expect(byLabel<HTMLInputElement>('Stint length').value).toBe('135');
-    expect(api.updateSchedule).not.toHaveBeenCalled();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(500);
-    });
-    expect(api.updateSchedule).toHaveBeenCalledTimes(1);
-    expect(api.updateSchedule).toHaveBeenCalledWith(4, { stintMin: 135 });
-  });
-
-  it('puts a refused value back and says why', async () => {
-    api.updateSchedule = vi
-      .fn()
-      .mockRejectedValue(
-        new ApiError(400, 'Bad request', 'invalid', 'Stint length must be 5 to 360'),
-      );
-    await mount();
-    const input = byLabel<HTMLInputElement>('Stint length');
-    input.value = '400';
-    await act(async () => {
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    await settle();
-    expect(byLabel<HTMLInputElement>('Stint length').value).toBe('120');
-    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Stint length must be 5 to 360');
   });
 
   it('opens signup from the banner', async () => {
@@ -222,7 +189,7 @@ describe('SetupPage', () => {
       (li) => li.querySelector('div')?.textContent,
     );
     expect(slots).toEqual(['1+0:00 – +2:00', '2+2:00 – +4:00', '3+4:00 – +6:00']);
-    expect(host.textContent).toContain('3 stints cover the race.');
+    expect(host.textContent).toContain('3 stints cover the race');
   });
 
   it('shows which slots break a rule, the caller’s in bold', async () => {
@@ -236,55 +203,16 @@ describe('SetupPage', () => {
       }),
     );
     await mount();
-    const rule = host.querySelector('#rule-maxStintsInRow')!;
+    const rule = byLabel('Setup').querySelector('#rule-maxStintsInRow')!;
     expect(rule.textContent).toContain('Broken on slots 1, 2.');
-    expect([...rule.querySelectorAll('strong')].map((b) => b.textContent)).toEqual(['1', '2']);
+    expect(
+      [...rule.querySelectorAll('strong[aria-label$=", yours"]')].map((b) => b.textContent),
+    ).toEqual(['1', '2']);
     expect(host.querySelector('#rule-minStints')).not.toBe(null);
     expect(host.querySelector('#rule-minStints')?.textContent).not.toContain('Broken');
   });
 
   describe('confirmations', () => {
-    const NAMED = { positions: [{ slotNo: 3, role: 'driver' as const, userId: 2 }] };
-    const typeDuration = async (hours: string) => {
-      const input = byLabel<HTMLInputElement>('Duration');
-      input.value = hours;
-      await act(async () => {
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-    };
-
-    it('asks before a shorter race clears names, and Cancel puts the field back', async () => {
-      api.getSchedule = vi.fn().mockResolvedValue(detail(NAMED));
-      await mount();
-      await typeDuration('4');
-      expect(host.querySelector('dialog[open]')?.textContent).toContain(
-        'This clears 1 name on slot 3.',
-      );
-      expect(api.updateSchedule).not.toHaveBeenCalled();
-      await act(async () => button('Cancel').click());
-      expect(host.querySelector('dialog[open]')).toBe(null);
-      expect(byLabel<HTMLInputElement>('Duration').value).toBe('6');
-      expect(api.updateSchedule).not.toHaveBeenCalled();
-    });
-
-    it('saves the shorter race once confirmed', async () => {
-      api.getSchedule = vi.fn().mockResolvedValue(detail(NAMED));
-      await mount();
-      await typeDuration('4');
-      await act(async () => button('Clear them').click());
-      await settle();
-      expect(api.updateSchedule).toHaveBeenCalledWith(4, { durationMin: 240 });
-      expect(host.querySelector('dialog[open]')).toBe(null);
-    });
-
-    it('saves a shorter race without asking when no name goes', async () => {
-      await mount();
-      await typeDuration('4');
-      await settle();
-      expect(host.querySelector('dialog[open]')).toBe(null);
-      expect(api.updateSchedule).toHaveBeenCalledWith(4, { durationMin: 240 });
-    });
-
     it('says how many positions removing a driver clears', async () => {
       api.getSchedule = vi.fn().mockResolvedValue(
         detail({

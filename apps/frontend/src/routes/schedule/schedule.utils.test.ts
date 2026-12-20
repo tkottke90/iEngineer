@@ -1,7 +1,14 @@
 import type { PlanWarning } from '@iracing-engineer/types';
 import { describe, expect, it } from 'vitest';
+import { detail } from '@/testing/schedules';
 import {
   canEverUndo,
+  changedFields,
+  offPlanText,
+  repairsText,
+  settingsOf,
+  slotsLost,
+  stintsText,
   changeText,
   hourRanges,
   preferredRanges,
@@ -307,5 +314,45 @@ describe('settings summary ranges', () => {
     expect(preferredRanges([22, 23, 0, 1, 12])).toBe('12:00–13:00, 22:00–02:00');
     expect(preferredRanges(Array.from({ length: 24 }, (_, h) => h))).toBe('All day');
     expect(preferredRanges([])).toBe('');
+  });
+});
+
+describe('the setup draft (schedule-setup-drawer.md)', () => {
+  const initial = settingsOf(detail());
+
+  it('takes only the settings from a schedule', () => {
+    expect(Object.keys(initial)).not.toContain('members');
+    expect(initial).toMatchObject({ name: 'Daytona 24', stintMin: 120, repairAlerts: true });
+  });
+
+  it('patches only what the draft changed, nulls included', () => {
+    expect(changedFields(initial, { ...initial })).toEqual({});
+    expect(changedFields(initial, { ...initial, stintMin: 90 })).toEqual({ stintMin: 90 });
+    expect(changedFields(initial, { ...initial, event: null, minStints: 2 })).toEqual({
+      event: null,
+      minStints: 2,
+    });
+    expect(changedFields({ ...initial, lapTimeMs: null }, initial)).toEqual({ lapTimeMs: 105_300 });
+  });
+
+  it('finds the positions on slots a shorter race loses', () => {
+    const positions = [
+      { slotNo: 1, role: 'driver' as const, userId: 1 },
+      { slotNo: 3, role: 'spotter' as const, userId: 2 },
+    ];
+    // Six hours of two-hour stints is three slots; four hours is two.
+    expect(slotsLost(initial, { durationMin: 240 }, positions)).toEqual([positions[1]]);
+    expect(slotsLost(initial, { durationMin: 480 }, positions)).toEqual([]);
+    expect(slotsLost(initial, { stintMin: 360 }, positions)).toEqual([positions[1]]);
+  });
+
+  it('words the summary rows', () => {
+    expect(stintsText(90, 16)).toBe('90 min · 16 stints cover the race');
+    expect(stintsText(90, 0)).toBe('90 min');
+    expect(stintsText(null, 0)).toBe('Not set');
+    expect(offPlanText(15, 90)).toBe('15 min from the plan (17% of a stint)');
+    expect(offPlanText(15, null)).toBe('15 min from the plan');
+    expect(repairsText(180, true)).toBe('Stops over 3 min · alerts on');
+    expect(repairsText(90, false)).toBe('Stops over 1.5 min · alerts off');
   });
 });

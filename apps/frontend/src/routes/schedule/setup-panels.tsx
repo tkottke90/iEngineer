@@ -1,12 +1,8 @@
 import {
-  SCHEDULE_LIMITS as L,
   slotsOf,
   type PlanRule,
   type PlanWarning,
   type ScheduleDetail,
-  type SchedulePosition,
-  type ScheduleSettingKey,
-  type ScheduleSettingsPatch,
 } from '@iracing-engineer/types';
 import { useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
@@ -14,11 +10,19 @@ import { KEY } from '@/components/camera/camera-controls';
 import { ConfirmDialog } from '@/components/dialog';
 import type { ScheduleSetup } from '@/models/schedule-setup.model';
 import { copyText } from '@/utilities/clipboard';
-import { clearsText, ruleAnchor, thresholdPercent } from './schedule.utils';
-import { LapTimeField, StartField, Stepper, Switch, TextField } from './setup-fields';
+import {
+  durationText,
+  lapTimeText,
+  offPlanText,
+  repairsText,
+  ruleAnchor,
+  startText,
+  stintsText,
+} from './schedule.utils';
+import { RULES, SetupDrawer, SPOTTER_RULE } from './setup-drawer';
 
-// The schedule page's panels for its setup, roster, sharing and rules
-// (Docs/Specs/schedule-core.md §3, Setup; schedule-signup.md §4 for each rule's breaking slots).
+// The schedule page's panels for its setup and rules, roster and sharing (Docs/Specs/schedule-core.md §3, Setup;
+// schedule-setup-drawer.md §1 for the setup summary; schedule-signup.md §4 for each rule's breaking slots).
 
 const PANEL = 'ht-plate flex flex-col gap-3 p-4';
 
@@ -43,148 +47,59 @@ export function Panel({
   );
 }
 
-export function SetupPanel({ setup, d }: { setup: ScheduleSetup; d: ScheduleDetail }) {
-  const disabled = !setup.editable.value;
-  const errors = setup.fieldErrors.value;
-  const failures = setup.failures.value;
-  const save = (patch: ScheduleSettingsPatch) => void setup.save(patch);
-  // A duration or stint length that leaves fewer slots clears the names on them, so it asks first (spec §4).
-  const shrinking = useSignal<{
-    patch: ScheduleSettingsPatch;
-    field: ScheduleSettingKey;
-    lost: SchedulePosition[];
-  } | null>(null);
-  const saveSlots = (field: 'durationMin' | 'stintMin', value: number | null) => {
-    const patch = { [field]: value };
-    const remaining = slotsOf({ ...d, ...patch }).length;
-    const lost = setup.positions.value.filter((p) => p.slotNo > remaining);
-    if (lost.length === 0) save(patch);
-    else shrinking.value = { patch, field, lost };
-  };
-  // Each field resets when its saved value changes or its own save fails, never when another field saves.
-  const key = (field: ScheduleSettingKey) => `${String(d[field])}:${failures[field] ?? 0}`;
-  const slots = slotsOf(d).length;
-  const percent = thresholdPercent(d.offPlanMin, d.stintMin);
-
+/** A summary row: a label and its value, in a two-column `dl`. */
+export function Row({ label, children }: { label: string; children: ComponentChildren }) {
   return (
-    <Panel title="Setup">
-      <TextField
-        key={key('name')}
-        label="Schedule name"
-        value={d.name}
-        maxLength={L.nameLength}
-        disabled={disabled}
-        error={errors.name}
-        onCommit={(name) => name !== null && save({ name })}
-      />
-      <TextField
-        key={key('event')}
-        label="Event"
-        value={d.event}
-        maxLength={L.eventLength}
-        nullable
-        disabled={disabled}
-        error={errors.event}
-        onCommit={(event) => save({ event })}
-      />
-      <StartField
-        key={key('startsAt')}
-        value={d.startsAt}
-        disabled={disabled}
-        error={errors.startsAt}
-        onCommit={(startsAt) => save({ startsAt })}
-      />
-      <Stepper
-        key={key('durationMin')}
-        label="Duration"
-        value={d.durationMin}
-        scale={60}
-        step={0.5}
-        min={L.durationMin.min / 60}
-        max={L.durationMin.max / 60}
-        unit="h"
-        disabled={disabled}
-        error={errors.durationMin}
-        onCommit={(durationMin) => saveSlots('durationMin', durationMin)}
-      />
-      <Stepper
-        key={key('stintMin')}
-        label="Stint length"
-        value={d.stintMin}
-        step={5}
-        min={L.stintMin.min}
-        max={L.stintMin.max}
-        unit="min"
-        disabled={disabled}
-        error={errors.stintMin}
-        note={slots > 0 ? `${slots} stints cover the race.` : undefined}
-        onCommit={(stintMin) => saveSlots('stintMin', stintMin)}
-      />
-      <LapTimeField
-        key={key('lapTimeMs')}
-        value={d.lapTimeMs}
-        disabled={disabled}
-        error={errors.lapTimeMs}
-        onCommit={(lapTimeMs) => save({ lapTimeMs })}
-      />
-      <Stepper
-        key={key('offPlanMin')}
-        label="Off-plan threshold"
-        value={d.offPlanMin}
-        step={5}
-        min={L.offPlanMin.min}
-        max={L.offPlanMin.max}
-        unit="min"
-        disabled={disabled}
-        error={errors.offPlanMin}
-        note={
-          percent === null
-            ? 'The schedule goes off plan when the forecast is this far from the plan.'
-            : `The schedule goes off plan when the forecast is ${d.offPlanMin} min from the plan. That is ${percent}% of a ${d.stintMin} min stint.`
-        }
-        onCommit={(offPlanMin) => offPlanMin !== null && save({ offPlanMin })}
-      />
-      <Stepper
-        key={key('repairThresholdS')}
-        label="Repair threshold"
-        value={d.repairThresholdS}
-        scale={60}
-        step={0.5}
-        min={L.repairThresholdS.min / 60}
-        max={L.repairThresholdS.max / 60}
-        unit="min"
-        disabled={disabled}
-        error={errors.repairThresholdS}
-        note="A stop longer than this counts as a repair. Shorter stops are pit stops."
-        onCommit={(repairThresholdS) => repairThresholdS !== null && save({ repairThresholdS })}
-      />
-      <Switch
-        key={key('repairAlerts')}
-        label="Repair alerts"
-        checked={d.repairAlerts}
-        disabled={disabled}
-        error={errors.repairAlerts}
-        note="Discord alerts when a repair starts and ends."
-        onCommit={(repairAlerts) => save({ repairAlerts })}
-      />
-      {shrinking.value && (
-        <ConfirmDialog
-          title="Clear names on removed slots?"
-          confirmLabel="Clear them"
-          pendingLabel="Saving…"
-          onClose={() => {
-            setup.resetField(shrinking.value!.field);
-            shrinking.value = null;
-          }}
-          onConfirm={async () => {
-            const outcome = await setup.save(shrinking.value!.patch);
-            if (outcome.ok) shrinking.value = null;
-            return outcome;
-          }}
-        >
-          {`${clearsText(shrinking.value.lost)} The race gets fewer slots, so those names go.`}
-        </ConfirmDialog>
-      )}
+    <>
+      <dt class="text-xs font-bold tracking-widest text-text-muted uppercase">{label}</dt>
+      <dd class="m-0 text-sm">{children}</dd>
+    </>
+  );
+}
+
+export function SetupPanel({ setup, d }: { setup: ScheduleSetup; d: ScheduleDetail }) {
+  const editing = useSignal(false);
+  const warnings = setup.check.value?.warnings ?? [];
+  const breaking = (rule: PlanRule) => warnings.filter((w) => w.rule === rule);
+  return (
+    <Panel
+      title="Setup"
+      action={
+        d.can.editSetup && (
+          <button type="button" class={KEY} onClick={() => (editing.value = true)}>
+            Edit
+          </button>
+        )
+      }
+    >
+      <dl class="m-0 grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-1.5">
+        <Row label="Event">{d.event ?? 'None'}</Row>
+        <Row label="Starts">{startText(d.startsAt)}</Row>
+        <Row label="Duration">
+          {d.durationMin === null ? 'Not set' : durationText(d.durationMin)}
+        </Row>
+        <Row label="Stints">{stintsText(d.stintMin, slotsOf(d).length)}</Row>
+        <Row label="Lap time">{lapTimeText(d.lapTimeMs) || 'Not set'}</Row>
+        <Row label="Off plan">{offPlanText(d.offPlanMin, d.stintMin)}</Row>
+        <Row label="Repairs">{repairsText(d.repairThresholdS, d.repairAlerts)}</Row>
+      </dl>
+      <h3 class="m-0 text-xs font-bold tracking-widest text-text-muted uppercase">Rules</h3>
+      <ul aria-label="Rules" class="m-0 flex list-none flex-col gap-2 p-0">
+        {RULES.map((rule) => {
+          const value = d[rule.key];
+          return (
+            <li key={rule.key} id={ruleAnchor(rule.rule)} class="flex flex-col gap-0.5">
+              <p class="m-0 text-sm">{value === null ? rule.off : rule.on(value)}</p>
+              {value !== null && <Breaks d={d} warnings={breaking(rule.rule)} />}
+            </li>
+          );
+        })}
+        <li id={ruleAnchor('spotterIsDriver')} class="flex flex-col gap-0.5">
+          <p class="m-0 text-sm">{SPOTTER_RULE}</p>
+          <Breaks d={d} warnings={breaking('spotterIsDriver')} />
+        </li>
+      </ul>
+      {editing.value && <SetupDrawer setup={setup} d={d} onDone={() => (editing.value = false)} />}
     </Panel>
   );
 }
@@ -269,45 +184,6 @@ export function SharePanel({ d }: { d: ScheduleDetail }) {
   );
 }
 
-const RULES = [
-  {
-    key: 'maxStintsInRow',
-    rule: 'maxStintsInRow',
-    label: 'Max stints in a row',
-    offLabel: 'Unlimited',
-    unit: '',
-    scale: 1,
-    step: 1,
-    min: L.maxStintsInRow.min,
-    max: L.maxStintsInRow.max,
-    description: 'No driver drives more than this many stints back to back.',
-  },
-  {
-    key: 'minRestMin',
-    rule: 'minRest',
-    label: 'Min rest between turns',
-    offLabel: 'None',
-    unit: 'h',
-    scale: 60,
-    step: 0.5,
-    min: 0.5,
-    max: L.minRestMin.max / 60,
-    description: 'Each driver rests at least this long between the end of one turn and the next.',
-  },
-  {
-    key: 'minStints',
-    rule: 'minStints',
-    label: 'Min stints per driver',
-    offLabel: 'None',
-    unit: '',
-    scale: 1,
-    step: 1,
-    min: L.minStints.min,
-    max: L.minStints.max,
-    description: 'Every driver drives at least this many stints.',
-  },
-] as const;
-
 /**
  * What currently breaks a rule (RL7): its slots, the caller's in bold, or for minimum stints the drivers short of it.
  */
@@ -332,45 +208,5 @@ function Breaks({ d, warnings }: { d: ScheduleDetail; warnings: readonly PlanWar
       ))}
       .
     </p>
-  );
-}
-
-export function RulesPanel({ setup, d }: { setup: ScheduleSetup; d: ScheduleDetail }) {
-  const failures = setup.failures.value;
-  const warnings = setup.check.value?.warnings ?? [];
-  const breaking = (rule: PlanRule) => warnings.filter((w) => w.rule === rule);
-  return (
-    <Panel title="Rules">
-      <p class="m-0 text-xs text-text-muted">
-        A fixed set. Breaking a rule shows a warning and never blocks a signup.
-      </p>
-      {RULES.map((rule) => (
-        <div key={rule.key} id={ruleAnchor(rule.rule)} class="flex flex-col gap-1">
-          <Stepper
-            key={`${String(d[rule.key])}:${failures[rule.key] ?? 0}`}
-            label={rule.label}
-            value={d[rule.key]}
-            scale={rule.scale}
-            step={rule.step}
-            min={rule.min}
-            max={rule.max}
-            unit={rule.unit}
-            offLabel={rule.offLabel}
-            disabled={!setup.editable.value}
-            error={setup.fieldErrors.value[rule.key]}
-            note={rule.description}
-            onCommit={(value) => void setup.save({ [rule.key]: value })}
-          />
-          {d[rule.key] !== null && <Breaks d={d} warnings={breaking(rule.rule)} />}
-        </div>
-      ))}
-      <div id={ruleAnchor('spotterIsDriver')} class="flex flex-col gap-1">
-        <span class="text-xs font-bold tracking-widest text-text-muted uppercase">
-          Spotter is not the driver
-        </span>
-        <p class="m-0 text-xs text-text-muted">Always on. A slot’s spotter is never its driver.</p>
-        <Breaks d={d} warnings={breaking('spotterIsDriver')} />
-      </div>
-    </Panel>
   );
 }

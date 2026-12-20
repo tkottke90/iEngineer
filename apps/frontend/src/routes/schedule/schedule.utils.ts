@@ -1,5 +1,7 @@
 import {
+  SCHEDULE_SETTING_KEYS,
   SCHEDULE_STATUSES,
+  slotsOf,
   type HandSetStatus,
   type Availability,
   type PlanRule,
@@ -10,8 +12,10 @@ import {
   type ScheduleChange,
   type ScheduleChangeGroup,
   type ScheduleListItem,
+  type SchedulePosition,
   type ScheduleSettingKey,
   type ScheduleSettings,
+  type ScheduleSettingsPatch,
   type ScheduleStatus,
 } from '@iracing-engineer/types';
 
@@ -487,4 +491,47 @@ export function preferredRanges(hours: readonly number[]): string {
     runs[runs.length - 1][1] = first[1];
   }
   return runs.map(([from, to]) => `${hourText(from)}–${hourText((to + 1) % 24)}`).join(', ');
+}
+
+/** A schedule's settings, as the Setup drawer's draft starts from them (Docs/Specs/schedule-setup-drawer.md §2). */
+export const settingsOf = (d: ScheduleSettings): ScheduleSettings =>
+  Object.fromEntries(SCHEDULE_SETTING_KEYS.map((k) => [k, d[k]])) as unknown as ScheduleSettings;
+
+/** The settings the draft changed, so a Save never sends back a value someone else changed meanwhile. */
+export function changedFields(
+  initial: ScheduleSettings,
+  draft: ScheduleSettings,
+): ScheduleSettingsPatch {
+  return Object.fromEntries(
+    SCHEDULE_SETTING_KEYS.filter((k) => draft[k] !== initial[k]).map((k) => [k, draft[k]]),
+  ) as ScheduleSettingsPatch;
+}
+
+/** The positions on slots that the patched race no longer has (spec §2, Save step 3). */
+export function slotsLost<P extends Pick<SchedulePosition, 'slotNo'>>(
+  d: Pick<ScheduleSettings, 'durationMin' | 'stintMin'>,
+  patch: ScheduleSettingsPatch,
+  positions: readonly P[],
+): P[] {
+  const remaining = slotsOf({ ...d, ...patch }).length;
+  return positions.filter((p) => p.slotNo > remaining);
+}
+
+/** The summary's stint row: `90 min · 16 stints cover the race`. */
+export function stintsText(stintMin: number | null, slots: number): string {
+  if (stintMin === null) return 'Not set';
+  return slots > 0 ? `${stintMin} min · ${slots} stints cover the race` : `${stintMin} min`;
+}
+
+/** The summary's off-plan row: `15 min from the plan (17% of a stint)`. */
+export function offPlanText(offPlanMin: number, stintMin: number | null): string {
+  const percent = thresholdPercent(offPlanMin, stintMin);
+  const base = `${offPlanMin} min from the plan`;
+  return percent === null ? base : `${base} (${percent}% of a stint)`;
+}
+
+/** The summary's repairs row: `Stops over 3 min · alerts on`. */
+export function repairsText(repairThresholdS: number, alerts: boolean): string {
+  const min = Math.round((repairThresholdS / 60) * 100) / 100;
+  return `Stops over ${min} min · alerts ${alerts ? 'on' : 'off'}`;
 }
