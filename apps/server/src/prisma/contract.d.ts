@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'652055f25f680f7b68144b348a608b95f43ee204bb9d077843e526e3c334290d'>;
+  StorageHashBase<'8158ddadedbcfd439356f92e798c98fe3b925fd1281589f39e74446ead4f330d'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -661,6 +661,7 @@ export namespace Models {
     repairAlerts: FieldOutputTypes['public']['Schedules']['repairAlerts'];
     repairThresholdS: FieldOutputTypes['public']['Schedules']['repairThresholdS'];
     sessionBase: FieldOutputTypes['public']['Schedules']['sessionBase'];
+    slotPlan: FieldOutputTypes['public']['Schedules']['slotPlan'];
     startsAt: FieldOutputTypes['public']['Schedules']['startsAt'];
     status: FieldOutputTypes['public']['Schedules']['status'];
     stintMin: FieldOutputTypes['public']['Schedules']['stintMin'];
@@ -3336,6 +3337,12 @@ type ContractBase = Omit<
                 readonly session_base: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly slot_plan: {
+                  readonly dataType: 'pg/jsonb';
+                  readonly codecId: 'pg/jsonb@1';
                   readonly nullable: true;
                   readonly many: false;
                 };
@@ -6217,6 +6224,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly slotPlan: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/jsonb@1' };
+              };
               readonly startsAt: {
                 readonly nullable: true;
                 readonly type: {
@@ -6348,6 +6359,7 @@ type ContractBase = Omit<
                 readonly repairAlerts: { readonly column: 'repair_alerts' };
                 readonly repairThresholdS: { readonly column: 'repair_threshold_s' };
                 readonly sessionBase: { readonly column: 'session_base' };
+                readonly slotPlan: { readonly column: 'slot_plan' };
                 readonly startsAt: { readonly column: 'starts_at' };
                 readonly status: { readonly column: 'status' };
                 readonly stintMin: { readonly column: 'stint_min' };

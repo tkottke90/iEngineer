@@ -10,6 +10,7 @@ import {
   type Availability,
   type ScheduleSettings,
   type SchedulePosition,
+  type SlotSource,
 } from './schedules.js';
 
 const MINUTE_MS = 60_000;
@@ -39,7 +40,8 @@ export interface ForecastInput {
   settings: Pick<
     ScheduleSettings,
     'startsAt' | 'durationMin' | 'stintMin' | 'lapTimeMs' | 'offPlanMin'
-  >;
+  > &
+    Pick<SlotSource, 'slotPlan'>;
   members: readonly ForecastMember[];
   positions: readonly SchedulePosition[];
   /** What happened, or null before a Race session. */

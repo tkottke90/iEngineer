@@ -3,7 +3,7 @@
 
 import type { ActualIncident } from './schedule-actuals.js';
 import type { ForecastSlot } from './schedule-forecast.js';
-import { slotsOf, type ScheduleSettings } from './schedules.js';
+import { slotsOf, type ScheduleSettings, type SlotSource } from './schedules.js';
 
 const MINUTE_MS = 60_000;
 
@@ -24,7 +24,8 @@ export interface SchedulePlanState {
 export interface PlanStateInput {
   incidents: readonly ActualIncident[];
   slots: readonly ForecastSlot[];
-  settings: Pick<ScheduleSettings, 'startsAt' | 'durationMin' | 'stintMin' | 'offPlanMin'>;
+  settings: Pick<ScheduleSettings, 'startsAt' | 'durationMin' | 'stintMin' | 'offPlanMin'> &
+    Pick<SlotSource, 'slotPlan'>;
   /** The working lap time, for the laps an incident lost; null without one. */
   workingMs: number | null;
 }

@@ -112,6 +112,18 @@ describe('forecastOf', () => {
     });
   });
 
+  it("plans from the plan's own slots once it is re-timed (Docs/Specs/schedule-replan.md §1)", () => {
+    const slotPlan = [
+      { n: 1, startMin: 0, endMin: 65 },
+      { n: 2, startMin: 65, endMin: 125 },
+      { n: 3, startMin: 125, endMin: 185 },
+      { n: 4, startMin: 185, endMin: 240 },
+    ];
+    const f = forecastOf(afterSlotOne({ settings: { ...input().settings, slotPlan } }));
+    expect(f.slots[1]).to.include({ plannedStart: at(65), diffMin: 0 });
+    expect(f.plan.driftMin).to.equal(0);
+  });
+
   it('projects the team total from the overall average, pit time included (§2)', () => {
     // 30 laps in 65 min: 130 s a lap overall, so 175 min left gives 80 more.
     const f = forecastOf(afterSlotOne());

@@ -11,6 +11,7 @@ import {
   type SchedulePosition,
   type ScheduleSettings,
   type Slot,
+  type SlotSource,
 } from './schedules.js';
 
 export interface PlanMember extends DrivingPreferences {
@@ -30,7 +31,8 @@ export interface PlanInput {
     | 'maxStintsInRow'
     | 'minRestMin'
     | 'minStints'
-  >;
+  > &
+    Pick<SlotSource, 'slotPlan'>;
   /** The roster. */
   members: readonly PlanMember[];
   positions: readonly SchedulePosition[];

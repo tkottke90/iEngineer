@@ -43,7 +43,9 @@ import {
   diffSettings,
   fieldsOf,
   orderSchedules,
+  planSlotsOf,
   settingsOf,
+  slotPlanOf,
 } from '../../utils/schedule-settings.utils.js';
 import { linkWindow } from '../../utils/schedule-link.utils.js';
 import {
@@ -260,7 +262,7 @@ export class ScheduleService {
       const writes = restorePositions(
         positionsOf(w.positions),
         later,
-        slotsOf(w.row).length,
+        planSlotsOf(w.row).length,
         w.members.map((m) => m.userId),
         (slotNo) => slotNo <= w.row.lockedThrough,
       );
@@ -268,7 +270,7 @@ export class ScheduleService {
       const pins = restorePins(
         w.pins,
         later,
-        slotsOf(w.row).length,
+        planSlotsOf(w.row).length,
         (slotNo) => slotNo <= w.row.lockedThrough,
       );
       for (const pin of pins) {
@@ -305,7 +307,7 @@ export class ScheduleService {
           'The plan changed since these candidates were made. Generate again.',
         );
       }
-      const slots = slotsOf(w.row).length;
+      const slots = planSlotsOf(w.row).length;
       const roster = new Set(w.members.map((m) => m.userId));
       const seen = new Set<string>();
       for (const p of body.positions) {
@@ -359,7 +361,7 @@ export class ScheduleService {
     return this.#run(() =>
       this.#locked(id, async (w) => {
         this.#check(w.row, w.members, userId, 'setPosition');
-        if (slotNo > slotsOf(w.row).length) {
+        if (slotNo > planSlotsOf(w.row).length) {
           throw new ScheduleError('invalid', `Slot ${slotNo} is not in this plan`);
         }
         if (slotNo <= w.row.lockedThrough) {
@@ -415,7 +417,7 @@ export class ScheduleService {
         ) {
           throw new ScheduleError('invalid', 'That member is not on this schedule');
         }
-        if (c.field === 'slot' && typeof value === 'number' && value > slotsOf(w.row).length) {
+        if (c.field === 'slot' && typeof value === 'number' && value > planSlotsOf(w.row).length) {
           throw new ScheduleError('invalid', `Slot ${value} is not in this plan`);
         }
         const key = { sessionKey, target: c.target, targetKey: c.key, field: c.field };
@@ -472,7 +474,7 @@ export class ScheduleService {
    */
   setPin(id: number, userId: number, slotNo: number, pinned: boolean): Promise<ScheduleDetail> {
     return this.#write(id, userId, 'setPosition', async (w) => {
-      if (slotNo > slotsOf(w.row).length) {
+      if (slotNo > planSlotsOf(w.row).length) {
         throw new ScheduleError('invalid', `Slot ${slotNo} is not in this plan`);
       }
       if (slotNo <= w.row.lockedThrough) {
@@ -850,7 +852,12 @@ export class ScheduleService {
       );
     }
     await w.update(fieldsOf(changed));
-    const slotCount = slotsOf({ ...before, ...changed }).length;
+    // A re-timed plan keeps its own slots whatever else changes (Docs/Specs/schedule-replan.md §1).
+    const slotCount = slotsOf({
+      ...before,
+      ...changed,
+      slotPlan: slotPlanOf(w.row.slotPlan),
+    }).length;
     const lost = positionsOf(w.positions).filter((p) => p.slotNo > slotCount);
     if (lost.length > 0) await w.clearPositions({ afterSlot: slotCount });
     return [
@@ -891,7 +898,11 @@ export class ScheduleService {
       }
     }
 
-    const slotCount = slotsOf({ ...settingsOf(w.row), ...settings }).length;
+    const slotCount = slotsOf({
+      ...settingsOf(w.row),
+      ...settings,
+      slotPlan: slotPlanOf(w.row.slotPlan),
+    }).length;
     const roster = w.members.map((m) => m.userId);
     const holders = new Map<string, number | null>(
       positionsOf(await w.currentPositions()).map((p) => [
