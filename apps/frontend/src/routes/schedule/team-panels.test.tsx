@@ -5,7 +5,7 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ScheduleSetup, type ScheduleSetupApi } from '@/models/schedule-setup.model';
 import { detail, member, MEMBER_CAN } from '@/testing/schedules';
-import { TeamPanels } from './team-panels';
+import { TeamPanels, WarningsPanel } from './team-panels';
 
 const settle = () =>
   act(async () => {
@@ -133,8 +133,16 @@ describe('the Team panel and drawer', () => {
     });
   });
 
-  it('keeps the warnings after the team, linked to their rules', async () => {
-    await mount(
+  it('renders only the Team panel; the page places the warnings', async () => {
+    await mount(TEAM);
+    const titles = [...host.querySelectorAll('section[aria-label]')].map((s) =>
+      s.getAttribute('aria-label'),
+    );
+    expect(titles).toEqual(['Team']);
+  });
+
+  it('links each warning to its rule', async () => {
+    api.getSchedule = vi.fn().mockResolvedValue(
       detail({
         maxStintsInRow: 1,
         positions: [
@@ -143,10 +151,11 @@ describe('the Team panel and drawer', () => {
         ],
       }),
     );
-    const titles = [...host.querySelectorAll('section[aria-label]')].map((s) =>
-      s.getAttribute('aria-label'),
+    const setup = new ScheduleSetup(4, api, { subscribe: () => () => {} });
+    await setup.load();
+    await act(() =>
+      render(<WarningsPanel d={setup.detail.value!} check={setup.check.value!} />, host),
     );
-    expect(titles).toEqual(['Team', 'Warnings']);
     expect(host.querySelector('[aria-label="Warnings"] a')?.getAttribute('href')).toBe(
       '#rule-maxStintsInRow',
     );

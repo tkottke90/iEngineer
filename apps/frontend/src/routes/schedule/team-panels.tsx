@@ -16,7 +16,8 @@ import {
 
 // The team's panels beside the signup list (Docs/Specs/schedule-team-panel.md, schedule-signup.md §4): the Team panel
 // (each member's stints and progress, SU14, and the caller's laps against the fair share, SU5, P8) with its drawer of
-// details and the owner's Remove, then the warnings (RL5). Each reads `checkPlan`, so it follows every tap.
+// details and the owner's Remove; and the warnings (RL5), which the page renders in the left column under Share. Each
+// reads `checkPlan`, so it follows every tap.
 
 /** The caller first, then the roster in join order. */
 const youFirst = <T extends { userId: number }>(rows: readonly T[], you: number): T[] => [
@@ -50,12 +51,7 @@ const NO_FAIR_SHARE = 'Set the duration and planned lap time to see the fair sha
 export function TeamPanels({ setup, d }: { setup: ScheduleSetup; d: ScheduleDetail }) {
   const check = setup.check.value;
   if (!check) return null;
-  return (
-    <>
-      <TeamPanel setup={setup} d={d} check={check} />
-      <WarningsPanel d={d} check={check} />
-    </>
-  );
+  return <TeamPanel setup={setup} d={d} check={check} />;
 }
 
 function TeamPanel({
@@ -206,7 +202,7 @@ function removalText(name: string, positions: number): string {
   return `${clears} Their availability and preferences for this schedule go too. They can rejoin with the link.`;
 }
 
-function WarningsPanel({ d, check }: { d: ScheduleDetail; check: PlanCheck }) {
+export function WarningsPanel({ d, check }: { d: ScheduleDetail; check: PlanCheck }) {
   const nameOf = (userId: number) => d.members.find((m) => m.userId === userId)?.name ?? 'Someone';
   return (
     <Panel title="Warnings">

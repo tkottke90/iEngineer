@@ -12,7 +12,7 @@ import { ScheduleActions } from './schedule-actions';
 import { ScheduleLayout, type Crumb } from './schedule-layout';
 import { SetupPanel, SharePanel } from './setup-panels';
 import { SignupList } from './signup-list';
-import { TeamPanels } from './team-panels';
+import { TeamPanels, WarningsPanel } from './team-panels';
 
 // A schedule's page (Docs/Specs/schedule-core.md §3, schedule-signup.md §4; mockup schedule-setup.html): the layout.
 // The breadcrumb, status and page actions are in the sub-header (schedule-layout.tsx, schedule-sub-header.md); the
@@ -96,6 +96,7 @@ function Setup({
         <div class="flex flex-col gap-4">
           <SetupPanel setup={setup} d={d} />
           <SharePanel d={d} />
+          {setup.check.value && <WarningsPanel d={d} check={setup.check.value} />}
         </div>
         <SignupList setup={setup} d={d} />
         <div class="flex flex-col gap-4">

@@ -108,7 +108,7 @@ describe('SetupPage', () => {
     });
   });
 
-  it('keeps Setup and the join link on the left, and the team on the right', async () => {
+  it('keeps Setup, the join link and the warnings on the left, and the team on the right', async () => {
     await mount();
     const columns = [...host.querySelector('main .grid')!.children];
     const [left, right] = [columns[0], columns[columns.length - 1]];
@@ -116,8 +116,8 @@ describe('SetupPage', () => {
       [...column.querySelectorAll(':scope > section[aria-label]')].map((s) =>
         s.getAttribute('aria-label'),
       );
-    expect(titles(left)).toEqual(['Setup', 'Share with the team']);
-    expect(titles(right)).toEqual(['My availability & preferences', 'Team', 'Warnings', 'History']);
+    expect(titles(left)).toEqual(['Setup', 'Share with the team', 'Warnings']);
+    expect(titles(right)).toEqual(['My availability & preferences', 'Team', 'History']);
   });
 
   it('summarises the setup and rules in one panel, with no Rules panel', async () => {
