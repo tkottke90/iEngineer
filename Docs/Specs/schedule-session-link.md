@@ -73,7 +73,6 @@ Each link change is one change group in the `setup` scope, kind `link`, target `
   - `car_idx int`;
   - `linked_at timestamptz`;
   - an index on `session_base` where it is not null, for the binder.
-- `schedule_changes.kind`'s check gains `link`.
 - `user_sessions.source`'s check gains `schedule` (`UserSessionRecord['source']` widens to match).
 
 ### Contract (`packages/types/src/schedules.ts`)
@@ -189,3 +188,8 @@ Stacked PRs on `feat/endurance-schedule`:
 4. `feat/schedule-link-4-race-control`: the live scope's schedules and pick, the picker, `browser-feed.md`, `live-views.md`, `concurrent-sessions.md`.
 
 `Docs/plans/endurance-schedule-plan.md` splits row 4 into 4a (this spec), 4b (actuals) and 4c (corrections).
+
+## Deviations
+
+- **No migration for the `link` kind** (PR 1): `schedule_changes.kind` has no check constraint, so `link` is a TypeScript change only (`ScheduleChangeKind`, the history sentence, `NEVER_UNDONE`). The migration (`20261220T1550_schedule_link`, by hand: the planner cannot alter a check) adds the link columns and widens `user_sessions_source_check`.
+- **The binder's car is stored unlogged** (PR 1): `setLinkCar` is not a change group, since the car is found, not chosen; `bindLink` is logged as the owner's. `ScheduleService` takes the owner's live sessions as a constructor dependency (`liveSessionsOf`), which the binder's wiring supplies (PR 2).

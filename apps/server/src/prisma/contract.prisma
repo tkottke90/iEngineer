@@ -388,7 +388,7 @@ model UserSessions {
 
   @@id([userId, sessionKey, source], map: "user_sessions_pkey")
   @@index([sessionKey], map: "user_sessions_session_key_idx")
-  @@check(expression: sql`(source = ANY (ARRAY['client'::text, 'iracing_id'::text]))`, map: "user_sessions_source_check")
+  @@check(expression: sql`(source = ANY (ARRAY['client'::text, 'iracing_id'::text, 'schedule'::text]))`, map: "user_sessions_source_check")
   @@map("user_sessions")
 }
 
@@ -504,6 +504,13 @@ model Schedules {
   repairThresholdS Int                    @default(180) @map("repair_threshold_s")
   repairAlerts     Boolean                @default(true) @map("repair_alerts")
   inviteToken      String                 @unique(map: "schedules_invite_token_key") @map("invite_token")
+  // The session link (Docs/Specs/schedule-session-link.md): none, armed for the owner's next session, or linked.
+  linkState        String                 @default("none") @map("link_state")
+  // The iRacing subsession linked to: a session key's base.
+  sessionBase      String?                @map("session_base")
+  // The team's car in it, once found.
+  carIdx           Int?                   @map("car_idx")
+  linkedAt         DateTime(precision: 6)? @map("linked_at")
   createdAt        DateTime(precision: 6) @default(now()) @map("created_at")
   updatedAt        DateTime(precision: 6) @default(now()) @map("updated_at")
   owner            Users                  @relation(fields: [ownerId], references: [id], onDelete: Cascade, map: "schedules_owner_id_fkey")
@@ -512,7 +519,9 @@ model Schedules {
   positions        SchedulePositions[]
   changeGroups     ScheduleChangeGroups[]
 
+  @@index([sessionBase], map: "schedules_session_base_idx")
   @@check(expression: sql`(status = ANY (ARRAY['draft'::text, 'signup_open'::text, 'final'::text, 'live'::text, 'completed'::text]))`, map: "schedules_status_check")
+  @@check(expression: sql`(link_state = ANY (ARRAY['none'::text, 'armed'::text, 'linked'::text]))`, map: "schedules_link_state_check")
   @@map("schedules")
 }
 

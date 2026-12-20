@@ -5,6 +5,7 @@ import {
   POSITION_ROLES,
   type ApplyPlanRequest,
   type MySchedulePatch,
+  type ScheduleLinkRequest,
   type PositionWrite,
   type ScheduleSettingsPatch,
 } from '@iracing-engineer/types';
@@ -44,6 +45,20 @@ const groupId = z
   .transform((v) => BigInt(v));
 export const UndoBodySchema = z.strictObject({ groupId });
 export const RestoreBodySchema = z.strictObject({ to: groupId });
+
+// A session key's base: a subsession id, `s<session id>`, or a replay's or offline run's `local-…` key.
+export const LinkBodySchema = z
+  .strictObject({
+    sessionBase: z
+      .string()
+      .regex(/^[\w-]{1,80}$/)
+      .optional(),
+    next: z.literal(true).optional(),
+  })
+  .refine((b) => (b.sessionBase === undefined) !== (b.next === undefined), {
+    message: 'Give a sessionBase, or next: true',
+  });
+export const EndRaceBodySchema = z.strictObject({ name: z.string().max(200) });
 
 // Two positions a slot, and the limits allow at most 576 slots (2880 min of 5 min stints).
 const MAX_PLAN_POSITIONS = 1152;
@@ -173,6 +188,33 @@ export function createSchedulesRouter({ requireUser }: SchedulesRouterDeps): Rou
     async (req, res) => {
       const body = req.body as ApplyPlanRequest;
       res.json(await req.app.schedules.applyPlan(Number(req.params.id), req.user!.id, body));
+    },
+  );
+
+  router.get('/:id/link/sessions', ZodIdValidator(), async (req, res) => {
+    res.json(await req.app.schedules.linkSessions(Number(req.params.id), req.user!.id));
+  });
+
+  router.put('/:id/link', ZodIdValidator(), ZodBodyValidator(LinkBodySchema), async (req, res) => {
+    const body = req.body as ScheduleLinkRequest;
+    res.json(await req.app.schedules.link(Number(req.params.id), req.user!.id, body));
+  });
+
+  router.delete('/:id/link', ZodIdValidator(), async (req, res) => {
+    res.json(await req.app.schedules.unlink(Number(req.params.id), req.user!.id));
+  });
+
+  router.post('/:id/go-live', ZodIdValidator(), async (req, res) => {
+    res.json(await req.app.schedules.goLive(Number(req.params.id), req.user!.id));
+  });
+
+  router.post(
+    '/:id/end-race',
+    ZodIdValidator(),
+    ZodBodyValidator(EndRaceBodySchema),
+    async (req, res) => {
+      const { name } = req.body as z.infer<typeof EndRaceBodySchema>;
+      res.json(await req.app.schedules.endRace(Number(req.params.id), req.user!.id, name));
     },
   );
 

@@ -285,6 +285,11 @@ export function changeText(change: Pick<ScheduleChange, 'kind' | 'target' | 'aft
       return 'changed their preferences';
     case 'alert_lead':
       return `set their alert lead time to ${durationText(change.after as number)}`;
+    case 'link': {
+      const after = (change.after ?? {}) as { state?: string };
+      if (after.state === 'armed') return 'set the link to the next session on race day';
+      return after.state === 'linked' ? 'linked the session' : 'unlinked the session';
+    }
   }
 }
 

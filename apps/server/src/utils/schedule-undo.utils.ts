@@ -46,6 +46,7 @@ const NEVER_UNDONE: readonly ScheduleChangeKind[] = [
   'copied',
   'member_joined',
   'member_removed',
+  'link',
 ];
 
 /** Whether a group could ever be undone: joining, removing, creating and copying cannot. */
@@ -91,6 +92,8 @@ export function targetPhrase(entry: Pick<LogEntry, 'kind' | 'target'>): string {
       return 'their preferences';
     case 'alert_lead':
       return 'their alert lead time';
+    case 'link':
+      return 'the session link';
     default:
       return 'the schedule';
   }

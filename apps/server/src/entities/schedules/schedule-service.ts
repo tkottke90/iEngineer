@@ -4,6 +4,8 @@ import {
   slotsOf,
   type ApplyPlanRequest,
   type DrivingPreferences,
+  type ScheduleLinkChoice,
+  type ScheduleLinkRequest,
   type HandSetStatus,
   type MySchedulePatch,
   type PositionAnswer,
@@ -39,6 +41,7 @@ import {
   orderSchedules,
   settingsOf,
 } from '../../utils/schedule-settings.utils.js';
+import { linkWindow } from '../../utils/schedule-link.utils.js';
 import {
   availabilityOf,
   checkAvailability,
@@ -101,6 +104,19 @@ type Dao = Pick<
   'create' | 'write' | 'writeByToken' | 'detail' | 'listFor' | 'groups' | 'entriesOnTargets'
 >;
 
+/** A link change's log entry: the link before and after, as `{ state, sessionBase }`. */
+const linkEntry = (
+  userId: number,
+  row: { linkState: string; sessionBase: string | null },
+  after: { state: string; sessionBase: string | null },
+): NewScheduleChange =>
+  setup(userId, {
+    kind: 'link',
+    target: 'session',
+    before: { state: row.linkState, sessionBase: row.sessionBase },
+    after,
+  });
+
 /** A setup-scope log entry made by `userId`. */
 const setup = (
   userId: number,
@@ -121,6 +137,10 @@ export class ScheduleService {
      * change group, or null once it is deleted. Never told about a write that failed or changed nothing.
      */
     private readonly onChanged: ScheduleChanged = () => {},
+    /** The owner's live sessions to link to (L5): the sessions they are bound to that are live now. */
+    private readonly liveSessionsOf: (
+      userId: number,
+    ) => Promise<ScheduleLinkChoice[]> = async () => [],
   ) {}
 
   /** The schedules the user has joined, in the list's order (P15). */
@@ -338,6 +358,120 @@ export class ScheduleService {
         setup(userId, { kind: 'status', target: null, before: w.row.status, after: status }),
       ]);
     });
+  }
+
+  /** The owner's live sessions the schedule could link to now (Docs/Specs/schedule-session-link.md §1). */
+  linkSessions(id: number, userId: number): Promise<ScheduleLinkChoice[]> {
+    return this.#run(async () => {
+      const bundle = await this.dao.detail(id);
+      if (!bundle) throw new ScheduleError('not_found', 'No such schedule');
+      this.#check(bundle.row, bundle.members, userId, 'link');
+      return this.liveSessionsOf(userId);
+    });
+  }
+
+  /**
+   * Links the schedule to one of the owner's live sessions, or arms it for their next session on race day (L1, L3).
+   * A link is never replaced (L4): it is made only from no link.
+   */
+  link(id: number, userId: number, body: ScheduleLinkRequest): Promise<ScheduleDetail> {
+    return this.#write(id, userId, 'link', async (w) => {
+      if (w.row.linkState !== 'none') {
+        throw new ScheduleError('conflict', 'The schedule is already linked. Unlink it first.');
+      }
+      if ('next' in body) {
+        if (linkWindow(w.row) === null) {
+          throw new ScheduleError('invalid', 'Set the start time and duration first');
+        }
+        await w.update({ linkState: 'armed' });
+        await w.log([linkEntry(userId, w.row, { state: 'armed', sessionBase: null })]);
+        return;
+      }
+      const live = await this.liveSessionsOf(userId);
+      if (!live.some((c) => c.sessionBase === body.sessionBase)) {
+        throw new ScheduleError('invalid', 'That is not one of your live sessions');
+      }
+      await w.update({ linkState: 'linked', sessionBase: body.sessionBase, linkedAt: new Date() });
+      await w.log([linkEntry(userId, w.row, { state: 'linked', sessionBase: body.sessionBase })]);
+    });
+  }
+
+  /** Cancels an armed link or unlinks (L3): never while Live or Completed, which the permission refuses. */
+  unlink(id: number, userId: number): Promise<ScheduleDetail> {
+    return this.#write(id, userId, 'link', async (w) => {
+      if (w.row.linkState === 'none') return;
+      await w.update({ linkState: 'none', sessionBase: null, carIdx: null, linkedAt: null });
+      await w.log([linkEntry(userId, w.row, { state: 'none', sessionBase: null })]);
+    });
+  }
+
+  /**
+   * Binds an armed link to the owner's session (the binder, Docs/Specs/schedule-session-link.md §2). Logged as the
+   * owner's, whose link it is. Anything but an armed link is left alone; resolves whether it bound.
+   */
+  bindLink(id: number, sessionBase: string): Promise<boolean> {
+    return this.#run(() =>
+      this.#locked(id, async (w) => {
+        if (w.row.linkState !== 'armed') return false;
+        await w.update({ linkState: 'linked', sessionBase, linkedAt: new Date() });
+        await w.log([linkEntry(w.row.ownerId, w.row, { state: 'linked', sessionBase })]);
+        return true;
+      }),
+    );
+  }
+
+  /** Stores the team's car once the binder finds it (L2). Not logged: it is found, not chosen. */
+  setLinkCar(id: number, sessionBase: string, carIdx: number): Promise<boolean> {
+    return this.#run(() =>
+      this.#locked(id, async (w) => {
+        if (w.row.linkState !== 'linked' || w.row.sessionBase !== sessionBase) return false;
+        if (w.row.carIdx === carIdx) return false;
+        await w.update({ carIdx });
+        return true;
+      }),
+    );
+  }
+
+  /** Go Live (L5): the owner, before Live, and only once linked. */
+  goLive(id: number, userId: number): Promise<ScheduleDetail> {
+    return this.#write(id, userId, 'goLive', async (w) => {
+      if (w.row.linkState !== 'linked') {
+        throw new ScheduleError('invalid', 'Link a session before going live');
+      }
+      await w.update({ status: 'live' });
+      await w.log([
+        setup(userId, { kind: 'status', target: null, before: w.row.status, after: 'live' }),
+      ]);
+    });
+  }
+
+  /** End race (L6): the owner, while Live, typing the schedule's name. It cannot be undone: Completed is read-only. */
+  endRace(id: number, userId: number, name: string): Promise<ScheduleDetail> {
+    return this.#write(id, userId, 'endRace', async (w) => {
+      if (name.trim() !== w.row.name) {
+        throw new ScheduleError('invalid', 'Type the schedule’s name to end the race');
+      }
+      await w.update({ status: 'completed' });
+      await w.log([
+        setup(userId, { kind: 'status', target: null, before: w.row.status, after: 'completed' }),
+      ]);
+    });
+  }
+
+  /** The Live, linked schedules a user is on (L7): what race control lets them choose between. */
+  liveSchedulesOf(
+    userId: number,
+  ): Promise<{ id: number; name: string; sessionBase: string; carIdx: number | null }[]> {
+    return this.#run(async () =>
+      (await this.dao.listFor(userId))
+        .filter((b) => b.row.status === 'live' && b.row.linkState === 'linked')
+        .map((b) => ({
+          id: b.row.id,
+          name: b.row.name,
+          sessionBase: b.row.sessionBase!,
+          carIdx: b.row.carIdx,
+        })),
+    );
   }
 
   /**

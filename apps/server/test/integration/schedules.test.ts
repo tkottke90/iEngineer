@@ -258,6 +258,27 @@ describe('Schedules (PostgreSQL)', function () {
     expect(undone.undoneBy?.groupId).to.equal(undo.id);
   });
 
+  it(`should arm, bind, go live and end the race, with the link not undoable ${TestTypes.EXTERNAL}`, async () => {
+    const { id } = await service.create(tom);
+    await service.patch(id, tom, {
+      name: 'Spa 24',
+      startsAt: '2027-01-23T12:00:00Z',
+      durationMin: 1440,
+    });
+    await service.link(id, tom, { next: true });
+    expect((await service.get(id, tom)).link).to.include({ state: 'armed' });
+    expect(await service.bindLink(id, '9001')).to.equal(true);
+    const linked = await service.get(id, tom);
+    expect(linked.link).to.include({ state: 'linked', sessionBase: '9001' });
+    const [bound] = (await service.changes(id, tom, { before: null, after: null }, 1)).groups;
+    expect(bound.entries[0]).to.include({ kind: 'link' });
+    expect(bound.undo.ok).to.equal(false);
+
+    await service.goLive(id, tom);
+    await service.endRace(id, tom, 'Spa 24');
+    expect((await service.get(id, tom)).status).to.equal('completed');
+  });
+
   it(`should apply a generated plan as one group that names its candidate and undoes ${TestTypes.EXTERNAL}`, async () => {
     const { id } = await service.create(tom);
     await service.patch(id, tom, { durationMin: 180, stintMin: 60 });

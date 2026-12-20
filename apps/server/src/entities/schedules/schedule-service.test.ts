@@ -37,6 +37,10 @@ const row = (over: Partial<ScheduleRow> = {}): ScheduleRow =>
     repairThresholdS: 180,
     repairAlerts: true,
     inviteToken: 'tok',
+    linkState: 'none',
+    sessionBase: null,
+    carIdx: null,
+    linkedAt: null,
     createdAt: at('2026-12-18T09:00:00Z'),
     updatedAt: at('2026-12-18T09:00:00Z'),
     ...over,
@@ -169,6 +173,7 @@ describe('ScheduleService', () => {
   >;
   let service: ScheduleService;
   let changed: SinonStub;
+  let liveSessions: SinonStub;
 
   /** The locked schedule a write sees. */
   const locked = (
@@ -217,7 +222,10 @@ describe('ScheduleService', () => {
     };
     locked();
     changed = stub();
-    service = new ScheduleService(dao, () => 'new-token', changed);
+    liveSessions = stub().resolves([
+      { sessionBase: '9001', key: '9001:2', track: 'Daytona', type: 'Race', startedAt: null },
+    ]);
+    service = new ScheduleService(dao, () => 'new-token', changed, liveSessions);
   });
 
   afterEach(() => restore());
@@ -803,6 +811,94 @@ describe('ScheduleService', () => {
       expect(await codeOf(service.restore(4, STRANGER, 8n))).to.equal('not_found');
       locked(row({ status: 'completed' }));
       expect(await codeOf(service.restore(4, BEN, 8n))).to.equal('read_only');
+    });
+  });
+
+  describe('the session link and race lifecycle', () => {
+    const link = (before: object, after: object) => ({
+      userId: OWNER,
+      scope: 'setup',
+      kind: 'link',
+      target: 'session',
+      before,
+      after,
+    });
+
+    it(`should link to one of the owner's live sessions, logged ${TestTypes.ORCHESTRATION}`, async () => {
+      await service.link(4, OWNER, { sessionBase: '9001' });
+      expect(w.update.firstCall.args[0]).to.include({ linkState: 'linked', sessionBase: '9001' });
+      expect(w.log.firstCall.args[0]).to.deep.equal([
+        link({ state: 'none', sessionBase: null }, { state: 'linked', sessionBase: '9001' }),
+      ]);
+      expect(liveSessions.firstCall.args).to.deep.equal([OWNER]);
+    });
+
+    it(`should refuse a session that is not the owner's, and a second link (L4) ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await codeOf(service.link(4, OWNER, { sessionBase: '777' }))).to.equal('invalid');
+      locked(row({ linkState: 'linked', sessionBase: '9001' }));
+      expect(await codeOf(service.link(4, OWNER, { next: true }))).to.equal('conflict');
+      expect(await codeOf(service.link(4, BEN, { next: true }))).to.equal('forbidden');
+    });
+
+    it(`should arm for race day, but only with a start time and duration ${TestTypes.ORCHESTRATION}`, async () => {
+      await service.link(4, OWNER, { next: true });
+      expect(w.update.firstCall.args[0]).to.deep.equal({ linkState: 'armed' });
+      locked(row({ startsAt: null }));
+      expect(await codeOf(service.link(4, OWNER, { next: true }))).to.equal('invalid');
+    });
+
+    it(`should unlink before the race, but not while live ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row({ linkState: 'linked', sessionBase: '9001', carIdx: 12 }));
+      await service.unlink(4, OWNER);
+      expect(w.update.firstCall.args[0]).to.deep.equal({
+        linkState: 'none',
+        sessionBase: null,
+        carIdx: null,
+        linkedAt: null,
+      });
+      locked(row({ status: 'live', linkState: 'linked', sessionBase: '9001' }));
+      expect(await codeOf(service.unlink(4, OWNER))).to.equal('invalid');
+    });
+
+    it(`should bind only an armed link, as the owner, and store the car once ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row({ linkState: 'armed' }));
+      expect(await service.bindLink(4, '9001')).to.equal(true);
+      expect(w.log.firstCall.args[0]).to.deep.equal([
+        link({ state: 'armed', sessionBase: null }, { state: 'linked', sessionBase: '9001' }),
+      ]);
+      locked(row({ linkState: 'none' }));
+      expect(await service.bindLink(4, '9001')).to.equal(false);
+      locked(row({ linkState: 'linked', sessionBase: '9001' }));
+      expect(await service.setLinkCar(4, '9001', 12)).to.equal(true);
+      expect(w.update.firstCall.args[0]).to.deep.equal({ carIdx: 12 });
+      expect(await service.setLinkCar(4, '777', 12)).to.equal(false);
+    });
+
+    it(`should go live only once linked (L5) ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await codeOf(service.goLive(4, OWNER))).to.equal('invalid');
+      locked(row({ status: 'final', linkState: 'linked', sessionBase: '9001' }));
+      await service.goLive(4, OWNER);
+      expect(w.update.firstCall.args[0]).to.deep.equal({ status: 'live' });
+      expect(w.log.firstCall.args[0][0]).to.include({
+        kind: 'status',
+        before: 'final',
+        after: 'live',
+      });
+    });
+
+    it(`should end the race only with the schedule's name typed (L6) ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row({ status: 'live', linkState: 'linked', sessionBase: '9001' }));
+      expect(await codeOf(service.endRace(4, OWNER, 'Daytona'))).to.equal('invalid');
+      await service.endRace(4, OWNER, ' Daytona 24 ');
+      expect(w.update.firstCall.args[0]).to.deep.equal({ status: 'completed' });
+      locked(row({ status: 'draft' }));
+      expect(await codeOf(service.endRace(4, OWNER, 'Daytona 24'))).to.equal('invalid');
+    });
+
+    it(`should list the owner's live sessions to link to, for the owner only ${TestTypes.ORCHESTRATION}`, async () => {
+      dao.detail.resolves(bundle(row(), MEMBERS, []));
+      expect(await service.linkSessions(4, OWNER)).to.have.length(1);
+      expect(await codeOf(service.linkSessions(4, BEN))).to.equal('forbidden');
     });
   });
 

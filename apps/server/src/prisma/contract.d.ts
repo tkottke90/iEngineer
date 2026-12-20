@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'84f0aa3f42fb39877ec4ccd7d6964ec6a4497c36ce32b00b5df7e819e1fe62e4'>;
+  StorageHashBase<'2871bab7d91f15fbef0fb71105a9d031fbd08aea2dfaf0a485308b9dd92d1b79'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -615,12 +615,15 @@ export namespace Models {
     readonly [RelationKeys]?: 'schedule' | 'user';
   };
   export type public_Schedules = {
+    carIdx: FieldOutputTypes['public']['Schedules']['carIdx'];
     createdAt: FieldOutputTypes['public']['Schedules']['createdAt'];
     durationMin: FieldOutputTypes['public']['Schedules']['durationMin'];
     event: FieldOutputTypes['public']['Schedules']['event'];
     id: FieldOutputTypes['public']['Schedules']['id'];
     inviteToken: FieldOutputTypes['public']['Schedules']['inviteToken'];
     lapTimeMs: FieldOutputTypes['public']['Schedules']['lapTimeMs'];
+    linkState: FieldOutputTypes['public']['Schedules']['linkState'];
+    linkedAt: FieldOutputTypes['public']['Schedules']['linkedAt'];
     maxStintsInRow: FieldOutputTypes['public']['Schedules']['maxStintsInRow'];
     minRestMin: FieldOutputTypes['public']['Schedules']['minRestMin'];
     minStints: FieldOutputTypes['public']['Schedules']['minStints'];
@@ -629,6 +632,7 @@ export namespace Models {
     ownerId: FieldOutputTypes['public']['Schedules']['ownerId'];
     repairAlerts: FieldOutputTypes['public']['Schedules']['repairAlerts'];
     repairThresholdS: FieldOutputTypes['public']['Schedules']['repairThresholdS'];
+    sessionBase: FieldOutputTypes['public']['Schedules']['sessionBase'];
     startsAt: FieldOutputTypes['public']['Schedules']['startsAt'];
     status: FieldOutputTypes['public']['Schedules']['status'];
     stintMin: FieldOutputTypes['public']['Schedules']['stintMin'];
@@ -2931,6 +2935,12 @@ type ContractBase = Omit<
             };
             readonly schedules: {
               columns: {
+                readonly car_idx: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly created_at: {
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
@@ -2971,6 +2981,23 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
                   readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly link_state: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'none'>;
+                  };
+                  readonly many: false;
+                };
+                readonly linked_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 6 };
                   readonly many: false;
                 };
                 readonly max_stints_in_row: {
@@ -3037,6 +3064,12 @@ type ContractBase = Omit<
                   };
                   readonly many: false;
                 };
+                readonly session_base: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly starts_at: {
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
@@ -3081,6 +3114,11 @@ type ContractBase = Omit<
                   readonly name: 'schedules_owner_id_idx_ade9f347';
                   readonly prefix: 'schedules_owner_id_idx';
                   readonly columns: readonly ['owner_id'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'schedules_session_base_idx';
+                  readonly columns: readonly ['session_base'];
                   readonly unique: false;
                 },
               ];
@@ -5641,6 +5679,10 @@ type ContractBase = Omit<
           };
           readonly Schedules: {
             readonly fields: {
+              readonly carIdx: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
               readonly createdAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -5668,6 +5710,18 @@ type ContractBase = Omit<
               readonly lapTimeMs: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly linkState: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly linkedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
               };
               readonly maxStintsInRow: {
                 readonly nullable: true;
@@ -5700,6 +5754,10 @@ type ContractBase = Omit<
               readonly repairThresholdS: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly sessionBase: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly startsAt: {
                 readonly nullable: true;
@@ -5788,12 +5846,15 @@ type ContractBase = Omit<
               readonly table: 'schedules';
               readonly namespaceId: 'public';
               readonly fields: {
+                readonly carIdx: { readonly column: 'car_idx' };
                 readonly createdAt: { readonly column: 'created_at' };
                 readonly durationMin: { readonly column: 'duration_min' };
                 readonly event: { readonly column: 'event' };
                 readonly id: { readonly column: 'id' };
                 readonly inviteToken: { readonly column: 'invite_token' };
                 readonly lapTimeMs: { readonly column: 'lap_time_ms' };
+                readonly linkState: { readonly column: 'link_state' };
+                readonly linkedAt: { readonly column: 'linked_at' };
                 readonly maxStintsInRow: { readonly column: 'max_stints_in_row' };
                 readonly minRestMin: { readonly column: 'min_rest_min' };
                 readonly minStints: { readonly column: 'min_stints' };
@@ -5802,6 +5863,7 @@ type ContractBase = Omit<
                 readonly ownerId: { readonly column: 'owner_id' };
                 readonly repairAlerts: { readonly column: 'repair_alerts' };
                 readonly repairThresholdS: { readonly column: 'repair_threshold_s' };
+                readonly sessionBase: { readonly column: 'session_base' };
                 readonly startsAt: { readonly column: 'starts_at' };
                 readonly status: { readonly column: 'status' };
                 readonly stintMin: { readonly column: 'stint_min' };

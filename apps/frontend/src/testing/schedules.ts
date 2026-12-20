@@ -45,6 +45,16 @@ export function member(
   };
 }
 
+/** A schedule that is not linked to a session. */
+export const NO_LINK: ScheduleDetail['link'] = {
+  state: 'none',
+  sessionBase: null,
+  carIdx: null,
+  car: null,
+  session: null,
+  window: null,
+};
+
 /** A schedule as its owner sees it: a Draft with three-hour stints over six hours, and one invited driver. */
 export function detail(over: Partial<ScheduleDetail> = {}): ScheduleDetail {
   return {
@@ -86,7 +96,11 @@ export function detail(over: Partial<ScheduleDetail> = {}): ScheduleDetail {
       editOwn: true,
       generate: true,
       regenerate: true,
+      link: true,
+      goLive: true,
+      endRace: false,
     },
+    link: NO_LINK,
     lastEdit: { by: 'Tom', at: '2026-12-18T10:00:00Z' },
     ...over,
   };
@@ -103,6 +117,9 @@ export const MEMBER_CAN: ScheduleDetail['can'] = {
   editOwn: true,
   generate: true,
   regenerate: false,
+  link: false,
+  goLive: false,
+  endRace: false,
 };
 
 /** A change group by Tom setting the stint length, which the caller may undo. */
