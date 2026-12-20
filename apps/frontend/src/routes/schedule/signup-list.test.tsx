@@ -194,15 +194,13 @@ describe('SignupList', () => {
     expect(warning.textContent).toContain(
       'Ben drives 2 stints in a row (slots 1–2); the limit is 1.',
     );
-    const ben = [...host.querySelectorAll('[aria-label="Team totals"] tbody tr')][1];
+    const ben = [...host.querySelectorAll('table[aria-label="Team"] tbody tr')][1];
     expect([...ben.querySelectorAll('td')].slice(1).map((td) => td.textContent)).toEqual([
       '2',
       '0',
-      '136',
-      '—',
+      'Partly',
     ]);
     // 360 minutes at 105.3 s is 205.1 laps; 205.1 / 2 × 0.25 = 25.6, so 26.
-    expect(host.textContent).toContain('Fair share: 26 laps each.');
-    expect(host.querySelector('[aria-label="Progress"]')?.textContent).toContain('Partly');
+    expect(host.textContent).toContain('You: 0 laps · fair share 26 each');
   });
 });

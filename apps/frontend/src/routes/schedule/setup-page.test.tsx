@@ -108,15 +108,16 @@ describe('SetupPage', () => {
     });
   });
 
-  it('puts the join link between Setup and the roster', async () => {
+  it('keeps Setup and the join link on the left, and the team on the right', async () => {
     await mount();
-    const [left, , right] = [...host.querySelectorAll('main .grid > *')];
+    const columns = [...host.querySelector('main .grid')!.children];
+    const [left, right] = [columns[0], columns[columns.length - 1]];
     const titles = (column: Element) =>
       [...column.querySelectorAll(':scope > section[aria-label]')].map((s) =>
         s.getAttribute('aria-label'),
       );
-    expect(titles(left)).toEqual(['Setup', 'Share with the team', 'Roster']);
-    expect(titles(right)).not.toContain('Share with the team');
+    expect(titles(left)).toEqual(['Setup', 'Share with the team']);
+    expect(titles(right)).toEqual(['My availability & preferences', 'Team', 'Warnings', 'History']);
   });
 
   it('summarises the setup and rules in one panel, with no Rules panel', async () => {
@@ -145,6 +146,7 @@ describe('SetupPage', () => {
     await mount();
     expect(setupEdit()).toBeDefined();
     expect(host.querySelector('[role="group"][aria-label="Status"]')).not.toBe(null);
+    await act(async () => button('Details').click());
     expect(byLabel('Remove Ben')).not.toBe(null);
     expect(button('Delete')).toBeDefined();
   });
@@ -156,6 +158,8 @@ describe('SetupPage', () => {
     expect(byLabel('Setup').textContent).toContain('Daytona road course');
     expect(setupEdit()).toBeUndefined();
     expect(host.querySelector('[role="group"][aria-label="Status"]')).toBe(null);
+    await act(async () => button('Details').click());
+    expect(host.querySelector('dialog[aria-label="Team"]')).not.toBe(null);
     expect(host.querySelector('[aria-label="Remove Ben"]')).toBe(null);
     expect(button('Delete')).toBeUndefined();
     expect(button('Open signup')).toBeUndefined();
@@ -223,12 +227,12 @@ describe('SetupPage', () => {
         }),
       );
       await mount();
+      await act(async () => button('Details').click());
       await act(async () => byLabel<HTMLButtonElement>('Remove Ben').click());
-      expect(host.querySelector('dialog[open]')?.textContent).toContain(
-        'This clears the 2 positions Ben holds.',
-      );
+      const ask = host.querySelector('dialog[aria-label="Remove Ben?"]')!;
+      expect(ask.textContent).toContain('This clears the 2 positions Ben holds.');
       expect(api.removeScheduleMember).not.toHaveBeenCalled();
-      const confirm = [...host.querySelectorAll('dialog button')].find(
+      const confirm = [...ask.querySelectorAll('button')].find(
         (b) => b.textContent === 'Remove',
       ) as HTMLButtonElement;
       await act(async () => confirm.click());
