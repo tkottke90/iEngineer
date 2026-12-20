@@ -2,6 +2,7 @@ import { expect } from 'chai';
 import {
   actualsOf,
   NO_ACTUALS,
+  type ActualsCorrectionInput,
   type ActualsInput,
   type ActualsStintInput,
   type ActualsStopInput,
@@ -251,5 +252,112 @@ describe('actualsOf', () => {
       { driver: { userId: 1, name: 'Tom' }, laps: 58 },
       { driver: { userId: null, name: 'Ann Other' }, laps: 12 },
     ]);
+  });
+
+  describe('hand corrections (Docs/Specs/schedule-corrections.md)', () => {
+    const fix = (
+      target: 'stint' | 'stop' | 'period',
+      key: string,
+      field: ActualsCorrectionInput['field'],
+      value: unknown,
+    ): ActualsCorrectionInput => ({ target, key, field, value, by: 'Ben', at: at(300) });
+    const byId = { 1: 'Tom', 2: 'Ben', 3: 'Ann' };
+
+    it('changes nothing without corrections', () => {
+      const plain = input({ stints: [stint(1, TOM, 0, 50)] });
+      expect(actualsOf({ ...plain, corrections: [] }).periods).to.deep.equal(
+        actualsOf(plain).periods,
+      );
+    });
+
+    it("sets a stint's driver, regrouping the periods, and marks it manual", () => {
+      // Tom's two stints across a repair are one period; correcting the second to Ben splits them.
+      const base = input({
+        stints: [stint(1, TOM, 0, 50), stint(2, TOM, 56, 110)],
+        stops: [stop(50, 56)],
+        occupancy: [occ(TOM, 0, null)],
+        membersById: byId,
+      });
+      expect(actualsOf(base).periods).to.have.length(1);
+      const { periods } = actualsOf({ ...base, corrections: [fix('stint', '2', 'driver', 2)] });
+      expect(periods.map((p) => [p.slotNo, p.driver?.name])).to.deep.equal([
+        [1, 'Tom'],
+        [2, 'Ben'],
+      ]);
+      expect(periods[1].manual.driver).to.deep.equal({ by: 'Ben', at: at(300) });
+    });
+
+    it('names a corrected driver who has no iRacing account', () => {
+      const { periods } = actualsOf(
+        input({
+          stints: [stint(1, TOM, 0, 50)],
+          membersById: byId,
+          corrections: [fix('stint', '1', 'driver', 3)],
+        }),
+      );
+      expect(periods[0].driver).to.deep.equal({ userId: 3, name: 'Ann' });
+    });
+
+    it("replaces a stint's times (T6)", () => {
+      const { periods } = actualsOf(
+        input({
+          stints: [stint(1, TOM, 0, 50)],
+          corrections: [fix('stint', '1', 'end', at(52))],
+        }),
+      );
+      expect(periods[0].endedAt).to.equal(at(52));
+      expect(periods[0].stints[0].manual.end).to.deep.equal({ by: 'Ben', at: at(300) });
+    });
+
+    it('puts a stint in the slot it was moved to, leaving the others in order (T14)', () => {
+      const { periods } = actualsOf(
+        input({
+          stints: [stint(1, TOM, 0, 50), stint(2, BEN, 51, 100), stint(3, TOM, 101, 150)],
+          stops: [stop(50, 51), stop(100, 101)],
+          occupancy: [occ(TOM, 0, 51), occ(BEN, 51, 101), occ(TOM, 101, null)],
+          corrections: [fix('stint', '2', 'slot', 5)],
+        }),
+      );
+      expect(periods.map((p) => [p.stintNos[0], p.slotNo])).to.deep.equal([
+        [1, 1],
+        [2, 5],
+        [3, 2],
+      ]);
+      expect(periods[1].manual.slot).to.exist;
+    });
+
+    it("sets a stop's kind, or clears a repair, by hand (RT8)", () => {
+      const long = stop(50, 58);
+      const base = input({ stops: [long], occupancy: [occ(TOM, 0, null)] });
+      expect(actualsOf(base).stops[0].kind).to.equal('repair');
+      const cleared = actualsOf({
+        ...base,
+        corrections: [fix('stop', long.enteredAt, 'repair', false)],
+      });
+      expect(cleared.stops[0]).to.deep.include({ kind: 'ordinary', repair: null });
+      expect(cleared.stops[0].manual).to.deep.equal({ by: 'Ben', at: at(300) });
+      const set = actualsOf({
+        ...base,
+        corrections: [fix('stop', long.enteredAt, 'kind', 'driver_change')],
+      });
+      expect(set.stops[0].kind).to.equal('driver_change');
+    });
+
+    it('takes the planned spotter unless corrected (T5, as the owner decided)', () => {
+      const base = input({
+        stints: [stint(1, TOM, 0, 50)],
+        plannedSpotters: { 1: 2 },
+        membersById: byId,
+      });
+      expect(actualsOf(base).periods[0].spotter).to.deep.equal({
+        driver: { userId: 2, name: 'Ben' },
+        manual: null,
+      });
+      const { periods } = actualsOf({ ...base, corrections: [fix('period', '1', 'spotter', 3)] });
+      expect(periods[0].spotter).to.deep.equal({
+        driver: { userId: 3, name: 'Ann' },
+        manual: { by: 'Ben', at: at(300) },
+      });
+    });
   });
 });

@@ -56,6 +56,36 @@ export interface ActualsInput {
     inPit: { enteredAt: string; repairLeftS: number | null } | null;
   } | null;
   now: string;
+  /** Hand corrections, laid over what telemetry recorded (Docs/Specs/schedule-corrections.md §1). */
+  corrections?: readonly ActualsCorrectionInput[];
+  /** Each slot's planned spotter (user id): the actual one unless corrected (T5). */
+  plannedSpotters?: Readonly<Record<number, number>>;
+  /** Members' names by user id, for a corrected driver or spotter. */
+  membersById?: Readonly<Record<number, string>>;
+}
+
+export type CorrectionTarget = 'stint' | 'stop' | 'period';
+export type CorrectionField = 'driver' | 'start' | 'end' | 'slot' | 'spotter' | 'kind' | 'repair';
+
+/**
+ * One hand correction: a stint by its number, a stop by its entry time, a period's spotter by its first stint's
+ * number. `value` is a member's user id (driver, spotter), an ISO time (start, end), a slot number, a stop kind, or
+ * `false` (repair: not one).
+ */
+export interface ActualsCorrectionInput {
+  target: CorrectionTarget;
+  key: string;
+  field: CorrectionField;
+  value: unknown;
+  /** Who made it, by name, and when. */
+  by: string;
+  at: string;
+}
+
+/** A value set by hand: who and when. */
+export interface ManualMark {
+  by: string;
+  at: string;
 }
 
 /** A driver: a member, or someone else by their iRacing name. */
@@ -75,6 +105,17 @@ export interface ActualPeriod {
   running: boolean;
   /** Telemetry went missing during it (T9), so it may need correcting by hand. */
   affectedByGap: boolean;
+  /** Who spotted: the planned spotter unless corrected (T5). */
+  spotter: { driver: ActualDriver | null; manual: ManualMark | null };
+  /** The driver and slot, where they were set by hand. */
+  manual: { driver?: ManualMark; slot?: ManualMark };
+  /** Its stints, with their times as corrected. */
+  stints: {
+    no: number;
+    startedAt: string;
+    endedAt: string | null;
+    manual: { start?: ManualMark; end?: ManualMark };
+  }[];
 }
 
 export type ActualStopKind = 'ordinary' | 'driver_change' | 'repair';
@@ -93,6 +134,8 @@ export interface ActualStop {
     optLeftS: number | null;
   } | null;
   change: { from: ActualDriver | null; to: ActualDriver | null } | null;
+  /** Its kind was set, or its repair cleared, by hand (RT8). */
+  manual: ManualMark | null;
 }
 
 /** A tow, the repair stop after it and the track time between (RT10, A6). */
@@ -144,6 +187,19 @@ const seconds = (from: string, to: string) => Math.max(0, (ms(to) - ms(from)) / 
 
 export function actualsOf(input: ActualsInput): ScheduleActuals {
   if (input.sessionKey === null) return NO_ACTUALS;
+  const corrections = input.corrections ?? [];
+  const correction = (target: CorrectionTarget, key: string, field: CorrectionField) =>
+    corrections.find((c) => c.target === target && c.key === key && c.field === field);
+  const markOf = (c: ActualsCorrectionInput | undefined): ManualMark | undefined =>
+    c && { by: c.by, at: c.at };
+  const membersById = input.membersById ?? {};
+  // A corrected driver is a member: by their iRacing id when they have one, else by user id (`user:<id>`).
+  const iracingOf = new Map(Object.entries(input.members).map(([id, m]) => [m.userId, id]));
+  const driverKeyOf = (userId: number) => iracingOf.get(userId) ?? `user:${userId}`;
+  const memberDriver = (userId: number | null | undefined): ActualDriver | null =>
+    userId === null || userId === undefined
+      ? null
+      : { userId, name: membersById[userId] ?? 'Someone' };
   const names = new Map<string, string>();
   for (const o of input.occupancy)
     if (o.driverId && o.driverName) names.set(o.driverId, o.driverName);
@@ -151,6 +207,7 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
     if (l.driverId && l.driverName) names.set(l.driverId, l.driverName);
   const driverOf = (id: string | null): ActualDriver | null => {
     if (id === null) return null;
+    if (id.startsWith('user:')) return memberDriver(Number(id.slice(5)));
     const member = input.members[id];
     if (member) return { userId: member.userId, name: member.name };
     const name = names.get(id) ?? (id.startsWith('name:') ? id.slice(5) : null);
@@ -164,6 +221,30 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
       }
     }
     return found?.driverId ?? null;
+  };
+
+  /** A stop's kind set, or its repair cleared, by hand (RT8): overrides detection. */
+  const correctedStop = (stop: ActualStop): ActualStop => {
+    const kind = correction('stop', stop.enteredAt, 'kind');
+    const cleared = correction('stop', stop.enteredAt, 'repair');
+    if (!kind && !cleared) return stop;
+    const out = { ...stop };
+    if (cleared) {
+      out.repair = null;
+      if (out.kind === 'repair') out.kind = 'ordinary';
+    }
+    if (kind) {
+      out.kind = kind.value as ActualStopKind;
+      if (out.kind === 'repair' && !out.repair) {
+        out.repair = { certainty: 'confirmed', leftS: null, optLeftS: null };
+      }
+      if (out.kind !== 'driver_change') out.change = null;
+    }
+    const latest = [kind, cleared]
+      .filter((c): c is ActualsCorrectionInput => c !== undefined)
+      .sort((a, b) => ms(b.at) - ms(a.at))[0];
+    out.manual = markOf(latest)!;
+    return out;
   };
 
   const stops = [...input.stops]
@@ -189,7 +270,7 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
       const before = occupantAt(ms(s.enteredAt) - 1);
       const after = open ? null : occupantAt(ms(s.exitedAt!) + 1);
       const changed = !open && after !== null && after !== before;
-      return {
+      const detected: ActualStop = {
         lap: s.lap,
         enteredAt: s.enteredAt,
         exitedAt: s.exitedAt,
@@ -197,7 +278,9 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
         kind: changed ? 'driver_change' : repair ? 'repair' : 'ordinary',
         repair,
         change: changed ? { from: driverOf(before), to: driverOf(after) } : null,
+        manual: null,
       };
+      return correctedStop(detected);
     });
   // A stop under way that the session has not recorded yet (it records a stop at its exit).
   const inPit = input.live?.inPit;
@@ -219,6 +302,7 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
           }
         : null,
       change: null,
+      manual: null,
     });
   }
 
@@ -229,8 +313,25 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
       gaps.push({ from: input.samples[i - 1], to: input.samples[i], durationS });
   }
 
-  // Running periods: stints joined across a repair stop that the same driver drives out of (T13).
-  const stints = [...input.stints].sort((a, b) => a.no - b.no);
+  // Hand corrections to a stint's driver and times (T6) replace what telemetry recorded.
+  const stints = [...input.stints]
+    .sort((a, b) => a.no - b.no)
+    .map((st): ActualsStintInput => {
+      const key = String(st.no);
+      const driver = correction('stint', key, 'driver');
+      const start = correction('stint', key, 'start');
+      const end = correction('stint', key, 'end');
+      return {
+        ...st,
+        driverId: driver ? driverKeyOf(Number(driver.value)) : st.driverId,
+        startedAt: start ? String(start.value) : st.startedAt,
+        endedAt: end ? String(end.value) : st.endedAt,
+      };
+    });
+  const slotOf = (st: ActualsStintInput) => correction('stint', String(st.no), 'slot');
+
+  // Running periods: stints joined across a repair stop that the same driver drives out of (T13); a stint moved to a
+  // slot by hand (T14) always opens one.
   const stopBetween = (a: ActualsStintInput, b: ActualsStintInput) =>
     stops.find((s) => ms(s.enteredAt) >= ms(a.startedAt) && ms(s.enteredAt) <= ms(b.startedAt));
   const groups: ActualsStintInput[][] = [];
@@ -243,16 +344,34 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
       stop?.kind === 'repair' &&
       prev.driverId !== null &&
       prev.driverId === stint.driverId;
-    if (carriesOn) last.push(stint);
+    if (carriesOn && !slotOf(stint)) last.push(stint);
     else groups.push([stint]);
   }
+  // Slots: a period moved by hand takes its slot; the others take the remaining slots in order, so one correction
+  // never renumbers the rest.
+  const manualSlot = groups.map((group) => {
+    const c = slotOf(group[0]);
+    return c ? Number(c.value) : null;
+  });
+  const taken = new Set<number>();
+  const slotNos = manualSlot.map((n) => (n !== null && !taken.has(n) ? (taken.add(n), n) : null));
+  let next = 1;
+  const numbered = slotNos.map((n) => {
+    if (n !== null) return n;
+    while (taken.has(next)) next++;
+    taken.add(next);
+    return next;
+  });
   const periods = groups.map((group, i): ActualPeriod => {
     const first = group[0];
     const final = group[group.length - 1];
     const start = ms(first.startedAt);
     const end = final.endedAt === null ? ms(input.now) : ms(final.endedAt);
+    const slotNo = numbered[i];
+    const spotterFix = correction('period', String(first.no), 'spotter');
+    const driverFix = correction('stint', String(first.no), 'driver');
     return {
-      slotNo: i + 1,
+      slotNo,
       driver: driverOf(first.driverId),
       startedAt: first.startedAt,
       endedAt: final.endedAt,
@@ -260,6 +379,29 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
       stintNos: group.map((s) => s.no),
       running: final.endedAt === null,
       affectedByGap: gaps.some((g) => ms(g.from) < end && ms(g.to) > start),
+      spotter: {
+        driver: memberDriver(
+          spotterFix ? Number(spotterFix.value) : input.plannedSpotters?.[slotNo],
+        ),
+        manual: markOf(spotterFix) ?? null,
+      },
+      manual: {
+        ...(driverFix ? { driver: markOf(driverFix) } : {}),
+        ...(slotNos[i] !== null ? { slot: markOf(slotOf(first)) } : {}),
+      },
+      stints: group.map((st) => {
+        const startFix = correction('stint', String(st.no), 'start');
+        const endFix = correction('stint', String(st.no), 'end');
+        return {
+          no: st.no,
+          startedAt: st.startedAt,
+          endedAt: st.endedAt,
+          manual: {
+            ...(startFix ? { start: markOf(startFix) } : {}),
+            ...(endFix ? { end: markOf(endFix) } : {}),
+          },
+        };
+      }),
     };
   });
 

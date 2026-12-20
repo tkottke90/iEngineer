@@ -16,6 +16,7 @@ const stop = (over: Partial<ActualStop> = {}): ActualStop => ({
   kind: 'ordinary',
   repair: null,
   change: null,
+  manual: null,
   ...over,
 });
 

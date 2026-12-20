@@ -110,6 +110,9 @@ describe('SignupList', () => {
       stintNos: [1],
       running: false,
       affectedByGap: false,
+      spotter: { driver: null, manual: null },
+      manual: {},
+      stints: [],
       ...over,
     });
     const line = (n: number) =>
