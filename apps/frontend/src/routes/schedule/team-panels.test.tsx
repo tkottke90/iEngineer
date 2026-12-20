@@ -74,6 +74,7 @@ describe('the Team panel and drawer', () => {
       getScheduleActuals: vi.fn().mockResolvedValue(NO_ACTUALS),
       setScheduleCorrection: vi.fn(),
       removeScheduleCorrection: vi.fn(),
+      setSchedulePin: vi.fn(),
     };
   });
 

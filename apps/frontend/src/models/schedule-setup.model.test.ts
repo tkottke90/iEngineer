@@ -25,6 +25,7 @@ const api = (over: Partial<ScheduleSetupApi> = {}): ScheduleSetupApi => ({
   getScheduleActuals: vi.fn().mockResolvedValue(NO_ACTUALS),
   setScheduleCorrection: vi.fn(),
   removeScheduleCorrection: vi.fn(),
+  setSchedulePin: vi.fn(),
   ...over,
 });
 
@@ -326,6 +327,25 @@ describe('ScheduleSetup', () => {
       await setup.load();
       expect(getScheduleActuals).not.toHaveBeenCalled();
       expect(setup.actuals.value).toBe(null);
+    });
+
+    it('pins a slot at once, takes the answered schedule, and puts it back when refused', async () => {
+      let answer!: (value: unknown) => void;
+      const setSchedulePin = vi
+        .fn()
+        .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+        .mockRejectedValueOnce(refused);
+      const setup = new ScheduleSetup(4, api({ setSchedulePin }), signals());
+      await setup.load();
+      const pinning = setup.setPin(3, true);
+      expect(setup.pins.value).toEqual([3]);
+      answer(detail({ pins: [3] }));
+      expect((await pinning).ok).toBe(true);
+      expect(setup.pins.value).toEqual([3]);
+      const unpinning = await setup.setPin(3, false);
+      expect(unpinning.ok).toBe(false);
+      expect(setup.pins.value).toEqual([3]);
+      expect(setup.positionError.value).toBe('Stint length must be 5 to 360');
     });
 
     it('shows the actuals a correction answers and reloads the history, or says why it was refused', async () => {

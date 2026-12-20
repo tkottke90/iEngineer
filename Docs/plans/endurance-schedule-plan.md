@@ -1,6 +1,6 @@
 # Endurance schedule: sub-projects
 
-**Status:** draft, 2026-12-19. Sub-project 1 is built (PRs #25 to #28). Sub-project 2 is split into 2a (signup, built) and 2b (undo, restore and live updates, built). Sub-project 3 (plan generation), 4a (session link and lifecycle), 4b (actuals), 4c (corrections), 5a (forecast) and 5b (incidents and the off-plan state) are built.
+**Status:** draft, 2026-12-19. Sub-project 1 is built (PRs #25 to #28). Sub-project 2 is split into 2a (signup, built) and 2b (undo, restore and live updates, built). Sub-project 3 (plan generation), 4a (session link and lifecycle), 4b (actuals), 4c (corrections), 5a (forecast), 5b (incidents and the off-plan state) and 5c (locks and pins) are built.
 **Requirements:** `Docs/Product/endurance-schedule-requirements.md`. Requirement IDs below (P1, SU12, …) refer to it.
 **Mockups:** `Docs/Product/endurance-schedule-mockups/` (open `index.html`).
 **Where it lives:** `apps/server` (Express, Prisma, WebSockets) and `apps/frontend` (Preact SPA). `apps/hub-server` gets none of it.
@@ -28,7 +28,7 @@ The requirements cover seven subsystems. Each is designed on its own: spec, impl
 | [x]  | 4c  | Corrections                      | T5–T7, T14, RT8                                      | 4b                            | `schedule-setup.html` (race day panel)                          | `Docs/Specs/schedule-corrections.md`  |
 | [x]  | 5a  | Forecast                         | T4, T8, F1–F6, A9                                    | 4                             | `schedule-view.html` (shown in 6)                               | `Docs/Specs/schedule-forecast.md`     |
 | [x]  | 5b  | Incidents and the off-plan state | A6–A7, A16                                           | 5a                            | `schedule-incident-growth.html`                                 | `Docs/Specs/schedule-off-plan.md`     |
-| [ ]  | 5c  | Locks and pins                   | A1, A2                                               | 5b                            | `schedule-setup.html` (signup)                                  | `Docs/Specs/schedule-locks-pins.md`   |
+| [x]  | 5c  | Locks and pins                   | A1, A2                                               | 5b                            | `schedule-setup.html` (signup)                                  | `Docs/Specs/schedule-locks-pins.md`   |
 | [ ]  | 5d  | Re-timing and suggestions        | A3–A5, A10–A14                                       | 5c; 3's engine                | `schedule-off-plan.html`                                        | none                                  |
 | [ ]  | 6   | Live Schedule view               | M1, M3–M7, L7                                        | 4; 5 for the forecast         | `schedule-view.html`                                            | none                                  |
 | [ ]  | 7   | Discord alerts                   | N1–N16, R2, R5 (alert delivery)                      | 5                             | none                                                            | none                                  |

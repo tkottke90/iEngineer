@@ -86,6 +86,7 @@ describe('GeneratePage', () => {
       getScheduleActuals: vi.fn().mockResolvedValue(NO_ACTUALS),
       setScheduleCorrection: vi.fn(),
       removeScheduleCorrection: vi.fn(),
+      setSchedulePin: vi.fn(),
     };
   });
 
@@ -168,6 +169,13 @@ describe('GeneratePage', () => {
     );
     expect(api.getSchedule).toHaveBeenCalledTimes(2);
     expect(nav.route).not.toHaveBeenCalled();
+  });
+
+  it('keeps pinned slots, and has nothing to fill when only pinned slots are open', async () => {
+    const named = [1, 2].flatMap((n) => [at(n, 1), at(n, 2, 'spotter')]);
+    await mount(detail({ positions: named, pins: [3] }));
+    expect(host.textContent).toContain('1 pinned slot is kept as it is.');
+    expect(host.textContent).toContain('Every position is named. Nothing to fill.');
   });
 
   it('has nothing to fill when every position is named', async () => {

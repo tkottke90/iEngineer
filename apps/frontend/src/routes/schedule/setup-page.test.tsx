@@ -77,6 +77,7 @@ describe('SetupPage', () => {
       getScheduleActuals: vi.fn().mockResolvedValue(NO_ACTUALS),
       setScheduleCorrection: vi.fn(),
       removeScheduleCorrection: vi.fn(),
+      setSchedulePin: vi.fn(),
     };
   });
 
@@ -200,8 +201,12 @@ describe('SetupPage', () => {
 
   it('lists the slots by race clock without a start time', async () => {
     await mount();
-    const slots = [...host.querySelectorAll('ol[aria-label="Slots"] > li')].map(
-      (li) => li.querySelector('div')?.textContent,
+    // The slot number and its times: the header's first two spans (a Pin button follows them).
+    const slots = [...host.querySelectorAll('ol[aria-label="Slots"] > li')].map((li) =>
+      [...li.querySelectorAll(':scope > div:first-child > span')]
+        .slice(0, 2)
+        .map((s) => s.textContent)
+        .join(''),
     );
     expect(slots).toEqual(['1+0:00 – +2:00', '2+2:00 – +4:00', '3+4:00 – +6:00']);
     expect(host.textContent).toContain('3 stints cover the race');

@@ -33,6 +33,7 @@ import {
   removeScheduleMember,
   restoreSchedulePositions,
   setScheduleCorrection,
+  setSchedulePin,
   setSchedulePosition,
   setScheduleStatus,
   undoScheduleChange,
@@ -64,6 +65,7 @@ export interface ScheduleSetupApi {
   getScheduleActuals: typeof getScheduleActuals;
   setScheduleCorrection: typeof setScheduleCorrection;
   removeScheduleCorrection: typeof removeScheduleCorrection;
+  setSchedulePin: typeof setSchedulePin;
 }
 
 const SERVICE: ScheduleSetupApi = {
@@ -87,6 +89,7 @@ const SERVICE: ScheduleSetupApi = {
   getScheduleActuals,
   setScheduleCorrection,
   removeScheduleCorrection,
+  setSchedulePin,
 };
 
 /**
@@ -165,6 +168,16 @@ export class ScheduleSetup {
       }
     }
     return [...byKey.values()].sort((a, b) => a.slotNo - b.slotNo || a.role.localeCompare(b.role));
+  });
+  /** Pin taps not yet answered, by slot (Docs/Specs/schedule-locks-pins.md §3). */
+  readonly #pendingPins = signal<ReadonlyMap<number, { seq: number; pinned: boolean }>>(new Map());
+  readonly #pins = computed(() => {
+    const pinned = new Set(this.#detail.value?.pins ?? []);
+    for (const [slotNo, write] of this.#pendingPins.value) {
+      if (write.pinned) pinned.add(slotNo);
+      else pinned.delete(slotNo);
+    }
+    return [...pinned].sort((a, b) => a - b);
   });
   readonly #check = computed(() => {
     const d = this.#detail.value;
@@ -283,6 +296,10 @@ export class ScheduleSetup {
   get positions(): ReadonlySignal<SchedulePosition[]> {
     return this.#positions;
   }
+  /** The pinned slots, with taps not yet answered laid over them. */
+  get pins(): ReadonlySignal<number[]> {
+    return this.#pins;
+  }
   /** What the plan breaks and misses, its totals and progress (`checkPlan`), updated on every tap. */
   get check(): ReadonlySignal<PlanCheck | null> {
     return this.#check;
@@ -379,6 +396,26 @@ export class ScheduleSetup {
   }
 
   /** Sets (or, with null, clears) one position, showing it at once. A refusal puts the position back. */
+  /** Pins or unpins a slot at once, putting it back if the server refuses (Docs/Specs/schedule-locks-pins.md §3). */
+  async setPin(slotNo: number, pinned: boolean): Promise<Outcome<ScheduleDetail>> {
+    const seq = ++this.#seq;
+    this.#pendingPins.value = new Map(this.#pendingPins.peek()).set(slotNo, { seq, pinned });
+    const outcome = await attemptSchedule(() => this.api.setSchedulePin(this.id, slotNo, pinned));
+    batch(() => {
+      const pending = new Map(this.#pendingPins.peek());
+      if (pending.get(slotNo)?.seq === seq) pending.delete(slotNo);
+      this.#pendingPins.value = pending;
+      if (!outcome.ok) {
+        this.#positionError.value = outcome.message;
+        return;
+      }
+      this.#positionError.value = null;
+      this.#detail.value = outcome.value;
+    });
+    if (outcome.ok) await this.#loadChanges();
+    return outcome;
+  }
+
   async setPosition(
     slotNo: number,
     role: PositionRole,

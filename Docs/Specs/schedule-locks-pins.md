@@ -1,6 +1,6 @@
 # Design: locked and pinned slots (sub-project 5c)
 
-**Status:** approved 2026-12-20, to be built as a stack of PRs on `feat/endurance-schedule`.
+**Status:** implemented 2026-12-20 as three stacked PRs (`feat/schedule-pins-1-locks` … `-3-page`) on `feat/endurance-schedule`.
 **Requirements:** `Docs/Product/endurance-schedule-requirements.md` A1, A2, G9 (pins), S3 (pins in undo and restore), SU7.
 **Builds on:** `Docs/Specs/schedule-off-plan.md` (the watcher), `Docs/Specs/schedule-actuals.md` (which slots have been driven), `Docs/Specs/schedule-generate.md` (fill and regenerate), `Docs/Specs/schedule-undo-live.md` (undo and restore).
 **Scope:** `packages/types`, `apps/server`, `apps/frontend`. Re-timing the plan and the suggestions are sub-project 5d.
@@ -65,3 +65,17 @@ Stacked PRs on `feat/endurance-schedule`:
 3. `feat/schedule-pins-3-page`: the signup list, the Generate page and the history.
 
 `Docs/plans/endurance-schedule-plan.md` renames row 5c "Locks and pins" (A1, A2) and links this spec; a new row 5d, "Re-timing and suggestions" (A3–A5, A10–A14), follows it.
+
+## Results
+
+- `apps/server`: `schedules.locked_through` (migration `20261220T2121_schedule_locked_through`) kept by `ScheduleOffPlan` and checked on every plan write; `schedule_pins` (migration `20261220T2127_schedule_pins`), `PUT /api/v1/schedules/:id/pins/:slotNo`, pins in undo (`slotOfTarget`) and restore (`restorePins`), and `applyPlan`'s refusal.
+- `packages/types`: `generatePlans`' `pinned` option; `ScheduleDetail.lockedThrough` and `pins`.
+- `apps/frontend`: the signup list's pin toggle and locked slots, `ScheduleSetup.setPin`, the Generate page's pins, the history's pin sentence.
+- Tests for each, and an integration case (run against a local `_test` database).
+
+## Deviations
+
+- **A removed member's positions on driven slots stay** as the record (`clearPositions` takes `afterSlot` with a member): the spec said only that locked slots never change; removing someone no longer clears their driven slots.
+- **Restore's pins** are a separate helper, `restorePins`, beside `restorePositions`, rather than one `restorePlan`; the DAO's `positionEntriesAfter` became `planEntriesAfter` (positions and pins).
+- **The history's pin sentence and the detail's new fields land in PR 2**, so the frontend's exhaustive history text and fixtures keep building.
+- **The candidate cards keep their "kept" marks as before**; only the Preview shows a pinned slot's names as kept in regenerate mode.

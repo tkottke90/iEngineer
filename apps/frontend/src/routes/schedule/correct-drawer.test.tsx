@@ -118,6 +118,7 @@ describe('CorrectDrawer', () => {
       getScheduleActuals: vi.fn(),
       setScheduleCorrection: vi.fn().mockResolvedValue(actuals(period())),
       removeScheduleCorrection: vi.fn().mockResolvedValue(actuals(period())),
+      setSchedulePin: vi.fn(),
     };
   });
 

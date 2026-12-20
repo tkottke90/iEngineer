@@ -46,6 +46,7 @@ export function SignupList({ setup, d }: { setup: ScheduleSetup; d: ScheduleDeta
   const holderOf = (slotNo: number, role: PositionRole) => holders.get(`${slotNo}:${role}`);
   const nameOf = (userId: number) => d.members.find((m) => m.userId === userId)?.name ?? 'Someone';
   const actuals = setup.actuals.value;
+  const pins = setup.pins.value;
   const shown = check.slots.filter((slot) => {
     const held = POSITION_ROLES.map((role) => holderOf(slot.n, role));
     if (filter.value === 'open') return held.includes(undefined);
@@ -103,27 +104,56 @@ export function SignupList({ setup, d }: { setup: ScheduleSetup; d: ScheduleDeta
             const driver = holderOf(slot.n, 'driver');
             const before = slot.n > 1 ? holderOf(slot.n - 1, 'driver') : undefined;
             const mine = POSITION_ROLES.some((role) => holderOf(slot.n, role) === d.you);
+            // Driven or under way: locked against every change to the plan (Docs/Specs/schedule-locks-pins.md).
+            const locked = slot.n <= d.lockedThrough;
+            const running = actuals?.periods.some((p) => p.slotNo === slot.n && p.running);
+            const pinned = pins.includes(slot.n);
             return (
               <li
                 key={slot.n}
                 aria-label={`Slot ${slot.n}`}
                 data-turn-start={slot.n > 1 && driver !== before ? '' : undefined}
+                data-pinned={pinned ? '' : undefined}
                 class={`flex flex-col gap-2 border-t py-2 ${
                   slot.n > 1 && driver !== before ? 'border-t-2 border-brand-500' : 'border-border'
-                } ${mine ? 'bg-brand-500/15' : ''}`}
+                } ${mine ? 'bg-brand-500/15' : ''} ${
+                  pinned ? 'rounded-theme-sm outline outline-1 outline-brand-500/60' : ''
+                }`}
               >
-                <div class="flex items-baseline gap-3 text-sm">
+                <div class="flex items-center gap-3 text-sm">
                   <span class="font-bold">{slot.n}</span>
                   <span class="text-text-muted">
                     {slotTimeText(d.startsAt, slot.startMin)} –{' '}
                     {slotTimeText(d.startsAt, slot.endMin)}
                   </span>
+                  {locked && (
+                    <span class="text-xs font-bold tracking-widest text-text-muted uppercase">
+                      {running ? 'Under way' : 'Driven'}
+                    </span>
+                  )}
+                  {pinned && (
+                    <span class="text-xs font-bold tracking-widest text-brand-500 uppercase">
+                      Pinned
+                    </span>
+                  )}
+                  {d.can.setPosition && !locked && (
+                    <button
+                      type="button"
+                      class={`${KEY} ml-auto`}
+                      aria-pressed={pinned}
+                      title={pinned ? `Unpin slot ${slot.n}` : `Pin slot ${slot.n}`}
+                      onClick={() => void setup.setPin(slot.n, !pinned)}
+                    >
+                      {pinned ? 'Unpin' : 'Pin'}
+                    </button>
+                  )}
                 </div>
                 <div class="grid gap-2 md:grid-cols-2">
                   {POSITION_ROLES.map((role) => (
                     <Position
                       key={role}
                       d={d}
+                      locked={locked}
                       slotNo={slot.n}
                       role={role}
                       holder={holderOf(slot.n, role)}
@@ -158,19 +188,22 @@ export function SignupList({ setup, d }: { setup: ScheduleSetup; d: ScheduleDeta
 
 function Position({
   d,
+  locked,
   slotNo,
   role,
   holder,
   onTap,
 }: {
   d: ScheduleDetail;
+  /** A slot driven or under way: shown, never changed. */
+  locked: boolean;
   slotNo: number;
   role: PositionRole;
   holder: SchedulePosition['userId'] | undefined;
   onTap: (userId: number | null) => void;
 }) {
   const label = ROLE_LABELS[role];
-  if (!d.can.setPosition) {
+  if (!d.can.setPosition || locked) {
     const name = d.members.find((m) => m.userId === holder)?.name;
     return (
       <p class="m-0 text-sm">
