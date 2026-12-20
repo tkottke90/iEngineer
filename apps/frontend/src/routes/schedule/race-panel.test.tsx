@@ -3,7 +3,7 @@ import { NO_ACTUALS, type ActualStop, type ScheduleActuals } from '@iracing-engi
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { durationText, RacePanel, stopTag } from './race-panel';
+import { durationText, RacePanel, stopTag, type StopCorrections } from './race-panel';
 
 const TOM = { userId: 1, name: 'Tom' };
 const BEN = { userId: 2, name: 'Ben' };
@@ -125,5 +125,72 @@ describe('RacePanel', () => {
         stop({ kind: 'repair', repair: { certainty: 'confirmed', leftS: 245, optLeftS: null } }),
       ),
     ).toBe('Repair · confirmed · 4:05 repair left');
+  });
+
+  describe('correcting a stop (Docs/Specs/schedule-corrections.md §3)', () => {
+    const BY = { by: 'Ben', at: '2027-01-23T13:05:00.000Z' };
+    let corrections: StopCorrections & {
+      correct: ReturnType<typeof vi.fn>;
+      uncorrect: ReturnType<typeof vi.fn>;
+    };
+    const KEY = '2027-01-23T13:00:00.000Z';
+    const dialog = () => document.querySelector('dialog');
+    const button = (text: string) =>
+      [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === text)!;
+
+    beforeEach(() => {
+      corrections = {
+        correct: vi.fn().mockResolvedValue({ ok: true, value: actuals() }),
+        uncorrect: vi.fn().mockResolvedValue({ ok: true, value: actuals() }),
+      };
+    });
+
+    const mount = (s: ActualStop) =>
+      act(() => {
+        render(<RacePanel actuals={actuals({ stops: [s] })} corrections={corrections} />, host);
+      });
+    const open = () =>
+      act(() => section('Pit stops')!.querySelector<HTMLButtonElement>('li button')!.click());
+
+    it("sets a stop's kind, or that it was not a repair", async () => {
+      await mount(
+        stop({ kind: 'repair', repair: { certainty: 'probable', leftS: null, optLeftS: null } }),
+      );
+      await open();
+      expect(button('Repair').getAttribute('aria-pressed')).toBe('true');
+      await act(async () => button('Driver change').click());
+      expect(corrections.correct).toHaveBeenCalledWith({
+        target: 'stop',
+        key: KEY,
+        field: 'kind',
+        value: 'driver_change',
+      });
+      await act(async () => button('Not a repair').click());
+      expect(corrections.correct).toHaveBeenLastCalledWith({
+        target: 'stop',
+        key: KEY,
+        field: 'repair',
+        value: false,
+      });
+    });
+
+    it('tags a corrected stop and puts its kind and repair back to telemetry', async () => {
+      await mount(stop({ manual: BY }));
+      expect(section('Pit stops')?.textContent).toContain('Stop · manual');
+      await open();
+      await act(async () => button('Back to telemetry').click());
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 0));
+      });
+      expect(corrections.uncorrect.mock.calls).toEqual([
+        [{ target: 'stop', key: KEY, field: 'kind' }],
+        [{ target: 'stop', key: KEY, field: 'repair' }],
+      ]);
+    });
+
+    it('offers nothing to correct without corrections', () => {
+      render(<RacePanel actuals={actuals({ stops: [stop()] })} />, host);
+      expect(section('Pit stops')?.querySelector('button')).toBe(null);
+    });
   });
 });

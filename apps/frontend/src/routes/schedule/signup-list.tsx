@@ -9,6 +9,7 @@ import {
 import { useSignal } from '@preact/signals';
 import { KEY } from '@/components/camera/camera-controls';
 import type { ScheduleSetup } from '@/models/schedule-setup.model';
+import { CorrectDrawer, spotterText } from './correct-drawer';
 import { Panel } from './setup-panels';
 import { clock, RULE_NAMES, schedulePath, slotTimeText } from './schedule.utils';
 
@@ -26,6 +27,8 @@ const ROLE_LABELS: Record<PositionRole, string> = { driver: 'Driver', spotter: '
 
 export function SignupList({ setup, d }: { setup: ScheduleSetup; d: ScheduleDetail }) {
   const filter = useSignal<Filter>('all');
+  // The stint whose slot is being corrected: the drawer follows it if a correction moves it to another slot.
+  const correcting = useSignal<number | null>(null);
   const check = setup.check.value;
   if (!check || check.slots.length === 0) {
     return (
@@ -133,11 +136,21 @@ export function SignupList({ setup, d }: { setup: ScheduleSetup; d: ScheduleDeta
                   period={actuals?.periods.find((p) => p.slotNo === slot.n)}
                   planned={driver === undefined ? null : nameOf(driver)}
                   plannedId={driver ?? null}
+                  // Any member, until the race is completed (Docs/Specs/schedule-corrections.md §3).
+                  onCorrect={d.can.setPosition ? (no) => (correcting.value = no) : undefined}
                 />
               </li>
             );
           })}
         </ol>
+      )}
+      {correcting.value !== null && (
+        <CorrectDrawer
+          setup={setup}
+          d={d}
+          stintNo={correcting.value}
+          onClose={() => (correcting.value = null)}
+        />
       )}
     </Panel>
   );
@@ -227,24 +240,28 @@ function Conflicts({
 
 /**
  * What happened in a slot once the race runs (Docs/Specs/schedule-actuals.md §3): who drove its running period, how
- * many laps, and whether it differs from the plan or telemetry went missing during it.
+ * many laps, who spotted, and whether it differs from the plan or telemetry went missing during it. A value set by hand
+ * says so (Docs/Specs/schedule-corrections.md §3).
  */
 function ActualLine({
   period,
   planned,
   plannedId,
+  onCorrect,
 }: {
   period: ActualPeriod | undefined;
   planned: string | null;
   plannedId: number | null;
+  onCorrect?: (stintNo: number) => void;
 }) {
   if (!period) return null;
-  const who = period.driver?.name ?? 'driver unconfirmed';
+  const who = `${period.driver?.name ?? 'driver unconfirmed'}${period.manual.driver ? ' (manual)' : ''}`;
   const different =
     planned !== null && period.driver !== null && period.driver.userId !== plannedId;
   const laps = `${period.laps} ${period.laps === 1 ? 'lap' : 'laps'}`;
+  const corrected = period.stints.some((s) => s.manual.start || s.manual.end);
   return (
-    <p aria-label="What happened" class="m-0 flex flex-wrap gap-x-2 text-xs">
+    <div aria-label="What happened" class="flex flex-wrap items-center gap-x-2 text-xs">
       {period.running ? (
         <span class="font-bold text-brand-500">
           Now: {who} · {laps} so far
@@ -252,12 +269,24 @@ function ActualLine({
       ) : (
         <span>
           Driven by {who} · {laps} · {clock(period.startedAt)}–{clock(period.endedAt!)}
+          {corrected && ' (manual)'}
         </span>
       )}
+      <span class="text-text-muted">{spotterText(period)}</span>
+      {period.manual.slot && <span class="text-text-muted">Slot set by hand</span>}
       {different && <span class="text-text-muted">Planned: {planned}</span>}
       {period.affectedByGap && (
         <span class="text-warning-500">Telemetry gap: check this stint</span>
       )}
-    </p>
+      {onCorrect && period.stintNos.length > 0 && (
+        <button
+          type="button"
+          class={`${KEY} ml-auto`}
+          onClick={() => onCorrect(period.stintNos[0]!)}
+        >
+          Correct
+        </button>
+      )}
+    </div>
   );
 }
