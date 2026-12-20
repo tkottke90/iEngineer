@@ -1,5 +1,7 @@
 import type {
   ApplyPlanRequest,
+  ScheduleLinkChoice,
+  ScheduleLinkRequest,
   HandSetStatus,
   MySchedulePatch,
   PositionAnswer,
@@ -134,4 +136,39 @@ export function applySchedulePlan(
   send: Requester = request,
 ): Promise<ScheduleDetail> {
   return send('POST', `${schedulePath(id)}/plan`, body);
+}
+
+/** The owner's live sessions the schedule could link to now (Docs/Specs/schedule-session-link.md §1). */
+export function listLinkSessions(
+  id: number,
+  send: Requester = request,
+): Promise<ScheduleLinkChoice[]> {
+  return send('GET', `${schedulePath(id)}/link/sessions`);
+}
+
+/** Links to a live session now, or arms for the owner's next session on race day. */
+export function linkSchedule(
+  id: number,
+  body: ScheduleLinkRequest,
+  send: Requester = request,
+): Promise<ScheduleDetail> {
+  return send('PUT', `${schedulePath(id)}/link`, body);
+}
+
+/** Cancels an armed link or unlinks. */
+export function unlinkSchedule(id: number, send: Requester = request): Promise<ScheduleDetail> {
+  return send('DELETE', `${schedulePath(id)}/link`);
+}
+
+export function goLiveSchedule(id: number, send: Requester = request): Promise<ScheduleDetail> {
+  return send('POST', `${schedulePath(id)}/go-live`);
+}
+
+/** Ends the race (L6): `name` is what the owner typed, which must be the schedule's name. */
+export function endScheduleRace(
+  id: number,
+  name: string,
+  send: Requester = request,
+): Promise<ScheduleDetail> {
+  return send('POST', `${schedulePath(id)}/end-race`, { name });
 }

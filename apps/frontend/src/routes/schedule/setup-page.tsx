@@ -1,8 +1,10 @@
 import { HAND_SET_STATUSES, type ScheduleDetail } from '@iracing-engineer/types';
 import { useSignal } from '@preact/signals';
+import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo } from 'preact/hooks';
 import { useRoute } from 'preact-iso';
 import { KEY } from '@/components/camera/camera-controls';
+import { DANGER_KEY } from '@/components/dialog';
 import { ScheduleSetup } from '@/models/schedule-setup.model';
 import { MySettingsPanel } from './my-settings-panel';
 import { STATUS_BANNERS, STATUS_LABELS, statusState } from './schedule.utils';
@@ -10,6 +12,7 @@ import { HistoryPanel } from './history-panel';
 import { AppliedNotice, OverwriteNotices } from './notices';
 import { ScheduleActions } from './schedule-actions';
 import { ScheduleLayout, type Crumb } from './schedule-layout';
+import { EndRaceDialog, SessionPanel } from './session-panel';
 import { SetupPanel, SharePanel } from './setup-panels';
 import { SignupList } from './signup-list';
 import { TeamPanels, WarningsPanel } from './team-panels';
@@ -83,9 +86,16 @@ function Setup({
   run: Run;
   actionError: string | null;
 }) {
+  // The link drawer, opened from the Session panel or the banner's "Link a session".
+  const linking = useSignal(false);
   return (
     <>
-      <Banner d={d} run={(status) => run(() => setup.setStatus(status))} />
+      <Banner
+        d={d}
+        run={(status) => run(() => setup.setStatus(status))}
+        onLink={() => (linking.value = true)}
+        onGoLive={() => void run(() => setup.goLive())}
+      />
       <AppliedNotice setup={setup} id={d.id} />
       <OverwriteNotices setup={setup} />
       {actionError && (
@@ -96,6 +106,7 @@ function Setup({
       <div class="grid items-start gap-4 lg:grid-cols-[22rem_minmax(0,1fr)_27rem]">
         <div class="flex flex-col gap-4">
           <SetupPanel setup={setup} d={d} />
+          <SessionPanel setup={setup} d={d} linking={linking} />
           <SharePanel d={d} />
           {setup.check.value && <WarningsPanel d={d} check={setup.check.value} />}
         </div>
@@ -122,8 +133,11 @@ function PageActions({
   run: Run;
   onError: (message: string) => void;
 }) {
+  const ending = useSignal(false);
   const others = d.can.copy || d.can.delete;
-  if (!d.can.setStatus && !others) return null;
+  const goLive = d.can.goLive && d.link.state === 'linked';
+  const lifecycle = d.can.setStatus || d.can.endRace;
+  if (!lifecycle && !others) return null;
   return (
     <>
       {d.can.setStatus && (
@@ -139,10 +153,21 @@ function PageActions({
               {STATUS_LABELS[status]}
             </button>
           ))}
+          {goLive && (
+            <button type="button" class={KEY} onClick={() => void run(() => setup.goLive())}>
+              Go Live
+            </button>
+          )}
         </div>
       )}
-      {d.can.setStatus && others && <span aria-hidden="true" class="h-5 w-px bg-border" />}
+      {d.can.endRace && (
+        <button type="button" class={DANGER_KEY} onClick={() => (ending.value = true)}>
+          End race
+        </button>
+      )}
+      {lifecycle && others && <span aria-hidden="true" class="h-5 w-px bg-border" />}
       {others && <ScheduleActions setup={setup} d={d} onError={onError} />}
+      {ending.value && <EndRaceDialog setup={setup} d={d} onClose={() => (ending.value = false)} />}
     </>
   );
 }
@@ -150,24 +175,57 @@ function PageActions({
 function Banner({
   d,
   run,
+  onLink,
+  onGoLive,
 }: {
   d: ScheduleDetail;
   run: (status: (typeof HAND_SET_STATUSES)[number]) => void;
+  onLink: () => void;
+  onGoLive: () => void;
 }) {
   const banner = STATUS_BANNERS[d.status];
+  // Once signup is final the next step is the race: link its session, then go live (L5).
+  if (d.status === 'final' && d.can.link) {
+    const linked = d.link.state === 'linked';
+    return (
+      <BannerBox title={banner.title} body={banner.body}>
+        {(linked || d.link.state === 'none') && (
+          <button type="button" class={KEY} onClick={linked ? onGoLive : onLink}>
+            {linked ? 'Go Live' : 'Link a session'}
+          </button>
+        )}
+      </BannerBox>
+    );
+  }
+  return (
+    <BannerBox title={banner.title} body={banner.body}>
+      {banner.next && d.can.setStatus && (
+        <button type="button" class={KEY} onClick={() => run(banner.next!.status)}>
+          {banner.next.label}
+        </button>
+      )}
+    </BannerBox>
+  );
+}
+
+function BannerBox({
+  title,
+  body,
+  children,
+}: {
+  title: string;
+  body: string;
+  children?: ComponentChildren;
+}) {
   return (
     <div
       role="status"
       class="flex flex-wrap items-center gap-3 rounded-theme border border-border bg-surface p-3"
     >
       <p class="m-0 flex-1 text-sm">
-        <strong>{banner.title}</strong> <span class="text-text-muted">{banner.body}</span>
+        <strong>{title}</strong> <span class="text-text-muted">{body}</span>
       </p>
-      {banner.next && d.can.setStatus && (
-        <button type="button" class={KEY} onClick={() => run(banner.next!.status)}>
-          {banner.next.label}
-        </button>
-      )}
+      {children}
     </div>
   );
 }
