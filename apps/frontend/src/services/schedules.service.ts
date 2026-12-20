@@ -1,5 +1,6 @@
 import type {
   ApplyPlanRequest,
+  ScheduleActuals,
   ScheduleLinkChoice,
   ScheduleLinkRequest,
   HandSetStatus,
@@ -171,4 +172,12 @@ export function endScheduleRace(
   send: Requester = request,
 ): Promise<ScheduleDetail> {
   return send('POST', `${schedulePath(id)}/end-race`, { name });
+}
+
+/** What happened in the linked Race session (Docs/Specs/schedule-actuals.md §2). */
+export function getScheduleActuals(
+  id: number,
+  send: Requester = request,
+): Promise<ScheduleActuals> {
+  return send('GET', `${schedulePath(id)}/actuals`);
 }

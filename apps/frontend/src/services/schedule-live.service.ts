@@ -9,7 +9,12 @@ export interface ScheduleSignals {
    * Listens for changes to one schedule: `lastGroupId` is its newest change group, or null once it is deleted.
    * Returns the stop.
    */
-  subscribe(id: number, listener: (lastGroupId: string | null) => void): () => void;
+  subscribe(
+    id: number,
+    listener: (lastGroupId: string | null) => void,
+    /** Told when the race's actuals may have changed (Docs/Specs/schedule-actuals.md §2). */
+    onActuals?: () => void,
+  ): () => void;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
@@ -18,11 +23,12 @@ export function createScheduleSignals(
   socket: Pick<SocketClient, 'subscribe'> = defaultSocket,
 ): ScheduleSignals {
   return {
-    subscribe(id, listener) {
+    subscribe(id, listener, onActuals) {
       return socket.subscribe(
         'schedule',
         (details) => {
           if (!isRecord(details) || details.id !== id) return;
+          if (details.kind === 'actuals') return onActuals?.();
           const { lastGroupId } = details;
           if (typeof lastGroupId === 'string' || lastGroupId === null) listener(lastGroupId);
         },

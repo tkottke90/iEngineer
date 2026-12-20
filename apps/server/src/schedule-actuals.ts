@@ -30,7 +30,7 @@ function carOf(r: PersistRecord): { sessionKey: string; carIdx: number } | null 
 
 /**
  * Attaches a schedule's actuals (Docs/Specs/schedule-actuals.md §2): the read service on its own pool, and the push
- * that tells a schedule's open pages to fetch them again. Written records for a linked Race session's car push at most
+ * (`schedule:update { id, kind: 'actuals' }`) that tells a schedule's open pages to fetch them again. Written records for a linked Race session's car push at most
  * every 5 s; a stop or tow pushes at once. The push carries no data: the page fetches.
  */
 export function setupScheduleActuals(app: Application) {
@@ -43,7 +43,12 @@ export function setupScheduleActuals(app: Application) {
   });
 
   const send = (id: number) =>
-    app.channels?.publish(scheduleRoom(id), { type: 'schedule:actuals', details: { id } });
+    // `schedule:update`, a push the browser's socket routes to the schedule's listeners; `kind` tells it apart from
+    // `schedule:changed`, which carries the plan's newest change group.
+    app.channels?.publish(scheduleRoom(id), {
+      type: 'schedule:update',
+      details: { id, kind: 'actuals' },
+    });
   const throttled = createSchedulePublisher((id) => send(id), ACTUALS_PUSH_MS);
   /** The schedules whose Race session and car these are. */
   const schedulesFor = (sessionKey: string, carIdx: number | null): number[] => {

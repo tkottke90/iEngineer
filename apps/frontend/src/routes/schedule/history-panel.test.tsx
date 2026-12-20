@@ -3,6 +3,7 @@ import type { ScheduleChangePage } from '@iracing-engineer/types';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NO_ACTUALS } from '@iracing-engineer/types';
 import { ScheduleSetup, type ScheduleSetupApi } from '@/models/schedule-setup.model';
 import { ApiError } from '@/services/api';
 import { detail, group } from '@/testing/schedules';
@@ -62,6 +63,7 @@ describe('the history panel and drawer', () => {
       unlinkSchedule: vi.fn(),
       goLiveSchedule: vi.fn(),
       endScheduleRace: vi.fn(),
+      getScheduleActuals: vi.fn().mockResolvedValue(NO_ACTUALS),
     };
   });
 

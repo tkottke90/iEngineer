@@ -1,6 +1,6 @@
 # Design: the race's actuals (sub-project 4b)
 
-**Status:** approved 2026-12-20, to be built as a stack of PRs on `feat/endurance-schedule`.
+**Status:** implemented 2026-12-20 as four stacked PRs (`feat/schedule-actuals-1-rules` … `-4-page`) on `feat/endurance-schedule`.
 **Requirements:** `Docs/Product/endurance-schedule-requirements.md` T1–T3, T9, T10, T12–T13, RT1–RT7, RT9–RT10.
 **Builds on:** `Docs/Specs/schedule-session-link.md` (the link, the team's car), `Docs/Specs/multi-driver-tracking.md` (stints, occupancy, pit stops for every car), `Docs/Specs/race-control-spotter-view.md` §1a (inferred towing).
 **Scope:** `packages/types`, `apps/server`, `apps/hub-server` (the pipeline fixes only), `apps/frontend`. Manual corrections are sub-project 4c.
@@ -89,7 +89,17 @@ Stacked PRs on `feat/endurance-schedule`:
 
 `Docs/plans/endurance-schedule-plan.md` links this spec from row 4b.
 
+## Results
+
+- `packages/types/src/schedule-actuals.ts`: `actualsOf` and the `ScheduleActuals` contract; `LiveFrame.playerCarTowTime`; the `hero:tow` event type.
+- Both pipelines: stint seeding on a session start (`CarTracker.seed`, `stintSeed`), the tow decode and `hero:tow` in `LiveProcessor`. The client sends `PlayerCarTowTime` in Client scope.
+- `apps/server`: `race_ended_at` (migration `20261220T1651_schedule_race_ended`), `ScheduleActualsService` and its queries on their own pool, `GET /api/v1/schedules/:id/actuals`, and `setupScheduleActuals`' push.
+- `apps/frontend`: `ScheduleSetup.actuals`, the slot lines, the banner's driver and `RacePanel`.
+- Tests for each; the integration case needs `DATABASE_TEST_URL`. `scripts/pipeline-parity.mts` shows the same differences before and after (none in the persisted records).
+
 ## Deviations
 
 - **The tow time is moved to Client scope without a recorded tow** (PR 2). Neither `.ibt` recording on hand (Daytona, 2026-01-17) holds a tow: `PlayerCarTowTime` stays 0 throughout, so whether the in-car gate would hide it during a tow is unverified. Since the client's own code names a tow as a reason `IsOnTrack` can go false, `PlayerCarTowTime` moved into `CLIENT_SCOPE` (`publisher_task.rs`) and the scope table in `Docs/Specs/contracts/redis-streams.md`. A client older than this release still sends it in Car scope.
 - **The hub's tow event carries the player car** (PR 2): it has no per-car analysis, so its `hero:tow` payload's `carIdx` is the frame's `playerCarIdx`, and the event goes to Redis only (no `race_events`).
+- **The push is `schedule:update { id, kind: 'actuals' }`** (PR 4), not `schedule:actuals`: the browser's socket routes only `:subscribe:reply`, `:update`, `:new`, `:changed` and `:reset` pushes to a channel's listeners. `ScheduleSignals.subscribe` takes a third listener for it; the plan's listener ignores it, as it carries no `lastGroupId`.
+- **The banner's driver replaces the Live banner's body** (PR 4) while a driver is known or unconfirmed; the Race panel shows only once a Race session exists.
