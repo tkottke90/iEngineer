@@ -64,8 +64,55 @@ export interface ActualsInput {
   membersById?: Readonly<Record<number, string>>;
 }
 
-export type CorrectionTarget = 'stint' | 'stop' | 'period';
-export type CorrectionField = 'driver' | 'start' | 'end' | 'slot' | 'spotter' | 'kind' | 'repair';
+export const CORRECTION_TARGETS = ['stint', 'stop', 'period'] as const;
+export type CorrectionTarget = (typeof CORRECTION_TARGETS)[number];
+export const CORRECTION_FIELDS = [
+  'driver',
+  'start',
+  'end',
+  'slot',
+  'spotter',
+  'kind',
+  'repair',
+] as const;
+export type CorrectionField = (typeof CORRECTION_FIELDS)[number];
+
+/** The target each field corrects (Docs/Specs/schedule-corrections.md §1). */
+export const CORRECTION_TARGET_OF: Readonly<Record<CorrectionField, CorrectionTarget>> = {
+  driver: 'stint',
+  start: 'stint',
+  end: 'stint',
+  slot: 'stint',
+  spotter: 'period',
+  kind: 'stop',
+  repair: 'stop',
+};
+
+/** Which recorded value a correction is on: the body of `DELETE /schedules/:id/corrections`. */
+export interface ScheduleCorrectionKey {
+  target: CorrectionTarget;
+  key: string;
+  field: CorrectionField;
+}
+
+/** A correction's change log target, `stint:7:driver` or `stop:<entry time>:kind`. */
+export function correctionTarget(c: ScheduleCorrectionKey): string {
+  return `${c.target}:${c.key}:${c.field}`;
+}
+
+/** A correction's change log target read back (the key may hold colons: a stop's is a time); null for any other. */
+export function parseCorrectionTarget(target: string | null): ScheduleCorrectionKey | null {
+  const match = /^(stint|stop|period):(.+):([a-z]+)$/.exec(target ?? '');
+  if (!match) return null;
+  const field = match[3] as CorrectionField;
+  if (!CORRECTION_FIELDS.includes(field)) return null;
+  return { target: match[1] as CorrectionTarget, key: match[2]!, field };
+}
+
+/** The body of `PUT /schedules/:id/corrections`: the value that replaces what telemetry recorded. */
+export interface ScheduleCorrectionRequest extends ScheduleCorrectionKey {
+  value: unknown;
+}
 
 /**
  * One hand correction: a stint by its number, a stop by its entry time, a period's spotter by its first stint's
@@ -118,7 +165,8 @@ export interface ActualPeriod {
   }[];
 }
 
-export type ActualStopKind = 'ordinary' | 'driver_change' | 'repair';
+export const ACTUAL_STOP_KINDS = ['ordinary', 'driver_change', 'repair'] as const;
+export type ActualStopKind = (typeof ACTUAL_STOP_KINDS)[number];
 
 export interface ActualStop {
   lap: number | null;

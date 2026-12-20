@@ -26,6 +26,9 @@ describe('ScheduleActualsService', () => {
   let query: SinonStub;
   let get: SinonStub;
   let detail: SinonStub;
+  let correctionsOf: SinonStub;
+  let correct: SinonStub;
+  let notifyActuals: SinonStub;
   let context: SessionContext | null;
   let service: ScheduleActualsService;
 
@@ -44,15 +47,20 @@ describe('ScheduleActualsService', () => {
         { userId: TOM, name: 'Tom' },
         { userId: BEN, name: 'Ben' },
       ],
+      positions: [{ slotNo: 1, role: 'spotter', userId: BEN }],
     });
     detail = stub().resolves({ row: row() } as ScheduleBundle);
+    correctionsOf = stub().resolves({ rows: [], names: new Map() });
+    correct = stub().resolves();
+    notifyActuals = stub();
     context = null;
     service = new ScheduleActualsService(
       'postgres://unused',
       {
-        schedules: { get },
+        schedules: { get, correct },
         dao: {
           detail,
+          correctionsOf,
           iracingIdsOf: stub().resolves(
             new Map([
               ['1001', TOM],
@@ -61,6 +69,7 @@ describe('ScheduleActualsService', () => {
           ),
         },
         session: () => context,
+        notifyActuals,
         logger: { warn: stub() } as never,
         now: () => at(200).getTime(),
       },
@@ -114,16 +123,42 @@ describe('ScheduleActualsService', () => {
     expect(actuals.lapsByDriver).to.deep.equal([
       { driver: { userId: TOM, name: 'Tom' }, laps: 28 },
     ]);
+    // The slot's planned spotter counts until someone corrects it (T5).
+    expect(actuals.periods[0]!.spotter).to.deep.equal({
+      driver: { userId: BEN, name: 'Ben' },
+      manual: null,
+    });
     // Every read is for the Race session and the team's car.
     for (const call of query.args.slice(1))
       expect(call[1].slice(0, 2)).to.deep.equal(['9001:2', 7]);
   });
 
-  it(`should read up to End race once the race is over, with nothing live ${TestTypes.ORCHESTRATION}`, async () => {
+  it(`should read up to End race once the race is over, frozen, with nothing live ${TestTypes.ORCHESTRATION}`, async () => {
     detail.resolves({ row: row({ raceEndedAt: at(150) }) });
-    answer({ 'FROM sessions': [{ session_key: '9001:2' }] });
+    answer({
+      'FROM sessions': [{ session_key: '9001:2' }],
+      'SELECT s.stint_no': [
+        { stint_no: 1, driver_id: '1001', started_at: at(100), ended_at: null, laps: 9 },
+      ],
+      'FROM pit_stops': [
+        {
+          lap: 9,
+          entered_at: at(140),
+          exited_at: null,
+          duration_s: null,
+          repair_left_at_entry: null,
+          opt_repair_left_at_entry: null,
+        },
+      ],
+    });
     const actuals = await service.actualsFor(4, TOM);
     expect(actuals.currentDriver).to.equal(null);
+    // What was still open at End race closes then, however late the page reads it.
+    expect(actuals.periods[0]).to.deep.include({
+      endedAt: at(150).toISOString(),
+      running: false,
+    });
+    expect(actuals.stops[0]).to.deep.include({ exitedAt: at(150).toISOString(), durationS: 600 });
     const stints = query.args.find(([sql]) => String(sql).includes('SELECT s.stint_no'))!;
     expect(stints[1][2]).to.deep.equal(at(150));
   });
@@ -157,5 +192,64 @@ describe('ScheduleActualsService', () => {
     const err = await service.actualsFor(4, 9).catch((e: unknown) => e);
     expect(err).to.be.instanceOf(Error);
     expect(query.called).to.equal(false);
+  });
+
+  describe('corrections (Docs/Specs/schedule-corrections.md)', () => {
+    const STINTS = {
+      'FROM sessions': [{ session_key: '9001:2' }],
+      'SELECT s.stint_no': [
+        { stint_no: 1, driver_id: '1001', started_at: at(0), ended_at: null, laps: 3 },
+      ],
+    };
+
+    it(`should lay the Race session's corrections over what it recorded ${TestTypes.ORCHESTRATION}`, async () => {
+      answer(STINTS);
+      correctionsOf.resolves({
+        rows: [
+          {
+            target: 'stint',
+            targetKey: '1',
+            field: 'driver',
+            value: BEN,
+            userId: TOM,
+            at: at(10),
+          },
+        ],
+        names: new Map([[TOM, 'Tom']]),
+      });
+      const actuals = await service.actualsFor(4, TOM);
+      expect(correctionsOf.firstCall.args).to.deep.equal([4, '9001:2']);
+      expect(actuals.periods[0]!.driver).to.deep.equal({ userId: BEN, name: 'Ben' });
+      expect(actuals.periods[0]!.manual.driver).to.deep.equal({
+        by: 'Tom',
+        at: at(10).toISOString(),
+      });
+    });
+
+    it(`should correct the Race session, push, and answer the actuals ${TestTypes.ORCHESTRATION}`, async () => {
+      answer(STINTS);
+      const c = { target: 'stint', key: '1', field: 'driver' } as const;
+      const actuals = await service.correct(4, BEN, c, TOM);
+      expect(correct.firstCall.args).to.deep.equal([4, BEN, '9001:2', c, TOM]);
+      expect(notifyActuals.calledOnceWith(4)).to.equal(true);
+      expect(actuals.session).to.equal('9001:2');
+    });
+
+    it(`should refuse a correction before there is a Race session ${TestTypes.ORCHESTRATION}`, async () => {
+      const err = await service
+        .correct(4, BEN, { target: 'stint', key: '1', field: 'driver' }, TOM)
+        .catch((e: unknown) => e);
+      expect(err).to.include({ code: 'invalid' });
+      expect(correct.called || notifyActuals.called).to.equal(false);
+    });
+
+    it(`should refuse a stranger before looking for the race ${TestTypes.ORCHESTRATION}`, async () => {
+      get.rejects(Object.assign(new Error('No such schedule'), { code: 'not_found' }));
+      const err = await service
+        .correct(4, 9, { target: 'stint', key: '1', field: 'driver' }, TOM)
+        .catch((e: unknown) => e);
+      expect(err).to.include({ code: 'not_found' });
+      expect(detail.called || correct.called).to.equal(false);
+    });
   });
 });

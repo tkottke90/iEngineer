@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import {
+  CORRECTION_TARGET_OF,
+  correctionTarget,
   HAND_SET_STATUSES,
   slotsOf,
   type ApplyPlanRequest,
@@ -11,6 +13,7 @@ import {
   type PositionAnswer,
   type PositionRole,
   type ScheduleChangePage,
+  type ScheduleCorrectionKey,
   type ScheduleDetail,
   type ScheduleListItem,
   type ScheduleSettingsPatch,
@@ -341,6 +344,54 @@ export class ScheduleService {
           positions: positionsOf(await w.currentPositions()),
           replaced: before !== null && target !== null ? before : null,
         };
+      }),
+    );
+  }
+
+  /**
+   * Sets one correction of the linked Race session's records (`sessionKey`), or removes it with null: back to what
+   * telemetry recorded (Docs/Specs/schedule-corrections.md §2). Any member, until Completed. Each write is one change
+   * group that can never be undone, and Restore, which writes positions only, never touches one.
+   */
+  correct(
+    id: number,
+    userId: number,
+    sessionKey: string,
+    c: ScheduleCorrectionKey,
+    value: unknown,
+  ): Promise<void> {
+    return this.#run(() =>
+      this.#locked(id, async (w) => {
+        this.#check(w.row, w.members, userId, 'setPosition');
+        if (CORRECTION_TARGET_OF[c.field] !== c.target) {
+          throw new ScheduleError('invalid', `A ${c.target} has no ${c.field} to correct`);
+        }
+        if (
+          (c.field === 'driver' || c.field === 'spotter') &&
+          value !== null &&
+          !w.members.some((m) => m.userId === value)
+        ) {
+          throw new ScheduleError('invalid', 'That member is not on this schedule');
+        }
+        if (c.field === 'slot' && typeof value === 'number' && value > slotsOf(w.row).length) {
+          throw new ScheduleError('invalid', `Slot ${value} is not in this plan`);
+        }
+        const key = { sessionKey, target: c.target, targetKey: c.key, field: c.field };
+        const before = (await w.correction(key))?.value ?? null;
+        if (JSON.stringify(before) === JSON.stringify(value)) return;
+        await (value === null
+          ? w.removeCorrection(key)
+          : w.setCorrection({ ...key, value, userId }));
+        await w.log([
+          {
+            userId,
+            scope: 'plan',
+            kind: 'correction',
+            target: correctionTarget(c),
+            before,
+            after: value,
+          },
+        ]);
       }),
     );
   }

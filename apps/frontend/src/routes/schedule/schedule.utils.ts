@@ -1,4 +1,5 @@
 import {
+  parseCorrectionTarget,
   SCHEDULE_SETTING_KEYS,
   SCHEDULE_STATUSES,
   slotsOf,
@@ -113,6 +114,14 @@ export function subtitle(item: Pick<ScheduleListItem, 'event' | 'slotCount' | 's
   if (item.stintMin === null) return `${event} · stint length not set`;
   return `${event} · ${item.slotCount} stints of ${item.stintMin} min`;
 }
+
+/** `14:02`, in the viewer's local time. */
+export const clock = (iso: string) =>
+  new Date(iso).toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
 
 /** The race start in the viewer's local time (X2), `Sat, 23 Jan 2027, 14:00`; `Not set` without one. */
 export function startText(startsAt: string | null, timeZone?: string): string {
@@ -290,6 +299,10 @@ export function changeText(change: Pick<ScheduleChange, 'kind' | 'target' | 'aft
       if (after.state === 'armed') return 'set the link to the next session on race day';
       return after.state === 'linked' ? 'linked the session' : 'unlinked the session';
     }
+    case 'correction':
+      return change.after === null
+        ? `put ${targetText(change)} back to telemetry`
+        : `corrected ${targetText(change)}`;
   }
 }
 
@@ -310,6 +323,12 @@ export function targetText(change: Pick<ScheduleChange, 'kind' | 'target'>): str
       return 'their preferences';
     case 'alert_lead':
       return 'their alert lead time';
+    case 'correction': {
+      const c = parseCorrectionTarget(change.target);
+      if (!c) return 'the race record';
+      if (c.target === 'stop') return `the stop at ${clock(c.key)}'s ${c.field}`;
+      return c.target === 'period' ? `stint ${c.key}'s spotter` : `stint ${c.key}'s ${c.field}`;
+    }
     default:
       return 'the schedule';
   }
@@ -441,9 +460,13 @@ const NEVER_UNDONE: readonly ScheduleChange['kind'][] = [
   'copied',
   'member_joined',
   'member_removed',
+  'correction',
 ];
 
-/** Whether a group could ever be undone (joins, removals, creating and copying cannot), so it shows an Undo. */
+/**
+ * Whether a group could ever be undone (joins, removals, creating, copying and corrections cannot), so it shows an
+ * Undo.
+ */
 export const canEverUndo = (group: Pick<ScheduleChangeGroup, 'entries'>): boolean =>
   group.entries.length > 0 && group.entries.every((e) => !NEVER_UNDONE.includes(e.kind));
 

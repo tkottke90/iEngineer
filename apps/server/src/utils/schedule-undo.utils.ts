@@ -1,9 +1,11 @@
-import type {
-  PositionRole,
-  ScheduleChangeKind,
-  ScheduleChangeScope,
-  SchedulePosition,
-  ScheduleStatus,
+import {
+  parseCorrectionTarget,
+  type CorrectionTarget,
+  type PositionRole,
+  type ScheduleChangeKind,
+  type ScheduleChangeScope,
+  type SchedulePosition,
+  type ScheduleStatus,
 } from '@iracing-engineer/types';
 import type { ScheduleErrorCode } from '../errors/schedule-error.js';
 import type { ScheduleActor } from './schedule-access.utils.js';
@@ -47,6 +49,8 @@ const NEVER_UNDONE: readonly ScheduleChangeKind[] = [
   'member_joined',
   'member_removed',
   'link',
+  // Corrections change only by correcting again (Docs/Specs/schedule-corrections.md §2).
+  'correction',
 ];
 
 /** Whether a group could ever be undone: joining, removing, creating and copying cannot. */
@@ -77,6 +81,18 @@ export function parsePositionTarget(
   return match ? { slotNo: Number(match[1]), role: match[2] as PositionRole } : null;
 }
 
+const CORRECTED_NOUN: Record<CorrectionTarget, string> = {
+  stint: 'stint',
+  period: 'the period from stint',
+  stop: 'the stop at',
+};
+
+/** `stint 7's driver`, `the period from stint 7's spotter`, `the stop at <entry time>'s kind`. */
+function correctionPhrase(target: string | null): string {
+  const c = parseCorrectionTarget(target);
+  return c ? `${CORRECTED_NOUN[c.target]} ${c.key}'s ${c.field}` : 'the race record';
+}
+
 /** What an entry changed, as a noun for a sentence: `slot 7's driver`, `the stint length`. */
 export function targetPhrase(entry: Pick<LogEntry, 'kind' | 'target'>): string {
   const position = parsePositionTarget(entry.target);
@@ -94,6 +110,8 @@ export function targetPhrase(entry: Pick<LogEntry, 'kind' | 'target'>): string {
       return 'their alert lead time';
     case 'link':
       return 'the session link';
+    case 'correction':
+      return correctionPhrase(entry.target);
     default:
       return 'the schedule';
   }

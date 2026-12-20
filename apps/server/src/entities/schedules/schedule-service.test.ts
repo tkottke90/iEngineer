@@ -167,6 +167,9 @@ describe('ScheduleService', () => {
     lastGroupId: SinonStub;
     markUndone: SinonStub;
     namesOf: SinonStub;
+    correction: SinonStub;
+    setCorrection: SinonStub;
+    removeCorrection: SinonStub;
   };
   let dao: Record<
     | 'create'
@@ -208,6 +211,9 @@ describe('ScheduleService', () => {
       positionEntriesAfter: stub().resolves([]),
       lastGroupId: stub().resolves(7n),
       markUndone: stub().resolves(),
+      correction: stub().resolves(null),
+      setCorrection: stub().resolves(),
+      removeCorrection: stub().resolves(),
       namesOf: stub().resolves(
         new Map([
           [OWNER, 'Tom'],
@@ -1079,6 +1085,90 @@ describe('ScheduleService', () => {
       expect(await codeOf(service.setPosition(4, BEN, 1, 'driver', BEN))).to.equal('read_only');
       locked(row({ status: 'live' }));
       expect(await codeOf(service.setPosition(4, BEN, 1, 'driver', BEN))).to.equal(null);
+    });
+  });
+
+  describe('#correct', () => {
+    const DRIVER = { target: 'stint', key: '7', field: 'driver' } as const;
+    const KEY = { sessionKey: '9001:2', target: 'stint', targetKey: '7', field: 'driver' };
+
+    it(`should let any member correct a value, logged as one correction group ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row({ status: 'live' }));
+      await service.correct(4, BEN, '9001:2', DRIVER, OWNER);
+      expect(w.correction.firstCall.args).to.deep.equal([KEY]);
+      expect(w.setCorrection.firstCall.args).to.deep.equal([{ ...KEY, value: OWNER, userId: BEN }]);
+      expect(w.log.firstCall.args[0]).to.deep.equal([
+        {
+          userId: BEN,
+          scope: 'plan',
+          kind: 'correction',
+          target: 'stint:7:driver',
+          before: null,
+          after: OWNER,
+        },
+      ]);
+      expect(changed.calledOnceWith(4, '40')).to.equal(true);
+    });
+
+    it(`should log the value it replaced, and remove the correction for null ${TestTypes.ORCHESTRATION}`, async () => {
+      w.correction.resolves({ value: BEN });
+      await service.correct(4, OWNER, '9001:2', DRIVER, null);
+      expect(w.removeCorrection.firstCall.args).to.deep.equal([KEY]);
+      expect(w.setCorrection.called).to.equal(false);
+      expect((w.log.firstCall.args[0] as { before: unknown; after: unknown }[])[0]).to.include({
+        before: BEN,
+        after: null,
+      });
+    });
+
+    it(`should write and log nothing when the value is already set ${TestTypes.ORCHESTRATION}`, async () => {
+      w.correction.resolves({ value: 'repair' });
+      await service.correct(
+        4,
+        BEN,
+        '9001:2',
+        { target: 'stop', key: 'x', field: 'kind' },
+        'repair',
+      );
+      w.correction.resolves(null);
+      await service.correct(4, BEN, '9001:2', { target: 'stop', key: 'y', field: 'repair' }, null);
+      expect(w.setCorrection.called || w.removeCorrection.called).to.equal(false);
+      expect(w.log.called).to.equal(false);
+    });
+
+    it(`should refuse a field on the wrong target, a stranger's id and a slot outside the plan ${TestTypes.ORCHESTRATION}`, async () => {
+      const code = (c: Parameters<ScheduleService['correct']>[3], value: unknown) =>
+        codeOf(service.correct(4, BEN, '9001:2', c, value));
+      expect(await code({ target: 'stop', key: '7', field: 'driver' }, BEN)).to.equal('invalid');
+      expect(await code(DRIVER, STRANGER)).to.equal('invalid');
+      expect(await code({ target: 'period', key: '7', field: 'spotter' }, STRANGER)).to.equal(
+        'invalid',
+      );
+      expect(await code({ target: 'stint', key: '7', field: 'slot' }, 28)).to.equal('invalid');
+      expect(await code({ target: 'stint', key: '7', field: 'slot' }, 3)).to.equal(null);
+      expect(w.setCorrection.calledOnce).to.equal(true);
+    });
+
+    it(`should refuse a stranger and a completed schedule ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await codeOf(service.correct(4, STRANGER, '9001:2', DRIVER, BEN))).to.equal(
+        'not_found',
+      );
+      locked(row({ status: 'completed' }));
+      expect(await codeOf(service.correct(4, BEN, '9001:2', DRIVER, BEN))).to.equal('read_only');
+      expect(w.setCorrection.called).to.equal(false);
+    });
+
+    it(`should never undo a correction group ${TestTypes.ORCHESTRATION}`, async () => {
+      const change = logRow(5n, BEN, {
+        kind: 'correction',
+        target: 'stint:7:driver',
+        before: null,
+        after: OWNER,
+      });
+      w.group.resolves({ group: groupRow(5n, BEN), entries: [change] });
+      w.entriesOnTargets.resolves([change]);
+      expect(await codeOf(service.undo(4, BEN, 5n))).to.not.equal(null);
+      expect(w.removeCorrection.called || w.setCorrection.called || w.log.called).to.equal(false);
     });
   });
 

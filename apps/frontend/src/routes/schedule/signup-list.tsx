@@ -10,7 +10,7 @@ import { useSignal } from '@preact/signals';
 import { KEY } from '@/components/camera/camera-controls';
 import type { ScheduleSetup } from '@/models/schedule-setup.model';
 import { Panel } from './setup-panels';
-import { RULE_NAMES, schedulePath, slotTimeText } from './schedule.utils';
+import { clock, RULE_NAMES, schedulePath, slotTimeText } from './schedule.utils';
 
 // The signup list (Docs/Specs/schedule-signup.md §4; mockup schedule-setup.html): every slot's driver and spotter
 // positions, one chip per member. Tapping a name sets it; tapping the name already set clears it (SU1–SU3).
@@ -261,11 +261,3 @@ function ActualLine({
     </p>
   );
 }
-
-/** `14:02`, in the viewer's local time. */
-export const clock = (iso: string) =>
-  new Date(iso).toLocaleTimeString('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  });

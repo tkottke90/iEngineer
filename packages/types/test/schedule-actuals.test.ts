@@ -1,7 +1,9 @@
 import { expect } from 'chai';
 import {
   actualsOf,
+  correctionTarget,
   NO_ACTUALS,
+  parseCorrectionTarget,
   type ActualsCorrectionInput,
   type ActualsInput,
   type ActualsStintInput,
@@ -359,5 +361,19 @@ describe('actualsOf', () => {
         manual: { by: 'Ben', at: at(300) },
       });
     });
+  });
+});
+
+describe('correction targets', () => {
+  it('round-trips a stop key that holds colons', () => {
+    const key = { target: 'stop', key: '2027-01-23T13:00:00.000Z', field: 'kind' } as const;
+    expect(correctionTarget(key)).to.equal('stop:2027-01-23T13:00:00.000Z:kind');
+    expect(parseCorrectionTarget(correctionTarget(key))).to.deep.equal(key);
+  });
+
+  it('reads anything else as no correction', () => {
+    expect(parseCorrectionTarget('slot:7:driver')).to.equal(null);
+    expect(parseCorrectionTarget('stint:7:colour')).to.equal(null);
+    expect(parseCorrectionTarget(null)).to.equal(null);
   });
 });
