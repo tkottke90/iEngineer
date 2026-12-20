@@ -65,6 +65,7 @@ describe('the setup summary and its drawer', () => {
       updateMyScheduleSettings: vi.fn(),
       undoScheduleChange: vi.fn(),
       restoreSchedulePositions: vi.fn(),
+      applySchedulePlan: vi.fn(),
     };
   });
 

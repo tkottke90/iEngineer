@@ -1,5 +1,6 @@
 import {
   checkPlan,
+  type ApplyPlanRequest,
   type HandSetStatus,
   type MySchedulePatch,
   type PlanCheck,
@@ -12,6 +13,7 @@ import {
 } from '@iracing-engineer/types';
 import { batch, computed, signal, type ReadonlySignal } from '@preact/signals';
 import {
+  applySchedulePlan,
   copySchedule,
   deleteSchedule,
   getSchedule,
@@ -40,6 +42,7 @@ export interface ScheduleSetupApi {
   updateMyScheduleSettings: typeof updateMyScheduleSettings;
   undoScheduleChange: typeof undoScheduleChange;
   restoreSchedulePositions: typeof restoreSchedulePositions;
+  applySchedulePlan: typeof applySchedulePlan;
 }
 
 const SERVICE: ScheduleSetupApi = {
@@ -54,6 +57,7 @@ const SERVICE: ScheduleSetupApi = {
   updateMyScheduleSettings,
   undoScheduleChange,
   restoreSchedulePositions,
+  applySchedulePlan,
 };
 
 /**
@@ -335,6 +339,11 @@ export class ScheduleSetup {
   /** Puts every position back to how it was right after group `to`. */
   restore(to: string): Promise<Outcome<ScheduleDetail>> {
     return this.#apply(() => this.api.restoreSchedulePositions(this.id, to));
+  }
+
+  /** Applies a generated plan as one change group that can be undone (Docs/Specs/schedule-generate.md §3). */
+  applyPlan(body: ApplyPlanRequest): Promise<Outcome<ScheduleDetail>> {
+    return this.#apply(() => this.api.applySchedulePlan(this.id, body));
   }
 
   /** Undoes the change a notice is about; a refusal stays on the notice, a success removes it. */

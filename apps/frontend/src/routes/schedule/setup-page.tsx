@@ -7,7 +7,7 @@ import { ScheduleSetup } from '@/models/schedule-setup.model';
 import { MySettingsPanel } from './my-settings-panel';
 import { STATUS_BANNERS, STATUS_LABELS, statusState } from './schedule.utils';
 import { HistoryPanel } from './history-panel';
-import { OverwriteNotices } from './notices';
+import { AppliedNotice, OverwriteNotices } from './notices';
 import { ScheduleActions } from './schedule-actions';
 import { ScheduleLayout, type Crumb } from './schedule-layout';
 import { SetupPanel, SharePanel } from './setup-panels';
@@ -86,6 +86,7 @@ function Setup({
   return (
     <>
       <Banner d={d} run={(status) => run(() => setup.setStatus(status))} />
+      <AppliedNotice setup={setup} id={d.id} />
       <OverwriteNotices setup={setup} />
       {actionError && (
         <p role="alert" class="m-0 text-sm text-danger-500">

@@ -84,8 +84,8 @@ export function detail(over: Partial<ScheduleDetail> = {}): ScheduleDetail {
       delete: true,
       setPosition: true,
       editOwn: true,
-      generate: false,
-      regenerate: false,
+      generate: true,
+      regenerate: true,
     },
     lastEdit: { by: 'Tom', at: '2026-12-18T10:00:00Z' },
     ...over,
@@ -101,7 +101,7 @@ export const MEMBER_CAN: ScheduleDetail['can'] = {
   delete: false,
   setPosition: true,
   editOwn: true,
-  generate: false,
+  generate: true,
   regenerate: false,
 };
 

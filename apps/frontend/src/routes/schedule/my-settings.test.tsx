@@ -70,6 +70,7 @@ describe('my availability & preferences', () => {
       updateMyScheduleSettings: vi.fn().mockResolvedValue(detail(STARTED)),
       undoScheduleChange: vi.fn(),
       restoreSchedulePositions: vi.fn(),
+      applySchedulePlan: vi.fn(),
     };
   });
 

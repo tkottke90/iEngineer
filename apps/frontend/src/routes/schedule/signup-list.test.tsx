@@ -70,12 +70,26 @@ describe('SignupList', () => {
       updateMyScheduleSettings: vi.fn(),
       undoScheduleChange: vi.fn().mockResolvedValue(detail()),
       restoreSchedulePositions: vi.fn().mockResolvedValue(detail()),
+      applySchedulePlan: vi.fn(),
     };
   });
 
   afterEach(() => {
     render(null, host);
     host.remove();
+  });
+
+  it('links to Generate a plan for whoever may generate', async () => {
+    await mount();
+    const link = [...host.querySelectorAll('a')].find((a) => a.textContent === 'Generate a plan');
+    expect(link?.getAttribute('href')).toBe('/schedule/4/generate');
+    render(null, host);
+    await mount(
+      detail({ status: 'live', can: { ...detail().can, generate: false, regenerate: false } }),
+    );
+    expect([...host.querySelectorAll('a')].some((a) => a.textContent === 'Generate a plan')).toBe(
+      false,
+    );
   });
 
   it('sets a name with one tap and shows it at once', async () => {

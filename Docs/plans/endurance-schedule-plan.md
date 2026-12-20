@@ -1,6 +1,6 @@
 # Endurance schedule: sub-projects
 
-**Status:** draft, 2026-12-19. Sub-project 1 is built (PRs #25 to #28). Sub-project 2 is split into 2a (signup, built) and 2b (undo, restore and live updates, built).
+**Status:** draft, 2026-12-19. Sub-project 1 is built (PRs #25 to #28). Sub-project 2 is split into 2a (signup, built) and 2b (undo, restore and live updates, built). Sub-project 3 (plan generation) is built.
 **Requirements:** `Docs/Product/endurance-schedule-requirements.md`. Requirement IDs below (P1, SU12, …) refer to it.
 **Mockups:** `Docs/Product/endurance-schedule-mockups/` (open `index.html`).
 **Where it lives:** `apps/server` (Express, Prisma, WebSockets) and `apps/frontend` (Preact SPA). `apps/hub-server` gets none of it.
@@ -22,7 +22,7 @@ The requirements cover seven subsystems. Each is designed on its own: spec, impl
 | [x]  | 1   | Schedule core                       | P1–P17, SU12–SU16, R1, R6, S1–S2, X1–X2, Z1–Z5       | none                          | `schedules.html`, `schedule-setup.html` (create, share, status) | `Docs/Specs/schedule-core.md`      |
 | [x]  | 2a  | Signup and constraints              | SU0–SU11, SU14–SU15, R3–R5, PF1–PF7, RL5–RL7, G5, P8 | 1                             | `schedule-setup.html` (signup, rules, progress)                 | `Docs/Specs/schedule-signup.md`    |
 | [x]  | 2b  | Undo, restore and live updates      | S3–S5, M2                                            | 2a                            | `schedule-setup.html` (history)                                 | `Docs/Specs/schedule-undo-live.md` |
-| [ ]  | 3   | Plan generation                     | G1–G4, G6–G13                                        | 2a                            | `schedule-generate.html`                                        | `Docs/Specs/schedule-generate.md`  |
+| [x]  | 3   | Plan generation                     | G1–G4, G6–G13                                        | 2a                            | `schedule-generate.html`                                        | `Docs/Specs/schedule-generate.md`  |
 | [ ]  | 4   | Session link and actuals            | L1–L7, AS1–AS5, T1–T14, RT1–RT10                     | 1; the `CarTracker` pipeline  | `schedule-setup.html` (race day panel)                          | none                               |
 | [ ]  | 5   | Forecast, incidents and re-planning | F1–F6, A1–A16                                        | 4; 3's engine for suggestions | `schedule-off-plan.html`, `schedule-incident-growth.html`       | none                               |
 | [ ]  | 6   | Live Schedule view                  | M1, M3–M7, L7                                        | 4; 5 for the forecast         | `schedule-view.html`                                            | none                               |

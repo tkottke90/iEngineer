@@ -1,6 +1,6 @@
 # Design: plan generation (sub-project 3)
 
-**Status:** approved 2026-12-20, to be built as a stack of PRs on `feat/endurance-schedule`.
+**Status:** implemented 2026-12-20 as three stacked PRs (`feat/schedule-generate-1-engine`, `-2-server`, `-3-page`) on `feat/endurance-schedule`.
 **Requirements:** `Docs/Product/endurance-schedule-requirements.md` G1–G4, G6–G13 (and G5, SU7, S1–S3, Z4 as they bear on it).
 **Mockup:** `Docs/Product/endurance-schedule-mockups/schedule-generate.html`.
 **Builds on:** `Docs/Specs/schedule-signup.md` (`checkPlan`, positions, the rules) and `Docs/Specs/schedule-undo-live.md` (change groups, undo, the live room).
@@ -238,6 +238,12 @@ Three PRs, stacked on `feat/endurance-schedule`, as sub-project 2 was:
 
 `Docs/plans/endurance-schedule-plan.md` links this spec from row 3.
 
+## Results
+
+- `packages/types/src/schedule-generate.ts`: `generatePlans`, `evaluatePlan` (for the tests), the candidate types; `ApplyPlanRequest` and the contract additions in `schedules.ts`; `fairShareOf` and `outsidePreferred` shared from `schedule-check.ts`. Tests in `packages/types/test/schedule-generate.test.ts`.
+- `apps/server`: `generate` and `regenerate` in `schedule-access.utils.ts`; `ScheduleService.applyPlan`; `POST /api/v1/schedules/:id/plan`; `ScheduleWriter.lastGroupId`; the `candidate` column and widened action check (`migrations/app/20261220T1457_schedule_change_generate`). Service, router, DAO and integration tests.
+- `apps/frontend`: `routes/schedule/generate-page.tsx` and its route; Generate a plan in the Signup panel's title row; `AppliedNotice` on the schedule page; `CANDIDATE_TITLES`, `candidateSummary` and the history line for a `generate` group. Tests for each.
+
 ## Deviations
 
 - **The search scores with its own tables** (PR 1). `checkPlan` reads local clocks on every call, and the limits allow up to 576 slots (2880 min of 5 min stints), so scoring every move through it would miss G7. The engine builds per-member, per-slot tables once (availability level, outside preferred hours) and counts warnings and rather-not positions itself; `evaluatePlan` exposes that count and a test checks it equals `checkPlan`'s across rules and plans. `checkPlan` still gives each candidate's figures. `fairShareOf` and `outsidePreferred` are shared out of `schedule-check.ts` so both use one formula.
@@ -247,3 +253,6 @@ Three PRs, stacked on `feat/endurance-schedule`, as sub-project 2 was:
 - **Spotters avoid rather-not hours first** (G3), then driving either side of the slot, then go to the fewest spotting stints.
 - **Apply does not refuse a spotter who drives the slot** (PR 2). Rules only warn and no write refuses one (`apps/server/AGENTS.md`, Schedules); the engine never produces that plan. `applyPlan` checks only that the plan fits: slots that exist, members on the roster, no position twice. `basedOn` is a group id, never null: `ScheduleDetail.lastGroupId` is `'0'` before any change. The request type is `ApplyPlanRequest` in `packages/types`.
 - **The migration is written by hand** (`20261220T1457_schedule_change_generate`): the planner cannot alter a check, as in 2b. It widens the action check, adds `candidate` and its check.
+- **The entry is a link in the Signup panel's title row** (PR 3), where the other panels put Edit and Details, rather than a button above the list.
+- **Any refused Apply refetches** (PR 3). The page cannot tell a conflict from another refusal (the outcome carries only the message), so it shows the server's message ("The plan changed since these candidates were made. Generate again." for a conflict) and fetches the schedule, which makes the candidates again.
+- **The applied notice rides on the address** (PR 3): Apply goes to `/schedule/:id?applied=<candidate>`, since the two pages hold separate `ScheduleSetup`s. Undo uses the newest `generate` group in the history; Undo and Dismiss drop the query.

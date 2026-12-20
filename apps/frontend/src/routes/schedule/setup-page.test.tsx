@@ -8,9 +8,9 @@ import { ApiError } from '@/services/api';
 import { detail, group, MEMBER_CAN } from '@/testing/schedules';
 import { SetupPage } from './setup-page';
 
-const nav = vi.hoisted(() => ({ route: vi.fn() }));
+const nav = vi.hoisted(() => ({ route: vi.fn(), query: {} as Record<string, string> }));
 vi.mock('preact-iso', () => ({
-  useLocation: () => ({ route: nav.route, path: '/schedule/4', query: {} }),
+  useLocation: () => ({ route: nav.route, path: '/schedule/4', query: nav.query }),
   useRoute: () => ({ params: { id: '4' }, path: '', query: {} }),
 }));
 vi.mock('@/components/layout/app-layout', () => ({
@@ -54,6 +54,7 @@ describe('SetupPage', () => {
     host = document.createElement('div');
     document.body.append(host);
     nav.route.mockReset();
+    nav.query = {};
     api = {
       getSchedule: vi.fn().mockResolvedValue(detail()),
       updateSchedule: vi.fn().mockResolvedValue(detail()),
@@ -66,6 +67,7 @@ describe('SetupPage', () => {
       updateMyScheduleSettings: vi.fn().mockResolvedValue(detail()),
       undoScheduleChange: vi.fn().mockResolvedValue(detail()),
       restoreSchedulePositions: vi.fn().mockResolvedValue(detail()),
+      applySchedulePlan: vi.fn(),
     };
   });
 
@@ -325,6 +327,38 @@ describe('SetupPage', () => {
       });
       await mount();
       expect(lineOf('joined').querySelectorAll('button')).toHaveLength(0);
+    });
+  });
+
+  describe('after a generated plan is applied', () => {
+    const applied = group('9', {
+      action: 'generate',
+      candidate: 'even',
+      scope: 'plan',
+      entries: [
+        { scope: 'plan', kind: 'position', target: 'slot:1:driver', before: null, after: 1 },
+      ],
+    });
+
+    it('says which plan went in, and undoes it', async () => {
+      nav.query = { applied: 'even' };
+      api.listScheduleChanges = vi.fn().mockResolvedValue({ groups: [applied], next: null });
+      await mount();
+      const notice = [...host.querySelectorAll('[role="status"]')].find((n) =>
+        n.textContent?.includes('Plan applied'),
+      )!;
+      expect(notice.textContent).toContain('Plan applied: Most even laps.');
+      const undo = [...notice.querySelectorAll('button')].find((b) => b.textContent === 'Undo')!;
+      await act(async () => undo.click());
+      await settle();
+      expect(api.undoScheduleChange).toHaveBeenCalledWith(4, '9');
+      expect(nav.route).toHaveBeenCalledWith('/schedule/4', true);
+    });
+
+    it('shows nothing for an unknown candidate in the address', async () => {
+      nav.query = { applied: 'best' };
+      await mount();
+      expect(host.textContent).not.toContain('Plan applied');
     });
   });
 

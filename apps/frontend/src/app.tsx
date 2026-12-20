@@ -13,6 +13,7 @@ import { RaceControl } from '@/routes/race-control/race-control';
 import { JoinPage } from '@/routes/schedule/join-page';
 import { JoinResume } from '@/routes/schedule/join-resume';
 import { ScheduleListPage } from '@/routes/schedule/list-page';
+import { GeneratePage } from '@/routes/schedule/generate-page';
 import { SetupPage } from '@/routes/schedule/setup-page';
 import { StreamOverview } from '@/routes/stream-control/overview';
 import { OverlayEditorPage } from '@/routes/stream-control/overlay-editor/overlay-editor';
@@ -49,6 +50,7 @@ export function App() {
         {/* Before /schedule/:id, which would take "join" as an id. */}
         <Route path="/schedule/join/:token" component={JoinPage} />
         <Route path="/schedule/:id" component={SetupPage} />
+        <Route path="/schedule/:id/generate" component={GeneratePage} />
         {sections
           .filter((section) => !BUILT.includes(section.path))
           .map((section) => (

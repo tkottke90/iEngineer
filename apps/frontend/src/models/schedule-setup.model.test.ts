@@ -16,6 +16,7 @@ const api = (over: Partial<ScheduleSetupApi> = {}): ScheduleSetupApi => ({
   updateMyScheduleSettings: vi.fn(),
   undoScheduleChange: vi.fn(),
   restoreSchedulePositions: vi.fn(),
+  applySchedulePlan: vi.fn(),
   ...over,
 });
 
