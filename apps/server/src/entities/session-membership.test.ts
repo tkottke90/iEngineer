@@ -289,6 +289,38 @@ describe('SessionMembership', () => {
     });
   });
 
+  describe('by schedule', () => {
+    it(`should bind a linked schedule's member to the team's car ${TestTypes.ORCHESTRATION}`, async () => {
+      await members.joinSchedule(KEY, 11, 4);
+      expect(hash()).to.deep.equal({ '11': '4' });
+      assert.calledOnceWithExactly(persist, {
+        kind: 'user_session',
+        sessionKey: KEY,
+        userId: 11,
+        source: 'schedule',
+        carIdx: 4,
+      });
+      expect(await members.liveKeysOf(11)).to.deep.equal([KEY]);
+    });
+
+    it(`should release a member nothing else binds ${TestTypes.ORCHESTRATION}`, async () => {
+      await members.joinSchedule(KEY, 11, 4);
+      await members.release(KEY, 11);
+      expect(hash()).to.deep.equal({});
+    });
+
+    it(`should keep a member their client or their driving still binds ${TestTypes.ORCHESTRATION}`, async () => {
+      await members.onClientEvent(JANES_RIG, event(), routed(event()));
+      await members.joinSchedule(KEY, 7, 4);
+      await members.release(KEY, 7);
+      expect(hash()).to.have.property('7');
+
+      await members.onOccupancy(occupancy(5, '2000'));
+      await members.release(KEY, 9);
+      expect(hash()).to.have.property('9');
+    });
+  });
+
   describe('#liveViewOf', () => {
     it(`should answer a member's car ${TestTypes.ORCHESTRATION}`, async () => {
       await members.onClientEvent(JANES_RIG, event(), routed(event()));

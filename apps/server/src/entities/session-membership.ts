@@ -218,6 +218,45 @@ export class SessionMembership {
     if (before && this.#index.get(before) === userId) this.#index.delete(before);
   }
 
+  /** The live sessions the user is bound to, oldest first: what the owner may link a schedule to (AS3). */
+  async liveKeysOf(userId: number): Promise<string[]> {
+    const keys: string[] = [];
+    for (const session of this.deps.liveSessions()) {
+      const car = await this.deps.redis.hget(this.keyOf(session.key), String(userId));
+      if (car !== null) keys.push(session.key);
+    }
+    return keys;
+  }
+
+  /**
+   * Binds a member of a schedule linked to this session (Docs/Specs/schedule-session-link.md §2, AS4). The binder keeps
+   * the `user_sessions` rows itself; this adds the user to the live hash, so their sockets move to the session.
+   */
+  async joinSchedule(sessionKey: string, userId: number, carIdx: number | null): Promise<void> {
+    await this.join(sessionKey, userId, carIdx, 'schedule');
+  }
+
+  /**
+   * A schedule stopped binding the user to this session. They leave the live hash only when nothing else binds them:
+   * an owned client in the session, or their linked account driving in it.
+   */
+  async release(sessionKey: string, userId: number): Promise<void> {
+    this.#persisted.delete(`${sessionKey}|${userId}|schedule`);
+    const session = this.liveSession(sessionKey);
+    if (!session || this.hasClientIn(userId, session)) return;
+    const occupants = this.#occupants.get(sessionKey);
+    const driving = [...(occupants?.values() ?? [])].some(
+      (driver) => driver !== null && this.#index.get(driver) === userId,
+    );
+    if (driving) return;
+    try {
+      await this.deps.redis.hdel(this.keyOf(sessionKey), String(userId));
+      await this.publishChanged(sessionKey, userId);
+    } catch (err) {
+      this.deps.logger.warn('Removing a session member failed', { userId, error: String(err) });
+    }
+  }
+
   /** Tells every server that a user joined or left a session (`LiveViewers` re-checks their sockets). */
   private async publishChanged(sessionKey: string, userId: number): Promise<void> {
     await this.deps.redis.publish(

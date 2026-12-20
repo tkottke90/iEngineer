@@ -16,6 +16,7 @@ import { setupPersistence } from './persistence.js';
 import { setupMetrics } from './metrics.js';
 import { setupSchedules } from './schedules.js';
 import { setupExplore } from './explore.js';
+import { setupScheduleLinks } from './schedule-links.js';
 import { setupTelemetry } from './telemetry.js';
 import { spaFallback } from './spa.js';
 import { setupClients } from './clients.js';
@@ -47,6 +48,7 @@ export async function createApp() {
   setupMetrics(app);
   setupClients(app);
   setupTelemetry(app);
+  setupScheduleLinks(app);
   await setupAuth(app);
 
   const wss = setupWebSockets(app, server);
@@ -139,8 +141,11 @@ export async function createApp() {
           app.logger.error('Live viewers failed to start', { error: String(err) }),
         );
 
+      // Links load before the sessions recover, which fires no transitions; the binder then resyncs what is live.
+      await app.scheduleLinks.start();
       // Resume the sessions this server was in before the consumers replay into them. Both wait for Redis.
       await app.sessions.recover();
+      void app.scheduleLinks.resyncLive();
       app.sessions.start({
         idleMs: app.config.getSection('pipeline', PipelineConfigSchema).idleSessionMs,
       });
@@ -154,6 +159,7 @@ export async function createApp() {
       app.clients.stop();
       app.clientCredentials.stop();
       app.sessionMembership.stop();
+      app.scheduleLinks.stop();
       app.liveViewers.stop();
       app.sessions.stop();
       stopRaceEventsFeed();

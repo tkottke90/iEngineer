@@ -122,6 +122,19 @@ export interface ScheduleBundle {
   linkInfo?: LinkInfo | null;
 }
 
+/** A schedule with a session link, armed or bound: what the binder keeps (Docs/Specs/schedule-session-link.md §2). */
+export interface LinkedSchedule {
+  id: number;
+  ownerId: number;
+  status: string;
+  linkState: 'armed' | 'linked';
+  sessionBase: string | null;
+  carIdx: number | null;
+  startsAt: Date | null;
+  durationMin: number | null;
+  memberIds: number[];
+}
+
 /** What the schedule page shows of its linked session (Docs/Specs/schedule-session-link.md §1). */
 export interface LinkInfo {
   session: {
@@ -342,6 +355,47 @@ export class SchedulesDao {
     if (!row) return null;
     const [bundle] = await this.#bundles([row]);
     return { ...bundle, linkInfo: await this.#linkInfo(row) };
+  }
+
+  /** Every schedule with an armed or bound link, with its members. */
+  async linkedSchedules(): Promise<LinkedSchedule[]> {
+    const rows = await this.db.orm.public.Schedules.where((r) =>
+      r.linkState.in(['armed', 'linked']),
+    ).all();
+    return this.#linked(rows);
+  }
+
+  /** One schedule's link, or null when it has none (or is gone). */
+  async linkedSchedule(id: number): Promise<LinkedSchedule | null> {
+    const row = await this.db.orm.public.Schedules.where({ id }).first();
+    if (!row || row.linkState === 'none') return null;
+    const [linked] = await this.#linked([row]);
+    return linked;
+  }
+
+  /** The linked iRacing accounts of some users: iRacing id → user id. */
+  async iracingIdsOf(userIds: readonly number[]): Promise<Map<string, number>> {
+    if (userIds.length === 0) return new Map();
+    const users = await this.db.orm.public.Users.where((u) => u.id.in([...userIds])).all();
+    return new Map(users.flatMap((u) => (u.iracing_id ? [[u.iracing_id, u.id] as const] : [])));
+  }
+
+  async #linked(rows: readonly ScheduleRow[]): Promise<LinkedSchedule[]> {
+    if (rows.length === 0) return [];
+    const members = await this.db.orm.public.ScheduleMembers.where((m) =>
+      m.scheduleId.in(rows.map((r) => r.id)),
+    ).all();
+    return rows.map((r) => ({
+      id: r.id,
+      ownerId: r.ownerId,
+      status: r.status,
+      linkState: r.linkState as 'armed' | 'linked',
+      sessionBase: r.sessionBase,
+      carIdx: r.carIdx,
+      startsAt: r.startsAt,
+      durationMin: r.durationMin,
+      memberIds: members.filter((m) => m.scheduleId === r.id).map((m) => m.userId),
+    }));
   }
 
   /** The newest session of the linked subsession, and the team's car in it. */

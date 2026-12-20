@@ -31,9 +31,10 @@ This design ties users to sessions. A user sees a session only when bound to it,
 ## Decisions
 
 - **Hidden until bound.** A user sees a session only with a binding. History recorded before bindings existed, or from an anonymous client, is seen only by admins until a binding appears.
-- **Two ways to bind:**
+- **Three ways to bind:**
   - **By client:** a registered client streamed the session, so its owner is bound, with the client's player car.
   - **By iRacing ID:** the user's linked `iracing_id` drove in the session, so the user is bound with that car. This covers new sessions as they are recorded, and past ones by a backfill when the account is linked.
+  - **By schedule** (`Docs/Specs/schedule-session-link.md` §2, AS4): the user is a member of a schedule linked to the session's subsession, so they are bound with the schedule's car to every session of that subsession. These bindings follow the schedule: they go on unlink, when the member is removed and when the schedule is deleted, and stay after the race ends. `ScheduleLinks` keeps them, worked out per subsession so two schedules on one subsession never remove each other's members.
 - **Bindings by iRacing ID follow the account.** Unlinking removes them. An account taken by another user moves them to that user. Bindings by client never change.
 - **Field data and car data.**
   - _Field data_ is open to every car in a visible session: lap times, positions, gaps, pit-stop durations, stints, occupancy, events and incidents.
@@ -45,13 +46,13 @@ This design ties users to sessions. A user sees a session only when bound to it,
 
 ### Migration: `user_sessions`
 
-| Column        | Type                                   | Note                          |
-| ------------- | -------------------------------------- | ----------------------------- |
-| `user_id`     | int, FK `users`, on delete cascade     |                               |
-| `session_key` | text, FK `sessions`, on delete cascade |                               |
-| `source`      | text, check `client` \| `iracing_id`   | how the binding was made      |
-| `car_idx`     | int, null                              | the user's car in the session |
-| `created_at`  | timestamptz, default now               |                               |
+| Column        | Type                                               | Note                          |
+| ------------- | -------------------------------------------------- | ----------------------------- |
+| `user_id`     | int, FK `users`, on delete cascade                 |                               |
+| `session_key` | text, FK `sessions`, on delete cascade             |                               |
+| `source`      | text, check `client` \| `iracing_id` \| `schedule` | how the binding was made      |
+| `car_idx`     | int, null                                          | the user's car in the session |
+| `created_at`  | timestamptz, default now                           |                               |
 
 - **Primary key `(user_id, session_key, source)`.** A user bound both ways has two rows, and visibility means any row. Unlinking removes only `iracing_id` rows.
 - **An index on `session_key`.**
