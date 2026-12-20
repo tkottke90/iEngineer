@@ -207,7 +207,7 @@ export function checkPlan(input: PlanInput): PlanCheck {
   );
   notes.sort((a, b) => a.slotNo - b.slotNo || a.role.localeCompare(b.role) || a.userId - b.userId);
 
-  const { lapTimeMs, durationMin } = settings;
+  const { lapTimeMs } = settings;
   const totals: MemberTotals[] = members.map((m) => {
     const driving = drivingOf(m.userId);
     const minutes = driving.reduce((sum, s) => sum + s.endMin - s.startMin, 0);
@@ -220,17 +220,7 @@ export function checkPlan(input: PlanInput): PlanCheck {
     };
   });
 
-  const driverCount = members.length;
-  const fairShare: FairShare | null =
-    durationMin === null || lapTimeMs === null || driverCount === 0
-      ? null
-      : {
-          lapTotal: (durationMin * MINUTE_MS) / lapTimeMs,
-          // CEILING(lapTotal / driverCount × 0.25), as one integer division so rounding cannot push it up.
-          laps: Math.ceil((durationMin * MINUTE_MS) / (lapTimeMs * driverCount * 4)),
-          driverCount,
-          standIn: true,
-        };
+  const fairShare = fairShareOf(settings, members.length);
 
   const unmet: Unmet[] = [];
   for (const m of members) {
@@ -267,6 +257,22 @@ export function checkPlan(input: PlanInput): PlanCheck {
   };
 }
 
+/** The fair share in planning (P8): the roster count stands in for the session's drivers. */
+export function fairShareOf(
+  settings: Pick<ScheduleSettings, 'durationMin' | 'lapTimeMs'>,
+  driverCount: number,
+): FairShare | null {
+  const { durationMin, lapTimeMs } = settings;
+  if (durationMin === null || lapTimeMs === null || driverCount === 0) return null;
+  return {
+    lapTotal: (durationMin * MINUTE_MS) / lapTimeMs,
+    // CEILING(lapTotal / driverCount × 0.25), as one integer division so rounding cannot push it up.
+    laps: Math.ceil((durationMin * MINUTE_MS) / (lapTimeMs * driverCount * 4)),
+    driverCount,
+    standIn: true,
+  };
+}
+
 /** Runs of consecutive slots with one driver. An empty driver position ends a run. */
 function turnsOf(slots: readonly Slot[], driverOf: (n: number) => number | undefined): Turn[] {
   const turns: Turn[] = [];
@@ -298,10 +304,12 @@ function localHour(ms: number, timeZone: string): number {
 }
 
 /**
+ * @internal Shared with the plan generator (`schedule-generate.ts`), which reads it once per member.
+ *
  * The slots that touch a local hour outside `preferred`. Every zone's offset is a multiple of 15 minutes, so reading
  * the clock at each quarter hour the slot covers finds every local hour it touches.
  */
-function outsidePreferred(
+export function outsidePreferred(
   driving: readonly Slot[],
   rangeOf: (s: Slot) => [number, number],
   preferred: readonly number[],

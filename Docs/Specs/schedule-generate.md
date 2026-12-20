@@ -237,3 +237,11 @@ Three PRs, stacked on `feat/endurance-schedule`, as sub-project 2 was:
 3. `feat/schedule-generate-3-page`: the Generate page, the button, the history line, `apps/frontend/AGENTS.md` notes.
 
 `Docs/plans/endurance-schedule-plan.md` links this spec from row 3.
+
+## Deviations
+
+- **The search scores with its own tables** (PR 1). `checkPlan` reads local clocks on every call, and the limits allow up to 576 slots (2880 min of 5 min stints), so scoring every move through it would miss G7. The engine builds per-member, per-slot tables once (availability level, outside preferred hours) and counts warnings and rather-not positions itself; `evaluatePlan` exposes that count and a test checks it equals `checkPlan`'s across rules and plans. `checkPlan` still gives each candidate's figures. `fairShareOf` and `outsidePreferred` are shared out of `schedule-check.ts` so both use one formula.
+- **A budget of evaluations, not a clock** (PR 1). Each candidate's local search stops when nothing improves, after 200 rounds, or after `maxEvaluations` score evaluations (60,000 by default). A count keeps the same input giving the same candidates on any machine. The worst case the limits allow (576 slots, 20 members, every position open) takes about 1.6 s for all three; ordinary races take milliseconds. The worst-case test uses the limits' maximum rather than 60 slots.
+- **Balance is measured over the members who can drive**: those free for at least one slot. A member who can only spot does not hold the lap spread open or fall short of the fair share. The search measures in stints, so it works without a lap time; `lapSpread` and `aboveFairShare` are null without one.
+- **More on each candidate**: `stats.ratherNot` (rather-not positions used, which the mockup counts as warnings) and `check` (the candidate's `checkPlan`, which the preview reads).
+- **Spotters avoid rather-not hours first** (G3), then driving either side of the slot, then go to the fewest spotting stints.

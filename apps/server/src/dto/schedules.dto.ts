@@ -159,6 +159,7 @@ export function toScheduleChangeGroup(
     action: group.action as ScheduleChangeAction,
     reverts: group.revertsId === null ? null : String(group.revertsId),
     restoreTo: group.restoreToId === null ? null : String(group.restoreToId),
+    candidate: null,
     undoneBy: undoer ? { groupId: String(undoer.id), by: nameOf(undoer.userId, names) } : null,
     entries: entries.map(toScheduleChange),
     ...facts,
