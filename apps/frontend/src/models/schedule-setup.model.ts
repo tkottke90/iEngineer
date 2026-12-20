@@ -2,6 +2,7 @@ import {
   checkPlan,
   type ApplyPlanRequest,
   type HandSetStatus,
+  type ScheduleActuals,
   type ScheduleLinkChoice,
   type ScheduleLinkRequest,
   type MySchedulePatch,
@@ -16,6 +17,7 @@ import {
 import { batch, computed, signal, type ReadonlySignal } from '@preact/signals';
 import {
   applySchedulePlan,
+  getScheduleActuals,
   copySchedule,
   deleteSchedule,
   endScheduleRace,
@@ -55,6 +57,7 @@ export interface ScheduleSetupApi {
   unlinkSchedule: typeof unlinkSchedule;
   goLiveSchedule: typeof goLiveSchedule;
   endScheduleRace: typeof endScheduleRace;
+  getScheduleActuals: typeof getScheduleActuals;
 }
 
 const SERVICE: ScheduleSetupApi = {
@@ -75,6 +78,7 @@ const SERVICE: ScheduleSetupApi = {
   unlinkSchedule,
   goLiveSchedule,
   endScheduleRace,
+  getScheduleActuals,
 };
 
 /**
@@ -162,6 +166,10 @@ export class ScheduleSetup {
   });
 
   readonly #notices = signal<OverwriteNotice[]>([]);
+  /** What happened in the linked Race session; null until fetched (Docs/Specs/schedule-actuals.md §3). */
+  readonly #actuals = signal<ScheduleActuals | null>(null);
+  #actualsLoading: Promise<void> | null = null;
+  #actualsAgain = false;
   #refreshing: Promise<void> | null = null;
   #again = false;
 
@@ -176,14 +184,20 @@ export class ScheduleSetup {
    * fetches the schedule and its newer history. Returns the stop.
    */
   watch(): () => void {
-    const stop = this.signals.subscribe(this.id, (lastGroupId) => {
-      if (lastGroupId !== this.#detail.peek()?.lastGroupId) void this.refresh();
-    });
+    const stop = this.signals.subscribe(
+      this.id,
+      (lastGroupId) => {
+        if (lastGroupId !== this.#detail.peek()?.lastGroupId) void this.refresh();
+      },
+      () => void this.loadActuals(),
+    );
     // Kept rather than looked up again: Preact runs an unmount's cleanup on a timer, which can fire after the
     // document is gone (a test environment torn down).
     const doc = document;
     const shown = () => {
-      if (doc.visibilityState === 'visible') void this.refresh();
+      if (doc.visibilityState !== 'visible') return;
+      void this.refresh();
+      void this.loadActuals();
     };
     doc.addEventListener('visibilitychange', shown);
     return () => {
@@ -294,7 +308,34 @@ export class ScheduleSetup {
         this.#error.value = outcome.message;
       }
     });
-    if (outcome.ok) await this.#loadChanges();
+    if (outcome.ok) await Promise.all([this.#loadChanges(), this.loadActuals()]);
+  }
+
+  /** The race's actuals, once a session is linked. */
+  get actuals(): ReadonlySignal<ScheduleActuals | null> {
+    return this.#actuals;
+  }
+
+  /**
+   * Fetches the actuals of a linked schedule; one fetch at a time, and asking during one queues exactly one more. A
+   * failed fetch keeps what is shown: the record is only for looking at.
+   */
+  loadActuals(): Promise<void> {
+    if (this.#detail.peek()?.link.state !== 'linked') return Promise.resolve();
+    if (this.#actualsLoading) {
+      this.#actualsAgain = true;
+      return this.#actualsLoading;
+    }
+    this.#actualsLoading = (async () => {
+      do {
+        this.#actualsAgain = false;
+        const outcome = await attemptSchedule(() => this.api.getScheduleActuals(this.id));
+        if (outcome.ok) this.#actuals.value = outcome.value;
+      } while (this.#actualsAgain);
+    })().finally(() => {
+      this.#actualsLoading = null;
+    });
+    return this.#actualsLoading;
   }
 
   /** Saves settings. On failure the saved values stay and the outcome says why. */

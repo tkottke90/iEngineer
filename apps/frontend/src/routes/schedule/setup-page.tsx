@@ -1,4 +1,8 @@
-import { HAND_SET_STATUSES, type ScheduleDetail } from '@iracing-engineer/types';
+import {
+  HAND_SET_STATUSES,
+  type ScheduleActuals,
+  type ScheduleDetail,
+} from '@iracing-engineer/types';
 import { useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo } from 'preact/hooks';
@@ -7,6 +11,7 @@ import { KEY } from '@/components/camera/camera-controls';
 import { DANGER_KEY } from '@/components/dialog';
 import { ScheduleSetup } from '@/models/schedule-setup.model';
 import { MySettingsPanel } from './my-settings-panel';
+import { RacePanel } from './race-panel';
 import { STATUS_BANNERS, STATUS_LABELS, statusState } from './schedule.utils';
 import { HistoryPanel } from './history-panel';
 import { AppliedNotice, OverwriteNotices } from './notices';
@@ -92,6 +97,7 @@ function Setup({
     <>
       <Banner
         d={d}
+        actuals={setup.actuals.value}
         run={(status) => run(() => setup.setStatus(status))}
         onLink={() => (linking.value = true)}
         onGoLive={() => void run(() => setup.goLive())}
@@ -112,6 +118,7 @@ function Setup({
         </div>
         <SignupList setup={setup} d={d} />
         <div class="flex flex-col gap-4">
+          {setup.actuals.value?.session && <RacePanel actuals={setup.actuals.value} />}
           {setup.check.value && <MySettingsPanel setup={setup} d={d} check={setup.check.value} />}
           <TeamPanels setup={setup} d={d} />
           <HistoryPanel setup={setup} d={d} />
@@ -174,11 +181,13 @@ function PageActions({
 
 function Banner({
   d,
+  actuals,
   run,
   onLink,
   onGoLive,
 }: {
   d: ScheduleDetail;
+  actuals: ScheduleActuals | null;
   run: (status: (typeof HAND_SET_STATUSES)[number]) => void;
   onLink: () => void;
   onGoLive: () => void;
@@ -196,6 +205,16 @@ function Banner({
         )}
       </BannerBox>
     );
+  }
+  // While the race session is live, who is in the car (T2).
+  const driver = actuals?.currentDriver;
+  if (d.status === 'live' && driver) {
+    const running = actuals!.periods.find((p) => p.running);
+    const body =
+      driver === 'unconfirmed'
+        ? 'Driver unconfirmed.'
+        : `On track: ${driver.name}${running ? ` (stint ${running.slotNo})` : ''}.`;
+    return <BannerBox title={banner.title} body={body} />;
   }
   return (
     <BannerBox title={banner.title} body={banner.body}>

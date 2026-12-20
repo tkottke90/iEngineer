@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
 import { detail, group, MEMBER_CAN } from '@/testing/schedules';
-import type { PositionAnswer, ScheduleChangePage } from '@iracing-engineer/types';
+import { NO_ACTUALS, type PositionAnswer, type ScheduleChangePage } from '@iracing-engineer/types';
 import { mergeGroups, ScheduleSetup, type ScheduleSetupApi } from './schedule-setup.model';
 
 const api = (over: Partial<ScheduleSetupApi> = {}): ScheduleSetupApi => ({
@@ -22,6 +22,7 @@ const api = (over: Partial<ScheduleSetupApi> = {}): ScheduleSetupApi => ({
   unlinkSchedule: vi.fn(),
   goLiveSchedule: vi.fn(),
   endScheduleRace: vi.fn(),
+  getScheduleActuals: vi.fn().mockResolvedValue(NO_ACTUALS),
   ...over,
 });
 
@@ -280,16 +281,50 @@ describe('ScheduleSetup', () => {
     /** Signals the test fires by hand. */
     function signals() {
       let listener: ((lastGroupId: string | null) => void) | null = null;
+      let onActuals: (() => void) | undefined;
       const stop = vi.fn();
       return {
-        subscribe: vi.fn((_id: number, l: (lastGroupId: string | null) => void) => {
-          listener = l;
-          return stop;
-        }),
+        subscribe: vi.fn(
+          (_id: number, l: (lastGroupId: string | null) => void, actuals?: () => void) => {
+            listener = l;
+            onActuals = actuals;
+            return stop;
+          },
+        ),
         fire: (lastGroupId: string | null) => listener?.(lastGroupId),
+        fireActuals: () => onActuals?.(),
         stop,
       };
     }
+
+    it('fetches the actuals of a linked schedule on load and again when they change', async () => {
+      const live = signals();
+      const linked = detail({
+        link: { ...detail().link, state: 'linked', sessionBase: '9001', carIdx: 7 },
+      });
+      const getScheduleActuals = vi
+        .fn()
+        .mockResolvedValueOnce({ ...NO_ACTUALS, session: '9001:2' })
+        .mockResolvedValueOnce({ ...NO_ACTUALS, session: '9001:2', gaps: [] });
+      const setup = new ScheduleSetup(
+        4,
+        api({ getSchedule: vi.fn().mockResolvedValue(linked), getScheduleActuals }),
+        live,
+      );
+      await setup.load();
+      expect(setup.actuals.value?.session).toBe('9001:2');
+      setup.watch();
+      live.fireActuals();
+      await vi.waitFor(() => expect(getScheduleActuals).toHaveBeenCalledTimes(2));
+    });
+
+    it('does not fetch actuals for a schedule with no link', async () => {
+      const getScheduleActuals = vi.fn();
+      const setup = new ScheduleSetup(4, api({ getScheduleActuals }), signals());
+      await setup.load();
+      expect(getScheduleActuals).not.toHaveBeenCalled();
+      expect(setup.actuals.value).toBe(null);
+    });
 
     it('fetches the schedule and only the newer history when a change arrives', async () => {
       const live = signals();

@@ -1,4 +1,5 @@
 import {
+  type ActualPeriod,
   POSITION_ROLES,
   type PlanCheck,
   type PositionRole,
@@ -41,6 +42,7 @@ export function SignupList({ setup, d }: { setup: ScheduleSetup; d: ScheduleDeta
   );
   const holderOf = (slotNo: number, role: PositionRole) => holders.get(`${slotNo}:${role}`);
   const nameOf = (userId: number) => d.members.find((m) => m.userId === userId)?.name ?? 'Someone';
+  const actuals = setup.actuals.value;
   const shown = check.slots.filter((slot) => {
     const held = POSITION_ROLES.map((role) => holderOf(slot.n, role));
     if (filter.value === 'open') return held.includes(undefined);
@@ -127,6 +129,11 @@ export function SignupList({ setup, d }: { setup: ScheduleSetup; d: ScheduleDeta
                   ))}
                 </div>
                 <Conflicts check={check} slotNo={slot.n} nameOf={nameOf} />
+                <ActualLine
+                  period={actuals?.periods.find((p) => p.slotNo === slot.n)}
+                  planned={driver === undefined ? null : nameOf(driver)}
+                  plannedId={driver ?? null}
+                />
               </li>
             );
           })}
@@ -217,3 +224,48 @@ function Conflicts({
     </ul>
   );
 }
+
+/**
+ * What happened in a slot once the race runs (Docs/Specs/schedule-actuals.md §3): who drove its running period, how
+ * many laps, and whether it differs from the plan or telemetry went missing during it.
+ */
+function ActualLine({
+  period,
+  planned,
+  plannedId,
+}: {
+  period: ActualPeriod | undefined;
+  planned: string | null;
+  plannedId: number | null;
+}) {
+  if (!period) return null;
+  const who = period.driver?.name ?? 'driver unconfirmed';
+  const different =
+    planned !== null && period.driver !== null && period.driver.userId !== plannedId;
+  const laps = `${period.laps} ${period.laps === 1 ? 'lap' : 'laps'}`;
+  return (
+    <p aria-label="What happened" class="m-0 flex flex-wrap gap-x-2 text-xs">
+      {period.running ? (
+        <span class="font-bold text-brand-500">
+          Now: {who} · {laps} so far
+        </span>
+      ) : (
+        <span>
+          Driven by {who} · {laps} · {clock(period.startedAt)}–{clock(period.endedAt!)}
+        </span>
+      )}
+      {different && <span class="text-text-muted">Planned: {planned}</span>}
+      {period.affectedByGap && (
+        <span class="text-warning-500">Telemetry gap: check this stint</span>
+      )}
+    </p>
+  );
+}
+
+/** `14:02`, in the viewer's local time. */
+export const clock = (iso: string) =>
+  new Date(iso).toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });

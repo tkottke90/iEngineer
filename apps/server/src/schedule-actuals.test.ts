@@ -51,7 +51,8 @@ describe('setupScheduleActuals', () => {
 
   it(`should tell the schedule whose Race session and car a write is for ${TestTypes.ORCHESTRATION}`, () => {
     written([stint('9001:2', 7), stint('9001:2', 3), stint('8000:0', 7)]);
-    expect(pushed()).to.deep.equal([['schedule:4', 'schedule:actuals']]);
+    expect(pushed()).to.deep.equal([['schedule:4', 'schedule:update']]);
+    expect(publish.firstCall.args[1].details).to.deep.equal({ id: 4, kind: 'actuals' });
   });
 
   it(`should tell it at most every 5 s for writes, at once for a stop ${TestTypes.ORCHESTRATION}`, () => {

@@ -3,6 +3,7 @@ import { slotsOf, type ScheduleDetail } from '@iracing-engineer/types';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NO_ACTUALS } from '@iracing-engineer/types';
 import { ScheduleSetup, type ScheduleSetupApi } from '@/models/schedule-setup.model';
 import { ApiError } from '@/services/api';
 import { detail, MEMBER_CAN } from '@/testing/schedules';
@@ -71,6 +72,7 @@ describe('the setup summary and its drawer', () => {
       unlinkSchedule: vi.fn(),
       goLiveSchedule: vi.fn(),
       endScheduleRace: vi.fn(),
+      getScheduleActuals: vi.fn().mockResolvedValue(NO_ACTUALS),
     };
   });
 

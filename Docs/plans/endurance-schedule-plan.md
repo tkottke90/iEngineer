@@ -1,6 +1,6 @@
 # Endurance schedule: sub-projects
 
-**Status:** draft, 2026-12-19. Sub-project 1 is built (PRs #25 to #28). Sub-project 2 is split into 2a (signup, built) and 2b (undo, restore and live updates, built). Sub-project 3 (plan generation) and 4a (session link and lifecycle) are built.
+**Status:** draft, 2026-12-19. Sub-project 1 is built (PRs #25 to #28). Sub-project 2 is split into 2a (signup, built) and 2b (undo, restore and live updates, built). Sub-project 3 (plan generation), 4a (session link and lifecycle) and 4b (actuals) are built.
 **Requirements:** `Docs/Product/endurance-schedule-requirements.md`. Requirement IDs below (P1, SU12, …) refer to it.
 **Mockups:** `Docs/Product/endurance-schedule-mockups/` (open `index.html`).
 **Where it lives:** `apps/server` (Express, Prisma, WebSockets) and `apps/frontend` (Preact SPA). `apps/hub-server` gets none of it.
@@ -24,7 +24,7 @@ The requirements cover seven subsystems. Each is designed on its own: spec, impl
 | [x]  | 2b  | Undo, restore and live updates      | S3–S5, M2                                            | 2a                            | `schedule-setup.html` (history)                                 | `Docs/Specs/schedule-undo-live.md`    |
 | [x]  | 3   | Plan generation                     | G1–G4, G6–G13                                        | 2a                            | `schedule-generate.html`                                        | `Docs/Specs/schedule-generate.md`     |
 | [x]  | 4a  | Session link and lifecycle          | L1–L7, AS3–AS5, T11                                  | 1; the session pipeline       | `schedule-setup.html` (race day panel)                          | `Docs/Specs/schedule-session-link.md` |
-| [ ]  | 4b  | Actuals                             | T1–T3, T9, T10, T12–T13, RT1–RT7, RT9–RT10           | 4a; the `CarTracker` pipeline | `schedule-setup.html` (race day panel)                          | `Docs/Specs/schedule-actuals.md`      |
+| [x]  | 4b  | Actuals                             | T1–T3, T9, T10, T12–T13, RT1–RT7, RT9–RT10           | 4a; the `CarTracker` pipeline | `schedule-setup.html` (race day panel)                          | `Docs/Specs/schedule-actuals.md`      |
 | [ ]  | 4c  | Corrections                         | T5–T7, T14, RT8                                      | 4b                            | `schedule-setup.html` (race day panel)                          | none                                  |
 | [ ]  | 5   | Forecast, incidents and re-planning | F1–F6, A1–A16, T4, T8                                | 4; 3's engine for suggestions | `schedule-off-plan.html`, `schedule-incident-growth.html`       | none                                  |
 | [ ]  | 6   | Live Schedule view                  | M1, M3–M7, L7                                        | 4; 5 for the forecast         | `schedule-view.html`                                            | none                                  |

@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NO_ACTUALS } from '@iracing-engineer/types';
 import { ScheduleSetup, type ScheduleSetupApi } from '@/models/schedule-setup.model';
 import { ApiError } from '@/services/api';
 import { detail, group, MEMBER_CAN, NO_LINK } from '@/testing/schedules';
@@ -73,6 +74,7 @@ describe('SetupPage', () => {
       unlinkSchedule: vi.fn(),
       goLiveSchedule: vi.fn(),
       endScheduleRace: vi.fn(),
+      getScheduleActuals: vi.fn().mockResolvedValue(NO_ACTUALS),
     };
   });
 
@@ -361,6 +363,36 @@ describe('SetupPage', () => {
       await act(async () => inHeader.click());
       await settle();
       expect(api.goLiveSchedule).toHaveBeenCalledWith(4);
+    });
+
+    it('names who is on track while the race runs (T2)', async () => {
+      api.getSchedule = vi
+        .fn()
+        .mockResolvedValue(
+          detail({ status: 'live', link: linked, can: { ...detail().can, setStatus: false } }),
+        );
+      api.getScheduleActuals = vi.fn().mockResolvedValue({
+        ...NO_ACTUALS,
+        session: '9001:2',
+        currentDriver: { userId: 2, name: 'Ben' },
+        periods: [
+          {
+            slotNo: 7,
+            driver: { userId: 2, name: 'Ben' },
+            startedAt: '2027-01-23T18:00:00.000Z',
+            endedAt: null,
+            laps: 3,
+            stintNos: [9],
+            running: true,
+            affectedByGap: false,
+          },
+        ],
+      });
+      await mount();
+      expect(host.querySelector('[role="status"]')?.textContent).toContain(
+        'On track: Ben (stint 7).',
+      );
+      expect(host.querySelector('section[aria-label="Race"]')).not.toBe(null);
     });
 
     it('offers End race while live, which asks for the name', async () => {

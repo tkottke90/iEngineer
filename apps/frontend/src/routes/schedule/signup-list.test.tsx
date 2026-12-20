@@ -1,10 +1,11 @@
 import '@tkottke90/theme-hexagon-tactical';
-import type { ScheduleDetail } from '@iracing-engineer/types';
+import type { ActualPeriod, ScheduleDetail } from '@iracing-engineer/types';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NO_ACTUALS } from '@iracing-engineer/types';
 import { ScheduleSetup, type ScheduleSetupApi } from '@/models/schedule-setup.model';
-import { detail, member, MEMBER_CAN } from '@/testing/schedules';
+import { detail, member, MEMBER_CAN, NO_LINK } from '@/testing/schedules';
 import { SignupList } from './signup-list';
 import { TeamPanels, WarningsPanel } from './team-panels';
 
@@ -76,6 +77,7 @@ describe('SignupList', () => {
       unlinkSchedule: vi.fn(),
       goLiveSchedule: vi.fn(),
       endScheduleRace: vi.fn(),
+      getScheduleActuals: vi.fn().mockResolvedValue(NO_ACTUALS),
     };
   });
 
@@ -95,6 +97,46 @@ describe('SignupList', () => {
     expect([...host.querySelectorAll('a')].some((a) => a.textContent === 'Generate a plan')).toBe(
       false,
     );
+  });
+
+  describe('what happened (actuals)', () => {
+    const LINKED = { ...NO_LINK, state: 'linked' as const, sessionBase: '9001', carIdx: 7 };
+    const period = (over: Partial<ActualPeriod>): ActualPeriod => ({
+      slotNo: 1,
+      driver: { userId: 1, name: 'Tom' },
+      startedAt: '2027-01-23T12:00:00.000Z',
+      endedAt: '2027-01-23T13:00:00.000Z',
+      laps: 31,
+      stintNos: [1],
+      running: false,
+      affectedByGap: false,
+      ...over,
+    });
+    const line = (n: number) =>
+      host.querySelector(`[aria-label="Slot ${n}"] [aria-label="What happened"]`)?.textContent;
+
+    it('says who drove each slot, the plan where it differs, and a gap', async () => {
+      api.getScheduleActuals = vi.fn().mockResolvedValue({
+        ...NO_ACTUALS,
+        session: '9001:2',
+        periods: [
+          period({}),
+          period({ slotNo: 2, driver: { userId: 2, name: 'Ben' }, affectedByGap: true }),
+          period({ slotNo: 3, driver: null, endedAt: null, running: true, laps: 1 }),
+        ],
+      });
+      await mount(detail({ link: LINKED, positions: [{ slotNo: 2, role: 'driver', userId: 1 }] }));
+      expect(line(1)).toContain('Driven by Tom · 31 laps');
+      expect(line(2)).toContain('Planned: Tom');
+      expect(line(2)).toContain('Telemetry gap: check this stint');
+      expect(line(3)).toBe('Now: driver unconfirmed · 1 lap so far');
+    });
+
+    it('adds nothing before the race', async () => {
+      await mount(detail());
+      expect(line(1)).toBe(undefined);
+      expect(api.getScheduleActuals).not.toHaveBeenCalled();
+    });
   });
 
   it('sets a name with one tap and shows it at once', async () => {
