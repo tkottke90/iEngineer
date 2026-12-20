@@ -2,6 +2,7 @@
 // SCHEDULE_LIMITS, and the setup page's steppers stay within them.
 
 import type { DrivingPreferences } from './preferences.js';
+import type { CandidateKind } from './schedule-generate.js';
 
 export const SCHEDULE_STATUSES = ['draft', 'signup_open', 'final', 'live', 'completed'] as const;
 export type ScheduleStatus = (typeof SCHEDULE_STATUSES)[number];
@@ -160,6 +161,10 @@ export interface ScheduleCan {
   delete: boolean;
   setPosition: boolean;
   editOwn: boolean;
+  /** Generate a plan that fills only the open positions (G12): any member, until Live (G11). */
+  generate: boolean;
+  /** Regenerate everything except pins (G9, G12): the owner, until Live (G11). */
+  regenerate: boolean;
 }
 
 export interface ScheduleDetail extends ScheduleSettings {
@@ -201,7 +206,7 @@ export interface ScheduleChange {
 }
 
 /** What a change group did: an ordinary write, an undo of another group, or a restore of the positions. */
-export type ScheduleChangeAction = 'edit' | 'undo' | 'restore';
+export type ScheduleChangeAction = 'edit' | 'undo' | 'restore' | 'generate';
 
 /** Whether the caller may undo a group now, and if not, why (Docs/Specs/schedule-undo-live.md §2). */
 export type ScheduleUndoState = { ok: true } | { ok: false; reason: string };
@@ -222,6 +227,8 @@ export interface ScheduleChangeGroup {
   reverts: string | null;
   /** A restore: the group whose moment the positions went back to. */
   restoreTo: string | null;
+  /** A generated plan applied (Docs/Specs/schedule-generate.md §2): the candidate it was. */
+  candidate: CandidateKind | null;
   undoneBy: { groupId: string; by: string | null } | null;
   entries: ScheduleChange[];
   undo: ScheduleUndoState;

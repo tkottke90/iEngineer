@@ -87,5 +87,8 @@ export function canFlags(actor: ScheduleActor, status: ScheduleStatus): Schedule
     delete: can(actor, 'delete', status),
     setPosition: can(actor, 'setPosition', status),
     editOwn: can(actor, 'editOwn', status),
+    // Plan generation (Docs/Specs/schedule-generate.md) is served once its route lands.
+    generate: false,
+    regenerate: false,
   };
 }

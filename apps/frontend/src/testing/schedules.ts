@@ -84,6 +84,8 @@ export function detail(over: Partial<ScheduleDetail> = {}): ScheduleDetail {
       delete: true,
       setPosition: true,
       editOwn: true,
+      generate: false,
+      regenerate: false,
     },
     lastEdit: { by: 'Tom', at: '2026-12-18T10:00:00Z' },
     ...over,
@@ -99,6 +101,8 @@ export const MEMBER_CAN: ScheduleDetail['can'] = {
   delete: false,
   setPosition: true,
   editOwn: true,
+  generate: false,
+  regenerate: false,
 };
 
 /** A change group by Tom setting the stint length, which the caller may undo. */
@@ -112,6 +116,7 @@ export function group(id: string, over: Partial<ScheduleChangeGroup> = {}): Sche
     action: 'edit',
     reverts: null,
     restoreTo: null,
+    candidate: null,
     undoneBy: null,
     entries: [{ scope: 'setup', kind: 'setting', target: 'stintMin', before: 55, after: 60 }],
     undo: { ok: true },

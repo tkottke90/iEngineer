@@ -109,6 +109,8 @@ describe('schedule access', () => {
         delete: true,
         setPosition: true,
         editOwn: true,
+        generate: false,
+        regenerate: false,
       });
     });
 
@@ -121,6 +123,8 @@ describe('schedule access', () => {
         delete: false,
         setPosition: true,
         editOwn: true,
+        generate: false,
+        regenerate: false,
       });
     });
   });
