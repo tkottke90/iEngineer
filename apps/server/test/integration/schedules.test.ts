@@ -20,6 +20,7 @@ import contractJson from '../../src/prisma/contract.json' with { type: 'json' };
 import type { Contract } from '../../src/prisma/contract.js';
 import type { Db } from '../../src/prisma/db.js';
 import { SchedulesDao } from '../../src/dao/schedules.dao.js';
+import { UserSessionsDao } from '../../src/dao/user-sessions.dao.js';
 import { ScheduleService } from '../../src/entities/schedules/schedule-service.js';
 import { isScheduleError } from '../../src/errors/schedule-error.js';
 import { TestTypes } from '../helpers/test-types.js';
@@ -92,6 +93,7 @@ describe('Schedules (PostgreSQL)', function () {
 
   beforeEach(async () => {
     await pool.query('DELETE FROM schedules');
+    await pool.query("DELETE FROM sessions WHERE session_key LIKE '9001:%'");
     await pool.query('DELETE FROM users');
     tom = await addUser('tom', 'Tom');
     ben = await addUser('ben', 'Ben');
@@ -256,6 +258,37 @@ describe('Schedules (PostgreSQL)', function () {
       .groups;
     expect(undo).to.include({ action: 'undo', reverts: shrink.id });
     expect(undone.undoneBy?.groupId).to.equal(undo.id);
+  });
+
+  it(`should give a linked subsession's sessions to the wanted members only ${TestTypes.EXTERNAL}`, async () => {
+    for (const key of ['9001:0', '9001:2', '9002:0']) {
+      await pool.query(`INSERT INTO sessions (session_key, started_at) VALUES ($1, now())`, [key]);
+    }
+    const access = UserSessionsDao.createInstance(db);
+    const rows = async () =>
+      (
+        await pool.query<{ user_id: number; session_key: string; car_idx: number | null }>(
+          `SELECT user_id, session_key, car_idx FROM user_sessions WHERE source = 'schedule'
+           ORDER BY user_id, session_key`,
+        )
+      ).rows;
+
+    await access.syncSchedule('9001', [
+      { userId: tom, carIdx: 7 },
+      { userId: ben, carIdx: 7 },
+    ]);
+    expect(await rows()).to.deep.equal([
+      { user_id: tom, session_key: '9001:0', car_idx: 7 },
+      { user_id: tom, session_key: '9001:2', car_idx: 7 },
+      { user_id: ben, session_key: '9001:0', car_idx: 7 },
+      { user_id: ben, session_key: '9001:2', car_idx: 7 },
+    ]);
+
+    await access.syncSchedule('9001', [{ userId: tom, carIdx: 8 }]);
+    expect(await rows()).to.deep.equal([
+      { user_id: tom, session_key: '9001:0', car_idx: 8 },
+      { user_id: tom, session_key: '9001:2', car_idx: 8 },
+    ]);
   });
 
   it(`should arm, bind, go live and end the race, with the link not undoable ${TestTypes.EXTERNAL}`, async () => {
