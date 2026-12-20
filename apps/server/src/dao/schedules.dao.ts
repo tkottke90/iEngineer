@@ -67,7 +67,13 @@ export interface NewScheduleChange {
   after: unknown;
 }
 
-export type ScheduleFieldsUpdate = Partial<ScheduleSettingsFields> & { status?: ScheduleStatus };
+export type ScheduleFieldsUpdate = Partial<ScheduleSettingsFields> & {
+  status?: ScheduleStatus;
+  linkState?: string;
+  sessionBase?: string | null;
+  carIdx?: number | null;
+  linkedAt?: Date | null;
+};
 
 /** One schedule, locked for the length of a write: what it holds, and the changes that can be made to it. */
 export interface ScheduleWriter {
@@ -112,6 +118,19 @@ export interface ScheduleBundle {
   positions: SchedulePositionRow[];
   last: ScheduleChangeGroupRow | null;
   names: ReadonlyMap<number, string>;
+  /** The linked session's newest key and the team's car in it; only `detail` reads it. */
+  linkInfo?: LinkInfo | null;
+}
+
+/** What the schedule page shows of its linked session (Docs/Specs/schedule-session-link.md §1). */
+export interface LinkInfo {
+  session: {
+    sessionKey: string;
+    trackName: string | null;
+    sessionType: string | null;
+    endedAt: Date | null;
+  } | null;
+  car: { carNumber: string | null; teamName: string | null } | null;
 }
 
 export interface NewSchedule {
@@ -322,7 +341,32 @@ export class SchedulesDao {
     const row = await this.db.orm.public.Schedules.where({ id }).first();
     if (!row) return null;
     const [bundle] = await this.#bundles([row]);
-    return bundle;
+    return { ...bundle, linkInfo: await this.#linkInfo(row) };
+  }
+
+  /** The newest session of the linked subsession, and the team's car in it. */
+  async #linkInfo(row: ScheduleRow): Promise<LinkInfo | null> {
+    if (row.sessionBase === null) return null;
+    const base = row.sessionBase;
+    const session = await this.db.orm.public.Sessions.where((s) => s.sessionKey.like(`${base}:%`))
+      .orderBy([(s) => s.startedAt.desc()])
+      .first();
+    const car =
+      session && row.carIdx !== null
+        ? await this.db.orm.public.SessionCars.where({
+            sessionKey: session.sessionKey,
+            carIdx: row.carIdx,
+          }).first()
+        : null;
+    return {
+      session: session && {
+        sessionKey: session.sessionKey,
+        trackName: session.trackName,
+        sessionType: session.sessionType,
+        endedAt: session.endedAt,
+      },
+      car: car && { carNumber: car.carNumber, teamName: car.teamName },
+    };
   }
 
   /** Every schedule the user is a member of, unordered. */

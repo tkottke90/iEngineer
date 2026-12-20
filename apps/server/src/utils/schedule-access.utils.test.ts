@@ -111,6 +111,9 @@ describe('schedule access', () => {
         editOwn: true,
         generate: true,
         regenerate: true,
+        link: true,
+        goLive: true,
+        endRace: false,
       });
     });
 
@@ -125,6 +128,9 @@ describe('schedule access', () => {
         editOwn: true,
         generate: true,
         regenerate: false,
+        link: false,
+        goLive: false,
+        endRace: false,
       });
     });
   });
@@ -147,6 +153,24 @@ describe('schedule access', () => {
       }
       expect(codeOf(OWNER, 'regenerate', 'live')).to.equal('invalid');
       expect(codeOf(OWNER, 'regenerate', 'completed')).to.equal('read_only');
+    });
+  });
+
+  describe('the race lifecycle', () => {
+    it(`should let the owner link and go live before the race, and end it during ${TestTypes.UNIT}`, () => {
+      for (const status of EDITABLE) {
+        expect(can(OWNER, 'link', status), status).to.equal(true);
+        expect(can(OWNER, 'goLive', status), status).to.equal(true);
+        expect(codeOf(OWNER, 'endRace', status), status).to.equal('invalid');
+        expect(codeOf(MEMBER, 'link', status), status).to.equal('forbidden');
+      }
+      expect(can(OWNER, 'endRace', 'live')).to.equal(true);
+      expect(codeOf(OWNER, 'link', 'live')).to.equal('invalid');
+      expect(codeOf(OWNER, 'goLive', 'live')).to.equal('invalid');
+      expect(codeOf(MEMBER, 'endRace', 'live')).to.equal('forbidden');
+      for (const action of ['link', 'goLive', 'endRace'] as const) {
+        expect(codeOf(OWNER, action, 'completed'), action).to.equal('read_only');
+      }
     });
   });
 });

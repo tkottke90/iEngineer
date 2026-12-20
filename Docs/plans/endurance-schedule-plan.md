@@ -17,18 +17,20 @@ The requirements cover seven subsystems. Each is designed on its own: spec, impl
 
 ## Summary
 
-| Done | #   | Sub-project                         | Requirements                                         | Depends on                    | Mockups                                                         | Spec                               |
-| ---- | --- | ----------------------------------- | ---------------------------------------------------- | ----------------------------- | --------------------------------------------------------------- | ---------------------------------- |
-| [x]  | 1   | Schedule core                       | P1–P17, SU12–SU16, R1, R6, S1–S2, X1–X2, Z1–Z5       | none                          | `schedules.html`, `schedule-setup.html` (create, share, status) | `Docs/Specs/schedule-core.md`      |
-| [x]  | 2a  | Signup and constraints              | SU0–SU11, SU14–SU15, R3–R5, PF1–PF7, RL5–RL7, G5, P8 | 1                             | `schedule-setup.html` (signup, rules, progress)                 | `Docs/Specs/schedule-signup.md`    |
-| [x]  | 2b  | Undo, restore and live updates      | S3–S5, M2                                            | 2a                            | `schedule-setup.html` (history)                                 | `Docs/Specs/schedule-undo-live.md` |
-| [x]  | 3   | Plan generation                     | G1–G4, G6–G13                                        | 2a                            | `schedule-generate.html`                                        | `Docs/Specs/schedule-generate.md`  |
-| [ ]  | 4   | Session link and actuals            | L1–L7, AS1–AS5, T1–T14, RT1–RT10                     | 1; the `CarTracker` pipeline  | `schedule-setup.html` (race day panel)                          | none                               |
-| [ ]  | 5   | Forecast, incidents and re-planning | F1–F6, A1–A16                                        | 4; 3's engine for suggestions | `schedule-off-plan.html`, `schedule-incident-growth.html`       | none                               |
-| [ ]  | 6   | Live Schedule view                  | M1, M3–M7, L7                                        | 4; 5 for the forecast         | `schedule-view.html`                                            | none                               |
-| [ ]  | 7   | Discord alerts                      | N1–N16, R2, R5 (alert delivery)                      | 5                             | none                                                            | none                               |
+| Done | #   | Sub-project                         | Requirements                                         | Depends on                    | Mockups                                                         | Spec                                  |
+| ---- | --- | ----------------------------------- | ---------------------------------------------------- | ----------------------------- | --------------------------------------------------------------- | ------------------------------------- |
+| [x]  | 1   | Schedule core                       | P1–P17, SU12–SU16, R1, R6, S1–S2, X1–X2, Z1–Z5       | none                          | `schedules.html`, `schedule-setup.html` (create, share, status) | `Docs/Specs/schedule-core.md`         |
+| [x]  | 2a  | Signup and constraints              | SU0–SU11, SU14–SU15, R3–R5, PF1–PF7, RL5–RL7, G5, P8 | 1                             | `schedule-setup.html` (signup, rules, progress)                 | `Docs/Specs/schedule-signup.md`       |
+| [x]  | 2b  | Undo, restore and live updates      | S3–S5, M2                                            | 2a                            | `schedule-setup.html` (history)                                 | `Docs/Specs/schedule-undo-live.md`    |
+| [x]  | 3   | Plan generation                     | G1–G4, G6–G13                                        | 2a                            | `schedule-generate.html`                                        | `Docs/Specs/schedule-generate.md`     |
+| [ ]  | 4a  | Session link and lifecycle          | L1–L7, AS3–AS5, T11                                  | 1; the session pipeline       | `schedule-setup.html` (race day panel)                          | `Docs/Specs/schedule-session-link.md` |
+| [ ]  | 4b  | Actuals                             | T1–T3, T9, T10, T12–T13, RT1–RT7, RT9–RT10           | 4a; the `CarTracker` pipeline | `schedule-setup.html` (race day panel)                          | none                                  |
+| [ ]  | 4c  | Corrections                         | T5–T7, T14, RT8                                      | 4b                            | `schedule-setup.html` (race day panel)                          | none                                  |
+| [ ]  | 5   | Forecast, incidents and re-planning | F1–F6, A1–A16, T4, T8                                | 4; 3's engine for suggestions | `schedule-off-plan.html`, `schedule-incident-growth.html`       | none                                  |
+| [ ]  | 6   | Live Schedule view                  | M1, M3–M7, L7                                        | 4; 5 for the forecast         | `schedule-view.html`                                            | none                                  |
+| [ ]  | 7   | Discord alerts                      | N1–N16, R2, R5 (alert delivery)                      | 5                             | none                                                            | none                                  |
 
-Build order: 1, 2a, then 2b, 3 and 4 in parallel, then 5, 6, 7. Sub-project 6 can start on 4's data before 5 lands, and fill in the forecast after.
+Build order: 1, 2a, then 2b, 3 and 4 in parallel, then 5, 6, 7. Sub-project 4 is split into 4a (link and lifecycle), 4b (actuals) and 4c (corrections), each needing the one before; the live fair share (T4) and working lap time (T8) moved to 5, beside the forecast that uses them. Sub-project 6 can start on 4's data before 5 lands, and fill in the forecast after.
 
 ## Groundwork already in place
 

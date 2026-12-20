@@ -23,6 +23,11 @@ const METHODS = [
   'undo',
   'restore',
   'applyPlan',
+  'linkSessions',
+  'link',
+  'unlink',
+  'goLive',
+  'endRace',
 ] as const;
 
 describe('schedule routes', () => {
@@ -132,6 +137,32 @@ describe('schedule routes', () => {
     expect(empty.status).to.equal(400);
     const other = await callRouter(router(), app, 'PATCH', '/4/me', { body: { userId: 2 } });
     expect(other.status).to.equal(400);
+  });
+
+  it(`should link, unlink and run the race's lifecycle ${TestTypes.ORCHESTRATION}`, async () => {
+    await callRouter(router(), app, 'GET', '/4/link/sessions');
+    expect(schedules.linkSessions.firstCall.args).to.deep.equal([4, JANE.id]);
+    await callRouter(router(), app, 'PUT', '/4/link', { body: { sessionBase: '9001' } });
+    expect(schedules.link.firstCall.args).to.deep.equal([4, JANE.id, { sessionBase: '9001' }]);
+    await callRouter(router(), app, 'PUT', '/4/link', { body: { next: true } });
+    expect(schedules.link.secondCall.args[2]).to.deep.equal({ next: true });
+    for (const bad of [
+      {},
+      { sessionBase: '9001', next: true },
+      { next: false },
+      { sessionBase: 'a b' },
+    ]) {
+      const res = await callRouter(router(), app, 'PUT', '/4/link', { body: bad });
+      expect(res.status, JSON.stringify(bad)).to.equal(400);
+    }
+    await callRouter(router(), app, 'DELETE', '/4/link');
+    expect(schedules.unlink.firstCall.args).to.deep.equal([4, JANE.id]);
+    await callRouter(router(), app, 'POST', '/4/go-live');
+    expect(schedules.goLive.firstCall.args).to.deep.equal([4, JANE.id]);
+    await callRouter(router(), app, 'POST', '/4/end-race', { body: { name: 'Daytona 24' } });
+    expect(schedules.endRace.firstCall.args).to.deep.equal([4, JANE.id, 'Daytona 24']);
+    const res = await callRouter(router(), app, 'POST', '/4/end-race', { body: {} });
+    expect(res.status).to.equal(400);
   });
 
   it(`should apply a generated plan, refusing a body that is not one ${TestTypes.ORCHESTRATION}`, async () => {

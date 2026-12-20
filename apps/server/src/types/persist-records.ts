@@ -123,7 +123,7 @@ export interface UserSessionRecord {
   kind: 'user_session';
   sessionKey: string;
   userId: number;
-  source: 'client' | 'iracing_id';
+  source: 'client' | 'iracing_id' | 'schedule';
   carIdx: number | null;
 }
 

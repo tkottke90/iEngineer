@@ -165,7 +165,42 @@ export interface ScheduleCan {
   generate: boolean;
   /** Regenerate everything except pins (G9, G12): the owner, until Live (G11). */
   regenerate: boolean;
+  /** Link, cancel or unlink the session (L1, L3): the owner, before Live. */
+  link: boolean;
+  /** Go Live (L5): the owner, before Live; the server also needs a linked session. */
+  goLive: boolean;
+  /** End race (L6): the owner, while Live. */
+  endRace: boolean;
 }
+
+/** Whether a schedule is tied to its session (Docs/Specs/schedule-session-link.md §1). */
+export type ScheduleLinkState = 'none' | 'armed' | 'linked';
+
+/** A schedule's session link, as the schedule page shows it. */
+export interface ScheduleLink {
+  state: ScheduleLinkState;
+  /** The iRacing subsession, once linked: a session key's base. */
+  sessionBase: string | null;
+  /** The team's car, once found (L2). */
+  carIdx: number | null;
+  car: { number: string | null; team: string | null } | null;
+  /** The newest session of the subsession: its track, type and whether it is still running. */
+  session: { key: string; track: string | null; type: string | null; running: boolean } | null;
+  /** When armed, the window the owner's next session must start in. */
+  window: { from: string; to: string } | null;
+}
+
+/** One of the owner's live sessions, to link to now. */
+export interface ScheduleLinkChoice {
+  sessionBase: string;
+  key: string;
+  track: string | null;
+  type: string | null;
+  startedAt: string | null;
+}
+
+/** The body of `PUT /schedules/:id/link`: a live session now, or the owner's next on race day. */
+export type ScheduleLinkRequest = { sessionBase: string } | { next: true };
 
 export interface ScheduleDetail extends ScheduleSettings {
   id: number;
@@ -180,6 +215,7 @@ export interface ScheduleDetail extends ScheduleSettings {
   invitePath: string;
   can: ScheduleCan;
   lastEdit: ScheduleLastEdit;
+  link: ScheduleLink;
 }
 
 /** `member` is a member's own settings, which only they may undo. */
@@ -194,7 +230,8 @@ export type ScheduleChangeKind =
   | 'position'
   | 'availability'
   | 'preferences'
-  | 'alert_lead';
+  | 'alert_lead'
+  | 'link';
 
 /** One changed target within a change group: the value it replaced and the value it set. */
 export interface ScheduleChange {

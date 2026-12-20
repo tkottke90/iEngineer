@@ -3011,6 +3011,13 @@
           },
           "Schedules": {
             "fields": {
+              "carIdx": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
               "createdAt": {
                 "nullable": false,
                 "type": {
@@ -3054,6 +3061,23 @@
                 "type": {
                   "codecId": "pg/int4@1",
                   "kind": "scalar"
+                }
+              },
+              "linkState": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "linkedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
                 }
               },
               "maxStintsInRow": {
@@ -3109,6 +3133,13 @@
                 "nullable": false,
                 "type": {
                   "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "sessionBase": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
               },
@@ -3227,6 +3258,9 @@
             },
             "storage": {
               "fields": {
+                "carIdx": {
+                  "column": "car_idx"
+                },
                 "createdAt": {
                   "column": "created_at"
                 },
@@ -3244,6 +3278,12 @@
                 },
                 "lapTimeMs": {
                   "column": "lap_time_ms"
+                },
+                "linkState": {
+                  "column": "link_state"
+                },
+                "linkedAt": {
+                  "column": "linked_at"
                 },
                 "maxStintsInRow": {
                   "column": "max_stints_in_row"
@@ -3268,6 +3308,9 @@
                 },
                 "repairThresholdS": {
                   "column": "repair_threshold_s"
+                },
+                "sessionBase": {
+                  "column": "session_base"
                 },
                 "startsAt": {
                   "column": "starts_at"
@@ -6953,11 +6996,20 @@
             "schedules": {
               "checks": [
                 {
+                  "expression": "(link_state = ANY (ARRAY['none'::text, 'armed'::text, 'linked'::text]))",
+                  "name": "schedules_link_state_check"
+                },
+                {
                   "expression": "(status = ANY (ARRAY['draft'::text, 'signup_open'::text, 'final'::text, 'live'::text, 'completed'::text]))",
                   "name": "schedules_status_check"
                 }
               ],
               "columns": {
+                "car_idx": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
                 "created_at": {
                   "codecId": "pg/timestamptz-date@1",
                   "dataType": "pg/timestamptz",
@@ -6998,6 +7050,23 @@
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
                   "nullable": true
+                },
+                "link_state": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "none"
+                  },
+                  "nullable": false
+                },
+                "linked_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 6
+                  }
                 },
                 "max_stints_in_row": {
                   "codecId": "pg/int4@1",
@@ -7054,6 +7123,11 @@
                     "value": 180
                   },
                   "nullable": false
+                },
+                "session_base": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
                 },
                 "starts_at": {
                   "codecId": "pg/timestamptz-date@1",
@@ -7120,6 +7194,13 @@
                   ],
                   "name": "schedules_owner_id_idx_ade9f347",
                   "prefix": "schedules_owner_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "session_base"
+                  ],
+                  "name": "schedules_session_base_idx",
                   "unique": false
                 }
               ],
@@ -7568,7 +7649,7 @@
             "user_sessions": {
               "checks": [
                 {
-                  "expression": "(source = ANY (ARRAY['client'::text, 'iracing_id'::text]))",
+                  "expression": "(source = ANY (ARRAY['client'::text, 'iracing_id'::text, 'schedule'::text]))",
                   "name": "user_sessions_source_check"
                 }
               ],
@@ -7821,7 +7902,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "84f0aa3f42fb39877ec4ccd7d6964ec6a4497c36ce32b00b5df7e819e1fe62e4"
+    "storageHash": "2871bab7d91f15fbef0fb71105a9d031fbd08aea2dfaf0a485308b9dd92d1b79"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

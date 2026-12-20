@@ -18,7 +18,10 @@ export type ScheduleAction =
   | 'setPosition'
   | 'editOwn'
   | 'generate'
-  | 'regenerate';
+  | 'regenerate'
+  | 'link'
+  | 'goLive'
+  | 'endRace';
 
 /** The actor a user is, from the schedule's owner and members. */
 export function actorOf(
@@ -66,6 +69,15 @@ export function refusal(
       'This schedule is completed, so nothing in it can change',
     );
   }
+  // The race's own lifecycle (L3, L5, L6): link and Go Live before the race, End race during it.
+  if (action === 'endRace') {
+    return status === 'live'
+      ? null
+      : new ScheduleError('invalid', 'Only a live schedule can end its race');
+  }
+  if ((action === 'link' || action === 'goLive') && status === 'live') {
+    return new ScheduleError('invalid', 'The schedule is already live');
+  }
   if (action === 'setStatus' && status === 'live') {
     return new ScheduleError('invalid', 'A live schedule changes status only with End race');
   }
@@ -111,5 +123,8 @@ export function canFlags(actor: ScheduleActor, status: ScheduleStatus): Schedule
     editOwn: can(actor, 'editOwn', status),
     generate: can(actor, 'generate', status),
     regenerate: can(actor, 'regenerate', status),
+    link: can(actor, 'link', status),
+    goLive: can(actor, 'goLive', status),
+    endRace: can(actor, 'endRace', status),
   };
 }

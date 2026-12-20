@@ -12,6 +12,8 @@ import {
   type ScheduleDetail,
   type ScheduleDetailMember,
   type ScheduleLastEdit,
+  type ScheduleLink,
+  type ScheduleLinkState,
   type ScheduleListItem,
   type ScheduleMember,
   type SchedulePosition,
@@ -25,6 +27,7 @@ import type {
   SchedulePositionRow,
 } from '../dao/schedules.dao.js';
 import { actorOf, canFlags } from '../utils/schedule-access.utils.js';
+import { linkWindow } from '../utils/schedule-link.utils.js';
 import { settingsOf } from '../utils/schedule-settings.utils.js';
 import { availabilityOf, drivingOf } from '../utils/schedule-signup.utils.js';
 
@@ -120,6 +123,30 @@ export function toScheduleDetail(b: ScheduleBundle, userId: number): ScheduleDet
     lastEdit: lastEditOf(b),
     // Ids are bigints, which JSON cannot carry: they travel as strings. "0" is a schedule with no log yet.
     lastGroupId: String(b.last?.id ?? 0n),
+    link: linkOf(b),
+  };
+}
+
+/** The session link as the page shows it (Docs/Specs/schedule-session-link.md §2). */
+export function linkOf(b: Pick<ScheduleBundle, 'row' | 'linkInfo'>): ScheduleLink {
+  const { row } = b;
+  const state = row.linkState as ScheduleLinkState;
+  const window = state === 'armed' ? linkWindow(row) : null;
+  const info = b.linkInfo ?? null;
+  return {
+    state,
+    sessionBase: row.sessionBase,
+    carIdx: row.carIdx,
+    car: info?.car ? { number: info.car.carNumber, team: info.car.teamName } : null,
+    session: info?.session
+      ? {
+          key: info.session.sessionKey,
+          track: info.session.trackName,
+          type: info.session.sessionType,
+          running: info.session.endedAt === null,
+        }
+      : null,
+    window: window && { from: window.from.toISOString(), to: window.to.toISOString() },
   };
 }
 
