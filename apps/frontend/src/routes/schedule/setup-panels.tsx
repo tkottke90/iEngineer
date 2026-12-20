@@ -7,7 +7,6 @@ import {
 import { useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { KEY } from '@/components/camera/camera-controls';
-import { ConfirmDialog } from '@/components/dialog';
 import type { ScheduleSetup } from '@/models/schedule-setup.model';
 import { copyText } from '@/utilities/clipboard';
 import {
@@ -102,63 +101,6 @@ export function SetupPanel({ setup, d }: { setup: ScheduleSetup; d: ScheduleDeta
       {editing.value && <SetupDrawer setup={setup} d={d} onDone={() => (editing.value = false)} />}
     </Panel>
   );
-}
-
-export function RosterPanel({ setup, d }: { setup: ScheduleSetup; d: ScheduleDetail }) {
-  const removing = useSignal<ScheduleDetail['members'][number] | null>(null);
-  const held = (userId: number) => setup.positions.value.filter((p) => p.userId === userId).length;
-  return (
-    <Panel title="Roster">
-      <ul aria-label="Roster" class="m-0 flex list-none flex-col gap-2 p-0">
-        {d.members.map((m) => (
-          <li key={m.userId} class="flex items-center gap-2 text-sm">
-            <span class="h-3 w-3 shrink-0 rounded-full" style={{ background: m.colour }} />
-            <span class="flex-1">
-              {m.name}
-              {m.owner && <span class="ml-2 text-xs text-text-muted">Owner</span>}
-            </span>
-            {d.can.removeMember && !m.owner && (
-              <button
-                type="button"
-                class={KEY}
-                aria-label={`Remove ${m.name}`}
-                onClick={() => (removing.value = m)}
-              >
-                Remove
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-      <p class="m-0 text-xs text-text-muted">
-        Drivers join by opening the team link. A removed driver can rejoin with it.
-      </p>
-      {removing.value && (
-        <ConfirmDialog
-          title={`Remove ${removing.value.name}?`}
-          confirmLabel="Remove"
-          pendingLabel="Removing…"
-          onClose={() => (removing.value = null)}
-          onConfirm={async () => {
-            const outcome = await setup.removeMember(removing.value!.userId);
-            if (outcome.ok) removing.value = null;
-            return outcome;
-          }}
-        >
-          {removalText(removing.value.name, held(removing.value.userId))}
-        </ConfirmDialog>
-      )}
-    </Panel>
-  );
-}
-
-/** What removing a driver takes with it (spec §4). */
-function removalText(name: string, positions: number): string {
-  const clears =
-    positions === 0
-      ? `${name} holds no positions.`
-      : `This clears the ${positions} ${positions === 1 ? 'position' : 'positions'} ${name} holds.`;
-  return `${clears} Their availability and preferences for this schedule go too. They can rejoin with the link.`;
 }
 
 export function SharePanel({ d }: { d: ScheduleDetail }) {

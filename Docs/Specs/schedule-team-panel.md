@@ -1,6 +1,6 @@
 # Design: one Team panel in place of Roster, Team totals and Progress
 
-**Status:** approved 2026-12-20, to be built on `feat/schedule-team-panel`.
+**Status:** implemented 2026-12-20 on `feat/schedule-team-panel`, merged into `feat/endurance-schedule`.
 **Scope:** `apps/frontend` only: the schedule page (`/schedule/:id`). The server, the API, `checkPlan` and the `ScheduleSetup` model are unchanged.
 **Amends:** `Docs/Specs/schedule-core.md` §3 (Roster panel) and `Docs/Specs/schedule-signup.md` §4 (the totals and progress panels).
 **Follows:** the other schedule drawers (`schedule-my-settings.md`, `schedule-setup-drawer.md`, `schedule-history-drawer.md`), whose `Drawer` this reuses.
@@ -98,3 +98,10 @@ One branch, `feat/schedule-team-panel`, from `feat/endurance-schedule`, merged b
 - a Deviations note to `Docs/Specs/schedule-core.md`: §3's Roster panel is now the Team panel's drawer, where the owner removes members;
 - a Deviations note to `Docs/Specs/schedule-signup.md`: §4's Team totals and Progress panels are one Team panel. Its rows show stint counts beside the progress tag. SU14's "no counts of positions" defines what progress measures, and the totals already showed every member's counts, so nothing new is shown;
 - a line to the Schedules notes in `apps/frontend/AGENTS.md`: the Team panel (`TeamPanel`) summarises members, and `TeamDrawer` holds laps, targets, the notes and the owner's Remove.
+
+## Results
+
+- `team-panels.tsx`: `TeamPanel` (the table and the caller's laps line, with Details) and `TeamDrawer` (the member cards, Remove with its confirmation, the notes), then `WarningsPanel`, unchanged. `TotalsPanel` and `ProgressPanel` are gone.
+- `setup-panels.tsx`: `RosterPanel` is gone; `removalText` moved to `team-panels.tsx`.
+- `setup-page.tsx`: the left column is Setup, then Share.
+- Tests: `team-panels.test.tsx` (the panel, the drawer, Remove, the warnings after Team); the page and signup tests read the Team table and open the drawer for Remove. The page's column test now reads the page grid's own columns: it had been matching every grid's children, so its right-column check passed on an empty list.

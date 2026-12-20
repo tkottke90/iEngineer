@@ -10,7 +10,7 @@ import { HistoryPanel } from './history-panel';
 import { OverwriteNotices } from './notices';
 import { ScheduleActions } from './schedule-actions';
 import { ScheduleLayout, type Crumb } from './schedule-layout';
-import { RosterPanel, SetupPanel, SharePanel } from './setup-panels';
+import { SetupPanel, SharePanel } from './setup-panels';
 import { SignupList } from './signup-list';
 import { TeamPanels } from './team-panels';
 
@@ -96,7 +96,6 @@ function Setup({
         <div class="flex flex-col gap-4">
           <SetupPanel setup={setup} d={d} />
           <SharePanel d={d} />
-          <RosterPanel setup={setup} d={d} />
         </div>
         <SignupList setup={setup} d={d} />
         <div class="flex flex-col gap-4">
