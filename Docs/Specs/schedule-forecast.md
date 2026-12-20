@@ -1,6 +1,6 @@
 # Design: the race's forecast (sub-project 5a)
 
-**Status:** approved 2026-12-20, to be built as a stack of PRs on `feat/endurance-schedule`.
+**Status:** implemented 2026-12-20 as three stacked PRs (`feat/schedule-forecast-1-rules` … `-3-server`) on `feat/endurance-schedule`.
 **Requirements:** `Docs/Product/endurance-schedule-requirements.md` T4, T8, F1–F6, A9.
 **Builds on:** `Docs/Specs/schedule-actuals.md` (the actuals, read from the Race session), `Docs/Specs/schedule-corrections.md` (corrections applied to them), `Docs/Specs/schedule-signup.md` (slots, positions, the plan-time fair share).
 **Scope:** `packages/types`, `apps/server`, `apps/hub-server` (the race end only). No frontend: sub-project 6, the live Schedule view, shows the forecast. Incidents and the off-plan state are 5b; suggestions, pins and locks are 5c.
@@ -114,3 +114,18 @@ Stacked PRs on `feat/endurance-schedule`:
 3. `feat/schedule-forecast-3-server`: the service, the routes, the opt-out.
 
 `Docs/plans/endurance-schedule-plan.md` splits row 5 into 5a (this spec), 5b (incidents and the off-plan state: A6–A7, A16) and 5c (re-planning: A1–A5, A10–A14).
+
+## Results
+
+- `packages/types/src/schedule-forecast.ts`: `forecastOf` and the `ScheduleForecast` contract; `turnsOf` is exported from `schedule-check.ts` for it.
+- Both pipelines: `session_planned_end`, persisted on a Race session's first frame with a time remaining, written to `sessions.planned_end_at` only where it is null (server migration `20261220T1848_session_planned_end`, hub `010_session_planned_end.sql`). `scripts/pipeline-parity.mts` gains a `timed-race` scenario; persisted records match in every scenario.
+- `apps/server`: `ScheduleForecastService`, `GET /api/v1/schedules/:id/forecast`, `schedule_members.fair_share_opt_out` (migration `20261220T1856_schedule_fair_share_opt_out`), `PUT /api/v1/schedules/:id/members/:userId/fair-share` and its undo.
+- Tests for each, and an integration case (run against a local `_test` database).
+
+## Deviations
+
+- **The opt-out's history target is `fair_share:<id>`**, not `user:<id>`: undo matches entries by target, and `user:<id>` is the member's own availability, preferences and alert lead time, so either would have blocked undoing the other.
+- **The frontend gains two lines** despite "no frontend": the history's `changeText` and `targetText` are exhaustive over the change kinds, so `fair_share` needs its sentence ("opted a driver out of the fair share").
+- **Some values are nullable** where the spec's contract had numbers: `lapTime.workingMs` and `averageMs`, `fairShare.value` (no lap time, observed or planned) and a driver row's `availableH` (someone not on the roster). Missing data falls back or is null, never an error.
+- **With neither a start time nor a Race session**, slot times count from 1970-01-01T00:00Z: the race clock.
+- **Next duties are the slots ahead**: a member's `nextDrive` is the start of their next turn that has not begun, so a driver in the car is told when they drive again, not when the current turn started.

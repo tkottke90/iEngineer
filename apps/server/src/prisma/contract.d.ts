@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'ea5a7d2f33233dd2890b45c260e25c127009a436114ba1a4b5aa0c578bea5397'>;
+  StorageHashBase<'57285703f8b809c0326ebe8b3f9a842c455bfe6740250d19d8a170e3609bf4f1'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -607,6 +607,7 @@ export namespace Models {
     availability: FieldOutputTypes['public']['ScheduleMembers']['availability'];
     availabilitySetAt: FieldOutputTypes['public']['ScheduleMembers']['availabilitySetAt'];
     colour: FieldOutputTypes['public']['ScheduleMembers']['colour'];
+    fairShareOptOut: FieldOutputTypes['public']['ScheduleMembers']['fairShareOptOut'];
     joinedAt: FieldOutputTypes['public']['ScheduleMembers']['joinedAt'];
     preferencesSetAt: FieldOutputTypes['public']['ScheduleMembers']['preferencesSetAt'];
     preferredHours: FieldOutputTypes['public']['ScheduleMembers']['preferredHours'];
@@ -2901,6 +2902,16 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly fair_share_opt_out: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
+                  };
                   readonly many: false;
                 };
                 readonly joined_at: {
@@ -5770,6 +5781,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly fairShareOptOut: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
               readonly joinedAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -5842,6 +5857,7 @@ type ContractBase = Omit<
                 readonly availability: { readonly column: 'availability' };
                 readonly availabilitySetAt: { readonly column: 'availability_set_at' };
                 readonly colour: { readonly column: 'colour' };
+                readonly fairShareOptOut: { readonly column: 'fair_share_opt_out' };
                 readonly joinedAt: { readonly column: 'joined_at' };
                 readonly preferencesSetAt: { readonly column: 'preferences_set_at' };
                 readonly preferredHours: { readonly column: 'preferred_hours' };

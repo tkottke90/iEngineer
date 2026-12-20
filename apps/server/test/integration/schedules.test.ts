@@ -22,6 +22,7 @@ import type { Db } from '../../src/prisma/db.js';
 import { SchedulesDao } from '../../src/dao/schedules.dao.js';
 import { UserSessionsDao } from '../../src/dao/user-sessions.dao.js';
 import { ScheduleActualsService } from '../../src/entities/schedules/actuals-service.js';
+import { ScheduleForecastService } from '../../src/entities/schedules/forecast-service.js';
 import { ScheduleService } from '../../src/entities/schedules/schedule-service.js';
 import { isScheduleError } from '../../src/errors/schedule-error.js';
 import { TestTypes } from '../helpers/test-types.js';
@@ -95,6 +96,7 @@ describe('Schedules (PostgreSQL)', function () {
   beforeEach(async () => {
     await pool.query('DELETE FROM schedules');
     await pool.query("DELETE FROM stints WHERE session_key LIKE '9001:%'");
+    await pool.query("DELETE FROM laps WHERE session_key LIKE '9001:%'");
     await pool.query("DELETE FROM sessions WHERE session_key LIKE '9001:%'");
     await pool.query('DELETE FROM users');
     tom = await addUser('tom', 'Tom');
@@ -382,6 +384,57 @@ describe('Schedules (PostgreSQL)', function () {
       expect(back.periods[0]!.driver?.userId).to.not.equal(tom);
       expect(back.periods[0]!.manual.driver).to.equal(undefined);
       expect(await count('schedule_corrections', id)).to.equal(1);
+    } finally {
+      await actuals.stop();
+    }
+  });
+
+  it(`should forecast a linked race from its laps and planned end, and undo an opt-out ${TestTypes.EXTERNAL}`, async () => {
+    await pool.query(
+      `INSERT INTO sessions (session_key, session_type, started_at, planned_end_at)
+       VALUES ('9001:2', 'Race', now() - interval '1 hour', now() + interval '3 hours')`,
+    );
+    await pool.query(
+      `INSERT INTO stints (session_key, car_idx, stint_no, driver_id, started_at, ended_at, laps)
+       VALUES ('9001:2', 7, 1, '1001', now() - interval '1 hour', NULL, 30)`,
+    );
+    await pool.query(
+      `INSERT INTO laps (session_key, car_idx, lap, lap_time, valid_for_fuel, valid_for_pace, completed_at)
+       SELECT '9001:2', 7, n, 115, true, true, now() - interval '1 hour' + n * interval '2 minutes'
+         FROM generate_series(1, 5) AS n`,
+    );
+    const { id } = await service.create(tom);
+    await service.patch(id, tom, {
+      startsAt: new Date(Date.now() - 3_600_000).toISOString(),
+      durationMin: 240,
+      stintMin: 60,
+      lapTimeMs: 120_000,
+    });
+    await service.link(id, tom, { next: true });
+    await service.bindLink(id, '9001');
+    await service.setLinkCar(id, '9001', 7);
+    const actuals = new ScheduleActualsService(DATABASE_URL!, {
+      schedules: service,
+      dao,
+      session: () => null,
+      logger: { warn: () => {} } as never,
+    });
+    const forecast = new ScheduleForecastService({ schedules: service, actuals });
+    try {
+      const f = await forecast.forecastFor(id, tom);
+      expect(f.basis).to.equal('race');
+      expect(f.raceEnd.source).to.equal('session');
+      expect(f.lapTime).to.include({ workingMs: 115_000, source: 'observed' });
+      expect(f.slots[0]!.state).to.equal('running');
+      expect(f.fairShare.drivers[0]).to.include({ userId: tom, optedOut: false });
+
+      await service.setFairShareOptOut(id, tom, tom, true);
+      const out = await forecast.forecastFor(id, tom);
+      expect(out.fairShare.drivers[0]).to.include({ optedOut: true, warning: false });
+      const { groups } = await service.changes(id, tom, { before: null, after: null }, 1);
+      await service.undo(id, tom, BigInt(groups[0]!.id));
+      const back = await service.get(id, tom);
+      expect(back.members[0]!.fairShareOptOut).to.equal(false);
     } finally {
       await actuals.stop();
     }

@@ -327,6 +327,10 @@ export function changeText(change: Pick<ScheduleChange, 'kind' | 'target' | 'aft
       const value = correctedValueText(change.target, change.after);
       return `corrected ${targetText(change)}${value ? ` to ${value}` : ''}`;
     }
+    case 'fair_share':
+      return change.after === true
+        ? 'opted a driver out of the fair share'
+        : 'put a driver back in the fair share';
   }
 }
 
@@ -353,6 +357,8 @@ export function targetText(change: Pick<ScheduleChange, 'kind' | 'target'>): str
       if (c.target === 'stop') return `the stop at ${clock(c.key)}'s ${c.field}`;
       return c.target === 'period' ? `stint ${c.key}'s spotter` : `stint ${c.key}'s ${c.field}`;
     }
+    case 'fair_share':
+      return 'the fair-share opt-out';
     default:
       return 'the schedule';
   }

@@ -55,6 +55,7 @@ function detailMembersOf(b: ScheduleBundle): ScheduleDetailMember[] {
       availabilitySet: row.availabilitySetAt !== null,
       preferencesSet: row.preferencesSetAt !== null,
       alertLeadMin: row.alertLeadMin,
+      fairShareOptOut: row.fairShareOptOut,
     };
   });
 }

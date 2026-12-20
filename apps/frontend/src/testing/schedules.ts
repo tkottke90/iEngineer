@@ -41,6 +41,7 @@ export function member(
     targetStints: null,
     preferencesSet: false,
     alertLeadMin: 10,
+    fairShareOptOut: false,
     ...over,
   };
 }

@@ -247,6 +247,17 @@ describe('change group text', () => {
     expect(targetText({ kind: 'alert_lead', target: 'user:2' })).toBe('their alert lead time');
   });
 
+  it('says what a fair-share opt-out did', () => {
+    const optOut = (after: boolean) => ({
+      kind: 'fair_share' as const,
+      target: 'fair_share:3',
+      after,
+    });
+    expect(changeText(optOut(true))).toBe('opted a driver out of the fair share');
+    expect(changeText(optOut(false))).toBe('put a driver back in the fair share');
+    expect(targetText(optOut(true))).toBe('the fair-share opt-out');
+  });
+
   it('says what a correction did, and that it went back to telemetry', () => {
     const correction = (target: string, after: unknown) => ({
       kind: 'correction' as const,

@@ -3,6 +3,7 @@ import type {
   ActualsStintInput,
   ActualsStopInput,
   ActualsTowInput,
+  ForecastLap,
 } from '@iracing-engineer/types';
 import type { Pool } from 'pg';
 
@@ -182,4 +183,44 @@ export async function openPitEntryOf(
   );
   const last = rows[0];
   return last && last.type.endsWith(':pit_entry') ? iso(last.ts) : null;
+}
+
+/** The car's laps in the Race session up to `until`, for the working lap time (Docs/Specs/schedule-forecast.md §1). */
+export async function lapsOf(
+  pool: Pool,
+  key: string,
+  carIdx: number,
+  until: Date,
+): Promise<ForecastLap[]> {
+  const { rows } = await pool.query<{
+    lap: number;
+    lap_time: number | string | null;
+    valid_for_pace: boolean | null;
+    completed_at: Date;
+  }>(
+    `SELECT lap, lap_time, valid_for_pace, completed_at FROM laps
+      WHERE session_key = $1 AND car_idx = $2 AND completed_at < $3
+      ORDER BY lap`,
+    [key, carIdx, until],
+  );
+  return rows.map((r) => ({
+    lap: r.lap,
+    // Stored in seconds.
+    lapTimeMs: r.lap_time === null ? null : Number(r.lap_time) * 1000,
+    validForPace: r.valid_for_pace === true,
+    completedAt: iso(r.completed_at)!,
+  }));
+}
+
+/** When the Race session started, and when it is due to end (null until a frame said). */
+export async function raceTimesOf(
+  pool: Pool,
+  key: string,
+): Promise<{ startedAt: string; plannedEndAt: string | null } | null> {
+  const { rows } = await pool.query<{ started_at: Date; planned_end_at: Date | null }>(
+    `SELECT started_at, planned_end_at FROM sessions WHERE session_key = $1`,
+    [key],
+  );
+  const row = rows[0];
+  return row ? { startedAt: iso(row.started_at)!, plannedEndAt: iso(row.planned_end_at) } : null;
 }

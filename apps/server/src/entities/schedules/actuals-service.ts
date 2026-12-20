@@ -38,7 +38,8 @@ export interface ScheduleActualsDeps {
   now?: () => number;
 }
 
-interface LinkedRace {
+/** A schedule's linked Race session and the team's car in it. */
+export interface LinkedRace {
   row: ScheduleRow;
   key: string;
   carIdx: number;
@@ -82,7 +83,7 @@ export class ScheduleActualsService {
     // Members only: `get` refuses anyone else as it does for the schedule itself.
     const detail = await this.deps.schedules.get(id, userId);
     try {
-      const race = await this.#raceOf(id);
+      const race = await this.raceOf(id);
       if (!race) return NO_ACTUALS;
       const { row, key, carIdx } = race;
       const until = row.raceEndedAt ?? OPEN_END;
@@ -166,7 +167,7 @@ export class ScheduleActualsService {
     await this.deps.schedules.get(id, userId);
     let race: LinkedRace | null;
     try {
-      race = await this.#raceOf(id);
+      race = await this.raceOf(id);
     } catch (err) {
       throw toScheduleError(err);
     }
@@ -177,7 +178,7 @@ export class ScheduleActualsService {
   }
 
   /** The linked Race session's key and the team's car in it, or null before there is one. */
-  async #raceOf(id: number): Promise<LinkedRace | null> {
+  async raceOf(id: number): Promise<LinkedRace | null> {
     const bundle = await this.deps.dao.detail(id);
     if (!bundle) throw new ScheduleError('not_found', 'No such schedule');
     const { row } = bundle;
@@ -199,6 +200,11 @@ export class ScheduleActualsService {
     // The strategy snapshot is not cheap: read only while the car is on pit road.
     const service = context.pipeline.analysisOf(carIdx)?.strategy.snapshot().pit.service;
     return { driverId, inPit: { enteredAt, repairLeftS: service?.repairLeft ?? null } };
+  }
+
+  /** Runs a read on this service's pool, so the forecast (Docs/Specs/schedule-forecast.md §2) never starves the writer. */
+  read<T>(fn: (pool: Pool) => Promise<T>): Promise<T> {
+    return fn(this.pool);
   }
 
   async stop(): Promise<void> {

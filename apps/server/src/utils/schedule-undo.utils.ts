@@ -73,6 +73,18 @@ const SETTING_NAMES: Record<string, string> = {
   repairAlerts: 'repair alerts',
 };
 
+/**
+ * A fair-share opt-out's target, `fair_share:7`: its own, not the member's `user:7`, so the member's own settings and
+ * the plan's opt-out never block each other's undo.
+ */
+export const fairShareTarget = (userId: number) => `fair_share:${userId}`;
+
+/** A fair-share target read back; null for any other target. */
+export function parseFairShareTarget(target: string | null): number | null {
+  const match = /^fair_share:(\d+)$/.exec(target ?? '');
+  return match ? Number(match[1]) : null;
+}
+
 /** A position target, `slot:7:driver`, read back; null for any other target. */
 export function parsePositionTarget(
   target: string | null,
@@ -112,6 +124,8 @@ export function targetPhrase(entry: Pick<LogEntry, 'kind' | 'target'>): string {
       return 'the session link';
     case 'correction':
       return correctionPhrase(entry.target);
+    case 'fair_share':
+      return 'the fair-share opt-out';
     default:
       return 'the schedule';
   }

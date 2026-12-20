@@ -2920,6 +2920,13 @@
                   "kind": "scalar"
                 }
               },
+              "fairShareOptOut": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
               "joinedAt": {
                 "nullable": false,
                 "type": {
@@ -3026,6 +3033,9 @@
                 },
                 "colour": {
                   "column": "colour"
+                },
+                "fairShareOptOut": {
+                  "column": "fair_share_opt_out"
                 },
                 "joinedAt": {
                   "column": "joined_at"
@@ -7119,6 +7129,15 @@
                   "dataType": "pg/text",
                   "nullable": false
                 },
+                "fair_share_opt_out": {
+                  "codecId": "pg/bool@1",
+                  "dataType": "pg/bool",
+                  "default": {
+                    "kind": "literal",
+                    "value": false
+                  },
+                  "nullable": false
+                },
                 "joined_at": {
                   "codecId": "pg/timestamptz-date@1",
                   "dataType": "pg/timestamptz",
@@ -8263,7 +8282,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "ea5a7d2f33233dd2890b45c260e25c127009a436114ba1a4b5aa0c578bea5397"
+    "storageHash": "57285703f8b809c0326ebe8b3f9a842c455bfe6740250d19d8a170e3609bf4f1"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

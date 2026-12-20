@@ -64,6 +64,7 @@ const member = (
     targetStints: null,
     preferencesSetAt: null,
     alertLeadMin: 10,
+    fairShareOptOut: false,
     ...over,
   }) as ScheduleMemberRow;
 
@@ -1169,6 +1170,63 @@ describe('ScheduleService', () => {
       w.entriesOnTargets.resolves([change]);
       expect(await codeOf(service.undo(4, BEN, 5n))).to.not.equal(null);
       expect(w.removeCorrection.called || w.setCorrection.called || w.log.called).to.equal(false);
+    });
+  });
+
+  describe('#setFairShareOptOut (Docs/Specs/schedule-forecast.md §2)', () => {
+    it(`should let any member opt a driver out, logged as a plan entry ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row({ status: 'live' }));
+      await service.setFairShareOptOut(4, BEN, OWNER, true);
+      expect(w.updateMember.firstCall.args).to.deep.equal([OWNER, { fairShareOptOut: true }]);
+      expect(w.log.firstCall.args[0]).to.deep.equal([
+        {
+          userId: BEN,
+          scope: 'plan',
+          kind: 'fair_share',
+          target: `fair_share:${OWNER}`,
+          before: false,
+          after: true,
+        },
+      ]);
+    });
+
+    it(`should write nothing when nothing changes ${TestTypes.ORCHESTRATION}`, async () => {
+      await service.setFairShareOptOut(4, BEN, OWNER, false);
+      expect(w.updateMember.called || w.log.called).to.equal(false);
+    });
+
+    it(`should refuse someone not on the roster, a stranger and a completed schedule ${TestTypes.ORCHESTRATION}`, async () => {
+      expect(await codeOf(service.setFairShareOptOut(4, BEN, STRANGER, true))).to.equal('invalid');
+      expect(await codeOf(service.setFairShareOptOut(4, STRANGER, BEN, true))).to.equal(
+        'not_found',
+      );
+      locked(row({ status: 'completed' }));
+      expect(await codeOf(service.setFairShareOptOut(4, BEN, BEN, true))).to.equal('read_only');
+      expect(w.updateMember.called).to.equal(false);
+    });
+
+    it(`should undo an opt-out, logging the undo in the plan scope ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row(), [member(OWNER, SCHEDULE_COLOURS[0], { fairShareOptOut: true }), MEMBERS[1]!]);
+      const change = logRow(5n, BEN, {
+        kind: 'fair_share',
+        target: `fair_share:${OWNER}`,
+        before: false,
+        after: true,
+      });
+      w.group.resolves({ group: groupRow(5n, BEN), entries: [change] });
+      w.entriesOnTargets.resolves([change]);
+      await service.undo(4, BEN, 5n);
+      expect(w.updateMember.firstCall.args).to.deep.equal([OWNER, { fairShareOptOut: false }]);
+      expect(w.log.firstCall.args[0]).to.deep.equal([
+        {
+          userId: BEN,
+          scope: 'plan',
+          kind: 'fair_share',
+          target: `fair_share:${OWNER}`,
+          before: true,
+          after: false,
+        },
+      ]);
     });
   });
 
