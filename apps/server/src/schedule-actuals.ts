@@ -1,6 +1,7 @@
 import type { Application } from 'express';
 import { connectionUrl } from './database.js';
 import { ScheduleActualsService } from './entities/schedules/actuals-service.js';
+import { ScheduleForecastService } from './entities/schedules/forecast-service.js';
 import { createSchedulePublisher } from './entities/schedules/schedule-publisher.js';
 import { scheduleRoom } from './schedules.js';
 import type { PersistRecord } from './types/persist-records.js';
@@ -49,6 +50,12 @@ export function setupScheduleActuals(app: Application) {
     logger: app.logger.createChildLogger('schedule-actuals'),
     // A correction (Docs/Specs/schedule-corrections.md §2) changes the actuals at once.
     notifyActuals: send,
+  });
+  // The forecast (Docs/Specs/schedule-forecast.md §2) reads on the same pool and changes when the actuals do, so pages
+  // fetch it again on the same push.
+  app.scheduleForecast = new ScheduleForecastService({
+    schedules: app.schedules,
+    actuals: app.scheduleActuals,
   });
   const throttled = createSchedulePublisher((id) => send(id), ACTUALS_PUSH_MS);
   /** The schedules whose Race session and car these are. */

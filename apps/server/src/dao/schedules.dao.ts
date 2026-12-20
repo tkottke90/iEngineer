@@ -68,6 +68,7 @@ export interface MemberFields {
   targetStints?: number | null;
   preferencesSetAt?: Date;
   alertLeadMin?: number;
+  fairShareOptOut?: boolean;
 }
 
 /** Which positions to clear: a member's, or every one on a slot after `afterSlot`. */

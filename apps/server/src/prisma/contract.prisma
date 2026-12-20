@@ -546,6 +546,8 @@ model ScheduleMembers {
   targetStints      Int?                    @map("target_stints")
   preferencesSetAt  DateTime(precision: 6)? @map("preferences_set_at")
   alertLeadMin      Int                     @default(10) @map("alert_lead_min")
+  // Out of the fair share (F5): the forecast does not warn about them (Docs/Specs/schedule-forecast.md §2).
+  fairShareOptOut   Boolean                 @default(false) @map("fair_share_opt_out")
   schedule   Schedules              @relation(fields: [scheduleId], references: [id], onDelete: Cascade, map: "schedule_members_schedule_id_fkey", index: "schedule_members_pkey")
   user       Users                  @relation(fields: [userId], references: [id], onDelete: Cascade, map: "schedule_members_user_id_fkey", index: "schedule_members_user_id_idx")
 

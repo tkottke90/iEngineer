@@ -124,6 +124,8 @@ export interface ScheduleDetailMember extends ScheduleMember, DrivingPreferences
   availabilitySet: boolean;
   preferencesSet: boolean;
   alertLeadMin: number;
+  /** Out of the fair share (F5): the forecast does not warn about them. */
+  fairShareOptOut: boolean;
 }
 
 /** The newest change log entry. `by` is null once that account is deleted. */
@@ -232,7 +234,8 @@ export type ScheduleChangeKind =
   | 'preferences'
   | 'alert_lead'
   | 'link'
-  | 'correction';
+  | 'correction'
+  | 'fair_share';
 
 /** One changed target within a change group: the value it replaced and the value it set. */
 export interface ScheduleChange {
@@ -320,6 +323,11 @@ export interface ApplyPlanRequest {
 export interface PositionAnswer {
   positions: SchedulePosition[];
   replaced: number | null;
+}
+
+/** The body of `PUT /schedules/:id/members/:userId/fair-share` (Docs/Specs/schedule-forecast.md §2). */
+export interface FairShareOptOutRequest {
+  optOut: boolean;
 }
 
 /** The body of `PATCH /schedules/:id/me`: the caller's own settings. Availability is the whole map. */

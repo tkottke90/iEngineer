@@ -76,6 +76,9 @@ describe('schedule undo rules', () => {
     expect(targetPhrase({ kind: 'correction', target: 'period:7:spotter' })).to.equal(
       "the period from stint 7's spotter",
     );
+    expect(targetPhrase({ kind: 'fair_share', target: 'fair_share:3' })).to.equal(
+      'the fair-share opt-out',
+    );
   });
 
   describe('undoCheck', () => {

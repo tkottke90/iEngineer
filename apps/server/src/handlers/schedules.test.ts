@@ -28,6 +28,7 @@ const METHODS = [
   'unlink',
   'goLive',
   'endRace',
+  'setFairShareOptOut',
 ] as const;
 
 describe('schedule routes', () => {
@@ -145,6 +146,26 @@ describe('schedule routes', () => {
     const res = await callRouter(router(), app, 'GET', '/4/actuals');
     expect(actualsFor.firstCall.args).to.deep.equal([4, JANE.id]);
     expect(res.body).to.deep.equal({ session: '9001:2' });
+  });
+
+  it(`should answer the schedule's forecast for the caller ${TestTypes.ORCHESTRATION}`, async () => {
+    const forecastFor = stub().resolves({ basis: 'plan' });
+    app.scheduleForecast = { forecastFor };
+    const res = await callRouter(router(), app, 'GET', '/4/forecast');
+    expect(forecastFor.firstCall.args).to.deep.equal([4, JANE.id]);
+    expect(res.body).to.deep.equal({ basis: 'plan' });
+  });
+
+  it(`should opt a driver out of the fair share, and refuse a body that is not one ${TestTypes.ORCHESTRATION}`, async () => {
+    const path = '/4/members/2/fair-share';
+    const res = await callRouter(router(), app, 'PUT', path, { body: { optOut: true } });
+    expect(res.status).to.equal(200);
+    expect(schedules.setFairShareOptOut.firstCall.args).to.deep.equal([4, JANE.id, 2, true]);
+    for (const body of [{}, { optOut: 'yes' }, { optOut: true, extra: 1 }]) {
+      const bad = await callRouter(router(), app, 'PUT', path, { body });
+      expect(bad.status, JSON.stringify(body)).to.equal(400);
+    }
+    expect(schedules.setFairShareOptOut.calledOnce).to.equal(true);
   });
 
   describe('corrections (Docs/Specs/schedule-corrections.md)', () => {

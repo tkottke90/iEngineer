@@ -56,7 +56,9 @@ import {
   savedDrivingOf,
 } from '../../utils/schedule-signup.utils.js';
 import {
+  fairShareTarget,
   overwrites,
+  parseFairShareTarget,
   parsePositionTarget,
   restorePositions,
   undoCheck,
@@ -394,6 +396,34 @@ export class ScheduleService {
         ]);
       }),
     );
+  }
+
+  /**
+   * Opts a member out of the fair share, or back in (F5, Docs/Specs/schedule-forecast.md §2): any member, until
+   * Completed. Logged as a plan entry, undoable like a position.
+   */
+  setFairShareOptOut(
+    id: number,
+    userId: number,
+    memberId: number,
+    optOut: boolean,
+  ): Promise<ScheduleDetail> {
+    return this.#write(id, userId, 'setPosition', async (w) => {
+      const member = w.members.find((m) => m.userId === memberId);
+      if (!member) throw new ScheduleError('invalid', 'That driver is not on this schedule');
+      if (member.fairShareOptOut === optOut) return;
+      await w.updateMember(memberId, { fairShareOptOut: optOut });
+      await w.log([
+        {
+          userId,
+          scope: 'plan',
+          kind: 'fair_share',
+          target: fairShareTarget(memberId),
+          before: member.fairShareOptOut,
+          after: optOut,
+        },
+      ]);
+    });
   }
 
   /** Changes the caller's own availability, preferences or alert lead time for this schedule (R3, R5, PF1). */
@@ -794,6 +824,23 @@ export class ScheduleService {
         kind: e.kind,
         target: e.target,
         before: now,
+        after: e.before,
+      });
+    }
+
+    // Fair-share opt-outs are the plan's, not the member's own settings (Docs/Specs/schedule-forecast.md §2).
+    for (const e of reversed) {
+      if (e.kind !== 'fair_share') continue;
+      const memberId = parseFairShareTarget(e.target);
+      const member = w.members.find((m) => m.userId === memberId);
+      if (!member) continue;
+      await w.updateMember(member.userId, { fairShareOptOut: e.before as boolean });
+      logged.push({
+        userId,
+        scope: 'plan',
+        kind: 'fair_share',
+        target: e.target,
+        before: member.fairShareOptOut,
         after: e.before,
       });
     }

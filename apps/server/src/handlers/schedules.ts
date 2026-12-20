@@ -9,6 +9,7 @@ import {
   POSITION_ROLES,
   type ApplyPlanRequest,
   type CorrectionField,
+  type FairShareOptOutRequest,
   type MySchedulePatch,
   type ScheduleCorrectionKey,
   type ScheduleCorrectionRequest,
@@ -66,6 +67,8 @@ export const CorrectionBodySchema = correctionKey
       ctx.addIssue({ code: 'custom', path: ['value'], message: `Not a ${c.field} value` });
     }
   });
+
+export const FairShareBodySchema = z.strictObject({ optOut: z.boolean() });
 
 export interface SchedulesRouterDeps {
   requireUser: RequestHandler;
@@ -239,6 +242,23 @@ export function createSchedulesRouter({ requireUser }: SchedulesRouterDeps): Rou
   router.get('/:id/actuals', ZodIdValidator(), async (req, res) => {
     res.json(await req.app.scheduleActuals.actualsFor(Number(req.params.id), req.user!.id));
   });
+
+  // The plan re-projected from what happened (Docs/Specs/schedule-forecast.md §2): members only.
+  router.get('/:id/forecast', ZodIdValidator(), async (req, res) => {
+    res.json(await req.app.scheduleForecast.forecastFor(Number(req.params.id), req.user!.id));
+  });
+
+  // A driver out of the fair share, or back in (F5): any member, until Completed.
+  router.put(
+    '/:id/members/:userId/fair-share',
+    ZodParamValidator(MemberParams),
+    ZodBodyValidator(FairShareBodySchema),
+    async (req, res) => {
+      const { id, userId } = req.params as unknown as z.infer<typeof MemberParams>;
+      const { optOut } = req.body as FairShareOptOutRequest;
+      res.json(await req.app.schedules.setFairShareOptOut(id, req.user!.id, userId, optOut));
+    },
+  );
 
   // Hand corrections of the actuals (Docs/Specs/schedule-corrections.md §2): any member, until Completed. Each
   // answers the actuals with it applied.

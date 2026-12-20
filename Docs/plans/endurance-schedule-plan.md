@@ -1,6 +1,6 @@
 # Endurance schedule: sub-projects
 
-**Status:** draft, 2026-12-19. Sub-project 1 is built (PRs #25 to #28). Sub-project 2 is split into 2a (signup, built) and 2b (undo, restore and live updates, built). Sub-project 3 (plan generation), 4a (session link and lifecycle), 4b (actuals) and 4c (corrections) are built.
+**Status:** draft, 2026-12-19. Sub-project 1 is built (PRs #25 to #28). Sub-project 2 is split into 2a (signup, built) and 2b (undo, restore and live updates, built). Sub-project 3 (plan generation), 4a (session link and lifecycle), 4b (actuals), 4c (corrections) and 5a (forecast) are built.
 **Requirements:** `Docs/Product/endurance-schedule-requirements.md`. Requirement IDs below (P1, SU12, …) refer to it.
 **Mockups:** `Docs/Product/endurance-schedule-mockups/` (open `index.html`).
 **Where it lives:** `apps/server` (Express, Prisma, WebSockets) and `apps/frontend` (Preact SPA). `apps/hub-server` gets none of it.
@@ -26,7 +26,7 @@ The requirements cover seven subsystems. Each is designed on its own: spec, impl
 | [x]  | 4a  | Session link and lifecycle       | L1–L7, AS3–AS5, T11                                  | 1; the session pipeline       | `schedule-setup.html` (race day panel)                          | `Docs/Specs/schedule-session-link.md` |
 | [x]  | 4b  | Actuals                          | T1–T3, T9, T10, T12–T13, RT1–RT7, RT9–RT10           | 4a; the `CarTracker` pipeline | `schedule-setup.html` (race day panel)                          | `Docs/Specs/schedule-actuals.md`      |
 | [x]  | 4c  | Corrections                      | T5–T7, T14, RT8                                      | 4b                            | `schedule-setup.html` (race day panel)                          | `Docs/Specs/schedule-corrections.md`  |
-| [ ]  | 5a  | Forecast                         | T4, T8, F1–F6, A9                                    | 4                             | `schedule-view.html` (shown in 6)                               | `Docs/Specs/schedule-forecast.md`     |
+| [x]  | 5a  | Forecast                         | T4, T8, F1–F6, A9                                    | 4                             | `schedule-view.html` (shown in 6)                               | `Docs/Specs/schedule-forecast.md`     |
 | [ ]  | 5b  | Incidents and the off-plan state | A6–A7, A16                                           | 5a                            | `schedule-incident-growth.html`                                 | none                                  |
 | [ ]  | 5c  | Re-planning                      | A1–A5, A10–A14                                       | 5b; 3's engine                | `schedule-off-plan.html`                                        | none                                  |
 | [ ]  | 6   | Live Schedule view               | M1, M3–M7, L7                                        | 4; 5 for the forecast         | `schedule-view.html`                                            | none                                  |
