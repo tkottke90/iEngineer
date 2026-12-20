@@ -204,7 +204,7 @@ export function LapTimeField({
         onChange={(e) => {
           const ms = parseLapTime(e.currentTarget.value);
           if (ms === undefined) {
-            problem.value = 'Write the lap time as m:ss.s, for example 1:45.3';
+            problem.value = 'Write the lap time as m:ss.s, m:ss, or ss. For example 1:45';
             return;
           }
           problem.value = null;
