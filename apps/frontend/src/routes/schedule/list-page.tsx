@@ -77,7 +77,7 @@ export function ScheduleListPage({ list: given }: { list?: ScheduleList }) {
         </>
       }
     >
-      <div class="mx-auto flex w-full max-w-7xl flex-col gap-4">
+      <div class="mx-auto flex w-full flex-col gap-4">
         <Notice list={list} />
         {list.status.value === 'error' && (
           <ListError error={list.error.value} onRetry={() => void list.load()} />

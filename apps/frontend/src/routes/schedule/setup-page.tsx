@@ -54,7 +54,7 @@ export function SetupPage({ setup: given }: { setup?: ScheduleSetup }) {
         )
       }
     >
-      <div class="mx-auto flex w-full max-w-7xl flex-col gap-4">
+      <div class="mx-auto flex w-full flex-col gap-4">
         {setup.status.value === 'error' && (
           <p role="alert" class="m-0 text-sm text-danger-500">
             {setup.error.value}
