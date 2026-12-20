@@ -330,9 +330,9 @@ Four PRs, stacked onto `feat/endurance-schedule`, each passing the gates:
 - **The change log's index** is `(schedule_id, id)`. PostgreSQL scans it backwards for newest-first.
 - **Removing someone who is not a member** answers `not_found`.
 - **The list's new Draft.** A new or copied Draft is shown first while its notice is up (P16), wherever its status would sort it. The server's order (P15) applies once the notice is dismissed or the page reloads.
-- **Setup fields** are keyed on their saved value and their own failed saves, not remounted all together. A save finishing in one field never wipes what is being typed in another.
-- **Steppers.** Each stepper is a number field between − and +. A typed value saves when the field is left; taps save 500 ms after the last one.
+- **Steppers.** Each stepper is a number field between − and +. A typed value commits when the field is left.
 - **Units.** Duration, rest, and the repair threshold are shown in hours or minutes and stored in minutes or seconds.
 - **Join errors** that are not `not_found` show the server's message. A 401 keeps the token for the resume after sign-in.
 - **The pages' header moved to the sub-header** (`Docs/Specs/schedule-sub-header.md`). The setup page's "← Schedules", name, status tag and status buttons, and the owner's Copy and Delete panel, are now in `ScheduleLayout`'s sub-header, with the name edited in the Setup panel. The list's title, count, filters and "+ New schedule" moved there too.
 - **Share sits under Setup.** The Share panel is in the left column between Setup and Roster, rather than after Roster (§3, Setup), so the join link comes right after the setup and, on a phone, before the signup list.
+- **Setup and rules are a summary and a drawer** (`Docs/Specs/schedule-setup-drawer.md`). The Setup panel summarises the setup and states each rule as a sentence with its value, and the Rules panel is gone. Edit opens a drawer with the fields and rule steppers, edited as a draft and saved with one `PATCH` of the changed fields; fields no longer save as you go (§3). A shorter race asks before clearing names at Save.

@@ -8,7 +8,6 @@ import {
   type ScheduleChangeGroup,
   type ScheduleDetail,
   type SchedulePosition,
-  type ScheduleSettingKey,
   type ScheduleSettingsPatch,
 } from '@iracing-engineer/types';
 import { batch, computed, signal, type ReadonlySignal } from '@preact/signals';
@@ -86,8 +85,8 @@ export type ScheduleSetupStatus = 'loading' | 'ready' | 'error';
 
 /**
  * One schedule's page (Docs/Specs/schedule-core.md §3, schedule-signup.md §4): the schedule as last saved, its change
- * log, signup and the owner's actions. A failed save keeps the saved schedule and puts the server's message on that
- * field, and counts the failure in `failures`, so that field (and no other) drops the draft the server did not take.
+ * log, signup and the owner's actions. A refused settings save keeps the saved schedule and returns the server's
+ * message for the Setup drawer to show (Docs/Specs/schedule-setup-drawer.md §2).
  *
  * Positions show the server's last answer with the caller's unanswered taps laid over it, so a tap shows at once, a
  * refused one falls back to the server's value, and a slow answer never undoes a newer tap.
@@ -96,8 +95,6 @@ export class ScheduleSetup {
   readonly #detail = signal<ScheduleDetail | null>(null);
   readonly #status = signal<ScheduleSetupStatus>('loading');
   readonly #error = signal<string | null>(null);
-  readonly #fieldErrors = signal<Partial<Record<ScheduleSettingKey, string>>>({});
-  readonly #failures = signal<Partial<Record<ScheduleSettingKey, number>>>({});
   readonly #groups = signal<ScheduleChangeGroup[]>([]);
   readonly #next = signal<string | null>(null);
   readonly #editable = computed(() => this.#detail.value?.can.editSetup ?? false);
@@ -215,13 +212,6 @@ export class ScheduleSetup {
   get error(): ReadonlySignal<string | null> {
     return this.#error;
   }
-  get fieldErrors(): ReadonlySignal<Partial<Record<ScheduleSettingKey, string>>> {
-    return this.#fieldErrors;
-  }
-  /** Failed saves per field, for a field to reset to the saved value (its key). */
-  get failures(): ReadonlySignal<Partial<Record<ScheduleSettingKey, number>>> {
-    return this.#failures;
-  }
   /** The history by change group, newest first. */
   get groups(): ReadonlySignal<ScheduleChangeGroup[]> {
     return this.#groups;
@@ -269,34 +259,9 @@ export class ScheduleSetup {
     if (outcome.ok) await this.#loadChanges();
   }
 
-  /** Saves settings. On failure the saved values stay and each field in the patch shows why. */
+  /** Saves settings. On failure the saved values stay and the outcome says why. */
   async save(patch: ScheduleSettingsPatch): Promise<Outcome<ScheduleDetail>> {
-    const keys = Object.keys(patch) as ScheduleSettingKey[];
-    const outcome = await attemptSchedule(() => this.api.updateSchedule(this.id, patch));
-    batch(() => {
-      const errors = { ...this.#fieldErrors.peek() };
-      for (const key of keys) {
-        if (outcome.ok) delete errors[key];
-        else errors[key] = outcome.message;
-      }
-      this.#fieldErrors.value = errors;
-      if (outcome.ok) {
-        this.#detail.value = outcome.value;
-      } else {
-        const failures = { ...this.#failures.peek() };
-        for (const key of keys) failures[key] = (failures[key] ?? 0) + 1;
-        this.#failures.value = failures;
-      }
-    });
-    if (outcome.ok) await this.#loadChanges();
-    return outcome;
-  }
-
-  /** Puts a field back to its saved value without saving, as a refused save would (a cancelled confirmation). */
-  resetField(key: ScheduleSettingKey): void {
-    const failures = { ...this.#failures.peek() };
-    failures[key] = (failures[key] ?? 0) + 1;
-    this.#failures.value = failures;
+    return this.#apply(() => this.api.updateSchedule(this.id, patch));
   }
 
   async setStatus(status: HandSetStatus): Promise<Outcome<ScheduleDetail>> {

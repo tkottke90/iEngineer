@@ -1,6 +1,6 @@
 # Design: the schedule's setup and rules, summarised and edited in a drawer
 
-**Status:** approved 2026-12-19, to be built on `feat/schedule-setup-drawer`.
+**Status:** implemented 2026-12-19 on `feat/schedule-setup-drawer`, merged into `feat/endurance-schedule`.
 **Scope:** `apps/frontend` only: the schedule page (`/schedule/:id`) and the `ScheduleSetup` model. The server and the API are unchanged.
 **Amends:** `Docs/Specs/schedule-core.md` §3 (Setup panel, Rules panel, fields that save as you go) and `Docs/Specs/schedule-signup.md` §4 (the Rules panel's breaks).
 **Follows:** `Docs/Specs/schedule-my-settings.md`, whose `Drawer` and draft pattern this reuses.
@@ -111,3 +111,15 @@ One branch, `feat/schedule-setup-drawer`, from `feat/endurance-schedule`, merged
 
 - adds Deviations notes to `Docs/Specs/schedule-core.md` (§3's Setup and Rules panels with fields that save as you go are now a summary and a drawer saved with Save; the note on keying setup fields by saved value no longer applies) and to `Docs/Specs/schedule-signup.md` (§4's Rules panel breaks now show under each rule in the Setup summary), both linking this spec;
 - updates the Schedules notes in `apps/frontend/AGENTS.md`: the schedule's setup and rules are edited as a draft in `SetupDrawer` and saved with one `PATCH` of the changed fields.
+
+## Results
+
+- `routes/schedule/setup-drawer.tsx`: `SetupDrawer`, and `RULES` with each rule's summary sentence.
+- `setup-panels.tsx`: `SetupPanel` is the summary, with the rule sentences, their breaks and anchors; `RulesPanel` is removed. The summary's `Row` moved here from `my-settings-panel.tsx`, which shares it.
+- `schedule.utils.ts`: `settingsOf`, `changedFields`, `slotsLost`, and the row texts `stintsText`, `offPlanText` and `repairsText`.
+- `ScheduleSetup`: `save` returns its outcome; `fieldErrors`, `failures` and `resetField` are gone.
+- Tests: `setup-drawer.test.tsx` (the summary and the drawer), the helpers, and the page and model tests updated.
+
+## Deviations
+
+- **A blank name is put back, not refused.** The name field already puts back the last name when it is emptied and never commits a blank one, so no blank name reaches Save and the "needs a name" message (§2, Save step 1) is not needed.

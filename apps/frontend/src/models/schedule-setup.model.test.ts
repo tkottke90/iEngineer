@@ -64,22 +64,12 @@ describe('ScheduleSetup', () => {
     expect(setup.groups.value.map((g) => g.id)).toEqual(['3', '2']);
   });
 
-  it('keeps the saved value after a refused save and puts the reason on that field', async () => {
+  it('keeps the saved value after a refused save and says why', async () => {
     const setup = new ScheduleSetup(4, api({ updateSchedule: vi.fn().mockRejectedValue(refused) }));
     await setup.load();
-    await setup.save({ stintMin: 2 });
+    const outcome = await setup.save({ stintMin: 2 });
+    expect(outcome).toMatchObject({ ok: false, message: 'Stint length must be 5 to 360' });
     expect(setup.detail.value?.stintMin).toBe(120);
-    expect(setup.fieldErrors.value).toEqual({ stintMin: 'Stint length must be 5 to 360' });
-    expect(setup.failures.value).toEqual({ stintMin: 1 });
-  });
-
-  it('clears a field’s error once it saves', async () => {
-    const updateSchedule = vi.fn().mockRejectedValueOnce(refused).mockResolvedValue(detail());
-    const setup = new ScheduleSetup(4, api({ updateSchedule }));
-    await setup.load();
-    await setup.save({ stintMin: 2 });
-    await setup.save({ stintMin: 60 });
-    expect(setup.fieldErrors.value).toEqual({});
   });
 
   it('applies a status change and a removal from the server’s answer', async () => {
