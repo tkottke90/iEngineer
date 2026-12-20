@@ -215,6 +215,11 @@ export class ScheduleLinks {
     }
   }
 
+  /** The schedules linked to a subsession: whose actuals a write for it may change. */
+  linkedOn(base: string): readonly LinkedSchedule[] {
+    return this.#linkedOn(base);
+  }
+
   #linkedOn(base: string): LinkedSchedule[] {
     return [...this.#schedules.values()].filter(
       (s) => s.linkState === 'linked' && s.sessionBase === base,

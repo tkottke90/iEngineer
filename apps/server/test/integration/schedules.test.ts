@@ -21,6 +21,7 @@ import type { Contract } from '../../src/prisma/contract.js';
 import type { Db } from '../../src/prisma/db.js';
 import { SchedulesDao } from '../../src/dao/schedules.dao.js';
 import { UserSessionsDao } from '../../src/dao/user-sessions.dao.js';
+import { ScheduleActualsService } from '../../src/entities/schedules/actuals-service.js';
 import { ScheduleService } from '../../src/entities/schedules/schedule-service.js';
 import { isScheduleError } from '../../src/errors/schedule-error.js';
 import { TestTypes } from '../helpers/test-types.js';
@@ -93,6 +94,7 @@ describe('Schedules (PostgreSQL)', function () {
 
   beforeEach(async () => {
     await pool.query('DELETE FROM schedules');
+    await pool.query("DELETE FROM stints WHERE session_key LIKE '9001:%'");
     await pool.query("DELETE FROM sessions WHERE session_key LIKE '9001:%'");
     await pool.query('DELETE FROM users');
     tom = await addUser('tom', 'Tom');
@@ -289,6 +291,46 @@ describe('Schedules (PostgreSQL)', function () {
       { user_id: tom, session_key: '9001:0', car_idx: 8 },
       { user_id: tom, session_key: '9001:2', car_idx: 8 },
     ]);
+  });
+
+  it(`should read a linked schedule's actuals from its Race session, frozen at End race ${TestTypes.EXTERNAL}`, async () => {
+    await pool.query(
+      `INSERT INTO sessions (session_key, session_type, started_at) VALUES ('9001:2', 'Race', now() - interval '3 hours')`,
+    );
+    await pool.query(
+      `INSERT INTO stints (session_key, car_idx, stint_no, driver_id, started_at, ended_at, laps)
+       VALUES ('9001:2', 7, 1, '1001', now() - interval '3 hours', now() - interval '2 hours', 28),
+              ('9001:2', 7, 2, '1002', now() - interval '2 hours', NULL, NULL)`,
+    );
+    const { id } = await service.create(tom);
+    await service.patch(id, tom, {
+      name: 'Spa 24',
+      startsAt: new Date().toISOString(),
+      durationMin: 600,
+    });
+    await service.link(id, tom, { next: true });
+    await service.bindLink(id, '9001');
+    await service.setLinkCar(id, '9001', 7);
+    const actuals = new ScheduleActualsService(DATABASE_URL!, {
+      schedules: service,
+      dao,
+      session: () => null,
+      logger: { warn: () => {} } as never,
+    });
+    try {
+      const first = await actuals.actualsFor(id, tom);
+      expect(first.session).to.equal('9001:2');
+      expect(first.periods.map((p) => [p.slotNo, p.laps, p.running])).to.deep.equal([
+        [1, 28, false],
+        [2, 0, true],
+      ]);
+      await service.goLive(id, tom);
+      await service.endRace(id, tom, 'Spa 24');
+      const frozen = await actuals.actualsFor(id, tom);
+      expect(frozen.periods.at(-1)!.endedAt).to.not.equal(null);
+    } finally {
+      await actuals.stop();
+    }
   });
 
   it(`should arm, bind, go live and end the race, with the link not undoable ${TestTypes.EXTERNAL}`, async () => {

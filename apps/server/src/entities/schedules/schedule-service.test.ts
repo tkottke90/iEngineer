@@ -41,6 +41,7 @@ const row = (over: Partial<ScheduleRow> = {}): ScheduleRow =>
     sessionBase: null,
     carIdx: null,
     linkedAt: null,
+    raceEndedAt: null,
     createdAt: at('2026-12-18T09:00:00Z'),
     updatedAt: at('2026-12-18T09:00:00Z'),
     ...over,
@@ -898,7 +899,8 @@ describe('ScheduleService', () => {
       locked(row({ status: 'live', linkState: 'linked', sessionBase: '9001' }));
       expect(await codeOf(service.endRace(4, OWNER, 'Daytona'))).to.equal('invalid');
       await service.endRace(4, OWNER, ' Daytona 24 ');
-      expect(w.update.firstCall.args[0]).to.deep.equal({ status: 'completed' });
+      expect(w.update.firstCall.args[0]).to.include({ status: 'completed' });
+      expect(w.update.firstCall.args[0].raceEndedAt).to.be.instanceOf(Date);
       locked(row({ status: 'draft' }));
       expect(await codeOf(service.endRace(4, OWNER, 'Daytona 24'))).to.equal('invalid');
     });
