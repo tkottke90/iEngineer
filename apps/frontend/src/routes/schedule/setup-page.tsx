@@ -2,6 +2,7 @@ import {
   HAND_SET_STATUSES,
   type ScheduleActuals,
   type ScheduleDetail,
+  type ScheduleForecast,
 } from '@iracing-engineer/types';
 import { useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
@@ -10,6 +11,7 @@ import { useLocation, useRoute } from 'preact-iso';
 import { KEY } from '@/components/camera/camera-controls';
 import { DANGER_KEY } from '@/components/dialog';
 import { ScheduleSetup } from '@/models/schedule-setup.model';
+import { driftText } from '@/routes/race-control/schedule-view/schedule-view.utils';
 import { socket } from '@/services/socket';
 import { MySettingsPanel } from './my-settings-panel';
 import { RacePanel } from './race-panel';
@@ -99,6 +101,7 @@ function Setup({
       <Banner
         d={d}
         actuals={setup.actuals.value}
+        forecast={setup.forecast.value}
         run={(status) => run(() => setup.setStatus(status))}
         onLink={() => (linking.value = true)}
         onGoLive={() => void run(() => setup.goLive())}
@@ -189,12 +192,14 @@ function PageActions({
 function Banner({
   d,
   actuals,
+  forecast,
   run,
   onLink,
   onGoLive,
 }: {
   d: ScheduleDetail;
   actuals: ScheduleActuals | null;
+  forecast: ScheduleForecast | null;
   run: (status: (typeof HAND_SET_STATUSES)[number]) => void;
   onLink: () => void;
   onGoLive: () => void;
@@ -215,6 +220,18 @@ function Banner({
   }
   // While the race session is live, who is in the car (T2), and the way to the live view.
   if (d.status === 'live') {
+    // Off plan (A6): say so, and where the ways to adjust are (Docs/Specs/schedule-adjust-view.md §2.5).
+    if (forecast?.plan.state === 'off') {
+      const drift = driftText(forecast.plan.driftMin);
+      return (
+        <BannerBox
+          title="Off plan."
+          body={`${drift ? `${drift}. ` : ''}Ways to adjust are in the live view.`}
+        >
+          <OpenLiveView id={d.id} />
+        </BannerBox>
+      );
+    }
     const driver = actuals?.currentDriver;
     const running = actuals?.periods.find((p) => p.running);
     const body = !driver

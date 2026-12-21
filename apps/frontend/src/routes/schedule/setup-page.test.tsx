@@ -409,6 +409,17 @@ describe('SetupPage', () => {
       expect(host.querySelector('section[aria-label="Race"]')).not.toBe(null);
     });
 
+    it('says when the schedule is off plan, and where the ways to adjust are', async () => {
+      api.getSchedule = vi.fn().mockResolvedValue(detail({ status: 'live', link: linked }));
+      api.getScheduleForecast = vi
+        .fn()
+        .mockResolvedValue(forecast({ plan: { ...forecast().plan, state: 'off', driftMin: 32 } }));
+      await mount();
+      expect(host.querySelector('[role="status"]')?.textContent).toBe(
+        'Off plan. Behind plan +32 min. Ways to adjust are in the live view.Open live view',
+      );
+    });
+
     it('opens the live view on this schedule while live, before anyone is in the car too', async () => {
       api.getSchedule = vi.fn().mockResolvedValue(detail({ status: 'live', link: linked }));
       await mount();
