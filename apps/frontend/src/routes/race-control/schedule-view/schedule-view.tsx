@@ -1,0 +1,84 @@
+import { useSignal } from '@preact/signals';
+import { useEffect, useMemo } from 'preact/hooks';
+import { KEY } from '@/components/camera/camera-controls';
+import { ScheduleSetup } from '@/models/schedule-setup.model';
+import { schedulePath } from '@/routes/schedule/schedule.utils';
+import { NowNext } from './now-next';
+import { RaceStrip } from './race-strip';
+import { RecentChanges, TeamTotals } from './team-totals';
+import { YourDuties } from './your-duties';
+
+// Race Control's Schedule view (Docs/Specs/schedule-live-view.md): the picked Live schedule as it runs. It only
+// watches; each slot links to the schedule's page for its actions. The schedule model is the setup page's, so the
+// forecast and the actuals arrive on the same pushes; the clocks tick on the page's own timer between them.
+
+export function ScheduleView({
+  scheduleId,
+  setupFor = (id) => new ScheduleSetup(id),
+  clock = Date.now,
+}: {
+  /** The Live schedule Race Control shows (L7); null when the viewer has none. */
+  scheduleId: number | null;
+  setupFor?: (id: number) => ScheduleSetup;
+  clock?: () => number;
+}) {
+  // Built per schedule: picking another one stops watching the first.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const setup = useMemo(() => (scheduleId === null ? null : setupFor(scheduleId)), [scheduleId]);
+  useEffect(() => void setup?.load(), [setup]);
+  useEffect(() => setup?.watch(), [setup]);
+  const now = useSignal(clock());
+  useEffect(() => {
+    const timer = setInterval(() => (now.value = clock()), 1000);
+    return () => clearInterval(timer);
+  }, [now, clock]);
+
+  if (!setup) {
+    return (
+      <section aria-label="Schedule" class="ht-plate flex flex-col gap-2 p-4 text-sm">
+        <p class="m-0">No Live schedule.</p>
+        <a class="text-brand-500" href="/schedule">
+          Your schedules
+        </a>
+      </section>
+    );
+  }
+  const d = setup.detail.value;
+  if (setup.status.value === 'error' && !d) {
+    return (
+      <section aria-label="Schedule" class="ht-plate flex flex-col items-start gap-2 p-4 text-sm">
+        <p role="alert" class="m-0 text-danger-500">
+          {setup.error.value}
+        </p>
+        <button type="button" class={KEY} onClick={() => void setup.load()}>
+          Retry
+        </button>
+      </section>
+    );
+  }
+  if (!d) return <p class="m-0 text-sm text-text-muted">Loading the schedule…</p>;
+
+  const forecast = setup.forecast.value;
+  const t = now.value;
+  return (
+    <div class="flex flex-col gap-4">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="ht-plate-title m-0">{d.name}</h2>
+        <a class="text-sm text-brand-500" href={schedulePath(d.id)}>
+          Schedule page
+        </a>
+      </div>
+      <RaceStrip d={d} forecast={forecast} stale={setup.forecastStale.value} now={t} />
+      <div class="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div class="flex min-w-0 flex-col gap-4">
+          <NowNext d={d} forecast={forecast} actuals={setup.actuals.value} now={t} />
+        </div>
+        <div class="flex min-w-0 flex-col gap-4">
+          <YourDuties d={d} forecast={forecast} check={setup.check.value} now={t} />
+          <TeamTotals forecast={forecast} />
+          <RecentChanges id={d.id} groups={setup.groups.value} />
+        </div>
+      </div>
+    </div>
+  );
+}

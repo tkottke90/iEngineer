@@ -70,6 +70,16 @@ describe('RaceControlView', () => {
       expect(view.view.value).toBe('spotter');
     });
 
+    it('keeps the Schedule view until the in-car state next changes', () => {
+      const view = new RaceControlView('spotter', true);
+      view.observe(false);
+      view.choose('schedule');
+      view.observe(false);
+      expect(view.view.value).toBe('schedule');
+      view.observe(true);
+      expect(view.view.value).toBe('driver');
+    });
+
     it('overrides a view picked by hand when the in-car state next changes', () => {
       const view = new RaceControlView('spotter', true);
       view.observe(true);

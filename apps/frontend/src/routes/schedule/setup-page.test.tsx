@@ -14,6 +14,8 @@ vi.mock('preact-iso', () => ({
   useLocation: () => ({ route: nav.route, path: '/schedule/4', query: nav.query }),
   useRoute: () => ({ params: { id: '4' }, path: '', query: {} }),
 }));
+const live = vi.hoisted(() => ({ pickSchedule: vi.fn() }));
+vi.mock('@/services/socket', () => ({ socket: live }));
 vi.mock('@/components/layout/app-layout', () => ({
   AppLayout: ({
     subHeader,
@@ -404,6 +406,15 @@ describe('SetupPage', () => {
         'On track: Ben (stint 7).',
       );
       expect(host.querySelector('section[aria-label="Race"]')).not.toBe(null);
+    });
+
+    it('opens the live view on this schedule while live, before anyone is in the car too', async () => {
+      api.getSchedule = vi.fn().mockResolvedValue(detail({ status: 'live', link: linked }));
+      await mount();
+      expect(host.querySelector('[role="status"]')?.textContent).toContain('The linked session');
+      await act(async () => button('Open live view').click());
+      expect(live.pickSchedule).toHaveBeenCalledWith(4);
+      expect(nav.route).toHaveBeenCalledWith('/race-control?view=schedule');
     });
 
     it('offers End race while live, which asks for the name', async () => {
