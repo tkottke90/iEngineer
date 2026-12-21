@@ -17,6 +17,8 @@ export default tseslint.config(
       'Docs/Product/endurance-schedule-mockups/**',
       '**/*.d.ts',
       '**/src/generated/**',
+      '**/playwright-report/**',
+      '**/test-results/**',
     ],
   },
 

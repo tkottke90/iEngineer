@@ -1,0 +1,53 @@
+# The e2e server's config (apps/frontend/e2e/AGENTS.md). scripts/e2e-prepare.mjs renders it with
+# scripts/render-config.mjs into apps/frontend/.e2e-config/config.yaml before every run. ${NAME} comes from the
+# environment (e2e/.env locally, the job's secrets and variables in CI); ${NAME:-default} falls back to the default.
+#
+# Its own ports, database and Redis prefix, so a run never touches the dev server's (:3000, iracing_engineer, hub).
+
+api:
+  port: 3100
+  host: 127.0.0.1
+
+auth:
+  open_id_config: ${E2E_OIDC_DISCOVERY_URL}
+  client: ${E2E_OIDC_CLIENT_ID}
+  secret: ${E2E_OIDC_CLIENT_SECRET}
+  # Registered with the provider as an allowed redirect URI.
+  callbackUrl: http://localhost:3100/api/v1/auth/code
+  # The e2e Vite server, where the browser lands after signing in or out.
+  redirectUrl: http://localhost:5174
+
+database:
+  url: ${E2E_DATABASE_URL:-postgres://localhost:5432}
+  # Dropped and re-created with the fixture before every run.
+  name: iracing_engineer_e2e
+  # The compose file's defaults (infra/docker-compose.yml).
+  username: ${POSTGRES_USER:-iracing}
+  password: ${POSTGRES_PASSWORD:-iracing}
+
+redis:
+  # REDIS_URL, when set, overrides this, as for the dev server.
+  url: ${E2E_REDIS_URL:-redis://iengineer-server:iengineer-server-dev@localhost:6379}
+  maxRetryDelayMs: 15000
+  # Its own checkpoints and consumer groups in a shared Redis.
+  keyPrefix: e2e
+  consumerName: e2e-server
+
+# A section that is written takes no defaults for its fields, so pipeline is written out in full.
+pipeline:
+  safetyMarginLaps: 0.5
+  carSampleIntervalS: 5
+  # The seeded Live race is restored from its checkpoint and gets no telemetry: without this, the idle sweep would end
+  # it after two minutes.
+  idleSessionMs: 86400000
+  persistence:
+    queueMax: 10000
+    flushMs: 1000
+    sampleHz: 1
+    retentionDays: 30
+
+logging:
+  level: warn
+  console:
+    enabled: true
+    level: warn
