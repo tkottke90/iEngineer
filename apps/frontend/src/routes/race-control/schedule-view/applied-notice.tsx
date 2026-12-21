@@ -1,5 +1,5 @@
 import { X } from 'lucide-preact';
-import { KEY } from '@/components/camera/camera-controls';
+import { TOUCH_KEY } from '@/components/camera/camera-controls';
 import type { WaysToAdjust } from '@/models/ways-to-adjust.model';
 
 // After an Apply (Docs/Specs/schedule-adjust-view.md §2.1, A14): which way the plan now follows, with Undo. Only for
@@ -20,11 +20,7 @@ export function AppliedAdjustNotice({ adjust }: { adjust: WaysToAdjust }) {
           </>
         )}
       </span>
-      <button
-        type="button"
-        class={`${KEY} min-h-10 md:min-h-0`}
-        onClick={() => void adjust.undoApplied()}
-      >
+      <button type="button" class={TOUCH_KEY} onClick={() => void adjust.undoApplied()}>
         Undo
       </button>
       <button

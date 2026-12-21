@@ -7,7 +7,7 @@ import type {
 } from '@iracing-engineer/types';
 import { useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
-import { INPUT, KEY } from '@/components/camera/camera-controls';
+import { INPUT, TOUCH_KEY } from '@/components/camera/camera-controls';
 import { Field } from '@/components/dialog';
 import { Drawer } from '@/components/drawer';
 import type { Outcome } from '@/models/overlay-list.model';
@@ -56,7 +56,7 @@ export function CorrectDrawer({
   const unset = (key: ScheduleCorrectionKey) => run([() => setup.uncorrect(key)]);
 
   const footer = (
-    <button type="button" class={KEY} onClick={onClose}>
+    <button type="button" class={TOUCH_KEY} onClick={onClose}>
       Done
     </button>
   );
@@ -217,7 +217,7 @@ function Corrected({
       {mark && (
         <div class="flex items-center justify-between gap-2 text-xs">
           <span class="text-brand-500">{manualText(mark)}</span>
-          <button type="button" class={KEY} onClick={onBack}>
+          <button type="button" class={TOUCH_KEY} onClick={onBack}>
             {back}
           </button>
         </div>

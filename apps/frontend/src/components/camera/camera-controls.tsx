@@ -35,6 +35,8 @@ export const INPUT =
   'w-full rounded-theme border border-border bg-surface-alt px-2 py-1 text-sm text-text focus-visible:outline-1 focus-visible:outline-brand-500';
 export const KEY =
   'ht-navkey cursor-pointer px-2.5 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-50';
+/** A race-day tap on a phone (M6, Docs/Specs/schedule-phone.md §2): at least 40 px tall below md. */
+export const TOUCH_KEY = `${KEY} min-h-10 md:min-h-0`;
 
 const label = (pressed: ReadonlySignal<string | null>, control: string, text: string) =>
   pressed.value === control ? 'Switching…' : text;

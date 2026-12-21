@@ -1,4 +1,5 @@
 import type { ScheduleDetail } from '@iracing-engineer/types';
+import type { ComponentChildren } from 'preact';
 import { initials } from '@/routes/schedule/schedule.utils';
 
 /** A member's initials in their colour, then their name; `Open` with nobody set. */
@@ -26,4 +27,9 @@ export function MemberName({
       <span class={userId === null && !fallback ? 'text-text-muted' : ''}>{name}</span>
     </span>
   );
+}
+
+/** A value that must not break across lines at 390 px, such as `14:05 – 16:11` (Docs/Specs/schedule-phone.md §2). */
+export function Nowrap({ children }: { children: ComponentChildren }) {
+  return <span class="whitespace-nowrap">{children}</span>;
 }

@@ -1,6 +1,6 @@
 # Design: the race on a phone (sub-project 6c)
 
-**Status:** approved 2026-12-21; to be built as two stacked PRs (`feat/schedule-phone-1-actions`, `-2-width`) on `feat/endurance-schedule`.
+**Status:** implemented 2026-12-21 as two stacked PRs (`feat/schedule-phone-1-actions`, `-2-width`) on `feat/endurance-schedule`. The 390 px checklist (§3) is to be run by hand.
 **Requirements:** `Docs/Product/endurance-schedule-requirements.md` M6, M7.
 **Builds on:** `Docs/Specs/schedule-live-view.md` (6a), `Docs/Specs/schedule-adjust-view.md` (6b), `Docs/Specs/schedule-signup.md` (positions, the phone rules for signup), `Docs/Specs/schedule-locks-pins.md`, `Docs/Specs/schedule-corrections.md`, `Docs/Specs/schedule-history-drawer.md`.
 **Scope:** `apps/frontend` only.
@@ -85,3 +85,14 @@ Stacked PRs on `feat/endurance-schedule`:
 2. `feat/schedule-phone-2-width`: `TOUCH_KEY` and the touch sizes, the car picker, the non-breaking times, any M7 breakage found, the checklist in the PR description.
 
 `Docs/plans/endurance-schedule-plan.md` links this spec from row 6c and adds row 6d: Playwright and `@tkottke90/playwrite-test-runner` for automated UI tests, the 390 px checks first (spec to be written).
+
+## Results
+
+- **PR 1:** `routes/schedule/slot-actions.tsx` (`PositionChips`, `PinToggle`, `ActualLine`), used by the signup list and the view; a plan slot's Edit in the view's slot list; `HistoryPanel` and `RacePanel` in its side column (`RecentChanges` removed).
+- **PR 2:** `TOUCH_KEY`, replacing its copies and on the race-day buttons (Edit, Pin, Correct, the stop dialog, the Correct drawer), with the stop rows 40 px tall below `md`; no car picker on the Schedule view; `Nowrap` on time values. Reading the M7 screens (the Setup and Link drawers, End race, Generate, the team drawer) found nothing that breaks 390 px: dialogs are capped at the screen width, Generate's bars scroll in their box, the grids collapse.
+- Tests for each. The layout itself is the checklist's (§3), run by hand; 6d automates it.
+
+## Deviations
+
+- **Edit only on slots the plan has:** a forecast's added slot is not in the plan, and the server takes no position past the plan's slot list, so Edit is on rows that are done, running or ahead; a locked one opens read-only.
+- **`Nowrap`** (`schedule-view/member-chip.tsx`) wraps the time values, rather than a class on each span.

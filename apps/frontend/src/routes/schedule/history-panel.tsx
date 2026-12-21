@@ -1,6 +1,6 @@
 import type { ScheduleChangeGroup, ScheduleDetail } from '@iracing-engineer/types';
 import { useSignal } from '@preact/signals';
-import { KEY } from '@/components/camera/camera-controls';
+import { KEY, TOUCH_KEY } from '@/components/camera/camera-controls';
 import { ConfirmDialog } from '@/components/dialog';
 import { Drawer } from '@/components/drawer';
 import type { ScheduleSetup } from '@/models/schedule-setup.model';
@@ -13,9 +13,6 @@ const sentenceCase = (text: string) => text.charAt(0).toUpperCase() + text.slice
 // The schedule's history (Docs/Specs/schedule-undo-live.md §3, schedule-history-drawer.md): the panel shows the newest
 // 3 change groups with Undo; the drawer holds every group, with Restore to here and Show more. Undo never asks first,
 // since an undo can itself be undone.
-
-// Undo is a race-day action on a phone (M6): at least 40 px to tap below md.
-const SMALL_KEY = `${KEY} min-h-10 md:min-h-0`;
 
 /** How many groups the panel shows; the rest are in the drawer. */
 const SHOWN = 3;
@@ -195,7 +192,7 @@ function HistoryLine({
           {canEverUndo(group) && (
             <button
               type="button"
-              class={SMALL_KEY}
+              class={TOUCH_KEY}
               disabled={!group.undo.ok}
               aria-label={`Undo: ${groupText(group, timeOf)}`}
               onClick={onUndo}
@@ -204,7 +201,7 @@ function HistoryLine({
             </button>
           )}
           {restorable && (
-            <button type="button" class={SMALL_KEY} onClick={onRestore}>
+            <button type="button" class={TOUCH_KEY} onClick={onRestore}>
               Restore to here
             </button>
           )}
