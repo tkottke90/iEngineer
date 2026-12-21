@@ -328,6 +328,29 @@ describe('change group text', () => {
       'applied a generated plan: Most even laps (2 positions)',
     );
   });
+
+  it('describes a way to adjust applied by its suggestion, counting the positions it changed', () => {
+    const retimed = {
+      scope: 'plan' as const,
+      kind: 'slot_plan' as const,
+      target: 'slot_plan',
+      before: null,
+      after: [],
+    };
+    expect(
+      groupText({ action: 'replan', restoreTo: null, candidate: 'keep', entries: [retimed] }),
+    ).toBe('applied a way to adjust: Keep the driver in the car');
+    expect(
+      groupText({
+        action: 'replan',
+        restoreTo: null,
+        candidate: 'resolve',
+        entries: [retimed, position(3, 2)],
+      }),
+    ).toBe('applied a way to adjust: Fix the knock-on (1 position)');
+    expect(changeText(retimed)).toBe('re-timed the plan');
+    expect(changeText({ ...retimed, after: null })).toBe('put the slot times back');
+  });
 });
 
 describe('candidateSummary', () => {

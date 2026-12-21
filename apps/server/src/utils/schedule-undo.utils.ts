@@ -141,6 +141,8 @@ export function targetPhrase(entry: Pick<LogEntry, 'kind' | 'target'>): string {
       return 'the plan state';
     case 'pin':
       return `slot ${slotOfTarget(entry.target) ?? '?'}'s pin`;
+    case 'slot_plan':
+      return 'the slot times';
     default:
       return 'the schedule';
   }

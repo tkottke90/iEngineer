@@ -24,6 +24,7 @@ import { UserSessionsDao } from '../../src/dao/user-sessions.dao.js';
 import { ScheduleActualsService } from '../../src/entities/schedules/actuals-service.js';
 import { ScheduleForecastService } from '../../src/entities/schedules/forecast-service.js';
 import { ScheduleOffPlan } from '../../src/entities/schedules/off-plan-watcher.js';
+import { suggestionsOf } from '@iracing-engineer/types';
 import { ScheduleService } from '../../src/entities/schedules/schedule-service.js';
 import { isScheduleError } from '../../src/errors/schedule-error.js';
 import { TestTypes } from '../helpers/test-types.js';
@@ -538,6 +539,89 @@ describe('Schedules (PostgreSQL)', function () {
     expect(isScheduleError(driven) && driven.code).to.equal('conflict');
     const position = await service.setPosition(id, tom, 1, 'driver', tom).catch((e: unknown) => e);
     expect(isScheduleError(position) && position.code).to.equal('conflict');
+  });
+
+  it(`should apply a way to adjust, come back on plan, and undo it ${TestTypes.EXTERNAL}`, async () => {
+    // 75 min in, slot 1 has 20 of its 30 laps: the forecast is 35 min behind, past the 10 min threshold.
+    await pool.query(
+      `INSERT INTO sessions (session_key, session_type, started_at, planned_end_at)
+       VALUES ('9001:2', 'Race', now() - interval '75 minutes', now() + interval '165 minutes')`,
+    );
+    await pool.query(
+      `INSERT INTO stints (session_key, car_idx, stint_no, driver_id, started_at, ended_at, laps)
+       VALUES ('9001:2', 7, 1, '1001', now() - interval '75 minutes', NULL, 20)`,
+    );
+    const { id } = await service.create(tom);
+    await service.patch(id, tom, {
+      startsAt: new Date(Date.now() - 75 * 60_000).toISOString(),
+      durationMin: 240,
+      stintMin: 60,
+      lapTimeMs: 120_000,
+    });
+    await service.link(id, tom, { next: true });
+    await service.bindLink(id, '9001');
+    await service.setLinkCar(id, '9001', 7);
+    await service.goLive(id, tom);
+    const actuals = new ScheduleActualsService(DATABASE_URL!, {
+      schedules: service,
+      dao,
+      session: () => null,
+      logger: { warn: () => {} } as never,
+    });
+    const forecast = new ScheduleForecastService({ schedules: service, actuals });
+    // What the binder would hold: reloaded before each evaluation, as a schedule change reloads it.
+    let current = (await dao.linkedSchedule(id))!;
+    const watcher = new ScheduleOffPlan({
+      forecast,
+      schedules: service,
+      links: { get: () => current, live: () => [current] },
+      logger: { warn: () => {} } as never,
+    });
+    const evaluate = async () => {
+      current = (await dao.linkedSchedule(id))!;
+      await watcher.evaluate(id);
+    };
+    try {
+      await evaluate();
+      expect((await service.get(id, tom)).lockedThrough).to.equal(1);
+      const plan = async () =>
+        (
+          await pool.query<{ plan_state: string }>(
+            'SELECT plan_state FROM schedules WHERE id = $1',
+            [id],
+          )
+        ).rows[0]!.plan_state;
+      expect(await plan()).to.equal('off');
+
+      const detail = await service.get(id, tom);
+      const [keep] = suggestionsOf({
+        detail,
+        actuals: await actuals.actualsFor(id, tom),
+        forecast: await forecast.forecastFor(id, tom),
+        now: new Date().toISOString(),
+      });
+      expect(keep!.kind).to.equal('keep');
+      await service.replan(id, tom, {
+        suggestion: 'keep',
+        basedOn: detail.lastGroupId,
+        slots: keep!.slots,
+        positions: [],
+      });
+      expect((await service.get(id, tom)).slotPlan).to.deep.equal(keep!.slots);
+      expect(Math.abs((await forecast.forecastFor(id, tom)).plan.driftMin ?? 99)).to.be.at.most(1);
+      await evaluate();
+      expect(await plan()).to.equal('on');
+
+      const { groups } = await service.changes(id, tom, { before: null, after: null }, 5);
+      const replan = groups.find((g) => g.action === 'replan')!;
+      await service.undo(id, tom, BigInt(replan.id));
+      expect((await service.get(id, tom)).slotPlan).to.equal(null);
+      await evaluate();
+      expect(await plan()).to.equal('off');
+    } finally {
+      watcher.stop();
+      await actuals.stop();
+    }
   });
 
   it(`should arm, bind, go live and end the race, with the link not undoable ${TestTypes.EXTERNAL}`, async () => {

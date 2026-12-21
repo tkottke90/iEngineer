@@ -19,6 +19,13 @@ const MINUTE_MS = 60_000;
 export const SUGGESTION_KINDS = ['keep', 'change_now', 'resolve'] as const;
 export type SuggestionKind = (typeof SUGGESTION_KINDS)[number];
 
+/** Each suggestion's name in the history, where the driver it named is not known. */
+export const SUGGESTION_TITLES: Record<SuggestionKind, string> = {
+  keep: 'Keep the driver in the car',
+  change_now: 'Change driver in the garage',
+  resolve: 'Fix the knock-on',
+};
+
 /** What a suggestion would do, before it is applied (A10). */
 export interface SuggestionEffects {
   /** Every slot after the one under way: its new start, and how far it moved from the current plan. */

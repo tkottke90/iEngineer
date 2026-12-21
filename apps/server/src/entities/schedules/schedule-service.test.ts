@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { restore, stub, useFakeTimers, type SinonStub } from 'sinon';
-import type { ApplyPlanRequest } from '@iracing-engineer/types';
+import type { ApplyPlanRequest, ReplanRequest } from '@iracing-engineer/types';
 import { TestTypes } from '../../../test/helpers/test-types.js';
 import type {
   ScheduleBundle,
@@ -1305,6 +1305,119 @@ describe('ScheduleService', () => {
       locked(row({ durationMin: 360, stintMin: 60, slotPlan }));
       expect(await codeOf(service.setPosition(4, BEN, 7, 'driver', BEN))).to.equal(null);
       expect(await codeOf(service.setPosition(4, BEN, 8, 'driver', BEN))).to.equal('invalid');
+    });
+  });
+
+  describe('#replan (Docs/Specs/schedule-replan.md §3)', () => {
+    // Four 60 min slots; slot 2 is under way and runs 30 min late, then a 30 min slot 4 closes the race.
+    const SLOTS = [
+      { n: 1, startMin: 0, endMin: 60 },
+      { n: 2, startMin: 60, endMin: 150 },
+      { n: 3, startMin: 150, endMin: 210 },
+      { n: 4, startMin: 210, endMin: 240 },
+    ];
+    const live = (over: Partial<ScheduleRow> = {}, positions: SchedulePositionRow[] = []) =>
+      locked(
+        row({ status: 'live', durationMin: 240, stintMin: 60, lockedThrough: 2, ...over }),
+        MEMBERS,
+        positions,
+      );
+    const body = (over: Partial<ReplanRequest> = {}): ReplanRequest => ({
+      suggestion: 'keep',
+      basedOn: '7',
+      slots: SLOTS,
+      positions: [],
+      ...over,
+    });
+
+    it(`should store the new slots and log one replan group ${TestTypes.ORCHESTRATION}`, async () => {
+      live();
+      await service.replan(
+        4,
+        BEN,
+        body({ positions: [{ slotNo: 3, role: 'driver', userId: BEN }] }),
+      );
+      expect(w.update.firstCall.args).to.deep.equal([{ slotPlan: SLOTS }]);
+      expect(w.setPosition.firstCall.args).to.deep.equal([3, 'driver', BEN]);
+      const [entries, meta] = w.log.firstCall.args as [
+        { kind: string; before: unknown }[],
+        unknown,
+      ];
+      expect(entries.map((e) => e.kind)).to.deep.equal(['slot_plan', 'position']);
+      expect(entries[0]!.before).to.equal(null);
+      expect(meta).to.deep.equal({ action: 'replan', candidate: 'keep' });
+    });
+
+    it(`should clear the names on slots the new plan drops ${TestTypes.ORCHESTRATION}`, async () => {
+      live({}, [position(4, 'driver', BEN)]);
+      await service.replan(
+        4,
+        BEN,
+        body({ slots: SLOTS.slice(0, 3).map((s, i) => (i === 2 ? { ...s, endMin: 240 } : s)) }),
+      );
+      expect(w.clearPositions.firstCall.args).to.deep.equal([{ afterSlot: 3 }]);
+      const entries = w.log.firstCall.args[0] as { target: string; after: unknown }[];
+      expect(entries[1]).to.include({ target: 'slot:4:driver', after: null });
+    });
+
+    it(`should refuse a schedule not Live, and a plan changed since ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row({ status: 'final' }));
+      expect(await codeOf(service.replan(4, BEN, body()))).to.equal('invalid');
+      live();
+      expect(await codeOf(service.replan(4, BEN, body({ basedOn: '6' })))).to.equal('conflict');
+      expect(w.update.called).to.equal(false);
+    });
+
+    it(`should refuse slots that move what was driven, and positions it may not touch ${TestTypes.ORCHESTRATION}`, async () => {
+      live();
+      const moved = SLOTS.map((s) => (s.n === 1 ? { ...s, endMin: 50 } : s));
+      expect(await codeOf(service.replan(4, BEN, body({ slots: moved })))).to.equal('invalid');
+      const driven = [{ slotNo: 2, role: 'spotter' as const, userId: BEN }];
+      expect(await codeOf(service.replan(4, BEN, body({ positions: driven })))).to.equal('invalid');
+      locked(
+        row({ status: 'live', durationMin: 240, stintMin: 60, lockedThrough: 2 }),
+        MEMBERS,
+        [],
+        [3],
+      );
+      const pinned = [{ slotNo: 3, role: 'driver' as const, userId: BEN }];
+      expect(await codeOf(service.replan(4, BEN, body({ positions: pinned })))).to.equal('invalid');
+      const stranger = [{ slotNo: 4, role: 'driver' as const, userId: STRANGER }];
+      expect(await codeOf(service.replan(4, BEN, body({ positions: stranger })))).to.equal(
+        'invalid',
+      );
+      expect(w.update.called).to.equal(false);
+    });
+
+    it(`should undo a replan, putting the old slots back ${TestTypes.ORCHESTRATION}`, async () => {
+      live({ slotPlan: SLOTS });
+      const change = logRow(5n, BEN, {
+        kind: 'slot_plan',
+        target: 'slot_plan',
+        before: null,
+        after: SLOTS,
+      });
+      w.group.resolves({ group: groupRow(5n, BEN, { action: 'replan' }), entries: [change] });
+      w.entriesOnTargets.resolves([change]);
+      await service.undo(4, BEN, 5n);
+      expect(w.update.firstCall.args).to.deep.equal([{ slotPlan: null }]);
+      const entries = w.log.firstCall.args[0] as { kind: string; after: unknown }[];
+      expect(entries[0]).to.include({ kind: 'slot_plan', after: null });
+    });
+
+    it(`should refuse to undo a replan once its slots have been driven ${TestTypes.ORCHESTRATION}`, async () => {
+      // Slot 3 has started since: the old plan had slot 2 end at 120, the re-timed one at 150.
+      live({ slotPlan: SLOTS, lockedThrough: 3 });
+      const change = logRow(5n, BEN, {
+        kind: 'slot_plan',
+        target: 'slot_plan',
+        before: null,
+        after: SLOTS,
+      });
+      w.group.resolves({ group: groupRow(5n, BEN, { action: 'replan' }), entries: [change] });
+      w.entriesOnTargets.resolves([change]);
+      expect(await codeOf(service.undo(4, BEN, 5n))).to.equal('conflict');
+      expect(w.update.called).to.equal(false);
     });
   });
 

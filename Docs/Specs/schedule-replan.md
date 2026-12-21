@@ -1,6 +1,6 @@
 # Design: re-timing and suggestions (sub-project 5d)
 
-**Status:** approved 2026-12-20, to be built as a stack of PRs on `feat/endurance-schedule`.
+**Status:** implemented 2026-12-20 as three stacked PRs (`feat/schedule-replan-1-retiming` … `-3-apply`) on `feat/endurance-schedule`.
 **Requirements:** `Docs/Product/endurance-schedule-requirements.md` A3–A5, A10–A14 (A15, the off-plan alert, is sub-project 7).
 **Builds on:** `Docs/Specs/schedule-forecast.md` (the forecast), `Docs/Specs/schedule-off-plan.md` (the plan state), `Docs/Specs/schedule-locks-pins.md` (locks and pins), `Docs/Specs/schedule-generate.md` (the search, apply and `basedOn`).
 **Scope:** `packages/types`, `apps/server`. Sub-project 6 shows "Ways to adjust" with the preview (`schedule-off-plan.html`).
@@ -59,3 +59,18 @@ Stacked PRs on `feat/endurance-schedule`:
 3. `feat/schedule-replan-3-apply`: the route, the write, undo and the history.
 
 `Docs/plans/endurance-schedule-plan.md` links this spec from row 5d.
+
+## Results
+
+- `packages/types`: `slotsOf` with `slotPlan`, `checkSlotPlan`, `ScheduleDetail.slotPlan`; `suggestionsOf` (`schedule-suggest.ts`), `SUGGESTION_KINDS` and `SUGGESTION_TITLES`; `ReplanRequest`.
+- `apps/server`: `schedules.slot_plan` (migration `20261220T2244_schedule_slot_plan`), `planSlotsOf` everywhere the server reads slots, `ScheduleService.replan` and its undo, `POST /api/v1/schedules/:id/replan`, and the `replan` action and suggestion kinds in the change groups' checks (hand-written migration `20261220T2253_schedule_replan`).
+- `apps/frontend`: the history's sentences for a re-plan and the slot times.
+- Tests for each, and an integration case (run against a local `_test` database): off plan, apply A, back on plan, undo, off again.
+
+## Deviations
+
+- **What stays fixed when re-timing**: §1 said locked slots keep their times exactly, but A and B change the slot under way, which is locked (A1). The slots before it keep their planned times; the one under way keeps its start and may change its end (`checkSlotPlan`). The plan keeps planned times; what actually happened stays in the actuals.
+- **B is offered whenever another driver follows** while the car is in the pits, not only when the next slot's driver differs. When the turn ends with this slot anyway it is "Use the repair for the driver change" (times only); when the turn would have gone on, "Change driver in the garage" gives the next slot to the next turn's driver, listed in `changed` (A11 asks for both).
+- **The team's projected laps and the fair share do not move with a re-plan**: they come from the overall average and the time left (§2 of the requirements), so a suggestion reports them unchanged and each driver's projected laps before and after. The browser can therefore preview from the forecast and the actuals alone.
+- **The server does not check the race end**: the browser derives the list from the forecast's race end; the server checks shape, order and what was driven.
+- **C leaves a position open** when nobody free can take it, so `ReplanRequest.positions` take `userId: null`.
