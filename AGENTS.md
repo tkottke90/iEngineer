@@ -11,7 +11,7 @@ Two cooperating products in an npm-workspaces monorepo (TypeScript + Rust):
 
 Redis carries telemetry and camera control between them. The client's identity calls (desktop sign-in, client registration) use the server's HTTPS API, and a token never goes into a Redis payload. The browser never talks to Redis directly.
 
-The reset that produced this scope (voice, LLM, agent, OBS and Discord features removed) is described in `Docs/plans/reset-plan.md`. One part has since returned: Discord, narrowly, as one-way alerts from a bot for the endurance schedule (`Docs/Product/endurance-schedule-requirements.md`, section 16). It has no voice, no LLM and no agent, and the removed pre-reset Discord code stays removed. Docs marked **Superseded** describe the pre-reset product. Read them for history only.
+The reset that produced this scope (voice, LLM, agent, OBS and Discord features removed) is described in `Docs/plans/reset-plan.md`. One part has since returned: Discord, as a general integration through bots that belong to users, which features plug into (`Docs/Specs/discord-core.md`; the endurance schedule's alerts are its first user, `Docs/Product/endurance-schedule-requirements.md`, section 16). The removed pre-reset Discord code stays removed. Docs marked **Superseded** describe the pre-reset product. Read them for history only.
 
 ```
 apps/tauri-client/   Tauri 2: Rust backend (src-tauri) + Preact webview
