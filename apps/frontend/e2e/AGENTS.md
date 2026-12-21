@@ -211,9 +211,9 @@ The `e2e` job in `.github/workflows/ci.yml` runs every suite on pushes and same-
 | Name                                           | Kind     | What                                                                                                 |
 | ---------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------- |
 | `E2E_USERNAME`, `E2E_PASSWORD`                 | secret   | The test account                                                                                     |
+| `E2E_USER_SUB`                                 | secret   | The test account's OIDC subject                                                                      |
 | `E2E_OIDC_CLIENT_ID`, `E2E_OIDC_CLIENT_SECRET` | secret   | The provider the e2e server uses; its redirect URIs include `http://localhost:3100/api/v1/auth/code` |
 | `E2E_OIDC_DISCOVERY_URL`                       | variable | The provider's `.well-known/openid-configuration` URL                                                |
-| `E2E_USER_SUB`                                 | variable | The test account's OIDC subject                                                                      |
 | `NPM_TOKEN`                                    | secret   | The private registry, as the other jobs use                                                          |
 
 A failed run uploads `playwright-report/` for 7 days. The repo is public: nothing the sign-in steps do is recorded, and the teardown has revoked the sessions by then.
