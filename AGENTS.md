@@ -17,7 +17,8 @@ The reset that produced this scope (voice, LLM, agent, OBS and Discord features 
 apps/tauri-client/   Tauri 2: Rust backend (src-tauri) + Preact webview
 apps/hub-server/     hono-preact on Node: pipeline, analysis, persistence, dashboard
 packages/types/      Shared TS types; src/generated/ comes from Rust (ts-rs)
-packages/ui/         Shared Preact components
+packages/ui/         Shared Preact components (the Tauri client only)
+packages/shared-styles/ The theme mapping and `ht-*` styles (Tailwind 4), built to `dist/` before the apps
 infra/               Docker Compose: redis, postgres, hub
 scripts/             Session simulator, fake camera client, .ibt extractor, session recorder, Windows build helpers
 pocs/                Historical experiments (not workspaces; see pocs/README.md)
@@ -98,6 +99,13 @@ Project specifics:
   - The file holds only the player's car. `replay/image.rs` synthesises the `CarIdx*` arrays for the player's slot (others -1) because `CarTracker` only records cars it finds there. A variable the file cannot source is omitted, never zero.
   - A replay publishes under its own `replay-<uuid>` client id with `session_id` and `sub_session_id` forced to 0, so each run is a new `local-<ts>` session. It is refused while iRacing is running, and a replay ends if iRacing starts.
   - `session_type` is the running session's type (`SessionInfo.Sessions[SessionNum]`), not `WeekendInfo.EventType`.
+- UI refresh (design in `Docs/Specs/tauri-ui-refresh.md`): the webview is Preact 11 with Tailwind and `@iracing-engineer/shared-styles`, the same theme as `apps/frontend`.
+  - `packages/shared-styles` holds a **copy** of the frontend's `@theme` mapping and `ht-*` classes. Until the frontend uses the package, change both. `npm run build:packages` builds it; the client's `predev`/`prebuild` and every CI/Windows build step run that first.
+  - The window is borderless (`decorations: false`): `components/TitleBar.tsx` is the drag region and the minimize/maximize/close buttons. Its buttons must not carry `data-tauri-drag-region`. The window starts hidden and `shell::init` shows it.
+  - Opt-in only, never implicit: `keep_in_tray` (config, off by default; close hides to the tray, the tray exists only while it is on) and start with Windows (`tauri-plugin-autostart`, read from the OS by `autostart_status`, never stored in the config, set only by the user's switch in Settings → Window). The startup entry passes `--hidden`, honoured only while `keep_in_tray` is on.
+  - One writer for settings: the camera and tray switches go through `set_*` commands (`commands::update_config`), which persist, emit `config://changed` and refresh the tray. `save_config` changes only the server address. The tray's status line (`shell::status_line`) is computed in Rust so it is right while the window is hidden.
+  - The title bar shows the version and the Upgrade key (`UpdateControl`); installing still waits for the user's press, and a major mismatch with the server asks first.
+  - `packages/ui` tests run on Vitest, which dedupes Preact: the root's Preact 10 (hub) would otherwise be loaded by `@testing-library/preact`.
 - Desktop sign-in (`src-tauri/src/account/`, design in `Docs/Specs/iracing-account-link.md`): OIDC with PKCE through the system browser and a loopback redirect, against the server's public provider (`auth.desktop`).
   - The refresh token lives in the OS keychain, one entry per server origin; the access token stays in memory and is used only on the identity calls, never on the telemetry path.
   - `AccountService` (`service.rs`) is the state machine, behind the `Identity` (HTTP) and `TokenStore` (keychain) traits; test it with fakes. The browser, the listener and the `account://changed` event are the runtime's (`mod.rs`).

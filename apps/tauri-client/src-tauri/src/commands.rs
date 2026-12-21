@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 use tracing::info;
 
 use crate::iracing::types::{ConnectionStatus, SessionInfo, TelemetryField, TelemetryValue};
@@ -13,8 +13,9 @@ pub async fn get_config(state: State<'_, AppState>) -> Result<AppConfig, String>
     Ok(config.clone())
 }
 
-/// Persist the config to disk first; only on success update in-memory state
-/// and notify Redis-backed tasks of a URL change so they reconnect.
+/// Saves the server address, the one setting the Settings form edits. Everything else is kept as it is: the
+/// switches have their own commands, so a form that was open while one changed cannot overwrite it.
+/// Persists to disk first; only on success updates in-memory state.
 #[tauri::command]
 pub async fn save_config(
     app: tauri::AppHandle,
@@ -25,11 +26,12 @@ pub async fn save_config(
         .path()
         .app_data_dir()
         .map_err(|e| format!("Cannot write to config file: app data dir unresolved ({e})"))?;
-    let mut config = with_current_client_id(&state, config)?;
+    let mut config = with_current_settings(&state, config)?;
     config.server_url = crate::state::normalize_server_url(&config.server_url)?;
     let server_changed = state.config.lock().map_err(|e| e.to_string())?.server_url != config.server_url;
     config.save_to(&data_dir)?;
     apply_config(&state, config)?;
+    let _ = app.emit("config://changed", ());
     // Each server keeps its own sign-in: check the one now saved.
     if server_changed {
         tauri::async_runtime::spawn(crate::account::restore(app));
@@ -37,10 +39,64 @@ pub async fn save_config(
     Ok(())
 }
 
-/// The client id is not user-editable: keep the current one whatever the UI sent.
-pub(crate) fn with_current_client_id(state: &AppState, mut config: AppConfig) -> Result<AppConfig, String> {
-    config.client_id = state.config.lock().map_err(|e| e.to_string())?.client_id.clone();
+/// Keep every setting but the server address as the app holds it; the client id is not user-editable either.
+pub(crate) fn with_current_settings(state: &AppState, from_ui: AppConfig) -> Result<AppConfig, String> {
+    let mut config = state.config.lock().map_err(|e| e.to_string())?.clone();
+    config.server_url = from_ui.server_url;
     Ok(config)
+}
+
+/// Changes one setting: persists, tells every view (`config://changed`) and refreshes the tray. The Status page, the
+/// tray menu and the Settings page all go through here, so none can overwrite another's change.
+pub(crate) fn update_config(app: &tauri::AppHandle, change: impl FnOnce(&mut AppConfig)) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let mut config = state.config.lock().map_err(|e| e.to_string())?.clone();
+    change(&mut config);
+    let data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("Cannot write to config file: app data dir unresolved ({e})"))?;
+    config.save_to(&data_dir)?;
+    apply_config(&state, config)?;
+    let _ = app.emit("config://changed", ());
+    crate::shell::sync_tray(app);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn set_camera_control_enabled(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    update_config(&app, |c| c.camera_control_enabled = enabled)
+}
+
+#[tauri::command]
+pub async fn set_camera_refuse_while_driving(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    update_config(&app, |c| c.camera_refuse_while_driving = enabled)
+}
+
+#[tauri::command]
+pub async fn set_keep_in_tray(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    update_config(&app, |c| c.keep_in_tray = enabled)
+}
+
+/// Whether the app is in the OS startup list. Read from the OS each time, never stored in the config, so it cannot
+/// disagree with the Startup Apps list.
+#[tauri::command]
+pub async fn autostart_status(app: tauri::AppHandle) -> Result<bool, String> {
+    use tauri_plugin_autostart::ManagerExt;
+    app.autolaunch().is_enabled().map_err(|e| e.to_string())
+}
+
+/// Adds the app to the OS startup list or removes it; only ever called from the user's switch.
+#[tauri::command]
+pub async fn set_autostart(app: tauri::AppHandle, enabled: bool) -> Result<bool, String> {
+    use tauri_plugin_autostart::ManagerExt;
+    let launch = app.autolaunch();
+    if enabled {
+        launch.enable().map_err(|e| e.to_string())?;
+    } else {
+        launch.disable().map_err(|e| e.to_string())?;
+    }
+    launch.is_enabled().map_err(|e| e.to_string())
 }
 
 /// Swap the in-memory config. The Redis connection is not part of it: sign-in issues it.
@@ -329,16 +385,25 @@ mod tests {
     }
 
     #[test]
-    fn client_id_survives_a_save_from_the_ui() {
+    fn a_save_from_the_ui_changes_only_the_server_url() {
         let state = AppState::default();
-        state.config.lock().unwrap().client_id = "keep-me".into();
+        {
+            let mut cfg = state.config.lock().unwrap();
+            cfg.client_id = "keep-me".into();
+            cfg.camera_control_enabled = true;
+            cfg.keep_in_tray = true;
+        }
         let from_ui = AppConfig {
             server_url: "https://iengineer.example".into(),
             client_id: String::new(),
+            camera_control_enabled: false,
+            keep_in_tray: false,
             ..AppConfig::default()
         };
-        let merged = with_current_client_id(&state, from_ui).unwrap();
+        let merged = with_current_settings(&state, from_ui).unwrap();
         assert_eq!(merged.client_id, "keep-me");
+        assert!(merged.camera_control_enabled, "a form opened before the switch changed must not undo it");
+        assert!(merged.keep_in_tray);
         assert_eq!(merged.server_url, "https://iengineer.example");
     }
 

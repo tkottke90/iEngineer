@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { Plate } from '../components/Plate.js';
 import type { AccountStatus } from '../generated/AccountStatus.js';
 
 /** The major of `MAJOR.MINOR.PATCH`; NaN when it is not a version. */
@@ -45,19 +46,10 @@ export function VersionMismatchBanner() {
 
   if (status?.state !== 'versionMismatch') return null;
   return (
-    <div
-      role="alert"
-      data-testid="version-mismatch"
-      style={{
-        background: '#7f1d1d',
-        color: '#fee2e2',
-        padding: '0.6rem 0.9rem',
-        fontSize: '0.9rem',
-      }}
-    >
+    <Plate tone="bad" role="alert" data-testid="version-mismatch">
       <strong>Version mismatch.</strong> This app is {status.clientVersion}; the server is{' '}
       {status.serverVersion}. Telemetry is not being sent.{' '}
       {mismatchAdvice(status.serverVersion, status.clientVersion)}
-    </div>
+    </Plate>
   );
 }

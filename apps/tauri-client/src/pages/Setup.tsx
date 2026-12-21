@@ -3,6 +3,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { SettingsTabs } from '@iracing-engineer/ui';
 import { DebugPanel } from './DebugPanel.js';
 import { AccountSection, validateServerUrl } from './AccountSection.js';
+import { Plate } from '../components/Plate.js';
+import { WindowSection } from './WindowSection.js';
 import type { AppConfig } from '../generated/AppConfig.js';
 
 export type SetupTabId = 'connection' | 'debug';
@@ -28,7 +30,7 @@ export function Setup({ initialTab }: SetupProps = {}) {
   }, []);
 
   if (!formState) {
-    return <div class="setup">Loading settings…</div>;
+    return <div class="setup text-text-muted">Loading settings…</div>;
   }
 
   // Shown in the Account section; it only blocks Save here.
@@ -49,63 +51,30 @@ export function Setup({ initialTab }: SetupProps = {}) {
   };
 
   const connectionTab = (
-    <section>
-      <AccountSection
-        serverUrl={formState.server_url}
-        savedServerUrl={savedServerUrl}
-        onServerUrlChange={(server_url) => {
-          setSaved(false);
-          setFormState({ ...formState, server_url });
-        }}
-      />
-      <h2 style={{ marginTop: '1.5rem' }}>Camera control</h2>
-      <p style={{ color: '#9ca3af', fontSize: '0.85rem' }}>
-        Lets the hub switch the in-game camera on this PC. Off by default: anything that can write
-        to the Redis server could otherwise move your view.
-      </p>
-      <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-        <input
-          id="camera-control-enabled"
-          type="checkbox"
-          checked={formState.camera_control_enabled}
-          onChange={(e) => {
+    <div class="flex flex-col gap-4">
+      <Plate>
+        <AccountSection
+          serverUrl={formState.server_url}
+          savedServerUrl={savedServerUrl}
+          onServerUrlChange={(server_url) => {
             setSaved(false);
-            setFormState({
-              ...formState,
-              camera_control_enabled: (e.target as HTMLInputElement).checked,
-            });
+            setFormState({ ...formState, server_url });
           }}
         />
-        Allow the hub to control the camera
-      </label>
-      <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.4rem' }}>
-        <input
-          id="camera-refuse-while-driving"
-          type="checkbox"
-          checked={formState.camera_refuse_while_driving}
-          disabled={!formState.camera_control_enabled}
-          onChange={(e) => {
-            setSaved(false);
-            setFormState({
-              ...formState,
-              camera_refuse_while_driving: (e.target as HTMLInputElement).checked,
-            });
-          }}
-        />
-        Refuse while I am in the car
-      </label>
-      <div style={{ marginTop: '1rem' }}>
-        <button onClick={handleSave} disabled={serverUrlError !== null}>
-          Save
-        </button>
-        {saved && <span style={{ color: '#22c55e', marginLeft: '0.5rem' }}>Saved</span>}
-        {saveError && (
-          <span role="alert" style={{ color: '#ef4444', marginLeft: '0.5rem' }}>
-            {saveError}
-          </span>
-        )}
-      </div>
-    </section>
+        <div class="mt-3 flex items-center gap-3">
+          <button onClick={handleSave} disabled={serverUrlError !== null}>
+            Save
+          </button>
+          {saved && <span class="text-brand-500">Saved</span>}
+          {saveError && (
+            <span role="alert" class="text-danger-500">
+              {saveError}
+            </span>
+          )}
+        </div>
+      </Plate>
+      <WindowSection config={formState} />
+    </div>
   );
 
   return (

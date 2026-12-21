@@ -1,7 +1,13 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
+import { Plate } from '../components/Plate.js';
+import { StatusTag, type TagState } from '../components/StatusTag.js';
+import { Switch } from '../components/Switch.js';
+import { useTauriValue } from '../useTauri.js';
+import type { AccountStatus } from '../generated/AccountStatus.js';
 import type { AppConfig } from '../generated/AppConfig.js';
 import type { ClientInfo } from '../generated/ClientInfo.js';
 import type { ConnectionStatus } from '../generated/ConnectionStatus.js';
@@ -13,13 +19,51 @@ import type { SessionInfo } from '../generated/SessionInfo.js';
 const fmt = (v: number | null | undefined, digits = 1, unit = '') =>
   v == null ? '—' : `${v.toFixed(digits)}${unit}`;
 
-function Pill({ ok, label }: { ok: boolean | null; label: string }) {
-  const color = ok == null ? '#9ca3af' : ok ? '#22c55e' : '#ef4444';
+function Row({
+  label,
+  children,
+  testId,
+}: {
+  label: string;
+  children: ComponentChildren;
+  testId?: string;
+}) {
   return (
-    <span style={{ color, fontWeight: 600, marginRight: '1rem', whiteSpace: 'nowrap' }}>
-      ● {label}
-    </span>
+    <div
+      class="flex items-center justify-between gap-4 border-b border-border-lo py-1.5 last:border-0"
+      data-testid={testId}
+    >
+      <span class="text-text-muted">{label}</span>
+      <span>{children}</span>
+    </div>
   );
+}
+
+function Readout({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <div class="ht-readout font-mono text-3xl!">{value}</div>
+      <div class="ht-tag mt-1">{label}</div>
+    </div>
+  );
+}
+
+function accountLabel(account: AccountStatus | null): { state: TagState; text: string } {
+  if (!account) return { state: 'off', text: 'Checking…' };
+  switch (account.state) {
+    case 'signedIn':
+      return { state: 'on', text: `Signed in as ${account.displayName}` };
+    case 'signingIn':
+      return { state: 'off', text: 'Signing in…' };
+    case 'noServer':
+      return { state: 'off', text: 'No server set' };
+    case 'versionMismatch':
+      return { state: 'alert', text: 'Version mismatch' };
+    case 'unreachable':
+      return { state: 'alert', text: 'Server unreachable' };
+    default:
+      return { state: 'off', text: 'Not signed in' };
+  }
 }
 
 export function publisherLabel(p: PublisherStatus | null): string {
@@ -44,6 +88,7 @@ export function Live() {
   const [publisher, setPublisher] = useState<PublisherStatus | null>(null);
   const [client, setClient] = useState<ClientInfo | null>(null);
   const [cameraEnabled, setCameraEnabled] = useState(false);
+  const [refuseWhileDriving, setRefuseWhileDriving] = useState(true);
   const [replay, setReplay] = useState<ReplayStatus | null>(null);
 
   useEffect(() => {
@@ -52,9 +97,14 @@ export function Live() {
     invoke<PublisherStatus>('get_publisher_status').then(setPublisher).catch(console.error);
     invoke<ClientInfo>('get_client_info').then(setClient).catch(console.error);
     invoke<ReplayStatus | null>('get_replay_status').then(setReplay).catch(console.error);
-    invoke<AppConfig | null>('get_config')
-      .then((c) => setCameraEnabled(c?.camera_control_enabled ?? false))
-      .catch(console.error);
+    const readConfig = () =>
+      invoke<AppConfig | null>('get_config')
+        .then((c) => {
+          setCameraEnabled(c?.camera_control_enabled ?? false);
+          setRefuseWhileDriving(c?.camera_refuse_while_driving ?? true);
+        })
+        .catch(console.error);
+    readConfig();
     const refreshSnapshot = () =>
       invoke<DebugSnapshot>('get_debug_snapshot')
         .then((s) => {
@@ -81,6 +131,10 @@ export function Live() {
         await listen<PublisherStatus>('redis://publisher-status', (e) => {
           if (!cancelled) setPublisher(e.payload);
         }),
+        // The tray and Settings change the same switches.
+        await listen('config://changed', () => {
+          if (!cancelled) readConfig();
+        }),
         await listen<ReplayStatus>('replay://status', (e) => {
           if (!cancelled) setReplay(e.payload);
         }),
@@ -101,93 +155,115 @@ export function Live() {
   }, []);
 
   const ageS = updatedAt == null ? null : Math.max(0, (now - updatedAt) / 1000);
+  const account = accountLabel(useTauriValue<AccountStatus>('account_status', 'account://changed'));
+  const publishing = publisher?.state === 'connected';
+  const setCamera = (enabled: boolean) => {
+    setCameraEnabled(enabled);
+    invoke('set_camera_control_enabled', { enabled }).catch(console.error);
+  };
+  const setRefuse = (enabled: boolean) => {
+    setRefuseWhileDriving(enabled);
+    invoke('set_camera_refuse_while_driving', { enabled }).catch(console.error);
+  };
 
   return (
-    <section class="live">
-      <h2>Live</h2>
+    <div class="flex flex-col gap-4">
       {replay && replay.state !== 'idle' && (
-        <p
-          data-testid="replay-banner"
-          style={{
-            background: '#78350f',
-            color: '#fde68a',
-            padding: '0.4rem 0.6rem',
-            borderRadius: 4,
-          }}
-        >
+        <Plate tone="warn" role="status" data-testid="replay-banner">
           Replaying {replay.summary?.fileName ?? 'a file'} — this is recorded data, not a live
           session.
-        </p>
+        </Plate>
       )}
-      <p>
-        <Pill ok={status === 'Connected'} label={`iRacing: ${status}`} />
-        <Pill
-          ok={snapshot ? snapshot.redisConnected : null}
-          label={`Redis: ${snapshot == null ? 'Checking…' : snapshot.redisConnected ? 'Connected' : 'Disconnected'}`}
-        />
-        <Pill
-          ok={publisher == null ? null : publisher.state === 'connected'}
-          label={`Publisher: ${publisherLabel(publisher)}`}
-        />
-      </p>
-      {publisher?.redisTarget && (
-        <p data-testid="publisher-target" style={{ fontSize: '0.85rem', color: '#9ca3af' }}>
-          Publishing to {publisher.redisTarget}
-        </p>
-      )}
-      {publisher?.lastError && publisher.state !== 'connected' && (
-        <p role="alert" style={{ color: '#f59e0b', fontSize: '0.85rem' }}>
-          Last Redis error: {publisher.lastError}
-        </p>
-      )}
-      <p data-testid="camera-support" style={{ fontSize: '0.85rem', color: '#9ca3af' }}>
-        Camera control:{' '}
-        {client == null
-          ? '…'
-          : !client.cameraSupported
-            ? `unavailable on ${client.platform} — Windows only`
-            : cameraEnabled
-              ? 'on (listening on camera:command)'
-              : 'off — turn it on in Settings to let the hub switch your camera'}
-      </p>
-      {session ? (
-        <p data-testid="live-session">
-          <strong>{session.track_name}</strong> · {session.session_type} · {session.car_name}
-        </p>
-      ) : (
-        <p style={{ color: '#9ca3af' }}>No active session</p>
-      )}
-      <table class="live-values">
-        <tbody>
-          <tr>
-            <th>Fuel</th>
-            <td>{fmt(snapshot?.fuelRemaining, 2, ' L')}</td>
-          </tr>
-          <tr>
-            <th>Lap</th>
-            <td>{fmt(snapshot?.currentLap, 0)}</td>
-          </tr>
-          <tr>
-            <th>Track position</th>
-            <td>
-              {snapshot?.trackPosition == null
-                ? '—'
-                : `${(snapshot.trackPosition * 100).toFixed(1)}%`}
-            </td>
-          </tr>
-          <tr>
-            <th>Δ best lap</th>
-            <td>{fmt(snapshot?.lapTimeDelta, 3, ' s')}</td>
-          </tr>
-          <tr>
-            <th>Hub lag</th>
-            <td>{snapshot?.redisStreamLagMs == null ? '—' : `${snapshot.redisStreamLagMs} ms`}</td>
-          </tr>
-        </tbody>
-      </table>
-      <p style={{ color: '#9ca3af', fontSize: '0.8rem' }}>
-        Updated {ageS == null ? 'never' : `${ageS.toFixed(0)} s ago`}
-      </p>
-    </section>
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Plate title="Connection" tone={publishing ? 'ok' : 'default'} class="lg:col-span-2">
+          <Row label="Account">
+            <StatusTag state={account.state}>{account.text}</StatusTag>
+          </Row>
+          <Row label="Telemetry">
+            <StatusTag state={publishing ? 'on' : publisher?.state === 'backoff' ? 'alert' : 'off'}>
+              {publisherLabel(publisher)}
+            </StatusTag>
+          </Row>
+          <Row label="iRacing">
+            <StatusTag state={status === 'Connected' ? 'on' : 'off'}>{status}</StatusTag>
+          </Row>
+          <Row label="Redis">
+            <StatusTag state={snapshot == null ? 'off' : snapshot.redisConnected ? 'on' : 'alert'}>
+              {snapshot == null
+                ? 'Checking…'
+                : snapshot.redisConnected
+                  ? 'Connected'
+                  : 'Disconnected'}
+            </StatusTag>
+          </Row>
+          {publisher?.redisTarget && (
+            <p data-testid="publisher-target" class="mt-2 font-mono text-xs text-text-muted">
+              Publishing to {publisher.redisTarget}
+            </p>
+          )}
+          {publisher?.lastError && publisher.state !== 'connected' && (
+            <p role="alert" class="mt-2 text-sm text-warning-500">
+              Last Redis error: {publisher.lastError}
+            </p>
+          )}
+        </Plate>
+
+        <Plate title="Remote commands">
+          <p data-testid="camera-support" class="mb-2 text-sm text-text-muted">
+            {client == null
+              ? '…'
+              : !client.cameraSupported
+                ? `Camera control is unavailable on ${client.platform}: Windows only.`
+                : cameraEnabled
+                  ? 'The hub can switch your camera (listening on camera:command).'
+                  : 'Off: turn it on to let the hub switch your camera. Anything that can write to the Redis server could otherwise move your view.'}
+          </p>
+          <Switch
+            id="camera-control-enabled"
+            label="Allow the hub to control the camera"
+            checked={cameraEnabled}
+            onChange={setCamera}
+          />
+          <Switch
+            id="camera-refuse-while-driving"
+            label="Refuse while I am in the car"
+            checked={refuseWhileDriving}
+            disabled={!cameraEnabled}
+            onChange={setRefuse}
+          />
+        </Plate>
+
+        <Plate title="Session">
+          {session ? (
+            <p data-testid="live-session" class="mb-3">
+              <strong>{session.track_name}</strong> · {session.session_type} · {session.car_name}
+            </p>
+          ) : (
+            <p class="mb-3 text-text-muted">No active session</p>
+          )}
+          <div class="flex flex-wrap gap-x-8 gap-y-3">
+            <Readout label="Lap" value={fmt(snapshot?.currentLap, 0)} />
+            <Readout label="Fuel L" value={fmt(snapshot?.fuelRemaining, 2)} />
+            <Readout
+              label="Track"
+              value={
+                snapshot?.trackPosition == null
+                  ? '—'
+                  : `${(snapshot.trackPosition * 100).toFixed(0)}%`
+              }
+            />
+          </div>
+          <div class="mt-3 flex gap-6 text-sm text-text-muted">
+            <span>Δ best lap {fmt(snapshot?.lapTimeDelta, 3, ' s')}</span>
+            <span>
+              Hub lag {snapshot?.redisStreamLagMs == null ? '—' : `${snapshot.redisStreamLagMs} ms`}
+            </span>
+          </div>
+          <p class="mt-2 text-xs text-text-muted">
+            Updated {ageS == null ? 'never' : `${ageS.toFixed(0)} s ago`}
+          </p>
+        </Plate>
+      </div>
+    </div>
   );
 }

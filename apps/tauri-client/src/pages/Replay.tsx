@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
+import { Plate } from '../components/Plate.js';
 import type { AccountStatus } from '../generated/AccountStatus.js';
 import type { ReplayStatus } from '../generated/ReplayStatus.js';
 import type { ReplaySummary } from '../generated/ReplaySummary.js';
@@ -56,7 +57,10 @@ function Summary({ summary }: { summary: ReplaySummary }) {
         </tbody>
       </table>
       {summary.missingUseful.length > 0 && (
-        <p data-testid="replay-missing" style={{ color: '#f59e0b', fontSize: '0.85rem' }}>
+        <p
+          data-testid="replay-missing"
+          style={{ color: 'var(--color-warning-500)', fontSize: '0.85rem' }}
+        >
           This file does not record {summary.missingUseful.join(', ')}. Those fields will be missing
           from the replay.
         </p>
@@ -141,15 +145,14 @@ export function Replay() {
   const progress = status && status.durationS > 0 ? (status.positionS / status.durationS) * 100 : 0;
 
   return (
-    <section class="replay">
-      <h2>Replay</h2>
-      <p style={{ color: '#9ca3af', fontSize: '0.85rem' }}>
+    <Plate title="Replay">
+      <p style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem' }}>
         Publish an iRacing telemetry file (.ibt) to Redis as if it were a live session. The file
         holds only your car, and only while you were driving.
       </p>
 
       {error && (
-        <p role="alert" data-testid="replay-error" style={{ color: '#ef4444' }}>
+        <p role="alert" data-testid="replay-error" style={{ color: 'var(--color-danger-500)' }}>
           {error}
         </p>
       )}
@@ -163,10 +166,16 @@ export function Replay() {
           </p>
           <progress value={progress} max={100} style={{ width: '100%' }} />
           {target && (
-            <p style={{ fontSize: '0.85rem', color: '#9ca3af' }}>Publishing to {target}</p>
+            <p style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+              Publishing to {target}
+            </p>
           )}
           {status.error && (
-            <p role="alert" data-testid="replay-stop-reason" style={{ color: '#f59e0b' }}>
+            <p
+              role="alert"
+              data-testid="replay-stop-reason"
+              style={{ color: 'var(--color-warning-500)' }}
+            >
               {status.error}
             </p>
           )}
@@ -199,7 +208,7 @@ export function Replay() {
           </p>
         </>
       ) : !target ? (
-        <p data-testid="replay-sign-in" style={{ color: '#9ca3af' }}>
+        <p data-testid="replay-sign-in" style={{ color: 'var(--color-text-muted)' }}>
           {account?.state === 'signedIn'
             ? 'The server has no Redis address for clients, so a replay has nowhere to go.'
             : 'Sign in on the Connection tab to publish a replay.'}
@@ -207,7 +216,11 @@ export function Replay() {
       ) : (
         <>
           {status?.error && (
-            <p role="alert" data-testid="replay-stop-reason" style={{ color: '#f59e0b' }}>
+            <p
+              role="alert"
+              data-testid="replay-stop-reason"
+              style={{ color: 'var(--color-warning-500)' }}
+            >
               The last replay stopped: {status.error}
             </p>
           )}
@@ -232,6 +245,6 @@ export function Replay() {
           )}
         </>
       )}
-    </section>
+    </Plate>
   );
 }

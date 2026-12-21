@@ -6,6 +6,7 @@ mod iracing;
 mod logging;
 mod redis;
 mod replay;
+mod shell;
 mod state;
 mod telemetry;
 mod updates;
@@ -16,11 +17,25 @@ use tauri::Manager;
 
 pub fn run() {
     tauri::Builder::default()
+        // First, so a second launch is handed to the running app before anything else starts.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            shell::show_main_window(app);
+        }))
         .plugin(tauri_plugin_updater::Builder::new().build())
+        // The startup entry carries --hidden; adding or removing it is the user's switch only (`set_autostart`).
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec!["--hidden"]),
+        ))
         .manage(state::AppState::default())
         .invoke_handler(tauri::generate_handler![
             get_config,
             save_config,
+            set_camera_control_enabled,
+            set_camera_refuse_while_driving,
+            set_keep_in_tray,
+            autostart_status,
+            set_autostart,
             check_redis,
             get_iracing_status,
             get_session_data,
@@ -75,6 +90,8 @@ pub fn run() {
                     };
                 }
             }
+
+            shell::init(app.handle());
 
             // Looks for a newer release shortly after launch and every few hours; installing waits for the user.
             tauri::async_runtime::spawn(updates::spawn_update_loop(app.handle().clone()));

@@ -24,4 +24,8 @@ camera_refuse_while_driving: boolean,
 /**
  * The iEngineer server's address (its `api.publicUrl`), for desktop sign-in. Empty until the user enters it.
  */
-server_url: string, };
+server_url: string, 
+/**
+ * Opt-in: closing the window hides it to the system tray instead of quitting. Off by default.
+ */
+keep_in_tray: boolean, };
