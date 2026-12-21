@@ -9,6 +9,7 @@ import {
   joinSchedule,
   listScheduleChanges,
   listSchedules,
+  replanSchedule,
   removeScheduleMember,
   restoreSchedulePositions,
   setSchedulePosition,
@@ -87,6 +88,13 @@ describe('schedules service', () => {
       ['GET', '/api/v1/schedules/4/actuals'],
       ['GET', '/api/v1/schedules/4/forecast'],
     ]);
+  });
+
+  it('applies a way to adjust', async () => {
+    const send = sender();
+    const body = { suggestion: 'keep' as const, basedOn: '9', slots: [], positions: [] };
+    await replanSchedule(4, body, send);
+    expect(send.mock.calls).toEqual([['POST', '/api/v1/schedules/4/replan', body]]);
   });
 
   it('encodes the join token', async () => {

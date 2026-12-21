@@ -9,6 +9,7 @@ import type {
   MySchedulePatch,
   PositionAnswer,
   PositionRole,
+  ReplanRequest,
   ScheduleChangePage,
   ScheduleDetail,
   ScheduleForecast,
@@ -140,6 +141,15 @@ export function applySchedulePlan(
   send: Requester = request,
 ): Promise<ScheduleDetail> {
   return send('POST', `${schedulePath(id)}/plan`, body);
+}
+
+/** Applies a way to adjust while Live (Docs/Specs/schedule-replan.md §3); answers the schedule. */
+export function replanSchedule(
+  id: number,
+  body: ReplanRequest,
+  send: Requester = request,
+): Promise<ScheduleDetail> {
+  return send('POST', `${schedulePath(id)}/replan`, body);
 }
 
 /** The owner's live sessions the schedule could link to now (Docs/Specs/schedule-session-link.md §1). */

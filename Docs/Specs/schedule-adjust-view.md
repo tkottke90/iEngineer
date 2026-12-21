@@ -30,9 +30,9 @@ When something goes wrong in the race, the team needs to see what happened and w
 
 - **`suggestions`:** computed with `suggestionsOf({ detail, actuals, forecast, now })` (passed in as `suggest` for tests), `now` read when it runs. Empty without all three or while on plan. It depends only on those three signals, so it is worked out when a push brings data (at most every 5 s), never on the page's clock: suggestion C runs generation's search.
 - **`previewing`:** the previewed `Suggestion` or null, looked up by kind in the current `suggestions`. `preview(kind)` toggles it. When a push means that kind is no longer offered, or the schedule is back on plan, the preview ends by itself.
-- **`apply(kind)`:** sends `{ suggestion: kind, basedOn: detail.lastGroupId, slots, positions }`, where `slots` is the suggestion's whole list and `positions` only those that differ from `detail.positions`: changed ones, and the names on dropped slots as `userId: null`.
+- **`apply(kind)`:** sends `{ suggestion: kind, basedOn: detail.lastGroupId, slots, positions }`, where `slots` is the suggestion's whole list and `positions` only those on slots in the new list that differ from `detail.positions`: changed ones, and those it leaves open as `userId: null`. The server clears the names on dropped slots itself.
   - Success: the preview ends; `applied` holds `{ groupId, title }`, `groupId` being the answered detail's `lastGroupId`.
-  - Refused: `error` holds the server's message; on `conflict` (the plan changed since) it also runs `setup.refresh()`, so the next attempt starts from the current plan.
+  - Refused: `error` holds the server's message, and `setup.refresh()` fetches the plan again, so the next attempt starts from the current one.
   - `applying` is true while a request is in flight, and a second Apply is ignored.
 - **`undoApplied()`:** `setup.undo(applied.groupId)`. Success clears the notice; a refusal shows its reason on it. `dismiss()` clears it without undoing.
 - **Who may apply:** any member while Live (Z4), i.e. `d.can.setPosition`. Otherwise the cards show without Apply.
@@ -71,7 +71,7 @@ When something goes wrong in the race, the team needs to see what happened and w
 
 ## 4. Errors and edge cases
 
-- **A refused Apply** shows the server's message under its card. On `conflict` the plan is fetched again and the suggestions follow it; on `invalid` (say, a slot started while deciding) the next push brings suggestions from the new lock.
+- **A refused Apply** shows the server's message under its card, and the plan is fetched again: after a `conflict` the suggestions follow the new plan; after an `invalid` (say, a slot started while deciding) they follow the new lock.
 - **The previewed suggestion goes** (back on plan, or a push removed that kind): the preview ends and the page shows the plan.
 - **A stale forecast:** suggestions are still made from it; the strip already says "Forecast may be out of date". Apply stays possible: the server checks what was driven.
 - **Completed, or not allowed:** the cards show without Apply.
@@ -92,3 +92,8 @@ Stacked PRs on `feat/endurance-schedule`:
 3. `feat/schedule-adjust-3-ways`: the Ways to adjust panel, the preview through the bars, slots, totals and You, Apply and the notice with Undo.
 
 `Docs/plans/endurance-schedule-plan.md` links this spec from row 6b. A5 (the effect of a manual change on later slots before applying it) is not in 6b's rows and is left as it is: the signup list shows warnings at once.
+
+## Deviations
+
+- **Dropped slots are not sent:** this spec first had Apply send the names on dropped slots as `userId: null`, but `POST /replan` refuses a position on a slot past the new list and clears those names itself (`Docs/Specs/schedule-replan.md` §1).
+- **Every refusal fetches the plan again,** not only `conflict`: the page's `Outcome` carries the message, not the code, and the Generate page does the same. A refresh after any refusal is harmless.

@@ -17,6 +17,7 @@ const api = (over: Partial<ScheduleSetupApi> = {}): ScheduleSetupApi => ({
   undoScheduleChange: vi.fn(),
   restoreSchedulePositions: vi.fn(),
   applySchedulePlan: vi.fn(),
+  replanSchedule: vi.fn(),
   listLinkSessions: vi.fn(),
   linkSchedule: vi.fn(),
   unlinkSchedule: vi.fn(),
@@ -428,6 +429,34 @@ describe('ScheduleSetup', () => {
         await setup.load();
         await setup.correct({ target: 'stint', key: '7', field: 'driver', value: 2 });
         expect(getScheduleForecast).toHaveBeenCalledTimes(2);
+      });
+
+      it('is fetched again after the caller changes the plan: an applied way to adjust, an undo', async () => {
+        const getScheduleForecast = vi.fn().mockResolvedValue(forecast());
+        const listScheduleChanges = vi.fn().mockResolvedValue({ groups: [], next: null });
+        const replanned = { ...linked, lastGroupId: '8' };
+        const replanSchedule = vi.fn().mockResolvedValue(replanned);
+        const setup = new ScheduleSetup(
+          4,
+          api({
+            getSchedule: vi.fn().mockResolvedValue(linked),
+            getScheduleForecast,
+            listScheduleChanges,
+            replanSchedule,
+            undoScheduleChange: vi.fn().mockResolvedValue(linked),
+          }),
+          signals(),
+        );
+        await setup.load();
+        const body = { suggestion: 'keep' as const, basedOn: '7', slots: [], positions: [] };
+        const outcome = await setup.replan(body);
+        expect(replanSchedule).toHaveBeenCalledWith(4, body);
+        expect(outcome.ok && outcome.value).toBe(replanned);
+        expect(setup.detail.value).toBe(replanned);
+        expect(listScheduleChanges).toHaveBeenCalledTimes(2);
+        expect(getScheduleForecast).toHaveBeenCalledTimes(2);
+        await setup.undo('8');
+        expect(getScheduleForecast).toHaveBeenCalledTimes(3);
       });
     });
 

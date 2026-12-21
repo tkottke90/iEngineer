@@ -58,6 +58,7 @@ describe('the history panel and drawer', () => {
       undoScheduleChange: vi.fn().mockResolvedValue(detail()),
       restoreSchedulePositions: vi.fn().mockResolvedValue(detail()),
       applySchedulePlan: vi.fn(),
+      replanSchedule: vi.fn(),
       listLinkSessions: vi.fn(),
       linkSchedule: vi.fn(),
       unlinkSchedule: vi.fn(),

@@ -11,6 +11,7 @@ import {
   type PlanCheck,
   type PositionAnswer,
   type PositionRole,
+  type ReplanRequest,
   type ScheduleChangeGroup,
   type ScheduleDetail,
   type ScheduleForecast,
@@ -34,6 +35,7 @@ import {
   removeScheduleCorrection,
   removeScheduleMember,
   restoreSchedulePositions,
+  replanSchedule,
   setScheduleCorrection,
   setSchedulePin,
   setSchedulePosition,
@@ -59,6 +61,7 @@ export interface ScheduleSetupApi {
   undoScheduleChange: typeof undoScheduleChange;
   restoreSchedulePositions: typeof restoreSchedulePositions;
   applySchedulePlan: typeof applySchedulePlan;
+  replanSchedule: typeof replanSchedule;
   listLinkSessions: typeof listLinkSessions;
   linkSchedule: typeof linkSchedule;
   unlinkSchedule: typeof unlinkSchedule;
@@ -84,6 +87,7 @@ const SERVICE: ScheduleSetupApi = {
   undoScheduleChange,
   restoreSchedulePositions,
   applySchedulePlan,
+  replanSchedule,
   listLinkSessions,
   linkSchedule,
   unlinkSchedule,
@@ -545,6 +549,11 @@ export class ScheduleSetup {
     return this.#apply(() => this.api.applySchedulePlan(this.id, body));
   }
 
+  /** Applies a way to adjust (Docs/Specs/schedule-adjust-view.md §1); the answer is the re-planned schedule. */
+  replan(body: ReplanRequest): Promise<Outcome<ScheduleDetail>> {
+    return this.#apply(() => this.api.replanSchedule(this.id, body));
+  }
+
   /** Undoes the change a notice is about; a refusal stays on the notice, a success removes it. */
   async undoFromNotice(groupId: string): Promise<void> {
     const outcome = await this.undo(groupId);
@@ -618,7 +627,8 @@ export class ScheduleSetup {
     const outcome = await attemptSchedule(run);
     if (outcome.ok) {
       this.#detail.value = outcome.value;
-      await this.#loadChanges();
+      // The plan changed, and the push that follows carries the group this answer already has.
+      await Promise.all([this.#loadChanges(), this.loadForecast()]);
     }
     return outcome;
   }
