@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'preact/hooks';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { lagWarningReducer, initialLagWarningState, type LagWarningState } from './lag-warning.js';
+import { Plate } from '../components/Plate.js';
 import type { ConnectionStatus } from '../generated/ConnectionStatus.js';
 import type { DebugSnapshot } from '../generated/DebugSnapshot.js';
 import type { SessionInfo } from '../generated/SessionInfo.js';
@@ -18,10 +19,15 @@ function TriBadge({
   mapping: [string, string, string]; // [null-display, true-display, false-display]
 }) {
   const display = value === null ? mapping[0] : value ? mapping[1] : mapping[2];
-  const color = value === null ? '#9ca3af' : value ? '#22c55e' : '#ef4444';
+  const color =
+    value === null
+      ? 'var(--color-text-muted)'
+      : value
+        ? 'var(--color-brand-500)'
+        : 'var(--color-danger-500)';
   return (
     <span style={{ marginRight: '1rem' }}>
-      <span style={{ color: '#888' }}>{label}: </span>
+      <span style={{ color: 'var(--color-text-muted)' }}>{label}: </span>
       <span style={{ color, fontWeight: 600 }}>{display}</span>
     </span>
   );
@@ -69,19 +75,18 @@ function LiveSnapshotSection() {
   const fmt = (v: number | null, digits = 2) => (v === null ? '—' : v.toFixed(digits));
 
   return (
-    <section style={{ marginBottom: '1.5rem' }}>
-      <h2 style={{ margin: '0 0 0.5rem' }}>Live Snapshot</h2>
+    <Plate title="Live Snapshot" class="mb-4">
       {!snapshot ? (
-        <p style={{ color: '#888', margin: 0 }}>Loading…</p>
+        <p style={{ color: 'var(--color-text-muted)', margin: 0 }}>Loading…</p>
       ) : (
         <>
           <p style={{ margin: '0 0 0.5rem' }}>
             {snapshot.sessionActive ? (
-              <span style={{ color: '#22c55e', fontWeight: 600 }}>
+              <span style={{ color: 'var(--color-brand-500)', fontWeight: 600 }}>
                 Active{snapshot.sessionId ? ` — ${snapshot.sessionId}` : ''}
               </span>
             ) : (
-              <span style={{ color: '#888' }}>No active session</span>
+              <span style={{ color: 'var(--color-text-muted)' }}>No active session</span>
             )}
           </p>
           <table style={{ borderCollapse: 'collapse', marginBottom: '0.5rem' }}>
@@ -95,7 +100,9 @@ function LiveSnapshotSection() {
                 ] as const
               ).map(([label, value, unit]) => (
                 <tr key={label}>
-                  <td style={{ paddingRight: '1rem', color: '#888' }}>{label}</td>
+                  <td style={{ paddingRight: '1rem', color: 'var(--color-text-muted)' }}>
+                    {label}
+                  </td>
                   <td>
                     {value} {unit}
                   </td>
@@ -111,12 +118,12 @@ function LiveSnapshotSection() {
             />
           </p>
           <p style={{ margin: 0 }}>
-            <span style={{ color: '#888' }}>Stream lag: </span>
+            <span style={{ color: 'var(--color-text-muted)' }}>Stream lag: </span>
             <span
               style={{
                 color:
                   snapshot.redisStreamLagMs !== null && snapshot.redisStreamLagMs > 500
-                    ? '#ef4444'
+                    ? 'var(--color-danger-500)'
                     : undefined,
               }}
             >
@@ -125,7 +132,7 @@ function LiveSnapshotSection() {
             {lagWarningVisible && (
               <span
                 role="alert"
-                style={{ color: '#ef4444', fontWeight: 600, marginLeft: '0.5rem' }}
+                style={{ color: 'var(--color-danger-500)', fontWeight: 600, marginLeft: '0.5rem' }}
               >
                 ⚠ Stream lag over 500 ms
               </span>
@@ -133,7 +140,7 @@ function LiveSnapshotSection() {
           </p>
         </>
       )}
-    </section>
+    </Plate>
   );
 }
 
@@ -643,7 +650,11 @@ export function DebugPanel() {
 
   // ── Render ────────────────────────────────────────────────────────────────
   const statusColor =
-    status === 'Connected' ? '#22c55e' : status === 'Connecting' ? '#eab308' : '#ef4444';
+    status === 'Connected'
+      ? 'var(--color-brand-500)'
+      : status === 'Connecting'
+        ? 'var(--color-warning-500)'
+        : 'var(--color-danger-500)';
 
   return (
     <div style={{ padding: '1rem', fontFamily: 'monospace', fontSize: '0.85rem' }}>
@@ -651,25 +662,23 @@ export function DebugPanel() {
       <LiveSnapshotSection />
 
       {/* ── Connection Status ───────────────────────────────────────────── */}
-      <section style={{ marginBottom: '1.5rem' }}>
-        <h2 style={{ margin: '0 0 0.5rem' }}>Connection Status</h2>
+      <Plate title="Connection Status" class="mb-4">
         <span
           style={{
             display: 'inline-block',
             padding: '0.25rem 0.75rem',
             borderRadius: '9999px',
             background: statusColor,
-            color: '#fff',
+            color: 'var(--color-text)',
             fontWeight: 'bold',
           }}
         >
           {status}
         </span>
-      </section>
+      </Plate>
 
       {/* ── Session Info ────────────────────────────────────────────────── */}
-      <section style={{ marginBottom: '1.5rem' }}>
-        <h2 style={{ margin: '0 0 0.5rem' }}>Session Info</h2>
+      <Plate title="Session Info" class="mb-4">
         {session ? (
           <table style={{ borderCollapse: 'collapse' }}>
             <tbody>
@@ -680,34 +689,41 @@ export function DebugPanel() {
                 ['Time', session.wall_clock_time],
               ].map(([label, value]) => (
                 <tr key={label}>
-                  <td style={{ paddingRight: '1rem', color: '#888' }}>{label}</td>
+                  <td style={{ paddingRight: '1rem', color: 'var(--color-text-muted)' }}>
+                    {label}
+                  </td>
                   <td>{value}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         ) : (
-          <p style={{ color: '#888', margin: 0 }}>No active session</p>
+          <p style={{ color: 'var(--color-text-muted)', margin: 0 }}>No active session</p>
         )}
-      </section>
+      </Plate>
 
       {/* ── Camera Focus ────────────────────────────────────────────────── */}
-      <section style={{ marginBottom: '1.5rem' }}>
-        <h2 style={{ margin: '0 0 0.5rem' }}>Camera Focus</h2>
+      <Plate title="Camera Focus" class="mb-4">
         {focusedCar ? (
           <>
             <table style={{ borderCollapse: 'collapse', marginBottom: '0.5rem' }}>
               <tbody>
                 <tr>
-                  <td style={{ paddingRight: '1rem', color: '#888' }}>Car Index</td>
+                  <td style={{ paddingRight: '1rem', color: 'var(--color-text-muted)' }}>
+                    Car Index
+                  </td>
                   <td>{focusedCar.cam_car_idx}</td>
                 </tr>
                 <tr>
-                  <td style={{ paddingRight: '1rem', color: '#888' }}>Camera Group</td>
+                  <td style={{ paddingRight: '1rem', color: 'var(--color-text-muted)' }}>
+                    Camera Group
+                  </td>
                   <td>{focusedCar.cam_group}</td>
                 </tr>
                 <tr>
-                  <td style={{ paddingRight: '1rem', color: '#888' }}>Camera Number</td>
+                  <td style={{ paddingRight: '1rem', color: 'var(--color-text-muted)' }}>
+                    Camera Number
+                  </td>
                   <td>{focusedCar.cam_num}</td>
                 </tr>
               </tbody>
@@ -719,19 +735,33 @@ export function DebugPanel() {
                     style={{
                       textAlign: 'left',
                       paddingRight: '1rem',
-                      color: '#888',
+                      color: 'var(--color-text-muted)',
                       fontWeight: 'normal',
                     }}
                   >
                     Field
                   </th>
-                  <th style={{ textAlign: 'left', color: '#888', fontWeight: 'normal' }}>Value</th>
+                  <th
+                    style={{
+                      textAlign: 'left',
+                      color: 'var(--color-text-muted)',
+                      fontWeight: 'normal',
+                    }}
+                  >
+                    Value
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {FOCUSED_CAR_ORDER.filter((name) => name in focusedCar.fields).map((name) => (
                   <tr key={name}>
-                    <td style={{ paddingRight: '1rem', color: '#aaa', fontSize: '0.85em' }}>
+                    <td
+                      style={{
+                        paddingRight: '1rem',
+                        color: 'var(--color-text-muted)',
+                        fontSize: '0.85em',
+                      }}
+                    >
                       {FOCUSED_CAR_LABELS[name] ?? name}
                     </td>
                     <td style={{ fontFamily: 'monospace' }}>
@@ -743,15 +773,16 @@ export function DebugPanel() {
             </table>
           </>
         ) : (
-          <p style={{ color: '#888', margin: 0 }}>No camera focus data (iRacing not connected)</p>
+          <p style={{ color: 'var(--color-text-muted)', margin: 0 }}>
+            No camera focus data (iRacing not connected)
+          </p>
         )}
-      </section>
+      </Plate>
 
       {/* ── Field Browser ───────────────────────────────────────────────── */}
-      <section style={{ marginBottom: '1.5rem' }}>
-        <h2 style={{ margin: '0 0 0.5rem' }}>Field Browser</h2>
+      <Plate title="Field Browser" class="mb-4">
         {fields.length === 0 ? (
-          <p style={{ color: '#888', margin: 0 }}>
+          <p style={{ color: 'var(--color-text-muted)', margin: 0 }}>
             {status === 'Connected'
               ? 'No active session — enter a session to browse fields'
               : 'Connect to iRacing to browse fields'}
@@ -775,9 +806,9 @@ export function DebugPanel() {
                     style={{
                       padding: '0.15rem 0.5rem',
                       fontSize: '0.72rem',
-                      background: active ? '#2563eb' : '#1a1a1a',
-                      border: `1px solid ${active ? '#2563eb' : '#444'}`,
-                      color: active ? '#fff' : '#aaa',
+                      background: active ? 'var(--color-brand-500)' : 'var(--color-surface-raised)',
+                      border: `1px solid ${active ? 'var(--color-brand-500)' : 'var(--color-border)'}`,
+                      color: active ? 'var(--color-text)' : 'var(--color-text-muted)',
                       cursor: 'pointer',
                       borderRadius: '3px',
                     }}
@@ -787,10 +818,22 @@ export function DebugPanel() {
                 );
               })}
             </div>
-            <div style={{ maxHeight: '220px', overflowY: 'auto', border: '1px solid #333' }}>
+            <div
+              style={{
+                maxHeight: '220px',
+                overflowY: 'auto',
+                border: '3px solid var(--color-border)',
+              }}
+            >
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead>
-                  <tr style={{ background: '#1a1a1a', position: 'sticky', top: 0 }}>
+                  <tr
+                    style={{
+                      background: 'var(--color-surface-raised)',
+                      position: 'sticky',
+                      top: 0,
+                    }}
+                  >
                     <th style={{ textAlign: 'left', padding: '0.25rem 0.5rem' }}>Name</th>
                     <th style={{ textAlign: 'left', padding: '0.25rem 0.5rem' }}>Value</th>
                     <th style={{ textAlign: 'left', padding: '0.25rem 0.5rem' }}>Unit</th>
@@ -808,7 +851,9 @@ export function DebugPanel() {
                         <td style={{ padding: '0.2rem 0.5rem' }}>
                           {formatFieldValue(f.name, f.value)}
                         </td>
-                        <td style={{ padding: '0.2rem 0.5rem', color: '#888' }}>{f.unit}</td>
+                        <td style={{ padding: '0.2rem 0.5rem', color: 'var(--color-text-muted)' }}>
+                          {f.unit}
+                        </td>
                         <td style={{ padding: '0.2rem 0.5rem' }}>
                           {!watchlist.includes(f.name) && (
                             <button onClick={() => addToWatchlist(f.name)}>+</button>
@@ -821,13 +866,12 @@ export function DebugPanel() {
             </div>
           </>
         )}
-      </section>
+      </Plate>
 
       {/* ── Watchlist ───────────────────────────────────────────────────── */}
-      <section>
-        <h2 style={{ margin: '0 0 0.5rem' }}>Watchlist</h2>
+      <Plate title="Watchlist" class="mb-4">
         {watchlist.length === 0 ? (
-          <p style={{ color: '#888', margin: 0 }}>
+          <p style={{ color: 'var(--color-text-muted)', margin: 0 }}>
             Add fields from the browser above to watch them live
           </p>
         ) : (
@@ -842,10 +886,14 @@ export function DebugPanel() {
 
             return (
               <table
-                style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #333' }}
+                style={{
+                  width: '100%',
+                  borderCollapse: 'collapse',
+                  border: '3px solid var(--color-border)',
+                }}
               >
                 <thead>
-                  <tr style={{ background: '#1a1a1a' }}>
+                  <tr style={{ background: 'var(--color-surface-raised)' }}>
                     <th style={{ textAlign: 'left', padding: '0.25rem 0.5rem' }}>Field</th>
                     <th style={{ textAlign: 'left', padding: '0.25rem 0.5rem' }}>Live Value</th>
                     <th style={{ padding: '0.25rem 0.5rem' }}></th>
@@ -863,9 +911,9 @@ export function DebugPanel() {
                             fontWeight: 'bold',
                             letterSpacing: '0.06em',
                             textTransform: 'uppercase',
-                            color: '#666',
-                            background: '#111',
-                            borderTop: '1px solid #333',
+                            color: 'var(--color-text-muted)',
+                            background: 'var(--color-surface)',
+                            borderTop: '3px solid var(--color-border)',
                           }}
                         >
                           {category}
@@ -880,7 +928,8 @@ export function DebugPanel() {
                             <td
                               style={{
                                 padding: '0.2rem 0.5rem',
-                                color: display === 'Unavailable' ? '#ef4444' : undefined,
+                                color:
+                                  display === 'Unavailable' ? 'var(--color-danger-500)' : undefined,
                               }}
                             >
                               {display}
@@ -898,36 +947,36 @@ export function DebugPanel() {
             );
           })()
         )}
-      </section>
+      </Plate>
 
       {/* ── Debug Log ───────────────────────────────────────────────────── */}
-      <section style={{ marginTop: '1.5rem' }}>
-        <h2 style={{ margin: '0 0 0.5rem' }}>
-          Debug Log{' '}
-          <button
-            onClick={dumpSdkDebug}
-            style={{ fontSize: '0.75rem', padding: '0.1rem 0.4rem', marginLeft: '0.5rem' }}
-          >
-            SDK Dump
-          </button>
-        </h2>
+      <Plate title="Debug Log" class="mb-4">
+        <button
+          onClick={dumpSdkDebug}
+          style={{ fontSize: '0.75rem', padding: '0.1rem 0.4rem', marginBottom: '0.5rem' }}
+        >
+          SDK Dump
+        </button>
         <div
           style={{
             maxHeight: '180px',
             overflowY: 'auto',
-            border: '1px solid #333',
-            background: '#0a0a0a',
+            border: '3px solid var(--color-border)',
+            background: 'var(--color-void)',
             padding: '0.25rem 0.5rem',
           }}
         >
           {log.map((e, i) => (
-            <div key={i} style={{ fontSize: '0.75rem', lineHeight: '1.5', color: '#aaa' }}>
-              <span style={{ color: '#555', marginRight: '0.5rem' }}>{e.ts}</span>
+            <div
+              key={i}
+              style={{ fontSize: '0.75rem', lineHeight: '1.5', color: 'var(--color-text-muted)' }}
+            >
+              <span style={{ color: 'var(--color-border-hi)', marginRight: '0.5rem' }}>{e.ts}</span>
               {e.msg}
             </div>
           ))}
         </div>
-      </section>
+      </Plate>
     </div>
   );
 }

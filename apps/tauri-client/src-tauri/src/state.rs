@@ -27,6 +27,9 @@ pub struct AppConfig {
     /// The iEngineer server's address (its `api.publicUrl`), for desktop sign-in. Empty until the user enters it.
     #[serde(default)]
     pub server_url: String,
+    /// Opt-in: closing the window hides it to the system tray instead of quitting. Off by default.
+    #[serde(default)]
+    pub keep_in_tray: bool,
 }
 
 fn default_true() -> bool {
@@ -40,6 +43,7 @@ impl Default for AppConfig {
             camera_control_enabled: false,
             camera_refuse_while_driving: true,
             server_url: String::new(),
+            keep_in_tray: false,
         }
     }
 }
@@ -240,12 +244,20 @@ mod tests {
     }
 
     #[test]
+    fn the_tray_is_off_unless_the_user_turned_it_on() {
+        assert!(!AppConfig::default().keep_in_tray);
+        let old: AppConfig = serde_json::from_str(r#"{"client_id":"c"}"#).unwrap();
+        assert!(!old.keep_in_tray, "a config from before the tray existed keeps close = quit");
+    }
+
+    #[test]
     fn round_trip_preserves_fields() {
         let config = AppConfig {
             client_id: "c1".into(),
             camera_control_enabled: true,
             camera_refuse_while_driving: false,
             server_url: "https://iengineer.example".into(),
+            keep_in_tray: true,
         };
         let json = serde_json::to_string(&config).unwrap();
         let back: AppConfig = serde_json::from_str(&json).unwrap();
@@ -327,6 +339,7 @@ mod tests {
             camera_control_enabled: true,
             camera_refuse_while_driving: true,
             server_url: String::new(),
+            keep_in_tray: false,
         };
         config.save_to(&dir).expect("save should succeed");
         assert_eq!(AppConfig::load_from(&dir), config);

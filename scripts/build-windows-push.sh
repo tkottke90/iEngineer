@@ -54,7 +54,7 @@ fi
 
 echo "→ Building frontend..."
 cd "$REPO_ROOT"
-npm run build -w packages/types -w packages/ui
+npm run build -w packages/types -w packages/ui -w packages/shared-styles
 npm run build -w apps/tauri-client
 
 # ── Cross-compile Rust binary ─────────────────────────────────────────────────

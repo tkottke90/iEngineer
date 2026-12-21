@@ -80,11 +80,12 @@ if not exist "%REPO_ROOT%\node_modules\@iracing-engineer\types\package.json" (
 )
 
 echo.
-echo === Building workspace packages ^(types, then ui^) ===
+echo === Building workspace packages ^(types, ui, shared-styles^) ===
 REM The Tauri frontend imports @iracing-engineer/types and @iracing-engineer/ui,
 REM which resolve to their built dist/ output. Build them first (ui depends on types).
 call npm run build -w packages/types || goto :fail
 call npm run build -w packages/ui || goto :fail
+call npm run build -w packages/shared-styles || goto :fail
 
 echo.
 echo === Building frontend ^(vite^) ===

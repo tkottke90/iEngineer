@@ -33,7 +33,7 @@ export function SettingsTabs({ tabs, initialTabId }: SettingsTabsProps) {
         style={{
           display: 'flex',
           gap: '0.25rem',
-          borderBottom: '1px solid #333',
+          borderBottom: '3px solid var(--color-border)',
           marginBottom: '1rem',
           flexWrap: 'wrap',
         }}
@@ -52,7 +52,7 @@ export function SettingsTabs({ tabs, initialTabId }: SettingsTabsProps) {
                 border: 'none',
                 borderBottom: isActive ? '2px solid #2563eb' : '2px solid transparent',
                 background: 'transparent',
-                color: isActive ? '#fff' : '#9ca3af',
+                color: isActive ? 'var(--color-text)' : 'var(--color-text-muted)',
                 fontWeight: isActive ? 600 : 400,
                 cursor: 'pointer',
               }}
