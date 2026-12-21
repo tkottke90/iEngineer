@@ -74,6 +74,7 @@ describe('Discord bots (PostgreSQL)', function () {
 
   beforeEach(async function () {
     if (!DATABASE_URL) return this.skip();
+    await pool.query('DELETE FROM discord_session_notices');
     await pool.query('DELETE FROM discord_bots');
     await pool.query('DELETE FROM users');
     const { rows } = await pool.query<{ id: number }>(
@@ -129,6 +130,29 @@ describe('Discord bots (PostgreSQL)', function () {
     const err = await dao.connect(john, BOT).catch((e: unknown) => e);
 
     expect(isUniqueViolation(err)).to.equal(true);
+  });
+
+  it(`should claim a session's notice once, and only for that user ${TestTypes.EXTERNAL}`, async () => {
+    expect(await dao.claimSessionNotice(jane, '90000001:0')).to.equal(true);
+    expect(await dao.claimSessionNotice(jane, '90000001:0')).to.equal(false);
+    expect(await dao.claimSessionNotice(john, '90000001:0')).to.equal(true);
+    expect(await dao.claimSessionNotice(jane, '90000001:1')).to.equal(true);
+  });
+
+  it(`should record a test and its confirmation, and start over with the next test ${TestTypes.EXTERNAL}`, async () => {
+    await dao.connect(jane, BOT);
+    const sentAt = new Date('2026-12-21T18:00:00.000Z');
+    await dao.setTest(jane, { nonce: 'n1', messageId: '4444444444444444444', sentAt });
+    await dao.confirmTest(jane, { id: '42', name: 'Alex' });
+    expect(await dao.findByUser(jane)).to.include({ testNonce: 'n1', confirmedByName: 'Alex' });
+
+    await dao.setTest(jane, { nonce: 'n2', messageId: '5555555555555555555', sentAt });
+
+    expect(await dao.findByUser(jane)).to.include({
+      testNonce: 'n2',
+      confirmedAt: null,
+      confirmedByName: null,
+    });
   });
 
   it(`should go with its user ${TestTypes.EXTERNAL}`, async () => {

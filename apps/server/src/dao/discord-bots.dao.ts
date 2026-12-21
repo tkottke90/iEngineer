@@ -1,5 +1,6 @@
 import type { RowOf } from '../entities/base-dao.js';
 import type { Db } from '../prisma/db.js';
+import { isUniqueViolation } from '../utils/sql-errors.utils.js';
 
 type DiscordBotsCollection = Db['orm']['public']['DiscordBots'];
 export type DiscordBotRow = RowOf<DiscordBotsCollection>;
@@ -96,6 +97,43 @@ export class DiscordBotsDao {
 
   clearPostError(userId: number): Promise<DiscordBotRow | null> {
     return this.update(userId, { postError: null, postErrorAt: null });
+  }
+
+  /** Records the test message just posted; its confirmation starts over. */
+  setTest(
+    userId: number,
+    test: { nonce: string; messageId: string; sentAt: Date },
+  ): Promise<DiscordBotRow | null> {
+    return this.update(userId, {
+      testNonce: test.nonce,
+      testMessageId: test.messageId,
+      testSentAt: test.sentAt,
+      confirmedAt: null,
+      confirmedById: null,
+      confirmedByName: null,
+    });
+  }
+
+  confirmTest(
+    userId: number,
+    by: { id: string; name: string },
+    at = new Date(),
+  ): Promise<DiscordBotRow | null> {
+    return this.update(userId, { confirmedAt: at, confirmedById: by.id, confirmedByName: by.name });
+  }
+
+  /**
+   * Claims the notice of the user joining a session: true for the first claim only, ever, so a server restart mid-session
+   * never announces the session twice (Docs/Specs/discord-core.md §3).
+   */
+  async claimSessionNotice(userId: number, sessionKey: string): Promise<boolean> {
+    try {
+      await this.db.orm.public.DiscordSessionNotices.create({ userId, sessionKey });
+      return true;
+    } catch (err) {
+      if (isUniqueViolation(err)) return false;
+      throw err;
+    }
   }
 
   private update(

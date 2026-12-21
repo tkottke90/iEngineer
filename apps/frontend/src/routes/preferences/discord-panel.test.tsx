@@ -23,6 +23,7 @@ function api(over: Partial<Record<keyof DiscordApi, unknown>> = {}) {
     guilds: vi.fn().mockResolvedValue([guild()]),
     channels: vi.fn().mockResolvedValue([channel()]),
     setDestination: vi.fn().mockResolvedValue(botStatus()),
+    sendTest: vi.fn().mockResolvedValue(botStatus()),
     ...over,
   };
 }
@@ -40,7 +41,7 @@ describe('DiscordPanel', () => {
     await settle();
   };
   const text = () => host.textContent ?? '';
-  const button = (name: string) =>
+  const button = (name: string): HTMLButtonElement | undefined =>
     [...host.querySelectorAll('button')].find(
       (b) => b.textContent === name || b.getAttribute('aria-label') === name,
     );
@@ -194,5 +195,67 @@ describe('DiscordPanel', () => {
 
     expect(stub.disconnect).toHaveBeenCalled();
     expect(host.querySelector('input[type="password"]')).not.toBe(null);
+  });
+
+  describe('the test step', () => {
+    const destination = { guildId: GUILD_ID, channelId: CHANNEL_ID };
+    const SENT = '2026-12-21T18:00:00.000Z';
+
+    it('needs a destination first', async () => {
+      await mount();
+
+      expect(button('Send test')!.disabled).toBe(true);
+      expect(text()).toContain('Choose where notifications go first.');
+    });
+
+    it('sends the test and says it waits for a click', async () => {
+      const pending = botStatus({
+        destination,
+        test: { sentAt: SENT, confirmedAt: null, confirmedBy: null },
+      });
+      await mount({
+        get: vi.fn().mockResolvedValue(botStatus({ destination })),
+        sendTest: vi.fn().mockResolvedValue(pending),
+      });
+
+      await act(async () => button('Send test')!.click());
+      await settle();
+
+      expect(stub.sendTest).toHaveBeenCalled();
+      expect(host.querySelector('[role="status"]')?.textContent).toContain('Waiting for a click');
+    });
+
+    it('says who confirmed the test', async () => {
+      await mount({
+        get: vi.fn().mockResolvedValue(
+          botStatus({
+            destination,
+            test: { sentAt: SENT, confirmedAt: '2026-12-21T18:00:20.000Z', confirmedBy: 'Alex' },
+          }),
+        ),
+      });
+
+      expect(host.querySelector('[role="status"]')?.textContent).toMatch(
+        /^Confirmed by Alex at .+: buttons reach iEngineer\.$/,
+      );
+    });
+
+    it("shows Discord's refusal of the post", async () => {
+      await mount({
+        get: vi.fn().mockResolvedValue(botStatus({ destination })),
+        sendTest: vi
+          .fn()
+          .mockRejectedValue(
+            new ApiError(409, 'Conflict', 'conflict', 'Discord refused the post: Missing Access'),
+          ),
+      });
+
+      await act(async () => button('Send test')!.click());
+      await settle();
+
+      expect([...host.querySelectorAll('[role="alert"]')].map((a) => a.textContent)).toContain(
+        'Discord refused the post: Missing Access',
+      );
+    });
   });
 });

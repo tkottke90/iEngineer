@@ -5,6 +5,7 @@ import {
   getDiscordBot,
   listDiscordChannels,
   listDiscordGuilds,
+  sendDiscordTest,
   setDiscordDestination,
 } from './discord.service';
 
@@ -18,6 +19,7 @@ describe('discord service', () => {
     await listDiscordGuilds(send);
     await listDiscordChannels('2222222222222222222', send);
     await setDiscordDestination('2222222222222222222', '3333333333333333333', send);
+    await sendDiscordTest(send);
 
     expect(send.mock.calls).toEqual([
       ['GET', '/api/v1/discord/bot'],
@@ -30,6 +32,7 @@ describe('discord service', () => {
         '/api/v1/discord/bot/destination',
         { guildId: '2222222222222222222', channelId: '3333333333333333333' },
       ],
+      ['POST', '/api/v1/discord/bot/test'],
     ]);
   });
 });

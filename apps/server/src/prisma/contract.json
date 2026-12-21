@@ -36,6 +36,10 @@
       "model": "DiscordBots",
       "namespace": "public"
     },
+    "discord_session_notices": {
+      "model": "DiscordSessionNotices",
+      "namespace": "public"
+    },
     "fuel_settings": {
       "model": "FuelSettings",
       "namespace": "public"
@@ -1136,6 +1140,67 @@
               },
               "namespaceId": "public",
               "table": "discord_bots"
+            }
+          },
+          "DiscordSessionNotices": {
+            "fields": {
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
+              "sessionKey": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "user": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Users",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "createdAt": {
+                  "column": "created_at"
+                },
+                "sessionKey": {
+                  "column": "session_key"
+                },
+                "userId": {
+                  "column": "user_id"
+                }
+              },
+              "namespaceId": "public",
+              "table": "discord_session_notices"
             }
           },
           "FuelSettings": {
@@ -4874,6 +4939,21 @@
                   "namespace": "public"
                 }
               },
+              "discordSessionNotices": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
+                },
+                "to": {
+                  "model": "DiscordSessionNotices",
+                  "namespace": "public"
+                }
+              },
               "metrics": {
                 "cardinality": "1:N",
                 "on": {
@@ -5830,6 +5910,64 @@
                   "name": "discord_bots_application_id_key"
                 }
               ]
+            },
+            "discord_session_notices": {
+              "columns": {
+                "created_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
+                "session_key": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "user_id": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "primaryKey": true
+                  },
+                  "name": "discord_session_notices_user_id_fkey",
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "user_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "discord_session_notices"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "users"
+                  }
+                }
+              ],
+              "indexes": [],
+              "primaryKey": {
+                "columns": [
+                  "user_id",
+                  "session_key"
+                ],
+                "name": "discord_session_notices_pkey"
+              },
+              "uniques": []
             },
             "fuel_settings": {
               "columns": {
@@ -8999,7 +9137,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "240a0b30ec3bfa28752843a2396b84ae8b2337812e2b47080abcd494b93acdc2"
+    "storageHash": "a80e4e1eab4e4ca4c4553017a7a3cc34d7e2bf097de070668cc535d3c7970e3f"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

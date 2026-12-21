@@ -186,6 +186,13 @@ export class DiscordBots {
       tokenRejectedAt: iso(row.tokenRejectedAt),
       postError: row.postError,
       postErrorAt: iso(row.postErrorAt),
+      test: row.testSentAt
+        ? {
+            sentAt: row.testSentAt.toISOString(),
+            confirmedAt: iso(row.confirmedAt),
+            confirmedBy: row.confirmedByName,
+          }
+        : null,
     };
   }
 

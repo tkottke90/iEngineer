@@ -19,6 +19,16 @@ export interface DiscordBotStatus {
   /** The last failed post's reason, until a post succeeds. */
   postError: string | null;
   postErrorAt: string | null;
+  /** The last test message, and who confirmed it; null before the first. */
+  test: DiscordTest | null;
+}
+
+/** A test message with a Confirm button (`POST /api/v1/discord/bot/test`). */
+export interface DiscordTest {
+  sentAt: string;
+  confirmedAt: string | null;
+  /** The Discord user who pressed Confirm: anyone in the channel. */
+  confirmedBy: string | null;
 }
 
 export interface DiscordDestination {

@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
 import type { DiscordApi } from '@/services/discord.service';
 import { botStatus, channel, GUILD_ID, guild } from '@/testing/discord';
-import { DiscordBot } from './discord-bot.model';
+import { DiscordBot, TEST_POLL_MS, TEST_WATCH_MS } from './discord-bot.model';
 
 function api(over: Partial<Record<keyof DiscordApi, unknown>> = {}): DiscordApi {
   return {
@@ -12,6 +12,7 @@ function api(over: Partial<Record<keyof DiscordApi, unknown>> = {}): DiscordApi 
     guilds: vi.fn().mockResolvedValue([guild()]),
     channels: vi.fn().mockResolvedValue([channel()]),
     setDestination: vi.fn().mockResolvedValue(botStatus()),
+    sendTest: vi.fn().mockResolvedValue(botStatus()),
     ...over,
   } as unknown as DiscordApi;
 }
@@ -115,5 +116,74 @@ describe('DiscordBot', () => {
     await model.setDestination(destination.guildId, destination.channelId);
 
     expect(model.status.value?.destination).toEqual(destination);
+  });
+
+  describe('the test message', () => {
+    const SENT = '2026-12-21T18:00:00.000Z';
+    const pending = botStatus({ test: { sentAt: SENT, confirmedAt: null, confirmedBy: null } });
+    const confirmed = botStatus({
+      test: { sentAt: SENT, confirmedAt: '2026-12-21T18:00:20.000Z', confirmedBy: 'Alex' },
+    });
+
+    afterEach(() => vi.useRealTimers());
+
+    it('takes the sent test from the server', async () => {
+      const model = new DiscordBot(api({ sendTest: vi.fn().mockResolvedValue(pending) }));
+
+      await model.sendTest();
+
+      expect(model.status.value?.test?.sentAt).toBe(SENT);
+    });
+
+    it('re-reads every 3 s while it waits, and stops once it is confirmed', async () => {
+      vi.useFakeTimers();
+      const get = vi
+        .fn()
+        .mockResolvedValueOnce(pending)
+        .mockResolvedValueOnce(pending)
+        .mockResolvedValue(confirmed);
+      const model = new DiscordBot(api({ get }));
+      await model.load();
+      get.mockClear();
+
+      model.watchTest();
+      await vi.advanceTimersByTimeAsync(TEST_POLL_MS - 1);
+      expect(get).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(get).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(TEST_POLL_MS * 5);
+
+      expect(get).toHaveBeenCalledTimes(2);
+      expect(model.status.value?.test?.confirmedBy).toBe('Alex');
+    });
+
+    it('gives up after 2 minutes without a click', async () => {
+      vi.useFakeTimers();
+      let now = 0;
+      const get = vi.fn().mockResolvedValue(pending);
+      const model = new DiscordBot(api({ get }), () => now);
+      await model.load();
+      get.mockClear();
+
+      model.watchTest();
+      now = TEST_WATCH_MS;
+      await vi.advanceTimersByTimeAsync(TEST_POLL_MS * 3);
+
+      expect(get).not.toHaveBeenCalled();
+    });
+
+    it('stops when the page goes', async () => {
+      vi.useFakeTimers();
+      const get = vi.fn().mockResolvedValue(pending);
+      const model = new DiscordBot(api({ get }));
+      await model.load();
+      get.mockClear();
+
+      const stop = model.watchTest();
+      stop();
+      await vi.advanceTimersByTimeAsync(TEST_POLL_MS * 3);
+
+      expect(get).not.toHaveBeenCalled();
+    });
   });
 });

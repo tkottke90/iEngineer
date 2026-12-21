@@ -2,6 +2,9 @@ import type { Application } from 'express';
 import { discordSecretKeyOf, publicUrlOf } from './config.js';
 import { DiscordBots } from './entities/discord/bots.js';
 import { DiscordFeatures } from './entities/discord/features.js';
+import { registerSessionJoined } from './entities/discord/features/session-joined.js';
+import { TestMessage } from './entities/discord/features/test-message.js';
+import { shownNameOf } from './dto/users.dto.js';
 
 /**
  * Attaches the Discord core (Docs/Specs/discord-core.md §2), or leaves it off (`app.discord = null`) without
@@ -22,6 +25,18 @@ export function setupDiscord(app: Application) {
     logger,
   });
   const features = new DiscordFeatures({ logger });
-  app.discord = { bots, features };
+  const testMessage = new TestMessage({ bots, features, dao: app.dao.discordBots });
+  registerSessionJoined({
+    bots,
+    dao: app.dao.discordBots,
+    membership: app.sessionMembership,
+    sessionInfoOf: (key) => app.sessions.get(key)?.telemetry.sessionInfo ?? null,
+    nameOf: async (userId) => {
+      const user = await app.dao.users.findById(userId);
+      return user ? shownNameOf(user) : null;
+    },
+    logger,
+  });
+  app.discord = { bots, features, testMessage };
   return app.discord;
 }

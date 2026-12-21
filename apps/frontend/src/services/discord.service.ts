@@ -40,6 +40,11 @@ export function setDiscordDestination(
   return send('PUT', `${BOT}/destination`, { guildId, channelId });
 }
 
+/** Posts a test message with a Confirm button to the chosen channel. */
+export function sendDiscordTest(send: Requester = request): Promise<DiscordBotStatus> {
+  return send('POST', `${BOT}/test`);
+}
+
 export const discordApi = {
   get: getDiscordBot,
   connect: connectDiscordBot,
@@ -47,6 +52,7 @@ export const discordApi = {
   guilds: listDiscordGuilds,
   channels: listDiscordChannels,
   setDestination: setDiscordDestination,
+  sendTest: sendDiscordTest,
 };
 
 export type DiscordApi = typeof discordApi;
