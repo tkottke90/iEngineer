@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/services/api';
-import { detail, group, MEMBER_CAN } from '@/testing/schedules';
+import { detail, forecast, group, MEMBER_CAN } from '@/testing/schedules';
 import { NO_ACTUALS, type PositionAnswer, type ScheduleChangePage } from '@iracing-engineer/types';
 import { mergeGroups, ScheduleSetup, type ScheduleSetupApi } from './schedule-setup.model';
 
@@ -23,6 +23,7 @@ const api = (over: Partial<ScheduleSetupApi> = {}): ScheduleSetupApi => ({
   goLiveSchedule: vi.fn(),
   endScheduleRace: vi.fn(),
   getScheduleActuals: vi.fn().mockResolvedValue(NO_ACTUALS),
+  getScheduleForecast: vi.fn().mockResolvedValue(forecast()),
   setScheduleCorrection: vi.fn(),
   removeScheduleCorrection: vi.fn(),
   setSchedulePin: vi.fn(),
@@ -323,10 +324,111 @@ describe('ScheduleSetup', () => {
 
     it('does not fetch actuals for a schedule with no link', async () => {
       const getScheduleActuals = vi.fn();
-      const setup = new ScheduleSetup(4, api({ getScheduleActuals }), signals());
+      const getScheduleForecast = vi.fn();
+      const setup = new ScheduleSetup(
+        4,
+        api({ getScheduleActuals, getScheduleForecast }),
+        signals(),
+      );
       await setup.load();
       expect(getScheduleActuals).not.toHaveBeenCalled();
+      expect(getScheduleForecast).not.toHaveBeenCalled();
       expect(setup.actuals.value).toBe(null);
+      expect(setup.forecast.value).toBe(null);
+    });
+
+    describe('the forecast (Docs/Specs/schedule-live-view.md §1)', () => {
+      const linked = detail({
+        lastGroupId: '7',
+        link: { ...detail().link, state: 'linked', sessionBase: '9001', carIdx: 7 },
+      });
+
+      it('is fetched with the actuals, and again whenever the race moves', async () => {
+        const live = signals();
+        const getScheduleForecast = vi.fn().mockResolvedValue(forecast());
+        const setup = new ScheduleSetup(
+          4,
+          api({ getSchedule: vi.fn().mockResolvedValue(linked), getScheduleForecast }),
+          live,
+        );
+        await setup.load();
+        expect(setup.forecast.value).toEqual(forecast());
+        setup.watch();
+        live.fireActuals();
+        await vi.waitFor(() => expect(getScheduleForecast).toHaveBeenCalledTimes(2));
+      });
+
+      it('is fetched again after a plan change, but not after a refresh that changed nothing', async () => {
+        const live = signals();
+        const getSchedule = vi.fn().mockResolvedValue(linked);
+        const getScheduleForecast = vi.fn().mockResolvedValue(forecast());
+        const setup = new ScheduleSetup(4, api({ getSchedule, getScheduleForecast }), live);
+        await setup.load();
+        await setup.refresh();
+        expect(getScheduleForecast).toHaveBeenCalledTimes(1);
+        getSchedule.mockResolvedValue({ ...linked, lastGroupId: '8' });
+        await setup.refresh();
+        await vi.waitFor(() => expect(getScheduleForecast).toHaveBeenCalledTimes(2));
+      });
+
+      it('keeps the last forecast when a fetch fails, marked stale until one succeeds', async () => {
+        const later = forecast({ projectedLaps: 190 });
+        const getScheduleForecast = vi
+          .fn()
+          .mockResolvedValueOnce(forecast())
+          .mockRejectedValueOnce(refused)
+          .mockResolvedValueOnce(later);
+        const setup = new ScheduleSetup(
+          4,
+          api({ getSchedule: vi.fn().mockResolvedValue(linked), getScheduleForecast }),
+          signals(),
+        );
+        await setup.load();
+        await setup.loadForecast();
+        expect(setup.forecast.value).toEqual(forecast());
+        expect(setup.forecastStale.value).toBe(true);
+        await setup.loadForecast();
+        expect(setup.forecast.value).toBe(later);
+        expect(setup.forecastStale.value).toBe(false);
+      });
+
+      it('runs one fetch at a time: asking during one fetches once more, after it', async () => {
+        let answer!: (value: unknown) => void;
+        const newer = forecast({ projectedLaps: 190 });
+        const getScheduleForecast = vi
+          .fn()
+          .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+          .mockResolvedValueOnce(newer);
+        const setup = new ScheduleSetup(
+          4,
+          api({ getSchedule: vi.fn().mockResolvedValue(linked), getScheduleForecast }),
+          signals(),
+        );
+        const loading = setup.load();
+        await vi.waitFor(() => expect(getScheduleForecast).toHaveBeenCalledTimes(1));
+        void setup.loadForecast();
+        void setup.loadForecast();
+        answer(forecast());
+        await loading;
+        expect(getScheduleForecast).toHaveBeenCalledTimes(2);
+        expect(setup.forecast.value).toBe(newer);
+      });
+
+      it('is fetched again after a correction', async () => {
+        const getScheduleForecast = vi.fn().mockResolvedValue(forecast());
+        const setup = new ScheduleSetup(
+          4,
+          api({
+            getSchedule: vi.fn().mockResolvedValue(linked),
+            getScheduleForecast,
+            setScheduleCorrection: vi.fn().mockResolvedValue(NO_ACTUALS),
+          }),
+          signals(),
+        );
+        await setup.load();
+        await setup.correct({ target: 'stint', key: '7', field: 'driver', value: 2 });
+        expect(getScheduleForecast).toHaveBeenCalledTimes(2);
+      });
     });
 
     it('pins a slot at once, takes the answered schedule, and puts it back when refused', async () => {

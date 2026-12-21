@@ -57,6 +57,7 @@ export function HistoryPanel({ setup, d }: { setup: ScheduleSetup; d: ScheduleDe
   return (
     <Panel
       title="History"
+      id="history"
       action={
         more && (
           <button type="button" class={KEY} onClick={() => (open.value = true)}>

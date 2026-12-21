@@ -10,7 +10,7 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ScheduleSetup, type ScheduleSetupApi } from '@/models/schedule-setup.model';
 import { ApiError } from '@/services/api';
-import { detail, NO_LINK } from '@/testing/schedules';
+import { detail, forecast, NO_LINK } from '@/testing/schedules';
 import { CorrectDrawer, manualText, spotterText } from './correct-drawer';
 import { toLocalInput } from './schedule.utils';
 
@@ -116,6 +116,7 @@ describe('CorrectDrawer', () => {
       goLiveSchedule: vi.fn(),
       endScheduleRace: vi.fn(),
       getScheduleActuals: vi.fn(),
+      getScheduleForecast: vi.fn().mockResolvedValue(forecast()),
       setScheduleCorrection: vi.fn().mockResolvedValue(actuals(period())),
       removeScheduleCorrection: vi.fn().mockResolvedValue(actuals(period())),
       setSchedulePin: vi.fn(),

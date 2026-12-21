@@ -13,6 +13,7 @@ import {
   type PositionRole,
   type ScheduleChangeGroup,
   type ScheduleDetail,
+  type ScheduleForecast,
   type SchedulePosition,
   type ScheduleSettingsPatch,
 } from '@iracing-engineer/types';
@@ -20,6 +21,7 @@ import { batch, computed, signal, type ReadonlySignal } from '@preact/signals';
 import {
   applySchedulePlan,
   getScheduleActuals,
+  getScheduleForecast,
   copySchedule,
   deleteSchedule,
   endScheduleRace,
@@ -63,6 +65,7 @@ export interface ScheduleSetupApi {
   goLiveSchedule: typeof goLiveSchedule;
   endScheduleRace: typeof endScheduleRace;
   getScheduleActuals: typeof getScheduleActuals;
+  getScheduleForecast: typeof getScheduleForecast;
   setScheduleCorrection: typeof setScheduleCorrection;
   removeScheduleCorrection: typeof removeScheduleCorrection;
   setSchedulePin: typeof setSchedulePin;
@@ -87,6 +90,7 @@ const SERVICE: ScheduleSetupApi = {
   goLiveSchedule,
   endScheduleRace,
   getScheduleActuals,
+  getScheduleForecast,
   setScheduleCorrection,
   removeScheduleCorrection,
   setSchedulePin,
@@ -191,6 +195,11 @@ export class ScheduleSetup {
   readonly #actuals = signal<ScheduleActuals | null>(null);
   #actualsLoading: Promise<void> | null = null;
   #actualsAgain = false;
+  /** The race re-projected (Docs/Specs/schedule-live-view.md §1); null until fetched. */
+  readonly #forecast = signal<ScheduleForecast | null>(null);
+  readonly #forecastStale = signal(false);
+  #forecastLoading: Promise<void> | null = null;
+  #forecastAgain = false;
   #refreshing: Promise<void> | null = null;
   #again = false;
 
@@ -210,7 +219,7 @@ export class ScheduleSetup {
       (lastGroupId) => {
         if (lastGroupId !== this.#detail.peek()?.lastGroupId) void this.refresh();
       },
-      () => void this.loadActuals(),
+      () => void this.#loadRace(),
     );
     // Kept rather than looked up again: Preact runs an unmount's cleanup on a timer, which can fire after the
     // document is gone (a test environment torn down).
@@ -218,7 +227,7 @@ export class ScheduleSetup {
     const shown = () => {
       if (doc.visibilityState !== 'visible') return;
       void this.refresh();
-      void this.loadActuals();
+      void this.#loadRace();
     };
     doc.addEventListener('visibilitychange', shown);
     return () => {
@@ -257,7 +266,10 @@ export class ScheduleSetup {
       });
       return;
     }
+    const moved = detail.value.lastGroupId !== this.#detail.peek()?.lastGroupId;
     this.#detail.value = detail.value;
+    // A plan change moves the forecast.
+    if (moved) void this.loadForecast();
     const newest = this.#groups.peek()[0]?.id;
     const page = await attemptSchedule(() =>
       this.api.listScheduleChanges(this.id, newest === undefined ? {} : { after: newest }),
@@ -333,7 +345,13 @@ export class ScheduleSetup {
         this.#error.value = outcome.message;
       }
     });
-    if (outcome.ok) await Promise.all([this.#loadChanges(), this.loadActuals()]);
+    if (outcome.ok) await Promise.all([this.#loadChanges(), this.#loadRace()]);
+  }
+
+  /** The actuals, then the forecast made from them. */
+  async #loadRace(): Promise<void> {
+    await this.loadActuals();
+    await this.loadForecast();
   }
 
   /** The race's actuals, once a session is linked. */
@@ -363,6 +381,41 @@ export class ScheduleSetup {
     return this.#actualsLoading;
   }
 
+  /** The race re-projected from what happened, once a session is linked. */
+  get forecast(): ReadonlySignal<ScheduleForecast | null> {
+    return this.#forecast;
+  }
+
+  /** Whether the last forecast fetch failed: the forecast shown is the one before it. */
+  get forecastStale(): ReadonlySignal<boolean> {
+    return this.#forecastStale;
+  }
+
+  /**
+   * Fetches the forecast of a linked schedule, as the actuals are: one fetch at a time, and asking during one queues
+   * exactly one more, so answers land in order. A failed fetch keeps the last forecast and marks it stale.
+   */
+  loadForecast(): Promise<void> {
+    if (this.#detail.peek()?.link.state !== 'linked') return Promise.resolve();
+    if (this.#forecastLoading) {
+      this.#forecastAgain = true;
+      return this.#forecastLoading;
+    }
+    this.#forecastLoading = (async () => {
+      do {
+        this.#forecastAgain = false;
+        const outcome = await attemptSchedule(() => this.api.getScheduleForecast(this.id));
+        batch(() => {
+          if (outcome.ok) this.#forecast.value = outcome.value;
+          this.#forecastStale.value = !outcome.ok;
+        });
+      } while (this.#forecastAgain);
+    })().finally(() => {
+      this.#forecastLoading = null;
+    });
+    return this.#forecastLoading;
+  }
+
   /** Corrects one recorded value of the race (Docs/Specs/schedule-corrections.md §3); the answer is the actuals. */
   correct(body: ScheduleCorrectionRequest): Promise<Outcome<ScheduleActuals>> {
     return this.#applyActuals(() => this.api.setScheduleCorrection(this.id, body));
@@ -377,7 +430,7 @@ export class ScheduleSetup {
     const outcome = await attemptSchedule(run);
     if (outcome.ok) {
       this.#actuals.value = outcome.value;
-      await this.#loadChanges();
+      await Promise.all([this.#loadChanges(), this.loadForecast()]);
     }
     return outcome;
   }

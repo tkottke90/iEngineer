@@ -166,6 +166,14 @@ describe('forecastOf', () => {
         [4, 'dropped', '15:30', '15:30'],
       ]);
     });
+
+    it("counts the race from the Race session's start, not the plan's", () => {
+      const f = forecastOf(
+        input({ race: { startedAt: at(7), endAt: at(247), endSource: 'session' } }),
+      );
+      expect(f.raceStart).to.equal(at(7));
+      expect(f.raceEnd).to.deep.equal({ at: at(247), source: 'session' });
+    });
   });
 
   describe('the slot under way', () => {
@@ -320,6 +328,7 @@ describe('forecastOf', () => {
     it('is the plan: its times, its lap time and every slot ahead', () => {
       const f = forecastOf(input({ race: null }));
       expect(f).to.deep.include({ basis: 'plan', projectedLaps: 120 });
+      expect(f.raceStart).to.equal(at(0));
       expect(f.raceEnd).to.deep.equal({ at: at(240), source: 'plan' });
       expect(times(f).map((t) => t[1])).to.deep.equal(['ahead', 'ahead', 'ahead', 'ahead']);
       expect(f.slots.map((s) => s.diffMin)).to.deep.equal([0, 0, 0, 0]);

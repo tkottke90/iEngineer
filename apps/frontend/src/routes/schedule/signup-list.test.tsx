@@ -5,7 +5,7 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NO_ACTUALS } from '@iracing-engineer/types';
 import { ScheduleSetup, type ScheduleSetupApi } from '@/models/schedule-setup.model';
-import { detail, member, MEMBER_CAN, NO_LINK } from '@/testing/schedules';
+import { detail, forecast, member, MEMBER_CAN, NO_LINK } from '@/testing/schedules';
 import { SignupList } from './signup-list';
 import { TeamPanels, WarningsPanel } from './team-panels';
 
@@ -78,6 +78,7 @@ describe('SignupList', () => {
       goLiveSchedule: vi.fn(),
       endScheduleRace: vi.fn(),
       getScheduleActuals: vi.fn().mockResolvedValue(NO_ACTUALS),
+      getScheduleForecast: vi.fn().mockResolvedValue(forecast()),
       setScheduleCorrection: vi.fn(),
       removeScheduleCorrection: vi.fn(),
       setSchedulePin: vi.fn(),
@@ -100,6 +101,11 @@ describe('SignupList', () => {
     expect([...host.querySelectorAll('a')].some((a) => a.textContent === 'Generate a plan')).toBe(
       false,
     );
+  });
+
+  it('gives each slot an anchor the live view links to', async () => {
+    await mount();
+    expect(host.querySelector('#slot-2')?.getAttribute('aria-label')).toBe('Slot 2');
   });
 
   describe('what happened (actuals)', () => {

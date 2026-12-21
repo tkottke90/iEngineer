@@ -2,6 +2,7 @@ import type {
   ScheduleChangeGroup,
   ScheduleDetail,
   ScheduleDetailMember,
+  ScheduleForecast,
   ScheduleListItem,
 } from '@iracing-engineer/types';
 
@@ -143,6 +144,47 @@ export function group(id: string, over: Partial<ScheduleChangeGroup> = {}): Sche
     undo: { ok: true },
     overwrote: [],
     overwrittenBy: [],
+    ...over,
+  };
+}
+
+/**
+ * A forecast before the race: the plan of `detail({ startsAt })` from 12:00Z, three 2 h slots at the planned 1:45.3,
+ * on plan.
+ */
+export function forecast(over: Partial<ScheduleForecast> = {}): ScheduleForecast {
+  const at = (h: number) => `2027-01-23T${String(12 + h).padStart(2, '0')}:00:00.000Z`;
+  return {
+    basis: 'plan',
+    raceStart: at(0),
+    raceEnd: { at: at(6), source: 'plan' },
+    lapTime: { workingMs: 105_300, source: 'planned', averageMs: 105_300 },
+    projectedLaps: 205,
+    slots: [1, 2, 3].map((n) => ({
+      slotNo: n,
+      state: 'ahead' as const,
+      driverId: null,
+      spotterId: null,
+      plannedStart: at((n - 1) * 2),
+      start: at((n - 1) * 2),
+      end: at(n * 2),
+      diffMin: 0,
+    })),
+    nextTurn: null,
+    members: [
+      { userId: 1, nextDrive: null, nextSpot: null },
+      { userId: 2, nextDrive: null, nextSpot: null },
+    ],
+    plan: {
+      state: 'on',
+      since: null,
+      driftMin: 0,
+      thresholdMin: 10,
+      running: null,
+      slackMin: 0,
+      incidents: [],
+    },
+    fairShare: { value: 103, driverCount: 2, standIn: true, drivers: [] },
     ...over,
   };
 }

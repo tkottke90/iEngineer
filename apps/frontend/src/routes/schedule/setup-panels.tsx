@@ -28,15 +28,18 @@ const PANEL = 'ht-plate flex flex-col gap-3 p-4';
 export function Panel({
   title,
   action,
+  id,
   children,
 }: {
   title: string;
   /** A control in the title row, such as Edit. */
   action?: ComponentChildren;
+  /** An anchor other pages link to, such as `history`. */
+  id?: string;
   children: ComponentChildren;
 }) {
   return (
-    <section aria-label={title} class={PANEL}>
+    <section id={id} aria-label={title} class={PANEL}>
       <div class="flex items-center justify-between gap-2">
         <h2 class="ht-plate-title m-0">{title}</h2>
         {action}

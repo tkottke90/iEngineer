@@ -4,6 +4,8 @@ import {
   createSchedule,
   deleteSchedule,
   getSchedule,
+  getScheduleActuals,
+  getScheduleForecast,
   joinSchedule,
   listScheduleChanges,
   listSchedules,
@@ -74,6 +76,16 @@ describe('schedules service', () => {
     expect(send.mock.calls).toEqual([
       ['POST', '/api/v1/schedules/4/undo', { groupId: '17' }],
       ['POST', '/api/v1/schedules/4/restore', { to: '12' }],
+    ]);
+  });
+
+  it('fetches the race: its actuals and its forecast', async () => {
+    const send = sender();
+    await getScheduleActuals(4, send);
+    await getScheduleForecast(4, send);
+    expect(send.mock.calls).toEqual([
+      ['GET', '/api/v1/schedules/4/actuals'],
+      ['GET', '/api/v1/schedules/4/forecast'],
     ]);
   });
 
