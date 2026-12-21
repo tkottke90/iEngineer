@@ -15,6 +15,7 @@ The Tauri client is unstyled: no stylesheet, inline hex colours, the OS window f
 - An opt-in "keep running in the tray" mode.
 - An opt-in "start with Windows" setting.
 - The styles live in one new package, `packages/shared-styles`, built before anything that uses it.
+- The app version shows next to the title, and an Upgrade button appears in the header when a newer release exists.
 - The client moves to Preact 11, like the frontend.
 
 ## Non-goals
@@ -59,7 +60,9 @@ The user picked 1 and narrowed it: copy now, convert the frontend later.
 
 ### Pages
 
-- **Status** (today's Live): a Connection plate (account, server, telemetry, iRacing, Redis target, last error), a Remote commands plate (camera control, refuse while driving), a Session plate (track, session type, car, lap and fuel as readouts). The header tags show iRacing, Hub and Camera state. The update banner, version-mismatch banner and replay banner become alert plates under the header.
+- **Status** (today's Live): a Connection plate (account, server, telemetry, iRacing, Redis target, last error), a Remote commands plate (camera control, refuse while driving), a Session plate (track, session type, car, lap and fuel as readouts). The header tags show iRacing, Hub and Camera state. The version-mismatch banner and replay banner become alert plates under the header.
+- **Version and upgrade.** The wordmark in the title bar is followed by the running version (`v1.0.0`, from the app API). When the existing update state is `available`, the header bar shows an **Upgrade to X.Y.Z** key beside the status tags. Pressing it calls `update_install`, as the banner's button does today; nothing installs without that press (`Docs/Specs/release-deployment.md` §4). While `downloading` and `installing` the key becomes a progress tag; on `failed` an alert plate under the header shows the message and the key returns. The update state and Rust side are unchanged. `UpdateBanner` is replaced by this header control.
+  - Two things the banner showed must not be lost: when `majorDiffersFromServer` is set, the key is amber and pressing it first opens a confirm plate with the warning (no telemetry is sent until the server is updated too) and an Install and restart button; and the release notes are reachable from the key (a plate opened by the same control), not dropped. Both are my calls.
 - **Replay:** the existing flow in the theme's plates and keys.
 - **Settings:** Connection tab (server URL, sign-in) plus a new Window section (the two options below); Debug tab as today, themed. `SettingsTabs` in `packages/ui` is hardcoded inline CSS and is restyled to the theme (or replaced by a client component if that is simpler).
 - The camera switches move to the Status page (my call: they are the remote-control state the user checks most). They save as they are toggled, as a switch does, and no longer wait for Settings → Save. The server URL keeps its Save button.
