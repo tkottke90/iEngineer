@@ -14,6 +14,7 @@ import { socket } from '@/services/socket';
 import { useCurrentUser } from '@/services/user.service';
 import { CarPicker } from './car-picker';
 import { SchedulePicker } from './schedule-picker';
+import { ScheduleView } from './schedule-view/schedule-view';
 import { CameraDrawer } from './camera-drawer';
 import { DriverView } from './driver-view';
 import { InsightsDrawer } from './insights-drawer';
@@ -21,8 +22,14 @@ import { SpotterView } from './spotter-view';
 
 const AUTO_KEY = 'iengineer.race-control.auto';
 
+const VIEW_LABELS: Record<RaceControlViewName, string> = {
+  driver: 'Driver',
+  spotter: 'Spotter',
+  schedule: 'Schedule',
+};
+
 function parseView(value: string | undefined): RaceControlViewName | null {
-  return value === 'driver' || value === 'spotter' ? value : null;
+  return value === 'driver' || value === 'spotter' || value === 'schedule' ? value : null;
 }
 
 // Per-browser: the rig and a spotter's laptop want different answers. Storage can be unavailable (private windows).
@@ -108,7 +115,7 @@ export function RaceControl() {
   const subHeader = (
     <div class="flex w-full flex-wrap items-center gap-x-6 gap-y-2">
       <div role="group" aria-label="View" class="flex gap-2">
-        {(['driver', 'spotter'] as const).map((name) => (
+        {(['driver', 'spotter', 'schedule'] as const).map((name) => (
           <button
             key={name}
             type="button"
@@ -116,7 +123,7 @@ export function RaceControl() {
             aria-pressed={view === name}
             onClick={() => model.choose(name)}
           >
-            {name === 'driver' ? 'Driver' : 'Spotter'}
+            {VIEW_LABELS[name]}
           </button>
         ))}
       </div>
@@ -191,12 +198,10 @@ export function RaceControl() {
 
   return (
     <AppLayout subHeader={subHeader} fill={view === 'spotter'}>
-      <h1 class="sr-only">Race Control · {view === 'driver' ? 'Driver' : 'Spotter'}</h1>
-      {view === 'driver' ? (
-        <DriverView race={race} dashboard={dashboard} />
-      ) : (
-        <SpotterView race={race} dashboard={dashboard} />
-      )}
+      <h1 class="sr-only">Race Control · {VIEW_LABELS[view]}</h1>
+      {view === 'driver' && <DriverView race={race} dashboard={dashboard} />}
+      {view === 'spotter' && <SpotterView race={race} dashboard={dashboard} />}
+      {view === 'schedule' && <ScheduleView scheduleId={socket.liveScheduleId.value} />}
       {streaming && (
         <CameraDrawer
           open={cameraOpen.value && view === 'spotter'}

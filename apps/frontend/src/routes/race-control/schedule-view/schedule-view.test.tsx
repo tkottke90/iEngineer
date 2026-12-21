@@ -1,0 +1,345 @@
+import '@tkottke90/theme-hexagon-tactical';
+import {
+  NO_ACTUALS,
+  type ActualPeriod,
+  type ActualStop,
+  type ScheduleActuals,
+  type ScheduleForecast,
+} from '@iracing-engineer/types';
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ScheduleSetup, type ScheduleSetupApi } from '@/models/schedule-setup.model';
+import { ApiError } from '@/services/api';
+import { clock } from '@/routes/schedule/schedule.utils';
+import { detail, forecast, group, member, NO_LINK } from '@/testing/schedules';
+import { ScheduleView } from './schedule-view';
+
+// A 6 h race of three 2 h slots from 12:00Z, 2 h 30 in: Tom drove slot 1, Ben is in slot 2 and running 6 min late.
+const T0 = Date.parse('2027-01-23T12:00:00.000Z');
+const at = (min: number) => new Date(T0 + min * 60_000).toISOString();
+const NOW = T0 + 150 * 60_000;
+const LINKED = { ...NO_LINK, state: 'linked' as const, sessionBase: '9001', carIdx: 7 };
+
+const LIVE = detail({
+  status: 'live',
+  startsAt: at(0),
+  link: LINKED,
+  positions: [
+    { slotNo: 1, role: 'driver', userId: 1 },
+    { slotNo: 1, role: 'spotter', userId: 2 },
+    { slotNo: 2, role: 'driver', userId: 2 },
+    { slotNo: 2, role: 'spotter', userId: 1 },
+    { slotNo: 3, role: 'driver', userId: 1 },
+  ],
+  lockedThrough: 2,
+});
+
+const RACE = forecast({
+  basis: 'race',
+  raceStart: at(0),
+  raceEnd: { at: at(360), source: 'session' },
+  lapTime: { workingMs: 106_000, source: 'observed', averageMs: 108_000 },
+  projectedLaps: 200,
+  slots: [
+    {
+      slotNo: 1,
+      state: 'done',
+      driverId: 1,
+      spotterId: 2,
+      plannedStart: at(0),
+      start: at(0),
+      end: at(120),
+      diffMin: 0,
+    },
+    {
+      slotNo: 2,
+      state: 'running',
+      driverId: 2,
+      spotterId: 1,
+      plannedStart: at(120),
+      start: at(120),
+      end: at(246),
+      diffMin: 0,
+    },
+    {
+      slotNo: 3,
+      state: 'ahead',
+      driverId: 1,
+      spotterId: null,
+      plannedStart: at(240),
+      start: at(246),
+      end: at(360),
+      diffMin: 6,
+    },
+  ],
+  nextTurn: { driverId: 1, slotNo: 3, start: at(246) },
+  members: [
+    { userId: 1, nextDrive: at(246), nextSpot: null },
+    { userId: 2, nextDrive: null, nextSpot: null },
+  ],
+  plan: { ...forecast().plan, driftMin: 6 },
+  fairShare: {
+    value: 100,
+    driverCount: 2,
+    standIn: true,
+    drivers: [
+      {
+        userId: 1,
+        name: 'Tom',
+        lapsNow: 68,
+        projected: 132,
+        needed: 32,
+        availableH: 3.5,
+        optedOut: false,
+        warning: false,
+      },
+      {
+        userId: 2,
+        name: 'Ben',
+        lapsNow: 17,
+        projected: 68,
+        needed: 83,
+        availableH: 3.5,
+        optedOut: false,
+        warning: true,
+      },
+    ],
+  },
+});
+
+const running = (over: Partial<ActualPeriod> = {}): ActualPeriod => ({
+  slotNo: 2,
+  driver: { userId: 2, name: 'Ben' },
+  startedAt: at(120),
+  endedAt: null,
+  laps: 17,
+  stintNos: [2],
+  running: true,
+  affectedByGap: false,
+  spotter: { driver: null, manual: null },
+  manual: {},
+  stints: [],
+  ...over,
+});
+
+const inPits: ActualStop = {
+  lap: 85,
+  enteredAt: new Date(NOW - 72_000).toISOString(),
+  exitedAt: null,
+  durationS: 72,
+  kind: 'ordinary',
+  repair: null,
+  change: null,
+  manual: null,
+};
+
+const ACTUALS: ScheduleActuals = {
+  ...NO_ACTUALS,
+  session: '9001:2',
+  currentDriver: { userId: 2, name: 'Ben' },
+  periods: [running()],
+};
+
+describe('ScheduleView', () => {
+  let host: HTMLDivElement;
+  let api: ScheduleSetupApi;
+
+  beforeEach(() => {
+    host = document.createElement('div');
+    document.body.append(host);
+    api = {
+      getSchedule: vi.fn().mockResolvedValue(LIVE),
+      updateSchedule: vi.fn(),
+      setScheduleStatus: vi.fn(),
+      removeScheduleMember: vi.fn(),
+      copySchedule: vi.fn(),
+      deleteSchedule: vi.fn(),
+      listScheduleChanges: vi.fn().mockResolvedValue({ groups: [], next: null }),
+      setSchedulePosition: vi.fn(),
+      updateMyScheduleSettings: vi.fn(),
+      undoScheduleChange: vi.fn(),
+      restoreSchedulePositions: vi.fn(),
+      applySchedulePlan: vi.fn(),
+      listLinkSessions: vi.fn(),
+      linkSchedule: vi.fn(),
+      unlinkSchedule: vi.fn(),
+      goLiveSchedule: vi.fn(),
+      endScheduleRace: vi.fn(),
+      getScheduleActuals: vi.fn().mockResolvedValue(ACTUALS),
+      getScheduleForecast: vi.fn().mockResolvedValue(RACE),
+      setScheduleCorrection: vi.fn(),
+      removeScheduleCorrection: vi.fn(),
+      setSchedulePin: vi.fn(),
+    };
+  });
+
+  afterEach(() => {
+    act(() => render(null, host));
+    host.remove();
+  });
+
+  const mount = async (scheduleId: number | null = 4) => {
+    const setup = new ScheduleSetup(4, api, { subscribe: () => () => {} });
+    await act(async () => {
+      render(
+        <ScheduleView scheduleId={scheduleId} setupFor={() => setup} clock={() => NOW} />,
+        host,
+      );
+    });
+    // The load's fetches: the schedule, then its history, actuals and forecast.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    return setup;
+  };
+  const section = (label: string) => host.querySelector(`section[aria-label="${label}"]`);
+  const text = (label: string) => section(label)?.textContent ?? '';
+  const withForecast = (over: Partial<ScheduleForecast>) => {
+    api.getScheduleForecast = vi.fn().mockResolvedValue({ ...RACE, ...over });
+  };
+
+  it('says there is no Live schedule, and leads to the list', async () => {
+    await mount(null);
+    expect(text('Schedule')).toContain('No Live schedule.');
+    expect(host.querySelector('a')?.getAttribute('href')).toBe('/schedule');
+  });
+
+  it('shows why the schedule did not load, and tries again', async () => {
+    api.getSchedule = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(404, 'Not Found', 'not_found', 'No such schedule'))
+      .mockResolvedValue(LIVE);
+    await mount();
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('No such schedule');
+    await act(async () => {
+      [...host.querySelectorAll('button')].find((b) => b.textContent === 'Retry')!.click();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(host.querySelector('h2')?.textContent).toBe('Daytona 24');
+  });
+
+  describe('the race strip', () => {
+    it('says on plan, how far behind, the time left beside the race clock, and the laps', async () => {
+      await mount();
+      const strip = text('Race state');
+      expect(strip).toContain('On plan');
+      expect(strip).toContain('Behind plan +6 min');
+      expect(strip).toContain('3:30:00 left · race clock 2:30:00');
+      expect(strip).toContain('~200 laps · 1:46.0 observed');
+      expect(strip).toContain(`${clock(new Date(NOW).toISOString())} local`);
+    });
+
+    it('says off plan', async () => {
+      withForecast({ plan: { ...RACE.plan, state: 'off', since: at(140) } });
+      await mount();
+      expect(text('Race state')).toContain('Off plan');
+    });
+
+    it('waits for the race before a Race session, counting down to the start', async () => {
+      withForecast({ basis: 'plan', raceStart: at(180) });
+      await mount();
+      expect(text('Race state')).toContain('Waiting for the race');
+      expect(text('Race state')).toContain(`Starts ${clock(at(180))} · in 30 min`);
+    });
+
+    it('says the race ended, with the clock stopped at its end', async () => {
+      api.getSchedule = vi.fn().mockResolvedValue({ ...LIVE, status: 'completed' });
+      await mount();
+      expect(text('Race state')).toContain('Race ended');
+      expect(text('Race state')).toContain('Race clock 6:00:00');
+    });
+
+    it('says when there is no forecast yet', async () => {
+      api.getScheduleForecast = vi.fn().mockRejectedValue(new Error('down'));
+      await mount();
+      expect(text('Race state')).toContain('No forecast yet.');
+      expect(text('Now')).toContain('No forecast yet.');
+    });
+  });
+
+  describe('now and next', () => {
+    it('names who is in the car, their stint and when they hand over', async () => {
+      await mount();
+      const now = text('Now');
+      expect(now).toContain('Slot 2');
+      expect(now).toContain('Ben');
+      expect(now).toContain('17 laps in this stint');
+      expect(now).toContain(`Hands over ${clock(at(246))} · +6 min vs plan`);
+      expect(now).not.toContain('In the pits');
+    });
+
+    it('counts a stop under way, and says when nobody is confirmed in the car', async () => {
+      api.getScheduleActuals = vi
+        .fn()
+        .mockResolvedValue({ ...ACTUALS, currentDriver: 'unconfirmed', stops: [inPits] });
+      await mount();
+      expect(text('Now')).toContain('Nobody confirmed in the car');
+      expect(text('Now')).toContain('In the pits · 1:12');
+    });
+
+    it('names the next turn, when it starts, and the planned start it moved from', async () => {
+      await mount();
+      const next = text('Next');
+      expect(next).toContain('Slot 3');
+      expect(next).toContain('Tom');
+      expect(next).toContain(`Starts ${clock(at(246))} · in 1 h 36 min`);
+      expect(next).toContain(`Planned ${clock(at(240))} (+6 min)`);
+    });
+  });
+
+  describe('you', () => {
+    it("shows the viewer's next turns and laps against the fair share", async () => {
+      await mount();
+      const you = text('You');
+      expect(you).toContain(`Next drive${clock(at(246))} · in 1 h 36 min`);
+      expect(you).toContain('Next spotNone ahead');
+      expect(you).toContain('68 done · 132 projected of a fair share of 100');
+      expect(you).toContain('No warnings for you.');
+    });
+
+    it('is not shown to a viewer who is not on the roster', async () => {
+      api.getSchedule = vi.fn().mockResolvedValue({ ...LIVE, you: 99 });
+      await mount();
+      expect(section('You')).toBe(null);
+    });
+  });
+
+  it("lists the team's laps against the fair share, with who is below it and who opted out", async () => {
+    const eric = {
+      userId: 3,
+      name: 'Eric',
+      lapsNow: 0,
+      projected: 0,
+      needed: 0,
+      availableH: 0,
+      optedOut: true,
+      warning: false,
+    };
+    withForecast({ fairShare: { ...RACE.fairShare, drivers: [...RACE.fairShare.drivers, eric] } });
+    api.getSchedule = vi.fn().mockResolvedValue({
+      ...LIVE,
+      members: [...LIVE.members, member({ userId: 3, name: 'Eric', colour: '#22d3ee' })],
+    });
+    await mount();
+    const rows = [...(section('Team totals')?.querySelectorAll('tbody tr') ?? [])].map(
+      (r) => r.textContent,
+    );
+    expect(rows).toEqual(['Tom6832132 / 100', 'Ben1783⚠ 68 / 100', 'Eric · opted out0–0 / –']);
+  });
+
+  it('lists the newest changes, linking to the history on the schedule page', async () => {
+    api.listScheduleChanges = vi.fn().mockResolvedValue({
+      groups: Array.from({ length: 7 }, (_, i) => group(String(20 - i))),
+      next: null,
+    });
+    await mount();
+    expect(section('Changes')?.querySelectorAll('li')).toHaveLength(5);
+    expect(text('Changes')).toContain('Tom set');
+    expect(section('Changes')?.querySelector('a')?.getAttribute('href')).toBe(
+      '/schedule/4#history',
+    );
+  });
+});

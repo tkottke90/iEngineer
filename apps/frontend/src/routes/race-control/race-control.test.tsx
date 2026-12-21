@@ -43,6 +43,11 @@ vi.mock('@/services/user.service', async () => {
 });
 vi.mock('./driver-view', () => ({ DriverView: () => <p>driver view</p> }));
 vi.mock('./spotter-view', () => ({ SpotterView: () => <p>spotter view</p> }));
+vi.mock('./schedule-view/schedule-view', () => ({
+  ScheduleView: ({ scheduleId }: { scheduleId: number | null }) => (
+    <p>schedule view {String(scheduleId)}</p>
+  ),
+}));
 vi.mock('./insights-drawer', () => ({
   InsightsDrawer: ({ open, onClose }: { open: boolean; onClose: () => void }) =>
     open ? (
@@ -157,6 +162,19 @@ describe('RaceControl camera button', () => {
     expect(host.querySelector('[data-fill]')?.getAttribute('data-fill')).toBe('true');
     act(() => viewButton('Driver').click());
     expect(host.querySelector('[data-fill]')?.getAttribute('data-fill')).toBe('false');
+  });
+
+  it('shows the Schedule view from the URL and by hand, without Camera or filling the area', () => {
+    loc.query = { view: 'schedule' };
+    act(() => render(<RaceControl />, host));
+    expect(host.textContent).toContain('schedule view null');
+    expect(viewButton('Schedule').getAttribute('aria-pressed')).toBe('true');
+    expect(cameraButton()).toBeUndefined();
+    expect(host.querySelector('[data-fill]')?.getAttribute('data-fill')).toBe('false');
+    act(() => viewButton('Driver').click());
+    expect(host.textContent).toContain('driver view');
+    act(() => viewButton('Schedule').click());
+    expect(loc.route).toHaveBeenLastCalledWith('/race-control?view=schedule', true);
   });
 
   describe('the Insights drawer', () => {

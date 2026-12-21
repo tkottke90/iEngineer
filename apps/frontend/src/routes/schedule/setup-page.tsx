@@ -6,10 +6,11 @@ import {
 import { useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo } from 'preact/hooks';
-import { useRoute } from 'preact-iso';
+import { useLocation, useRoute } from 'preact-iso';
 import { KEY } from '@/components/camera/camera-controls';
 import { DANGER_KEY } from '@/components/dialog';
 import { ScheduleSetup } from '@/models/schedule-setup.model';
+import { socket } from '@/services/socket';
 import { MySettingsPanel } from './my-settings-panel';
 import { RacePanel } from './race-panel';
 import { STATUS_BANNERS, STATUS_LABELS, statusState } from './schedule.utils';
@@ -212,15 +213,20 @@ function Banner({
       </BannerBox>
     );
   }
-  // While the race session is live, who is in the car (T2).
-  const driver = actuals?.currentDriver;
-  if (d.status === 'live' && driver) {
-    const running = actuals!.periods.find((p) => p.running);
-    const body =
-      driver === 'unconfirmed'
+  // While the race session is live, who is in the car (T2), and the way to the live view.
+  if (d.status === 'live') {
+    const driver = actuals?.currentDriver;
+    const running = actuals?.periods.find((p) => p.running);
+    const body = !driver
+      ? banner.body
+      : driver === 'unconfirmed'
         ? 'Driver unconfirmed.'
         : `On track: ${driver.name}${running ? ` (stint ${running.slotNo})` : ''}.`;
-    return <BannerBox title={banner.title} body={body} />;
+    return (
+      <BannerBox title={banner.title} body={body}>
+        <OpenLiveView id={d.id} />
+      </BannerBox>
+    );
   }
   return (
     <BannerBox title={banner.title} body={banner.body}>
@@ -230,6 +236,23 @@ function Banner({
         </button>
       )}
     </BannerBox>
+  );
+}
+
+/** Race Control's Schedule view on this schedule (Docs/Specs/schedule-live-view.md §1). */
+function OpenLiveView({ id }: { id: number }) {
+  const { route } = useLocation();
+  return (
+    <button
+      type="button"
+      class={KEY}
+      onClick={() => {
+        socket.pickSchedule(id);
+        route('/race-control?view=schedule');
+      }}
+    >
+      Open live view
+    </button>
   );
 }
 

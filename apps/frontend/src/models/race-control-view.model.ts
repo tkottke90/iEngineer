@@ -1,7 +1,7 @@
 import type { RaceState } from '@iracing-engineer/types';
 import { batch, signal, type ReadonlySignal } from '@preact/signals';
 
-export type RaceControlViewName = 'driver' | 'spotter';
+export type RaceControlViewName = 'driver' | 'spotter' | 'schedule';
 
 /** iRacing's TrkLoc for a car that is not in the world (its driver is out of it). */
 const NOT_IN_WORLD = -1;
@@ -20,7 +20,7 @@ export function isUserInCar(race: RaceState | null, iracingId: string | null): b
 
 /**
  * Which Race Control view shows, and the Auto rule: with Auto on, getting in the car switches to Driver and getting out
- * to Spotter. A view picked by hand sticks until the in-car state next changes.
+ * to Spotter. A view picked by hand, Schedule included, sticks until the in-car state next changes.
  */
 export class RaceControlView {
   readonly #view = signal<RaceControlViewName>('driver');
