@@ -483,6 +483,7 @@ model Users {
   scheduleChangeGroups ScheduleChangeGroups[]
   scheduleCorrections ScheduleCorrections[]
   schedulePins        SchedulePins[]
+  discordBot          DiscordBots?
 
   createdAt   DateTime(precision: 6) @default(now()) @map("created_at")
   updatedAt   DateTime(precision: 6) @default(now()) @map("updated_at") @onUpdate(now())
@@ -674,4 +675,34 @@ model ScheduleChangeGroups {
   @@check(expression: sql`(action = ANY (ARRAY['edit'::text, 'undo'::text, 'restore'::text, 'generate'::text, 'replan'::text]))`, map: "schedule_change_groups_action_check")
   @@check(expression: sql`((candidate IS NULL) OR (candidate = ANY (ARRAY['even'::text, 'warnings'::text, 'preferences'::text, 'keep'::text, 'change_now'::text, 'resolve'::text])))`, map: "schedule_change_groups_candidate_check")
   @@map("schedule_change_groups")
+}
+
+// A user's own Discord bot (Docs/Specs/discord-core.md §1). The token is encrypted with discord.secretKey; Discord's
+// ids (snowflakes) are text, past what a JavaScript number holds exactly.
+model DiscordBots {
+  userId             Int                     @id(map: "discord_bots_pkey") @map("user_id")
+  applicationId      String                  @unique(map: "discord_bots_application_id_key") @map("application_id")
+  // The application's Ed25519 public key, hex: verifies its interactions.
+  publicKey          String                  @map("public_key")
+  // v1.<iv>.<tag>.<ciphertext>, base64url (AES-256-GCM).
+  tokenEncrypted     String                  @map("token_encrypted")
+  botName            String                  @map("bot_name")
+  // Where notifications go; null until the owner picks.
+  guildId            String?                 @map("guild_id")
+  channelId          String?                 @map("channel_id")
+  endpointVerifiedAt DateTime(precision: 6)? @map("endpoint_verified_at")
+  tokenRejectedAt    DateTime(precision: 6)? @map("token_rejected_at")
+  postError          String?                 @map("post_error")
+  postErrorAt        DateTime(precision: 6)? @map("post_error_at")
+  testNonce          String?                 @map("test_nonce")
+  testMessageId      String?                 @map("test_message_id")
+  testSentAt         DateTime(precision: 6)? @map("test_sent_at")
+  confirmedAt        DateTime(precision: 6)? @map("confirmed_at")
+  confirmedById      String?                 @map("confirmed_by_id")
+  confirmedByName    String?                 @map("confirmed_by_name")
+  createdAt          DateTime(precision: 6)  @default(now()) @map("created_at")
+  updatedAt          DateTime(precision: 6)  @default(now()) @map("updated_at")
+  user               Users                   @relation(fields: [userId], references: [id], onDelete: Cascade, map: "discord_bots_user_id_fkey", index: "discord_bots_pkey")
+
+  @@map("discord_bots")
 }

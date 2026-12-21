@@ -3,6 +3,7 @@ import { DataExplorer } from '@/routes/data-explorer/data-explorer';
 import { MetricFieldPage } from '@/routes/data-explorer/metric-field-page';
 import { MetricsPage } from '@/routes/data-explorer/metrics-page';
 import { ReferencePage } from '@/routes/data-explorer/reference-page';
+import { DiscordPage } from '@/routes/preferences/discord-page';
 import { DrivingPage } from '@/routes/preferences/driving-page';
 import { GeneralPage } from '@/routes/preferences/general-page';
 import { PreferencesRedirect } from '@/routes/preferences/preferences-layout';
@@ -60,6 +61,7 @@ export function App() {
         <Route path="/preferences/general" component={GeneralPage} />
         <Route path="/preferences/streaming" component={StreamingPage} />
         <Route path="/preferences/driving" component={DrivingPage} />
+        <Route path="/preferences/discord" component={DiscordPage} />
         <Route default component={NotFound} />
       </Router>
     </LocationProvider>

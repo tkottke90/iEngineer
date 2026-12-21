@@ -104,7 +104,7 @@ All are signed-in web routes (`requireUser`). Each change answers the updated us
 **Where:**
 
 - `/preferences` redirects to `/preferences/general`; `/preferences/streaming` is the other tab.
-- A `PreferencesLayout` (the pattern of `DataExplorerLayout`) holds the tabs General | Streaming.
+- A `PreferencesLayout` (the pattern of `DataExplorerLayout`) holds the tabs General | Streaming (later Driving, and Discord: `Docs/Specs/discord-core.md`).
 - It stays out of the header nav, the launcher and the phone tab bar; the user menu's Preferences item (already there) opens it.
 
 **One source for the browser:** the user model (`models/user.model.ts`) reads `preferences` and `signInName`. Every change answers the updated user, which replaces the model's, so the header, the menus and the drawer follow without a reload.

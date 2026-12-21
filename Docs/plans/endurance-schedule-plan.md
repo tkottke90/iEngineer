@@ -34,9 +34,10 @@ The requirements cover seven subsystems. Each is designed on its own: spec, impl
 | [x]  | 6b  | Off plan in the live view        | A6, A10–A14 (in the browser)                         | 6a                            | `schedule-off-plan.html`, `schedule-incident-growth.html`       | `Docs/Specs/schedule-adjust-view.md`  |
 | [x]  | 6c  | Phone width                      | M6, M7                                               | 6b                            | `schedule-view.html`                                            | `Docs/Specs/schedule-phone.md`        |
 | [ ]  | 6d  | Automated UI tests               | M6 (the 390 px checks first)                         | 6c                            | none                                                            | none                                  |
-| [ ]  | 7   | Discord alerts                   | N1–N16, R2, R5 (alert delivery)                      | 5                             | none                                                            | none                                  |
+| [ ]  | 7a  | Discord core                     | N1                                                   | none                          | none                                                            | `Docs/Specs/discord-core.md`          |
+| [ ]  | 7b  | Discord schedule alerts          | N2–N16, R2, R5 (alert delivery)                      | 5, 7a                         | none                                                            | none                                  |
 
-Build order: 1, 2a, then 2b, 3 and 4 in parallel, then 5, 6, 7. Sub-project 4 is split into 4a (link and lifecycle), 4b (actuals) and 4c (corrections), each needing the one before; the live fair share (T4) and working lap time (T8) moved to 5, beside the forecast that uses them. Sub-project 5 is split the same way: 5a (the forecast, rules and API only), 5b (incidents and the off-plan state), 5c (locks and pins) and 5d (re-timing and suggestions), each needing the one before. Sub-project 6 is split into 6a (the view, in Race Control, watch only), 6b (the incident card and the ways to adjust), 6c (the race-day actions in the view, at phone width) and 6d (Playwright with `@tkottke90/playwrite-test-runner` for automated UI tests, starting with 6c's 390 px checks), each needing the one before.
+Build order: 1, 2a, then 2b, 3 and 4 in parallel, then 5, 6, then 7a and 7b. Sub-project 4 is split into 4a (link and lifecycle), 4b (actuals) and 4c (corrections), each needing the one before; the live fair share (T4) and working lap time (T8) moved to 5, beside the forecast that uses them. Sub-project 5 is split the same way: 5a (the forecast, rules and API only), 5b (incidents and the off-plan state), 5c (locks and pins) and 5d (re-timing and suggestions), each needing the one before. Sub-project 6 is split into 6a (the view, in Race Control, watch only), 6b (the incident card and the ways to adjust), 6c (the race-day actions in the view, at phone width) and 6d (Playwright with `@tkottke90/playwrite-test-runner` for automated UI tests, starting with 6c's 390 px checks), each needing the one before.
 
 ## Groundwork already in place
 
@@ -117,14 +118,21 @@ Everything above, on one live page that works on a phone.
   - Whether the schedule view is its own route, a Race Control drawer, or both.
   - What the schedule feed pushes, and how often.
 
-### 7. Discord alerts
+### 7. Discord
 
-One-way alerts from a bot, plus the acknowledge and repair-confirmation buttons. No voice, commands or conversation (N1). The pre-reset Discord code stays removed.
+Discord is a general integration through bots that belong to users (N1). The pre-reset Discord code stays removed. Sub-project 7 is split into 7a (the core every Discord feature uses) and 7b (the schedule alerts, built on it).
+
+#### 7a. Discord core
+
+Spec: `Docs/Specs/discord-core.md`. Each user connects their own bot; the server holds its token encrypted, receives clicks at a signed HTTP interactions endpoint, and routes them to the feature that registered them. Proven by two features: a notice when the owner joins a session, and a test message with a Confirm button.
+
+#### 7b. Discord schedule alerts
+
+Alerts from the schedule owner's bot, plus the acknowledge and repair-confirmation buttons, as features on 7a.
 
 - **Scope:** each member's Discord identity (R2). Choosing the server and channel per schedule (N16). Turn reminders with each member's lead time (N3, R5), the handover alert (N4), assignment changes (N5), fair-share warnings (N6), the off-plan alert (A15). Nothing below the off-plan threshold (N8), no escalation (N9). Acknowledge buttons, with only the addressed member's press counting (N10). Repair confirmation and repair-ended alerts, which can be switched off (N11–N15).
-- **Builds on:** sub-project 5's events.
+- **Builds on:** sub-project 5's events and 7a (clicks arrive at 7a's interactions endpoint).
 - **The spec must settle:**
-  - Gateway or interactions endpoint. Buttons need one. The gateway connects outbound, so it suits a server on a home network. An interactions endpoint needs a public HTTPS URL.
   - How a member links their Discord identity: Discord OAuth, or picking themselves from the server's members.
   - Where scheduled alerts are timed, and how they survive a server restart.
 

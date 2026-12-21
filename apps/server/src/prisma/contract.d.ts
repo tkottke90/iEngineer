@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'ee0f57122a7f1766d217152bdcb98bbfe7e57e47fd40f919a3bf76d8485714a3'>;
+  StorageHashBase<'240a0b30ec3bfa28752843a2396b84ae8b2337812e2b47080abcd494b93acdc2'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -385,6 +385,29 @@ export namespace Models {
     redisPasswordHash: FieldOutputTypes['public']['Clients']['redisPasswordHash'];
     registeredAt: FieldOutputTypes['public']['Clients']['registeredAt'];
     userId: FieldOutputTypes['public']['Clients']['userId'];
+    user: public_Users;
+    readonly [RelationKeys]?: 'user';
+  };
+  export type public_DiscordBots = {
+    applicationId: FieldOutputTypes['public']['DiscordBots']['applicationId'];
+    botName: FieldOutputTypes['public']['DiscordBots']['botName'];
+    channelId: FieldOutputTypes['public']['DiscordBots']['channelId'];
+    confirmedAt: FieldOutputTypes['public']['DiscordBots']['confirmedAt'];
+    confirmedById: FieldOutputTypes['public']['DiscordBots']['confirmedById'];
+    confirmedByName: FieldOutputTypes['public']['DiscordBots']['confirmedByName'];
+    createdAt: FieldOutputTypes['public']['DiscordBots']['createdAt'];
+    endpointVerifiedAt: FieldOutputTypes['public']['DiscordBots']['endpointVerifiedAt'];
+    guildId: FieldOutputTypes['public']['DiscordBots']['guildId'];
+    postError: FieldOutputTypes['public']['DiscordBots']['postError'];
+    postErrorAt: FieldOutputTypes['public']['DiscordBots']['postErrorAt'];
+    publicKey: FieldOutputTypes['public']['DiscordBots']['publicKey'];
+    testMessageId: FieldOutputTypes['public']['DiscordBots']['testMessageId'];
+    testNonce: FieldOutputTypes['public']['DiscordBots']['testNonce'];
+    testSentAt: FieldOutputTypes['public']['DiscordBots']['testSentAt'];
+    tokenEncrypted: FieldOutputTypes['public']['DiscordBots']['tokenEncrypted'];
+    tokenRejectedAt: FieldOutputTypes['public']['DiscordBots']['tokenRejectedAt'];
+    updatedAt: FieldOutputTypes['public']['DiscordBots']['updatedAt'];
+    userId: FieldOutputTypes['public']['DiscordBots']['userId'];
     user: public_Users;
     readonly [RelationKeys]?: 'user';
   };
@@ -782,6 +805,7 @@ export namespace Models {
     sub: FieldOutputTypes['public']['Users']['sub'];
     updatedAt: FieldOutputTypes['public']['Users']['updatedAt'];
     clients: public_Clients[];
+    discordBot: public_DiscordBots | null;
     metrics: public_Metrics[];
     overlayKeys: public_OverlayKeys[];
     overlayStyleViewers: public_OverlayStyleViewers[];
@@ -798,6 +822,7 @@ export namespace Models {
     userSessions: public_UserSessions[];
     readonly [RelationKeys]?:
       | 'clients'
+      | 'discordBot'
       | 'metrics'
       | 'overlayKeys'
       | 'overlayStyleViewers'
@@ -823,6 +848,7 @@ export declare const models: {
     CarSampleStats: Models.public_CarSampleStats;
     CarSamples: Models.public_CarSamples;
     Clients: Models.public_Clients;
+    DiscordBots: Models.public_DiscordBots;
     FuelSettings: Models.public_FuelSettings;
     Laps: Models.public_Laps;
     Metrics: Models.public_Metrics;
@@ -1393,6 +1419,159 @@ type ContractBase = Omit<
                     readonly columns: readonly ['id'];
                   };
                   readonly name: 'clients_user_id_fkey';
+                },
+              ];
+            };
+            readonly discord_bots: {
+              columns: {
+                readonly application_id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly bot_name: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly channel_id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly confirmed_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly confirmed_by_id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly confirmed_by_name: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly created_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly endpoint_verified_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly guild_id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly post_error: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly post_error_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly public_key: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly test_message_id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly test_nonce: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly test_sent_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly token_encrypted: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly token_rejected_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly updated_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly user_id: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: {
+                readonly columns: readonly ['user_id'];
+                readonly name: 'discord_bots_pkey';
+              };
+              uniques: readonly [
+                {
+                  readonly columns: readonly ['application_id'];
+                  readonly name: 'discord_bots_application_id_key';
+                },
+              ];
+              indexes: readonly [];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'discord_bots';
+                    readonly columns: readonly ['user_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'users';
+                    readonly columns: readonly ['id'];
+                  };
+                  readonly name: 'discord_bots_user_id_fkey';
                 },
               ];
             };
@@ -4108,6 +4287,10 @@ type ContractBase = Omit<
       readonly model: 'CarSamples';
     };
     readonly clients: { readonly namespace: 'public' & NamespaceId; readonly model: 'Clients' };
+    readonly discord_bots: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'DiscordBots';
+    };
     readonly fuel_settings: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'FuelSettings';
@@ -4621,6 +4804,153 @@ type ContractBase = Omit<
                 readonly lastSeenAt: { readonly column: 'last_seen_at' };
                 readonly redisPasswordHash: { readonly column: 'redis_password_hash' };
                 readonly registeredAt: { readonly column: 'registered_at' };
+                readonly userId: { readonly column: 'user_id' };
+              };
+            };
+          };
+          readonly DiscordBots: {
+            readonly fields: {
+              readonly applicationId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly botName: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly channelId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly confirmedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly confirmedById: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly confirmedByName: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly endpointVerifiedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly guildId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly postError: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly postErrorAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly publicKey: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly testMessageId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly testNonce: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly testSentAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly tokenEncrypted: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly tokenRejectedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly userId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+            };
+            readonly relations: {
+              readonly user: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Users';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['userId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'discord_bots';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly applicationId: { readonly column: 'application_id' };
+                readonly botName: { readonly column: 'bot_name' };
+                readonly channelId: { readonly column: 'channel_id' };
+                readonly confirmedAt: { readonly column: 'confirmed_at' };
+                readonly confirmedById: { readonly column: 'confirmed_by_id' };
+                readonly confirmedByName: { readonly column: 'confirmed_by_name' };
+                readonly createdAt: { readonly column: 'created_at' };
+                readonly endpointVerifiedAt: { readonly column: 'endpoint_verified_at' };
+                readonly guildId: { readonly column: 'guild_id' };
+                readonly postError: { readonly column: 'post_error' };
+                readonly postErrorAt: { readonly column: 'post_error_at' };
+                readonly publicKey: { readonly column: 'public_key' };
+                readonly testMessageId: { readonly column: 'test_message_id' };
+                readonly testNonce: { readonly column: 'test_nonce' };
+                readonly testSentAt: { readonly column: 'test_sent_at' };
+                readonly tokenEncrypted: { readonly column: 'token_encrypted' };
+                readonly tokenRejectedAt: { readonly column: 'token_rejected_at' };
+                readonly updatedAt: { readonly column: 'updated_at' };
                 readonly userId: { readonly column: 'user_id' };
               };
             };
@@ -6926,6 +7256,18 @@ type ContractBase = Omit<
                   readonly model: 'Clients';
                 };
                 readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['userId'];
+                };
+              };
+              readonly discordBot: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'DiscordBots';
+                };
+                readonly cardinality: '1:1';
+                readonly nullable: true;
                 readonly on: {
                   readonly localFields: readonly ['id'];
                   readonly targetFields: readonly ['userId'];

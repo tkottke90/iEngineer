@@ -1,0 +1,57 @@
+// A user's own Discord bot, as the server's bot API shows it (Docs/Specs/discord-core.md, Docs/Specs/contracts/discord.md).
+// Discord's ids (snowflakes) are strings: they are past what a JavaScript number holds exactly. Times are ISO strings.
+
+/** The caller's bot (`GET /api/v1/discord/bot`). Its token is never returned. */
+export interface DiscordBotStatus {
+  applicationId: string;
+  /** The bot user's name. */
+  name: string;
+  /** What the owner pastes in the developer portal as the Interactions Endpoint URL; null without `api.publicUrl`. */
+  endpointUrl: string | null;
+  /** When Discord's first signed PING reached the endpoint. */
+  endpointVerifiedAt: string | null;
+  /** Installs the bot in a server, with the permissions it needs. */
+  installUrl: string;
+  /** Where notifications go, once picked. */
+  destination: DiscordDestination | null;
+  /** When Discord last refused the token; the owner has to give a new one. */
+  tokenRejectedAt: string | null;
+  /** The last failed post's reason, until a post succeeds. */
+  postError: string | null;
+  postErrorAt: string | null;
+}
+
+export interface DiscordDestination {
+  guildId: string;
+  channelId: string;
+}
+
+/** A Discord server the bot is in. */
+export interface DiscordGuild {
+  id: string;
+  name: string;
+}
+
+/** A text channel the bot can be told to post in. */
+export interface DiscordChannel {
+  id: string;
+  name: string;
+}
+
+/** `PUT /api/v1/discord/bot`: connect a bot, or replace its token. */
+export interface DiscordConnectRequest {
+  token: string;
+}
+
+/** The permissions the install link asks for: view channel (1 << 10) and send messages (1 << 11). */
+export const DISCORD_BOT_PERMISSIONS = 3072;
+
+/** The link that installs an application's bot in a server (guild install). */
+export function discordInstallUrl(applicationId: string): string {
+  const url = new URL('https://discord.com/oauth2/authorize');
+  url.searchParams.set('client_id', applicationId);
+  url.searchParams.set('scope', 'bot');
+  url.searchParams.set('permissions', String(DISCORD_BOT_PERMISSIONS));
+  url.searchParams.set('integration_type', '0');
+  return url.href;
+}

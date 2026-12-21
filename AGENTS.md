@@ -11,7 +11,7 @@ Two cooperating products in an npm-workspaces monorepo (TypeScript + Rust):
 
 Redis carries telemetry and camera control between them. The client's identity calls (desktop sign-in, client registration) use the server's HTTPS API, and a token never goes into a Redis payload. The browser never talks to Redis directly.
 
-The reset that produced this scope (voice, LLM, agent, OBS and Discord features removed) is described in `Docs/plans/reset-plan.md`. One part has since returned: Discord, narrowly, as one-way alerts from a bot for the endurance schedule (`Docs/Product/endurance-schedule-requirements.md`, section 16). It has no voice, no LLM and no agent, and the removed pre-reset Discord code stays removed. Docs marked **Superseded** describe the pre-reset product. Read them for history only.
+The reset that produced this scope (voice, LLM, agent, OBS and Discord features removed) is described in `Docs/plans/reset-plan.md`. One part has since returned: Discord, as a general integration through bots that belong to users, which features plug into (`Docs/Specs/discord-core.md`; the endurance schedule's alerts are its first user, `Docs/Product/endurance-schedule-requirements.md`, section 16). The removed pre-reset Discord code stays removed. Docs marked **Superseded** describe the pre-reset product. Read them for history only.
 
 ```
 apps/tauri-client/   Tauri 2: Rust backend (src-tauri) + Preact webview
@@ -36,6 +36,7 @@ Cross-boundary behaviour is specified in `Docs/Specs/contracts/`. Read the relev
 - `explore-api.md`: the Data Explorer's query (a superset of a metric definition), its shapes, limits and cuts, car picks, layers and lap flags, live results (`explore:changed`, refetch rules, the shared cache), the `/api/v1/explore` routes and errors. Design: `Docs/Specs/data-explorer-view.md`, `Docs/Specs/live-session-charts.md`.
 - `overlays.md`: overlay URLs, the `/o/_data` feed, the browser runtime and its page API, the generated field reference. Design: `Docs/Specs/overlays.md`.
 - Who sees which session (`Docs/Specs/session-bindings.md`): users are bound to sessions in `user_sessions`, by their registered client or by their linked iRacing account. The history APIs, the explorer and the live feeds check it. `browser-feed.md`, `metrics-api.md`, `explorer-feed.md` and `explore-api.md` each say what a caller sees.
+- `discord.md`: users' Discord bots: the signed interactions endpoint (raw body, Ed25519, `custom_id` routing, the 3 s deferral) and the bot API. Design: `Docs/Specs/discord-core.md`.
 - `desktop-identity.md`: desktop sign-in, `GET /api/v1/auth/desktop`, registering a client to its user (`/api/v1/clients/:clientId`) and the Redis credentials that registration issues. Design: `Docs/Specs/iracing-account-link.md`.
 
 Invariants:

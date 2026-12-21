@@ -233,7 +233,7 @@ Assumptions. These come from other work that happens before this feature. This d
 
 ## 16. Alerts
 
-- N1. The system must integrate with Discord as a bot, and deliver alerts as messages in a Discord channel. This is the only Discord use. The bot sends alerts and takes the repair confirmation buttons (N11), and nothing else: no voice, no commands and no conversation. `AGENTS.md` records this as the one Discord feature in scope.
+- N1. The system must integrate with Discord as a bot, and deliver alerts as messages in a Discord channel. The schedule's alerts come from its owner's bot: each user connects their own (`Docs/Specs/discord-core.md`).
 - N2. Alerts must address the affected member by their Discord identity.
 - N3. The system must alert a member before their turn as driver. The lead time is each member's own setting (R5), 10 minutes by default.
 - N4. The system must alert the next driver when the car is about to enter the pits for a handover.
