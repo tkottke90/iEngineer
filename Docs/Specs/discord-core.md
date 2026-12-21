@@ -29,30 +29,30 @@ Several features will use Discord: the schedule alerts first (7b), and later thi
 
 ### Server config
 
-`discord.secretKey`: 32 random bytes, base64 (e.g. `secretKey: ${DISCORD_SECRET_KEY}`), which encrypts the bot tokens. Without it the integration is off: nothing is registered or mounted, every Discord route answers `404`, and the settings page says that the server's administrator has to set it. Clicks also need `api.publicUrl`; without it a bot can post, and the page says that buttons will not work.
+`discord.secretKey`: 32 random bytes, base64 (e.g. `secretKey: ${DISCORD_SECRET_KEY}`), which encrypts the bot tokens. Without it the integration is off: nothing is registered or mounted, every Discord route answers `404` (code `off` on the bot routes), and the settings page says that the server's administrator has to set it. Clicks also need `api.publicUrl`; without it a bot can post, and the page says that buttons will not work.
 
 ### Table `discord_bots`
 
 One row per user:
 
-| Column                                                 | What                                                                    |
-| ------------------------------------------------------ | ----------------------------------------------------------------------- |
-| `user_id`                                              | Primary key; references `users`, deleted with the user.                 |
-| `application_id`                                       | Unique: the interactions endpoint finds the bot by it.                  |
-| `public_key`                                           | The application's Ed25519 public key (hex), for verifying interactions. |
-| `token_encrypted`                                      | The bot token: AES-256-GCM, IV, tag and ciphertext.                     |
-| `bot_name`                                             | The bot user's name, for the page.                                      |
-| `guild_id`, `channel_id`                               | Where notifications go; null until chosen.                              |
-| `endpoint_verified_at`                                 | When Discord's first signed PING reached the endpoint.                  |
-| `token_rejected_at`                                    | When Discord last answered `401` to the token; cleared by a new token.  |
-| `post_error`, `post_error_at`                          | The last failed post's reason; cleared by the next successful post.     |
-| `test_nonce`, `test_message_id`, `test_sent_at`        | The current test message (§3).                                          |
-| `confirmed_at`, `confirmed_by_id`, `confirmed_by_name` | Its confirmation.                                                       |
-| `created_at`, `updated_at`                             |                                                                         |
+| Column                                                 | What                                                                            |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| `user_id`                                              | Primary key; references `users`, deleted with the user.                         |
+| `application_id`                                       | Unique: the interactions endpoint finds the bot by it.                          |
+| `public_key`                                           | The application's Ed25519 public key (hex), for verifying interactions.         |
+| `token_encrypted`                                      | The bot token: AES-256-GCM, as text: `v1.<iv>.<tag>.<ciphertext>` in base64url. |
+| `bot_name`                                             | The bot user's name, for the page.                                              |
+| `guild_id`, `channel_id`                               | Where notifications go; null until chosen.                                      |
+| `endpoint_verified_at`                                 | When Discord's first signed PING reached the endpoint.                          |
+| `token_rejected_at`                                    | When Discord last answered `401` to the token; cleared by a new token.          |
+| `post_error`, `post_error_at`                          | The last failed post's reason; cleared by the next successful post.             |
+| `test_nonce`, `test_message_id`, `test_sent_at`        | The current test message (§3).                                                  |
+| `confirmed_at`, `confirmed_by_id`, `confirmed_by_name` | Its confirmation.                                                               |
+| `created_at`, `updated_at`                             |                                                                                 |
 
 ### Setup
 
-A **Discord** panel in My settings, in steps:
+A **Discord** tab in Preferences (`/preferences/discord`), in steps:
 
 1. **Token.** The owner creates an application in the Discord developer portal (the panel links the steps) and pastes only its bot token. The server checks it with `GET /applications/@me`, whose answer carries the application id and the public key (`verify_key`), so the owner copies neither. A refused token is a `400` with Discord's reason. Afterwards the token shows as "set", with **Replace** and **Disconnect**; it is never returned.
 2. **Endpoint.** The panel shows the Interactions Endpoint URL, `<api.publicUrl>/api/v1/discord/interactions/<applicationId>`, to paste in the portal. Discord PINGs it when saved; the server answers and records `endpoint_verified_at`, and the panel shows "Discord reached the endpoint".
@@ -131,7 +131,7 @@ Signed in; each route acts on the caller's own bot. All answer `404` while `disc
 
 `Docs/Specs/contracts/discord.md` holds the endpoint, the `custom_id` rule and this API.
 
-The **Discord** panel in My settings shows the steps of §1 with each one's state, and errors where they happened. It is an owner setup screen: reachable on a phone and not breaking there, not designed for it (M7).
+The **Discord** tab in Preferences shows the steps of §1 with each one's state, and errors where they happened. It is an owner setup screen: reachable on a phone and not breaking there, not designed for it (M7).
 
 ## 5. Testing
 

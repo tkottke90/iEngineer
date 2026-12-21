@@ -150,6 +150,17 @@ Endurance race schedules (`Docs/Specs/schedule-core.md`, signup in `Docs/Specs/s
 - Change ids are `bigint`: they travel as strings, and no raw row may reach `res.json`, which throws on a bigint.
 - Match errors with `isScheduleError`; `toScheduleError` turns a database outage into `unavailable` (503).
 
+## Discord
+
+Users' own Discord bots (`src/entities/discord/`, `Docs/Specs/discord-core.md`, contract `Docs/Specs/contracts/discord.md`).
+
+- **Off without `discord.secretKey`:** `app.discord` is null and every Discord route answers 404 (code `off` on the bot routes).
+- **Core and features:** the core (`DiscordBots`, `DiscordFeatures`) knows nothing about sessions or schedules. A feature gets a `BotHandle` (`bot.api` over the bot's `@discordjs/rest` client) and registers its buttons with `onComponent('<prefix>', handler)`; it never holds a token or builds a client. Register features in `setupDiscord`, before `start()`.
+- **The interactions endpoint reads the raw body:** `express.raw` is mounted for it before the global JSON parser, because Discord signs the exact bytes. Answer 401 before parsing anything unverified.
+- **Tokens:** sealed with `secrets.ts`, never logged, never in an error message or an API answer. Log a failed Discord call's status and message only: the error object's URL can hold an interaction token.
+- **Off the live path:** a feature posts fire-and-forget and reports failures through `bots.report`, which records a rejected token or a refused post; nothing throws into telemetry or sessions.
+- **Discord stubs:** `discordRest.create` (`rest.ts`) is the seam; `test/helpers/discord.ts` signs requests with a test key pair.
+
 ## DAOs and DTOs
 
 - A DAO extends `BaseDao<Collection>` (`src/entities/base-dao.ts`: CRUD by numeric `id`), implements the `collection` getter, and is registered in `DaoList` (`src/dao/index.ts`) so it is reachable as `app.dao.<name>`. Derive row types with `RowOf<>` / `CreateOf<>` / `UpdateOf<>` so they track the contract.

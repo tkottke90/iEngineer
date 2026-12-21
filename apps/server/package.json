@@ -17,6 +17,7 @@
     "contract:emit": "prisma contract emit"
   },
   "dependencies": {
+    "@discordjs/rest": "2.6.3",
     "@iracing-engineer/types": "0.0.1",
     "@opentelemetry/api": "1.9.1",
     "@prisma/orm-family-sql": "8.0.0-rc.28",
@@ -30,6 +31,7 @@
     "@types/pg": "8.23.1",
     "cookie-parser": "1.4.7",
     "cookie-session": "2.1.1",
+    "discord-api-types": "0.38.64",
     "dotenv": "18.0.10",
     "express": "5.3.0",
     "idiomorph": "0.8.0",

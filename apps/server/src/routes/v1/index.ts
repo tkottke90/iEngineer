@@ -17,6 +17,8 @@ import { createUsersRouter } from '../../handlers/users.js';
 import { requireUser } from '../../middleware/auth.js';
 import { createClientsRouter } from '../../handlers/clients.js';
 import { createSchedulesRouter } from '../../handlers/schedules.js';
+import { createDiscordRouter } from '../../handlers/discord.js';
+import { createDiscordInteractionsRouter } from '../../handlers/discord-interactions.js';
 import { getVersion } from '../../handlers/version.js';
 import { requireDesktopUser } from '../../entities/desktop-auth.js';
 
@@ -44,6 +46,10 @@ v1_Router.use('/overlays', createOverlayEditorRouter({ requireUser, upload }));
 v1_Router.use('/styles', createStyleEditorRouter({ requireUser, upload }));
 // Endurance race schedules: signed-in users, each schedule to its members (Docs/Specs/schedule-core.md).
 v1_Router.use('/schedules', createSchedulesRouter({ requireUser }));
+// Discord (Docs/Specs/discord-core.md): the interactions endpoint is public, Discord signing each request; it is mounted
+// before the bot routes, which are signed-in users', each on their own bot.
+v1_Router.use('/discord/interactions', createDiscordInteractionsRouter());
+v1_Router.use('/discord', createDiscordRouter({ requireUser }));
 // Everyone who has signed in, for sharing overlays and styles: signed-in users only.
 v1_Router.use('/users', createUsersRouter({ requireUser }));
 // App-wide settings the browser needs, such as the public address for overlay URLs: signed-in users only.

@@ -71,20 +71,6 @@ export const AuthConfigSchema = z
     callbackUrl: 'http://localhost:3000/api/v1/auth/code',
   });
 
-export const DatabaseConfigSchema = z
-  .object({
-    url: z.string(),
-    name: z.string(),
-    username: z.string(),
-    password: z.string(),
-  })
-  .default({
-    url: 'postgres://localhost:5432',
-    name: 'iracing_engineer',
-    username: '${DATABASE_USERNAME}',
-    password: '${DATABASE_PASSWORD}',
-  });
-
 /**
  * The Redis address racing clients connect to (Docs/Specs/client-redis-credentials.md): `redis://host[:port]` or
  * `rediss://`, with no user or password, since each client gets its own from the server.
@@ -103,6 +89,31 @@ export const ClientRedisUrlSchema = z.string().refine((v) => {
     !u.hash
   );
 }, 'clientUrl must be redis://host[:port] or rediss://host[:port], with no user, password or path');
+
+export const DatabaseConfigSchema = z
+  .object({
+    url: z.string(),
+    name: z.string(),
+    username: z.string(),
+    password: z.string(),
+  })
+  .default({
+    url: 'postgres://localhost:5432',
+    name: 'iracing_engineer',
+    username: '${DATABASE_USERNAME}',
+    password: '${DATABASE_PASSWORD}',
+  });
+
+/**
+ * Discord bots (Docs/Specs/discord-core.md §1). Without a secret key the integration is off. The key is checked by
+ * `discordSecretKeyOf`, not here: at validation `${DISCORD_SECRET_KEY}` is still literal text.
+ */
+export const DiscordConfigSchema = z
+  .object({
+    /** 32 random bytes, base64, that encrypt the bot tokens: `${DISCORD_SECRET_KEY}`. */
+    secretKey: z.string().optional(),
+  })
+  .default({});
 
 export const RedisConfigSchema = z
   .object({
@@ -246,6 +257,7 @@ const ConfigSchema = z.object({
   api: ApiConfig,
   auth: AuthConfigSchema,
   database: DatabaseConfigSchema,
+  discord: DiscordConfigSchema,
   redis: RedisConfigSchema,
   pipeline: PipelineConfigSchema,
   overlays: OverlaysConfigSchema,

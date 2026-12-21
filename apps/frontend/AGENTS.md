@@ -84,7 +84,7 @@ Endurance race schedules (`Docs/Specs/schedule-core.md`): `/schedule` (`routes/s
 
 ## Preferences
 
-`/preferences` (`src/routes/preferences/`, `Docs/Specs/preferences.md`): General, Streaming and Driving tabs under `PreferencesLayout`, reached from the user menu only. Driving holds the saved driving preferences that joining a schedule copies (`Docs/Specs/schedule-signup.md`).
+`/preferences` (`src/routes/preferences/`, `Docs/Specs/preferences.md`): General, Streaming, Driving and Discord tabs under `PreferencesLayout`, reached from the user menu only. Driving holds the saved driving preferences that joining a schedule copies (`Docs/Specs/schedule-signup.md`). Discord sets up the user's own bot (`DiscordBot` model, `Docs/Specs/discord-core.md`): the token is write-only, and the model tells "Discord off on this server" (404, code `off`) from "no bot".
 
 - **Account changes go through the shared user.** `accountActions.rename` and `.setPreferences` (`services/user.service.ts`) answer the updated user and replace the one `useCurrentUser()` gives, so the header, the menus and the drawer follow at once. `User.preferences` is always complete (`resolvePreferences`); `signInName` is the name behind a chosen one.
 - **Streaming off** (`preferences.streaming.enabled === false`) hides; it never blocks. The launcher, the header and the tab bar read `useVisibleSections()` / `useVisibleNavItems()` (`sections.ts`), and Race Control drops the Camera toggle and drawer. `/stream-control/*` still opens; `app.tsx` keeps the static `sections`.

@@ -4,6 +4,7 @@ export * from './models.js';
 export * from './events.js';
 export * from './redis-events.js';
 export * from './contracts.js';
+export * from './discord.js';
 export * from './camera.js';
 export * from './analysis.js';
 export * from './dashboard.js';
