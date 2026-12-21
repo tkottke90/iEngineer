@@ -3,8 +3,12 @@ import { useEffect, useMemo } from 'preact/hooks';
 import { KEY } from '@/components/camera/camera-controls';
 import { ScheduleSetup } from '@/models/schedule-setup.model';
 import { schedulePath } from '@/routes/schedule/schedule.utils';
+import { Panel } from '@/routes/schedule/setup-panels';
 import { NowNext } from './now-next';
+import { PlanBars } from './plan-bars';
 import { RaceStrip } from './race-strip';
+import { barsOf } from './schedule-view.utils';
+import { SlotList } from './slot-list';
 import { RecentChanges, TeamTotals } from './team-totals';
 import { YourDuties } from './your-duties';
 
@@ -59,6 +63,8 @@ export function ScheduleView({
   if (!d) return <p class="m-0 text-sm text-text-muted">Loading the schedule…</p>;
 
   const forecast = setup.forecast.value;
+  const actuals = setup.actuals.value;
+  const warnings = setup.check.value?.warnings ?? [];
   const t = now.value;
   return (
     <div class="flex flex-col gap-4">
@@ -71,7 +77,27 @@ export function ScheduleView({
       <RaceStrip d={d} forecast={forecast} stale={setup.forecastStale.value} now={t} />
       <div class="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div class="flex min-w-0 flex-col gap-4">
-          <NowNext d={d} forecast={forecast} actuals={setup.actuals.value} now={t} />
+          <NowNext d={d} forecast={forecast} actuals={actuals} now={t} />
+          {!forecast ? (
+            <Panel title="Plan vs forecast">
+              <p class="m-0 text-sm text-text-muted">No forecast yet.</p>
+            </Panel>
+          ) : (
+            <>
+              <PlanBars
+                d={d}
+                bars={barsOf({
+                  d,
+                  positions: setup.positions.value,
+                  forecast,
+                  incidents: actuals?.incidents ?? [],
+                  warnings,
+                  nowMs: t,
+                })}
+              />
+              <SlotList d={d} forecast={forecast} actuals={actuals} warnings={warnings} />
+            </>
+          )}
         </div>
         <div class="flex min-w-0 flex-col gap-4">
           <YourDuties d={d} forecast={forecast} check={setup.check.value} now={t} />

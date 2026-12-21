@@ -342,4 +342,86 @@ describe('ScheduleView', () => {
       '/schedule/4#history',
     );
   });
+  describe('plan vs forecast and the slots', () => {
+    it('draws each slot on its row, the incident and a line at now', async () => {
+      api.getScheduleActuals = vi.fn().mockResolvedValue({
+        ...ACTUALS,
+        incidents: [
+          {
+            startedAt: at(140),
+            endedAt: null,
+            costS: 600,
+            trigger: 'contact',
+            stint: null,
+            tow: null,
+            repair: null,
+            expectedBackAt: null,
+          },
+        ],
+      });
+      await mount();
+      const svg = section('Plan vs forecast')?.querySelector('svg');
+      expect(svg?.getAttribute('role')).toBe('img');
+      expect(svg?.querySelectorAll('[data-row="plan"]')).toHaveLength(3);
+      expect(svg?.querySelectorAll('[data-row="forecast"]')).toHaveLength(3);
+      // Slot 3 has no spotter, but a driver: it is not open.
+      expect(svg?.querySelectorAll('[data-open]')).toHaveLength(0);
+      expect(svg?.querySelectorAll('[data-incident]')).toHaveLength(1);
+      expect(svg?.querySelector('[data-now]')).not.toBe(null);
+      expect(svg?.querySelectorAll('[data-hour]')).toHaveLength(5);
+    });
+
+    it('says when there is no forecast to draw', async () => {
+      api.getScheduleForecast = vi.fn().mockRejectedValue(new Error('down'));
+      await mount();
+      expect(text('Plan vs forecast')).toContain('No forecast yet.');
+    });
+
+    it('lists the slots driven, then ahead, then dropped, each linking to the schedule page', async () => {
+      withForecast({
+        slots: [
+          ...RACE.slots,
+          {
+            slotNo: 4,
+            state: 'dropped',
+            driverId: 2,
+            spotterId: null,
+            plannedStart: at(360),
+            start: at(360),
+            end: at(360),
+            diffMin: 0,
+          },
+        ],
+      });
+      await mount();
+      const rows = [...(section('Slots')?.querySelectorAll('ol > li') ?? [])];
+      expect(rows.map((r) => r.getAttribute('data-state'))).toEqual([
+        'done',
+        'running',
+        'ahead',
+        'dropped',
+      ]);
+      expect(rows[0]?.textContent).toContain(`${clock(at(0))} – ${clock(at(120))}`);
+      expect(rows[1]?.textContent).toContain('17 laps');
+      expect(rows[1]?.textContent).toContain('In the car');
+      expect(rows[2]?.textContent).toContain(`planned ${clock(at(240))} (+6 min)`);
+      expect(rows[3]?.className).toContain('line-through');
+      expect(rows[2]?.querySelector('a')?.getAttribute('href')).toBe('/schedule/4#slot-3');
+    });
+
+    it("writes each slot's warnings under it", async () => {
+      api.getSchedule = vi.fn().mockResolvedValue({
+        ...LIVE,
+        members: LIVE.members.map((m) =>
+          m.userId === 1 ? { ...m, availability: { [at(240)]: 'hard' as const } } : m,
+        ),
+      });
+      await mount();
+      const row = section('Slots')?.querySelector('li[aria-label="Slot 3"]');
+      expect(row?.textContent).toContain('Tom is on slot 3 but marked those hours as can’t.');
+      expect(
+        section('Plan vs forecast')?.querySelectorAll('[data-slot="3"][data-conflict]'),
+      ).toHaveLength(2);
+    });
+  });
 });

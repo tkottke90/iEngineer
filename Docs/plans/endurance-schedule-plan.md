@@ -1,6 +1,6 @@
 # Endurance schedule: sub-projects
 
-**Status:** draft, 2026-12-19. Sub-project 1 is built (PRs #25 to #28). Sub-project 2 is split into 2a (signup, built) and 2b (undo, restore and live updates, built). Sub-project 3 (plan generation), 4a (session link and lifecycle), 4b (actuals), 4c (corrections), 5a (forecast), 5b (incidents and the off-plan state), 5c (locks and pins) and 5d (re-timing and suggestions) are built.
+**Status:** draft, 2026-12-19. Sub-project 1 is built (PRs #25 to #28). Sub-project 2 is split into 2a (signup, built) and 2b (undo, restore and live updates, built). Sub-project 3 (plan generation), 4a (session link and lifecycle), 4b (actuals), 4c (corrections), 5a (forecast), 5b (incidents and the off-plan state), 5c (locks and pins), 5d (re-timing and suggestions) and 6a (the live Schedule view) are built.
 **Requirements:** `Docs/Product/endurance-schedule-requirements.md`. Requirement IDs below (P1, SU12, …) refer to it.
 **Mockups:** `Docs/Product/endurance-schedule-mockups/` (open `index.html`).
 **Where it lives:** `apps/server` (Express, Prisma, WebSockets) and `apps/frontend` (Preact SPA). `apps/hub-server` gets none of it.
@@ -30,7 +30,7 @@ The requirements cover seven subsystems. Each is designed on its own: spec, impl
 | [x]  | 5b  | Incidents and the off-plan state | A6–A7, A16                                           | 5a                            | `schedule-incident-growth.html`                                 | `Docs/Specs/schedule-off-plan.md`     |
 | [x]  | 5c  | Locks and pins                   | A1, A2                                               | 5b                            | `schedule-setup.html` (signup)                                  | `Docs/Specs/schedule-locks-pins.md`   |
 | [x]  | 5d  | Re-timing and suggestions        | A3–A5, A10–A14                                       | 5c; 3's engine                | `schedule-off-plan.html`                                        | `Docs/Specs/schedule-replan.md`       |
-| [ ]  | 6a  | Live Schedule view               | M1, M3, M4, A8, X3, L7                               | 5                             | `schedule-view.html`, `schedule-off-plan.html` (the bars)       | `Docs/Specs/schedule-live-view.md`    |
+| [x]  | 6a  | Live Schedule view               | M1, M3, M4, A8, X3, L7                               | 5                             | `schedule-view.html`, `schedule-off-plan.html` (the bars)       | `Docs/Specs/schedule-live-view.md`    |
 | [ ]  | 6b  | Off plan in the live view        | A6, A10–A14 (in the browser)                         | 6a                            | `schedule-off-plan.html`, `schedule-incident-growth.html`       | none                                  |
 | [ ]  | 6c  | Phone width                      | M6, M7                                               | 6b                            | `schedule-view.html`                                            | none                                  |
 | [ ]  | 7   | Discord alerts                   | N1–N16, R2, R5 (alert delivery)                      | 5                             | none                                                            | none                                  |
