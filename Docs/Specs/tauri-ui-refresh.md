@@ -1,6 +1,6 @@
 # Design: Tauri client UI refresh
 
-**Status:** Draft (2026-12-21), awaiting approval.
+**Status:** Implemented (2026-12-21). Verified in Chromium with Tauri stubbed and by `cargo check --target x86_64-pc-windows-gnu`; the window controls, tray, startup entry and single instance are not yet tried on a real Windows machine.
 **Touches:** `apps/tauri-client` (webview and Rust shell), `packages/shared-styles` (new), `packages/ui`, root build scripts and CI workflows. The hub, the Redis contracts and the wire format are unchanged.
 
 ## Why
@@ -33,11 +33,11 @@ The Tauri client is unstyled: no stylesheet, inline hex colours, the OS window f
 
 ## Approaches considered
 
-| | How | Trades off |
-| --- | --- | --- |
+|                                       | How                                                                                                                         | Trades off                                                                                                                                     |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | **1. Shared styles package (chosen)** | New `packages/shared-styles` with Tailwind 4; the `ht-*` classes and token mapping copied in; the Tauri client consumes it. | Needs a build step that runs before the apps, and a temporary duplicate in the frontend. One place to change styles once the frontend follows. |
-| 2. Copy the CSS into the client | Paste the classes into the client's own stylesheet. | Fastest, but two diverging copies forever. Defeats the aim of matching the website. |
-| 3. Plain CSS, no Tailwind | Hand-written classes over the tokens. | Lighter, but a second implementation of the same components. |
+| 2. Copy the CSS into the client       | Paste the classes into the client's own stylesheet.                                                                         | Fastest, but two diverging copies forever. Defeats the aim of matching the website.                                                            |
+| 3. Plain CSS, no Tailwind             | Hand-written classes over the tokens.                                                                                       | Lighter, but a second implementation of the same components.                                                                                   |
 
 The user picked 1 and narrowed it: copy now, convert the frontend later.
 
@@ -60,7 +60,7 @@ The user picked 1 and narrowed it: copy now, convert the frontend later.
 
 ### Pages
 
-- **Status** (today's Live): a Connection plate (account, server, telemetry, iRacing, Redis target, last error), a Remote commands plate (camera control, refuse while driving), a Session plate (track, session type, car, lap and fuel as readouts). The header tags show iRacing, Hub and Camera state. The version-mismatch banner and replay banner become alert plates under the header.
+- **Status** (today's Live): a Connection plate (account, telemetry, iRacing, Redis, Redis target, last error), a Remote commands plate (camera control, refuse while driving), a Session plate (track, session type, car, lap and fuel as readouts). The header tags show iRacing, Hub and Camera state. The version-mismatch banner and replay banner become alert plates under the header. On a version mismatch the header's Hub tag turns red ("Hub: not sending") and the Connection plate's Account row reads "Version mismatch".
 - **Version and upgrade.** The wordmark in the title bar is followed by the running version (`v1.0.0`, from the app API). When the existing update state is `available`, the title bar shows a compact **Upgrade to X.Y.Z** key just left of the window controls, outside the drag region. Pressing it calls `update_install`, as the banner's button does today; nothing installs without that press (`Docs/Specs/release-deployment.md` §4). While `downloading` and `installing` the key becomes a progress tag in the title bar; on `failed` an alert plate under the header shows the message and the key returns. The update state and Rust side are unchanged. `UpdateBanner` is replaced by this header control.
   - Two things the banner showed must not be lost: when `majorDiffersFromServer` is set, the key is amber and pressing it first opens a confirm plate with the warning (no telemetry is sent until the server is updated too) and an Install and restart button; and the release notes are reachable from the key (a plate opened by the same control), not dropped. Both are my calls.
 - **Replay:** the existing flow in the theme's plates and keys.
@@ -70,10 +70,10 @@ The user picked 1 and narrowed it: copy now, convert the frontend later.
 ### Tray, autostart and single instance
 
 - **Setting `keep_in_tray`** (off by default) in `AppConfig`; run `npm run types:generate` and commit the bindings. When on, a close request hides the window (`prevent_close`) instead of quitting. When off, close quits, as today. Minimize always goes to the taskbar.
-- **Tray icon** (Tauri `tray-icon`): exists only while `keep_in_tray` is on. Left-click shows and focuses the window. Menu: Open, Camera control (checkbox, writes the same config as the Status page), a one-line status, Quit. Quit is the only real exit while the tray is on. The tooltip carries the status text. A red or lime tint of the icon by state is wanted; if making the variants costs more than a small generated image, the tooltip alone ships.
+- **Tray icon** (Tauri `tray-icon`): exists only while `keep_in_tray` is on. Left-click shows and focuses the window. Menu: Open, Camera control (checkbox, writes the same config as the Status page), a one-line status, Quit. Quit is the only real exit while the tray is on. The tooltip carries the status text. The tray shows the app icon with the status in its tooltip and menu; the optional red or lime tint did not ship.
 - **Start with Windows** (`tauri-plugin-autostart`): a switch in Settings → Window, off by default. Its position is read from the OS each time the page opens, not stored in `config`, so it cannot disagree with the Startup Apps list. Turning it off removes the entry. The entry launches with a `--hidden` flag: the window starts hidden only when `keep_in_tray` is also on (otherwise there would be no way to reach it); with the tray off, it opens normally.
 - **Single instance** (`tauri-plugin-single-instance`): a second launch shows and focuses the existing window. Needed once the window can hide, so a second copy does not start a second publisher.
-- **Status text lives in Rust.** The tray must work with the window hidden, so a Rust-side aggregator derives the one-line status and the tint from state Rust already holds: publisher status, iRacing connection and `camera_control_enabled`. It does not wait for the webview. The header's **Hub** tag means the publisher is connected (Redis publishing), the same state as the Status page's Telemetry row; there is no new hub-heartbeat notion.
+- **Status text lives in Rust.** The tray must work with the window hidden, so a Rust-side aggregator derives the one-line status from state Rust already holds: publisher status, iRacing connection and `camera_control_enabled`. It does not wait for the webview. The header's **Hub** tag means the publisher is connected (Redis publishing), the same state as the Status page's Telemetry row; there is no new hub-heartbeat notion.
 - **One writer for camera settings.** The camera switches (Status page, tray menu) go through dedicated Rust commands that change the stored config under its lock and emit `config://changed`; every view re-reads on that event. The Settings form owns only the server URL and does not write the camera fields, so a tray toggle and a dirty form cannot overwrite each other.
 - **Hidden start without a flash.** The main window is declared `visible: false` in `tauri.conf.json` and shown from `setup` once the config is loaded, unless the app was launched with `--hidden` and `keep_in_tray` is on. `tauri` gains the `tray-icon` feature.
 - Platform: the shell has to compile and run on macOS (where the developer works) and be checked with `cargo check --lib --target x86_64-pc-windows-gnu`. Windows is the target; other platforms may differ in details.

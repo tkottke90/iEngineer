@@ -3,15 +3,15 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { AccountStatus } from '../generated/AccountStatus.js';
 
-const MUTED = { color: '#9ca3af', fontSize: '0.85rem' };
+const MUTED = { color: 'var(--color-text-muted)', fontSize: '0.85rem' };
 const CHECK_EVERY_MS = 5000;
 
 type ConnStatus = 'checking' | 'connected' | 'disconnected';
 
 const CONN_COLOR: Record<ConnStatus, string> = {
-  connected: '#22c55e',
-  disconnected: '#ef4444',
-  checking: '#9ca3af',
+  connected: 'var(--color-brand-500)',
+  disconnected: 'var(--color-danger-500)',
+  checking: 'var(--color-text-muted)',
 };
 
 const CONN_LABEL: Record<ConnStatus, string> = {
@@ -77,7 +77,7 @@ export function AccountSection({
         link your iRacing account.
       </p>
       {urlError && (
-        <p role="alert" style={{ color: '#ef4444', fontSize: '0.85rem' }}>
+        <p role="alert" style={{ color: 'var(--color-danger-500)', fontSize: '0.85rem' }}>
           {urlError}
         </p>
       )}
@@ -173,7 +173,7 @@ function StatusLine({
           <span>Not signed in</span>
           <button onClick={run('account_sign_in')}>Sign in</button>
           {status.message && (
-            <span role="alert" style={{ color: '#ef4444', fontSize: '0.85rem' }}>
+            <span role="alert" style={{ color: 'var(--color-danger-500)', fontSize: '0.85rem' }}>
               {status.message}
             </span>
           )}
@@ -189,7 +189,7 @@ function StatusLine({
     case 'signedIn':
       return (
         <>
-          <span style={{ color: '#22c55e' }}>Signed in as {status.displayName}</span>
+          <span style={{ color: 'var(--color-brand-500)' }}>Signed in as {status.displayName}</span>
           <button onClick={run('account_sign_out')}>Sign out</button>
           <span style={MUTED}>Join an iRacing session to link your iRacing account.</span>
         </>
@@ -197,7 +197,9 @@ function StatusLine({
     case 'unreachable':
       return (
         <>
-          <span style={{ color: '#ef4444' }}>Can't reach the server: {status.message}</span>
+          <span style={{ color: 'var(--color-danger-500)' }}>
+            Can't reach the server: {status.message}
+          </span>
           <button onClick={run('account_retry')}>Retry</button>
         </>
       );
@@ -206,7 +208,7 @@ function StatusLine({
     case 'versionMismatch':
       return (
         <>
-          <span style={{ color: '#ef4444' }}>
+          <span style={{ color: 'var(--color-danger-500)' }}>
             Version mismatch: this app is {status.clientVersion}, the server is{' '}
             {status.serverVersion}.
           </span>

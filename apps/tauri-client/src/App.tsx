@@ -1,31 +1,22 @@
 import { useState } from 'preact/hooks';
+import { Header, type Page } from './components/Header.js';
+import { TitleBar } from './components/TitleBar.js';
+import { UpdateFailedAlert } from './components/UpdateControl.js';
 import { Live } from './pages/Live.js';
 import { Replay } from './pages/Replay.js';
 import { Setup } from './pages/Setup.js';
-import { UpdateBanner } from './pages/UpdateBanner.js';
 import { VersionMismatchBanner } from './pages/VersionMismatchBanner.js';
-
-type Page = 'live' | 'replay' | 'settings';
 
 export function App() {
   const [page, setPage] = useState<Page>('live');
 
   return (
-    <div class="app">
-      <VersionMismatchBanner />
-      <UpdateBanner />
-      <nav class="tabs">
-        <button class={page === 'live' ? 'active' : ''} onClick={() => setPage('live')}>
-          Live
-        </button>
-        <button class={page === 'replay' ? 'active' : ''} onClick={() => setPage('replay')}>
-          Replay
-        </button>
-        <button class={page === 'settings' ? 'active' : ''} onClick={() => setPage('settings')}>
-          Settings
-        </button>
-      </nav>
-      <main>
+    <div class="flex h-full flex-col">
+      <TitleBar />
+      <Header page={page} onNavigate={setPage} />
+      <main class="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4">
+        <VersionMismatchBanner />
+        <UpdateFailedAlert />
         {page === 'live' && <Live />}
         {page === 'replay' && <Replay />}
         {page === 'settings' && <Setup />}

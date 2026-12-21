@@ -1,3 +1,74 @@
 @import 'tailwindcss';
 @import '@iracing-engineer/shared-styles/theme.css';
 @import '@iracing-engineer/shared-styles/styles.css';
+
+/* The pages that are not yet plates use bare elements: give them the theme's look. */
+@layer base {
+  /* A bare button is a small theme key (the .ht-navkey recipe, which @apply cannot reach from a plain CSS import). */
+  button:not(.ht-navkey, .ht-bare, [role='tab']) {
+    padding: 0.25rem 0.75rem;
+    border: 3px solid var(--color-void);
+    border-radius: var(--radius-theme);
+    font: 700 0.75rem/1.25 var(--font-sans);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--color-text);
+    background: linear-gradient(
+      180deg,
+      var(--color-border-hi),
+      var(--color-border) 45%,
+      var(--color-surface-alt)
+    );
+    box-shadow:
+      inset 0 2px 0 rgb(255 255 255 / 0.28),
+      inset 0 -3px 0 rgb(0 0 0 / 0.3),
+      0 3px 0 var(--color-void);
+    cursor: pointer;
+  }
+  button:not(.ht-navkey, .ht-bare, [role='tab']):hover {
+    filter: brightness(1.12);
+  }
+  button:not(.ht-navkey, .ht-bare, [role='tab']):active {
+    transform: translateY(2px);
+  }
+  button:focus-visible {
+    outline: 2px solid var(--color-brand-500);
+    outline-offset: 3px;
+  }
+  button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    filter: none;
+  }
+  input:not([type='checkbox']):not([type='radio']),
+  select,
+  textarea {
+    border: 2px solid var(--color-border);
+    border-radius: var(--radius-theme-sm);
+    background: var(--color-void);
+    color: var(--color-text);
+    padding: 0.25rem 0.5rem;
+  }
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--color-brand-500);
+    outline-offset: 1px;
+  }
+  h2:not(.ht-plate-title) {
+    margin: 0 0 0.75rem;
+    font: 700 0.8125rem var(--font-sans);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+  th {
+    text-align: left;
+    font-weight: 400;
+    color: var(--color-text-muted);
+    padding-right: 1rem;
+  }
+  a {
+    color: var(--color-brand-500);
+  }
+}

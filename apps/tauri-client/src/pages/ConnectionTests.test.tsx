@@ -15,7 +15,12 @@ const invokeMock = vi.hoisted(() =>
           camera_control_enabled: false,
           camera_refuse_while_driving: true,
           server_url: 'https://iengineer.example',
+          keep_in_tray: false,
         });
+      case 'autostart_status':
+        return Promise.resolve(false);
+      case 'set_autostart':
+        return Promise.resolve(true);
       case 'account_status':
         return Promise.resolve({ state: 'signedOut', message: null });
       case 'check_redis':
@@ -56,29 +61,43 @@ describe('Settings', () => {
           camera_control_enabled: false,
           camera_refuse_while_driving: true,
           server_url: 'https://iengineer.example',
+          keep_in_tray: false,
         },
       }),
     );
   });
 
-  it('camera control is off by default and the opt-in is saved', async () => {
+  it('keeps the window shell opt-in: tray and startup are off until the user turns them on', async () => {
+    invokeMock.mockClear();
     const { getByRole, getByLabelText } = render(<Setup initialTab="connection" />);
     await waitFor(() => getByRole('button', { name: 'Save' }));
-    const enable = getByLabelText('Allow the hub to control the camera') as HTMLInputElement;
-    const guard = getByLabelText('Refuse while I am in the car') as HTMLInputElement;
-    expect(enable.checked).toBe(false);
-    expect(guard.disabled).toBe(true);
-    fireEvent.click(enable);
-    await waitFor(() => expect(guard.disabled).toBe(false));
-    fireEvent.click(getByRole('button', { name: 'Save' }));
+    const tray = getByLabelText(
+      'Keep running in the tray when I close the window',
+    ) as HTMLInputElement;
+    const startup = getByLabelText('Start with Windows') as HTMLInputElement;
+    // The page reads the startup entry from the OS; wait for that before the user acts.
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith('autostart_status'));
+    expect(tray.checked).toBe(false);
+    expect(startup.checked).toBe(false);
+    // Nothing was written just by opening the page.
+    expect(invokeMock).not.toHaveBeenCalledWith('set_autostart', expect.anything());
+    expect(invokeMock).not.toHaveBeenCalledWith('set_keep_in_tray', expect.anything());
+
+    fireEvent.click(tray);
     await waitFor(() =>
-      expect(invokeMock).toHaveBeenCalledWith('save_config', {
-        config: expect.objectContaining({
-          camera_control_enabled: true,
-          camera_refuse_while_driving: true,
-        }),
-      }),
+      expect(invokeMock).toHaveBeenCalledWith('set_keep_in_tray', { enabled: true }),
     );
+    fireEvent.click(startup);
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith('set_autostart', { enabled: true }),
+    );
+    await waitFor(() => expect(startup.checked).toBe(true));
+  });
+
+  it('the camera switches live on the Status page, not in Settings', async () => {
+    const { getByRole, queryByLabelText } = render(<Setup initialTab="connection" />);
+    await waitFor(() => getByRole('button', { name: 'Save' }));
+    expect(queryByLabelText('Allow the hub to control the camera')).toBeNull();
   });
 
   it('has no Redis address to edit: the connection comes from signing in', async () => {

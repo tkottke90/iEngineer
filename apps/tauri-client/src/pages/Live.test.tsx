@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, waitFor, cleanup } from '@testing-library/preact';
+import { render, waitFor, cleanup, fireEvent } from '@testing-library/preact';
+import { invoke } from '@tauri-apps/api/core';
 import { Live, publisherLabel } from './Live.js';
 
 beforeEach(cleanup);
@@ -50,11 +51,32 @@ describe('Live view', () => {
     cameraSupported = true;
     cameraEnabled = false;
     const off = render(<Live />);
-    await waitFor(() => expect(off.getByTestId('camera-support').textContent).toContain('off'));
+    await waitFor(() => expect(off.getByTestId('camera-support').textContent).toContain('Off:'));
     cleanup();
     cameraEnabled = true;
     const on = render(<Live />);
-    await waitFor(() => expect(on.getByTestId('camera-support').textContent).toContain('on ('));
+    await waitFor(() =>
+      expect(on.getByTestId('camera-support').textContent).toContain('listening on camera:command'),
+    );
+    clientPlatform = 'macos';
+    cameraSupported = false;
+  });
+
+  it('saves a camera switch as it is toggled', async () => {
+    clientPlatform = 'windows';
+    cameraSupported = true;
+    cameraEnabled = false;
+    const view = render(<Live />);
+    const enable = (await view.findByLabelText(
+      'Allow the hub to control the camera',
+    )) as HTMLInputElement;
+    expect((view.getByLabelText('Refuse while I am in the car') as HTMLInputElement).disabled).toBe(
+      true,
+    );
+    fireEvent.click(enable);
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith('set_camera_control_enabled', { enabled: true }),
+    );
     clientPlatform = 'macos';
     cameraSupported = false;
   });
