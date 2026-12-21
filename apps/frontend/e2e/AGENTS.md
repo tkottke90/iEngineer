@@ -22,6 +22,8 @@ e2e/
 └── Utilities        // Utility functions for testing
     ├── auth.setup.ts    // Signs the test users in before the suites run
     ├── auth.teardown.ts // Signs them out after
+    ├── schedules.ts     // The schedule API, for setup and state checks
+    ├── simulator.ts     // A racing PC: publishes telemetry through scripts/simulate-session.mjs
     ├── tags.ts
     └── users.ts         // The test accounts
 ```
@@ -40,7 +42,7 @@ The settings are in `../playwright.config.ts`:
 - Each run gets its own stack beside the dev one: the API server on :3100 and Vite on :5174, the `iracing_engineer_e2e` database and the `e2e` Redis prefix. Before the API server starts, `scripts/e2e-prepare.mjs` renders its config (`Environment/config.template.yaml`, through `scripts/render-config.mjs`), re-creates and migrates the database, loads the fixture and writes the Live race's Redis checkpoint. Every run starts from the same data, whatever the last one changed. `npm run e2e:prepare` does the same by hand.
 - Redis and PostgreSQL must be up first (the dev containers: `docker compose -f infra/docker-compose.yml up -d redis postgres`). The dev server and its database are never touched.
 - `E2E_BASE_URL` points the suites at a running stack instead: nothing is started or seeded.
-- Every suite runs in two projects, `desktop` and `phone` (390 × 844, touch). The `screenshots` project runs only `TAGS.screenshots` suites, and the other two skip them.
+- Every suite runs in two projects, `desktop` and `phone` (390 × 844, touch), except Functional suites: they check a mechanism, not a layout, so they run once, on `desktop`, and two runs never act on the same data at once. The `screenshots` project runs only `TAGS.screenshots` suites, and the other two skip them.
 - Credentials, the OIDC client and `E2E_USER_SUB` come from `e2e/.env` (copy `.env.example`), one per environment.
 - Video is off unless a suite sets `recordVideo`. A failing run keeps its trace in `test-results/`, and the HTML report goes to `playwright-report/` (`npx playwright show-report`).
 
@@ -100,7 +102,9 @@ Ask one question of the suite as a whole: **is a person clicking, typing or navi
   - Each step has one action and one expected outcome.
   - Test what the user sees: "the slot shows the new driver", not "setPosition was called".
 - **No: Functional** (`TAGS.Functional`, `Functional/`). Something other than a person drives the result: a socket push, a server job, the hub publishing a race update. The page may still be where the result is checked. These suites usually need more setup, because the test has to cause the trigger itself.
-  - Verify the actual state change beyond the UI: read it back through the server's API.
+  - Verify the actual state change beyond the UI: read it back through the server's API (`Utilities/schedules.ts`).
+  - Race data comes from a racing PC: `Utilities/simulator.ts` publishes it in the client's wire format, as the trigger. `Functional/002-LiveLapsReachTheView.ts` is the example: it reads the race as it stands, drives the race's next laps, checks the API, then the open page.
+  - Read the starting state from the app rather than assuming the fixture's, so a re-run against the same data (UI mode) still holds.
 
 A suite that starts with a person clicking and later waits on a push is still User Workflow: the type describes what triggers the suite.
 

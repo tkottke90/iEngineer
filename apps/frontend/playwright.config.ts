@@ -14,6 +14,7 @@ if (existsSync(envFile)) process.loadEnvFile(envFile);
 const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:5174';
 const apiURL = 'http://localhost:3100';
 const screenshots = new RegExp(TAGS.screenshots);
+const functional = new RegExp(TAGS.Functional);
 // Every suite starts signed in as the main test user, saved by the setup project.
 const signedIn = { storageState: MAIN_USER.storageState };
 // The sign-in and sign-out steps handle the test password and live tokens: no trace or screenshot keeps them.
@@ -52,7 +53,8 @@ export default defineConfig({
       grepInvert: screenshots,
       dependencies: ['setup'],
     },
-    // M6: the race is run from phones (Docs/Specs/schedule-phone.md §3).
+    // M6: the race is run from phones (Docs/Specs/schedule-phone.md §3). Functional suites check a mechanism, not a
+    // layout: they run once, on desktop, so two runs never act on the same data at once.
     {
       name: 'phone',
       use: {
@@ -63,7 +65,7 @@ export default defineConfig({
         hasTouch: true,
         ...signedIn,
       },
-      grepInvert: screenshots,
+      grepInvert: [screenshots, functional],
       dependencies: ['setup'],
     },
     {
