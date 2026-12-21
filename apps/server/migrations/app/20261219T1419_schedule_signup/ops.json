@@ -1,0 +1,700 @@
+[
+  {
+    "id": "table.schedule_positions",
+    "label": "Create table \"schedule_positions\"",
+    "summary": "Creates table \"schedule_positions\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "schedule_positions"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"schedule_positions\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_positions\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"schedule_positions\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"schedule_positions\"",
+        "sql": "CREATE TABLE \"public\".\"schedule_positions\" (\n  \"role\" text NOT NULL,\n  \"schedule_id\" int4 NOT NULL,\n  \"slot_no\" int4 NOT NULL,\n  \"updated_at\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  \"user_id\" int4 NOT NULL,\n  CONSTRAINT \"schedule_positions_pkey\" PRIMARY KEY (\"schedule_id\", \"slot_no\", \"role\"),\n  CONSTRAINT \"schedule_positions_role_check\" CHECK ((role = ANY (ARRAY['driver'::text, 'spotter'::text])))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"schedule_positions\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_positions\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"schedule_positions\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.schedule_members.alert_lead_min",
+    "label": "Add column \"alert_lead_min\" to \"schedule_members\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "alert_lead_min",
+        "table": "schedule_members"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"alert_lead_min\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_members",
+          "alert_lead_min"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"alert_lead_min\" on \"schedule_members\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"alert_lead_min\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_members\" ADD COLUMN \"alert_lead_min\" int4 DEFAULT 10 NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"alert_lead_min\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_members",
+          "alert_lead_min"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"alert_lead_min\" on \"schedule_members\""
+        }
+      },
+      {
+        "description": "verify column \"alert_lead_min\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_members",
+          "alert_lead_min",
+          "integer"
+        ]
+      },
+      {
+        "description": "verify column \"alert_lead_min\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_members",
+          "alert_lead_min",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.schedule_members.availability",
+    "label": "Add column \"availability\" to \"schedule_members\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "availability",
+        "table": "schedule_members"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"availability\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_members",
+          "availability"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"availability\" on \"schedule_members\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"availability\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_members\" ADD COLUMN \"availability\" jsonb DEFAULT '{}'::jsonb NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"availability\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_members",
+          "availability"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"availability\" on \"schedule_members\""
+        }
+      },
+      {
+        "description": "verify column \"availability\" has type \"jsonb\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_members",
+          "availability",
+          "jsonb"
+        ]
+      },
+      {
+        "description": "verify column \"availability\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_members",
+          "availability",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.schedule_members.availability_set_at",
+    "label": "Add column \"availability_set_at\" to \"schedule_members\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "availability_set_at",
+        "table": "schedule_members"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"availability_set_at\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_members",
+          "availability_set_at"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"availability_set_at\" on \"schedule_members\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"availability_set_at\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_members\" ADD COLUMN \"availability_set_at\" timestamptz(6)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"availability_set_at\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_members",
+          "availability_set_at"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"availability_set_at\" on \"schedule_members\""
+        }
+      },
+      {
+        "description": "verify column \"availability_set_at\" has type \"timestamp(6) with time zone\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_members",
+          "availability_set_at",
+          "timestamp(6) with time zone"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.schedule_members.preferences_set_at",
+    "label": "Add column \"preferences_set_at\" to \"schedule_members\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "preferences_set_at",
+        "table": "schedule_members"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"preferences_set_at\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_members",
+          "preferences_set_at"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"preferences_set_at\" on \"schedule_members\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"preferences_set_at\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_members\" ADD COLUMN \"preferences_set_at\" timestamptz(6)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"preferences_set_at\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_members",
+          "preferences_set_at"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"preferences_set_at\" on \"schedule_members\""
+        }
+      },
+      {
+        "description": "verify column \"preferences_set_at\" has type \"timestamp(6) with time zone\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_members",
+          "preferences_set_at",
+          "timestamp(6) with time zone"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.schedule_members.preferred_hours",
+    "label": "Add column \"preferred_hours\" to \"schedule_members\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "preferred_hours",
+        "table": "schedule_members"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"preferred_hours\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_members",
+          "preferred_hours"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"preferred_hours\" on \"schedule_members\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"preferred_hours\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_members\" ADD COLUMN \"preferred_hours\" int2[] DEFAULT '{}' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"preferred_hours\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_members",
+          "preferred_hours"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"preferred_hours\" on \"schedule_members\""
+        }
+      },
+      {
+        "description": "verify column \"preferred_hours\" has type \"smallint[]\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_members",
+          "preferred_hours",
+          "smallint[]"
+        ]
+      },
+      {
+        "description": "verify column \"preferred_hours\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_members",
+          "preferred_hours",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.schedule_members.target_stints",
+    "label": "Add column \"target_stints\" to \"schedule_members\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "target_stints",
+        "table": "schedule_members"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"target_stints\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_members",
+          "target_stints"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"target_stints\" on \"schedule_members\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"target_stints\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_members\" ADD COLUMN \"target_stints\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"target_stints\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_members",
+          "target_stints"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"target_stints\" on \"schedule_members\""
+        }
+      },
+      {
+        "description": "verify column \"target_stints\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_members",
+          "target_stints",
+          "integer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.schedule_members.time_zone",
+    "label": "Add column \"time_zone\" to \"schedule_members\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "time_zone",
+        "table": "schedule_members"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"time_zone\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_members",
+          "time_zone"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"time_zone\" on \"schedule_members\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"time_zone\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_members\" ADD COLUMN \"time_zone\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"time_zone\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_members",
+          "time_zone"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"time_zone\" on \"schedule_members\""
+        }
+      },
+      {
+        "description": "verify column \"time_zone\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_members",
+          "time_zone",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.schedule_members.schedule_members_preferred_hours_elem_not_null_8a8a45fb",
+    "label": "Add check constraint \"schedule_members_preferred_hours_elem_not_null_8a8a45fb\" on \"schedule_members\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "schedule_members_preferred_hours_elem_not_null_8a8a45fb",
+        "table": "schedule_members"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"schedule_members_preferred_hours_elem_not_null_8a8a45fb\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "schedule_members_preferred_hours_elem_not_null_8a8a45fb",
+          "public",
+          "\"public\".\"schedule_members\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"schedule_members_preferred_hours_elem_not_null_8a8a45fb\" on \"schedule_members\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"schedule_members_preferred_hours_elem_not_null_8a8a45fb\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_members\" ADD CONSTRAINT \"schedule_members_preferred_hours_elem_not_null_8a8a45fb\" CHECK (array_position(\"preferred_hours\", NULL) IS NULL)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"schedule_members_preferred_hours_elem_not_null_8a8a45fb\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "schedule_members_preferred_hours_elem_not_null_8a8a45fb",
+          "public",
+          "\"public\".\"schedule_members\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.schedule_positions.schedule_positions_user_id_idx",
+    "label": "Create index \"schedule_positions_user_id_idx\" on \"schedule_positions\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "schedule_positions_user_id_idx",
+        "table": "schedule_positions"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"schedule_positions_user_id_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_positions_user_id_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"schedule_positions_user_id_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"schedule_positions_user_id_idx\"",
+        "sql": "CREATE INDEX \"schedule_positions_user_id_idx\" ON \"public\".\"schedule_positions\" (\"user_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"schedule_positions_user_id_idx\" exists on \"schedule_positions\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"schedule_positions_user_id_idx\"",
+          "i",
+          "I",
+          "\"public\".\"schedule_positions\"",
+          "btree",
+          "[\"user_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.schedule_positions.schedule_positions_schedule_id_fkey",
+    "label": "Add foreign key \"schedule_positions_schedule_id_fkey\" on \"schedule_positions\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "schedule_positions_schedule_id_fkey",
+        "table": "schedule_positions"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"schedule_positions_schedule_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "schedule_positions_schedule_id_fkey",
+          "public",
+          "\"public\".\"schedule_positions\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"schedule_positions_schedule_id_fkey\" on \"schedule_positions\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"schedule_positions_schedule_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_positions\"\nADD CONSTRAINT \"schedule_positions_schedule_id_fkey\"\nFOREIGN KEY (\"schedule_id\")\nREFERENCES \"public\".\"schedules\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"schedule_positions_schedule_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "schedule_positions_schedule_id_fkey",
+          "public",
+          "\"public\".\"schedule_positions\"",
+          "f",
+          "[\"schedule_id\"]",
+          "\"public\".\"schedules\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.schedule_positions.schedule_positions_user_id_fkey",
+    "label": "Add foreign key \"schedule_positions_user_id_fkey\" on \"schedule_positions\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "schedule_positions_user_id_fkey",
+        "table": "schedule_positions"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"schedule_positions_user_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "schedule_positions_user_id_fkey",
+          "public",
+          "\"public\".\"schedule_positions\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"schedule_positions_user_id_fkey\" on \"schedule_positions\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"schedule_positions_user_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_positions\"\nADD CONSTRAINT \"schedule_positions_user_id_fkey\"\nFOREIGN KEY (\"user_id\")\nREFERENCES \"public\".\"users\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"schedule_positions_user_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "schedule_positions_user_id_fkey",
+          "public",
+          "\"public\".\"schedule_positions\"",
+          "f",
+          "[\"user_id\"]",
+          "\"public\".\"users\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  }
+]

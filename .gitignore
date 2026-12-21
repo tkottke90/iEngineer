@@ -153,3 +153,12 @@ apps/hub-server/logs/
 .config-local
 .notes-local
 .superpowers/
+
+# Playwright output (apps/frontend e2e)
+test-results/
+playwright-report/
+blob-report/
+# Signed-in browser state: live session tokens for the test accounts.
+.auth/
+# The e2e server's rendered config: holds the OIDC client secret.
+apps/frontend/.e2e-config/

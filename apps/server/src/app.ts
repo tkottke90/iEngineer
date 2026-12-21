@@ -14,7 +14,11 @@ import { setupDao } from './dao/index.js';
 import { setupRedis } from './redis.js';
 import { setupPersistence } from './persistence.js';
 import { setupMetrics } from './metrics.js';
+import { setupSchedules } from './schedules.js';
 import { setupExplore } from './explore.js';
+import { setupScheduleActuals } from './schedule-actuals.js';
+import { setupScheduleLinks } from './schedule-links.js';
+import { setupDiscord } from './discord.js';
 import { setupTelemetry } from './telemetry.js';
 import { spaFallback } from './spa.js';
 import { setupClients } from './clients.js';
@@ -40,11 +44,15 @@ export async function createApp() {
   setupLogger(app);
   setupDatabase(app);
   setupDao(app);
+  setupSchedules(app);
   setupRedis(app);
   setupPersistence(app);
   setupMetrics(app);
   setupClients(app);
   setupTelemetry(app);
+  setupScheduleLinks(app);
+  setupScheduleActuals(app);
+  setupDiscord(app);
   await setupAuth(app);
 
   const wss = setupWebSockets(app, server);
@@ -66,6 +74,11 @@ export async function createApp() {
   // The overlay editor saves text files up to 1 MB and previews carry every unsaved buffer. Mounted first: a body is
   // parsed once, so the global parser below skips these requests.
   app.use(['/api/v1/overlays', '/api/v1/styles'], express.json({ limit: '10mb' }));
+  // Discord signs the exact bytes of each interaction (Docs/Specs/discord-core.md §2): they stay raw for the check.
+  app.use(
+    '/api/v1/discord/interactions',
+    express.raw({ type: 'application/json', limit: '100kb' }),
+  );
   app.use(express.json());
   app.use('/api', apiRouter);
   // Overlays for OBS: public, cache-first, outside /api (Docs/Specs/contracts/overlays.md).
@@ -137,8 +150,12 @@ export async function createApp() {
           app.logger.error('Live viewers failed to start', { error: String(err) }),
         );
 
+      // Links load before the sessions recover, which fires no transitions; the binder then resyncs what is live.
+      await app.scheduleLinks.start();
+      app.scheduleOffPlan.start();
       // Resume the sessions this server was in before the consumers replay into them. Both wait for Redis.
       await app.sessions.recover();
+      void app.scheduleLinks.resyncLive();
       app.sessions.start({
         idleMs: app.config.getSection('pipeline', PipelineConfigSchema).idleSessionMs,
       });
@@ -152,6 +169,8 @@ export async function createApp() {
       app.clients.stop();
       app.clientCredentials.stop();
       app.sessionMembership.stop();
+      app.scheduleLinks.stop();
+      app.scheduleOffPlan.stop();
       app.liveViewers.stop();
       app.sessions.stop();
       stopRaceEventsFeed();
@@ -160,6 +179,7 @@ export async function createApp() {
       await app.streams.stop();
       await app.persistence.stop();
       await app.metrics.stop();
+      await app.scheduleActuals.stop();
       await app.explore.stop();
       await app.rollup.stop();
       await app.overlays.stop();

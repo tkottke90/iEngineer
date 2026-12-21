@@ -1,3 +1,4 @@
+import { DEFAULT_PREFERENCES } from '@iracing-engineer/types';
 import { expect } from 'chai';
 import type { User } from '../dao/users.dao.js';
 import { TestTypes } from '../../test/helpers/test-types.js';
@@ -79,7 +80,7 @@ describe('toUserDTO', () => {
       iracingId: '123456',
       iracingName: null,
       iracingPending: null,
-      preferences: { streaming: { enabled: true, url: null } },
+      preferences: DEFAULT_PREFERENCES,
       createdAt: new Date('2026-11-01T10:00:00.000Z'),
       updatedAt: new Date('2026-11-02T10:00:00.000Z'),
     });
@@ -114,7 +115,10 @@ describe('toUserDTO', () => {
       CLAIMS,
     );
 
-    expect(dto.preferences).to.deep.equal({ streaming: { enabled: false, url: null } });
+    expect(dto.preferences).to.deep.equal({
+      ...DEFAULT_PREFERENCES,
+      streaming: { enabled: false, url: null },
+    });
   });
 
   it(`should set the username to null when there is no preferred username claim ${TestTypes.UNIT}`, () => {

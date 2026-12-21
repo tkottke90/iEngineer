@@ -168,6 +168,9 @@ static CLIENT_SCOPE: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
         "SessionTick",
         "PlayerCarMyIncidentCount",
         "PlayerCarTeamIncidentCount",
+        // A tow can take the car off the track long enough to close the in-car gate, and the hub needs it all through
+        // the tow (Docs/Specs/schedule-actuals.md §2).
+        "PlayerCarTowTime",
     ]
     .into_iter()
     .collect()
@@ -859,7 +862,7 @@ mod tests {
 
     #[test]
     fn scope_classifier() {
-        for n in ["IsOnTrack", "PlayerCarIdx", "SessionTime", "SessionNum", "CamCarIdx", "CamGroupNumber"] {
+        for n in ["IsOnTrack", "PlayerCarIdx", "SessionTime", "SessionNum", "PlayerCarTowTime", "CamCarIdx", "CamGroupNumber"] {
             assert_eq!(scope_of(n), Scope::Client, "{n}");
         }
         for n in ["CarIdxLapCompleted", "CarIdxPosition", "SessionFlags", "TrackTemp"] {

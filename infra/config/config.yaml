@@ -36,6 +36,12 @@ database:
   username: ${DATABASE_USERNAME}
   password: ${DATABASE_PASSWORD}
 
+discord:
+  # Turns on Discord bots: each user connects their own in Preferences (Docs/Specs/discord-core.md). 32 random bytes,
+  # base64, that encrypt the bot tokens: openssl rand -base64 32. Leave it out to turn Discord off. Buttons also need
+  # api.publicUrl, the address Discord reaches the server at.
+  # secretKey: ${DISCORD_SECRET_KEY}
+
 redis:
   # Overridden by REDIS_URL, which the compose file sets for the server's own Redis user.
   url: redis://redis:6379

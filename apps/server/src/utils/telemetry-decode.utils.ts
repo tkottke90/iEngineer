@@ -75,6 +75,7 @@ export function toLiveFrame(raw: RawFrame, receivedAt = Date.now()): LiveFrame {
     camCarIdx: num(raw.CamCarIdx),
     camGroupNumber: num(raw.CamGroupNumber),
     camCameraNumber: num(raw.CamCameraNumber),
+    playerCarTowTime: num(raw.PlayerCarTowTime),
     carIdxLapDistPct: numArray(raw.CarIdxLapDistPct),
     carIdxTrackSurface: numArray(raw.CarIdxTrackSurface),
   };

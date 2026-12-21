@@ -68,7 +68,15 @@ export interface AnalysisPipelineDeps {
   fuelSettings?: Pick<FuelSettingsStore, 'get' | 'load' | 'onChange'>;
   /** Who is bound to the live session (Docs/Specs/session-bindings.md §2). */
   membership?: Pick<SessionMembership, 'onSessionStarted' | 'onSessionEnded' | 'onOccupancy'>;
+  /**
+   * The largest stint number already recorded per car for a session key (Docs/Specs/schedule-actuals.md §2), so a
+   * key that comes back numbers on instead of overwriting its stints. Without it, numbering starts at 1 as before.
+   */
+  stintSeed?: (sessionKey: string) => Promise<Map<number, number>>;
 }
+
+/** How long a session's stint work waits for its seed before it numbers from what it has. */
+const STINT_SEED_TIMEOUT_MS = 2_000;
 
 /**
  * One session's analysis: session identity, then analysis and the race-state processors. Stream inputs stay separate:
@@ -97,6 +105,8 @@ export class AnalysisPipeline {
 
   /** The base of the identity checkpoint last saved, cleared when its session ends. */
   private identityBase: string | null = null;
+  /** The session key whose planned end was sent. */
+  private plannedEndFor: string | null = null;
 
   constructor(private readonly deps: AnalysisPipelineDeps) {
     this.tracker = new SessionTracker(deps.base ?? null);
@@ -213,11 +223,28 @@ export class AnalysisPipeline {
       const t = this.deps.telemetry;
       const live = t.freshLive(receivedAt);
       await this.sessionProcessor.onSessionFrame(frame, live, t.sessionInfo);
+      this.notePlannedEnd(frame, t.sessionInfo);
       this.cars.onSession(frame, live, receivedAt);
       this.checkpointCars(receivedAt);
     }
     for (const analysis of this.analyses.values()) analysis.flushStops(receivedAt);
     if (role.field || role.carIdx !== null) this.notify('session');
+  }
+
+  /**
+   * The Race session's own end (Docs/Specs/schedule-forecast.md §2): the first frame carrying a time remaining sets
+   * it, once per session key. A schedule's forecast holds the race end there.
+   */
+  private notePlannedEnd(frame: SessionFrame, info: SessionEvent | null): void {
+    const key = this.tracker.currentKey;
+    if (key === null || key === this.plannedEndFor) return;
+    if (info?.session_type !== 'Race' || frame.sessionTimeRemain === null) return;
+    this.plannedEndFor = key;
+    this.deps.persist?.({
+      kind: 'session_planned_end',
+      sessionKey: key,
+      plannedEndAt: frame.ts + frame.sessionTimeRemain * 1000,
+    });
   }
 
   /** The field client's session event, already in the store. */
@@ -257,6 +284,8 @@ export class AnalysisPipeline {
       for (const analysis of this.analyses.values()) analysis.restore(id.key);
       this.cars.start(id.key);
       this.cars.restore(await this.checkpoints.loadCars(id.key));
+      // The checkpoint can trail the stints written after it; the recorded ones settle it.
+      this.cars.seed(id.key, await this.stintSeedOf(id.key));
       this.deps.logger.info('Recovered session after restart', { sessionKey: id.key });
     } catch (err) {
       this.deps.logger.warn('Session recovery failed; starting clean', { error: String(err) });
@@ -267,6 +296,28 @@ export class AnalysisPipeline {
   end(): void {
     this.applyTransition(this.tracker.onDisconnect(), null);
     this.deps.telemetry.setSessionKey(null);
+  }
+
+  /** The recorded stint numbers for a session key, or none when they cannot be read in time. Never throws. */
+  private async stintSeedOf(sessionKey: string): Promise<Map<number, number>> {
+    const seed = this.deps.stintSeed;
+    if (!seed) return new Map();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('timed out')), STINT_SEED_TIMEOUT_MS);
+      timer.unref?.();
+    });
+    try {
+      return await Promise.race([seed(sessionKey), late]);
+    } catch (err) {
+      this.deps.logger.warn('Reading the recorded stints failed; numbering from 1', {
+        sessionKey,
+        error: String(err),
+      });
+      return new Map();
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** Rewrite the car checkpoint when something changed, at most every 5 s. */
@@ -298,7 +349,9 @@ export class AnalysisPipeline {
     }
     if (t.started) {
       for (const analysis of this.analyses.values()) analysis.startSession(t.started);
-      this.cars.start(t.started);
+      this.cars.start(t.started, { seeding: this.deps.stintSeed !== undefined });
+      const started = t.started;
+      void this.stintSeedOf(started).then((lastNos) => this.cars.seed(started, lastNos));
       this.checkpointDue = false;
       const identity = this.tracker.identity();
       if (identity) {

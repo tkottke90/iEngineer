@@ -51,14 +51,25 @@ declare module 'express-serve-static-core' {
     rollup: import('../entities/retention/sample-rollup.js').SampleRollup;
     overlays: OverlayService;
     fuelSettings: FuelSettingsStore;
+    schedules: import('../entities/schedules/schedule-service.js').ScheduleService;
     clients: import('../entities/client-registry.js').ClientRegistry;
     /** Each registered client's Redis user (Docs/Specs/client-redis-credentials.md). */
     clientCredentials: import('../entities/client-credentials.js').ClientCredentials;
     iracingLinker: import('../entities/iracing-linker.js').IracingLinker;
     /** Live session membership (Docs/Specs/session-bindings.md §2). */
     sessionMembership: import('../entities/session-membership.js').SessionMembership;
+    scheduleLinks: import('../entities/schedules/schedule-links.js').ScheduleLinks;
+    scheduleActuals: import('../entities/schedules/actuals-service.js').ScheduleActualsService;
+    scheduleForecast: import('../entities/schedules/forecast-service.js').ScheduleForecastService;
+    scheduleOffPlan: import('../entities/schedules/off-plan-watcher.js').ScheduleOffPlan;
     /** Each live socket's view of the live session (Docs/Specs/live-views.md). */
     liveViewers: import('../entities/live-viewers.js').LiveViewers;
+    /** Users' Discord bots and the features on them (Docs/Specs/discord-core.md); null while Discord is off. */
+    discord: {
+      bots: import('../entities/discord/bots.js').DiscordBots;
+      features: import('../entities/discord/features.js').DiscordFeatures;
+      testMessage: import('../entities/discord/features/test-message.js').TestMessage;
+    } | null;
     start: () => void;
   }
 

@@ -800,6 +800,35 @@ describe('AnalysisPipeline (wire format → session → analysis → persistence
     });
   });
 
+  describe("a Race session's planned end (Docs/Specs/schedule-forecast.md §2)", () => {
+    const remaining = (ts: number, s: number | undefined) =>
+      pipeline.session(wire({ _ts: ts, SessionTimeRemain: s, CarIdxLapCompleted: [0] }));
+
+    it(`should persist the first frame's time plus the time remaining, once per session ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(sessionEvent());
+      await remaining(5_000, undefined);
+      expect(kinds()).to.not.include('session_planned_end');
+      await remaining(6_000, 3_600);
+      await remaining(7_000, 3_599);
+      expect(of('session_planned_end')).to.deep.equal([
+        { kind: 'session_planned_end', sessionKey: '4242:0', plannedEndAt: 3_606_000 },
+      ]);
+      // The next session gets its own.
+      await pipeline.sessionEvent(sessionEvent({ sub_session_id: 4343 }));
+      await remaining(8_000, 1_800);
+      expect(of('session_planned_end').map((r) => r.sessionKey)).to.deep.equal([
+        '4242:0',
+        '4343:0',
+      ]);
+    });
+
+    it(`should persist nothing for a session that is not a Race ${TestTypes.ORCHESTRATION}`, async () => {
+      await pipeline.sessionEvent(sessionEvent({ session_type: 'Practice' }));
+      await remaining(6_000, 3_600);
+      expect(kinds()).to.not.include('session_planned_end');
+    });
+  });
+
   describe('#recover', () => {
     let store: SinonStubbedInstance<CheckpointStore>;
     const identity = {

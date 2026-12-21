@@ -49,6 +49,16 @@ export function sharedBase(event: SessionEvent): string | null {
   return null;
 }
 
+/** A user joined a live session: by their client or their iRacing ID (Docs/Specs/discord-core.md §3). */
+export interface SessionJoined {
+  sessionKey: string;
+  userId: number;
+  /** Their car, when known. */
+  carIdx: number | null;
+}
+
+export type JoinedListener = (joined: SessionJoined) => void;
+
 interface ClientState {
   /** The session base the client is in (the router's context), offline ones included. */
   base: string | null;
@@ -70,6 +80,9 @@ export class SessionMembership {
   readonly #index = new Map<string, number>();
   /** `<sessionKey>|<userId>|<source>` already persisted. */
   readonly #persisted = new Set<string>();
+  /** `<sessionKey>|<userId>` already announced to `onJoined` listeners. */
+  readonly #announced = new Set<string>();
+  readonly #joinedListeners = new Set<JoinedListener>();
   private loadTimer: ReturnType<typeof setTimeout> | undefined;
   private stopped = false;
 
@@ -147,11 +160,23 @@ export class SessionMembership {
     await Promise.all([...this.#clients.keys()].map((id) => this.joinClient(id, sessionKey)));
   }
 
+  /**
+   * Tells `listener` when a user joins a live session by their client or their iRacing ID: once per user per session
+   * while it is live (a binding by schedule is not a join). Listeners run on the live path: they must return at once
+   * and queue their own work. Returns an unsubscribe.
+   */
+  onJoined(listener: JoinedListener): () => void {
+    this.#joinedListeners.add(listener);
+    return () => this.#joinedListeners.delete(listener);
+  }
+
   /** A session closed: its hash expires. */
   async onSessionEnded(sessionKey: string): Promise<void> {
     this.#occupants.delete(sessionKey);
     for (const once of this.#persisted)
       if (once.startsWith(`${sessionKey}|`)) this.#persisted.delete(once);
+    for (const once of this.#announced)
+      if (once.startsWith(`${sessionKey}|`)) this.#announced.delete(once);
     try {
       await this.deps.redis.expire(this.keyOf(sessionKey), ENDED_MEMBERS_TTL_S);
     } catch (err) {
@@ -218,6 +243,45 @@ export class SessionMembership {
     if (before && this.#index.get(before) === userId) this.#index.delete(before);
   }
 
+  /** The live sessions the user is bound to, oldest first: what the owner may link a schedule to (AS3). */
+  async liveKeysOf(userId: number): Promise<string[]> {
+    const keys: string[] = [];
+    for (const session of this.deps.liveSessions()) {
+      const car = await this.deps.redis.hget(this.keyOf(session.key), String(userId));
+      if (car !== null) keys.push(session.key);
+    }
+    return keys;
+  }
+
+  /**
+   * Binds a member of a schedule linked to this session (Docs/Specs/schedule-session-link.md §2, AS4). The binder keeps
+   * the `user_sessions` rows itself; this adds the user to the live hash, so their sockets move to the session.
+   */
+  async joinSchedule(sessionKey: string, userId: number, carIdx: number | null): Promise<void> {
+    await this.join(sessionKey, userId, carIdx, 'schedule');
+  }
+
+  /**
+   * A schedule stopped binding the user to this session. They leave the live hash only when nothing else binds them:
+   * an owned client in the session, or their linked account driving in it.
+   */
+  async release(sessionKey: string, userId: number): Promise<void> {
+    this.#persisted.delete(`${sessionKey}|${userId}|schedule`);
+    const session = this.liveSession(sessionKey);
+    if (!session || this.hasClientIn(userId, session)) return;
+    const occupants = this.#occupants.get(sessionKey);
+    const driving = [...(occupants?.values() ?? [])].some(
+      (driver) => driver !== null && this.#index.get(driver) === userId,
+    );
+    if (driving) return;
+    try {
+      await this.deps.redis.hdel(this.keyOf(sessionKey), String(userId));
+      await this.publishChanged(sessionKey, userId);
+    } catch (err) {
+      this.deps.logger.warn('Removing a session member failed', { userId, error: String(err) });
+    }
+  }
+
   /** Tells every server that a user joined or left a session (`LiveViewers` re-checks their sockets). */
   private async publishChanged(sessionKey: string, userId: number): Promise<void> {
     await this.deps.redis.publish(
@@ -274,9 +338,26 @@ export class SessionMembership {
         error: String(err),
       });
     }
+    if (source !== 'schedule') this.announce({ sessionKey, userId, carIdx: car });
     const once = `${sessionKey}|${userId}|${source}`;
     if (this.#persisted.has(once)) return;
     this.#persisted.add(once);
     this.deps.persist({ kind: 'user_session', sessionKey, userId, source, carIdx: car });
+  }
+
+  private announce(joined: SessionJoined): void {
+    const once = `${joined.sessionKey}|${joined.userId}`;
+    if (this.#announced.has(once)) return;
+    this.#announced.add(once);
+    for (const listener of this.#joinedListeners) {
+      try {
+        listener(joined);
+      } catch (err) {
+        this.deps.logger.warn('A session-joined listener failed', {
+          sessionKey: joined.sessionKey,
+          error: String(err),
+        });
+      }
+    }
   }
 }

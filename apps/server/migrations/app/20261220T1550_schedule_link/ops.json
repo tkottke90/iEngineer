@@ -1,0 +1,444 @@
+[
+  {
+    "id": "column.public.schedules.link_state",
+    "label": "Add column \"link_state\" to \"schedules\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "link_state",
+        "table": "schedules"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"link_state\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "link_state"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"link_state\" on \"schedules\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"link_state\"",
+        "sql": "ALTER TABLE \"public\".\"schedules\" ADD COLUMN \"link_state\" text DEFAULT 'none' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"link_state\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "link_state"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"link_state\" on \"schedules\""
+        }
+      },
+      {
+        "description": "verify column \"link_state\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "link_state",
+          "text"
+        ]
+      },
+      {
+        "description": "verify column \"link_state\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "link_state",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.schedules.session_base",
+    "label": "Add column \"session_base\" to \"schedules\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "session_base",
+        "table": "schedules"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"session_base\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "session_base"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"session_base\" on \"schedules\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"session_base\"",
+        "sql": "ALTER TABLE \"public\".\"schedules\" ADD COLUMN \"session_base\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"session_base\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "session_base"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"session_base\" on \"schedules\""
+        }
+      },
+      {
+        "description": "verify column \"session_base\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "session_base",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.schedules.car_idx",
+    "label": "Add column \"car_idx\" to \"schedules\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "car_idx",
+        "table": "schedules"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"car_idx\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "car_idx"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"car_idx\" on \"schedules\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"car_idx\"",
+        "sql": "ALTER TABLE \"public\".\"schedules\" ADD COLUMN \"car_idx\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"car_idx\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "car_idx"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"car_idx\" on \"schedules\""
+        }
+      },
+      {
+        "description": "verify column \"car_idx\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "car_idx",
+          "integer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.schedules.linked_at",
+    "label": "Add column \"linked_at\" to \"schedules\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "linked_at",
+        "table": "schedules"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"linked_at\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "linked_at"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"linked_at\" on \"schedules\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"linked_at\"",
+        "sql": "ALTER TABLE \"public\".\"schedules\" ADD COLUMN \"linked_at\" timestamptz(6)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"linked_at\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "linked_at"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"linked_at\" on \"schedules\""
+        }
+      },
+      {
+        "description": "verify column \"linked_at\" has type \"timestamp(6) with time zone\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "linked_at",
+          "timestamp(6) with time zone"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.schedules.schedules_link_state_check",
+    "label": "Add check constraint \"schedules_link_state_check\" on \"schedules\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "schedules_link_state_check",
+        "table": "schedules"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"schedules_link_state_check\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "schedules_link_state_check",
+          "public",
+          "\"public\".\"schedules\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"schedules_link_state_check\" on \"schedules\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"schedules_link_state_check\"",
+        "sql": "ALTER TABLE \"public\".\"schedules\" ADD CONSTRAINT \"schedules_link_state_check\" CHECK ((link_state = ANY (ARRAY['none'::text, 'armed'::text, 'linked'::text])))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"schedules_link_state_check\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "schedules_link_state_check",
+          "public",
+          "\"public\".\"schedules\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.schedules.schedules_session_base_idx",
+    "label": "Create index \"schedules_session_base_idx\" on \"schedules\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "schedules_session_base_idx",
+        "table": "schedules"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"schedules_session_base_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"schedules_session_base_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"schedules_session_base_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"schedules_session_base_idx\"",
+        "sql": "CREATE INDEX \"schedules_session_base_idx\" ON \"public\".\"schedules\" (\"session_base\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"schedules_session_base_idx\" exists on \"schedules\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"schedules_session_base_idx\"",
+          "i",
+          "I",
+          "\"public\".\"schedules\"",
+          "btree",
+          "[\"session_base\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "dropCheckConstraint.user_sessions.user_sessions_source_check",
+    "label": "Drop check constraint \"user_sessions_source_check\" on \"user_sessions\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "user_sessions_source_check",
+        "table": "user_sessions"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"user_sessions_source_check\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "user_sessions_source_check",
+          "public",
+          "\"public\".\"user_sessions\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"user_sessions_source_check\" on \"user_sessions\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop check constraint \"user_sessions_source_check\"",
+        "sql": "ALTER TABLE \"public\".\"user_sessions\" DROP CONSTRAINT \"user_sessions_source_check\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"user_sessions_source_check\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "user_sessions_source_check",
+          "public",
+          "\"public\".\"user_sessions\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"user_sessions_source_check\" on \"user_sessions\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.user_sessions.user_sessions_source_check",
+    "label": "Add check constraint \"user_sessions_source_check\" on \"user_sessions\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "user_sessions_source_check",
+        "table": "user_sessions"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"user_sessions_source_check\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "user_sessions_source_check",
+          "public",
+          "\"public\".\"user_sessions\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"user_sessions_source_check\" on \"user_sessions\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"user_sessions_source_check\"",
+        "sql": "ALTER TABLE \"public\".\"user_sessions\" ADD CONSTRAINT \"user_sessions_source_check\" CHECK ((source = ANY (ARRAY['client'::text, 'iracing_id'::text, 'schedule'::text])))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"user_sessions_source_check\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "user_sessions_source_check",
+          "public",
+          "\"public\".\"user_sessions\"",
+          "c"
+        ]
+      }
+    ]
+  }
+]

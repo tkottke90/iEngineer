@@ -21,6 +21,8 @@
  *   --race-laps N       laps race of N laps (SessionLapsRemain) [30]; on its last
  *                       lap the white flag is out, after it the checkered flag
  *   --race-time S       timed race of S seconds instead of a laps race
+ *   --start-lap N       the first lap driven is lap N [1]: continues a race already recorded (laps before N are
+ *                       complete). Needs --race-time. The other lap options still count from the first lap driven
  *   --speed X           time compression; 10 = a 90 s lap takes 9 s [10]
  *   --cars N            cars in the field [6]
  *   --sub-session ID    SubSessionID (0 = offline) [random]
@@ -70,7 +72,10 @@ const opt = (name, def) => {
 };
 const has = (name) => args.includes(`--${name}`);
 
-const REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
+// Redis's default user is off (infra/redis/start.sh), so this signs in as the shared dev client user, with a racing
+// PC's permissions. Set REDIS_URL to use another.
+const REDIS_URL =
+  process.env.REDIS_URL ?? 'redis://iracing-client:iracing-client-dev@localhost:6379';
 const lapTime = Number(opt('lap-time', 90));
 const burn = Number(opt('burn', 2.5));
 const tank = Number(opt('tank', 60));
@@ -84,6 +89,9 @@ const lapsAsked = Number(opt('laps', has('race-laps') && raceTime === null ? rac
 /** The drive reaches the end of a lap race: white flag on its last lap, checkered after it. */
 const finish = raceTime === null && lapsAsked >= raceLaps;
 const laps = finish ? raceLaps : lapsAsked;
+const startLap = Number(opt('start-lap', 1));
+// A lap race counts its laps remaining from lap 1, so a drive that starts later says nothing true about them.
+if (startLap > 1 && raceTime === null) throw new Error('--start-lap needs --race-time');
 const speed = Number(opt('speed', 10));
 const cars = Number(opt('cars', 6));
 const subSession = Number(opt('sub-session', Math.floor(Math.random() * 1e7)));
@@ -303,7 +311,8 @@ async function main() {
   const stepsPerLap = Math.round(lapTime * LIVE_HZ);
   let sessionTime = 0;
   let tick = 0;
-  let lapCompleted = 0;
+  // The laps the car has completed: the published lap numbers. The loop's `lap` counts the laps driven in this run.
+  let lapCompleted = startLap - 1;
   const offsets = drivers.map((_, i) => i * 0.03);
   let myIncidents = 0;
   let teamIncidents = 0;
@@ -454,7 +463,7 @@ async function main() {
     lapCompleted++;
     const leanNote = leanAt(lap) ? ' (driver out of the car: lean stream)' : '';
     console.log(
-      `[sim] lap ${lap} done — fuel ${fuel.toFixed(2)} L${pitting ? ' (pit stop)' : ''}${leanNote}`,
+      `[sim] lap ${lapCompleted} done — fuel ${fuel.toFixed(2)} L${pitting ? ' (pit stop)' : ''}${leanNote}`,
     );
     if (lap === driverSwapLap && yamlLagS === null) {
       // iRacing publishes a session-info update when a team car changes driver.

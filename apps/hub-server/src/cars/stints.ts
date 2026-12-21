@@ -25,6 +25,14 @@ export class StintTracker {
     };
   }
 
+  /**
+   * The largest stint number already recorded for a car (Docs/Specs/schedule-actuals.md §2): a session key that
+   * comes back numbers on from it instead of from 1, which would overwrite the earlier stints.
+   */
+  seed(carIdx: number, lastNo: number): void {
+    this.lastNo.set(carIdx, Math.max(this.lastNo.get(carIdx) ?? 0, lastNo));
+  }
+
   restore(carIdx: number, open: OpenStint | null, lastNo: number): void {
     if (open) this.open.set(carIdx, { ...open });
     this.lastNo.set(carIdx, lastNo);

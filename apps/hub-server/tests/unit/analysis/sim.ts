@@ -26,6 +26,7 @@ export function liveFrame(p: Partial<LiveFrame> & { ts: number }): LiveFrame {
     camCarIdx: null,
     camGroupNumber: null,
     camCameraNumber: null,
+    playerCarTowTime: null,
     carIdxLapDistPct: [],
     carIdxTrackSurface: [],
     ...p,

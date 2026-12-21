@@ -37,6 +37,7 @@ function live(over: Partial<LiveFrame> = {}): LiveFrame {
     camCarIdx: 3,
     camGroupNumber: 1,
     camCameraNumber: 1,
+    playerCarTowTime: null,
     carIdxLapDistPct: [],
     carIdxTrackSurface: [],
     ...over,

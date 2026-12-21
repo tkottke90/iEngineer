@@ -32,6 +32,8 @@ interface Session {
   carSignature: Map<number, string>;
   dirty: boolean;
   lastSampleAt: number | null;
+  /** Waiting for the recorded stint numbers before any per-car work (`seed`). */
+  seeding: boolean;
 }
 
 /**
@@ -53,7 +55,11 @@ export class CarTracker {
 
   constructor(private readonly opts: CarTrackerOptions) {}
 
-  start(sessionKey: string): void {
+  /**
+   * Opens a session. With `seeding`, per-car work waits for `seed`: the session key may have been recorded before
+   * (a reconnect), and its stints must number on from the recorded ones.
+   */
+  start(sessionKey: string, { seeding = false }: { seeding?: boolean } = {}): void {
     const w = this.opts.windowLaps ?? 1;
     this.s = {
       key: sessionKey,
@@ -67,9 +73,18 @@ export class CarTracker {
       carSignature: new Map(),
       dirty: false,
       lastSampleAt: null,
+      seeding,
     };
     // A session can start after its YAML was applied (recovery, a new sub-session).
     this.persistCars();
+  }
+
+  /** The largest stint number recorded per car for this session; ends the wait `start` began. */
+  seed(sessionKey: string, lastNos: ReadonlyMap<number, number>): void {
+    const s = this.s;
+    if (!s || s.key !== sessionKey) return;
+    for (const [carIdx, lastNo] of lastNos) s.stints.seed(carIdx, lastNo);
+    s.seeding = false;
   }
 
   /** True once if occupancy or stints changed since the last call. */
@@ -175,7 +190,7 @@ export class CarTracker {
     now = Date.now(),
   ): void {
     const s = this.s;
-    if (!s) return;
+    if (!s || s.seeding) return;
     const { persist } = this.opts;
     if (live?.playerCarIdx != null) this.playerCarIdx = live.playerCarIdx;
     this.inCar =

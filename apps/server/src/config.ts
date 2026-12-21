@@ -3,6 +3,7 @@ import { config as loadEnv } from 'dotenv';
 import ConfigSchema, {
   ApiConfig,
   AuthConfigSchema,
+  DiscordConfigSchema,
   RedisConfigSchema,
   type DesktopAuth,
 } from './types/config.js';
@@ -64,4 +65,19 @@ export function adminGroupOf(config: Config): string | null {
 /** The Redis address racing clients are given (`redis.clientUrl`), or null when none is configured. */
 export function clientRedisUrlOf(config: Config): string | null {
   return config.getSection('redis', RedisConfigSchema).clientUrl ?? null;
+}
+
+/**
+ * The key that encrypts Discord bot tokens (`discord.secretKey`), or null when Discord is off: unset, or
+ * `${DISCORD_SECRET_KEY}` with the variable unset. Throws on a key that is not 32 bytes of base64, as a misconfigured
+ * `auth.client` does, rather than running with tokens nobody can decrypt later.
+ */
+export function discordSecretKeyOf(config: Config): Buffer | null {
+  const raw = config.getSection('discord', DiscordConfigSchema).secretKey?.trim();
+  if (!raw) return null;
+  const key = Buffer.from(raw, 'base64');
+  if (key.length !== 32 || key.toString('base64') !== raw) {
+    throw new Error('[discord.secretKey] must be 32 bytes, base64 (openssl rand -base64 32)');
+  }
+  return key;
 }

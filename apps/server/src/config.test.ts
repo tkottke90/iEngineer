@@ -7,11 +7,12 @@ import {
   adminGroupOf,
   appUrlOf,
   desktopAuthOf,
+  discordSecretKeyOf,
   loadServerConfig,
   loginFailedUrl,
   postLogoutUrlFor,
 } from './config.js';
-import { ApiConfig, AuthConfigSchema } from './types/config.js';
+import { ApiConfig, AuthConfigSchema, DiscordConfigSchema } from './types/config.js';
 
 const CALLBACK = 'http://localhost:3000/api/v1/auth/code';
 
@@ -98,6 +99,36 @@ describe('adminGroupOf', () => {
 
   it(`should be null when no admin group is set ${TestTypes.UNIT}`, () => {
     expect(adminGroupOf(configWith())).to.equal(null);
+  });
+});
+
+describe('discordSecretKeyOf', () => {
+  const withKey = (secretKey?: string) =>
+    ({
+      getSection: () => DiscordConfigSchema.parse(secretKey === undefined ? {} : { secretKey }),
+    }) as never;
+  const KEY = Buffer.alloc(32, 7).toString('base64');
+
+  it(`should be the decoded key when it is 32 bytes of base64 ${TestTypes.UNIT}`, () => {
+    expect(discordSecretKeyOf(withKey(KEY))?.equals(Buffer.alloc(32, 7))).to.equal(true);
+  });
+
+  it(`should be null when the key is unset ${TestTypes.UNIT}`, () => {
+    expect(discordSecretKeyOf(withKey())).to.equal(null);
+  });
+
+  it(`should be null when the key is empty, as an unset variable leaves it ${TestTypes.UNIT}`, () => {
+    expect(discordSecretKeyOf(withKey(''))).to.equal(null);
+  });
+
+  it(`should refuse a key that is not 32 bytes ${TestTypes.UNIT}`, () => {
+    expect(() => discordSecretKeyOf(withKey(Buffer.alloc(16).toString('base64')))).to.throw(
+      '32 bytes',
+    );
+  });
+
+  it(`should refuse a key that is not base64 ${TestTypes.UNIT}`, () => {
+    expect(() => discordSecretKeyOf(withKey('not base64 at all!'))).to.throw('32 bytes');
   });
 });
 

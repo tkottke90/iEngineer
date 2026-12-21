@@ -366,6 +366,8 @@ model Sessions {
   sessionType  String?                 @map("session_type")
   startedAt    DateTime(precision: 6)  @map("started_at")
   endedAt      DateTime(precision: 6)? @map("ended_at")
+  // When a Race session is due to end: its first frame's time plus the time remaining (Docs/Specs/schedule-forecast.md §2).
+  plannedEndAt DateTime(precision: 6)? @map("planned_end_at")
   // Set once the session's samples are rolled up (Docs/Specs/data-retention.md): its readers use the rollups.
   samplesRolledUpAt DateTime(precision: 6)? @map("samples_rolled_up_at")
 
@@ -388,7 +390,7 @@ model UserSessions {
 
   @@id([userId, sessionKey, source], map: "user_sessions_pkey")
   @@index([sessionKey], map: "user_sessions_session_key_idx")
-  @@check(expression: sql`(source = ANY (ARRAY['client'::text, 'iracing_id'::text]))`, map: "user_sessions_source_check")
+  @@check(expression: sql`(source = ANY (ARRAY['client'::text, 'iracing_id'::text, 'schedule'::text]))`, map: "user_sessions_source_check")
   @@map("user_sessions")
 }
 
@@ -474,9 +476,246 @@ model Users {
   clients             Clients[]
   userSessions        UserSessions[]
   metrics             Metrics[]
+  schedules           Schedules[]
+  scheduleMembers     ScheduleMembers[]
+  scheduleChanges     ScheduleChanges[]
+  schedulePositions   SchedulePositions[]
+  scheduleChangeGroups ScheduleChangeGroups[]
+  scheduleCorrections ScheduleCorrections[]
+  schedulePins        SchedulePins[]
+  discordBot          DiscordBots?
+  discordSessionNotices DiscordSessionNotices[]
 
   createdAt   DateTime(precision: 6) @default(now()) @map("created_at")
   updatedAt   DateTime(precision: 6) @default(now()) @map("updated_at") @onUpdate(now())
 
   @@map("users")
+}
+
+// An endurance race schedule (Docs/Specs/schedule-core.md §1). Rules are null when off (their default value).
+model Schedules {
+  id               Int                    @id(map: "schedules_pkey") @default(autoincrement())
+  ownerId          Int                    @map("owner_id")
+  name             String                 @default("Untitled schedule")
+  event            String?
+  status           String                 @default("draft")
+  startsAt         DateTime(precision: 6)? @map("starts_at")
+  durationMin      Int?                   @map("duration_min")
+  stintMin         Int?                   @map("stint_min")
+  lapTimeMs        Int?                   @map("lap_time_ms")
+  maxStintsInRow   Int?                   @map("max_stints_in_row")
+  minRestMin       Int?                   @map("min_rest_min")
+  minStints        Int?                   @map("min_stints")
+  offPlanMin       Int                    @default(10) @map("off_plan_min")
+  repairThresholdS Int                    @default(180) @map("repair_threshold_s")
+  repairAlerts     Boolean                @default(true) @map("repair_alerts")
+  inviteToken      String                 @unique(map: "schedules_invite_token_key") @map("invite_token")
+  // The session link (Docs/Specs/schedule-session-link.md): none, armed for the owner's next session, or linked.
+  linkState        String                 @default("none") @map("link_state")
+  // The iRacing subsession linked to: a session key's base.
+  sessionBase      String?                @map("session_base")
+  // The team's car in it, once found.
+  carIdx           Int?                   @map("car_idx")
+  linkedAt         DateTime(precision: 6)? @map("linked_at")
+  // When End race froze the record of actuals (L6): nothing the session records after it counts.
+  raceEndedAt      DateTime(precision: 6)? @map("race_ended_at")
+  // On or off plan, as the watcher last recorded it (Docs/Specs/schedule-off-plan.md §3), and since when it went off.
+  planState        String                 @default("on") @map("plan_state")
+  offPlanSince     DateTime(precision: 6)? @map("off_plan_since")
+  // The highest slot that has started: it and every slot before it are locked (Docs/Specs/schedule-locks-pins.md §1).
+  lockedThrough    Int                    @default(0) @map("locked_through")
+  // The plan's own slots once re-timed (Docs/Specs/schedule-replan.md §1): [{ n, startMin, endMin }]; null follows the settings.
+  slotPlan         Json(storage: jsonb)?  @map("slot_plan")
+  createdAt        DateTime(precision: 6) @default(now()) @map("created_at")
+  updatedAt        DateTime(precision: 6) @default(now()) @map("updated_at")
+  owner            Users                  @relation(fields: [ownerId], references: [id], onDelete: Cascade, map: "schedules_owner_id_fkey")
+  members          ScheduleMembers[]
+  changes          ScheduleChanges[]
+  positions        SchedulePositions[]
+  changeGroups     ScheduleChangeGroups[]
+  corrections      ScheduleCorrections[]
+  pins             SchedulePins[]
+
+  @@index([sessionBase], map: "schedules_session_base_idx")
+  @@check(expression: sql`(status = ANY (ARRAY['draft'::text, 'signup_open'::text, 'final'::text, 'live'::text, 'completed'::text]))`, map: "schedules_status_check")
+  @@check(expression: sql`(link_state = ANY (ARRAY['none'::text, 'armed'::text, 'linked'::text]))`, map: "schedules_link_state_check")
+  @@check(expression: sql`(plan_state = ANY (ARRAY['on'::text, 'off'::text]))`, map: "schedules_plan_state_check")
+  @@map("schedules")
+}
+
+// A schedule's roster. The owner has a row too; the role is not stored (owner = schedules.owner_id).
+model ScheduleMembers {
+  scheduleId Int                    @map("schedule_id")
+  userId     Int                    @map("user_id")
+  colour     String
+  joinedAt   DateTime(precision: 6) @default(now()) @map("joined_at")
+  // The member's own settings for this schedule (Docs/Specs/schedule-signup.md §1). Availability maps a UTC hour
+  // (ISO string) to soft or hard; a missing hour is open. Preferred hours are local hours in time_zone.
+  availability      Json(storage: jsonb)    @default(json`{}`)
+  availabilitySetAt DateTime(precision: 6)? @map("availability_set_at")
+  preferredHours    Int(storage: int2)[]    @default([]) @map("preferred_hours")
+  timeZone          String?                 @map("time_zone")
+  targetStints      Int?                    @map("target_stints")
+  preferencesSetAt  DateTime(precision: 6)? @map("preferences_set_at")
+  alertLeadMin      Int                     @default(10) @map("alert_lead_min")
+  // Out of the fair share (F5): the forecast does not warn about them (Docs/Specs/schedule-forecast.md §2).
+  fairShareOptOut   Boolean                 @default(false) @map("fair_share_opt_out")
+  schedule   Schedules              @relation(fields: [scheduleId], references: [id], onDelete: Cascade, map: "schedule_members_schedule_id_fkey", index: "schedule_members_pkey")
+  user       Users                  @relation(fields: [userId], references: [id], onDelete: Cascade, map: "schedule_members_user_id_fkey", index: "schedule_members_user_id_idx")
+
+  @@id([scheduleId, userId], map: "schedule_members_pkey")
+  @@index([userId], map: "schedule_members_user_id_idx")
+  @@map("schedule_members")
+}
+
+// The change log: one entry per changed target, with the value it replaced, in the group of the write that made it
+// (S1, S3).
+model ScheduleChanges {
+  id         BigInt                 @id(map: "schedule_changes_pkey") @default(autoincrement())
+  scheduleId Int                    @map("schedule_id")
+  // Null once the account is deleted: the log outlives it.
+  userId     Int?                   @map("user_id")
+  at         DateTime(precision: 6) @default(now())
+  scope      String
+  kind       String
+  target     String?
+  before     Json(storage: jsonb)?
+  after      Json(storage: jsonb)?
+  // The write it was part of (Docs/Specs/schedule-undo-live.md §1).
+  groupId    BigInt                 @map("group_id")
+  group      ScheduleChangeGroups   @relation(fields: [groupId], references: [id], onDelete: Cascade, map: "schedule_changes_group_id_fkey", index: "schedule_changes_group_id_idx")
+  schedule   Schedules              @relation(fields: [scheduleId], references: [id], onDelete: Cascade, map: "schedule_changes_schedule_id_fkey", index: "schedule_changes_schedule_id_idx")
+  user       Users?                 @relation(fields: [userId], references: [id], onDelete: SetNull, map: "schedule_changes_user_id_fkey")
+
+  @@index([scheduleId, id], map: "schedule_changes_schedule_id_idx")
+  @@index([groupId], map: "schedule_changes_group_id_idx")
+  @@check(expression: sql`(scope = ANY (ARRAY['setup'::text, 'plan'::text, 'member'::text]))`, map: "schedule_changes_scope_check")
+  @@map("schedule_changes")
+}
+
+// A hand correction of the race's actuals (Docs/Specs/schedule-corrections.md §2), laid over what the session
+// recorded: the records themselves are never edited. One row per corrected field; a new value replaces the old.
+model ScheduleCorrections {
+  id         BigInt                 @id(map: "schedule_corrections_pkey") @default(autoincrement())
+  scheduleId Int                    @map("schedule_id")
+  sessionKey String                 @map("session_key")
+  target     String
+  targetKey  String                 @map("target_key")
+  field      String
+  value      Json(storage: jsonb)
+  // Null once the account is deleted: the correction outlives it.
+  userId     Int?                   @map("user_id")
+  at         DateTime(precision: 6) @default(now())
+  schedule   Schedules              @relation(fields: [scheduleId], references: [id], onDelete: Cascade, map: "schedule_corrections_schedule_id_fkey", index: "schedule_corrections_key")
+  user       Users?                 @relation(fields: [userId], references: [id], onDelete: SetNull, map: "schedule_corrections_user_id_fkey")
+
+  @@unique([scheduleId, sessionKey, target, targetKey, field], map: "schedule_corrections_key")
+  @@check(expression: sql`(target = ANY (ARRAY['stint'::text, 'stop'::text, 'period'::text]))`, map: "schedule_corrections_target_check")
+  @@check(expression: sql`(field = ANY (ARRAY['driver'::text, 'start'::text, 'end'::text, 'slot'::text, 'spotter'::text, 'kind'::text, 'repair'::text]))`, map: "schedule_corrections_field_check")
+  @@map("schedule_corrections")
+}
+
+// A pinned slot (Docs/Specs/schedule-locks-pins.md §2): generation and suggestions leave it as it is.
+model SchedulePins {
+  scheduleId Int                    @map("schedule_id")
+  slotNo     Int                    @map("slot_no")
+  // Null once the account is deleted: the pin outlives it.
+  userId     Int?                   @map("user_id")
+  at         DateTime(precision: 6) @default(now())
+  schedule   Schedules              @relation(fields: [scheduleId], references: [id], onDelete: Cascade, map: "schedule_pins_schedule_id_fkey", index: "schedule_pins_pkey")
+  user       Users?                 @relation(fields: [userId], references: [id], onDelete: SetNull, map: "schedule_pins_user_id_fkey")
+
+  @@id([scheduleId, slotNo], map: "schedule_pins_pkey")
+  @@map("schedule_pins")
+}
+
+// One name on one position of a slot (Docs/Specs/schedule-signup.md §1). An empty position has no row.
+model SchedulePositions {
+  scheduleId Int                    @map("schedule_id")
+  slotNo     Int                    @map("slot_no")
+  role       String
+  userId     Int                    @map("user_id")
+  updatedAt  DateTime(precision: 6) @default(now()) @map("updated_at")
+  schedule   Schedules              @relation(fields: [scheduleId], references: [id], onDelete: Cascade, map: "schedule_positions_schedule_id_fkey", index: "schedule_positions_pkey")
+  user       Users                  @relation(fields: [userId], references: [id], onDelete: Cascade, map: "schedule_positions_user_id_fkey", index: "schedule_positions_user_id_idx")
+
+  @@id([scheduleId, slotNo, role], map: "schedule_positions_pkey")
+  @@index([userId], map: "schedule_positions_user_id_idx")
+  @@check(expression: sql`(role = ANY (ARRAY['driver'::text, 'spotter'::text]))`, map: "schedule_positions_role_check")
+  @@map("schedule_positions")
+}
+
+// One write to a schedule and the change log entries it made (Docs/Specs/schedule-undo-live.md §1): the unit of undo.
+model ScheduleChangeGroups {
+  id         BigInt                 @id(map: "schedule_change_groups_pkey") @default(autoincrement())
+  scheduleId Int                    @map("schedule_id")
+  // Null once the account is deleted: the log outlives it.
+  userId     Int?                   @map("user_id")
+  at         DateTime(precision: 6) @default(now())
+  // The widest scope of its entries, which decides who may undo it.
+  scope      String
+  action     String                 @default("edit")
+  revertsId  BigInt?                @map("reverts")
+  restoreToId BigInt?               @map("restore_to")
+  undoneById BigInt?                @map("undone_by")
+  // A generated plan applied: which candidate it was (Docs/Specs/schedule-generate.md §2); a re-plan: which suggestion
+  // (Docs/Specs/schedule-replan.md §3).
+  candidate  String?
+  schedule   Schedules              @relation(fields: [scheduleId], references: [id], onDelete: Cascade, map: "schedule_change_groups_schedule_id_fkey", index: "schedule_change_groups_schedule_id_idx")
+  user       Users?                 @relation(fields: [userId], references: [id], onDelete: SetNull, map: "schedule_change_groups_user_id_fkey")
+  reverts    ScheduleChangeGroups?  @relation("ScheduleChangeGroupReverts", fields: [revertsId], references: [id], onDelete: SetNull, map: "schedule_change_groups_reverts_fkey")
+  revertedIn ScheduleChangeGroups[] @relation("ScheduleChangeGroupReverts")
+  restoreTo  ScheduleChangeGroups?  @relation("ScheduleChangeGroupRestore", fields: [restoreToId], references: [id], onDelete: SetNull, map: "schedule_change_groups_restore_to_fkey")
+  restoredIn ScheduleChangeGroups[] @relation("ScheduleChangeGroupRestore")
+  undoneBy   ScheduleChangeGroups?  @relation("ScheduleChangeGroupUndone", fields: [undoneById], references: [id], onDelete: SetNull, map: "schedule_change_groups_undone_by_fkey")
+  undid      ScheduleChangeGroups[] @relation("ScheduleChangeGroupUndone")
+  entries    ScheduleChanges[]
+
+  @@index([scheduleId, id], map: "schedule_change_groups_schedule_id_idx")
+  @@check(expression: sql`(scope = ANY (ARRAY['setup'::text, 'plan'::text, 'member'::text]))`, map: "schedule_change_groups_scope_check")
+  @@check(expression: sql`(action = ANY (ARRAY['edit'::text, 'undo'::text, 'restore'::text, 'generate'::text, 'replan'::text]))`, map: "schedule_change_groups_action_check")
+  @@check(expression: sql`((candidate IS NULL) OR (candidate = ANY (ARRAY['even'::text, 'warnings'::text, 'preferences'::text, 'keep'::text, 'change_now'::text, 'resolve'::text])))`, map: "schedule_change_groups_candidate_check")
+  @@map("schedule_change_groups")
+}
+
+// A user's own Discord bot (Docs/Specs/discord-core.md §1). The token is encrypted with discord.secretKey; Discord's
+// ids (snowflakes) are text, past what a JavaScript number holds exactly.
+model DiscordBots {
+  userId             Int                     @id(map: "discord_bots_pkey") @map("user_id")
+  applicationId      String                  @unique(map: "discord_bots_application_id_key") @map("application_id")
+  // The application's Ed25519 public key, hex: verifies its interactions.
+  publicKey          String                  @map("public_key")
+  // v1.<iv>.<tag>.<ciphertext>, base64url (AES-256-GCM).
+  tokenEncrypted     String                  @map("token_encrypted")
+  botName            String                  @map("bot_name")
+  // Where notifications go; null until the owner picks.
+  guildId            String?                 @map("guild_id")
+  channelId          String?                 @map("channel_id")
+  endpointVerifiedAt DateTime(precision: 6)? @map("endpoint_verified_at")
+  tokenRejectedAt    DateTime(precision: 6)? @map("token_rejected_at")
+  postError          String?                 @map("post_error")
+  postErrorAt        DateTime(precision: 6)? @map("post_error_at")
+  testNonce          String?                 @map("test_nonce")
+  testMessageId      String?                 @map("test_message_id")
+  testSentAt         DateTime(precision: 6)? @map("test_sent_at")
+  confirmedAt        DateTime(precision: 6)? @map("confirmed_at")
+  confirmedById      String?                 @map("confirmed_by_id")
+  confirmedByName    String?                 @map("confirmed_by_name")
+  createdAt          DateTime(precision: 6)  @default(now()) @map("created_at")
+  updatedAt          DateTime(precision: 6)  @default(now()) @map("updated_at")
+  user               Users                   @relation(fields: [userId], references: [id], onDelete: Cascade, map: "discord_bots_user_id_fkey", index: "discord_bots_pkey")
+
+  @@map("discord_bots")
+}
+
+// The sessions a user's bot has announced (Docs/Specs/discord-core.md §3): a server restart mid-session never announces
+// one twice.
+model DiscordSessionNotices {
+  userId     Int                    @map("user_id")
+  sessionKey String                 @map("session_key")
+  createdAt  DateTime(precision: 6) @default(now()) @map("created_at")
+  user       Users                  @relation(fields: [userId], references: [id], onDelete: Cascade, map: "discord_session_notices_user_id_fkey", index: "discord_session_notices_pkey")
+
+  @@id([userId, sessionKey], map: "discord_session_notices_pkey")
+  @@map("discord_session_notices")
 }

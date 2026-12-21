@@ -30,6 +30,25 @@ export interface LiveViewersDeps {
   snapshot: (feed: LiveFeed, view: View) => Promise<Record<string, unknown>>;
   logger: NamespacedLogger;
   graceMs?: number;
+  /** The Live, linked schedules a user is on (L7); none when schedules are not wired. */
+  liveSchedules?: (userId: number) => Promise<LiveSchedule[]>;
+  /** The session a linked subsession is live in: its Race session if it has one, else its newest; null when none. */
+  sessionOfBase?: (base: string) => string | null;
+}
+
+/** A Live schedule a viewer may choose (Docs/Specs/schedule-session-link.md §3). */
+export interface LiveSchedule {
+  id: number;
+  name: string;
+  sessionBase: string;
+  carIdx: number | null;
+}
+
+/** What a socket's view is worked out to: the view, and the live schedules it chose from. */
+interface Scope {
+  view: View | null;
+  schedules: { id: number; name: string }[];
+  scheduleId: number | null;
 }
 
 interface Entry {
@@ -38,6 +57,10 @@ interface Entry {
   scope: View | null;
   /** An admin's picked car, in the session it was picked in; null follows their own car. */
   pick: View | null;
+  /** The schedule the socket chose with `live:schedule`; null follows the only one, or the oldest bound session. */
+  schedulePick: number | null;
+  schedules: { id: number; name: string }[];
+  scheduleId: number | null;
   grace?: ReturnType<typeof setTimeout>;
 }
 
@@ -61,20 +84,48 @@ export class LiveViewers {
     this.#graceMs = deps.graceMs ?? SESSION_GRACE_MS;
   }
 
-  /** The user's view, with an admin's pick in that session; throws when Redis cannot answer. */
-  private async scopeOf(user: Viewer, pick: View | null): Promise<View | null> {
-    const view = await this.deps.membership.liveViewOf(user.id);
-    if (!view || !isAdmin(user, this.deps.config)) return view;
-    if (pick?.sessionKey === view.sessionKey) return pick;
-    return {
+  /**
+   * The user's view (Docs/Specs/schedule-session-link.md §3): the schedule they picked, else their only Live schedule,
+   * else their oldest bound live session; with an admin's car pick in that session. Throws when Redis or PostgreSQL
+   * cannot answer.
+   */
+  private async scopeOf(
+    user: Viewer,
+    pick: View | null,
+    schedulePick: number | null = null,
+  ): Promise<Scope> {
+    const live = (await this.deps.liveSchedules?.(user.id)) ?? [];
+    const running = live.flatMap((s) => {
+      const sessionKey = this.deps.sessionOfBase?.(s.sessionBase) ?? null;
+      return sessionKey === null ? [] : [{ ...s, sessionKey }];
+    });
+    const schedules = running.map((s) => ({ id: s.id, name: s.name }));
+    const chosen =
+      running.find((s) => s.id === schedulePick) ?? (running.length === 1 ? running[0] : null);
+    const view: View | null = chosen
+      ? { sessionKey: chosen.sessionKey, carIdx: chosen.carIdx }
+      : await this.deps.membership.liveViewOf(user.id);
+    const scope = (v: View | null): Scope => ({
+      view: v,
+      schedules,
+      scheduleId: chosen?.id ?? null,
+    });
+    if (!view || !isAdmin(user, this.deps.config)) return scope(view);
+    if (pick?.sessionKey === view.sessionKey) return scope(pick);
+    return scope({
       sessionKey: view.sessionKey,
       carIdx: view.carIdx ?? this.deps.playerCar(view.sessionKey),
-    };
+    });
   }
 
   /** The user's view for a REST read: null when not bound, and when Redis cannot answer (fails closed). */
   async viewFor(user: Viewer | undefined): Promise<View | null> {
     if (!user) return null;
+    return (await this.#scopeFor(user))?.view ?? null;
+  }
+
+  /** The first scope of a socket or a REST read; null when it cannot be worked out (fails closed). */
+  async #scopeFor(user: Viewer): Promise<Scope | null> {
     return this.scopeOf(user, null).catch((err: unknown) => {
       this.deps.logger.warn('Checking live membership failed', {
         userId: user.id,
@@ -88,11 +139,19 @@ export class LiveViewers {
   async join(user: Viewer, ws: WebSocket, feed: LiveFeed): Promise<View | null> {
     let entry = this.#entries.get(ws);
     if (!entry) {
-      const scope = await this.viewFor(user);
+      const first = await this.#scopeFor(user);
       // Another feed's subscribe may have registered the socket meanwhile.
       entry = this.#entries.get(ws);
       if (!entry) {
-        entry = { user, feeds: new Set(), scope, pick: null };
+        entry = {
+          user,
+          feeds: new Set(),
+          scope: first?.view ?? null,
+          pick: null,
+          schedulePick: null,
+          schedules: first?.schedules ?? [],
+          scheduleId: first?.scheduleId ?? null,
+        };
         this.#entries.set(ws, entry);
         ws.once('close', () => this.drop(ws));
         // The browser learns its first view (or that it is parked) before the subscribe reply.
@@ -146,6 +205,31 @@ export class LiveViewers {
     return undefined;
   }
 
+  /** A viewer picks which of their Live schedules the socket shows (L7). */
+  async pickSchedule(
+    user: Viewer,
+    ws: WebSocket,
+    scheduleId: number,
+  ): Promise<WebsocketEvent | undefined> {
+    const entry = this.#entries.get(ws);
+    if (!entry) {
+      return { type: 'system:error:invalid-message', message: 'Subscribe to a live feed first' };
+    }
+    let scope: Scope;
+    try {
+      scope = await this.scopeOf(user, null, scheduleId);
+    } catch {
+      return { type: 'system:error:invalid-message', message: 'Could not check your schedules' };
+    }
+    if (scope.scheduleId !== scheduleId) {
+      return { type: 'system:error:forbidden', message: 'That is not one of your live schedules' };
+    }
+    entry.schedulePick = scheduleId;
+    entry.pick = null;
+    await this.recompute(ws, entry, false);
+    return undefined;
+  }
+
   /** Recomputes the views of one user's sockets. */
   async reconcile(userId: number): Promise<void> {
     await Promise.all(
@@ -193,9 +277,9 @@ export class LiveViewers {
    * parked only because its session ended waits `graceMs` for the next session first (`final` ends the wait).
    */
   private async recompute(ws: WebSocket, entry: Entry, final: boolean): Promise<void> {
-    let next: View | null;
+    let scope: Scope;
     try {
-      next = await this.scopeOf(entry.user, entry.pick);
+      scope = await this.scopeOf(entry.user, entry.pick, entry.schedulePick);
     } catch (err) {
       this.deps.logger.warn('Checking live membership failed; keeping the view', {
         userId: entry.user.id,
@@ -204,6 +288,12 @@ export class LiveViewers {
       return;
     }
     if (this.#entries.get(ws) !== entry) return;
+    const next = scope.view;
+    const listed =
+      JSON.stringify([entry.schedules, entry.scheduleId]) !==
+      JSON.stringify([scope.schedules, scope.scheduleId]);
+    entry.schedules = scope.schedules;
+    entry.scheduleId = scope.scheduleId;
 
     const sessionEnded = entry.scope !== null && !this.deps.isLive(entry.scope.sessionKey);
     if (next === null && sessionEnded && !final) {
@@ -218,6 +308,8 @@ export class LiveViewers {
     }
     clearTimeout(entry.grace);
     entry.grace = undefined;
+    // The same view with a changed list of schedules still tells the browser, so its picker follows.
+    if (sameView(entry.scope, next) && listed) this.sendScope(ws, entry);
     await this.apply(ws, entry, next);
   }
 
@@ -253,7 +345,10 @@ export class LiveViewers {
     const scope: LiveScope | null = entry.scope
       ? { ...entry.scope, isAdmin: isAdmin(entry.user, this.deps.config) }
       : null;
-    this.send(ws, { type: 'live:scope', details: { scope } });
+    this.send(ws, {
+      type: 'live:scope',
+      details: { scope, schedules: entry.schedules, scheduleId: entry.scheduleId },
+    });
   }
 
   private send(ws: WebSocket, event: WebsocketEvent): void {

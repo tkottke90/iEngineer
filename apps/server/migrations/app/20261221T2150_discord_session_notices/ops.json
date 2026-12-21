@@ -1,0 +1,103 @@
+[
+  {
+    "id": "table.discord_session_notices",
+    "label": "Create table \"discord_session_notices\"",
+    "summary": "Creates table \"discord_session_notices\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "discord_session_notices"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"discord_session_notices\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"discord_session_notices\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"discord_session_notices\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"discord_session_notices\"",
+        "sql": "CREATE TABLE \"public\".\"discord_session_notices\" (\n  \"created_at\" timestamptz(6) DEFAULT (now()) NOT NULL,\n  \"session_key\" text NOT NULL,\n  \"user_id\" int4 NOT NULL,\n  CONSTRAINT \"discord_session_notices_pkey\" PRIMARY KEY (\"user_id\", \"session_key\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"discord_session_notices\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"discord_session_notices\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"discord_session_notices\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.discord_session_notices.discord_session_notices_user_id_fkey",
+    "label": "Add foreign key \"discord_session_notices_user_id_fkey\" on \"discord_session_notices\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "discord_session_notices_user_id_fkey",
+        "table": "discord_session_notices"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"discord_session_notices_user_id_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "discord_session_notices_user_id_fkey",
+          "public",
+          "\"public\".\"discord_session_notices\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"discord_session_notices_user_id_fkey\" on \"discord_session_notices\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"discord_session_notices_user_id_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"discord_session_notices\"\nADD CONSTRAINT \"discord_session_notices_user_id_fkey\"\nFOREIGN KEY (\"user_id\")\nREFERENCES \"public\".\"users\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"discord_session_notices_user_id_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "discord_session_notices_user_id_fkey",
+          "public",
+          "\"public\".\"discord_session_notices\"",
+          "f",
+          "[\"user_id\"]",
+          "\"public\".\"users\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  }
+]

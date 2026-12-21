@@ -316,6 +316,63 @@ describe('SocketClient', () => {
       ]);
     });
 
+    it('takes the live schedules and the one shown (L7)', () => {
+      const client = new SocketClient(deps);
+      client.subscribe('race', () => {});
+      latest().open();
+      const schedules = [
+        { id: 4, name: 'Daytona 24' },
+        { id: 5, name: 'Spa 24' },
+      ];
+
+      latest().receive({ type: 'live:scope', details: { scope: SCOPE, schedules, scheduleId: 5 } });
+
+      expect(client.liveSchedules.value).toEqual(schedules);
+      expect(client.liveScheduleId.value).toBe(5);
+    });
+
+    it('sends a schedule pick, and again before the car after a reconnect', () => {
+      const client = new SocketClient(deps);
+      client.subscribe('race', () => {});
+      latest().open();
+      latest().receive({
+        type: 'live:scope',
+        details: { scope: SCOPE, schedules: [{ id: 4, name: 'Daytona 24' }], scheduleId: 4 },
+      });
+      client.pickSchedule(4);
+      expect(latest().sent).toContainEqual({ type: 'live:schedule', details: { scheduleId: 4 } });
+      client.select(5);
+
+      latest().drop();
+      vi.advanceTimersByTime(1_000);
+      latest().open();
+      latest().receive({ type: 'race:subscribe:reply', details: {} });
+
+      expect(latest().sent).toEqual([
+        { type: 'race:subscribe' },
+        { type: 'live:schedule', details: { scheduleId: 4 } },
+        { type: 'live:select', details: { carIdx: 5 } },
+      ]);
+    });
+
+    it('forgets a schedule pick that is no longer live', () => {
+      const client = new SocketClient(deps);
+      client.subscribe('race', () => {});
+      latest().open();
+      client.pickSchedule(4);
+      latest().receive({
+        type: 'live:scope',
+        details: { scope: SCOPE, schedules: [], scheduleId: null },
+      });
+
+      latest().drop();
+      vi.advanceTimersByTime(1_000);
+      latest().open();
+      latest().receive({ type: 'race:subscribe:reply', details: {} });
+
+      expect(latest().sent).toEqual([{ type: 'race:subscribe' }]);
+    });
+
     it('forgets the pick when the session changes', () => {
       const client = new SocketClient(deps);
       client.subscribe('race', () => {});
@@ -472,6 +529,47 @@ describe('SocketClient', () => {
     it('ignores a reply nobody is waiting for', () => {
       connected();
       expect(() => latest().receive({ type: 'camera:set:reply', details: {} })).not.toThrow();
+    });
+  });
+
+  describe('channels with params', () => {
+    it('sends the params with the subscribe, and again after a reconnect', () => {
+      const client = new SocketClient(deps);
+      client.subscribe('schedule', () => {}, undefined, { id: 4 });
+      latest().open();
+      expect(latest().sent).toEqual([{ type: 'schedule:subscribe', details: { id: 4 } }]);
+
+      latest().drop();
+      vi.advanceTimersByTime(1_000);
+      latest().open();
+      expect(latest().sent).toEqual([{ type: 'schedule:subscribe', details: { id: 4 } }]);
+    });
+
+    it('keeps two schedules apart, each hearing only its own pushes and reply', () => {
+      const client = new SocketClient(deps);
+      const four = vi.fn();
+      const five = vi.fn();
+      client.subscribe('schedule', four, undefined, { id: 4 });
+      client.subscribe('schedule', five, undefined, { id: 5 });
+      latest().open();
+      expect(latest().sent).toEqual([
+        { type: 'schedule:subscribe', details: { id: 4 } },
+        { type: 'schedule:subscribe', details: { id: 5 } },
+      ]);
+
+      latest().receive({ type: 'schedule:subscribe:reply', details: { id: 4, lastGroupId: '9' } });
+      latest().receive({ type: 'schedule:changed', details: { id: 5, lastGroupId: '12' } });
+      expect(four.mock.calls).toEqual([[{ id: 4, lastGroupId: '9' }]]);
+      expect(five.mock.calls).toEqual([[{ id: 5, lastGroupId: '12' }]]);
+    });
+
+    it('unsubscribes with the params once the last listener leaves', () => {
+      const client = new SocketClient(deps);
+      const leave = client.subscribe('schedule', () => {}, undefined, { id: 4 });
+      client.subscribe('race', () => {});
+      latest().open();
+      leave();
+      expect(latest().sent).toContainEqual({ type: 'schedule:unsubscribe', details: { id: 4 } });
     });
   });
 });

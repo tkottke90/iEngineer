@@ -18,6 +18,13 @@ export interface SessionEndRecord {
   endedAt: number;
 }
 
+/** When a Race session is due to end: its first frame's time plus the time remaining. Written once per session. */
+export interface SessionPlannedEndRecord {
+  kind: 'session_planned_end';
+  sessionKey: string;
+  plannedEndAt: number;
+}
+
 export interface TelemetrySample {
   sessionKey: string;
   /** The driver in the player's car; null while unknown. */
@@ -104,6 +111,7 @@ export interface SessionCarRecord {
 export type PersistRecord =
   | SessionStartRecord
   | SessionEndRecord
+  | SessionPlannedEndRecord
   | { kind: 'lap'; record: CarLapRecord }
   | { kind: 'pit_stop'; record: CarPitStopRecord }
   | OccupancyRecord

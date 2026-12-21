@@ -73,6 +73,8 @@ services:
       # Read by the config's ${DATABASE_USERNAME} and ${DATABASE_PASSWORD}.
       DATABASE_USERNAME: ${POSTGRES_USER:-iracing}
       DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-iracing}
+      # Read by the config's ${DISCORD_SECRET_KEY}; empty leaves Discord off.
+      DISCORD_SECRET_KEY: ${DISCORD_SECRET_KEY:-}
     volumes:
       - ./config:/config:ro
     depends_on:

@@ -1,0 +1,206 @@
+[
+  {
+    "id": "dropCheckConstraint.schedule_change_groups.schedule_change_groups_action_check",
+    "label": "Drop check constraint \"schedule_change_groups_action_check\" on \"schedule_change_groups\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "schedule_change_groups_action_check",
+        "table": "schedule_change_groups"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"schedule_change_groups_action_check\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "schedule_change_groups_action_check",
+          "public",
+          "\"public\".\"schedule_change_groups\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"schedule_change_groups_action_check\" on \"schedule_change_groups\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop check constraint \"schedule_change_groups_action_check\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_change_groups\" DROP CONSTRAINT \"schedule_change_groups_action_check\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"schedule_change_groups_action_check\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "schedule_change_groups_action_check",
+          "public",
+          "\"public\".\"schedule_change_groups\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"schedule_change_groups_action_check\" on \"schedule_change_groups\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.schedule_change_groups.schedule_change_groups_action_check",
+    "label": "Add check constraint \"schedule_change_groups_action_check\" on \"schedule_change_groups\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "schedule_change_groups_action_check",
+        "table": "schedule_change_groups"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"schedule_change_groups_action_check\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "schedule_change_groups_action_check",
+          "public",
+          "\"public\".\"schedule_change_groups\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"schedule_change_groups_action_check\" on \"schedule_change_groups\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"schedule_change_groups_action_check\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_change_groups\" ADD CONSTRAINT \"schedule_change_groups_action_check\" CHECK ((action = ANY (ARRAY['edit'::text, 'undo'::text, 'restore'::text, 'generate'::text])))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"schedule_change_groups_action_check\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "schedule_change_groups_action_check",
+          "public",
+          "\"public\".\"schedule_change_groups\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.schedule_change_groups.candidate",
+    "label": "Add column \"candidate\" to \"schedule_change_groups\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "candidate",
+        "table": "schedule_change_groups"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"candidate\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_change_groups",
+          "candidate"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"candidate\" on \"schedule_change_groups\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"candidate\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_change_groups\" ADD COLUMN \"candidate\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"candidate\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_change_groups",
+          "candidate"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"candidate\" on \"schedule_change_groups\""
+        }
+      },
+      {
+        "description": "verify column \"candidate\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "schedule_change_groups",
+          "candidate",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.schedule_change_groups.schedule_change_groups_candidate_check",
+    "label": "Add check constraint \"schedule_change_groups_candidate_check\" on \"schedule_change_groups\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "schedule_change_groups_candidate_check",
+        "table": "schedule_change_groups"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"schedule_change_groups_candidate_check\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "schedule_change_groups_candidate_check",
+          "public",
+          "\"public\".\"schedule_change_groups\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"schedule_change_groups_candidate_check\" on \"schedule_change_groups\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"schedule_change_groups_candidate_check\"",
+        "sql": "ALTER TABLE \"public\".\"schedule_change_groups\" ADD CONSTRAINT \"schedule_change_groups_candidate_check\" CHECK (((candidate IS NULL) OR (candidate = ANY (ARRAY['even'::text, 'warnings'::text, 'preferences'::text]))))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"schedule_change_groups_candidate_check\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "schedule_change_groups_candidate_check",
+          "public",
+          "\"public\".\"schedule_change_groups\"",
+          "c"
+        ]
+      }
+    ]
+  }
+]

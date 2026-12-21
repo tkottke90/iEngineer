@@ -47,6 +47,7 @@ describe('telemetry decode (wire contract)', () => {
       camCarIdx: 3,
       camGroupNumber: 9,
       camCameraNumber: 1,
+      playerCarTowTime: null,
     });
     expect(f.longAccel, 'unavailable → null').to.equal(null);
     expect(f.brake, 'missing → null').to.equal(null);

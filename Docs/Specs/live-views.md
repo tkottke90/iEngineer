@@ -40,6 +40,8 @@ This design gives every viewer their own **view**: the live session and their ow
 
 ### Scope
 
+- **Live schedules come first** (`Docs/Specs/schedule-session-link.md` §3, L7): a user on Live schedules sees the one they picked with `live:schedule`, else their only one, on the schedule's car; otherwise the rule below applies. `live:scope` also lists their Live schedules for race control's picker.
+
 A viewer's scope is `{ sessionKey, carIdx }`, or null:
 
 | Viewer                               | Scope                                                                 |

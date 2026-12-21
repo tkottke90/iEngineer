@@ -5,6 +5,7 @@ import type {
   LapRecord,
   PitStopRecord,
   SessionEvent,
+  SessionFrame,
 } from '@iracing-engineer/types';
 import { parseRawFrame, toLiveFrame, toSessionFrame } from '../telemetry/decode.js';
 import { SessionTracker, type SessionTransition } from '../session/session-tracker.js';
@@ -48,7 +49,15 @@ export interface HubPipelineDeps {
   safetyMarginLaps?: number;
   /** Seconds between per-car samples (0 = off). Default 5. */
   carSampleIntervalS?: number;
+  /**
+   * The largest stint number already recorded per car for a session key (Docs/Specs/schedule-actuals.md §2), so a
+   * key that comes back numbers on instead of overwriting its stints. Without it, numbering starts at 1 as before.
+   */
+  stintSeed?: (sessionKey: string) => Promise<Map<number, number>>;
 }
+
+/** How long a session's stint work waits for its seed before it numbers from what it has. */
+const STINT_SEED_TIMEOUT_MS = 2_000;
 
 /**
  * Routes each stream's entries through decode → session identity → analysis
@@ -68,6 +77,8 @@ export class HubPipeline {
   readonly cars: CarTracker;
   private readonly checkpoints: CheckpointStore;
   private lastCamCarIdx: number | null | undefined;
+  /** The session key whose planned end was sent. */
+  private plannedEndFor: string | null = null;
   private lastCheckpointAt = 0;
   private checkpointDue = false;
   /** Laps and pit-stop laps `StrategyEngine` wrote for the player's car this session. */
@@ -160,10 +171,24 @@ export class HubPipeline {
     this.strategy.onSession(frame, receivedAt);
     const t = store.getTelemetryState();
     await this.sessionProcessor.onSessionFrame(frame, t.live);
+    this.notePlannedEnd(frame, t.sessionInfo);
     this.cars.onSession(frame, t.live, t.liveReceivedAt, receivedAt);
     this.checkpointCars(receivedAt);
     this.flushHeroStops(receivedAt);
     this.deps.notify?.('session');
+  }
+
+  /** The Race session's own end: the first frame carrying a time remaining sets it, once per session key. */
+  private notePlannedEnd(frame: SessionFrame, info: SessionEvent | null): void {
+    const key = this.tracker.currentKey;
+    if (key === null || key === this.plannedEndFor) return;
+    if (info?.session_type !== 'Race' || frame.sessionTimeRemain === null) return;
+    this.plannedEndFor = key;
+    this.deps.persist?.({
+      kind: 'session_planned_end',
+      sessionKey: key,
+      plannedEndAt: frame.ts + frame.sessionTimeRemain * 1000,
+    });
   }
 
   async onSessionEvent(payload: string): Promise<void> {
@@ -228,9 +253,41 @@ export class HubPipeline {
       this.strategy.startSession(id.key);
       this.cars.start(id.key);
       this.cars.restore(await this.checkpoints.loadCars(id.key));
+      // The checkpoint can trail the stints written after it; the recorded ones settle it.
+      this.cars.seed(id.key, await this.stintSeedOf(id.key));
       logger.info('[hub] Recovered session after restart', { sessionKey: id.key });
     } catch (err) {
       logger.warn('[hub] Session recovery failed; starting clean', { error: String(err) });
+    }
+  }
+
+  /** The recorded stint numbers for a session key, or none when they cannot be read in time. Never throws. */
+  private async stintSeedOf(sessionKey: string): Promise<Map<number, number>> {
+    const seed = this.deps.stintSeed;
+    if (!seed) return new Map();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('timed out')), STINT_SEED_TIMEOUT_MS);
+      timer.unref?.();
+    });
+    try {
+      // The checkpoint covers stints still in the persistence queue, which the table does not have yet.
+      const [recorded, cars] = await Promise.race([
+        Promise.all([seed(sessionKey), this.checkpoints.loadCars(sessionKey)]),
+        late,
+      ]);
+      for (const [carIdx, e] of cars) {
+        recorded.set(carIdx, Math.max(recorded.get(carIdx) ?? 0, e.lastStintNo));
+      }
+      return recorded;
+    } catch (err) {
+      logger.warn('[hub] Reading the recorded stints failed; numbering from 1', {
+        sessionKey,
+        error: String(err),
+      });
+      return new Map();
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -260,7 +317,9 @@ export class HubPipeline {
     }
     if (t.started) {
       this.strategy.startSession(t.started);
-      this.cars.start(t.started);
+      this.cars.start(t.started, { seeding: this.deps.stintSeed !== undefined });
+      const started = t.started;
+      void this.stintSeedOf(started).then((lastNos) => this.cars.seed(started, lastNos));
       this.heroLaps.clear();
       this.heroStopLaps.clear();
       this.checkpointDue = false;
