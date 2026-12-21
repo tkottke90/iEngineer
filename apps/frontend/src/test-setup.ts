@@ -13,8 +13,8 @@ if (proto && !('setFormValue' in proto)) {
 }
 
 // jsdom has <dialog> but neither showModal() nor close(); browsers have both. Tests get the open attribute and the
-// close event. The event comes from the dialog's own window: an effect cleanup Preact deferred to a timer can run
-// after the file's environment is torn down, when the global Event is Node's and jsdom refuses it.
+// close event. A dialog already taken out of the page gets no event: an unmount's cleanup that Preact deferred to a
+// timer can close it after the file's environment is torn down, when jsdom refuses any Event, even its own window's.
 const dialog = globalThis.HTMLDialogElement?.prototype as
   | (HTMLDialogElement & Record<string, unknown>)
   | undefined;
@@ -26,8 +26,8 @@ if (dialog && typeof dialog.showModal !== 'function') {
     close(this: HTMLDialogElement) {
       if (!this.hasAttribute('open')) return;
       this.removeAttribute('open');
-      const view = this.ownerDocument.defaultView;
-      if (view) this.dispatchEvent(new view.Event('close'));
+      if (!this.isConnected) return;
+      this.dispatchEvent(new Event('close'));
     },
   });
 }
