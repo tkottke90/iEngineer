@@ -1,9 +1,9 @@
 # Design: the live Schedule view (sub-project 6a)
 
-**Status:** approved 2026-12-21; to be built as three stacked PRs (`feat/schedule-live-1-model` … `-3-bars`) on `feat/endurance-schedule`.
+**Status:** implemented 2026-12-21 as three stacked PRs (`feat/schedule-live-1-model` … `-3-bars`) on `feat/endurance-schedule`.
 **Requirements:** `Docs/Product/endurance-schedule-requirements.md` M1, M3, M4, A8, X3, L7.
 **Builds on:** `Docs/Specs/schedule-forecast.md` (the forecast and `GET /schedules/:id/forecast`), `Docs/Specs/schedule-off-plan.md` (the plan state), `Docs/Specs/schedule-actuals.md` (the actuals and their push), `Docs/Specs/schedule-session-link.md` §3 (choosing a Live schedule in Race Control), `Docs/Specs/schedule-undo-live.md` (the schedule's live room).
-**Scope:** `apps/frontend` only. No server or contract change.
+**Scope:** `apps/frontend`, and one additive field on the forecast in `packages/types` (see Deviations).
 **Mockups:** `Docs/Product/endurance-schedule-mockups/schedule-view.html`; the plan-vs-forecast bars are drawn in `schedule-off-plan.html`.
 
 ## Intent
@@ -111,3 +111,17 @@ Stacked PRs on `feat/endurance-schedule`:
 3. `feat/schedule-live-3-bars`: the plan-vs-forecast bars and the slot list.
 
 `Docs/plans/endurance-schedule-plan.md` splits row 6 into 6a, 6b and 6c, and links this spec from 6a.
+
+## Results
+
+- `packages/types`: `ScheduleForecast.raceStart`.
+- `apps/frontend`:
+  - **PR 1:** `getScheduleForecast`, `ScheduleSetup.forecast`, `forecastStale` and `loadForecast()`; `{ kind: 'plan' }` routed to the race listener; the `slot-N` and `history` anchors.
+  - **PR 2:** the Schedule view in Race Control (`routes/race-control/schedule-view/`): the race strip, Now and Next, You, Team totals and Changes; "Open live view" on the setup page's Live banner.
+  - **PR 3:** `barsOf` and `PlanBars` (A8), and the slot list.
+- Tests for each.
+
+## Deviations
+
+- **The forecast carries the race's start** (`raceStart`): the race clock and the bars' axis need it, and `forecastOf` already worked it out. The field is additive; the route serves it unchanged.
+- **"Open live view" shows throughout Live**, including before anyone is confirmed in the car: the banner's Live branch used to apply only once a driver was known.

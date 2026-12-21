@@ -1,4 +1,12 @@
-import { slotsOf, type ScheduleDetail } from '@iracing-engineer/types';
+import {
+  slotsOf,
+  type ActualIncident,
+  type ForecastSlotState,
+  type PlanWarning,
+  type ScheduleDetail,
+  type ScheduleForecast,
+  type SchedulePosition,
+} from '@iracing-engineer/types';
 
 // Pure helpers for Race Control's Schedule view (Docs/Specs/schedule-live-view.md §2).
 
@@ -45,4 +53,100 @@ export function plannedEndOf(
   const slot = slotsOf(d).find((s) => s.n === slotNo);
   if (!slot || d.startsAt === null) return null;
   return new Date(Date.parse(d.startsAt) + slot.endMin * MINUTE_MS).toISOString();
+}
+
+/** One slot drawn on a row of the plan-vs-forecast bars, in epoch milliseconds. */
+export interface Block {
+  slotNo: number;
+  from: number;
+  to: number;
+  driverId: number | null;
+  /** Nobody is set to drive it. */
+  open: boolean;
+  /** Someone holds a position in it during hours they marked as can't. */
+  conflict: boolean;
+  /** `planned` on the plan's row; the forecast's state on its own. */
+  state: 'planned' | ForecastSlotState;
+}
+
+export interface Bars {
+  startMs: number;
+  endMs: number;
+  /** A tick each race hour after the start. */
+  hours: number[];
+  plan: Block[];
+  forecast: Block[];
+  /** Each incident's span, to now while it runs, clipped to the axis. */
+  incidents: { from: number; to: number }[];
+  nowMs: number;
+}
+
+const HOUR_MS = 60 * MINUTE_MS;
+
+/**
+ * The plan and the forecast on one time axis (A8, Docs/Specs/schedule-live-view.md §2.3): the plan's own slots from its
+ * start time (the race's start without one), the forecast's slots without the dropped ones, the incidents, and the
+ * hard-availability conflicts `checkPlan` found. The axis covers both rows.
+ */
+export function barsOf({
+  d,
+  positions,
+  forecast,
+  incidents,
+  warnings,
+  nowMs,
+}: {
+  d: Pick<ScheduleDetail, 'startsAt' | 'durationMin' | 'stintMin' | 'slotPlan'>;
+  positions: readonly SchedulePosition[];
+  forecast: Pick<ScheduleForecast, 'raceStart' | 'raceEnd' | 'slots'>;
+  incidents: readonly Pick<ActualIncident, 'startedAt' | 'endedAt'>[];
+  warnings: readonly PlanWarning[];
+  nowMs: number;
+}): Bars {
+  const driverOf = (n: number) =>
+    positions.find((p) => p.slotNo === n && p.role === 'driver')?.userId ?? null;
+  const conflicted = new Set(
+    warnings
+      .filter((w) => w.rule === 'availability')
+      .flatMap((w) =>
+        w.slots.filter((n) => positions.some((p) => p.slotNo === n && p.userId === w.userId)),
+      ),
+  );
+  const anchor = Date.parse(d.startsAt ?? forecast.raceStart);
+  const plan: Block[] = slotsOf(d).map((s) => {
+    const driverId = driverOf(s.n);
+    return {
+      slotNo: s.n,
+      from: anchor + s.startMin * MINUTE_MS,
+      to: anchor + s.endMin * MINUTE_MS,
+      driverId,
+      open: driverId === null,
+      conflict: conflicted.has(s.n),
+      state: 'planned',
+    };
+  });
+  const ahead: Block[] = forecast.slots
+    .filter((s) => s.state !== 'dropped')
+    .map((s) => ({
+      slotNo: s.slotNo,
+      from: Date.parse(s.start),
+      to: Date.parse(s.end),
+      driverId: s.driverId,
+      open: s.driverId === null,
+      conflict: s.state !== 'added' && conflicted.has(s.slotNo),
+      state: s.state,
+    }));
+
+  const raceStart = Date.parse(forecast.raceStart);
+  const startMs = Math.min(raceStart, ...plan.map((b) => b.from));
+  const endMs = Math.max(Date.parse(forecast.raceEnd.at), ...plan.map((b) => b.to));
+  const hours: number[] = [];
+  for (let t = raceStart + HOUR_MS; t < endMs; t += HOUR_MS) hours.push(t);
+  const spans = incidents
+    .map((i) => ({
+      from: Math.max(startMs, Date.parse(i.startedAt)),
+      to: Math.min(endMs, i.endedAt === null ? nowMs : Date.parse(i.endedAt)),
+    }))
+    .filter((i) => i.to > i.from);
+  return { startMs, endMs, hours, plan, forecast: ahead, incidents: spans, nowMs };
 }
