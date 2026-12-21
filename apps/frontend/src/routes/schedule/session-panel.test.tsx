@@ -61,6 +61,7 @@ describe('the Session panel', () => {
       undoScheduleChange: vi.fn(),
       restoreSchedulePositions: vi.fn(),
       applySchedulePlan: vi.fn(),
+      replanSchedule: vi.fn(),
       listLinkSessions: vi.fn().mockResolvedValue([
         {
           sessionBase: '9001',

@@ -66,6 +66,7 @@ describe('the Team panel and drawer', () => {
       undoScheduleChange: vi.fn(),
       restoreSchedulePositions: vi.fn(),
       applySchedulePlan: vi.fn(),
+      replanSchedule: vi.fn(),
       listLinkSessions: vi.fn(),
       linkSchedule: vi.fn(),
       unlinkSchedule: vi.fn(),
