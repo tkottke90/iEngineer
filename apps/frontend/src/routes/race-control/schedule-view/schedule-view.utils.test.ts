@@ -1,14 +1,24 @@
-import type { ForecastSlot, PlanWarning, SchedulePosition } from '@iracing-engineer/types';
+import {
+  NO_ACTUALS,
+  type ActualIncident,
+  type ForecastSlot,
+  type PlanWarning,
+  type SchedulePlanState,
+  type SchedulePosition,
+} from '@iracing-engineer/types';
 import { describe, expect, it } from 'vitest';
-import { detail } from '@/testing/schedules';
+import { clock } from '@/routes/schedule/schedule.utils';
+import { detail, forecast as forecastOf } from '@/testing/schedules';
 import {
   barsOf,
   countdownText,
   diffText,
   driftText,
   hmsText,
+  incidentView,
   nameOf,
   plannedEndOf,
+  shownIncident,
 } from './schedule-view.utils';
 
 const T0 = Date.parse('2027-01-23T12:00:00.000Z');
@@ -164,5 +174,115 @@ describe('barsOf', () => {
     ]);
     const unset = bars({ d: detail(), forecast: { ...forecast, raceStart: iso(10) } });
     expect(spans(unset.plan)[0]).toEqual([1, 10, 130]);
+  });
+});
+
+describe('the incident card', () => {
+  const iso = (min: number) => new Date(T0 + min * 60_000).toISOString();
+  const incident = (over: Partial<ActualIncident> = {}): ActualIncident => ({
+    startedAt: iso(70),
+    endedAt: null,
+    costS: 660,
+    trigger: 'contact',
+    stint: { no: 2, minutesIn: 5.2, lap: 3 },
+    tow: null,
+    repair: null,
+    expectedBackAt: null,
+    ...over,
+  });
+  const plan = (over: Partial<SchedulePlanState> = {}): SchedulePlanState => ({
+    ...forecastOf().plan,
+    ...over,
+  });
+  const actuals = (incidents: ActualIncident[]) => ({
+    ...NO_ACTUALS,
+    incidents,
+    periods: [
+      {
+        slotNo: 2,
+        driver: { userId: 2, name: 'Ben' },
+        startedAt: iso(60),
+        endedAt: null,
+        laps: 3,
+        stintNos: [2],
+        running: true,
+        affectedByGap: false,
+        spotter: { driver: null, manual: null },
+        manual: {},
+        stints: [],
+      },
+    ],
+  });
+
+  it('shows the incident still running, else the latest while off plan, else none', () => {
+    const ended = incident({ startedAt: iso(10), endedAt: iso(20) });
+    const later = incident({ startedAt: iso(30), endedAt: iso(35) });
+    const running = incident();
+    const on = { plan: plan() };
+    const off = { plan: plan({ state: 'off' }) };
+    expect(shownIncident(actuals([ended, running]), on)).toBe(running);
+    expect(shownIncident(actuals([later, ended]), off)).toBe(later);
+    expect(shownIncident(actuals([later, ended]), on)).toBe(null);
+    expect(shownIncident(null, off)).toBe(null);
+  });
+
+  it('says what was seen, its stint and driver, and that it is not known when the car is back', () => {
+    const v = incidentView(
+      incident(),
+      actuals([]),
+      plan({ running: { costS: 660, ofThreshold: 1.1 } }),
+    );
+    expect(v.title).toBe('Incident · Ben · stint 2, 5 min in');
+    expect(v.rows).toEqual([
+      {
+        label: 'Detected',
+        value: `${clock(iso(70))} · Incident count rose, then slow or off the track`,
+      },
+      { label: 'Back on track', value: 'not known yet' },
+    ]);
+    expect(v.cost).toBe('11 min of a 10 min threshold');
+    expect(v.ratio).toBe(1.1);
+  });
+
+  it("gives the tow, the repair with the game's time left, and when the car is expected back", () => {
+    const v = incidentView(
+      incident({
+        trigger: 'tow',
+        tow: { durationS: 120, confirmed: true },
+        repair: { stopEnteredAt: iso(72), durationS: 540, leftS: 1260 },
+        expectedBackAt: iso(92),
+      }),
+      actuals([]),
+      plan({ running: { costS: 660, ofThreshold: 1.1 } }),
+    );
+    expect(v.rows.slice(1)).toEqual([
+      { label: 'Tow', value: '2:00 · confirmed from game data' },
+      { label: 'Repair', value: "9:00 · 21:00 left, from the game's repair time" },
+      { label: 'Back on track', value: `~${clock(iso(92))}` },
+    ]);
+    const probable = incidentView(
+      incident({ tow: { durationS: 90, confirmed: false } }),
+      actuals([]),
+      plan(),
+    );
+    expect(probable.rows[1]).toEqual({ label: 'Tow', value: '1:30 · probable' });
+  });
+
+  it('gives an ended one its cost against the threshold, the laps lost and the slack used, and since when off plan', () => {
+    const v = incidentView(
+      incident({ endedAt: iso(102), costS: 1920 }),
+      actuals([]),
+      plan({
+        state: 'off',
+        since: iso(80),
+        incidents: [{ startedAt: iso(70), costS: 1920, slackUsedMin: 10, lapsLost: 11 }],
+      }),
+    );
+    expect(v.rows.at(-1)).toEqual({ label: 'Back on track', value: clock(iso(102)) });
+    expect(v.cost).toBe('32 min of a 10 min threshold');
+    expect(v.ratio).toBeCloseTo(3.2);
+    expect(v.offSince).toBe(`Off plan since ${clock(iso(80))}`);
+    expect(v.lapsLost).toBe('~11 laps of running lost');
+    expect(v.slack).toBe('10 min of end-of-race slack used up first');
   });
 });

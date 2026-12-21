@@ -1,12 +1,17 @@
 import {
   slotsOf,
   type ActualIncident,
+  type ScheduleActuals,
+  type SchedulePlanState,
   type ForecastSlotState,
   type PlanWarning,
   type ScheduleDetail,
   type ScheduleForecast,
   type SchedulePosition,
 } from '@iracing-engineer/types';
+
+import { durationText } from '@/routes/schedule/race-panel';
+import { clock } from '@/routes/schedule/schedule.utils';
 
 // Pure helpers for Race Control's Schedule view (Docs/Specs/schedule-live-view.md §2).
 
@@ -149,4 +154,93 @@ export function barsOf({
     }))
     .filter((i) => i.to > i.from);
   return { startMs, endMs, hours, plan, forecast: ahead, incidents: spans, nowMs };
+}
+
+/**
+ * The incident the view shows (Docs/Specs/schedule-adjust-view.md §2.2): the one still running, whatever its cost
+ * (A6c); else, while the schedule is off plan, the latest, since it explains why.
+ */
+export function shownIncident(
+  actuals: ScheduleActuals | null,
+  forecast: Pick<ScheduleForecast, 'plan'> | null,
+): ActualIncident | null {
+  if (!actuals || !forecast) return null;
+  const running = actuals.incidents.find((i) => i.endedAt === null);
+  if (running) return running;
+  if (forecast.plan.state !== 'off') return null;
+  return actuals.incidents.reduce<ActualIncident | null>(
+    (latest, i) => (!latest || i.startedAt > latest.startedAt ? i : latest),
+    null,
+  );
+}
+
+const TRIGGERS: Record<ActualIncident['trigger'], string> = {
+  contact: 'Incident count rose, then slow or off the track',
+  tow: 'Towed',
+  repair: 'Repair stop',
+};
+
+/** What the incident card says (A7): what happened and when, the tow and repair, its cost against the threshold. */
+export interface IncidentView {
+  title: string;
+  rows: { label: string; value: string }[];
+  cost: string;
+  /** The cost as a share of the threshold; 1 is at it. */
+  ratio: number;
+  offSince: string | null;
+  lapsLost: string | null;
+  slack: string | null;
+}
+
+export function incidentView(
+  inc: ActualIncident,
+  actuals: Pick<ScheduleActuals, 'periods'>,
+  plan: SchedulePlanState,
+): IncidentView {
+  const driver = inc.stint
+    ? actuals.periods.find((p) => p.stintNos.includes(inc.stint!.no))?.driver?.name
+    : undefined;
+  const where = inc.stint
+    ? `stint ${inc.stint.no}, ${Math.round(inc.stint.minutesIn)} min in`
+    : undefined;
+  const rows = [{ label: 'Detected', value: `${clock(inc.startedAt)} · ${TRIGGERS[inc.trigger]}` }];
+  if (inc.tow) {
+    rows.push({
+      label: 'Tow',
+      value: `${durationText(inc.tow.durationS)} · ${inc.tow.confirmed ? 'confirmed from game data' : 'probable'}`,
+    });
+  }
+  if (inc.repair) {
+    const left =
+      inc.repair.leftS !== null && inc.repair.leftS > 0
+        ? ` · ${durationText(inc.repair.leftS)} left, from the game's repair time`
+        : '';
+    rows.push({ label: 'Repair', value: `${durationText(inc.repair.durationS)}${left}` });
+  }
+  rows.push({
+    label: 'Back on track',
+    value: inc.endedAt
+      ? clock(inc.endedAt)
+      : inc.expectedBackAt
+        ? `~${clock(inc.expectedBackAt)}`
+        : 'not known yet',
+  });
+  const running = inc.endedAt === null && plan.running;
+  const entry = plan.incidents.find((i) => i.startedAt === inc.startedAt);
+  return {
+    title: ['Incident', driver, where].filter(Boolean).join(' · '),
+    rows,
+    cost: `${Math.round(inc.costS / 60)} min of a ${plan.thresholdMin} min threshold`,
+    ratio: running
+      ? plan.running!.ofThreshold
+      : plan.thresholdMin > 0
+        ? inc.costS / (plan.thresholdMin * 60)
+        : 0,
+    offSince: plan.state === 'off' && plan.since ? `Off plan since ${clock(plan.since)}` : null,
+    lapsLost: entry && entry.lapsLost > 0 ? `~${entry.lapsLost} laps of running lost` : null,
+    slack:
+      entry && entry.slackUsedMin > 0
+        ? `${entry.slackUsedMin} min of end-of-race slack used up first`
+        : null,
+  };
 }

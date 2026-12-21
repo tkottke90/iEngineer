@@ -4,6 +4,7 @@ import { KEY } from '@/components/camera/camera-controls';
 import { ScheduleSetup } from '@/models/schedule-setup.model';
 import { schedulePath } from '@/routes/schedule/schedule.utils';
 import { Panel } from '@/routes/schedule/setup-panels';
+import { IncidentCard } from './incident-card';
 import { NowNext } from './now-next';
 import { PlanBars } from './plan-bars';
 import { RaceStrip } from './race-strip';
@@ -75,6 +76,7 @@ export function ScheduleView({
         </a>
       </div>
       <RaceStrip d={d} forecast={forecast} stale={setup.forecastStale.value} now={t} />
+      <IncidentCard actuals={actuals} forecast={forecast} />
       <div class="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div class="flex min-w-0 flex-col gap-4">
           <NowNext d={d} forecast={forecast} actuals={actuals} now={t} />

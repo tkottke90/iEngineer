@@ -425,4 +425,39 @@ describe('ScheduleView', () => {
       ).toHaveLength(2);
     });
   });
+  describe('the incident card', () => {
+    const contact = {
+      startedAt: at(140),
+      endedAt: null as string | null,
+      costS: 300,
+      trigger: 'contact' as const,
+      stint: { no: 2, minutesIn: 20, lap: 10 },
+      tow: null,
+      repair: null,
+      expectedBackAt: null,
+    };
+
+    it('shows an incident while it runs, below the threshold too', async () => {
+      api.getScheduleActuals = vi.fn().mockResolvedValue({ ...ACTUALS, incidents: [contact] });
+      withForecast({ plan: { ...RACE.plan, running: { costS: 300, ofThreshold: 0.5 } } });
+      await mount();
+      expect(text('Incident')).toContain('Incident · Ben · stint 2, 20 min in');
+      expect(text('Incident')).toContain('5 min of a 10 min threshold');
+      expect(
+        section('Incident')?.querySelector('[role="meter"]')?.getAttribute('aria-valuenow'),
+      ).toBe('50');
+    });
+
+    it('keeps an ended one while the schedule is off plan, and none once back on plan', async () => {
+      const ended = { ...contact, endedAt: at(146), costS: 900 };
+      api.getScheduleActuals = vi.fn().mockResolvedValue({ ...ACTUALS, incidents: [ended] });
+      withForecast({ plan: { ...RACE.plan, state: 'off', since: at(149) } });
+      await mount();
+      expect(text('Incident')).toContain(`Off plan since ${clock(at(149))}`);
+      act(() => render(null, host));
+      withForecast({});
+      await mount();
+      expect(section('Incident')).toBe(null);
+    });
+  });
 });
