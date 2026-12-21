@@ -1,8 +1,7 @@
-import type { ScheduleChangeGroup, ScheduleForecast } from '@iracing-engineer/types';
+import type { ScheduleForecast } from '@iracing-engineer/types';
 import { Panel } from '@/routes/schedule/setup-panels';
-import { clock, groupText, isSystemGroup, schedulePath } from '@/routes/schedule/schedule.utils';
 
-// The team's laps against the fair share (Docs/Specs/schedule-live-view.md §2.6, T4) and the newest changes (§2.7).
+// The team's laps against the fair share (Docs/Specs/schedule-live-view.md §2.6, T4).
 
 export function TeamTotals({
   forecast,
@@ -49,49 +48,6 @@ export function TeamTotals({
             ))}
           </tbody>
         </table>
-      )}
-    </Panel>
-  );
-}
-
-const SHOWN = 5;
-
-const sentenceCase = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-
-export function RecentChanges({
-  id,
-  groups,
-}: {
-  id: number;
-  groups: readonly ScheduleChangeGroup[];
-}) {
-  const shown = groups.slice(0, SHOWN);
-  return (
-    <Panel
-      title="Changes"
-      action={
-        <a class="text-xs text-brand-500" href={`${schedulePath(id)}#history`}>
-          All history
-        </a>
-      }
-    >
-      {shown.length === 0 ? (
-        <p class="m-0 text-sm text-text-muted">No changes yet.</p>
-      ) : (
-        <ul aria-label="Changes" class="m-0 flex list-none flex-col gap-1 p-0 text-sm">
-          {shown.map((g) => (
-            <li key={g.id}>
-              <span class="text-text-muted">{clock(g.at)}</span>{' '}
-              {isSystemGroup(g) ? (
-                sentenceCase(groupText(g))
-              ) : (
-                <>
-                  <strong>{g.by ?? 'Someone'}</strong> {groupText(g)}
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
       )}
     </Panel>
   );

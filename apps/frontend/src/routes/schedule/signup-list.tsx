@@ -1,17 +1,16 @@
 import {
-  type ActualPeriod,
   POSITION_ROLES,
   type PlanCheck,
   type PositionRole,
   type ScheduleDetail,
-  type SchedulePosition,
 } from '@iracing-engineer/types';
 import { useSignal } from '@preact/signals';
 import { KEY } from '@/components/camera/camera-controls';
 import type { ScheduleSetup } from '@/models/schedule-setup.model';
-import { CorrectDrawer, spotterText } from './correct-drawer';
+import { CorrectDrawer } from './correct-drawer';
 import { Panel } from './setup-panels';
-import { clock, RULE_NAMES, schedulePath, slotTimeText } from './schedule.utils';
+import { RULE_NAMES, schedulePath, slotTimeText } from './schedule.utils';
+import { ActualLine, PinToggle, PositionChips } from './slot-actions';
 
 // The signup list (Docs/Specs/schedule-signup.md §4; mockup schedule-setup.html): every slot's driver and spotter
 // positions, one chip per member. Tapping a name sets it; tapping the name already set clears it (SU1–SU3).
@@ -22,8 +21,6 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'open', label: 'Open' },
   { value: 'mine', label: 'Mine' },
 ];
-
-const ROLE_LABELS: Record<PositionRole, string> = { driver: 'Driver', spotter: 'Spotter' };
 
 export function SignupList({ setup, d }: { setup: ScheduleSetup; d: ScheduleDetail }) {
   const filter = useSignal<Filter>('all');
@@ -138,20 +135,17 @@ export function SignupList({ setup, d }: { setup: ScheduleSetup; d: ScheduleDeta
                     </span>
                   )}
                   {d.can.setPosition && !locked && (
-                    <button
-                      type="button"
-                      class={`${KEY} ml-auto`}
-                      aria-pressed={pinned}
-                      title={pinned ? `Unpin slot ${slot.n}` : `Pin slot ${slot.n}`}
-                      onClick={() => void setup.setPin(slot.n, !pinned)}
-                    >
-                      {pinned ? 'Unpin' : 'Pin'}
-                    </button>
+                    <PinToggle
+                      slotNo={slot.n}
+                      pinned={pinned}
+                      class="ml-auto"
+                      onToggle={() => void setup.setPin(slot.n, !pinned)}
+                    />
                   )}
                 </div>
                 <div class="grid gap-2 md:grid-cols-2">
                   {POSITION_ROLES.map((role) => (
-                    <Position
+                    <PositionChips
                       key={role}
                       d={d}
                       locked={locked}
@@ -187,60 +181,6 @@ export function SignupList({ setup, d }: { setup: ScheduleSetup; d: ScheduleDeta
   );
 }
 
-function Position({
-  d,
-  locked,
-  slotNo,
-  role,
-  holder,
-  onTap,
-}: {
-  d: ScheduleDetail;
-  /** A slot driven or under way: shown, never changed. */
-  locked: boolean;
-  slotNo: number;
-  role: PositionRole;
-  holder: SchedulePosition['userId'] | undefined;
-  onTap: (userId: number | null) => void;
-}) {
-  const label = ROLE_LABELS[role];
-  if (!d.can.setPosition || locked) {
-    const name = d.members.find((m) => m.userId === holder)?.name;
-    return (
-      <p class="m-0 text-sm">
-        <span class="text-xs text-text-muted uppercase">{label}</span> {name ?? 'Open'}
-      </p>
-    );
-  }
-  return (
-    <div
-      role="group"
-      aria-label={`${label}, slot ${slotNo}`}
-      class="flex flex-wrap items-center gap-1.5"
-    >
-      <span class="w-16 text-xs text-text-muted uppercase">{label}</span>
-      {d.members.map((m) => {
-        const set = holder === m.userId;
-        return (
-          <button
-            key={m.userId}
-            type="button"
-            aria-pressed={set}
-            title={set ? `Clear ${m.name}` : `Set ${m.name}`}
-            class={`min-h-10 rounded-theme border px-2 text-xs md:min-h-7 ${
-              set ? 'font-bold text-black' : 'text-text-muted'
-            }`}
-            style={{ borderColor: m.colour, background: set ? m.colour : 'transparent' }}
-            onClick={() => onTap(set ? null : m.userId)}
-          >
-            {m.name}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 /** The lines under a slot: rule breaks and "can't" in red, "rather not" in amber (SU10). */
 function Conflicts({
   check,
@@ -269,58 +209,5 @@ function Conflicts({
         </li>
       ))}
     </ul>
-  );
-}
-
-/**
- * What happened in a slot once the race runs (Docs/Specs/schedule-actuals.md §3): who drove its running period, how
- * many laps, who spotted, and whether it differs from the plan or telemetry went missing during it. A value set by hand
- * says so (Docs/Specs/schedule-corrections.md §3).
- */
-function ActualLine({
-  period,
-  planned,
-  plannedId,
-  onCorrect,
-}: {
-  period: ActualPeriod | undefined;
-  planned: string | null;
-  plannedId: number | null;
-  onCorrect?: (stintNo: number) => void;
-}) {
-  if (!period) return null;
-  const who = `${period.driver?.name ?? 'driver unconfirmed'}${period.manual.driver ? ' (manual)' : ''}`;
-  const different =
-    planned !== null && period.driver !== null && period.driver.userId !== plannedId;
-  const laps = `${period.laps} ${period.laps === 1 ? 'lap' : 'laps'}`;
-  const corrected = period.stints.some((s) => s.manual.start || s.manual.end);
-  return (
-    <div aria-label="What happened" class="flex flex-wrap items-center gap-x-2 text-xs">
-      {period.running ? (
-        <span class="font-bold text-brand-500">
-          Now: {who} · {laps} so far
-        </span>
-      ) : (
-        <span>
-          Driven by {who} · {laps} · {clock(period.startedAt)}–{clock(period.endedAt!)}
-          {corrected && ' (manual)'}
-        </span>
-      )}
-      <span class="text-text-muted">{spotterText(period)}</span>
-      {period.manual.slot && <span class="text-text-muted">Slot set by hand</span>}
-      {different && <span class="text-text-muted">Planned: {planned}</span>}
-      {period.affectedByGap && (
-        <span class="text-warning-500">Telemetry gap: check this stint</span>
-      )}
-      {onCorrect && period.stintNos.length > 0 && (
-        <button
-          type="button"
-          class={`${KEY} ml-auto`}
-          onClick={() => onCorrect(period.stintNos[0]!)}
-        >
-          Correct
-        </button>
-      )}
-    </div>
   );
 }
