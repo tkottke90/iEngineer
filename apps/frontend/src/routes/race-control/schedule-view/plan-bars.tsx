@@ -13,12 +13,21 @@ const W = 1000;
 const M = { l: 76, r: 8, t: 20, b: 6 };
 const ROW = 34;
 const GAP = 8;
-const ROWS = [
-  { key: 'plan', label: 'Plan' },
-  { key: 'forecast', label: 'Forecast' },
-] as const;
+const ROWS = ['plan', 'forecast'] as const;
 
-export function PlanBars({ d, bars }: { d: ScheduleDetail; bars: Bars }) {
+export function PlanBars({
+  d,
+  bars,
+  planLabel = 'Plan',
+  note,
+}: {
+  d: ScheduleDetail;
+  bars: Bars;
+  /** `Preview` while the plan row shows a way to adjust (A13). */
+  planLabel?: string;
+  note?: string;
+}) {
+  const labels = { plan: planLabel, forecast: 'Forecast' };
   const x = scaleLinear()
     .domain([bars.startMs, Math.max(bars.endMs, bars.startMs + 1)])
     .range([M.l, W - M.r]);
@@ -74,7 +83,10 @@ export function PlanBars({ d, bars }: { d: ScheduleDetail; bars: Bars }) {
   };
 
   return (
-    <Panel title="Plan vs forecast">
+    <Panel
+      title="Plan vs forecast"
+      action={note && <span class="text-xs font-bold text-brand-500">{note}</span>}
+    >
       <div class="overflow-x-auto">
         <svg viewBox={`0 0 ${W} ${h}`} class="w-full min-w-[40rem]" role="img" aria-label={summary}>
           {bars.hours.map((t, i) => (
@@ -93,16 +105,16 @@ export function PlanBars({ d, bars }: { d: ScheduleDetail; bars: Bars }) {
             </g>
           ))}
           {ROWS.map((row, i) => (
-            <g key={row.key}>
+            <g key={row}>
               <text
                 x={M.l - 8}
                 y={top(i) + ROW / 2 + 4}
                 text-anchor="end"
                 class="fill-text-muted text-[12px] font-bold uppercase"
               >
-                {row.label}
+                {labels[row]}
               </text>
-              {bars[row.key].map((b) => block(row.key, b, top(i)))}
+              {bars[row].map((b) => block(row, b, top(i)))}
             </g>
           ))}
           {bars.incidents.map((s) => (

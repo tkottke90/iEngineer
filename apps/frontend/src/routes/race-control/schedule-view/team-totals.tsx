@@ -4,7 +4,14 @@ import { clock, groupText, isSystemGroup, schedulePath } from '@/routes/schedule
 
 // The team's laps against the fair share (Docs/Specs/schedule-live-view.md §2.6, T4) and the newest changes (§2.7).
 
-export function TeamTotals({ forecast }: { forecast: ScheduleForecast | null }) {
+export function TeamTotals({
+  forecast,
+  after,
+}: {
+  forecast: ScheduleForecast | null;
+  /** While previewing a way to adjust: each driver's projected laps with it (A13). */
+  after?: ReadonlyMap<number, number>;
+}) {
   const drivers = forecast?.fairShare.drivers ?? [];
   const fair = forecast?.fairShare.value ?? null;
   return (
@@ -32,7 +39,11 @@ export function TeamTotals({ forecast }: { forecast: ScheduleForecast | null }) 
                 <td class="text-right">{x.optedOut ? '–' : x.needed}</td>
                 <td class={`text-right ${x.warning ? 'text-warning-500' : ''}`}>
                   {x.warning && <span title="Below the fair share at this rate">⚠ </span>}
-                  {x.projected} / {x.optedOut || fair === null ? '–' : fair}
+                  {x.projected}
+                  {after && x.userId !== null && after.has(x.userId) && (
+                    <> → {after.get(x.userId)}</>
+                  )}{' '}
+                  / {x.optedOut || fair === null ? '–' : fair}
                 </td>
               </tr>
             ))}
