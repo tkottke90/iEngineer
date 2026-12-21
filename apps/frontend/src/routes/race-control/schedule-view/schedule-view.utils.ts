@@ -1,6 +1,7 @@
 import {
   slotsOf,
   type ActualIncident,
+  type ForecastSlot,
   type ScheduleActuals,
   type SchedulePlanState,
   type ForecastSlotState,
@@ -8,10 +9,11 @@ import {
   type ScheduleDetail,
   type ScheduleForecast,
   type SchedulePosition,
+  type Suggestion,
 } from '@iracing-engineer/types';
 
 import { durationText } from '@/routes/schedule/race-panel';
-import { clock } from '@/routes/schedule/schedule.utils';
+import { clock, slotRangeText } from '@/routes/schedule/schedule.utils';
 
 // Pure helpers for Race Control's Schedule view (Docs/Specs/schedule-live-view.md §2).
 
@@ -243,4 +245,98 @@ export function incidentView(
         ? `${entry.slackUsedMin} min of end-of-race slack used up first`
         : null,
   };
+}
+
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/**
+ * What a way to adjust does (A10, Docs/Specs/schedule-adjust-view.md §2.3): the next slot's new start, the slots it
+ * adds, shortens, drops or leaves without a driver, its warnings, the positions it changes, and the team's laps and
+ * fair share, which a re-plan does not move.
+ */
+export function suggestionRows(
+  s: Suggestion,
+  d: Pick<ScheduleDetail, 'members'>,
+): { label: string; value: string }[] {
+  const rows: { label: string; value: string }[] = [];
+  const next = s.effects.starts[0];
+  if (next) {
+    const moved = next.diffMin === null ? '' : `, ${diffText(next.diffMin)}`;
+    rows.push({ label: 'Next', value: `Slot ${next.slotNo} starts ${clock(next.start)}${moved}` });
+  }
+  const lists = [
+    ['Added', s.effects.added],
+    ['Shortened', s.effects.shortened],
+    ['Dropped', s.effects.dropped],
+    ['No driver', s.effects.noDriver],
+  ] as const;
+  for (const [label, slots] of lists) {
+    if (slots.length > 0) rows.push({ label, value: sentence(slotRangeText(slots)) });
+  }
+  const n = s.effects.warnings.length;
+  rows.push({ label: 'Warnings', value: n === 0 ? 'None' : String(n) });
+  for (const c of s.changed) {
+    rows.push({
+      label: `Slot ${c.slotNo} ${c.role}`,
+      value: `${nameOf(d, c.from)} → ${c.to === null ? 'open' : nameOf(d, c.to)}`,
+    });
+  }
+  rows.push({
+    label: 'Team laps',
+    value: `~${s.effects.laps.team} · fair share ${s.effects.fairShare ?? '–'} (unchanged)`,
+  });
+  return rows;
+}
+
+/**
+ * A way to adjust as the slot list's rows (A13): its own slots and positions, each with its move from the current
+ * plan; slots driven or under way keep the forecast's state, and the slots it drops follow, at their planned times.
+ */
+export function previewRowsOf(
+  s: Suggestion,
+  d: Pick<
+    ScheduleDetail,
+    'startsAt' | 'durationMin' | 'stintMin' | 'slotPlan' | 'positions' | 'lockedThrough'
+  >,
+  forecast: Pick<ScheduleForecast, 'raceStart' | 'slots'>,
+): ForecastSlot[] {
+  const anchor = Date.parse(d.startsAt ?? forecast.raceStart);
+  const at = (min: number) => new Date(anchor + min * MINUTE_MS).toISOString();
+  const current = slotsOf(d);
+  const holder = (positions: readonly SchedulePosition[], n: number, role: 'driver' | 'spotter') =>
+    positions.find((p) => p.slotNo === n && p.role === role)?.userId ?? null;
+  const stateOf = new Map(forecast.slots.map((f) => [f.slotNo, f.state]));
+  const rows: ForecastSlot[] = s.slots.map((slot) => {
+    const planned = current.find((c) => c.n === slot.n);
+    return {
+      slotNo: slot.n,
+      state:
+        slot.n <= d.lockedThrough
+          ? (stateOf.get(slot.n) ?? 'done')
+          : s.effects.added.includes(slot.n)
+            ? 'added'
+            : 'ahead',
+      driverId: holder(s.positions, slot.n, 'driver'),
+      spotterId: holder(s.positions, slot.n, 'spotter'),
+      plannedStart: planned ? at(planned.startMin) : null,
+      start: at(slot.startMin),
+      end: at(slot.endMin),
+      diffMin: planned ? Math.round(slot.startMin - planned.startMin) : null,
+    };
+  });
+  for (const n of s.effects.dropped) {
+    const planned = current.find((c) => c.n === n);
+    if (!planned) continue;
+    rows.push({
+      slotNo: n,
+      state: 'dropped',
+      driverId: holder(d.positions, n, 'driver'),
+      spotterId: holder(d.positions, n, 'spotter'),
+      plannedStart: at(planned.startMin),
+      start: at(planned.startMin),
+      end: at(planned.endMin),
+      diffMin: 0,
+    });
+  }
+  return rows;
 }

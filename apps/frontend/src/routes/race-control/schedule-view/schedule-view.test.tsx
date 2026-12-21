@@ -5,11 +5,13 @@ import {
   type ActualStop,
   type ScheduleActuals,
   type ScheduleForecast,
+  type Suggestion,
 } from '@iracing-engineer/types';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ScheduleSetup, type ScheduleSetupApi } from '@/models/schedule-setup.model';
+import { WaysToAdjust } from '@/models/ways-to-adjust.model';
 import { ApiError } from '@/services/api';
 import { clock } from '@/routes/schedule/schedule.utils';
 import { detail, forecast, group, member, NO_LINK } from '@/testing/schedules';
@@ -146,6 +148,7 @@ describe('ScheduleView', () => {
   let api: ScheduleSetupApi;
 
   beforeEach(() => {
+    ways = [];
     host = document.createElement('div');
     document.body.append(host);
     api = {
@@ -180,11 +183,24 @@ describe('ScheduleView', () => {
     host.remove();
   });
 
+  /** The ways to adjust the view offers while off plan; stubbed, so each test says what they are. */
+  let ways: Suggestion[] = [];
   const mount = async (scheduleId: number | null = 4) => {
     const setup = new ScheduleSetup(4, api, { subscribe: () => () => {} });
     await act(async () => {
       render(
-        <ScheduleView scheduleId={scheduleId} setupFor={() => setup} clock={() => NOW} />,
+        <ScheduleView
+          scheduleId={scheduleId}
+          setupFor={() => setup}
+          adjustFor={(s) =>
+            new WaysToAdjust(
+              s,
+              () => ways,
+              () => NOW,
+            )
+          }
+          clock={() => NOW}
+        />,
         host,
       );
     });
@@ -458,6 +474,154 @@ describe('ScheduleView', () => {
       withForecast({});
       await mount();
       expect(section('Incident')).toBe(null);
+    });
+  });
+  describe('ways to adjust', () => {
+    const OFF = { plan: { ...RACE.plan, state: 'off' as const, since: at(140), driftMin: 32 } };
+    // Keep Ben in: slot 2 runs to 16:30 and slot 3 is cut to the end. Change in the garage: Tom takes slot 2 at once.
+    const keep: Suggestion = {
+      kind: 'keep',
+      title: 'Keep Ben in the car',
+      isDefault: true,
+      slots: [
+        { n: 1, startMin: 0, endMin: 120 },
+        { n: 2, startMin: 120, endMin: 270 },
+        { n: 3, startMin: 270, endMin: 360 },
+      ],
+      positions: LIVE.positions,
+      changed: [],
+      effects: {
+        starts: [{ slotNo: 3, start: at(270), diffMin: 30 }],
+        added: [],
+        shortened: [3],
+        dropped: [],
+        noDriver: [],
+        warnings: [],
+        laps: {
+          team: 200,
+          drivers: [
+            { userId: 1, before: 132, after: 110 },
+            { userId: 2, before: 68, after: 90 },
+          ],
+        },
+        fairShare: 100,
+      },
+    };
+    const change: Suggestion = {
+      ...keep,
+      kind: 'change_now',
+      title: 'Use the repair for the driver change',
+      isDefault: false,
+      slots: [
+        { n: 1, startMin: 0, endMin: 120 },
+        { n: 2, startMin: 120, endMin: 155 },
+        { n: 3, startMin: 155, endMin: 275 },
+        { n: 4, startMin: 275, endMin: 360 },
+      ],
+      effects: { ...keep.effects, added: [4], shortened: [2], noDriver: [4] },
+    };
+    const card = (title: string) => host.querySelector(`article[aria-label="${title}"]`);
+    const press = async (title: string, label: string) => {
+      await act(async () => {
+        [...(card(title)?.querySelectorAll('button') ?? [])]
+          .find((b) => b.textContent === label)!
+          .click();
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 0));
+      });
+    };
+
+    it('offers none on plan', async () => {
+      ways = [keep];
+      await mount();
+      expect(section('Ways to adjust')).toBe(null);
+    });
+
+    it('offers each way while off plan, the default first, saying what it does', async () => {
+      withForecast(OFF);
+      ways = [keep, change];
+      await mount();
+      const titles = [...(section('Ways to adjust')?.querySelectorAll('article h3') ?? [])].map(
+        (h) => h.textContent,
+      );
+      expect(titles).toEqual(['Keep Ben in the car', 'Use the repair for the driver change']);
+      expect(card('Keep Ben in the car')?.textContent).toContain('Default · if nobody decides');
+      expect(card('Keep Ben in the car')?.textContent).toContain(
+        `Slot 3 starts ${clock(at(270))}, +30 min`,
+      );
+      expect(card('Use the repair for the driver change')?.textContent).toContain(
+        'AlternativeNext',
+      );
+      expect(card('Use the repair for the driver change')?.textContent).toContain('AddedSlot 4');
+    });
+
+    it('previews a way on the bars, the slots and the laps, and stops on a second tap', async () => {
+      withForecast(OFF);
+      ways = [keep, change];
+      await mount();
+      await press('Use the repair for the driver change', 'Preview');
+      const bars = section('Plan vs forecast');
+      expect(bars?.textContent).toContain('Previewing: Use the repair for the driver change');
+      expect(bars?.querySelector('svg')?.textContent).toContain('Preview');
+      expect(bars?.querySelectorAll('[data-row="plan"]')).toHaveLength(4);
+      const slots = section('Slots · previewing Use the repair for the driver change');
+      expect(slots?.querySelectorAll('ol > li')).toHaveLength(4);
+      expect(text('Team totals')).toContain('132 → 110 / 100');
+      await press('Use the repair for the driver change', 'Preview');
+      expect(section('Plan vs forecast')?.querySelectorAll('[data-row="plan"]')).toHaveLength(3);
+      expect(text('Team totals')).not.toContain('→');
+    });
+
+    it('applies a way, says so, and undoes it from the notice', async () => {
+      withForecast(OFF);
+      ways = [keep];
+      api.replanSchedule = vi.fn().mockResolvedValue({ ...LIVE, lastGroupId: '41' });
+      api.undoScheduleChange = vi.fn().mockResolvedValue(LIVE);
+      await mount();
+      await press('Keep Ben in the car', 'Apply');
+      expect(api.replanSchedule).toHaveBeenCalledWith(
+        4,
+        expect.objectContaining({ suggestion: 'keep', slots: keep.slots, positions: [] }),
+      );
+      const notice = host.querySelector('[role="status"]');
+      expect(notice?.textContent).toContain(
+        'Applied: Keep Ben in the car. The plan now follows it.',
+      );
+      await act(async () => {
+        [...notice!.querySelectorAll('button')].find((b) => b.textContent === 'Undo')!.click();
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 0));
+      });
+      expect(api.undoScheduleChange).toHaveBeenCalledWith(4, '41');
+      expect(host.querySelector('[role="status"]')).toBe(null);
+    });
+
+    it('says why an apply was refused', async () => {
+      withForecast(OFF);
+      ways = [keep];
+      api.replanSchedule = vi
+        .fn()
+        .mockRejectedValue(
+          new ApiError(409, 'Conflict', 'conflict', 'The plan changed since this was worked out.'),
+        );
+      await mount();
+      await press('Keep Ben in the car', 'Apply');
+      expect(card('Keep Ben in the car')?.querySelector('[role="alert"]')?.textContent).toBe(
+        'The plan changed since this was worked out.',
+      );
+    });
+
+    it('offers no Apply once the race is completed', async () => {
+      withForecast(OFF);
+      ways = [keep];
+      api.getSchedule = vi.fn().mockResolvedValue({ ...LIVE, status: 'completed' });
+      await mount();
+      const labels = [...(card('Keep Ben in the car')?.querySelectorAll('button') ?? [])].map(
+        (b) => b.textContent,
+      );
+      expect(labels).toEqual(['Preview']);
     });
   });
 });

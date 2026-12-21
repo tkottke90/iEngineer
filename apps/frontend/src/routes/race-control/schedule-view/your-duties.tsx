@@ -1,4 +1,4 @@
-import type { PlanCheck, ScheduleDetail, ScheduleForecast } from '@iracing-engineer/types';
+import type { PlanWarning, ScheduleDetail, ScheduleForecast } from '@iracing-engineer/types';
 import { Panel } from '@/routes/schedule/setup-panels';
 import { clock, warningText } from '@/routes/schedule/schedule.utils';
 import { countdownText } from './schedule-view.utils';
@@ -9,12 +9,13 @@ import { countdownText } from './schedule-view.utils';
 export function YourDuties({
   d,
   forecast,
-  check,
+  warnings: all,
   now,
 }: {
   d: ScheduleDetail;
   forecast: ScheduleForecast | null;
-  check: PlanCheck | null;
+  /** The plan's warnings, or a previewed way to adjust's. */
+  warnings: readonly PlanWarning[];
   now: number;
 }) {
   const me = d.members.find((m) => m.userId === d.you);
@@ -22,7 +23,7 @@ export function YourDuties({
   const next = forecast?.members.find((m) => m.userId === d.you);
   const laps = forecast?.fairShare.drivers.find((x) => x.userId === d.you);
   const fair = forecast?.fairShare.value ?? null;
-  const warnings = (check?.warnings ?? []).filter((w) => w.userId === d.you);
+  const warnings = all.filter((w) => w.userId === d.you);
   const when = (iso: string | null | undefined) =>
     iso ? `${clock(iso)} · ${countdownText(iso, now)}` : 'None ahead';
 

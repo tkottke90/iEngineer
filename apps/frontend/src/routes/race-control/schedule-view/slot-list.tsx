@@ -3,16 +3,15 @@ import type {
   PlanWarning,
   ScheduleActuals,
   ScheduleDetail,
-  ScheduleForecast,
 } from '@iracing-engineer/types';
 import { Panel } from '@/routes/schedule/setup-panels';
 import { clock, schedulePath, warningText } from '@/routes/schedule/schedule.utils';
 import { MemberName } from './member-chip';
 import { diffText, nameOf } from './schedule-view.utils';
 
-// Every slot of the forecast with its detail (Docs/Specs/schedule-live-view.md §2.4): what was driven and is under way
-// first, then what is ahead, then what the race end dropped. Each row links to the slot on the schedule's page, where
-// its actions are.
+// Every slot of the forecast, or of a previewed way to adjust, with its detail (Docs/Specs/schedule-live-view.md §2.4,
+// schedule-adjust-view.md §2.4): what was driven and is under way first, then what is ahead, then what is dropped.
+// Each row links to the slot on the schedule's page, where its actions are.
 
 const RANK: Record<ForecastSlot['state'], number> = {
   done: 0,
@@ -24,20 +23,21 @@ const RANK: Record<ForecastSlot['state'], number> = {
 
 export function SlotList({
   d,
-  forecast,
+  rows,
   actuals,
   warnings,
+  title = 'Slots',
 }: {
   d: ScheduleDetail;
-  forecast: ScheduleForecast;
+  /** The forecast's slots, or a previewed way to adjust's (`previewRowsOf`). */
+  rows: readonly ForecastSlot[];
   actuals: ScheduleActuals | null;
   warnings: readonly PlanWarning[];
+  title?: string;
 }) {
-  const slots = [...forecast.slots].sort(
-    (a, b) => RANK[a.state] - RANK[b.state] || a.slotNo - b.slotNo,
-  );
+  const slots = [...rows].sort((a, b) => RANK[a.state] - RANK[b.state] || a.slotNo - b.slotNo);
   return (
-    <Panel title="Slots">
+    <Panel title={title}>
       <ol aria-label="Forecast slots" class="m-0 flex list-none flex-col p-0">
         {slots.map((s) => {
           const laps = actuals?.periods.find((p) => p.slotNo === s.slotNo)?.laps;

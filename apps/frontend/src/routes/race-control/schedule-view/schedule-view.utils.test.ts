@@ -5,6 +5,7 @@ import {
   type PlanWarning,
   type SchedulePlanState,
   type SchedulePosition,
+  type Suggestion,
 } from '@iracing-engineer/types';
 import { describe, expect, it } from 'vitest';
 import { clock } from '@/routes/schedule/schedule.utils';
@@ -18,7 +19,9 @@ import {
   incidentView,
   nameOf,
   plannedEndOf,
+  previewRowsOf,
   shownIncident,
+  suggestionRows,
 } from './schedule-view.utils';
 
 const T0 = Date.parse('2027-01-23T12:00:00.000Z');
@@ -284,5 +287,109 @@ describe('the incident card', () => {
     expect(v.offSince).toBe(`Off plan since ${clock(iso(80))}`);
     expect(v.lapsLost).toBe('~11 laps of running lost');
     expect(v.slack).toBe('10 min of end-of-race slack used up first');
+  });
+});
+
+describe('a way to adjust', () => {
+  const iso = (min: number) => new Date(T0 + min * 60_000).toISOString();
+  // Three 2 h slots from 12:00Z; slot 1 driven. The way: slot 2 runs to 14:30, slot 3 follows, and the time left at
+  // the end becomes slot 4 with nobody in it. Eric takes slot 3 from Tom.
+  const d = detail({
+    startsAt: iso(0),
+    lockedThrough: 1,
+    members: [...detail().members, { ...detail().members[1]!, userId: 3, name: 'Eric' }],
+    positions: [
+      { slotNo: 1, role: 'driver', userId: 1 },
+      { slotNo: 2, role: 'driver', userId: 2 },
+      { slotNo: 3, role: 'driver', userId: 1 },
+    ],
+  });
+  const way: Suggestion = {
+    kind: 'resolve',
+    title: 'Change driver and fix the knock-on',
+    isDefault: false,
+    slots: [
+      { n: 1, startMin: 0, endMin: 120 },
+      { n: 2, startMin: 120, endMin: 150 },
+      { n: 3, startMin: 150, endMin: 270 },
+      { n: 4, startMin: 270, endMin: 360 },
+    ],
+    positions: [
+      { slotNo: 1, role: 'driver', userId: 1 },
+      { slotNo: 2, role: 'driver', userId: 2 },
+      { slotNo: 3, role: 'driver', userId: 3 },
+    ],
+    changed: [{ slotNo: 3, role: 'driver', from: 1, to: 3 }],
+    effects: {
+      starts: [
+        { slotNo: 2, start: iso(120), diffMin: 0 },
+        { slotNo: 3, start: iso(150), diffMin: -90 },
+        { slotNo: 4, start: iso(270), diffMin: null },
+      ],
+      added: [4],
+      shortened: [2],
+      dropped: [],
+      noDriver: [4],
+      warnings: [],
+      laps: { team: 200, drivers: [] },
+      fairShare: 67,
+    },
+  };
+
+  it('says what it does: the next start, the slots it changes, the warnings, the positions and the laps', () => {
+    expect(suggestionRows(way, d)).toEqual([
+      { label: 'Next', value: `Slot 2 starts ${clock(iso(120))}, on time` },
+      { label: 'Added', value: 'Slot 4' },
+      { label: 'Shortened', value: 'Slot 2' },
+      { label: 'No driver', value: 'Slot 4' },
+      { label: 'Warnings', value: 'None' },
+      { label: 'Slot 3 driver', value: 'Tom → Eric' },
+      { label: 'Team laps', value: '~200 · fair share 67 (unchanged)' },
+    ]);
+  });
+
+  it('gives its slots as rows with their moves, keeping what was driven, then what it drops', () => {
+    const f = {
+      raceStart: iso(0),
+      slots: [
+        {
+          slotNo: 1,
+          state: 'done' as const,
+          driverId: 1,
+          spotterId: null,
+          plannedStart: iso(0),
+          start: iso(0),
+          end: iso(120),
+          diffMin: 0,
+        },
+      ],
+    };
+    const rows = previewRowsOf(way, d, f);
+    expect(rows.map((r) => [r.slotNo, r.state, r.driverId, r.diffMin])).toEqual([
+      [1, 'done', 1, 0],
+      [2, 'ahead', 2, 0],
+      [3, 'ahead', 3, -90],
+      [4, 'added', null, null],
+    ]);
+    expect([rows[2]!.start, rows[2]!.end, rows[2]!.plannedStart]).toEqual([
+      iso(150),
+      iso(270),
+      iso(240),
+    ]);
+    const dropping = previewRowsOf(
+      {
+        ...way,
+        slots: way.slots.slice(0, 2),
+        effects: { ...way.effects, added: [], dropped: [3] },
+      },
+      d,
+      f,
+    );
+    expect(dropping.at(-1)).toMatchObject({
+      slotNo: 3,
+      state: 'dropped',
+      driverId: 1,
+      start: iso(240),
+    });
   });
 });

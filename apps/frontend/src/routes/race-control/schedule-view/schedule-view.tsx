@@ -2,15 +2,18 @@ import { useSignal } from '@preact/signals';
 import { useEffect, useMemo } from 'preact/hooks';
 import { KEY } from '@/components/camera/camera-controls';
 import { ScheduleSetup } from '@/models/schedule-setup.model';
+import { WaysToAdjust } from '@/models/ways-to-adjust.model';
 import { schedulePath } from '@/routes/schedule/schedule.utils';
 import { Panel } from '@/routes/schedule/setup-panels';
+import { AppliedAdjustNotice } from './applied-notice';
 import { IncidentCard } from './incident-card';
 import { NowNext } from './now-next';
 import { PlanBars } from './plan-bars';
 import { RaceStrip } from './race-strip';
-import { barsOf } from './schedule-view.utils';
+import { barsOf, previewRowsOf } from './schedule-view.utils';
 import { SlotList } from './slot-list';
 import { RecentChanges, TeamTotals } from './team-totals';
+import { WaysToAdjustPanel } from './ways-to-adjust';
 import { YourDuties } from './your-duties';
 
 // Race Control's Schedule view (Docs/Specs/schedule-live-view.md): the picked Live schedule as it runs. It only
@@ -20,16 +23,20 @@ import { YourDuties } from './your-duties';
 export function ScheduleView({
   scheduleId,
   setupFor = (id) => new ScheduleSetup(id),
+  adjustFor = (setup) => new WaysToAdjust(setup),
   clock = Date.now,
 }: {
   /** The Live schedule Race Control shows (L7); null when the viewer has none. */
   scheduleId: number | null;
   setupFor?: (id: number) => ScheduleSetup;
+  adjustFor?: (setup: ScheduleSetup) => WaysToAdjust;
   clock?: () => number;
 }) {
   // Built per schedule: picking another one stops watching the first.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const setup = useMemo(() => (scheduleId === null ? null : setupFor(scheduleId)), [scheduleId]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const adjust = useMemo(() => (setup ? adjustFor(setup) : null), [setup]);
   useEffect(() => void setup?.load(), [setup]);
   useEffect(() => setup?.watch(), [setup]);
   const now = useSignal(clock());
@@ -61,11 +68,13 @@ export function ScheduleView({
       </section>
     );
   }
-  if (!d) return <p class="m-0 text-sm text-text-muted">Loading the schedule…</p>;
+  if (!d || !adjust) return <p class="m-0 text-sm text-text-muted">Loading the schedule…</p>;
 
   const forecast = setup.forecast.value;
   const actuals = setup.actuals.value;
-  const warnings = setup.check.value?.warnings ?? [];
+  // While a way to adjust is previewed, the bars' plan row, the slots, the laps and the warnings are its (A13).
+  const preview = adjust.previewing.value;
+  const warnings = preview ? preview.effects.warnings : (setup.check.value?.warnings ?? []);
   const t = now.value;
   return (
     <div class="flex flex-col gap-4">
@@ -76,7 +85,9 @@ export function ScheduleView({
         </a>
       </div>
       <RaceStrip d={d} forecast={forecast} stale={setup.forecastStale.value} now={t} />
+      <AppliedAdjustNotice adjust={adjust} />
       <IncidentCard actuals={actuals} forecast={forecast} />
+      <WaysToAdjustPanel adjust={adjust} d={d} />
       <div class="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div class="flex min-w-0 flex-col gap-4">
           <NowNext d={d} forecast={forecast} actuals={actuals} now={t} />
@@ -89,21 +100,36 @@ export function ScheduleView({
               <PlanBars
                 d={d}
                 bars={barsOf({
-                  d,
-                  positions: setup.positions.value,
+                  d: preview ? { ...d, slotPlan: preview.slots } : d,
+                  positions: preview ? preview.positions : setup.positions.value,
                   forecast,
                   incidents: actuals?.incidents ?? [],
                   warnings,
                   nowMs: t,
                 })}
+                planLabel={preview ? 'Preview' : 'Plan'}
+                note={preview ? `Previewing: ${preview.title}` : undefined}
               />
-              <SlotList d={d} forecast={forecast} actuals={actuals} warnings={warnings} />
+              <SlotList
+                d={d}
+                rows={preview ? previewRowsOf(preview, d, forecast) : forecast.slots}
+                actuals={actuals}
+                warnings={warnings}
+                title={preview ? `Slots · previewing ${preview.title}` : 'Slots'}
+              />
             </>
           )}
         </div>
         <div class="flex min-w-0 flex-col gap-4">
-          <YourDuties d={d} forecast={forecast} check={setup.check.value} now={t} />
-          <TeamTotals forecast={forecast} />
+          <YourDuties d={d} forecast={forecast} warnings={warnings} now={t} />
+          <TeamTotals
+            forecast={forecast}
+            after={
+              preview
+                ? new Map(preview.effects.laps.drivers.map((x) => [x.userId, x.after]))
+                : undefined
+            }
+          />
           <RecentChanges id={d.id} groups={setup.groups.value} />
         </div>
       </div>

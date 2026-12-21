@@ -1,6 +1,6 @@
 # Design: off plan in the live view (sub-project 6b)
 
-**Status:** approved 2026-12-21; to be built as three stacked PRs (`feat/schedule-adjust-1-model` … `-3-ways`) on `feat/endurance-schedule`.
+**Status:** implemented 2026-12-21 as three stacked PRs (`feat/schedule-adjust-1-model` … `-3-ways`) on `feat/endurance-schedule`.
 **Requirements:** `Docs/Product/endurance-schedule-requirements.md` A6, A6c, A7, A10–A14 (in the browser).
 **Builds on:** `Docs/Specs/schedule-live-view.md` (the Schedule view, 6a), `Docs/Specs/schedule-off-plan.md` (incidents and the plan state), `Docs/Specs/schedule-replan.md` (`suggestionsOf`, `POST /schedules/:id/replan`, undo).
 **Scope:** `apps/frontend` only.
@@ -93,7 +93,15 @@ Stacked PRs on `feat/endurance-schedule`:
 
 `Docs/plans/endurance-schedule-plan.md` links this spec from row 6b. A5 (the effect of a manual change on later slots before applying it) is not in 6b's rows and is left as it is: the signup list shows warnings at once.
 
+## Results
+
+- **PR 1:** `replanSchedule`, `ScheduleSetup.replan`, the forecast fetched after `#apply`, and `WaysToAdjust`.
+- **PR 2:** `IncidentCard` with `shownIncident` and `incidentView`; the setup page's Off plan banner.
+- **PR 3:** `WaysToAdjustPanel` with `suggestionRows`, the preview through `PlanBars` (`planLabel`, `note`), `SlotList` (rows from `previewRowsOf`), `TeamTotals` (`after`) and `YourDuties` (`warnings`), and `AppliedAdjustNotice` with Undo.
+- Tests for each.
+
 ## Deviations
 
 - **Dropped slots are not sent:** this spec first had Apply send the names on dropped slots as `userId: null`, but `POST /replan` refuses a position on a slot past the new list and clears those names itself (`Docs/Specs/schedule-replan.md` §1).
+- **The slot list takes forecast-shaped rows:** a preview's slots are given as `ForecastSlot`s (`previewRowsOf`), whose `diffMin` is then the move from the current plan, rather than a new row type.
 - **Every refusal fetches the plan again,** not only `conflict`: the page's `Outcome` carries the message, not the code, and the Generate page does the same. A refresh after any refusal is harmless.
