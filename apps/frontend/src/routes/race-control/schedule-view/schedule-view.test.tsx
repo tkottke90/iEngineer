@@ -347,18 +347,138 @@ describe('ScheduleView', () => {
     expect(rows).toEqual(['Tom6832132 / 100', 'Ben1783⚠ 68 / 100', 'Eric · opted out0–0 / –']);
   });
 
-  it('lists the newest changes, linking to the history on the schedule page', async () => {
+  it('lists the newest changes with Undo, as on the schedule page', async () => {
     api.listScheduleChanges = vi.fn().mockResolvedValue({
       groups: Array.from({ length: 7 }, (_, i) => group(String(20 - i))),
       next: null,
     });
+    api.undoScheduleChange = vi.fn().mockResolvedValue(LIVE);
     await mount();
-    expect(section('Changes')?.querySelectorAll('li')).toHaveLength(5);
-    expect(text('Changes')).toContain('Tom set');
-    expect(section('Changes')?.querySelector('a')?.getAttribute('href')).toBe(
-      '/schedule/4#history',
+    expect(host.querySelectorAll('ul[aria-label="History"] > li')).toHaveLength(3);
+    await act(async () => {
+      [...host.querySelectorAll<HTMLButtonElement>('ul[aria-label="History"] button')]
+        .find((b) => b.textContent === 'Undo')!
+        .click();
+    });
+    expect(api.undoScheduleChange).toHaveBeenCalledWith(4, '20');
+  });
+
+  it('lists the stops, and opens one to set its kind', async () => {
+    api.getScheduleActuals = vi.fn().mockResolvedValue({ ...ACTUALS, stops: [inPits] });
+    await mount();
+    await act(async () => {
+      (
+        section('Race')?.querySelector('button[title="Correct this stop"]') as HTMLButtonElement
+      ).click();
+    });
+    expect(host.querySelector(`dialog[aria-label="Stop at ${clock(inPits.enteredAt)}"]`)).not.toBe(
+      null,
     );
   });
+
+  describe('editing the plan in place', () => {
+    const row = (n: number) => section('Slots')?.querySelector(`li[aria-label="Slot ${n}"]`);
+    const edit = (n: number) =>
+      [...(row(n)?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Edit') as
+        | HTMLButtonElement
+        | undefined;
+    const block = (n: number) => host.querySelector(`[aria-label="Plan, slot ${n}"]`);
+    const tap = async (el: Element | null | undefined) => {
+      await act(async () => (el as HTMLButtonElement).click());
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 0));
+      });
+    };
+    const chip = (n: number, role: 'Driver' | 'Spotter', name: string) =>
+      [...(host.querySelectorAll(`[aria-label="${role}, slot ${n}"] button`) ?? [])].find(
+        (b) => b.textContent === name,
+      );
+
+    it('opens one slot at a time', async () => {
+      await mount();
+      await tap(edit(3));
+      expect(block(3)).not.toBe(null);
+      expect(edit(3)?.getAttribute('aria-expanded')).toBe('true');
+      await tap(edit(2));
+      expect(block(3)).toBe(null);
+      expect(block(2)).not.toBe(null);
+      await tap(edit(2));
+      expect(block(2)).toBe(null);
+    });
+
+    it('sets a position at once, and says why when refused', async () => {
+      let answer!: (value: unknown) => void;
+      api.setSchedulePosition = vi
+        .fn()
+        .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+        .mockRejectedValueOnce(new ApiError(409, 'Conflict', 'conflict', 'Slot 3 is locked'));
+      await mount();
+      await tap(edit(3));
+      await act(async () => (chip(3, 'Driver', 'Ben') as HTMLButtonElement).click());
+      expect(api.setSchedulePosition).toHaveBeenCalledWith(4, 3, 'driver', 2);
+      expect(chip(3, 'Driver', 'Ben')?.getAttribute('aria-pressed')).toBe('true');
+      await act(async () =>
+        answer({
+          positions: [...LIVE.positions, { slotNo: 3, role: 'driver', userId: 2 }],
+          replaced: null,
+        }),
+      );
+      await tap(chip(3, 'Spotter', 'Ben'));
+      expect(section('Slots')?.querySelector('[role="alert"]')?.textContent).toBe(
+        'Slot 3 is locked',
+      );
+    });
+
+    it('pins a slot ahead', async () => {
+      api.setSchedulePin = vi.fn().mockResolvedValue({ ...LIVE, pins: [3] });
+      await mount();
+      await tap(edit(3));
+      await tap(
+        [...(block(3)?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Pin'),
+      );
+      expect(vi.mocked(api.setSchedulePin).mock.calls[0]?.slice(0, 2)).toEqual([4, 3]);
+    });
+
+    it('shows a slot under way read-only, with Correct for what happened', async () => {
+      await mount();
+      await tap(edit(2));
+      expect(block(2)?.querySelectorAll('[role="group"]')).toHaveLength(0);
+      expect(block(2)?.textContent).toContain('Driver Ben');
+      expect([...(block(2)?.querySelectorAll('button') ?? [])].map((b) => b.textContent)).toEqual([
+        'Correct',
+      ]);
+      await tap(block(2)?.querySelector('button'));
+      expect(host.querySelector('dialog[aria-label="Correct slot 2"]')).not.toBe(null);
+    });
+
+    it('offers no Edit on a slot the plan does not have, or once completed', async () => {
+      withForecast({
+        slots: [
+          ...RACE.slots,
+          {
+            slotNo: 4,
+            state: 'added',
+            driverId: null,
+            spotterId: null,
+            plannedStart: null,
+            start: at(360),
+            end: at(370),
+            diffMin: null,
+          },
+        ],
+      });
+      await mount();
+      expect(edit(3)).not.toBe(undefined);
+      expect(edit(4)).toBe(undefined);
+      act(() => render(null, host));
+      api.getSchedule = vi
+        .fn()
+        .mockResolvedValue({ ...LIVE, can: { ...LIVE.can, setPosition: false } });
+      await mount();
+      expect(edit(3)).toBe(undefined);
+    });
+  });
+
   describe('plan vs forecast and the slots', () => {
     it('draws each slot on its row, the incident and a line at now', async () => {
       api.getScheduleActuals = vi.fn().mockResolvedValue({
@@ -611,6 +731,21 @@ describe('ScheduleView', () => {
       expect(card('Keep Ben in the car')?.querySelector('[role="alert"]')?.textContent).toBe(
         'The plan changed since this was worked out.',
       );
+    });
+
+    it('closes and hides Edit while a way is previewed: the rows are the suggestion', async () => {
+      withForecast(OFF);
+      ways = [keep];
+      await mount();
+      const editOf = (n: number) =>
+        [...(section('Slots')?.querySelectorAll(`li[aria-label="Slot ${n}"] button`) ?? [])].find(
+          (b) => b.textContent === 'Edit',
+        ) as HTMLButtonElement | undefined;
+      await act(async () => editOf(3)!.click());
+      expect(host.querySelector('[aria-label="Plan, slot 3"]')).not.toBe(null);
+      await press('Keep Ben in the car', 'Preview');
+      expect(host.querySelector('[aria-label="Plan, slot 3"]')).toBe(null);
+      expect(host.querySelectorAll('li[aria-label^="Slot"] button')).toHaveLength(0);
     });
 
     it('offers no Apply once the race is completed', async () => {

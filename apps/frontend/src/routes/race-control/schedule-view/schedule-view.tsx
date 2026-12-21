@@ -3,6 +3,8 @@ import { useEffect, useMemo } from 'preact/hooks';
 import { KEY } from '@/components/camera/camera-controls';
 import { ScheduleSetup } from '@/models/schedule-setup.model';
 import { WaysToAdjust } from '@/models/ways-to-adjust.model';
+import { HistoryPanel } from '@/routes/schedule/history-panel';
+import { RacePanel } from '@/routes/schedule/race-panel';
 import { schedulePath } from '@/routes/schedule/schedule.utils';
 import { Panel } from '@/routes/schedule/setup-panels';
 import { AppliedAdjustNotice } from './applied-notice';
@@ -12,7 +14,7 @@ import { PlanBars } from './plan-bars';
 import { RaceStrip } from './race-strip';
 import { barsOf, previewRowsOf } from './schedule-view.utils';
 import { SlotList } from './slot-list';
-import { RecentChanges, TeamTotals } from './team-totals';
+import { TeamTotals } from './team-totals';
 import { WaysToAdjustPanel } from './ways-to-adjust';
 import { YourDuties } from './your-duties';
 
@@ -116,6 +118,8 @@ export function ScheduleView({
                 actuals={actuals}
                 warnings={warnings}
                 title={preview ? `Slots · previewing ${preview.title}` : 'Slots'}
+                setup={setup}
+                editable={d.can.setPosition && !preview}
               />
             </>
           )}
@@ -130,7 +134,11 @@ export function ScheduleView({
                 : undefined
             }
           />
-          <RecentChanges id={d.id} groups={setup.groups.value} />
+          {/* The setup page's own panels (Docs/Specs/schedule-phone.md §1): Undo, and a stop's kind. */}
+          <HistoryPanel setup={setup} d={d} />
+          {actuals && (
+            <RacePanel actuals={actuals} corrections={d.can.setPosition ? setup : undefined} />
+          )}
         </div>
       </div>
     </div>
