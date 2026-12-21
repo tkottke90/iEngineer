@@ -14,6 +14,7 @@ describe('Discord bot routes', () => {
     requireUser: asUser({ id: 7, displayName: 'Jordan', groups: [] }),
   });
   let bots: Record<string, SinonStub>;
+  let testMessage: { send: SinonStub };
   let app: Record<string, unknown>;
 
   beforeEach(() => {
@@ -25,7 +26,8 @@ describe('Discord bot routes', () => {
       channels: stub().resolves([{ id: CHANNEL, name: 'race-alerts' }]),
       setDestination: stub().resolves(STATUS),
     };
-    app = { discord: { bots } };
+    testMessage = { send: stub().resolves(STATUS) };
+    app = { discord: { bots, testMessage } };
   });
 
   afterEach(() => restore());
@@ -92,6 +94,19 @@ describe('Discord bot routes', () => {
 
     expect(res.status).to.equal(200);
     expect(bots.setDestination!.firstCall.args).to.deep.equal([7, GUILD, CHANNEL]);
+  });
+
+  it(`should send the test message to the caller's channel ${TestTypes.ORCHESTRATION}`, async () => {
+    const res = await callRouter(router, app, 'POST', '/bot/test');
+
+    expect(res).to.deep.equal({ status: 200, body: STATUS });
+    expect(testMessage.send.firstCall.args).to.deep.equal([7]);
+  });
+
+  it(`should be 409 for a test without a destination ${TestTypes.ORCHESTRATION}`, async () => {
+    testMessage.send.rejects(new DiscordError('conflict', 'Choose where notifications go first'));
+
+    expect((await callRouter(router, app, 'POST', '/bot/test')).status).to.equal(409);
   });
 
   it(`should be 404 on every route while Discord is off ${TestTypes.ORCHESTRATION}`, async () => {

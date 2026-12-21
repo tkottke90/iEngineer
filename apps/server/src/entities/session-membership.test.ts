@@ -321,6 +321,81 @@ describe('SessionMembership', () => {
     });
   });
 
+  describe('#onJoined', () => {
+    it(`should tell listeners when a user joins by client, with their car ${TestTypes.ORCHESTRATION}`, async () => {
+      const listener = stub();
+      members.onJoined(listener);
+
+      await members.onClientEvent(JANES_RIG, event(), routed(event()));
+
+      assert.calledOnceWithExactly(listener, { sessionKey: KEY, userId: 7, carIdx: 3 });
+    });
+
+    it(`should tell listeners when a linked driver joins by iRacing ID ${TestTypes.ORCHESTRATION}`, async () => {
+      const listener = stub();
+      members.onJoined(listener);
+
+      await members.onOccupancy(occupancy(5, '2000'));
+
+      assert.calledOnceWithExactly(listener, { sessionKey: KEY, userId: 9, carIdx: 5 });
+    });
+
+    it(`should not count a binding by schedule as a join ${TestTypes.ORCHESTRATION}`, async () => {
+      const listener = stub();
+      members.onJoined(listener);
+
+      await members.joinSchedule(KEY, 11, 4);
+
+      assert.notCalled(listener);
+    });
+
+    it(`should tell listeners once per user per session, by client and iRacing ID alike ${TestTypes.ORCHESTRATION}`, async () => {
+      const listener = stub();
+      members.onJoined(listener);
+      owners[JANES_RIG] = 9;
+
+      await members.onClientEvent(JANES_RIG, event(), routed(event()));
+      await members.onClientEvent(JANES_RIG, event(), routed(event()));
+      await members.onOccupancy(occupancy(5, '2000'));
+
+      assert.calledOnce(listener);
+    });
+
+    it(`should tell listeners again when the user joins the next session ${TestTypes.ORCHESTRATION}`, async () => {
+      const listener = stub();
+      members.onJoined(listener);
+      await members.onClientEvent(JANES_RIG, event(), routed(event()));
+
+      await members.onSessionEnded(KEY);
+      await members.onClientEvent(JANES_RIG, event(), routed(event()));
+
+      assert.calledTwice(listener);
+    });
+
+    it(`should log a failing listener and still tell the others ${TestTypes.ORCHESTRATION}`, async () => {
+      const after = stub();
+      members.onJoined(() => {
+        throw new Error('boom');
+      });
+      members.onJoined(after);
+
+      await members.onClientEvent(JANES_RIG, event(), routed(event()));
+
+      assert.calledOnce(after);
+      assert.calledWithMatch(logger.warn, 'A session-joined listener failed');
+    });
+
+    it(`should stop telling a listener once unsubscribed ${TestTypes.ORCHESTRATION}`, async () => {
+      const listener = stub();
+      const off = members.onJoined(listener);
+      off();
+
+      await members.onClientEvent(JANES_RIG, event(), routed(event()));
+
+      assert.notCalled(listener);
+    });
+  });
+
   describe('#liveViewOf', () => {
     it(`should answer a member's car ${TestTypes.ORCHESTRATION}`, async () => {
       await members.onClientEvent(JANES_RIG, event(), routed(event()));

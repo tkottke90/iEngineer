@@ -60,5 +60,9 @@ export function createDiscordRouter({ requireUser }: DiscordRouterDeps): Router 
     res.json(await discordOf(req).bots.setDestination(userOf(req), guildId, channelId));
   });
 
+  router.post('/bot/test', async (req, res) => {
+    res.json(await discordOf(req).testMessage.send(userOf(req)));
+  });
+
   return router;
 }

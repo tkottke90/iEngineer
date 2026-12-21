@@ -27,6 +27,10 @@ async function attempt<T>(run: () => Promise<T>): Promise<Outcome<T>> {
   }
 }
 
+/** How often a pending test is re-read, and for how long (Docs/Specs/discord-core.md §3). */
+export const TEST_POLL_MS = 3_000;
+export const TEST_WATCH_MS = 120_000;
+
 /** The caller's own Discord bot, for the Preferences Discord tab. Actions never throw. */
 export class DiscordBot {
   readonly #state = signal<DiscordBotState>('loading');
@@ -37,7 +41,10 @@ export class DiscordBot {
   /** The guild whose channels were asked for last: an older answer is dropped. */
   #channelsFor: string | null = null;
 
-  constructor(private readonly api: DiscordApi = discordApi) {}
+  constructor(
+    private readonly api: DiscordApi = discordApi,
+    private readonly clock: () => number = Date.now,
+  ) {}
 
   get state(): ReadonlySignal<DiscordBotState> {
     return this.#state;
@@ -123,6 +130,41 @@ export class DiscordBot {
     const outcome = await attempt(() => this.api.setDestination(guildId, channelId));
     if (outcome.ok) this.#ready(outcome.value);
     return outcome;
+  }
+
+  /** Posts a test message with a Confirm button to the chosen channel. */
+  async sendTest(): Promise<Outcome<DiscordBotStatus>> {
+    const outcome = await attempt(() => this.api.sendTest());
+    if (outcome.ok) this.#ready(outcome.value);
+    return outcome;
+  }
+
+  /**
+   * While the last test waits for its click, re-reads the bot every `TEST_POLL_MS`, for at most `TEST_WATCH_MS`, and
+   * stops once it is confirmed. A failed read keeps what is shown. Returns a stop, for an effect's cleanup.
+   */
+  watchTest(): () => void {
+    const deadline = this.clock() + TEST_WATCH_MS;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const waiting = () => {
+      const test = this.#status.value?.test;
+      return !stopped && !!test && !test.confirmedAt && this.clock() < deadline;
+    };
+    const tick = async () => {
+      if (!waiting()) return;
+      try {
+        this.#ready(await this.api.get());
+      } catch {
+        // Shown as it was; the next tick tries again.
+      }
+      if (waiting()) timer = setTimeout(tick, TEST_POLL_MS);
+    };
+    timer = setTimeout(tick, TEST_POLL_MS);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
   }
 
   #ready(status: DiscordBotStatus): void {

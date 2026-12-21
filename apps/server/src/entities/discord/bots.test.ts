@@ -172,6 +172,25 @@ describe('DiscordBots', () => {
       expect(status.installUrl).to.include(`client_id=${APP.id}`);
       expect(JSON.stringify(status)).not.to.include(TOKEN);
       expect(JSON.stringify(status)).not.to.include('v1.');
+      expect(status.test).to.equal(null);
+    });
+
+    it(`should give the last test and who confirmed it ${TestTypes.ORCHESTRATION}`, async () => {
+      await bots.connect(7, TOKEN);
+      const at = new Date('2026-12-21T18:00:00.000Z');
+      dao.rows.set(7, {
+        ...dao.rows.get(7)!,
+        testNonce: 'n',
+        testSentAt: at,
+        confirmedAt: at,
+        confirmedByName: 'Alex',
+      });
+
+      expect((await bots.status(7)).test).to.deep.equal({
+        sentAt: at.toISOString(),
+        confirmedAt: at.toISOString(),
+        confirmedBy: 'Alex',
+      });
     });
 
     it(`should have no endpoint URL without a public address ${TestTypes.ORCHESTRATION}`, async () => {

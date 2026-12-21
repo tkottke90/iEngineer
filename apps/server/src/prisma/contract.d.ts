@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'240a0b30ec3bfa28752843a2396b84ae8b2337812e2b47080abcd494b93acdc2'>;
+  StorageHashBase<'a80e4e1eab4e4ca4c4553017a7a3cc34d7e2bf097de070668cc535d3c7970e3f'>;
 export type ExecutionHash =
   ExecutionHashBase<'18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d'>;
 export type ProfileHash =
@@ -408,6 +408,13 @@ export namespace Models {
     tokenRejectedAt: FieldOutputTypes['public']['DiscordBots']['tokenRejectedAt'];
     updatedAt: FieldOutputTypes['public']['DiscordBots']['updatedAt'];
     userId: FieldOutputTypes['public']['DiscordBots']['userId'];
+    user: public_Users;
+    readonly [RelationKeys]?: 'user';
+  };
+  export type public_DiscordSessionNotices = {
+    createdAt: FieldOutputTypes['public']['DiscordSessionNotices']['createdAt'];
+    sessionKey: FieldOutputTypes['public']['DiscordSessionNotices']['sessionKey'];
+    userId: FieldOutputTypes['public']['DiscordSessionNotices']['userId'];
     user: public_Users;
     readonly [RelationKeys]?: 'user';
   };
@@ -806,6 +813,7 @@ export namespace Models {
     updatedAt: FieldOutputTypes['public']['Users']['updatedAt'];
     clients: public_Clients[];
     discordBot: public_DiscordBots | null;
+    discordSessionNotices: public_DiscordSessionNotices[];
     metrics: public_Metrics[];
     overlayKeys: public_OverlayKeys[];
     overlayStyleViewers: public_OverlayStyleViewers[];
@@ -823,6 +831,7 @@ export namespace Models {
     readonly [RelationKeys]?:
       | 'clients'
       | 'discordBot'
+      | 'discordSessionNotices'
       | 'metrics'
       | 'overlayKeys'
       | 'overlayStyleViewers'
@@ -849,6 +858,7 @@ export declare const models: {
     CarSamples: Models.public_CarSamples;
     Clients: Models.public_Clients;
     DiscordBots: Models.public_DiscordBots;
+    DiscordSessionNotices: Models.public_DiscordSessionNotices;
     FuelSettings: Models.public_FuelSettings;
     Laps: Models.public_Laps;
     Metrics: Models.public_Metrics;
@@ -1572,6 +1582,51 @@ type ContractBase = Omit<
                     readonly columns: readonly ['id'];
                   };
                   readonly name: 'discord_bots_user_id_fkey';
+                },
+              ];
+            };
+            readonly discord_session_notices: {
+              columns: {
+                readonly created_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
+                readonly session_key: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly user_id: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: {
+                readonly columns: readonly ['user_id', 'session_key'];
+                readonly name: 'discord_session_notices_pkey';
+              };
+              uniques: readonly [];
+              indexes: readonly [];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'discord_session_notices';
+                    readonly columns: readonly ['user_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'users';
+                    readonly columns: readonly ['id'];
+                  };
+                  readonly name: 'discord_session_notices_user_id_fkey';
                 },
               ];
             };
@@ -4291,6 +4346,10 @@ type ContractBase = Omit<
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'DiscordBots';
     };
+    readonly discord_session_notices: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'DiscordSessionNotices';
+    };
     readonly fuel_settings: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'FuelSettings';
@@ -4951,6 +5010,49 @@ type ContractBase = Omit<
                 readonly tokenEncrypted: { readonly column: 'token_encrypted' };
                 readonly tokenRejectedAt: { readonly column: 'token_rejected_at' };
                 readonly updatedAt: { readonly column: 'updated_at' };
+                readonly userId: { readonly column: 'user_id' };
+              };
+            };
+          };
+          readonly DiscordSessionNotices: {
+            readonly fields: {
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
+              readonly sessionKey: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly userId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+            };
+            readonly relations: {
+              readonly user: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Users';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['userId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'discord_session_notices';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly createdAt: { readonly column: 'created_at' };
+                readonly sessionKey: { readonly column: 'session_key' };
                 readonly userId: { readonly column: 'user_id' };
               };
             };
@@ -7268,6 +7370,17 @@ type ContractBase = Omit<
                 };
                 readonly cardinality: '1:1';
                 readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['userId'];
+                };
+              };
+              readonly discordSessionNotices: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'DiscordSessionNotices';
+                };
+                readonly cardinality: '1:N';
                 readonly on: {
                   readonly localFields: readonly ['id'];
                   readonly targetFields: readonly ['userId'];

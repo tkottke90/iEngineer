@@ -158,6 +158,7 @@ Users' own Discord bots (`src/entities/discord/`, `Docs/Specs/discord-core.md`, 
 - **Core and features:** the core (`DiscordBots`, `DiscordFeatures`) knows nothing about sessions or schedules. A feature gets a `BotHandle` (`bot.api` over the bot's `@discordjs/rest` client) and registers its buttons with `onComponent('<prefix>', handler)`; it never holds a token or builds a client. Register features in `setupDiscord`, before `start()`.
 - **The interactions endpoint reads the raw body:** `express.raw` is mounted for it before the global JSON parser, because Discord signs the exact bytes. Answer 401 before parsing anything unverified.
 - **Tokens:** sealed with `secrets.ts`, never logged, never in an error message or an API answer. Log a failed Discord call's status and message only: the error object's URL can hold an interaction token.
+- **Session joins:** `SessionMembership.onJoined` tells a listener once per user per live session (by client or iRacing ID, not by schedule). Listeners run on the live path: return at once and queue the work, as `features/session-joined.ts` does.
 - **Off the live path:** a feature posts fire-and-forget and reports failures through `bots.report`, which records a rejected token or a refused post; nothing throws into telemetry or sessions.
 - **Discord stubs:** `discordRest.create` (`rest.ts`) is the seam; `test/helpers/discord.ts` signs requests with a test key pair.
 

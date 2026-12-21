@@ -68,6 +68,7 @@ declare module 'express-serve-static-core' {
     discord: {
       bots: import('../entities/discord/bots.js').DiscordBots;
       features: import('../entities/discord/features.js').DiscordFeatures;
+      testMessage: import('../entities/discord/features/test-message.js').TestMessage;
     } | null;
     start: () => void;
   }

@@ -16,6 +16,7 @@ export function botStatus(over: Partial<DiscordBotStatus> = {}): DiscordBotStatu
     tokenRejectedAt: null,
     postError: null,
     postErrorAt: null,
+    test: null,
     ...over,
   };
 }

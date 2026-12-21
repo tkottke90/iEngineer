@@ -45,6 +45,7 @@ export function DiscordPanel({ model }: { model: DiscordBot }) {
       <EndpointStep status={status} />
       <InstallStep status={status} />
       <DestinationStep model={model} status={status} />
+      <TestStep model={model} status={status} />
     </div>
   );
 }
@@ -321,6 +322,63 @@ function DestinationStep({ model, status }: { model: DiscordBot; status: Discord
     </Step>
   );
 }
+
+/** Send test with Confirm: proves that a click on the bot's button reaches iEngineer. */
+function TestStep({ model, status }: { model: DiscordBot; status: DiscordBotStatus }) {
+  const busy = useSignal(false);
+  const error = useSignal<string | null>(null);
+  const test = status.test;
+  const pending = !!test && !test.confirmedAt;
+  // Re-read while the test waits for its click: once per test, stopped on confirmation or leaving the page.
+  useEffect(() => (pending ? model.watchTest() : undefined), [model, pending, test?.sentAt]);
+
+  return (
+    <Step title="5. Test">
+      <p class="m-0 text-sm">
+        Posts a message with a <strong>Confirm</strong> button to the chosen channel. Pressing it
+        checks that Discord reaches iEngineer.
+      </p>
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          class={TOUCH_KEY}
+          disabled={busy.value || !status.destination}
+          onClick={async () => {
+            batch(() => {
+              busy.value = true;
+              error.value = null;
+            });
+            const outcome = await model.sendTest();
+            batch(() => {
+              busy.value = false;
+              if (!outcome.ok) error.value = outcome.message;
+            });
+          }}
+        >
+          {busy.value ? 'Sending…' : 'Send test'}
+        </button>
+        {!status.destination && (
+          <span class="text-sm text-text-muted">Choose where notifications go first.</span>
+        )}
+      </div>
+      {test && (
+        <p role="status" class="m-0 text-sm">
+          {test.confirmedAt
+            ? `Confirmed by ${test.confirmedBy ?? 'someone'} at ${timeOf(test.confirmedAt)}: buttons reach iEngineer.`
+            : `Sent at ${timeOf(test.sentAt)} · Waiting for a click`}
+        </p>
+      )}
+      {error.value && (
+        <p role="alert" class="m-0 text-sm text-danger-500">
+          {error}
+        </p>
+      )}
+    </Step>
+  );
+}
+
+const timeOf = (iso: string) =>
+  new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 /** A value to copy into Discord, with its Copy button; the value stays readable for copying by hand. */
 function CopyValue({ label, value }: { label: string; value: string }) {

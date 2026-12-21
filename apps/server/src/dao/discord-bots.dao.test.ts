@@ -37,6 +37,7 @@ function row(over: Partial<DiscordBotRow> = {}): DiscordBotRow {
 // Contract: @prisma/orm-postgres 8.0.0-rc.28 collection API (`first`, `upsert`, `where().update()`,
 // `where().delete()`).
 describe('DiscordBotsDao', () => {
+  let createNotice: SinonStub;
   let first: SinonStub;
   let upsert: SinonStub;
   let update: SinonStub;
@@ -50,7 +51,15 @@ describe('DiscordBotsDao', () => {
     update = stub().resolves(null);
     remove = stub().resolves(null);
     where = stub().returns({ update, delete: remove });
-    const db = { orm: { public: { DiscordBots: { first, upsert, where } } } } as unknown as Db;
+    createNotice = stub().resolves({});
+    const db = {
+      orm: {
+        public: {
+          DiscordBots: { first, upsert, where },
+          DiscordSessionNotices: { create: createNotice },
+        },
+      },
+    } as unknown as Db;
     dao = DiscordBotsDao.createInstance(db);
   });
 
@@ -126,6 +135,27 @@ describe('DiscordBotsDao', () => {
 
       expect(await dao.delete(7)).to.deep.equal(row());
       expect(where.firstCall.args[0]).to.deep.equal({ userId: 7 });
+    });
+  });
+
+  describe('#claimSessionNotice', () => {
+    it(`should claim a session's notice the first time ${TestTypes.EXTERNAL}`, async () => {
+      expect(await dao.claimSessionNotice(7, '90000001:0')).to.equal(true);
+      expect(createNotice.firstCall.args[0]).to.deep.equal({ userId: 7, sessionKey: '90000001:0' });
+    });
+
+    it(`should not claim it again: the row is already there ${TestTypes.EXTERNAL}`, async () => {
+      createNotice.rejects(Object.assign(new Error('duplicate'), { sqlState: '23505' }));
+
+      expect(await dao.claimSessionNotice(7, '90000001:0')).to.equal(false);
+    });
+
+    it(`should pass any other failure on ${TestTypes.EXTERNAL}`, async () => {
+      createNotice.rejects(new Error('db down'));
+
+      const err = await dao.claimSessionNotice(7, '90000001:0').catch((e: unknown) => e);
+
+      expect((err as Error).message).to.equal('db down');
     });
   });
 });

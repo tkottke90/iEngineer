@@ -1,6 +1,6 @@
 # Design: the Discord core (sub-project 7a)
 
-**Status:** draft, 2026-12-21.
+**Status:** implemented 2026-12-21 as two stacked PRs (`feat/discord-1-core`, `feat/discord-2-features`) on `feat/endurance-schedule`. The by-hand checklist (§5) against a real bot is still to be run.
 **Requirements:** `Docs/Product/endurance-schedule-requirements.md` section 16 (Discord), as widened by this spec: Discord is a general integration, and N2–N16 are the schedule alerts built on it in 7b.
 **Builds on:** `Docs/Specs/session-bindings.md` (who is bound to a session, `SessionMembership`), `Docs/Specs/overlay-public-url-origin.md` (`api.publicUrl`).
 **Scope:** `apps/server`, `apps/frontend`.
@@ -155,3 +155,18 @@ Stacked PRs on `feat/endurance-schedule`:
 2. `feat/discord-2-features`: `SessionMembership.onJoined`, `discord_session_notices`, the session notice, Send test with Confirm, and the panel's test step.
 
 The scope changes in PR 1: `AGENTS.md` and requirement N1 no longer limit Discord to one-way schedule alerts; `Docs/plans/endurance-schedule-plan.md` splits row 7 into 7a (this spec) and 7b (the schedule alerts, N2–N16 and R2, built on 7a).
+
+## Results
+
+- **PR 1:** `discord.secretKey` (`discordSecretKeyOf`), `discord_bots`, token sealing (`secrets.ts`), the signature check (`signature.ts`), `DiscordBots` with its `BotHandle`, the `DiscordFeatures` registry with the 2.5 s deferral, the public interactions endpoint (raw body, `401` before parsing), the bot API, the contract (`Docs/Specs/contracts/discord.md`), and the Discord tab in Preferences (token, endpoint, install, destination).
+- **PR 2:** `SessionMembership.onJoined`, `discord_session_notices`, the "joined a session" notice, Send test with Confirm (`POST /api/v1/discord/bot/test`), and the tab's test step with its bounded poll.
+- Tests for each, with the Discord REST client stubbed (`discordRest.create`) and interactions signed by a test key pair; the DAO against PostgreSQL in `test/integration/discord-bots.test.ts`.
+
+## Deviations
+
+- **Preferences, not My settings:** in the frontend "My settings" is the per-schedule drawer, so the panel is a Discord tab at `/preferences/discord`.
+- **An `off` code:** the bot routes answer `404` with `details.code: "off"` while Discord is off, so the page tells "not set up on this server" from "no bot connected" (also `404`).
+- **The token's format:** text, `v1.<iv>.<tag>.<ciphertext>` in base64url; the ORM has no byte columns in use.
+- **The test in the status:** `GET /bot` gives the last test as one `test` object (`sentAt`, `confirmedAt`, `confirmedBy`).
+- **Claimed before posting:** the session notice is claimed in `discord_session_notices` before it posts, so a post that fails is not retried; the failure is shown on the tab instead.
+- **Features beside the core:** the test feature reads and writes its fields through `DiscordBotsDao` directly, beside the core, since they are columns of `discord_bots`.
