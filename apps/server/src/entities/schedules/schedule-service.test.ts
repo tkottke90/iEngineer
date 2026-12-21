@@ -45,6 +45,7 @@ const row = (over: Partial<ScheduleRow> = {}): ScheduleRow =>
     planState: 'on',
     offPlanSince: null,
     lockedThrough: 0,
+    slotPlan: null,
     createdAt: at('2026-12-18T09:00:00Z'),
     updatedAt: at('2026-12-18T09:00:00Z'),
     ...over,
@@ -1282,6 +1283,28 @@ describe('ScheduleService', () => {
       w.entriesOnTargets.resolves([change]);
       expect(await codeOf(service.undo(4, OWNER, 5n))).to.not.equal(null);
       expect(w.update.called).to.equal(false);
+    });
+  });
+
+  describe("a re-timed plan's own slots (Docs/Specs/schedule-replan.md §1)", () => {
+    // Six 60 min stints re-timed into seven: slot 7 was added at the end.
+    const slotPlan = [
+      ...[1, 2, 3, 4, 5, 6].map((n) => ({ n, startMin: (n - 1) * 50, endMin: n * 50 })),
+      { n: 7, startMin: 300, endMin: 360 },
+    ];
+
+    it(`should keep an added slot's names when another setting changes ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row({ durationMin: 360, stintMin: 60, slotPlan }), MEMBERS, [
+        position(7, 'driver', BEN),
+      ]);
+      await service.patch(4, OWNER, { lapTimeMs: 99_000 });
+      expect(w.clearPositions.called).to.equal(false);
+    });
+
+    it(`should take a position on a slot only the re-timed plan has ${TestTypes.ORCHESTRATION}`, async () => {
+      locked(row({ durationMin: 360, stintMin: 60, slotPlan }));
+      expect(await codeOf(service.setPosition(4, BEN, 7, 'driver', BEN))).to.equal(null);
+      expect(await codeOf(service.setPosition(4, BEN, 8, 'driver', BEN))).to.equal('invalid');
     });
   });
 

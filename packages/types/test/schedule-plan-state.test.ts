@@ -90,6 +90,25 @@ describe('planStateOf', () => {
     expect(planStateOf(input({ slots: [last] })).driftMin).to.equal(15);
   });
 
+  it("measures drift against the plan's own slots once it is re-timed", () => {
+    // Re-timed so slot 3 starts at 2:00 instead of 1:50: a forecast 2:00 start is on time.
+    const slotPlan = [
+      { n: 1, startMin: 0, endMin: 55 },
+      { n: 2, startMin: 55, endMin: 120 },
+      { n: 3, startMin: 120, endMin: 175 },
+    ];
+    const ahead: ForecastSlot = { ...slot(3, 'ahead', 10), diffMin: 10 };
+    // planStateOf reads the drift the forecast worked out, so the forecast's planned start is what matters.
+    expect(
+      planStateOf(input({ slots: [ahead], settings: { ...SETTINGS, slotPlan } })).driftMin,
+    ).to.equal(10);
+    const last: ForecastSlot = { ...slot(3, 'running', 0), start: at(120), end: at(180) };
+    expect(
+      planStateOf(input({ slots: [last], settings: { ...SETTINGS, durationMin: 175, slotPlan } }))
+        .driftMin,
+    ).to.equal(5);
+  });
+
   it('has no slack when the stints fill the race, and loses no laps without a lap time', () => {
     const plan = planStateOf(
       input({

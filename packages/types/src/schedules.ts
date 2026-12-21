@@ -215,6 +215,8 @@ export interface ScheduleDetail extends ScheduleSettings {
   lockedThrough: number;
   /** Pinned slots: generation and suggestions leave them as they are (Docs/Specs/schedule-locks-pins.md §2). */
   pins: number[];
+  /** The plan's own slots once re-timed (Docs/Specs/schedule-replan.md §1); null while they follow the settings. */
+  slotPlan: Slot[] | null;
   /** The newest change group's id: how up to date this answer is. */
   lastGroupId: string;
   /** The join link's path, e.g. `/schedule/join/<token>`. */
@@ -298,8 +300,18 @@ export interface Slot {
   endMin: number;
 }
 
-/** The plan's slots (P5): every one the stint length, except the last, which is whatever remains. */
-export function slotsOf(s: Pick<ScheduleSettings, 'durationMin' | 'stintMin'>): Slot[] {
+/** What the slots are worked out from: the settings, or the plan's own list once re-timed. */
+export type SlotSource = Pick<ScheduleSettings, 'durationMin' | 'stintMin'> & {
+  /** The plan's own slots after a re-plan (Docs/Specs/schedule-replan.md §1); null until then. */
+  slotPlan?: readonly Slot[] | null;
+};
+
+/**
+ * The plan's slots (P5): its own list once re-timed, else every one the stint length except the last, which is
+ * whatever remains.
+ */
+export function slotsOf(s: SlotSource): Slot[] {
+  if (s.slotPlan && s.slotPlan.length > 0) return s.slotPlan.map((slot) => ({ ...slot }));
   const { durationMin, stintMin } = s;
   if (durationMin === null || stintMin === null || durationMin <= 0 || stintMin <= 0) return [];
   const slots: Slot[] = [];
@@ -307,6 +319,34 @@ export function slotsOf(s: Pick<ScheduleSettings, 'durationMin' | 'stintMin'>): 
     slots.push({ n, startMin: start, endMin: Math.min(start + stintMin, durationMin) });
   }
   return slots;
+}
+
+/**
+ * Why a re-timed slot list cannot be the plan, or null when it can (Docs/Specs/schedule-replan.md §1): numbered 1..N
+ * in order without overlaps, and nothing driven moves: the slots before `lockedThrough` stay as they are, and the slot
+ * under way keeps its start.
+ */
+export function checkSlotPlan(
+  slots: readonly Slot[],
+  current: readonly Slot[],
+  lockedThrough: number,
+): string | null {
+  if (slots.length === 0) return 'A plan needs at least one slot';
+  for (let i = 0; i < slots.length; i++) {
+    const s = slots[i]!;
+    if (s.n !== i + 1) return 'Slots must be numbered from 1 without gaps';
+    if (!(s.endMin > s.startMin)) return `Slot ${s.n} must end after it starts`;
+    if (i > 0 && s.startMin < slots[i - 1]!.endMin)
+      return `Slot ${s.n} starts before slot ${s.n - 1} ends`;
+  }
+  for (let n = 1; n <= lockedThrough; n++) {
+    const was = current[n - 1];
+    const now = slots[n - 1];
+    if (!was) continue;
+    if (!now || now.startMin !== was.startMin) return `Slot ${n} has already started`;
+    if (n < lockedThrough && now.endMin !== was.endMin) return `Slot ${n} has already been driven`;
+  }
+  return null;
 }
 
 /** The body of `PUT /schedules/:id/positions/:slotNo/:role`: a member, or null to clear the position. */

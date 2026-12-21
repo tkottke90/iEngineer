@@ -522,6 +522,8 @@ model Schedules {
   offPlanSince     DateTime(precision: 6)? @map("off_plan_since")
   // The highest slot that has started: it and every slot before it are locked (Docs/Specs/schedule-locks-pins.md §1).
   lockedThrough    Int                    @default(0) @map("locked_through")
+  // The plan's own slots once re-timed (Docs/Specs/schedule-replan.md §1): [{ n, startMin, endMin }]; null follows the settings.
+  slotPlan         Json(storage: jsonb)?  @map("slot_plan")
   createdAt        DateTime(precision: 6) @default(now()) @map("created_at")
   updatedAt        DateTime(precision: 6) @default(now()) @map("updated_at")
   owner            Users                  @relation(fields: [ownerId], references: [id], onDelete: Cascade, map: "schedules_owner_id_fkey")

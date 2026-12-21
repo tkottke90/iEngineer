@@ -2,10 +2,12 @@ import {
   SCHEDULE_LIMITS as L,
   SCHEDULE_SETTING_KEYS,
   SCHEDULE_STATUS_ORDER,
+  slotsOf,
   type Range,
   type ScheduleSettings,
   type ScheduleSettingsPatch,
   type ScheduleStatus,
+  type Slot,
 } from '@iracing-engineer/types';
 import { z } from 'zod';
 import type { ScheduleRow } from '../dao/schedules.dao.js';
@@ -111,3 +113,18 @@ export function orderSchedules<T extends { status: ScheduleStatus; lastEdit: { a
       Date.parse(b.lastEdit.at) - Date.parse(a.lastEdit.at),
   );
 }
+
+const StoredSlots = z.array(
+  z.object({ n: z.number().int().min(1), startMin: z.number(), endMin: z.number() }),
+);
+
+/** A schedule's stored slot list (Docs/Specs/schedule-replan.md §1), or null: what a bad shape reads as. */
+export function slotPlanOf(stored: unknown): Slot[] | null {
+  const parsed = StoredSlots.safeParse(stored);
+  return parsed.success && parsed.data.length > 0 ? parsed.data : null;
+}
+
+/** A schedule's slots: its own list once re-timed, else worked out from its settings. */
+export const planSlotsOf = (
+  row: Pick<ScheduleRow, 'durationMin' | 'stintMin' | 'slotPlan'>,
+): Slot[] => slotsOf({ ...row, slotPlan: slotPlanOf(row.slotPlan) });

@@ -6,8 +6,10 @@ import {
   diffSettings,
   fieldsOf,
   orderSchedules,
+  planSlotsOf,
   ScheduleSettingsPatchSchema,
   settingsOf,
+  slotPlanOf,
 } from './schedule-settings.utils.js';
 
 const SETTINGS: ScheduleSettings = {
@@ -101,6 +103,23 @@ describe('schedule settings', () => {
       expect(same.changes).to.deep.equal([]);
       const later = diffSettings(SETTINGS, { startsAt: '2027-01-23T15:00:00-05:00' });
       expect(later.changed).to.deep.equal({ startsAt: '2027-01-23T20:00:00.000Z' });
+    });
+  });
+
+  describe("the plan's slots (Docs/Specs/schedule-replan.md §1)", () => {
+    it(`should read a stored list, and anything else as none ${TestTypes.UNIT}`, () => {
+      const list = [{ n: 1, startMin: 0, endMin: 70 }];
+      expect(slotPlanOf(list)).to.deep.equal(list);
+      expect(slotPlanOf(null)).to.equal(null);
+      expect(slotPlanOf([])).to.equal(null);
+      expect(slotPlanOf([{ n: 0, startMin: 0 }])).to.equal(null);
+      expect(slotPlanOf('slots')).to.equal(null);
+    });
+
+    it(`should give the stored list, else the slots the settings make ${TestTypes.UNIT}`, () => {
+      const slotPlan = [{ n: 1, startMin: 0, endMin: 70 }];
+      expect(planSlotsOf({ durationMin: 120, stintMin: 60, slotPlan })).to.deep.equal(slotPlan);
+      expect(planSlotsOf({ durationMin: 120, stintMin: 60, slotPlan: null })).to.have.length(2);
     });
   });
 

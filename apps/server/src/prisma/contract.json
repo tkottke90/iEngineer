@@ -3419,6 +3419,13 @@
                   "kind": "scalar"
                 }
               },
+              "slotPlan": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/jsonb@1",
+                  "kind": "scalar"
+                }
+              },
               "startsAt": {
                 "nullable": true,
                 "type": {
@@ -3629,6 +3636,9 @@
                 },
                 "sessionBase": {
                   "column": "session_base"
+                },
+                "slotPlan": {
+                  "column": "slot_plan"
                 },
                 "startsAt": {
                   "column": "starts_at"
@@ -7778,6 +7788,11 @@
                   "dataType": "pg/text",
                   "nullable": true
                 },
+                "slot_plan": {
+                  "codecId": "pg/jsonb@1",
+                  "dataType": "pg/jsonb",
+                  "nullable": true
+                },
                 "starts_at": {
                   "codecId": "pg/timestamptz-date@1",
                   "dataType": "pg/timestamptz",
@@ -8559,7 +8574,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "652055f25f680f7b68144b348a608b95f43ee204bb9d077843e526e3c334290d"
+    "storageHash": "8158ddadedbcfd439356f92e798c98fe3b925fd1281589f39e74446ead4f330d"
   },
   "execution": {
     "executionHash": "18b4de0a78e8c695a4726ba74d855acd8d4992ffb804ea24182188e08db3298d",

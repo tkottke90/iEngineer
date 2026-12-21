@@ -28,7 +28,7 @@ import type {
 } from '../dao/schedules.dao.js';
 import { actorOf, canFlags } from '../utils/schedule-access.utils.js';
 import { linkWindow } from '../utils/schedule-link.utils.js';
-import { settingsOf } from '../utils/schedule-settings.utils.js';
+import { settingsOf, slotPlanOf } from '../utils/schedule-settings.utils.js';
 import { availabilityOf, drivingOf } from '../utils/schedule-signup.utils.js';
 
 const UNKNOWN = 'Unknown';
@@ -69,7 +69,7 @@ export function positionsOf(rows: readonly SchedulePositionRow[]): SchedulePosit
 /** What `checkPlan` needs from a schedule. */
 export function planInputOf(b: ScheduleBundle): PlanInput {
   return {
-    settings: settingsOf(b.row),
+    settings: { ...settingsOf(b.row), slotPlan: slotPlanOf(b.row.slotPlan) },
     members: detailMembersOf(b),
     positions: positionsOf(b.positions),
   };
@@ -121,6 +121,7 @@ export function toScheduleDetail(b: ScheduleBundle, userId: number): ScheduleDet
     positions: positionsOf(b.positions),
     lockedThrough: b.row.lockedThrough,
     pins: b.pins,
+    slotPlan: slotPlanOf(b.row.slotPlan),
     invitePath: invitePathOf(b.row.inviteToken),
     can: canFlags(actorIn(b, userId), status),
     lastEdit: lastEditOf(b),

@@ -1,0 +1,62 @@
+[
+  {
+    "id": "column.public.schedules.slot_plan",
+    "label": "Add column \"slot_plan\" to \"schedules\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "slot_plan",
+        "table": "schedules"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"slot_plan\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "slot_plan"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"slot_plan\" on \"schedules\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"slot_plan\"",
+        "sql": "ALTER TABLE \"public\".\"schedules\" ADD COLUMN \"slot_plan\" jsonb"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"slot_plan\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "slot_plan"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"slot_plan\" on \"schedules\""
+        }
+      },
+      {
+        "description": "verify column \"slot_plan\" has type \"jsonb\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "schedules",
+          "slot_plan",
+          "jsonb"
+        ]
+      }
+    ]
+  }
+]
