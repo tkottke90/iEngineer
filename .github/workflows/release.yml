@@ -142,10 +142,11 @@ jobs:
         shell: bash
         run: echo '//npm.artifacts.tdkottke.com/:_authToken=${NPM_TOKEN}' >> .npmrc
       - run: npm ci
-      - name: Build workspace packages (types, then ui)
+      - name: Build workspace packages (types, ui, shared-styles)
         run: |
           npm run build -w packages/types
           npm run build -w packages/ui
+          npm run build -w packages/shared-styles
       # With a tagName the action attaches the installers, their signatures and latest.json to that Release. Without
       # one (a dry run) it only builds.
       - name: Build the installers

@@ -1,0 +1,62 @@
+/* Copied from apps/frontend/src/index.css: change both until the frontend uses this package. */
+/* Only the theme's colours exist: a colour outside @tkottke90/theme-hexagon-tactical is not a class. */
+@theme {
+  --color-*: initial;
+}
+
+/*
+ * Utilities read the theme's tokens (tokens.css, imported in main.tsx) by name. `reference` stops Tailwind
+ * re-declaring the variables, which would shadow the tokens with themselves.
+ */
+@theme inline reference {
+  --color-bg: var(--color-bg);
+  --color-void: var(--color-void);
+  --color-surface: var(--color-surface);
+  --color-surface-raised: var(--color-surface-raised);
+  --color-surface-alt: var(--color-surface-alt);
+  --color-border: var(--color-border);
+  --color-border-hi: var(--color-border-hi);
+  --color-border-lo: var(--color-border-lo);
+
+  --color-brand-400: var(--color-brand-400);
+  --color-brand-500: var(--color-brand-500);
+  --color-brand-600: var(--color-brand-600);
+  --color-brand-900: var(--color-brand-900);
+
+  --color-chip: var(--color-chip);
+  --color-chip-ring: var(--color-chip-ring);
+  --color-chip-blue: var(--color-chip-blue);
+  --color-chip-ring-blue: var(--color-chip-ring-blue);
+  --color-chip-rust: var(--color-chip-rust);
+  --color-chip-ring-rust: var(--color-chip-ring-rust);
+
+  --color-neutral-50: var(--color-neutral-50);
+  --color-neutral-100: var(--color-neutral-100);
+  --color-neutral-300: var(--color-neutral-300);
+  --color-neutral-500: var(--color-neutral-500);
+  --color-neutral-900: var(--color-neutral-900);
+
+  --color-info-500: var(--color-info-500);
+  --color-tip-500: var(--color-tip-500);
+  --color-question-500: var(--color-question-500);
+  --color-success-500: var(--color-success-500);
+  --color-warning-500: var(--color-warning-500);
+  --color-failure-500: var(--color-failure-500);
+  --color-danger-500: var(--color-danger-500);
+  --color-danger-btn: var(--color-danger-btn);
+  --color-bug-500: var(--color-bug-500);
+  --color-example-500: var(--color-example-500);
+  --color-quote-500: var(--color-quote-500);
+
+  --color-text: var(--color-text);
+  --color-text-muted: var(--color-text-muted);
+
+  --color-skeleton-base: var(--color-skeleton-base);
+  --color-skeleton-highlight: var(--color-skeleton-highlight);
+
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --radius-theme: var(--radius-theme);
+  --radius-theme-sm: var(--radius-theme-sm);
+  --shadow-glow: var(--shadow-glow);
+}
