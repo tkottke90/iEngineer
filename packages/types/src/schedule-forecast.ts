@@ -86,6 +86,8 @@ export interface ForecastDriver {
 export interface ScheduleForecast {
   /** `plan` before a Race session: the plan's own times and lap time. */
   basis: 'plan' | 'race';
+  /** The Race session's start, else the plan's: where the race clock counts from. */
+  raceStart: string;
   /** With neither a start time nor a Race session, times count from 1970-01-01T00:00Z: the race clock. */
   raceEnd: { at: string; source: 'session' | 'plan' };
   /** Null when neither observed laps nor a planned lap time give one. */
@@ -250,6 +252,7 @@ export function forecastOf(input: ForecastInput): ScheduleForecast {
 
   return {
     basis: race ? 'race' : 'plan',
+    raceStart: iso(startMs),
     raceEnd: { at: iso(endMs), source: race?.endSource ?? 'plan' },
     lapTime: {
       workingMs: working,

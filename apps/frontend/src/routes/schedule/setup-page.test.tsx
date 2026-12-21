@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NO_ACTUALS } from '@iracing-engineer/types';
 import { ScheduleSetup, type ScheduleSetupApi } from '@/models/schedule-setup.model';
 import { ApiError } from '@/services/api';
-import { detail, group, MEMBER_CAN, NO_LINK } from '@/testing/schedules';
+import { detail, forecast, group, MEMBER_CAN, NO_LINK } from '@/testing/schedules';
 import { SetupPage } from './setup-page';
 
 const nav = vi.hoisted(() => ({ route: vi.fn(), query: {} as Record<string, string> }));
@@ -75,6 +75,7 @@ describe('SetupPage', () => {
       goLiveSchedule: vi.fn(),
       endScheduleRace: vi.fn(),
       getScheduleActuals: vi.fn().mockResolvedValue(NO_ACTUALS),
+      getScheduleForecast: vi.fn().mockResolvedValue(forecast()),
       setScheduleCorrection: vi.fn(),
       removeScheduleCorrection: vi.fn(),
       setSchedulePin: vi.fn(),

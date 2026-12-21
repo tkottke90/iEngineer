@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NO_ACTUALS } from '@iracing-engineer/types';
 import { ScheduleSetup, type ScheduleSetupApi } from '@/models/schedule-setup.model';
 import { ApiError } from '@/services/api';
-import { detail, group } from '@/testing/schedules';
+import { detail, forecast, group } from '@/testing/schedules';
 import { HistoryPanel } from './history-panel';
 
 const settle = () =>
@@ -64,6 +64,7 @@ describe('the history panel and drawer', () => {
       goLiveSchedule: vi.fn(),
       endScheduleRace: vi.fn(),
       getScheduleActuals: vi.fn().mockResolvedValue(NO_ACTUALS),
+      getScheduleForecast: vi.fn().mockResolvedValue(forecast()),
       setScheduleCorrection: vi.fn(),
       removeScheduleCorrection: vi.fn(),
       setSchedulePin: vi.fn(),
@@ -106,6 +107,8 @@ describe('the history panel and drawer', () => {
       expect(host.querySelectorAll('ul[aria-label="History"] > li')).toHaveLength(3);
       const buttons = [...host.querySelectorAll('ul[aria-label="History"] button')];
       expect(buttons.map((b) => b.textContent)).toEqual(['Undo', 'Undo', 'Undo']);
+      // The live view's Changes link here.
+      expect(host.querySelector('#history')?.getAttribute('aria-label')).toBe('History');
     });
 
     it('undoes from the panel, and says why when refused', async () => {

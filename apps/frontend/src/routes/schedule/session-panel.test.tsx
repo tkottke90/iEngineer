@@ -6,7 +6,7 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NO_ACTUALS } from '@iracing-engineer/types';
 import { ScheduleSetup, type ScheduleSetupApi } from '@/models/schedule-setup.model';
-import { detail, MEMBER_CAN, NO_LINK } from '@/testing/schedules';
+import { detail, forecast, MEMBER_CAN, NO_LINK } from '@/testing/schedules';
 import { EndRaceDialog, SessionPanel } from './session-panel';
 
 const settle = () =>
@@ -75,6 +75,7 @@ describe('the Session panel', () => {
       goLiveSchedule: vi.fn(),
       endScheduleRace: vi.fn().mockResolvedValue(detail({ status: 'completed' })),
       getScheduleActuals: vi.fn().mockResolvedValue(NO_ACTUALS),
+      getScheduleForecast: vi.fn().mockResolvedValue(forecast()),
       setScheduleCorrection: vi.fn(),
       removeScheduleCorrection: vi.fn(),
       setSchedulePin: vi.fn(),

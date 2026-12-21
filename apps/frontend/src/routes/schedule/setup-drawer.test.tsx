@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NO_ACTUALS } from '@iracing-engineer/types';
 import { ScheduleSetup, type ScheduleSetupApi } from '@/models/schedule-setup.model';
 import { ApiError } from '@/services/api';
-import { detail, MEMBER_CAN } from '@/testing/schedules';
+import { detail, forecast, MEMBER_CAN } from '@/testing/schedules';
 import { startText } from './schedule.utils';
 import { SetupPanel } from './setup-panels';
 
@@ -73,6 +73,7 @@ describe('the setup summary and its drawer', () => {
       goLiveSchedule: vi.fn(),
       endScheduleRace: vi.fn(),
       getScheduleActuals: vi.fn().mockResolvedValue(NO_ACTUALS),
+      getScheduleForecast: vi.fn().mockResolvedValue(forecast()),
       setScheduleCorrection: vi.fn(),
       removeScheduleCorrection: vi.fn(),
       setSchedulePin: vi.fn(),

@@ -111,6 +111,7 @@ export function SignupList({ setup, d }: { setup: ScheduleSetup; d: ScheduleDeta
             return (
               <li
                 key={slot.n}
+                id={`slot-${slot.n}`}
                 aria-label={`Slot ${slot.n}`}
                 data-turn-start={slot.n > 1 && driver !== before ? '' : undefined}
                 data-pinned={pinned ? '' : undefined}

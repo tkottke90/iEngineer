@@ -16,4 +16,17 @@ describe('schedule signals', () => {
     push('nonsense');
     expect(listener.mock.calls).toEqual([['12'], [null]]);
   });
+
+  it('tells the race listener about new actuals and a new plan state, never the plan listener', () => {
+    const subscribe = vi.fn().mockReturnValue(() => {});
+    const listener = vi.fn();
+    const onRace = vi.fn();
+    createScheduleSignals({ subscribe }).subscribe(4, listener, onRace);
+    const push = subscribe.mock.calls[0][1] as (details: unknown) => void;
+    push({ id: 4, kind: 'actuals' });
+    push({ id: 4, kind: 'plan' });
+    push({ id: 5, kind: 'plan' });
+    expect(onRace).toHaveBeenCalledTimes(2);
+    expect(listener).not.toHaveBeenCalled();
+  });
 });

@@ -65,6 +65,7 @@ None of its own. The forecast changes when the actuals do, so pages fetch it aga
 ```ts
 interface ScheduleForecast {
   basis: 'plan' | 'race';
+  raceStart: string; // the Race session's start, else the plan's (added by 6a, Docs/Specs/schedule-live-view.md)
   raceEnd: { at: string; source: 'session' | 'plan' };
   lapTime: { workingMs: number; source: 'observed' | 'planned'; averageMs: number };
   projectedLaps: number;

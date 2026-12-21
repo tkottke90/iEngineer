@@ -12,7 +12,10 @@ export interface ScheduleSignals {
   subscribe(
     id: number,
     listener: (lastGroupId: string | null) => void,
-    /** Told when the race's actuals may have changed (Docs/Specs/schedule-actuals.md §2). */
+    /**
+     * Told when the race moved: its actuals may have changed (Docs/Specs/schedule-actuals.md §2), or the off-plan
+     * watcher stored a new plan state (Docs/Specs/schedule-off-plan.md).
+     */
     onActuals?: () => void,
   ): () => void;
 }
@@ -28,7 +31,7 @@ export function createScheduleSignals(
         'schedule',
         (details) => {
           if (!isRecord(details) || details.id !== id) return;
-          if (details.kind === 'actuals') return onActuals?.();
+          if (details.kind === 'actuals' || details.kind === 'plan') return onActuals?.();
           const { lastGroupId } = details;
           if (typeof lastGroupId === 'string' || lastGroupId === null) listener(lastGroupId);
         },

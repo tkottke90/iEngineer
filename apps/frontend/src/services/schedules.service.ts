@@ -11,6 +11,7 @@ import type {
   PositionRole,
   ScheduleChangePage,
   ScheduleDetail,
+  ScheduleForecast,
   ScheduleListItem,
   ScheduleSettingsPatch,
 } from '@iracing-engineer/types';
@@ -182,6 +183,14 @@ export function getScheduleActuals(
   send: Requester = request,
 ): Promise<ScheduleActuals> {
   return send('GET', `${schedulePath(id)}/actuals`);
+}
+
+/** The race re-projected from what happened (Docs/Specs/schedule-forecast.md §3). */
+export function getScheduleForecast(
+  id: number,
+  send: Requester = request,
+): Promise<ScheduleForecast> {
+  return send('GET', `${schedulePath(id)}/forecast`);
 }
 
 /** Corrects one recorded value of the race by hand (Docs/Specs/schedule-corrections.md §2); answers the actuals. */
