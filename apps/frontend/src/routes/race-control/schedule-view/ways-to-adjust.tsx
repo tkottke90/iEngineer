@@ -1,14 +1,11 @@
 import type { ScheduleDetail } from '@iracing-engineer/types';
-import { KEY } from '@/components/camera/camera-controls';
+import { TOUCH_KEY } from '@/components/camera/camera-controls';
 import type { WaysToAdjust } from '@/models/ways-to-adjust.model';
 import { Panel } from '@/routes/schedule/setup-panels';
 import { suggestionRows } from './schedule-view.utils';
 
 // The ways to adjust an off-plan schedule (Docs/Specs/schedule-adjust-view.md §2.3, A10–A13): one card each, the
 // default first, saying what it does; Preview shows it on the page, Apply makes it the plan.
-
-// A race-day action on a phone (M6): at least 40 px to tap below md.
-const ACTION = `${KEY} min-h-10 md:min-h-0`;
 
 export function WaysToAdjustPanel({ adjust, d }: { adjust: WaysToAdjust; d: ScheduleDetail }) {
   const suggestions = adjust.suggestions.value;
@@ -48,7 +45,7 @@ export function WaysToAdjustPanel({ adjust, d }: { adjust: WaysToAdjust; d: Sche
             <div class="mt-auto flex gap-2">
               <button
                 type="button"
-                class={`${ACTION} flex-1`}
+                class={`${TOUCH_KEY} flex-1`}
                 aria-pressed={previewing === s.kind}
                 onClick={() => adjust.preview(s.kind)}
               >
@@ -57,7 +54,7 @@ export function WaysToAdjustPanel({ adjust, d }: { adjust: WaysToAdjust; d: Sche
               {adjust.canApply.value && (
                 <button
                   type="button"
-                  class={`${ACTION} flex-1`}
+                  class={`${TOUCH_KEY} flex-1`}
                   disabled={applying}
                   onClick={() => void adjust.apply(s.kind)}
                 >

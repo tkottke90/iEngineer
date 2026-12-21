@@ -1,14 +1,12 @@
 import { CANDIDATE_KINDS, type CandidateKind } from '@iracing-engineer/types';
 import { useSignal } from '@preact/signals';
 import { useLocation } from 'preact-iso';
-import { KEY } from '@/components/camera/camera-controls';
+import { TOUCH_KEY } from '@/components/camera/camera-controls';
 import type { ScheduleSetup } from '@/models/schedule-setup.model';
 import { CANDIDATE_TITLES, overwriteText, schedulePath } from './schedule.utils';
 
 // The S5 notices (Docs/Specs/schedule-undo-live.md §3): someone else's change replaced one of yours while the page was
 // open. Undo reverts their change; a refusal shows why in place of the sentence.
-
-const SMALL_KEY = `${KEY} min-h-10 md:min-h-0`;
 
 export function OverwriteNotices({ setup }: { setup: ScheduleSetup }) {
   const notices = setup.notices.value;
@@ -25,13 +23,13 @@ export function OverwriteNotices({ setup }: { setup: ScheduleSetup }) {
           {!error && (
             <button
               type="button"
-              class={SMALL_KEY}
+              class={TOUCH_KEY}
               onClick={() => void setup.undoFromNotice(group.id)}
             >
               Undo
             </button>
           )}
-          <button type="button" class={SMALL_KEY} onClick={() => setup.dismissNotice(group.id)}>
+          <button type="button" class={TOUCH_KEY} onClick={() => setup.dismissNotice(group.id)}>
             Dismiss
           </button>
         </li>
@@ -66,7 +64,7 @@ export function AppliedNotice({ setup, id }: { setup: ScheduleSetup; id: number 
       {group && group.undo.ok && !group.undoneBy && (
         <button
           type="button"
-          class={SMALL_KEY}
+          class={TOUCH_KEY}
           onClick={async () => {
             const outcome = await setup.undo(group.id);
             if (outcome.ok) close();
@@ -76,7 +74,7 @@ export function AppliedNotice({ setup, id }: { setup: ScheduleSetup; id: number 
           Undo
         </button>
       )}
-      <button type="button" class={SMALL_KEY} onClick={close}>
+      <button type="button" class={TOUCH_KEY} onClick={close}>
         Dismiss
       </button>
     </div>

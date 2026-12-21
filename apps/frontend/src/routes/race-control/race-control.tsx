@@ -148,11 +148,14 @@ export function RaceControl() {
         scheduleId={socket.liveScheduleId}
         onPick={(id) => socket.pickSchedule(id)}
       />
-      <CarPicker
-        race={raceData}
-        scope={socket.scope}
-        onSelect={(carIdx) => socket.select(carIdx)}
-      />
+      {/* It steers only the Driver and Spotter feeds; on a phone it would push the view's buttons to a third row. */}
+      {view !== 'schedule' && (
+        <CarPicker
+          race={raceData}
+          scope={socket.scope}
+          onSelect={(carIdx) => socket.select(carIdx)}
+        />
+      )}
       <span class="ml-auto flex items-center gap-4">
         {view === 'spotter' && (
           <>

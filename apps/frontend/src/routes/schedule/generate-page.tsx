@@ -12,7 +12,7 @@ import { useComputed, useSignal } from '@preact/signals';
 import { Fragment, type ComponentChildren } from 'preact';
 import { useEffect, useMemo } from 'preact/hooks';
 import { useLocation, useRoute } from 'preact-iso';
-import { KEY } from '@/components/camera/camera-controls';
+import { KEY, TOUCH_KEY } from '@/components/camera/camera-controls';
 import { ConfirmDialog } from '@/components/dialog';
 import { ScheduleSetup } from '@/models/schedule-setup.model';
 import {
@@ -33,8 +33,6 @@ import { Panel } from './setup-panels';
 // group. The candidates follow every change to the schedule, since they are made from what the page shows.
 
 const LIST: Crumb = { label: 'Schedules', href: '/schedule' };
-// Apply and Preview are race-day taps on a phone (M6): at least 40 px below md.
-const BIG_KEY = `${KEY} min-h-10 md:min-h-0`;
 
 export function GeneratePage({ setup: given }: { setup?: ScheduleSetup }) {
   const { params } = useRoute();
@@ -350,10 +348,10 @@ function CandidateCard({
         ))}
       </dl>
       <div class="flex flex-wrap gap-2">
-        <button type="button" class={BIG_KEY} aria-pressed={selected} onClick={onPreview}>
+        <button type="button" class={TOUCH_KEY} aria-pressed={selected} onClick={onPreview}>
           Preview
         </button>
-        <button type="button" class={BIG_KEY} disabled={pending} onClick={onApply}>
+        <button type="button" class={TOUCH_KEY} disabled={pending} onClick={onApply}>
           {pending ? 'Applying…' : 'Apply'}
         </button>
       </div>

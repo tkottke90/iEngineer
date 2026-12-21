@@ -43,6 +43,7 @@ vi.mock('@/services/user.service', async () => {
 });
 vi.mock('./driver-view', () => ({ DriverView: () => <p>driver view</p> }));
 vi.mock('./spotter-view', () => ({ SpotterView: () => <p>spotter view</p> }));
+vi.mock('./car-picker', () => ({ CarPicker: () => <p>car picker</p> }));
 vi.mock('./schedule-view/schedule-view', () => ({
   ScheduleView: ({ scheduleId }: { scheduleId: number | null }) => (
     <p>schedule view {String(scheduleId)}</p>
@@ -168,11 +169,14 @@ describe('RaceControl camera button', () => {
     loc.query = { view: 'schedule' };
     act(() => render(<RaceControl />, host));
     expect(host.textContent).toContain('schedule view null');
+    // The car picker steers only the Driver and Spotter feeds.
+    expect(host.textContent).not.toContain('car picker');
     expect(viewButton('Schedule').getAttribute('aria-pressed')).toBe('true');
     expect(cameraButton()).toBeUndefined();
     expect(host.querySelector('[data-fill]')?.getAttribute('data-fill')).toBe('false');
     act(() => viewButton('Driver').click());
     expect(host.textContent).toContain('driver view');
+    expect(host.textContent).toContain('car picker');
     act(() => viewButton('Schedule').click());
     expect(loc.route).toHaveBeenLastCalledWith('/race-control?view=schedule', true);
   });

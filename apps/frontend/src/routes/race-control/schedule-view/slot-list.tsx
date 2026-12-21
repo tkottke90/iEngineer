@@ -7,7 +7,7 @@ import {
 } from '@iracing-engineer/types';
 import { useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { KEY } from '@/components/camera/camera-controls';
+import { KEY, TOUCH_KEY } from '@/components/camera/camera-controls';
 import type { ScheduleSetup } from '@/models/schedule-setup.model';
 import { CorrectDrawer } from '@/routes/schedule/correct-drawer';
 import { Panel } from '@/routes/schedule/setup-panels';
@@ -104,11 +104,11 @@ export function SlotList({
                   <span class="text-text-muted">Spotter </span>
                   {nameOf(d, s.spotterId) ?? 'Open'}
                 </span>
-                <span>
+                <span class="whitespace-nowrap">
                   {clock(s.start)} – {clock(s.end)}
                 </span>
                 {s.plannedStart && s.diffMin !== null && s.diffMin !== 0 && (
-                  <span class="text-text-muted">
+                  <span class="whitespace-nowrap text-text-muted">
                     planned {clock(s.plannedStart)} ({diffText(s.diffMin)})
                   </span>
                 )}
@@ -123,7 +123,7 @@ export function SlotList({
                 {canEdit(s) && (
                   <button
                     type="button"
-                    class={`${KEY} ml-auto`}
+                    class={`${TOUCH_KEY} ml-auto`}
                     aria-expanded={open.value === s.slotNo}
                     aria-controls={`plan-slot-${s.slotNo}`}
                     onClick={() => (open.value = open.value === s.slotNo ? null : s.slotNo)}

@@ -394,8 +394,9 @@ describe('ScheduleView', () => {
         (b) => b.textContent === name,
       );
 
-    it('opens one slot at a time', async () => {
+    it('opens one slot at a time, with a button big enough to tap on a phone', async () => {
       await mount();
+      expect(edit(3)?.className).toContain('min-h-10');
       await tap(edit(3));
       expect(block(3)).not.toBe(null);
       expect(edit(3)?.getAttribute('aria-expanded')).toBe('true');

@@ -6,7 +6,7 @@ import type {
 } from '@iracing-engineer/types';
 import { useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { KEY } from '@/components/camera/camera-controls';
+import { TOUCH_KEY } from '@/components/camera/camera-controls';
 import { Modal } from '@/components/dialog';
 import type { Outcome } from '@/models/overlay-list.model';
 import type { ScheduleSetup } from '@/models/schedule-setup.model';
@@ -170,7 +170,7 @@ function StopLine({
     <button
       type="button"
       title="Correct this stop"
-      class="flex w-full cursor-pointer flex-col items-start rounded-theme-sm border-0 bg-transparent p-0 text-left text-text hover:bg-brand-500/10 focus-visible:outline-2 focus-visible:outline-brand-500"
+      class="flex min-h-10 w-full cursor-pointer flex-col items-start rounded-theme-sm border-0 bg-transparent p-0 text-left md:min-h-0 text-text hover:bg-brand-500/10 focus-visible:outline-2 focus-visible:outline-brand-500"
       onClick={onTap}
     >
       {body}
@@ -229,7 +229,7 @@ export function StopDialog({
             <button
               key={kind}
               type="button"
-              class={KEY}
+              class={TOUCH_KEY}
               aria-pressed={stop.kind === kind}
               onClick={() =>
                 void run([
@@ -244,7 +244,7 @@ export function StopDialog({
         {stop.repair && (
           <button
             type="button"
-            class={KEY}
+            class={TOUCH_KEY}
             onClick={() =>
               void run([
                 () => corrections.correct({ target: 'stop', key, field: 'repair', value: false }),
@@ -259,7 +259,7 @@ export function StopDialog({
             <span class="text-brand-500">{manualText(stop.manual)}</span>
             <button
               type="button"
-              class={KEY}
+              class={TOUCH_KEY}
               onClick={() =>
                 void run(
                   (['kind', 'repair'] as const).map(
@@ -278,7 +278,7 @@ export function StopDialog({
           </p>
         )}
         <div class="flex justify-end">
-          <button type="button" class={KEY} onClick={onClose}>
+          <button type="button" class={TOUCH_KEY} onClick={onClose}>
             Done
           </button>
         </div>

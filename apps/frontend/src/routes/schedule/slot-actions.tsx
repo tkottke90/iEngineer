@@ -4,7 +4,7 @@ import type {
   ScheduleDetail,
   SchedulePosition,
 } from '@iracing-engineer/types';
-import { KEY } from '@/components/camera/camera-controls';
+import { TOUCH_KEY } from '@/components/camera/camera-controls';
 import { spotterText } from './correct-drawer';
 import { clock } from './schedule.utils';
 
@@ -83,7 +83,7 @@ export function PinToggle({
   return (
     <button
       type="button"
-      class={`${KEY} ${extra}`}
+      class={`${TOUCH_KEY} ${extra}`}
       aria-pressed={pinned}
       title={pinned ? `Unpin slot ${slotNo}` : `Pin slot ${slotNo}`}
       onClick={onToggle}
@@ -136,7 +136,7 @@ export function ActualLine({
       {onCorrect && period.stintNos.length > 0 && (
         <button
           type="button"
-          class={`${KEY} ml-auto`}
+          class={`${TOUCH_KEY} ml-auto`}
           onClick={() => onCorrect(period.stintNos[0]!)}
         >
           Correct

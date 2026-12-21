@@ -2,7 +2,7 @@ import type { ScheduleActuals, ScheduleDetail, ScheduleForecast } from '@iracing
 import { Panel } from '@/routes/schedule/setup-panels';
 import { durationText } from '@/routes/schedule/race-panel';
 import { clock } from '@/routes/schedule/schedule.utils';
-import { MemberName } from './member-chip';
+import { MemberName, Nowrap } from './member-chip';
 import { countdownText, diffText, plannedEndOf } from './schedule-view.utils';
 
 // Who is in the car and who is next (Docs/Specs/schedule-live-view.md §2.2, M1, F1).
@@ -83,7 +83,7 @@ function Now({
       </span>
       {period && <span>{period.laps} laps in this stint</span>}
       <span>
-        Hands over {clock(running.end)}
+        <Nowrap>Hands over {clock(running.end)}</Nowrap>
         {endDiff !== null && <span class="text-text-muted"> · {diffText(endDiff)} vs plan</span>}
       </span>
       {stop && (
@@ -110,11 +110,14 @@ function Next({ d, f, now }: { d: ScheduleDetail; f: ScheduleForecast; now: numb
         <MemberName d={d} userId={slot?.spotterId ?? null} />
       </span>
       <span>
-        Starts {clock(turn.start)} · {countdownText(turn.start, now)}
+        <Nowrap>Starts {clock(turn.start)}</Nowrap> ·{' '}
+        <Nowrap>{countdownText(turn.start, now)}</Nowrap>
       </span>
       {slot?.plannedStart && slot.diffMin !== null && slot.diffMin !== 0 && (
         <span class="text-text-muted">
-          Planned {clock(slot.plannedStart)} ({diffText(slot.diffMin)})
+          <Nowrap>
+            Planned {clock(slot.plannedStart)} ({diffText(slot.diffMin)})
+          </Nowrap>
         </span>
       )}
     </div>
