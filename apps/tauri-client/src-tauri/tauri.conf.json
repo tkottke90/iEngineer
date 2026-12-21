@@ -1,7 +1,7 @@
 {
   "productName": "iRacing Engineer",
   "identifier": "com.iracing.engineer",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420",
