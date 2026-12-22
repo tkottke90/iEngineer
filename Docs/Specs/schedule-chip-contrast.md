@@ -1,6 +1,6 @@
 # Design: member colours meet WCAG 2.1 AA
 
-**Status:** implemented 2026-12-22 on `feat/member-initials`.
+**Status:** implemented 2026-12-22 on `feat/e2e-screenshots`.
 **Builds on:** `Docs/Specs/schedule-core.md` §1 (the member palette), `Docs/Specs/schedule-member-initials.md` (initials on the chips).
 **Scope:** `apps/frontend` (the chips, avatars, member chip and plan bars), and a palette test in `apps/server`.
 
