@@ -1,5 +1,5 @@
 /**
- * Hub fuel / lap / pit analysis outputs. Computed server-side from the live
+ * Fuel / lap / pit analysis outputs. Computed server-side from the live
  * and session streams; advisory only.
  */
 
@@ -86,7 +86,7 @@ export interface FuelAnchor {
   litres: number;
 }
 
-/** What the hub assumes for a car and track when no in-car fuel data arrives. */
+/** What the server assumes for a car and track when no in-car fuel data arrives. */
 export interface FuelSettings {
   /** Litres per lap; null when not set. */
   fuelPerLap: number | null;

@@ -3,7 +3,7 @@ import type { CameraGroup, ClientPresence } from './contracts.js';
 import type { SessionPhase } from './telemetry.js';
 
 /**
- * Snapshot pushed to the browser dashboard over the hub's realtime channel
+ * Snapshot pushed to the browser dashboard over the server's WebSocket
  * (Docs/Specs/contracts/browser-feed.md). Built from in-memory state only.
  */
 export interface DashboardDTO {
@@ -96,7 +96,7 @@ export interface CameraPanelState {
   lastCommand: CameraActionResult | null;
 }
 
-/** Outcome of a browser camera request (Docs/Specs/contracts/camera.md "Hub outcomes"). */
+/** Outcome of a browser camera request (Docs/Specs/contracts/camera.md "Server outcomes"). */
 export type CameraOutcome =
   | 'applied'
   | 'rejected'
