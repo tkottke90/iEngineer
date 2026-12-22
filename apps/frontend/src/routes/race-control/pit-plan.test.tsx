@@ -136,7 +136,7 @@ describe('PitPlan', () => {
       [...host.querySelectorAll('.ht-readout')].slice(0, 2).map((el) => el.textContent),
     ).toEqual(['18', '28.4']);
     expect(text()).toContain("Can't finish without a stop");
-    expect(text()).toContain('Menu: 20.0 L · 4 tyres · 8.4 L short');
+    expect(text()).toContain('Menu: 20.0 L · LF RF LR RR · 8.4 L short');
     expect(text()).toContain('Lap 18 · 54.2 s on pit road · +62.0 L');
   });
 
