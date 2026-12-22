@@ -21,6 +21,9 @@ import { createDiscordRouter } from '../../handlers/discord.js';
 import { createDiscordInteractionsRouter } from '../../handlers/discord-interactions.js';
 import { getVersion } from '../../handlers/version.js';
 import { requireDesktopUser } from '../../entities/desktop-auth.js';
+import { createClientDownloadsRouter } from '../../handlers/client-downloads.js';
+import { createClientRelease } from '../../entities/client-release.js';
+import { SERVER_VERSION } from '../../version.js';
 
 export const v1_Router = Router();
 
@@ -54,5 +57,16 @@ v1_Router.use('/discord', createDiscordRouter({ requireUser }));
 v1_Router.use('/users', createUsersRouter({ requireUser }));
 // App-wide settings the browser needs, such as the public address for overlay URLs: signed-in users only.
 v1_Router.use('/app', createAppRouter({ requireUser }));
+// The Windows client's installers, streamed from the server's own Release: signed-in users only
+// (Docs/Specs/client-download.md). Not under /clients, which takes desktop tokens.
+v1_Router.use(
+  '/downloads',
+  createClientDownloadsRouter({
+    requireUser,
+    release: createClientRelease({ fetch, version: SERVER_VERSION, now: Date.now }),
+    fetch,
+    version: SERVER_VERSION,
+  }),
+);
 // Desktop clients registering to the user signed in on them: desktop access tokens only (Docs/Specs/iracing-account-link.md).
 v1_Router.use('/clients', createClientsRouter({ requireDesktopUser }));
