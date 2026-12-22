@@ -19,7 +19,11 @@ export function MemberName({
     <span class="inline-flex items-center gap-2">
       <span
         aria-hidden="true"
-        class="inline-flex h-6 min-w-8 items-center justify-center rounded-theme-sm px-1 text-xs font-bold text-black"
+        // Dark text on a member's (light) colour, light text on the grey of someone off the roster: 4.5:1 or more either
+        // way (Docs/Specs/schedule-chip-contrast.md).
+        class={`inline-flex h-6 min-w-8 items-center justify-center rounded-theme-sm px-1 text-xs font-bold ${
+          m ? 'text-void' : 'text-text'
+        }`}
         style={{ background: m?.colour ?? 'var(--color-border, #3a3a3a)' }}
       >
         {userId === null && !fallback ? '–' : initials(name)}

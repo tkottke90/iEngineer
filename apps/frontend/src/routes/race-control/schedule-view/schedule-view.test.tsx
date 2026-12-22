@@ -507,6 +507,19 @@ describe('ScheduleView', () => {
       expect(svg?.querySelectorAll('[data-incident]')).toHaveLength(1);
       expect(svg?.querySelector('[data-now]')).not.toBe(null);
       expect(svg?.querySelectorAll('[data-hour]')).toHaveLength(5);
+      // A driven slot is striped at full colour, never faded: its label keeps its contrast.
+      const done = svg?.querySelector('[data-row="forecast"][data-done]');
+      expect(done).not.toBe(null);
+      expect(done?.getAttribute('opacity')).toBe(null);
+      expect(done?.querySelector('rect[fill^="url(#done-hatch-"]')).not.toBe(null);
+      // The labels are drawn after the incidents, so an incident's tint never covers one.
+      const lastIncident = [...svg!.children].findLastIndex((el) =>
+        el.hasAttribute('data-incident'),
+      );
+      const firstLabel = [...svg!.children].findIndex(
+        (el) => el.tagName === 'g' && el.querySelector('text.fill-void'),
+      );
+      expect(firstLabel).toBeGreaterThan(lastIncident);
     });
 
     it('says when there is no forecast to draw', async () => {

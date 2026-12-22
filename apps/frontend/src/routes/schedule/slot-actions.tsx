@@ -57,7 +57,7 @@ export function PositionChips({
               aria-label={m.name}
               title={set ? `Clear ${m.name}` : `Set ${m.name}`}
               class={`min-h-10 min-w-10 rounded-theme border px-2 text-center text-xs md:min-h-7 ${
-                set ? 'font-bold text-black' : 'text-text-muted'
+                set ? 'font-bold text-void' : 'text-text-muted'
               }`}
               style={{ borderColor: m.colour, background: set ? m.colour : 'transparent' }}
               onClick={() => onTap(set ? null : m.userId)}

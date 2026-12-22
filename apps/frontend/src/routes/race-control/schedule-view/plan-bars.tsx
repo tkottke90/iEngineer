@@ -1,5 +1,6 @@
 import type { ScheduleDetail } from '@iracing-engineer/types';
 import { scaleLinear } from 'd3-scale';
+import { useId } from 'preact/hooks';
 import { Panel } from '@/routes/schedule/setup-panels';
 import { initials } from '@/routes/schedule/schedule.utils';
 import type { Bars, Block } from './schedule-view.utils';
@@ -28,6 +29,8 @@ export function PlanBars({
   note?: string;
 }) {
   const labels = { plan: planLabel, forecast: 'Forecast' };
+  // A pattern's id is page-wide: one per chart, so a second chart never draws with the first one's.
+  const hatchId = `done-hatch-${useId()}`;
   const x = scaleLinear()
     .domain([bars.startMs, Math.max(bars.endMs, bars.startMs + 1)])
     .range([M.l, W - M.r]);
@@ -42,6 +45,14 @@ export function PlanBars({
     `Plan and forecast: ${bars.plan.length} planned slots, ${bars.forecast.length} forecast` +
     (bars.incidents.length > 0 ? `, ${bars.incidents.length} incidents marked` : '');
 
+  const labelOf = (b: Block) => {
+    const name = nameOf(b.driverId);
+    return `${b.conflict ? '⚠ ' : ''}${name ? initials(name) : 'open'}`;
+  };
+  // A driven slot is striped, not faded: a faded fill leaves no label colour at 4.5:1 on every member colour
+  // (Docs/Specs/schedule-chip-contrast.md).
+  const hatched = (b: Block) => b.state === 'done' && !b.open;
+
   const block = (row: 'plan' | 'forecast', b: Block, y: number) => {
     const w = Math.max(1, x(b.to) - x(b.from));
     const name = nameOf(b.driverId);
@@ -52,7 +63,7 @@ export function PlanBars({
         data-slot={b.slotNo}
         data-open={b.open ? '' : undefined}
         data-conflict={b.conflict ? '' : undefined}
-        opacity={b.state === 'done' ? 0.55 : 1}
+        data-done={b.state === 'done' ? '' : undefined}
       >
         <rect
           x={x(b.from) + 1}
@@ -65,19 +76,51 @@ export function PlanBars({
           stroke-width={b.conflict ? 3 : 1}
           stroke-dasharray={b.open ? '5 4' : undefined}
         >
-          <title>{`Slot ${b.slotNo}: ${name ?? 'open'}${b.conflict ? ', availability conflict' : ''}`}</title>
+          <title>{`Slot ${b.slotNo}: ${name ?? 'open'}${b.conflict ? ', availability conflict' : ''}${b.state === 'done' ? ', driven' : ''}`}</title>
         </rect>
-        {w > 28 && (
-          <text
-            x={x(b.from) + w / 2}
-            y={y + ROW / 2 + 4}
-            text-anchor="middle"
-            class={`text-[12px] font-bold ${b.open ? 'fill-text-muted' : 'fill-black'}`}
-          >
-            {b.conflict ? '⚠ ' : ''}
-            {name ? initials(name) : 'open'}
-          </text>
+        {hatched(b) && (
+          <rect
+            x={x(b.from) + 1}
+            y={y}
+            width={Math.max(1, w - 2)}
+            height={ROW}
+            rx={3}
+            fill={`url(#${hatchId})`}
+            pointer-events="none"
+          />
         )}
+      </g>
+    );
+  };
+
+  // Drawn after the incidents, so an incident's tint never lies over a label.
+  const label = (row: 'plan' | 'forecast', b: Block, y: number) => {
+    const w = Math.max(1, x(b.to) - x(b.from));
+    if (w <= 28) return null;
+    const text = labelOf(b);
+    const cx = x(b.from) + w / 2;
+    const backing = Math.min(w - 6, Array.from(text).length * 8 + 10);
+    return (
+      <g key={`${row}:${b.slotNo}:label`} pointer-events="none">
+        {/* A driven bar's stripes stop short of its label, which sits on the plain colour. */}
+        {hatched(b) && (
+          <rect
+            x={cx - backing / 2}
+            y={y + ROW / 2 - 9}
+            width={backing}
+            height={18}
+            rx={2}
+            fill={colourOf(b.driverId)}
+          />
+        )}
+        <text
+          x={cx}
+          y={y + ROW / 2 + 4}
+          text-anchor="middle"
+          class={`text-[12px] font-bold ${b.open ? 'fill-text-muted' : 'fill-void'}`}
+        >
+          {text}
+        </text>
       </g>
     );
   };
@@ -89,6 +132,25 @@ export function PlanBars({
     >
       <div class="overflow-x-auto">
         <svg viewBox={`0 0 ${W} ${h}`} class="w-full min-w-[40rem]" role="img" aria-label={summary}>
+          <defs>
+            <pattern
+              id={hatchId}
+              width={7}
+              height={7}
+              patternUnits="userSpaceOnUse"
+              patternTransform="rotate(45)"
+            >
+              <line
+                x1={0}
+                y1={0}
+                x2={0}
+                y2={7}
+                class="stroke-void"
+                stroke-width={3}
+                opacity={0.35}
+              />
+            </pattern>
+          </defs>
           {bars.hours.map((t, i) => (
             <g key={t} data-hour={i + 1}>
               <line
@@ -131,6 +193,7 @@ export function PlanBars({
               <title>Incident</title>
             </rect>
           ))}
+          {ROWS.map((row, i) => bars[row].map((b) => label(row, b, top(i))))}
           {nowShown && (
             <line
               data-now=""
@@ -145,7 +208,7 @@ export function PlanBars({
         </svg>
       </div>
       <p class="m-0 flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-muted">
-        <span>Faded: driven</span>
+        <span>Striped: driven</span>
         <span>Dashed: no driver</span>
         <span class="text-danger-500">Red outline: availability conflict</span>
         <span class="text-danger-500">Shaded: incident</span>

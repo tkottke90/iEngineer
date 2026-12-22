@@ -92,7 +92,7 @@ export function SlotList({
               aria-label={`Slot ${s.slotNo}`}
               data-state={s.state}
               class={`flex flex-col gap-1 border-t border-border py-2 text-sm ${
-                s.state === 'running' ? 'rounded-theme-sm bg-brand-500/15 px-2' : ''
+                s.state === 'running' ? 'rounded-theme-sm bg-brand-500/10 px-2' : ''
               } ${dropped ? 'text-text-muted line-through' : ''}`}
             >
               <div class="flex flex-wrap items-center gap-x-4 gap-y-1">

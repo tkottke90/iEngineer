@@ -275,7 +275,7 @@ describe('SignupList', () => {
     await act(async () => chip('Driver, slot 2', 'Tom').click());
     expect(api.setSchedulePosition).toHaveBeenCalledWith(4, 2, 'driver', 1);
     expect(chip('Driver, slot 2', 'Tom').getAttribute('aria-pressed')).toBe('true');
-    expect(host.querySelector('[aria-label="Slot 2"]')?.className).toContain('bg-brand-500/15');
+    expect(host.querySelector('[aria-label="Slot 2"]')?.className).toContain('bg-brand-500/10');
   });
 
   it('clears a position by tapping the name set on it', async () => {
