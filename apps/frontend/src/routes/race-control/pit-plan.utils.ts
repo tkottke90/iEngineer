@@ -234,13 +234,47 @@ export function settingsLine(settings: FuelSettings | null): string | null {
 /** "Menu: 20.0 L · 4 tyres · fast repair". */
 export function menuLine(service: ServiceState): string {
   const fuel = service.pitSvFuel === null ? UNKNOWN : `${service.pitSvFuel.toFixed(1)} L`;
-  const t = service.tiresRequested;
-  const tyres = t === null ? null : Object.values(t).filter(Boolean).length;
   const parts = [`Menu: ${fuel}`];
-  if (tyres !== null)
-    parts.push(tyres === 0 ? 'no tyres' : `${tyres} tyre${tyres === 1 ? '' : 's'}`);
+  const tyres = tyreCorners(service.tiresRequested);
+  if (tyres !== null) parts.push(tyres);
   if (service.fastRepair) parts.push('fast repair');
   return parts.join(' · ');
+}
+
+// ---- The plan's workings (Docs/Specs/race-control-pit-plan-workings.md) ----
+
+const CORNERS = [
+  ['lf', 'LF'],
+  ['rf', 'RF'],
+  ['lr', 'LR'],
+  ['rr', 'RR'],
+] as const;
+
+/** The tyres the pit menu asks for, by corner: "LF RF LR RR", "LF LR", "no tyres"; null when unknown. */
+export function tyreCorners(tires: ServiceState['tiresRequested']): string | null {
+  if (tires === null) return null;
+  const asked = CORNERS.filter(([key]) => tires[key]).map(([, label]) => label);
+  return asked.length === 0 ? 'no tyres' : asked.join(' ');
+}
+
+/** 200 → "3:20"; under a minute, 45 → "45 s". Rounded to the second. */
+export function formatRepair(seconds: number): string {
+  const whole = Math.round(seconds);
+  if (whole < 60) return `${whole} s`;
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+}
+
+/** "Repairs: 3:20 · +0:35 optional", or "Repairs: none" with nothing required. */
+export function repairLine(service: ServiceState): string {
+  const required = service.repairLeft;
+  const optional = service.optRepairLeft;
+  const line = `Repairs: ${required !== null && required > 0 ? formatRepair(required) : 'none'}`;
+  return optional !== null && optional > 0 ? `${line} · +${formatRepair(optional)} optional` : line;
+}
+
+/** What the recommendation assumed, as the server words it, and what it is missing. */
+export function workingsOf(rec: PitRecommendation): { items: string[]; missing: string[] } {
+  return { items: rec.assumptions, missing: rec.missing.map((m) => `Missing: ${m}`) };
 }
 
 /** A pit menu that would not carry out the plan: fuel fill off, or less fuel than suggested. */
@@ -263,8 +297,4 @@ export function lastStopLine(stop: PitStopRecord | null): string | null {
   if (!stop) return null;
   const fuel = stop.fuelAdded === null ? '' : ` · +${stop.fuelAdded.toFixed(1)} L`;
   return `Lap ${stop.lap} · ${stop.durationS.toFixed(1)} s on pit road${fuel}`;
-}
-
-export function missingLine(rec: PitRecommendation): string | null {
-  return rec.missing.length > 0 ? `Missing: ${rec.missing.join(', ')}` : null;
 }

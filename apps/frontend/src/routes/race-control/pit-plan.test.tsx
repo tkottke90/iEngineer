@@ -60,8 +60,18 @@ const RACE = {
 const lap = (n: number, lapTime: number, exclusions: LapRecord['exclusions'] = []) =>
   ({ lap: n, lapTime, exclusions }) as LapRecord;
 
+const ASSUMPTIONS = [
+  'Fuel per lap 3.10 L — average of the last 5 green-flag lap(s)',
+  '19 laps left (from the session)',
+  'Safety margin 0.5 lap(s) of fuel',
+];
+
 function strategy(
   laps: LapRecord[] = [lap(18, 125, ['in_lap']), lap(19, 125, ['out_lap'])],
+  over: {
+    rec?: Partial<StrategySnapshot['pit']['recommendation']>;
+    service?: Partial<StrategySnapshot['pit']['service']>;
+  } = {},
 ): StrategySnapshot {
   return {
     laps,
@@ -73,13 +83,20 @@ function strategy(
         canFinishWithoutStop: false,
         marginLaps: -10.6,
         needsAdditionalStops: false,
+        fuelNeeded: 62.4,
+        safetyMarginLaps: 0.5,
+        assumptions: ASSUMPTIONS,
         missing: [],
+        ...over.rec,
       },
       service: {
         pitSvFuel: 20,
         fuelFill: true,
         fastRepair: false,
         tiresRequested: { lf: true, rf: true, lr: true, rr: true },
+        repairLeft: 0,
+        optRepairLeft: 0,
+        ...over.service,
       },
       lastStop: { lap: 18, durationS: 54.2, fuelAdded: 62 },
     },
@@ -136,7 +153,7 @@ describe('PitPlan', () => {
       [...host.querySelectorAll('.ht-readout')].slice(0, 2).map((el) => el.textContent),
     ).toEqual(['18', '28.4']);
     expect(text()).toContain("Can't finish without a stop");
-    expect(text()).toContain('Menu: 20.0 L · 4 tyres · 8.4 L short');
+    expect(text()).toContain('Menu: 20.0 L · LF RF LR RR · 8.4 L short');
     expect(text()).toContain('Lap 18 · 54.2 s on pit road · +62.0 L');
   });
 
@@ -394,6 +411,69 @@ describe('PitPlan', () => {
         get.mockRestore();
         set.mockRestore();
       }
+    });
+  });
+
+  describe("the plan's repairs and workings", () => {
+    const workings = () => host.querySelector('details') as HTMLDetailsElement | null;
+
+    it('says no repairs are left', () => {
+      mount(RACE, strategy());
+
+      expect(text()).toContain('Repairs: none');
+    });
+
+    it('says how long the repairs take, required and optional', () => {
+      mount(RACE, strategy(undefined, { service: { repairLeft: 200, optRepairLeft: 35 } }));
+
+      expect(text()).toContain('Repairs: 3:20 · +35 s optional');
+    });
+
+    it('lists the assumptions, closed while nothing is missing', () => {
+      mount(RACE, strategy());
+
+      expect(workings()!.open).toBe(false);
+      expect([...workings()!.querySelectorAll('li')].map((li) => li.textContent)).toEqual(
+        ASSUMPTIONS,
+      );
+    });
+
+    it('opens on its own with what is missing', () => {
+      mount(RACE, strategy(undefined, { rec: { assumptions: [], missing: ['fuel level'] } }));
+
+      expect(workings()!.open).toBe(true);
+      expect(workings()!.textContent).toContain('Missing: fuel level');
+    });
+
+    it("keeps the user's choice as the strategy updates", async () => {
+      const s = signal<StrategySnapshot | null>(strategy());
+      act(() =>
+        render(
+          <PitPlan
+            race={signal(RACE)}
+            strategy={s}
+            scope={signal(null)}
+            connection={signal('open')}
+          />,
+          host,
+        ),
+      );
+
+      await act(async () => {
+        workings()!.open = true;
+        workings()!.dispatchEvent(new Event('toggle'));
+      });
+      await act(async () => {
+        s.value = strategy();
+      });
+
+      expect(workings()!.open).toBe(true);
+    });
+
+    it('leaves the workings out when there is nothing to say', () => {
+      mount(RACE, strategy(undefined, { rec: { assumptions: [], missing: [] } }));
+
+      expect(workings()).toBeNull();
     });
   });
 });

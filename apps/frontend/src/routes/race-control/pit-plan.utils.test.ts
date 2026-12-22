@@ -16,7 +16,6 @@ import {
   measurePitLoss,
   menuCheck,
   menuLine,
-  missingLine,
   NO_STORED_LOSS,
   pitLossKey,
   pitRejoin,
@@ -26,6 +25,10 @@ import {
   estimateLine,
   menuKnown,
   settingsLine,
+  formatRepair,
+  repairLine,
+  tyreCorners,
+  workingsOf,
 } from './pit-plan.utils';
 
 function lap(
@@ -53,6 +56,9 @@ function strategy(
         canFinishWithoutStop: false,
         marginLaps: -10.6,
         needsAdditionalStops: false,
+        fuelNeeded: 62.4,
+        safetyMarginLaps: 0.5,
+        assumptions: [],
         missing: [],
         ...over.rec,
       },
@@ -61,6 +67,8 @@ function strategy(
         fuelFill: true,
         fastRepair: false,
         tiresRequested: { lf: true, rf: true, lr: true, rr: true },
+        repairLeft: 0,
+        optRepairLeft: 0,
         ...over.service,
       },
       lastStop: null,
@@ -307,7 +315,7 @@ describe('stop plan text', () => {
   });
 
   it('describes the pit menu', () => {
-    expect(menuLine(strategy().pit.service)).toBe('Menu: 20.0 L · 4 tyres');
+    expect(menuLine(strategy().pit.service)).toBe('Menu: 20.0 L · LF RF LR RR');
     expect(
       menuLine(
         strategy({
@@ -317,7 +325,7 @@ describe('stop plan text', () => {
           },
         }).pit.service,
       ),
-    ).toBe('Menu: 20.0 L · 1 tyre · fast repair');
+    ).toBe('Menu: 20.0 L · LF · fast repair');
     expect(
       menuLine(strategy({ service: { pitSvFuel: null, tiresRequested: null } }).pit.service),
     ).toBe('Menu: —');
@@ -346,12 +354,50 @@ describe('stop plan text', () => {
     );
     expect(lastStopLine(null)).toBeNull();
   });
+});
 
-  it('names missing inputs', () => {
-    expect(missingLine(rec({ missing: ['fuel level', 'fuel per lap'] }))).toBe(
-      'Missing: fuel level, fuel per lap',
+describe("the plan's workings", () => {
+  const rec = (over: Partial<PitRecommendation>) => strategy({ rec: over }).pit.recommendation;
+  const service = (over: Partial<ServiceState>) => strategy({ service: over }).pit.service;
+
+  it('names the tyres asked for by corner', () => {
+    expect(tyreCorners({ lf: true, rf: true, lr: true, rr: true })).toBe('LF RF LR RR');
+    expect(tyreCorners({ lf: true, rf: false, lr: true, rr: false })).toBe('LF LR');
+    expect(tyreCorners({ lf: false, rf: false, lr: false, rr: false })).toBe('no tyres');
+    expect(tyreCorners(null)).toBeNull();
+  });
+
+  it('gives repair times as m:ss, or seconds under a minute', () => {
+    expect(formatRepair(45)).toBe('45 s');
+    expect(formatRepair(59.6)).toBe('1:00');
+    expect(formatRepair(200)).toBe('3:20');
+  });
+
+  it('says what repairs are left, required and optional', () => {
+    expect(repairLine(service({ repairLeft: 200, optRepairLeft: 35 }))).toBe(
+      'Repairs: 3:20 · +35 s optional',
     );
-    expect(missingLine(rec({ missing: [] }))).toBeNull();
+    expect(repairLine(service({ repairLeft: 45, optRepairLeft: 0 }))).toBe('Repairs: 45 s');
+    expect(repairLine(service({ repairLeft: 45, optRepairLeft: null }))).toBe('Repairs: 45 s');
+    expect(repairLine(service({ repairLeft: 0, optRepairLeft: 95 }))).toBe(
+      'Repairs: none · +1:35 optional',
+    );
+    expect(repairLine(service({ repairLeft: null, optRepairLeft: null }))).toBe('Repairs: none');
+  });
+
+  it('lists the assumptions as written, then the missing inputs', () => {
+    expect(
+      workingsOf(
+        rec({
+          assumptions: ['Safety margin 0.5 lap(s) of fuel'],
+          missing: ['fuel level', 'tank capacity'],
+        }),
+      ),
+    ).toEqual({
+      items: ['Safety margin 0.5 lap(s) of fuel'],
+      missing: ['Missing: fuel level', 'Missing: tank capacity'],
+    });
+    expect(workingsOf(rec({ assumptions: [], missing: [] }))).toEqual({ items: [], missing: [] });
   });
 });
 
