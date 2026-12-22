@@ -1,4 +1,4 @@
-# iEngineer
+<img src="Docs/brand/readme-header.png" alt="iEngineer" width="100%">
 
 A telemetry and race-control foundation for iRacing. Two parts:
 
