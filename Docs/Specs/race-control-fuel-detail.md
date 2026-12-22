@@ -1,6 +1,6 @@
 # Design: fuel detail in Race Control
 
-**Status:** Designed 2026-12-22, on `feat/fuel-detail`. Closes #50.
+**Status:** Implemented 2026-12-22 on `feat/fuel-detail`, with the results at the end. Closes #50.
 **Scope:** `apps/frontend` only: the Driver view's Fuel readout and the Pit plan's Fuel section. No server or contract changes.
 **Builds on:**
 
@@ -130,3 +130,16 @@ Gates:
 - `npm run build && npm run typecheck && npm run lint && npm run format:check`;
 - `npm test`;
 - `npm run e2e -- --workers 1`, desktop and phone. No suite checks fuel text, but all of them run.
+
+## Results
+
+| Check                                                | Result                                                                                                                              |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run build`, `typecheck`, `lint`, `format:check` | Pass                                                                                                                                |
+| `npm test`                                           | Pass: Race Control 459, the helpers, the gauge and the Fuel lines included; `HeroRow` still does not re-render on a push            |
+| `npm run e2e`, one worker, desktop and phone         | 9 passed                                                                                                                            |
+| Suite 005                                            | Pass on its second run; `spotter-desktop.png` shows `60.5 of 104 L · 3.10/lap · last 3.10` and `Confidence low · 2 green-flag laps` |
+
+- **No deviations from the design.** The test fixtures for the Driver view and the Pit plan gained the `FuelAnalysis` fields the helpers read; the real snapshot always carries them.
+- **`spotter-phone.png` does not reach the Fuel section**: the phone shot ends at the Pit plan's menu line.
+- **Suite 005 timed out once** waiting for the Pit plan to have fuel per lap, right after a full e2e run, and passed when run again. Its drive's first laps do not count for fuel (a partial lap, a yellow, an incident), so the wait is close to its 90 s limit on a busy machine. That is separate from this change.
