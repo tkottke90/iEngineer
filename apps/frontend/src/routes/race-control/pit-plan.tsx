@@ -18,7 +18,16 @@ import { useFuelSettings } from '@/services/fuel-settings.service';
 import type { SocketStatus } from '@/services/socket';
 import { cn } from '@/utilities/cn';
 import { useStableComputed } from '@/utilities/signals';
-import { hasTelemetry, NO_TELEMETRY, pitIn, UNKNOWN, type Tone } from './driver-view.utils';
+import {
+  confidenceLine,
+  fuelLevelLine,
+  hasTelemetry,
+  lastLapPart,
+  NO_TELEMETRY,
+  pitIn,
+  UNKNOWN,
+  type Tone,
+} from './driver-view.utils';
 import { LapHistory } from './lap-history';
 import {
   estimateLine,
@@ -480,6 +489,16 @@ function FuelSection({
     return f?.perLapSource === 'measured' && f.perLapAverage !== null ? f.perLapAverage : null;
   });
   const summary = useComputed(() => settingsLine(fuel.settings.value));
+  // The fuel figures and how far to trust them (Docs/Specs/race-control-fuel-detail.md §1).
+  const detail = useComputed(() => {
+    const f = strategy.value?.fuel;
+    if (!f) return '';
+    const average = f.perLapAverage === null ? null : `${f.perLapAverage.toFixed(2)}/lap`;
+    return [fuelLevelLine(f), average, lastLapPart(f)].filter(Boolean).join(' · ');
+  });
+  const hasDetail = useComputed(() => Boolean(detail.value));
+  const confidence = useComputed(() => (strategy.value ? confidenceLine(strategy.value.fuel) : ''));
+  const hasConfidence = useComputed(() => Boolean(confidence.value));
   const open = useComputed(() => editing.value || (prompt.value && summary.value === null));
   const settings = fuel.settings.value;
   const error = invalid.value ? 'Enter litres above 0, or leave it empty' : fuel.error.value;
@@ -498,6 +517,8 @@ function FuelSection({
   return (
     <section aria-label="Fuel settings" class="mt-4 border-t border-border-lo pt-4">
       <h3 class="ht-plate-title">Fuel</h3>
+      {hasDetail.value && <p class="mt-2 mb-0 text-sm tabular-nums">{detail}</p>}
+      {hasConfidence.value && <p class="mt-1 mb-0 text-xs text-text-muted">{confidence}</p>}
       {prompt.value && (
         <p class="mt-2 mb-0 text-sm text-warning-500">
           Set fuel per lap to plan without in-car data

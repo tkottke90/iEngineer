@@ -1,4 +1,10 @@
-import type { CarState, HeroState, RaceState, StrategySnapshot } from '@iracing-engineer/types';
+import type {
+  CarState,
+  FuelAnalysis,
+  HeroState,
+  RaceState,
+  StrategySnapshot,
+} from '@iracing-engineer/types';
 
 export const UNKNOWN = '—';
 
@@ -145,4 +151,36 @@ export function stintProgress(hero: HeroState, strategy: StrategySnapshot | null
   if (done === null || left === null) return { done, total: null, fraction: null };
   const total = done + Math.floor(left);
   return { done, total, fraction: total > 0 ? Math.min(1, done / total) : null };
+}
+
+// ---- Fuel detail (Docs/Specs/race-control-fuel-detail.md) ----
+
+/** How full the tank is, 0–1; null without a level or a capacity. */
+export function tankFraction(fuel: FuelAnalysis): number | null {
+  const { level, tankCapacity: capacity } = fuel;
+  if (level === null || capacity === null || capacity <= 0) return null;
+  return Math.min(1, Math.max(0, level / capacity));
+}
+
+/** "last 3.22": the fuel the last lap used, or null before one. */
+export function lastLapPart(fuel: FuelAnalysis): string | null {
+  return fuel.perLapLast === null ? null : `last ${fuel.perLapLast.toFixed(2)}`;
+}
+
+/** "31.4 of 104 L", "31.4 L" without a capacity, or null without a level. */
+export function fuelLevelLine(fuel: FuelAnalysis): string | null {
+  if (fuel.level === null) return null;
+  const level = fuel.level.toFixed(1);
+  return fuel.tankCapacity === null
+    ? `${level} L`
+    : `${level} of ${Math.round(fuel.tankCapacity)} L`;
+}
+
+/** How far to trust the fuel figures: the first rule that applies (the server's confidence, by laps counted). */
+export function confidenceLine(fuel: FuelAnalysis): string {
+  if (fuel.perLapSource === 'configured') return 'Fuel per lap set for this car and track';
+  if (fuel.source === 'estimated') return 'Confidence low · estimated level';
+  if (fuel.confidence === 'none') return 'Confidence: none yet';
+  const laps = fuel.validLaps;
+  return `Confidence ${fuel.confidence} · ${laps} green-flag lap${laps === 1 ? '' : 's'}`;
 }

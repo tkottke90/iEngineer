@@ -1,7 +1,7 @@
 import type { DashboardDTO, HeroState, RaceState, StrategySnapshot } from '@iracing-engineer/types';
 import { useComputed, useSignal, type ReadonlySignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useMemo } from 'preact/hooks';
 import type { LiveSnapshot } from '@/models/live-state.model';
 import { cn } from '@/utilities/cn';
 import { heroGaps, trend, TREND_CLASS, type HeroGap, type Side } from './battle.utils';
@@ -12,13 +12,16 @@ import {
   formatDelta,
   formatElapsed,
   formatLapTime,
+  fuelLevelLine,
   formatPosition,
   gearLabel,
   hasTelemetry,
   kph,
+  lastLapPart,
   NO_TELEMETRY,
   pitIn,
   stintProgress,
+  tankFraction,
   UNKNOWN,
   type Neighbour,
   type Tone,
@@ -120,8 +123,20 @@ export function HeroRow({
   const perLap = useComputed(() => {
     if (telemetry && !telemetry.value) return NO_TELEMETRY;
     const avg = strategy.value?.fuel.perLapAverage ?? null;
-    return `L${estimated.value ? ' est.' : ''}${avg === null ? '' : ` · ${avg.toFixed(2)}/lap`}`;
+    const last = strategy.value ? lastLapPart(strategy.value.fuel) : null;
+    return `L${estimated.value ? ' est.' : ''}${avg === null ? '' : ` · ${avg.toFixed(2)}/lap`}${last === null ? '' : ` · ${last}`}`;
   });
+  // How full the tank is (Docs/Specs/race-control-fuel-detail.md §1); no gauge without a level or a capacity.
+  const fuelFraction = useComputed(() =>
+    strategy.value ? tankFraction(strategy.value.fuel) : null,
+  );
+  const fuelMeterLabel = useComputed(
+    () => `Fuel ${(strategy.value && fuelLevelLine(strategy.value.fuel)) ?? UNKNOWN}`,
+  );
+  const fuelMeter = useMemo(
+    () => ({ fraction: fuelFraction, label: fuelMeterLabel }),
+    [fuelFraction, fuelMeterLabel],
+  );
   const pitValue = useComputed(() => pitIn(strategy.value).value);
   const pitTone = useComputed(() => pitIn(strategy.value).tone ?? undefined);
   const pitUnit = useComputed(
@@ -132,10 +147,16 @@ export function HeroRow({
     <div class="grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-6">
       <Readout label="Position" value={position} dim={dim} sub={classPosition} />
       <Readout label="Delta" value={delta} tone={toneOfDelta} dim={dim} sub={lap} />
-      <Readout label="Fuel" value={fuel} dim={dim} sub={perLap} />
+      <Readout label="Fuel" value={fuel} dim={dim} sub={perLap} meter={fuelMeter} />
       <Readout label="Pit in" value={pitValue} tone={pitTone} dim={dim} sub={pitUnit} />
     </div>
   );
+}
+
+export interface ReadoutMeter {
+  /** 0–1, or null for no meter. */
+  fraction: ReadonlySignal<number | null>;
+  label: ReadonlySignal<string>;
 }
 
 export function Readout({
@@ -144,20 +165,38 @@ export function Readout({
   tone,
   dim,
   sub,
+  meter,
 }: {
   label: string;
   value: ReadonlySignal<string>;
   tone?: ReadonlySignal<Tone | undefined>;
   dim: ReadonlySignal<boolean>;
   sub: ReadonlySignal<string>;
+  /** A thin bar under the value, such as how full the tank is. */
+  meter?: ReadoutMeter;
 }) {
   const dataTone = useComputed(() => (dim.value ? 'dim' : tone?.value));
+  const hasMeter = useComputed(() => (meter?.fraction.value ?? null) !== null);
+  const percent = useComputed(() => Math.round((meter?.fraction.value ?? 0) * 100));
+  const width = useComputed(() => `width: ${percent.value}%`);
   return (
     <section aria-label={label} class="ht-plate flex flex-col gap-2 px-4 py-4 md:px-5">
       <h2 class="ht-plate-title">{label}</h2>
       <p class="ht-readout m-0" data-tone={dataTone}>
         {value}
       </p>
+      {hasMeter.value && meter && (
+        <div
+          role="meter"
+          aria-label={meter.label}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+          class="h-2 overflow-hidden rounded-theme-sm bg-surface-alt"
+        >
+          <span class="block h-full bg-brand-500" style={width} />
+        </div>
+      )}
       <p class="m-0 text-xs font-semibold tracking-widest text-text-muted uppercase">{sub}</p>
     </section>
   );

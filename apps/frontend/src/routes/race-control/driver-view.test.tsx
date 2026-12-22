@@ -51,7 +51,13 @@ const RACE = {
 } as unknown as RaceState;
 
 const STRATEGY = {
-  fuel: { level: 42.1, perLapAverage: 2.31, lapsOfFuel: 18.2 },
+  fuel: {
+    level: 42.1,
+    perLapAverage: 2.31,
+    lapsOfFuel: 18.2,
+    perLapLast: null,
+    tankCapacity: null,
+  },
   pit: { recommendation: { canFinishWithoutStop: false } },
 } as unknown as StrategySnapshot;
 
@@ -220,6 +226,27 @@ describe('DriverView', () => {
       host.querySelector(`section[aria-label="${label}"] p:last-child`)?.textContent;
     expect(sub('Fuel')).toBe('L est. · 2.40/lap');
     expect(sub('Pit in')).toBe('laps · est.');
+  });
+
+  it('shows the last lap beside the average, and how full the tank is', () => {
+    const full = {
+      ...STRATEGY,
+      fuel: { ...STRATEGY.fuel, perLapLast: 2.45, tankCapacity: 60 },
+    } as unknown as StrategySnapshot;
+    render(
+      <DriverView race={ready(RACE)} dashboard={ready({ ...DASHBOARD, strategy: full })} />,
+      host,
+    );
+    const plate = host.querySelector('section[aria-label="Fuel"]')!;
+    expect(plate.querySelector('p:last-child')?.textContent).toBe('L · 2.31/lap · last 2.45');
+    const meter = plate.querySelector('[role="meter"]')!;
+    expect(meter.getAttribute('aria-valuenow')).toBe('70');
+    expect(meter.getAttribute('aria-label')).toBe('Fuel 42.1 of 60 L');
+  });
+
+  it('has no tank gauge without a capacity', () => {
+    render(<DriverView race={ready(RACE)} dashboard={ready(DASHBOARD)} />, host);
+    expect(host.querySelector('section[aria-label="Fuel"] [role="meter"]')).toBeNull();
   });
 
   it('leaves a measured fuel level unlabelled', () => {
