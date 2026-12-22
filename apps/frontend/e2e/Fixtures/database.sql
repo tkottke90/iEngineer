@@ -25,6 +25,8 @@
 --                                     Stints 1-4 done with routine stops, on plan; Jordan in the car since slot 5.
 --                                     Each Live race's in-memory session comes from the Redis checkpoint the prepare
 --                                     script writes. With two, Race Control asks which to show.
+--                                     Both races' laps have each driver's pace and fuel a lap, and out laps, in laps
+--                                     and Sebring's two contact laps that count for neither (the lap history).
 
 BEGIN;
 
@@ -450,14 +452,41 @@ SELECT session_key, car_idx, driver_id, driver_name, started_at,
   lead(started_at) OVER (PARTITION BY session_key ORDER BY stint_no)
 FROM e2e_stints;
 
--- Laps a few tenths either side of lap_s; each stint's out-lap counts for neither pace nor fuel.
-INSERT INTO laps (session_key, car_idx, lap, lap_time, valid_for_fuel, valid_for_pace, completed_at, driver_id)
+-- Sebring: Alex's and Priya's contacts, 4x incidents, off track 5 s later, back on 30 s after that. Bathurst has none.
+CREATE TEMP TABLE e2e_contacts ON COMMIT DROP AS
+SELECT s.*, c.at_s, s.first_lap + c.lap_offset AS lap
+FROM e2e_stints s
+JOIN (VALUES ('e2eLiveInviteToken0000', 2, 1200, 9), ('e2eLiveInviteToken0000', 3, 1500, 12))
+  AS c(token, stint_no, at_s, lap_offset) USING (token, stint_no);
+
+-- Laps a few tenths either side of each driver's pace, which sits about lap_s (Jordan 0.4 s quicker, Alex 0.3 s
+-- slower, Priya 0.1 s quicker, Tom 0.2 s slower), and each driver's fuel a lap with a little spread. These cancel out
+-- near enough that the forecast's working lap time, the mean of the car's last 10 counted laps, barely moves.
+-- Neither pace nor fuel counts: each stint's first lap (an out lap, the race's first included), each finished
+-- stint's last lap (an in lap), and Sebring's two contact laps, 6 s slow (outliers).
+INSERT INTO laps (session_key, car_idx, lap, lap_time, fuel_used, valid_for_fuel, valid_for_pace, exclusions,
+  completed_at, driver_id)
 SELECT s.session_key, s.car_idx, s.first_lap + k - 1,
-  s.lap_s + ((s.first_lap + k) * 37 % 9 - 4) * 0.3,
-  k > 1, k > 1,
+  s.lap_s + d.pace_s + ((s.first_lap + k) * 37 % 9 - 4) * 0.3 + CASE x.kind WHEN 'outlier' THEN 6 ELSE 0 END,
+  d.fuel_l + ((s.first_lap + k) * 53 % 7 - 3) * 0.02,
+  x.kind IS NULL, x.kind IS NULL,
+  CASE x.kind WHEN 'out' THEN '{out_lap,pit_road}' WHEN 'in' THEN '{in_lap,pit_road}'
+              WHEN 'outlier' THEN '{outlier}' ELSE '{}' END::text[],
   s.started_at + make_interval(secs => k * s.lap_s),
   s.driver_id
-FROM e2e_stints s, generate_series(1, s.laps) AS k;
+FROM e2e_stints s
+JOIN (VALUES ('900001', -0.4, 3.05), ('900002', 0.3, 3.15), ('900003', -0.1, 3.10), ('900004', 0.2, 3.20))
+  AS d(driver_id, pace_s, fuel_l) USING (driver_id)
+CROSS JOIN generate_series(1, s.laps) AS k
+CROSS JOIN LATERAL (
+  SELECT CASE
+    WHEN k = 1 THEN 'out'
+    WHEN s.entered_at IS NOT NULL AND k = s.laps THEN 'in'
+    WHEN EXISTS (SELECT 1 FROM e2e_contacts c
+                 WHERE c.token = s.token AND c.stint_no = s.stint_no AND c.lap = s.first_lap + k - 1)
+      THEN 'outlier'
+  END AS kind
+) x;
 
 INSERT INTO pit_stops (session_key, car_idx, lap, entered_at, exited_at, duration_s, fuel_before, fuel_after,
   fuel_added, serviced, repair_left_at_entry, opt_repair_left_at_entry, driver_id)
@@ -465,12 +494,6 @@ SELECT session_key, car_idx, first_lap + laps, entered_at, exited_at, stop_s, 4.
   CASE WHEN repair_s IS NULL THEN NULL ELSE 35 END, driver_id
 FROM e2e_stints WHERE entered_at IS NOT NULL;
 
--- Sebring: Alex's and Priya's contacts, 4x incidents, off track 5 s later, back on 30 s after that. Bathurst has none.
-CREATE TEMP TABLE e2e_contacts ON COMMIT DROP AS
-SELECT s.*, c.at_s, s.first_lap + c.lap_offset AS lap
-FROM e2e_stints s
-JOIN (VALUES ('e2eLiveInviteToken0000', 2, 1200, 9), ('e2eLiveInviteToken0000', 3, 1500, 12))
-  AS c(token, stint_no, at_s, lap_offset) USING (token, stint_no);
 
 INSERT INTO car_incidents (session_key, car_idx, driver_id, ts, lap, delta, source)
 SELECT session_key, car_idx, driver_id, started_at + make_interval(secs => at_s), lap, 4, 'driver'
