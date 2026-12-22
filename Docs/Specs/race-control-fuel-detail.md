@@ -31,7 +31,6 @@ Race Control shows the fuel level, the average use per lap and the laps of fuel 
 
 - Warning on a heavy last lap (a leak, a setup change): left to the reader.
 - Repeating what is already shown: the laps-left estimate and the averaging window.
-- A Driver view screenshot: none exists today.
 
 ## 1. What shows
 
@@ -141,5 +140,6 @@ Gates:
 | Suite 005                                            | Pass on its second run; `spotter-desktop.png` shows `60.5 of 104 L · 3.10/lap · last 3.10` and `Confidence low · 2 green-flag laps` |
 
 - **No deviations from the design.** The test fixtures for the Driver view and the Pit plan gained the `FuelAnalysis` fields the helpers read; the real snapshot always carries them.
+- **A Driver view screenshot was added**, in suite 005 after the Laps shot: `driver-desktop.png` and `driver-phone.png` show the tank gauge and `L · 3.10/lap · last 3.10`.
 - **`spotter-phone.png` does not reach the Fuel section**: the phone shot ends at the Pit plan's menu line.
 - **Suite 005 timed out once** waiting for the Pit plan to have fuel per lap, right after a full e2e run, and passed when run again. Its drive's first laps do not count for fuel (a partial lap, a yellow, an incident), so the wait is close to its 90 s limit on a busy machine. That is separate from this change.

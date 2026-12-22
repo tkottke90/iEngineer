@@ -12,6 +12,8 @@ Taken from the e2e stack's seeded data by the suites in `apps/frontend/e2e/Scree
 | `race-control-schedule-desktop.png`         | Sebring 12 Hours live after two repair stops: off plan and behind it, the incident's cost above the plan against the forecast, and the ways to adjust |
 | `spotter-desktop.png`                       | The Spotter mid-race: the track, ahead and behind, around us, standings, the pit plan and the events feed                                             |
 | `spotter-phone.png`                         | The Spotter on a phone                                                                                                                                |
+| `driver-desktop.png`                        | Race Control's Driver view mid-race: position, delta, fuel with its tank gauge and last lap, pit in, the gaps, the inputs and the stint               |
+| `driver-phone.png`                          | The Driver view on a phone                                                                                                                            |
 | `spotter-laps-desktop.png`                  | The Spotter's Pit plan on its Laps tab: the stint being driven with its laps, then the team's earlier stints with each driver's average pace and fuel |
 | `spotter-laps-phone.png`                    | The same Laps tab on a phone                                                                                                                          |
 | `spotter-repairs-optional-desktop.png`      | The Spotter's Pit plan with 5 min of optional repairs in the pit menu and none required                                                               |

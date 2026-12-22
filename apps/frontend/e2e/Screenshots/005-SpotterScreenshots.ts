@@ -14,7 +14,7 @@ export const SpotterScreenshotsSuite: TestSuite = {
   id: 5,
   name: 'Spotter Screenshots',
   purpose:
-    "Show Race Control's Spotter mid-race: where every car is, the battle ahead and behind, the order, the pit plan and the race's events as they happen, then the team's laps stint by stint",
+    "Show Race Control's Spotter mid-race: where every car is, the battle ahead and behind, the order, the pit plan and the race's events as they happen, then the team's laps stint by stint, and the Driver view",
   tag: [TAGS.screenshots],
   slow: 'The simulator drives laps while the view fills',
   afterAll: () => drive?.stop(),
@@ -121,6 +121,34 @@ export const SpotterScreenshotsSuite: TestSuite = {
       expectedOutcome: 'Docs/screenshots/spotter-laps-<desktop|phone>.png is written',
       test: async ({ page }, testInfo) => {
         await capture(page, testInfo, 'spotter-laps');
+      },
+    },
+    {
+      action: "Switch to Race Control's Driver view",
+      expectedOutcome:
+        'Position, delta, fuel with its tank gauge and last lap, and pit in show from fresh telemetry',
+      test: async ({ page }) => {
+        await page
+          .getByRole('group', { name: 'View' })
+          .getByRole('button', { name: 'Driver' })
+          .click();
+
+        const fuel = page.getByRole('region', { name: 'Fuel', exact: true });
+        await expect(fuel.getByRole('meter'), 'The tank gauge should show').toBeVisible();
+        await expect(fuel, 'The last lap should show beside the average').toContainText(/last \d/i);
+        await expect(page.locator('[data-dim]'), 'The telemetry should be fresh').toHaveCount(0);
+      },
+    },
+    {
+      action: 'Take the screenshot of the Driver view',
+      expectedOutcome: 'Docs/screenshots/driver-<desktop|phone>.png is written',
+      test: async ({ page }, testInfo) => {
+        // The Spotter's steps left a phone scrolled to the Pit plan: bring the readouts back to the top.
+        await scrollToTopOnPhone(
+          page.getByRole('region', { name: 'Position', exact: true }),
+          testInfo,
+        );
+        await capture(page, testInfo, 'driver');
       },
     },
   ],
