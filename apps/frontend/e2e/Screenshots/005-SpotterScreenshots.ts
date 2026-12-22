@@ -31,6 +31,8 @@ export const SpotterScreenshotsSuite: TestSuite = {
           subSession: SCHEDULES.live.sessionBase,
           carIdx: SCHEDULES.live.carIdx,
           driverId: SCHEDULES.live.inTheCarId,
+          driverName: SCHEDULES.live.inTheCar,
+          carNumber: SCHEDULES.live.carNumber,
           startLap: lapsBefore + 1,
           // The session bar's time left then matches the race's, not a fresh 12 h.
           raceTimeLeftS: (Date.parse(raceEnd.at) - Date.now()) / 1000,

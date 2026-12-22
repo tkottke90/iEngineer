@@ -2,7 +2,7 @@
 
 **Status:** implemented 2026-12-22 on `feat/e2e-screenshots`.
 **Builds on:** `apps/frontend/e2e/AGENTS.md` (the suites, fixtures, projects and `TAGS.screenshots`), `Docs/Specs/schedule-live-view.md` (Race Control's Schedule view), `Docs/Specs/schedule-off-plan.md` (drift and the off-plan state), `Docs/Specs/race-control-spotter-view.md` (the Spotter).
-**Scope:** `apps/frontend/e2e/`, `apps/frontend/playwright.config.ts`, `apps/frontend/package.json`, `Docs/screenshots/`. No app code and no change to `scripts/simulate-session.mjs`.
+**Scope:** `apps/frontend/e2e/`, `apps/frontend/playwright.config.ts`, `apps/frontend/package.json`, `Docs/screenshots/`, and two options in `scripts/simulate-session.mjs` (§3, 005). No app code.
 
 ## Intent
 
@@ -103,7 +103,9 @@ The drive: Sebring's subsession, car 12, Tom (900004), from the race's next lap 
 
 The phone run reads the race again and continues it from where the desktop drive stopped.
 
-Known limitations, all from the simulator (fixes belong there, as follow-ups): the Events feed's times count from the drive's start, not the race's; the team's car is "#7 Sim Driver", not Tom Becker in #12; the field is "Rival N" at even 1.5 s gaps; the weather reads Air 0 °C.
+The team's car is Tom Becker in #12, as the fixture has it: the simulator gained `--player-name` and `--car-number` (defaults "Sim Driver" and 7; a rival that would share the player's number takes `10 + --cars`), passed as `Drive.driverName` and `Drive.carNumber`. This is the one change to `scripts/simulate-session.mjs`.
+
+Known limitations, all from the simulator (fixes belong there, as follow-ups): the Events feed's times count from the drive's start, not the race's; the field is "Rival N" at even 1.5 s gaps; the weather reads Air 0 °C.
 
 ## 4. Verification and docs
 

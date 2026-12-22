@@ -12,6 +12,8 @@ export const SCHEDULES = {
     /** The iRacing subsession it is linked to, and the team's car in it. */
     sessionBase: '90000001',
     carIdx: 12,
+    /** As session_cars has it. */
+    carNumber: '12',
     lapTimeS: 125,
     /** Who is in the car, and their iRacing customer id. */
     inTheCar: 'Tom Becker',

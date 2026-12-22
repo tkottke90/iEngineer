@@ -27,6 +27,9 @@ export interface Drive {
   carIdx: number;
   /** The iRacing customer id of the driver in the car. */
   driverId: string;
+  /** Their name and the car's number in the session YAML [Sim Driver, #7]. */
+  driverName?: string;
+  carNumber?: string;
   /** The first lap driven: the race's next lap, to continue it. */
   startLap: number;
   laps: number;
@@ -60,7 +63,7 @@ export interface RunningDrive {
 
 /** Starts driving `laps` laps and returns at once, for a suite that watches the race while it runs. */
 export function startDrive(drive: Drive): RunningDrive {
-  const optional = (flag: string, value: number | undefined) =>
+  const optional = (flag: string, value: number | string | undefined) =>
     value === undefined ? [] : [[flag, value]];
   const args = [
     SIMULATOR,
@@ -68,6 +71,8 @@ export function startDrive(drive: Drive): RunningDrive {
     ['--client-id', drive.clientId ?? 'e2e-racing-pc'],
     ['--player-car', drive.carIdx],
     ['--player-id', drive.driverId],
+    ...optional('--player-name', drive.driverName),
+    ...optional('--car-number', drive.carNumber),
     ['--cars', drive.cars ?? drive.carIdx + 1],
     // A timed race: a lap race would count its laps from 1 and wave the checkered flag.
     ['--race-time', Math.round(drive.raceTimeLeftS ?? 12 * 3600)],
