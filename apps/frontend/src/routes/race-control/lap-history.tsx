@@ -113,8 +113,8 @@ function StintGroup({
       }}
     >
       <summary class="cursor-pointer text-sm font-semibold">
-        {title}
-        <span class="ml-2 text-xs font-normal text-text-muted tabular-nums">
+        {title}{' '}
+        <span class="ml-1 text-xs font-normal whitespace-nowrap text-text-muted tabular-nums">
           avg {formatLapTime(averages.lapTime)} · {formatLitres(averages.fuelPerLap)} L/lap
         </span>
       </summary>

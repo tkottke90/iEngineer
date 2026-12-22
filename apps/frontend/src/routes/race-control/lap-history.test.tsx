@@ -183,8 +183,8 @@ describe('LapHistory', () => {
     await mount();
 
     expect(summaries()).toEqual([
-      'Stint 2 · Alex Moreau · from lap 4avg — · 3.10 L/lap',
-      'Stint 1 · Jordan Hayes · laps 1–3avg 2:05.5 · 3.20 L/lap',
+      'Stint 2 · Alex Moreau · from lap 4 avg — · 3.10 L/lap',
+      'Stint 1 · Jordan Hayes · laps 1–3 avg 2:05.5 · 3.20 L/lap',
     ]);
     expect(groups().map((d) => d.open)).toEqual([true, false]);
   });
