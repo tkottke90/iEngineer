@@ -1,24 +1,25 @@
-import type { ScheduleActuals, ScheduleForecast } from '@iracing-engineer/types';
+import type { ActualIncident, ScheduleActuals, ScheduleForecast } from '@iracing-engineer/types';
 import { Panel } from '@/routes/schedule/setup-panels';
-import { incidentView, shownIncident } from './schedule-view.utils';
+import { incidentView } from './schedule-view.utils';
 
-// The incident (Docs/Specs/schedule-adjust-view.md §2.2, A6c, A7): while it runs, whatever its cost, and while the
-// schedule is still off plan after it. Its cost is as of the last push; it does not count on the page's clock.
+// The incident (Docs/Specs/schedule-adjust-view.md §2.2, A6c, A7). The view picks which one (`shownIncident`) and
+// shows it in Now and Next's place (Docs/Specs/schedule-incident-layout.md). Its cost is as of the last push; it does
+// not count on the page's clock.
 
 export function IncidentCard({
+  inc,
   actuals,
   forecast,
 }: {
-  actuals: ScheduleActuals | null;
-  forecast: ScheduleForecast | null;
+  inc: ActualIncident;
+  actuals: ScheduleActuals;
+  forecast: ScheduleForecast;
 }) {
-  const inc = shownIncident(actuals, forecast);
-  if (!inc || !actuals || !forecast) return null;
   const v = incidentView(inc, actuals, forecast.plan);
   const over = v.ratio >= 1;
   return (
     <Panel title="Incident">
-      <p class="m-0 text-sm font-bold">{v.title}</p>
+      {v.title && <p class="m-0 text-sm font-bold">{v.title}</p>}
       <dl class="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
         {v.rows.map((r) => (
           <>

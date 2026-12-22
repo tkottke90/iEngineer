@@ -19,7 +19,7 @@ export function WaysToAdjustPanel({ adjust, d }: { adjust: WaysToAdjust; d: Sche
         Each says what it does to the slots, availability and the laps. Nothing changes until you
         apply one.
       </p>
-      <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <div class="grid gap-3 md:grid-cols-2">
         {suggestions.map((s) => (
           <article
             key={s.kind}

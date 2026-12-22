@@ -184,7 +184,8 @@ const TRIGGERS: Record<ActualIncident['trigger'], string> = {
 
 /** What the incident card says (A7): what happened and when, the tow and repair, its cost against the threshold. */
 export interface IncidentView {
-  title: string;
+  /** Who and where: "Ben · stint 4, 12 min in"; null when neither is known. The panel is titled Incident already. */
+  title: string | null;
   rows: { label: string; value: string }[];
   cost: string;
   /** The cost as a share of the threshold; 1 is at it. */
@@ -230,7 +231,7 @@ export function incidentView(
   const running = inc.endedAt === null && plan.running;
   const entry = plan.incidents.find((i) => i.startedAt === inc.startedAt);
   return {
-    title: ['Incident', driver, where].filter(Boolean).join(' · '),
+    title: [driver, where].filter(Boolean).join(' · ') || null,
     rows,
     cost: `${Math.round(inc.costS / 60)} min of a ${plan.thresholdMin} min threshold`,
     ratio: running

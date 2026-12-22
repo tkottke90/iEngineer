@@ -215,6 +215,26 @@ describe('ScheduleView', () => {
   const withForecast = (over: Partial<ScheduleForecast>) => {
     api.getScheduleForecast = vi.fn().mockResolvedValue({ ...RACE, ...over });
   };
+  /** The left-hand column's panels, in document order. */
+  const order = () =>
+    [...host.querySelectorAll('section[aria-label]')]
+      // The slot list's title names a previewed way.
+      .map((s) =>
+        s.getAttribute('aria-label')!.startsWith('Slots') ? 'Slots' : s.getAttribute('aria-label'),
+      )
+      .filter((l) =>
+        ['Now', 'Next', 'Incident', 'Plan vs forecast', 'Ways to adjust', 'Slots'].includes(l!),
+      );
+  const contact = {
+    startedAt: at(140),
+    endedAt: null as string | null,
+    costS: 300,
+    trigger: 'contact' as const,
+    stint: { no: 2, minutesIn: 20, lap: 10 },
+    tow: null,
+    repair: null,
+    expectedBackAt: null,
+  };
 
   it('says there is no Live schedule, and leads to the list', async () => {
     await mount(null);
@@ -576,22 +596,21 @@ describe('ScheduleView', () => {
     });
   });
   describe('the incident card', () => {
-    const contact = {
-      startedAt: at(140),
-      endedAt: null as string | null,
-      costS: 300,
-      trigger: 'contact' as const,
-      stint: { no: 2, minutesIn: 20, lap: 10 },
-      tow: null,
-      repair: null,
-      expectedBackAt: null,
-    };
+    it("takes Now and Next's place above the bars while it shows", async () => {
+      api.getScheduleActuals = vi.fn().mockResolvedValue({ ...ACTUALS, incidents: [contact] });
+      await mount();
+      expect(section('Now')).toBe(null);
+      expect(section('Next')).toBe(null);
+      expect(order()).toEqual(['Incident', 'Plan vs forecast', 'Slots']);
+      expect(section('Ways to adjust')).toBe(null);
+    });
 
     it('shows an incident while it runs, below the threshold too', async () => {
       api.getScheduleActuals = vi.fn().mockResolvedValue({ ...ACTUALS, incidents: [contact] });
       withForecast({ plan: { ...RACE.plan, running: { costS: 300, ofThreshold: 0.5 } } });
       await mount();
-      expect(text('Incident')).toContain('Incident · Ben · stint 2, 20 min in');
+      expect(text('Incident')).toContain('Ben · stint 2, 20 min in');
+      expect(text('Incident')).not.toContain('Incident ·');
       expect(text('Incident')).toContain('5 min of a 10 min threshold');
       expect(
         section('Incident')?.querySelector('[role="meter"]')?.getAttribute('aria-valuenow'),
@@ -608,6 +627,7 @@ describe('ScheduleView', () => {
       withForecast({});
       await mount();
       expect(section('Incident')).toBe(null);
+      expect(section('Now')).not.toBe(null);
     });
   });
   describe('ways to adjust', () => {
@@ -665,6 +685,16 @@ describe('ScheduleView', () => {
         await new Promise((r) => setTimeout(r, 0));
       });
     };
+
+    it('sits between the bars and the slots, under the incident', async () => {
+      const ended = { ...contact, endedAt: at(146), costS: 900 };
+      api.getScheduleActuals = vi.fn().mockResolvedValue({ ...ACTUALS, incidents: [ended] });
+      withForecast(OFF);
+      ways = [keep];
+      await mount();
+      expect(order()).toEqual(['Incident', 'Plan vs forecast', 'Ways to adjust', 'Slots']);
+      expect(section('Now')).toBe(null);
+    });
 
     it('offers none on plan', async () => {
       ways = [keep];
