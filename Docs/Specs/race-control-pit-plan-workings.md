@@ -118,12 +118,13 @@ Gates: `npm run build && npm run typecheck && npm run lint && npm run format:che
 
 ## Results
 
-| Check                                                | Result                                                                      |
-| ---------------------------------------------------- | --------------------------------------------------------------------------- |
-| `npm run build`, `typecheck`, `lint`, `format:check` | Pass                                                                        |
-| `npm test`                                           | Pass: Race Control 449 (the helpers and the Plan tab's new cases included)  |
-| `npm run e2e`, one worker, desktop and phone         | 9 passed                                                                    |
-| Suite 005                                            | Pass; `spotter-desktop.png` and `spotter-phone.png` looked at and committed |
+| Check                                                | Result                                                                                                                                                                                                                        |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run build`, `typecheck`, `lint`, `format:check` | Pass                                                                                                                                                                                                                          |
+| `npm test`                                           | Pass: Race Control 449 (the helpers and the Plan tab's new cases included)                                                                                                                                                    |
+| `npm run e2e`, one worker, desktop and phone         | 9 passed                                                                                                                                                                                                                      |
+| Suite 005                                            | Pass; `spotter-desktop.png` and `spotter-phone.png` looked at and committed                                                                                                                                                   |
+| Suite 009, Pit Plan Repairs Screenshots (new)        | Pass; `spotter-repairs-optional-*` (5 min optional) and `spotter-repairs-*` (10 min required, 5 min optional) looked at and committed. The simulator gained `--repair-left` and `--opt-repair-left` (default 0) to stage them |
 
 ## Deviations
 

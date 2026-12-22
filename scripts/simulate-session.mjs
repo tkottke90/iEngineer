@@ -62,6 +62,9 @@
  *   --yellow-lap N      local yellow from 30% to 60% of lap N, waving for its
  *                       first part; green stays out [0 = never]
  *   --blue-lap N        blue flag for the player from 50% to 80% of lap N [0 = never]
+ *   --repair-left S     seconds of required repairs in the pit menu (PitRepairLeft), held
+ *                       for the whole drive [0]
+ *   --opt-repair-left S seconds of optional repairs (PitOptRepairLeft) [0]
  *
  * Every flag state: --race-laps 6 --caution-lap 2 --yellow-lap 4 --blue-lap 5
  */
@@ -102,6 +105,8 @@ const clientId = opt('client-id', 'sim-client');
 const driverSwapLap = Number(opt('driver-swap-lap', 0));
 const yamlLagS = has('yaml-lag-s') ? Number(opt('yaml-lag-s', 0)) : null;
 const playerOutLap = Number(opt('player-out-lap', 0));
+const repairLeft = Number(opt('repair-left', 0));
+const optRepairLeft = Number(opt('opt-repair-left', 0));
 const outOfCarFromLap = Number(opt('out-of-car-from-lap', 0));
 // What the client stops sending while its driver is out of the car (a team-race replay, Docs/Specs/pit-plan-fuel-estimate.md).
 const PLAYER_LIVE = [
@@ -460,8 +465,8 @@ async function main() {
                 CarIdxTireCompound: drivers.map(() => 0),
                 CarIdxFastRepairsUsed: drivers.map(() => 0),
                 PitSvFlags: 0x10 | 0x0f,
-                PitRepairLeft: 0,
-                PitOptRepairLeft: 0,
+                PitRepairLeft: repairLeft,
+                PitOptRepairLeft: optRepairLeft,
               },
               lean ? PLAYER_SESSION : [],
             ),

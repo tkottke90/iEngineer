@@ -52,6 +52,9 @@ export interface Drive {
   fuel?: number;
   tank?: number;
   burn?: number;
+  /** Seconds of required and of optional repairs in the pit menu, for the whole drive [0]. */
+  repairLeftS?: number;
+  optRepairLeftS?: number;
 }
 
 export interface RunningDrive {
@@ -86,6 +89,8 @@ export function startDrive(drive: Drive): RunningDrive {
     ...optional('--fuel', drive.fuel),
     ...optional('--tank', drive.tank),
     ...optional('--burn', drive.burn),
+    ...optional('--repair-left', drive.repairLeftS),
+    ...optional('--opt-repair-left', drive.optRepairLeftS),
   ].flatMap((a) => (Array.isArray(a) ? a.map(String) : [a]));
 
   const sim = spawn(process.execPath, args, { env: { ...process.env, REDIS_URL } });

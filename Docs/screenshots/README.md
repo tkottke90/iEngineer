@@ -14,6 +14,10 @@ Taken from the e2e stack's seeded data by the suites in `apps/frontend/e2e/Scree
 | `spotter-phone.png`                         | The Spotter on a phone                                                                                                                                |
 | `spotter-laps-desktop.png`                  | The Spotter's Pit plan on its Laps tab: the stint being driven with its laps, then the team's earlier stints with each driver's average pace and fuel |
 | `spotter-laps-phone.png`                    | The same Laps tab on a phone                                                                                                                          |
+| `spotter-repairs-optional-desktop.png`      | The Spotter's Pit plan with 5 min of optional repairs in the pit menu and none required                                                               |
+| `spotter-repairs-optional-phone.png`        | The same on a phone                                                                                                                                   |
+| `spotter-repairs-desktop.png`               | The Pit plan with 10 min of required and 5 min of optional repairs                                                                                    |
+| `spotter-repairs-phone.png`                 | The same on a phone                                                                                                                                   |
 | `get-client-desktop.png`                    | The Get client page: the Windows executable and installer with their sizes, from the e2e run's fake GitHub                                            |
 
 To take them again, with Redis and PostgreSQL up (`docker compose -f infra/docker-compose.yml up -d redis postgres`) and `apps/frontend/e2e/.env` set:
