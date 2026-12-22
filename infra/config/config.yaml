@@ -12,6 +12,10 @@ api:
   # Where people reach the app, used for overlay URLs, e.g. https://iengineer.example.com. Leave it out to use the
   # address in the browser.
   # publicUrl: https://iengineer.example.com
+  # Behind a reverse proxy that serves HTTPS (nginx, Nginx Proxy Manager, Traefik), trust it so the server sees the
+  # original https request; without it sign-in fails with ?login=failed. 1 trusts the one proxy in front; a list of
+  # addresses or subnets (e.g. uniquelocal, 10.0.0.0/8) trusts only those. Leave it out when nothing is in front.
+  # trustProxy: 1
 
 auth:
   # Sign-in is OpenID Connect (Docs/Engineering/authentik-desktop-provider.md). Without open_id_config the server

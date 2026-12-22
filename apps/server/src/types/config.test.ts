@@ -8,6 +8,7 @@ import {
   MetricsConfigSchema,
   PipelineConfigSchema,
   PublicUrlSchema,
+  TrustProxySchema,
 } from './config.js';
 import { TestTypes } from '../../test/helpers/test-types.js';
 
@@ -100,6 +101,72 @@ describe('ApiConfig', () => {
     expect(
       ApiConfig.parse({ port: 3000, host: '0.0.0.0', publicUrl: 'https://x.example/' }).publicUrl,
     ).to.equal('https://x.example');
+  });
+
+  it(`should trust no proxy by default ${TestTypes.UNIT}`, () => {
+    expect(ApiConfig.parse(undefined).trustProxy).to.equal(undefined);
+  });
+
+  it(`should allow a section without trustProxy ${TestTypes.UNIT}`, () => {
+    expect(ApiConfig.parse({ port: 3000, host: '0.0.0.0' }).trustProxy).to.equal(undefined);
+  });
+
+  it(`should read a section's trustProxy ${TestTypes.UNIT}`, () => {
+    expect(ApiConfig.parse({ port: 3000, host: '0.0.0.0', trustProxy: 1 }).trustProxy).to.equal(1);
+  });
+});
+
+describe('TrustProxySchema', () => {
+  it(`should accept true to trust every proxy ${TestTypes.UNIT}`, () => {
+    expect(TrustProxySchema.parse(true)).to.equal(true);
+  });
+
+  it(`should accept false to trust none ${TestTypes.UNIT}`, () => {
+    expect(TrustProxySchema.parse(false)).to.equal(false);
+  });
+
+  it(`should accept a hop count of 1 ${TestTypes.UNIT}`, () => {
+    expect(TrustProxySchema.parse(1)).to.equal(1);
+  });
+
+  it(`should accept a hop count of 0 ${TestTypes.UNIT}`, () => {
+    expect(TrustProxySchema.parse(0)).to.equal(0);
+  });
+
+  it(`should reject a negative hop count ${TestTypes.UNIT}`, () => {
+    expect(TrustProxySchema.safeParse(-1).success).to.equal(false);
+  });
+
+  it(`should reject a fractional hop count ${TestTypes.UNIT}`, () => {
+    expect(TrustProxySchema.safeParse(1.5).success).to.equal(false);
+  });
+
+  it(`should accept a named subnet ${TestTypes.UNIT}`, () => {
+    expect(TrustProxySchema.parse('uniquelocal')).to.equal('uniquelocal');
+  });
+
+  it(`should accept a comma-separated list of addresses and subnets ${TestTypes.UNIT}`, () => {
+    expect(TrustProxySchema.parse('loopback, 10.0.0.0/8')).to.equal('loopback, 10.0.0.0/8');
+  });
+
+  it(`should trim the whitespace around a string ${TestTypes.UNIT}`, () => {
+    expect(TrustProxySchema.parse('  loopback ')).to.equal('loopback');
+  });
+
+  it(`should reject an empty string ${TestTypes.UNIT}`, () => {
+    expect(TrustProxySchema.safeParse('').success).to.equal(false);
+  });
+
+  it(`should reject a string of only whitespace ${TestTypes.UNIT}`, () => {
+    expect(TrustProxySchema.safeParse('   ').success).to.equal(false);
+  });
+
+  it(`should reject null ${TestTypes.UNIT}`, () => {
+    expect(TrustProxySchema.safeParse(null).success).to.equal(false);
+  });
+
+  it(`should reject an object ${TestTypes.UNIT}`, () => {
+    expect(TrustProxySchema.safeParse({ hops: 1 }).success).to.equal(false);
   });
 });
 

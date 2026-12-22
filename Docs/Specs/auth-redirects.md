@@ -44,6 +44,8 @@ Each one lands on `localhost:3000`, the API's own page, and the developer has to
 
 The provider must allow the post-logout address. If Authentik's provider does not list `http://localhost:5173`, logging out in development stops at Authentik's own page. Signing in is unaffected.
 
+**Behind a reverse proxy** (added 2026-12-22). An `https` `auth.callbackUrl` makes the sign-in state cookie (`iengineer_oidc_login`) secure. A proxy that ends HTTPS forwards plain HTTP, so Express sees `req.protocol` as `http`, `cookie-session` refuses to set the secure cookie and swallows the error, and the callback fails with `?login=failed` ("Unable to verify authorization request state"). `api.trustProxy` (Express's `trust proxy`: `true`, a hop count, or addresses and subnets) makes Express read the proxy's `X-Forwarded-Proto`. `createApp` sets it before any middleware. Unset, no proxy is trusted.
+
 ## 4. Testing
 
 Server (Mocha, tagged):

@@ -41,6 +41,8 @@ export async function createApp() {
   const server = http.createServer(app);
 
   setupConfig(app);
+  // Before any middleware: cookie-session reads req.protocol when it sets the secure sign-in state cookie.
+  app.set('trust proxy', app.config.getSection('api', ApiConfig).trustProxy ?? false);
   setupLogger(app);
   setupDatabase(app);
   setupDao(app);

@@ -20,12 +20,25 @@ export const PublicUrlSchema = z
   }, 'publicUrl must be an http(s) origin, with no path, query or fragment')
   .transform((v) => new URL(v).origin);
 
+/**
+ * Express's `trust proxy` setting, for a server behind a reverse proxy that ends HTTPS: true, the number of proxy hops,
+ * or addresses and subnets (`loopback`, `uniquelocal`, `10.0.0.0/8`, comma-separated). Without it Express takes every
+ * request for plain HTTP, and the secure sign-in state cookie is silently not set (Docs/Specs/auth-redirects.md).
+ */
+export const TrustProxySchema = z.union([
+  z.boolean(),
+  z.number().int().nonnegative(),
+  z.string().trim().min(1, 'trustProxy must not be empty'),
+]);
+
 export const ApiConfig = z
   .object({
     port: z.number().positive(),
     host: z.string(),
     /** Where users reach the app, e.g. https://iengineer.example.com. Unset: overlay URLs use the browser's address. */
     publicUrl: PublicUrlSchema.optional(),
+    /** Unset: no proxy is trusted, Express's default. */
+    trustProxy: TrustProxySchema.optional(),
   })
   .default({
     port: 3000,
