@@ -33,34 +33,81 @@ export interface Drive {
   lapTimeS: number;
   /** The racing PC publishing it. */
   clientId?: string;
+  /** The race's time left when the drive starts, in seconds [12 h]: what the session's time remaining counts down from. */
+  raceTimeLeftS?: number;
+  /** Cars in the field [carIdx + 1]: at least enough to reach the team's car index. */
+  cars?: number;
+  /** Time compression [25]. */
+  speed?: number;
+  /** Rival c pits at the end of the c + 2nd lap driven. */
+  rivalPits?: boolean;
+  /** A local yellow on this lap driven. */
+  yellowLap?: number;
+  /** +2 incidents on this lap driven. */
+  incidentLap?: number;
+  /** Litres at the start, the tank's capacity, and litres a green lap burns. */
+  fuel?: number;
+  tank?: number;
+  burn?: number;
 }
 
-/** Drives `laps` laps, then resolves once the simulator has published them all; rejects with its output if it fails. */
-export function driveLaps(drive: Drive): Promise<void> {
+export interface RunningDrive {
+  /** Resolves once the simulator has published every lap, or is stopped; rejects with its output if it fails. */
+  finished: Promise<void>;
+  /** Stops the simulator if it is still publishing. */
+  stop(): void;
+}
+
+/** Starts driving `laps` laps and returns at once, for a suite that watches the race while it runs. */
+export function startDrive(drive: Drive): RunningDrive {
+  const optional = (flag: string, value: number | undefined) =>
+    value === undefined ? [] : [[flag, value]];
   const args = [
     SIMULATOR,
     ['--sub-session', drive.subSession],
     ['--client-id', drive.clientId ?? 'e2e-racing-pc'],
     ['--player-car', drive.carIdx],
     ['--player-id', drive.driverId],
-    // The field has to reach the team's car index.
-    ['--cars', drive.carIdx + 1],
+    ['--cars', drive.cars ?? drive.carIdx + 1],
     // A timed race: a lap race would count its laps from 1 and wave the checkered flag.
-    ['--race-time', 12 * 3600],
+    ['--race-time', Math.round(drive.raceTimeLeftS ?? 12 * 3600)],
     ['--start-lap', drive.startLap],
     ['--laps', drive.laps],
     ['--lap-time', drive.lapTimeS],
-    ['--speed', 25],
+    ['--speed', drive.speed ?? 25],
+    ...(drive.rivalPits ? ['--rival-pits'] : []),
+    ...optional('--yellow-lap', drive.yellowLap),
+    ...optional('--incident-lap', drive.incidentLap),
+    ...optional('--fuel', drive.fuel),
+    ...optional('--tank', drive.tank),
+    ...optional('--burn', drive.burn),
   ].flatMap((a) => (Array.isArray(a) ? a.map(String) : [a]));
 
-  return new Promise((resolve, reject) => {
-    const sim = spawn(process.execPath, args, { env: { ...process.env, REDIS_URL } });
+  const sim = spawn(process.execPath, args, { env: { ...process.env, REDIS_URL } });
+  // A stop is asked for, not a failure: nobody may be awaiting `finished` by then, and a rejection would go unhandled.
+  let stopped = false;
+  const finished = new Promise<void>((resolve, reject) => {
     let output = '';
     sim.stdout.on('data', (d) => (output += d));
     sim.stderr.on('data', (d) => (output += d));
     sim.on('error', reject);
     sim.on('exit', (code) =>
-      code === 0 ? resolve() : reject(new Error(`The simulator exited with ${code}:\n${output}`)),
+      code === 0 || stopped
+        ? resolve()
+        : reject(new Error(`The simulator exited with ${code}:\n${output}`)),
     );
   });
+  return {
+    finished,
+    stop: () => {
+      if (sim.exitCode !== null || sim.signalCode !== null) return;
+      stopped = true;
+      sim.kill();
+    },
+  };
+}
+
+/** Drives `laps` laps, then resolves once the simulator has published them all; rejects with its output if it fails. */
+export function driveLaps(drive: Drive): Promise<void> {
+  return startDrive(drive).finished;
 }

@@ -1,6 +1,6 @@
 # Design: screenshots from the e2e suites
 
-**Status:** designed 2026-12-22, not yet implemented.
+**Status:** implemented 2026-12-22 on `feat/e2e-screenshots`.
 **Builds on:** `apps/frontend/e2e/AGENTS.md` (the suites, fixtures, projects and `TAGS.screenshots`), `Docs/Specs/schedule-live-view.md` (Race Control's Schedule view), `Docs/Specs/schedule-off-plan.md` (drift and the off-plan state), `Docs/Specs/race-control-spotter-view.md` (the Spotter).
 **Scope:** `apps/frontend/e2e/`, `apps/frontend/playwright.config.ts`, `apps/frontend/package.json`, `Docs/screenshots/`. No app code and no change to `scripts/simulate-session.mjs`.
 
@@ -48,7 +48,7 @@ Each position is its own `set_position` write, by the member who took it. Slots 
 - **Alex's stop becomes a confirmed repair.** Stint 2 ends in a 480 s stop with 440 s of repairs left at entry (35 s optional), after a contact incident 1 200 s into the stint: `car_incidents` +4 on the stint's tenth lap (`first_lap + 9`), and `race_events` `hero:status_change` racing → off_track 5 s later, back to racing 30 s after that, as Priya's.
 - **Priya's repair grows** from 240 s to 660 s, with 620 s of repairs left at entry.
 - **The race clock** moves from 3 h 10 m (11 400 s) to 3 h 27 m (12 420 s) in. Stints 1 to 3 then take 11 590 s (Jordan 3 555, Alex 3 990, Priya 4 045); Tom has been in the car since 11 590 s and has completed **6** laps.
-- **The resulting forecast:** slots 1 to 3 took 790 s more than planned, so slot 5's forecast start is about **+13 min** on its plan, past the 10 min threshold: the schedule is off plan. Suite 004 asserts "Behind plan" and the Ways to adjust panel; if the forecast disagrees with this arithmetic, the stop lengths are adjusted until those assertions hold, and the numbers here are corrected.
+- **The resulting forecast:** slots 1 to 3 took 790 s more than planned, and the running slot's remaining laps at the observed lap time add a little more, so the race strip reads **"Off plan · Behind plan +15 min"**, past the 10 min threshold. The Incident card shows Priya's repair (11 min of the 10 min threshold), and Ways to adjust offers "Keep Tom Becker in the car". Suite 004 asserts "Off plan", "Behind plan" and both panels.
 - `scripts/e2e-prepare.mjs` needs no change: it builds the Redis checkpoint from the open stint as the fixture leaves it.
 - Suites 001 (slot 4 running, Tom in the car) and 002 (reads the race as it stands) need no change, and must still pass.
 
@@ -81,8 +81,8 @@ Each is in `e2e/Screenshots/`, tagged `TAGS.screenshots` only (it verifies nothi
 
 ### 003 Schedule Planner Screenshots
 
-1. Open Spa 8 Hours' schedule page (`scheduleIdOf`, then `schedulePath`'s `/schedule/<id>`): the four members and the filled slots show.
-2. Capture `schedule-planner`.
+1. Open Spa 8 Hours' schedule page (`scheduleIdOf`, then `/schedule/<id>`): the four members are in the Team table and slot 5 shows its driver.
+2. On a phone, scroll the Signup panel's top to the top of the screen (the panels stack, and Setup would fill the shot); capture `schedule-planner`.
 
 ### 004 Race Control Schedule Screenshots
 
@@ -93,17 +93,17 @@ Desktop only: its first step calls `test.skip(testInfo.project.name === 'screens
 
 ### 005 Spotter Screenshots
 
-`Utilities/simulator.ts` gains `startDrive(drive): { finished: Promise<void>; stop(): void }`, which spawns the simulator and returns at once; `driveLaps(drive)` becomes `startDrive(drive).finished`, so suite 002 is unchanged. `Drive` gains optional `cars` (default `carIdx + 1`), `speed` (default 25), `rivalPits`, `yellowLap`, `incidentLap`, `fuel`, `tank` and `burn`, each passed as the simulator's flag of the same name. The suite's `afterAll` calls `stop()`, so a failed run leaves no simulator publishing.
+`Utilities/simulator.ts` gains `startDrive(drive): { finished: Promise<void>; stop(): void }`, which spawns the simulator and returns at once; `driveLaps(drive)` becomes `startDrive(drive).finished`, so suite 002 is unchanged. `Drive` gains optional `raceTimeLeftS` (default 12 h, passed as `--race-time`), `cars` (default `carIdx + 1`), `speed` (default 25), `rivalPits`, `yellowLap`, `incidentLap`, `fuel`, `tank` and `burn`, each passed as the simulator's flag of the same name. A `stop()` resolves `finished` rather than rejecting it. The suite's `afterAll` calls `stop()`, so a failed run leaves no simulator publishing.
 
-The drive: Sebring's subsession, car 12, Tom (900004), from the race's next lap (read from the actuals, as suite 002 does), `--cars 20` (our car P13 of 20), `--rival-pits`, `--yellow-lap 2`, `--incident-lap 3`, `--tank 104 --fuel 70 --burn 3.1`, 8 laps at `--speed 10` (12.5 s a lap).
+The drive: Sebring's subsession, car 12, Tom (900004), from the race's next lap (read from the actuals, as suite 002 does), with the race's real time left (`raceEnd` from `GET /schedules/:id/forecast`, through `Utilities/schedules.ts`' `forecastOf`), so the session bar does not count down a fresh 12 h. `--cars 20` (our car P13 of 20), `--rival-pits`, `--yellow-lap 2`, `--incident-lap 3`, `--tank 104 --fuel 70 --burn 3.1`, 12 laps at `--speed 10` (12.5 s a lap).
 
 1. Read the race as it stands and start the drive.
-2. Open `/race-control?view=spotter`: Ahead / Behind shows both sides, the Events feed has a pit stop and a yellow, the Pit plan is filled in, and the panels are not dimmed (no `data-dim`, the telemetry is fresh).
+2. Open `/race-control?view=spotter`: Ahead / Behind shows, the Pit plan has no "Missing:" line (fuel per lap needs a completed green lap), the Events feed holds at least 5 events, and the panels are not dimmed (no `data-dim`, the telemetry is fresh).
 3. Capture `spotter`.
 
 The phone run reads the race again and continues it from where the desktop drive stopped.
 
-Known limitation: the Events feed's times come from the simulator's clock, so they are plausible but do not line up with the fixture's race clock. A fix belongs in the simulator, as a follow-up.
+Known limitations, all from the simulator (fixes belong there, as follow-ups): the Events feed's times count from the drive's start, not the race's; the team's car is "#7 Sim Driver", not Tom Becker in #12; the field is "Rival N" at even 1.5 s gaps; the weather reads Air 0 °C.
 
 ## 4. Verification and docs
 

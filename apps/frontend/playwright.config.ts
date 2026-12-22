@@ -19,6 +19,16 @@ const functional = new RegExp(TAGS.Functional);
 const signedIn = { storageState: MAIN_USER.storageState };
 // The sign-in and sign-out steps handle the test password and live tokens: no trace or screenshot keeps them.
 const unrecorded = { trace: 'off', screenshot: 'off' } as const;
+const phone = {
+  ...devices['Desktop Chrome'],
+  viewport: { width: 390, height: 844 },
+  deviceScaleFactor: 3,
+  isMobile: true,
+  hasTouch: true,
+};
+// The screenshot suites rewrite the images committed in Docs/screenshots/ and drive the Live race, so their projects
+// exist only on `npm run e2e:screenshots`: CI and a plain run never see them.
+const shooting = process.env.E2E_SCREENSHOTS === '1';
 
 export default defineConfig({
   testDir: 'e2e',
@@ -57,23 +67,32 @@ export default defineConfig({
     // layout: they run once, on desktop, so two runs never act on the same data at once.
     {
       name: 'phone',
-      use: {
-        ...devices['Desktop Chrome'],
-        viewport: { width: 390, height: 844 },
-        deviceScaleFactor: 3,
-        isMobile: true,
-        hasTouch: true,
-        ...signedIn,
-      },
+      use: { ...phone, ...signedIn },
       grepInvert: [screenshots, functional],
       dependencies: ['setup'],
     },
-    {
-      name: 'screenshots',
-      use: { ...devices['Desktop Chrome'], ...signedIn },
-      grep: screenshots,
-      dependencies: ['setup'],
-    },
+    ...(shooting
+      ? [
+          {
+            name: 'screenshots',
+            use: {
+              ...devices['Desktop Chrome'],
+              viewport: { width: 1440, height: 900 },
+              deviceScaleFactor: 2,
+              ...signedIn,
+            },
+            grep: screenshots,
+            dependencies: ['setup'],
+          },
+          // After the desktop shots, never beside them: the Spotter suites of both would drive the Live race at once.
+          {
+            name: 'screenshots-phone',
+            use: { ...phone, ...signedIn },
+            grep: screenshots,
+            dependencies: ['setup', 'screenshots'],
+          },
+        ]
+      : []),
   ],
   webServer: process.env.E2E_BASE_URL
     ? undefined

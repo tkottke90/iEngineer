@@ -1,0 +1,19 @@
+# Screenshots
+
+Taken from the e2e stack's seeded data by the suites in `apps/frontend/e2e/Screenshots/` (design: `Docs/Specs/e2e-screenshots.md`).
+
+| Image                               | Shows                                                                                                                  |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `schedule-planner-desktop.png`      | Spa 8 Hours as its owner plans it: the setup, the signup slots half filled by four members, their preferences and team |
+| `schedule-planner-phone.png`        | The same schedule's signup slots on a phone                                                                            |
+| `race-control-schedule-desktop.png` | Sebring 12 Hours live after two repair stops: off plan and behind it, the incident's cost, and the ways to adjust      |
+| `spotter-desktop.png`               | The Spotter mid-race: the track, ahead and behind, around us, standings, the pit plan and the events feed              |
+| `spotter-phone.png`                 | The Spotter on a phone                                                                                                 |
+
+To take them again, with Redis and PostgreSQL up (`docker compose -f infra/docker-compose.yml up -d redis postgres`) and `apps/frontend/e2e/.env` set:
+
+```bash
+npm run e2e:screenshots -w apps/frontend
+```
+
+Look at the images before committing them.

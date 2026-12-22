@@ -1,0 +1,52 @@
+import { expect } from '@playwright/test';
+import { suiteRunner, type TestSuite } from '@tkottke90/playwrite-test-runner';
+import { SCHEDULES } from '../Fixtures';
+import { capture, isPhone } from '../Utilities/screenshots';
+import { scheduleIdOf } from '../Utilities/schedules';
+import { TAGS } from '../Utilities/tags';
+
+const MEMBERS = ['Jordan Hayes', 'Alex Moreau', 'Priya Natarajan', 'Tom Becker'];
+
+export const SchedulePlannerScreenshotsSuite: TestSuite = {
+  id: 3,
+  name: 'Schedule Planner Screenshots',
+  purpose:
+    "Show the Schedule Planner as an owner sees it while the team signs up: who is on the team, who can't drive when, and the slots half filled",
+  tag: [TAGS.screenshots],
+  steps: [
+    {
+      action: "Open Spa 8 Hours' schedule page",
+      expectedOutcome: 'The four members and the five signed-up drivers show',
+      test: async ({ page }) => {
+        const id = await scheduleIdOf(page.request, SCHEDULES.planner.name);
+        await page.goto(`/schedule/${id}`);
+
+        const team = page.getByRole('table', { name: 'Team' });
+        for (const member of MEMBERS) {
+          await expect(team, `${member} should be on the team`).toContainText(member);
+        }
+        const slots = page.getByRole('list', { name: 'Slots' });
+        await expect(
+          slots.getByRole('listitem', { name: 'Slot 5', exact: true }),
+          'The last signed-up slot should show its driver',
+        ).toContainText('Jordan Hayes');
+      },
+    },
+    {
+      action: 'Scroll to the signup slots and take the screenshot',
+      expectedOutcome: 'Docs/screenshots/schedule-planner-<desktop|phone>.png is written',
+      test: async ({ page }, testInfo) => {
+        // On a phone the panels stack and Setup fills the first screen, so the shot starts at Signup's top; on desktop
+        // the three columns already show it. Playwright's own scrolling centres a panel taller than the screen.
+        await page.getByRole('region', { name: 'Signup' }).evaluate((panel, phone) => {
+          if (!phone) return;
+          panel.style.scrollMarginTop = '12px';
+          panel.scrollIntoView({ block: 'start' });
+        }, isPhone(testInfo));
+        await capture(page, testInfo, 'schedule-planner');
+      },
+    },
+  ],
+};
+
+suiteRunner(SchedulePlannerScreenshotsSuite);

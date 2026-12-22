@@ -1,0 +1,92 @@
+import { expect } from '@playwright/test';
+import { suiteRunner, type TestSuite } from '@tkottke90/playwrite-test-runner';
+import { SCHEDULES } from '../Fixtures';
+import { capture } from '../Utilities/screenshots';
+import { actualsOf, forecastOf, lapsCompletedOf, scheduleIdOf } from '../Utilities/schedules';
+import { startDrive, type RunningDrive } from '../Utilities/simulator';
+import { TAGS } from '../Utilities/tags';
+
+// Started in the first step and stopped after the suite, pass or fail, so no simulator is left publishing.
+let drive: RunningDrive | undefined;
+
+export const SpotterScreenshotsSuite: TestSuite = {
+  id: 5,
+  name: 'Spotter Screenshots',
+  purpose:
+    "Show Race Control's Spotter mid-race: where every car is, the battle ahead and behind, the order, the pit plan and the race's events as they happen",
+  tag: [TAGS.screenshots],
+  slow: 'The simulator drives laps while the view fills',
+  afterAll: () => drive?.stop(),
+  steps: [
+    {
+      action: "The team's racing PC drives the Live race on, in a field of 20",
+      expectedOutcome: "The simulator is publishing from the race's next lap",
+      test: async ({ page }) => {
+        // Read from the race, not the fixture: the desktop run has already driven it on when the phone run starts.
+        const id = await scheduleIdOf(page.request, SCHEDULES.live.name);
+        const lapsBefore = lapsCompletedOf(await actualsOf(page.request, id));
+        const { raceEnd } = await forecastOf(page.request, id);
+
+        drive = startDrive({
+          subSession: SCHEDULES.live.sessionBase,
+          carIdx: SCHEDULES.live.carIdx,
+          driverId: SCHEDULES.live.inTheCarId,
+          startLap: lapsBefore + 1,
+          // The session bar's time left then matches the race's, not a fresh 12 h.
+          raceTimeLeftS: (Date.parse(raceEnd.at) - Date.now()) / 1000,
+          // Enough for the pit plan and the events to fill before the shot; the suite stops it after.
+          laps: 12,
+          lapTimeS: SCHEDULES.live.lapTimeS,
+          // Car 12 is P13 of 20: cars ahead and behind.
+          cars: 20,
+          speed: 10,
+          rivalPits: true,
+          yellowLap: 2,
+          incidentLap: 3,
+          tank: 104,
+          fuel: 70,
+          burn: 3.1,
+        });
+      },
+    },
+    {
+      action: "Open Race Control's Spotter view",
+      expectedOutcome:
+        'Ahead / Behind, the Pit plan and the Events feed are filled in from fresh telemetry',
+      test: async ({ page }) => {
+        await page.goto('/race-control?view=spotter');
+
+        await expect(page.getByRole('region', { name: 'Ahead / Behind' })).toBeVisible({
+          timeout: 30_000,
+        });
+        const pitPlan = page.getByRole('region', { name: 'Pit plan' });
+        await expect(pitPlan).toBeVisible();
+        await expect(
+          pitPlan.getByText(/^Missing:/),
+          'The pit plan should have what it needs, fuel per lap included',
+        ).toHaveCount(0, { timeout: 90_000 });
+        // Rival c pits after the c + 2nd lap driven, one a lap at this speed's 12.5 s laps.
+        await expect
+          .poll(
+            () =>
+              page
+                .getByRole('list', { name: 'Race events, newest first' })
+                .getByRole('listitem')
+                .count(),
+            { message: 'The Events feed should hold several events', timeout: 60_000 },
+          )
+          .toBeGreaterThanOrEqual(5);
+        await expect(page.locator('[data-dim]'), 'The telemetry should be fresh').toHaveCount(0);
+      },
+    },
+    {
+      action: 'Take the screenshot',
+      expectedOutcome: 'Docs/screenshots/spotter-<desktop|phone>.png is written',
+      test: async ({ page }, testInfo) => {
+        await capture(page, testInfo, 'spotter');
+      },
+    },
+  ],
+};
+
+suiteRunner(SpotterScreenshotsSuite);
