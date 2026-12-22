@@ -96,6 +96,11 @@ describe('schedule utils', () => {
   });
 
   it('makes chip initials and picks the main action', () => {
+    expect(initials('Jordan Hayes')).toBe('JH');
+    expect(initials('Mary Jane Watson')).toBe('MW');
+    expect(initials('D. User')).toBe('DU');
+    expect(initials('  tom   becker ')).toBe('TB');
+    expect(initials('Émile Zola')).toBe('ÉZ');
     expect(initials('ben')).toBe('BE');
     expect(initials('  ')).toBe('?');
     expect(mainAction('live')).toBe('Open live');

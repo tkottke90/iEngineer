@@ -391,7 +391,7 @@ describe('ScheduleView', () => {
     };
     const chip = (n: number, role: 'Driver' | 'Spotter', name: string) =>
       [...(host.querySelectorAll(`[aria-label="${role}, slot ${n}"] button`) ?? [])].find(
-        (b) => b.textContent === name,
+        (b) => b.getAttribute('aria-label') === name,
       );
 
     it('opens one slot at a time, with a button big enough to tap on a phone', async () => {

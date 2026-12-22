@@ -25,11 +25,12 @@ export const SchedulePlannerScreenshotsSuite: TestSuite = {
         for (const member of MEMBERS) {
           await expect(team, `${member} should be on the team`).toContainText(member);
         }
-        const slots = page.getByRole('list', { name: 'Slots' });
         await expect(
-          slots.getByRole('listitem', { name: 'Slot 5', exact: true }),
+          page
+            .getByRole('group', { name: 'Driver, slot 5' })
+            .getByRole('button', { name: 'Jordan Hayes' }),
           'The last signed-up slot should show its driver',
-        ).toContainText('Jordan Hayes');
+        ).toHaveAttribute('aria-pressed', 'true');
       },
     },
     {

@@ -6,7 +6,7 @@ import type {
 } from '@iracing-engineer/types';
 import { TOUCH_KEY } from '@/components/camera/camera-controls';
 import { spotterText } from './correct-drawer';
-import { clock } from './schedule.utils';
+import { clock, initials } from './schedule.utils';
 
 // A slot's pieces, shared by the signup list and Race Control's Schedule view (Docs/Specs/schedule-phone.md §1): one
 // role's chips, the Pin toggle, and what happened in the slot with Correct.
@@ -53,14 +53,16 @@ export function PositionChips({
             key={m.userId}
             type="button"
             aria-pressed={set}
+            // Initials on the key; the full name for screen readers and on hover (Docs/Specs/schedule-member-initials.md).
+            aria-label={m.name}
             title={set ? `Clear ${m.name}` : `Set ${m.name}`}
-            class={`min-h-10 rounded-theme border px-2 text-xs md:min-h-7 ${
+            class={`min-h-10 min-w-10 rounded-theme border px-2 text-center text-xs md:min-h-7 ${
               set ? 'font-bold text-black' : 'text-text-muted'
             }`}
             style={{ borderColor: m.colour, background: set ? m.colour : 'transparent' }}
             onClick={() => onTap(set ? null : m.userId)}
           >
-            {m.name}
+            {initials(m.name)}
           </button>
         );
       })}

@@ -1,6 +1,6 @@
 # Design: members as initials in the signup chips
 
-**Status:** designed 2026-12-22, not yet implemented.
+**Status:** implemented 2026-12-22 on `feat/member-initials`.
 **Builds on:** `Docs/Specs/schedule-signup.md` §4 (the signup list and its chips), `Docs/Specs/schedule-live-view.md` (Race Control's Schedule view, which shares the chips).
 **Scope:** `apps/frontend` only.
 
