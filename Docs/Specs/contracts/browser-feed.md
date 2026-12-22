@@ -1,55 +1,14 @@
 # Contract: Browser Dashboard Feed
 
-**Status:** Current (reset, 2026-12).
-**Producer:** hub (`apps/hub-server/src/pages/home.server.ts`, `src/dashboard/build-dto.ts`).
-**Consumer:** the race-control page at `/` (`src/pages/home.tsx`).
+**Status:** Current (2026-12).
+**Producer:** the server (`apps/server/src/dashboard.ts`, `src/utils/dashboard.utils.ts`; socket events in `src/events/live.ts` and `src/events/camera.ts`).
+**Consumer:** the web app (`apps/frontend/src/services/race-control.service.ts`): race control at `/race-control` and the home page at `/`.
 **Type:** `DashboardDTO` in `packages/types/src/dashboard.ts`.
+**Design:** `Docs/Specs/server-dashboard-feed.md`.
 
 ## Transport
 
-The feed uses hono-preact realtime: a `route.liveLoader` subscribed to the `dashboard` signal channel, delivered to the browser over SSE (`POST /__loaders`, `Accept: text/event-stream`, module `src/pages/home`, loader `dashboard`).
-
-- **Publishing.** The pipeline signals the channel after every change.
-  - Live and session telemetry are coalesced to at most one push every **200 ms** (about 5 Hz).
-  - Laps, pit stops, session and connection changes, and camera results push immediately.
-  - A **1 s** heartbeat push keeps the freshness and staleness indicators moving when no data arrives.
-- **Loading.** On every publish the loader rebuilds the full snapshot from in-memory state. It never queries PostgreSQL or Redis, so a database outage cannot stall the feed.
-- **No polling or reloads.** The browser never polls and never reloads the page.
-
-## Snapshot
-
-`DashboardDTO` is a complete snapshot, not a diff; the client replaces its state on every push. Its top-level fields:
-
-| Field        | Contents                                                                                                                                                                                                                                                                                                                     |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `connection` | Hub Redis readiness, iRacing connection (from `iracing:events:connection`), the Tauri clients' presence (`clients`, empty when none), and persistence health (`healthy`, `queued`, `dropped`, `lastError`)                                                                                                                   |
-| `session`    | Session key, track, session type, car, driver, phase, laps or time remaining. `null` when there is no active session.                                                                                                                                                                                                        |
-| `telemetry`  | Current hero values plus `liveAgeMs` / `sessionAgeMs` and `stale` (live data older than 2 s, or none)                                                                                                                                                                                                                        |
-| `strategy`   | The `StrategySnapshot` from the hub analysis: laps, lap stats, fuel analysis, pit recommendation with assumptions and missing inputs, service state and last stop. In `apps/server`, `fuel` says where its figures come from (below).                                                                                        |
-| `camera`     | `available` with a `reason`, the session's camera groups, the car list (pace car and spectators excluded, ordered by position), `clients` (each racing client as a camera target: `available` with a `reason`, `inCar`, and `current`, the selection from that client's own live `Cam*` values), and the last command result |
-
-### Freshness and degraded states
-
-- Every age is measured on the hub as `now − receivedAt`. When telemetry is stale, the UI shows a "Stale" badge and the data age.
-- When persistence is unhealthy, the status bar shows "DB degraded" with queued and dropped counts. Live analysis is unaffected.
-- `camera.available` is false, with a human-readable `reason`, when any of these hold:
-  - Redis is down;
-  - no client is connected;
-  - no connected client can take a command: non-Windows, camera control turned off by its user, or iRacing not running on its PC (each client's own `reason` is in `camera.clients`);
-  - there is no active session;
-  - the session reports no camera groups.
-
-## Camera action
-
-The `switchCamera` server action (`POST /` with `{module: "src/pages/home", action: "switchCamera", payload: {targetClientId?, carNumber, group, camera?}}`) resolves to a `CameraActionResult` with exactly one `outcome` from [camera.md](./camera.md#hub-outcomes). The UI shows the outcome and reason. It never assumes success: the current-camera line comes from live telemetry, not from the command.
-
-## Static assets
-
-Files in `apps/hub-server/public/` (`/assets/*`, `/favicon.svg`) are copied to `dist/client` by `vite build` and served by the hub with content types from their extension. A missing `/assets/*` path returns 404. The JS bundle is served by the Node adapter under `/static/*`. There is no upload or user-managed asset feature.
-
-## Server transport (`apps/server`)
-
-`apps/server`, the hub's replacement, serves the same `DashboardDTO` over its WebSocket at `/ws` instead of hono-preact SSE (design: `Docs/Specs/server-dashboard-feed.md`). The snapshot, the publishing rules (200 ms coalescing, immediate boundary changes, 1 s heartbeat) and the in-memory-only loading are as above. Changes from the hub:
+The feed runs on the server's WebSocket at `/ws`.
 
 - **Subscribing.** Send `{ "type": "dashboard:subscribe" }`.
   - A signed-in socket receives `dashboard:subscribe:reply` with the current snapshot in `details`, then `dashboard:update` events with a full snapshot in `details` on every publish.
@@ -58,14 +17,51 @@ Files in `apps/hub-server/public/` (`/assets/*`, `/favicon.svg`) are copied to `
   - The snapshot is the socket's **view**: the live session and the viewer's car. A signed-in user with no view is parked: they receive `{ type: 'system:error:not_bound', message: 'No live session for you', details: { channel: 'dashboard' } }` and stay subscribed. See "Live views" below.
 - **One-off read.** `GET /api/v1/dashboard` returns the caller's view as JSON to a signed-in user with a view of the live session. Otherwise it answers 401 `{ "message": "Sign in required" }`, including when authentication is unconfigured, or 404 `{ "message": "No live session" }` for a signed-in user with no view.
 - **Logout.** Logging out (`/api/v1/auth/logout`) closes every socket of that user with close code **4001** (`Logged out`). A client should treat 4001 as signed out and not reconnect.
-- **Camera.** Camera control is per car: a socket sees and commands only the clients in the car it views (`camera.md`, "Who may command a client").
-  - There is no `camera:status` broadcast: camera changes push the dashboard, whose `camera` panel carries the viewed car's clients (`connection.clients` too) and their last command.
-  - Switching the camera is the `camera:set` socket event (signed-in only). It replies with a `CameraActionResult` and uses the same outcomes as the hub's `switchCamera` action. A parked socket gets `invalid` with "No live session for you".
-  - `camera:current` answers one socket with its car's presences and last command (none while parked).
+- **Publishing.** The pipeline signals the feed after every change.
+  - Live and session telemetry are coalesced to at most one push every **200 ms** (about 5 Hz).
+  - Laps, pit stops, session and connection changes, and camera changes push immediately.
+  - A **1 s** heartbeat push keeps the freshness and staleness indicators moving when no data arrives.
+  - Each push builds the snapshot once per view with a subscriber; nothing is built while nobody is subscribed.
+- **Loading.** Every push rebuilds the full snapshot from in-memory state. It never queries PostgreSQL or Redis, so a database outage cannot stall the feed.
+- **The web app.** It reads the socket. While the socket is not open it polls `GET /api/v1/dashboard` instead, one request at a time, 1 s after the last answer, and stops polling on a 401. On an open socket, 3 s without a push marks the feed as failed. It never reloads the page.
 
-## Fuel without in-car data (`apps/server`)
+## Snapshot
 
-When the client's driver is out of the car (a team race) the client publishes no `FuelLevel` or pit menu, and `apps/server` estimates the fuel (design: `Docs/Specs/pit-plan-fuel-estimate.md`). `strategy.fuel` carries the provenance:
+`DashboardDTO` is a complete snapshot, not a diff; the client replaces its state on every push. Its top-level fields:
+
+| Field        | Contents                                                                                                                                                                                                                                                                                                                     |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `connection` | The server's Redis readiness, iRacing connection (from `iracing:events:connection`), the Tauri clients' presence (`clients`, empty when none), and persistence health (`healthy`, `queued`, `dropped`, `lastError`)                                                                                                          |
+| `session`    | Session key, track, session type, car, driver, phase, laps or time remaining. `null` when there is no active session.                                                                                                                                                                                                        |
+| `telemetry`  | Current hero values plus `liveAgeMs` / `sessionAgeMs` and `stale` (live data older than 2 s, or none)                                                                                                                                                                                                                        |
+| `strategy`   | The `StrategySnapshot` from the server's analysis: laps, lap stats, fuel analysis, pit recommendation with assumptions and missing inputs, service state and last stop. `fuel` says where its figures come from (below).                                                                                                     |
+| `camera`     | `available` with a `reason`, the session's camera groups, the car list (pace car and spectators excluded, ordered by position), `clients` (each racing client as a camera target: `available` with a `reason`, `inCar`, and `current`, the selection from that client's own live `Cam*` values), and the last command result |
+
+### Freshness and degraded states
+
+- Every age is measured on the server as `now − receivedAt`, the time the server read the entry. When telemetry is stale, the web app's Live status reads "Stale", and the home page's car card shows the data age.
+- When persistence is unhealthy, the web app's Rec status is an alert; `connection.persistence` carries the queued and dropped counts. Live analysis is unaffected.
+- `camera.available` is false, with a human-readable `reason`, when any of these hold:
+  - Redis is down;
+  - no client is connected;
+  - no connected client can take a command: non-Windows, camera control turned off by its user, or iRacing not running on its PC (each client's own `reason` is in `camera.clients`);
+  - there is no active session;
+  - the session reports no camera groups.
+
+## Camera
+
+Camera control is per car: a socket sees and commands only the clients in the car it views ([camera.md](./camera.md), "Who may command a client").
+
+- There is no separate camera broadcast: presence changes and command outcomes push the dashboard at once, whose `camera` panel carries the viewed car's clients (`connection.clients` too) and their last command.
+- **Switching.** Send `camera:set` with a `CameraSwitchRequest` in `details`: `{ targetClientId?, carNumber, group, camera? }`. The reply, `camera:set:reply`, carries a `CameraActionResult` with exactly one `outcome` from [camera.md](./camera.md#server-outcomes).
+  - Signed-in only: an anonymous socket receives `system:error:unauthorized` (`Sign in to switch cameras`). `details` that are not an object get `system:error:invalid-message`.
+  - A parked socket gets `invalid` with "No live session for you".
+- `camera:current` answers one socket with its car's presences and last command (none while parked).
+- The web app shows the outcome and reason. It never assumes success: what a client shows comes from its live `Cam*` values (`camera.clients[].current`), not from the command, and an `applied` switch those values do not follow within 3 s is flagged.
+
+## Fuel without in-car data
+
+When the client's driver is out of the car (a team race) the client publishes no `FuelLevel` or pit menu, and the server estimates the fuel (design: `Docs/Specs/pit-plan-fuel-estimate.md`). `strategy.fuel` carries the provenance:
 
 | Field          | Values                                                                                                                                                                           |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -75,7 +71,6 @@ When the client's driver is out of the car (a team race) the client publishes no
 
 - With `source: estimated`, `level`, `lapsOfFuel`, `perLapAverage` and the recommendation are estimates; the recommendation's first assumption spells the estimate out. `pit.service` is all null without in-car data.
 - `hero:fuel_critical` is published only from a measured level.
-- The hub (`apps/hub-server`) reports `source` `live` or `none` and no anchor: it does not estimate.
 
 Fuel settings, per car and track (signed-in users only):
 
@@ -84,7 +79,7 @@ Fuel settings, per car and track (signed-in users only):
 | `GET /api/v1/fuel-settings/current` | `FuelSettingsDTO` `{ carName, trackName, fuelPerLap, stopFill }` for the current session's car (`player_car_name`) and track (`track_name`); values null when unset (`stopFill` null = a full tank). 409 with no session.                                             |
 | `PUT /api/v1/fuel-settings/current` | Body `{ fuelPerLap: number \| null, stopFill: number \| null }`, litres. 400 when a value is not above 0 or is more than the tank; 409 with no session; 503 when PostgreSQL cannot take the write; 200 with the saved DTO. The strategy uses a saved setting at once. |
 
-## Race state feed (`apps/server`)
+## Race state feed
 
 The field-wide `RaceState` (`packages/types/src/race-state.ts`: the session, every car, the player's car and the derived signals) on the same socket, for pages that need the whole field at the dashboard's rate (design: `Docs/Specs/race-control-driver-view.md`).
 
@@ -104,7 +99,7 @@ The field-wide `RaceState` (`packages/types/src/race-state.ts`: the session, eve
 - A 40-car field is about 15–25 KB per push, plus about 2 KB of `signals.gaps`.
 - `GET /api/v1/race-state` returns the caller's view of the same object, for a one-off read or a polling fallback. Like `/events/recent`, it needs sign-in (401) and answers 404 `{ "message": "No live session" }` to a user with no view. `/strategy`, `/fuel-model` and `/tire-model` are the view's car's data: they answer a view of a car with analysis, and 404 `{ "message": "No telemetry from this car" }` to any other view. A view of an analysed car also gets the full dashboard: that car's telemetry and strategy, with `session.playerCarIdx` naming it.
 
-## Race event feed (`apps/server`)
+## Race event feed
 
 Race events as they happen, on the same socket (design: `Docs/Specs/race-control-event-feed.md`).
 
@@ -121,7 +116,7 @@ Race events as they happen, on the same socket (design: `Docs/Specs/race-control
 - An event published between subscribing and the ring read can arrive both in the reply and as `events:new`; a client should drop a push identical to the newest event it holds.
 - Older history: `GET /api/v1/sessions/:key/events`.
 
-## Live views (`apps/server`)
+## Live views
 
 Design: `Docs/Specs/live-views.md`; who is bound to a session: `Docs/Specs/session-bindings.md`.
 

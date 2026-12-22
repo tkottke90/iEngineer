@@ -1,7 +1,7 @@
 /**
  * The overlay field catalogue: every path a template can use, with its type,
  * description and an example. Single source for the editor's field reference,
- * the generated contract doc (`npm run overlays:fields-doc`) and the hub's
+ * the generated contract doc (`npm run overlays:fields-doc`) and the server's
  * consistency tests. Keep it in step with `overlay-context.ts`.
  *
  * Paths use `[]` for array items, e.g. `standings[].name`.
@@ -61,7 +61,7 @@ export const OVERLAY_FIELDS: readonly OverlayField[] = [
     'meta.generatedAt',
     'number',
     false,
-    'Hub time the snapshot was built (Unix ms)',
+    'Server time the snapshot was built (Unix ms)',
     1733400000123,
   ),
   f('meta.sessionActive', 'boolean', false, 'An iRacing session is active', true),

@@ -15,7 +15,8 @@ export default defineConfig(({ mode }) => {
     plugins: [preact({ prefreshEnabled: false }), tailwindcss(), authGate(apiTarget)],
     resolve: {
       alias: { '@': path.resolve(import.meta.dirname, 'src') },
-      // The root has Preact 10 (the hub); hoisted packages such as lucide-preact must use this app's Preact 11.
+      // The root hoists Preact 10 (the version npm picks for lucide-preact and @preact/signals); they must use this
+      // app's Preact 11.
       dedupe: ['preact'],
     },
     server: {

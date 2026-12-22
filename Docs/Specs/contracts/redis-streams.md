@@ -1,8 +1,8 @@
 # Contract: Redis Telemetry Streams (v1)
 
-**Status:** Current (reset, 2026-12). Supersedes `specs/002-redis-telemetry-publish/contracts/redis-streams.md`, which this document carries forward with the v1 additions marked.
+**Status:** Current (2026-12). Supersedes `specs/002-redis-telemetry-publish/contracts/redis-streams.md`, which this document carries forward with the v1 additions marked.
 **Producer:** Tauri client (`apps/tauri-client/src-tauri/src/telemetry/publisher_task.rs`).
-**Consumer:** Hub (`apps/hub-server/src/redis/consumer.ts`).
+**Consumer:** the server (`apps/server/src/entities/stream-consumer.ts`, which hands entries to `src/entities/session-router.ts`).
 **Source of truth for event payloads:** the Rust structs in `src-tauri/src/contracts/events.rs`. TypeScript types are generated into `packages/types/src/generated/` (`npm run types:generate`); do not hand-edit them.
 
 ## Who may connect
@@ -39,7 +39,7 @@ XADD iracing:telemetry:live MAXLEN ~ 3600 * _ts 1733400000123 Speed 42.37 Gear 4
 | Field              | Encoding                                                                                                                                                                                                                                                                                                 |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `_ts`              | Publisher wall clock, Unix ms, decimal string                                                                                                                                                                                                                                                            |
-| `_client`          | The publishing client's id (`AppConfig.client_id`, a UUID). Absent from a client that predates it; the hub then treats the entries as one legacy client. A decoder must read it as a string even if it looks numeric.                                                                                    |
+| `_client`          | The publishing client's id (`AppConfig.client_id`, a UUID). Absent from a client that predates it; the server then treats the entries as one legacy client. A decoder must read it as a string even if it looks numeric.                                                                                 |
 | `_client_version`  | The publishing client's version (`MAJOR.MINOR.PATCH`, the app's release version). The server refuses entries whose major differs from its own, and an entry with none counts as major 0 (`Docs/Specs/release-deployment.md` §2). It then drops that client's events too. A decoder reads it as a string. |
 | `<SdkName>`        | The iRacing variable name **exactly as the SDK names it** (PascalCase, e.g. `FuelLevel`, `CarIdxLapCompleted`, `LapDeltaToBestLap`)                                                                                                                                                                      |
 | Numbers            | Decimal string (`"42.37"`, `"-1"`)                                                                                                                                                                                                                                                                       |
@@ -47,7 +47,7 @@ XADD iracing:telemetry:live MAXLEN ~ 3600 * _ts 1733400000123 Speed 42.37 Gear 4
 | Arrays (`CarIdx*`) | JSON array string (`"[0.12,0.45]"`). Boolean arrays (`CarIdxOnPitRoad`) are `0`/`1` elements (`"[0,1,0]"`), never `"true"`/`"false"`.                                                                                                                                                                    |
 | Unavailable value  | Empty string `""`. Consumers MUST treat it as missing, not as 0.                                                                                                                                                                                                                                         |
 
-Consumers must decode by SDK name. Hub code converts to its own camelCase domain types in one place (`apps/hub-server/src/telemetry/decode.ts`). The test injectors in `scripts/` write this same encoding.
+Consumers must decode by SDK name. The server converts to its own camelCase domain types in one place (`apps/server/src/utils/telemetry-decode.utils.ts`). The test injectors in `scripts/` write this same encoding.
 
 ### Field placement relevant to analysis
 
@@ -147,7 +147,7 @@ It is emitted whenever iRacing's session-info update counter changes, which can 
 
 ## Session identity
 
-The hub derives a stable **session key** and uses it for all per-session state, Redis keys and database rows:
+The server derives a stable **session key** (`apps/server/src/entities/session-tracker.ts`) and uses it for all per-session state, Redis keys and database rows:
 
 ```
 sessionKey = "<base>:<SessionNum>"
@@ -160,7 +160,7 @@ SessionNum = latest live `SessionNum` (0 until the first live frame)
 - Repeated session events with the same base do not create a new session.
 - An offline base carries the client's id, so two clients' offline sessions never share a key. Keys recorded before 2026-12-17 (`local-<ts>`) keep their old form.
 - A change of base, a change of `SessionNum` (practice → qualify → race), `active: false`, or an iRacing disconnect ends the current session. Per-session analysis state is then reset.
-- **Freshness:** for any value, `ageMs = now − _ts` of the frame it came from. The hub publishes ages, not just values, so the UI can show stale data.
+- **Freshness:** for any value, `ageMs = now − receivedAt`, the time the server read the frame it came from (`_ts` is the publisher's clock and is not used for ages). The server publishes ages, not just values, so the UI can show stale data.
 
 ### Publish scopes
 
@@ -180,7 +180,7 @@ The in-car gate reads `IsOnTrack` and is provisional. It fails open: a missing o
 
 More than one client can publish into the same streams. Entries are told apart by `_client` (telemetry) and `client_id` (events).
 
-`apps/server` analyses **every live session at once**, each in its own context (Docs/Specs/concurrent-sessions.md):
+The server analyses **every live session at once**, each in its own context (Docs/Specs/concurrent-sessions.md):
 
 - **One context per session base.** A client's active session event puts it in the context for its base, opening one if needed. Its later entries go there. A client with no context yet (no session event, or over the cap) is recorded and nothing else.
 - **The field client.** The first client of a session to send is its field client: only its entries drive the field (positions, gaps, flags, every car's laps and stints), the session's identity and its `SessionNum`. Other clients' field arrays are ignored. A field client silent for 5 s, or leaving, gives way to the next client of the session that sends, whose latest session event then becomes the session's; field state is not reset.
@@ -203,7 +203,9 @@ These are unchanged from v0.
 3. No replay. On reconnect, the publisher re-sends connection and session snapshots, then resumes telemetry.
 4. Telemetry is suppressed while there is no active session (main menu or lobby).
 
-## Consumer groups (hub)
+## Consumer groups
+
+Group names are `<redis.keyPrefix>:<processor>`. The prefix is `hub` by default and in `infra/config/config.yaml`; a second server sharing a Redis needs its own.
 
 | Group                            | Stream                      |
 | -------------------------------- | --------------------------- |
@@ -212,4 +214,4 @@ These are unchanged from v0.
 | `hub:session-event-processor`    | `iracing:events:session`    |
 | `hub:connection-event-processor` | `iracing:events:connection` |
 
-Pre-reset groups `hub:racing-engineer` and `hub:stream-engineer` are destroyed on hub startup.
+Pre-reset groups `hub:racing-engineer` and `hub:stream-engineer` are destroyed on server startup.
