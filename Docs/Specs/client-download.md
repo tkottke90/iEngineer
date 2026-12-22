@@ -84,6 +84,8 @@ Service `apps/frontend/src/services/downloads.service.ts`: `fetchClientDownloads
 
 Inside `AppLayout`, one `ht-plate` section, centred (`mx-auto`, `max-w-xl`) like the join page, with the title (`ht-plate-title`) **Get the client**:
 
+Under the title, in every state, a muted paragraph says what the client is: it runs on the PC the user races on, next to iRacing, and sends their car's telemetry to this server, so the team follows laps, fuel and pit stops live in Race Control and stream overlays stay up to date; once installed and signed in, the user's sessions show up on their own.
+
 | State              | Content                                                                                                                                                                                                                                                                                                            |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | loading            | "Loading…" (muted, as on the Preferences pages)                                                                                                                                                                                                                                                                    |

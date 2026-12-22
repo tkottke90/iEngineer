@@ -47,6 +47,26 @@ describe('GetClientPage', () => {
     expect(panel().textContent).toContain('Loading…');
   });
 
+  it('describes the client above the Windows heading', async () => {
+    service.fetchClientDownloads.mockResolvedValue({ version: '1.1.0', files: [EXE, MSI] });
+    await mount();
+
+    const about = panel().querySelector('p');
+    expect(about?.textContent).toContain('runs on the PC you race on, next to iRacing');
+    expect(about?.compareDocumentPosition(panel().querySelector('h2')!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it('describes the client while the installers are loading', () => {
+    service.fetchClientDownloads.mockReturnValue(new Promise(() => undefined));
+    act(() => render(<GetClientPage />, host));
+
+    expect(panel().querySelector('p')?.textContent).toContain(
+      'runs on the PC you race on, next to iRacing',
+    );
+  });
+
   it('lists the installers under a Windows heading', async () => {
     service.fetchClientDownloads.mockResolvedValue({ version: '1.1.0', files: [EXE, MSI] });
     await mount();

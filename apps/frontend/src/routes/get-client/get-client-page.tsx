@@ -43,7 +43,13 @@ export function GetClientPage() {
         <h1 id="get-client-title" class="ht-plate-title">
           Get the client
         </h1>
-        <div class="mt-3">
+        <p class="mt-3 mb-0 text-text-muted">
+          The iEngineer client runs on the PC you race on, next to iRacing. While you drive, it
+          sends your car's telemetry to this server, so your team can follow your laps, fuel and pit
+          stops live in Race Control, and your stream overlays stay up to date. Install it, sign in,
+          and your sessions show up here on their own.
+        </p>
+        <div class="mt-4">
           <Body state={state.value} onRetry={load} />
         </div>
       </section>
