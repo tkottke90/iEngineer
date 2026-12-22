@@ -332,6 +332,19 @@ describe('PitPlan', () => {
       expect(lapsPanel()).toBeNull();
     });
 
+    it('names the plate after the tab: Pit Plan, or Lap Overview', async () => {
+      mount(RACE, strategy());
+      const heading = () => host.querySelector('h2')!.textContent;
+      expect(heading()).toBe('Pit Plan');
+
+      await act(async () => tab('Laps').click());
+      expect(heading()).toBe('Lap Overview');
+      expect(host.querySelector('section')!.getAttribute('aria-label')).toBe('Pit plan');
+
+      await act(async () => tab('Plan').click());
+      expect(heading()).toBe('Pit Plan');
+    });
+
     it('shows the laps on a click, keeps the plan mounted, and remembers the choice', async () => {
       mount(RACE, strategy());
 

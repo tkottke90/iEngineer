@@ -62,6 +62,9 @@ const TABS: { tab: PitTab; label: string }[] = [
   { tab: 'laps', label: 'Laps' },
 ];
 
+/** The plate's heading names what the chosen tab shows; the region stays "Pit plan" for screen readers and tests. */
+const HEADINGS: Record<PitTab, string> = { plan: 'Pit Plan', laps: 'Lap Overview' };
+
 const TAB_KEY = 'iengineer.race-control.pit-tab';
 
 export function readPitTab(): PitTab {
@@ -119,7 +122,7 @@ export function PitPlan({
       )}
     >
       <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-        <h2 class="ht-plate-title">Pit plan</h2>
+        <h2 class="ht-plate-title">{HEADINGS[current]}</h2>
         <div
           role="tablist"
           aria-label="Pit plan"

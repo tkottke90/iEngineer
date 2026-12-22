@@ -149,7 +149,7 @@ Pure functions of plain data, unit-tested.
 
 ### Tabs in the Pit plan
 
-- The Pit plan's `Shell` keeps its "Pit plan" title, with a `Plan | Laps` tab list beside it. The markup follows the Insights drawer's tabs: `role="tablist"`, `role="tab"` with `aria-selected`, `ht-navkey`. Each tab panel has `role="tabpanel"`.
+- The plate's title names the chosen tab, "Pit Plan" or "Lap Overview", with a `Plan | Laps` tab list beside it. The region stays labelled "Pit plan". The markup follows the Insights drawer's tabs: `role="tablist"`, `role="tab"` with `aria-selected`, `ht-navkey`. Each tab panel has `role="tabpanel"`.
 - Plan is the default. The choice is remembered in this browser (`localStorage`, read and written inside try/catch; the page works without it).
 - From `lg`, the chosen panel scrolls inside the plate, under the title and tabs, as the plan does today. On a phone it flows with the page.
 - The plan's content moves unchanged into the Plan panel. The Laps panel is a new component, `lap-history.tsx`, so `pit-plan.tsx` does not grow.
