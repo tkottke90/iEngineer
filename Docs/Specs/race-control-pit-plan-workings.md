@@ -1,6 +1,6 @@
 # Design: the Pit plan's workings, repairs and tyres
 
-**Status:** Designed 2026-12-22, on `feat/pit-plan-workings`. Closes #51.
+**Status:** Implemented 2026-12-22 on `feat/pit-plan-workings`, with the results and deviations at the end. Closes #51.
 **Scope:** `apps/frontend` only (the Pit plan's Plan tab). No server or contract changes.
 **Builds on:** `Docs/Specs/race-control-pit-plan.md` (the Pit plan), `Docs/Specs/race-control-lap-history.md` (its tabs). Data: `StrategySnapshot.pit` (`packages/types/src/analysis.ts`) from the dashboard feed, already in the browser.
 
@@ -125,3 +125,20 @@ On `feat/pit-plan-workings`, one commit per step, each green:
 Suite 008 needs no change: it runs without telemetry, where the plan shows no figures.
 
 Gates: `npm run build && npm run typecheck && npm run lint && npm run format:check`, `npm test`, and `npm run e2e` (desktop and phone).
+
+## Results
+
+| Check                                                | Result                                                                      |
+| ---------------------------------------------------- | --------------------------------------------------------------------------- |
+| `npm run build`, `typecheck`, `lint`, `format:check` | Pass                                                                        |
+| `npm test`                                           | Pass: Race Control 451 (the helpers and the Plan tab's new cases included)  |
+| `npm run e2e`, one worker, desktop and phone         | 9 passed                                                                    |
+| Suite 005                                            | Pass; `spotter-desktop.png` and `spotter-phone.png` looked at and committed |
+
+## Deviations
+
+- **The margin's unit.** The examples above say `+0.5 lap`, but the rule (`lap` only for exactly 1) gives `+0.5 laps`, which is what is built.
+- **Optional repairs under a minute.** The repairs table's `+0:35 optional` contradicts the time rule (`N s` below a minute): 35 s reads `+35 s optional`.
+- **Suite 008 needed one change.** Its last step checked that the Laps panel was gone by finding no `<details>` in the plate; the plan's workings are a `<details>` too. It now checks that the Laps tab panel is gone.
+- **NEED takes its own row on desktop.** The fuel to the finish of a long race (about 758 L, eight and a half hours out) is too wide for three readouts in the column, so NEED wraps below Pit in and Add.
+- **The Laps screenshots were not retaken**: the run rewrote `spotter-laps-desktop.png` only by time, so it was restored.

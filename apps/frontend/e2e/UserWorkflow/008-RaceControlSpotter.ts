@@ -108,7 +108,8 @@ export const RaceControlSpotterSuite: TestSuite = {
           'true',
         );
         await expect(pitPlan.getByRole('tabpanel', { name: 'Plan' })).toBeVisible();
-        await expect(pitPlan.locator('details')).toHaveCount(0);
+        // The plan has collapsible workings of its own: check the Laps panel itself is gone.
+        await expect(pitPlan.getByRole('tabpanel', { name: 'Laps' })).toHaveCount(0);
       },
     },
   ],
