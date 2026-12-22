@@ -60,7 +60,7 @@ The fixture's header comment and `e2e/AGENTS.md` (Fixtures: "the Live race is al
 
 - The `screenshots` project, and a new `screenshots-phone`, are in `projects` only when `process.env.E2E_SCREENSHOTS === '1'`. Without it, a run has no screenshot project at all, so CI and `npm run e2e` never run these suites or touch `Docs/screenshots/`.
 - `screenshots`: Desktop Chrome, viewport 1440×900, `deviceScaleFactor: 2`, signed in, `grep: screenshots`, depends on `setup`.
-- `screenshots-phone`: the `phone` project's settings (390×844, `deviceScaleFactor: 3`, `isMobile`, `hasTouch`), signed in, `grep: screenshots`, depends on `setup` and `screenshots`. It starts after the desktop project finishes, so two simulators never drive Sebring at once; a desktop failure skips the phone shots.
+- `screenshots-phone`: the `phone` project's settings (390×844, `deviceScaleFactor: 3`, `isMobile`, `hasTouch`), signed in, `grep: screenshots`, depends on `setup`. A screenshot run uses one worker (`workers` in `playwright.config.ts`), so two simulators never drive Sebring at once. It does not depend on `screenshots`: Playwright runs a dependency in full, whatever `--grep` says, so one suite could not be run alone.
 - `apps/frontend/package.json` gains `"e2e:screenshots": "E2E_SCREENSHOTS=1 playwright test --project screenshots --project screenshots-phone"`.
 
 ### `e2e/Utilities/screenshots.ts`
