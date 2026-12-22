@@ -43,7 +43,7 @@ When something goes wrong in the race, the team needs to see what happened and w
 
 1. **The applied notice** (`applied-notice.tsx`), under the race strip after an Apply: "Applied: Keep Ben in the car. The plan now follows it.", with **Undo** (a refusal's reason shows) and ✕. Only for the member who applied; everyone sees the change in Changes, with Undo in the setup page's history.
 2. **The incident card** (`incident-card.tsx`, A6c, A7): the running incident; else, while off plan, the latest one. It takes Now and Next's place above Plan vs forecast, and Now and Next are hidden while it shows (`Docs/Specs/schedule-incident-layout.md`).
-   - Title: "Incident · Ben · stint 4, 12 min in": the driver of the period holding that stint.
+   - Title: "Ben · stint 4, 12 min in": the driver of the period holding that stint; none when neither is known (the panel is titled Incident).
    - Detected: the time, and what was seen (contact: the incident count rose, then slow or off track; a tow; a repair stop).
    - Tow: its duration, confirmed or probable. Repair: its duration so far and the game's repair time left.
    - Back on track: when it ended; while running, "~15:32" from `expectedBackAt`, else "not known yet".

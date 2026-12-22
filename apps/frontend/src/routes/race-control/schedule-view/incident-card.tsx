@@ -19,7 +19,7 @@ export function IncidentCard({
   const over = v.ratio >= 1;
   return (
     <Panel title="Incident">
-      <p class="m-0 text-sm font-bold">{v.title}</p>
+      {v.title && <p class="m-0 text-sm font-bold">{v.title}</p>}
       <dl class="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
         {v.rows.map((r) => (
           <>

@@ -235,7 +235,9 @@ describe('the incident card', () => {
       actuals([]),
       plan({ running: { costS: 660, ofThreshold: 1.1 } }),
     );
-    expect(v.title).toBe('Incident · Ben · stint 2, 5 min in');
+    // The panel is titled Incident already.
+    expect(v.title).toBe('Ben · stint 2, 5 min in');
+    expect(incidentView(incident({ stint: null }), actuals([]), plan()).title).toBe(null);
     expect(v.rows).toEqual([
       {
         label: 'Detected',

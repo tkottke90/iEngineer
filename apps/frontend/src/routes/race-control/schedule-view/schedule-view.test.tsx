@@ -609,7 +609,8 @@ describe('ScheduleView', () => {
       api.getScheduleActuals = vi.fn().mockResolvedValue({ ...ACTUALS, incidents: [contact] });
       withForecast({ plan: { ...RACE.plan, running: { costS: 300, ofThreshold: 0.5 } } });
       await mount();
-      expect(text('Incident')).toContain('Incident · Ben · stint 2, 20 min in');
+      expect(text('Incident')).toContain('Ben · stint 2, 20 min in');
+      expect(text('Incident')).not.toContain('Incident ·');
       expect(text('Incident')).toContain('5 min of a 10 min threshold');
       expect(
         section('Incident')?.querySelector('[role="meter"]')?.getAttribute('aria-valuenow'),
