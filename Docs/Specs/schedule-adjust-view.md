@@ -42,7 +42,7 @@ When something goes wrong in the race, the team needs to see what happened and w
 ## 2. What the view shows
 
 1. **The applied notice** (`applied-notice.tsx`), under the race strip after an Apply: "Applied: Keep Ben in the car. The plan now follows it.", with **Undo** (a refusal's reason shows) and ✕. Only for the member who applied; everyone sees the change in Changes, with Undo in the setup page's history.
-2. **The incident card** (`incident-card.tsx`, A6c, A7): the running incident; else, while off plan, the latest one.
+2. **The incident card** (`incident-card.tsx`, A6c, A7): the running incident; else, while off plan, the latest one. It takes Now and Next's place above Plan vs forecast, and Now and Next are hidden while it shows (`Docs/Specs/schedule-incident-layout.md`).
    - Title: "Incident · Ben · stint 4, 12 min in": the driver of the period holding that stint.
    - Detected: the time, and what was seen (contact: the incident count rose, then slow or off track; a tow; a repair stop).
    - Tow: its duration, confirmed or probable. Repair: its duration so far and the game's repair time left.
@@ -50,7 +50,7 @@ When something goes wrong in the race, the team needs to see what happened and w
    - Cost: "11 min of a 10 min threshold" with a meter at `plan.running.ofThreshold` (the cost against the threshold for an ended one); "Off plan since 15:03" while off plan.
    - Laps lost "~17 laps", and "10 min of end-of-race slack used up first" when `slackUsedMin > 0`, from the plan state's entry with the incident's start.
    - The cost is as of the last push (at most 5 s old while the car is in the pits, since samples keep arriving); it does not count on the page's clock.
-3. **Ways to adjust** (`ways-to-adjust.tsx`, A10–A12): only while off plan, one card per suggestion, the default first.
+3. **Ways to adjust** (`ways-to-adjust.tsx`, A10–A12): only while off plan, under Plan vs forecast and above the slot list, one card per suggestion, the default first.
    - The title, tagged "Default · if nobody decides" or "Alternative".
    - Rows (A10): the next slot's new start and its move ("Slot 5 starts 15:42, +32 min"); slots added, shortened or dropped; slots with no driver; the number of warnings; for C, each changed position ("Slot 7 driver: Tom → Eric"); team laps and the fair share (unchanged, as 5d decided).
    - **Preview** (toggles, `aria-pressed`) and **Apply** ("Applying…" while in flight); a refusal under the card.
@@ -104,4 +104,5 @@ Stacked PRs on `feat/endurance-schedule`:
 
 - **Dropped slots are not sent:** this spec first had Apply send the names on dropped slots as `userId: null`, but `POST /replan` refuses a position on a slot past the new list and clears those names itself (`Docs/Specs/schedule-replan.md` §1).
 - **The slot list takes forecast-shaped rows:** a preview's slots are given as `ForecastSlot`s (`previewRowsOf`), whose `diffMin` is then the move from the current plan, rather than a new row type.
+- **The incident and Ways to adjust moved into the grid** (`Docs/Specs/schedule-incident-layout.md`): they first sat full width above it and pushed Plan vs forecast below the first screen.
 - **Every refusal fetches the plan again,** not only `conflict`: the page's `Outcome` carries the message, not the code, and the Generate page does the same. A refresh after any refusal is harmless.

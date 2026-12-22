@@ -12,7 +12,7 @@ import { IncidentCard } from './incident-card';
 import { NowNext } from './now-next';
 import { PlanBars } from './plan-bars';
 import { RaceStrip } from './race-strip';
-import { barsOf, previewRowsOf } from './schedule-view.utils';
+import { barsOf, previewRowsOf, shownIncident } from './schedule-view.utils';
 import { SlotList } from './slot-list';
 import { TeamTotals } from './team-totals';
 import { WaysToAdjustPanel } from './ways-to-adjust';
@@ -77,6 +77,8 @@ export function ScheduleView({
   // While a way to adjust is previewed, the bars' plan row, the slots, the laps and the warnings are its (A13).
   const preview = adjust.previewing.value;
   const warnings = preview ? preview.effects.warnings : (setup.check.value?.warnings ?? []);
+  // The incident takes Now and Next's place, so Plan vs forecast stays where it is (Docs/Specs/schedule-incident-layout.md).
+  const incident = shownIncident(actuals, forecast);
   const t = now.value;
   return (
     <div class="flex flex-col gap-4">
@@ -88,11 +90,13 @@ export function ScheduleView({
       </div>
       <RaceStrip d={d} forecast={forecast} stale={setup.forecastStale.value} now={t} />
       <AppliedAdjustNotice adjust={adjust} />
-      <IncidentCard actuals={actuals} forecast={forecast} />
-      <WaysToAdjustPanel adjust={adjust} d={d} />
       <div class="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div class="flex min-w-0 flex-col gap-4">
-          <NowNext d={d} forecast={forecast} actuals={actuals} now={t} />
+          {incident && actuals && forecast ? (
+            <IncidentCard inc={incident} actuals={actuals} forecast={forecast} />
+          ) : (
+            <NowNext d={d} forecast={forecast} actuals={actuals} now={t} />
+          )}
           {!forecast ? (
             <Panel title="Plan vs forecast">
               <p class="m-0 text-sm text-text-muted">No forecast yet.</p>
@@ -112,6 +116,7 @@ export function ScheduleView({
                 planLabel={preview ? 'Preview' : 'Plan'}
                 note={preview ? `Previewing: ${preview.title}` : undefined}
               />
+              <WaysToAdjustPanel adjust={adjust} d={d} />
               <SlotList
                 d={d}
                 rows={preview ? previewRowsOf(preview, d, forecast) : forecast.slots}

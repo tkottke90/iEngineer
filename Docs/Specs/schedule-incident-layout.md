@@ -1,6 +1,6 @@
 # Design: the Schedule view's layout during an incident
 
-**Status:** designed 2026-12-22.
+**Status:** implemented 2026-12-22 on `feat/schedule-incident-layout`.
 **Builds on:** `Docs/Specs/schedule-live-view.md` (the Schedule view, 6a), `Docs/Specs/schedule-adjust-view.md` (the incident card, Ways to adjust and Preview, 6b).
 **Scope:** `apps/frontend` (the view, its tests and screenshot suite 004), `Docs/screenshots/`.
 
@@ -61,3 +61,10 @@ The left-hand column (`lg:` 2fr), top to bottom:
 
 - `schedule-adjust-view.md`: §2 says where the incident card and Ways to adjust now appear; a Deviations entry links this spec.
 - `schedule-live-view.md` §2: Now and Next are hidden while the incident card shows.
+
+## Results
+
+- `ScheduleView` picks the incident with `shownIncident` and shows `IncidentCard` or `NowNext` in the left column's first place; `WaysToAdjustPanel` sits between `PlanBars` and `SlotList`. `IncidentCard` takes the incident as a prop.
+- The Ways to adjust grid stops at two columns.
+- Vitest: the panels' order with an incident on plan and off plan, and Now and Next back once on plan.
+- Suite 004 checks Plan vs forecast shows and Now does not; both Race Control shots retaken.

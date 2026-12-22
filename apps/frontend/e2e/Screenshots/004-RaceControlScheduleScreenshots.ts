@@ -21,7 +21,7 @@ export const RaceControlScheduleScreenshotsSuite: TestSuite = {
     {
       action: `Open Race Control's Schedule view and choose ${SCHEDULES.live.name}`,
       expectedOutcome:
-        'The race is off plan and behind it, with the Incident and Ways to adjust panels',
+        'The race is off plan and behind it: the Incident above Plan vs forecast, and Ways to adjust below it',
       test: async ({ page }, testInfo) => {
         test.skip(isPhone(testInfo), 'Desktop only');
         await page.goto('/race-control?view=schedule');
@@ -31,7 +31,10 @@ export const RaceControlScheduleScreenshotsSuite: TestSuite = {
         await expect(page.getByText('Off plan', { exact: true })).toBeVisible();
         await expect(page.getByText(/Behind plan \+\d+ min/)).toBeVisible();
         await expect(page.getByRole('region', { name: 'Incident', exact: true })).toBeVisible();
+        await expect(page.getByRole('region', { name: 'Plan vs forecast' })).toBeVisible();
         await expect(page.getByRole('region', { name: 'Ways to adjust' })).toBeVisible();
+        // The incident takes Now and Next's place.
+        await expect(page.getByRole('region', { name: 'Now', exact: true })).toHaveCount(0);
       },
     },
     {

@@ -92,7 +92,7 @@ The large team needs four more teammates in the fixture: Marco Rossi, Sofia Lind
 
 Desktop only: its first step calls `test.skip(testInfo.project.name === 'screenshots-phone', …)`.
 
-1. Open `/race-control?view=schedule` and pick Sebring 12 Hours (`chooseLiveSchedule`, `Utilities/race-control.ts`): the race strip reads "Off plan" and "Behind plan", and the Incident and Ways to adjust panels show.
+1. Open `/race-control?view=schedule` and pick Sebring 12 Hours (`chooseLiveSchedule`, `Utilities/race-control.ts`): the race strip reads "Off plan" and "Behind plan", the Incident panel shows in Now's place above Plan vs forecast, and Ways to adjust below it.
 2. Capture `race-control-schedule`.
 3. Start a real-speed drive of Bathurst 12 Hour (`SCHEDULES.liveOnPlan`), under its own client id, so its telemetry is Live rather than Stale; `afterAll` stops it.
 4. Pick Bathurst 12 Hour: the telemetry reads Live, the strip "On plan", slot 5 has its driver in the car, and there is no Incident or Ways to adjust panel.
