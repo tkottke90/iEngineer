@@ -38,9 +38,18 @@ export const RaceControlSpotterSuite: TestSuite = {
 
         const running = pitPlan.locator('details', { hasText: `Stint 4 · ${tom}` });
         await expect(running, "Tom's stint should be open").toHaveAttribute('open', '');
-        const lapNumbers = running.getByRole('rowheader');
-        await expect(lapNumbers.first(), 'The newest lap should come first').toContainText('89');
-        await expect(lapNumbers.last()).toContainText('84');
+        // Read the stint as it stands: another suite (002) may have driven the race on past the fixture's lap 89.
+        await expect(running.locator('summary')).toContainText('from lap 84');
+        await expect(running.getByRole('rowheader').first()).toBeVisible();
+        const laps = (await running.getByRole('rowheader').allTextContents()).map((t) =>
+          Number.parseInt(t, 10),
+        );
+        expect(laps, 'The laps should come newest first').toEqual([...laps].sort((a, b) => b - a));
+        expect(
+          laps[0],
+          'The newest lap should be at least the seeded lap 89',
+        ).toBeGreaterThanOrEqual(89);
+        expect(laps.at(-1), "The oldest should be Tom's out lap").toBe(84);
 
         for (const [stint, driver] of [
           [3, priya],
