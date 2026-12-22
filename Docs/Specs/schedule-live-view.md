@@ -63,6 +63,7 @@ Top to bottom; on a wide screen You and Team totals form a right-hand column.
    - **Now:** the slot under way; the driver from `actuals.currentDriver` ("Nobody confirmed in the car" when `unconfirmed`); the spotter; the period's laps; the forecast end and its difference from the plan; "In the pits · 1:12" counting up while a stop is open.
    - **Next:** `forecast.nextTurn`: driver, slot, forecast start, a countdown ("in 42 min"), the spotter, and the planned start when it differs.
    - Empty before the race.
+   - Hidden while the incident card shows: it takes their place (`Docs/Specs/schedule-incident-layout.md`).
 3. **Plan vs forecast** (`plan-bars.tsx`, A8): two rows on one time axis from the race's start to `forecast.raceEnd.at`.
    - **Plan** draws `slotsOf(detail)`; **Forecast** draws `forecast.slots`, with `dropped` slots left out and `added` ones in.
    - Each block shows its driver's chip (initials in their colour), or a dashed "open" block with no driver.

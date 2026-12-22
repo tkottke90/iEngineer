@@ -36,7 +36,9 @@ export default defineConfig({
   testMatch: '{UserWorkflow,Functional,Screenshots}/**/*.ts',
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
+  // A screenshot run is one at a time: both projects' Spotter suites drive the Live race. A dependency would order them
+  // too, but Playwright runs a dependency in full, so `--grep` could not pick one suite.
+  workers: process.env.CI || shooting ? 1 : undefined,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL,
@@ -84,12 +86,11 @@ export default defineConfig({
             grep: screenshots,
             dependencies: ['setup'],
           },
-          // After the desktop shots, never beside them: the Spotter suites of both would drive the Live race at once.
           {
             name: 'screenshots-phone',
             use: { ...phone, ...signedIn },
             grep: screenshots,
-            dependencies: ['setup', 'screenshots'],
+            dependencies: ['setup'],
           },
         ]
       : []),
