@@ -8,12 +8,15 @@
 --
 -- What is seeded:
 --   Users       Jordan Hayes (the test account, iRacing 900001), Alex Moreau (900002), Priya Natarajan (900003),
---               Tom Becker (900004). The teammates never sign in.
+--               Tom Becker (900004), Marco Rossi (900005), Sofia Lindqvist (900006), Kenji Watanabe (900007),
+--               Lena Fischer (900008). The teammates never sign in.
 --   Schedules   Nürburgring 24 Hours  draft, Jordan's, settings only
 --               Watkins Glen 6 Hours  signup open, Alex's; Jordan is a member; availability, preferences, 3 of 6 slots
 --               Petit Le Mans         final, Jordan's, every slot filled
 --               Spa 8 Hours           signup open, Jordan's, all four members; availability, preferences, 5 of 8
 --                                     drivers and 3 spotters (the Planner screenshots)
+--               Daytona 24 Hours      signup open, Jordan's, all eight members; availability, 6 of 12 drivers and 4
+--                                     spotters (the large-team Planner screenshots)
 --               Sebring 12 Hours      live, Jordan's: a 12 h race 3 h 27 m in, linked to session 90000001:0, car 12.
 --                                     Stints 1-3 done (Jordan, Alex, Priya; Alex's and Priya's stops confirmed repairs
 --                                     after contact incidents, which put the race off plan), Tom in the car since
@@ -133,7 +136,11 @@ FROM (VALUES
   (current_setting('e2e.main_sub'), 'Jordan Hayes', '900001'),
   ('e2e-alex', 'Alex Moreau', '900002'),
   ('e2e-priya', 'Priya Natarajan', '900003'),
-  ('e2e-tom', 'Tom Becker', '900004')
+  ('e2e-tom', 'Tom Becker', '900004'),
+  ('e2e-marco', 'Marco Rossi', '900005'),
+  ('e2e-sofia', 'Sofia Lindqvist', '900006'),
+  ('e2e-kenji', 'Kenji Watanabe', '900007'),
+  ('e2e-lena', 'Lena Fischer', '900008')
 ) AS v(sub, name, iracing_id);
 
 -- Nürburgring 24 Hours: draft --------------------------------------------------------------------------------------
@@ -269,6 +276,70 @@ FROM (VALUES
   (4, 'driver', 'tom', interval '2 days 20 hours'),
   (5, 'driver', 'main', interval '2 days 4 hours'),
   (3, 'spotter', 'main', interval '1 day 3 hours')
+) AS v(slot_no, role, handle, ago)
+ORDER BY v.ago DESC;
+
+-- Daytona 24 Hours: signup open, Jordan's, eight members (Fixtures/schedules.ts, largeTeam) -------------------------
+
+INSERT INTO schedules (owner_id, name, event, starts_at, duration_min, stint_min, lap_time_ms, invite_token, created_at)
+VALUES (pg_temp.uid('main'), 'Daytona 24 Hours', 'Daytona International Speedway, GT3',
+  date_trunc('day', now()) + interval '21 days 18 hours', 1440, 120, 107000, 'e2eLargeTeamInviteTok0',
+  now() - interval '8 days');
+INSERT INTO schedule_members (schedule_id, user_id, colour, joined_at)
+VALUES (pg_temp.sid('e2eLargeTeamInviteTok0'), pg_temp.uid('main'), '#60a5fa', now() - interval '8 days');
+SELECT pg_temp.log_created(pg_temp.sid('e2eLargeTeamInviteTok0'), now() - interval '8 days');
+SELECT pg_temp.set_status(pg_temp.sid('e2eLargeTeamInviteTok0'), 'draft', 'signup_open', now() - interval '8 days' + interval '10 minutes');
+-- In joining order, each with the next colour in the app's palette (apps/server/src/utils/schedule-colours.utils.ts).
+SELECT pg_temp.add_member(pg_temp.sid('e2eLargeTeamInviteTok0'), pg_temp.uid(v.handle), v.colour, now() - v.ago)
+FROM (VALUES
+  ('alex', '#fb923c', interval '7 days 20 hours'),
+  ('priya', '#86efac', interval '7 days 9 hours'),
+  ('tom', '#e879f9', interval '7 days 2 hours'),
+  ('marco', '#fde047', interval '6 days 15 hours'),
+  ('sofia', '#22d3ee', interval '6 days 4 hours'),
+  ('kenji', '#f87171', interval '5 days 22 hours'),
+  ('lena', '#a78bfa', interval '5 days 11 hours')
+) AS v(handle, colour, ago)
+ORDER BY v.ago DESC;
+
+-- Kenji: cannot do the first three hours. Sofia: cannot do hours 9 to 12, overnight in Stockholm. Marco: cannot do
+-- hours 13 and 14. Lena: rather not hours 19 to 21. Tom: rather not the last hour.
+UPDATE schedule_members m
+SET availability = (
+      SELECT jsonb_object_agg(pg_temp.hour_key(s.starts_at + make_interval(hours => a.h)), a.level)
+      FROM (VALUES
+        ('kenji', 0, 'hard'), ('kenji', 1, 'hard'), ('kenji', 2, 'hard'),
+        ('sofia', 8, 'hard'), ('sofia', 9, 'hard'), ('sofia', 10, 'hard'), ('sofia', 11, 'hard'),
+        ('marco', 12, 'hard'), ('marco', 13, 'hard'),
+        ('lena', 18, 'soft'), ('lena', 19, 'soft'), ('lena', 20, 'soft'),
+        ('tom', 23, 'soft')
+      ) AS a(handle, h, level)
+      WHERE pg_temp.uid(a.handle) = m.user_id),
+    availability_set_at = m.joined_at + interval '45 minutes'
+FROM schedules s
+WHERE s.id = m.schedule_id AND s.invite_token = 'e2eLargeTeamInviteTok0'
+  AND m.user_id IN (pg_temp.uid('kenji'), pg_temp.uid('sofia'), pg_temp.uid('marco'), pg_temp.uid('lena'),
+    pg_temp.uid('tom'));
+SELECT pg_temp.log_change(m.schedule_id, m.user_id, m.availability_set_at, 'member', 'availability', 'user:' || m.user_id,
+  '{}', m.availability)
+FROM schedule_members m
+WHERE m.schedule_id = pg_temp.sid('e2eLargeTeamInviteTok0') AND m.availability_set_at IS NOT NULL
+ORDER BY m.availability_set_at;
+
+-- Six of twelve drivers and four spotters signed up, each by the member taking it; none against a "can't".
+SELECT pg_temp.set_position(pg_temp.sid('e2eLargeTeamInviteTok0'), v.slot_no, v.role, pg_temp.uid(v.handle),
+  pg_temp.uid(v.handle), now() - v.ago)
+FROM (VALUES
+  (1, 'driver', 'marco', interval '5 days 8 hours'),
+  (1, 'spotter', 'sofia', interval '5 days 2 hours'),
+  (2, 'driver', 'main', interval '4 days 19 hours'),
+  (3, 'driver', 'alex', interval '4 days 6 hours'),
+  (2, 'spotter', 'marco', interval '3 days 23 hours'),
+  (3, 'spotter', 'kenji', interval '3 days 14 hours'),
+  (4, 'driver', 'lena', interval '3 days 1 hour'),
+  (5, 'driver', 'priya', interval '2 days 12 hours'),
+  (4, 'spotter', 'priya', interval '2 days 11 hours'),
+  (6, 'driver', 'tom', interval '1 day 7 hours')
 ) AS v(slot_no, role, handle, ago)
 ORDER BY v.ago DESC;
 

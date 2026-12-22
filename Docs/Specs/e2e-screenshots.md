@@ -82,7 +82,11 @@ Each is in `e2e/Screenshots/`, tagged `TAGS.screenshots` only (it verifies nothi
 ### 003 Schedule Planner Screenshots
 
 1. Open Spa 8 Hours' schedule page (`scheduleIdOf`, then `/schedule/<id>`): the four members are in the Team table and slot 5 shows its driver.
-2. On a phone, scroll the Signup panel's top to the top of the screen (the panels stack, and Setup would fill the shot); capture `schedule-planner`.
+2. On a phone, scroll the Signup panel's top to the top of the screen (the panels stack, and Setup would fill the shot; `scrollToTopOnPhone` in `Utilities/screenshots.ts`); capture `schedule-planner`.
+3. Open Daytona 24 Hours' schedule page (`SCHEDULES.largeTeam`: Jordan's, signup open, 24 h in 2 h stints, eight members with the app's first eight palette colours, five with availability, 6 of 12 drivers and 4 spotters signed up): the eight members are in the Team table and slot 6 shows its driver.
+4. As step 2; capture `schedule-planner-large-team`.
+
+The large team needs four more teammates in the fixture: Marco Rossi, Sofia Lindqvist, Kenji Watanabe and Lena Fischer (iRacing 900005–900008).
 
 ### 004 Race Control Schedule Screenshots
 
