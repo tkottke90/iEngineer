@@ -58,6 +58,15 @@ describe('GetClientPage', () => {
     );
   });
 
+  it("says camera control is the user's to allow", async () => {
+    service.fetchClientDownloads.mockResolvedValue({ version: '1.1.0', files: [EXE, MSI] });
+    await mount();
+
+    expect(panel().querySelector('p')?.textContent).toContain(
+      "If you allow it in the client's settings, Race Control can also switch iRacing's camera on that PC",
+    );
+  });
+
   it('describes the client while the installers are loading', () => {
     service.fetchClientDownloads.mockReturnValue(new Promise(() => undefined));
     act(() => render(<GetClientPage />, host));

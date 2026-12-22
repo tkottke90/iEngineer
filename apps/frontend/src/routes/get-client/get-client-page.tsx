@@ -46,8 +46,10 @@ export function GetClientPage() {
         <p class="mt-3 mb-0 text-text-muted">
           The iEngineer client runs on the PC you race on, next to iRacing. While you drive, it
           sends your car's telemetry to this server, so your team can follow your laps, fuel and pit
-          stops live in Race Control, and your stream overlays stay up to date. Install it, sign in,
-          and your sessions show up here on their own.
+          stops live in Race Control, and your stream overlays stay up to date. If you allow it in
+          the client's settings, Race Control can also switch iRacing's camera on that PC, for a
+          broadcast or a stream; by default it never moves your view while you're in the car.
+          Install it, sign in, and your sessions show up here on their own.
         </p>
         <div class="mt-4">
           <Body state={state.value} onRetry={load} />
