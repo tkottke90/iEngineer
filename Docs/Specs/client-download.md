@@ -82,15 +82,15 @@ Route `/get-client` → `GetClientPage`, registered in `app.tsx`.
 
 Service `apps/frontend/src/services/downloads.service.ts`: `fetchClientDownloads(fetcher = apiFetch<ClientDownloads>)` calls `/api/v1/downloads`, in the same style as `app.service.ts`. The page loads it on mount and keeps a local signal: `loading | ready(ClientDownloads) | error`.
 
-Inside `AppLayout`, one `ht-plate` section with the title (`ht-plate-title`) **Get the client**:
+Inside `AppLayout`, one `ht-plate` section, centred (`mx-auto`, `max-w-xl`) like the join page, with the title (`ht-plate-title`) **Get the client**:
 
-| State              | Content                                                                                                                                                                                                               |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| loading            | "Loading…" (muted, as on the Preferences pages)                                                                                                                                                                       |
-| ready, both files  | "The Windows app for this server, version {version}." Then two buttons, in order: **Setup (.exe)** and **MSI package (.msi)**, each with the file name and size below its label (sizes in MB, one decimal: `4.1 MB`). |
-| ready, one file    | As above; the missing kind's button is shown disabled with "Not in this release yet."                                                                                                                                 |
-| ready, `files: []` | "Version {version} has no installers yet. Try again in a few minutes." No buttons.                                                                                                                                    |
-| error              | "Couldn't reach GitHub to find the installers." and a **Try again** button that loads again.                                                                                                                          |
+| State              | Content                                                                                                                                                                                                                                                                                                            |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| loading            | "Loading…" (muted, as on the Preferences pages)                                                                                                                                                                                                                                                                    |
+| ready, both files  | A **Windows** heading (`h2`), then two equal-width buttons, side by side from `sm` up and stacked on a phone: **Executable (.exe)** and **Installer (.msi)**, each with its label on the left and its size on the right (MB, one decimal: `4.1 MB`). No file names: the browser saves each under its Release name. |
+| ready, one file    | As above; the missing kind's button is shown disabled, with "Not yet available" in place of the size.                                                                                                                                                                                                              |
+| ready, `files: []` | "Version {version} has no installers yet. Try again in a few minutes." No buttons.                                                                                                                                                                                                                                 |
+| error              | "Couldn't reach GitHub to find the installers." and a **Try again** button that loads again.                                                                                                                                                                                                                       |
 
 Each enabled button is a link styled as a button: `<a href="/api/v1/downloads/{kind}" download>`. The browser handles the download itself: it sends the session cookie, shows its own progress, and nothing is buffered in JavaScript. A disabled button is a `<button disabled>`, not a link.
 
@@ -118,7 +118,7 @@ Each enabled button is a link styled as a button: `<a href="/api/v1/downloads/{k
 
 - `user-menu.test.tsx`: the menu holds a **Get client** link to `/get-client`.
 - `routes/get-client/get-client-page.test.tsx`, with the service stubbed:
-  - both links have the right `href` and the `download` attribute, and show names and sizes;
+  - both links have the right `href` and the `download` attribute, and show only their labels and sizes, under a **Windows** heading;
   - a missing kind shows a disabled button;
   - `files: []` shows the no-installers message;
   - an error shows **Try again**, which loads again.

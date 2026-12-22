@@ -11,12 +11,13 @@ type State =
   | { status: 'ready'; data: ClientDownloads };
 
 const KINDS: readonly { kind: ClientDownloadKind; label: string }[] = [
-  { kind: 'exe', label: 'Setup (.exe)' },
-  { kind: 'msi', label: 'MSI package (.msi)' },
+  { kind: 'exe', label: 'Executable (.exe)' },
+  { kind: 'msi', label: 'Installer (.msi)' },
 ];
 
+// Equal width, side by side from sm up (stacked on a phone): the label on the left, the size on the right.
 const DOWNLOAD =
-  'ht-navkey flex min-w-60 cursor-pointer flex-col items-start gap-1 px-4 py-3 text-left no-underline disabled:cursor-not-allowed disabled:opacity-50';
+  'ht-navkey flex w-full cursor-pointer items-center justify-between gap-4 px-4 py-3 text-sm no-underline disabled:cursor-not-allowed disabled:opacity-50';
 
 /** Decimal megabytes, one place: what the browser's download list shows. */
 export function formatSize(bytes: number): string {
@@ -38,7 +39,7 @@ export function GetClientPage() {
 
   return (
     <AppLayout>
-      <section aria-labelledby="get-client-title" class="ht-plate max-w-xl">
+      <section aria-labelledby="get-client-title" class="ht-plate mx-auto w-full max-w-xl">
         <h1 id="get-client-title" class="ht-plate-title">
           Get the client
         </h1>
@@ -75,23 +76,21 @@ function Body({ state, onRetry }: { state: State; onRetry: () => void }) {
   }
   return (
     <>
-      <p class="m-0 text-text-muted">The Windows app for this server, version {version}.</p>
-      <ul class="mt-4 flex flex-wrap gap-4" aria-label="Installers">
+      <h2 class="m-0 text-sm font-bold">Windows</h2>
+      <ul class="mt-3 grid gap-3 sm:grid-cols-2" aria-label="Windows installers">
         {KINDS.map(({ kind, label }) => {
           const file = files.find((f) => f.kind === kind);
           return (
             <li key={kind}>
               {file ? (
                 <a href={downloadUrl(kind)} download class={DOWNLOAD}>
-                  <span class="text-sm">{label}</span>
-                  <span class="text-xs font-normal normal-case">
-                    {file.name} · {formatSize(file.size)}
-                  </span>
+                  <span>{label}</span>
+                  <span class="font-normal">{formatSize(file.size)}</span>
                 </a>
               ) : (
                 <button type="button" disabled class={DOWNLOAD}>
-                  <span class="text-sm">{label}</span>
-                  <span class="text-xs font-normal normal-case">Not in this release yet.</span>
+                  <span>{label}</span>
+                  <span class="font-normal">Not yet available</span>
                 </button>
               )}
             </li>

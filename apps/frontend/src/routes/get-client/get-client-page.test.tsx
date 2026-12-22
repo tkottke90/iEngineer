@@ -47,18 +47,27 @@ describe('GetClientPage', () => {
     expect(panel().textContent).toContain('Loading…');
   });
 
-  it('offers both installers as download links with their names and sizes', async () => {
+  it('lists the installers under a Windows heading', async () => {
     service.fetchClientDownloads.mockResolvedValue({ version: '1.1.0', files: [EXE, MSI] });
     await mount();
 
-    expect(panel().textContent).toContain('The Windows app for this server, version 1.1.0.');
+    expect(panel().querySelector('h2')?.textContent).toBe('Windows');
+  });
+
+  it('offers the exe as a download link with only its name and size', async () => {
+    service.fetchClientDownloads.mockResolvedValue({ version: '1.1.0', files: [EXE, MSI] });
+    await mount();
+
     expect(link('exe')?.hasAttribute('download')).toBe(true);
-    expect(link('exe')?.textContent).toContain('Setup (.exe)');
-    expect(link('exe')?.textContent).toContain('iRacing.Engineer_1.1.0_x64-setup.exe');
-    expect(link('exe')?.textContent).toContain('4.1 MB');
+    expect(link('exe')?.textContent).toBe('Executable (.exe)4.1 MB');
+  });
+
+  it('offers the msi as a download link with only its name and size', async () => {
+    service.fetchClientDownloads.mockResolvedValue({ version: '1.1.0', files: [EXE, MSI] });
+    await mount();
+
     expect(link('msi')?.hasAttribute('download')).toBe(true);
-    expect(link('msi')?.textContent).toContain('MSI package (.msi)');
-    expect(link('msi')?.textContent).toContain('6.0 MB');
+    expect(link('msi')?.textContent).toBe('Installer (.msi)6.0 MB');
   });
 
   it('shows an installer missing from the release as a disabled button', async () => {
@@ -67,10 +76,10 @@ describe('GetClientPage', () => {
 
     expect(link('exe')).toBeNull();
     const missing = [...host.querySelectorAll('button')].find((b) =>
-      b.textContent?.includes('Setup (.exe)'),
+      b.textContent?.includes('Executable (.exe)'),
     );
     expect(missing?.disabled).toBe(true);
-    expect(missing?.textContent).toContain('Not in this release yet.');
+    expect(missing?.textContent).toBe('Executable (.exe)Not yet available');
     expect(link('msi')).not.toBeNull();
   });
 

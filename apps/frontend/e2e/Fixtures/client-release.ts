@@ -23,7 +23,7 @@ export interface Installer {
 
 export const CLIENT_INSTALLERS = {
   exe: {
-    label: 'Setup (.exe)',
+    label: 'Executable (.exe)',
     name: (version) => `iRacing.Engineer_${version}_x64-setup.exe`,
     size: 4_076_554,
     shownSize: '4.1 MB',
@@ -31,7 +31,7 @@ export const CLIENT_INSTALLERS = {
     magic: [0x4d, 0x5a],
   },
   msi: {
-    label: 'MSI package (.msi)',
+    label: 'Installer (.msi)',
     name: (version) => `iRacing.Engineer_${version}_x64_en-US.msi`,
     size: 6_004_736,
     shownSize: '6.0 MB',

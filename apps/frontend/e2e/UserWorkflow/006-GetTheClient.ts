@@ -29,19 +29,15 @@ export const GetTheClientSuite: TestSuite = {
     {
       action: 'Choose Get client',
       expectedOutcome:
-        "The Get the client page names the server's version and offers the setup exe and the MSI with their names and sizes",
+        'The Get the client page offers the Windows executable and installer, each with its size',
       test: async ({ page }) => {
         await page.getByRole('link', { name: 'Get client' }).click();
 
         await expect(page).toHaveURL(/\/get-client$/);
         const panel = page.getByRole('region', { name: 'Get the client' });
-        await expect(panel).toContainText(
-          `The Windows app for this server, version ${SERVER_VERSION}.`,
-        );
-        const setup = panel.getByRole('link', { name: exe.label });
-        await expect(setup).toContainText(`${exe.name(SERVER_VERSION)} · ${exe.shownSize}`);
-        const package_ = panel.getByRole('link', { name: msi.label });
-        await expect(package_).toContainText(`${msi.name(SERVER_VERSION)} · ${msi.shownSize}`);
+        await expect(panel.getByRole('heading', { name: 'Windows' })).toBeVisible();
+        await expect(panel.getByRole('link', { name: exe.label })).toContainText(exe.shownSize);
+        await expect(panel.getByRole('link', { name: msi.label })).toContainText(msi.shownSize);
       },
     },
     {
