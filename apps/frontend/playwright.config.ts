@@ -13,6 +13,8 @@ if (existsSync(envFile)) process.loadEnvFile(envFile);
 // against that stack as it is, unseeded.
 const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:5174';
 const apiURL = 'http://localhost:3100';
+// The Get client suite's GitHub (e2e/Environment/fake-github.ts): the API server asks it instead of the real one.
+const fakeGitHubURL = 'http://127.0.0.1:3199';
 const screenshots = new RegExp(TAGS.screenshots);
 const functional = new RegExp(TAGS.Functional);
 // Every suite starts signed in as the main test user, saved by the setup project.
@@ -112,7 +114,14 @@ export default defineConfig({
             NODE_ENV: 'development',
             CONFIG_DIR: path.join(import.meta.dirname, '.e2e-config'),
             CONFIG_WRITE_BACK: 'false',
+            GITHUB_API_URL: fakeGitHubURL,
           },
+        },
+        {
+          name: 'GitHub',
+          command: 'npx tsx e2e/Environment/fake-github.ts',
+          url: `${fakeGitHubURL}/health`,
+          reuseExistingServer: false,
         },
         {
           name: 'UI',

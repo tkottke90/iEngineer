@@ -58,12 +58,18 @@ v1_Router.use('/users', createUsersRouter({ requireUser }));
 // App-wide settings the browser needs, such as the public address for overlay URLs: signed-in users only.
 v1_Router.use('/app', createAppRouter({ requireUser }));
 // The Windows client's installers, streamed from the server's own Release: signed-in users only
-// (Docs/Specs/client-download.md). Not under /clients, which takes desktop tokens.
+// (Docs/Specs/client-download.md). Not under /clients, which takes desktop tokens. GITHUB_API_URL is for the e2e run's
+// fake GitHub only, so it is not a config key.
 v1_Router.use(
   '/downloads',
   createClientDownloadsRouter({
     requireUser,
-    release: createClientRelease({ fetch, version: SERVER_VERSION, now: Date.now }),
+    release: createClientRelease({
+      fetch,
+      version: SERVER_VERSION,
+      now: Date.now,
+      apiUrl: process.env.GITHUB_API_URL || undefined,
+    }),
     fetch,
     version: SERVER_VERSION,
   }),

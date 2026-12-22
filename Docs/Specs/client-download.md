@@ -10,20 +10,20 @@ A signed-in user who needs the desktop client should get it from the app they ar
 
 ## Decisions
 
-| Question                    | Decision                                                                                                                                                                                                                                                                      |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Which release               | Always the server's own version, tag `v{SERVER_VERSION}`. A client on another major is refused, so this one is always compatible. Once installed, the app's updater can move it forward.                                                                                      |
-| Who may download            | Signed-in users (`requireUser`). An open endpoint would let anyone use the server's bandwidth.                                                                                                                                                                                |
-| How bytes reach the browser | Streamed through the server: fetch from GitHub, pipe to the response, store nothing. A file is 4–6 MB and downloads are rare, so caching (memory or disk) does not pay for itself. A 302 to GitHub was rejected: it fails for anyone who can reach the server but not GitHub. |
-| Finding the assets          | One GitHub API call per release (`/repos/tkottke90/iEngineer/releases/tags/v{version}`), matching assets by suffix. File names come from Tauri's `productName`; matching by suffix means a rename does not break downloads.                                                   |
-| What the page shows         | The version, plus each file's name and size, from a metadata endpoint, so a file that is not in the release shows as unavailable before the user clicks.                                                                                                                      |
-| E2E                         | None. The e2e stack would call the real GitHub, so the test would depend on the network and the API's rate limit. Unit and orchestration tests cover the logic.                                                                                                               |
+| Question                    | Decision                                                                                                                                                                                                                                                                                                                                                            |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which release               | Always the server's own version, tag `v{SERVER_VERSION}`. A client on another major is refused, so this one is always compatible. Once installed, the app's updater can move it forward.                                                                                                                                                                            |
+| Who may download            | Signed-in users (`requireUser`). An open endpoint would let anyone use the server's bandwidth.                                                                                                                                                                                                                                                                      |
+| How bytes reach the browser | Streamed through the server: fetch from GitHub, pipe to the response, store nothing. A file is 4–6 MB and downloads are rare, so caching (memory or disk) does not pay for itself. A 302 to GitHub was rejected: it fails for anyone who can reach the server but not GitHub.                                                                                       |
+| Finding the assets          | One GitHub API call per release (`/repos/tkottke90/iEngineer/releases/tags/v{version}`), matching assets by suffix. File names come from Tauri's `productName`; matching by suffix means a rename does not break downloads.                                                                                                                                         |
+| What the page shows         | The version, plus each file's name and size, from a metadata endpoint, so a file that is not in the release shows as unavailable before the user clicks.                                                                                                                                                                                                            |
+| E2E                         | One User Workflow suite, `e2e/UserWorkflow/006-GetTheClient.ts`, against a fake GitHub (`e2e/Environment/fake-github.ts`) that the e2e server reaches through `GITHUB_API_URL`. The variable is not a config key: only the e2e run sets it. The suite follows the expected path only (menu, page, both downloads); the other states are covered by developer tests. |
 
 `release-deployment.md` rejected proxying the updater feed (`latest.json`): the app fetches that itself. This design does not touch the updater.
 
 ## 1. The release lookup (`apps/server/src/entities/client-release.ts`)
 
-`createClientRelease({ fetch, version, now })` returns `{ get(): Promise<ReleaseAsset[]> }`, exe first. `fetch` and `now` are injected for tests. The server builds one instance at startup with the global `fetch`, `SERVER_VERSION` and `Date.now`.
+`createClientRelease({ fetch, version, now, apiUrl? })` returns `{ get(): Promise<ReleaseAsset[]> }`, exe first. `fetch` and `now` are injected for tests. The server builds one instance at startup with the global `fetch`, `SERVER_VERSION`, `Date.now` and `GITHUB_API_URL` (unset outside the e2e run, which leaves GitHub's API).
 
 - `RELEASE_REPO = 'tkottke90/iEngineer'`, the repo the updater already uses.
 - `get()` calls `GET https://api.github.com/repos/${RELEASE_REPO}/releases/tags/v${version}` with `Accept: application/vnd.github+json` and a generic `User-Agent` (`iengineer-server`). It sends no token: the repo is public.
@@ -123,6 +123,8 @@ Each enabled button is a link styled as a button: `<a href="/api/v1/downloads/{k
   - `files: []` shows the no-installers message;
   - an error shows **Try again**, which loads again.
 - `services/downloads.service.test.ts`: it calls `/api/v1/downloads`.
+
+**E2E (Playwright):** `UserWorkflow/006-GetTheClient.ts` opens the account menu, chooses **Get client**, checks the version, names and sizes, and downloads both installers. It checks each saved file's name, size and format signature. GitHub is the fake, which redirects each download to a "CDN" path as github.com does, so the server's redirect handling runs too.
 
 ## 6. Docs
 

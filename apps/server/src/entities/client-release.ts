@@ -42,8 +42,11 @@ const GitHubAsset = z.object({
 type GitHubAsset = z.infer<typeof GitHubAsset>;
 const GitHubRelease = z.object({ assets: z.array(GitHubAsset) });
 
-export function releaseApiUrl(version: string): string {
-  return `https://api.github.com/repos/${RELEASE_REPO}/releases/tags/v${version}`;
+export const GITHUB_API = 'https://api.github.com';
+
+/** `apiUrl` stands in for GitHub's API: the e2e run points it at a fake GitHub (`GITHUB_API_URL`). */
+export function releaseApiUrl(version: string, apiUrl: string = GITHUB_API): string {
+  return `${apiUrl.replace(/\/+$/, '')}/repos/${RELEASE_REPO}/releases/tags/v${version}`;
 }
 
 /** The installers among a release's assets, exe first; the first asset of each kind wins. */
@@ -79,6 +82,8 @@ export interface ClientReleaseDeps {
   fetch: typeof globalThis.fetch;
   /** The server's version: its Release is `v<version>`. */
   version: string;
+  /** GitHub's API unless set. */
+  apiUrl?: string;
   now: () => number;
 }
 
@@ -87,7 +92,12 @@ export interface ClientRelease {
   get(): Promise<ReleaseAsset[]>;
 }
 
-export function createClientRelease({ fetch, version, now }: ClientReleaseDeps): ClientRelease {
+export function createClientRelease({
+  fetch,
+  version,
+  now,
+  apiUrl,
+}: ClientReleaseDeps): ClientRelease {
   // The server's version never changes, so an answer with both installers is final. Anything less is kept briefly:
   // a refresh while CI is still attaching the installers picks them up soon, far under the API's hourly limit.
   let cached: { at: number; result: Promise<ReleaseAsset[]>; final: boolean } | null = null;
@@ -95,7 +105,7 @@ export function createClientRelease({ fetch, version, now }: ClientReleaseDeps):
   const lookup = async (): Promise<ReleaseAsset[]> => {
     let response: Response;
     try {
-      response = await fetch(releaseApiUrl(version), {
+      response = await fetch(releaseApiUrl(version, apiUrl), {
         headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'iengineer-server' },
       });
     } catch (cause) {

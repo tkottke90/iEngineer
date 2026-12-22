@@ -77,6 +77,18 @@ describe('releaseApiUrl', () => {
       'https://api.github.com/repos/tkottke90/iEngineer/releases/tags/v1.1.0',
     );
   });
+
+  it(`should use another API address when one is given ${TestTypes.UNIT}`, () => {
+    expect(releaseApiUrl('1.1.0', 'http://127.0.0.1:3199')).to.equal(
+      'http://127.0.0.1:3199/repos/tkottke90/iEngineer/releases/tags/v1.1.0',
+    );
+  });
+
+  it(`should not double the slash when the API address ends with one ${TestTypes.UNIT}`, () => {
+    expect(releaseApiUrl('1.1.0', 'http://127.0.0.1:3199/')).to.equal(
+      'http://127.0.0.1:3199/repos/tkottke90/iEngineer/releases/tags/v1.1.0',
+    );
+  });
 });
 
 describe('pickAssets', () => {
@@ -144,6 +156,21 @@ describe('createClientRelease', () => {
       Accept: 'application/vnd.github+json',
       'User-Agent': 'iengineer-server',
     });
+  });
+
+  it(`should ask the given API address instead of GitHub's when one is set ${TestTypes.EXTERNAL}`, async () => {
+    fetch.resolves(json(release([EXE, MSI])));
+
+    await createClientRelease({
+      fetch: fetch as unknown as typeof globalThis.fetch,
+      version: '1.1.0',
+      now: () => clock,
+      apiUrl: 'http://127.0.0.1:3199',
+    }).get();
+
+    expect(fetch.firstCall.args[0]).to.equal(
+      'http://127.0.0.1:3199/repos/tkottke90/iEngineer/releases/tags/v1.1.0',
+    );
   });
 
   it(`should return the installers when GitHub has the release ${TestTypes.EXTERNAL}`, async () => {
