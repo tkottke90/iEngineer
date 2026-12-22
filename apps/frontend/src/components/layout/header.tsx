@@ -14,8 +14,9 @@ export function Header() {
     <header class="flex shrink-0 items-center gap-4 border-b-3 border-border bg-linear-to-b from-surface-raised to-surface px-4 py-2 md:gap-6 md:px-5">
       <a
         href="/"
-        class="rounded-theme-sm text-lg font-bold tracking-[0.08em] text-text uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+        class="flex items-center gap-2 rounded-theme-sm text-lg font-bold tracking-[0.08em] text-text uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
       >
+        <img src="/logo.svg" alt="" class="size-7" />
         iEngineer
       </a>
 

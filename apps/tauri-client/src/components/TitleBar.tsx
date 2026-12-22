@@ -45,9 +45,16 @@ export function TitleBar() {
       data-tauri-drag-region
       class="flex h-9 shrink-0 items-center border-b-3 border-border bg-void select-none"
     >
+      <img
+        data-tauri-drag-region
+        src="/logo.svg"
+        alt=""
+        draggable={false}
+        class="pointer-events-none ml-3 size-6"
+      />
       <span
         data-tauri-drag-region
-        class="pointer-events-none pl-3 text-sm font-bold tracking-[0.08em] uppercase"
+        class="pointer-events-none pl-2 text-sm font-bold tracking-[0.08em] uppercase"
       >
         iEngineer
         {version && (
