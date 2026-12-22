@@ -8,6 +8,7 @@ import { DrivingPage } from '@/routes/preferences/driving-page';
 import { GeneralPage } from '@/routes/preferences/general-page';
 import { PreferencesRedirect } from '@/routes/preferences/preferences-layout';
 import { StreamingPage } from '@/routes/preferences/streaming-page';
+import { GetClientPage } from '@/routes/get-client/get-client-page';
 import { Home } from '@/routes/home/home';
 import { NotFound } from '@/routes/not-found';
 import { RaceControl } from '@/routes/race-control/race-control';
@@ -57,6 +58,7 @@ export function App() {
           .map((section) => (
             <Route key={section.path} path={section.path} component={NotFound} />
           ))}
+        <Route path="/get-client" component={GetClientPage} />
         <Route path="/preferences" component={PreferencesRedirect} />
         <Route path="/preferences/general" component={GeneralPage} />
         <Route path="/preferences/streaming" component={StreamingPage} />

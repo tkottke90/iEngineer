@@ -12,6 +12,7 @@ Taken from the e2e stack's seeded data by the suites in `apps/frontend/e2e/Scree
 | `race-control-schedule-desktop.png`         | Sebring 12 Hours live after two repair stops: off plan and behind it, the incident's cost above the plan against the forecast, and the ways to adjust |
 | `spotter-desktop.png`                       | The Spotter mid-race: the track, ahead and behind, around us, standings, the pit plan and the events feed                                             |
 | `spotter-phone.png`                         | The Spotter on a phone                                                                                                                                |
+| `get-client-desktop.png`                    | The Get client page: the Windows executable and installer with their sizes, from the e2e run's fake GitHub                                            |
 
 To take them again, with Redis and PostgreSQL up (`docker compose -f infra/docker-compose.yml up -d redis postgres`) and `apps/frontend/e2e/.env` set:
 

@@ -182,6 +182,25 @@ export interface AppConfig {
   publicUrl: string | null;
 }
 
+/** An installer of the Windows client (Docs/Specs/client-download.md). */
+export type ClientDownloadKind = 'exe' | 'msi';
+
+export interface ClientDownloadFile {
+  kind: ClientDownloadKind;
+  /** The Release asset's file name, e.g. `iRacing.Engineer_1.1.0_x64-setup.exe`. */
+  name: string;
+  /** Bytes. */
+  size: number;
+}
+
+/** `GET /api/v1/downloads`: the installers on the Release of the server's own version. */
+export interface ClientDownloads {
+  /** The server's version; the installers are this version's. */
+  version: string;
+  /** The kinds the Release holds, exe first; empty while the Release or its installers are not published. */
+  files: ClientDownloadFile[];
+}
+
 /** A caller's OBS URL for an overlay: `path` is `/o/<public id>/<slug>/<key>/`, `url` the full URL when configured. */
 export interface OverlayUrl {
   path: string;

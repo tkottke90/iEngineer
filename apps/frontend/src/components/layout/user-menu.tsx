@@ -1,4 +1,4 @@
-import { ChevronDown, LogOut, Settings } from 'lucide-preact';
+import { ChevronDown, Download, LogOut, Settings } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
 import {
   iracingActions,
@@ -14,14 +14,14 @@ const ITEM =
   'flex items-center gap-3 rounded-theme px-3 py-2 text-sm font-semibold tracking-[0.05em] uppercase hover:bg-surface-alt focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500';
 
 /**
- * The signed-in user's avatar; it opens a menu with their iRacing account, Preferences and Log out. A dot on the avatar
+ * The signed-in user's avatar; it opens a menu with their iRacing account, Get client, Preferences and Log out. A dot on the avatar
  * marks an iRacing account waiting to be linked.
  */
 export function UserMenu() {
   const user = useCurrentUser().value;
   const menu = useRef<HTMLDivElement>(null);
   const attention = Boolean(user?.iracingPending);
-  // Choosing Preferences while already on it would leave the menu open.
+  // Choosing a page while already on it would leave the menu open.
   const close = () => menu.current?.hidePopover();
 
   return (
@@ -71,6 +71,12 @@ export function UserMenu() {
           </div>
         )}
         <ul aria-label="Account">
+          <li>
+            <a href="/get-client" class={ITEM} onClick={close}>
+              <Download aria-hidden="true" class="size-4 text-text-muted" />
+              Get client
+            </a>
+          </li>
           <li>
             <a href="/preferences" class={ITEM} onClick={close}>
               <Settings aria-hidden="true" class="size-4 text-text-muted" />

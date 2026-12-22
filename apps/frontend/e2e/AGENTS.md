@@ -9,10 +9,11 @@ e2e/
 ├── AGENTS.md        // YOU ARE HERE
 ├── .env.example     // Copy to .env: test credentials and target stack, per environment
 ├── Environment      // The e2e server's setup
-│   └── config.template.yaml
+│   ├── config.template.yaml
+│   └── fake-github.ts   // Stands in for GitHub: the Release the Get client page downloads from
 ├── Fixtures         // Example data records used for testing
 │   ├── database.sql // The e2e database's data
-│   └── <record>.ts  // The same records, as the suites refer to them
+│   └── <record>.ts  // The same records, as the suites refer to them (client-release.ts: the fake's installers)
 ├── Functional       // Testing Non-User Workflows and Automations
 │   └── NNN-<Name>.ts
 ├── Screenshots      // Suites that take the images in Docs/screenshots/ (npm run e2e:screenshots)
@@ -42,6 +43,7 @@ A suite file is named after its suite: `NNN` is the suite's `id`, zero-padded, a
 The settings are in `../playwright.config.ts`:
 
 - Each run gets its own stack beside the dev one: the API server on :3100 and Vite on :5174, the `iracing_engineer_e2e` database and the `e2e` Redis prefix. Before the API server starts, `scripts/e2e-prepare.mjs` renders its config (`Environment/config.template.yaml`, through `scripts/render-config.mjs`), re-creates and migrates the database, loads the fixture and writes the Live race's Redis checkpoint. Every run starts from the same data, whatever the last one changed. `npm run e2e:prepare` does the same by hand.
+- No suite reaches the real GitHub. A fake one (`Environment/fake-github.ts`) runs on :3199 beside the servers, and the API server asks it through `GITHUB_API_URL`. It serves the Release of any version with the installers in `Fixtures/client-release.ts`. With `E2E_BASE_URL` nothing is started, so that stack's server asks whatever GitHub it is set to.
 - Redis and PostgreSQL must be up first (the dev containers: `docker compose -f infra/docker-compose.yml up -d redis postgres`). The dev server and its database are never touched.
 - `E2E_BASE_URL` points the suites at a running stack instead: nothing is started or seeded.
 - Every suite runs in two projects, `desktop` and `phone` (390 × 844, touch), except Functional suites: they check a mechanism, not a layout, so they run once, on `desktop`, and two runs never act on the same data at once. Both skip `TAGS.screenshots` suites.

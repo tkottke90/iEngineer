@@ -108,13 +108,14 @@ describe('UserMenu', () => {
     );
   });
 
-  it('offers Preferences and Log out', () => {
+  it('offers Get client, Preferences and Log out', () => {
     mount();
     const links = [...host.querySelectorAll('#user-menu a')].map((a) => [
       a.textContent,
       a.getAttribute('href'),
     ]);
     expect(links).toEqual([
+      ['Get client', '/get-client'],
       ['Preferences', '/preferences'],
       ['Log out', '/api/v1/auth/logout'],
     ]);
