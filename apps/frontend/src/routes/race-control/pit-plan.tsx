@@ -29,7 +29,6 @@ import {
   menuCheck,
   menuKnown,
   menuLine,
-  needUnit,
   repairLine,
   workingsOf,
   pitRejoin,
@@ -246,11 +245,6 @@ function PlanBody({ race, strategy }: PlanBodyProps) {
   const est = (unit: string) => (estimated.value ? `${unit} · est.` : unit);
   const pitUnit = useComputed(() => est(pit.value.unit));
   const addUnit = useComputed(() => est('litres'));
-  const need = useComputed(() => {
-    const litres = rec.value?.fuelNeeded ?? null;
-    return litres === null ? UNKNOWN : litres.toFixed(1);
-  });
-  const needLabel = useComputed(() => (rec.value ? needUnit(rec.value, estimated.value) : ''));
   const basis = useComputed(() =>
     strategy.value ? (estimateLine(strategy.value.fuel) ?? '') : '',
   );
@@ -311,7 +305,6 @@ function PlanBody({ race, strategy }: PlanBodyProps) {
       <div class="mt-3 flex flex-wrap gap-x-8 gap-y-3">
         <Readout label="Pit in" value={pitValue} unit={pitUnit} tone={pitTone} />
         <Readout label="Add" value={add} unit={addUnit} />
-        <Readout label="Need" value={need} unit={needLabel} />
       </div>
       {hasBasis.value && <p class="mt-2 mb-0 text-xs text-text-muted">{basis}</p>}
 

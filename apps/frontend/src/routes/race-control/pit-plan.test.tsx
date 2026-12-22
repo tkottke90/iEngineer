@@ -150,8 +150,8 @@ describe('PitPlan', () => {
   it('shows pit in and fuel to add, the finish line, the menu check and the last stop', () => {
     mount(RACE, strategy());
     expect(
-      [...host.querySelectorAll('.ht-readout')].slice(0, 3).map((el) => el.textContent),
-    ).toEqual(['18', '28.4', '62.4']);
+      [...host.querySelectorAll('.ht-readout')].slice(0, 2).map((el) => el.textContent),
+    ).toEqual(['18', '28.4']);
     expect(text()).toContain("Can't finish without a stop");
     expect(text()).toContain('Menu: 20.0 L · LF RF LR RR · 8.4 L short');
     expect(text()).toContain('Lap 18 · 54.2 s on pit road · +62.0 L');
@@ -414,14 +414,8 @@ describe('PitPlan', () => {
     });
   });
 
-  describe("the plan's workings, repairs and tyres", () => {
+  describe("the plan's repairs and workings", () => {
     const workings = () => host.querySelector('details') as HTMLDetailsElement | null;
-
-    it('gives the fuel needed with its safety margin', () => {
-      mount(RACE, strategy());
-
-      expect(text()).toContain('Need · L · +0.5 laps');
-    });
 
     it('says no repairs are left', () => {
       mount(RACE, strategy());

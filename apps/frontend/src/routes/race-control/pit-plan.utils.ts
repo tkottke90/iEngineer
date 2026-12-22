@@ -257,13 +257,6 @@ export function tyreCorners(tires: ServiceState['tiresRequested']): string | nul
   return asked.length === 0 ? 'no tyres' : asked.join(' ');
 }
 
-/** NEED's unit line: "L · +0.5 lap", "L · +2 laps", with " · est." on an estimated fuel level. */
-export function needUnit(rec: PitRecommendation, estimated: boolean): string {
-  const margin = rec.safetyMarginLaps;
-  const unit = `L · +${margin} ${margin === 1 ? 'lap' : 'laps'}`;
-  return estimated ? `${unit} · est.` : unit;
-}
-
 /** 200 → "3:20"; under a minute, 45 → "45 s". Rounded to the second. */
 export function formatRepair(seconds: number): string {
   const whole = Math.round(seconds);

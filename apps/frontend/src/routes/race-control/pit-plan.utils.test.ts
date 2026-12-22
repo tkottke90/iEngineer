@@ -26,7 +26,6 @@ import {
   menuKnown,
   settingsLine,
   formatRepair,
-  needUnit,
   repairLine,
   tyreCorners,
   workingsOf,
@@ -360,12 +359,6 @@ describe('stop plan text', () => {
 describe("the plan's workings", () => {
   const rec = (over: Partial<PitRecommendation>) => strategy({ rec: over }).pit.recommendation;
   const service = (over: Partial<ServiceState>) => strategy({ service: over }).pit.service;
-
-  it('gives the fuel needed its margin, and marks an estimate', () => {
-    expect(needUnit(rec({ safetyMarginLaps: 0.5 }), false)).toBe('L · +0.5 laps');
-    expect(needUnit(rec({ safetyMarginLaps: 1 }), false)).toBe('L · +1 lap');
-    expect(needUnit(rec({ safetyMarginLaps: 2 }), true)).toBe('L · +2 laps · est.');
-  });
 
   it('names the tyres asked for by corner', () => {
     expect(tyreCorners({ lf: true, rf: true, lr: true, rr: true })).toBe('LF RF LR RR');

@@ -13,17 +13,17 @@ The Plan tab gives the headline (pit in, fuel to add, can we finish) but hides t
 - the pit menu's repair time, required and optional;
 - which tyres are requested.
 
-This brings them back.
+This brings back the last three. The fuel needed is left out: see Decisions.
 
 ## Decisions
 
-| Question               | Decision                                                                                                   |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Fuel needed            | A third readout, NEED, beside Pit in and Add, with the safety margin in its unit line.                     |
-| Tyres                  | The menu line names the corners requested, instead of a count.                                             |
-| Repairs                | A line under the menu line, whenever the menu is known.                                                    |
-| Assumptions            | A collapsible "How this was worked out", with the missing inputs; open by itself when an input is missing. |
-| Where the data is made | The browser, from the strategy it already has. The server's assumption sentences are shown as written.     |
+| Question               | Decision                                                                                                                    |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Fuel needed            | Not shown. It is the input to Add and the finish line, not a figure the team acts on; the safety margin is in the workings. |
+| Tyres                  | The menu line names the corners requested, instead of a count.                                                              |
+| Repairs                | A line under the menu line, whenever the menu is known.                                                                     |
+| Assumptions            | A collapsible "How this was worked out", with the missing inputs; open by itself when an input is missing.                  |
+| Where the data is made | The browser, from the strategy it already has. The server's assumption sentences are shown as written.                      |
 
 ## Non-goals
 
@@ -35,14 +35,7 @@ This brings them back.
 
 ### Readouts
 
-```
-19            43.5            62.4
-PIT IN · LAPS ADD · LITRES    NEED · L · +0.5 LAP
-```
-
-- NEED is `recommendation.fuelNeeded` to one decimal, or `—` when it is null.
-- Its unit line is `L · +<safetyMarginLaps> lap`, or `laps` when the margin is not exactly 1. As for Pit in and Add, an estimated fuel level (`fuel.source === 'estimated'`) adds ` · est.`.
-- The three readouts share the row's `flex-wrap`: at the narrowest desktop width they may take two rows.
+Unchanged: Pit in and Add. The total fuel to the finish (`recommendation.fuelNeeded`) is not shown. In a long race it is hundreds of litres that cannot go in the car, and what it drives is already on the plate: Add is the fuel needed less the fuel in the tank, capped by the tank, and the finish line says whether one stop is enough. The safety margin it includes appears in the workings, as the server's "Safety margin … lap(s) of fuel".
 
 ### Menu line
 
@@ -85,7 +78,6 @@ Below the repairs line, a native `<details>` titled "How this was worked out":
 
 Pure functions, unit-tested:
 
-- `needUnit(rec, estimated)`: the NEED unit line.
 - `tyreCorners(tires)`: `'LF RF LR RR'`, `'LF LR'`, `'no tyres'`, or null when unknown. `menuLine` uses it.
 - `formatRepair(seconds)`: `'3:20'`, or `'45 s'`.
 - `repairLine(service)`: the repairs line, per the table above.
@@ -96,20 +88,18 @@ Pure functions, unit-tested:
 
 In `PlanBody`:
 
-- The NEED readout beside the other two.
 - The repairs line under the menu line, inside the same `menuShown` condition.
 - `Workings`, a small component in the same file: `<details open={open}>` with `open = userChoice ?? hasMissing`. Its `onToggle` records only a change the user made, since the browser also fires `toggle` when `open` is first set (as the Laps tab's stints do).
 
 ## 3. Tests
 
 - **Utils (Vitest):**
-  - `needUnit`: a margin of 0.5, exactly 1 and 2, with and without the estimate.
   - `tyreCorners`: all four, some, none, null.
   - `formatRepair`: under and over a minute, rounding.
   - `repairLine`: each row of the table.
   - `workingsOf`: assumptions and missing inputs, each empty.
 - **`pit-plan.test.tsx`:**
-  - three readouts, with the NEED value and unit;
+  - the two readouts, unchanged;
   - the menu line names the corners (expectations that said `4 tyres` change);
   - `Repairs: none`, and a repair time;
   - the workings: closed with nothing missing, open when something is, a user's toggle kept, absent when empty.
@@ -131,14 +121,13 @@ Gates: `npm run build && npm run typecheck && npm run lint && npm run format:che
 | Check                                                | Result                                                                      |
 | ---------------------------------------------------- | --------------------------------------------------------------------------- |
 | `npm run build`, `typecheck`, `lint`, `format:check` | Pass                                                                        |
-| `npm test`                                           | Pass: Race Control 451 (the helpers and the Plan tab's new cases included)  |
+| `npm test`                                           | Pass: Race Control 449 (the helpers and the Plan tab's new cases included)  |
 | `npm run e2e`, one worker, desktop and phone         | 9 passed                                                                    |
 | Suite 005                                            | Pass; `spotter-desktop.png` and `spotter-phone.png` looked at and committed |
 
 ## Deviations
 
-- **The margin's unit.** The examples above say `+0.5 lap`, but the rule (`lap` only for exactly 1) gives `+0.5 laps`, which is what is built.
 - **Optional repairs under a minute.** The repairs table's `+0:35 optional` contradicts the time rule (`N s` below a minute): 35 s reads `+35 s optional`.
 - **Suite 008 needed one change.** Its last step checked that the Laps panel was gone by finding no `<details>` in the plate; the plan's workings are a `<details>` too. It now checks that the Laps tab panel is gone.
-- **NEED takes its own row on desktop.** The fuel to the finish of a long race (about 758 L, eight and a half hours out) is too wide for three readouts in the column, so NEED wraps below Pit in and Add.
+- **Fuel needed was dropped** after the first build. As a third readout it took its own row on desktop (about 758 L, eight and a half hours out) and drew the eye before Add, which is the figure the team acts on; it added little the plate did not already say. #51 asked for it; the safety margin it carried is still shown, in the workings.
 - **The Laps screenshots were not retaken**: the run rewrote `spotter-laps-desktop.png` only by time, so it was restored.
