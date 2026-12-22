@@ -76,7 +76,17 @@ function strategy(
   return {
     laps,
     lapStats: { average: 100 },
-    fuel: { lapsOfFuel: 18.2 },
+    fuel: {
+      source: 'live',
+      perLapSource: 'measured',
+      level: null,
+      tankCapacity: null,
+      perLapLast: null,
+      perLapAverage: null,
+      lapsOfFuel: 18.2,
+      confidence: 'none',
+      validLaps: 0,
+    },
     pit: {
       recommendation: {
         suggestedAdd: 28.4,
@@ -474,6 +484,45 @@ describe('PitPlan', () => {
       mount(RACE, strategy(undefined, { rec: { assumptions: [], missing: [] } }));
 
       expect(workings()).toBeNull();
+    });
+  });
+
+  describe('fuel detail', () => {
+    const withFuel = (fuel: Record<string, unknown>): StrategySnapshot => {
+      const s = strategy();
+      return { ...s, fuel: { ...s.fuel, ...fuel } } as StrategySnapshot;
+    };
+    const fuelSection = () =>
+      host.querySelector('section[aria-label="Fuel settings"]')!.textContent ?? '';
+
+    it('gives the level against the tank, the average and the last lap, and how far to trust them', () => {
+      mount(
+        RACE,
+        withFuel({
+          level: 31.4,
+          tankCapacity: 104,
+          perLapAverage: 3.1,
+          perLapLast: 3.22,
+          confidence: 'high',
+          validLaps: 12,
+        }),
+      );
+
+      expect(fuelSection()).toContain('31.4 of 104 L · 3.10/lap · last 3.22');
+      expect(fuelSection()).toContain('Confidence high · 12 green-flag laps');
+    });
+
+    it('says when fuel per lap is set by hand', () => {
+      mount(RACE, withFuel({ perLapSource: 'configured', perLapAverage: 2.4 }));
+
+      expect(fuelSection()).toContain('Fuel per lap set for this car and track');
+    });
+
+    it('leaves the figures out when none is known', () => {
+      mount(RACE, strategy());
+
+      expect(fuelSection()).not.toContain('/lap');
+      expect(fuelSection()).toContain('Confidence: none yet');
     });
   });
 });
