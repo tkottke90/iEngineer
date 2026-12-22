@@ -1,4 +1,4 @@
-import type { RaceState, StrategySnapshot } from '@iracing-engineer/types';
+import type { LiveScope, RaceState, StrategySnapshot } from '@iracing-engineer/types';
 import {
   batch,
   useComputed,
@@ -7,10 +7,13 @@ import {
   type ReadonlySignal,
 } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
-import { useRef } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
+import { LapHistoryModel } from '@/models/lap-history.model';
 import { useFuelSettings } from '@/services/fuel-settings.service';
+import type { SocketStatus } from '@/services/socket';
 import { cn } from '@/utilities/cn';
 import { hasTelemetry, NO_TELEMETRY, pitIn, UNKNOWN, type Tone } from './driver-view.utils';
+import { LapHistory } from './lap-history';
 import {
   estimateLine,
   finishLine,
@@ -38,14 +41,154 @@ const TONE_CLASS: Record<PlanTone, string> = {
   neutral: 'text-text',
 };
 
-interface PitPlanProps {
+interface PlanBodyProps {
   race: ReadonlySignal<RaceState | null>;
   strategy: ReadonlySignal<StrategySnapshot | null>;
-  class?: string;
 }
 
-/** Our stop plan and what pitting now would cost (Docs/Specs/race-control-pit-plan.md). */
-export function PitPlan({ race, strategy, class: className }: PitPlanProps) {
+interface PitPlanProps extends PlanBodyProps {
+  /** The followed session and car (`live:scope`), for the Laps tab. */
+  scope: ReadonlySignal<LiveScope | null>;
+  connection: ReadonlySignal<SocketStatus>;
+  class?: string;
+  /** Tests pass their own; otherwise one is made for the plate's lifetime. */
+  laps?: LapHistoryModel;
+}
+
+type PitTab = 'plan' | 'laps';
+
+const TABS: { tab: PitTab; label: string }[] = [
+  { tab: 'plan', label: 'Plan' },
+  { tab: 'laps', label: 'Laps' },
+];
+
+const TAB_KEY = 'iengineer.race-control.pit-tab';
+
+export function readPitTab(): PitTab {
+  try {
+    return localStorage.getItem(TAB_KEY) === 'laps' ? 'laps' : 'plan';
+  } catch {
+    return 'plan';
+  }
+}
+
+function rememberPitTab(tab: PitTab): void {
+  try {
+    localStorage.setItem(TAB_KEY, tab);
+  } catch {
+    // Storage unavailable: the tab still applies to this page.
+  }
+}
+
+/**
+ * The Pit plan plate: the plan, and our laps by stint (Docs/Specs/race-control-lap-history.md §3), as two tabs. The
+ * plan stays mounted while Laps is shown: it records the measured pit loss as laps come in.
+ */
+export function PitPlan({
+  race,
+  strategy,
+  scope,
+  connection,
+  class: className,
+  laps: given,
+}: PitPlanProps) {
+  const tab = useSignal<PitTab>(readPitTab());
+  const heroStint = useComputed(() => race.value?.hero?.stintNo ?? null);
+  const model = useRef<LapHistoryModel | null>(null);
+  model.current ??= given ?? new LapHistoryModel({ scope, connection, heroStint });
+  const laps = model.current;
+  useEffect(() => laps.start(), [laps]);
+  useSignalEffect(() => {
+    laps.shown.value = tab.value === 'laps';
+  });
+
+  const buttons = useRef<Partial<Record<PitTab, HTMLButtonElement | null>>>({});
+  const choose = (next: PitTab, focus = false) => {
+    tab.value = next;
+    rememberPitTab(next);
+    if (focus) buttons.current[next]?.focus();
+  };
+  const current = tab.value;
+
+  return (
+    <section
+      aria-label="Pit plan"
+      class={cn(
+        'ht-plate [--edge:var(--color-brand-500)] lg:flex lg:min-h-0 lg:flex-col',
+        className,
+      )}
+    >
+      <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+        <h2 class="ht-plate-title">Pit plan</h2>
+        <div
+          role="tablist"
+          aria-label="Pit plan"
+          class="flex gap-4 border-b border-border-lo"
+          onKeyDown={(e) => {
+            const i = TABS.findIndex((t) => t.tab === current);
+            const to =
+              e.key === 'ArrowRight'
+                ? (i + 1) % TABS.length
+                : e.key === 'ArrowLeft'
+                  ? (i - 1 + TABS.length) % TABS.length
+                  : e.key === 'Home'
+                    ? 0
+                    : e.key === 'End'
+                      ? TABS.length - 1
+                      : null;
+            if (to === null) return;
+            e.preventDefault();
+            choose(TABS[to].tab, true);
+          }}
+        >
+          {TABS.map((t) => (
+            <button
+              key={t.tab}
+              ref={(el) => {
+                buttons.current[t.tab] = el;
+              }}
+              type="button"
+              role="tab"
+              id={`pit-tab-${t.tab}`}
+              aria-selected={current === t.tab}
+              aria-controls={`pit-panel-${t.tab}`}
+              tabIndex={current === t.tab ? 0 : -1}
+              class={cn(
+                '-mb-px cursor-pointer border-b-2 pb-1 text-xs font-semibold tracking-widest uppercase',
+                current === t.tab
+                  ? 'border-brand-500 text-text'
+                  : 'border-transparent text-text-muted hover:text-text',
+              )}
+              onClick={() => choose(t.tab)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div
+        role="tabpanel"
+        id="pit-panel-plan"
+        aria-labelledby="pit-tab-plan"
+        hidden={current !== 'plan'}
+        class={PANEL}
+      >
+        <PlanBody race={race} strategy={strategy} />
+      </div>
+      {current === 'laps' && (
+        <div role="tabpanel" id="pit-panel-laps" aria-labelledby="pit-tab-laps" class={PANEL}>
+          <LapHistory model={laps} strategy={strategy} scope={scope} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+// From lg the plate is as tall as the Spotter column; the chosen panel scrolls inside it, under the title and tabs.
+const PANEL = 'lg:min-h-0 lg:flex-1 lg:overflow-y-auto';
+
+/** Our stop plan and what pitting now would cost (Docs/Specs/race-control-pit-plan.md): the Plan tab. */
+function PlanBody({ race, strategy }: PlanBodyProps) {
   const track = useComputed(() => race.value?.session?.trackName ?? 'unknown');
   // The plate renders rarely (only when a section appears or goes), so this read is not per push.
   const stored = useSignal<StoredLoss>(readStoredLoss(track.peek()));
@@ -128,28 +271,28 @@ export function PitPlan({ race, strategy, class: className }: PitPlanProps) {
 
   if (state.value === 'no-car') {
     return (
-      <Shell class={className}>
+      <>
         <Muted>No car to plan for.</Muted>
-      </Shell>
+      </>
     );
   }
   if (state.value === 'no-telemetry') {
     return (
-      <Shell class={className}>
+      <>
         <Muted>No pit plan: {NO_TELEMETRY.toLowerCase()}.</Muted>
-      </Shell>
+      </>
     );
   }
   if (state.value === 'no-strategy') {
     return (
-      <Shell class={className}>
+      <>
         <Muted>No pit plan without our car's fuel data.</Muted>
-      </Shell>
+      </>
     );
   }
 
   return (
-    <Shell class={className}>
+    <>
       <div class="mt-3 flex flex-wrap gap-x-8 gap-y-3">
         <Readout label="Pit in" value={pitValue} unit={pitUnit} tone={pitTone} />
         <Readout label="Add" value={add} unit={addUnit} />
@@ -245,7 +388,7 @@ export function PitPlan({ race, strategy, class: className }: PitPlanProps) {
           <p class="mt-2 mb-0 text-sm">{last}</p>
         </section>
       )}
-    </Shell>
+    </>
   );
 }
 
@@ -492,22 +635,6 @@ function Readout({
         {label} · {unit}
       </span>
     </div>
-  );
-}
-
-function Shell({ class: className, children }: { class?: string; children: ComponentChildren }) {
-  // From lg the plate is as tall as the Spotter column; its content scrolls inside it, under the title.
-  return (
-    <section
-      aria-label="Pit plan"
-      class={cn(
-        'ht-plate [--edge:var(--color-brand-500)] lg:flex lg:min-h-0 lg:flex-col',
-        className,
-      )}
-    >
-      <h2 class="ht-plate-title">Pit plan</h2>
-      <div class="lg:min-h-0 lg:flex-1 lg:overflow-y-auto">{children}</div>
-    </section>
   );
 }
 
