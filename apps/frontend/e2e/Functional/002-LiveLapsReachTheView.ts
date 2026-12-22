@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { suiteRunner, type TestSuite } from '@tkottke90/playwrite-test-runner';
 import { SCHEDULES } from '../Fixtures';
+import { chooseLiveSchedule } from '../Utilities/race-control';
 import { actualsOf, lapsCompletedOf, runningPeriodOf, scheduleIdOf } from '../Utilities/schedules';
 import { driveLaps } from '../Utilities/simulator';
 import { TAGS } from '../Utilities/tags';
@@ -37,6 +38,7 @@ export const LiveLapsReachTheViewSuite: TestSuite = {
         raceLapsBefore = lapsCompletedOf(actuals);
 
         await page.goto('/race-control?view=schedule');
+        await chooseLiveSchedule(page, SCHEDULES.live.name);
 
         await expect(slotRow(page)).toContainText(`${lapsBefore} laps`);
       },

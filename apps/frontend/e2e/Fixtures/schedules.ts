@@ -24,6 +24,7 @@ export const SCHEDULES = {
       'Lena Fischer',
     ],
   },
+  /** Two repairs behind it and off plan. With two Live races, Race Control asks which to show: pick it first. */
   live: {
     name: 'Sebring 12 Hours',
     /** The iRacing subsession it is linked to, and the team's car in it. */
@@ -35,5 +36,16 @@ export const SCHEDULES = {
     /** Who is in the car, and their iRacing customer id. */
     inTheCar: 'Tom Becker',
     inTheCarId: '900004',
+  },
+  /** 4 h 15 m in with routine stops only: on plan, a quarter of the way into slot 5. */
+  liveOnPlan: {
+    name: 'Bathurst 12 Hour',
+    sessionBase: '90000002',
+    carIdx: 7,
+    carNumber: '7',
+    lapTimeS: 123,
+    runningSlot: 5,
+    inTheCar: 'Jordan Hayes',
+    inTheCarId: '900001',
   },
 } as const;

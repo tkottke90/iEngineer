@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { suiteRunner, type TestSuite } from '@tkottke90/playwrite-test-runner';
 import { SCHEDULES } from '../Fixtures';
+import { chooseLiveSchedule } from '../Utilities/race-control';
 import { capture } from '../Utilities/screenshots';
 import { actualsOf, forecastOf, lapsCompletedOf, scheduleIdOf } from '../Utilities/schedules';
 import { startDrive, type RunningDrive } from '../Utilities/simulator';
@@ -57,6 +58,8 @@ export const SpotterScreenshotsSuite: TestSuite = {
         'Ahead / Behind, the Pit plan and the Events feed are filled in from fresh telemetry',
       test: async ({ page }) => {
         await page.goto('/race-control?view=spotter');
+        // Without a pick the Spotter follows the oldest bound session, which is the other Live race.
+        await chooseLiveSchedule(page, SCHEDULES.live.name);
 
         await expect(page.getByRole('region', { name: 'Ahead / Behind' })).toBeVisible({
           timeout: 30_000,

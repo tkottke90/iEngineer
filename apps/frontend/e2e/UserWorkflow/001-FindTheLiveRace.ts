@@ -24,9 +24,26 @@ export const FindTheLiveRaceSuite: TestSuite = {
     },
     {
       action: "Open Race Control's Schedule view",
-      expectedOutcome: 'The Live race is shown, with its driver in the car on the running slot',
+      expectedOutcome: 'The member is in two races under way, so the Schedule picker offers both',
       test: async ({ page }) => {
         await page.goto('/race-control?view=schedule');
+
+        const picker = page.getByRole('combobox', { name: 'Schedule' });
+        for (const race of [SCHEDULES.live, SCHEDULES.liveOnPlan]) {
+          await expect(
+            picker.getByRole('option', { name: race.name }),
+            `${race.name} should be offered`,
+          ).toBeAttached();
+        }
+      },
+    },
+    {
+      action: `Choose ${SCHEDULES.live.name} in the Schedule picker`,
+      expectedOutcome: 'The race is shown, with its driver in the car on the running slot',
+      test: async ({ page }) => {
+        await page
+          .getByRole('combobox', { name: 'Schedule' })
+          .selectOption({ label: SCHEDULES.live.name });
 
         await expect(page.getByRole('heading', { name: SCHEDULES.live.name })).toBeVisible();
         const running = page
