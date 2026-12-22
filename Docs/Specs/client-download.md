@@ -1,6 +1,6 @@
 # Design: download the Windows client from the web app
 
-**Status:** designed 2026-12-22 on `feat/get-client`.
+**Status:** implemented 2026-12-22 on `feat/get-client`.
 **Builds on:** `Docs/Specs/release-deployment.md` §4 (the installers each release attaches) and §2 (the major-version gate).
 **Scope:** `apps/server`, `apps/frontend`, `packages/types`.
 
@@ -40,12 +40,12 @@ A signed-in user who needs the desktop client should get it from the app they ar
 - Outcomes:
   - 200 → the assets found, which may be one kind or none.
   - 404 (the tag has no Release yet) → `[]`. To the caller, a missing Release and a Release without installers look the same.
-  - Any other status, or a network error → rejects with an `UpstreamError` (matched with an `isUpstreamError` guard, not `instanceof`, following the repo's convention).
+  - Any other status, or a network error → rejects with a `ClientReleaseUnavailableError` (matched with the `isClientReleaseUnavailable` guard, not `instanceof`, following the repo's convention). So does a 200 whose body has no `assets` list (validated with zod at this boundary).
 - **Cache:** a result with both kinds is kept for the life of the process, since the version never changes. A result missing a kind, or a rejection, is kept for 60 s and then asked again, so a refresh while CI is still attaching the installers picks them up soon. Concurrent callers share one in-flight request.
 
 ## 2. The routes (`apps/server/src/handlers/client-downloads.ts`)
 
-`createClientDownloadsRouter({ requireUser, release })`, mounted in `routes/v1/index.ts` as `/api/v1/downloads` (not under `/clients`, which is the desktop registration API and takes desktop tokens). `router.use(requireUser)`.
+`createClientDownloadsRouter({ requireUser, release, fetch, version })`, mounted in `routes/v1/index.ts` as `/api/v1/downloads` (not under `/clients`, which is the desktop registration API and takes desktop tokens). `router.use(requireUser)`.
 
 **`GET /api/v1/downloads`** → `ClientDownloads` (new, in `packages/types`):
 
@@ -62,12 +62,12 @@ export interface ClientDownloads {
 }
 ```
 
-The GitHub `url` is never sent to the browser. An `UpstreamError` → **502** `{ message, details: { code: 'upstream_unavailable' } }`.
+The GitHub `url` is never sent to the browser. A `ClientReleaseUnavailableError` → **502** `{ message, details: { code: 'upstream_unavailable' } }`.
 
 **`GET /api/v1/downloads/:kind`**:
 
 1. A `kind` other than `exe` or `msi` → **404** `{ message, details: { code: 'unknown_kind' } }`.
-2. `release.get()` (usually cached). An `UpstreamError` → **502** `upstream_unavailable`. If the kind is not among the assets → **404** `{ message, details: { code: 'not_published' } }`.
+2. `release.get()` (usually cached). A `ClientReleaseUnavailableError` → **502** `upstream_unavailable`. If the kind is not among the assets → **404** `{ message, details: { code: 'not_published' } }`.
 3. `fetch(asset.url, { redirect: 'follow', signal })`. GitHub answers with a redirect to its CDN, and `fetch` follows it. A response that is not 200 with a body, or a network error → **502** `upstream_unavailable`.
 4. Set `Content-Type` (from the table in §1; GitHub labels both files `application/zip`), `Content-Length` (from the upstream response, when present), `Content-Disposition: attachment; filename="<name>"` and `Cache-Control: private`. Then `Readable.fromWeb(body).pipe(res)`.
 5. An `AbortController` is tied to `res.on('close')`: if the user cancels, the GitHub transfer stops too. An upstream error mid-stream destroys `res`, and the browser marks the download as failed.
@@ -105,7 +105,7 @@ Each enabled button is a link styled as a button: `<a href="/api/v1/downloads/{k
   - a 500 or a network error rejects with an upstream error;
   - a complete result is not fetched again; an incomplete result or a failure is fetched again after 60 s, but not before;
   - two concurrent `get()` calls make one request.
-- Orchestration, `handlers/client-downloads.test.ts` (supertest on the router, with `release` and `fetch` stubbed):
+- Orchestration, `handlers/client-downloads.test.ts` (`release` and `fetch` stubbed; the JSON paths run through `test/helpers/router-harness.ts`, the streaming paths on a real Express app bound to 127.0.0.1, which a sandbox that blocks local binding refuses):
   - 401 without a user, on both routes;
   - the metadata shape, with no `url` in the body;
   - 502 on an upstream error;

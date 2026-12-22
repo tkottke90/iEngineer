@@ -109,6 +109,8 @@ The version in `package.json` changes only when a release is cut, so a developer
 
 **Installers.** The client builds `.msi` (WiX) and `.exe` (NSIS) on a Windows runner with `tauri-action`. `bundle.icon` is empty today; add an icon set (including `.ico`), since the Windows bundlers need it. `bundle.targets` becomes `["msi", "nsis"]` instead of `"all"`.
 
+**Downloads from the web app.** The **Get client** page offers the installers of the server's own version, which the server streams from the Release (`client-download.md`).
+
 **Updater.** `tauri-plugin-updater` and `tauri-plugin-process`.
 
 - Endpoint: `https://github.com/tkottke90/iengineer/releases/latest/download/latest.json`. The repo is public, so no auth is needed.
