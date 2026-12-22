@@ -1,4 +1,9 @@
-import type { LiveScope, RaceState, StrategySnapshot } from '@iracing-engineer/types';
+import type {
+  LiveScope,
+  PitRecommendation,
+  RaceState,
+  StrategySnapshot,
+} from '@iracing-engineer/types';
 import {
   batch,
   useComputed,
@@ -12,6 +17,7 @@ import { LapHistoryModel } from '@/models/lap-history.model';
 import { useFuelSettings } from '@/services/fuel-settings.service';
 import type { SocketStatus } from '@/services/socket';
 import { cn } from '@/utilities/cn';
+import { useStableComputed } from '@/utilities/signals';
 import { hasTelemetry, NO_TELEMETRY, pitIn, UNKNOWN, type Tone } from './driver-view.utils';
 import { LapHistory } from './lap-history';
 import {
@@ -23,7 +29,9 @@ import {
   menuCheck,
   menuKnown,
   menuLine,
-  missingLine,
+  needUnit,
+  repairLine,
+  workingsOf,
   pitRejoin,
   readStoredLoss,
   resolvePitLoss,
@@ -238,6 +246,11 @@ function PlanBody({ race, strategy }: PlanBodyProps) {
   const est = (unit: string) => (estimated.value ? `${unit} · est.` : unit);
   const pitUnit = useComputed(() => est(pit.value.unit));
   const addUnit = useComputed(() => est('litres'));
+  const need = useComputed(() => {
+    const litres = rec.value?.fuelNeeded ?? null;
+    return litres === null ? UNKNOWN : litres.toFixed(1);
+  });
+  const needLabel = useComputed(() => (rec.value ? needUnit(rec.value, estimated.value) : ''));
   const basis = useComputed(() =>
     strategy.value ? (estimateLine(strategy.value.fuel) ?? '') : '',
   );
@@ -258,7 +271,7 @@ function PlanBody({ race, strategy }: PlanBodyProps) {
   );
   const menu = useComputed(() => (strategy.value ? menuLine(strategy.value.pit.service) : ''));
   const check = useComputed(() => (strategy.value ? (menuCheck(strategy.value) ?? '') : ''));
-  const missing = useComputed(() => (rec.value ? (missingLine(rec.value) ?? '') : ''));
+  const repairs = useComputed(() => (strategy.value ? repairLine(strategy.value.pit.service) : ''));
   const last = useComputed(() =>
     strategy.value ? (lastStopLine(strategy.value.pit.lastStop) ?? '') : '',
   );
@@ -269,7 +282,6 @@ function PlanBody({ race, strategy }: PlanBodyProps) {
   const showEditor = useComputed(() => editing.value || !hasLoss.value);
   const hasManual = useComputed(() => stored.value.manual !== null);
   const hasCheck = useComputed(() => Boolean(check.value));
-  const hasMissing = useComputed(() => Boolean(missing.value));
   const hasLast = useComputed(() => Boolean(last.value));
 
   if (state.value === 'no-car') {
@@ -299,6 +311,7 @@ function PlanBody({ race, strategy }: PlanBodyProps) {
       <div class="mt-3 flex flex-wrap gap-x-8 gap-y-3">
         <Readout label="Pit in" value={pitValue} unit={pitUnit} tone={pitTone} />
         <Readout label="Add" value={add} unit={addUnit} />
+        <Readout label="Need" value={need} unit={needLabel} />
       </div>
       {hasBasis.value && <p class="mt-2 mb-0 text-xs text-text-muted">{basis}</p>}
 
@@ -309,7 +322,8 @@ function PlanBody({ race, strategy }: PlanBodyProps) {
           {hasCheck.value && <span class="font-semibold text-warning-500"> · {check}</span>}
         </p>
       )}
-      {hasMissing.value && <p class="mt-2 mb-0 text-sm text-text-muted">{missing}</p>}
+      {menuShown.value && <p class="mt-1 mb-0 text-sm">{repairs}</p>}
+      <Workings rec={rec} />
 
       <FuelSection strategy={strategy} prompt={needsSetting} />
 
@@ -392,6 +406,43 @@ function PlanBody({ race, strategy }: PlanBodyProps) {
         </section>
       )}
     </>
+  );
+}
+
+const NO_WORKINGS = { items: [] as string[], missing: [] as string[] };
+
+/**
+ * What the recommendation assumed, as the server words it, and what it is missing
+ * (Docs/Specs/race-control-pit-plan-workings.md §1). Open by itself while an input is missing; a user's choice then wins.
+ */
+function Workings({ rec }: { rec: ReadonlySignal<PitRecommendation | null> }) {
+  const userChoice = useSignal<boolean | null>(null);
+  // The recommendation is a new object on every push; keep the lists while their words are the same.
+  const workings = useStableComputed(() => (rec.value ? workingsOf(rec.value) : NO_WORKINGS));
+  const { items, missing } = workings.value;
+  if (items.length === 0 && missing.length === 0) return null;
+
+  const open = userChoice.value ?? missing.length > 0;
+  return (
+    <details
+      open={open}
+      class="mt-3"
+      onToggle={(e) => {
+        // The browser also fires toggle when `open` is first set: record only a change the user made.
+        const now = e.currentTarget.open;
+        if (now !== open) userChoice.value = now;
+      }}
+    >
+      <summary class="cursor-pointer text-sm font-semibold">How this was worked out</summary>
+      <ul class="mt-2 mb-0 flex list-disc flex-col gap-1 pl-5 text-xs text-text-muted">
+        {items.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+        {missing.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

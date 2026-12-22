@@ -305,7 +305,3 @@ export function lastStopLine(stop: PitStopRecord | null): string | null {
   const fuel = stop.fuelAdded === null ? '' : ` · +${stop.fuelAdded.toFixed(1)} L`;
   return `Lap ${stop.lap} · ${stop.durationS.toFixed(1)} s on pit road${fuel}`;
 }
-
-export function missingLine(rec: PitRecommendation): string | null {
-  return rec.missing.length > 0 ? `Missing: ${rec.missing.join(', ')}` : null;
-}
