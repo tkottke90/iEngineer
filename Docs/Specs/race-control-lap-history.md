@@ -1,6 +1,6 @@
 # Design: lap history in the Pit plan
 
-**Status:** Designed 2026-12-22, on `feat/race-control-lap-history`. Closes #49.
+**Status:** Implemented 2026-12-22 on `feat/race-control-lap-history`, with the results and deviations at the end. Closes #49.
 **Scope:**
 
 - `apps/server`: a laps route and its DAO.
@@ -92,10 +92,11 @@ In the sessions router (`src/handlers/sessions.ts`), beside `/:key/events`. Sign
 
 `src/dao/laps.dao.ts`, built like `RaceEventsDao` and registered in `src/dao/index.ts` (`app.dao.laps`).
 
-- `forCar(sessionKey, carIdx)` runs two parameterized SELECTs:
+- `forCar(sessionKey, carIdx)` runs three collection queries (the `Db` builder the other DAOs use), joined in code:
   - the car's laps, newest 2,000, returned oldest first;
-  - its stints, joined to each driver's latest `car_occupancy` name.
-- It runs on request only, never on the live path. A connection or query failure becomes the route's 503.
+  - its stints;
+  - its `car_occupancy` rows, for each driver's latest name.
+- It runs on request only, never on the live path. Any failure becomes the route's 503 (`DataUnavailable`, `src/errors/http.ts`): the events route has none, and answers a database error with 500.
 
 ### Docs
 
@@ -158,7 +159,7 @@ Pure functions of plain data, unit-tested.
 **Summary line**, from `strategy.lapStats` (the server's last 10 counted laps for the average, last 5 for the trend):
 
 ```
-Avg 1:42.60 · 9 clean laps · Trend 0.12 s/lap faster
+Avg 1:42.6 · 9 clean laps · Trend 0.12 s/lap faster
 ```
 
 It is hidden while there is no strategy.
@@ -198,8 +199,8 @@ Stale telemetry needs nothing extra: the Spotter grid's dimming covers the plate
 
 ### Server (Mocha, Chai, Sinon, tagged by type)
 
-- **`LapsDao` (unit):** the SQL and its parameters, with a stubbed pool; rows mapped with nulls kept; unknown exclusions dropped.
-- **`LapsDao` (integration, `test/integration/`, skipped without `DATABASE_TEST_URL`):**
+- **`LapsDao` (unit):** the queries, order and cap, with a stubbed collection builder; rows mapped with nulls kept; unknown exclusions dropped.
+- **`LapsDao` (integration, a case in `test/integration/persistence.test.ts`, skipped without `DATABASE_TEST_URL`):**
   - laps and stints for one car only, oldest first;
   - drivers' names from `car_occupancy`;
   - the open stint's null end lap;
@@ -284,3 +285,32 @@ Gates:
 - `npm run e2e` (desktop and phone): suites 001, 002, 006 and 008.
 - `npm run e2e:screenshots -- --grep "Spotter Screenshots"` for the new images.
 - `npm run e2e:screenshots -- --grep "Race Control Schedule"` for the fixture guard (§5). It rewrites suite 004's images; they are kept only if they changed, after looking at them.
+
+## Results
+
+| Check                                                                   | Result                                                                                                     |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `npm run build`, `typecheck`, `lint`, `format:check`                    | Pass                                                                                                       |
+| `npm test`                                                              | Pass: server 3,710; web app 1,907 (38 for the model and utils, 13 for the panel, 5 for the tabs); the rest |
+| The laps integration case, on a disposable `iracing_engineer_laps_test` | Pass                                                                                                       |
+| `npm run e2e`, desktop and phone                                        | 9 passed: suites 001, 002, 006 and 008                                                                     |
+| Suite 004 (the fixture guard)                                           | Pass: Sebring "Behind plan +15 min" (2:05.2 observed, from 2:05.0), Bathurst on plan                       |
+| Suite 005                                                               | Pass; `spotter-laps-desktop.png` and `spotter-laps-phone.png` looked at and committed                      |
+
+Suite 004's rewritten images were not kept: the forecast's figures did not change, and the run caught the header as Stale (no telemetry was flowing).
+
+Two failures in `persistence.test.ts` predate this work: "fill in a session's identity from a later session_start" (known, `Docs/Specs/server-migration-gate.md`) and the race-events paging case, which calls the events route with no signed-in user, so the session check throws and the route answers 500.
+
+## Deviations
+
+- **503.** The spec said "as the events route", but that route has no 503: it answers a database error with 500. The laps route uses a new `DataUnavailable` (503, message shown, `code: 'unavailable'`).
+- **Three queries, not two SELECTs.** The DAOs use the `@prisma/orm-postgres` collection builder, not SQL strings, so stints and driver names are joined in code.
+- **The integration case** is in `persistence.test.ts`, which already holds the sessions router's database cases and the setup they share.
+- **`LAP_EXCLUSIONS`** (`packages/types/src/analysis.ts`) is new: `LapExclusion` was a type only, and the DAO needs a list to drop unknown values.
+- **A new stint waits 2 s** (`STINT_SETTLE_MS`) before the refetch: the stint is seen at the pit exit, about when its row is written.
+- **A retry counts when it runs**, so a retry cancelled by hiding the tab does not lengthen the next wait.
+- **Tabs** use the overlay editor's underlined tab style, not `ht-navkey`, whose selected state is `aria-pressed` (not valid on a `tab`).
+- **The plan stays mounted** (hidden) while Laps is shown: it records the measured pit loss as laps come in.
+- **Suite 008 runs without a simulator** as designed: the restored session is enough for the Spotter to show the Pit plan.
+- **`SCHEDULES.live.stintDrivers`** names Sebring's stint drivers, so suite 008 takes them from the fixtures.
+- **A stint's averages** follow its title after a space (screen readers read the summary as one run) and wrap as one, not mid-figure.
