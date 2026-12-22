@@ -203,7 +203,14 @@ export function RaceControl() {
     <AppLayout subHeader={subHeader} fill={view === 'spotter'}>
       <h1 class="sr-only">Race Control · {VIEW_LABELS[view]}</h1>
       {view === 'driver' && <DriverView race={race} dashboard={dashboard} />}
-      {view === 'spotter' && <SpotterView race={race} dashboard={dashboard} />}
+      {view === 'spotter' && (
+        <SpotterView
+          race={race}
+          dashboard={dashboard}
+          scope={socket.scope}
+          connection={socket.statusSignal}
+        />
+      )}
       {view === 'schedule' && <ScheduleView scheduleId={socket.liveScheduleId.value} />}
       {streaming && (
         <CameraDrawer

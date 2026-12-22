@@ -32,6 +32,10 @@ vi.mock('@/services/fuel-settings.service', async () => {
     }),
   };
 });
+// The Pit plan's Laps tab: never fetched by these tests, and never from the network.
+vi.mock('@/services/laps.service', () => ({
+  fetchSessionLaps: () => new Promise(() => {}),
+}));
 vi.mock('@/services/race-control.service', async () => {
   const { signal } = await import('@preact/signals');
   return {
@@ -183,7 +187,15 @@ describe('SpotterView', () => {
         return;
       }
       live = { race: signal(r), dashboard: signal(d) };
-      render(<SpotterView race={live.race} dashboard={live.dashboard} />, host);
+      render(
+        <SpotterView
+          race={live.race}
+          dashboard={live.dashboard}
+          scope={signal(null)}
+          connection={signal('open')}
+        />,
+        host,
+      );
     });
   const section = (label: string) => host.querySelector(`section[aria-label="${label}"]`);
 

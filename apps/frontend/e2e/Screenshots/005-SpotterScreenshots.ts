@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { suiteRunner, type TestSuite } from '@tkottke90/playwrite-test-runner';
 import { SCHEDULES } from '../Fixtures';
 import { chooseLiveSchedule } from '../Utilities/race-control';
-import { capture } from '../Utilities/screenshots';
+import { capture, scrollToTopOnPhone } from '../Utilities/screenshots';
 import { actualsOf, forecastOf, lapsCompletedOf, scheduleIdOf } from '../Utilities/schedules';
 import { startDrive, type RunningDrive } from '../Utilities/simulator';
 import { TAGS } from '../Utilities/tags';
@@ -14,7 +14,7 @@ export const SpotterScreenshotsSuite: TestSuite = {
   id: 5,
   name: 'Spotter Screenshots',
   purpose:
-    "Show Race Control's Spotter mid-race: where every car is, the battle ahead and behind, the order, the pit plan and the race's events as they happen",
+    "Show Race Control's Spotter mid-race: where every car is, the battle ahead and behind, the order, the pit plan and the race's events as they happen, then the team's laps stint by stint",
   tag: [TAGS.screenshots],
   slow: 'The simulator drives laps while the view fills',
   afterAll: () => drive?.stop(),
@@ -89,6 +89,38 @@ export const SpotterScreenshotsSuite: TestSuite = {
       expectedOutcome: 'Docs/screenshots/spotter-<desktop|phone>.png is written',
       test: async ({ page }, testInfo) => {
         await capture(page, testInfo, 'spotter');
+      },
+    },
+    {
+      action: "Choose the Pit plan's Laps tab",
+      expectedOutcome:
+        "Tom's stint is open with the laps just driven, above the earlier stints and each driver's averages",
+      test: async ({ page }, testInfo) => {
+        const pitPlan = page.getByRole('region', { name: 'Pit plan' });
+        await pitPlan.getByRole('tab', { name: 'Laps' }).click();
+        await scrollToTopOnPhone(pitPlan, testInfo);
+
+        const running = pitPlan.locator('details', {
+          hasText: `Stint 4 · ${SCHEDULES.live.inTheCar}`,
+        });
+        // The fixture seeds six of Tom's laps; more are the drive's.
+        await expect
+          .poll(() => running.getByRole('rowheader').count(), {
+            message: "Tom's stint should hold the laps the drive has completed",
+            timeout: 60_000,
+          })
+          .toBeGreaterThan(6);
+        await expect(
+          pitPlan.locator('details', { hasText: 'Stint 1 · Jordan Hayes' }),
+          'The earlier stints should be listed',
+        ).toBeAttached();
+      },
+    },
+    {
+      action: 'Take the screenshot of the laps',
+      expectedOutcome: 'Docs/screenshots/spotter-laps-<desktop|phone>.png is written',
+      test: async ({ page }, testInfo) => {
+        await capture(page, testInfo, 'spotter-laps');
       },
     },
   ],

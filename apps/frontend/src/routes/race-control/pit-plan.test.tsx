@@ -110,7 +110,17 @@ describe('PitPlan', () => {
   });
 
   const mount = (race: RaceState | null, s: StrategySnapshot | null) =>
-    act(() => render(<PitPlan race={signal(race)} strategy={signal(s)} />, host));
+    act(() =>
+      render(
+        <PitPlan
+          race={signal(race)}
+          strategy={signal(s)}
+          scope={signal(null)}
+          connection={signal('open')}
+        />,
+        host,
+      ),
+    );
   const text = () => host.textContent ?? '';
   const button = (label: string) =>
     [...host.querySelectorAll('button')].find((b) => b.textContent === label)!;
@@ -295,6 +305,95 @@ describe('PitPlan', () => {
       act(() => (edits.find((b) => b.textContent === 'edit') as HTMLButtonElement).click());
       await act(async () => button('Clear').click());
       expect(save).toHaveBeenCalledWith({ fuelPerLap: null, stopFill: null });
+    });
+  });
+
+  describe('tabs', () => {
+    const tab = (label: string) =>
+      [...host.querySelectorAll('[role="tab"]')].find(
+        (t) => t.textContent === label,
+      ) as HTMLButtonElement;
+    const selected = () =>
+      [...host.querySelectorAll('[role="tab"]')]
+        .filter((t) => t.getAttribute('aria-selected') === 'true')
+        .map((t) => t.textContent);
+    const planPanel = () => host.querySelector('#pit-panel-plan') as HTMLElement;
+    const lapsPanel = () => host.querySelector('#pit-panel-laps');
+
+    it('shows the plan by default, with the laps tab beside it', () => {
+      mount(RACE, strategy());
+
+      expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual([
+        'Plan',
+        'Laps',
+      ]);
+      expect(selected()).toEqual(['Plan']);
+      expect(planPanel().hidden).toBe(false);
+      expect(lapsPanel()).toBeNull();
+    });
+
+    it('names the plate after the tab: Pit Plan, or Lap Overview', async () => {
+      mount(RACE, strategy());
+      const heading = () => host.querySelector('h2')!.textContent;
+      expect(heading()).toBe('Pit Plan');
+
+      await act(async () => tab('Laps').click());
+      expect(heading()).toBe('Lap Overview');
+      expect(host.querySelector('section')!.getAttribute('aria-label')).toBe('Pit plan');
+
+      await act(async () => tab('Plan').click());
+      expect(heading()).toBe('Pit Plan');
+    });
+
+    it('shows the laps on a click, keeps the plan mounted, and remembers the choice', async () => {
+      mount(RACE, strategy());
+
+      await act(async () => tab('Laps').click());
+
+      expect(selected()).toEqual(['Laps']);
+      expect(planPanel().hidden).toBe(true);
+      expect(lapsPanel()).not.toBeNull();
+      expect(localStorage.getItem('iengineer.race-control.pit-tab')).toBe('laps');
+    });
+
+    it('moves between the tabs with the arrow keys', async () => {
+      mount(RACE, strategy());
+
+      await act(async () => {
+        tab('Plan').dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+        );
+      });
+
+      expect(selected()).toEqual(['Laps']);
+      expect(document.activeElement).toBe(tab('Laps'));
+    });
+
+    it('opens on the tab chosen last time', () => {
+      localStorage.setItem('iengineer.race-control.pit-tab', 'laps');
+
+      mount(RACE, strategy());
+
+      expect(selected()).toEqual(['Laps']);
+    });
+
+    it('works without storage', async () => {
+      const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new Error('denied');
+      });
+      const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('denied');
+      });
+      try {
+        mount(RACE, strategy());
+        expect(selected()).toEqual(['Plan']);
+
+        await act(async () => tab('Laps').click());
+        expect(selected()).toEqual(['Laps']);
+      } finally {
+        get.mockRestore();
+        set.mockRestore();
+      }
     });
   });
 });

@@ -30,6 +30,8 @@ import { contractFromJson } from '@prisma/orm-postgres/static';
 import type { Contract } from '../../src/prisma/contract.d.js';
 import type { Db } from '../../src/prisma/db.js';
 import { RaceEventsDao } from '../../src/dao/race-events.dao.js';
+import { LapsDao } from '../../src/dao/laps.dao.js';
+import { MAX_SESSION_LAPS } from '@iracing-engineer/types';
 import { FuelSettingsDao } from '../../src/dao/fuel-settings.dao.js';
 import { createSessionsRouter } from '../../src/handlers/sessions.js';
 import { callRouter, passUser } from '../helpers/router-harness.js';
@@ -563,6 +565,69 @@ describe('PostgreSQL persistence', function () {
     expect(first.events).to.have.length(3);
     expect(rest.events.map((e) => e.type)).to.deep.equal(['hero:status_change']);
     expect(rest.next).to.equal(null);
+
+    await db.runtime().close();
+  });
+
+  it(`should read one car's laps and stints, with drivers' names, capped at the newest laps ${TestTypes.EXTERNAL}`, async () => {
+    const key = 'laps-it:0';
+    const at = new Date(Date.now() - 3_600_000);
+    await pool.query(
+      `INSERT INTO car_occupancy (session_key, car_idx, driver_id, driver_name, started_at) VALUES
+         ($1, 12, '900001', 'J. Hayes', $2), ($1, 12, '900002', 'Alex Moreau', $2 + interval '1 hour'),
+         ($1, 12, '900001', 'Jordan Hayes', $2 + interval '2 hours')`,
+      [key, at],
+    );
+    await pool.query(
+      `INSERT INTO stints (session_key, car_idx, stint_no, driver_id, started_at, start_lap, end_lap) VALUES
+         ($1, 12, 1, '900001', $2, 1, 2), ($1, 12, 2, '900002', $2, 3, NULL)`,
+      [key, at],
+    );
+    await pool.query(
+      `INSERT INTO laps (session_key, car_idx, lap, lap_time, fuel_used, valid_for_fuel, valid_for_pace, exclusions,
+         completed_at, driver_id) VALUES
+         ($1, 12, 1, 130.2, NULL, false, false, '{out_lap,pit_road}', $2, '900001'),
+         ($1, 12, 2, 125.1, 3.05, true, true, '{}', $2, '900001'),
+         ($1, 12, 3, NULL, 3.15, true, false, '{outlier}', $2, '900002'),
+         ($1, 7, 1, 124.0, 3.0, true, true, '{}', $2, '900009')`,
+      [key, at],
+    );
+    const db = postgres({
+      contract: contractFromJson<Contract>(contractJson),
+      url: DATABASE_URL!,
+    }) as unknown as Db;
+    const dao = LapsDao.createInstance(db);
+
+    const result = await dao.forCar(key, 12);
+
+    expect(result.laps.map((l) => [l.lap, l.lapTime, l.fuelUsed, l.exclusions])).to.deep.equal([
+      [1, 130.2, null, ['out_lap', 'pit_road']],
+      [2, 125.1, 3.05, []],
+      [3, null, 3.15, ['outlier']],
+    ]);
+    expect(result.stints).to.deep.equal([
+      { stintNo: 1, driverId: '900001', driverName: 'Jordan Hayes', startLap: 1, endLap: 2 },
+      { stintNo: 2, driverId: '900002', driverName: 'Alex Moreau', startLap: 3, endLap: null },
+    ]);
+
+    // Past the cap, the oldest laps and the stint that held only them are left out.
+    const long = 'laps-cap-it:0';
+    await pool.query(
+      `INSERT INTO stints (session_key, car_idx, stint_no, started_at, start_lap, end_lap) VALUES
+         ($1, 12, 1, $2, 1, 5), ($1, 12, 2, $2, 6, NULL)`,
+      [long, at],
+    );
+    await pool.query(
+      `INSERT INTO laps (session_key, car_idx, lap, valid_for_fuel, valid_for_pace, completed_at)
+       SELECT $1, 12, n, true, true, $2 FROM generate_series(1, $3::int) AS n`,
+      [long, at, MAX_SESSION_LAPS + 5],
+    );
+
+    const capped = await dao.forCar(long, 12);
+
+    expect(capped.laps).to.have.length(MAX_SESSION_LAPS);
+    expect(capped.laps[0].lap).to.equal(6);
+    expect(capped.stints.map((s) => s.stintNo)).to.deep.equal([2]);
 
     await db.runtime().close();
   });

@@ -1,0 +1,249 @@
+import type { LiveScope, SessionLaps } from '@iracing-engineer/types';
+import { batch, computed, effect, signal, untracked, type ReadonlySignal } from '@preact/signals';
+import { ApiError, UnauthorizedError } from '@/services/api';
+import { fetchSessionLaps } from '@/services/laps.service';
+import type { SocketStatus } from '@/services/socket';
+
+/**
+ * - `idle`: no followed car, or the tab has not been shown yet.
+ * - `not-yours`: the followed car is not one of the caller's (404); nothing more is asked until the car changes.
+ * - `error`: the last fetch failed; earlier laps are kept and a retry is scheduled while the tab is shown.
+ */
+export type LapHistoryStatus = 'idle' | 'loading' | 'ready' | 'error' | 'not-yours';
+
+/** The waits between retries after a failure: then every 30 s. */
+export const RETRY_MS = [5_000, 15_000, 30_000] as const;
+/** A new stint is seen at the pit exit, about when its row is written: wait for the write before fetching. */
+export const STINT_SETTLE_MS = 2_000;
+
+type FetchLaps = (sessionKey: string, carIdx: number, signal: AbortSignal) => Promise<SessionLaps>;
+
+export interface LapHistoryDeps {
+  /** The followed session and car (`live:scope`). */
+  scope: ReadonlySignal<LiveScope | null>;
+  connection: ReadonlySignal<SocketStatus>;
+  /** The followed car's stint number, from the race feed. */
+  heroStint: ReadonlySignal<number | null>;
+  fetchLaps?: FetchLaps;
+}
+
+interface Target {
+  key: string;
+  sessionKey: string;
+  carIdx: number;
+}
+
+/**
+ * Our car's lap history for the Pit plan's Laps tab (Docs/Specs/race-control-lap-history.md §2): the whole session from
+ * the server, fetched when the tab is first shown, when the followed car changes, when a new stint starts and when the
+ * socket reconnects. The live push fills in between fetches (`mergeLaps`). Call `start()` while mounted.
+ */
+export class LapHistoryModel {
+  /** True while the Laps tab is selected. */
+  readonly shown = signal(false);
+
+  readonly #status = signal<LapHistoryStatus>('idle');
+  readonly #fetched = signal<SessionLaps | null>(null);
+  /** Stints the user opened or closed; the rest follow the default (only the newest open). */
+  readonly #expanded = signal<ReadonlyMap<number | null, boolean>>(new Map());
+  readonly #target: ReadonlySignal<Target | null>;
+  readonly #fetchLaps: FetchLaps;
+
+  #current: Target | null | undefined = undefined;
+  #everShown = false;
+  #controller: AbortController | null = null;
+  #retryTimer: ReturnType<typeof setTimeout> | null = null;
+  #stintTimer: ReturnType<typeof setTimeout> | null = null;
+  #attempt = 0;
+  #lastStint: number | null = null;
+  #lastConnection: SocketStatus | null = null;
+  #wasOpen = false;
+
+  constructor(private readonly deps: LapHistoryDeps) {
+    this.#fetchLaps = deps.fetchLaps ?? ((key, car, signal) => fetchSessionLaps(key, car, signal));
+    let last: Target | null = null;
+    // One object per session and car, so a scope push that changes nothing else is not a new target.
+    this.#target = computed(() => {
+      const scope = deps.scope.value;
+      const next =
+        scope && scope.carIdx !== null
+          ? {
+              key: `${scope.sessionKey}#${scope.carIdx}`,
+              sessionKey: scope.sessionKey,
+              carIdx: scope.carIdx,
+            }
+          : null;
+      if (next?.key !== last?.key) last = next;
+      return last;
+    });
+  }
+
+  get status(): ReadonlySignal<LapHistoryStatus> {
+    return this.#status;
+  }
+
+  get fetched(): ReadonlySignal<SessionLaps | null> {
+    return this.#fetched;
+  }
+
+  get expanded(): ReadonlySignal<ReadonlyMap<number | null, boolean>> {
+    return this.#expanded;
+  }
+
+  /** Records a stint the user opened or closed (null: the group of a session without stints). */
+  toggle(stintNo: number | null, open: boolean): void {
+    const next = new Map(this.#expanded.peek());
+    next.set(stintNo, open);
+    this.#expanded.value = next;
+  }
+
+  /** Starts watching; the returned function stops it and cancels anything pending. */
+  start(): () => void {
+    // Each effect reads one signal; what it does next runs untracked, so it never subscribes to the rest.
+    const stops = [
+      effect(() => {
+        const target = this.#target.value;
+        untracked(() => this.#onTarget(target));
+      }),
+      effect(() => {
+        const shown = this.shown.value;
+        untracked(() => this.#onShown(shown));
+      }),
+      effect(() => {
+        const stint = this.deps.heroStint.value;
+        untracked(() => this.#onStint(stint));
+      }),
+      effect(() => {
+        const connection = this.deps.connection.value;
+        untracked(() => this.#onConnection(connection));
+      }),
+    ];
+    return () => {
+      for (const stop of stops) stop();
+      this.#abort();
+      this.#clearTimers();
+    };
+  }
+
+  #onTarget(target: Target | null): void {
+    if (target === this.#current) return;
+    this.#current = target;
+    this.#abort();
+    this.#clearTimers();
+    this.#attempt = 0;
+    this.#lastStint = null;
+    batch(() => {
+      this.#fetched.value = null;
+      this.#expanded.value = new Map();
+      this.#status.value = 'idle';
+    });
+    if (target && this.#everShown) void this.#load();
+  }
+
+  #onShown(shown: boolean): void {
+    if (!shown) {
+      // Retries are for someone looking: they stop with the tab, and resume when it is shown again.
+      this.#clearRetry();
+      return;
+    }
+    if (!this.#everShown) {
+      this.#everShown = true;
+      if (this.#current) void this.#load();
+      return;
+    }
+    if (this.#status.peek() === 'error' && !this.#retryTimer && !this.#controller)
+      this.#scheduleRetry();
+  }
+
+  #onStint(stint: number | null): void {
+    if (stint === null || stint === this.#lastStint) return;
+    const newestFetched = Math.max(
+      0,
+      ...(this.#fetched.peek()?.stints.map((s) => s.stintNo) ?? []),
+    );
+    if (stint <= newestFetched) return;
+    this.#lastStint = stint;
+    if (!this.#everShown || !this.#current || this.#status.peek() === 'not-yours') return;
+    if (this.#stintTimer) clearTimeout(this.#stintTimer);
+    this.#stintTimer = setTimeout(() => {
+      this.#stintTimer = null;
+      void this.#load();
+    }, STINT_SETTLE_MS);
+  }
+
+  #onConnection(connection: SocketStatus): void {
+    const reconnected = connection === 'open' && this.#wasOpen && this.#lastConnection !== 'open';
+    this.#lastConnection = connection;
+    if (connection === 'open') this.#wasOpen = true;
+    if (reconnected && this.#everShown && this.#current && this.#status.peek() !== 'not-yours')
+      void this.#load();
+  }
+
+  async #load(): Promise<void> {
+    const target = this.#current;
+    if (!target) return;
+    this.#abort();
+    this.#clearRetry();
+    const controller = new AbortController();
+    this.#controller = controller;
+    // A retry keeps its error showing ("retrying") rather than flashing back to loading.
+    if (this.#status.peek() !== 'error') this.#status.value = 'loading';
+
+    let laps: SessionLaps;
+    try {
+      laps = await this.#fetchLaps(target.sessionKey, target.carIdx, controller.signal);
+    } catch (error) {
+      if (this.#controller !== controller) return;
+      this.#controller = null;
+      if (
+        error instanceof ApiError &&
+        error.status === 404 &&
+        !(error instanceof UnauthorizedError)
+      ) {
+        batch(() => {
+          this.#fetched.value = null;
+          this.#status.value = 'not-yours';
+        });
+        return;
+      }
+      this.#status.value = 'error';
+      // Signed out: the app is on its way to the sign-in page, so there is nothing to retry.
+      if (!(error instanceof UnauthorizedError)) this.#scheduleRetry();
+      return;
+    }
+    if (this.#controller !== controller) return;
+    this.#controller = null;
+    this.#attempt = 0;
+    batch(() => {
+      this.#fetched.value = laps;
+      this.#status.value = 'ready';
+    });
+  }
+
+  #scheduleRetry(): void {
+    if (!this.shown.peek()) return;
+    const wait = RETRY_MS[Math.min(this.#attempt, RETRY_MS.length - 1)];
+    this.#retryTimer = setTimeout(() => {
+      this.#retryTimer = null;
+      // Counted when it runs: a retry cancelled by hiding the tab does not lengthen the next wait.
+      this.#attempt += 1;
+      void this.#load();
+    }, wait);
+  }
+
+  #abort(): void {
+    this.#controller?.abort();
+    this.#controller = null;
+  }
+
+  #clearRetry(): void {
+    if (this.#retryTimer) clearTimeout(this.#retryTimer);
+    this.#retryTimer = null;
+  }
+
+  #clearTimers(): void {
+    this.#clearRetry();
+    if (this.#stintTimer) clearTimeout(this.#stintTimer);
+    this.#stintTimer = null;
+  }
+}

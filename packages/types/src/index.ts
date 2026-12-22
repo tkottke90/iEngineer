@@ -26,3 +26,4 @@ export * from './schedule-generate.js';
 export * from './schedule-plan-state.js';
 export * from './schedule-suggest.js';
 export * from './schedules.js';
+export * from './session-laps.js';

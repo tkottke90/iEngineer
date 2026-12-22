@@ -36,6 +36,8 @@ export const SCHEDULES = {
     /** Who is in the car, and their iRacing customer id. */
     inTheCar: 'Tom Becker',
     inTheCarId: '900004',
+    /** Each stint's driver, stint 1 first, as database.sql seeds them; Tom's is running. */
+    stintDrivers: ['Jordan Hayes', 'Alex Moreau', 'Priya Natarajan', 'Tom Becker'],
   },
   /** 4 h 15 m in with routine stops only: on plan, a quarter of the way into slot 5. */
   liveOnPlan: {

@@ -1,4 +1,4 @@
-import type { DashboardDTO, RaceState } from '@iracing-engineer/types';
+import type { DashboardDTO, LiveScope, RaceState } from '@iracing-engineer/types';
 import { signal, useComputed, useSignal, type ReadonlySignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useCallback, useEffect, useMemo, useRef } from 'preact/hooks';
@@ -10,6 +10,7 @@ import { UNKNOWN } from './driver-view.utils';
 import { PitPlan } from './pit-plan';
 import { SessionBar } from './session-bar';
 import { NotBoundError } from '@/services/api';
+import type { SocketStatus } from '@/services/socket';
 import {
   aroundUs,
   aroundView,
@@ -40,13 +41,16 @@ const LIST_SCROLL = 'lg:min-h-0 lg:flex-1 lg:overflow-y-auto';
 interface SpotterViewProps {
   race: ReadonlySignal<LiveSnapshot<RaceState>>;
   dashboard: ReadonlySignal<LiveSnapshot<DashboardDTO>>;
+  /** The followed session and car, and the socket's state: the Pit plan's Laps tab fetches by them. */
+  scope: ReadonlySignal<LiveScope | null>;
+  connection: ReadonlySignal<SocketStatus>;
 }
 
 /** The race as of the last push; null in the moment it is gone and the view has not yet switched. */
 type Race = ReadonlySignal<RaceState | null>;
 
 /** Race-level information for whoever is spotting: where every car is, who is around us, the order, and trouble. */
-export function SpotterView({ race, dashboard }: SpotterViewProps) {
+export function SpotterView({ race, dashboard, scope, connection }: SpotterViewProps) {
   const state = useComputed(() => {
     const { data, status, error } = race.value;
     // First: a failed feed keeps its last data, which a user no longer bound may not see.
@@ -55,7 +59,10 @@ export function SpotterView({ race, dashboard }: SpotterViewProps) {
     return data.session ? 'ready' : 'no-session';
   });
 
-  if (state.value === 'ready') return <SpotterPanels race={race} dashboard={dashboard} />;
+  if (state.value === 'ready')
+    return (
+      <SpotterPanels race={race} dashboard={dashboard} scope={scope} connection={connection} />
+    );
   return (
     <Plate title="Spotter">
       <Message>
@@ -72,7 +79,12 @@ export function SpotterView({ race, dashboard }: SpotterViewProps) {
 }
 
 /** Renders once per session: each plate below reads the race itself. */
-function SpotterPanels({ race: snapshot, dashboard }: SpotterViewProps) {
+function SpotterPanels({
+  race: snapshot,
+  dashboard,
+  scope: liveScope,
+  connection,
+}: SpotterViewProps) {
   const scope = useSignal<StandingsScope>('class');
   const chooseScope = useCallback(
     (next: StandingsScope) => {
@@ -126,6 +138,8 @@ function SpotterPanels({ race: snapshot, dashboard }: SpotterViewProps) {
       <PitPlan
         race={race}
         strategy={strategy}
+        scope={liveScope}
+        connection={connection}
         class="lg:col-start-3 lg:row-span-4 lg:row-start-2"
       />
       <div class="grid grid-cols-1 gap-4 md:grid-cols-[1fr_1.3fr] md:gap-6 lg:contents">
