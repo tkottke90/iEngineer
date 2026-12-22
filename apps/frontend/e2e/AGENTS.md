@@ -15,7 +15,7 @@ e2e/
 │   └── <record>.ts  // The same records, as the suites refer to them
 ├── Functional       // Testing Non-User Workflows and Automations
 │   └── NNN-<Name>.ts
-├── Screenshots      // Special test suites for generating screenshots for docs
+├── Screenshots      // Suites that take the images in Docs/screenshots/ (npm run e2e:screenshots)
 │   └── NNN-<Name>.ts
 ├── UserWorkflow     // Testing User Workflows
 │   └── NNN-<Name>.ts
@@ -23,6 +23,8 @@ e2e/
     ├── auth.setup.ts    // Signs the test users in before the suites run
     ├── auth.teardown.ts // Signs them out after
     ├── schedules.ts     // The schedule API, for setup and state checks
+    ├── race-control.ts  // Picks the Live race Race Control shows (the main user is in two)
+    ├── screenshots.ts   // Writes a screenshot suite's image to Docs/screenshots/
     ├── simulator.ts     // A racing PC: publishes telemetry through scripts/simulate-session.mjs
     ├── tags.ts
     └── users.ts         // The test accounts
@@ -42,7 +44,8 @@ The settings are in `../playwright.config.ts`:
 - Each run gets its own stack beside the dev one: the API server on :3100 and Vite on :5174, the `iracing_engineer_e2e` database and the `e2e` Redis prefix. Before the API server starts, `scripts/e2e-prepare.mjs` renders its config (`Environment/config.template.yaml`, through `scripts/render-config.mjs`), re-creates and migrates the database, loads the fixture and writes the Live race's Redis checkpoint. Every run starts from the same data, whatever the last one changed. `npm run e2e:prepare` does the same by hand.
 - Redis and PostgreSQL must be up first (the dev containers: `docker compose -f infra/docker-compose.yml up -d redis postgres`). The dev server and its database are never touched.
 - `E2E_BASE_URL` points the suites at a running stack instead: nothing is started or seeded.
-- Every suite runs in two projects, `desktop` and `phone` (390 × 844, touch), except Functional suites: they check a mechanism, not a layout, so they run once, on `desktop`, and two runs never act on the same data at once. The `screenshots` project runs only `TAGS.screenshots` suites, and the other two skip them.
+- Every suite runs in two projects, `desktop` and `phone` (390 × 844, touch), except Functional suites: they check a mechanism, not a layout, so they run once, on `desktop`, and two runs never act on the same data at once. Both skip `TAGS.screenshots` suites.
+- `npm run e2e:screenshots` runs the `TAGS.screenshots` suites and rewrites the images in `Docs/screenshots/` (design: `Docs/Specs/e2e-screenshots.md`). Their projects, `screenshots` (1440 × 900 at 2×) and `screenshots-phone`, exist only when `E2E_SCREENSHOTS=1` is set, so CI and a plain `npm run e2e` never run them. `screenshots-phone` starts after `screenshots` has finished: both drive the Live race with the simulator. Look at the images before committing them.
 - Credentials, the OIDC client and `E2E_USER_SUB` come from `e2e/.env` (copy `.env.example`), one per environment.
 - Video is off unless a suite sets `recordVideo`. A failing run keeps its trace in `test-results/`, and the HTML report goes to `playwright-report/` (`npx playwright show-report`).
 
@@ -197,12 +200,14 @@ Any helpers should go into the `e2e/Utilities/*` folder in a file named after wh
 
 `Fixtures/` holds the records the suites create and check: one file per kind of record, exported as plain objects. Suites import them rather than writing records inline, so every run uses the same data and a change to a record's shape is a one-file edit.
 
-`Fixtures/database.sql` is the data every run starts from; its header lists what it seeds. In short: the test account and three teammates; a draft, a signup-open (owned by a teammate), a final and a Live schedule; and the Live race's session, stints, laps, stops and an incident.
+`Fixtures/database.sql` is the data every run starts from; its header lists what it seeds. In short: the test account and seven teammates; a draft, three signup-open (one owned by a teammate, and two half signed up for the Planner screenshots: a team of four and a team of eight), a final and two Live schedules; and the Live races' sessions, stints, laps and stops: Sebring 12 Hours with two repairs after incidents, which put it off plan, and Bathurst 12 Hour with routine stops, on plan.
 
 - Write rows as the app writes them, change history included, so history, Undo and Restore read true. Its `pg_temp` helpers (`add_member`, `set_position`, `fill_even`, `set_status`) do that.
-- Times are relative to `now()`, so the Live race is always 3 h 10 m in.
+- Times are relative to `now()`, so Sebring is always 3 h 27 m in and Bathurst 4 h 15 m in.
 - A suite that needs other data adds it here, in the same change as the suite, and to the matching `Fixtures/<record>.ts` (`schedules.ts` names the seeded schedules).
-- A Live race needs more than rows: the server lists it only while it holds the session in memory, which it restores at start from the Redis checkpoint `scripts/e2e-prepare.mjs` writes from the open stint. A second Live race needs only its rows: the script checkpoints every open stint.
+- A Live race needs more than rows: the server lists it only while it holds the session in memory, which it restores at start from the Redis checkpoint `scripts/e2e-prepare.mjs` writes from the open stint. A second Live race needs only its rows (`e2e_race` takes one per race): the script checkpoints every open stint.
+- With two Live races, Race Control shows neither until one is picked (`Docs/Specs/schedule-session-link.md` §3). A suite that opens Race Control picks its race first: `chooseLiveSchedule` (`Utilities/race-control.ts`).
+- A suite that drives a race with the simulator while another suite drives the other gives its drive its own `clientId`: one client id in two sessions confuses the server.
 
 ## CI
 

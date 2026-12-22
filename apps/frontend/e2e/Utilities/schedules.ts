@@ -1,5 +1,10 @@
 import { expect, type APIRequestContext } from '@playwright/test';
-import type { ActualPeriod, ScheduleActuals, ScheduleListItem } from '@iracing-engineer/types';
+import type {
+  ActualPeriod,
+  ScheduleActuals,
+  ScheduleForecast,
+  ScheduleListItem,
+} from '@iracing-engineer/types';
 
 // The schedule API as the signed-in user sees it (page.request carries their session): for setting up a suite and for
 // checking state beyond the page.
@@ -16,6 +21,15 @@ export async function actualsOf(request: APIRequestContext, id: number): Promise
   const response = await request.get(`/api/v1/schedules/${id}/actuals`);
   expect(response.ok(), `Schedule ${id}'s actuals should load`).toBe(true);
   return (await response.json()) as ScheduleActuals;
+}
+
+export async function forecastOf(
+  request: APIRequestContext,
+  id: number,
+): Promise<ScheduleForecast> {
+  const response = await request.get(`/api/v1/schedules/${id}/forecast`);
+  expect(response.ok(), `Schedule ${id}'s forecast should load`).toBe(true);
+  return (await response.json()) as ScheduleForecast;
 }
 
 /** The period under way: the slot whose driver is in the car. */

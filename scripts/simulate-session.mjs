@@ -33,6 +33,9 @@
  *   --player-id N       the player's iRacing customer id (DriverUserID); every other
  *                       car's driver is 1000 + 100 × its index, so two clients agree
  *                       on the field [1000]
+ *   --player-name NAME  the player's name in the session YAML [Sim Driver]
+ *   --car-number N      the player's car number; a rival that would have it takes
+ *                       10 + --cars instead [7]
  *   --teammate-id N     the car's other driver: the one a --driver-swap-lap hands the
  *                       car to, and the one in it until --in-car-from-lap [2000]
  *   --in-car-from-lap N the client's driver gets in the car at the start of lap N:
@@ -140,6 +143,8 @@ const cautionLaps = Number(opt('caution-laps', 2));
 const yellowLap = Number(opt('yellow-lap', 0));
 const blueLap = Number(opt('blue-lap', 0));
 const PLAYER_USER_ID = Number(opt('player-id', 1000));
+const playerName = opt('player-name', 'Sim Driver');
+const playerNumber = String(opt('car-number', 7));
 const playerCar = Number(opt('player-car', 0));
 const teammateId = Number(opt('teammate-id', 2000));
 const inCarFromLap = Number(opt('in-car-from-lap', 0));
@@ -212,15 +217,23 @@ function rating(i) {
   };
 }
 
+/** iRacing's short form, "Last, F": "Sim Driver" → "Driver, S". */
+function abbrevOf(name) {
+  const parts = name.trim().split(/\s+/);
+  return parts.length < 2 ? name : `${parts.at(-1)}, ${parts[0][0]}`;
+}
+
 const drivers = Array.from({ length: cars }, (_, i) => {
   const player = i === playerCar;
-  const name = player ? 'Sim Driver' : `Rival ${i}`;
+  const name = player ? playerName : `Rival ${i}`;
+  // Two cars never share a number: a rival that would take the player's moves past the field's range.
+  const rivalNumber = String(10 + i) === playerNumber ? String(10 + cars) : String(10 + i);
   return {
     car_idx: i,
     user_id: player ? PLAYER_USER_ID : 1000 + i * 100,
     user_name: name,
-    abbrev_name: player ? 'Driver, S' : `${i}, Rival`,
-    car_number: player ? '7' : String(10 + i),
+    abbrev_name: player ? abbrevOf(playerName) : `${i}, Rival`,
+    car_number: player ? playerNumber : rivalNumber,
     team_name: player ? 'Sim Racing Team' : '',
     car_class_id: 4029,
     car_class_short_name: 'GT3',

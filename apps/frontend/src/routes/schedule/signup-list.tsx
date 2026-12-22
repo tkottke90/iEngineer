@@ -114,7 +114,7 @@ export function SignupList({ setup, d }: { setup: ScheduleSetup; d: ScheduleDeta
                 data-pinned={pinned ? '' : undefined}
                 class={`flex flex-col gap-2 border-t py-2 ${
                   slot.n > 1 && driver !== before ? 'border-t-2 border-brand-500' : 'border-border'
-                } ${mine ? 'bg-brand-500/15' : ''} ${
+                } ${mine ? 'bg-brand-500/10' : ''} ${
                   pinned ? 'rounded-theme-sm outline outline-1 outline-brand-500/60' : ''
                 }`}
               >
@@ -143,7 +143,7 @@ export function SignupList({ setup, d }: { setup: ScheduleSetup; d: ScheduleDeta
                     />
                   )}
                 </div>
-                <div class="grid gap-2 md:grid-cols-2">
+                <div class="mt-2 grid gap-4 md:mt-0 md:grid-cols-2 md:gap-2">
                   {POSITION_ROLES.map((role) => (
                     <PositionChips
                       key={role}

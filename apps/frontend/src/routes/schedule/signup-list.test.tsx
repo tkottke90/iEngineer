@@ -47,7 +47,7 @@ describe('SignupList', () => {
     );
   const chip = (group: string, name: string) =>
     [...host.querySelectorAll<HTMLButtonElement>(`[aria-label="${group}"] button`)].find(
-      (b) => b.textContent === name,
+      (b) => b.getAttribute('aria-label') === name,
     )!;
   const slotNumbers = () =>
     [...host.querySelectorAll('ol[aria-label="Slots"] > li')].map((li) =>
@@ -262,13 +262,20 @@ describe('SignupList', () => {
     });
   });
 
+  it("shows each member's initials on the chip and their name to screen readers", async () => {
+    await mount();
+    const tom = chip('Driver, slot 2', 'Tom');
+    expect(tom.textContent).toBe('TO');
+    expect(tom.title).toBe('Set Tom');
+  });
+
   it('sets a name with one tap and shows it at once', async () => {
     api.setSchedulePosition = vi.fn().mockReturnValue(new Promise(() => {}));
     await mount();
     await act(async () => chip('Driver, slot 2', 'Tom').click());
     expect(api.setSchedulePosition).toHaveBeenCalledWith(4, 2, 'driver', 1);
     expect(chip('Driver, slot 2', 'Tom').getAttribute('aria-pressed')).toBe('true');
-    expect(host.querySelector('[aria-label="Slot 2"]')?.className).toContain('bg-brand-500/15');
+    expect(host.querySelector('[aria-label="Slot 2"]')?.className).toContain('bg-brand-500/10');
   });
 
   it('clears a position by tapping the name set on it', async () => {

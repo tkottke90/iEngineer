@@ -173,7 +173,7 @@ function Row({ item, now, onCopy }: { item: ScheduleListItem; now: number; onCop
           <li
             key={m.userId}
             title={m.name}
-            class="rounded-theme px-1.5 py-0.5 text-xs font-bold text-black"
+            class="rounded-theme px-1.5 py-0.5 text-xs font-bold text-void"
             style={{ background: m.colour }}
           >
             {initials(m.name)}

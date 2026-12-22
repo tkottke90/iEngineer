@@ -140,9 +140,17 @@ export function startText(startsAt: string | null, timeZone?: string): string {
   });
 }
 
-/** A member chip's text: the first two letters of their name. */
+/** A member's initials: the first letters of their first and last names; a single name, its first two letters. */
 export function initials(name: string): string {
-  return name.trim().slice(0, 2).toUpperCase() || '?';
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return '?';
+  // By code point, so an accented or astral first letter is never split in half.
+  const letters = (word: string) => Array.from(word);
+  const text =
+    words.length === 1
+      ? letters(words[0]).slice(0, 2).join('')
+      : letters(words[0])[0] + letters(words.at(-1)!)[0];
+  return text.toUpperCase();
 }
 
 /** The row's main action (P16). */

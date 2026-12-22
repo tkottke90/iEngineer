@@ -92,7 +92,7 @@ export function SlotList({
               aria-label={`Slot ${s.slotNo}`}
               data-state={s.state}
               class={`flex flex-col gap-1 border-t border-border py-2 text-sm ${
-                s.state === 'running' ? 'rounded-theme-sm bg-brand-500/15 px-2' : ''
+                s.state === 'running' ? 'rounded-theme-sm bg-brand-500/10 px-2' : ''
               } ${dropped ? 'text-text-muted line-through' : ''}`}
             >
               <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -204,7 +204,7 @@ function PlanSlot({
           />
         )}
       </div>
-      <div class="grid gap-2 md:grid-cols-2">
+      <div class="mt-2 grid gap-4 md:mt-0 md:grid-cols-2 md:gap-2">
         {POSITION_ROLES.map((role) => (
           <PositionChips
             key={role}
