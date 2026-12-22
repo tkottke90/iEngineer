@@ -1,7 +1,17 @@
-import type { CarState, HeroState, RaceState, StrategySnapshot } from '@iracing-engineer/types';
+import type {
+  CarState,
+  FuelAnalysis,
+  HeroState,
+  RaceState,
+  StrategySnapshot,
+} from '@iracing-engineer/types';
 import { describe, expect, it } from 'vitest';
 import {
   classNeighbours,
+  confidenceLine,
+  fuelLevelLine,
+  lastLapPart,
+  tankFraction,
   deltaTone,
   formatDelta,
   formatElapsed,
@@ -217,5 +227,60 @@ describe('stintProgress', () => {
   it('has no total without fuel data', () => {
     const hero = { lapsSinceLastPit: 19 } as HeroState;
     expect(stintProgress(hero, strategy())).toEqual({ done: 19, total: null, fraction: null });
+  });
+});
+
+describe('fuel detail', () => {
+  const fuel = (over: Partial<FuelAnalysis> = {}): FuelAnalysis =>
+    ({
+      source: 'live',
+      perLapSource: 'measured',
+      level: 31.4,
+      tankCapacity: 104,
+      perLapLast: 3.22,
+      perLapAverage: 3.1,
+      confidence: 'high',
+      validLaps: 12,
+      ...over,
+    }) as FuelAnalysis;
+
+  it('gives how full the tank is, clamped, or nothing without a level or a capacity', () => {
+    expect(tankFraction(fuel({ level: 52, tankCapacity: 104 }))).toBe(0.5);
+    expect(tankFraction(fuel({ level: 110, tankCapacity: 104 }))).toBe(1);
+    expect(tankFraction(fuel({ level: null }))).toBeNull();
+    expect(tankFraction(fuel({ tankCapacity: null }))).toBeNull();
+    expect(tankFraction(fuel({ tankCapacity: 0 }))).toBeNull();
+  });
+
+  it("gives the last lap's fuel, or nothing before one", () => {
+    expect(lastLapPart(fuel())).toBe('last 3.22');
+    expect(lastLapPart(fuel({ perLapLast: null }))).toBeNull();
+  });
+
+  it('gives the level against the capacity', () => {
+    expect(fuelLevelLine(fuel())).toBe('31.4 of 104 L');
+    expect(fuelLevelLine(fuel({ tankCapacity: 103.6 }))).toBe('31.4 of 104 L');
+    expect(fuelLevelLine(fuel({ tankCapacity: null }))).toBe('31.4 L');
+    expect(fuelLevelLine(fuel({ level: null }))).toBeNull();
+  });
+
+  it('says how far to trust the fuel figures', () => {
+    expect(confidenceLine(fuel())).toBe('Confidence high · 12 green-flag laps');
+    expect(confidenceLine(fuel({ confidence: 'medium', validLaps: 3 }))).toBe(
+      'Confidence medium · 3 green-flag laps',
+    );
+    expect(confidenceLine(fuel({ confidence: 'low', validLaps: 1 }))).toBe(
+      'Confidence low · 1 green-flag lap',
+    );
+    expect(confidenceLine(fuel({ confidence: 'none', validLaps: 0 }))).toBe('Confidence: none yet');
+  });
+
+  it('says when the figures are not measured laps', () => {
+    expect(confidenceLine(fuel({ source: 'estimated', confidence: 'low' }))).toBe(
+      'Confidence low · estimated level',
+    );
+    expect(confidenceLine(fuel({ perLapSource: 'configured', source: 'estimated' }))).toBe(
+      'Fuel per lap set for this car and track',
+    );
   });
 });
