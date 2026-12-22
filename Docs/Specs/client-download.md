@@ -82,9 +82,9 @@ Route `/get-client` → `GetClientPage`, registered in `app.tsx`.
 
 Service `apps/frontend/src/services/downloads.service.ts`: `fetchClientDownloads(fetcher = apiFetch<ClientDownloads>)` calls `/api/v1/downloads`, in the same style as `app.service.ts`. The page loads it on mount and keeps a local signal: `loading | ready(ClientDownloads) | error`.
 
-Inside `AppLayout`, one `ht-plate` section, centred (`mx-auto`, `max-w-xl`) like the join page, with the title (`ht-plate-title`) **Get the client**:
+Inside `AppLayout`, one `ht-plate` section, centred (`mx-auto`, `max-w-xl`) like the join page, with the title (`ht-plate-title`) **Get the client**.
 
-Under the title, in every state, a muted paragraph says what the client is: it runs on the PC the user races on, next to iRacing, and sends their car's telemetry to this server, so the team follows laps, fuel and pit stops live in Race Control and stream overlays stay up to date; once installed and signed in, the user's sessions show up on their own.
+Under the title, in every state, a muted paragraph says what the client is: it runs on the PC the user races on, next to iRacing, and sends their car's telemetry to this server, so the team follows laps, fuel and pit stops live in Race Control and stream overlays stay up to date; once installed and signed in, the user's sessions show up on their own. Below it, by state:
 
 | State              | Content                                                                                                                                                                                                                                                                                                            |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
