@@ -40,32 +40,33 @@ export function PositionChips({
     );
   }
   return (
-    <div
-      role="group"
-      aria-label={`${label}, slot ${slotNo}`}
-      class="flex flex-wrap items-center gap-1.5"
-    >
-      <span class="w-16 text-xs text-text-muted uppercase">{label}</span>
-      {d.members.map((m) => {
-        const set = holder === m.userId;
-        return (
-          <button
-            key={m.userId}
-            type="button"
-            aria-pressed={set}
-            // Initials on the key; the full name for screen readers and on hover (Docs/Specs/schedule-member-initials.md).
-            aria-label={m.name}
-            title={set ? `Clear ${m.name}` : `Set ${m.name}`}
-            class={`min-h-10 min-w-10 rounded-theme border px-2 text-center text-xs md:min-h-7 ${
-              set ? 'font-bold text-black' : 'text-text-muted'
-            }`}
-            style={{ borderColor: m.colour, background: set ? m.colour : 'transparent' }}
-            onClick={() => onTap(set ? null : m.userId)}
-          >
-            {initials(m.name)}
-          </button>
-        );
-      })}
+    <div role="group" aria-label={`${label}, slot ${slotNo}`} class="flex items-start gap-1.5">
+      {/* As tall as a chip, so the label sits level with the first row; wrapped chips line up under the first. */}
+      <span class="flex min-h-10 w-16 shrink-0 items-center text-xs text-text-muted uppercase md:min-h-7">
+        {label}
+      </span>
+      <div class="flex flex-wrap gap-1.5">
+        {d.members.map((m) => {
+          const set = holder === m.userId;
+          return (
+            <button
+              key={m.userId}
+              type="button"
+              aria-pressed={set}
+              // Initials on the key; the full name for screen readers and on hover (Docs/Specs/schedule-member-initials.md).
+              aria-label={m.name}
+              title={set ? `Clear ${m.name}` : `Set ${m.name}`}
+              class={`min-h-10 min-w-10 rounded-theme border px-2 text-center text-xs md:min-h-7 ${
+                set ? 'font-bold text-black' : 'text-text-muted'
+              }`}
+              style={{ borderColor: m.colour, background: set ? m.colour : 'transparent' }}
+              onClick={() => onTap(set ? null : m.userId)}
+            >
+              {initials(m.name)}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

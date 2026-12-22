@@ -204,7 +204,7 @@ function PlanSlot({
           />
         )}
       </div>
-      <div class="grid gap-2 md:grid-cols-2">
+      <div class="mt-2 grid gap-4 md:mt-0 md:grid-cols-2 md:gap-2">
         {POSITION_ROLES.map((role) => (
           <PositionChips
             key={role}
