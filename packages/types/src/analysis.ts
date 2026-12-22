@@ -5,17 +5,24 @@
 
 export type AnalysisConfidence = 'none' | 'low' | 'medium' | 'high';
 
-/** Why a lap is excluded from fuel or pace statistics. */
-export type LapExclusion =
-  | 'out_lap'
-  | 'in_lap'
-  | 'pit_road'
-  | 'refuel'
-  | 'caution'
-  | 'session_change'
-  | 'missing_data'
-  | 'partial'
-  | 'outlier';
+/** Why a lap is excluded from fuel or pace statistics. A list, so a reader of stored laps can drop unknown values. */
+export const LAP_EXCLUSIONS = [
+  'out_lap',
+  'in_lap',
+  'pit_road',
+  'refuel',
+  'caution',
+  'session_change',
+  'missing_data',
+  'partial',
+  'outlier',
+] as const;
+
+export type LapExclusion = (typeof LAP_EXCLUSIONS)[number];
+
+export function isLapExclusion(value: unknown): value is LapExclusion {
+  return (LAP_EXCLUSIONS as readonly unknown[]).includes(value);
+}
 
 export interface LapRecord {
   sessionKey: string;

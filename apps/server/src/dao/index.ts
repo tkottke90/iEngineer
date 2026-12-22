@@ -7,6 +7,7 @@ import { ClientDao } from './clients.dao.js';
 import { UserSessionsDao } from './user-sessions.dao.js';
 import { SchedulesDao } from './schedules.dao.js';
 import { DiscordBotsDao } from './discord-bots.dao.js';
+import { LapsDao } from './laps.dao.js';
 
 export function DaoList(db: Db) {
   return {
@@ -17,6 +18,7 @@ export function DaoList(db: Db) {
     userSessions: UserSessionsDao.createInstance(db),
     schedules: SchedulesDao.createInstance(db),
     discordBots: DiscordBotsDao.createInstance(db),
+    laps: LapsDao.createInstance(db),
   } as const;
 }
 

@@ -3,7 +3,7 @@ import type { RequestHandler } from 'express';
 import { assert, restore, stub, type SinonStub } from 'sinon';
 import { TestTypes } from '../../test/helpers/test-types.js';
 import { asUser, callRouter, refuseUser } from '../../test/helpers/router-harness.js';
-import { accessApp, JANE } from '../../test/helpers/session-access.js';
+import { accessApp, ADMIN, JANE } from '../../test/helpers/session-access.js';
 import { createSessionsRouter, decodeCursor, encodeCursor } from './sessions.js';
 
 const ROW = {
@@ -139,5 +139,123 @@ describe('createSessionsRouter', () => {
       body: { message: 'Session not found', details: {} },
     });
     assert.notCalled(page);
+  });
+});
+
+describe('GET /:key/laps', () => {
+  const LAPS = {
+    sessionKey: '77:0',
+    carIdx: 3,
+    stints: [
+      { stintNo: 1, driverId: '900001', driverName: 'Jordan Hayes', startLap: 1, endLap: null },
+    ],
+    laps: [
+      {
+        lap: 1,
+        lapTime: null,
+        fuelUsed: null,
+        validForPace: false,
+        validForFuel: false,
+        exclusions: ['out_lap', 'pit_road'],
+        driverId: '900001',
+      },
+    ],
+  };
+
+  let forCar: SinonStub;
+  let carsFor: SinonStub;
+  let app: Record<string, unknown>;
+
+  beforeEach(() => {
+    forCar = stub().resolves(LAPS);
+    // Bound to car 3 in every session.
+    carsFor = stub().resolves([3]);
+    const access = accessApp(carsFor);
+    app = { ...access, dao: { ...access.dao, laps: { forCar } } };
+  });
+
+  afterEach(() => {
+    restore();
+  });
+
+  const get = (query: Record<string, unknown>, requireUser: RequestHandler = asUser(JANE)) =>
+    callRouter(
+      createSessionsRouter({ requireUser }) as unknown as RequestHandler,
+      app,
+      'GET',
+      '/77%3A0/laps',
+      { query },
+    );
+
+  it(`should answer the car's laps and stints ${TestTypes.ORCHESTRATION}`, async () => {
+    const result = await get({ carIdx: '3' });
+
+    expect(result).to.deep.equal({ status: 200, body: LAPS });
+    assert.calledOnceWithExactly(forCar, '77:0', 3);
+  });
+
+  it(`should answer 404 for a session the caller is not bound to ${TestTypes.ORCHESTRATION}`, async () => {
+    carsFor.resolves(null);
+
+    const result = await get({ carIdx: '3' });
+
+    expect(result).to.deep.equal({
+      status: 404,
+      body: { message: 'Session not found', details: {} },
+    });
+    assert.notCalled(forCar);
+  });
+
+  it(`should answer 404 for a car that is not the caller's, as for a hidden session ${TestTypes.ORCHESTRATION}`, async () => {
+    const result = await get({ carIdx: '5' });
+
+    expect(result).to.deep.equal({
+      status: 404,
+      body: { message: 'Session not found', details: {} },
+    });
+    assert.notCalled(forCar);
+  });
+
+  it(`should let an admin read any car ${TestTypes.ORCHESTRATION}`, async () => {
+    const result = await get({ carIdx: '5' }, asUser(ADMIN));
+
+    expect(result.status).to.equal(200);
+    assert.calledOnceWithExactly(forCar, '77:0', 5);
+  });
+
+  for (const [label, query] of [
+    ['no carIdx', {}],
+    ['an empty carIdx', { carIdx: '' }],
+    ['a negative carIdx', { carIdx: '-1' }],
+    ['a fractional carIdx', { carIdx: '1.5' }],
+    ['a carIdx that is not a number', { carIdx: 'twelve' }],
+  ] as const) {
+    it(`should answer 400 and not query for ${label} ${TestTypes.ORCHESTRATION}`, async () => {
+      const result = await get(query);
+
+      expect(result.status).to.equal(400);
+      assert.notCalled(forCar);
+    });
+  }
+
+  it(`should answer 503 with its message when the database cannot be read ${TestTypes.ORCHESTRATION}`, async () => {
+    forCar.rejects(Object.assign(new Error('connection refused'), { code: 'ECONNREFUSED' }));
+
+    const result = await get({ carIdx: '3' });
+
+    expect(result).to.deep.equal({
+      status: 503,
+      body: {
+        message: 'The database is not reachable; try again',
+        details: { code: 'unavailable' },
+      },
+    });
+  });
+
+  it(`should answer 401 and not query when requireUser refuses ${TestTypes.ORCHESTRATION}`, async () => {
+    const result = await get({ carIdx: '3' }, refuseUser);
+
+    expect(result.status).to.equal(401);
+    assert.notCalled(forCar);
   });
 });

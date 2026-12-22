@@ -20,3 +20,14 @@ export class BadRequestError extends HTTPError {
     super(message, 400);
   }
 }
+
+/** PostgreSQL could not answer a read: 503, with the message shown to the client. */
+export class DataUnavailable extends HTTPError {
+  name = 'DataUnavailable';
+  override readonly expose = true;
+
+  constructor(message = 'The database is not reachable; try again') {
+    super(message, 503);
+    this.metadata = { code: 'unavailable' };
+  }
+}

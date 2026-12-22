@@ -1,7 +1,8 @@
 import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { ZodQueryValidator } from '../middleware/validation.js';
-import { requireSession } from '../entities/session-access.js';
+import { requireSession, SessionNotFound } from '../entities/session-access.js';
+import { DataUnavailable } from '../errors/http.js';
 import type { RaceEventCursor, RaceEventRow } from '../dao/race-events.dao.js';
 
 export interface SessionsRouterDeps {
@@ -57,6 +58,13 @@ export const EventsQuerySchema = z.object({
 
 type EventsQuery = z.output<typeof EventsQuerySchema>;
 
+/** A car index: digits only, so an empty `carIdx=` is refused rather than read as 0. */
+export const LapsQuerySchema = z.object({
+  carIdx: z.string().regex(/^\d+$/, 'carIdx must be a car index').transform(Number),
+});
+
+type LapsQuery = z.output<typeof LapsQuerySchema>;
+
 function toEvent(row: RaceEventRow) {
   return {
     id: String(row.id),
@@ -73,6 +81,8 @@ function toEvent(row: RaceEventRow) {
 /**
  * `/api/v1/sessions`, signed-in users only. `GET /:key/events` pages through a session's race events, oldest first:
  * `type` (comma-separated types or `prefix:`), `carIdx`, `after` (the previous page's `next`), `limit` (1–1000).
+ * `GET /:key/laps?carIdx=N` answers one of the caller's cars' laps and stints for the whole session
+ * (Docs/Specs/race-control-lap-history.md §1).
  */
 export function createSessionsRouter({ requireUser }: SessionsRouterDeps): Router {
   const router = Router();
@@ -96,6 +106,21 @@ export function createSessionsRouter({ requireUser }: SessionsRouterDeps): Route
       events: rows.map(toEvent),
       next: last && rows.length === query.limit ? encodeCursor(last) : null,
     });
+  });
+
+  router.get('/:key/laps', ZodQueryValidator(LapsQuerySchema), async (req, res) => {
+    const sessionKey = String(req.params.key);
+    const { carIdx } = req.query as unknown as LapsQuery;
+    const access = await requireSession(req, sessionKey);
+    // Laps carry fuel, which is car data: another team's car answers as missing, like a session the caller cannot see.
+    if (access.cars !== 'all' && !access.cars.has(carIdx)) throw new SessionNotFound();
+
+    try {
+      res.json(await req.app.dao.laps.forCar(sessionKey, carIdx));
+    } catch (error) {
+      req.logger?.warn('Lap history unavailable', { sessionKey, carIdx, error: String(error) });
+      throw new DataUnavailable();
+    }
   });
 
   return router;
