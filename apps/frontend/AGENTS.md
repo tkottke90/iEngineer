@@ -15,7 +15,7 @@ Preact 11 + Vite. State is held in `@preact/signals` so a socket push updates on
 
 ## Preact 10 at the root
 
-The hub has Preact 10 at the repo root. Signals hook Preact's internals, so they must resolve this app's Preact 11: they are installed in this workspace and inlined in tests (`vite.config.ts`). `src/signals.test.tsx` fails if they pick up the wrong copy.
+The repo root has Preact 10 (npm's pick for packages such as `@preact/signals`). Signals hook Preact's internals, so they must resolve this app's Preact 11: they are installed in this workspace and inlined in tests (`vite.config.ts`). `src/signals.test.tsx` fails if they pick up the wrong copy.
 
 ## Dev server
 
@@ -34,7 +34,7 @@ The hub has Preact 10 at the repo root. Signals hook Preact's internals, so they
 - Series colours are `--series-1..8` in `index.css`; lines past them share `--series-other`, never cycling.
 - Saved metrics (`Docs/Specs/metric-builder.md`): Save as metric turns the draft with `queryToDefinition` (`@iracing-engineer/types`); `?metric=<id>` opens one for editing (Update metric, Save as new), and `href()` keeps it. `DataExplorerLayout` gives Explore | Metrics tabs. `/data-explorer/metrics` (`metrics-page.tsx`, `models/metric-list.model.ts`) lists them with values for the caller's car (`?target=mine`, four at a time), as a table from `md` and cards below it.
 - The overlay editor's Fields → Metrics (`overlay-editor/metric-fields.tsx`) lists the overlay owner's metrics; the Metrics tab keeps the built-ins. The editor's data read names the overlay (`?overlay=`), so its values are the owner's.
-- Live session charts (`Docs/Specs/live-session-charts.md`): the hub's charts are ordinary queries, the Examples menu's "Live race" group (`EXAMPLE_GROUPS`).
+- Live session charts (`Docs/Specs/live-session-charts.md`): the live race charts are ordinary queries, the Examples menu's "Live race" group (`EXAMPLE_GROUPS`).
   - Where picks cars (`filter.cars`): the relative picks, then the session's cars from `exploreApi.cars`, by number only with one session. Layers holds markers and a reference; `prune` keeps them only where `markersApply` and the field allow.
   - Flagged laps are the page's choice (`?flags=hollow`, every `href()` carries it), never the query's, so viewers who choose differently share one cached result. Hidden flagged points break the line like any gap.
   - A live result (`result.live`) is fetched again by `useExploreLive` on `explore:changed` (`services/explore-live.service.ts`): `ExploreModel.onSignal` fetches only when a kind in `kindsOf(ran)` moved past `result.versions`, samples at most every `sampleRefetchMs`; `refresh()` runs one fetch at a time and keeps the result on failure (the pill says so). A hidden tab catches up once when shown.
