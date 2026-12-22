@@ -8,7 +8,7 @@
 # The design is Docs/Specs/release-deployment.md §3.
 
 # --- Workspace manifests and the lockfile: both install stages start here, so the layers cache across code edits.
-FROM node:22-alpine AS manifests
+FROM node:26-alpine AS manifests
 WORKDIR /repo
 COPY package.json package-lock.json .npmrc ./
 COPY apps/server/package.json apps/server/
@@ -45,7 +45,7 @@ RUN --mount=type=secret,id=npm_token,required=false \
     npm ci --ignore-scripts --omit=dev --workspace apps/server --include-workspace-root=false && \
     sed -i '/_authToken/d' .npmrc
 
-FROM node:22-alpine AS runtime
+FROM node:26-alpine AS runtime
 ARG VERSION=0.0.0-dev
 LABEL org.opencontainers.image.title="iEngineer server" \
       org.opencontainers.image.source="https://github.com/tkottke90/iEngineer" \
@@ -69,12 +69,18 @@ COPY --from=build /repo/apps/server/src/prisma apps/server/src/prisma
 # The web app, which the server serves from public/.
 COPY --from=build /repo/apps/frontend/dist apps/server/public
 
+# Migrate, then exec the server as PID 1 (apps/server/scripts/start.sh).
+COPY apps/server/scripts/start.sh apps/server/scripts/start.sh
+
 # The config the user edits is bind-mounted over /config; the server writes its defaults there on a first run.
 RUN mkdir -p /config && chown node:node /config
+
 VOLUME /config
 WORKDIR /app/apps/server
 USER node
 EXPOSE 3000
+
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=5 \
   CMD wget -qO- http://127.0.0.1:3000/api/health >/dev/null || exit 1
-CMD ["npm", "start"]
+
+CMD ["sh", "scripts/start.sh"]
