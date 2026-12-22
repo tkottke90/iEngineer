@@ -609,12 +609,32 @@ describe('ScheduleView', () => {
       api.getScheduleActuals = vi.fn().mockResolvedValue({ ...ACTUALS, incidents: [contact] });
       withForecast({ plan: { ...RACE.plan, running: { costS: 300, ofThreshold: 0.5 } } });
       await mount();
-      expect(text('Incident')).toContain('Ben · stint 2, 20 min in');
-      expect(text('Incident')).not.toContain('Incident ·');
-      expect(text('Incident')).toContain('5 min of a 10 min threshold');
-      expect(
-        section('Incident')?.querySelector('[role="meter"]')?.getAttribute('aria-valuenow'),
-      ).toBe('50');
+      const card = section('Incident');
+      expect(card?.querySelector('h2')?.textContent).toBe('Incident · Ben · stint 2, 20 min in');
+      expect(card?.getAttribute('data-flag')).toBe('red');
+      expect(text('Incident')).toContain('Cost so far 5 min of a 10 min threshold');
+      // The cost reads as text; the mockup has no bar.
+      expect(card?.querySelector('[role="meter"]')).toBe(null);
+    });
+
+    it('lights the phase under way, and none once the incident has ended', async () => {
+      const towed = { ...contact, tow: { durationS: 120, confirmed: true } };
+      api.getScheduleActuals = vi.fn().mockResolvedValue({ ...ACTUALS, incidents: [towed] });
+      await mount();
+      const tiles = [...(section('Incident')?.querySelectorAll('li') ?? [])];
+      expect(tiles.map((t) => t.textContent?.slice(0, 20))).toEqual([
+        expect.stringContaining('Incident detected'),
+        expect.stringContaining('Tow'),
+        expect.stringContaining('Back on track'),
+      ]);
+      expect(tiles.map((t) => t.getAttribute('aria-current'))).toEqual([null, 'step', null]);
+
+      act(() => render(null, host));
+      const ended = { ...towed, endedAt: at(146), costS: 900 };
+      api.getScheduleActuals = vi.fn().mockResolvedValue({ ...ACTUALS, incidents: [ended] });
+      withForecast({ plan: { ...RACE.plan, state: 'off', since: at(149) } });
+      await mount();
+      expect(section('Incident')?.querySelector('[aria-current]')).toBe(null);
     });
 
     it('keeps an ended one while the schedule is off plan, and none once back on plan', async () => {

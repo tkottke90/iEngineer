@@ -1,9 +1,9 @@
 import {
   slotsOf,
+  turnsOf,
   type ActualIncident,
   type ForecastSlot,
   type ScheduleActuals,
-  type SchedulePlanState,
   type ForecastSlotState,
   type PlanWarning,
   type ScheduleDetail,
@@ -182,70 +182,174 @@ const TRIGGERS: Record<ActualIncident['trigger'], string> = {
   repair: 'Repair stop',
 };
 
-/** What the incident card says (A7): what happened and when, the tow and repair, its cost against the threshold. */
+/** A count as an ordinal: `1st`, `2nd`, `11th`, `23rd`. */
+export function ordinal(n: number): string {
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  const suffix = teen ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] ?? 'th');
+  return `${n}${suffix}`;
+}
+
+/**
+ * Whether a driver change is due after the slot an incident started in (Docs/Specs/schedule-incident-panel.md §2): the
+ * next slot the race still has goes to someone else. `nth` is the slot's place in its driver's run of slots.
+ */
+export function driverChangeOf(
+  startedAt: string,
+  slots: readonly ForecastSlot[],
+  d: Pick<ScheduleDetail, 'members'>,
+): { name: string; nth: number } | null {
+  const live = slots.filter((s) => s.state !== 'dropped');
+  const at = Date.parse(startedAt);
+  const i = live.findIndex((s) => Date.parse(s.start) <= at && at < Date.parse(s.end));
+  const slot = live[i];
+  const next = live[i + 1];
+  if (!slot || slot.driverId === null || !next || next.driverId === slot.driverId) return null;
+  const turn = turnsOf(
+    live.map((s) => ({ n: s.slotNo })),
+    (n) => live.find((s) => s.slotNo === n)?.driverId ?? undefined,
+  ).find((t) => t.slots.includes(slot.slotNo));
+  return {
+    name: nameOf(d, slot.driverId) ?? 'Someone',
+    nth: turn ? turn.slots.indexOf(slot.slotNo) + 1 : 1,
+  };
+}
+
+/** One phase of an incident, as a tile: detected, tow, repair, back on track. */
+export interface IncidentTile {
+  label: string;
+  value: string;
+  caption: string;
+  tone: 'muted' | 'good';
+  /** The phase under way while the incident runs. */
+  active: boolean;
+}
+
+/** A fact under the tiles: a bold lead and what follows it. */
+export interface IncidentFact {
+  lead: string;
+  rest: string;
+  tone: 'plain' | 'warn' | 'alert';
+}
+
+/** What the incident card says (A7, Docs/Specs/schedule-incident-panel.md §1). */
 export interface IncidentView {
-  /** Who and where: "Ben · stint 4, 12 min in"; null when neither is known. The panel is titled Incident already. */
+  /** Who and where: "Ben · stint 4, 12 min in"; null when neither is known. */
   title: string | null;
-  rows: { label: string; value: string }[];
-  cost: string;
-  /** The cost as a share of the threshold; 1 is at it. */
-  ratio: number;
-  offSince: string | null;
-  lapsLost: string | null;
-  slack: string | null;
+  tiles: IncidentTile[];
+  facts: IncidentFact[];
 }
 
 export function incidentView(
   inc: ActualIncident,
   actuals: Pick<ScheduleActuals, 'periods'>,
-  plan: SchedulePlanState,
+  forecast: Pick<ScheduleForecast, 'plan' | 'lapTime' | 'slots'>,
+  d: Pick<ScheduleDetail, 'members'>,
 ): IncidentView {
+  const { plan } = forecast;
   const driver = inc.stint
     ? actuals.periods.find((p) => p.stintNos.includes(inc.stint!.no))?.driver?.name
     : undefined;
   const where = inc.stint
     ? `stint ${inc.stint.no}, ${Math.round(inc.stint.minutesIn)} min in`
     : undefined;
-  const rows = [{ label: 'Detected', value: `${clock(inc.startedAt)} · ${TRIGGERS[inc.trigger]}` }];
+  const running = inc.endedAt === null;
+
+  const lap = inc.stint?.lap ? ` Lap ${inc.stint.lap} of the stint.` : '';
+  const phases: IncidentTile[] = [
+    {
+      label: 'Incident detected',
+      value: clock(inc.startedAt),
+      caption: `${TRIGGERS[inc.trigger]}.${lap}`,
+      tone: 'muted',
+      active: false,
+    },
+  ];
   if (inc.tow) {
-    rows.push({
+    phases.push({
       label: 'Tow',
-      value: `${durationText(inc.tow.durationS)} · ${inc.tow.confirmed ? 'confirmed from game data' : 'probable'}`,
+      value: durationText(inc.tow.durationS),
+      caption: inc.tow.confirmed ? 'Confirmed from game data' : 'Probable',
+      tone: inc.tow.confirmed ? 'good' : 'muted',
+      active: false,
     });
   }
   if (inc.repair) {
-    const left =
-      inc.repair.leftS !== null && inc.repair.leftS > 0
-        ? ` · ${durationText(inc.repair.leftS)} left, from the game's repair time`
-        : '';
-    rows.push({ label: 'Repair', value: `${durationText(inc.repair.durationS)}${left}` });
+    const left = inc.repair.leftS !== null && inc.repair.leftS > 0 ? inc.repair.leftS : null;
+    phases.push({
+      label: 'Repair',
+      value: durationText(inc.repair.durationS),
+      caption:
+        left === null
+          ? "From the game's repair time"
+          : `${durationText(left)} left, from the game's repair time`,
+      tone: 'muted',
+      active: false,
+    });
   }
-  rows.push({
-    label: 'Back on track',
-    value: inc.endedAt
-      ? clock(inc.endedAt)
-      : inc.expectedBackAt
-        ? `~${clock(inc.expectedBackAt)}`
-        : 'not known yet',
-  });
-  const running = inc.endedAt === null && plan.running;
-  const entry = plan.incidents.find((i) => i.startedAt === inc.startedAt);
-  return {
-    title: [driver, where].filter(Boolean).join(' · ') || null,
-    rows,
-    cost: `${Math.round(inc.costS / 60)} min of a ${plan.thresholdMin} min threshold`,
-    ratio: running
-      ? plan.running!.ofThreshold
+  if (running) phases.at(-1)!.active = true;
+  const back = inc.endedAt ?? inc.expectedBackAt;
+  const offTrackMin =
+    back === null ? null : Math.round((Date.parse(back) - Date.parse(inc.startedAt)) / MINUTE_MS);
+  const tiles: IncidentTile[] = [
+    ...phases,
+    {
+      label: 'Back on track',
+      value: inc.endedAt
+        ? clock(inc.endedAt)
+        : inc.expectedBackAt
+          ? `~${clock(inc.expectedBackAt)}`
+          : '—',
+      caption: offTrackMin === null ? 'Not known yet' : `${offTrackMin} min off track in total`,
+      tone: 'muted',
+      active: false,
+    },
+  ];
+
+  const facts: IncidentFact[] = [];
+  const workingMs = forecast.lapTime.workingMs;
+  if (workingMs !== null && workingMs > 0) {
+    facts.push({
+      lead: `~${Math.round((inc.costS * 1000) / workingMs)} laps`,
+      rest: 'of running lost',
+      tone: 'plain',
+    });
+  }
+  const ratio =
+    running && plan.running
+      ? plan.running.ofThreshold
       : plan.thresholdMin > 0
         ? inc.costS / (plan.thresholdMin * 60)
-        : 0,
-    offSince: plan.state === 'off' && plan.since ? `Off plan since ${clock(plan.since)}` : null,
-    lapsLost: entry && entry.lapsLost > 0 ? `~${entry.lapsLost} laps of running lost` : null,
-    slack:
-      entry && entry.slackUsedMin > 0
-        ? `${entry.slackUsedMin} min of end-of-race slack used up first`
-        : null,
-  };
+        : 0;
+  const offSince =
+    plan.state === 'off' && plan.since
+      ? `. Off plan since ${clock(plan.since)}, when the forecast passed it.`
+      : '';
+  facts.push({
+    lead: `${running ? 'Cost so far' : 'Cost'} ${Math.round(inc.costS / 60)} min`,
+    rest: `of a ${plan.thresholdMin} min threshold${offSince}`,
+    tone: ratio >= 1 ? 'alert' : 'warn',
+  });
+  const entry = plan.incidents.find((i) => i.startedAt === inc.startedAt);
+  if (entry && entry.slackUsedMin > 0) {
+    facts.push({
+      lead: `${entry.slackUsedMin} min`,
+      rest: `of end-of-race slack used up first, so the cost is about ${entry.lapsLost} laps`,
+      tone: 'plain',
+    });
+  }
+  const change = driverChangeOf(inc.startedAt, forecast.slots, d);
+  if (change) {
+    facts.push({
+      lead: 'Driver change due',
+      rest:
+        change.nth >= 2
+          ? `after this slot (${change.name}'s ${ordinal(change.nth)} in a row)`
+          : 'after this slot',
+      tone: 'plain',
+    });
+  }
+
+  return { title: [driver, where].filter(Boolean).join(' · ') || null, tiles, facts };
 }
 
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

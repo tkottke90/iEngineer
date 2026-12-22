@@ -93,7 +93,7 @@ export function ScheduleView({
       <div class="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div class="flex min-w-0 flex-col gap-4">
           {incident && actuals && forecast ? (
-            <IncidentCard inc={incident} actuals={actuals} forecast={forecast} />
+            <IncidentCard inc={incident} actuals={actuals} forecast={forecast} d={d} />
           ) : (
             <NowNext d={d} forecast={forecast} actuals={actuals} now={t} />
           )}

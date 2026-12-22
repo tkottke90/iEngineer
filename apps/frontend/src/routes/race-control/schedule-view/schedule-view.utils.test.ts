@@ -14,10 +14,12 @@ import {
   barsOf,
   countdownText,
   diffText,
+  driverChangeOf,
   driftText,
   hmsText,
   incidentView,
   nameOf,
+  ordinal,
   plannedEndOf,
   previewRowsOf,
   shownIncident,
@@ -216,6 +218,35 @@ describe('the incident card', () => {
       },
     ],
   });
+  const d = detail();
+  /** The forecast's three 2 h slots from 12:00Z, driven by these user ids (null: nobody). */
+  const slots = (...drivers: (number | null)[]): ForecastSlot[] =>
+    forecastOf().slots.map((s, i) => ({ ...s, driverId: drivers[i] ?? null }));
+  const view = (
+    inc: ActualIncident,
+    over: {
+      plan?: Partial<SchedulePlanState>;
+      slots?: ForecastSlot[];
+      workingMs?: number | null;
+    } = {},
+  ) =>
+    incidentView(
+      inc,
+      actuals([]),
+      forecastOf({
+        plan: plan(over.plan),
+        slots: over.slots ?? slots(),
+        lapTime: {
+          workingMs: over.workingMs === undefined ? 105_300 : over.workingMs,
+          source: 'planned',
+          averageMs: null,
+        },
+      }),
+      d,
+    );
+  const tile = (v: ReturnType<typeof view>, label: string) =>
+    v.tiles.find((t) => t.label === label);
+  const fact = (v: ReturnType<typeof view>, lead: RegExp) => v.facts.find((f) => lead.test(f.lead));
 
   it('shows the incident still running, else the latest while off plan, else none', () => {
     const ended = incident({ startedAt: iso(10), endedAt: iso(20) });
@@ -229,66 +260,198 @@ describe('the incident card', () => {
     expect(shownIncident(null, off)).toBe(null);
   });
 
-  it('says what was seen, its stint and driver, and that it is not known when the car is back', () => {
-    const v = incidentView(
-      incident(),
-      actuals([]),
-      plan({ running: { costS: 660, ofThreshold: 1.1 } }),
-    );
-    // The panel is titled Incident already.
-    expect(v.title).toBe('Ben · stint 2, 5 min in');
-    expect(incidentView(incident({ stint: null }), actuals([]), plan()).title).toBe(null);
-    expect(v.rows).toEqual([
+  it('names the driver and the stint, or nothing when neither is known', () => {
+    expect(view(incident()).title).toBe('Ben · stint 2, 5 min in');
+    expect(view(incident({ stint: null })).title).toBe(null);
+  });
+
+  it('shows only the phases that happened: a contact is detected, and its return is not known yet', () => {
+    expect(view(incident()).tiles).toEqual([
       {
-        label: 'Detected',
-        value: `${clock(iso(70))} · Incident count rose, then slow or off the track`,
+        label: 'Incident detected',
+        value: clock(iso(70)),
+        caption: 'Incident count rose, then slow or off the track. Lap 3 of the stint.',
+        tone: 'muted',
+        active: true,
       },
-      { label: 'Back on track', value: 'not known yet' },
+      {
+        label: 'Back on track',
+        value: '—',
+        caption: 'Not known yet',
+        tone: 'muted',
+        active: false,
+      },
     ]);
-    expect(v.cost).toBe('11 min of a 10 min threshold');
-    expect(v.ratio).toBe(1.1);
+    const noLap = view(incident({ stint: { no: 2, minutesIn: 5, lap: null } }));
+    expect(tile(noLap, 'Incident detected')?.caption).toBe(
+      'Incident count rose, then slow or off the track.',
+    );
   });
 
   it("gives the tow, the repair with the game's time left, and when the car is expected back", () => {
-    const v = incidentView(
+    const v = view(
       incident({
         trigger: 'tow',
         tow: { durationS: 120, confirmed: true },
         repair: { stopEnteredAt: iso(72), durationS: 540, leftS: 1260 },
         expectedBackAt: iso(92),
       }),
-      actuals([]),
-      plan({ running: { costS: 660, ofThreshold: 1.1 } }),
     );
-    expect(v.rows.slice(1)).toEqual([
-      { label: 'Tow', value: '2:00 · confirmed from game data' },
-      { label: 'Repair', value: "9:00 · 21:00 left, from the game's repair time" },
-      { label: 'Back on track', value: `~${clock(iso(92))}` },
+    expect(v.tiles.map((t) => t.label)).toEqual([
+      'Incident detected',
+      'Tow',
+      'Repair',
+      'Back on track',
     ]);
-    const probable = incidentView(
-      incident({ tow: { durationS: 90, confirmed: false } }),
-      actuals([]),
-      plan(),
+    expect(tile(v, 'Incident detected')?.caption).toBe('Towed. Lap 3 of the stint.');
+    expect(tile(v, 'Tow')).toEqual({
+      label: 'Tow',
+      value: '2:00',
+      caption: 'Confirmed from game data',
+      tone: 'good',
+      active: false,
+    });
+    expect(tile(v, 'Repair')).toEqual({
+      label: 'Repair',
+      value: '9:00',
+      caption: "21:00 left, from the game's repair time",
+      tone: 'muted',
+      active: true,
+    });
+    expect(tile(v, 'Back on track')).toEqual({
+      label: 'Back on track',
+      value: `~${clock(iso(92))}`,
+      caption: '22 min off track in total',
+      tone: 'muted',
+      active: false,
+    });
+
+    const probable = view(incident({ tow: { durationS: 90, confirmed: false } }));
+    expect(tile(probable, 'Tow')).toMatchObject({
+      caption: 'Probable',
+      tone: 'muted',
+      active: true,
+    });
+    const noneLeft = view(
+      incident({ repair: { stopEnteredAt: iso(72), durationS: 540, leftS: 0 } }),
     );
-    expect(probable.rows[1]).toEqual({ label: 'Tow', value: '1:30 · probable' });
+    expect(tile(noneLeft, 'Repair')?.caption).toBe("From the game's repair time");
   });
 
-  it('gives an ended one its cost against the threshold, the laps lost and the slack used, and since when off plan', () => {
-    const v = incidentView(
-      incident({ endedAt: iso(102), costS: 1920 }),
-      actuals([]),
-      plan({
-        state: 'off',
-        since: iso(80),
-        incidents: [{ startedAt: iso(70), costS: 1920, slackUsedMin: 10, lapsLost: 11 }],
-      }),
+  it('lights no phase once the incident has ended, and gives the time it came back', () => {
+    const v = view(
+      incident({ endedAt: iso(102), costS: 1920, tow: { durationS: 120, confirmed: true } }),
     );
-    expect(v.rows.at(-1)).toEqual({ label: 'Back on track', value: clock(iso(102)) });
-    expect(v.cost).toBe('32 min of a 10 min threshold');
-    expect(v.ratio).toBeCloseTo(3.2);
-    expect(v.offSince).toBe(`Off plan since ${clock(iso(80))}`);
-    expect(v.lapsLost).toBe('~11 laps of running lost');
-    expect(v.slack).toBe('10 min of end-of-race slack used up first');
+    expect(v.tiles.every((t) => !t.active)).toBe(true);
+    expect(tile(v, 'Back on track')).toMatchObject({
+      value: clock(iso(102)),
+      caption: '32 min off track in total',
+    });
+  });
+
+  it('counts the laps of running lost, and leaves them out without a lap time', () => {
+    // 11 min over a 1:45.3 lap.
+    expect(fact(view(incident()), /laps$/)).toEqual({
+      lead: '~6 laps',
+      rest: 'of running lost',
+      tone: 'plain',
+    });
+    expect(fact(view(incident(), { workingMs: null }), /laps$/)).toBe(undefined);
+  });
+
+  it('weighs the cost so far against the threshold, and says since when the race is off plan', () => {
+    const over = view(incident(), {
+      plan: { state: 'off', since: iso(73), running: { costS: 660, ofThreshold: 1.1 } },
+    });
+    expect(fact(over, /^Cost/)).toEqual({
+      lead: 'Cost so far 11 min',
+      rest: `of a 10 min threshold. Off plan since ${clock(iso(73))}, when the forecast passed it.`,
+      tone: 'alert',
+    });
+    const under = view(incident({ costS: 300 }), {
+      plan: { running: { costS: 300, ofThreshold: 0.5 } },
+    });
+    expect(fact(under, /^Cost/)).toEqual({
+      lead: 'Cost so far 5 min',
+      rest: 'of a 10 min threshold',
+      tone: 'warn',
+    });
+  });
+
+  it('gives an ended one its whole cost against the threshold', () => {
+    const past = view(incident({ endedAt: iso(102), costS: 1920 }));
+    expect(fact(past, /^Cost/)).toMatchObject({ lead: 'Cost 32 min', tone: 'alert' });
+    const short = view(incident({ endedAt: iso(72), costS: 120 }));
+    expect(fact(short, /^Cost/)).toMatchObject({ lead: 'Cost 2 min', tone: 'warn' });
+  });
+
+  it('says how much end-of-race slack it used up, and the laps it costs after that', () => {
+    const v = view(incident(), {
+      plan: { incidents: [{ startedAt: iso(70), costS: 660, slackUsedMin: 10, lapsLost: 11 }] },
+    });
+    expect(fact(v, /^10 min$/)).toEqual({
+      lead: '10 min',
+      rest: 'of end-of-race slack used up first, so the cost is about 11 laps',
+      tone: 'plain',
+    });
+    const none = view(incident(), {
+      plan: { incidents: [{ startedAt: iso(70), costS: 660, slackUsedMin: 0, lapsLost: 6 }] },
+    });
+    expect(none.facts.map((f) => f.lead)).toEqual(['~6 laps', 'Cost so far 11 min']);
+  });
+
+  it('says a driver change is due when the next slot has another driver', () => {
+    // 15:00 is in slot 2, Ben's second in a row; Tom has slot 3.
+    const v = view(incident({ startedAt: iso(180) }), { slots: slots(2, 2, 1) });
+    expect(fact(v, /^Driver change/)).toEqual({
+      lead: 'Driver change due',
+      rest: "after this slot (Ben's 2nd in a row)",
+      tone: 'plain',
+    });
+    const first = view(incident(), { slots: slots(2, 1, 1) });
+    expect(fact(first, /^Driver change/)?.rest).toBe('after this slot');
+    expect(fact(view(incident(), { slots: slots(2, 2, 1) }), /^Driver change/)).toBe(undefined);
+  });
+});
+
+describe('driverChangeOf', () => {
+  const iso = (min: number) => new Date(T0 + min * 60_000).toISOString();
+  const d = detail();
+  const slots = (...drivers: (number | null)[]): ForecastSlot[] =>
+    forecastOf().slots.map((s, i) => ({ ...s, driverId: drivers[i] ?? null }));
+
+  it("finds the incident's slot and counts its place in the driver's run", () => {
+    expect(driverChangeOf(iso(180), slots(2, 2, 1), d)).toEqual({ name: 'Ben', nth: 2 });
+    expect(driverChangeOf(iso(70), slots(1, 2, 2), d)).toEqual({ name: 'Tom', nth: 1 });
+  });
+
+  it('is not due with the same driver next, on the last slot, or in a slot nobody drives', () => {
+    expect(driverChangeOf(iso(70), slots(2, 2, 1), d)).toBe(null);
+    expect(driverChangeOf(iso(300), slots(2, 2, 1), d)).toBe(null);
+    expect(driverChangeOf(iso(70), slots(null, 2, 1), d)).toBe(null);
+  });
+
+  it('skips the slots the race end dropped', () => {
+    const s = slots(2, 1, 2);
+    s[1] = { ...s[1]!, state: 'dropped' };
+    expect(driverChangeOf(iso(70), s, d)).toBe(null);
+  });
+});
+
+describe('ordinal', () => {
+  it('writes a count as an ordinal', () => {
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 103].map(ordinal)).toEqual([
+      '1st',
+      '2nd',
+      '3rd',
+      '4th',
+      '11th',
+      '12th',
+      '13th',
+      '21st',
+      '22nd',
+      '103rd',
+    ]);
   });
 });
 
