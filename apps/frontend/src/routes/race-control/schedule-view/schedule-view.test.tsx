@@ -531,7 +531,10 @@ describe('ScheduleView', () => {
       expect(incident?.getAttribute('fill')).toMatch(/^url\(#incident-hatch-/);
       expect(text('Plan vs forecast')).toContain('Off track, tow and repair');
       expect(svg?.querySelector('[data-now]')).not.toBe(null);
-      expect(svg?.querySelectorAll('[data-hour]')).toHaveLength(5);
+      // A tick every 2 h from the start, at its time of day.
+      expect(
+        [...(svg?.querySelectorAll('[data-tick] text') ?? [])].map((t) => t.textContent),
+      ).toEqual([0, 120, 240, 360].map((m) => clock(at(m))));
       // A driven slot is striped at full colour, never faded: its label keeps its contrast.
       const done = svg?.querySelector('[data-row="forecast"][data-done]');
       expect(done).not.toBe(null);
@@ -547,7 +550,7 @@ describe('ScheduleView', () => {
       expect(firstLabel).toBeGreaterThan(lastIncident);
     });
 
-    it('labels the cursor with the time, and puts the race hours under the rows', async () => {
+    it('labels the cursor with the time, and puts the time ticks under the rows', async () => {
       await mount();
       const svg = section('Plan vs forecast')?.querySelector('svg');
       const label = svg?.querySelector('[data-now-label]');
@@ -559,15 +562,15 @@ describe('ScheduleView', () => {
       const pill = label?.querySelector('rect');
       const pillX = Number(pill?.getAttribute('x'));
       expect(pillX + Number(pill?.getAttribute('width')) / 2).toBeCloseTo(cursor, 0);
-      // Every hour label sits below the forecast row.
+      // Every tick's time sits below the forecast row.
       const forecast = svg?.querySelector('[data-row="forecast"][data-slot] rect');
       const rowBottom =
         Number(forecast?.getAttribute('y')) + Number(forecast?.getAttribute('height'));
-      const hourYs = [...(svg?.querySelectorAll('[data-hour] text') ?? [])].map((t) =>
+      const tickYs = [...(svg?.querySelectorAll('[data-tick] text') ?? [])].map((t) =>
         Number(t.getAttribute('y')),
       );
-      expect(hourYs.length).toBeGreaterThan(0);
-      expect(hourYs.every((y) => y > rowBottom)).toBe(true);
+      expect(tickYs.length).toBeGreaterThan(0);
+      expect(tickYs.every((y) => y > rowBottom)).toBe(true);
     });
 
     it('keeps the cursor inside a short running incident, widened around its span', async () => {

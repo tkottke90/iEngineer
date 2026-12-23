@@ -12,7 +12,8 @@ import { widenAround, type Bars, type Block, type IncidentSpan } from './schedul
 // chart sideways in its own box.
 
 const W = 1000;
-// The top strip holds the cursor's time, the bottom one the race hours (Docs/Specs/schedule-incident-panel.md §7).
+// The top strip holds the cursor's time, the bottom one a tick every 2 h from the start, at its time of day
+// (Docs/Specs/schedule-incident-panel.md §7).
 const M = { l: 76, r: 8, t: 26, b: 22 };
 const PILL_H = 18;
 const ROW = 34;
@@ -187,8 +188,8 @@ export function PlanBars({
               <line x1={0} y1={0} x2={0} y2={6} class={INCIDENT_STRIPE} stroke-width={3} />
             </pattern>
           </defs>
-          {bars.hours.map((t, i) => (
-            <g key={t} data-hour={i + 1}>
+          {bars.ticks.map((t) => (
+            <g key={t} data-tick="">
               <line
                 x1={x(t)}
                 x2={x(t)}
@@ -200,10 +201,11 @@ export function PlanBars({
               <text
                 x={x(t)}
                 y={rowsBottom + 16}
-                text-anchor="middle"
+                // The race end's tick sits on the chart's right edge: its time ends there.
+                text-anchor={x(t) > W - 24 ? 'end' : 'middle'}
                 class="fill-text-muted text-[11px]"
               >
-                {i + 1}h
+                {clock(new Date(t).toISOString())}
               </text>
             </g>
           ))}

@@ -111,10 +111,10 @@ describe('barsOf', () => {
   const spans = (blocks: { slotNo: number; from: number; to: number }[]) =>
     blocks.map((b) => [b.slotNo, (b.from - T0) / 60_000, (b.to - T0) / 60_000]);
 
-  it('puts the plan and the forecast on one axis, from the race start to the later end, with hour ticks', () => {
+  it('puts the plan and the forecast on one axis, from the race start to the later end, with a tick every 2 h', () => {
     const b = bars();
     expect([b.startMs, b.endMs]).toEqual([at(0), at(380)]);
-    expect(b.hours).toEqual([60, 120, 180, 240, 300, 360].map(at));
+    expect(b.ticks).toEqual([0, 120, 240, 360].map(at));
     expect(spans(b.plan)).toEqual([
       [1, 0, 120],
       [2, 120, 240],

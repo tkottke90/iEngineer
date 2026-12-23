@@ -79,8 +79,8 @@ export interface Block {
 export interface Bars {
   startMs: number;
   endMs: number;
-  /** A tick each race hour after the start. */
-  hours: number[];
+  /** A tick every 2 hours from the race start, the start included. */
+  ticks: number[];
   plan: Block[];
   forecast: Block[];
   /** Each incident's span, clipped to the axis (Docs/Specs/schedule-incident-panel.md §6). */
@@ -89,6 +89,8 @@ export interface Bars {
 }
 
 const HOUR_MS = 60 * MINUTE_MS;
+/** The axis's tick spacing. */
+const TICK_MS = 2 * HOUR_MS;
 
 /**
  * A mark at least `min` wide over the span from `x0` to `x1`, widened equally on both sides so what lies in the span
@@ -177,8 +179,8 @@ export function barsOf({
   const raceStart = Date.parse(forecast.raceStart);
   const startMs = Math.min(raceStart, ...plan.map((b) => b.from));
   const endMs = Math.max(Date.parse(forecast.raceEnd.at), ...plan.map((b) => b.to));
-  const hours: number[] = [];
-  for (let t = raceStart + HOUR_MS; t < endMs; t += HOUR_MS) hours.push(t);
+  const ticks: number[] = [];
+  for (let t = raceStart; t <= endMs; t += TICK_MS) ticks.push(t);
   const spans = incidents
     .map((i): IncidentSpan => {
       const expected = i.expectedBackAt === null ? null : Date.parse(i.expectedBackAt);
@@ -196,7 +198,7 @@ export function barsOf({
       };
     })
     .filter((i) => i.to > i.from);
-  return { startMs, endMs, hours, plan, forecast: ahead, incidents: spans, nowMs };
+  return { startMs, endMs, ticks, plan, forecast: ahead, incidents: spans, nowMs };
 }
 
 /**

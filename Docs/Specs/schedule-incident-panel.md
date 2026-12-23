@@ -161,16 +161,16 @@ The first recording showed no incident on the bars: the mark was a 30% red tint 
 
 The second recording showed the cursor at the back of the incident's mark, as though the incident lay ahead. §6's minimum width grew a short mark forwards from the crash: on a 12 h axis a 90 s incident is about 2 units, so 12 units reach some 9 minutes past it and the cursor, seconds after the crash, sat on the mark's left edge. The mockup also labels the cursor "Now 15:11"; the chart did not.
 
-| Question                        | Decision                                                                                                                                       |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| How a short mark is widened     | Equally on both sides of its real span, then shifted to stay inside the chart. A span wider than the minimum is drawn at its true times.       |
-| Why that keeps the cursor in it | While the car is out, the real span runs from the crash to the expected return or now, so it contains the cursor; widening around it keeps it. |
-| Where the time goes             | A lime "Now 15:11" pill over the cursor in the top strip, in the viewer's local time (`clock`), kept inside the chart at its edges.            |
-| The race-hour ticks             | Under the forecast row, as the mockup puts its time ticks; their lines still cross both rows.                                                  |
+| Question                        | Decision                                                                                                                                                                                                        |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| How a short mark is widened     | Equally on both sides of its real span, then shifted to stay inside the chart. A span wider than the minimum is drawn at its true times.                                                                        |
+| Why that keeps the cursor in it | While the car is out, the real span runs from the crash to the expected return or now, so it contains the cursor; widening around it keeps it.                                                                  |
+| Where the time goes             | A lime "Now 15:11" pill over the cursor in the top strip, in the viewer's local time (`clock`), kept inside the chart at its edges.                                                                             |
+| The time ticks                  | Under the forecast row, as the mockup puts its time ticks; their lines still cross both rows. One every 2 h from the race start, the start included, at its time of day (`clock`, as the pill), not race hours. |
 
 - **`widenAround(x0, x1, min, lo, hi)`** (`schedule-view.utils.ts`): the mark's `{ x, w }`, at least `min` wide, centred on the span from `x0` to `x1`, kept between `lo` and `hi`.
-- **`plan-bars.tsx`:** the top strip holds the pill (`data-now-label`), and the cursor runs from it through both rows; a bottom strip holds the hour labels. The pill and the cursor show only while now is within the race. The chart's summary ends "now 15:11".
-- **Tests:** `widenAround` (a short span centred, one at the right edge kept inside, a wide one unchanged); the view draws the pill with the time over the cursor and the hour labels below the rows, and a running short incident's mark contains the cursor. Suite 010 checks during the tow that the cursor lies inside the mark.
+- **`plan-bars.tsx`:** the top strip holds the pill (`data-now-label`), and the cursor runs from it through both rows; a bottom strip holds the tick times. The pill and the cursor show only while now is within the race. The chart's summary ends "now 15:11".
+- **Tests:** `widenAround` (a short span centred, one at the right edge kept inside, a wide one unchanged); the view draws the pill with the time over the cursor and the tick times below the rows, and a running short incident's mark contains the cursor. Suite 010 checks during the tow that the cursor lies inside the mark.
 
 ## Results
 
@@ -188,4 +188,4 @@ The first four are fixed by `Docs/Specs/schedule-repair-stop-live.md`. The last 
 - **The page fetches actuals, then the forecast** (`ScheduleSetup.#loadRace`), so new actuals render for a moment with the previous plan state: the ended incident flashed back, with its Repair tile, before the forecast said on plan.
 - **History writes the repair threshold unrounded:** "set the repair threshold to 0.8333333333333334 min" for 50 s.
 - Plan vs forecast marks each incident on the forecast row, hatched red until the car is back on track (§6). The recording shows the mark on Jordan's slot from the crash; the Sebring screenshot shows all four seeded incidents, the two contacts among them, which the old tint left too thin to see.
-- The cursor stands inside the incident's mark: a short mark is widened around its span (§7). A "Now" pill with the time sits over the cursor and the race hours moved under the rows; the recording shows the cursor through the middle of the hatched mark during the tow and the repair.
+- The cursor stands inside the incident's mark: a short mark is widened around its span (§7). A "Now" pill with the time sits over the cursor and the time ticks moved under the rows, one every 2 h from the start at its time of day; the recording shows the cursor through the middle of the hatched mark during the tow and the repair.
