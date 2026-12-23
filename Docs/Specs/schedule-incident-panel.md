@@ -155,7 +155,7 @@ The ended card (no tile lit, "Cost" without "so far") is covered by the develope
 
 ### Seen in the recording, outside this spec's scope
 
-The first four are fixed by `Docs/Specs/schedule-repair-stop-live.md`.
+The first four are fixed by `Docs/Specs/schedule-repair-stop-live.md`. The last is fixed by `repairThresholdText` (`apps/frontend/src/routes/schedule/schedule.utils.ts`): history and the setup summary write the threshold in minutes when it is a whole or half minute, as the editor sets it, else in minutes and seconds ("50 s").
 
 - **The forecast treats the open repair stop as the end of the slot.** While the car is in its stall, mid-slot, the race reads "Off plan · Ahead of plan −44 min", the driver's projected laps drop, and history records "The schedule went off plan". It goes back on plan once the car rejoins.
 - **The Repair tile comes and goes during the stop.** While the car is in its stall, the stop counts as a repair if it has lasted longer than the threshold or its repair time left (read now, as it counts down) is above it (`packages/types/src/schedule-actuals.ts`, `apps/server/src/entities/schedules/actuals-service.ts`). A 60 s repair under a 50 s threshold passes for its first 10 s, fails until the stop is 50 s long, then passes again. In the gap the incident ends at the tow's end, and the panel shows that ended incident (Cost 0 min) because the race is off plan. Any repair shorter than twice the threshold has this gap.

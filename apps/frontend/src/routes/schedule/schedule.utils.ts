@@ -110,6 +110,17 @@ export function durationText(minutes: number | null): string {
   return m === 0 ? `${h} h` : `${h} h ${m} min`;
 }
 
+/**
+ * A repair threshold, stored in seconds: in minutes as the setup editor sets it, by half minutes (`3 min`, `1.5 min`);
+ * a value set another way (the API) in minutes and seconds (`50 s`, `1 min 20 s`), never a long fraction.
+ */
+export function repairThresholdText(seconds: number): string {
+  const s = Math.round(seconds);
+  if (s % 30 === 0) return `${s / 60} min`;
+  const m = Math.floor(s / 60);
+  return m === 0 ? `${s % 60} s` : `${durationText(m)} ${s % 60} s`;
+}
+
 /** The row's second line: `Daytona road course · 26 stints of 55 min`. */
 export function subtitle(item: Pick<ScheduleListItem, 'event' | 'slotCount' | 'stintMin'>): string {
   const event = item.event ?? 'No event chosen';
@@ -268,7 +279,7 @@ function settingValueText(key: ScheduleSettingKey, value: unknown): string {
     return durationText(value);
   }
   if (key === 'lapTimeMs') return lapTimeText(value);
-  if (key === 'repairThresholdS') return durationText(value / 60);
+  if (key === 'repairThresholdS') return repairThresholdText(value);
   return String(value);
 }
 
@@ -641,8 +652,7 @@ export function offPlanText(offPlanMin: number, stintMin: number | null): string
 
 /** The summary's repairs row: `Stops over 3 min · alerts on`. */
 export function repairsText(repairThresholdS: number, alerts: boolean): string {
-  const min = Math.round((repairThresholdS / 60) * 100) / 100;
-  return `Stops over ${min} min · alerts ${alerts ? 'on' : 'off'}`;
+  return `Stops over ${repairThresholdText(repairThresholdS)} · alerts ${alerts ? 'on' : 'off'}`;
 }
 
 /** What each generated candidate favours (G2), as its card and the history name it. */
