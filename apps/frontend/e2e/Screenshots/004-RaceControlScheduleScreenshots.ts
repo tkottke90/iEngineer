@@ -190,6 +190,30 @@ export const RaceControlScheduleScreenshotsSuite: TestSuite = {
         await capture(page, testInfo, 'race-control-schedule-repair');
       },
     },
+    {
+      action: 'Choose the alternative way to adjust: use the repair for the driver change',
+      expectedOutcome:
+        'The default was the one selected; now the alternative is: its card has the green border and fill and its Preview key is the green one, and the default card is plain',
+      test: async ({ page }) => {
+        const ways = page.getByRole('region', { name: 'Ways to adjust' });
+        const radio = (title: string) =>
+          ways.getByRole('article', { name: title }).getByRole('radio', { name: 'Preview' });
+        // A radio group: one is always selected, the default at first.
+        await expect(radio('Keep Jordan Hayes in the car')).toBeChecked();
+        await radio('Use the repair for the driver change').click();
+        await expect(radio('Use the repair for the driver change')).toBeChecked();
+        await expect(radio('Keep Jordan Hayes in the car')).not.toBeChecked();
+        // The panel at the top of the view, so the shot shows both cards.
+        await ways.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      },
+    },
+    {
+      action: 'Take the screenshot',
+      expectedOutcome: 'Docs/screenshots/race-control-schedule-preview-desktop.png is written',
+      test: async ({ page }, testInfo) => {
+        await capture(page, testInfo, 'race-control-schedule-preview');
+      },
+    },
   ],
 };
 

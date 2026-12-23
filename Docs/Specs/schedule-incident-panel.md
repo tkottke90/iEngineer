@@ -203,6 +203,20 @@ Suite 010 runs a 60 s repair: a longer one is real time, and 20 minutes does not
 - **The shim** (`e2e/Environment/clock.mjs`): loaded into the API server only, in the e2e config's command. It wraps `Date`; timers still run in real time. The suite puts the clock back after it (`afterAll`), since the skew would carry into the suites that follow. Bathurst's own records keep the skewed times, so the step is the last one that uses it.
 - **Checked:** the repair tile is lit with 12 minutes left, the race is off plan with Ways to adjust showing its default, and the cursor stands about half way along the repair block. `Docs/screenshots/race-control-schedule-repair-desktop.png` is the result.
 
+## 10. Ways to adjust as a radio group
+
+A previewed way was only a thin green edge on its card, and nothing was selected until one was tapped, so the page gave no sign of which way the forecast shown belonged to.
+
+| Question                   | Decision                                                                                                                                                                                                                      |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What is selected           | One way, always: the default's until another is chosen. Choosing the selected one changes nothing (there is no tapping it off). When the selected way is no longer offered, or one is applied, the default is selected again. |
+| What is previewed          | A way other than the default, laid over the page as before. The default is the forecast the page already shows, so selecting it lays nothing over the page.                                                                   |
+| How the selected way shows | Its card has a 2 px green border and a faint green fill (both cards keep a 2 px border, so nothing moves), and its Preview key is the green, lit one. `aria-checked`, `data-selected` and the `ht-navkey` styles carry it.    |
+| Semantics                  | `role="radiogroup"` ("Way to adjust"); each Preview key is a `radio` with `aria-checked`. Only the selected one is in the tab order, and the arrow keys move the selection, wrapping round.                                   |
+
+- **`WaysToAdjust` (`ways-to-adjust.model.ts`):** `selected` (a kind, null while nothing is offered); `previewing` is the selected suggestion unless it is the default; `preview(kind)` selects it and no longer toggles off.
+- **Tests:** the model (the default selected at first, a non-default previewed, choosing the selected one, the fall back, apply resetting it); the panel (one checked, the card marked, the selection moving by tap and by arrow keys with the tab order); suite 004 chooses the alternative on the 30 min repair and takes `race-control-schedule-preview-desktop.png`.
+
 ## Results
 
 - `incidentView` returns tiles and facts; `driverChangeOf` and `ordinal` are new. `IncidentCard` renders its own red plate. 63 Vitest tests in the view pass.

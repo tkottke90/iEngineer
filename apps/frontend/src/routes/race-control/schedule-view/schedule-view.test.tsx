@@ -772,6 +772,68 @@ describe('ScheduleView', () => {
       expect(section('Now')).toBe(null);
     });
 
+    describe('as a radio group', () => {
+      const radio = (title: string) =>
+        card(title)?.querySelector('button[role="radio"]') as HTMLButtonElement;
+      const checked = () =>
+        [...host.querySelectorAll('[role="radiogroup"] [role="radio"]')].map((r) =>
+          r.getAttribute('aria-checked'),
+        );
+
+      it('always has one way selected, the default at first, and marks its card', async () => {
+        withForecast(OFF);
+        ways = [keep, change];
+        await mount();
+        expect(host.querySelector('[role="radiogroup"]')?.getAttribute('aria-label')).toBe(
+          'Way to adjust',
+        );
+        expect(checked()).toEqual(['true', 'false']);
+        expect(card('Keep Ben in the car')?.getAttribute('data-selected')).toBe('');
+        expect(card('Use the repair for the driver change')?.getAttribute('data-selected')).toBe(
+          null,
+        );
+        // Nothing is laid over the page for the default.
+        expect(section('Plan vs forecast')?.textContent).not.toContain('Previewing');
+      });
+
+      it('moves the selection to the way chosen, and keeps it when it is chosen again', async () => {
+        withForecast(OFF);
+        ways = [keep, change];
+        await mount();
+        await press('Use the repair for the driver change', 'Preview');
+        expect(checked()).toEqual(['false', 'true']);
+        expect(card('Use the repair for the driver change')?.getAttribute('data-selected')).toBe(
+          '',
+        );
+        await press('Use the repair for the driver change', 'Preview');
+        expect(checked()).toEqual(['false', 'true']);
+        await press('Keep Ben in the car', 'Preview');
+        expect(checked()).toEqual(['true', 'false']);
+      });
+
+      it('moves with the arrow keys, wrapping round, only the selected way in the tab order', async () => {
+        withForecast(OFF);
+        ways = [keep, change];
+        await mount();
+        const key = async (title: string, name: string) => {
+          await act(async () => {
+            radio(title).dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+          });
+        };
+        expect([
+          radio('Keep Ben in the car').tabIndex,
+          radio('Use the repair for the driver change').tabIndex,
+        ]).toEqual([0, -1]);
+        await key('Keep Ben in the car', 'ArrowRight');
+        expect(checked()).toEqual(['false', 'true']);
+        expect(document.activeElement).toBe(radio('Use the repair for the driver change'));
+        await key('Use the repair for the driver change', 'ArrowDown');
+        expect(checked()).toEqual(['true', 'false']);
+        await key('Keep Ben in the car', 'ArrowLeft');
+        expect(checked()).toEqual(['false', 'true']);
+      });
+    });
+
     it('offers none on plan', async () => {
       ways = [keep];
       await mount();
@@ -808,7 +870,8 @@ describe('ScheduleView', () => {
       const slots = section('Slots · previewing Use the repair for the driver change');
       expect(slots?.querySelectorAll('ol > li')).toHaveLength(4);
       expect(text('Team totals')).toContain('132 → 110 / 100');
-      await press('Use the repair for the driver change', 'Preview');
+      // Choosing the default goes back to the forecast the page already showed.
+      await press('Keep Ben in the car', 'Preview');
       expect(
         section('Plan vs forecast')?.querySelectorAll('[data-row="plan"][data-slot]'),
       ).toHaveLength(3);
@@ -857,7 +920,7 @@ describe('ScheduleView', () => {
 
     it('closes and hides Edit while a way is previewed: the rows are the suggestion', async () => {
       withForecast(OFF);
-      ways = [keep];
+      ways = [keep, change];
       await mount();
       const editOf = (n: number) =>
         [...(section('Slots')?.querySelectorAll(`li[aria-label="Slot ${n}"] button`) ?? [])].find(
@@ -865,7 +928,7 @@ describe('ScheduleView', () => {
         ) as HTMLButtonElement | undefined;
       await act(async () => editOf(3)!.click());
       expect(host.querySelector('[aria-label="Plan, slot 3"]')).not.toBe(null);
-      await press('Keep Ben in the car', 'Preview');
+      await press('Use the repair for the driver change', 'Preview');
       expect(host.querySelector('[aria-label="Plan, slot 3"]')).toBe(null);
       expect(host.querySelectorAll('li[aria-label^="Slot"] button')).toHaveLength(0);
     });

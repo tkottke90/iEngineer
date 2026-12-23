@@ -17,7 +17,9 @@ export interface AppliedAdjustment {
 
 /**
  * The ways to adjust an off-plan schedule in the live view (Docs/Specs/schedule-adjust-view.md §1): the suggestions,
- * the one previewed, applying one and undoing it. The suggestions are worked out from the schedule, its actuals and its
+ * the one selected, applying one and undoing it. They are a radio group (Docs/Specs/schedule-incident-panel.md §10):
+ * one is always selected, the default at first. Only a way other than the default is previewed, laid over the page; the
+ * default is the forecast the page already shows. The suggestions are worked out from the schedule, its actuals and its
  * forecast, so again only when a push brings new data, never on the page's clock: suggestion C runs generation's
  * search.
  */
@@ -38,10 +40,16 @@ export class WaysToAdjust {
       now: new Date(this.clock()).toISOString(),
     });
   });
-  // Looked up, not held: once that kind is no longer offered, nothing is previewed.
-  readonly #previewing = computed(
-    () => this.#suggestions.value.find((s) => s.kind === this.#kind.value) ?? null,
-  );
+  // Looked up, not held: once the chosen kind is no longer offered, the default is the one selected.
+  readonly #selected = computed(() => {
+    const all = this.#suggestions.value;
+    return all.find((s) => s.kind === this.#kind.value) ?? all.find((s) => s.isDefault) ?? null;
+  });
+  readonly #selectedKind = computed(() => this.#selected.value?.kind ?? null);
+  readonly #previewing = computed(() => {
+    const s = this.#selected.value;
+    return s && !s.isDefault ? s : null;
+  });
   readonly #canApply = computed(() => {
     const d = this.setup.detail.value;
     return d?.status === 'live' && d.can.setPosition;
@@ -57,6 +65,11 @@ export class WaysToAdjust {
   get suggestions(): ReadonlySignal<Suggestion[]> {
     return this.#suggestions;
   }
+  /** The kind selected: the default's until another is chosen; null while there are none. */
+  get selected(): ReadonlySignal<SuggestionKind | null> {
+    return this.#selectedKind;
+  }
+  /** The selected way when it is not the default: what is laid over the page. Null for the default's forecast. */
   get previewing(): ReadonlySignal<Suggestion | null> {
     return this.#previewing;
   }
@@ -75,9 +88,9 @@ export class WaysToAdjust {
     return this.#applied;
   }
 
-  /** Previews a suggestion, or ends its preview when it is the one shown. */
+  /** Selects a suggestion, which previews it unless it is the default. Choosing the selected one changes nothing. */
   preview(kind: SuggestionKind): void {
-    this.#kind.value = this.#previewing.peek()?.kind === kind ? null : kind;
+    this.#kind.value = kind;
   }
 
   /**
