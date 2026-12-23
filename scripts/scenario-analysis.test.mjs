@@ -198,6 +198,34 @@ describe('patterns seen in the staged runs', () => {
   });
 });
 
+describe('a field the entries leave out', () => {
+  it('is unknown, not 0: no repair end or restart is marked across the gap', () => {
+    const lines = makeRecording(scripts.crash).map((l) => {
+      const t = l.kind === 'session_entry' ? (Number(l.fields._ts) - T0) / 1000 : 0;
+      if (t > 60 && t < 64) delete l.fields.PitRepairLeft;
+      return l;
+    });
+    const kinds = analyse(readRecording(lines)).anchors.map((a) => a.kind);
+    assert.equal(kinds.filter((k) => k === 'repair_start').length, 1);
+    assert.equal(kinds.filter((k) => k === 'repair_end').length, 1);
+  });
+});
+
+describe('a stretch with no entries (the driver in the lobby)', () => {
+  const lines = makeRecording(scripts.crash).filter((l) => {
+    const t = l.fields ? (Number(l.fields._ts) - T0) / 1000 : 0;
+    return !(t > 40 && t < 50);
+  });
+  const r = analyse(readRecording(lines));
+  it('is reported as a gap', () => {
+    assert.equal(r.gaps.length, 1);
+    near(r.gaps[0].to - r.gaps[0].from, 10, 0.2, 'gap');
+  });
+  it('is not counted as time seen in the stall', () => {
+    near(r.stallDwells[0].unseenS, 10, 0.2, 'unseen time in the dwell');
+  });
+});
+
 describe('what must not be taken for an incident', () => {
   it('a spin that recovers is stopped, not towed or repaired', () => {
     const r = analyseRun(scripts.spin);

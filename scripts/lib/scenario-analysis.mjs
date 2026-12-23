@@ -595,14 +595,15 @@ export function findAnchors(samples, carIdx, series) {
       });
     if (counts.some((v) => v !== null)) prevCounts = counts;
 
-    const tow = num(s.live.PlayerCarTowTime) ?? 0;
+    // A field the entry leaves out is unknown, not 0: the session stream drops some for seconds at a time.
+    const tow = num(s.live.PlayerCarTowTime) ?? prevTow;
     if (tow > 0 && prevTow === 0)
       anchors.push({ kind: 'tow_start', time: s.time, detail: `PlayerCarTowTime ${tow}` });
     if (tow === 0 && prevTow > 0)
       anchors.push({ kind: 'tow_end', time: s.time, detail: 'PlayerCarTowTime 0' });
     prevTow = tow;
 
-    const repair = num(s.session.PitRepairLeft) ?? 0;
+    const repair = num(s.session.PitRepairLeft) ?? prevRepair;
     if (repair > 0 && prevRepair === 0)
       anchors.push({ kind: 'repair_start', time: s.time, detail: `PitRepairLeft ${repair}` });
     if (repair === 0 && prevRepair > 0)
@@ -705,6 +706,19 @@ export function timeline(samples, series, from, to, opts = {}) {
 
 // ---------------------------------------------------------------- the report
 
+/**
+ * Stretches with no entry on either stream. The client publishes nothing while iRacing has no
+ * live session for it (the driver in the lobby), so a car "in its stall" across one was not seen.
+ */
+export function entryGaps(entries, minS = 2) {
+  const gaps = [];
+  for (let i = 1; i < entries.length; i++) {
+    const from = entries[i - 1].time;
+    if (entries[i].time - from > minS) gaps.push({ from, to: entries[i].time });
+  }
+  return gaps;
+}
+
 /** Everything the report says about a recording, as plain data. */
 export function analyse(recording, opts = {}) {
   const { entries, sessionEvents, notes } = recording;
@@ -717,7 +731,14 @@ export function analyse(recording, opts = {}) {
   const series = carSeries(samples, carIdx, trackM, opts.windowS);
   const direct = directIncidents(samples, opts);
   const inferred = inferIncidents(series, opts);
-  const dwells = stallDwells(series, inferred, opts);
+  const gaps = entryGaps(entries);
+  const dwells = stallDwells(series, inferred, opts).map((d) => ({
+    ...d,
+    unseenS: gaps.reduce(
+      (sum, g) => sum + Math.max(0, Math.min(g.to, d.end ?? Infinity) - Math.max(g.from, d.start)),
+      0,
+    ),
+  }));
   linkPitRepairs(series, inferred, dwells, opts);
   const matched = matchIncidents(direct, inferred, opts);
   // A car that never stopped on track (it hit on pit road) is seen only as a long dwell.
@@ -775,6 +796,7 @@ export function analyse(recording, opts = {}) {
     })),
     inferredOnly: inferred.filter((i) => !matched.some((m) => m.inferred === i)),
     stallDwells: dwells,
+    gaps,
     countdowns,
     timelines,
     notes,
@@ -837,13 +859,23 @@ export function renderMarkdown(r, title = 'Scenario report') {
   L.push(
     '## Stall dwells',
     '',
-    '| Start (s) | Duration (s) | After a tow | Longer than a normal stop |',
-    '| --- | --- | --- | --- |',
+    '| Start (s) | Duration (s) | Of it, no entries (s) | After a tow | Longer than a normal stop |',
+    '| --- | --- | --- | --- | --- |',
   );
   for (const d of r.stallDwells)
     L.push(
-      `| ${f1(d.start)} | ${f1(d.duration)} | ${d.afterTow ? 'yes' : 'no'} | ${d.longDwell ? 'yes' : 'no'} |`,
+      `| ${f1(d.start)} | ${f1(d.duration)} | ${f1(d.unseenS)} | ${d.afterTow ? 'yes' : 'no'} | ${d.longDwell ? 'yes' : 'no'} |`,
     );
+  if (r.gaps.length) {
+    L.push(
+      '',
+      '## Gaps with no entries on either stream',
+      '',
+      '| From (s) | To (s) | Length (s) |',
+      '| --- | --- | --- |',
+    );
+    for (const g of r.gaps) L.push(`| ${f1(g.from)} | ${f1(g.to)} | ${f1(g.to - g.from)} |`);
+  }
 
   L.push('', '## Counting variables', '');
   for (const [name, c] of Object.entries(r.countdowns)) {
