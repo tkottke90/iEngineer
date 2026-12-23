@@ -39,6 +39,8 @@ A suite file is named after its suite: `NNN` is the suite's `id`, zero-padded, a
 
 - It seeds and starts the servers once, when it opens. Re-runs inside it share that data, so restart it for a clean seed after a suite that changes data.
 - It records a trace of every test, the sign-in included, whatever the config says. Those traces stay on your machine.
+- It lists every suite: it sets `E2E_SCREENSHOTS=1`, so the `screenshots` and `screenshots-phone` projects are there, and `E2E_RECORD=1`, so suite 010 films its two views to `e2e-recordings/`. Running a screenshot suite rewrites its images in `Docs/screenshots/`, as `npm run e2e:screenshots` does. With the screenshot projects on, a run uses one worker.
+- Its data is seeded once, so a screenshot suite run after a suite that drove the same race shows that race's changes (after suite 010, Bathurst has an incident). Restart it before taking images to commit.
 
 The settings are in `../playwright.config.ts`:
 

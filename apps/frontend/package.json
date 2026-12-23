@@ -11,7 +11,7 @@
     "test": "vitest run",
     "test:ui": "vitest --ui",
     "e2e": "playwright test",
-    "e2e:ui": "playwright test --ui",
+    "e2e:ui": "E2E_SCREENSHOTS=1 E2E_RECORD=1 playwright test --ui",
     "e2e:screenshots": "E2E_SCREENSHOTS=1 playwright test --project screenshots --project screenshots-phone",
     "e2e:record": "E2E_RECORD=1 playwright test --project live-race --grep \"Spotter Sees An Accident\"",
     "e2e:prepare": "node ../../scripts/e2e-prepare.mjs"
