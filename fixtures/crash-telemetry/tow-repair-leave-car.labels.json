@@ -1,0 +1,86 @@
+{
+  "source": {
+    "recording": "run-1.jsonl",
+    "fromS": 1260,
+    "toS": 1850
+  },
+  "durationS": 589.291,
+  "anchors": [
+    {
+      "kind": "incident_rise",
+      "time": 12.84,
+      "detail": "0/0/0 → 4/4/4"
+    },
+    {
+      "kind": "tow_start",
+      "time": 30.33,
+      "detail": "PlayerCarTowTime 138.4827"
+    },
+    {
+      "kind": "out_of_car",
+      "time": 30.33,
+      "detail": "IsOnTrack false"
+    },
+    {
+      "kind": "stall_in",
+      "time": 30.33,
+      "detail": "PlayerCarInPitStall true"
+    },
+    {
+      "kind": "surface_change",
+      "time": 30.33,
+      "detail": "CarIdxTrackSurface[0] 3 → 1"
+    },
+    {
+      "kind": "pit_road_in",
+      "time": 30.67,
+      "detail": "CarIdxOnPitRoad[0] true"
+    },
+    {
+      "kind": "in_car",
+      "time": 32.93,
+      "detail": "IsOnTrack true"
+    },
+    {
+      "kind": "tow_end",
+      "time": 168.77,
+      "detail": "PlayerCarTowTime 0"
+    },
+    {
+      "kind": "repair_start",
+      "time": 169.09,
+      "detail": "PitRepairLeft 374.94147"
+    },
+    {
+      "kind": "repair_end",
+      "time": 543.73,
+      "detail": "PitRepairLeft 0"
+    },
+    {
+      "kind": "opt_end",
+      "time": 558.33,
+      "detail": "PitOptRepairLeft 0"
+    },
+    {
+      "kind": "stall_out",
+      "time": 558.73,
+      "detail": "PlayerCarInPitStall false"
+    },
+    {
+      "kind": "surface_change",
+      "time": 559.46,
+      "detail": "CarIdxTrackSurface[0] 1 → 2"
+    },
+    {
+      "kind": "pit_road_out",
+      "time": 575.21,
+      "detail": "CarIdxOnPitRoad[0] false"
+    },
+    {
+      "kind": "surface_change",
+      "time": 575.53,
+      "detail": "CarIdxTrackSurface[0] 2 → 3"
+    }
+  ],
+  "gaps": []
+}

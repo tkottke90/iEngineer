@@ -1,0 +1,68 @@
+{
+  "fixtures": [
+    {
+      "name": "tow-repair",
+      "recording": "runs/run-1.jsonl",
+      "fromS": 2650,
+      "toS": 3600,
+      "variant": "tow",
+      "about": "Driver in the car throughout. A light contact (+1), then a 92 s tow (the car passes through 'not in the world' on the way to its stall), a 750 s repair and a 42.9 s optional repair."
+    },
+    {
+      "name": "tow-repair-leave-car",
+      "recording": "runs/run-1.jsonl",
+      "fromS": 1260,
+      "toS": 1850,
+      "variant": "tow",
+      "about": "A 138 s tow straight from the track to the stall, with the driver out of the car for the first 2.6 s, then a 375 s repair and a 14.7 s optional repair."
+    },
+    {
+      "name": "repair-leave-car",
+      "recording": "runs/run-1.jsonl",
+      "fromS": 690,
+      "toS": 720,
+      "variant": "tow",
+      "about": "5 s out of the car in the middle of a repair: the repair and in-stall fields go missing and the counter resumes where it should be."
+    },
+    {
+      "name": "drive-in-repair",
+      "recording": "runs/run-4.jsonl",
+      "fromS": 230,
+      "toS": 730,
+      "variant": "drive-in",
+      "about": "A hard hit that did not stop the car: it drove to the pits, and a 375 s repair appeared in the stall."
+    },
+    {
+      "name": "tow-no-repair",
+      "recording": "runs/run-5.jsonl",
+      "fromS": 150,
+      "toS": 380,
+      "variant": "tow-no-repair",
+      "about": "A 179 s tow from the track straight to the stall with the driver in the car, and no repair: the car leaves when the tow ends."
+    },
+    {
+      "name": "lobby-gap",
+      "recording": "runs/run-1.jsonl",
+      "fromS": 2040,
+      "toS": 2432,
+      "variant": "tow",
+      "about": "The driver leaves during a tow: out of the car, then 318 s with no entries at all, then the data resumes."
+    },
+    {
+      "name": "spin",
+      "recording": "runs/run-6.jsonl",
+      "fromS": 150,
+      "toS": 200,
+      "variant": null,
+      "about": "Two spins with incident points and no stop long enough to be an incident: no tow, no repair."
+    },
+    {
+      "name": "normal-stop",
+      "recording": "runs/run-7.jsonl",
+      "fromS": 410,
+      "toS": 480,
+      "variant": null,
+      "about": "A normal pit stop, 15 s in the stall: no tow, no repair."
+    }
+  ]
+}

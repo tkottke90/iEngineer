@@ -1,0 +1,26 @@
+{
+  "source": {
+    "recording": "run-1.jsonl",
+    "fromS": 690,
+    "toS": 720
+  },
+  "durationS": 29.535,
+  "anchors": [
+    {
+      "kind": "repair_start",
+      "time": 2.06,
+      "detail": "PitRepairLeft 86.26384"
+    },
+    {
+      "kind": "out_of_car",
+      "time": 12.57,
+      "detail": "IsOnTrack false"
+    },
+    {
+      "kind": "in_car",
+      "time": 17.71,
+      "detail": "IsOnTrack true"
+    }
+  ],
+  "gaps": []
+}
