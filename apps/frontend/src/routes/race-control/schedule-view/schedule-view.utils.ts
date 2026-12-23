@@ -90,6 +90,23 @@ export interface Bars {
 
 const HOUR_MS = 60 * MINUTE_MS;
 
+/**
+ * A mark at least `min` wide over the span from `x0` to `x1`, widened equally on both sides so what lies in the span
+ * (the cursor, while an incident runs) stays inside it, and kept between `lo` and `hi`
+ * (Docs/Specs/schedule-incident-panel.md §7).
+ */
+export function widenAround(
+  x0: number,
+  x1: number,
+  min: number,
+  lo: number,
+  hi: number,
+): { x: number; w: number } {
+  const w = Math.max(min, x1 - x0);
+  const x = Math.min(Math.max(lo, (x0 + x1) / 2 - w / 2), hi - w);
+  return { x, w };
+}
+
 /** An incident on the forecast row: from its start until the car is back on track. */
 export interface IncidentSpan {
   from: number;

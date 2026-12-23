@@ -24,6 +24,7 @@ import {
   previewRowsOf,
   shownIncident,
   suggestionRows,
+  widenAround,
 } from './schedule-view.utils';
 
 const T0 = Date.parse('2027-01-23T12:00:00.000Z');
@@ -191,6 +192,21 @@ describe('barsOf', () => {
     ]);
     const unset = bars({ d: detail(), forecast: { ...forecast, raceStart: iso(10) } });
     expect(spans(unset.plan)[0]).toEqual([1, 10, 130]);
+  });
+});
+
+describe('widenAround', () => {
+  it('widens a short span equally on both sides', () => {
+    expect(widenAround(100, 102, 12, 76, 992)).toEqual({ x: 95, w: 12 });
+  });
+
+  it('keeps a widened span inside the chart', () => {
+    expect(widenAround(990, 991, 12, 76, 992)).toEqual({ x: 980, w: 12 });
+    expect(widenAround(76, 77, 12, 76, 992)).toEqual({ x: 76, w: 12 });
+  });
+
+  it('draws a span wider than the minimum at its own place', () => {
+    expect(widenAround(200, 260, 12, 76, 992)).toEqual({ x: 200, w: 60 });
   });
 });
 

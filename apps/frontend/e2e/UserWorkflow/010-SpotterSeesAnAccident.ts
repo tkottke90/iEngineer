@@ -41,6 +41,19 @@ const incidentMark = () =>
   schedule
     .getByRole('region', { name: 'Plan vs forecast', exact: true })
     .locator('[data-incident][data-row="forecast"]');
+/** Where the cursor stands against the incident's mark, in chart units. */
+const cursorAgainstMark = () =>
+  schedule
+    .getByRole('region', { name: 'Plan vs forecast', exact: true })
+    .locator('svg')
+    .evaluate((svg) => {
+      const mark = svg.querySelector('[data-incident]')!;
+      return {
+        from: Number(mark.getAttribute('x')),
+        to: Number(mark.getAttribute('x')) + Number(mark.getAttribute('width')),
+        cursor: Number(svg.querySelector('[data-now]')!.getAttribute('x1')),
+      };
+    });
 /** Our car's row in the Spotter's Around us, with its status. */
 const ourCar = () =>
   spotter.getByRole('region', { name: 'Around us', exact: true }).locator('tr[data-us]');
@@ -136,6 +149,15 @@ export const SpotterSeesAnAccidentSuite: TestSuite = {
           expect(tile('Tow')).toHaveAttribute('aria-current', 'step', { timeout: PHASE_MS }),
         ]);
         await expect(incidentMark()).toHaveCount(1);
+        // The cursor stands in the incident, not at its back (Docs/Specs/schedule-incident-panel.md §7).
+        const { from, to, cursor } = await cursorAgainstMark();
+        expect(cursor, 'The cursor should lie inside the incident mark').toBeGreaterThan(from);
+        expect(cursor, 'The cursor should lie inside the incident mark').toBeLessThan(to);
+        await expect(
+          schedule
+            .getByRole('region', { name: 'Plan vs forecast', exact: true })
+            .locator('[data-now-label]'),
+        ).toContainText(/^Now \d{1,2}:\d{2}/);
       },
     },
     {

@@ -547,6 +547,58 @@ describe('ScheduleView', () => {
       expect(firstLabel).toBeGreaterThan(lastIncident);
     });
 
+    it('labels the cursor with the time, and puts the race hours under the rows', async () => {
+      await mount();
+      const svg = section('Plan vs forecast')?.querySelector('svg');
+      const label = svg?.querySelector('[data-now-label]');
+      expect(label?.textContent).toBe(`Now ${clock(new Date(NOW).toISOString())}`);
+      expect(svg?.getAttribute('aria-label')).toContain(
+        `now ${clock(new Date(NOW).toISOString())}`,
+      );
+      const cursor = Number(svg?.querySelector('[data-now]')?.getAttribute('x1'));
+      const pill = label?.querySelector('rect');
+      const pillX = Number(pill?.getAttribute('x'));
+      expect(pillX + Number(pill?.getAttribute('width')) / 2).toBeCloseTo(cursor, 0);
+      // Every hour label sits below the forecast row.
+      const forecast = svg?.querySelector('[data-row="forecast"][data-slot] rect');
+      const rowBottom =
+        Number(forecast?.getAttribute('y')) + Number(forecast?.getAttribute('height'));
+      const hourYs = [...(svg?.querySelectorAll('[data-hour] text') ?? [])].map((t) =>
+        Number(t.getAttribute('y')),
+      );
+      expect(hourYs.length).toBeGreaterThan(0);
+      expect(hourYs.every((y) => y > rowBottom)).toBe(true);
+    });
+
+    it('keeps the cursor inside a short running incident, widened around its span', async () => {
+      api.getScheduleActuals = vi.fn().mockResolvedValue({
+        ...ACTUALS,
+        incidents: [
+          {
+            startedAt: new Date(NOW - 30_000).toISOString(),
+            endedAt: null,
+            costS: 30,
+            trigger: 'contact',
+            stint: null,
+            tow: { durationS: 20, confirmed: true },
+            repair: null,
+            expectedBackAt: new Date(NOW + 30_000).toISOString(),
+          },
+        ],
+      });
+      await mount();
+      const svg = section('Plan vs forecast')?.querySelector('svg');
+      const mark = svg?.querySelector('[data-incident]');
+      const x = Number(mark?.getAttribute('x'));
+      const w = Number(mark?.getAttribute('width'));
+      const cursor = Number(svg?.querySelector('[data-now]')?.getAttribute('x1'));
+      expect(w).toBe(12);
+      expect(cursor).toBeGreaterThan(x);
+      expect(cursor).toBeLessThan(x + w);
+      // Centred on its real span, which the cursor sits in the middle of.
+      expect(x + w / 2).toBeCloseTo(cursor, 0);
+    });
+
     it('says when there is no forecast to draw', async () => {
       api.getScheduleForecast = vi.fn().mockRejectedValue(new Error('down'));
       await mount();
@@ -758,7 +810,9 @@ describe('ScheduleView', () => {
       expect(slots?.querySelectorAll('ol > li')).toHaveLength(4);
       expect(text('Team totals')).toContain('132 → 110 / 100');
       await press('Use the repair for the driver change', 'Preview');
-      expect(section('Plan vs forecast')?.querySelectorAll('[data-row="plan"][data-slot]')).toHaveLength(3);
+      expect(
+        section('Plan vs forecast')?.querySelectorAll('[data-row="plan"][data-slot]'),
+      ).toHaveLength(3);
       expect(text('Team totals')).not.toContain('→');
     });
 

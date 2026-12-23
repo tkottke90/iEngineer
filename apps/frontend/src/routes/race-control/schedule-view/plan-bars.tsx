@@ -3,7 +3,7 @@ import { scaleLinear } from 'd3-scale';
 import { useId } from 'preact/hooks';
 import { Panel } from '@/routes/schedule/setup-panels';
 import { clock, initials } from '@/routes/schedule/schedule.utils';
-import type { Bars, Block, IncidentSpan } from './schedule-view.utils';
+import { widenAround, type Bars, type Block, type IncidentSpan } from './schedule-view.utils';
 
 // The plan and the forecast across the whole race (A8, Docs/Specs/schedule-live-view.md §2.3): one row each on one time
 // axis, each slot in its driver's colour (dashed when nobody drives it, outlined red with a conflict), each incident
@@ -12,7 +12,9 @@ import type { Bars, Block, IncidentSpan } from './schedule-view.utils';
 // chart sideways in its own box.
 
 const W = 1000;
-const M = { l: 76, r: 8, t: 20, b: 6 };
+// The top strip holds the cursor's time, the bottom one the race hours (Docs/Specs/schedule-incident-panel.md §7).
+const M = { l: 76, r: 8, t: 26, b: 22 };
+const PILL_H = 18;
 const ROW = 34;
 const GAP = 8;
 const ROWS = ['plan', 'forecast'] as const;
@@ -53,15 +55,21 @@ export function PlanBars({
     .domain([bars.startMs, Math.max(bars.endMs, bars.startMs + 1)])
     .range([M.l, W - M.r]);
   const top = (i: number) => M.t + i * (ROW + GAP);
-  const h = top(ROWS.length) - GAP + M.b;
+  const rowsBottom = top(ROWS.length) - GAP;
+  const h = rowsBottom + M.b;
   const nowShown = bars.nowMs >= bars.startMs && bars.nowMs <= bars.endMs;
+  const nowText = clock(new Date(bars.nowMs).toISOString());
+  // Kept whole inside the chart near its edges; roughly 6.5 units a character at 11 px bold.
+  const pillW = `Now ${nowText}`.length * 6.5 + 16;
+  const pillX = Math.min(Math.max(0, x(bars.nowMs) - pillW / 2), W - pillW);
   const colourOf = (userId: number | null) =>
     d.members.find((m) => m.userId === userId)?.colour ?? 'transparent';
   const nameOf = (userId: number | null) =>
     d.members.find((m) => m.userId === userId)?.name ?? null;
   const summary =
     `Plan and forecast: ${bars.plan.length} planned slots, ${bars.forecast.length} forecast` +
-    (bars.incidents.length > 0 ? `, ${bars.incidents.length} incidents marked` : '');
+    (bars.incidents.length > 0 ? `, ${bars.incidents.length} incidents marked` : '') +
+    (nowShown ? `, now ${nowText}` : '');
 
   const labelOf = (b: Block) => {
     const name = nameOf(b.driverId);
@@ -184,12 +192,17 @@ export function PlanBars({
               <line
                 x1={x(t)}
                 x2={x(t)}
-                y1={M.t - 4}
-                y2={h - M.b}
+                y1={M.t - 2}
+                y2={rowsBottom + 4}
                 class="stroke-border"
                 stroke-width={1}
               />
-              <text x={x(t)} y={M.t - 7} text-anchor="middle" class="fill-text-muted text-[11px]">
+              <text
+                x={x(t)}
+                y={rowsBottom + 16}
+                text-anchor="middle"
+                class="fill-text-muted text-[11px]"
+              >
                 {i + 1}h
               </text>
             </g>
@@ -208,13 +221,14 @@ export function PlanBars({
             </g>
           ))}
           {bars.incidents.map((s) => {
-            const w = Math.max(MIN_INCIDENT_W, x(s.to) - x(s.from));
+            // A short mark grows around its span, so the cursor in it stays in it.
+            const { x: mx, w } = widenAround(x(s.from), x(s.to), MIN_INCIDENT_W, M.l, W - M.r);
             return (
               <rect
                 key={s.from}
                 data-incident=""
                 data-row="forecast"
-                x={Math.min(x(s.from), W - M.r - w)}
+                x={mx}
                 y={top(1)}
                 width={w}
                 height={ROW}
@@ -229,15 +243,35 @@ export function PlanBars({
           })}
           {ROWS.map((row, i) => bars[row].map((b) => label(row, b, top(i))))}
           {nowShown && (
-            <line
-              data-now=""
-              x1={x(bars.nowMs)}
-              x2={x(bars.nowMs)}
-              y1={M.t - 6}
-              y2={h}
-              class="stroke-brand-500"
-              stroke-width={2}
-            />
+            <>
+              <line
+                data-now=""
+                x1={x(bars.nowMs)}
+                x2={x(bars.nowMs)}
+                y1={2 + PILL_H}
+                y2={rowsBottom + 4}
+                class="stroke-brand-500"
+                stroke-width={2}
+              />
+              <g data-now-label="" pointer-events="none">
+                <rect
+                  x={pillX}
+                  y={2}
+                  width={pillW}
+                  height={PILL_H}
+                  rx={PILL_H / 2}
+                  class="fill-brand-500"
+                />
+                <text
+                  x={pillX + pillW / 2}
+                  y={2 + PILL_H / 2 + 4}
+                  text-anchor="middle"
+                  class="fill-void text-[11px] font-bold"
+                >
+                  {`Now ${nowText}`}
+                </text>
+              </g>
+            </>
           )}
         </svg>
       </div>
