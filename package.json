@@ -13,7 +13,8 @@
     "dev:frontend": "npm run dev -w apps/frontend",
     "dev:tauri": "npm run tauri dev -w apps/tauri-client",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run build:packages && npm run test --workspaces --if-present",
+    "test": "npm run build:packages && npm run test --workspaces --if-present && npm run test:scripts",
+    "test:scripts": "node --test \"scripts/**/*.test.mjs\"",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
@@ -26,6 +27,7 @@
     "sim:camera-client": "node scripts/fake-camera-client.mjs",
     "ibt:extract": "node scripts/ibt-extract.mjs",
     "rec:session": "node scripts/record-session-events.mjs",
+    "scenario:report": "node scripts/scenario-report.mjs",
     "overlays:fields-doc": "npm run build -w packages/types && node scripts/gen-overlay-fields-doc.mjs"
   },
   "devDependencies": {

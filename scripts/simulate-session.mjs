@@ -80,11 +80,18 @@
  *                       in them reads as a gap in the telemetry and resets the stop under way
  *   --skip-left-s S     repair seconds left after the skip [60]
  *   --clock-url URL     the e2e server's clock control [http://127.0.0.1:3198]
+ *   --fixture FILE      replay a recording instead of driving one: a `rec:session -- --full` recording, or a
+ *                       window cut from one with `scenario:report -- --fixture-out`
+ *                       (Docs/Specs/crash-telemetry-capture.md). Every entry goes out as recorded, re-stamped
+ *                       (`_ts`) from now with its original gaps. The drive options above are ignored; these
+ *                       apply: --speed [1, not 10: a fixture plays in real time], --client-id (replaces the
+ *                       recorded one), --sub-session (makes the replay a new session) and --end
  *
  * Every flag state: --race-laps 6 --caution-lap 2 --yellow-lap 4 --blue-lap 5
  */
 import { readFileSync } from 'node:fs';
 import Redis from 'ioredis';
+import { planReplay } from './lib/fixture-replay.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => {
@@ -331,7 +338,38 @@ function sessionEvent() {
   });
 }
 
+/** --fixture: publishes a recording's entries at their recorded pace (planReplay says what and when). */
+async function replayFixture(file) {
+  const plan = planReplay(readFileSync(file, 'utf8').split('\n'), {
+    speed: has('speed') ? speed : 1,
+    startMs: Date.now(),
+    clientId: has('client-id') ? clientId : undefined,
+    subSession: has('sub-session') ? subSession : undefined,
+  });
+  console.log(
+    `[sim] fixture ${file}: ${plan.steps.length} entries over ${(plan.durationMs / 1000).toFixed(1)}s as ${plan.clientId}`,
+  );
+  const start = Date.now();
+  for (const step of plan.steps) {
+    const wait = step.atMs - (Date.now() - start);
+    if (wait > 2) await sleep(wait);
+    await redis.xadd(...step.args);
+  }
+  if (has('end')) {
+    await redis.xadd(
+      'iracing:events:session',
+      '*',
+      'payload',
+      JSON.stringify({ active: false, ts: Date.now(), client_id: plan.clientId }),
+    );
+    console.log('[sim] session ended');
+  }
+  console.log('[sim] fixture done');
+  await redis.quit();
+}
+
 async function main() {
+  if (opt('fixture')) return replayFixture(opt('fixture'));
   console.log(
     `[sim] sub_session=${subSession} laps=${laps} lap=${lapTime}s burn=${burn}L fuel=${fuel}L speed=${speed}x`,
   );
