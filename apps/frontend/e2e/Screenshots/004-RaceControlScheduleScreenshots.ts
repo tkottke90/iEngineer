@@ -203,8 +203,39 @@ export const RaceControlScheduleScreenshotsSuite: TestSuite = {
         await radio('Use the repair for the driver change').click();
         await expect(radio('Use the repair for the driver change')).toBeChecked();
         await expect(radio('Keep Jordan Hayes in the car')).not.toBeChecked();
-        // The panel at the top of the view, so the shot shows both cards.
-        await ways.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+
+        // The forecast row is the alternative's: the repair is followed at once by the next driver's block, and the
+        // rest of the running driver's slot is gone (Docs/Specs/schedule-incident-panel.md §10).
+        const bars = page.getByRole('region', { name: 'Plan vs forecast', exact: true });
+        await expect(bars.locator('svg')).toContainText('Preview');
+        const { gap, drivers } = await bars.locator('svg').evaluate((svg) => {
+          const blocks = [...svg.querySelectorAll('[data-row="forecast"]')].map((g) => {
+            const r = g.querySelector('rect')!;
+            const x = Number(r.getAttribute('x'));
+            return {
+              incident: g.hasAttribute('data-incident'),
+              left: x,
+              right: x + Number(r.getAttribute('width')),
+              // The title names the slot and its driver, whatever the block's width leaves room to label.
+              title: g.querySelector('title')?.textContent ?? '',
+            };
+          });
+          const at = blocks.findIndex((b) => b.incident);
+          return {
+            // The incident's right edge to the next block's left: just the one-unit inset.
+            gap: blocks[at + 1]!.left - blocks[at]!.right,
+            drivers: [blocks[at - 1]!.title, blocks[at + 1]!.title],
+          };
+        });
+        expect(gap, 'The next block should start straight after the incident').toBeLessThan(3);
+        expect(drivers[0], "The incident is in the running driver's slot").toContain(
+          SCHEDULES.liveOnPlan.inTheCar,
+        );
+        expect(drivers[1], "The next driver's block should follow it").not.toContain(
+          SCHEDULES.liveOnPlan.inTheCar,
+        );
+        // The bars and the cards in one shot.
+        await bars.evaluate((el) => el.scrollIntoView({ block: 'start' }));
       },
     },
     {

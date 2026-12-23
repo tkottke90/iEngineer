@@ -858,15 +858,17 @@ describe('ScheduleView', () => {
       expect(card('Use the repair for the driver change')?.textContent).toContain('AddedSlot 4');
     });
 
-    it('previews a way on the bars, the slots and the laps, and stops on a second tap', async () => {
+    it("previews a way on the bars' forecast row, the slots and the laps, and goes back on choosing the default", async () => {
       withForecast(OFF);
       ways = [keep, change];
       await mount();
       await press('Use the repair for the driver change', 'Preview');
       const bars = section('Plan vs forecast');
       expect(bars?.textContent).toContain('Previewing: Use the repair for the driver change');
+      // The forecast row is the way's, labelled Preview; the plan row stays the real plan.
       expect(bars?.querySelector('svg')?.textContent).toContain('Preview');
-      expect(bars?.querySelectorAll('[data-row="plan"]')).toHaveLength(4);
+      expect(bars?.querySelectorAll('[data-row="plan"][data-slot]')).toHaveLength(3);
+      expect(bars?.querySelectorAll('[data-row="forecast"][data-slot]')).toHaveLength(4);
       const slots = section('Slots · previewing Use the repair for the driver change');
       expect(slots?.querySelectorAll('ol > li')).toHaveLength(4);
       expect(text('Team totals')).toContain('132 → 110 / 100');
@@ -875,6 +877,9 @@ describe('ScheduleView', () => {
       expect(
         section('Plan vs forecast')?.querySelectorAll('[data-row="plan"][data-slot]'),
       ).toHaveLength(3);
+      expect(section('Plan vs forecast')?.querySelector('svg')?.textContent).not.toContain(
+        'Preview',
+      );
       expect(text('Team totals')).not.toContain('→');
     });
 

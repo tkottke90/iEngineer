@@ -113,6 +113,12 @@ export interface RepairBar {
 export type ForecastBar = Block | RepairBar;
 
 /**
+ * Less than this of a slot left beside an incident is not a stint: it is the gap between two ways of reckoning when the
+ * car is back (the incident's from the server's clock, a previewed way's from the browser's), so it is not drawn.
+ */
+const MIN_PIECE_MS = MINUTE_MS;
+
+/**
  * The slots with each incident taken out of them (Docs/Specs/schedule-incident-panel.md §8): a slot an incident falls
  * in becomes the pieces around it, and the incidents join them in time order. The forecast has already pushed the later
  * slots by the time lost, so only what is drawn changes.
@@ -125,11 +131,13 @@ function carve(slots: readonly Block[], repairs: readonly RepairBar[]): Forecast
     let from = slot.from;
     let cutStart = false;
     for (const cut of cuts) {
-      if (cut.from > from) out.push({ ...slot, from, to: cut.from, cutStart, cutEnd: true });
+      if (cut.from - from >= MIN_PIECE_MS) {
+        out.push({ ...slot, from, to: cut.from, cutStart, cutEnd: true });
+      }
       from = Math.max(from, cut.to);
       cutStart = true;
     }
-    if (from < slot.to) out.push({ ...slot, from, to: slot.to, cutStart });
+    if (slot.to - from >= MIN_PIECE_MS) out.push({ ...slot, from, to: slot.to, cutStart });
     return out;
   });
   return [...pieces, ...repairs].sort((a, b) => a.from - b.from);
@@ -147,6 +155,7 @@ export function barsOf({
   forecast,
   incidents,
   warnings,
+  preview,
   nowMs,
 }: {
   d: Pick<ScheduleDetail, 'startsAt' | 'durationMin' | 'stintMin' | 'slotPlan'>;
@@ -157,17 +166,32 @@ export function barsOf({
     'startedAt' | 'endedAt' | 'expectedBackAt' | 'tow' | 'repair'
   >[];
   warnings: readonly PlanWarning[];
+  /**
+   * A previewed way to adjust (Docs/Specs/schedule-incident-panel.md §10): its slots are the forecast row, with its own
+   * positions' conflicts. The plan row stays the real plan.
+   */
+  preview?: {
+    slots: readonly ForecastSlot[];
+    positions: readonly SchedulePosition[];
+    warnings: readonly PlanWarning[];
+  };
   nowMs: number;
 }): Bars {
   const driverOf = (n: number) =>
     positions.find((p) => p.slotNo === n && p.role === 'driver')?.userId ?? null;
-  const conflicted = new Set(
-    warnings
-      .filter((w) => w.rule === 'availability')
-      .flatMap((w) =>
-        w.slots.filter((n) => positions.some((p) => p.slotNo === n && p.userId === w.userId)),
-      ),
-  );
+  /** The slots whose holder marked their hours as can't, by a set of positions and its warnings. */
+  const conflictsOf = (held: readonly SchedulePosition[], found: readonly PlanWarning[]) =>
+    new Set(
+      found
+        .filter((w) => w.rule === 'availability')
+        .flatMap((w) =>
+          w.slots.filter((n) => held.some((p) => p.slotNo === n && p.userId === w.userId)),
+        ),
+    );
+  const conflicted = conflictsOf(positions, warnings);
+  const forecastConflicted = preview
+    ? conflictsOf(preview.positions, preview.warnings)
+    : conflicted;
   const anchor = Date.parse(d.startsAt ?? forecast.raceStart);
   const plan: Block[] = slotsOf(d).map((s) => {
     const driverId = driverOf(s.n);
@@ -182,7 +206,7 @@ export function barsOf({
       state: 'planned',
     };
   });
-  const ahead: Block[] = forecast.slots
+  const ahead: Block[] = (preview?.slots ?? forecast.slots)
     .filter((s) => s.state !== 'dropped')
     .map(
       (s): Block => ({
@@ -192,7 +216,7 @@ export function barsOf({
         to: Date.parse(s.end),
         driverId: s.driverId,
         open: s.driverId === null,
-        conflict: s.state !== 'added' && conflicted.has(s.slotNo),
+        conflict: s.state !== 'added' && forecastConflicted.has(s.slotNo),
         state: s.state,
       }),
     );

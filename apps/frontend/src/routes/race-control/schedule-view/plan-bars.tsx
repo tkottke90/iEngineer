@@ -73,16 +73,16 @@ const incidentTitle = (s: RepairBar) =>
 export function PlanBars({
   d,
   bars,
-  planLabel = 'Plan',
+  forecastLabel = 'Forecast',
   note,
 }: {
   d: ScheduleDetail;
   bars: Bars;
-  /** `Preview` while the plan row shows a way to adjust (A13). */
-  planLabel?: string;
+  /** `Preview` while the forecast row shows a way to adjust (A13). */
+  forecastLabel?: string;
   note?: string;
 }) {
-  const labels = { plan: planLabel, forecast: 'Forecast' };
+  const labels = { plan: 'Plan', forecast: forecastLabel };
   const chartId = useId();
   const x = scaleLinear()
     .domain([bars.startMs, Math.max(bars.endMs, bars.startMs + 1)])

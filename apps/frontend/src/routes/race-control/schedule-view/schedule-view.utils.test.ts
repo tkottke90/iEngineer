@@ -272,6 +272,69 @@ describe('barsOf', () => {
       ]);
     });
 
+    it('drops a piece of a cut slot under a minute: clock noise between two ways of reckoning the return, not a stint', () => {
+      // The way ends slot 2 half a minute after the incident does.
+      const b = bars({
+        forecast: {
+          ...forecast,
+          slots: [slot(1, 'done', 0, 120, 1), slot(2, 'running', 120, 170.5, 2)],
+        },
+        incidents: [incident(140, 170, { repair })],
+      });
+      expect(row(b)).toEqual([
+        ['slot', 1, 0, 120],
+        ['slot', 2, 120, 140],
+        ['repair', 0, 140, 170],
+      ]);
+      // A minute or more is a drive.
+      const longer = bars({
+        forecast: {
+          ...forecast,
+          slots: [slot(1, 'done', 0, 120, 1), slot(2, 'running', 120, 171, 2)],
+        },
+        incidents: [incident(140, 170, { repair })],
+      });
+      expect(row(longer).at(-1)).toEqual(['slot', 2, 170, 171]);
+    });
+
+    it("draws a previewed way's slots as the forecast row, the plan row staying the real plan", () => {
+      // The way shortens the running slot 2 to the incident's end, and slot 3 starts straight after it.
+      const way = [
+        slot(1, 'done', 0, 120, 1),
+        slot(2, 'running', 120, 170, 2),
+        slot(3, 'ahead', 170, 290, 1),
+        slot(4, 'added', 290, 380, null),
+      ];
+      const b = bars({
+        incidents: [incident(140, null, { expectedBackAt: iso(170), tow, repair })],
+        preview: { slots: way, positions, warnings: [] },
+      });
+      expect(spans(b.plan)).toEqual([
+        [1, 0, 120],
+        [2, 120, 240],
+        [3, 240, 360],
+      ]);
+      // Slot 2 is only the part before the incident: its remainder is gone, and slot 3 begins where the incident ends.
+      expect(row(b)).toEqual([
+        ['slot', 1, 0, 120],
+        ['slot', 2, 120, 140],
+        ['repair', 0, 140, 170],
+        ['slot', 3, 170, 290],
+        ['slot', 4, 290, 380],
+      ]);
+    });
+
+    it("marks the previewed way's availability conflicts on its row, the plan's own on the plan row", () => {
+      const own: PlanWarning[] = [{ rule: 'availability', userId: 1, slots: [1] }];
+      const way: PlanWarning[] = [{ rule: 'availability', userId: 2, slots: [2] }];
+      const b = bars({
+        warnings: own,
+        preview: { slots: forecast.slots, positions, warnings: way },
+      });
+      expect(b.plan.map((x) => x.conflict)).toEqual([true, false, false]);
+      expect(slotsIn(b).map((x) => x.conflict)).toEqual([false, true, false, false]);
+    });
+
     it('leaves no two blocks overlapping, with an incident anywhere', () => {
       const b = bars({
         incidents: [incident(-10, 5), incident(30, 40, { repair }), incident(110, 130, { tow })],
