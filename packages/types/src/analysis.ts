@@ -56,6 +56,8 @@ export interface PitStopRecord {
   fuelAdded: number | null;
   /** True if the car stopped in its stall / service was active. */
   serviced: boolean;
+  /** The most repair time the game showed during the stop: its time at entry, read over the stop since the session
+   * frame can lag the entry. */
   repairLeftAtEntry: number | null;
   optRepairLeftAtEntry: number | null;
 }

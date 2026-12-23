@@ -24,10 +24,10 @@ Once a schedule is linked and Live, the team needs to see what actually happened
 
 - **Stops (RT1–RT5, RT9).** Every pit stop ends a stint. Its kind:
   - **driver change:** the occupant just after the exit differs from the one before the entry;
-  - **repair:** it lasted longer than the repair threshold, or the repair time the game reported at entry exceeded it. **Confirmed** when the game reported repair time; **probable** when the duration is the only evidence (RT4, RT5);
+  - **repair:** it lasted longer than the repair threshold, or the most repair time the game reported during it exceeded it (the time counts down during the repair; RT3 holds from the first report, `Docs/Specs/schedule-repair-stop-live.md` §1). **Confirmed** when the game reported repair time; **probable** when the duration is the only evidence (RT4, RT5);
   - **ordinary:** otherwise.
     A repair with a driver change is a driver change that also carries the repair facts.
-- **Running periods (T13).** Consecutive stints, joined across a repair stop out of which the same driver drives on. Any other stop ends a period.
+- **Running periods (T13).** Consecutive stints, joined across a repair stop out of which the same driver drives on. Any other stop ends a period. While a repair stop the last period's stint ended at is under way, and for 60 s after its exit until the next stint is recorded, that period stays running: the exit decides (`Docs/Specs/schedule-repair-stop-live.md` §3).
 - **Matching to slots (T12, T13).** The nth completed period is slot n, whoever drove it; the running period is the next slot. A different driver from the plan is a difference, not a different slot. The record is never edited to fit the plan.
 - **Gaps (T9).** Two of the car's consecutive samples more than 30 s apart, while the session ran, are a gap. A period that overlaps a gap is marked affected.
 - **Tows (RT10).** A `hero:tow` event is confirmed; a `towing` status change (`CarStatusTracker`) is probable. A tow, the repair stop that follows it and the track time between are one **incident**, with its full duration.
@@ -50,7 +50,7 @@ The actuals come from the linked subsession's **Race** session (`session_type = 
 ### Reading (`ScheduleActualsService`)
 
 - Its own small pool (as `MetricsService`): one read per table for the Race session and car, up to `race_ended_at` — stints, occupancy, pit stops, laps per driver (`drivingTimeByDriver`), sample times, and tow events (`hero:tow`, and status changes into or out of `towing`).
-- While the session is live: the occupant from the pipeline, and the stop under way when the car is on pit road (its entry from the latest pit-entry race event; its repair time from the in-car client's strategy snapshot, read only while on pit road).
+- While the session is live: the occupant from the pipeline, and the stop under way when the car is on pit road (its entry from the latest pit-entry race event; its repair time left from the in-car client's strategy snapshot, read only while on pit road, and the most it has shown from the strategy engine's open stop). Also the stop the strategy engine recorded last, which fills the gap at a pit exit until the database has it (`Docs/Specs/schedule-repair-stop-live.md` §2).
 - `GET /api/v1/schedules/:id/actuals` → `ScheduleActuals`, for members: `session` (the Race key or null), `currentDriver`, `periods`, `stops`, `incidents`, `gaps`, `lapsByDriver`.
 
 ### Keeping pages current

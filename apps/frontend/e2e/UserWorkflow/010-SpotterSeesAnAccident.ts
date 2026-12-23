@@ -134,7 +134,7 @@ export const SpotterSeesAnAccidentSuite: TestSuite = {
     {
       action: 'The car is repaired in its pit stall',
       expectedOutcome:
-        "The Repair tile is under way with the game's time left, Back on track gives an expected time, and the Spotter marks our car PIT",
+        "The Repair tile is under way with the game's time left, Back on track gives an expected time, the race stays on plan, and the Spotter marks our car PIT",
       test: async () => {
         await Promise.all([
           expect(ourCar()).toContainText('PIT', { timeout: PHASE_MS }),
@@ -142,6 +142,8 @@ export const SpotterSeesAnAccidentSuite: TestSuite = {
         ]);
         await expect(tile('Repair')).toContainText("left, from the game's repair time");
         await expect(tile('Back on track')).toContainText('~');
+        // The stop holds Jordan's slot open: the next slot does not start at the pit entry.
+        await expect(schedule.getByRole('region', { name: 'Race state' })).toContainText('On plan');
       },
     },
     {

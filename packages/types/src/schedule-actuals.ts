@@ -63,7 +63,15 @@ export interface ActualsInput {
   /** While the session is live: who is in the car, and the stop under way. */
   live: {
     driverId: string | null;
-    inPit: { enteredAt: string; repairLeftS: number | null } | null;
+    inPit: {
+      enteredAt: string;
+      /** The game's repair time left now: what the panel shows, and when the car is expected back. */
+      repairLeftS: number | null;
+      /** The most repair time the game showed during this stop: what classes it as a repair (RT3). */
+      repairPeakS?: number | null;
+    } | null;
+    /** The stop the session recorded last, which may not be written yet: it fills the gap at a pit exit. */
+    lastStop?: ActualsStopInput | null;
   } | null;
   now: string;
   /** Hand corrections, laid over what telemetry recorded (Docs/Specs/schedule-corrections.md §1). */
@@ -257,6 +265,10 @@ export const GAP_S = 30;
 const CONTACT_WINDOW_S = 10;
 /** Evidence this soon after an incident's last is part of it: the tow, the drive back, the repair stop. */
 const JOIN_S = 600;
+/** A stint ending this close to a repair stop's entry ended at that stop. */
+const HOLD_ENTRY_S = 10;
+/** How long after a repair stop's exit its period is held running, waiting for the next stint's record. */
+const HOLD_EXIT_S = 60;
 
 const ms = (iso: string) => Date.parse(iso);
 const seconds = (from: string, to: string) => Math.max(0, (ms(to) - ms(from)) / 1000);
@@ -323,7 +335,12 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
     return out;
   };
 
-  const stops = [...input.stops]
+  const justRecorded = input.live?.lastStop;
+  const recorded =
+    justRecorded && !input.stops.some((s) => s.enteredAt === justRecorded.enteredAt)
+      ? [...input.stops, justRecorded]
+      : input.stops;
+  const stops = [...recorded]
     .sort((a, b) => ms(a.enteredAt) - ms(b.enteredAt))
     .map((s): ActualStop => {
       const open = s.exitedAt === null;
@@ -332,12 +349,14 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
           ? input.live.inPit
           : null;
       const repairLeftS = livePit?.repairLeftS ?? s.repairLeftS;
+      // The time left counts down during the repair; the most the game showed classes the stop (RT3).
+      const repairPeakS = livePit ? (livePit.repairPeakS ?? livePit.repairLeftS) : s.repairLeftS;
       const durationS = open ? seconds(s.enteredAt, input.now) : (s.durationS ?? 0);
       const repaired =
-        durationS > input.repairThresholdS || (repairLeftS ?? 0) > input.repairThresholdS;
+        durationS > input.repairThresholdS || (repairPeakS ?? 0) > input.repairThresholdS;
       const repair = repaired
         ? {
-            certainty: (repairLeftS ?? 0) > 0 ? ('confirmed' as const) : ('probable' as const),
+            certainty: (repairPeakS ?? 0) > 0 ? ('confirmed' as const) : ('probable' as const),
             leftS: repairLeftS,
             optLeftS: s.optRepairLeftS,
           }
@@ -362,8 +381,9 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
   const inPit = input.live?.inPit;
   if (inPit && !stops.some((s) => s.enteredAt === inPit.enteredAt)) {
     const durationS = seconds(inPit.enteredAt, input.now);
+    const repairPeakS = inPit.repairPeakS ?? inPit.repairLeftS;
     const repaired =
-      durationS > input.repairThresholdS || (inPit.repairLeftS ?? 0) > input.repairThresholdS;
+      durationS > input.repairThresholdS || (repairPeakS ?? 0) > input.repairThresholdS;
     stops.push({
       lap: null,
       enteredAt: inPit.enteredAt,
@@ -372,7 +392,7 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
       kind: repaired ? 'repair' : 'ordinary',
       repair: repaired
         ? {
-            certainty: (inPit.repairLeftS ?? 0) > 0 ? 'confirmed' : 'probable',
+            certainty: (repairPeakS ?? 0) > 0 ? 'confirmed' : 'probable',
             leftS: inPit.repairLeftS,
             optLeftS: null,
           }
@@ -480,6 +500,24 @@ export function actualsOf(input: ActualsInput): ScheduleActuals {
       }),
     };
   });
+
+  // A repair stop the last period's stint ended at holds that period running until the exit decides (T13): the same
+  // driver carrying on keeps one period. It holds while the stop is under way, and briefly after the exit, until the
+  // next stint is recorded. Only while live: after End race the record is frozen.
+  const lastPeriod = periods.at(-1);
+  if (
+    input.live &&
+    lastPeriod?.endedAt &&
+    lastPeriod.stintNos.at(-1) === stints.at(-1)?.no &&
+    stops.some(
+      (s) =>
+        s.kind === 'repair' &&
+        Math.abs(ms(s.enteredAt) - ms(lastPeriod.endedAt!)) <= HOLD_ENTRY_S * 1000 &&
+        (s.exitedAt === null || ms(input.now) - ms(s.exitedAt) < HOLD_EXIT_S * 1000),
+    )
+  ) {
+    periods[periods.length - 1] = { ...lastPeriod, endedAt: null, running: true };
+  }
 
   const incidents = incidentsOf(input, stints, stops);
 
