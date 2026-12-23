@@ -17,6 +17,9 @@ const SIMULATOR = path.join(
 
 // The server's own Redis user, as in config.template.yaml: the simulator's default user exists only where the shared
 // development client user was created, which CI's containers leave out.
+// The API server's clock control (e2e/Environment/clock.mjs), which the simulator moves with its own repair skip.
+export const CLOCK_URL = process.env.E2E_CLOCK_URL ?? 'http://127.0.0.1:3198';
+
 const REDIS_URL =
   process.env.E2E_REDIS_URL ?? 'redis://iengineer-server:iengineer-server-dev@localhost:6379';
 
@@ -63,9 +66,17 @@ export interface Drive {
   stoppedS?: number;
   towS?: number;
   repairS?: number;
+  /**
+   * Skip ahead in the repair, `skipAfterS` seconds into it: it jumps to `skipLeftS` left, and the server's clock moves
+   * the same time. The suite moves the browser's clock when `skipped` resolves.
+   */
+  skipAfterS?: number;
+  skipLeftS?: number;
 }
 
 export interface RunningDrive {
+  /** Resolves with the milliseconds the clocks skipped once the simulator has moved the server's; never without a skip. */
+  skipped: Promise<number>;
   /** Resolves once the simulator has published every lap, or is stopped; rejects with its output if it fails. */
   finished: Promise<void>;
   /** Stops the simulator if it is still publishing. */
@@ -104,14 +115,23 @@ export function startDrive(drive: Drive): RunningDrive {
     ...optional('--stopped-s', drive.stoppedS),
     ...optional('--tow-s', drive.towS),
     ...optional('--repair-s', drive.repairS),
+    ...optional('--skip-after-s', drive.skipAfterS),
+    ...optional('--skip-left-s', drive.skipLeftS),
+    ...(drive.skipAfterS ? [['--clock-url', CLOCK_URL]] : []),
   ].flatMap((a) => (Array.isArray(a) ? a.map(String) : [a]));
 
   const sim = spawn(process.execPath, args, { env: { ...process.env, REDIS_URL } });
   // A stop is asked for, not a failure: nobody may be awaiting `finished` by then, and a rejection would go unhandled.
   let stopped = false;
+  let onSkip: (ms: number) => void = () => {};
+  const skipped = new Promise<number>((resolve) => (onSkip = resolve));
   const finished = new Promise<void>((resolve, reject) => {
     let output = '';
-    sim.stdout.on('data', (d) => (output += d));
+    sim.stdout.on('data', (d) => {
+      output += d;
+      const skip = /\[sim\] clock-skip (-?\d+)/.exec(String(d));
+      if (skip) onSkip(Number(skip[1]));
+    });
     sim.stderr.on('data', (d) => (output += d));
     sim.on('error', reject);
     sim.on('exit', (code) =>
@@ -121,6 +141,7 @@ export function startDrive(drive: Drive): RunningDrive {
     );
   });
   return {
+    skipped,
     finished,
     stop: () => {
       if (sim.exitCode !== null || sim.signalCode !== null) return;

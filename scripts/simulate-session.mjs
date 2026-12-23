@@ -73,6 +73,13 @@
  *   --stopped-s S       seconds the car sits stopped off track after the crash [5]
  *   --tow-s S           seconds of tow (PlayerCarTowTime, the car out of the world) [20]
  *   --repair-s S        seconds of repair in the pit stall (PitRepairLeft counting down) [40]
+ *   --skip-after-s S    S seconds into the repair, skip ahead in time [0 = never]: the repair jumps to --skip-left-s
+ *                       left, and the server's clock is moved by the same time through --clock-url, so a long
+ *                       repair can be shown mid-way without waiting for it. Only the e2e server accepts it
+ *                       (apps/frontend/e2e/Environment/clock.mjs). The frame times (`_ts`) stay continuous: a jump
+ *                       in them reads as a gap in the telemetry and resets the stop under way
+ *   --skip-left-s S     repair seconds left after the skip [60]
+ *   --clock-url URL     the e2e server's clock control [http://127.0.0.1:3198]
  *
  * Every flag state: --race-laps 6 --caution-lap 2 --yellow-lap 4 --blue-lap 5
  */
@@ -121,6 +128,11 @@ const accidentPct = Number(opt('accident-pct', 0.5));
 const stoppedS = Number(opt('stopped-s', 5));
 const towS = Number(opt('tow-s', 20));
 const repairS = Number(opt('repair-s', 40));
+const skipAfterS = Number(opt('skip-after-s', 0));
+const skipLeftS = Number(opt('skip-left-s', 60));
+const clockUrl = opt('clock-url', 'http://127.0.0.1:3198');
+if (skipAfterS > 0 && skipLeftS >= repairS - skipAfterS)
+  throw new Error('--skip-left-s must be less than the repair time left at the skip');
 /** The accident's phase `s` seconds after the crash, with the seconds it has left; null once the car is on its way. */
 function accidentPhase(s) {
   if (s < stoppedS) return { phase: 'stopped', left: stoppedS - s };
@@ -364,6 +376,8 @@ async function main() {
   // on while the player's car was held.
   let accidentAt = null;
   let accidentLogged = null;
+  // Time the accident has skipped over, which only its own phases count (see --skip-after-s).
+  let skippedMs = 0;
   let fieldExtra = 0;
   /** Pit road occupancy for any car at this point of the lap. */
   const carOnPit = (c, lap, pct) => {
@@ -397,7 +411,20 @@ async function main() {
         myIncidents += 4;
         teamIncidents += 4;
       }
-      const accident = accidentAt === null ? null : accidentPhase((Date.now() - accidentAt) / 1000);
+      const accidentS = () => (Date.now() + skippedMs - accidentAt) / 1000;
+      let accident = accidentAt === null ? null : accidentPhase(accidentS());
+      if (skipAfterS > 0 && skippedMs === 0 && accident?.phase === 'repair') {
+        const intoRepair = accidentS() - stoppedS - towS;
+        if (intoRepair >= skipAfterS) {
+          const ms = Math.round((repairS - skipLeftS - intoRepair) * 1000);
+          // The server first, so its clock and the repair time move together.
+          const res = await fetch(`${clockUrl}/skip?ms=${ms}`, { method: 'POST' });
+          if (!res.ok) throw new Error(`the server's clock refused the skip: ${res.status}`);
+          skippedMs = ms;
+          console.log(`[sim] clock-skip ${ms}`);
+          accident = accidentPhase(accidentS());
+        }
+      }
       if (accidentAt !== null && accident?.phase !== accidentLogged) {
         accidentLogged = accident?.phase ?? null;
         console.log(

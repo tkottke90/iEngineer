@@ -15,6 +15,8 @@ const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:5174';
 const apiURL = 'http://localhost:3100';
 // The Get client suite's GitHub (e2e/Environment/fake-github.ts): the API server asks it instead of the real one.
 const fakeGitHubURL = 'http://127.0.0.1:3199';
+// The API server's clock, which a suite can move forward (e2e/Environment/clock.mjs).
+const clockPreload = path.join(import.meta.dirname, 'e2e', 'Environment', 'clock.mjs');
 const screenshots = new RegExp(TAGS.screenshots);
 const functional = new RegExp(TAGS.Functional);
 const liveRace = new RegExp(TAGS.liveRace);
@@ -115,7 +117,7 @@ export default defineConfig({
           // Re-creates the e2e database and Redis checkpoints, then starts the server on them. Never reused: the seed
           // must come first, because the server restores the Live race from Redis as it starts. Redis and PostgreSQL
           // must already be up.
-          command: 'node ../../scripts/e2e-prepare.mjs && npx tsx src/server.ts',
+          command: `node ../../scripts/e2e-prepare.mjs && NODE_OPTIONS="--import ${clockPreload}" npx tsx src/server.ts`,
           cwd: path.join(import.meta.dirname, '..', 'server'),
           // Answers 200 once Redis is reachable, which the live feeds need.
           url: `${apiURL}/api/health`,
