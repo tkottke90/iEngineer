@@ -140,27 +140,37 @@ describe('PlanBars blocks', () => {
       expect(colon?.getAttribute('class')).toContain('motion-reduce:animate-none');
     });
 
-    it('stands at the time on the axis, with the label centred over it', () => {
+    /** The flag's outline: its x extent, from the polygon's points. */
+    const flag = () => {
+      const xs = (label()?.querySelector('polygon')?.getAttribute('points') ?? '')
+        .trim()
+        .split(/\s+/)
+        .map((p) => Number(p.split(',')[0]));
+      return { left: Math.min(...xs), right: Math.max(...xs) };
+    };
+
+    it('stands at the time on the axis, the flag hanging from it and trailing behind', () => {
       draw([slot(1, 0, 360)], at(180));
       const x = Number(cursor()?.getAttribute('x1'));
       // Half way along 6 h, from x = 76 to 992.
       expect(x).toBeCloseTo((76 + 992) / 2, 1);
-      const pill = label()?.querySelector('rect');
-      expect(Number(pill?.getAttribute('x')) + Number(pill?.getAttribute('width')) / 2).toBeCloseTo(
-        x,
-        1,
-      );
+      expect(label()?.getAttribute('data-side')).toBe('behind');
+      // Its edge is on the line, its body to the line's left.
+      expect(flag().right).toBeCloseTo(x, 1);
+      expect(flag().left).toBeLessThan(x - 40);
+      // The pole runs from the flag's top, not from under it.
+      expect(Number(cursor()?.getAttribute('y1'))).toBeLessThanOrEqual(4);
     });
 
-    it("keeps the label inside the chart at the race's start and end, the line where the time is", () => {
-      for (const min of [0, 360]) {
-        draw([slot(1, 0, 360)], at(min));
-        const pill = label()?.querySelector('rect');
-        const left = Number(pill?.getAttribute('x'));
-        expect(left).toBeGreaterThanOrEqual(0);
-        expect(left + Number(pill?.getAttribute('width'))).toBeLessThanOrEqual(1000);
-        expect(Number(cursor()?.getAttribute('x1'))).toBeCloseTo(min === 0 ? 76 : 992, 1);
-      }
+    it('flies ahead of the line where there is no room behind it, and stays inside the chart at both ends', () => {
+      draw([slot(1, 0, 360)], at(0));
+      expect(label()?.getAttribute('data-side')).toBe('ahead');
+      expect(flag().left).toBeCloseTo(76, 1);
+      expect(flag().right).toBeLessThanOrEqual(1000);
+      draw([slot(1, 0, 360)], at(360));
+      expect(label()?.getAttribute('data-side')).toBe('behind');
+      expect(flag().right).toBeCloseTo(992, 1);
+      expect(flag().left).toBeGreaterThanOrEqual(0);
     });
 
     it('is left off before the race starts and after it ends', () => {

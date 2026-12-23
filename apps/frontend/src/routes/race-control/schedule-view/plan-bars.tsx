@@ -21,9 +21,10 @@ const W = 1000;
 // The top strip holds the cursor's time, the bottom one a tick every 2 h from the start, at its time of day
 // (Docs/Specs/schedule-incident-panel.md §7).
 const M = { l: 76, r: 8, t: 26, b: 22 };
-/** The time cursor's label, and how many units a character of it takes (11 px bold). */
-const PILL_H = 18;
-const PILL_CHAR_W = 6.5;
+/** The time cursor's flag: its height, how many units a character of its time takes (11 px bold), and its notch. */
+const FLAG_H = 18;
+const FLAG_CHAR_W = 6.5;
+const FLAG_NOTCH = 6;
 const ROW = 34;
 const GAP = 8;
 const ROWS = ['plan', 'forecast'] as const;
@@ -178,7 +179,7 @@ export function PlanBars({
                 x={x(bars.nowMs)}
                 top={2}
                 bottom={rowsBottom + 4}
-                min={0}
+                min={M.l}
                 max={W}
               />
             )}
@@ -392,10 +393,11 @@ function RepairSlot({ span, x0, x1, y }: { span: RepairBar; x0: number; x1: numb
 }
 
 /**
- * The cursor at the current time (A8): a line down through the rows with a "Now 09:37" label over it, centred on the line
- * and kept whole between `min` and `max` near the chart's edges. Only hours and minutes are shown, so the colon blinks
- * once a second to show the clock is running (still with reduced motion). The label's `top` is the pill's top; the line
- * runs from its bottom to `bottom`.
+ * The cursor at the current time (A8): a pole down through the rows with a flag hanging from its top that reads
+ * "Now 09:37". The flag trails behind the pole (to its left, on the side the race has been); where there is no room
+ * for it there, between `min` and the pole, it flies ahead of the pole instead. Only hours and minutes show, so the
+ * colon is a span of its own that blinks once a second to show the clock is running (steady with reduced motion).
+ * `top` is the flag's top and the pole's; the pole runs down to `bottom`.
  */
 function ClockTime({
   ms,
@@ -407,9 +409,11 @@ function ClockTime({
 }: {
   /** The time, in epoch milliseconds. */
   ms: number;
+  /** The pole's x. */
   x: number;
   top: number;
   bottom: number;
+  /** The flag stays between these. */
   min: number;
   max: number;
 }) {
@@ -417,27 +421,37 @@ function ClockTime({
   const at = time.indexOf(':');
   const hours = at < 0 ? time : time.slice(0, at);
   const minutes = at < 0 ? '' : time.slice(at + 1);
-  const w = `Now ${time}`.length * PILL_CHAR_W + 16;
-  const left = Math.min(Math.max(min, x - w / 2), max - w);
+  const w = `Now ${time}`.length * FLAG_CHAR_W + 16 + FLAG_NOTCH;
+  const behind = x - w >= min || x + w > max;
+  // The flag's free end, with a notch cut into it, as a flag's tail is.
+  const end = behind ? x - w : x + w;
+  const dir = behind ? 1 : -1;
+  const mid = top + FLAG_H / 2;
+  const points = [
+    [x, top],
+    [end, top],
+    [end + dir * FLAG_NOTCH, mid],
+    [end, top + FLAG_H],
+    [x, top + FLAG_H],
+  ]
+    .map((p) => p.join(','))
+    .join(' ');
+  // The text sits in the body, between the pole and the notch.
+  const centre = (x + end + dir * FLAG_NOTCH) / 2;
   return (
     <>
       <line
         data-now=""
         x1={x}
         x2={x}
-        y1={top + PILL_H}
+        y1={top}
         y2={bottom}
         class="stroke-brand-500"
         stroke-width={2}
       />
-      <g data-now-label="" pointer-events="none">
-        <rect x={left} y={top} width={w} height={PILL_H} rx={PILL_H / 2} class="fill-brand-500" />
-        <text
-          x={left + w / 2}
-          y={top + PILL_H / 2 + 4}
-          text-anchor="middle"
-          class="fill-void text-[11px] font-bold"
-        >
+      <g data-now-label="" data-side={behind ? 'behind' : 'ahead'} pointer-events="none">
+        <polygon points={points} class="fill-brand-500" />
+        <text x={centre} y={mid + 4} text-anchor="middle" class="fill-void text-[11px] font-bold">
           {`Now ${hours}`}
           {at >= 0 && (
             <tspan data-colon="" class="animate-blink motion-reduce:animate-none">

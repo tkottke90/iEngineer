@@ -155,7 +155,8 @@ export const RaceControlScheduleScreenshotsSuite: TestSuite = {
         const card = page.getByRole('region', { name: 'Incident', exact: true });
         const repair = card.getByRole('listitem').filter({ hasText: /^Repair/ });
         await expect(repair).toHaveAttribute('aria-current', 'step', { timeout: 30_000 });
-        await expect(repair).toContainText(/12:\d\d left/);
+        // The page learns of the skip on the server's next push, at most every 5 s.
+        await expect(repair).toContainText(/12:\d\d left/, { timeout: 20_000 });
         await expect(page.getByText('Off plan', { exact: true })).toBeVisible();
         // Nothing is applied: the forecast shown is the default one, which only pushes the slots by the repair.
         await expect(page.getByRole('region', { name: 'Ways to adjust' })).toContainText(

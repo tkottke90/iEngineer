@@ -553,9 +553,12 @@ describe('ScheduleView', () => {
         `now ${clock(new Date(NOW).toISOString())}`,
       );
       const cursor = Number(svg?.querySelector('[data-now]')?.getAttribute('x1'));
-      const pill = label?.querySelector('rect');
-      const pillX = Number(pill?.getAttribute('x'));
-      expect(pillX + Number(pill?.getAttribute('width')) / 2).toBeCloseTo(cursor, 0);
+      // The flag hangs from the pole and trails behind it: its edge on the line, its body to the left.
+      const xs = (label?.querySelector('polygon')?.getAttribute('points') ?? '')
+        .split(' ')
+        .map((p) => Number(p.split(',')[0]));
+      expect(Math.max(...xs)).toBeCloseTo(cursor, 0);
+      expect(Math.min(...xs)).toBeLessThan(cursor - 40);
       // Every tick's time sits below the forecast row.
       const forecast = svg?.querySelector('[data-row="forecast"][data-slot] rect');
       const rowBottom =
