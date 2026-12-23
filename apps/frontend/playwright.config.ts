@@ -68,7 +68,9 @@ export default defineConfig({
       name: 'desktop',
       use: { ...devices['Desktop Chrome'], ...signedIn },
       grepInvert: [screenshots, liveRace],
-      dependencies: ['setup'],
+      // The Live race is driven first (live-race), as suite 002 did when it ran here: the Spotter suite reads that race
+      // and shows nothing, only Stale, on a stack nothing has published to yet.
+      dependencies: ['setup', 'live-race'],
     },
     // The suites that drive a Live race with the simulator, one at a time, on desktop only.
     {
@@ -85,7 +87,7 @@ export default defineConfig({
       name: 'phone',
       use: { ...phone, ...signedIn },
       grepInvert: [screenshots, functional, liveRace],
-      dependencies: ['setup'],
+      dependencies: ['setup', 'live-race'],
     },
     ...(shooting
       ? [
